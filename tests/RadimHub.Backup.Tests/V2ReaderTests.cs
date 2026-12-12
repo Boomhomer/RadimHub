@@ -80,6 +80,32 @@ internal static class V2ReaderTests
         await Reject(() => Read(Fixture(Document with { Entries = [Document.Entries[0] with { Size = Payload.Length + 1 }, Document.Entries[1]] })),
             BackupReadIssue.Structure);
         await Reject(() => Read(Fixture(firstName: "data/../test1")), BackupReadIssue.Structure);
+        // SPB-R07-F01: logical IDs compare case-insensitively, so case-only pairs collide; ZIP member names stay strict.
+        await Reject(() => Read(Fixture(Document with { Components = [Document.Components[0] with { Files = [] },
+            new("SYNTHETIC", 1, BinaryName, [])] })), BackupReadIssue.Structure);
+        await Reject(() => Read(Fixture(Document with { Components = [Document.Components[0] with { Files =
+            [new("empty", BinaryName), new("EMPTY", BinaryName)] }] })), BackupReadIssue.Structure);
+        await Reject(() => Read(Fixture(firstName: "DATA/00000001")), BackupReadIssue.Structure);
+
+        // OBS-04: the Deflate wrapper has no synchronous decode path; both async overloads decode the same bytes.
+        using (var input = new MemoryStream(valid, writable: false))
+        {
+            var member = index.Members[JsonName];
+            Ensure(member.Method == 8);
+            await using (var sync = member.Open(input))
+            {
+                try { _ = sync.Read(new byte[16], 0, 16); throw new Exception("Synchronous Deflate read accepted."); }
+                catch (NotSupportedException) { }
+            }
+            await using (var array = member.Open(input))
+            {
+                var decoded = new MemoryStream();
+                byte[] chunk = new byte[7];
+                for (int read; (read = await array.ReadAsync(chunk, 0, chunk.Length, Token)) > 0;)
+                    decoded.Write(chunk, 0, read);
+                Ensure(decoded.ToArray().SequenceEqual(Payload));
+            }
+        }
 
         byte[] crc = valid.ToArray();
         Put32(crc, 14, 0);

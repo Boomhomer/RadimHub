@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using RadimHub.Backup;
 
@@ -24,6 +25,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
         if (!RestoreGate.Exists(path)) return new(RestoreRevision.Missing, []);
         using var pinned = moving == null ? LocalBackupFile.HoldDirectory(path) : null;
         var id = LocalBackupFile.Identify(moving ?? pinned!, path, true);
+        RequireMainStream(path);
         var names = Names(path);
         domain?.ValidateMembers(names);
         var members = new List<Member>();
@@ -34,6 +36,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
             string file = Path.Combine(path, name);
             LocalStoragePath.Require(file);
             using var input = BackupContentReader.OpenStableFile(file);
+            RequireMainStream(file);
             if (input.Length > remaining) throw new InvalidDataException("Collection is too large.");
             remaining -= input.Length;
             members.Add(new(name, LocalBackupFile.Identify(input.SafeFileHandle, file), input.Length, DiskTransaction.Hash(input, token)));
@@ -49,9 +52,43 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
             FileAttributes.ReparsePoint | FileAttributes.Device)) != 0))
             throw new InvalidDataException("Invalid collection member.");
         var names = entries.Select(e => e.Name).Order(StringComparer.Ordinal).ToArray();
-        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
+        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length || names.Any(n => !ValidMember(n)))
             throw new InvalidDataException("Ambiguous collection names.");
         return names;
+    }
+
+    internal static bool ValidMember(string name) => name is { Length: > 0 and <= 96 } && !name.EndsWith('.') &&
+        !BinaryBackupSnapshot.Reserved(name) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct StreamInfo
+    {
+        internal long Length;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)] internal string Name;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstStreamW(string path, int level, out StreamInfo data, int flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool FindNextStreamW(IntPtr search, out StreamInfo data);
+    [DllImport("kernel32.dll")]
+    private static extern bool FindClose(IntPtr search);
+
+    private static void RequireMainStream(string path)
+    {
+        const int endOfStreams = 38;
+        var search = FindFirstStreamW(path, 0, out var stream, 0);
+        if (search == new IntPtr(-1))
+        {
+            if (Marshal.GetLastWin32Error() == endOfStreams) return;
+            throw new IOException("Cannot verify collection streams.", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+        }
+        try
+        {
+            if (stream.Name != "::$DATA" || FindNextStreamW(search, out _) || Marshal.GetLastWin32Error() != endOfStreams)
+                throw new InvalidDataException("Alternate streams are outside the collection profile.");
+        }
+        finally { FindClose(search); }
     }
 
     internal static long Size(ICollectionTransactionTarget domain, DiskPreviewStep step, RestoreMode mode, CancellationToken token)
@@ -72,8 +109,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
         var inputs = step.Candidates.Select(c => (Name: domain.MemberName(c.Seal.LogicalId), File: c)).ToArray();
         var names = inputs.Select(i => i.Name).Concat(preserved.Select(m => m.Name)).Order(StringComparer.Ordinal).ToArray();
         if (names.Length > 64 || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length ||
-            names.Any(n => n.Length is 0 or > 96 || n is "." or ".." || n.EndsWith('.') ||
-                n.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '-' or '_'))))
+            names.Any(n => !ValidMember(n)))
             throw new InvalidDataException("Unsupported name or unresolved collection collision.");
         domain.ValidateMembers(names);
         owned.Directory(path);

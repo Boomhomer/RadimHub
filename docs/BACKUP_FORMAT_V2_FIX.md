@@ -65,6 +65,20 @@ Bez přenosu hashů přes ztrátu handle, změnu fáze nebo revize. U kolekce pi
 
 E po 848f78c. [Diagnostika](../src/RadimHub.Restore/RestoreCoordinator.Diagnostics.cs) pod gate odděluje deklarovanou fázi, zjištěný stav a důkaz ochrany. Export do nového lokálního souboru je omezen na ověřené otisky a stavové kódy. Neobsahuje cestu ani obsah kopií, neslouží jako vstup obnovy. Rename a undo opakují jen prokázaný konflikt sdílení se čtyřmi prodlevami 10–80 ms a kontrolou žurnálu i fyzického stavu. Na NTFS zamčený člen způsobil Win32 5 na složce. Po ověření identity nyní nedestruktivní otevření jeho handle prokáže konkrétní konflikt 32/33. Samotná 5 zůstává blokující. V testu přesunutý kandidát při přerušeném návratu ověřujeme na skutečném místě. RecoveryLockOrder a DeferredRecovery 2/2, CollectionEvidence po opravách 1/1 včetně dvou cílů, cizího člena, exportu, dvojího pokusu a obnovení po odemčení. Další F a G.
 
+F po 44a0767. Převzato od Codexu nedokončené necommitované WIP (registrované ID, autorita revize, zařízení, ADS, OBS-03/04), ověřeno a doplněno Claude Code.
+
+- R06-F01: [RestorePlanner.V2](../src/RadimHub.Restore/RestorePlanner.V2.cs) v Prepare před stagingem porovná doménovou ReadRevision s DiskTransaction.Authoritative (identita, délka a SHA souboru, u kolekce CollectionSnapshot). RevalidateTargets totéž opakuje pod gate. Nesoulad je RestorePlanChangedException před claim, bez kandidátů a pending. DiskContracts pokrývá pozitivní kontrolu, revizi jen z obsahu, výměnu identity se stejnými bajty mezi preview a apply a kolekci s revizí jen z obsahu.
+- R01-F01: RequireOmissions před stagingem přijímá jen jedinou omisi kalendar.workspace komponenty Kalendar s vybraným kalendar.calendar. Pod gate platí shodné pravidlo žurnálu. Omissions odmítá omisi jiné komponenty, dvě omise, povinný cíl, závislý cíl bez kalendáře a MayOmit false, bez kandidátů, pending a změn. Pozitivní kontrola potvrdí Incomplete a commit. Reálné CAL-R07/R09 Merge/Replace: Compat 4/4 a Calendar Transfer 15/15.
+- R07-F01: Logická ID se dál porovnávají bez ohledu na velikost písmen. V2Reader, seal a ManagedCoverage kanonizují na registrované ID. Manifest odmítá dvojice lišící se jen velikostí písmen u komponent i souborů. Názvy ZIP zůstávají přesné. Pokryto DiskContracts (archiv „fixture“, výběr „FIXTURE“, seal „Fixture“) a V2 Structure. V1 Routing beze změny.
+- R06-F02: BinaryBackupSnapshot.Reserved odmítá CON, PRN, AUX, NUL, CONIN$, CONOUT$, CLOCK$, COM/LPT0–9 a ¹²³ i s příponou a mezerami. Členy kolekce omezuje ValidMember na ASCII, nejvýše 96 znaků a bez koncové tečky. Testy jen syntetické řetězce, zařízení se neotvírají.
+- R09-F03/OBS-05: Po výměně platí privátní ACL rodiče, ověřené přes EnsurePrivateRoot. Původní ACL ani ADS se nepřenáší a neslibuje se. Kolekce s jakýmkoli alternativním proudem na adresáři či členu se odmítne. Například i Zone.Identifier stažených souborů tak obnovu zablokuje, fail-closed. Dnes se to netýká žádného produkčního konzumenta, rozhraní je interní (OBS-06). U souborového cíle se ADS nekontroluje. Nový živý soubor je bez proudů a původní metadata zůstávají jen v ochranné kopii do úklidu.
+- OBS-03: Poškozený nevybraný payload zastaví preview bez candidate-* a beze změny cílů (DiskPreview).
+- OBS-04: DeflateMember.Read synchronně odmítá. ReadAsync(byte[]) se směruje na asynchronní dekódování, test ověří obě cesty.
+- OBS-02/OBS-06: Beze změny kódu, zbytkové riziko v G.
+- Passes po F: preview živé průchody 4 → 6, Apply 23/28 → 26/31, kvůli autoritativnímu čtení v preview a pod gate. Ostatní počty beze změny.
+
+Testy F (Release, artifacts/spb-v2-fix-cc): Backup 23/23, Restore 49/49, Compat 4/4, Calendar Transfer 15/15. Zbývá G.
+
 ### Postup pro 07 při zablokované obnově
 
 1. Nechat běžné zápisy a plánování zastavené. Nevytvářet nový profil přes poškozený. Neodstraňovat marker, pending, žurnál ani jednotlivé členy. Živé cíle mohou být v různých fázích.

@@ -59,7 +59,8 @@ internal sealed class V2Reader(BackupRegistry registry)
         selection?.Prepare(manifest);
         var selectedFiles = selection is null ? null : manifest.Components
             .Where(component => selection.Components.Contains(component.Id))
-            .SelectMany(component => component.Files.Select(file => (Component: component.Id, file.Id, file.Entry)))
+            .SelectMany(component => component.Files.Select(file =>
+                (Component: registry.Find(component.Id)?.Id ?? component.Id, file.Id, file.Entry)))
             .ToDictionary(file => file.Entry, StringComparer.Ordinal);
         var payloads = manifest.Components.ToDictionary(component => component.Payload, StringComparer.Ordinal);
         var components = new List<VerifiedComponent>(payloads.Count);
@@ -101,7 +102,7 @@ internal sealed class V2Reader(BackupRegistry registry)
             if (component.Id.Equals(selectPayload, StringComparison.OrdinalIgnoreCase))
                 selected = new(component.Id, component.PayloadVersion, payload, status);
             if (selection?.Components.Contains(component.Id) == true)
-                selection.ReceivePayload(new(component.Id, component.PayloadVersion, payload, status));
+                selection.ReceivePayload(new(adapter?.Id ?? component.Id, component.PayloadVersion, payload, status));
         }
 
         return new(manifest.BackupId, Timestamp(manifest), manifest.Kind == "manual" ? BackupKind.Manual : BackupKind.Scheduled,

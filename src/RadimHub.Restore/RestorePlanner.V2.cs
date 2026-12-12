@@ -202,7 +202,6 @@ public sealed partial class RestorePlanner
                 disk.AsReadOnly(), Array.AsReadOnly(warnings), archive.IsIncomplete || omitted.Count != 0, capacity,
                 unknownSpace.AsReadOnly(), archive.Components);
             token.ThrowIfCancellationRequested();
-            token.ThrowIfCancellationRequested();
             result.Bind();
             return result;
 
@@ -222,6 +221,10 @@ public sealed partial class RestorePlanner
                     if (group is not [IDiskPreviewTarget diskTarget] || _componentPlanners.ContainsKey(component.Id)
                         || diskTarget.PreviewDependencies.Any(id => !activeIds.Contains(id)))
                         throw new InvalidDataException("Binární komponenta nemá úplný diskový plánovací kontrakt.");
+                    // SPB-R06-F01: the domain revision must equal the core authority before anything is staged.
+                    if (diskTarget is IDiskTransactionTarget participant &&
+                        diskTarget.ReadRevision() != DiskTransaction.Authoritative(participant, token))
+                        throw new RestorePlanChangedException();
                     fileTargets.Add(component.Id, diskTarget);
                     foreach (var file in component.Files)
                         bytes = checked(bytes + entries[file.Entry].Size);
@@ -276,7 +279,8 @@ public sealed partial class RestorePlanner
         {
             token.ThrowIfCancellationRequested();
             if (step.Target is IDiskTransactionTarget tx && (!OperatingSystem.IsWindows() ||
-                    step.Parent != DiskTransaction.DirectoryId(DiskTransaction.Parent(tx))) ||
+                    step.Parent != DiskTransaction.DirectoryId(DiskTransaction.Parent(tx)) ||
+                    step.Original != DiskTransaction.Authoritative(tx, token)) ||
                 step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Original ||
                 !step.Target.PreviewDependencies.Order(StringComparer.Ordinal).SequenceEqual(step.Dependencies))
                 throw new RestorePlanChangedException();
@@ -285,10 +289,16 @@ public sealed partial class RestorePlanner
 
     private void RequireOmissions(IReadOnlyCollection<IRestoreTarget> targets, IReadOnlySet<string> omitted, RestoreMode mode)
     {
+        if (omitted.Count != 0 && (omitted.Count != 1 || !omitted.Contains("kalendar.workspace") ||
+            !targets.Any(t => t.TargetId == "kalendar.calendar" &&
+                t.ComponentId.Equals(BackupComponentIds.Kalendar, StringComparison.OrdinalIgnoreCase))))
+            throw new InvalidDataException("Unsupported omission for journal version 2.");
         foreach (string id in omitted)
         {
             var target = targets.SingleOrDefault(target => target.TargetId == id);
-            if (target is not IIndependentPreviewOmission policy || _componentPlanners.ContainsKey(target.ComponentId) ||
+            if (target is not IIndependentPreviewOmission policy ||
+                !target.ComponentId.Equals(BackupComponentIds.Kalendar, StringComparison.OrdinalIgnoreCase) ||
+                _componentPlanners.ContainsKey(target.ComponentId) ||
                 !policy.MayOmit(mode, targets.Where(peer => !omitted.Contains(peer.TargetId) &&
                     peer.ComponentId.Equals(target.ComponentId, StringComparison.OrdinalIgnoreCase)).Select(peer => peer.TargetId).ToArray()))
                 throw new InvalidDataException("Cíl náhledu je povinný, neznámý nebo doménově závislý.");

@@ -86,9 +86,16 @@ internal sealed class BinaryBackupSnapshot : IDisposable
         catch { stream.Dispose(); throw; }
     }
 
-    private static bool IsPlainName(string? name) => name is { Length: > 0 and <= 128 } &&
+    internal static bool IsPlainName(string? name) => name is { Length: > 0 and <= 128 } &&
         char.IsAsciiLetterOrDigit(name[0]) && !name.EndsWith('.') &&
-        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') && !Reserved(name);
+
+    internal static bool Reserved(string name)
+    {
+        string stem = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" or "CLOCK$" ||
+            stem.Length == 4 && stem[..3] is "COM" or "LPT" && "0123456789¹²³".Contains(stem[3]);
+    }
 
     public void Dispose()
     {

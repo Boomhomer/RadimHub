@@ -12,7 +12,7 @@ internal sealed class ManagedCoverage : IManagedCoverage
     {
         if (preview.Incomplete || preview.Omitted.Count != 0 || preview.Warnings.Count != 0 ||
             preview.LegacyProjection.Mode != RestoreMode.Replace ||
-            !preview.SelectedComponents.ToHashSet(StringComparer.Ordinal).SetEquals(preview.Components.Select(c => c.Id)))
+            !preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(preview.Components.Select(c => c.Id)))
             throw new InvalidDataException("A whole supported archive is required.");
         var result = coordinator.ApplyV2(preview, preview.ConfirmationHash);
         if (result.Transaction.Outcome != RestoreOutcome.Committed || result.Incomplete ||

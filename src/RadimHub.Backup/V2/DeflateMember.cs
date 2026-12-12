@@ -18,7 +18,11 @@ internal sealed class DeflateMember(EntryRange source) : Stream
     public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
     public override int Read(byte[] buffer, int offset, int count) =>
-        ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        throw new NotSupportedException("Deflate verification requires asynchronous reads.");
+
+    // OBS-04: the base array overload would route through the synchronous Read above.
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token) =>
+        ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
     {
@@ -49,7 +53,7 @@ internal sealed class DeflateMember(EntryRange source) : Stream
                 return decoded;
 
             V2ReadRules.Require(_inflater.IsNeedingInput, "Deflate stream made no progress.");
-            int read = await source.ReadAsync(_encoded, token);
+            int read = await source.ReadAsync(_encoded, token).ConfigureAwait(false);
             V2ReadRules.Require(read > 0, "Deflate stream ended before its final block.", BackupReadIssue.Integrity);
             _inflater.SetInput(_encoded, 0, read);
         }

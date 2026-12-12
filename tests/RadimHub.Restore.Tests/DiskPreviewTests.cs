@@ -121,7 +121,9 @@ internal static class DiskPreviewTests
         string unused = source.Components.Single(component => component.Id == "Other").Files.Single().Entry;
         raw[checked((int)index.Members[unused].DataOffset)] ^= 1;
         File.WriteAllBytes(corrupted, raw);
+        int readsBeforeInvalid = fixture.Target.Reads;
         await Fail(async () => { await using var bad = await fixture.PreviewAsync(corrupted); });
+        Require(fixture.Target.Reads == readsBeforeInvalid && !Directory.EnumerateFiles(fixture.Stage, "candidate-*").Any());
         await Fail(async () => { await using var merge = await fixture.PreviewAsync(archive, mode: RestoreMode.Merge); });
         await Fail(async () => { await using var omitted = await fixture.Planner.PreviewV2Async(archive, fixture.Stage,
             fixture.Recovery, ["Fixture"], RestoreMode.Replace, omitTargets: [fixture.Target.TargetId]); });

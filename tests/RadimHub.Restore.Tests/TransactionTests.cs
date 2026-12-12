@@ -24,7 +24,7 @@ internal static partial class TransactionTests
         }
     }
 
-    internal sealed class CollectionTarget(string path, string recovery) : FileTarget(path, recovery), ICollectionTransactionTarget
+    internal class CollectionTarget(string path, string recovery) : FileTarget(path, recovery), ICollectionTransactionTarget
     {
         public string MemberName(string id) => id switch
         {
@@ -64,6 +64,7 @@ internal static partial class TransactionTests
         public string Stage => Path.Combine(Root, "staging");
         public string Sentinel => Path.Combine(Root, "sentinel.bin");
         public RestoreGate Gate { get; }
+        public BackupEngine Engine { get; }
         public FileTarget Target { get; }
         public RestorePlanner Planner { get; }
         public RestoreCoordinator Coordinator => new(Gate, Planner);
@@ -71,6 +72,7 @@ internal static partial class TransactionTests
         public Scenario(string root, BackupEngine engine)
         {
             Root = root;
+            Engine = engine;
             Gate = new RestoreGate(Path.Combine(root, "recovery"));
             string live = Path.Combine(root, "data", "item");
             Target = File.Exists(Path.Combine(root, "collection.marker")) ? new CollectionTarget(live, Gate.Root) : new FileTarget(live, Gate.Root);
@@ -101,6 +103,77 @@ internal static partial class TransactionTests
             await fixture.Engine.ExportV2InternalAsync(scenario.Archive, Guid.NewGuid());
             return scenario;
         }
+    }
+
+    private sealed class WrongRevision(string path, string recovery) : FileTarget(path, recovery)
+    {
+        public override RestoreRevision ReadRevision() => new(true, Integrity.HashFile(LivePath));
+    }
+
+    internal static async Task DiskContracts(string root)
+    {
+        root = Path.GetFullPath(root);
+        var resources = CreateResources(root, 8192);
+        var fixture = new Fixture(root, [resources[0]]);
+        var s = new Scenario(root, fixture.Engine);
+        CreatePrivate(Path.Combine(root, "data"));
+        File.WriteAllText(s.Target.LivePath, "old");
+        var lower = BackupAdapter.Create("fixture", 1, _ => ValueTask.FromResult(new { resources = new[] { "document" } }))
+            .WithFiles(_ => ValueTask.FromResult(BinaryBackupSnapshot.Create(Path.Combine(root, "resources"),
+                System.Text.Json.JsonSerializer.SerializeToElement(new { resources = new[] { "document" } }),
+                [resources[0]], [], new MemoryStream(), () => true)));
+        var archive = await new BackupEngine(new([lower])).ExportV2InternalAsync(s.Archive, Guid.NewGuid());
+        Require(archive.Local.Archive!.Components.Single().Id == "fixture");
+        var wrong = new RestorePlanner(fixture.Engine, [new WrongRevision(s.Target.LivePath, s.Gate.Root)]);
+        try
+        {
+            await using var rejected = await wrong.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["FIXTURE"], RestoreMode.Replace);
+            throw new Exception("Content-only disk revision accepted");
+        }
+        catch (RestorePlanChangedException) { }
+        Require(!Directory.Exists(s.Gate.Pending) && File.ReadAllText(s.Target.LivePath) == "old" &&
+            !Directory.EnumerateFiles(s.Stage, "candidate-*").Any());
+
+        // Same bytes under a new file identity between preview and apply: the core authority refuses under the gate.
+        await using (var swapped = await s.Preview())
+        {
+            File.Move(s.Target.LivePath, s.Target.LivePath + ".previous");
+            File.WriteAllText(s.Target.LivePath, "old");
+            try
+            {
+                s.Coordinator.ApplyV2(swapped, swapped.ConfirmationHash);
+                throw new Exception("Replaced identity with equal bytes accepted");
+            }
+            catch (RestorePlanChangedException) { }
+            Require(!Directory.Exists(s.Gate.Pending) && File.ReadAllText(s.Target.LivePath) == "old");
+            File.Delete(s.Target.LivePath + ".previous");
+        }
+
+        await using var plan = await s.Preview();
+        Require(plan.Disk.Single().Candidates.Single().Seal.Component == "Fixture");
+        Expect(s.Coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+
+        // Collection: a content-only domain revision is refused before staging, the core-backed one is accepted.
+        string collectionRoot = Directory.CreateDirectory(Path.Combine(root, "collection")).FullName;
+        var c = await Scenario.Create(collectionRoot, true);
+        var mismatched = new RestorePlanner(c.Engine, [new ContentOnlyCollection(c.Target.LivePath, c.Gate.Root)]);
+        try
+        {
+            await using var rejected = await mismatched.PreviewV2Async(c.Archive, c.Stage, c.Gate.Root, ["Fixture"], RestoreMode.Replace);
+            throw new Exception("Content-only collection revision accepted");
+        }
+        catch (RestorePlanChangedException) { }
+        Require(!Directory.Exists(c.Gate.Pending) && !Directory.EnumerateFiles(c.Stage, "candidate-*").Any() &&
+            File.ReadAllBytes(Path.Combine(c.Target.LivePath, "local.bin")).SequenceEqual(new byte[] { 1, 3, 5 }));
+        await using var accepted = await c.Planner.PreviewV2Async(c.Archive, c.Stage, c.Gate.Root, ["Fixture", "Notes"], RestoreMode.Replace);
+        Expect(c.Coordinator.ApplyV2(accepted, accepted.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+    }
+
+    private sealed class ContentOnlyCollection(string path, string recovery) : CollectionTarget(path, recovery)
+    {
+        public override RestoreRevision ReadRevision() =>
+            new(true, Integrity.Hash(Encoding.UTF8.GetBytes(string.Join("|", CollectionSnapshot.Read(this, LivePath).Members
+                .Select(m => m.Name + ":" + m.Digest)))));
     }
 
     internal static async Task Passes(string root)
@@ -446,8 +519,14 @@ internal static partial class TransactionTests
 
     internal static async Task Collection(string root)
     {
+        foreach (string name in new[] { "nul.txt", "CoN", "AUX.a.b", "prn", "com1.jpg", "LPT9", "COM¹.bin", "LPT²", "CONOUT$", "../bad" })
+            Require(!BinaryBackupSnapshot.IsPlainName(name) && !CollectionSnapshot.ValidMember(name));
+        Require(BinaryBackupSnapshot.IsPlainName("console.txt") && CollectionSnapshot.ValidMember("Com10.dat"));
         var s = await Scenario.Create(root, true);
         string live = s.Target.LivePath, local = Path.Combine(live, "local.bin");
+        File.WriteAllText(local + ":test", "synthetic");
+        Reject(() => s.Target.ReadRevision());
+        File.Delete(local + ":test");
         var sentinel = DiskTransaction.Revision(s.Sentinel);
         using (var locked = File.Open(local, FileMode.Open, FileAccess.Read, FileShare.None))
             Reject(() => s.Target.ReadRevision());
@@ -465,6 +544,7 @@ internal static partial class TransactionTests
         await using (var plan = await s.Planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Fixture"], RestoreMode.Merge))
         {
             Expect(s.Coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+            RestoreGate.EnsurePrivateRoot(live, create: false);
             Require(Directory.GetFiles(live).Length == 4 && File.ReadAllBytes(local).SequenceEqual(new byte[] { 1, 3, 5 }));
         }
         try

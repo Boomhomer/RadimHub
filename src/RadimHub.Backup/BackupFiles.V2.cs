@@ -304,6 +304,5 @@ internal static partial class BackupFiles
     }
 
     private static bool IsArtifactName(string? name) => name is { Length: > 9 and <= 128 }
-        && char.IsAsciiLetterOrDigit(name[0]) && name.EndsWith(".rhbackup", StringComparison.OrdinalIgnoreCase)
-        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
+        && name.EndsWith(".rhbackup", StringComparison.OrdinalIgnoreCase) && BinaryBackupSnapshot.IsPlainName(name);
 }

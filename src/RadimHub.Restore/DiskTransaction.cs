@@ -73,7 +73,8 @@ internal static class DiskTransaction
     {
         target.ValidateSelection(step, preview.LegacyProjection.Mode);
         var seals = step.Candidates.Select(c => c.Seal).ToArray();
-        if (seals.Any(s => s.Operation != preview.Operation || s.Plan != preview.PlanId || s.Component != target.ComponentId ||
+        if (seals.Any(s => s.Operation != preview.Operation || s.Plan != preview.PlanId ||
+            !s.Component.Equals(target.ComponentId, StringComparison.OrdinalIgnoreCase) ||
             s.Target != target.TargetId || s.SourceSha256 != preview.Source.Sha256))
             throw new RestorePlanChangedException();
         string path = New(root, index);
@@ -97,6 +98,10 @@ internal static class DiskTransaction
     }
 
     // Intent writes bracket each non-overwriting rename. Recovery accepts only an adjacent physical state.
+    internal static RestoreRevision Authoritative(IDiskTransactionTarget target, CancellationToken token) =>
+        target is ICollectionTransactionTarget collection ? CollectionSnapshot.Read(collection, target.LivePath, token).Revision
+            : Revision(target.LivePath, token);
+
     internal static SwapPhase Inspect(IDiskTransactionTarget target, JournalStep step, string root, int index,
         CancellationToken token = default)
     {
