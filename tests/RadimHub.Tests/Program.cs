@@ -17,6 +17,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--backup-v2-lab", var scenario])
+        {
+            ApplicationConfiguration.Initialize();
+            return BackupLab.Run(scenario);
+        }
         // A short-lived process of this program, the predecessor of the SPB-07E.4 restart test.
         if (args is ["--sleep", var milliseconds]) { Thread.Sleep(int.Parse(milliseconds, System.Globalization.CultureInfo.InvariantCulture)); return 0; }
         int only = Array.IndexOf(args, "--only");
