@@ -10,6 +10,7 @@ internal static partial class BackupLab
         try
         {
             if (scenario == "boundary") Boundary();
+            else if (scenario == "draft") DraftTests();
             else if (scenario == "manual") ManualTests().GetAwaiter().GetResult();
             else if (scenario is "ui" or "visual") return Show(scenario == "visual");
             else throw new ArgumentException("Neznámý scénář.");

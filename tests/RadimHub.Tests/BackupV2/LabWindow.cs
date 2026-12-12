@@ -30,6 +30,7 @@ internal sealed class LabWindow : Form
         Controls.Add(banner);
         Manual = new(lab);
         Page("Ruční záloha", Manual);
+        Page("Automatické zálohy", new DraftPage(lab));
         Tabs.Deselecting += (_, e) =>
         {
             if (lab.Work.Busy) e.Cancel = true;
@@ -135,5 +136,26 @@ internal static partial class BackupLab
         Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
         form.Shot("collision");
+        form.Tabs.SelectedIndex = 1;
+        var draft = form.Tabs.SelectedTab!;
+        await Task.Yield();
+        form.Shot("draft");
+        var preset = Find<ComboBox>(draft, "preset");
+        preset.SelectedIndex = 2;
+        var hours = Find<TextBox>(draft, "hours");
+        hours.Text = "48";
+        form.Size = form.MinimumSize;
+        var sentinel = Path.Combine(form.Lab.Root, "v1.test");
+        File.WriteAllText(sentinel, "V1");
+        var snapshot = Fingerprint(form.Lab.Root);
+        form.Theme(HubTheme.Light);
+        Require(preset.SelectedIndex == 2 && hours.Text == "48" && Fingerprint(form.Lab.Root) == snapshot, "theme");
+        form.Shot("custom");
+        var feedback = Find<Label>(draft, "feedback");
+        ((ScrollableControl)feedback.Parent!.Parent!).AutoScrollPosition = new(0, 10000);
+        form.Shot("inventory");
     }
+
+    private static string Fingerprint(string root) => string.Join("|", Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+        .Order().Select(f => f + File.GetLastWriteTimeUtc(f).Ticks + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
 }

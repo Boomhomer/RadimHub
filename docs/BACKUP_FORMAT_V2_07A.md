@@ -80,3 +80,9 @@ Release RadimHub.Tests včetně Shellu bez chyb a varování, --backup-v2-lab bo
 Dokončena ruční stránka v testovací sestavě. SettingsPage a SettingsWork s privátním TaskService. Kontrola celých adaptérů, simulovaný koncept poznámky, publikovaný hash dokumentu a dočasný XmlFeedExplorerBackup.Review s novou kontrolou fingerprintu v adaptéru. Režimy jsou předvolby výběru. ExportV2InternalAsync bez externí cesty, metadata výhradně podle skutečného výsledku. Záloha není tvrzení o obnovitelnosti.
 
 Release, scénář manual (manual3.log) ověřil všech pět adaptérů jednotlivě přes ReadInternalAsync, prázdný výběr, chybějící potvrzení konceptu, změnu dat a XML souhlasu, kolizi, zrušení, nejistotu po rename, CAL-R07, neznámý kód a povinnou chybu. Skutečné WinForms visual (v2c.log) úspěšně publikovalo běžný i neúplný archiv. Prohlédnuty čtyři snímky v visual, obě palety, 96 DPI, včetně kolize. První výstupní adresář měl zděděné ACL a byl odmítnut. Po vytvoření privátního umístění nahrazen neúplný DrawToBitmap metodou PrintWindow. Zbývají 3–6.
+
+### 07A-3 • po ea1921c
+
+Dokončen návrh vypnutých předvoleb. DraftPage používá pouze Registry.Select a čisté AutomaticEvidence.ValidatePlan. Přesná celočíselná pole v MiB, žádná aktivace ani ukládání. Synapse mimo nabídku, CAL-R07 výchozí zákaz. Evidence a stavy jsou příklady, bez tlačítek pro rozhodování či spuštění.
+
+Release --backup-v2-lab draft PASS včetně horních hranic, nuly, overflow, pinů a závislostí. Visual v3.log PASS včetně porovnání souborů při změně motivu. Prohlédnuty draft, custom a inventory ve visual při 96 DPI, minimum 690 × 540 s posuvem. Zbývají 4–6.
