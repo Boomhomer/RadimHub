@@ -30,13 +30,35 @@ internal sealed record ManagedPlan(Guid Id, long Revision, ManagedMode Mode, str
     internal long Maximum => Mode == ManagedMode.Configuration ? BackupLimits.DocumentBytes : Budgets.Internal.ArchiveBytes;
 }
 
+// R13: optional members are omitted while null, so earlier documents keep their canonical digest. A process
+// without them rejects a document that carries them (unmapped members are disallowed): fail-closed.
 internal sealed record PlanProgress(ManagedPlan Policy, DateTimeOffset? Attempt, DateTimeOffset? Verified,
-    DateTimeOffset? Retry, int Failures, bool NeedsDecision);
-internal sealed record ReservedCapture(Guid Operation, Guid Plan, long PolicyRevision, string Scope, DateTimeOffset Started);
+    DateTimeOffset? Retry, int Failures, bool NeedsDecision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClosedCapture? Interrupted = null);
+// The last capture of a plan that was proven not to have published, with the reason it was closed.
+internal sealed record ClosedCapture(Guid Operation, string Reason, DateTimeOffset At);
+internal sealed record ReservedCapture(Guid Operation, Guid Plan, long PolicyRevision, string Scope, DateTimeOffset Started,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Limit = null);
 internal sealed record Removal(Guid Id, Guid Operation, long Revision, string Reason);
+// An operation whose outcome is not proven. It keeps its bytes reserved and blocks its plan until it is either
+// proven by fresh evidence or explicitly acknowledged; nothing it refers to is ever removed on its behalf.
+internal sealed record UnresolvedOperation(string Kind, Guid Operation, Guid Plan, long PolicyRevision, string Scope,
+    DateTimeOffset Since, string Reason, long Reserved, Guid? Artifact, bool Acknowledged)
+{
+    internal const string Capture = "capture", Removal = "removal";
+}
 internal sealed record ManagedIndex(int Version, Guid Profile, LocalBackupIdentity Root, LocalBackupIdentity Self,
     Guid Migration, long Revision, DateTimeOffset? LastSuccessUtc, ManagedArtifact[] Backups, PlanProgress[] Plans,
-    ReservedCapture? Capture, Removal? Deleting);
+    ReservedCapture? Capture, Removal? Deleting,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnresolvedOperation[]? Unresolved = null)
+{
+    internal UnresolvedOperation[] Open => Unresolved ?? [];
+    internal ManagedIndex WithOpen(IEnumerable<UnresolvedOperation> open)
+    {
+        var list = open.ToArray();
+        return this with { Unresolved = list.Length == 0 ? null : list };
+    }
+}
 
 internal static class AutomaticEvidence
 {
@@ -120,7 +142,9 @@ internal static class AutomaticEvidence
             Require(plans.Add(plan.Id) && Utc(progress.Attempt) && Utc(progress.Verified) && Utc(progress.Retry) &&
                 progress.Failures is >= 0 and <= 4 && (progress.Failures != 4 || progress.NeedsDecision) &&
                 (progress.Verified == null || progress.Attempt != null) &&
-                (progress.Retry == null || (progress.Failures is > 0 and < 4 && progress.Attempt != null)));
+                (progress.Retry == null || (progress.Failures is > 0 and < 4 && progress.Attempt != null)) &&
+                (progress.Interrupted is not { } closed || (closed.Operation != Guid.Empty && Utc(closed.At) &&
+                    closed.Reason is { Length: > 0 and <= 64 })));
         }
         long total = 0;
         foreach (var item in state.Backups)
@@ -167,8 +191,20 @@ internal static class AutomaticEvidence
         Require(state.Capture == null || state.Deleting == null);
         if (state.Capture is { } capture)
             Require(capture.Operation != Guid.Empty && operations.Add(capture.Operation) && Utc(capture.Started) &&
+                (capture.Limit is not { } limit || (limit > 0 && limit <= Budgets.Internal.ArchiveBytes)) &&
                 state.Plans.Any(p => p.Policy.Id == capture.Plan && p.Policy.Revision == capture.PolicyRevision &&
                     p.Policy.Scope == capture.Scope && p.Attempt == capture.Started));
+        if (state.Unresolved is { } open)
+        {
+            Require(open.Length is > 0 and <= 64);
+            foreach (var u in open)
+                Require(u is not null && u.Operation != Guid.Empty && operations.Add(u.Operation) && plans.Contains(u.Plan) &&
+                    u.PolicyRevision > 0 && BackupFiles.IsDigest(u.Scope) && Utc(u.Since) && u.Reason is { Length: > 0 and <= 64 } &&
+                    (u.Kind == UnresolvedOperation.Capture
+                        ? u.Artifact == null && u.Reserved > 0 && u.Reserved <= Budgets.Internal.ArchiveBytes
+                        : u.Kind == UnresolvedOperation.Removal && u.Reserved == 0 &&
+                            state.Backups.Any(b => b.Id == u.Artifact && b.Format == 2 && b.Plan == u.Plan)));
+        }
         if (state.Deleting is { } deletion)
             Require(deletion.Operation != Guid.Empty && operations.Add(deletion.Operation) &&
                 deletion.Revision == state.Revision - 1 && deletion.Reason is "count" or "bytes" or "total" &&

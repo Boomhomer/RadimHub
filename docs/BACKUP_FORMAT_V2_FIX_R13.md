@@ -19,7 +19,7 @@ Jediná autorita je `automatic-state.json` (envelope 2, ManagedIndex 2, revize, 
 Capture, trvalé body:
 
 | Bod | Trvalý stav | Okno do dalšího bodu |
-|---|---|---|
+| --- | --- | --- |
 | C0 | `Capture` rezervace v evidenci, `Attempt` | žádný artefakt operace |
 | P1 | `.lock` (runtime lease, prázdný) | žádná data |
 | P2 | `.archive` staging (CreateNew), identita jen v paměti | staging bez trvalé identity |
@@ -73,6 +73,64 @@ Plán, retence, mirror, konfigurace, pin a rozhodovací API se serializují pře
 - E: falešný koordinátor, alias, cíl mimo prostor, odmítnutí před ApplyV2, validní workspace, úklid podle identity, zrušení.
 - F: dva souběžné běhy, vítěz Verified, poražený Busy bez změny evidence.
 
+## R13-B Obnova přerušené capture (F01)
+
+Nový sidecar `.radimhub-v2-{op}.staged` zapíše `PublishV2Async` hned po `CreateNew` stagingu a před prvním bajtem archivu. Obsahuje identitu kořene, operaci a identitu stagingu (svazek + file index). Jde o záznam publikace vedle receiptů, ne o změnu formátu archivu ani manifestu. Nový bod `V2PublicationPoint.Staged` je přidán na konec výčtu.
+
+Rozhodnutí dělá `BackupFiles.RecoverUnpublishedAsync` pod `automatic.lock`, writer gate a výhradním zámkem operace. Pořadí řádků je závazné, platí první shoda.
+
+| Intent | ready / publishing / complete / closing+closed | Finální jméno | Staging | `.staged` | Výsledek |
+| --- | --- | --- | --- | --- | --- |
+| ne | cokoli z nich existuje | – | – | – | Uncertain → izolace |
+| ne | ne | existuje | – | – | Uncertain → izolace (cizí objekt) |
+| ne | ne | ne | ne | – | NotPerformed |
+| ne | ne | ne | ano | chybí | Uncertain → izolace, staging zůstává |
+| ne | ne | ne | ano | identita nesouhlasí | Uncertain → izolace, staging zůstává |
+| ne | ne | ne | ano | identita souhlasí | DeleteOwned podle identity → NotPerformed |
+| ano | complete + finální archiv odpovídá receiptu | ano | – | – | Verified → evidence |
+| ano | closing+closed ověřené (FIX-C) | ne | ne | – | Unused |
+| ano | ready, bez publishing/complete | ne | – | – | `CloseUnusedAsync` (FIX-C) → Unused |
+| ano | intent bez ready | – | – | – | Uncertain → izolace (ready se zpětně nevytváří) |
+| ano | publishing bez finálního jména | ne | – | – | Uncertain → izolace (absence jména není důkaz) |
+| ano | jiný nesoulad (identita, hash, BackupId, receipt) | – | – | – | Uncertain → izolace |
+
+Managed vrstva (`RecoverCaptureAsync`):
+
+- NotPerformed / Unused: `Capture` se smaže, plán dostane jedno započtené selhání (`Failures + 1`, retry 15/30/60 min) a záznam `Interrupted` (operace, důvod `not-performed` nebo `closed-unused`, čas). Vše v jednom `Save`, dvojí započtení nelze.
+- Verified: zapíše se běžná evidence (`RecordAsync`).
+- Uncertain: operace se přesune z `Capture` do `Unresolved` (druh `capture`, důvod `unproven-publication`, rezervované bajty = limit rezervace, jinak `plan.Maximum`). Blokuje jen svůj plán. Ostatní plány, mirrory a retence pokračují. Žádný soubor se nemaže.
+- Zrušení během obnovy nic nemění a vrací Cancelled.
+
+Rozhodovací API `DecideManagedAsync(profil, revize, operace, rozhodnutí)` je vázané na pozorovanou revizi a konkrétní operaci. Neexistuje Clear/Force/Forget.
+
+- `Reconcile` znovu vyhodnotí důkazy. Verified se zapíše jen při stejné revizi a scope plánu. Prokázané neprovedení se uzavře jako výše. Jinak se nic nezmění.
+- `Retain` označí operaci `Acknowledged`. Plán smí pokračovat, ale záznam, soubory i rezervované bajty zůstávají. Opakované `Retain` se odmítne.
+
+Kompatibilita evidence:
+
+- `ReservedCapture.Limit`, `PlanProgress.Interrupted` a `ManagedIndex.Unresolved` jsou volitelné a při `null` se nezapisují. Dokumenty bez nich mají nezměněný kanonický digest.
+- Starší proces dokument s novými poli odmítne (`UnmappedMemberHandling.Disallow`), tj. fail-closed.
+- `Unresolved` má nejvýše 64 položek. Operace jsou unikátní napříč evidencí.
+
+Testy R13-B (skutečné ukončení procesu, vždy dva restarty v nových procesech):
+
+| Bod | Očekávání | Výsledek |
+| --- | --- | --- |
+| Reserved (před stagingem) | NotPerformed, 1 selhání, retry, bez zbytků | PASS |
+| StagingCreated (staging bez `.staged`) | izolace, staging zůstává, plán blokován, Failures 0 | PASS |
+| StagingRecorded | DeleteOwned podle identity, 1 selhání | PASS |
+| PublicationReady (intent+ready) | CloseUnused, `closed-unused`, 1 selhání | PASS |
+| PublicationRenamed, Published, Recording, Recorded | Verified → evidence | PASS |
+| Podvržená kopie finálního archivu (jiná identita) | izolace, oba soubory zachovány | PASS |
+
+Rozhodovací testy: stale revize, neznámá operace a opakované `Retain` jsou odmítnuty. `Reconcile` bez nového důkazu nemění revizi ani soubory. Po `Retain` je plán odblokován, nová capture je Verified a izolovaná operace zůstává evidovaná.
+
+Sady: Backup.Tests `--managed` 4/4, plná Backup.Tests 24/24 (Release, `artifacts/spb-v2-fix-r13/B/`).
+
 ## Stav předání
 
-R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře. Další krok R13-B.
+- R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
+- R13-B hotovo: obnova přerušené capture, `.staged`, izolace `Unresolved` a rozhodovací API s testy ukončení procesu.
+- Budget pro izolované rezervace se vynucuje až v R13-D.
+- Rozhodnutí `Reconcile` pro druh `removal` zatím vrací NeedsDecision beze změny. Doplní ho R13-C.
+- Další krok R13-C.

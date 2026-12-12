@@ -8,7 +8,7 @@ namespace RadimHub.Backup;
 
 internal enum V2PublicationState { NotRequested, NotPerformed, Verified, Conflict, Failed, Cancelled, Uncertain, Unused }
 internal enum V2PublicationPoint { Created, BeforeFlush, Flushed, BeforeVerify, Verified, BeforeIntent, Intent,
-    BeforeRename, Renamed, BeforeConfirmation, Confirmed, Closing, Discarded, Closed }
+    BeforeRename, Renamed, BeforeConfirmation, Confirmed, Closing, Discarded, Closed, Staged }
 internal sealed record V2Receipt(int Version, Guid Operation, Guid BackupId, string FileName,
     LocalBackupIdentity Identity, long Length, string Sha256, bool Completed);
 internal sealed record V2PublicationResult(Guid Operation, V2PublicationState State, V2Receipt? Receipt = null,
@@ -56,6 +56,9 @@ internal static partial class BackupFiles
             try
             {
                 fault?.Invoke(V2PublicationPoint.Created);
+                // R13-B: durable proof of which staging object this operation created, before any byte of the archive.
+                RecordStaged(lease.Path, operation, identity);
+                fault?.Invoke(V2PublicationPoint.Staged);
                 using (var bounded = new BoundedArchive(file, Math.Min(capacity, Budgets.Internal.ArchiveBytes)))
                     await write(bounded, token).ConfigureAwait(false);
                 fault?.Invoke(V2PublicationPoint.BeforeFlush);

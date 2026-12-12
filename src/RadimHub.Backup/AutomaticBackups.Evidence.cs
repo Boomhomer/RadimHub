@@ -10,7 +10,9 @@ internal enum ManagedPoint
 {
     BeforeCopy, CopyFlushed, CopyVerified, MigrationIntent, BeforeReplace, Replaced, Confirmed,
     Reserved, Published, Recording, Recorded, BeforeRemoval, RemovalIntent, Removed, RemovalProved, RemovalCommitted,
-    Copying, Mirrored
+    Copying, Mirrored,
+    // R13-B: publication steps of a managed capture, surfaced for process-termination tests.
+    PublicationStep, StagingCreated, StagingRecorded, PublicationReady, PublicationRenamed
 }
 
 public sealed partial class AutomaticBackups

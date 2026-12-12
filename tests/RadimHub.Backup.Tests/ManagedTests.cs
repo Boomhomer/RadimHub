@@ -177,8 +177,20 @@ internal static partial class ManagedTests
             {
                 var result = await owner.RecoverCaptureAsync(Profile);
                 var state = owner.InspectManaged(Profile);
-                if (point == ManagedPoint.Reserved)
-                    Require(result.Outcome == LocalOutcome.Uncertain && state.Capture != null && state.Backups.Length == 1);
+                var plan = state.Plans.Single();
+                string staging = Directory.GetFiles(path, ".radimhub-v2-*.archive").SingleOrDefault() ?? "";
+                if (point is ManagedPoint.Reserved or ManagedPoint.StagingRecorded or ManagedPoint.PublicationReady)
+                    // Proven not published: closed once, counted once, nothing left behind, profile unblocked.
+                    Require(result.Outcome is LocalOutcome.Failed or LocalOutcome.Skipped && state.Capture == null &&
+                        state.Unresolved == null && state.Backups.Length == 1 && plan.Failures == 1 && plan.Retry != null &&
+                        plan.Interrupted?.Reason == (point == ManagedPoint.PublicationReady ? "closed-unused" : "not-performed") &&
+                        staging.Length == 0);
+                else if (point == ManagedPoint.StagingCreated)
+                    // A staging object without its staged record is never deleted by name: isolated decision.
+                    Require(result.Outcome is LocalOutcome.NeedsDecision or LocalOutcome.Skipped && state.Capture == null &&
+                        state.Open.Single() is { Kind: "capture", Reason: "unproven-publication", Acknowledged: false } open &&
+                        open.Reserved == Policy.Maximum && plan.Failures == 0 && AutomaticBackups.Blocked(state, PlanId) &&
+                        staging.Length != 0 && state.Backups.Length == 1);
                 else Require(state.Revision == 4 && state.Backups.Length == 2 && state.Capture == null &&
                     state.Plans.Single().Verified == state.Backups.Last().PublishedUtc);
             }

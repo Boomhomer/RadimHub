@@ -13,7 +13,9 @@ internal static partial class ManagedTests
     [SupportedOSPlatform("windows")]
     private static async Task Publication(string root)
     {
-        foreach (var point in new[] { ManagedPoint.Reserved, ManagedPoint.Published, ManagedPoint.Recording, ManagedPoint.Recorded })
+        foreach (var point in new[] { ManagedPoint.Reserved, ManagedPoint.StagingCreated, ManagedPoint.StagingRecorded,
+            ManagedPoint.PublicationReady, ManagedPoint.PublicationRenamed, ManagedPoint.Published, ManagedPoint.Recording,
+            ManagedPoint.Recorded })
         {
             string path = Private(root);
             var owner = Owner(path);
@@ -21,9 +23,15 @@ internal static partial class ManagedTests
             owner.MigrateManaged(Profile);
             owner.ConfigureManaged(Profile, 1, Policy);
             await Restart(path, point);
-            if (point == ManagedPoint.Reserved)
+            if (point is ManagedPoint.Reserved or ManagedPoint.StagingRecorded or ManagedPoint.PublicationReady)
             {
-                Require((await owner.CaptureManagedAsync(Profile, PlanId, 1)).Outcome == LocalOutcome.Uncertain);
+                // Retry is pending after the counted interruption; the profile itself is not blocked.
+                Require((await owner.CaptureManagedAsync(Profile, PlanId, 1)).Outcome == LocalOutcome.Skipped);
+                continue;
+            }
+            if (point == ManagedPoint.StagingCreated)
+            {
+                await Decide(owner, path);
                 continue;
             }
             var state = owner.InspectManaged(Profile);
@@ -78,7 +86,40 @@ internal static partial class ManagedTests
         string archive = Path.Combine(interrupted, ManagedArtifact.NameOf(pending.Operation));
         File.Move(archive, archive + ".saved");
         File.Copy(archive + ".saved", archive);
-        Require((await Owner(interrupted).RecoverCaptureAsync(Profile)).Outcome == LocalOutcome.Uncertain &&
-            File.Exists(archive) && capture.InspectManaged(Profile).Capture == pending);
+        Require((await Owner(interrupted).RecoverCaptureAsync(Profile)).Outcome == LocalOutcome.NeedsDecision &&
+            File.Exists(archive) && capture.InspectManaged(Profile) is { Capture: null } isolated &&
+            isolated.Open.Single().Operation == pending.Operation);
+        capture.Checkpoint = null;
+        await Decide(capture, interrupted);
+        Require(File.Exists(archive) && File.Exists(archive + ".saved"));
+    }
+
+    // R13-B: an isolated operation leaves only bound, typed decisions; none of them removes anything.
+    [SupportedOSPlatform("windows")]
+    private static async Task Decide(AutomaticBackups owner, string path)
+    {
+        var state = owner.InspectManaged(Profile);
+        var open = state.Open.Single();
+        var files = Directory.GetFiles(path).Order().ToArray();
+        Require((await owner.CaptureManagedAsync(Profile, PlanId, 1, runNow: true)).Outcome == LocalOutcome.NeedsDecision &&
+            (await owner.RunManagedAsync(Profile, PlanId, default)).Count == 0);
+        Reject(() => owner.DecideManagedAsync(Profile, state.Revision - 1, open.Operation,
+            AutomaticBackups.ManagedDecision.Retain).GetAwaiter().GetResult());
+        Reject(() => owner.DecideManagedAsync(Profile, state.Revision, Guid.NewGuid(),
+            AutomaticBackups.ManagedDecision.Retain).GetAwaiter().GetResult());
+        var again = await owner.DecideManagedAsync(Profile, state.Revision, open.Operation, AutomaticBackups.ManagedDecision.Reconcile);
+        Require(again.Outcome == LocalOutcome.NeedsDecision && owner.InspectManaged(Profile).Revision == state.Revision &&
+            Directory.GetFiles(path).Order().SequenceEqual(files));
+        await owner.DecideManagedAsync(Profile, state.Revision, open.Operation, AutomaticBackups.ManagedDecision.Retain);
+        var kept = owner.InspectManaged(Profile);
+        Require(kept.Open.Single() == open with { Acknowledged = true } && !AutomaticBackups.Blocked(kept, PlanId) &&
+            Directory.GetFiles(path).Where(f => !f.EndsWith("automatic-state.json")).Order()
+                .SequenceEqual(files.Where(f => !f.EndsWith("automatic-state.json"))));
+        Reject(() => owner.DecideManagedAsync(Profile, kept.Revision, open.Operation,
+            AutomaticBackups.ManagedDecision.Retain).GetAwaiter().GetResult());
+        // Documents written before R13 keep their digest: the optional members are absent while unused.
+        Require(!System.Text.Encoding.UTF8.GetString(Pack(kept with { Unresolved = null })).Contains("unresolved"));
+        Require((await owner.CaptureManagedAsync(Profile, PlanId, 1, runNow: true)).Outcome == LocalOutcome.Verified);
+        Require(owner.InspectManaged(Profile).Open.Single().Operation == open.Operation);
     }
 }

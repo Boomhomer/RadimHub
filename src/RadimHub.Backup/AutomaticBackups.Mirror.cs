@@ -9,6 +9,8 @@ internal sealed record ManagedBatch(IReadOnlyList<LocalRun> Local, RetentionStat
 {
     internal Guid[] BlockedPlans { get; init; } = [];
     internal Guid[] BlockedTransfers { get; init; } = [];
+    // Typed decisions the profile is waiting for (R13-B/C); each names its operation, plan, reason and reserved bytes.
+    internal UnresolvedOperation[] Unresolved { get; init; } = [];
 }
 
 public sealed partial class AutomaticBackups
@@ -52,7 +54,8 @@ public sealed partial class AutomaticBackups
             var final = InspectManaged(profile);
             return new(runs, status, transfers)
             {
-                BlockedPlans = final.Plans.Where(p => p.NeedsDecision).Select(p => p.Policy.Id).ToArray(),
+                BlockedPlans = final.Plans.Where(p => p.NeedsDecision || Blocked(final, p.Policy.Id)).Select(p => p.Policy.Id).ToArray(),
+                Unresolved = final.Open,
                 BlockedTransfers = final.Backups.Where(b => b.External?.State == MirrorState.NeedsDecision)
                     .Select(b => b.Id).ToArray()
             };

@@ -68,6 +68,74 @@ internal static partial class BackupFiles
         return true;
     }
 
+    private static byte[] StagedBytes(string directory, Guid operation, LocalBackupIdentity identity) =>
+        AutomaticEvidence.Encode(new { version = 1, root = AutomaticBackups.DirectoryIdentity(directory), phase = "staged",
+            operation, identity });
+
+    private static void RecordStaged(string directory, Guid operation, LocalBackupIdentity identity) =>
+        WriteRecord(directory, operation, "staged", StagedBytes(directory, operation, identity));
+
+    // The staged record names exactly one staging object. Any difference, including a foreign root, is no proof.
+    private static bool IsStaged(string directory, Guid operation, LocalBackupIdentity identity)
+    {
+        string path = IntentPath(directory, operation, "staged");
+        using var file = OpenArtifact(path);
+        _ = LocalBackupFile.Identify(file.SafeFileHandle, path);
+        var expected = StagedBytes(directory, operation, identity);
+        if (file.Length != expected.Length) return false;
+        byte[] bytes = new byte[expected.Length];
+        file.ReadExactly(bytes);
+        return bytes.SequenceEqual(expected);
+    }
+
+    // R13-B: decide an interrupted capture from its own durable evidence only. NotPerformed means: no intent, no
+    // ready/publishing/complete/decision record, no object at the final name, and no staging object left except one that
+    // matches this operation's staged record (removed here by identity). With an intent, only the original FIX-C closure
+    // (ready, nothing published) may close it. Everything else stays Uncertain and is never deleted.
+    [SupportedOSPlatform("windows")]
+    internal static async Task<V2PublicationResult> RecoverUnpublishedAsync(string directory, Guid operation, string finalName,
+        BackupRegistry registry, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(operation, Guid.Empty);
+        RequireArtifactName(finalName);
+        var uncertain = new V2PublicationResult(operation, V2PublicationState.Uncertain);
+        try
+        {
+            bool intent;
+            using (var root = new PrivateBackupDirectory(directory))
+            {
+                directory = root.Path;
+                using var ownership = LocalBackupFile.OpenExclusiveLease(IntentPath(directory, operation, "lock"));
+                intent = Exists(IntentPath(directory, operation, "intent"));
+                if (!intent)
+                {
+                    if (Exists(IntentPath(directory, operation, "ready")) || Exists(IntentPath(directory, operation, "publishing")) ||
+                        Exists(IntentPath(directory, operation, "complete")) || HasDecision(directory, operation) ||
+                        Exists(Path.Combine(directory, finalName)))
+                        return uncertain;
+                    string staging = IntentPath(directory, operation, "archive");
+                    if (!Exists(staging)) return new(operation, V2PublicationState.NotPerformed);
+                    if (!Exists(IntentPath(directory, operation, "staged"))) return uncertain;
+                    using var handle = LocalBackupFile.OpenForRename(staging, false);
+                    var identity = LocalBackupFile.Identify(handle, staging);
+                    if (!IsStaged(directory, operation, identity)) return uncertain;
+                    token.ThrowIfCancellationRequested();
+                    LocalBackupFile.DeleteOwned(handle, staging, identity);
+                    handle.Dispose();
+                    return Exists(staging) ? uncertain : new(operation, V2PublicationState.NotPerformed);
+                }
+            }
+            var observed = await ReconcileV2Async(directory, operation, registry, token).ConfigureAwait(false);
+            if (observed.State is V2PublicationState.Verified or V2PublicationState.Unused)
+                return observed.Receipt?.FileName == finalName ? observed : uncertain;
+            token.ThrowIfCancellationRequested();
+            var closed = await CloseUnusedAsync(directory, operation, registry, token).ConfigureAwait(false);
+            return closed.State == V2PublicationState.Unused && closed.Receipt?.FileName == finalName ? closed : uncertain;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(operation, V2PublicationState.Cancelled); }
+        catch (Exception ex) when (IsFileError(ex) || ex is InvalidDataException or JsonException) { return uncertain; }
+    }
+
     [SupportedOSPlatform("windows")]
     internal static async Task<V2PublicationResult> CloseUnusedAsync(string directory, Guid operation,
         BackupRegistry registry, CancellationToken token, Action<V2PublicationPoint>? fault = null)
