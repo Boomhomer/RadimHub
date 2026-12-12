@@ -17,3 +17,9 @@ Rozsah RO-1 až RO-6 je ověření izolace, čtení recovery, evidence a prostor
 ### RO-1
 
 Release locked restore, initial.log 0 chyb a varování, --backup-v2-lab read PASS v read.log. Kontrola ACL, atributů, jmen, identit, času zápisu a SHA souborů kolem obou čtení včetně režimu Blocked. Alias, cizí adresář, hardlink a zaniklá relace odmítnuty. Audit LabRead.cs bez zakázaných volání. Za chybějící lock vrací sonda nedostupnost, stávající lock se za účelem testu neodstraňuje. Další krok RO-2.
+
+### RO-2 po 3b05182
+
+DiagnosticsPage čte na pozadí pouze na požádání a po uvolnění náhledu. Při blokaci zůstává jedinou přístupnou kartou, bez exportu a retry. Přepnutí či zavření během čtení je odmítnuto. Důkaz o jednotlivých krocích zůstává oddělený od fáze celé operace.
+
+ro2-recovery.log PASS. Skutečné Clean, terminální V2 archiv, ověřený marker nad Committed, zamčený a cizí ukazatel, chybějící a poškozený žurnál. Dvojí čtení a shoda metadat. První kontrola po vytvoření pending odhalila zastaralý LastWriteTime adresáře recovery z enumerace. Před porovnáním obou snímků se nyní načítají aktuální metadata přes Refresh, porovnání zůstalo úplné. ro2-visual.log prošel včetně přechodu po Apply, kontroly otisku a prohlídky snímku terminal (96 DPI, Dark). Další krok RO-3.

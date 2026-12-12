@@ -79,7 +79,7 @@ internal static partial class BackupLab
             form.Lab.Observe(result.Transaction);
             form.Lab.Work.Status = caption;
             form.Lab.Work.Notify();
-            Require(form.Tabs.Enabled != result.Transaction.RequiresRecovery, "recovery interlock");
+            Require(form.Tabs.TabPages[2].Enabled != result.Transaction.RequiresRecovery, "recovery interlock");
             form.Shot("fixture-" + outcome);
         }
     }

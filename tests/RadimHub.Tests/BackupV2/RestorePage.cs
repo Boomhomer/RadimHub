@@ -20,6 +20,7 @@ internal sealed partial class RestorePage : LabPage
     private FileStream? _layoutLock;
     private VerifiedBackup? _archive;
     private V2RestorePreview? _plan;
+    internal Task Released => _release;
     private Task _release = Task.CompletedTask;
     private int _generation;
     private bool _canOmit;

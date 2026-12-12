@@ -20,6 +20,8 @@ internal static partial class BackupLab
             using var handle = item is DirectoryInfo ? LocalBackupFile.HoldDirectory(path) :
                 File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var identity = LocalBackupFile.Identify(handle, path, item is DirectoryInfo);
+            // Directory enumeration can return a cached parent timestamp just after fixture creation.
+            item.Refresh();
             rows.Add($"{path}|{identity}|{acl}|{item.Attributes}|{item.LastWriteTimeUtc.Ticks}");
             if (item is DirectoryInfo folder)
                 foreach (var child in folder.GetFileSystemInfos().OrderBy(x => x.Name)) Visit(child);

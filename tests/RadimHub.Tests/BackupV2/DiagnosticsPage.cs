@@ -1,0 +1,123 @@
+﻿using RadimHub.Restore;
+using RadimHub.Shell.UI;
+using System.Text;
+
+internal sealed partial class DiagnosticsPage : LabPage
+{
+    private readonly LabProfile.Reader _reader;
+    private readonly RestorePage _restore;
+    private readonly Label _status, _journal, _inventory;
+    internal bool Reading { get; private set; }
+
+    internal DiagnosticsPage(LabProfile lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
+    {
+        _reader = new(lab);
+        _restore = restore;
+        Note("Pouze čtení v testovacím profilu. Samostatná pozorování se mohou lišit. Čas je uveden v UTC.");
+        Button("refresh", "Obnovit přehled", async () => await ReadAsync());
+        _status = Note("Dosud nezjištěno.", "probe");
+        _journal = Note("", "journal");
+        _inventory = Note("", "inventory");
+        Note("Při odkladu uvolněte doložený konflikt. Další posouzení patří do oprávněného prostředí. " +
+            "Při blokaci zastavte zápisy, zachovejte důkazy a vyžádejte odborné posouzení.");
+        Note("Dokončení ani ověřený archiv nedokládají současnou obnovitelnost. Pracovní název nedokládá vlastnictví. " +
+            "Nezařazené položky mohou být zámky. Inventář neopravňuje k odstranění.");
+    }
+
+    internal override void LeavePage()
+    {
+        _journal.Text = _inventory.Text = "";
+        _status.Text = "Údaje již nemusí platit. Obnovte přehled.";
+    }
+
+    internal async Task ReadAsync()
+    {
+        if (Reading || Lab.Work.Busy || !Visible) return;
+        Reading = true;
+        LeavePage();
+        _status.Text = "Čtu důkazy… Stav zatím nezjištěn.";
+        Lab.Work.Notify();
+        try
+        {
+            await _restore.Released;
+            if (IsDisposed) return;
+            var text = await Task.Run(() =>
+            {
+                var report = _reader.Journal();
+                var inventory = _reader.Inventory();
+                return (report, inventory);
+            });
+            if (IsDisposed) return;
+            _journal.Text = $"Obnova  •  {text.report.At:u}\n" + Describe(text.report.Value);
+            _inventory.Text = $"Inventář  •  {text.inventory.At:u}\n" +
+                (text.inventory.Value is { } entries ? string.Join("\n", Enum.GetValues<RecoveryArtifactKind>()
+                    .Select(k => Category(k) + "  ·  " + entries.Count(e => e == k))) : "Nezjištěno.");
+            _status.Text = "Čtení skončilo. Údaje platí jen k okamžiku jednotlivých kontrol.";
+        }
+        catch (Exception)
+        {
+            if (!IsDisposed) _status.Text = "Sonda není dostupná. Stav dat nezjištěn.";
+        }
+        finally
+        {
+            Reading = false;
+            if (!IsDisposed) Lab.Work.Notify();
+        }
+    }
+
+    private static string Category(RecoveryArtifactKind kind) => kind switch
+    {
+        RecoveryArtifactKind.ActiveEvidence => "Aktivní důkazy",
+        RecoveryArtifactKind.Blocked => "Blokované",
+        RecoveryArtifactKind.Completed => "Dokončené",
+        RecoveryArtifactKind.VerifiedV2Archive => "Ověřené dochované důkazy V2",
+        RecoveryArtifactKind.Staging => "Pracovní podle názvu",
+        _ => "Nezařazené"
+    };
+
+    internal static string Describe(RecoveryReport? report)
+    {
+        if (report == null) return "Nezjištěno. Nelze bezpečně číst.";
+        if (report is { Reason: "Clean", Advice: RecoveryAdvice.None, Operation: null, State: null })
+            return "Bez čekající obnovy v této kontrole.";
+        var text = new StringBuilder(report.Reason switch
+        {
+            "SharingViolation" => "Zámek • stav nelze potvrdit, posouzení odloženo.",
+            "ArchivedMarker" => "Zůstal ukazatel ověřeného archivu. Nutná odborná kontrola.",
+            "EvidenceConflict" => "Rozpor v důkazech • nutná odborná kontrola.",
+            "VerifiedRecoveryRequired" => "Je nutné zotavení. Diagnostika je nespouští.",
+            _ => "Žurnál nebo ukazatel nelze ověřit. Stav nezjištěn."
+        });
+        if (report.Operation is Guid id && report.State is JournalState state)
+        {
+            text.AppendLine().Append(state switch
+            {
+                JournalState.Committed => "Zapsáno",
+                JournalState.RolledBack => "Vráceno zpět",
+                JournalState.Blocked => "Blokováno",
+                JournalState.RollingBack => "Probíhal návrat",
+                _ => "Připraveno"
+            }).Append($"  •  operace {id:N}");
+        }
+        foreach (var s in report.Steps)
+            text.AppendLine().Append($"Krok {s.Index + 1}  •  záznam {Phase(s.Recorded)}, záměr {Phase(s.Intent)}, " +
+                $"pozorování {Phase(s.Observed)}, ochrana {Proof(s.Protection)}, fyzický stav {Proof(s.Physical)}");
+        return text.ToString();
+    }
+
+    private static string Proof(ProofStatus proof) => proof switch
+    {
+        ProofStatus.NotRequired => "nevyžaduje se", ProofStatus.Verified => "ověřeno",
+        ProofStatus.Mismatch => "neshoda", _ => "nedoloženo"
+    };
+
+    private static string Phase(object? phase) => phase switch
+    {
+        StepState.Waiting => "čeká", StepState.ApplyIntent => "záměr zápisu", StepState.Applied => "zapsáno",
+        StepState.RollbackIntent => "záměr návratu", StepState.Reverted => "vráceno", StepState.Unpublished => "nezveřejněno",
+        SwapPhase.Ready => "připraveno", SwapPhase.ProtectIntent => "záměr ochrany", SwapPhase.Protected => "chráněno",
+        SwapPhase.PublishIntent => "záměr zveřejnění", SwapPhase.Published => "zveřejněno",
+        SwapPhase.WithdrawIntent => "záměr stažení", SwapPhase.Withdrawn => "staženo",
+        SwapPhase.ReturnIntent => "záměr vrácení", SwapPhase.Returned => "vráceno", _ => "nedoloženo"
+    };
+}

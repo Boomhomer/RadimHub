@@ -10,6 +10,7 @@ internal sealed class LabWindow : Form
     internal readonly FluentTabControl Tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Nastavení záloh" };
     internal readonly ManualPage Manual;
     internal readonly RestorePage Restore;
+    internal readonly DiagnosticsPage Diagnostics;
     internal readonly LabProfile Lab;
     private readonly Label _activity = new() { AutoSize = true, Margin = new(12, 10, 8, 0) };
     private readonly HubButton _cancel;
@@ -34,13 +35,16 @@ internal sealed class LabWindow : Form
         Page("Automatické zálohy", new DraftPage(lab));
         Restore = new(lab);
         Page("Obnova", Restore);
+        Diagnostics = new(lab, Restore);
+        Page("Diagnostika", Diagnostics);
+        Tabs.Selecting += (_, e) => { if (lab.Work.Blocked && e.TabPageIndex != 3) e.Cancel = true; };
         Tabs.SelectedIndexChanged += (_, _) => { if (Tabs.SelectedIndex == 2) Restore.Reload(); };
         Tabs.Deselecting += (_, e) =>
         {
-            if (lab.Work.Busy) e.Cancel = true;
+            if (lab.Work.Busy || Diagnostics.Reading) e.Cancel = true;
             else if (e.TabPage?.Controls[0] is LabPage page) page.LeavePage();
         };
-        FormClosing += (_, e) => { if (lab.Work.Busy) e.Cancel = true; };
+        FormClosing += (_, e) => { if (lab.Work.Busy || Diagnostics.Reading) e.Cancel = true; };
         lab.Work.Changed += Status;
         Status();
         Theme(HubTheme.Dark);
@@ -56,10 +60,12 @@ internal sealed class LabWindow : Form
 
     private void Status()
     {
-        Tabs.Enabled = !Lab.Work.Busy && !Lab.Work.Blocked;
+        if (Lab.Work.Blocked && !Lab.Work.Busy && Tabs.SelectedIndex != 3) Tabs.SelectedIndex = 3;
+        for (int i = 0; i < 3; i++) Tabs.TabPages[i].Enabled = !Lab.Work.Blocked;
+        Tabs.Enabled = !Lab.Work.Busy && !Diagnostics.Reading;
         _cancel.Visible = Lab.Work.Busy;
         _activity.Text = "Testovací profil – V2 není aktivní pro běžná data" +
-            (Lab.Work.Busy ? "  •  " + Lab.Work.Status : Lab.Work.Blocked ? "\n" + Lab.Work.Status : "");
+            (Diagnostics.Reading ? "  •  Čtu přehled…" : Lab.Work.Busy ? "  •  " + Lab.Work.Status : Lab.Work.Blocked ? "\n" + Lab.Work.Status : "");
     }
 
     internal void Theme(HubTheme theme)
@@ -215,6 +221,12 @@ internal static partial class BackupLab
         var outcome = Find<Label>(restore, "restoreStatus").Text;
         Require(outcome.Contains("neúplná"), outcome);
         form.Shot("committed");
+        form.Tabs.SelectedIndex = 3;
+        string afterCommit = Audit(form.Lab.Root);
+        await form.Diagnostics.ReadAsync();
+        Require(Find<Label>(form.Diagnostics, "inventory").Text.Contains("V2  ·  1"), "terminal evidence");
+        Require(Audit(form.Lab.Root) == afterCommit, "diagnostics changed data");
+        form.Shot("terminal");
         Require(File.ReadAllText(v1) == "V1" && File.GetLastWriteTimeUtc(v1) == stamp, "V1 sentinel");
         form.Tabs.SelectedIndex = 0;
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
