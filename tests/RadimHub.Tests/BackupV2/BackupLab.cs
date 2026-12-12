@@ -15,6 +15,7 @@ internal static partial class BackupLab
             if (scenario is "pathfinder" or "pathfinder-child") PathfinderTests(scenario == "pathfinder-child").GetAwaiter().GetResult();
             else if (scenario is "lifecycle" or "lifecycle-child") LifecycleTests(scenario == "lifecycle-child").GetAwaiter().GetResult();
             else if (scenario == "space") SpaceTests();
+            else if (scenario == "prism-set") PrismSetTests();
             else if (scenario is "coverage" or "proof-before" or "proof-after") CoverageTests(scenario).GetAwaiter().GetResult();
             else if (scenario == "managed") ManagedFlowTests().GetAwaiter().GetResult();
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();

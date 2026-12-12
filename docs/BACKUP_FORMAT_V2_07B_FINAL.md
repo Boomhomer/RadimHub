@@ -11,14 +11,14 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
-| FIN-6 Prism | zbývá |
+| FIN-6 Prism | projekce ověřena, transakce zbývá |
 | FIN-7 managed integrace v interní kompozici | zbývá |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-6a.
+- **Další krok** FIN-6b.
 
 ## Schválené zadání
 
@@ -195,3 +195,9 @@ InventoryManaged je pozorování vázané na profil, revizi a identitu indexu p�
 AppPaths.LinksFilePath a globální mutex instance patří k sobě. Předání pouhé explicitní cesty by odvodilo testovací mutex. Interní LocatedTarget modulu proto předává skutečnou dvojici cesty a mutexu do téhož RozcestnikLocatedRestoreTarget. Registrace LocatedPathfinderProvider přijímá přímo V2Context a odvozuje links.json z ověřeného cíle. Původní HubComponents, ShellComposition a V1 zůstávají beze změny. Resolver po restartu pracuje s totožným umístěním a journalem, pro rollback používá ověřenou kopii. StorageIdentity je hash, cestou je LivePath.
 
 f5 Release bez varování. pathfinder PASS včetně skutečného modulu na STA a ShellRestoreEditors, odmítnutí bez freeze, potvrzení při freeze, uvolnění a zachování externího sentinelového souboru. Obě metody, cizí mutex, zámek, chybějící cíl, nová identita, druhý plán, rollback a přerušení procesu s opakovaným startem. boundary PASS, V1 14/14 včetně stale editoru. Před aktivací zbývá kvalifikace skutečného lokálního profilu a instance, koordinace všech otevřených editorů a restartu. Žádné automatické vytvoření chybějícího dokumentu.
+
+### FIN-6a – smlouva Prismu
+
+ImageConverterAssetsTarget a PrismAssetTransfer ponechávají V1 import i Merge beze změny. Nová PrismRestoreSet přijímá pouze kompletní Replace v3 s assets. V1/2 nedokládají kompletní sadu podkladů, proto se do této projekce nesmějí normalizovat. Vstupem je vlastní již zřízený profil. Pod library.lock se kontroluje assets/library.json, plochá assets/blobs (nejvýše 64 souborů podle CollectionSnapshot), skutečná cesta ProfilesPath a WorkspacePath. Mimo jsou cache, originály externích obrázků a výstupní adresáře. Kontrola zahrnuje vazby všech profilů a konceptu, doménové dekódování, identitu a SHA obsahu každého členu. Chybějící, přebytečný nebo poškozený obsah se neopravuje. Kandidáty dokumentů vytvářejí stávající plánovače. Kapacita musí zahrnout staging a druhou materializaci celé projekce, původní objekty zůstanou přidělené při přesunu pod recovery.
+
+Vlastní f6a2, locked Release bez varování, prism-set PASS včetně druhé identity, locku, starých verzí a poškození. První běh f6a zachytil platný library.json.write.lock, nyní omezen na konkrétní prázdný vedlejší soubor. V1 SPB-07C.3 transfer 6/6. UI zatím bez zápisu.

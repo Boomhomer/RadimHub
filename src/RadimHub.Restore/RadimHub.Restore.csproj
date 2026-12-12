@@ -11,6 +11,7 @@
     <InternalsVisibleTo Include="RadimHub.Shell" />
     <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
     <InternalsVisibleTo Include="Rozcestnik.Module" />
+    <InternalsVisibleTo Include="ImageConverter.Module" />
     <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
     <InternalsVisibleTo Include="RadimHub.Kalendar" />
     <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />

@@ -74,7 +74,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
     [DllImport("kernel32.dll")]
     private static extern bool FindClose(IntPtr search);
 
-    private static void RequireMainStream(string path)
+    internal static void RequireMainStream(string path)
     {
         const int endOfStreams = 38;
         var search = FindFirstStreamW(path, 0, out var stream, 0);

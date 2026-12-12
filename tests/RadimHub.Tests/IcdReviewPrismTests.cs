@@ -78,7 +78,7 @@ internal static class IcdReviewPrismTests
 
     private static readonly byte[] Red = Png(40, 10, Color.Red), Green = Png(30, 30, Color.Green);
 
-    private static ConverterProfile Uses(params Guid[] assets) => WithOverlay(ConverterRules.Factory, assets.Select(id => Overlay(id)).ToArray());
+    internal static ConverterProfile Uses(params Guid[] assets) => WithOverlay(ConverterRules.Factory, assets.Select(id => Overlay(id)).ToArray());
 
     /// <summary>The ways a copy can be damaged while the manifest stays correct.</summary>
     private static readonly (string Name, Action<string, byte[]> Damage)[] Damages =
