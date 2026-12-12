@@ -127,14 +127,19 @@ public sealed partial class AutomaticBackups
 
     // R13-D3: a recorded time further ahead than a small correction means the clock moved back. Nothing is rewritten.
     internal static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
+    // The writer refuses the default timestamp. Even the longest cooldown must fit before admission.
+    private static bool ClockRange(DateTimeOffset now) => now.Offset == TimeSpan.Zero &&
+        now != default && DateTimeOffset.MaxValue - now >= HoldMaximum;
+
     internal static bool ClockAnomaly(PlanProgress p, DateTimeOffset now) =>
-        p.Verified > now + ClockTolerance || p.Attempt > now + ClockTolerance ||
-        p.Retry > now + TimeSpan.FromMinutes(15 << 2) + ClockTolerance || p.Hold?.Until > now + HoldMaximum + ClockTolerance;
+        !ClockRange(now) || p.Verified - now > ClockTolerance || p.Attempt - now > ClockTolerance ||
+        p.Retry - now > TimeSpan.FromMinutes(60) + ClockTolerance || p.Hold?.Until - now > HoldMaximum + ClockTolerance;
 
     // HOTFIX-Q04 (SPB-Q04-F01): the bounded wait after the writer reached the ceiling.
     internal static readonly TimeSpan HoldMaximum = TimeSpan.FromHours(24);
     internal static BudgetHold HoldAfter(PlanProgress p, DateTimeOffset now, long limit)
     {
+        Require(ClockRange(now));
         int count = Math.Min(6, (p.Hold?.Count ?? 0) + 1);
         var delay = TimeSpan.FromMinutes(60 << (count - 1));
         return new(now + (delay < HoldMaximum ? delay : HoldMaximum), limit, count);
@@ -149,6 +154,7 @@ public sealed partial class AutomaticBackups
     private PlanProgress Interrupted(PlanProgress progress, Guid operation, string reason)
     {
         var now = engine.Time.GetUtcNow();
+        if (!ClockRange(now)) return progress with { NeedsDecision = true, Retry = null };
         int failures = Math.Min(4, progress.Failures + 1);
         return progress with { Failures = failures, NeedsDecision = progress.NeedsDecision || failures >= 4,
             Retry = RetryAt(now, failures), Interrupted = new(operation, reason, now) };
@@ -213,6 +219,7 @@ public sealed partial class AutomaticBackups
         Require(plan.Revision == policyRevision);
         CheckSelection(plan);
         var now = engine.Time.GetUtcNow();
+        if (!ClockRange(now)) return new(id, LocalOutcome.NeedsDecision, Reason: "clock-range");
         if (UnknownReservation(state)) return new(id, LocalOutcome.NeedsDecision, Reason: "unknown-reservation");
         if (Blocked(state, id)) return new(id, LocalOutcome.NeedsDecision);
         if (clockDecision is { } observed)
@@ -290,25 +297,34 @@ public sealed partial class AutomaticBackups
         }
         if (result.State is not (V2PublicationState.Failed or V2PublicationState.Cancelled) || result.Receipt != null)
             return new(id, LocalOutcome.Uncertain);
+        var at = engine.Time.GetUtcNow();
+        if (!ClockRange(at))
+        {
+            Save(state, Update(state, progress with { NeedsDecision = true }) with { Capture = null });
+            return new(id, LocalOutcome.NeedsDecision, Reason: "clock-range");
+        }
         if (result.State == V2PublicationState.Cancelled || exceeded)
         {
             // A cancellation or a reached ceiling is no failure of the plan: no count and no retry back-off. A reached
             // ceiling holds the unchanged plan back instead (SPB-Q04-F01), so it does not rewrite the same bytes every tick.
             string reason = exceeded ? "budget" : "cancelled";
-            var at = engine.Time.GetUtcNow();
             Save(state, Update(state, progress with { Interrupted = new(capture.Operation, reason, at),
                 Hold = exceeded ? HoldAfter(progress, at, limit) : progress.Hold }) with { Capture = null });
             return exceeded ? new(id, LocalOutcome.NeedsDecision, Reason: "budget") : new(id, LocalOutcome.Cancelled);
         }
         int failures = progress.Failures + 1;
         var failed = progress with { Failures = failures, NeedsDecision = failures >= 4,
-            Retry = RetryAt(engine.Time.GetUtcNow(), failures) };
+            Retry = RetryAt(at, failures) };
         Save(state, Update(state, failed) with { Capture = null });
         return new(id, LocalOutcome.Failed);
     }
 
-    internal static DateTimeOffset? RetryAt(DateTimeOffset now, int attempts) =>
-        attempts >= 4 ? null : now.AddMinutes(15 << (attempts - 1));
+    internal static DateTimeOffset? RetryAt(DateTimeOffset now, int attempts)
+    {
+        if (attempts >= 4) return null;
+        Require(ClockRange(now) && attempts >= 1);
+        return now.AddMinutes(15 << (attempts - 1));
+    }
 
     internal static bool Due(PlanProgress p, DateTimeOffset now, bool runNow = false) =>
         p.Policy.Enabled && !p.NeedsDecision && p.Failures < 4 && !(p.Attempt > now || p.Retry > now || p.Verified > now) &&
@@ -341,10 +357,11 @@ public sealed partial class AutomaticBackups
             archive.Components.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => (c.Id, c.PayloadVersion))
                 .SequenceEqual(plan.Components.Zip(plan.Versions)));
         var now = engine.Time.GetUtcNow();
-        Require(now >= started);
+        if (!ClockRange(now) || now < started || now < archive.CreatedUtc || archive.CreatedUtc < started)
+            return Hold("clock-during-publication");
         var item = new ManagedArtifact(proof.BackupId, 2, proof.Length, proof.Sha256, proof.Identity, false, plan.Id,
             plan.Scope, now, proof, Proofs(archive), [.. archive.Warnings], plan.Destination is { } dest
-                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence);
+                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence, archive.CreatedUtc);
         using var stable = await VerifiedLease(item, CancellationToken.None).ConfigureAwait(false);
         CheckReceipt(item);
         bool accept = item.Complete || (plan.AllowIncomplete &&
@@ -353,7 +370,10 @@ public sealed partial class AutomaticBackups
                 w.TargetId == "kalendar.workspace"));
         var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept,
             Hold = null };
+        if (pending?.Reason == "clock-during-publication") done = progress;
         Checkpoint?.Invoke(ManagedPoint.Recording);
+        var finished = engine.Time.GetUtcNow();
+        if (!ClockRange(finished) || finished < now) return Hold("clock-during-publication");
         Save(state, Update(remaining, done) with { Backups = [.. state.Backups, item] });
         Checkpoint?.Invoke(ManagedPoint.Recorded);
         return new(plan.Id, !accept ? LocalOutcome.NeedsDecision : item.Complete ? LocalOutcome.Verified : LocalOutcome.Warning, item);
@@ -383,13 +403,14 @@ public sealed partial class AutomaticBackups
         {
             var policy = progress.Policy;
             if (runs.Any(r => r.Plan == policy.Id) || (runNow != null && runNow != policy.Id) || Blocked(state, policy.Id)) continue;
-            if (policy.Enabled && ClockAnomaly(progress, engine.Time.GetUtcNow()))
+            var current = engine.Time.GetUtcNow();
+            if (policy.Enabled && ClockAnomaly(progress, current))
             {
                 // Reported, never skipped silently and never bypassed by run-now.
-                runs.Add(new(policy.Id, LocalOutcome.NeedsDecision, Reason: "clock"));
+                runs.Add(new(policy.Id, LocalOutcome.NeedsDecision, Reason: ClockRange(current) ? "clock" : "clock-range"));
                 continue;
             }
-            if (!Due(progress, engine.Time.GetUtcNow(), runNow.HasValue)) continue;
+            if (!Due(progress, current, runNow.HasValue)) continue;
             try
             {
                 var result = await CaptureManagedAsync(profile, policy.Id, policy.Revision, token, runNow.HasValue, coverage)

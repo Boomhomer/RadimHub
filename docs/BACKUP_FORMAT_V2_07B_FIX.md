@@ -39,3 +39,11 @@ Všech pět procesů exit 0 znamená úspěšnou reprodukci chyb. Původní stav
 - Nové ManagedReservations a BudgetArithmetic testují i neplatný a chybějící intent, legacy 1 B, rozpočet krátký o bajt, hranici 32 GiB, přetečení, návrat původní identity a stálý digest. Původní b2-managed 6/7 odhalil očekávání, že po StagingCreated bez dokladu délky Retain uvolní místo. Test nyní vyžaduje úplnou rezervaci a žádnou změnu revize. Při doloženém intentu dál vyžaduje pozitivní pokračování. Druhý Retain kontroluje idempotenci místo výjimky v souladu se schválenou smlouvou.
 
 Finální BFX-2 b2fix-managed.log 7/7, b2-retention.log 3/3 (Managed Retention RemovalCrash), b2-integration.log 15/15. Verze beze změny. Pokračuje BFX-3.
+
+### BFX-3 · G07-F02 a OBS02
+
+- Při návratu UTC za začátek, čas manifestu nebo čas kontroly před Save zůstane publikace držená jako clock-during-publication. Společná cesta pro capture, recovery a rozhodnutí zachová receipt, závazek a Sequence. Selže-li samotné uložení, platí dosavadní journal a opakované ověření. ClockProbe v clock/g1.log má pending prázdné a druhý plán Verified. Korekce vyžaduje samostatné rozhodnutí nad aktuální revizí.
+- Nepovinné CapturedUtc se kontroluje proti manifestu při VerifiedLease, null chybí v kanonickém JSON jako v BFX-2. PublishedUtc je okamžik ověření, stáří určuje jen Sequence. Plánování používá UTC a rozdíly pro toleranci. Délka I/O se neodvozuje z UTC, pro místní timeout procesu slouží relativní časovač. Žádné sliby okamžitého přerušení I/O. Mimo UTC, u výchozí hodnoty a bez prostoru na maximální hold je výsledek clock-range. Mirror nepočítá neplatný retry.
+- b3-managed 7/7 včetně order, hold, retry a cancel. Po doplnění kontroly před Save a obsluhy aktivní operace při krajním UTC prošla znovu skupina b3r-limits 1/1 přes nový filtr --managed-limits. ManagedClock zahrnuje posun o −365 dní, −1 tick s cancel, +365 dní, oba extrémy, neplatný offset, cizí plán, stale revizi, digest a kill po rename se dvěma novými procesy.
+
+Settings Integration b3-integration 15/15. BFX-3 hotovo pro interní review, další BFX-4.

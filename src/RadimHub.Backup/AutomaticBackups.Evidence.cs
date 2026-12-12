@@ -270,7 +270,7 @@ public sealed partial class AutomaticBackups
         file.Position = 0;
         var archive = await new BackupContentReader(engine.Registry).ReadStableAsync(file, null, token).ConfigureAwait(false);
         Require(archive.BackupId == item.Id && archive.FormatVersion == item.Format);
-        Require(archive.Kind == BackupKind.Scheduled);
+        Require(archive.Kind == BackupKind.Scheduled && (item.CapturedUtc == null || item.CapturedUtc == archive.CreatedUtc));
         if (item.Format == 2) Require(Proofs(archive).SequenceEqual(item.Payloads) && archive.Warnings.SequenceEqual(item.Warnings));
         return archive;
     }

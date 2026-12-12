@@ -28,7 +28,8 @@ internal static class Program
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
-        bool managedOnly = args is [_, "--managed"];
+        bool limitsOnly = args is [_, "--managed-limits"];
+        bool managedOnly = limitsOnly || args is [_, "--managed"];
         bool publicationOnly = args is [_, "--publication"];
         if (managedOnly || publicationOnly) args = [args[0]];
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
@@ -69,6 +70,7 @@ internal static class Program
             ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
+        if (limitsOnly) tests = tests.Where(t => t.Name.StartsWith("Managed budgets,", StringComparison.Ordinal)).ToArray();
         if (managedOnly) tests = tests.Where(t => t.Name.StartsWith("Managed", StringComparison.Ordinal)).ToArray();
         if (publicationOnly) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(V2PublicationTests)).ToArray();
         foreach (var test in tests)

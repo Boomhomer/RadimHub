@@ -17,7 +17,8 @@ internal interface IManagedCoverage
 internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sha256, LocalBackupIdentity Identity,
     bool Pinned, Guid? Plan, string? Scope, DateTimeOffset? PublishedUtc, V2Receipt? Receipt,
     PayloadProof[] Payloads, Warning[] Warnings, Mirror? External,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CapturedUtc = null)
 {
     internal bool Complete => Format == 2 && Warnings.Length == 0 && Payloads.All(p => p.Status == BackupComponentStatus.Supported);
     internal string Name => Format == 1 ? $"radimhub-auto-{Id:N}.json" : NameOf(Receipt!.Operation);
@@ -174,7 +175,9 @@ internal static class AutomaticEvidence
         foreach (var item in state.Backups)
         {
             if (item is null) throw Invalid();
-            Require(item.Format == 2 || item.Sequence == null);
+            Require(item.Format == 2 || (item.Sequence == null && item.CapturedUtc == null));
+            Require(item.CapturedUtc == null || (Utc(item.CapturedUtc) && item.CapturedUtc != DateTimeOffset.MinValue &&
+                item.CapturedUtc <= item.PublishedUtc));
             Numbered(item.Sequence);
             Require(item.Id != Guid.Empty && ids.Add(item.Id) && objects.Add(item.Identity) && item.Identity.FileIndex != 0 &&
                 item.Identity.Volume == state.Root.Volume && BackupFiles.IsDigest(item.Sha256) && item.Size > 0 &&

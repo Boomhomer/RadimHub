@@ -20,6 +20,7 @@ internal static partial class ManagedTests
         await Ceilings(root);
         await Cancellation(root);
         await ClockJumps(root);
+        await PublicationClock(root);
         await BusyAndFootprint(root);
     }
 

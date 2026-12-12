@@ -125,11 +125,11 @@ internal static partial class ManagedTests
         Reject(() => fresh.MigrateManaged(Profile, true));
     }
 
-    private static async Task Restart(string path, ManagedPoint point)
+    private static async Task Restart(string path, ManagedPoint point, bool rollback = false)
     {
         string marker = Path.Combine(path, ".managed-test-" + Profile.ToString("N"));
         File.WriteAllText(marker, point.ToString());
-        foreach (string action in new[] { "stop", "recover", "recover" })
+        foreach (string action in rollback ? new[] { "stop", "clock", "clock" } : new[] { "stop", "recover", "recover" })
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!)
             {
@@ -157,6 +157,19 @@ internal static partial class ManagedTests
     {
         Require(File.ReadAllText(Path.Combine(path, ".managed-test-" + Profile.ToString("N"))) == point.ToString());
         var owner = Owner(path);
+        if (action == "clock")
+        {
+            var prior = owner.InspectManaged(Profile);
+            var start = prior.Capture?.Started ?? prior.Open.Single().Since;
+            var recovery = Owner(path, new Clock { Now = start.AddDays(-365) });
+            await recovery.RecoverCaptureAsync(Profile);
+            var after = recovery.InspectManaged(Profile);
+            Require(after.Capture == null && after.Open.Single() is
+                { Sequence: 1, Reason: "clock-during-publication", Intent: not null } &&
+                after.Revision == prior.Revision + (prior.Capture == null ? 0 : 1));
+            Console.WriteLine(action);
+            return 0;
+        }
         if (action == "stop") owner.Checkpoint = current =>
         {
             if (point != current) return;

@@ -20,6 +20,17 @@ public sealed partial class AutomaticBackups
         IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
     {
         var status = RetentionStatus.NotRequested;
+        if (!ClockRange(engine.Time.GetUtcNow()))
+        {
+            LocalRun range = new(Guid.Empty, LocalOutcome.NeedsDecision, Reason: "clock-range");
+            if (InspectManaged(profile).Capture == null) return new([range], status, []);
+            try
+            {
+                var recovered = await RecoverCaptureAsync(profile, token).ConfigureAwait(false);
+                return new([recovered, range], status, []) { Unresolved = InspectManaged(profile).Open };
+            }
+            catch (ManagedBusyException) { return new([new(Guid.Empty, LocalOutcome.Busy), range], status, []); }
+        }
         if (InspectManaged(profile).Deleting != null)
         {
             // An unproven removal becomes an isolated decision (R13-C); the rest of the profile then carries on.
@@ -85,7 +96,9 @@ public sealed partial class AutomaticBackups
         Require(state.Deleting == null && state.Capture == null);
         var item = state.Backups.Single(b => b.Id == id);
         var mirror = item.External ?? throw new InvalidDataException("Transfer was not requested.");
-        if (mirror.State is MirrorState.Verified or MirrorState.NeedsDecision || mirror.RetryUtc > engine.Time.GetUtcNow()) return mirror;
+        var now = engine.Time.GetUtcNow();
+        if (mirror.State is MirrorState.Verified or MirrorState.NeedsDecision || mirror.RetryUtc > now) return mirror;
+        Require(ClockRange(now));
         var policy = state.Plans.Single(p => p.Policy.Id == item.Plan);
         if (!policy.Policy.Enabled || policy.NeedsDecision || policy.Policy.Destination != mirror.Destination ||
             policy.Policy.Scope != item.Scope || mirror.Destination == state.Root)
@@ -132,9 +145,10 @@ public sealed partial class AutomaticBackups
         catch (IOException) { outcome = reconcile ? MirrorState.Uncertain : MirrorState.Failed; }
         catch (Exception ex) when (Operational(ex)) { outcome = MirrorState.NeedsDecision; }
         Checkpoint?.Invoke(ManagedPoint.Mirrored);
-        if (attempt >= 4 && outcome != MirrorState.Verified) outcome = MirrorState.NeedsDecision;
+        var finished = engine.Time.GetUtcNow();
+        if ((!ClockRange(finished) || attempt >= 4) && outcome != MirrorState.Verified) outcome = MirrorState.NeedsDecision;
         return Record(active with { State = outcome, Receipt = receipt, RetryUtc =
-            outcome is MirrorState.NeedsDecision or MirrorState.Verified ? null : RetryAt(engine.Time.GetUtcNow(), attempt) });
+            outcome is MirrorState.NeedsDecision or MirrorState.Verified ? null : RetryAt(finished, attempt) });
 
         Mirror Record(Mirror value)
         {
