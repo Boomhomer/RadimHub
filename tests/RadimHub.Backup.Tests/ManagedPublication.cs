@@ -27,6 +27,10 @@ internal static partial class ManagedTests
                 continue;
             }
             var state = owner.InspectManaged(Profile);
+            var index = File.ReadAllBytes(Path.Combine(path, "automatic-state.json"));
+            Reject(() => owner.SetPinned(state.Backups.First().Id, true));
+            Reject(() => owner.RunIfDueAsync(new() { Enabled = true }).GetAwaiter().GetResult());
+            Require(index.SequenceEqual(File.ReadAllBytes(Path.Combine(path, "automatic-state.json"))));
             var item = state.Backups.Last();
             using (var stream = await owner.OpenManagedAsync(Profile, item.Id)) Require(stream.Length == item.Size);
             var big = item with { Size = 5 * Budgets.GiB, Receipt = item.Receipt! with { Length = 5 * Budgets.GiB } };

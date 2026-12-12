@@ -27,6 +27,9 @@ internal static partial class ManagedTests
         var c = Make(2, Budgets.GiB + 1);
         Require(Plan().Before == 0 && Plan(a).After == a.Size && Plan(a, b).Status == RetentionStatus.Satisfied);
         Require(Plan(a, c).Rows.Single(r => r.Remove).Reason == "bytes");
+        var partial = ManagedRetention.Plan(empty with { Backups = [a, b, c with { PublishedUtc = time.AddSeconds(1) }] },
+            new HashSet<Guid> { a.Id, b.Id });
+        Require(partial.Status == RetentionStatus.Blocked && partial.Rows.All(r => !r.Remove));
         Require(Plan(a, b, c).Rows.First().Reason == "count");
         Require(Plan(b, c).Rows.First().Artifact.Id == Plan(c, b).Rows.First().Artifact.Id);
         Require(Plan(a with { Pinned = true }, c).Status == RetentionStatus.Blocked);

@@ -25,8 +25,8 @@ internal static class ManagedRetention
             var items = group.ToArray();
             int count = items.Count(b => !b.Pinned);
             long bytes = items.Sum(b => b.Size);
-            var usable = items.Where(b => b.Scope == scope && b.Complete && verified.Contains(b.Id)).ToArray();
-            var keep = usable.LastOrDefault();
+            // A partial qualification must not silently shift the retention frontier backwards.
+            var keep = items.LastOrDefault(b => b.Scope == scope && b.Complete);
             var candidates = new List<ManagedArtifact>();
             foreach (var item in items)
             {
@@ -37,7 +37,12 @@ internal static class ManagedRetention
                     !verified.Contains(item.Id) ? "unproven" : item == keep ? "last" : "within";
                 reasons.Add(item.Id, reason);
                 if (reason == "within") candidates.Add(item);
-                if (reason == "scope") blocked = true;
+                if (item.Scope != scope) blocked = true;
+            }
+            if (keep == null || !verified.Contains(keep.Id))
+            {
+                foreach (var item in candidates) reasons[item.Id] = "unproven-replacement";
+                candidates.Clear();
             }
             foreach (var item in candidates)
             {
