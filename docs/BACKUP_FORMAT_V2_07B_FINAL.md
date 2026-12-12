@@ -8,7 +8,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 |---|---|
 | FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
 | FIN-2 externí NeedsDecision | interní API ověřeno |
-| FIN-3 trvalý důkaz obnovitelnosti | obnova 3a/b ověřena, retence zbývá |
+| FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
 | FIN-4 sidecary a fyzická režie | zbývá |
 | FIN-5 Pathfinder | zbývá |
 | FIN-6 Prism | zbývá |
@@ -18,7 +18,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-3c.
+- **Další krok** FIN-4.
 
 ## Schválené zadání
 
@@ -177,3 +177,9 @@ f3ar --managed-proof 1/1 po opravě kolize jmen, Release bez varování. Starý 
 Pouze úplný Shell v1 bez omise, warningu, historického přijetí či jiné komponenty. V2Context.QualifyShellAsync používá vlastní profil, rodiče grantu, povinné kořeny včetně recovery a privátní nový workspace. Registruje skutečný ShellComponentProvider. Vyžaduje oba dokumenty, známou kapacitu, Replace a Committed přes ManagedCoverage.Qualify. Po kontrole žurnálu čte revize obou dokumentů, porovnává je s kandidáty a znovu načte a validuje doménovou projekci. Zdroj drží po celou dobu, pod zámkem znovu vyžaduje odpovídající revizi, receipt, obsah, identitu, čas a rozsah. Otisk prostředí zahrnuje MVID modulů, proces, OS a runtime. Zbytky workspace se hlásí, výstupy transakce se automaticky nemažou.
 
 Přesné tři položky allowlistu pro V2Context.QualifyShellAsync jsou QualificationWorkspace.CreateSynthetic, ManagedCoverage.Qualify, AutomaticBackups.RecordQualificationAsync. Bez UI vstupu. f3b Release čistý, boundary 2037 metod, 3/3 volání, 14 odmítnutí grantu. coverage PASS po skutečném kill před Save bez dokladu a po Save s platným dokladem v novém procesu. Pouhé otevření ani cancel doklad nezaložily. Opraven zápis řádku FIN-3 v tabulce předání.
+
+## FIN-3c · použití dokladu
+
+PersistedCoverage čte aktuální index a porovnává uložený doklad s požadovaným včetně odvolání. Kontroluje registr, policy, prostředí, UTC, oba receipty a skutečný obsah. Při výmazu CheckQualified pro kandidáta a náhradu používá již držené handly a Matches. Po uložení záměru znovu kontroluje platnost. RevokeQualification vyžaduje operaci dokladu a aktuální revizi. Stávající testovací IManagedCoverage zůstává pro původní testy, pro nový syntetický tok je povolen jen persisted adaptér.
+
+f3c Release, boundary a coverage PASS. Po restartu potvrzeny neplatné prostředí, výměna za stejné bajty, změna délky, opětovné uznání vráceného objektu. Rollover Count 1 s dokladem. Bez kvalifikace náhrady a po odvolání Blocked, po nové obnově odstraněna pouze Sequence 1. Načten zbylý doklad. Znovupoužití po výměně MVID úmyslně vyžaduje novou obnovu. Náklady opětovného čtení dokladů a archivů ve velkém profilu zbývají pro 08A. Kill uvnitř NTFS výměny ani výpadek napájení neověřen.

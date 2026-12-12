@@ -19,6 +19,7 @@ public sealed partial class AutomaticBackups
             BackupFiles.ReadReceipt(_directory, proof.Operation, false) == proof with { Completed = false });
     }
 
+    [SupportedOSPlatform("windows")]
     private async Task CheckQualified(ManagedArtifact item, ManagedPlan plan, FileStream file,
         IManagedCoverage coverage, CancellationToken token)
     {
@@ -26,7 +27,7 @@ public sealed partial class AutomaticBackups
         CheckReceipt(item);
         var archive = await VerifyArtifact(file, Path.Combine(_directory, item.Name), item, token).ConfigureAwait(false);
         Require(item.Scope == plan.Scope && archive.Scope == plan.Mode.ToString().ToLowerInvariant() &&
-            !archive.IsIncomplete && coverage.Covers(item) &&
+            !archive.IsIncomplete && (coverage is Persisted durable ? durable.Matches(item) : coverage.Covers(item)) &&
             item.Payloads.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => (p.Id, p.Version))
                 .SequenceEqual(plan.Components.Zip(plan.Versions)));
     }
@@ -70,6 +71,7 @@ public sealed partial class AutomaticBackups
                 Checkpoint?.Invoke(ManagedPoint.RemovalIntent);
                 using var check = new PrivateBackupDirectory(_directory);
                 Require(Hash(Pack(LoadIndex(profile))) == Hash(Pack(pending)));
+                if (coverage is Persisted durable) Require(durable.Matches(target) && durable.Matches(keep));
                 CheckReceipt(target);
                 CheckReceipt(keep);
                 Require(LocalBackupFile.Identify(replacement.SafeFileHandle, Path.Combine(_directory, keep.Name)) == keep.Identity);

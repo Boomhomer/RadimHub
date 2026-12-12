@@ -6,6 +6,56 @@ namespace RadimHub.Backup;
 public sealed partial class AutomaticBackups
 {
     [SupportedOSPlatform("windows")]
+    internal ManagedIndex RevokeQualification(Guid profile, long revision, Guid id, Guid operation)
+    {
+        using var root = new PrivateBackupDirectory(_directory);
+        using var lease = LockIndex();
+        using var gate = engine.EnterLocalBackup() ?? throw new InvalidOperationException();
+        var state = LoadIndex(profile);
+        Require(state.Revision == revision && state.Capture == null && state.Deleting == null);
+        var item = state.Backups.Single(b => b.Id == id);
+        var proof = item.Qualification ?? throw new InvalidDataException();
+        Require(proof.Operation == operation && !proof.Revoked);
+        return Save(state, Change(state, item with { Qualification = proof with { Revoked = true } }));
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal IManagedCoverage PersistedCoverage(Guid profile, string environment) =>
+        new Persisted(this, profile, environment);
+
+    [SupportedOSPlatform("windows")]
+    private sealed class Persisted(AutomaticBackups owner, Guid profile, string environment) : IManagedCoverage
+    {
+        internal bool Matches(ManagedArtifact item)
+        {
+            if (item.Qualification is not { Revoked: false } proof || proof.Profile != profile) return false;
+            var state = owner.LoadIndex(profile);
+            var active = state.Backups.SingleOrDefault(b => b.Id == item.Id);
+            var progress = state.Plans.SingleOrDefault(p => p.Policy.Id == item.Plan);
+            if (progress == null || active == null || active.Qualification != proof || state.Root != proof.Root ||
+                progress.Policy.Components is not [BackupComponentIds.Shell] || RestoreProof.Bind(active) != proof.Binding)
+                return false;
+            owner.CheckSelection(progress.Policy);
+            var now = owner.CurrentTime();
+            return ClockRange(now) && !ClockAnomaly(progress, now) && proof.Applies(item, progress.Policy, environment, now);
+        }
+
+        public bool Covers(ManagedArtifact item)
+        {
+            try
+            {
+                if (!Matches(item)) return false;
+                owner.CheckReceipt(item);
+                using var stable = owner.VerifiedLease(item, CancellationToken.None).GetAwaiter().GetResult();
+                return Matches(item);
+            }
+            catch (Exception ex) when (Operational(ex)) { return false; }
+        }
+    }
+
+    private DateTimeOffset CurrentTime() => engine.Time.GetUtcNow();
+
+    [SupportedOSPlatform("windows")]
     internal async Task<ManagedIndex> RecordQualificationAsync(Guid profile, long revision, Guid id, Guid operation,
         string binding, string environment, string result, CancellationToken token)
     {
