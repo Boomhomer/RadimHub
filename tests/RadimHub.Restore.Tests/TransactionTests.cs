@@ -493,6 +493,9 @@ internal static partial class TransactionTests
 
     internal static async Task CollectionEvidence(string root)
     {
+        Require(RestoreCoordinator.IsRecoveryTransient(new IOException("outer", new IOException("inner",
+            new System.ComponentModel.Win32Exception(32)))));
+        Require(!RestoreCoordinator.IsRecoveryTransient(new IOException("denied", new System.ComponentModel.Win32Exception(5))));
         var s = await Scenario.Create(root, true);
         var original = s.Target.ReadRevision();
         var sentinel = DiskTransaction.Revision(s.Sentinel);
@@ -510,7 +513,7 @@ internal static partial class TransactionTests
             Expect(s.Coordinator.Recover(), reversing ? RestoreOutcome.RolledBack : RestoreOutcome.Clean);
             Require(s.Target.ReadRevision() == original && DiskTransaction.Revision(s.Sentinel) == sentinel);
         }
-        foreach (string change in new[] { "lock", "space", "missing", "extra", "parent", "same", "foreign", "marker", "journal", "version" })
+        foreach (string change in new[] { "lock", "rename-lock", "space", "missing", "extra", "parent", "same", "foreign", "marker", "journal", "version" })
         {
             string dir = Directory.CreateDirectory(Path.Combine(s.Root, change)).FullName;
             var test = await Scenario.Create(dir, true);
@@ -527,7 +530,8 @@ internal static partial class TransactionTests
             string saved = DiskTransaction.Old(pending, 0), local = Path.Combine(saved, "local.bin");
             string journal = RestoreJournal.JournalPath(pending);
             var recover = test.Coordinator;
-            using var locked = change == "lock" ? File.Open(local, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            using var locked = change is "lock" or "rename-lock" ?
+                File.Open(local, FileMode.Open, FileAccess.Read, change == "lock" ? FileShare.None : FileShare.ReadWrite) : null;
             switch (change)
             {
                 case "space": recover.Volumes = _ => new("full", 0); break;
@@ -559,15 +563,33 @@ internal static partial class TransactionTests
                     break;
             }
             var identity = DiskTransaction.DirectoryId(live);
-            var expected = change == "lock" ? RestoreOutcome.Deferred : RestoreOutcome.Blocked;
+            var beforeReport = File.ReadAllBytes(journal);
+            var report = recover.Diagnose();
+            if (change == "extra")
+            {
+                Require(report.Steps.Length == 2 && report.Advice == RecoveryAdvice.ExpertReview &&
+                    report.Steps[0].Protection == ProofStatus.Verified && report.Steps[0].Physical != ProofStatus.Verified);
+                string export = Path.Combine(dir, "diagnostics");
+                CreatePrivate(export);
+                var first = recover.ExportDiagnostic(export);
+                var second = recover.ExportDiagnostic(export);
+                Require(first != second && File.ReadAllBytes(first).SequenceEqual(File.ReadAllBytes(second)) &&
+                    !File.ReadAllText(first).Contains(dir, StringComparison.OrdinalIgnoreCase));
+            }
+            if (change is "marker" or "journal" or "version") Require(report.Advice == RecoveryAdvice.ExpertReview);
+            Require(File.ReadAllBytes(journal).SequenceEqual(beforeReport));
+            var expected = change is "lock" or "rename-lock" ? RestoreOutcome.Deferred : RestoreOutcome.Blocked;
             Expect(recover.Recover(), expected);
             Expect(recover.Recover(), expected);
-            Require(DiskTransaction.DirectoryId(live) == identity && Directory.Exists(pending));
+            if (change == "rename-lock")
+                Require(!Directory.Exists(live) && DiskTransaction.DirectoryId(DiskTransaction.New(pending, 0)) == identity);
+            else Require(DiskTransaction.DirectoryId(live) == identity);
+            Require(Directory.Exists(pending));
             Reject(() => { using var writer = test.Gate.EnterWriter(); });
             locked?.Dispose();
             Require(CollectionSnapshot.Read((CollectionTarget)test.Target, change == "missing" ? saved + ".moved" : saved).Revision == prior);
             Require(DiskTransaction.Revision(test.Sentinel) == proof);
-            if (change is "lock" or "space") Expect(test.Coordinator.Recover(), RestoreOutcome.RolledBack);
+            if (change is "lock" or "rename-lock" or "space") Expect(test.Coordinator.Recover(), RestoreOutcome.RolledBack);
             Console.WriteLine($"PASS {change} -> {expected}, original and sentinel proved");
         }
     }

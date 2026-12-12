@@ -434,7 +434,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
         new(IsRecoveryTransient(error) ? RestoreOutcome.Deferred : RestoreOutcome.Blocked,
             journal?.OperationId, cause is null ? error : new AggregateException(cause, error));
 
-    private static bool IsRecoveryTransient(Exception error) => error is TransientRecoveryException ||
+    internal static bool IsRecoveryTransient(Exception error) => error is TransientRecoveryException || Sharing(error) ||
         error is IOException && error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or
             unchecked((int)0x80070027) or unchecked((int)0x80070070) or unchecked((int)0x800704C8);
 
@@ -454,22 +454,19 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
         if (journal.Claim is { } claim)
         {
             string archive = ArchivePath(journal.OperationId);
-            TransientFileSystem.Run(() =>
+            RetryMove(() =>
             {
-                try
-                {
-                    using var handle = LocalBackupFile.OpenForRename(gate.Pending, true);
-                    if (LocalBackupFile.Identify(handle, gate.Pending, true) != claim.DirectoryId)
-                        throw new RestoreEvidenceMismatchException("Changed terminal directory.");
-                    LocalBackupFile.RenameNew(handle, archive);
-                }
-                catch (IOException error) when (error.InnerException is System.ComponentModel.Win32Exception native)
-                {
-                    if (native.NativeErrorCode == 5) throw new UnauthorizedAccessException("Terminal directory is busy.", error);
-                    if (native.NativeErrorCode is 32 or 33) throw new IOException(error.Message, unchecked((int)0x80070000) | native.NativeErrorCode);
-                    throw;
-                }
-            }, () => VerifyClaim(gate.Pending, journal));
+                VerifyClaim(gate.Pending, journal);
+                using var handle = LocalBackupFile.OpenForRename(gate.Pending, true);
+                if (LocalBackupFile.Identify(handle, gate.Pending, true) != claim.DirectoryId)
+                    throw new RestoreEvidenceMismatchException("Changed terminal directory.");
+                LocalBackupFile.RenameNew(handle, archive);
+            }, () =>
+            {
+                if (!new RecoveryEvidence(true, journal.OperationId, journal).Matches(ReadEvidence()))
+                    throw new RestoreEvidenceMismatchException("Changed terminal evidence.");
+                using var copies = OpenCopies(gate.Pending, journal);
+            });
             VerifyClaim(archive, journal);
         }
         else TransientFileSystem.Run(() => Directory.Move(gate.Pending, ArchivePath(journal.OperationId)));

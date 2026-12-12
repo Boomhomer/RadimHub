@@ -62,3 +62,12 @@ Passes 1/1. U kolekce s původním členem stejně velkým jako vstup, 2 a 32 Mi
 | 32 Merge | 4237 | 3453 | 67096576 | 201428631 |
 
 Bez přenosu hashů přes ztrátu handle, změnu fáze nebo revize. U kolekce pin adresáře nezaručuje neměnnost členů, žádné slučování bez důkazu. Velká kolekce s velkým originálem zůstává pro 08A, souběžný host bez dohody o velkém měření. 10 GiB není SLA. Zbývá E–G.
+
+E po 848f78c. [Diagnostika](../src/RadimHub.Restore/RestoreCoordinator.Diagnostics.cs) pod gate odděluje deklarovanou fázi, zjištěný stav a důkaz ochrany. Export do nového lokálního souboru je omezen na ověřené otisky a stavové kódy. Neobsahuje cestu ani obsah kopií, neslouží jako vstup obnovy. Rename a undo opakují jen prokázaný konflikt sdílení se čtyřmi prodlevami 10–80 ms a kontrolou žurnálu i fyzického stavu. Na NTFS zamčený člen způsobil Win32 5 na složce. Po ověření identity nyní nedestruktivní otevření jeho handle prokáže konkrétní konflikt 32/33. Samotná 5 zůstává blokující. V testu přesunutý kandidát při přerušeném návratu ověřujeme na skutečném místě. RecoveryLockOrder a DeferredRecovery 2/2, CollectionEvidence po opravách 1/1 včetně dvou cílů, cizího člena, exportu, dvojího pokusu a obnovení po odemčení. Další F a G.
+
+### Postup pro 07 při zablokované obnově
+
+1. Nechat běžné zápisy a plánování zastavené. Nevytvářet nový profil přes poškozený. Neodstraňovat marker, pending, žurnál ani jednotlivé členy. Živé cíle mohou být v různých fázích.
+2. Vlastník profilu přes Diagnose zkontroluje ID, fáze, nejisté kroky a ochranné kopie. Není-li žurnál nebo marker ověřitelný, nepřebírat jeho údaje. Volitelně ExportDiagnostic do oddělené privátní složky. Pro odborníka zajistit lokální ochranu celého původního stavu včetně metadat.
+3. U Deferred uvolnit doložený zámek nebo odstranit vnější příčinu, poté znovu pouze standardní RecoveryLifecycle a Recover s plným ověřením. Opakování bez důkazu nepovoluje zápis. Při shodě může dokončit návrat i z mezistavu bez živého adresáře.
+4. U Blocked nebo rozporu identity, ACL, verze či obsahu zachovat všechny důkazy a předat odborníkovi. Bez ruční editace, obcházení gate, nuceného pokračování či selektivního rollbacku. Nekontrolovaný zápis pod stejným účtem je mimo garanci obnovitelnosti.

@@ -130,10 +130,24 @@ internal static class DiskTransaction
         {
             using var directory = LocalBackupFile.OpenForRename(from, true);
             var identity = LocalBackupFile.Identify(directory, from, true);
-            if (CollectionSnapshot.Read(domain, from, token, directory).Revision != expected)
+            var snapshot = CollectionSnapshot.Read(domain, from, token, directory);
+            if (snapshot.Revision != expected)
                 throw new RestoreEvidenceMismatchException("Directory changed before rename.");
             token.ThrowIfCancellationRequested();
-            LocalBackupFile.RenameNew(directory, to);
+            try { LocalBackupFile.RenameNew(directory, to); }
+            catch (IOException error) when (error.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
+            {
+                // NTFS can mask a member sharing violation as access denied on its directory.
+                // A no-follow, non-mutating open must independently prove the sharing conflict.
+                foreach (var member in snapshot.Members)
+                {
+                    string path = Path.Combine(from, member.Name);
+                    using var probe = LocalBackupFile.OpenForRename(path, false);
+                    if (LocalBackupFile.Identify(probe, path) != member.Identity)
+                        throw new RestoreEvidenceMismatchException("Changed collection member.");
+                }
+                throw;
+            }
             if (LocalBackupFile.Identify(directory, to, true) != identity)
                 throw new RestoreEvidenceMismatchException("Unexpected directory rename result.");
             return;

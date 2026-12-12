@@ -51,6 +51,7 @@ public sealed partial class RestorePlanner
 {
     private readonly BackupEngine _backups;
     private readonly Dictionary<string, IRestoreTarget> _targets = new(StringComparer.Ordinal);
+    internal IEnumerable<IRestoreTarget> RegisteredTargets => _targets.Values;
     private readonly Dictionary<string, IComponentRestorePlanner> _componentPlanners = new(StringComparer.OrdinalIgnoreCase);
 
     public RestorePlanner(BackupEngine backups, IEnumerable<IRestoreTarget> targets)

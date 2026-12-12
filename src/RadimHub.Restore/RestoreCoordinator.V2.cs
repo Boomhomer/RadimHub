@@ -274,6 +274,41 @@ public sealed partial class RestoreCoordinator
         PhaseSaved?.Invoke(phase);
     }
 
+    private static bool Sharing(Exception error)
+    {
+        while (error is IOException and not (RestoreEvidenceMismatchException or RecoveryRootPermissionsException))
+        {
+            if (error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)) return true;
+            if (error is FileNotFoundException or DirectoryNotFoundException || error.InnerException == null) return false;
+            error = error.InnerException;
+        }
+        return error is System.ComponentModel.Win32Exception { NativeErrorCode: 32 or 33 };
+    }
+
+    private static void RetryMove(Action move, Action validate)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (attempt != 0) validate();
+                move();
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 && Sharing(ex)) { Thread.Sleep(10 << attempt); }
+        }
+    }
+
+    private void MoveStep(RestoreJournal journal, int i, IDiskTransactionTarget target, string from, string to,
+        RestoreRevision revision, CancellationToken token) =>
+        RetryMove(() => DiskTransaction.Move(target, from, to, revision, token), () =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (!new RecoveryEvidence(true, journal.OperationId, journal).Matches(ReadEvidence()))
+                throw new RestoreEvidenceMismatchException("Changed swap intent.");
+            DiskTransaction.Inspect(target, journal.Steps[i], gate.Pending, i, token);
+        });
+
     private void Publish(RestoreJournal journal, int i, CancellationToken token)
     {
         var step = journal.Steps[i];
@@ -282,7 +317,7 @@ public sealed partial class RestoreCoordinator
         DiskTransaction.Inspect(target, step, root, i, token);
         Phase(journal, i, SwapPhase.ProtectIntent);
         if (step.Original.Exists)
-            DiskTransaction.Move(target, target.LivePath, DiskTransaction.Old(root, i), step.Original, token);
+            MoveStep(journal, i, target, target.LivePath, DiskTransaction.Old(root, i), step.Original, token);
         At(RestorePoint.ProtectedOriginal, i);
         var physical = DiskTransaction.Inspect(target, journal.Steps[i], root, i, token);
         if (step.Original.Exists && physical != SwapPhase.Protected)
@@ -290,7 +325,7 @@ public sealed partial class RestoreCoordinator
         Phase(journal, i, SwapPhase.Protected);
         token.ThrowIfCancellationRequested();
         Phase(journal, i, SwapPhase.PublishIntent);
-        DiskTransaction.Move(target, DiskTransaction.New(root, i), target.LivePath, step.Target, token);
+        MoveStep(journal, i, target, DiskTransaction.New(root, i), target.LivePath, step.Target, token);
         At(RestorePoint.PublishedCandidate, i);
         if (DiskTransaction.Inspect(target, journal.Steps[i], root, i, token) != SwapPhase.Published)
             throw new RestoreEvidenceMismatchException("Disk publication not verified.");
@@ -314,7 +349,7 @@ public sealed partial class RestoreCoordinator
         if (state == SwapPhase.Published)
         {
             Phase(journal, i, SwapPhase.WithdrawIntent);
-            DiskTransaction.Move(target, target.LivePath, DiskTransaction.New(root, i), step.Target, default);
+            MoveStep(journal, i, target, target.LivePath, DiskTransaction.New(root, i), step.Target, default);
             At(RestorePoint.WithdrawnCandidate, i);
             state = DiskTransaction.Inspect(target, journal.Steps[i], root, i);
             if (state == SwapPhase.Published) throw new RestoreEvidenceMismatchException("Candidate not withdrawn.");
@@ -323,7 +358,7 @@ public sealed partial class RestoreCoordinator
         if (state == SwapPhase.Protected)
         {
             Phase(journal, i, SwapPhase.ReturnIntent);
-            DiskTransaction.Move(target, DiskTransaction.Old(root, i), target.LivePath, step.Original, default);
+            MoveStep(journal, i, target, DiskTransaction.Old(root, i), target.LivePath, step.Original, default);
             At(RestorePoint.ReturnedOriginal, i);
         }
         if (DiskTransaction.Inspect(target, journal.Steps[i], root, i) != SwapPhase.Ready)
