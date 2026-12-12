@@ -41,7 +41,7 @@ internal static partial class BackupLab
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(lab.Calendar)!, "workspace.json"), "invalid");
         var incomplete = await CalendarExport();
         Require(incomplete.Archive is { IsIncomplete: true } && ManualPage.Present(incomplete).Contains("neúplná"), "R07");
-        Require(!LabPage.Warn(new(Kalendar, "unknown.message")).Contains("unknown.message"), "warning");
+        Require(!V2Page.Warn(new(Kalendar, "unknown.message")).Contains("unknown.message"), "warning");
         File.WriteAllText(lab.Calendar, "invalid");
         Require((await CalendarExport()).State == V2PublicationState.Failed, "mandatory failure");
     }

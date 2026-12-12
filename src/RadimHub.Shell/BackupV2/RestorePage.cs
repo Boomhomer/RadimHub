@@ -1,4 +1,3 @@
-using RadimHub.Shell.BackupV2;
 using System.Text;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
@@ -7,7 +6,9 @@ using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 
-internal sealed partial class RestorePage : LabPage
+namespace RadimHub.Shell.BackupV2;
+
+internal sealed partial class RestorePage : V2Page
 {
     private readonly FluentComboBox _files, _mode, _conflicts, _solutions;
     private readonly FluentTextBox _value;
@@ -57,7 +58,9 @@ internal sealed partial class RestorePage : LabPage
         }).ToArray();
         _mode = Menu("mode", "Způsob obnovy", "Sloučit s místními daty", "Nahradit místní data");
         Note("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. Cílový testovací profil nemá otevřené editory.");
+        // Fixture control of the synthetic test host only: a real lock or unreadable layout takes the same CAL-R09 path.
         _locked = Option("locked", "Simulovat zámek cílového rozložení Calendaru");
+        _locked.Visible = lab.Grant.Fixtures;
         _preview = Action("preview", "Připravit náhled", async () => await Preview(false));
         _omit = Action("omit", "Připravit nový plán bez nastavení rozložení", async () => await Preview(true));
         Actions(_preview, _omit);
@@ -78,7 +81,7 @@ internal sealed partial class RestorePage : LabPage
             _value.Visible = (_solutions.SelectedItem as Solution)?.Choice is RestoreChoice.RenameIncoming or RestoreChoice.RetargetReference;
         _expiry.Tick += (_, _) =>
         {
-            if (_plan == null || Lab.Work.Busy) return;
+            if (_plan == null || Context.Work.Busy) return;
             try { _plan.RequireConfirmation(_plan.ConfirmationHash); }
             catch (Exception) { Drop("Platnost náhledu skončila. Připravte nový."); }
         };
@@ -92,7 +95,7 @@ internal sealed partial class RestorePage : LabPage
     internal void Reload()
     {
         _files.Items.Clear();
-        _files.Items.AddRange(Lab.Published.Select(f => new Source(f)).ToArray());
+        _files.Items.AddRange(Context.Published.Select(f => new Source(f)).ToArray());
         if (_files.Items.Count != 0) _files.SelectedIndex = _files.Items.Count - 1;
         ClearArchive();
     }
@@ -140,29 +143,29 @@ internal sealed partial class RestorePage : LabPage
         InvalidateSelection();
         _layoutLock?.Dispose();
         _layoutLock = null;
-        if (!_locked.Checked) return;
+        if (!_locked.Checked || !Context.Grant.Fixtures) return;
         try
         {
-            Lab.Check();
-            _layoutLock = File.Open(Lab.Layout, FileMode.Open, FileAccess.Read, FileShare.None);
+            Context.Check();
+            _layoutLock = File.Open(Context.Layout, FileMode.Open, FileAccess.Read, FileShare.None);
         }
         catch (Exception) { _locked.Checked = false; _message.Text = "Simulaci nelze spustit."; }
     }
 
     internal async Task Verify()
     {
-        if (Lab.Work.Busy || FileName is not string file) return;
+        if (Context.Work.Busy || FileName is not string file) return;
         ClearArchive();
         int generation = _generation;
         try
         {
             await _release;
             if (generation != _generation) return;
-            var archive = await Lab.Work.Run("Ověřuji obsah", ct => Lab.Verify(file, ct));
+            var archive = await Context.Work.Run("Ověřuji obsah", ct => Context.Verify(file, ct));
             if (generation != _generation || IsDisposed) return;
             if (archive.FormatVersion != 2) { _metadata.Text = "Použijte původní obnovu V1."; return; }
             _archive = archive;
-            _metadata.Text = $"Ověřený obsah V2  •  {archive.CreatedUtc:u}  •  {(archive.IsIncomplete ? "neúplný" : "bez upozornění")}\n" +
+            _metadata.Text = $"Ověřený obsah V2  •  {(archive.IsIncomplete ? "neúplný" : "bez upozornění")}\n" + Times(archive.CreatedUtc) + "\n" +
                 Summary(archive) + string.Concat(archive.Components.Where(c => c.Status != BackupComponentStatus.Supported)
                     .Select(c => "\n" + Caption(c.Id) + " nelze obnovit v této verzi."));
             foreach (var item in _components)
@@ -171,6 +174,18 @@ internal sealed partial class RestorePage : LabPage
         }
         catch (Exception error) { if (!IsDisposed && generation == _generation) Reveal(_metadata, Error(error)); }
     }
+
+    /// <summary>
+    /// Manifest time, the time of this check and the evidence Sequence are separate facts and are never merged; a value
+    /// that is not proven reads "nedoloženo". A manual archive has no Sequence. Only Sequence orders managed backups.
+    /// </summary>
+    internal static string Times(DateTimeOffset? manifestUtc, DateTimeOffset? checkedUtc = null, long? sequence = null) =>
+        $"Čas manifestu  •  {Utc(manifestUtc)}\n" +
+        $"Ověřeno touto kontrolou  •  {Utc(checkedUtc ?? DateTimeOffset.UtcNow)}\n" +
+        $"Pořadí v evidenci  •  {(sequence is long n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "nedoloženo")}";
+
+    internal static string Utc(DateTimeOffset? time) =>
+        time is { } t ? t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture) : "nedoloženo";
 
     internal static string Error(Exception e) => e switch
     {
@@ -184,7 +199,7 @@ internal sealed partial class RestorePage : LabPage
 
     internal async Task Preview(bool omit)
     {
-        if (Lab.Work.Busy || !_preview.Enabled || FileName is not string file || (omit && !_canOmit)) return;
+        if (Context.Work.Busy || !_preview.Enabled || FileName is not string file || (omit && !_canOmit)) return;
         var ids = Selection;
         var mode = Mode;
         var choices = _choices.Values.ToArray();
@@ -194,7 +209,7 @@ internal sealed partial class RestorePage : LabPage
         {
             await _release;
             if (generation != _generation) return;
-            var plan = await Lab.Work.Run("Připravuji náhled", ct => Lab.Preview(file, ids, mode, omit, choices, ct));
+            var plan = await Context.Work.Run("Připravuji náhled", ct => Context.Preview(file, ids, mode, omit, choices, ct));
             if (generation != _generation || IsDisposed) { await plan.DisposeAsync(); return; }
             _plan = plan;
             ShowPlan(plan);
@@ -205,8 +220,7 @@ internal sealed partial class RestorePage : LabPage
         {
             if (generation != _generation || IsDisposed) return;
             _choices.Clear();
-            _canOmit = !omit && _layoutLock != null && ids.Contains(BackupComponentIds.Kalendar) &&
-                e is InvalidDataException && e.Message == CalendarLayoutRestoreTarget.Unavailable;
+            _canOmit = !omit && ids.Contains(BackupComponentIds.Kalendar) && CalendarTransfer.IsLayoutUnavailable(e);
             Drop(_canOmit ? "Cílové rozložení nelze přečíst. Původní plán byl odmítnut. Můžete ponechat rozložení beze změny. Výsledek bude neúplný." : Error(e));
             Reveal(_message, _message.Text);
         }
@@ -214,14 +228,14 @@ internal sealed partial class RestorePage : LabPage
 
     private void Watch(V2RestorePreview plan)
     {
-        foreach (var dir in new[] { Lab.Archives, Lab.Target, Lab.Stage })
+        foreach (var dir in new[] { Context.Archives, Context.Target, Context.Stage })
         {
             var watcher = new FileSystemWatcher(dir) { IncludeSubdirectories = true, SynchronizingObject = this,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Security };
             _watchers.Add(watcher);
             void Changed(object sender, FileSystemEventArgs args)
             {
-                if (IsDisposed || _plan != plan || Lab.Work.Busy) return;
+                if (IsDisposed || _plan != plan || Context.Work.Busy) return;
                 _choices.Clear();
                 Drop("Vstupy se změnily. Připravte nový náhled.");
             }
@@ -229,7 +243,7 @@ internal sealed partial class RestorePage : LabPage
             watcher.Deleted += Changed;
             watcher.Created += Changed;
             watcher.Renamed += Changed;
-            watcher.Error += (_, _) => { if (!IsDisposed && _plan == plan && !Lab.Work.Busy) Drop("Znovu ověřte vstupy."); };
+            watcher.Error += (_, _) => { if (!IsDisposed && _plan == plan && !Context.Work.Busy) Drop("Znovu ověřte vstupy."); };
             watcher.EnableRaisingEvents = true;
         }
     }
@@ -319,7 +333,7 @@ internal sealed partial class RestorePage : LabPage
             RestoreChoice.CopyIncoming => new(key, solution.Choice, Id: Guid.NewGuid()),
             RestoreChoice.RenameIncoming => new(key, solution.Choice, Name: value),
             RestoreChoice.RetargetReference => new(key, solution.Choice, Id: Guid.Parse(value)),
-            RestoreChoice.RemapItemPath => new(key, solution.Choice, Path: new(Lab.Target)),
+            RestoreChoice.RemapItemPath => new(key, solution.Choice, Path: new(Context.Target)),
             _ => new(key, solution.Choice)
         };
         await Preview(_plan.Omitted.Count > 0);

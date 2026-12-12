@@ -1,4 +1,3 @@
-using RadimHub.Shell.BackupV2;
 using System.Security.Cryptography;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
@@ -7,24 +6,25 @@ using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
-using static RadimHub.Backup.BackupComponentIds;
+
+namespace RadimHub.Shell.BackupV2;
 
 
-internal abstract class LabPage(V2Context lab, string title) : SettingsPage(title)
+internal abstract class V2Page(V2Context lab, string title) : SettingsPage(title)
 {
-    internal V2Context Lab { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
+    internal V2Context Context { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
     internal static string Caption(string id) => id switch
     {
-        Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
-        XmlFeedExplorer => "Synapse", Kalendar => "Calendar", _ => "Neznámá komponenta"
+        BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
+        BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
     {
-        Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
-        BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", XmlFeedExplorer => "katalog a pracovní plocha",
-        Kalendar => "poznámky a rozložení", _ => "rozsah nedoložen"
+        BackupComponentIds.Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
+        BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
+        BackupComponentIds.Kalendar => "poznámky a rozložení", _ => "rozsah nedoložen"
     };
-    internal static string Warn(Warning w) => w is { ComponentId: Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
+    internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
         ? "Nastavení rozložení kalendáře se nepodařilo přečíst; nebylo zahrnuto."
         : "Komponenta hlásí neúplný obsah. Zkontrolujte rozsah.";
     internal static string Summary(VerifiedBackup backup) =>
@@ -55,7 +55,7 @@ internal abstract class LabPage(V2Context lab, string title) : SettingsPage(titl
     internal virtual void LeavePage() { }
 }
 
-internal sealed class ManualPage : LabPage
+internal sealed class ManualPage : V2Page
 {
     private readonly FluentCheckBox[] _items;
     private readonly FluentCheckBox _saved;
@@ -99,7 +99,7 @@ internal sealed class ManualPage : LabPage
             if (preset) return;
             preset = true;
             foreach (var item in _items)
-                item.Checked = mode.SelectedIndex == 0 || (mode.SelectedIndex == 1 && (string)item.Tag! == Shell);
+                item.Checked = mode.SelectedIndex == 0 || (mode.SelectedIndex == 1 && (string)item.Tag! == BackupComponentIds.Shell);
             preset = false;
             Reset();
         };
@@ -113,17 +113,17 @@ internal sealed class ManualPage : LabPage
         _review = null;
         _approved = null;
         _saved.Checked = false;
-        _saved.Visible = Selected.Contains(Kalendar);
+        _saved.Visible = Selected.Contains(BackupComponentIds.Kalendar);
         _detail.Text = Selected.Length == 0 ? "Vyberte alespoň jednu komponentu." :
-            $"Místní soubor  •  archives\\{Path.GetFileName(Lab.Next)}" +
-            (Selected.Contains(Kalendar) ? "\nCalendar má rozpracovanou poznámku. Můžete se vrátit k úpravám bez exportu." : "");
+            $"Místní soubor  •  archives\\{Path.GetFileName(Context.Next)}" +
+            (Selected.Contains(BackupComponentIds.Kalendar) ? "\nCalendar má rozpracovanou poznámku. Můžete se vrátit k úpravám bez exportu." : "");
         _result.Text = "";
         RefreshActions();
     }
     private void RefreshActions()
     {
         _approve.Enabled = _review?.XmlSnapshot is { Text.Count: > 0 } && _approved == null;
-        _publish.Enabled = _review != null && !_approve.Enabled && (!Selected.Contains(Kalendar) || _saved.Checked);
+        _publish.Enabled = _review != null && !_approve.Enabled && (!Selected.Contains(BackupComponentIds.Kalendar) || _saved.Checked);
     }
     private void Inspect()
     {
@@ -131,7 +131,7 @@ internal sealed class ManualPage : LabPage
         if (Selected.Length == 0) return;
         try
         {
-            _review = Lab.InspectSelection(Selected);
+            _review = Context.InspectSelection(Selected);
             _detail.Text += (_review.Revision == "" ? "" : "\nOtisk uloženého kalendáře  •  " + _review.Revision[..12]) +
                 "\nDalší revize nejsou doloženy. Nezaškrtnuté komponenty zůstanou mimo archiv." +
                 (_review.XmlSnapshot is { Text.Count: > 0 } ? "\nSynapse vyžaduje kontrolu volného textu." : "");
@@ -151,7 +151,7 @@ internal sealed class ManualPage : LabPage
     }
     internal async Task Export()
     {
-        if (!_publish.Enabled || Lab.Work.Busy || _review is not { } review) return;
+        if (!_publish.Enabled || Context.Work.Busy || _review is not { } review) return;
         bool saved = _saved.Checked;
         var approved = _approved;
         _review = null;
@@ -159,7 +159,7 @@ internal sealed class ManualPage : LabPage
         string text;
         try
         {
-            var publication = await Lab.Work.Run("Ruční záloha", ct => Lab.Publish(review, saved, approved, ct),
+            var publication = await Context.Work.Run("Ruční záloha", ct => Context.Publish(review, saved, approved, ct),
                 r => new WorkResult(r.State switch { V2PublicationState.Verified => WorkState.Completed,
                     V2PublicationState.Cancelled => WorkState.Canceled, _ => WorkState.Failed }, Present(r)));
             text = Present(publication);
@@ -173,7 +173,7 @@ internal sealed class ManualPage : LabPage
     {
         { State: V2PublicationState.Verified, Receipt: { Completed: true } proof, Archive: { } archive } =>
             (archive.IsIncomplete ? "Záloha ověřena s upozorněním – neúplná" : "Místní záloha ověřena") +
-            $"\n{proof.FileName}  •  {proof.Length:N0} B  •  {archive.CreatedUtc:u}\n" + Summary(archive),
+            $"\n{proof.FileName}  •  {proof.Length:N0} B\n" + RestorePage.Times(archive.CreatedUtc) + "\n" + Summary(archive),
         { State: V2PublicationState.Cancelled } => "Zrušeno před publikací.",
         { State: V2PublicationState.Conflict } => "Soubor již existuje. Nebyl přepsán.",
         { State: V2PublicationState.Failed or V2PublicationState.NotPerformed } => "Publikace se nezdařila. Ověřte prostor a zdroje.",

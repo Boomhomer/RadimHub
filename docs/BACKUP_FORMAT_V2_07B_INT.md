@@ -6,8 +6,8 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 
 | Blok | Stav |
 |---|---|
-| INT-1 inventura a guard | hotovo, checkpoint tohoto commitu |
-| INT-2 UI v Shellu | zbývá |
+| INT-1 inventura a guard | hotovo (f87cc07) |
+| INT-2 UI v Shellu | hotovo |
 | INT-3 diagnostika nad skutečnou evidencí | zbývá |
 | INT-4 životní cyklus | zbývá |
 | INT-5 managed tok | zbývá |
@@ -17,8 +17,8 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-2, tedy přesun stránek laboratoře z `tests/RadimHub.Tests/BackupV2` do `src/RadimHub.Shell/BackupV2`.
-- **Neověřeno v INT-1:** UI se v tomto bloku neměnilo. Vizuální snímky `visual` vznikly jen jako kontrola, že refaktor nerozbil laboratoř. Matice DPI se ověří v INT-2 a INT-7.
+- **Doporučený další krok:** INT-3, tedy přehled kapacity nad skutečnou evidencí v `SpaceView` a `DiagnosticsPage`.
+- **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
 
 ## Schválené zadání
 
@@ -202,3 +202,66 @@ Sestavení: Release, `--artifacts-path artifacts/spb-v2-07b-int/build`, `--disab
 - Prefix kořene `lab-` → `v2int-`.
 - Změna kontraktu `boundary` popsaná výše.
 - Žádný negativní test nebyl odstraněn.
+
+## INT-2 · UI v Shellu
+
+Stránky laboratoře jsou přesunuté (`git mv`, historie zachována) do `src/RadimHub.Shell/BackupV2`. V testech nezůstalo žádné druhé UI.
+
+| Shell | Dříve v testech |
+|---|---|
+| `V2Page` (základ) a `ManualPage` | `Manual.cs`, `LabPage` |
+| `DraftPage` | `DraftPage.cs` |
+| `RestorePage` a `RestorePage.Apply` | `RestorePage.cs`, `LabApply.cs` |
+| `DiagnosticsPage`, `SpaceView` | beze změny obsahu |
+| `V2Window` | `LabWindow` bez snímkování |
+
+**Opakovaně použité prvky Shellu:**
+- `SettingsPage` jako základ stránek, včetně `PaintTree`, `ShellPalette` a `HubButton`;
+- `SettingsWork` jako `V2Context.Work`;
+- `RestorePresentation.Outcome` pro přesné stavy obnovy.
+
+Služby přicházejí výhradně z `V2Context`. Produkční kód nezávisí na `RadimHub.Tests` (kontrola `boundary`). `MainForm`, `ShellComposition` ani navigace V1 se nezměnily. Statický audit hlásí stále 2015 metod mimo `BackupV2` a žádný nález.
+
+**Testovací host:**
+- Používá přímo `V2Window`.
+- Snímkování (`PrintWindow`) zůstává v testech jako `LabShots.Shot`. Okno Shellu nemá vlastní snímek ani export.
+
+**Fixtures:**
+- `V2Grant.Fixtures` řídí jen prvky testovacího hostu: přepínač „Simulovat zámek cílového rozložení Calendaru“ a statické příklady evidence na stránce automatiky.
+- Bez fixtures nejsou vidět ani funkční.
+
+**CAL-R09:**
+- Nabídka „Připravit nový plán bez nastavení rozložení“ už nezávisí na simulovaném zámku.
+- Řídí ji nový úzký veřejný predikát `CalendarTransfer.IsLayoutUnavailable(Exception)`, který přijme jen odmítnutí `CalendarLayoutRestoreTarget.Unavailable`.
+- Interní typ Calendaru tak zůstává interní. Jde o aditivní změnu modulu Calendar bez změny stávajících cest a bez změny verze (zakázáno zadáním).
+- Ověření: scénář `ui-plain` drží zámek cizím handlem a `preview` testuje predikát pozitivně i negativně (`IOException` se stejnou zprávou, jiná `InvalidDataException`).
+
+**Časy:**
+- Ruční záloha i ověření archivu zobrazují tři oddělené údaje:
+  - `Čas manifestu`;
+  - `Ověřeno touto kontrolou` (čas dokončení kontroly v této relaci);
+  - `Pořadí v evidenci`.
+- Chybějící hodnota je „nedoloženo“. Ruční archiv pořadí nemá.
+- Na stránce automatiky se pořadí u příkladů vždy uvádí, případně jako „nedoloženo“.
+- Evidence managed záloh v diagnostice následuje v INT-3.
+
+### INT-2 · ověření (autorské)
+
+| Scénář | Výsledek |
+|---|---|
+| `ui-plain` (nový) | PASS, okno bez fixtures: žádné příklady ani simulace zámku; publikace a ověření se třemi časy; skutečný cizí zámek vede na CAL-R09 s nabídkou vynechání; po uvolnění zámku se nabízí plný plán; cíl se náhledem nezměnil |
+| `visual`, `diagnostics`, `matrix` (53 snímků, 100–200 %) | PASS |
+| `boundary`, `manual`, `draft`, `preview`, `apply`, `read`, `recovery`, `space`, `pathfinder` | PASS |
+| sestavení `RadimHub.Kalendar.Tests` a `RadimHub.Backup.Compatibility.Tests` (konzumenti Calendaru) | 0 chyb |
+
+**Vizuální kontrola** (snímky `plain-*`, Light/Dark 100 %):
+- česká diakritika je v pořádku a časy jsou na samostatných řádcích;
+- tlačítka v jedné řadě bez ořezu;
+- na stránce automatiky bez fixtures žádné příklady.
+
+**Známá vlastnost z 07A:** náhled uvádí fyzické volno testovacího svazku v bajtech. Nejde o uživatelská data, jen o stav disku.
+
+**Kontrakty testů:**
+- `ui-plain` je nový.
+- `visual` a `matrix` používají `form.Context` místo `form.Lab`.
+- Očekávání v testech se nezměnila, kromě nových textů časů, které stávající testy nekontrolují.

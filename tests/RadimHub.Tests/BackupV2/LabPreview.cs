@@ -52,6 +52,14 @@ internal static partial class BackupLab
         using (File.Open(lab.Layout, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             Reject(() => lab.Preview(file, ids, RestoreMode.Replace, false, []).GetAwaiter().GetResult());
+            // INT-2: the public CAL-R09 predicate accepts exactly this refusal and nothing that merely resembles it.
+            try { await lab.Preview(file, ids, RestoreMode.Replace, false, []); throw new Exception("R09 refusal"); }
+            catch (Exception refused) when (refused.Message != "R09 refusal")
+            {
+                Require(CalendarTransfer.IsLayoutUnavailable(refused), "R09 predicate");
+                Require(!CalendarTransfer.IsLayoutUnavailable(new IOException(refused.Message)) &&
+                    !CalendarTransfer.IsLayoutUnavailable(new InvalidDataException("jiná chyba")), "R09 predicate negative");
+            }
             await using var plan = await lab.Preview(file, ids, RestoreMode.Replace, true, []);
             Require(plan.Incomplete && plan.Omitted.Single().Id == CalendarTransfer.LayoutTargetId &&
                 plan.LegacyProjection.Preview.All(p => p.TargetId != CalendarTransfer.LayoutTargetId), "R09");

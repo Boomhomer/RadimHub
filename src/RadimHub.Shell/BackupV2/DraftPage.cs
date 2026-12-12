@@ -1,11 +1,12 @@
-using RadimHub.Shell.BackupV2;
 using System.Globalization;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Controls;
 using RadimHub.Shell.UI;
 
-internal sealed class DraftPage : LabPage
+namespace RadimHub.Shell.BackupV2;
+
+internal sealed class DraftPage : V2Page
 {
     internal sealed record Sample(string Archive, int MiB, bool Pinned, long? Sequence, string Local, string External);
     internal static readonly Sample[] Samples =
@@ -42,10 +43,14 @@ internal sealed class DraftPage : LabPage
         _feedback = Note("", "feedback");
         Button("reset", "Obnovit návrh", Preset);
         Note("Společně nejvýše 32 GiB včetně připnutých a historických položek i nejasných rezervací. Stropy negarantují místo. Na disku musí zbýt 2 GiB a pracovní prostor.");
-        Note("Příklady evidence  •  syntetická data");
-        foreach (var s in Samples)
-            Note($"{s.Archive}{(s.Sequence is long n ? "  ·  pořadí " + n : "")}  ·  {s.MiB} MiB{(s.Pinned ? "  ·  připnuto" : "")}  ·  {s.Local}  /  externě {s.External}");
-        Note($"Do počtu vstupují {Samples.Count(s => !s.Pinned)} položky. Do prostoru všech {Samples.Sum(s => s.MiB)} MiB. Čas pořízení nedoložen. Čas ověření nedoložen.");
+        // Static examples belong to the synthetic test host only; without fixtures the page shows no invented inventory.
+        if (lab.Grant.Fixtures)
+        {
+            Note("Příklady evidence  •  syntetická data");
+            foreach (var s in Samples)
+                Note($"{s.Archive}  ·  pořadí {(s.Sequence is long n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "nedoloženo")}  ·  {s.MiB} MiB{(s.Pinned ? "  ·  připnuto" : "")}  ·  {s.Local}  /  externě {s.External}");
+            Note($"Do počtu vstupují {Samples.Count(s => !s.Pinned)} položky. Do prostoru všech {Samples.Sum(s => s.MiB)} MiB. Čas manifestu nedoložen. Čas ověření nedoložen.");
+        }
         Note("Budoucí pravidla  •  přednost má konfigurace, nejvýše jedno dohnání na plán. Po chybě čekání 15, 30 a 60 minut. Čtvrtá chyba vyžaduje rozhodnutí. Zrušení není chyba.");
         Note("Při dosažení stropu čekání 60, 120, 240, 480, 960 a nejvýše 1 440 minut. Bez místa nebo bezpečné náhrady se plán zastaví. Rozhoduje pořadí rezervací, nikoli hodiny.");
         Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Zapnutí, migrace, přenosy a mazání jsou do vyřešení rizik nedostupné.");
@@ -93,7 +98,7 @@ internal sealed class DraftPage : LabPage
         if (!_incomplete.Enabled) _incomplete.Checked = false;
         try
         {
-            var plan = Draft(Lab.Engine.Registry, (ManagedMode)_mode.SelectedIndex, ids, _hours.Text, _count.Text, _budget.Text, _incomplete.Checked);
+            var plan = Draft(Context.Engine.Registry, (ManagedMode)_mode.SelectedIndex, ids, _hours.Text, _count.Text, _budget.Text, _incomplete.Checked);
             _feedback.Text = $"Platný návrh  •  vypnuto  •  {plan.Bytes / (double)Budgets.GiB:0.###} GiB na plán  •  " +
                 (plan.Mode == ManagedMode.Configuration ? "64 MiB" : "10 GiB") + " nejvýše na archiv v mezích plánu.";
         }
@@ -102,33 +107,5 @@ internal sealed class DraftPage : LabPage
             _feedback.Text = ids.Length == 0 ? "Vyberte alespoň jednu celou komponentu." :
                 "Návrh není platný. Zkontrolujte rozsahy a zadejte celá čísla bez mezer.";
         }
-    }
-}
-
-internal static partial class BackupLab
-{
-    private static void DraftTests()
-    {
-        using var lab = Lab.Create();
-        var registry = lab.Engine.Registry;
-        string[] selection = [BackupComponentIds.Shell];
-        var config = DraftPage.Draft(registry, ManagedMode.Configuration, selection, "24", "10", "1024", false);
-        var complete = DraftPage.Draft(registry, ManagedMode.Complete, selection, "336", "3", "30720", false);
-        Require(!config.Enabled && !complete.Enabled && !config.AllowIncomplete && config.Maximum == 64L << 20 &&
-            complete.Maximum == 10 * Budgets.GiB && complete.Bytes == 30 * Budgets.GiB, "presets");
-        var max = DraftPage.Draft(registry, ManagedMode.Custom, selection, "8760", "4096", "32768", false);
-        Require(max.Bytes == AutomaticEvidence.TotalBudget, "units");
-        foreach (var invalid in new[] { "0", "32769", "-1", "1.5", "9223372036854775807" })
-        {
-            try { DraftPage.Draft(registry, ManagedMode.Custom, selection, "1", "1", invalid, false); }
-            catch (Exception e) when (e is InvalidDataException or OverflowException or FormatException) { continue; }
-            throw new Exception("budget");
-        }
-        Reject(() => DraftPage.Draft(registry, ManagedMode.Custom, [BackupComponentIds.XmlFeedExplorer], "1", "1", "1", false));
-        Reject(() => DraftPage.Draft(registry, ManagedMode.Custom, selection, "0", "1", "1", false));
-        Reject(() => DraftPage.Draft(registry, ManagedMode.Custom, selection, "1", "0", "1", false));
-        Reject(() => DraftPage.Draft(registry, ManagedMode.Custom, selection, "1", "1", "1", true));
-        Require(DraftPage.Samples.Count(s => !s.Pinned) == 3 && DraftPage.Samples.Sum(s => s.MiB) == 204 &&
-            DraftPage.Samples[0].Sequence == null, "inventory");
     }
 }

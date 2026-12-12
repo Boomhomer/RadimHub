@@ -58,6 +58,13 @@ public static class CalendarTransfer
 
     public static string FilePath(string directory) => Path.Combine(directory, CalendarStore.FileName);
 
+    /// <summary>
+    /// SPB-V2-07B-INT-2: true only for the refusal of an unreadable target workspace.json (CAL-R09), the one case in which
+    /// a caller may offer a new plan that leaves the layout unchanged (<see cref="LayoutTargetId"/>). Any other error is false.
+    /// </summary>
+    public static bool IsLayoutUnavailable(Exception error) =>
+        error is InvalidDataException { Message: CalendarLayoutRestoreTarget.Unavailable };
+
     public static BackupAdapter Backup(string directory) => BackupAdapter.Create<CalendarPortableV2>(BackupComponentIds.Kalendar, PayloadVersion,
         _ => ValueTask.FromResult(ToPortable(Read(directory), ReadLayout(directory))), Validate, MinimumPayloadVersion, Upgrade,
         portable => portable.Layout?.State == CalendarPortableLayout.Unreadable

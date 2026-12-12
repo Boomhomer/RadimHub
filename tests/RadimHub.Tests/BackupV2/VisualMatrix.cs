@@ -1,10 +1,11 @@
-﻿using RadimHub.Contracts;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Contracts;
 using RadimHub.Shell.UI;
 using RadimHub.Restore;
 
 internal static partial class BackupLab
 {
-    private static async Task Matrix(LabWindow form, int percent)
+    private static async Task Matrix(V2Window form, int percent)
     {
         await Task.Yield();
         float factor = percent / 100f;
@@ -28,9 +29,9 @@ internal static partial class BackupLab
         }
         form.MinimumSize = new((int)(690 * factor), (int)(540 * factor));
         form.Size = form.MinimumSize;
-        var marker = Path.Combine(form.Lab.Root, "v1-schedule.test");
+        var marker = Path.Combine(form.Context.Root, "v1-schedule.test");
         File.WriteAllText(marker, "V1");
-        var before = Fingerprint(form.Lab.Root);
+        var before = Fingerprint(form.Context.Root);
         var scope = Find<ComboBox>(form.Manual, "scope");
         Require(scope.Focus() && scope.AccessibleName?.Length > 0, "focus");
         Require(form.SelectNextControl(scope, true, true, true, true) && !scope.Focused, "Tab");
@@ -42,7 +43,7 @@ internal static partial class BackupLab
             scope.Focus();
             form.Shot("focus", percent);
             form.Tabs.SelectedIndex = 1;
-            var draft = (LabPage)form.Tabs.SelectedTab!.Controls[0];
+            var draft = (V2Page)form.Tabs.SelectedTab!.Controls[0];
             ScrollEnd(draft);
             var view = (ScrollableControl)draft.Controls[0];
             var position = view.AutoScrollPosition;
@@ -71,12 +72,12 @@ internal static partial class BackupLab
             Require(end.Y < 0 && end == scroll.AutoScrollPosition, "diagnostic scroll");
             form.Shot("budget", percent);
         }
-        Require(before == Fingerprint(form.Lab.Root), "theme I/O");
+        Require(before == Fingerprint(form.Context.Root), "theme I/O");
         if (percent != 100) return;
         form.Tabs.SelectedIndex = 2;
         form.ClientSize = new(1150, 940);
         var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var operation = form.Lab.Work.Run("Test uzavření při práci", _ => release.Task);
+        var operation = form.Context.Work.Run("Test uzavření při práci", _ => release.Task);
         try
         {
             form.Close();
@@ -90,9 +91,9 @@ internal static partial class BackupLab
             var result = new V2RestoreResult(new(outcome), false, [], []);
             string caption = "Ukázka výsledku • " + RestorePage.Outcome(result).Detail;
             Find<Label>(form.Restore, "restoreStatus").Text = caption;
-            form.Lab.Observe(result.Transaction);
-            form.Lab.Work.Status = caption;
-            form.Lab.Work.Notify();
+            form.Context.Observe(result.Transaction);
+            form.Context.Work.Status = caption;
+            form.Context.Work.Notify();
             Require(form.Tabs.TabPages[2].Enabled != result.Transaction.RequiresRecovery, "recovery interlock");
             form.Shot("fixture-" + outcome);
         }

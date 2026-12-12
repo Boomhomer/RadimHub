@@ -1,9 +1,10 @@
-using RadimHub.Shell.BackupV2;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 using System.Text;
 
-internal sealed partial class DiagnosticsPage : LabPage
+namespace RadimHub.Shell.BackupV2;
+
+internal sealed partial class DiagnosticsPage : V2Page
 {
     private readonly HubButton _refresh;
     private readonly V2Context.Reader _reader;
@@ -39,13 +40,13 @@ internal sealed partial class DiagnosticsPage : LabPage
 
     internal async Task ReadAsync()
     {
-        if (Reading || Lab.Work.Busy || !Visible) return;
+        if (Reading || Context.Work.Busy || !Visible) return;
         Reading = true;
         bool focused = _refresh.Focused;
         _refresh.Enabled = false;
         LeavePage();
         _status.Text = "Čtu důkazy… Stav zatím nezjištěn.";
-        Lab.Work.Notify();
+        Context.Work.Notify();
         try
         {
             await _restore.Released;
@@ -57,7 +58,7 @@ internal sealed partial class DiagnosticsPage : LabPage
                 return (report, inventory, space: SpaceView.Describe(_reader.Index(), _reader.Space()));
             });
             if (IsDisposed) return;
-            _jobs.Text = Lab.Jobs();
+            _jobs.Text = Context.Jobs();
             _space.Text = text.space;
             _journal.Text = $"Obnova  •  {text.report.At:u}\n" + Describe(text.report.Value);
             _inventory.Text = $"Inventář  •  {text.inventory.At:u}\n" +
@@ -76,7 +77,7 @@ internal sealed partial class DiagnosticsPage : LabPage
             {
                 _refresh.Enabled = true;
                 if (focused && Visible) _refresh.Focus();
-                Lab.Work.Notify();
+                Context.Work.Notify();
             }
         }
     }

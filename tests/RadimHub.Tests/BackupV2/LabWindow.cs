@@ -6,100 +6,31 @@ using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Shell.UI;
 
-internal sealed class LabWindow : Form
+// The screenshot helper stays in the test host: the Shell window has no capture or export of its own.
+internal static class LabShots
 {
-    internal readonly FluentTabControl Tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Nastavení záloh" };
-    internal readonly ManualPage Manual;
-    internal readonly RestorePage Restore;
-    internal readonly DiagnosticsPage Diagnostics;
-    internal readonly V2Context Lab;
-    private readonly Label _activity = new() { AutoSize = true, Margin = new(12, 10, 8, 0) };
-    private readonly HubButton _cancel;
-    private readonly HubButton _theme;
-    private HubTheme _current;
-    internal LabWindow(V2Context lab)
-    {
-        Lab = lab ?? throw new ArgumentNullException(nameof(lab));
-        Text = "RadimNexus  •  Nastavení záloh";
-        Font = new Font("Segoe UI", 10);
-        MinimumSize = new(690, 540);
-        ClientSize = new(940, 810);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        var banner = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new(8, 5, 8, 5) };
-        _theme = SettingsPage.Action("theme", "Světlý motiv", () => Theme(_current == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark));
-        _cancel = SettingsPage.Action("cancel", "Zrušit operaci", lab.Work.Cancel);
-        banner.Controls.AddRange([_activity, _theme, _cancel]);
-        Controls.Add(Tabs);
-        Controls.Add(banner);
-        Manual = new(lab);
-        Page("Ruční záloha", Manual);
-        Page("Automatické zálohy", new DraftPage(lab));
-        Restore = new(lab);
-        Page("Obnova", Restore);
-        Diagnostics = new(lab, Restore);
-        Page("Diagnostika", Diagnostics);
-        Tabs.Selecting += (_, e) => { if (lab.Work.Blocked && e.TabPageIndex != 3) e.Cancel = true; };
-        Tabs.SelectedIndexChanged += (_, _) => { if (Tabs.SelectedIndex == 2) Restore.Reload(); };
-        Tabs.Deselecting += (_, e) =>
-        {
-            if (lab.Work.Busy || Diagnostics.Reading) e.Cancel = true;
-            else if (e.TabPage?.Controls[0] is LabPage page) page.LeavePage();
-        };
-        FormClosing += (_, e) => { if (lab.Work.Busy || Diagnostics.Reading) e.Cancel = true; };
-        lab.Work.Changed += Status;
-        Disposed += (_, _) => lab.Work.Changed -= Status;
-        Status();
-        Theme(HubTheme.Dark);
-    }
-
-    private void Page(string title, LabPage content)
-    {
-        var tab = new TabPage(title);
-        content.Dock = DockStyle.Fill;
-        tab.Controls.Add(content);
-        Tabs.TabPages.Add(tab);
-    }
-
-    private void Status()
-    {
-        if (Lab.Work.Blocked && !Lab.Work.Busy && Tabs.SelectedIndex != 3) Tabs.SelectedIndex = 3;
-        for (int i = 0; i < 3; i++) Tabs.TabPages[i].Enabled = !Lab.Work.Blocked;
-        Tabs.Enabled = !Lab.Work.Busy;
-        _cancel.Visible = Lab.Work.Busy;
-        _activity.Text = "Testovací profil – V2 není aktivní pro běžná data" +
-            (Diagnostics.Reading ? "  •  Čtu přehled…" : Lab.Work.Busy ? "  •  " + Lab.Work.Status : Lab.Work.Blocked ? "\n" + Lab.Work.Status : "");
-    }
-
-    internal void Theme(HubTheme theme)
-    {
-        _current = theme;
-        _theme.Text = _theme.AccessibleName = theme == HubTheme.Dark ? "Světlý motiv" : "Tmavý motiv";
-        SettingsPage.PaintTree(this, ShellPalette.For(theme));
-        Invalidate(true);
-    }
-
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool PrintWindow(nint hwnd, nint dc, int flags);
 
-    internal void Shot(string state, int percent = 100)
+    internal static void Shot(this V2Window form, string state, int percent = 100)
     {
-        Update();
-        using var bitmap = new Bitmap(Width, Height);
+        form.Update();
+        using var bitmap = new Bitmap(form.Width, form.Height);
         using (var graphics = Graphics.FromImage(bitmap))
         {
             var dc = graphics.GetHdc();
-            try { BackupLab.Require(PrintWindow(Handle, dc, 2), "PrintWindow"); }
+            try { BackupLab.Require(PrintWindow(form.Handle, dc, 2), "PrintWindow"); }
             finally { graphics.ReleaseHdc(dc); }
         }
-        var folder = Path.Combine(global::Lab.Output, "visual");
+        var folder = Path.Combine(Lab.Output, "visual");
         RadimHub.Restore.RestoreGate.EnsurePrivateRoot(folder);
         using var guard = new PrivateBackupDirectory(folder);
-        var name = $"{state}-{_current}-{percent}-{Guid.NewGuid():N}.png";
+        var name = $"{state}-{form.CurrentTheme}-{percent}-{Guid.NewGuid():N}.png";
         using var stream = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.ReadWrite);
         bitmap.Save(stream, ImageFormat.Png);
         stream.Position = 0;
         var hash = Convert.ToHexString(SHA256.HashData(stream));
-        Console.WriteLine($"SHOT {name} {_current} dpi={DeviceDpi} scale={percent}% {Width}x{Height} {state} {hash}");
+        Console.WriteLine($"SHOT {name} {form.CurrentTheme} dpi={form.DeviceDpi} scale={percent}% {form.Width}x{form.Height} {state} {hash}");
     }
 }
 
@@ -109,7 +40,7 @@ internal static partial class BackupLab
     {
         using var lab = Lab.Create();
         SampleEvidence.Seed(lab);
-        using var form = new LabWindow(lab);
+        using var form = new V2Window(lab);
         int result = 0;
         Console.WriteLine(lab.Root);
         if (visual) form.Shown += async (_, _) =>
@@ -130,10 +61,10 @@ internal static partial class BackupLab
     internal static T Find<T>(Control parent, string name) where T : Control =>
         (T)parent.Controls.Find(name, true).Single();
 
-    private static async Task Visual(LabWindow form)
+    private static async Task Visual(V2Window form)
     {
         await Task.Yield();
-        string v1 = Path.Combine(form.Lab.Root, "v1-schedule.test");
+        string v1 = Path.Combine(form.Context.Root, "v1-schedule.test");
         File.WriteAllText(v1, "V1");
         var stamp = File.GetLastWriteTimeUtc(v1);
         var page = form.Manual;
@@ -147,16 +78,16 @@ internal static partial class BackupLab
         Find<HubButton>(page, "review").PerformClick();
         Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
-        Require(form.Lab.Published.Count == 1, Find<Label>(page, "publication").Text);
+        Require(form.Context.Published.Count == 1, Find<Label>(page, "publication").Text);
         form.Shot("verified");
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(form.Lab.Calendar)!, "workspace.json"), "invalid");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(form.Context.Calendar)!, "workspace.json"), "invalid");
         Find<HubButton>(page, "review").PerformClick();
         Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
         Require(Find<Label>(page, "publication").Text.Contains("neúplná"), "CAL-R07");
         form.Theme(HubTheme.Dark);
         form.Shot("incomplete");
-        File.WriteAllText(form.Lab.Next, "sentinel");
+        File.WriteAllText(form.Context.Next, "sentinel");
         Find<HubButton>(page, "review").PerformClick();
         Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
@@ -170,11 +101,11 @@ internal static partial class BackupLab
         var hours = Find<TextBox>(draft, "hours");
         hours.Text = "48";
         form.Size = form.MinimumSize;
-        var sentinel = Path.Combine(form.Lab.Root, "v1.test");
+        var sentinel = Path.Combine(form.Context.Root, "v1.test");
         File.WriteAllText(sentinel, "V1");
-        var snapshot = Fingerprint(form.Lab.Root);
+        var snapshot = Fingerprint(form.Context.Root);
         form.Theme(HubTheme.Light);
-        Require(preset.SelectedIndex == 2 && hours.Text == "48" && Fingerprint(form.Lab.Root) == snapshot, "theme");
+        Require(preset.SelectedIndex == 2 && hours.Text == "48" && Fingerprint(form.Context.Root) == snapshot, "theme");
         form.Shot("custom");
         var feedback = Find<Label>(draft, "feedback");
         ((ScrollableControl)feedback.Parent!.Parent!).AutoScrollPosition = new(0, 10000);
@@ -226,10 +157,10 @@ internal static partial class BackupLab
         Require(outcome.Contains("neúplná"), outcome);
         form.Shot("committed");
         form.Tabs.SelectedIndex = 3;
-        string afterCommit = Audit(form.Lab.Root);
+        string afterCommit = Audit(form.Context.Root);
         await form.Diagnostics.ReadAsync();
         Require(Find<Label>(form.Diagnostics, "inventory").Text.Contains("V2  ·  1"), "terminal evidence");
-        Require(Audit(form.Lab.Root) == afterCommit, "diagnostics changed data");
+        Require(Audit(form.Context.Root) == afterCommit, "diagnostics changed data");
         form.Shot("terminal");
         Require(Find<Label>(form.Diagnostics, "space").Text.Contains("nutné rozhodnutí"), "copy state");
         ScrollEnd(form.Diagnostics);
@@ -242,7 +173,7 @@ internal static partial class BackupLab
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
     }
 
-    private static void ScrollEnd(LabPage page) =>
+    private static void ScrollEnd(V2Page page) =>
         ((ScrollableControl)page.Controls[0]).AutoScrollPosition = new(0, 10000);
 
     private static string Fingerprint(string root) => string.Join("|", Directory.GetFiles(root, "*", SearchOption.AllDirectories)

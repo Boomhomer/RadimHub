@@ -1,13 +1,14 @@
-﻿using RadimHub.Contracts;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Contracts;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 
 internal static partial class BackupLab
 {
-    private static async Task DiagnosticUi(LabWindow form)
+    private static async Task DiagnosticUi(V2Window form)
     {
         await Task.Yield();
-        var lab = form.Lab;
+        var lab = form.Context;
         var view = form.Diagnostics;
         form.Tabs.SelectedIndex = 3;
         var refresh = Find<HubButton>(view, "refresh");

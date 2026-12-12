@@ -1,4 +1,4 @@
-﻿using RadimHub.Backup;
+using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Shell.BackupV2;
@@ -28,9 +28,10 @@ internal static class Lab
     internal static V2Grant Grant => V2Grant.ForSyntheticParent(Output, fixtures: true);
 
     /// <summary>A new synthetic profile with invented Calendar notes, layout and one XML catalog group.</summary>
-    internal static V2Context Create()
+    /// <param name="fixtures">False hides the fixture-only controls (simulated lock, example inventory) of the window.</param>
+    internal static V2Context Create(bool fixtures = true)
     {
-        var context = V2Context.Create(Grant);
+        var context = V2Context.Create(fixtures ? Grant : V2Grant.ForSyntheticParent(Output));
         try
         {
             Seed(context);

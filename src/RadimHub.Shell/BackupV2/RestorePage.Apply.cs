@@ -6,6 +6,8 @@ using RadimHub.Integration;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 
+namespace RadimHub.Shell.BackupV2;
+
 
 internal sealed partial class RestorePage
 {
@@ -29,7 +31,7 @@ internal sealed partial class RestorePage
         _confirmation = null;
         _confirm.Checked = false;
         _apply.Enabled = false;
-        _confirm.Visible = _apply.Visible = enabled && !Lab.Work.Blocked;
+        _confirm.Visible = _apply.Visible = enabled && !Context.Work.Blocked;
     }
 
     internal static WorkResult Outcome(V2RestoreResult result)
@@ -51,13 +53,13 @@ internal sealed partial class RestorePage
     internal async Task ApplyPlan()
     {
         if (_plan is not { } current || _confirmation is not string confirmed ||
-            !_apply.Visible || !_apply.Enabled || Lab.Work.Busy || Lab.Work.Blocked) return;
+            !_apply.Visible || !_apply.Enabled || Context.Work.Busy || Context.Work.Blocked) return;
         EnableApply(false);
         _expiry.Stop();
         string text;
         try
         {
-            var result = await Lab.Work.Run("Obnovuji testovací data", ct => Task.FromResult(Lab.Apply(current, confirmed, ct)),
+            var result = await Context.Work.Run("Obnovuji testovací data", ct => Task.FromResult(Context.Apply(current, confirmed, ct)),
                 Outcome, owner: RecoveryLifecycle.ControlOwnerId);
             text = Outcome(result).Detail;
         }
@@ -65,10 +67,10 @@ internal sealed partial class RestorePage
         catch (Exception e) { text = Error(e) + " Dokončení obnovy není potvrzeno."; }
         if (IsDisposed) return;
         ClearArchive();
-        if (Lab.Work.Blocked)
+        if (Context.Work.Blocked)
         {
-            Lab.Work.Status = text;
-            Lab.Work.Notify();
+            Context.Work.Status = text;
+            Context.Work.Notify();
         }
         Reveal(_message, text);
     }
