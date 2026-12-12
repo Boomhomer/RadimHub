@@ -63,7 +63,7 @@ internal sealed class LabWindow : Form
     {
         if (Lab.Work.Blocked && !Lab.Work.Busy && Tabs.SelectedIndex != 3) Tabs.SelectedIndex = 3;
         for (int i = 0; i < 3; i++) Tabs.TabPages[i].Enabled = !Lab.Work.Blocked;
-        Tabs.Enabled = !Lab.Work.Busy && !Diagnostics.Reading;
+        Tabs.Enabled = !Lab.Work.Busy;
         _cancel.Visible = Lab.Work.Busy;
         _activity.Text = "Testovací profil – V2 není aktivní pro běžná data" +
             (Diagnostics.Reading ? "  •  Čtu přehled…" : Lab.Work.Busy ? "  •  " + Lab.Work.Status : Lab.Work.Blocked ? "\n" + Lab.Work.Status : "");

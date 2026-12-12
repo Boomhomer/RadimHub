@@ -17,7 +17,8 @@ internal static partial class BackupLab
         var reading = view.ReadAsync();
         await view.ReadAsync();
         form.Close();
-        Require(view.Reading && form.Visible && !form.Tabs.Enabled, "reading close");
+        form.Tabs.SelectedIndex = 0;
+        Require(view.Reading && form.Visible && form.Tabs.SelectedIndex == 3 && !refresh.Enabled, "reading close");
         form.Shot("reading");
         await reading;
         Require(Find<Label>(view, "jobs").Text.Contains("Dosud žádné"), "empty jobs");
@@ -59,5 +60,10 @@ internal static partial class BackupLab
         await view.ReadAsync();
         Require(lab.Work.Blocked && before == Audit(lab.Root), "blocked read");
         form.Shot("blocked-ro");
+        Directory.CreateDirectory(new RestoreGate(lab.Recovery).Pending);
+        var evidence = Audit(lab.Root);
+        await view.ReadAsync();
+        Require(Find<Label>(view, "journal").Text.Contains("nelze ověřit") && Audit(lab.Root) == evidence, "pending");
+        form.Shot("pending");
     }
 }

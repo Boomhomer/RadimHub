@@ -57,9 +57,23 @@ internal static partial class BackupLab
                 "• konec upozornění";
             ScrollEnd(form.Restore);
             form.Shot("wrap", percent);
+            form.Tabs.SelectedIndex = 3;
+            var diagnostic = form.Diagnostics;
+            var refresh = Find<HubButton>(diagnostic, "refresh");
+            refresh.Focus();
+            await diagnostic.ReadAsync();
+            Require(refresh.Focused && refresh.AccessibleName == "Obnovit přehled", "diagnostic focus");
+            form.Shot("overview", percent);
+            ScrollEnd(diagnostic);
+            var scroll = (ScrollableControl)diagnostic.Controls[0];
+            var end = scroll.AutoScrollPosition;
+            form.Theme(theme == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark);
+            Require(end.Y < 0 && end == scroll.AutoScrollPosition, "diagnostic scroll");
+            form.Shot("budget", percent);
         }
         Require(before == Fingerprint(form.Lab.Root), "theme I/O");
         if (percent != 100) return;
+        form.Tabs.SelectedIndex = 2;
         form.ClientSize = new(1150, 940);
         var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var operation = form.Lab.Work.Run("Test uzavření při práci", _ => release.Task);

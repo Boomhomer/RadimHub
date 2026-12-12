@@ -37,3 +37,26 @@ Program → ShellComposition.Start → RecoveryLifecycle a RecoveryStartup.Start
 TaskService.Snapshot a GetDetail ukazují posledních 12 úloh vlastní relace. SettingsWork.Run čeká na terminální výsledek, Cancel je žádost. Detail exportu a Apply pochází z prezentačního adaptéru 07A, bez opisování výjimek. Diagnostika nevytváří další úlohy v evidenci. Při odchodu výsledky zaniknou.
 
 ro4-diagnostics.log a ro4-visual.log PASS. Dvojí čtení, pokus zavřít při práci, rušení syntetické úlohy přes skutečné SettingsWork, ověření dokončení, návrh a motiv zachovány, blokace přežila navigaci a refresh. Prohlédnuty reading, cancelled, blocked-ro a samples s reálnou historií exportu, konfliktu a neúplného commitu. Během čtení tmavý motiv nadměrně tlumí celou kartu, v RO-5 omezit deaktivaci na akci.
+
+### RO-5 po 465a2e0 • reprodukce
+
+Windows x64, SDK 10.0.405, z kořene repozitáře. Na jiném hostu je nutný nový build. Postup založení privátního lokálního NTFS adresáře včetně ACL viz [07A](BACKUP_FORMAT_V2_07A.md), použijte místo spb-v2-07a výhradně spb-v2-07b-ro. Výstupy v artifacts/spb-v2-07b-ro se nepřenášejí přes Git.
+
+```powershell
+$r = "$pwd\artifacts\spb-v2-07b-ro"
+$env:TEMP = $env:TMP = $env:RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT = "$r\tmp"
+dotnet build tests/RadimHub.Tests -c Release --artifacts-path "$r/build" --disable-build-servers -p:RestoreLockedMode=true
+dotnet build src/RadimHub.Shell -c Release --artifacts-path "$r/build" --disable-build-servers -p:RestoreLockedMode=true
+$bin = "$r\build\bin\RadimHub.Tests\release\RadimHub.Tests.dll"
+dotnet $bin --backup-v2-lab ui
+```
+
+Každý běh otevře vlastní lab-&lt;GUID&gt;. Pouze tlačítko Obnovit přehled zahájí čtení. Během sondy se deaktivuje jen tato akce. Formulář odmítne přepnutí nebo zavření do návratu a obnoví fokus. Žádné sondování časovačem. Průchod klávesnicí je testovaný přes WinForms fokus a SelectNextControl. Ověření obsahu a důkazů probíhá výhradně v nových privátních adresářích. Současný zásah cizího procesu se stejnými právy do nich není kvalifikovaným scénářem.
+
+Audit diffu proti dee51f3 v src prázdný. Čtení probíhá jen z LabWindow přes DiagnosticsPage → Reader a Jobs. Kontrola LabRead, LabJobs, SpaceView, SampleEvidence a DiagnosticsPage bez volání obnovy, výmazu, rozhodnutí, kvalifikace či automatických zápisů. Změny veřejné navigace, V1, startupu, timeru a plánovače žádné. Proto je rozsah regrese omezen na laboratoř, Settings a reprezentativní V1 kompozici. Integrační testy původního produktu běží odděleně na vlastních fixture. D03 a přechodná chyba V1 rename zůstávají mimo opravy RO. Historické 133/133 z G07 se nezapočítává.
+
+Finální vizuální sada má 77 ověřených PNG v visual, seznam visual/manifest.csv s SHA-256 A324DDDC7C52D28D4E66AC148DD19F7143C7D7D8EE4A339CEFAF26F279AE35DC. Sloupec source rozlišuje čtení, ukázku a laboratoř. Reprezentativní prohlídka zahrnula oba motivy, minimum 690 × 540 i běžné okno, prázdný přehled, stav během čtení, zrušení a návrat, clean, skutečný pending bez žurnálu, ukázkovou blokaci a odklad, nejasné rezervace a externí rozhodnutí, zalomení, posuv i návrat fokusu. Při posuvu se část textu nachází mimo výřez, zůstává dosažitelná. Skutečné DPI 96, 125/150/200 % syntetické škálování formuláře a písma. Fyzické více monitorů, skutečná vyšší DPI, čtečka obrazovky a vysoký kontrast neověřeny.
+
+Release Shell a RadimHub.Tests 0 chyb, 0 varování. Parametr ui nahrazen scénáři boundary, manual, draft, preview, apply, visual, matrix, read, recovery, space a diagnostics, 11/11 běhů exit 0. --settings-integration 15/15, --settings-shell 7/7. Příkazy a výsledky v runs.txt, ro5-*.log, integration.log a shell.log. Výsledky jsou nově měřené na pracovním kódu tohoto checkpointu.
+
+V1 v1.log 3/3 přes testovací exe --settings-composition --only 'a manual backup of all five|the background check creates|a committed restore through'. Původní UI ve vlastních integračních fixture ověřilo zálohu pěti adaptérů se souhlasem, kontrolu po startu i potvrzenou obnovu. Žádné selhání V1 rename. Následuje předání RO-6.

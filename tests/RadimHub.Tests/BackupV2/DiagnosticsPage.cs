@@ -4,6 +4,7 @@ using System.Text;
 
 internal sealed partial class DiagnosticsPage : LabPage
 {
+    private readonly HubButton _refresh;
     private readonly LabProfile.Reader _reader;
     private readonly RestorePage _restore;
     private readonly Label _status, _journal, _inventory, _space, _jobs;
@@ -14,7 +15,7 @@ internal sealed partial class DiagnosticsPage : LabPage
         _reader = new(lab);
         _restore = restore;
         Note("Pouze čtení v testovacím profilu. Samostatná pozorování se mohou lišit. Čas je uveden v UTC.");
-        Button("refresh", "Obnovit přehled", async () => await ReadAsync());
+        _refresh = Button("refresh", "Obnovit přehled", async () => await ReadAsync());
         _status = Note("Dosud nezjištěno.", "probe");
         _journal = Note("", "journal");
         _inventory = Note("", "inventory");
@@ -39,6 +40,8 @@ internal sealed partial class DiagnosticsPage : LabPage
     {
         if (Reading || Lab.Work.Busy || !Visible) return;
         Reading = true;
+        bool focused = _refresh.Focused;
+        _refresh.Enabled = false;
         LeavePage();
         _status.Text = "Čtu důkazy… Stav zatím nezjištěn.";
         Lab.Work.Notify();
@@ -68,7 +71,12 @@ internal sealed partial class DiagnosticsPage : LabPage
         finally
         {
             Reading = false;
-            if (!IsDisposed) Lab.Work.Notify();
+            if (!IsDisposed)
+            {
+                _refresh.Enabled = true;
+                if (focused && Visible) _refresh.Focus();
+                Lab.Work.Notify();
+            }
         }
     }
 
