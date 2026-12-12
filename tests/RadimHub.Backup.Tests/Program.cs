@@ -28,10 +28,11 @@ internal static class Program
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
+        bool inventoryOnly = args is [_, "--managed-inventory"];
         bool proofOnly = args is [_, "--managed-proof"];
         bool decisionsOnly = args is [_, "--managed-decisions"];
         bool limitsOnly = args is [_, "--managed-limits"];
-        bool managedOnly = proofOnly || decisionsOnly || limitsOnly || args is [_, "--managed"];
+        bool managedOnly = inventoryOnly || proofOnly || decisionsOnly || limitsOnly || args is [_, "--managed"];
         bool publicationOnly = args is [_, "--publication"];
         if (managedOnly || publicationOnly) args = [args[0]];
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
@@ -46,6 +47,7 @@ internal static class Program
             ("Managed evidence and migration restart", ManagedTests.Run),
             ("Managed scheduler retries and exclusion", ManagedTests.Schedule),
             ("Managed retention budgets and index benchmark", ManagedTests.BudgetsAndScale),
+            ("Managed physical inventory", ManagedTests.Inventory),
             ("Managed external decisions", ManagedTests.ExternalDecisions),
             ("Managed mirror retries and restarts", ManagedTests.Mirrors),
             ("Managed budgets, rollover, cancellation and clock anomalies", ManagedTests.Limits),
@@ -76,6 +78,7 @@ internal static class Program
             ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
+        if (inventoryOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.Inventory)).ToArray();
         if (proofOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.BudgetsAndScale)).ToArray();
         if (decisionsOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.ExternalDecisions)).ToArray();
         if (limitsOnly) tests = tests.Where(t => t.Name.StartsWith("Managed budgets,", StringComparison.Ordinal)).ToArray();
