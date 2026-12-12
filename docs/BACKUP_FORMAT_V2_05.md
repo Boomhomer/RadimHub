@@ -6,6 +6,21 @@ Na feature/backup-v2 od 0fa326316d82da9684b9c21e1031fb9cb2633d5f (čistý strom,
 
 05B má kvalifikovat syntetickou spravovanou kolekci, řízené výměny bez přepsání, návrat po pádu, CAL-R07/R09 se Synapse, kapacitní meze, skutečný průchod nad 4 GiB a širší regrese. Udržovat důkazy a předání včetně podmínek 06. Pouze izolovaná syntetická data na privátním pevném NTFS a vlastní procesy. Nejasný stav blokuje zápisy. Žádné skutečné obnovy, aktivace V2, UI, změny formátu, limitů, balíčků, verzí, merge, vydání nebo práce na 06–08. P-01 odloženo.
 
+## Reprodukce a první checkpoint 05A.1
+
+Výlučný BeginClaim nad stejným semaforem jako čtení a Dispose, společná kontrola registru a revizí, schéma žurnálu 2 s původní mezí 128 cílů a 1 MiB. V1 nepíše nová pole. V tomto mezikroku coordinator odmítal nový žurnál.
+
+Release Shell a Restore.Tests prošly. Po doplnění omezení API na Windows kvůli CA1416 prošlo 4/4 scénářů. Lokální log artifacts/spb-v2-05/contract.log. Řízené předání přidal druhý checkpoint 05A.
+
+```powershell
+$base = 'artifacts/spb-v2-05'
+New-Item -ItemType Directory -Force "$base/work" | Out-Null
+dotnet build src/RadimHub.Shell/RadimHub.Shell.csproj -c Release --artifacts-path "$base/shell"
+dotnet build tests/RadimHub.Restore.Tests/RadimHub.Restore.Tests.csproj -c Release --artifacts-path "$base/restore"
+$restore = "$base/restore/bin/RadimHub.Restore.Tests/release/RadimHub.Restore.Tests.dll"
+dotnet $restore "$base/work" --only ClaimContract DiskPreview SharedPlan JournalFailure
+```
+
 ## 05A – společná transakce
 
 První checkpoint b25ff79. [Interní vstup](../src/RadimHub.Restore/RestoreCoordinator.V2.cs) drží koordinaci cílů v pořadí TargetId před výlučným RestoreGate stejně jako [V1](../src/RadimHub.Restore/RestoreCoordinator.cs). Synchronní streaming nepřenáší zámky přes await. Kontrola registru, identity a SHA zdroje, revizí, komponentových validátorů, rozhodnutí a kapacity se provádí pod gate. Nepodporovaný diskový cíl nebo disková závislost se odmítá. Očekávaná revize jednoduchého souboru váže fyzickou identitu, délku a SHA. Pro ochranu původního souboru se zachovává jeho přesná identita řízeným přesunem pod pending. Dokumenty používají původní VerifiedRecoveryCopy včetně nově kontrolované identity. Společný Execute, Save, RecoverLocked a Archive obsluhují obě verze. V1 Apply a Validate ponechávají odmítnutí preview-only.
@@ -52,7 +67,7 @@ Při samostatném testu EvidenceGuards jsou po claim před prvním krokem poško
 
 ### Další reprodukce z kořene repozitáře
 
-Nejprve inicializovat proměnné a znovu sestavit podle 05A.1 níže. Spouštět v samostatném PowerShellu. Skripty používají vlastní executable harness.
+Nejprve inicializovat proměnné a znovu sestavit podle 05A.1 výše. Spouštět v samostatném PowerShellu. Skripty používají vlastní executable harness.
 
 ```powershell
 dotnet build tests/RadimHub.Kalendar.Tests/RadimHub.Kalendar.Tests.csproj -c Release --artifacts-path "$base/calendar"
@@ -77,23 +92,39 @@ dotnet $xml --settings-xml-live-validation --only 'strict candidate|paired verif
 
 Technickým předpokladem 06A jsou také [receipty 03](BACKUP_FORMAT_V2_03.md). Doporučení pro 06A je prověřit smíšenou V1/V2 evidenci s long, identitou, hashem, záložní kopií a restartem. 06B až po 06A a ověření obnovitelnosti každého podporovaného profilu. Žádné automatické čištění nejasných složek a žádná implementace 06 v tomto kroku.
 
-## Stav předání
+## Fyzická kvalifikace 05
 
-05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Kolekce, recovery a Calendar se Synapse jsou implementovány. Na verzi po zpřísnění kontrol prošlo 43/43 Restore.Tests (restore-final.log), Release Shell bez chyb a upozornění a znovu všechny tři skupiny kompatibility (compat-verified.log). V tomto běhu ukončeno 9 pomocných procesů souboru, 12 kolekce a jeden Calendar v kompatibilitním harnessu, navíc původní testy pádu ve V1 a 04. Menší fyzický běh --tx-small přes kontrolu, rollback, další náhled, commit a ověřený úklid prošel (small-final.log). Fyzický běh --tx-large na 58fece1 pokračuje. Zbývá doložit výsledek, omezení měření a úklid. Nevstupovat do jeho pracovního adresáře a nezahajovat 06.
+[TransactionQualification](../tests/RadimHub.Restore.Tests/TransactionQualification.cs) na 58fece1, Release, Windows x64 10.0.26300.0, SDK 10.0.405, .NET 10.0.16, pevný místní NTFS. Běh --tx-large v odděleném výstupu physical se překrýval s dalšími sestaveními a cílenými testy. Časy ovlivňuje souběh i cache. Jeden capture, dva nezávislé náhledy a transakce. Zdroj 4 362 076 160 B (4,0625 GiB) generován za 72,278 s, V2 archiv 4 362 078 267 B zapsán přes interní writer s flush za 208,432 s. Test nepokrývá externí publikaci. Původní cíl byl tříbajtový soubor. Při rollbacku se odsouval celý velký soubor a ověřoval návrat malého originálu.
 
-Collection, CollectionCrash, CollectionEvidence prošly 3/3 po rozšíření o hardlink a druhý cíl. V collection-mixed.log je 12 skutečných ukončení procesů, vedle devíti bodů 05A také mezi cíli, po druhém zápisu a při společném rollbacku. Všech osm navazujících stavů SwapPhase po Ready má samostatnou řízenou výjimku. Zamčený důkaz vedl k Deferred, nedostatek místa při návratu k Blocked, po odstranění překážky oba RolledBack. Chybějící originál, soubor navíc, změněný rodič, náhrada členu stejnými bajty, cizí živý adresář, chybějící marker, poškozený žurnál a verze 99 s platným hashem vedly opakovaně k Blocked. Vždy ověřena ochrana originálu a sentinelu a zákaz zápisů. Calendar Transfer 15/15, Synapse plánování 10/10 a párová validace 5/5.
+| Fáze v sekundách | Vynucený rollback | Commit |
+|---|---:|---:|
+| Náhled včetně materializace 04 | 1 006,679 | 474,852 |
+| Revalidace od vstupu do ApplyV2 | 55,365 | 46,166 |
+| Příprava a kontrola ochrany, přírůstek | 165,837 | 111,153 |
+| Od BeforeClaimFlush do AfterClaim | 0,149 | 0,176 |
+| Od BeforeApply do AfterApplied, včetně ověření | 196,198 | 18,400 |
+| Od AfterApplied do trvalého výsledku, včetně žurnálu | 134,452 | 6,945 |
+| Celkem ApplyV2 se závěrečným ověřením a kontrolou recovery, bez náhledu | 614,688 | 194,144 |
 
-### Historie 05A.1
+Úseky obsahují i opakované čtení a dílčí zápisy žurnálu. Nejsou samostatnými měřeními latence disku. V rollbacku se výjimka vyvolá na AfterApplied. Kontrola žurnálu, přemístěného kandidáta a původní revize musí projít před úklidem. Po obou operacích kontrolní recovery Clean. Souborové identity jsou místní a generují se při každé reprodukci.
 
-Výlučný BeginClaim nad stejným semaforem jako čtení a Dispose, společná kontrola registru a revizí, schéma žurnálu 2 s původní mezí 128 cílů a 1 MiB. V1 nepíše nová pole. V tomto mezikroku coordinator odmítal nový žurnál.
+Před startem 1 211 615 039 488 B volných, požadováno 30 467 424 256 B (šest velkých kopií a 4 GiB navíc), kooperativní časový limit 150 minut. Doloženy čtyři souběžné velké soubory bez sparse či komprese (zdroj, archiv, staging, transakční kandidát), původní soubor se přesouvá. Nejvyšší pozorovaný součet délek v bodě převzetí 17 448 342 227 B včetně doprovodných souborů. Nejde o měření alokačních jednotek a dočasných zápisů mezi vzorky. Maximum RSS procesu 62 263 296 B, přírůstek proti stavu po přípravě zdrojů 26 234 880 B (25,02 MiB při cíli 256 MiB). Private bytes vzorkované po 20 ms dosáhly 24 821 760 B, přírůstek 14 016 512 B. Ověřený závěrečný úklid trval 1,644 s.
 
-Release Shell a Restore.Tests prošly. Po doplnění omezení API na Windows kvůli CA1416 prošlo 4/4 scénářů. Lokální log artifacts/spb-v2-05/contract.log. Další krok je implementace řízeného přenosu do pending a návratu jednoduchého souboru.
+Běh zachycuje transakční implementaci 58fece1. Pozdější 9cd31e6 a 801be26 doplnily kolekce, bezpečnější archivaci, vazby identit, další kontroly kapacity a průběžné rušení. Jejich konečný průchod byl ověřen pomocí --tx-small (2 MiB) a fault scénářů. Na konečném SHA se neopakoval velký benchmark. Naměřené časy se nepřenášejí na upravené fáze ani na velký adresář nebo velký původní stav. Před nasazením skutečného modulu vyžadovat jeho vlastní ověření výkonu, 30minutové platnosti náhledu a špiček obou stavů.
+
+Lokální logy jsou v ignorovaném artifacts/spb-v2-05. SHA-256 physical.log EAA3FAC81BE3E708FFA293CACF3B7A7A7CED4E8702F80616FBCD9A7D4168F3AB, restore-final.log A395A9465206A8768C426ECC818D3CE097F3514704518BE85AF63613EEE0257B a compat-verified.log 4E9E69CDEA76C6C2759FBA86CDD937FFC440FB52DA57D1B5D9BB0326B6ABB198.
 
 ```powershell
-$base = 'artifacts/spb-v2-05'
-New-Item -ItemType Directory -Force "$base/work" | Out-Null
-dotnet build src/RadimHub.Shell/RadimHub.Shell.csproj -c Release --artifacts-path "$base/shell"
-dotnet build tests/RadimHub.Restore.Tests/RadimHub.Restore.Tests.csproj -c Release --artifacts-path "$base/restore"
-$restore = "$base/restore/bin/RadimHub.Restore.Tests/release/RadimHub.Restore.Tests.dll"
-dotnet $restore "$base/work" --only ClaimContract DiskPreview SharedPlan JournalFailure
+dotnet build tests/RadimHub.Restore.Tests/RadimHub.Restore.Tests.csproj -c Release --artifacts-path "$base/physical"
+dotnet "$base/physical/bin/RadimHub.Restore.Tests/release/RadimHub.Restore.Tests.dll" "$base/work" --tx-large
 ```
+
+## Stav předání
+
+Dokončeno od výchozího 0fa3263 přes b25ff79, 58fece1, 9cd31e6 a 801be26. Závěrečný checkpoint obsahuje pouze kvalifikační záznam. Žádné otevřené editace 05. Vlastní sestavení vyčištěna přes dotnet clean, testovací work je prázdný, na jiném počítači znovu sestavit. Verze Backup, Restore, Calendaru i Shellu zůstávají beze změny, protože jde o interní kvalifikaci bez vydání. V src nemá ApplyV2 žádného volajícího. Scheduler, veřejný V1 formát a UI se nemění. Testovala se celá Restore sada a cílené sady ovlivněných konzumentů, nikoli celý RadimHub nebo UI.
+
+05B GO v interním rozsahu uvedených syntetických domén a skutečného Calendaru se Synapse na lokálním NTFS. 06A/06B technicky CONDITIONAL GO podle P-06 a schválení samostatného zadání. Zastaveno před 06. Veřejná aktivace, merge a vydání mají NO-GO. Nezávislé review se neprovádělo.
+
+05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Kolekce, recovery a Calendar se Synapse jsou implementovány. Na verzi po zpřísnění kontrol prošlo 43/43 Restore.Tests (restore-final.log), Release Shell bez chyb a upozornění a znovu všechny tři skupiny kompatibility (compat-verified.log). V tomto běhu ukončeno 9 pomocných procesů souboru, 12 kolekce a jeden Calendar v kompatibilitním harnessu, navíc původní testy pádu ve V1 a 04. Menší fyzický běh --tx-small přes kontrolu, rollback, další náhled, commit a ověřený úklid prošel (small-final.log). Fyzický běh --tx-large na 58fece1 úspěšně dokončen včetně obou výsledků a vlastněného úklidu.
+
+Collection, CollectionCrash, CollectionEvidence prošly 3/3 po rozšíření o hardlink a druhý cíl. V collection-mixed.log je 12 skutečných ukončení procesů, vedle devíti bodů 05A také mezi cíli, po druhém zápisu a při společném rollbacku. Všech osm navazujících stavů SwapPhase po Ready má samostatnou řízenou výjimku. Zamčený důkaz vedl k Deferred, nedostatek místa při návratu k Blocked, po odstranění překážky oba RolledBack. Chybějící originál, soubor navíc, změněný rodič, náhrada členu stejnými bajty, cizí živý adresář, chybějící marker, poškozený žurnál a verze 99 s platným hashem vedly opakovaně k Blocked. Vždy ověřena ochrana originálu a sentinelu a zákaz zápisů. Calendar Transfer 15/15, Synapse plánování 10/10 a párová validace 5/5.
