@@ -29,9 +29,11 @@ internal sealed class RozcestnikLocatedRestoreTarget : IRestoreTarget, IReadOnly
     private sealed record Bound(LocalBackupIdentity Identity);
 
     internal RozcestnikLocatedRestoreTarget(string dataFile)
+        : this(RozcestnikLocation.Of(!string.IsNullOrWhiteSpace(dataFile) ? dataFile : throw new ArgumentException(nameof(dataFile)))) { }
+
+    internal RozcestnikLocatedRestoreTarget(RozcestnikLocation location)
     {
-        ArgumentException.ThrowIfNullOrEmpty(dataFile);
-        _location = RozcestnikLocation.Of(dataFile);
+        _location = location;
         _target = new(_location);
     }
 

@@ -10,7 +10,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-2 externí NeedsDecision | interní API ověřeno |
 | FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
-| FIN-5 Pathfinder | zbývá |
+| FIN-5 Pathfinder | ověřeno v syntetické kompozici |
 | FIN-6 Prism | zbývá |
 | FIN-7 managed integrace v interní kompozici | zbývá |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
@@ -18,7 +18,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-5.
+- **Další krok** FIN-6a.
 
 ## Schválené zadání
 
@@ -189,3 +189,9 @@ f3c Release, boundary a coverage PASS. Po restartu potvrzeny neplatné prostřed
 InventoryManaged je pozorování vázané na profil, revizi a identitu indexu před a po čtení. Eviduje identitu a délku přes stabilní handly, rozlišuje index a ověřené receipty, archiv, aktivní a držené operace, neklasifikovaný staging, migraci, lock, dočasné zápisy, odstranění a další měřené stromy. Samotné jméno udává nejvýš roli, Proven zůstává false bez kontroly protokolu. Recovery a staging bez doložené vazby zůstávají chráněné. Jde o délky souborů, skutečnou volnou kapacitu určuje svazek. FitsCapture neodečítá obsazené místo dvakrát, k budoucímu limitu přidává tři maximální zápisy indexu a 64 KiB na publikační záznamy, zachovává 2 GiB rezervu a blokuje neúplné měření. Zobrazení a připojení v FIN-7.
 
 Žádná rodina nemá terminal proof nepotřebnosti konkrétní identity. Receipty, migration, tombstone i lock chrání čtení, restart nebo koordinaci. Neznámé položky a dočasná jména nemají důkaz vlastnictví. Proto žádný Apply, GC ani test kill při výmazu. Pro produkci je třeba samostatná politika uchování a doklad uvolnění vazeb včetně starších readerů. f4s --managed-inventory 1/1 po doplnění importu testu. Skutečné soubory a aktivní rezervace, přesný součet, simulovaná mez, cizí soubor, zámek, chybějící complete, jiná identita, hardlink a symlink adresáře, stale revize. Junction je navíc v Restore QualificationIsolation.
+
+## FIN-5 · Pathfinder
+
+AppPaths.LinksFilePath a globální mutex instance patří k sobě. Předání pouhé explicitní cesty by odvodilo testovací mutex. Interní LocatedTarget modulu proto předává skutečnou dvojici cesty a mutexu do téhož RozcestnikLocatedRestoreTarget. Registrace LocatedPathfinderProvider přijímá přímo V2Context a odvozuje links.json z ověřeného cíle. Původní HubComponents, ShellComposition a V1 zůstávají beze změny. Resolver po restartu pracuje s totožným umístěním a journalem, pro rollback používá ověřenou kopii. StorageIdentity je hash, cestou je LivePath.
+
+f5 Release bez varování. pathfinder PASS včetně skutečného modulu na STA a ShellRestoreEditors, odmítnutí bez freeze, potvrzení při freeze, uvolnění a zachování externího sentinelového souboru. Obě metody, cizí mutex, zámek, chybějící cíl, nová identita, druhý plán, rollback a přerušení procesu s opakovaným startem. boundary PASS, V1 14/14 včetně stale editoru. Před aktivací zbývá kvalifikace skutečného lokálního profilu a instance, koordinace všech otevřených editorů a restartu. Žádné automatické vytvoření chybějícího dokumentu.

@@ -14,6 +14,9 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModule
     private HubTheme _theme = HubTheme.Dark;
     private readonly string _path;
     private readonly string _mutexName;
+
+    // Retain the actual editor mutex. Re-deriving a location from the production path would select the test mutex.
+    internal RadimHub.Restore.IRestoreTarget LocatedTarget() => new RozcestnikLocatedRestoreTarget(new RozcestnikLocation(_path, _mutexName));
     private readonly FolderMetadataProvider? _metadataProvider;
     private readonly Func<IDisposable>? _enterWriter;
     private LinkStore? _store;

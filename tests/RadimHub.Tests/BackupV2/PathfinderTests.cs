@@ -81,7 +81,58 @@ internal static partial class BackupLab
         }
         Require(!child, "missing interruption");
         PathfinderPlans();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { PathfinderEditor(); completion.SetResult(); }
+            catch (Exception ex) { completion.SetException(ex); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(60));
         await PathfinderRestart();
+    }
+
+    private static void PathfinderEditor()
+    {
+        using var lab = Lab.Create();
+        string source = Path.Combine(lab.Source, "links.json");
+        string target = Path.Combine(lab.Target, "links.json");
+        string sentinel = Path.Combine(lab.Source, "reference.txt");
+        File.WriteAllText(sentinel, "external");
+        File.WriteAllText(source, File.ReadAllText(source).Replace("calc.exe", sentinel.Replace("\\", "\\\\")));
+        string[] ids = [BackupComponentIds.Rozcestnik];
+        var selection = lab.InspectSelection(ids);
+        Require(lab.Publish(selection, true, null).GetAwaiter().GetResult().State == V2PublicationState.Verified, "publish editor");
+        var gate = new RestoreGate(lab.Recovery);
+        using var module = new RozcestnikModule(target, gate.EnterWriter);
+        module.Initialize(new(lab.Target, lab.Tasks, default));
+        SynchronizationContext.SetSynchronizationContext(null);
+        var editors = new RadimHub.Shell.ShellRestoreEditors(
+            [new(ids[0], false, "Pathfinder", () => module.TryFreezeForRestore() is { } held ? (held, Task.CompletedTask) : null)],
+            () => Task.FromResult(false));
+        foreach (bool freeze in new[] { false, true })
+        {
+            var plan = lab.Preview(selection.File, ids, RestoreMode.Replace, false, []).GetAwaiter().GetResult();
+            try
+            {
+                var bound = module.LocatedTarget();
+                Require(plan.LegacyProjection.Steps.Single().Target.StorageIdentity == bound.StorageIdentity &&
+                    ((IReadOnlyPreviewCapacity)bound).LivePath == target, "editor location");
+                if (!freeze) Reject(() => lab.Apply(plan, plan.ConfirmationHash, default));
+                else
+                {
+                    using var frozen = editors.TryFreeze(ids) ?? throw new Exception("freeze");
+                    frozen.Drained.GetAwaiter().GetResult();
+                    Require(lab.Apply(plan, plan.ConfirmationHash, default).Transaction.Outcome == RestoreOutcome.Committed,
+                        "frozen transaction");
+                }
+            }
+            finally { plan.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        }
+        Require(File.ReadAllText(target).Contains("reference.txt") && File.ReadAllText(sentinel) == "external", "reference");
+        module.ShutdownAsync(default).GetAwaiter().GetResult();
+        Console.WriteLine("Pathfinder editor freeze and external reference PASS");
     }
 
     // FIN-1: the file identity belongs to the plan that saw it. A second preview over a swapped file with the same content

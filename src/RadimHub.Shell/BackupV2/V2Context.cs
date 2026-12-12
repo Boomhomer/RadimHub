@@ -136,15 +136,17 @@ internal sealed partial class V2Context : IDisposable
             Create(modules, id);
         string links = Path.Combine(root, "links.json");
         return new(HubComponents.Providers(paths, links, () => Approval).Select(p =>
-            located && p.ComponentId == BackupComponentIds.Rozcestnik ? new LocatedPathfinderProvider(links) : p));
+            located && p.ComponentId == BackupComponentIds.Rozcestnik ? new LocatedPathfinderProvider(this) : p));
     }
 
-    private sealed class LocatedPathfinderProvider(string dataFile) : IComponentDataProvider
+    private sealed class LocatedPathfinderProvider(V2Context context) : IComponentDataProvider
     {
         public string ComponentId => BackupComponentIds.Rozcestnik;
 
         public void Register(ComponentData registration)
         {
+            context.RequireOwned(context.Target);
+            string dataFile = Path.Combine(context.Target, "links.json");
             registration.AddSettings(new ComponentSettings<RozcestnikPortable>(() => RozcestnikTransfer.Read(dataFile),
                 RozcestnikTransfer.Validate));
             registration.AddBackup(RozcestnikTransfer.Backup(dataFile));
