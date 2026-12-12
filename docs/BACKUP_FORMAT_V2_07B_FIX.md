@@ -47,3 +47,12 @@ Finální BFX-2 b2fix-managed.log 7/7, b2-retention.log 3/3 (Managed Retention R
 - b3-managed 7/7 včetně order, hold, retry a cancel. Po doplnění kontroly před Save a obsluhy aktivní operace při krajním UTC prošla znovu skupina b3r-limits 1/1 přes nový filtr --managed-limits. ManagedClock zahrnuje posun o −365 dní, −1 tick s cancel, +365 dní, oba extrémy, neplatný offset, cizí plán, stale revizi, digest a kill po rename se dvěma novými procesy.
 
 Settings Integration b3-integration 15/15. BFX-3 hotovo pro interní review, další BFX-4.
+
+### BFX-4 · Q04-F03, OBS01 a OBS03
+
+- Při Reconcile se PlanProgress nepřepisuje ani při starém neprovedení. Změnu revize lze přijmout jen s původním intentem, pořadím, shodným digestem režimu, komponent a verzí, plným ověřením BFX-2 a místem i v Count. Jinak historical-scope, historical-proof, historical-count, reservation-budget nebo konkrétní chyba důkazu. Držení zachová soubor a rezervaci. Při shodné revizi zůstává řazení a kvalifikace HOTFIX-Q04.
+- Nový nepovinný HistoricalRevision se serializuje jen pro přijatou starší revizi. Pro ni nevzniká automatický přenos na dnešní adresu, právo k odstranění, náhradě ani k uvolnění Count. Destruktivní politika vyžaduje samostatné rozhodnutí. Verified u rozhodnutí potvrzuje konkrétní archiv, neposune plán. Žádné UI rozhodování.
+- BoundedArchive.Exceeded nastaví pouze odmítnutý zápis. Jiný Limit vede na content-limit s běžným omezeným retry. b4-limits 1/1 zahrnuje skutečný strop, cílenou chybu adaptéru, následný úspěch a ManagedHistorical (změněná verze ve scope, chybějící intent, kvóta, Count, pozitivní revize, restart, ochrana a čtyři novější chyby).
+- history/g4 po 40 dnech sequence 1 z 5, Failures 4, NeedsDecision true, Verified prázdné, ihned i zítra nula běhů. V lokální kopii g4 se poslední Single().Outcome změnilo na Count, protože očekáváme nulový počet. history/Q Q04-R3 po přijetí ověřuje stale revizi a odmítnutí Retain již uzavřené operace, neúspěšná větev zůstala. Q05 zde ještě reprodukováno. Originály zachovány.
+
+b4-retention 3/3 včetně přerušení procesu. BFX-4 hotovo pro interní review, další BFX-5.

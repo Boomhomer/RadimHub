@@ -18,7 +18,8 @@ internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sh
     bool Pinned, Guid? Plan, string? Scope, DateTimeOffset? PublishedUtc, V2Receipt? Receipt,
     PayloadProof[] Payloads, Warning[] Warnings, Mirror? External,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CapturedUtc = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CapturedUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? HistoricalRevision = null)
 {
     internal bool Complete => Format == 2 && Warnings.Length == 0 && Payloads.All(p => p.Status == BackupComponentStatus.Supported);
     internal string Name => Format == 1 ? $"radimhub-auto-{Id:N}.json" : NameOf(Receipt!.Operation);
@@ -176,6 +177,9 @@ internal static class AutomaticEvidence
         {
             if (item is null) throw Invalid();
             Require(item.Format == 2 || (item.Sequence == null && item.CapturedUtc == null));
+            if (item.HistoricalRevision is { } revision)
+                Require(revision > 0 && item.Sequence != null && item.CapturedUtc != null && item.External == null &&
+                    state.Plans.Any(p => p.Policy.Id == item.Plan && p.Policy.Revision > revision));
             Require(item.CapturedUtc == null || (Utc(item.CapturedUtc) && item.CapturedUtc != DateTimeOffset.MinValue &&
                 item.CapturedUtc <= item.PublishedUtc));
             Numbered(item.Sequence);

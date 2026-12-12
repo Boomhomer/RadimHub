@@ -32,6 +32,12 @@ internal sealed class BoundedArchive(Stream output, long limit) : Stream
         return output.WriteAsync(buffer, cancellationToken);
     }
 
-    private void Check(int count) =>
-        V2ReadRules.Require(count <= limit - output.Position, "Output byte budget exceeded.", BackupReadIssue.Limit);
+    internal bool Exceeded { get; private set; }
+
+    private void Check(int count)
+    {
+        if (count <= limit - output.Position) return;
+        Exceeded = true;
+        throw new BackupReadException(BackupReadIssue.Limit, "Output byte budget exceeded.");
+    }
 }

@@ -193,13 +193,19 @@ public sealed partial class AutomaticBackups
         if (token.IsCancellationRequested || result.State == V2PublicationState.Cancelled)
             return new(open.Plan, LocalOutcome.Cancelled);
         var progress = state.Plans.Single(p => p.Policy.Id == open.Plan);
-        if (result.State == V2PublicationState.Verified && progress.Policy.Revision == open.PolicyRevision &&
-            progress.Policy.Scope == open.Scope)
+        bool historical = progress.Policy.Revision != open.PolicyRevision;
+        if (progress.Policy.Scope != open.Scope)
+            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-scope");
+        if (historical && (open.PolicyRevision > progress.Policy.Revision || open.Intent == null || open.Sequence == null))
+            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-proof");
+        if (historical && !CountAllows(state, progress, null))
+            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-count");
+        if (result.State == V2PublicationState.Verified)
             return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), open.Bound, open.Sequence)
                 .ConfigureAwait(false);
         if (result.State == V2PublicationState.Unused && open.Intent == null)
         {
-            Save(state, Update(state.WithOpen(rest), Interrupted(progress, operation, Reason(result.State))));
+            Save(state, state.WithOpen(rest));
             return new(open.Plan, LocalOutcome.Failed);
         }
         return new(open.Plan, LocalOutcome.NeedsDecision);
@@ -255,7 +261,7 @@ public sealed partial class AutomaticBackups
         state = Save(state, Update(state, progress) with { Capture = capture, LastSequence = sequence });
         Checkpoint?.Invoke(ManagedPoint.Reserved);
         string path = Path.Combine(_directory, ManagedArtifact.NameOf(capture.Operation));
-        bool exceeded = false;
+        bool exceeded = false, otherLimit = false;
         var result = await BackupFiles.PublishV2Async(path, capture.Operation, engine.Registry, async (output, ct) =>
         {
             using var bounded = new BoundedArchive(output, limit);
@@ -266,7 +272,8 @@ public sealed partial class AutomaticBackups
             }
             catch (BackupReadException error) when (error.Issue == BackupReadIssue.Limit)
             {
-                exceeded = true;
+                exceeded = bounded.Exceeded;
+                otherLimit = !exceeded;
                 throw;
             }
         }, token, p => Checkpoint?.Invoke(p switch
@@ -316,7 +323,7 @@ public sealed partial class AutomaticBackups
         var failed = progress with { Failures = failures, NeedsDecision = failures >= 4,
             Retry = RetryAt(at, failures) };
         Save(state, Update(state, failed) with { Capture = null });
-        return new(id, LocalOutcome.Failed);
+        return new(id, LocalOutcome.Failed, Reason: otherLimit ? "content-limit" : null);
     }
 
     internal static DateTimeOffset? RetryAt(DateTimeOffset now, int attempts)
@@ -359,9 +366,10 @@ public sealed partial class AutomaticBackups
         var now = engine.Time.GetUtcNow();
         if (!ClockRange(now) || now < started || now < archive.CreatedUtc || archive.CreatedUtc < started)
             return Hold("clock-during-publication");
+        long? priorRevision = pending != null && pending.PolicyRevision != plan.Revision ? pending.PolicyRevision : null;
         var item = new ManagedArtifact(proof.BackupId, 2, proof.Length, proof.Sha256, proof.Identity, false, plan.Id,
-            plan.Scope, now, proof, Proofs(archive), [.. archive.Warnings], plan.Destination is { } dest
-                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence, archive.CreatedUtc);
+            plan.Scope, now, proof, Proofs(archive), [.. archive.Warnings], priorRevision == null && plan.Destination is { } dest
+                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence, archive.CreatedUtc, priorRevision);
         using var stable = await VerifiedLease(item, CancellationToken.None).ConfigureAwait(false);
         CheckReceipt(item);
         bool accept = item.Complete || (plan.AllowIncomplete &&
@@ -370,7 +378,8 @@ public sealed partial class AutomaticBackups
                 w.TargetId == "kalendar.workspace"));
         var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept,
             Hold = null };
-        if (pending?.Reason == "clock-during-publication") done = progress;
+        // Reconciliation settles the old receipt only. Scheduling belongs to the current plan.
+        if (pending != null) done = progress;
         Checkpoint?.Invoke(ManagedPoint.Recording);
         var finished = engine.Time.GetUtcNow();
         if (!ClockRange(finished) || finished < now) return Hold("clock-during-publication");

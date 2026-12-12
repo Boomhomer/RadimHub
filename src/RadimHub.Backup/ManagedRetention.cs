@@ -21,13 +21,13 @@ internal static class ManagedRetention
     internal static ManagedArtifact? Keep(ManagedIndex state, ManagedPlan policy, IReadOnlySet<Guid>? held = null)
     {
         held ??= Held(state);
-        return state.Backups.Where(b => b.Plan == policy.Id && b.Sequence != null && b.Scope == policy.Scope && b.Complete &&
+        return state.Backups.Where(b => b.HistoricalRevision == null && b.Plan == policy.Id && b.Sequence != null && b.Scope == policy.Scope && b.Complete &&
             !held.Contains(b.Id)).MaxBy(b => b.Sequence);
     }
 
     // An item retention may remove once a newer qualified replacement exists (also used for Count rollover).
     internal static bool Replaceable(ManagedArtifact item, ManagedPlan policy, IReadOnlySet<Guid> held) =>
-        item.Sequence != null && !item.Pinned && !held.Contains(item.Id) && item.Scope == policy.Scope && item.Complete &&
+        item.HistoricalRevision == null && item.Sequence != null && !item.Pinned && !held.Contains(item.Id) && item.Scope == policy.Scope && item.Complete &&
         item.External is null or { State: MirrorState.Verified };
 
     internal static RetentionProposal Plan(ManagedIndex state, IReadOnlySet<Guid> verified)
@@ -58,7 +58,7 @@ internal static class ManagedRetention
             foreach (var item in items)
             {
                 string reason = pending ? "pending" : held.Contains(item.Id) ? "unresolved" : item.Pinned ? "pin" : item.Sequence == null ? "unordered" :
-                    progress.NeedsDecision || !policy.Enabled ? "policy" :
+                    item.HistoricalRevision != null ? "historical" : progress.NeedsDecision || !policy.Enabled ? "policy" :
                     item.Scope != scope ? "scope" : !item.Complete ? "incomplete" :
                     item.External is { State: not MirrorState.Verified } ? "external" :
                     !verified.Contains(item.Id) ? "unproven" : item == keep ? "last" :

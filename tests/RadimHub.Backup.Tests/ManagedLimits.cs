@@ -15,6 +15,7 @@ internal static partial class ManagedTests
     {
         if (!OperatingSystem.IsWindows()) return;
         BudgetArithmetic();
+        await Historical(root);
         await Reservations(root);
         await CountRollover(root);
         await Ceilings(root);
