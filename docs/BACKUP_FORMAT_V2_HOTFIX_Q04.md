@@ -142,9 +142,60 @@ Harness Q z review je zkopírován beze změny do `artifacts/spb-v2-hotfix-q04/h
   | Restore `--only Managed Retention RemovalCrash QualificationIsolation` | 4/4 |
   | Settings Integration | 15/15 |
   | Harness Q | F02 EXPECTED, F01 a F03 beze změny |
+
+## QH-C – SPB-Q04-F01: omezené čekání po dosažení stropu
+
+### Kontrakt
+
+- **Kdy vzniká:** jen když writer skutečně narazí na strop při zápisu (`BoundedArchive` → `exceeded`). Předběžné odmítnutí bez I/O (`limit ≤ 0` → `budget`, `count-limit`, rezerva místa) zůstává nesticky a čekání nezakládá.
+- **Trvalá evidence:** `PlanProgress.Hold = BudgetHold(Until, Limit, Count)`, nepovinné pole (`JsonIgnore WhenWritingNull`). Ukládá se ve stejném uložení, které uzavírá přerušenou rezervaci (`Interrupted.Reason = "budget"`), takže přežije restart.
+  - `Limit` je počet bajtů, který capture směla zapsat (`CaptureLimit` při rezervaci).
+  - `Count` je počet po sobě jdoucích dosažení stropu (1–6).
+- **Délka čekání:** první dosažení 60 min (doporučený pracovní kontrakt). Každé další dosažení u nezměněného plánu dobu zdvojnásobí: 120, 240, 480, 960 min, nejvýše 24 h.
+  - **Zdůvodnění bezpečnější varianty:** pevných 60 min by u trvale nedostatečného rozpočtu znamenalo 24 plných zápisů denně, které nikdy neuspějí. Zdvojování omezí opakované I/O na jednotky denně a první opakování zůstává po 60 min. Strop 24 h zabraňuje nekonečnému zablokování.
+- **Co se během čekání děje:** automatický běh plánu (`RunManagedAsync` bez run-now) neprovede I/O ani nezmění evidenci. Vrátí `NeedsDecision` s důvodem `budget`, tedy nikdy zelený výsledek. `Failures`, `Retry` ani příznak `NeedsDecision` v evidenci se nemění.
+- **Co čekání ukončí:**
+  - uplynutí `Until` (hrana: `now < Until` čeká, `now == Until` už zapisuje);
+  - změna plánu (`ConfigureManaged` vytváří nový `PlanProgress` bez `Hold`);
+  - více logického prostoru: `CaptureLimit` je větší než `Hold.Limit` (uvolněná rezervace, odstraněná položka, rollover);
+  - výslovné run-now nebo schválené `clockDecision`;
+  - zaznamenaná capture (`RecordAsync` čekání smaže).
+- **Co nic neobchází:** run-now ani `clockDecision` neobchází strop writeru ani rezervu volného místa. Kontroly `CountAllows`, `CaptureLimit` a `Capacity` probíhají beze změny před každou rezervací.
+- **Beze změny:**
+  - zrušení (`Cancelled`) nezvyšuje `Failures` a nemá back-off; existující čekání ponechá;
+  - skutečné chyby mají dál 15/30/60 min a po čtyřech `NeedsDecision`;
+  - pravidla `NeedsDecision` i revizní kontrola (`policyRevision`, `clockDecision` vázané na revizi indexu);
+  - formát archivu, manifest, V1.
+- **Anomálie hodin:** `Hold.Until > now + 24 h + 5 min` je `ClockAnomaly`. Plán se hlásí jako `NeedsDecision/clock`, nikdy tiché zablokování. Menší návrat hodin prodlouží čekání nejvýše na tuto mez. Schválená capture založí nové čekání od opraveného času.
+- **Bez automatické destruktivní retence kvůli místu** a bez zvyšování limitů.
+- **Kompatibilita:** proces před HOTFIX-Q04 evidenci s `hold` odmítne (`UnmappedMemberHandling.Disallow`) a nic nepřepíše. Bez čekání se pole nezapisuje a digest se nemění.
+- **Validace:** `Until` v UTC, `0 < Limit ≤ ArchiveBytes`, `1 ≤ Count ≤ 6`.
+
+### Testy QH-C
+
+- **Nový `Managed budget ceiling waits instead of rewriting every tick (HOTFIX-Q04)`** (Backup.Tests, `ManagedHold.cs`), simulované hodiny, počítaná volání adaptéru, malé fixture na privátním NTFS:
+  - **Čistá pravidla:** eskalace 60…1440 min a strop počtu 6; hrana `Until − 1 tick` / `Until`; prostor přesně `Limit` čeká, o 1 B víc nečeká; uvolněná rezervace ukončí čekání; mez anomálie hodin přesně / +1 tick; serializace bez `hold`, kulatá cesta a odmítnutí neplatných hodnot (Limit 0 a −1, Count 0 a 7, ne-UTC, nad `ArchiveBytes`).
+  - **Scénář F01:** 16 ticků po 15 min, restart (nový vlastník evidence) v 5. ticku. Zápisy jen v ticích 0, 4 a 12 (tedy 3 místo 16). V ostatních tiscích jsou evidence a výpis souborů bajtově shodné. Každý tick vrací `NeedsDecision/budget`, `Failures 0`, `Retry null`. Výsledné čekání `(start+420 min, Limit, 3)`.
+  - **Hrana po restartu:** tick před `Until` bez volání, v `Until` zápis a čekání 480 min.
+  - **Run-now:** zapisuje i během čekání, strop platí (žádný `.rhbackup`), `Count` roste. S nulovým volným místem je odmítnut bez volání adaptéru a beze změny evidence.
+  - **Hodiny −2 dny:** `NeedsDecision/clock`, schválená capture založí čekání 24 h od opraveného času, další tick bez zápisu.
+  - **Jiný plán** pokračuje podle vlastního rozvrhu. **Změna plánu** čekání zruší a další tick zapíše `Verified`.
+  - **Tři zrušení po sobě:** `Failures 0`, `Retry null`, bez čekání, pak `Verified`.
+  - **Čtyři skutečné chyby po čekání:** `RetryAt` 15/30/60, po čtvrté `NeedsDecision`, čekání beze změny. Další běh bez volání.
+  - **Nulový rozpočet** (Bytes = velikost položky): run-now i automatický běh vrací `budget` bez volání a beze změny evidence (nesticky). **Rozpočet o 1 B:** skutečný zápis, strop, čekání `(now+60 min, 1, 1)`.
+- **Existující `Ceilings`** (opakované run-now po hodině) prochází beze změny.
+- **Harness Q beze změny na kódu QH-C:** F01 EXPECTED (3 volání adaptéru za 16 ticků, kontrola skutečných chyb 4 volání a `NeedsDecision`), F02 EXPECTED, F03 FINDING (mimo rozsah), 0 vad harnessu (log `qh-c-harnessQ.log`).
+- **Výsledky:**
+
+  | Sada | Výsledek |
+  |---|---|
+  | Backup `--managed` | 7/7 |
+  | Restore `--only Managed Retention RemovalCrash QualificationIsolation` | 4/4 |
+  | Settings Integration | 15/15 |
+  | Harness Q | F01 a F02 EXPECTED, F03 FINDING |
 ## Stav předání
 
-- Hotovo: QH-A (inventura, baseline), QH-B (F02).
-- Zbývá: QH-C (F01), QH-D (plné sady, dokumentace).
+- Hotovo: QH-A (inventura, baseline), QH-B (F02), QH-C (F01).
+- Zbývá: QH-D (plné sady, dokumentace, report).
 - Testy: baseline harness Q na bb7c97f, exit 0, 5 nálezů (F01, F02, F03, Q05-W1, Q05-W2), 0 vad harnessu.
 - Build: na jiném počítači je potřeba nové sestavení, `artifacts/` se nepřenáší.

@@ -128,7 +128,20 @@ public sealed partial class AutomaticBackups
     internal static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
     internal static bool ClockAnomaly(PlanProgress p, DateTimeOffset now) =>
         p.Verified > now + ClockTolerance || p.Attempt > now + ClockTolerance ||
-        p.Retry > now + TimeSpan.FromMinutes(15 << 2) + ClockTolerance;
+        p.Retry > now + TimeSpan.FromMinutes(15 << 2) + ClockTolerance || p.Hold?.Until > now + HoldMaximum + ClockTolerance;
+
+    // HOTFIX-Q04 (SPB-Q04-F01): the bounded wait after the writer reached the ceiling.
+    internal static readonly TimeSpan HoldMaximum = TimeSpan.FromHours(24);
+    internal static BudgetHold HoldAfter(PlanProgress p, DateTimeOffset now, long limit)
+    {
+        int count = Math.Min(6, (p.Hold?.Count ?? 0) + 1);
+        var delay = TimeSpan.FromMinutes(60 << (count - 1));
+        return new(now + (delay < HoldMaximum ? delay : HoldMaximum), limit, count);
+    }
+
+    // Held back only while nothing relevant changed: same plan revision (a change clears the hold) and no more room.
+    internal static bool Cooling(ManagedIndex state, PlanProgress p, DateTimeOffset now) =>
+        p.Hold is { } hold && now < hold.Until && CaptureLimit(state, p.Policy) <= hold.Limit;
 
     private static string Reason(V2PublicationState state) => state == V2PublicationState.Unused ? "closed-unused" : "not-performed";
 
@@ -203,6 +216,8 @@ public sealed partial class AutomaticBackups
                 !progress.NeedsDecision && progress.Failures < 4);
         else if (ClockAnomaly(progress, now)) return new(id, LocalOutcome.NeedsDecision, Reason: "clock");
         else if (!Due(progress, now, runNow)) return new(id, LocalOutcome.Skipped);
+        // No I/O and no evidence change while the plan waits after a reached ceiling; never reported as a success.
+        else if (!runNow && Cooling(state, progress, now)) return new(id, LocalOutcome.NeedsDecision, Reason: "budget");
         if (!CountAllows(state, progress, coverage)) return new(id, LocalOutcome.NeedsDecision, Reason: "count-limit");
         long limit = CaptureLimit(state, plan);
         if (limit <= 0) return new(id, LocalOutcome.NeedsDecision, Reason: "budget");
@@ -272,10 +287,12 @@ public sealed partial class AutomaticBackups
             return new(id, LocalOutcome.Uncertain);
         if (result.State == V2PublicationState.Cancelled || exceeded)
         {
-            // A cancellation or a reached ceiling is no failure of the plan: no count and no retry back-off.
+            // A cancellation or a reached ceiling is no failure of the plan: no count and no retry back-off. A reached
+            // ceiling holds the unchanged plan back instead (SPB-Q04-F01), so it does not rewrite the same bytes every tick.
             string reason = exceeded ? "budget" : "cancelled";
-            Save(state, Update(state, progress with { Interrupted = new(capture.Operation, reason, engine.Time.GetUtcNow()) })
-                with { Capture = null });
+            var at = engine.Time.GetUtcNow();
+            Save(state, Update(state, progress with { Interrupted = new(capture.Operation, reason, at),
+                Hold = exceeded ? HoldAfter(progress, at, limit) : progress.Hold }) with { Capture = null });
             return exceeded ? new(id, LocalOutcome.NeedsDecision, Reason: "budget") : new(id, LocalOutcome.Cancelled);
         }
         int failures = progress.Failures + 1;
@@ -315,7 +332,8 @@ public sealed partial class AutomaticBackups
             item.Payloads.All(p => p.Status == BackupComponentStatus.Supported) && item.Warnings.Length != 0 &&
             item.Warnings.All(w => w.ComponentId == BackupComponentIds.Kalendar && w.Code == "calendar.layout.unreadable" &&
                 w.TargetId == "kalendar.workspace"));
-        var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept };
+        var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept,
+            Hold = null };
         Checkpoint?.Invoke(ManagedPoint.Recording);
         Save(state, Update(settle(state), done) with { Backups = [.. state.Backups, item] });
         Checkpoint?.Invoke(ManagedPoint.Recorded);

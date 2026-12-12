@@ -40,7 +40,12 @@ internal sealed record ManagedPlan(Guid Id, long Revision, ManagedMode Mode, str
 // without them rejects a document that carries them (unmapped members are disallowed): fail-closed.
 internal sealed record PlanProgress(ManagedPlan Policy, DateTimeOffset? Attempt, DateTimeOffset? Verified,
     DateTimeOffset? Retry, int Failures, bool NeedsDecision,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClosedCapture? Interrupted = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClosedCapture? Interrupted = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BudgetHold? Hold = null);
+// HOTFIX-Q04 (SPB-Q04-F01): after the writer actually reached the plan ceiling, no automatic attempt of the unchanged
+// plan before Until unless the capture limit has grown above Limit. Count escalates the delay (60 min doubling, at most
+// 24 h). Cleared by a plan change or a recorded capture; an explicit run-now is not held back (the ceiling still applies).
+internal sealed record BudgetHold(DateTimeOffset Until, long Limit, int Count);
 // The last capture of a plan that was proven not to have published, with the reason it was closed.
 internal sealed record ClosedCapture(Guid Operation, string Reason, DateTimeOffset At);
 internal sealed record ReservedCapture(Guid Operation, Guid Plan, long PolicyRevision, string Scope, DateTimeOffset Started,
@@ -153,7 +158,9 @@ internal static class AutomaticEvidence
                 (progress.Verified == null || progress.Attempt != null) &&
                 (progress.Retry == null || (progress.Failures is > 0 and < 4 && progress.Attempt != null)) &&
                 (progress.Interrupted is not { } closed || (closed.Operation != Guid.Empty && Utc(closed.At) &&
-                    closed.Reason is { Length: > 0 and <= 64 })));
+                    closed.Reason is { Length: > 0 and <= 64 })) &&
+                (progress.Hold is not { } hold || (Utc(hold.Until) && hold.Limit > 0 && hold.Limit <= Budgets.Internal.ArchiveBytes &&
+                    hold.Count is >= 1 and <= 6)));
         }
         long total = 0;
         Require(state.LastSequence is null or > 0);

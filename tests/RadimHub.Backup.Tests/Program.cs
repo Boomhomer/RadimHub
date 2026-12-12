@@ -46,6 +46,7 @@ internal static class Program
             ("Managed mirror retries and restarts", ManagedTests.Mirrors),
             ("Managed budgets, rollover, cancellation and clock anomalies", ManagedTests.Limits),
             ("Managed retention follows reservation order, not the clock (HOTFIX-Q04)", ManagedTests.ReservationOrder),
+            ("Managed budget ceiling waits instead of rewriting every tick (HOTFIX-Q04)", ManagedTests.BudgetHolds),
             ("Default and selective export read exactly the selected components", Selection),
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),
