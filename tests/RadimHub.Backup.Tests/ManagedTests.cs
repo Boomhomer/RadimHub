@@ -1,0 +1,122 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using RadimHub.Backup;
+using static RadimHub.Backup.AutomaticEvidence;
+
+internal static partial class ManagedTests
+{
+    private static readonly Guid Profile = Guid.Parse("19a167fd-41ca-49a4-9747-95b46b83c990");
+    private static AutomaticBackups Owner(string path, TimeProvider? clock = null) =>
+        new(new BackupEngine(new([BackupAdapter.Create("Fixture", 1, _ => ValueTask.FromResult(new { value = "new" }))]), clock), path);
+
+    private static void Reject(Action test)
+    {
+        try { test(); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException) { return; }
+        throw new Exception("Unsafe acceptance");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string Private(string root)
+    {
+        string path = Path.Combine(root, Guid.NewGuid().ToString("N"));
+        V2PublicationTests.CreatePrivate(path);
+        return path;
+    }
+
+    internal static async Task Run(string root)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await Migration(root);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task Migration(string root)
+    {
+        foreach (var point in Enum.GetValues<ManagedPoint>().TakeWhile(p => p <= ManagedPoint.Confirmed))
+        {
+            string path = Private(root);
+            var owner = Owner(path);
+            var local = (await owner.RunIfDueAsync(new() { Enabled = true })).Local!;
+            owner.SetPinned(local.BackupId, true);
+            string manifest = Path.Combine(path, "automatic-state.json");
+            var original = File.ReadAllBytes(manifest);
+            var archive = File.ReadAllBytes(Path.Combine(path, $"radimhub-auto-{local.BackupId:N}.json"));
+            await Restart(path, point);
+            if (point is ManagedPoint.CopyFlushed or ManagedPoint.CopyVerified)
+            {
+                Require(File.ReadAllBytes(manifest).SequenceEqual(original));
+                Reject(() => owner.MigrateManaged(Profile));
+                continue;
+            }
+            Require(File.ReadAllBytes(Path.Combine(path, ".managed-pre-migration.json")).SequenceEqual(original));
+            var state = owner.InspectManaged(Profile);
+            var item = state.Backups.Single();
+            Require(item.Pinned && item.Id == local.BackupId && !item.Complete && state.LastSuccessUtc != null &&
+                item.Scope == null && File.ReadAllBytes(Path.Combine(path, item.Name)).SequenceEqual(archive));
+            using var lease = await owner.OpenManagedAsync(Profile, item.Id);
+            Reject(() => LocalBackupFile.OpenForRename(Path.Combine(path, item.Name), false).Dispose());
+            Reject(() => owner.InspectManaged(Guid.NewGuid()));
+            Reject(() => Pack(state with { Backups = [item, item] }));
+            Reject(() => Pack(state with { Backups = [item with { Size = long.MaxValue }] }));
+            Reject(() => Pack(state with { Version = 3 }));
+            Reject(() => Unpack("{\"version\":2,\"version\":2}"u8.ToArray()));
+            Reject(() => Bounds(new byte[MaximumBytes + 1]));
+            owner.PinManaged(Profile, 1, item.Id, false);
+            Reject(() => owner.PinManaged(Profile, 1, item.Id, true));
+            Require(!owner.MigrateManaged(Profile).Backups.Single().Pinned);
+            File.WriteAllText(manifest, "{}");
+            Reject(() => owner.MigrateManaged(Profile));
+            Require(File.ReadAllText(manifest) == "{}");
+        }
+        var fresh = Owner(Private(root));
+        Reject(() => fresh.MigrateManaged(Profile));
+        fresh.Available = _ => 0;
+        Reject(() => fresh.MigrateManaged(Profile, true));
+    }
+
+    private static async Task Restart(string path, ManagedPoint point)
+    {
+        string marker = Path.Combine(path, ".managed-test-" + Profile.ToString("N"));
+        File.WriteAllText(marker, point.ToString());
+        foreach (string action in new[] { "stop", "recover", "recover" })
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true
+            };
+            if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+                start.ArgumentList.Add(typeof(ManagedTests).Assembly.Location);
+            foreach (string arg in new[] { path, "--managed-child", point.ToString(), action }) start.ArgumentList.Add(arg);
+            using var child = Process.Start(start)!;
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                string? result = await child.StandardOutput.ReadLineAsync(timeout.Token);
+                if (result != action) throw new Exception($"{point} {action} failed: {result}");
+                if (action == "stop") child.Kill();
+                await child.WaitForExitAsync(timeout.Token);
+                if (action != "stop") Require(child.ExitCode == 0);
+            }
+            finally { if (!child.HasExited) child.Kill(); }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static Task<int> Child(string path, ManagedPoint point, string action)
+    {
+        Require(File.ReadAllText(Path.Combine(path, ".managed-test-" + Profile.ToString("N"))) == point.ToString());
+        var owner = Owner(path);
+        if (action == "stop") owner.Checkpoint = current =>
+        {
+            if (point != current) return;
+            Console.WriteLine("stop");
+            Thread.Sleep(Timeout.Infinite);
+        };
+        if (action == "recover" && point is ManagedPoint.CopyFlushed or ManagedPoint.CopyVerified)
+            Reject(() => owner.MigrateManaged(Profile));
+        else Require(owner.MigrateManaged(Profile).Revision == 1);
+        Console.WriteLine("recover");
+        return Task.FromResult(0);
+    }
+}

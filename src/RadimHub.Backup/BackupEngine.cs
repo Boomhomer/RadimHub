@@ -14,6 +14,7 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
 
     private readonly BackupFormat _format = new(registry);
     internal TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
+    internal BackupRegistry Registry => registry;
 
     // The host can keep a restore out from the first component read through local publication.
     internal IDisposable? EnterLocalBackup() => enterLocalBackup?.Invoke();

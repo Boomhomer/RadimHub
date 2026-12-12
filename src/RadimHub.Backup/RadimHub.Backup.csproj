@@ -10,6 +10,9 @@
     <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />
     <InternalsVisibleTo Include="RadimHub.Restore" />
     <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Integration" />
+    <InternalsVisibleTo Include="RadimHub.Shell" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
     <PackageReference Include="SharpZipLib" Version="[1.4.2]" />
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
   </ItemGroup>

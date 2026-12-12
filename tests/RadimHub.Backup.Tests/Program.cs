@@ -16,6 +16,8 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (OperatingSystem.IsWindows() && args is [var dir, "--managed-child", var pointName, var action])
+            return await ManagedTests.Child(dir, Enum.Parse<ManagedPoint>(pointName), action);
         if (args is [var publicationRoot, "--v2-publication-child", var operation, var mode, var point])
             return await V2PublicationTests.ChildAsync(publicationRoot, operation, mode, point);
         if (args is [var benchmarkWork, "--v2-benchmark", "large" or "entries"] && Directory.Exists(benchmarkWork))
@@ -35,6 +37,7 @@ internal static class Program
         (string Name, Func<string, Task> Run)[] tests =
         [
             ("Registry supports future components and rejects invalid or duplicate IDs", Registry),
+            ("Managed evidence and migration restart", ManagedTests.Run),
             ("Default and selective export read exactly the selected components", Selection),
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),

@@ -18,7 +18,7 @@ public sealed record ScheduledBackupResult(ScheduledBackupStatus Status,
     BackupArtifact? Local = null, string? ExternalPath = null, Exception? ExternalError = null);
 
 /// <summary>One coordinator per trusted local directory. Call at startup and periodically while running.</summary>
-public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
+public sealed partial class AutomaticBackups(BackupEngine engine, string localDirectory)
 {
     private static readonly JsonSerializerOptions ManifestJson = new()
     {
@@ -142,6 +142,11 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         RefuseReparsePoint(file.FilePath + ".write.lock");
         var snapshot = file.Read();
         if (snapshot.Bytes is not { } bytes) return (file, snapshot.Revision, new(1, null, []));
+        return (file, snapshot.Revision, DecodeManifest(bytes));
+    }
+
+    private static Manifest DecodeManifest(byte[] bytes)
+    {
         Manifest? state;
         try { state = JsonSerializer.Deserialize<Manifest>(bytes, ManifestJson); }
         catch (JsonException error) { throw UnreadableRecord(error); }
@@ -151,7 +156,7 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
                 item.Size is < 1 or > BackupLimits.DocumentBytes) ||
             state.Backups.Select(item => item.Id).Distinct().Count() != state.Backups.Length)
             throw UnreadableRecord();
-        return (file, snapshot.Revision, state);
+        return state;
     }
 
     private static DocumentRevision SaveManifest(DocumentFile file, DocumentRevision expected, Manifest state) =>

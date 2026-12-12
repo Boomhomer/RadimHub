@@ -1,0 +1,186 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RadimHub.Backup.V2;
+
+namespace RadimHub.Backup;
+
+internal enum ManagedMode { Configuration, Complete, Custom }
+internal enum MirrorState { None, Pending, Copying, Verified, Failed, Cancelled, Uncertain, NeedsDecision }
+internal sealed record Mirror(Guid Operation, MirrorState State, int Attempts, DateTimeOffset? RetryUtc,
+    LocalBackupIdentity Destination, V2Receipt? Receipt);
+internal sealed record PayloadProof(string Id, int Version, BackupComponentStatus Status);
+internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sha256, LocalBackupIdentity Identity,
+    bool Pinned, Guid? Plan, string? Scope, DateTimeOffset? PublishedUtc, V2Receipt? Receipt,
+    PayloadProof[] Payloads, Warning[] Warnings, Mirror? External)
+{
+    internal bool Complete => Format == 2 && Warnings.Length == 0 && Payloads.All(p => p.Status == BackupComponentStatus.Supported);
+    internal string Name => Format == 1 ? $"radimhub-auto-{Id:N}.json" : NameOf(Receipt!.Operation);
+    internal static string NameOf(Guid operation) => $"radimhub-auto-{operation:N}.rhbackup";
+}
+
+internal sealed record ManagedPlan(Guid Id, long Revision, ManagedMode Mode, string[] Components, bool Enabled,
+    int Hours, int Count, long Bytes, bool AllowIncomplete, LocalBackupIdentity? Destination)
+{
+    internal string Scope => AutomaticEvidence.Hash(AutomaticEvidence.Encode(new { Mode, Components }));
+    internal long Maximum => Mode == ManagedMode.Configuration ? BackupLimits.DocumentBytes : Budgets.Internal.ArchiveBytes;
+}
+
+internal sealed record PlanProgress(ManagedPlan Policy, DateTimeOffset? Attempt, DateTimeOffset? Verified,
+    DateTimeOffset? Retry, int Failures, bool NeedsDecision);
+internal sealed record ReservedCapture(Guid Operation, Guid Plan, long PolicyRevision, string Scope, DateTimeOffset Started);
+internal sealed record Removal(Guid Id, Guid Operation, long Revision, string Reason);
+internal sealed record ManagedIndex(int Version, Guid Profile, LocalBackupIdentity Root, LocalBackupIdentity Self,
+    Guid Migration, long Revision, DateTimeOffset? LastSuccessUtc, ManagedArtifact[] Backups, PlanProgress[] Plans,
+    ReservedCapture? Capture, Removal? Deleting);
+
+internal static class AutomaticEvidence
+{
+    internal const int MaximumBytes = 8 << 20;
+    internal const int MaximumItems = 4096;
+    internal const long TotalBudget = 32 * Budgets.GiB;
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 14,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true, AllowDuplicateProperties = false
+    };
+
+    internal static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    internal static byte[] Encode<T>(T value)
+    {
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+        Bounds(bytes);
+        return bytes;
+    }
+
+    internal static T Decode<T>(byte[] bytes) where T : class
+    {
+        try
+        {
+            Bounds(bytes);
+            return JsonSerializer.Deserialize<T>(bytes, Json) ?? throw Invalid();
+        }
+        catch (JsonException error) { throw new InvalidDataException("Invalid managed backup document.", error); }
+    }
+
+    // Keep the readable version at the top level. A trailing hash covers the canonical typed body.
+    internal sealed record Envelope(int Version, ManagedIndex Index, string Digest);
+    internal static byte[] Pack(ManagedIndex index)
+    {
+        Validate(index);
+        return Encode(new Envelope(2, index, Hash(Encode(index))));
+    }
+
+    internal static ManagedIndex Unpack(byte[] bytes)
+    {
+        var envelope = Decode<Envelope>(bytes);
+        Require(envelope.Version == 2 && Hash(Encode(envelope.Index)) == envelope.Digest);
+        Validate(envelope.Index);
+        return envelope.Index;
+    }
+
+    internal static void Bounds(ReadOnlySpan<byte> bytes)
+    {
+        Require(bytes.Length is > 0 and <= MaximumBytes);
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = 14 });
+        Span<int> counts = stackalloc int[16];
+        counts.Clear();
+        int tokens = 0;
+        while (reader.Read())
+        {
+            Require(++tokens <= 800000 && reader.ValueSpan.Length <= 2048);
+            int depth = reader.CurrentDepth;
+            if (reader.TokenType == JsonTokenType.StartArray) counts[depth + 1] = 1;
+            else if (reader.TokenType == JsonTokenType.EndArray) counts[depth + 1] = 0;
+            if (counts[depth] != 0 && reader.TokenType != JsonTokenType.EndObject)
+                Require(counts[depth]++ <= MaximumItems);
+        }
+    }
+
+    internal static void Validate(ManagedIndex state)
+    {
+        Require(state.Version == 2 && state.Profile != Guid.Empty && state.Migration != Guid.Empty &&
+            state.Revision > 0 && state.Root.FileIndex != 0 && state.Self.FileIndex != 0 &&
+            state.Root.Volume == state.Self.Volume && Utc(state.LastSuccessUtc) &&
+            state.Backups.Length <= MaximumItems && state.Plans.Length <= 64);
+        var ids = new HashSet<Guid>();
+        var objects = new HashSet<LocalBackupIdentity> { state.Root, state.Self };
+        var operations = new HashSet<Guid> { state.Migration };
+        var plans = new HashSet<Guid>();
+        foreach (var progress in state.Plans)
+        {
+            if (progress is null) throw Invalid();
+            var plan = progress.Policy;
+            ValidatePlan(plan);
+            Require(plans.Add(plan.Id) && Utc(progress.Attempt) && Utc(progress.Verified) && Utc(progress.Retry) &&
+                progress.Failures is >= 0 and <= 4);
+        }
+        long total = 0;
+        foreach (var item in state.Backups)
+        {
+            if (item is null) throw Invalid();
+            Require(item.Id != Guid.Empty && ids.Add(item.Id) && objects.Add(item.Identity) && item.Identity.FileIndex != 0 &&
+                item.Identity.Volume == state.Root.Volume && BackupFiles.IsDigest(item.Sha256) && item.Size > 0 &&
+                item.Size <= Budgets.Internal.ArchiveBytes);
+            total = checked(total + item.Size);
+            if (item.Format == 1)
+            {
+                Require(item.Size <= BackupLimits.DocumentBytes && item.Plan == null && item.Scope == null &&
+                    item.PublishedUtc == null && item.Receipt == null && item.External == null &&
+                    item.Payloads.Length == 0 && item.Warnings.Length == 0);
+                continue;
+            }
+            Require(item.Format == 2 && item.Plan is Guid plan && plans.Contains(plan) &&
+                BackupFiles.IsDigest(item.Scope) && item.PublishedUtc != null && Utc(item.PublishedUtc) &&
+                item.Receipt is { Version: 1, Completed: true } proof && proof.Operation != Guid.Empty &&
+                operations.Add(proof.Operation) && proof.FileName == item.Name && proof.Length == item.Size &&
+                proof.BackupId == item.Id && proof.Identity == item.Identity && proof.Sha256 == item.Sha256 &&
+                item.Payloads.Length is > 0 and <= BackupLimits.ComponentCount && item.Warnings.Length <= 256);
+            var components = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in item.Payloads)
+                Require(p != null && BackupAdapter.IsComponentId(p.Id) && components.Add(p.Id) && p.Version > 0 && Enum.IsDefined(p.Status));
+            foreach (var w in item.Warnings)
+                Require(w != null && components.Contains(w.ComponentId) && w.Code.Length is > 0 and <= 128 && w.TargetId?.Length is not > 128);
+            if (item.External is { } mirror)
+            {
+                Require(mirror.Operation != Guid.Empty && operations.Add(mirror.Operation) && mirror.Destination.FileIndex != 0 &&
+                    Enum.IsDefined(mirror.State) && mirror.State != MirrorState.None && mirror.Attempts is >= 0 and <= 4 &&
+                    Utc(mirror.RetryUtc) && (mirror.State == MirrorState.Verified) == (mirror.Receipt != null));
+                if (mirror.Receipt is { } receipt)
+                    Require(receipt.Version == 1 && receipt.Completed && receipt.Operation == mirror.Operation &&
+                        receipt.BackupId == item.Id && receipt.Sha256 == item.Sha256 && receipt.Length == item.Size &&
+                        receipt.FileName == item.Name && receipt.Identity.FileIndex != 0 && receipt.Identity != item.Identity);
+            }
+        }
+        Require(state.Capture == null || state.Deleting == null);
+        if (state.Capture is { } capture)
+            Require(capture.Operation != Guid.Empty && operations.Add(capture.Operation) && Utc(capture.Started) &&
+                state.Plans.Any(p => p.Policy.Id == capture.Plan && p.Policy.Revision == capture.PolicyRevision &&
+                    p.Policy.Scope == capture.Scope && p.Attempt == capture.Started));
+        if (state.Deleting is { } deletion)
+            Require(deletion.Operation != Guid.Empty && operations.Add(deletion.Operation) &&
+                deletion.Revision == state.Revision - 1 && deletion.Reason is "count" or "bytes" or "total" &&
+                state.Backups.Any(b => b.Id == deletion.Id && b.Format == 2 && !b.Pinned));
+    }
+
+    internal static void ValidatePlan(ManagedPlan plan)
+    {
+        Require(plan.Id != Guid.Empty && plan.Revision > 0 && Enum.IsDefined(plan.Mode) &&
+            plan.Components.Length is > 0 and <= BackupLimits.ComponentCount && plan.Components.All(BackupAdapter.IsComponentId) &&
+            plan.Components.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).SequenceEqual(plan.Components) &&
+            plan.Hours is >= 1 and <= 8760 && plan.Count is >= 1 and <= MaximumItems &&
+            plan.Bytes is > 0 and <= TotalBudget && plan.Destination is not { FileIndex: 0 });
+        if (plan.Mode == ManagedMode.Configuration)
+            Require(plan.Hours == 24 && plan.Count == 10 && plan.Bytes == Budgets.GiB);
+        if (plan.Mode == ManagedMode.Complete)
+            Require(plan.Hours == 336 && plan.Count == 3 && plan.Bytes == 30 * Budgets.GiB);
+    }
+
+    private static bool Utc(DateTimeOffset? value) => value == null || value.Value.Offset == TimeSpan.Zero;
+    internal static void Require(bool condition)
+    {
+        if (!condition) throw Invalid();
+    }
+    private static InvalidDataException Invalid() => new("Invalid managed backup evidence. No automatic repair.");
+}
