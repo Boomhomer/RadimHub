@@ -1,0 +1,185 @@
+using RadimHub.Backup;
+using RadimHub.Restore;
+using static DiskPreviewTests;
+
+internal static partial class TransactionTests
+{
+    private static readonly Guid Profile = Guid.Parse("63252c98-b885-4fa7-8981-397803d63720");
+    private static readonly Guid Plan = Guid.Parse("ee74bb7b-d2e7-401e-9487-5583d37902e3");
+    private static BackupEngine NotesEngine(RestoreGate gate) => new(new([
+        BackupAdapter.Create("Notes", 1, _ => ValueTask.FromResult(new { value = "new" }))]), null, gate.EnterWriter);
+
+    private static async Task Qualify(string root, BackupEngine engine, ManagedCoverage proof, ManagedArtifact item)
+    {
+        var gate = new RestoreGate(Path.Combine(root, "restore"));
+        string path = Path.Combine(root, "managed", item.Name);
+        string target = Path.Combine(root, "notes.txt");
+        File.WriteAllText(target, "old");
+        var planner = new RestorePlanner(engine, [new Notes("A.notes", target)]);
+        var coordinator = new RestoreCoordinator(gate, planner);
+        if (item.Format == 1)
+        {
+            var plan = planner.Preview(File.ReadAllBytes(path), ["Notes"], RestoreMode.Replace);
+            Expect(coordinator.Apply(plan, plan.ConfirmationHash), RestoreOutcome.Committed);
+        }
+        else
+        {
+            await using var preview = await planner.PreviewV2Async(path, Path.Combine(root, "stage"), gate.Root, ["Notes"], RestoreMode.Replace);
+            proof.Qualify(coordinator, preview);
+            Require(proof.Covers(item));
+        }
+        Require(File.ReadAllText(target) == "new");
+    }
+
+    private static async Task<(AutomaticBackups Owner, ManagedCoverage Coverage)> Prepare(string root, ManagedMode mode, int count)
+    {
+        string path = Path.Combine(root, "managed");
+        CreatePrivate(path);
+        CreatePrivate(Path.Combine(root, "stage"));
+        CreatePrivate(Path.Combine(root, "restore"));
+        var engine = NotesEngine(new RestoreGate(Path.Combine(root, "capture")));
+        var owner = new AutomaticBackups(engine, path);
+        await owner.RunIfDueAsync(new() { Enabled = true });
+        var state = owner.MigrateManaged(Profile);
+        var proof = new ManagedCoverage();
+        await Qualify(root, engine, proof, state.Backups.Single());
+        var (hours, copies, bytes) = mode switch
+        {
+            ManagedMode.Configuration => (24, 10, 1L << 30),
+            ManagedMode.Complete => (336, 3, 30L << 30),
+            _ => (1, 1, 1L << 30)
+        };
+        owner.ConfigureManaged(Profile, 1, new(Plan, 1, mode, ["Notes"], true, hours, copies, bytes, false, null, [1]));
+        for (int i = 0; i < count; i++)
+        {
+            var run = (await owner.RunManagedAsync(Profile, Plan, default)).Single();
+            Require(run.Outcome == LocalOutcome.Verified);
+            await Qualify(root, engine, proof, run.Artifact!);
+        }
+        return (owner, proof);
+    }
+
+    internal static async Task Managed(string root)
+    {
+        foreach (var mode in Enum.GetValues<ManagedMode>())
+            await Prepare(Directory.CreateDirectory(Path.Combine(root, mode.ToString())).FullName, mode, 1);
+    }
+
+    internal static async Task Retention(string root)
+    {
+        root = Path.GetFullPath(root);
+        var (owner, coverage) = await Prepare(root, ManagedMode.Custom, 2);
+        var state = owner.InspectManaged(Profile);
+        var old = state.Backups[1];
+        var keep = state.Backups[2];
+        string path = Path.Combine(root, "managed");
+        string target = Path.Combine(path, old.Name);
+        string replacement = Path.Combine(path, keep.Name);
+        string sentinel = Path.Combine(path, "manual.rhbackup");
+        File.WriteAllText(sentinel, "protected");
+        var pinned = owner.PinManaged(Profile, state.Revision, old.Id, true);
+        Require(await owner.RetainManagedAsync(Profile, state.Revision, coverage) == RetentionStatus.Blocked);
+        Require(await owner.RetainManagedAsync(Profile, pinned.Revision, coverage) == RetentionStatus.Satisfied);
+        state = owner.PinManaged(Profile, pinned.Revision, old.Id, false);
+        Require(await owner.RetainManagedAsync(Profile, state.Revision, new ManagedCoverage()) == RetentionStatus.Blocked);
+        async Task Refused()
+        {
+            try { await owner.RetainManagedAsync(Profile, state.Revision, coverage); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                Require(File.Exists(target) && owner.InspectManaged(Profile).Revision == state.Revision);
+                return;
+            }
+            throw new Exception("Unsafe deletion");
+        }
+        using (await owner.OpenManagedAsync(Profile, old.Id)) await Refused();
+        File.Move(replacement, replacement + ".saved");
+        await Refused();
+        File.Copy(replacement + ".saved", replacement);
+        await Refused();
+        File.Move(replacement, replacement + ".foreign");
+        File.Move(replacement + ".saved", replacement);
+        Require(CreateHardLinkW(target + ".link", target, IntPtr.Zero));
+        await Refused();
+        File.Delete(target + ".link");
+        owner.Available = _ => 0;
+        await Refused();
+        owner.Available = null;
+        owner.Checkpoint = point =>
+        {
+            if (point == ManagedPoint.RemovalIntent) owner.Available = _ => 0;
+        };
+        try { await owner.RetainManagedAsync(Profile, state.Revision, coverage); throw new Exception("No capacity refusal"); }
+        catch (IOException) { Require(owner.InspectManaged(Profile).Deleting != null && File.Exists(target)); }
+        owner.Available = null;
+        File.Move(target, target + ".saved");
+        File.Copy(target + ".saved", target);
+        Require(await owner.RecoverRemovalAsync(Profile) == RetentionStatus.Uncertain);
+        File.Move(target, target + ".other");
+        File.Move(target + ".saved", target);
+        Require(await owner.RecoverRemovalAsync(Profile) == RetentionStatus.Blocked);
+        state = owner.InspectManaged(Profile);
+        Require(state.Deleting == null);
+        owner.Checkpoint = point =>
+        {
+            if (point != ManagedPoint.RemovalIntent) return;
+            Reject(() => owner.PinManaged(Profile, state.Revision, old.Id, true));
+            Reject(() => Directory.Move(path, path + ".elsewhere"));
+            Reject(() => File.Move(target, target + ".elsewhere"));
+        };
+        Require(await owner.RetainManagedAsync(Profile, state.Revision, coverage) == RetentionStatus.Satisfied);
+        Require(!File.Exists(target) && File.ReadAllText(sentinel) == "protected");
+        foreach (var b in owner.InspectManaged(Profile).Backups)
+            using (await owner.OpenManagedAsync(Profile, b.Id)) Require(b.Id == keep.Id || b.Format == 1);
+    }
+
+    private static async Task<int> RemovalChild(string root, string point)
+    {
+        if (point == "managed-recover")
+        {
+            var owner = new AutomaticBackups(NotesEngine(new RestoreGate(Path.Combine(root, "capture"))), Path.Combine(root, "managed"));
+            await owner.RecoverRemovalAsync(Profile);
+            return 0;
+        }
+        var (backups, proof) = await Prepare(root, ManagedMode.Custom, 2);
+        backups.Checkpoint = p =>
+        {
+            if ("managed-" + p != point) return;
+            Console.WriteLine("STOP " + point);
+            Console.Out.Flush();
+            Thread.Sleep(60000);
+            throw new TimeoutException();
+        };
+        await backups.RetainManagedAsync(Profile, backups.InspectManaged(Profile).Revision, proof);
+        throw new Exception("Expected stop");
+    }
+
+    internal static async Task RemovalCrash(string root)
+    {
+        foreach (var p in new[] { ManagedPoint.BeforeRemoval, ManagedPoint.RemovalIntent, ManagedPoint.Removed,
+                     ManagedPoint.RemovalProved, ManagedPoint.RemovalCommitted })
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root, p.ToString())).FullName;
+            await Run(dir, "managed-" + p, true);
+            var owner = new AutomaticBackups(NotesEngine(new RestoreGate(Path.Combine(dir, "capture"))), Path.Combine(dir, "managed"));
+            var before = owner.InspectManaged(Profile);
+            if (p == ManagedPoint.RemovalProved)
+            {
+                string path = Path.Combine(dir, "managed", before.Backups[1].Name);
+                File.WriteAllText(path, "foreign");
+                await Run(dir, "managed-recover", false);
+                Require(owner.InspectManaged(Profile).Deleting != null && File.ReadAllText(path) == "foreign");
+                File.Move(path, path + ".sentinel");
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                await Run(dir, "managed-recover", false);
+                var state = owner.InspectManaged(Profile);
+                Require((state.Deleting != null) == (p == ManagedPoint.Removed));
+                Require(state.Backups.Length == (p >= ManagedPoint.RemovalProved ? 2 : 3));
+                foreach (var item in new[] { before.Backups.First(), before.Backups.Last() })
+                    using (await owner.OpenManagedAsync(Profile, item.Id)) Require(state.Backups.Any(b => b.Identity == item.Identity));
+            }
+        }
+    }
+}

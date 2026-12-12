@@ -9,7 +9,7 @@ namespace RadimHub.Backup;
 internal enum ManagedPoint
 {
     BeforeCopy, CopyFlushed, CopyVerified, MigrationIntent, BeforeReplace, Replaced, Confirmed,
-    Reserved, Published, Recording, Recorded, RemovalIntent, Removed, RemovalProved, RemovalCommitted,
+    Reserved, Published, Recording, Recorded, BeforeRemoval, RemovalIntent, Removed, RemovalProved, RemovalCommitted,
     Copying, Mirrored
 }
 
@@ -256,7 +256,7 @@ public sealed partial class AutomaticBackups
         catch { file.Dispose(); throw; }
     }
 
-    private async Task VerifyArtifact(FileStream file, string path, ManagedArtifact item, CancellationToken token)
+    private async Task<VerifiedBackup> VerifyArtifact(FileStream file, string path, ManagedArtifact item, CancellationToken token)
     {
         Require(file.Length == item.Size && LocalBackupFile.Identify(file.SafeFileHandle, path) == item.Identity &&
             Convert.ToHexString(await SHA256.HashDataAsync(file, token).ConfigureAwait(false)).Equals(item.Sha256, StringComparison.OrdinalIgnoreCase));
@@ -265,6 +265,7 @@ public sealed partial class AutomaticBackups
         Require(archive.BackupId == item.Id && archive.FormatVersion == item.Format);
         Require(archive.Kind == BackupKind.Scheduled);
         if (item.Format == 2) Require(Proofs(archive).SequenceEqual(item.Payloads) && archive.Warnings.SequenceEqual(item.Warnings));
+        return archive;
     }
 
     private static PayloadProof[] Proofs(VerifiedBackup archive) =>

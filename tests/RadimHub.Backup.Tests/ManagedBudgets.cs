@@ -1,0 +1,65 @@
+using System.Diagnostics;
+using RadimHub.Backup;
+using RadimHub.Backup.V2;
+using static RadimHub.Backup.AutomaticEvidence;
+
+internal static partial class ManagedTests
+{
+    internal static Task BudgetsAndScale(string root)
+    {
+        var policy = Policy with { Count = 2, Bytes = 2 * Budgets.GiB };
+        var progress = new PlanProgress(policy, null, null, null, 0, false);
+        var empty = new ManagedIndex(2, Profile, new(1, 1), new(1, 2), Guid.NewGuid(), 1, null, [], [progress], null, null);
+        string scope = policy.Scope;
+        var time = DateTimeOffset.UtcNow;
+        ManagedArtifact Make(int index, long length)
+        {
+            Guid operation = Guid.NewGuid(), id = Guid.NewGuid();
+            var receipt = new V2Receipt(1, operation, id, ManagedArtifact.NameOf(operation), new(1, (ulong)index + 10),
+                length, Hash(id.ToByteArray()), true);
+            return new(id, 2, length, receipt.Sha256, receipt.Identity, false, PlanId, scope, time, receipt,
+                [new("Fixture", 1, BackupComponentStatus.Supported)], [], null);
+        }
+        RetentionProposal Plan(params ManagedArtifact[] items) =>
+            ManagedRetention.Plan(empty with { Backups = items }, items.Select(b => b.Id).ToHashSet());
+        var a = Make(0, Budgets.GiB) with { PublishedUtc = time.AddSeconds(-1) };
+        var b = Make(1, Budgets.GiB);
+        var c = Make(2, Budgets.GiB + 1);
+        Require(Plan().Before == 0 && Plan(a).After == a.Size && Plan(a, b).Status == RetentionStatus.Satisfied);
+        Require(Plan(a, c).Rows.Single(r => r.Remove).Reason == "bytes");
+        Require(Plan(a, b, c).Rows.First().Reason == "count");
+        Require(Plan(b, c).Rows.First().Artifact.Id == Plan(c, b).Rows.First().Artifact.Id);
+        Require(Plan(a with { Pinned = true }, c).Status == RetentionStatus.Blocked);
+        Require(Plan(a, c with { Scope = Hash([0]) }).Status == RetentionStatus.Blocked);
+        Require(Plan(a, c with { Warnings = [new("Fixture", "unknown.code")] }).Status == RetentionStatus.Blocked);
+        Require(Plan(a with { External = new(Guid.NewGuid(), MirrorState.Pending, 0, null, new(1, 99), null) }, c)
+            .Status == RetentionStatus.Blocked);
+        Reject(() => Plan(a with { Size = -1 }));
+        Reject(() => Plan(a with { Size = long.MaxValue }));
+        var large = Enumerable.Range(0, 4).Select(i => Make(i, 9 * Budgets.GiB)).ToArray();
+        var second = policy with { Id = Guid.NewGuid(), Bytes = 30 * Budgets.GiB };
+        var many = empty with
+        {
+            Plans = [progress with { Policy = policy with { Bytes = second.Bytes } }, progress with { Policy = second }],
+            Backups = large.Select((v, i) => i < 2 ? v : v with { Plan = second.Id }).ToArray()
+        };
+        var total = ManagedRetention.Plan(many, large.Select(v => v.Id).ToHashSet());
+        Require(total.Before == 36 * Budgets.GiB && total.After == 27 * Budgets.GiB &&
+            total.Rows.Single(r => r.Remove).Reason == "total");
+
+        var synthetic = empty with { Backups = Enumerable.Range(0, 1024).Select(i => Make(i, 1 << 20)).ToArray() };
+        string path = Path.Combine(root, "benchmark.json");
+        var sw = Stopwatch.StartNew();
+        long allocated = GC.GetTotalAllocatedBytes(true);
+        var bytes = Pack(synthetic);
+        File.WriteAllBytes(path, bytes);
+        for (int i = 0; i < 5; i++)
+        {
+            var state = Unpack(File.ReadAllBytes(path));
+            Require(ManagedRetention.Plan(state, state.Backups.Select(x => x.Id).ToHashSet()).Rows.Count(r => r.Remove) == 1022);
+        }
+        Console.WriteLine($"Index 1024 records, {bytes.Length} bytes x 1 write + 5 reads/hash/plans, {sw.ElapsedMilliseconds} ms, " +
+            $"{GC.GetTotalAllocatedBytes(true) - allocated} allocated bytes, RSS {Environment.WorkingSet}");
+        return Task.CompletedTask;
+    }
+}

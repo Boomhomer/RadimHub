@@ -10,6 +10,10 @@ internal enum MirrorState { None, Pending, Copying, Verified, Failed, Cancelled,
 internal sealed record Mirror(Guid Operation, MirrorState State, int Attempts, DateTimeOffset? RetryUtc,
     LocalBackupIdentity Destination, V2Receipt? Receipt);
 internal sealed record PayloadProof(string Id, int Version, BackupComponentStatus Status);
+internal interface IManagedCoverage
+{
+    bool Covers(ManagedArtifact item);
+}
 internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sha256, LocalBackupIdentity Identity,
     bool Pinned, Guid? Plan, string? Scope, DateTimeOffset? PublishedUtc, V2Receipt? Receipt,
     PayloadProof[] Payloads, Warning[] Warnings, Mirror? External)

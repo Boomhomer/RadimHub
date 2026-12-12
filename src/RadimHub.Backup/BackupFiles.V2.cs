@@ -228,7 +228,7 @@ internal static partial class BackupFiles
         }
     }
 
-    private static V2Receipt ReadReceipt(string directory, Guid operation, bool complete)
+    internal static V2Receipt ReadReceipt(string directory, Guid operation, bool complete)
     {
         string path = IntentPath(directory, operation, complete ? "complete" : "intent");
         using var file = OpenArtifact(path);

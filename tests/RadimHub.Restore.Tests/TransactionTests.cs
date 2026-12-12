@@ -7,7 +7,7 @@ using RadimHub.Restore;
 using static DiskPreviewTests;
 
 [SupportedOSPlatform("windows")]
-internal static class TransactionTests
+internal static partial class TransactionTests
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateHardLinkW(string newName, string existingName, IntPtr reserved);
@@ -311,6 +311,7 @@ internal static class TransactionTests
     internal static async Task<int> Child(string root, string point)
     {
         if (!Path.IsPathFullyQualified(root) || File.ReadAllText(Path.Combine(root, "tx.marker")) != point) return 4;
+        if (point.StartsWith("managed-", StringComparison.Ordinal)) return await RemovalChild(root, point);
         var engine = new BackupEngine(new([
             BackupAdapter.Create("Fixture", 1, _ => ValueTask.FromResult(new { resources = Array.Empty<string>() })),
             BackupAdapter.Create("Other", 1, _ => ValueTask.FromResult(new { resources = Array.Empty<string>() })),
