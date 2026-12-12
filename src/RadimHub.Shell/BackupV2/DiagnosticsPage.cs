@@ -55,13 +55,14 @@ internal sealed partial class DiagnosticsPage : V2Page
             {
                 var report = _reader.Journal();
                 var inventory = _reader.Inventory();
-                return (report, inventory, space: SpaceView.Describe(_reader.Index(), _reader.Space()));
+                return (report, inventory,
+                    space: SpaceView.Describe(_reader.Index(), _reader.Space(), _reader.Volume(), Context.SampleEvidence));
             });
             if (IsDisposed) return;
             _jobs.Text = Context.Jobs();
             _space.Text = text.space;
-            _journal.Text = $"Obnova  •  {text.report.At:u}\n" + Describe(text.report.Value);
-            _inventory.Text = $"Inventář  •  {text.inventory.At:u}\n" +
+            _journal.Text = $"Obnova  •  {RestorePage.Utc(text.report.At)}\n" + Describe(text.report.Value);
+            _inventory.Text = $"Inventář  •  {RestorePage.Utc(text.inventory.At)}\n" +
                 (text.inventory.Value is { } entries ? string.Join("\n", Enum.GetValues<RecoveryArtifactKind>()
                     .Select(k => Category(k) + "  ·  " + entries.Count(e => e == k))) : "Nezjištěno.");
             _status.Text = "Čtení skončilo. Údaje platí jen k okamžiku jednotlivých kontrol.";

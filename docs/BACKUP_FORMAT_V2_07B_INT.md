@@ -7,8 +7,8 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 | Blok | Stav |
 |---|---|
 | INT-1 inventura a guard | hotovo (f87cc07) |
-| INT-2 UI v Shellu | hotovo |
-| INT-3 diagnostika nad skutečnou evidencí | zbývá |
+| INT-2 UI v Shellu | hotovo (85ce1fc) |
+| INT-3 diagnostika nad skutečnou evidencí | hotovo |
 | INT-4 životní cyklus | zbývá |
 | INT-5 managed tok | zbývá |
 | INT-6 Pathfinder a Prism | zbývá |
@@ -17,7 +17,7 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-3, tedy přehled kapacity nad skutečnou evidencí v `SpaceView` a `DiagnosticsPage`.
+- **Doporučený další krok:** INT-4, tedy životní cyklus kompozice (restart, crash podřízeného procesu, zavření a drain).
 - **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
 
 ## Schválené zadání
@@ -265,3 +265,69 @@ Služby přicházejí výhradně z `V2Context`. Produkční kód nezávisí na `
 - `ui-plain` je nový.
 - `visual` a `matrix` používají `form.Context` místo `form.Lab`.
 - Očekávání v testech se nezměnila, kromě nových textů časů, které stávající testy nekontrolují.
+
+## INT-3 · diagnostika nad skutečnou evidencí
+
+**Zdroje dat:** diagnostika čte pouze přes sondy `V2Context.Reader`:
+
+| Sonda | Zdroj |
+|---|---|
+| `Journal` | `RestoreCoordinator.Diagnose` |
+| `Inventory` | `RecoveryArtifacts.Inspect` |
+| `Index` | `AutomaticBackups.InspectManaged` |
+| `Space` | `AutomaticBackups.DescribeManaged` |
+| `Volume` | volné místo svazku pro aktuálního uživatele |
+
+**Pravidla sond:**
+- Každá sonda znovu ověří vlastněný strom a vyžaduje existující `restore.lock`.
+- Při nedostupnosti vrací „nezjištěno“ místo výjimky.
+- Vlastní parser, oprava, migrace ani zápis neexistují.
+- Diagnostika se neexportuje na disk.
+
+**`SpaceView.Measure` (čistá funkce) vrací samostatné údaje:**
+- evidováno;
+- rezervováno nejasnými pořízeními;
+- rezervace aktivního pořízení, tedy `ReservedCapture.Limit`, který ve `DescribeManaged` není;
+- zůstatek v logickém stropu (zůstatek enginu minus aktivní rezervace, nejméně 0);
+- připnuté (počet a bajty);
+- nečíslované;
+- historické;
+- nedoložená odstranění;
+- doprovodné soubory a pracovní soubory bez vazby;
+- fyzické volno.
+
+**Nejistota** je pojmenovaná zvlášť:
+- neznámý výsledek aktivního pořízení;
+- neznámá rezervace (aktivní pořízení bez `Limit`), kdy je zůstatek „nelze určit“;
+- přesah rezervace nad zůstatek;
+- nejasná pořízení;
+- nedoložené odstranění;
+- soubory mimo rozpočet;
+- nezjištěné volno nebo volno pod rezervou 2 GiB.
+
+**Zobrazení u každé položky:**
+- `Čas manifestu` (`CapturedUtc`);
+- `zapsáno do evidence` (`PublishedUtc`);
+- pořadí (`Sequence`).
+- Chybějící hodnota je „nedoloženo“.
+- Ukázkové označení („Ukázka…“) se zobrazuje jen při `V2Context.SampleEvidence`. Skutečná evidence má nadpis „Evidence a prostor profilu“.
+
+**Sanitizace:** výstup neobsahuje cesty, důvody z evidence (`held`, `uncertain`), identifikátory operací, profilu, migrace ani záloh a nezobrazuje výjimky.
+
+### INT-3 · ověření (autorské)
+
+**Scénář `space`** (rozšířen, PASS). Na stejné vzorové evidenci jako 07B-RO ověřuje:
+- **Údaje:** evidováno 5 120 B, aktivní rezervace 1 024 B, zůstatek 0, připnutá 1 (1 024 B), nečíslované 2, odstranění 1, doprovodný soubor 1 (2 B), pracovní bez vazby 1, rezervace nejasných pořízení 32 GiB − 5 120 B a volno shodné se sondou.
+- **Nejistota:** všech pět očekávaných položek.
+- **Neznámá rezervace:** aktivní pořízení bez `Limit` dává zůstatek „nelze určit“.
+- **Bez evidence:** výsledek „Prostor nelze zjistit“.
+- **Bez sondy svazku:** volno „nezjištěno“.
+- **Texty:** ukázkový i skutečný nadpis a oddělené časy.
+- **Sanitizace:** žádná cesta kořene, důvod ani GUID.
+- **Pouze čtení:** otisk stromu se nezměnil.
+
+**Další scénáře:** `read`, `diagnostics`, `visual` a `boundary` mají PASS.
+
+**Vizuální kontrola** snímků `terminal` a `samples` (Dark 100 %): údaje jsou na samostatných řádcích, nejistota je odrážkový seznam a nic není oříznuté.
+
+**Kontrakty testů:** očekávání `space` („nutné rozhodnutí“, „nelze potvrdit“, „pořadí nedoloženo“) zůstala. Text „Aktivní pořízení není v rezervacích zahrnuto“ nahradil samostatný údaj rezervace aktivního pořízení. Test ten text nekontroloval.
