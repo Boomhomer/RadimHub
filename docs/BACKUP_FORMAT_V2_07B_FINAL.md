@@ -8,7 +8,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 |---|---|
 | FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
 | FIN-2 externí NeedsDecision | interní API ověřeno |
-$13a ověřeno, 3b/c zbývá |
+| FIN-3 trvalý důkaz obnovitelnosti | obnova 3a/b ověřena, retence zbývá |
 | FIN-4 sidecary a fyzická režie | zbývá |
 | FIN-5 Pathfinder | zbývá |
 | FIN-6 Prism | zbývá |
@@ -18,7 +18,7 @@ $13a ověřeno, 3b/c zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-3b.
+- **Další krok** FIN-3c.
 
 ## Schválené zadání
 
@@ -171,3 +171,9 @@ Nová volitelná Decision a Prior chybějí v původním kanonickém zápisu, Lo
 Volitelná Qualification v ManagedArtifact, metoda isolated-replace-readback-v1. Původní index bez pole zůstává bajtově stejný. Starší čtenář odmítá nový dokument přes UnmappedMemberHandling.Disallow. Revize před zápisem, profil, kořen, verze politiky, operace, UTC, prostředí a výsledek jsou součástí jednoho digestu indexu. Binding váže ID, identitu, velikost, SHA, formát, plán, scope včetně režimu, payloady a verze, receipt, pořadí a časy. Pin a přenos zůstávají nezávislé. Digest není podpis. Změna politiky nebo prostředí, čas před ověřením či odvolání doklad zneplatní, bez automatické expirace. Neplatná struktura odmítne index. Tento checkpoint ještě nevydává doklady.
 
 f3ar --managed-proof 1/1 po opravě kolize jmen, Release bez varování. Starý kanonický zápis, poškozené vazby, revize, verze, UTC a odvolání.
+
+## FIN-3b · skutečná obnova Shellu
+
+Pouze úplný Shell v1 bez omise, warningu, historického přijetí či jiné komponenty. V2Context.QualifyShellAsync používá vlastní profil, rodiče grantu, povinné kořeny včetně recovery a privátní nový workspace. Registruje skutečný ShellComponentProvider. Vyžaduje oba dokumenty, známou kapacitu, Replace a Committed přes ManagedCoverage.Qualify. Po kontrole žurnálu čte revize obou dokumentů, porovnává je s kandidáty a znovu načte a validuje doménovou projekci. Zdroj drží po celou dobu, pod zámkem znovu vyžaduje odpovídající revizi, receipt, obsah, identitu, čas a rozsah. Otisk prostředí zahrnuje MVID modulů, proces, OS a runtime. Zbytky workspace se hlásí, výstupy transakce se automaticky nemažou.
+
+Přesné tři položky allowlistu pro V2Context.QualifyShellAsync jsou QualificationWorkspace.CreateSynthetic, ManagedCoverage.Qualify, AutomaticBackups.RecordQualificationAsync. Bez UI vstupu. f3b Release čistý, boundary 2037 metod, 3/3 volání, 14 odmítnutí grantu. coverage PASS po skutečném kill před Save bez dokladu a po Save s platným dokladem v novém procesu. Pouhé otevření ani cancel doklad nezaložily. Opraven zápis řádku FIN-3 v tabulce předání.

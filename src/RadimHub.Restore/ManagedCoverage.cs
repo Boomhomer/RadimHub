@@ -10,7 +10,7 @@ internal sealed class ManagedCoverage : IManagedCoverage
 
     // R13-E: every root and target is checked against the workspace before anything is claimed or applied. Targets of
     // any other type than a document or a transactional disk target are refused.
-    internal void Qualify(RestoreCoordinator coordinator, V2RestorePreview preview, QualificationWorkspace workspace)
+    internal void Qualify(RestoreCoordinator coordinator, V2RestorePreview preview, QualificationWorkspace workspace, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         if (preview.Owner != coordinator.Planner) throw new InvalidDataException("Preview belongs to another planner.");
@@ -28,7 +28,7 @@ internal sealed class ManagedCoverage : IManagedCoverage
             preview.LegacyProjection.Mode != RestoreMode.Replace ||
             !preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(preview.Components.Select(c => c.Id)))
             throw new InvalidDataException("A whole supported archive is required.");
-        var result = coordinator.ApplyV2(preview, preview.ConfirmationHash);
+        var result = coordinator.ApplyV2(preview, preview.ConfirmationHash, token);
         if (result.Transaction.Outcome != RestoreOutcome.Committed || result.Incomplete ||
             result.Omitted.Count != 0 || result.Warnings.Count != 0)
             throw new InvalidDataException("Isolated restore did not qualify.", result.Transaction.Failure);

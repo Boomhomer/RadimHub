@@ -14,7 +14,7 @@ internal static class BoundaryAudit
     private static readonly string[] Writing =
     [
         "ExportV2InternalAsync", "PreviewV2Async", "ApplyV2", "MigrateManaged", "CaptureManagedAsync", "DecideManagedAsync",
-        "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync",
+        "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification",
         "Qualify", "CreateSynthetic"
     ];
     private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields()
@@ -27,7 +27,7 @@ internal static class BoundaryAudit
     private static readonly string[] Managed =
     [
         "MigrateManaged", "ConfigureManaged", "CaptureManagedAsync", "DecideManagedAsync", "RetainManagedAsync", "PinManaged",
-        "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "Qualify"
+        "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification", "CreateSynthetic", "Qualify"
     ];
 
     /// <summary>
@@ -36,7 +36,12 @@ internal static class BoundaryAudit
     /// declares them) and the exact target. Nothing is allowed by folder name, by being internal or by a marker. Empty until
     /// a FIN capability with its guard is wired; every addition is documented in BACKUP_FORMAT_V2_07B_FINAL.md.
     /// </summary>
-    internal static readonly (string Caller, string Target)[] Allowed = [];
+    internal static readonly (string Caller, string Target)[] Allowed =
+    [
+        (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.QualificationWorkspace::CreateSynthetic"),
+        (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.ManagedCoverage::Qualify"),
+        (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Backup.AutomaticBackups::RecordQualificationAsync")
+    ];
 
     /// <summary>Maps a finding to the source method that declares it (see <see cref="Allowed"/>).</summary>
     internal static string Caller(Finding finding)

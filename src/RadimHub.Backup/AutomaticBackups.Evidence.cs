@@ -12,7 +12,7 @@ internal enum ManagedPoint
     Reserved, Published, Recording, Recorded, BeforeRemoval, RemovalIntent, Removed, RemovalProved, RemovalCommitted,
     Copying, Mirrored,
     // R13-B: publication steps of a managed capture, surfaced for process-termination tests.
-    PublicationStep, StagingCreated, StagingRecorded, PublicationReady, PublicationRenamed, BeforeMirrorDecision, MirrorDecided
+    PublicationStep, StagingCreated, StagingRecorded, PublicationReady, PublicationRenamed, BeforeMirrorDecision, MirrorDecided, BeforeQualification, QualificationSaved
 }
 
 // R13-F: another live process holds automatic.lock. The loser changes nothing and reports Busy, not Uncertain.
