@@ -1,0 +1,78 @@
+# SPB-V2-FIX-R13: provozní nedostatky automatiky po FIX A–G
+
+Zadání `SPB-V2-FIX-R13_ClaudeCode.md` schválil uživatel 12. 12. 2026. Rozsah: R13-F01, F02, F03, F04, F06, F07, přímo související bezpečnostní kontrakty, klasifikace Busy, diagnostika a testy. R13-F05 zůstává v 08A. Nové V2 funkce zůstávají interní. Beze změn veřejného V1 timeru, nastavení, startupu, UI, formátu V2, limitů parseru, závislostí, verzí, main a artifacts/current. Implementuje Claude Code, autor FIX-F/G. Vlastní testy nejsou nezávislým review.
+
+Pracovní produktová rozhodnutí pro interní profil: nejasná operace nesmí tiše ukončit zálohování ani se sama vyresetovat. Odlišujeme neprovedenou, bezpečně odloženou, prokázaně trvalou a rozhodnutí vyžadující operaci. Politika 06 zůstává: konfigurace 24 h, 10 nepřipnutých, 1 GiB, archiv 64 MiB; Complete 14 dní, 3, 30 GiB; Custom explicitně; společně 32 GiB včetně pinů a 2 GiB fyzické rezervy. Retence jen podle aktuálního důkazu obnovitelnosti, ManagedCoverage zůstává dočasná.
+
+## R13-A Inventura na 2ff18ea
+
+Výchozí stav: HEAD i origin `2ff18ea347f40ecd7da97a51b543a5c6c2993481`, čistý strom, bez stash, bez cizího WIP.
+
+### Volající a aktivace
+
+Interní automatiku V2 (CheckManagedAsync, RunManagedAsync, CaptureManagedAsync, RecoverCaptureAsync, RetainManagedAsync, RecoverRemovalAsync, TransferManagedAsync, ConfigureManaged, PinManaged, MigrateManaged) volají jen testy a statická metoda `ShellBackupScheduler.CheckManagedAsync`, kterou nevolá Start ani V1 timer. `ManagedCoverage.Qualify` volají jen testy. Veřejná aktivace neexistuje. Veřejný Shell používá V1 `RunIfDueAsync`.
+
+### Stavový model a zámky
+
+Jediná autorita je `automatic-state.json` (envelope 2, ManagedIndex 2, revize, Self identita, migrační intent a commit). Pořadí zámků: privátní adresář (PrivateBackupDirectory), `automatic.lock` (LockIndex, výhradní, neblokující), sdílený writer RestoreGate (EnterLocalBackup), operační `.radimhub-v2-{op}.lock` (výhradní lease publikace), zápis dokumentu `.write.lock`. Restore coordinator drží gate výhradně, writer čeká nejvýše 5 s. Proces, který drží `automatic.lock`, je jediný živý vlastník profilu, protože zámek zaniká s procesem.
+
+Capture, trvalé body:
+
+| Bod | Trvalý stav | Okno do dalšího bodu |
+|---|---|---|
+| C0 | `Capture` rezervace v evidenci, `Attempt` | žádný artefakt operace |
+| P1 | `.lock` (runtime lease, prázdný) | žádná data |
+| P2 | `.archive` staging (CreateNew), identita jen v paměti | staging bez trvalé identity |
+| P4 | `.intent` receipt s identitou, délkou a SHA | intent bez ready |
+| P5 | `.ready` | uzavřitelné přes CloseUnusedAsync |
+| P6 | `.ready` → `.publishing` | rename mohl, nemusel proběhnout |
+| P7 | staging → finální název | publikováno bez complete |
+| P8 | `.complete` | publikováno, nezaevidováno |
+| C1 | položka v `Backups`, `Capture` = null | hotovo |
+
+Na 2ff18ea každá kombinace s `Capture` mimo Verified skončí Uncertain. RunManagedAsync pak skončí a CheckManagedAsync vrátí Retention Blocked. Configure, Pin, Retain i Transfer vyžadují `Capture == null`. Profil je tak trvale zablokovaný bez API (F01). Unused po uzavření vede k trvalému NeedsDecision plánu.
+
+Retence: `Deleting` intent (revize r+1) → DeleteOwned pod handle → `.removed` důkaz vázaný na hash pending stavu → FinishRemoval. Mezi DeleteOwned a důkazem je okno, kdy soubor chybí a důkaz nevznikne, protože zapisovatel zanikl spolu se zámkem. FinishRemoval pak trvale selhává, CheckManagedAsync vrací jen Uncertain a capture neproběhne (F02).
+
+Externí kopie: `Copying` → CopyV2Async/Reconcile → Verified/Failed/Uncertain/NeedsDecision, nejvýše 4 pokusy. NeedsDecision je viditelné v BlockedTransfers, zdroj zůstává chráněný.
+
+Migrace: intent, ochranná kopie, kandidát, replace, commit. Pády ověřuje ManagedTests.Migration.
+
+### Reprodukce na 2ff18ea
+
+Nová kopie harnessu z review v `artifacts/spb-v2-fix-r13/harness-A`, výstupy v `artifacts/spb-v2-fix-r13/A/logs`. Původní logy v `D:\ReviewClaude` zůstávají nedotčené. Úpravy kopie oproti review: D05 posouvá i monotónní čas a očekává oddělené lhůty FIX-D.
+
+| Nález | Stav na 2ff18ea |
+|---|---|
+| F01 | Reprodukováno. Pád při Reserved: zůstane jen zámek a evidence. Pád při zápisu: navíc `.archive` (0 B) a `.lock`. Tři restarty Uncertain, ConfigureManaged odmítne |
+| F02 | Reprodukováno. Výjimka po DeleteOwned před důkazem, tři restarty Uncertain bez capture |
+| F03 | Reprodukováno. Bez coverage 7 archivů při Count=2, predikát Shellu zelený. Dva plány po 30 GiB přijaty |
+| F04 | Reprodukováno. Čtyři zrušení vedou k NeedsDecision |
+| F05 | Staticky. DriveInfo pro UNC vyhodí ArgumentException, SupportedDestination UNC odmítá lexikálně |
+| F06 | Staticky. Qualify přijme libovolný koordinátor a náhled |
+| F07 | Reprodukováno. Po korekci hodin 90 dní bez capture včetně run-now, zeleně |
+| OBS-R13-02 | Souběžný CheckManagedAsync vyhodí IOException „busy“ z RecoverCaptureAsync, nikoli Busy |
+| Kontroly | F01, F02, F03, F07 a OBS-02 PASS. D05 0 neočekávaných, D03 shodně s 63dec87 |
+
+### Rozpočtová invarianta
+
+- Počet nepřipnutých archivů plánu (Count) a bajty (plán Bytes, profil 32 GiB) jsou různé veličiny. Piny se do Count nepočítají, do bajtů ano. Legacy V1, neúplné, nekvalifikované, externě nevyřízené a nejasné položky se do bajtů počítají vždy.
+- Plan.Bytes je strop, ne rezervace. Součet stropů smí přesáhnout 32 GiB jen jako sdílený rozpočet. Skutečný součet evidovaných bajtů a rezervací nikdy nepřesáhne 32 GiB.
+- Writer dnes omezuje archiv jen `plan.Maximum` (64 MiB konfigurace, jinak 10 GiB) a volným místem nad 2 GiB. Plánové ani profilové bajty capture nevynucuje, retence bez coverage nic neodstraní. Skutečnou velikost dokládá receipt (délka a SHA souboru), ne manifest.
+- Cíl: před capture pod `automatic.lock` spočítat strop = min(plan.Maximum, plan.Bytes − bajty plánu, 32 GiB − bajty profilu − známé rezervace). Strop uložit do rezervace a vynutit ve writeru i při evidenci. Fyzická rezerva zůstává 2 GiB + strop + metadata.
+
+### Souběh
+
+Plán, retence, mirror, konfigurace, pin a rozhodovací API se serializují přes `automatic.lock`. Druhý proces dostane busy. Restore coordinator drží gate výhradně, writer čeká omezeně. Celý profil blokuje jen nečitelná evidence, rozpracovaná migrace, nejasný `Deleting` s možným živým zapisovatelem (vyloučen zámkem) a stav, kdy nelze prokázat nezávislost. Konkrétní nejasná operace blokuje jen svůj plán a retenci.
+
+### Akceptační scénáře
+
+- B: skutečné ukončení procesu při Reserved, během zápisu, před a po intentu, před a po ready/publishing, po rename, po complete, před evidencí a během explicitního uzavření, vždy dva restarty. Prokázaně neprovedené se uzavře jednou s jedním započtením. Vlastněný staging se odstraní jen s důkazem identity. Nejistý, cizí, hardlink, reparse, zamčený nebo podvržený stav zůstane nedotčen. Plus neplatný receipt, stale rozhodnutí, opakované rozhodnutí a pozitivní kontrola s přesnou kadencí.
+- C: kill i výjimka po smazání před důkazem, pád po důkazu, dva restarty, cizí náhrada, pin, chybějící náhrada, zachovaný soubor, stale rozhodnutí. Nezávislý plán v rozpočtu pokračuje, vyčerpaný rozpočet dá NeedsDecision.
+- D: Count=2 a 6 kontrol bez coverage, prázdná coverage po restartu, kvalifikovaný rollover, pin, neúplná a legacy položka, externí závazek. Dva plány po 30 GiB pod 32 GiB, checked overflow, těsný writer na hranici přesně a o 1 B, chybějící 2 GiB, změna plánu, souběh, přerušená retence. Dále zrušení v každé fázi a čtyři skutečné chyby. Hodiny ±365 dní, drobná korekce, retry, run-now, stale schválení.
+- E: falešný koordinátor, alias, cíl mimo prostor, odmítnutí před ApplyV2, validní workspace, úklid podle identity, zrušení.
+- F: dva souběžné běhy, vítěz Verified, poražený Busy bez změny evidence.
+
+## Stav předání
+
+R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře. Další krok R13-B.
