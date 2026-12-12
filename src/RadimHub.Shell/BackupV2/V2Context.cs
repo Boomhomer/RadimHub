@@ -82,7 +82,9 @@ internal sealed partial class V2Context : IDisposable
         return new(grant, rootName);
     }
 
-    private V2Context(V2Grant grant, string? resume)
+    internal static V2Context Create(V2Grant grant, TimeProvider clock) => new(grant, null, clock);
+
+    private V2Context(V2Grant grant, string? resume, TimeProvider? clock = null)
     {
         Grant = grant;
         _resume = resume != null;
@@ -116,7 +118,7 @@ internal sealed partial class V2Context : IDisposable
             // Recovery runs before any page exists. A blocked or deferred result keeps every writing page closed and
             // leaves only the read-only diagnostics; nothing here forces, repairs or unlocks.
             Startup = RecoveryStartup.Start(lifecycle, () => new object()).Result;
-            Engine = new(source.Backups, null, lifecycle.EnterWriter);
+            Engine = new(source.Backups, clock, lifecycle.EnterWriter);
             Planner = lifecycle.Planner;
             Coordinator = new(gate, Planner);
             Observe(Startup);

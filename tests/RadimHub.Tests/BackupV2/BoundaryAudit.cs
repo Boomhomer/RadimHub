@@ -14,7 +14,7 @@ internal static class BoundaryAudit
     private static readonly string[] Writing =
     [
         "ExportV2InternalAsync", "PreviewV2Async", "ApplyV2", "MigrateManaged", "CaptureManagedAsync", "DecideManagedAsync",
-        "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification",
+        "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "RecoverRemovalAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification",
         "Qualify", "CreateSynthetic"
     ];
     private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields()
@@ -27,7 +27,7 @@ internal static class BoundaryAudit
     private static readonly string[] Managed =
     [
         "MigrateManaged", "ConfigureManaged", "CaptureManagedAsync", "DecideManagedAsync", "RetainManagedAsync", "PinManaged",
-        "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification", "CreateSynthetic", "Qualify"
+        "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "RecoverRemovalAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification", "CreateSynthetic", "Qualify"
     ];
 
     /// <summary>
@@ -38,6 +38,18 @@ internal static class BoundaryAudit
     /// </summary>
     internal static readonly (string Caller, string Target)[] Allowed =
     [
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::MigrateManaged"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverCaptureAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverRemovalAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::ConfigureManaged"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::CaptureManagedAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RunManagedAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::PinManaged"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideManagedAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RevokeQualification"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RetainManagedAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::TransferManagedAsync"),
+        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideExternalAsync"),
         (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.QualificationWorkspace::CreateSynthetic"),
         (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.ManagedCoverage::Qualify"),
         (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Backup.AutomaticBackups::RecordQualificationAsync")

@@ -12,13 +12,13 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
 | FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
-| FIN-7 managed integrace v interní kompozici | zbývá |
+| FIN-7 managed integrace v interní kompozici | interní příkazy a audit PASS, okno zbývá |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-7a.
+- **Další krok** FIN-7b.
 
 ## Schválené zadání
 
@@ -213,3 +213,9 @@ f6b2 odhalil rozdílnou velikost písmen hexadecimálního SHA, staging teď dod
 f6c prism-crash PASS. Rodič ukončil 13 skutečných potomků v AfterProtection, ClaimPublished, ProtectedOriginal a PublishedCandidate pro každý ze čtyř cílů, BeforeCommit, BeforeUndo(2) a AfterTerminal. Znovu vytvořený plánovač nad samostatným gate ve stage obnovil původní revize nebo celý commit a při druhém otevření hlásil Clean. Porovnán SHA serializovaných čtyř revizí včetně identit, ověřeny vazby. f6c2 prism PASS včetně cizího sentinelového souboru po náhledu. prism-qualification PASS pro skutečný managed archiv v3 do prázdného QualificationWorkspace se zřízenými rodiči a lockem. ManagedCoverage vznikla po celé obnově a readbacku byla ověřena. Samotný náhled ani nový vlastník takový doklad nemá.
 
 Rozsah je testovací kompozice bez otevřeného editoru. V2Context obnovuje při startu vlastní hlavní žurnál, test samostatně sestavuje čtyři účastníky a otevírá jejich vyhrazený gate před použitím dat. Běžný interní editor dosud nedokládá společné zmrazení profilu, pracovní plochy a knihovny ani tuto registraci při startu. Library.lock sám na editory nestačí. Proto Prism v okně zůstává PreviewOnly, žádný persistentní doklad ani retenční oprávnění. Před povolením vyžaduje společnou registraci, freeze a test změny v editoru, shodného blobu, konfliktů a úplnou matici starších vstupů. Staré recovery důkazy nejsou uklízeny.
+
+### FIN-7a – příkazy vlastního profilu
+
+V2Context.ChangeManaged smí volat výhradně AutomaticBackups.MigrateManaged, RecoverCaptureAsync, RecoverRemovalAsync, ConfigureManaged, CaptureManagedAsync, RunManagedAsync, PinManaged, DecideManagedAsync, RevokeQualification, RetainManagedAsync, TransferManagedAsync, DecideExternalAsync. S trojicí z FIN-3 je to 15 přesných dvojic v BoundaryAudit. ExecuteManaged odmítá souběh, opět kontroluje grant, kořeny, recovery, stav a revizi. Pro založení vyžaduje otisk vstupní inventury a pro migraci neprázdné složky příznak fixtures. Cílem simulované kopie je pouze vlastní Archives. Žádné cesty z ovládacích prvků. Retence porovnává otisk návrhu a pod zámkem omezuje každý krok na schválené ID. Cyklus používá RunManagedAsync bez automatického mazání. Čas lze v nové syntetické instanci řídit pomocí TimeProvider.
+
+f7a2 locked build, commands PASS přes SettingsWork od inicializace po Count, pin, další zachycení, odmítnutí bez dokladu, dvě kvalifikace Shellu, odebrání staršího, odvolání dokladu, změnu plánu, posun času, místní NeedsDecision, Acknowledge, LocalOnly a Blocked. Boundary 15/15 včetně negativní kontroly a 14 odmítnutí. Výsledek LocalOnly zatím používá obecný text, upravit ve FIN-7b. Doklady skutečné obnovy a adresáře se zbytky se uchovávají.

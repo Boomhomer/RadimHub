@@ -20,6 +20,7 @@ internal static partial class BackupLab
             else if (scenario == "prism") PrismTransactions().GetAwaiter().GetResult();
             else if (scenario == "prism-set") PrismSetTests();
             else if (scenario is "coverage" or "proof-before" or "proof-after") CoverageTests(scenario).GetAwaiter().GetResult();
+            else if (scenario == "commands") ManagedCommands().GetAwaiter().GetResult();
             else if (scenario == "managed") ManagedFlowTests().GetAwaiter().GetResult();
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();
             else if (scenario == "read") ReadTests();

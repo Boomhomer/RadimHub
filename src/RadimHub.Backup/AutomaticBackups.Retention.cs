@@ -34,7 +34,7 @@ public sealed partial class AutomaticBackups
 
     [SupportedOSPlatform("windows")]
     internal async Task<RetentionStatus> RetainManagedAsync(Guid profile, long revision, IManagedCoverage coverage,
-        CancellationToken token = default)
+        CancellationToken token = default, IReadOnlySet<Guid>? authorized = null)
     {
         using var root = new PrivateBackupDirectory(_directory);
         using var lease = LockIndex();
@@ -48,6 +48,7 @@ public sealed partial class AutomaticBackups
             if (proposal.Status != RetentionStatus.Ready) return proposal.Status;
             var row = proposal.Rows.First(r => r.Remove);
             var target = row.Artifact;
+            if (authorized != null && !authorized.Contains(target.Id)) return RetentionStatus.Blocked;
             var policy = state.Plans.Single(p => p.Policy.Id == target.Plan).Policy;
             // HOTFIX-Q04: the same authority as the plan. The replacement is the newest item by reservation order and the
             // target must be provably older; a wall-clock time never decides which of the two survives.
