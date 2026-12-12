@@ -146,6 +146,8 @@ První běh laboratoře skončil `Neznámé umístění laboratoře`, protože `
 | Pathfinder MemoryPath | blokováno | most doložen jen v testovacím hostu (3c5fe0c), produkce blokována | lab-pathfinder, V1 14/14 | AppPaths, chybějící dokument a živý editor neověřeny | Restore + Pathfinder | samostatný souhlas po review |
 | Prism assets | blokováno | audit dokončen, **blokace zachována** | V1 6/6, IC-D7 3/3, Compat | chybí transakční kolekce | Restore + Prism | samostatný návrh |
 | BFX7-F01 P2 | Q03-H 2× BROKEN, trvalá rezervace | opraveno se souhlasem uživatele (autorské ověření, viz níže) | ReconcileNotPerformed, plný Q bez selhání | legacy otevřené capture bez bound se dál neuzavírají (`unknown-reservation`) | Backup | cílené review jako autorská změna |
+| RV-BFX-01 P2 | po změně revize nebo scope trvale historical-proof a celé místo plánu držené | opraveno se souhlasem uživatele (autorské ověření, viz níže) | LateDecisions revision, scope, interrupted | – | Backup | cílené review jako autorská změna |
+| RV-BFX-02 P3 | krok hodin zpět před manifestem, záznam nikdy | opraveno se souhlasem uživatele (autorské ověření, viz níže) | LateDecisions −1 s, −1 tick, −365 dní | položka nese čas manifestu dřívější než začátek rezervace | Backup | cílené review jako autorská změna |
 | R13-F05, V1 rename, OBS-R13-06/D03, externí NeedsDecision, trvalá coverage, sidecary, P-01–P-07, GAP | otevřeno | beze změny | Q08 OBS, d03 | dle ROADMAP | dle ROADMAP | 08A / před vydáním / 07B |
 
 **Rozhodnutí pro 07B.** Interní opravy: **GO pouze k cílenému nezávislému review BFX**, s otevřeným BFX7-F01 k rozhodnutí. Napojení rozhodovacího UI, managed automatiky, kvalifikace a rozšířené obnovy Pathfinderu: NO-GO do review a samostatného souhlasu. Produkční obnova Prismu a Pathfinderu: blokována. Veřejná V2, 08A/08B, merge, vydání, verze a `artifacts/current`: NO-GO. Verze žádné komponenty se nemění, jde o interní práci na pracovní větvi.
@@ -201,3 +203,50 @@ Uživatel schválil cílenou opravu: Reconcile smí uzavřít izolovanou operaci
 
 - Izolovaná operace bez bound (z doby před BFX-2) zůstává zablokovaná i při doložené neprovedenosti.
 - Externí smazání stagingu během izolace vede k `NotPerformed`, a tedy k uvolnění. To je bezpečné, protože bez intentu nemohla publikace proběhnout.
+
+### RV-BFX-01 a RV-BFX-02 · opravy nálezů review (autorská změna Claude Code)
+
+Cílené nezávislé review BFX-2 až BFX-6 (Claude Code, mimo repozitář v `artifacts/review-spb-v2-bfx`) našlo dvě vady životnosti. Uživatel schválil jejich cílenou opravu. Opravy navrhl, implementoval a testoval Claude Code. **Jde o autorské ověření, ne o nezávislé review.**
+
+**RV-BFX-01 (P2, regrese BFX-4).**
+
+- **Vada:** operace izolovaná po pádu v PublicationReady má záznam `ready`, ale ne `publishing`. Nemá proto čitelný intent a drží celý bound, tedy veškeré místo plánu. Po změně revize nebo scope ji Reconcile skutečně uzavřel (`closing`, `closed`, staging odstraněn), ale vrátil `historical-proof` nebo `historical-scope`. Operace i rezervace zůstaly trvale a plán po Retain hlásil `budget`. Před BFX-4 se tato větev uzavírala bez ohledu na revizi.
+- **Oprava:** existující větev `Unused` bez intentu (`open.Intent == null`) se přesunula vedle větve BFX7-F01, tedy před historické kontroly. Podmínky, výsledek (`Failed` bez důvodu) ani uložení se nemění.
+- **Proč je to bezpečné:** `Unused` je uzavření FIX-C z vlastního ready záznamu operace pod jejím zámkem: `closing` a `closed`, nic na finálním jménu, žádný `publishing` ani `complete` a staging odstraněný podle identity z intentu. Historická revize a scope se týkají jen přijetí záznamu.
+- **Co se nemění:** `Unused` s intentem, `Verified` u historické operace (kontroly BFX-4 platí dál) a `unknown-reservation`.
+
+**RV-BFX-02 (P3).**
+
+- **Vada:** když se hodiny posunuly zpět po rezervaci a před zápisem manifestu (stačí jeden tick), `archive.CreatedUtc < started` a publikace se izolovala jako `clock-during-publication`. Čas v archivu i začátek jsou neměnné, takže ani pozdější Reconcile po návratu hodin ji nikdy nemohl zaznamenat. Publikovaný ověřený archiv zůstal mimo evidenci a jeho rezervace trvale.
+- **Oprava (nejmenší změna):** podmínku `CreatedUtc ≥ started` v RecordAsync vyžaduje dál capture i obnova po restartu (`RecoverCaptureAsync`). Vynechá ji jen výslovný Reconcile izolované operace (`pending != null`).
+- **Co dál platí:** `ClockRange(now)`, `now ≥ started`, `now ≥ CreatedUtc`, kontrola před Save, všechny důkazy BFX-2, vazba na intent operace a VerifiedLease (`CapturedUtc == CreatedUtc` manifestu).
+- **Čas a pořadí:** položka nese čas manifestu, nic se nepřepisuje. Stáří a retenci určuje jen `Sequence` (HOTFIX-Q04). Evidence nikde nevyžaduje `CapturedUtc ≥` začátek rezervace.
+- **Architektonické rozhodnutí:** nebylo potřeba. Jde o „samostatné rozhodnutí nad aktuální revizí“, které BFX-3 pro korekci výslovně předpokládá.
+
+**Testy** (Release, výstupy `artifacts/spb-v2-07b-fix/rvbfx`):
+
+- **Nový `Managed Reconcile settles late unused and clock-held captures (RV-BFX-01/02)`** (`ManagedLateDecisions.cs`):
+  - **RV-BFX-01** `revision`, `scope` a `interrupted`:
+    - Postup: skutečné ukončení vlastního potomka v PublicationReady, izolace se zamčeným stagingem, změna revize nebo scope, Retain. Po Retain plán hlásí `budget`.
+    - `interrupted`: uzavření souborů proběhlo už dříve, uložení ne.
+    - Po Reconcile: `Failed`, žádná otevřená operace ani staging, revize +1, progress, položky a `LastSequence` beze změny. Opakování je odmítnuto a index se nezmění. Další capture dostane `Verified` s číslem 2.
+  - **RV-BFX-02**, posuny −1 s, −1 tick a −365 dní:
+    - Capture je držena. Reconcile, dokud hodiny zaostávají, nic nezmění (index bajtově shodný).
+    - Po návratu hodin Reconcile zaznamená položku `Sequence 1` s `CapturedUtc` z manifestu (před začátkem) a `PublishedUtc` = okamžik rozhodnutí. Progress a soubor zůstanou beze změny, opakování je odmítnuto.
+- **Reprodukce před opravou:** stejné scénáře na nezměněném produkčním kódu (`repro-before-fix.log`). Všech šest selže přesně na kontrole uzavření nebo záznamu, všechny předchozí kroky včetně `budget` projdou.
+- **Po opravě:** `targeted-after-fix.log` 6/6.
+- **Backup `--managed`:** 9/9 (`backup-managed.log` F4D86700A0BFC9E8), včetně BFX7-F01, ManagedClock a ManagedHistorical beze změny očekávání.
+- **Restore `--only Managed Retention RemovalCrash QualificationIsolation`:** 4/4 (98D26604CDF2AD4A).
+- **Settings Integration:** 15/15 (64AC2619CA40194A).
+- **Plný harness Q** (kopie `bfx7f01/harness/Q`, beze změny proti BFX7-F01): `findings=0 broken=0` (05610C2932D48BAC).
+- **R13 main:** `controls failed: 0` (240897F92CCBB18D).
+- **Rozsah:** dvě větve ve sdílených metodách `DecideManagedAsync` a `RecordAsync`. Jejich konzumenti jsou jen managed testy, harnessy a testovací laboratoř, produkční volající neexistuje (audit BFX-7). Plné sady se neopakovaly, pro ostatní cesty platí výsledky BFX-7 na 3c5fe0c.
+
+**Zbytkové riziko:** položka z RV-BFX-02 může nést `CapturedUtc` libovolně dřívější než začátek rezervace (do rozsahu `ClockRange`). Případné budoucí UI musí čas zobrazovat jako čas manifestu, ne jako pořadí. Nezávislé review autorských oprav BFX7-F01, RV-BFX-01 a RV-BFX-02 zůstává otevřené.
+
+### Stav předání po RV-BFX
+
+- Hotovo: BFX-1 až BFX-7, BFX7-F01, cílené nezávislé review BFX-2 až BFX-6 a opravy RV-BFX-01 a RV-BFX-02.
+- Otevřené: nezávislé review tří autorských oprav a ostatní nálezy v mapě. Brány 07B, 08, veřejné aktivace, merge a vydání se nemění. Verze žádné komponenty se nemění.
+- Projekt se sestaví (Release, locked restore). Jiný počítač potřebuje nové sestavení.
+- Další krok: nezávislé review oprav BFX7-F01, RV-BFX-01 a RV-BFX-02 agentem, který je neimplementoval. Další etapa se nezahajuje.

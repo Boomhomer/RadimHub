@@ -203,6 +203,14 @@ public sealed partial class AutomaticBackups
             Save(state, state.WithOpen(rest));
             return new(open.Plan, LocalOutcome.Failed, Reason: "not-performed");
         }
+        // RV-BFX-01: the same holds for Unused, the FIX-C closure from the operation's own ready record (closing and closed
+        // records, nothing at the final name, no publishing or complete record, staging removed by its intent identity).
+        // Without a recorded intent it was isolated before publishing began, so nothing can be accepted from it.
+        if (result.State == V2PublicationState.Unused && open.Intent == null)
+        {
+            Save(state, state.WithOpen(rest));
+            return new(open.Plan, LocalOutcome.Failed);
+        }
         var progress = state.Plans.Single(p => p.Policy.Id == open.Plan);
         bool historical = progress.Policy.Revision != open.PolicyRevision;
         if (progress.Policy.Scope != open.Scope)
@@ -214,11 +222,6 @@ public sealed partial class AutomaticBackups
         if (result.State == V2PublicationState.Verified)
             return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), open.Bound, open.Sequence)
                 .ConfigureAwait(false);
-        if (result.State == V2PublicationState.Unused && open.Intent == null)
-        {
-            Save(state, state.WithOpen(rest));
-            return new(open.Plan, LocalOutcome.Failed);
-        }
         return new(open.Plan, LocalOutcome.NeedsDecision);
     }
 
@@ -375,7 +378,10 @@ public sealed partial class AutomaticBackups
             archive.Components.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => (c.Id, c.PayloadVersion))
                 .SequenceEqual(plan.Components.Zip(plan.Versions)));
         var now = engine.Time.GetUtcNow();
-        if (!ClockRange(now) || now < started || now < archive.CreatedUtc || archive.CreatedUtc < started)
+        // RV-BFX-02: a manifest time before the start only shows that the clock stepped back during the capture; it is held
+        // there. The explicit Reconcile of the isolated operation may record it once the clock is no longer behind the
+        // start: the archive is bound by its own intent, its time stays the manifest's and its age is its Sequence.
+        if (!ClockRange(now) || now < started || now < archive.CreatedUtc || (pending == null && archive.CreatedUtc < started))
             return Hold("clock-during-publication");
         long? priorRevision = pending != null && pending.PolicyRevision != plan.Revision ? pending.PolicyRevision : null;
         var item = new ManagedArtifact(proof.BackupId, 2, proof.Length, proof.Sha256, proof.Identity, false, plan.Id,

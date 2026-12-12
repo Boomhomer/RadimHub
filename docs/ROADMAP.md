@@ -75,11 +75,12 @@ Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhov�
 - **Pathfinder:** most k doloženému umístění je ověřen jen v testovacím hostu.
 - **Produkční obnova Pathfinderu a Prismu zůstává blokovaná.** Prism nemá transakční kontrakt pro kolekci podkladů.
 - **BFX-7:** plné sady i laboratoř prošly. Nález BFX7-F01 (P2, Reconcile neuzavřel prokazatelně neprovedenou izolovanou capture) je opraven se souhlasem uživatele jako autorská změna Claude Code. Plný harness Q je bez selhání.
+- **Review BFX-2 až BFX-6:** cílené nezávislé review (Claude Code, opravy neimplementoval) našlo RV-BFX-01 (P2, regrese BFX-4: uzavřená nepoužitá capture po změně revize trvale držela celé místo plánu) a RV-BFX-02 (P3, krok hodin zpět před zápisem manifestu znemožnil záznam publikace). Obě jsou opravena se souhlasem uživatele jako autorská změna Claude Code. BFX-2, BFX-3, BFX-5 a BFX-6 jsou bez blokujících vad.
 - **Stav bran:** aktuální stav nálezů G07 je v mapě v dokumentu etapy. Tabulka 07A níže zachycuje stav před opravami.
 
 | Další brána | Podmínka |
 |---|---|
-| Cílené nezávislé review BFX | GO. Musí ho provést agent, který opravy neimplementoval. Oprava BFX7-F01 se posuzuje zvlášť jako autorská změna. |
+| Cílené nezávislé review BFX | Provedeno pro BFX-2 až BFX-6. Nezávislé review autorských oprav BFX7-F01, RV-BFX-01 a RV-BFX-02 zůstává otevřené a musí ho provést agent, který je neimplementoval. |
 | Připojení 07B (rozhodovací UI, managed automatika, kvalifikace, rozšířená obnova) | NO-GO do review a samostatného souhlasu. Před rozhodováním navíc API pro externí NeedsDecision, trvalý důkaz obnovitelnosti a politika sidecarů. |
 | 08, veřejná V2, merge, vydání, verze | NO-GO. Platí beze změny. |
 ### SPB-V2-07B-RO • pouze pracovní větev
