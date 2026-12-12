@@ -12,13 +12,13 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 | INT-4 životní cyklus | hotovo (b505811) |
 | INT-5 managed tok | hotovo (615866a; řízené testy a návrhy, připojení k UI a scheduleru NO-GO) |
 | INT-6 Pathfinder a Prism | hotovo (Pathfinder v syntetické kompozici; Prism jen návrh, apply blokováno) |
-| INT-7 kandidát Release a důkazy | zbývá |
+| INT-7 kandidát Release a důkazy | hotovo (viz níže; D03 známá odchylka, není PASS) |
 | INT-8 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-7, tedy interní kandidát Release, cílená regrese V1 a vizuální matice s manifestem.
-- **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
+- **Doporučený další krok:** INT-8, tedy uzavření etapy (verdikt po oblastech, zbývající rozhodnutí, plán 08A bez spuštění).
+- **Neověřeno:** fyzické DPI nad 100 % (matice INT-7 používá syntetické měřítko při dpi=96), více monitorů, čtečka obrazovky a vysoký kontrast.
 
 ## Schválené zadání
 
@@ -533,3 +533,71 @@ U všech odmítnutí zůstal cílový soubor bajtově beze změny.
    - při nejistotě Blocked bez mazání.
 
 **Brána:** samostatná etapa Prism + Restore s vlastním review. V INT se nic neimplementuje, apply Prismu zůstává blokované a výběr se neomezuje novou omisí.
+
+## INT-7 · interní kandidát Release a důkazy
+
+Skript `artifacts/spb-v2-07b-int/run-int7.ps1` (mimo Git) sestaví všech pět testovacích projektů a kandidáta a spustí sady. Každá sada má vlastní TEMP, TMP a pracovní kořen. Výstupy jsou jen v `artifacts/spb-v2-07b-int/`, `artifacts/current` se nezměnil. Výchozí stav běhu: HEAD `8ae2b65`, v pracovním stromu jen nový scénář `audit-candidate`. SDK 10.0.405.
+
+### Kandidát
+
+- **Odchylka od zadání:** `dotnet publish -r win-x64` v uzamčeném režimu selže s NU1004. Zamčené soubory nemají RID a jejich změna do etapy nepatří.
+- **Použitý kandidát:** Release sestavení Shellu (framework-dependent, `--artifacts-path artifacts/spb-v2-07b-int/candidate-build`, `-p:RestoreLockedMode=true`), zkopírované do `artifacts/spb-v2-07b-int/candidate`. Má 0 chyb, 0 varování a 276 souborů.
+- **Otisky:**
+  - `RadimHub.Shell.dll`: `9237924DBC5EAED9AC96E040689A176AB39028EACA7BAF9955FFFB8A4BA7DF4B`;
+  - `RadimHub.Shell.exe`: `725D4B29DACB12B28D82B13B765474160C0A25BAE5BD9D752086CBF49757DF58`.
+- **Nový scénář `audit-candidate`:** stejný audit jako `boundary`, ale nad DLL kandidáta. Odkaz na `RadimHub.Tests` není a nálezy chybějí. V `BackupV2` je 0 managed volání. Výsledek je `CANDIDATE AUDIT PASS methods=2015 internal-types=60 managed-calls=0` a jediný tolerovaný dormant je `ShellBackupScheduler::CheckManagedAsync` bez volajícího.
+
+### Statický audit veřejného Shellu
+
+- **Diff `d1f1187..HEAD`:** v `src/RadimHub.Shell` mimo `BackupV2` nemá žádný řádek.
+- **Diff celého `src`:** 15 souborů, pouze přidané řádky (1 738):
+  - nové soubory v `BackupV2`;
+  - `RozcestnikLocatedRestoreTarget`;
+  - továrna `RozcestnikTransfer.LocatedRestore`;
+  - predikát `CalendarTransfer.IsLayoutUnavailable`;
+  - tři položky `InternalsVisibleTo`.
+- **Odkazy:** `git grep` nenajde mimo `BackupV2` v Shellu žádný odkaz na `BackupV2`, `V2Window` ani `V2Context`.
+- **Závěr:** veřejný Shell zůstává V1, žádný přepínač neexistuje. IL audit kandidáta to potvrzuje.
+
+### Cílená regrese (Release, autorské ověření)
+
+| Oblast | Sada | Výsledek |
+|---|---|---|
+| Backup | `RadimHub.Backup.Tests` | 30/30 |
+| Restore | `RadimHub.Restore.Tests` (včetně ManagedLateCount, ManagedLateDecisions) | 50/50 |
+| Kompatibilita | `RadimHub.Backup.Compatibility.Tests` | PASS |
+| Calendar Transfer | `--restore --only Transfer:` | 15/15 |
+| V1 kompozice, start, scheduler, ruční záloha, obnova | `--settings-composition` | 22/22 (přes apphost, viz níže) |
+| Settings Integration | `--settings-integration` | 15/15 |
+| Settings Shell | `--settings-shell` | 7/7 |
+| Synapse | XML restore 10/10, živá validace 5/5 | PASS |
+| Pathfinder V1 | `--settings-rozcestnik --only SPB-07B` | 14/14 |
+| Prism V1 | transfer 6/6, podklady IC-D7 3/3 | PASS |
+| Laboratoř V2 | `audit-candidate`, `boundary`, `manual`, `draft`, `preview`, `apply`, `read`, `recovery`, `space`, `lifecycle`, `managed`, `pathfinder`, `ui-plain`, `diagnostics`, `visual`, `matrix` | všechny exit 0 |
+| Kopie Q | `bfx7f01/harness/Q` (Q.cs 1783AA27DFB31F6B) | `findings=0 broken=0` |
+| Kopie R13 | BFX-7 `final/harness/R13` | main: `controls failed: 0`; D05: 0 neočekávaných |
+| R13 D03 | tamtéž | **exit 1, není PASS.** Jediný případ `gap-before-first-member` (Structure / UnknownFormat), známá odchylka OBS-R13-06 |
+| Q08 V1 rename | kopie Q | OBS beze změny: `Directory.Move` s otevřeným souborem (sdílení Read, ReadWrite, ReadWrite+Delete) vrací `IOException 0x80070005`, `IsTransient=False`. Po zavření handle přesun projde. CONTROL: `UnauthorizedAccessException 0x80070005` je přechodná |
+
+**Dvě opravy běhu (chyby skriptu, ne kódu):**
+1. **SPB-07E.7:** první běh `--settings-composition` přes `dotnet <dll>` dal 21/22. Test spouští vlastní spustitelný soubor jako nástupce. Pod hostitelem `dotnet` se tak spustil `dotnet --sleep` a test selhal („The wait or the remaining arguments are wrong.“). Přes apphost `RadimHub.Tests.exe` prošlo 22/22 (log BAADF96C74357BDA). Diff etapy `ShellRestart`, `Program` ani test nemění. Skript nyní spouští `RadimHub.Tests` přes apphost.
+2. **Harness Q:** první běh použil starší kopii BFX-7 `final/harness/Q`. Ta má očekávání R13-B (`Failures == 1`), které BFX7-F01 doložitelně nahradil podmínkou „Failures beze změny“, a proto dala `broken=2` u Q03-H hardlink/locked reconcile. To odpovídá záznamu v `BACKUP_FORMAT_V2_07B_FIX.md`. Platná kopie `bfx7f01/harness/Q` dala `findings=0 broken=0` (log 9D002C0CFD6E66CA): Q03-H hardlink a locked jsou CONTROL, swapped je CONTROL (cizí objekt zachován) a Q03-K je čtyřikrát EXPECTED.
+
+**Další důkazy:**
+- **Živý profil:** v živém datovém kořeni se od začátku běhu nezapsal žádný soubor (kontrola času zápisu, bez čtení obsahu). Uživatelská konfigurace ani plán V1 se nezměnily.
+- **Rozsah:** etapa přidala jen nové soubory a větve, které stávající cesty nevolají (audit). Proto běžely cílené regresní sady V1 zadané v INT-7, ne kompletní sada RadimHubu.
+
+### Vizuální kontrola
+
+- **Manifest:** `logs/int7/screenshot-manifest.md` (SHA-256 `C09201120459CED51E6C47387CD4EE6A24741EEBA551973AC9584D337A98FE3E`). Obsahuje 81 snímků ze scénářů `ui-plain` (4), `visual` (17), `diagnostics` (7) a `matrix` (53). U všech 81 se znovu spočtený hash souboru shoduje s hashem v logu.
+- **Pokrytí:**
+  - Light 37 a Dark 44 snímků;
+  - 100 % 45 snímků, 125/150/200 % po 12;
+  - minimální okno 690 × 540 při 100 % a jeho násobky při vyšším měřítku;
+  - širší okna 956 × 849, 976 × 949 a 1166 × 979.
+- **DPI:** skutečné DPI je 96. Měřítka 125, 150 a 200 % jsou syntetická (`Form.Scale` a písmo). Fyzické vyšší DPI, více monitorů, čtečka obrazovky a vysoký kontrast nejsou ověřené.
+- **Obsah:** snímky obsahují jen syntetická data laboratoře, žádná uživatelská data.
+- **Prohlídka:**
+  - `wrap` Light 100 % (minimální okno): dlouhý konflikt se zalamuje, posuvník je dosažitelný a nic není oříznuté;
+  - `overview` Dark 200 %: oddělené časy UTC, samostatné údaje kapacity a čitelná diakritika.
+- **Pozorování (artefakt syntetického měřítka, ne vada):** text `HubButton` je při syntetických 200 % relativně menší než okolní text. `HubButton` kreslí popisek vlastním písmem v bodech, které se při skutečném DPI přepočítá, ale `Form.Scale` při 96 dpi ho nezvětší. Jde o sdílenou komponentu V1, kterou etapa nemění. Ověření při fyzickém DPI zůstává otevřené.

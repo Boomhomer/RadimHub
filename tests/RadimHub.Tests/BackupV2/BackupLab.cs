@@ -19,6 +19,7 @@ internal static partial class BackupLab
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();
             else if (scenario == "read") ReadTests();
             else if (scenario == "boundary") Boundary();
+            else if (scenario == "audit-candidate") AuditCandidate();
             else if (scenario == "apply") ApplyTests().GetAwaiter().GetResult();
             else if (scenario == "preview") PreviewTests().GetAwaiter().GetResult();
             else if (scenario == "draft") DraftTests();
@@ -54,6 +55,27 @@ internal static partial class BackupLab
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateHardLinkW(string link, string target, IntPtr reserved);
+
+    // INT-7: the same static audit over the internal Release candidate, not over the test build.
+    private static void AuditCandidate()
+    {
+        string folder = Path.Combine(Lab.Output, "candidate");
+        string shell = Path.Combine(folder, "RadimHub.Shell.dll");
+        Require(File.Exists(shell) && !File.Exists(Path.Combine(folder, "RadimHub.Tests.dll")), "candidate layout");
+        using (var stream = File.OpenRead(shell))
+        using (var pe = new PEReader(stream))
+        {
+            var md = pe.GetMetadataReader();
+            Require(md.AssemblyReferences.All(h => md.GetString(md.GetAssemblyReference(h).Name) != "RadimHub.Tests"), "candidate references tests");
+        }
+        var (findings, internalTypes, methods, dormant) = BoundaryAudit.Scan(shell);
+        foreach (var finding in findings) Console.WriteLine("AUDIT " + finding.Method + " -> " + finding.Target);
+        var managed = BoundaryAudit.ScanInternal(shell);
+        foreach (var finding in managed) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
+        Require(findings.Length == 0 && managed.Length == 0 && internalTypes > 0 && methods > 1000, "candidate audit");
+        Console.WriteLine($"CANDIDATE AUDIT PASS methods={methods} internal-types={internalTypes} managed-calls=0 " +
+            $"dormant-without-caller={string.Join(",", dormant)} sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(shell)))}");
+    }
 
     private static void Boundary()
     {
