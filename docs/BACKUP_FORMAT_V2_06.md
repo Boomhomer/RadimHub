@@ -36,3 +36,49 @@ Od 3ffa462 nejprve Restore 7/7 (Managed, DiskApply, Mixed, Collection, Selective
 ManagedRetention.Plan je čistá predikce z revize evidence, revizí plánů a dodaných důkazů. Součty jsou logické, nepotvrzují volné místo na disku. Pořadí čas UTC a ID. Počet a bajty každého plánu před společným limitem. Chráněny jsou i všechny neúplné a neprokázané záznamy. Bez řešení žádný částečný výmaz. Apply znovu počítá návrh po každém kroku pod automatic.lock a writerem restore. Ověří oba archivy, původní receipty, adaptéry a rozsah, drží náhradu a handle s DELETE na kandidátu. Zápis záměru do evidence, ověření, odstranění pod stejným handle, zavření, kontrola absence a oddělené potvrzení vázané na hash celé revize. Při shodném zbylém archivu bez potvrzení ruší pouze záměr. Absence bez důkazu, cizí soubor nebo rozpor zablokují další práci. Bez sběru osiřelých souborů.
 
 Restore Retention a RemovalCrash 2/2 včetně pěti usmrcení pomocných procesů a dvojích restartů. Testy pinu, lease, hardlinku, ztracené a nahrazené náhrady, zámku rodiče, kapacity před i po záměru a cizího sentinelu. Backup --managed 3/3. Syntetických 1024 záznamů, 821798 B, jeden zápis a pět čtení s hashem a návrhem za 117 ms, 39298568 B celkových alokací, RSS na konci 73515008 B. Žádné fyzické velké archivy v tomto měření. Zbývá B5–B6 a finální předání.
+
+### B5–B6 a závěrečné předání k 12. 12. 2026
+
+Checkpointy jsou 6436017 (migrace), f75f186 (receipty), 3ffa462 (plány a Shell), 0bd3236 (obnova a retence). Závěrečný checkpoint nad 0bd3236 zahrnuje tuto zprávu, externí výsledky a integrované ověření. Jeho SHA je zjistitelné přes `git log -1 --format=%H -- docs/BACKUP_FORMAT_V2_06.md` na této větvi.
+
+- ShellBackupScheduler.CheckManagedAsync sleduje přes TaskService jednu explicitní kontrolu. ManagedBatch rozděluje lokální výsledky, retenci, externí pokusy a dosud nevyřešená rozhodnutí. Dokončený místní zápis se nevrací zpět kvůli chybě další fáze. Rezervace přenosu je už v záznamu archivu, chrání zdroj ještě před retencí. Záznam bez přenosu má external null.
+- Pending přechází do trvalého Copying. Před kopírováním se znovu ověří oba lokální receipty, obsah, identita souboru, plán, identita cílového adresáře i místo. Cesta je dodaná důvěryhodným volajícím. Přenos drží profilový zámek, writer a čtecí handle. Jde o konzervativní serializaci pouze pro krátké lokální operace. Reálné vzdálené I/O pod tímto zámkem není kvalifikováno.
+- Verified má samostatný receipt. Failed a Cancelled před publikací dovolují retry stejné operace. Copying po restartu a Uncertain dovolují jen rekonciliaci. Po 15, 30 a 60 minutách nejvýše čtvrtý pokus, potom NeedsDecision. Max. 16 splatných přenosů na kontrolu. Kolize, cizí identita a nedoložený zdroj nedávají oprávnění k přepsání. Nevyřešený závazek chrání lokální archiv, včetně stavu čekajícího na člověka. Externí soubory se neuklízejí.
+- Test ve skutečném Shell scheduleru přes TaskService migroval připnutý V1, ověřil odmítnutí změny pinu pod výhradním RestoreGate, dva plánované V2, dvě místní simulace externích kopií, dvě izolované obnovy a odstranění jediného oprávněného kandidáta. Původní pin i obě externí kopie zůstaly. Aktivní V1 preference se nevytvořily ani nezměnily. Neexistuje volající z veřejného startupu, timeru ani UI. Produkční úlohy ani skutečné uživatelské profily se nespouštěly.
+
+#### Důkazy a reprodukce
+
+Windows, privátní pevný NTFS, SDK 10.0.405, Release. Nové výsledky v pracovním stromu jednotlivých checkpointů před commitem. Závěrečné logy jsou lokální v artifacts/spb-v2-06. Na jiném stroji znovu sestavit. Pro projekt P a samostatný adresář D použít `dotnet build tests/P/P.csproj -c Release --artifacts-path artifacts/spb-v2-06/D`, pak `dotnet artifacts/spb-v2-06/D/bin/P/release/P.dll artifacts/spb-v2-06/work`. Nejprve vytvořit prázdný pracovní adresář work. Settings místo argumentu work používají přepínač uvedený níže a absolutní cestu work v TEMP, TMP a RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT.
+
+| Projekt a rozsah | Nový výsledek |
+|---|---|
+| RadimHub.Backup.Tests, celý, backup-verified.log | 23/23, včetně 15 přijatých a 753 odmítnutých mutací, 11 původních failpointů publisheru a 4 jeho procesových pádů |
+| RadimHub.Restore.Tests --only Managed Retention RemovalCrash DiskApply Mixed Collection Selective Stale Unselected | 9/9, restore-verified.log |
+| RadimHub.Tests --settings-integration | 15/15, včetně následné změny zobrazení blokací ve výsledku interní úlohy |
+| RadimHub.Tests --settings-shell | 7/7 |
+| RadimHub.Backup.Compatibility.Tests | Všechny čtyři skupiny PASS, compat-final.log. Pět reálných adaptérů V1/V2, Prism 1–3, Calendar 1–2, CAL-R07/R09 a Synapse se stale, rollbackem a restartem. V plánovaném toku čtyři adaptéry a oba výsledky souhlasu CAL-R07. |
+| dotnet build src/RadimHub.Shell -c Release --artifacts-path artifacts/spb-v2-06/shell | bez chyb a varování |
+
+Nové procesové body 06 jsou 7 migračních, 4 pro místní publikaci a evidenci, 5 pro odstranění a 2 pro externí přenos. Celkem 18 ukončení vlastních procesů v jedné matici, každý s alespoň dvěma novými procesy pro rekonciliaci. Kopírování bez průkazného výsledku zůstalo neurčité, hotový externí receipt byl připojen bez druhého capture. Odděleně původní testy z 03 a kompatibilitního harnessu. Závěrečný běh 1024 záznamů při souběhu sad měl 174 ms, 42437632 B celkových alokací a koncové RSS 72192000 B. Jde o náklady včetně serializace a pěti průchodů, nikoli maximum RAM nebo propustnost archivu. Každý fyzický CheckQualified navíc provádí hash celého archivu a strukturální čtení včetně integrity položek pro cíl i náhradu.
+
+Pozorované chyby B5–B6. Původní testovací IRestoreTarget neprokázal umístění, proto se pro izolovaný test používá DocumentRestoreTarget s kontrolou obsahu. Relativní cesta externí fixture selhala na přísném HoldDirectory (22/23), nyní je absolutní. Při souběhu sestavení kombinovaný integrační test jednou překročil 15 s. Byl rozdělen na dvě samostatné zkoušky se stejnou mezí a rozšířen o V1 a gate. Po posledním doplnění persistujících rozhodnutí byla znovu ověřena dotčená cesta v Settings Integration. Po testech dotnet clean pro pět projektů, zůstaly logy a malá ignorovaná metadata sestavení. Automatická kontrola odmítla hromadný rekurzivní úklid.
+
+Bez celé regrese RadimHubu. Změny jsou interní, bez UI, změny formátu, streaming algoritmu, komprese, stropů 03 a transakční výměny 05. Dodatečný limit konfigurace jen zužuje výstup konkrétního volajícího. Velké fyzické testy 4/10 GiB se neopakovaly. Historických 4,0625 GiB a přírůstek RSS 25,02 MiB na 58fece1 nejsou výsledkem 06. Bez testu výpadku napájení, NAS/SMB nebo jiného svazku. Backup, Restore, Integration ani Shell se nevydávají, přibyly interní cesty za explicitním vstupem, verze a changelogy zůstaly stejné.
+
+#### Otevřené brány
+
+| Riziko | Stav, vlastník a nejpozdější brána |
+|---|---|
+| P-01 | Vlastník formátu zajistí nezávislé review parseru a profilu před stabilizací. Odloženo. |
+| P-02 | Storage doloží ACL, odolnost proti výpadku a hranice dalších prostředí před širší aktivací v 08. |
+| P-03 | Restore zajistí nezávislé posouzení závodů, upgrade s pending a recovery před aktivací. |
+| P-04 | Calendar a Shell v 07A schválí politiku CAL-R07 a zobrazení neúplnosti, nezávislé posouzení před aktivací. |
+| P-05 | Vlastník publikace kvalifikuje NAS, odpojování, jiné svazky a přenosná média v 08A. |
+| P-06 | Interní politika schválená a ověřená pro vymezený profil. Vlastník Backup a uživatel před veřejnými předvolbami v 07 znovu potvrdí limity, opt-in, výjimky a postup přechodu V1. |
+| P-07 | Vlastníci adaptérů zopakují historickou matici při změně payloadu, nejpozději před vydáním. |
+
+**06A GO, 06B GO pro izolovaný rozsah.** Fyzická retence jen s aktuálním důkazem obnovy konkrétních archivů, doložena u syntetických Notes a Fake. Pro ostatní profily bez takového důkazu zákaz mazání. Zbývající nejasné stavy záměrně vyžadují zásah. Neexistuje automatický downgrade ani obecný úklid.
+
+**07 technicky CONDITIONAL GO.** Před zahájením samostatné schválení, potvrzení P-06 a jasný postup migrace při starším procesu. Pro 07A připravit volby celých kategorií, souhlasy a závislosti, umístění a rozhodování o neúplnosti, pinech a přečerpání. Pro 07B napojit obnovu před startem úloh, sledování a rušení přes TaskService, rozlišené výsledky a řešení osiřelých důkazů. Nutno určit trvalý způsob kvalifikace domén bez živé obnovy. Pro automatický Synapse před zapojením doložit souhlas nad přesným snapshotem. Do 08 blokovat širší prostředí, veřejnou retenci a skutečné externí přenosy. Zbývá finální fyzické ověření velkých transakcí i velkého původního stavu po zpřísnění kontrol.
+
+**Veřejná aktivace NO-GO.** Práce končí u 06. Žádné zahájení 07, merge, vydání nebo publikace do artifacts/current.

@@ -106,7 +106,7 @@ internal static class AutomaticEvidence
     {
         Require(state.Version == 2 && state.Profile != Guid.Empty && state.Migration != Guid.Empty &&
             state.Revision > 0 && state.Root.FileIndex != 0 && state.Self.FileIndex != 0 &&
-            state.Root.Volume == state.Self.Volume && Utc(state.LastSuccessUtc) &&
+            state.Root != state.Self && state.Root.Volume == state.Self.Volume && Utc(state.LastSuccessUtc) &&
             state.Backups.Length <= MaximumItems && state.Plans.Length <= 64);
         var ids = new HashSet<Guid>();
         var objects = new HashSet<LocalBackupIdentity> { state.Root, state.Self };
@@ -118,7 +118,9 @@ internal static class AutomaticEvidence
             var plan = progress.Policy;
             ValidatePlan(plan);
             Require(plans.Add(plan.Id) && Utc(progress.Attempt) && Utc(progress.Verified) && Utc(progress.Retry) &&
-                progress.Failures is >= 0 and <= 4);
+                progress.Failures is >= 0 and <= 4 && (progress.Failures != 4 || progress.NeedsDecision) &&
+                (progress.Verified == null || progress.Attempt != null) &&
+                (progress.Retry == null || (progress.Failures is > 0 and < 4 && progress.Attempt != null)));
         }
         long total = 0;
         foreach (var item in state.Backups)
@@ -151,10 +153,15 @@ internal static class AutomaticEvidence
                 Require(mirror.Operation != Guid.Empty && operations.Add(mirror.Operation) && mirror.Destination.FileIndex != 0 &&
                     Enum.IsDefined(mirror.State) && mirror.State != MirrorState.None && mirror.Attempts is >= 0 and <= 4 &&
                     Utc(mirror.RetryUtc) && (mirror.State == MirrorState.Verified) == (mirror.Receipt != null));
+                Require((mirror.State == MirrorState.Pending ? mirror.Attempts == 0 :
+                    mirror.Attempts > 0 || mirror.State == MirrorState.NeedsDecision) &&
+                    (mirror.RetryUtc != null) == (mirror.State is MirrorState.Uncertain or MirrorState.Failed or MirrorState.Cancelled) &&
+                    (mirror.RetryUtc == null || mirror.Attempts < 4));
                 if (mirror.Receipt is { } receipt)
                     Require(receipt.Version == 1 && receipt.Completed && receipt.Operation == mirror.Operation &&
                         receipt.BackupId == item.Id && receipt.Sha256 == item.Sha256 && receipt.Length == item.Size &&
-                        receipt.FileName == item.Name && receipt.Identity.FileIndex != 0 && receipt.Identity != item.Identity);
+                        receipt.FileName == item.Name && receipt.Identity.FileIndex != 0 && receipt.Identity != item.Identity &&
+                        receipt.Identity.Volume == mirror.Destination.Volume);
             }
         }
         Require(state.Capture == null || state.Deleting == null);

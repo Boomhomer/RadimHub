@@ -1,0 +1,132 @@
+using System.Runtime.Versioning;
+using RadimHub.Backup.V2;
+using static RadimHub.Backup.AutomaticEvidence;
+
+namespace RadimHub.Backup;
+
+internal sealed record MirrorRun(Guid BackupId, MirrorState Outcome);
+internal sealed record ManagedBatch(IReadOnlyList<LocalRun> Local, RetentionStatus Retention, IReadOnlyList<MirrorRun> External)
+{
+    internal Guid[] BlockedPlans { get; init; } = [];
+    internal Guid[] BlockedTransfers { get; init; } = [];
+}
+
+public sealed partial class AutomaticBackups
+{
+    [SupportedOSPlatform("windows")]
+    internal async Task<ManagedBatch> CheckManagedAsync(Guid profile, Guid? runNow, CancellationToken token,
+        IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
+    {
+        if (InspectManaged(profile).Deleting != null)
+            return new([], await RecoverRemovalAsync(profile, token).ConfigureAwait(false), []);
+        var runs = await RunManagedAsync(profile, runNow, token).ConfigureAwait(false);
+        var transfers = new List<MirrorRun>();
+        var status = RetentionStatus.NotRequested;
+        if (runs.Any(r => r.Outcome == LocalOutcome.Uncertain)) return new(runs, RetentionStatus.Blocked, transfers);
+        try
+        {
+            if (coverage != null)
+                status = await RetainManagedAsync(profile, InspectManaged(profile).Revision, coverage, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (Operational(ex)) { status = RetentionStatus.Failed; }
+        try
+        {
+            var state = InspectManaged(profile);
+            if (state.Deleting != null || state.Capture != null) return new(runs, RetentionStatus.Uncertain, transfers);
+            foreach (var b in state.Backups.Where(b => b.External is { State: not (MirrorState.Verified or MirrorState.NeedsDecision) })
+                .Where(b => !(b.External!.RetryUtc > engine.Time.GetUtcNow())).OrderBy(b => b.PublishedUtc).ThenBy(b => b.Id).Take(16))
+            {
+                if (token.IsCancellationRequested) break;
+                try
+                {
+                    var path = destination?.Invoke(b.External!.Destination);
+                    var mirror = await TransferManagedAsync(profile, b.Id, path, token).ConfigureAwait(false);
+                    transfers.Add(new(b.Id, mirror.State));
+                }
+                catch (Exception ex) when (Operational(ex)) { transfers.Add(new(b.Id, MirrorState.Uncertain)); }
+            }
+        }
+        catch (Exception ex) when (Operational(ex)) { transfers.Add(new(Guid.Empty, MirrorState.Uncertain)); }
+        try
+        {
+            var final = InspectManaged(profile);
+            return new(runs, status, transfers)
+            {
+                BlockedPlans = final.Plans.Where(p => p.NeedsDecision).Select(p => p.Policy.Id).ToArray(),
+                BlockedTransfers = final.Backups.Where(b => b.External?.State == MirrorState.NeedsDecision)
+                    .Select(b => b.Id).ToArray()
+            };
+        }
+        catch (Exception ex) when (Operational(ex)) { return new(runs, RetentionStatus.Uncertain, transfers); }
+    }
+
+    private static bool Operational(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException
+        or OperationCanceledException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException;
+
+    [SupportedOSPlatform("windows")]
+    internal async Task<Mirror> TransferManagedAsync(Guid profile, Guid id, string? path, CancellationToken token)
+    {
+        using var root = new PrivateBackupDirectory(_directory);
+        using var lease = LockIndex();
+        using var gate = engine.EnterLocalBackup();
+        var state = LoadIndex(profile);
+        Require(state.Deleting == null && state.Capture == null);
+        var item = state.Backups.Single(b => b.Id == id);
+        var mirror = item.External ?? throw new InvalidDataException("Transfer was not requested.");
+        if (mirror.State is MirrorState.Verified or MirrorState.NeedsDecision || mirror.RetryUtc > engine.Time.GetUtcNow()) return mirror;
+        var policy = state.Plans.Single(p => p.Policy.Id == item.Plan);
+        if (!policy.Policy.Enabled || policy.NeedsDecision || policy.Policy.Destination != mirror.Destination ||
+            policy.Policy.Scope != item.Scope || mirror.Destination == state.Root)
+            return Record(mirror with { State = MirrorState.NeedsDecision, RetryUtc = null });
+        bool reconcile = mirror.State is MirrorState.Copying or MirrorState.Uncertain;
+        int attempt = mirror.State == MirrorState.Copying ? mirror.Attempts : mirror.Attempts + 1;
+        Require(attempt is >= 1 and <= 4);
+        var active = mirror with { State = MirrorState.Copying, Attempts = attempt, RetryUtc = null };
+        if (mirror != active) Record(active);
+        Checkpoint?.Invoke(ManagedPoint.Copying);
+        MirrorState outcome;
+        V2Receipt? receipt = null;
+        try
+        {
+            CheckReceipt(item);
+            using var source = await VerifiedLease(item, token).ConfigureAwait(false);
+            if (path == null) throw new IOException("Destination unavailable.");
+            using var external = new PrivateBackupDirectory(path);
+            Require(DirectoryIdentity(external.Path) == mirror.Destination);
+            Capacity(path, reconcile ? 16384 : checked(item.Size + 16384));
+            var result = reconcile
+                ? await BackupFiles.ReconcileV2Async(path, mirror.Operation, engine.Registry, token).ConfigureAwait(false)
+                : await BackupFiles.CopyV2Async(_directory, item.Receipt!, Path.Combine(external.Path, item.Name),
+                    mirror.Operation, engine.Registry, token).ConfigureAwait(false);
+            outcome = result.State switch
+            {
+                V2PublicationState.Verified => MirrorState.Verified,
+                V2PublicationState.Conflict => MirrorState.NeedsDecision,
+                V2PublicationState.Failed when !reconcile => MirrorState.Failed,
+                V2PublicationState.Cancelled when !reconcile && result.Receipt == null => MirrorState.Cancelled,
+                _ => MirrorState.Uncertain
+            };
+            if (outcome == MirrorState.Verified)
+            {
+                var proof = result.Receipt!;
+                Require(proof.Completed && proof.BackupId == item.Id && proof.Length == item.Size &&
+                    proof.Sha256 == item.Sha256 && proof.Operation == mirror.Operation && proof.FileName == item.Name &&
+                    proof.Identity.Volume == mirror.Destination.Volume && proof.Identity != item.Identity);
+                receipt = proof;
+            }
+        }
+        catch (OperationCanceledException) { outcome = reconcile ? MirrorState.Uncertain : MirrorState.Cancelled; }
+        catch (IOException) { outcome = reconcile ? MirrorState.Uncertain : MirrorState.Failed; }
+        catch (Exception ex) when (Operational(ex)) { outcome = MirrorState.NeedsDecision; }
+        Checkpoint?.Invoke(ManagedPoint.Mirrored);
+        if (attempt >= 4 && outcome != MirrorState.Verified) outcome = MirrorState.NeedsDecision;
+        return Record(active with { State = outcome, Receipt = receipt, RetryUtc =
+            outcome is MirrorState.NeedsDecision or MirrorState.Verified ? null : RetryAt(engine.Time.GetUtcNow(), attempt) });
+
+        Mirror Record(Mirror value)
+        {
+            state = Save(state, Change(state, item with { External = value }));
+            return value;
+        }
+    }
+}

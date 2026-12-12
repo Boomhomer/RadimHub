@@ -134,6 +134,26 @@ internal static class Program
             acl.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
             new DirectoryInfo(staging).Create(acl);
+            string path = Path.Combine(root, "Managed");
+            new DirectoryInfo(path).Create(acl);
+            var owner = new AutomaticBackups(engine, path);
+            var profile = Guid.NewGuid();
+            var state = owner.MigrateManaged(profile, true);
+            var ids = engine.Registry.DefaultSelection.Where(id => id != BackupComponentIds.XmlFeedExplorer)
+                .Order(StringComparer.Ordinal).ToArray();
+            var policy = new ManagedPlan(Guid.NewGuid(), 1, ManagedMode.Configuration, ids, true, 24, 10, 1L << 30,
+                false, null, ids.Select(id => engine.Registry.Find(id)!.PayloadVersion).ToArray());
+            owner.ConfigureManaged(profile, state.Revision, policy);
+            var refused = (await owner.RunManagedAsync(profile, null, Token)).Single();
+            Ensure(refused.Outcome == LocalOutcome.NeedsDecision && refused.Artifact is { Complete: false } &&
+                owner.InspectManaged(profile).Plans.Single().Verified == null);
+            owner.ConfigureManaged(profile, owner.InspectManaged(profile).Revision, policy with { Revision = 2, AllowIncomplete = true });
+            var allowed = (await owner.RunManagedAsync(profile, null, Token)).Single();
+            Ensure(allowed.Outcome == LocalOutcome.Warning && allowed.Artifact is { Payloads.Length: 4,
+                Warnings: [{ Code: "calendar.layout.unreadable", TargetId: CalendarTransfer.LayoutTargetId }] } &&
+                owner.InspectManaged(profile).Plans.Single().Verified != null);
+            Console.WriteLine("PASS managed four adapters and CAL-R07 cadence with and without consent");
+            Directory.Delete(path, true);
         }
         var (xmlPlanner, xmlTargets) = XmlFeedExplorerRestore.Component(synapse, [root]);
         var planner = new RestorePlanner(engine, CalendarTransfer.RestoreTargets(calendar).Concat(xmlTargets), [xmlPlanner]);

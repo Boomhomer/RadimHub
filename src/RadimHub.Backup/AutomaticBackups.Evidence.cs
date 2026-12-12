@@ -127,6 +127,7 @@ public sealed partial class AutomaticBackups
     {
         using var root = new PrivateBackupDirectory(_directory);
         using var lease = LockIndex();
+        using var gate = engine.EnterLocalBackup();
         Require(profile != Guid.Empty);
         if (Exists(Confirmation)) return LoadIndex(profile);
         if (!Exists(Intent))
@@ -224,6 +225,7 @@ public sealed partial class AutomaticBackups
     {
         using var root = new PrivateBackupDirectory(_directory);
         using var lease = LockIndex();
+        using var gate = engine.EnterLocalBackup();
         var state = LoadIndex(profile);
         Require(state.Revision == revision && state.Deleting == null && state.Capture == null);
         var item = state.Backups.Single(b => b.Id == id);

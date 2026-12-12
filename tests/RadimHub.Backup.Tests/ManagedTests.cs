@@ -68,7 +68,7 @@ internal static partial class ManagedTests
     [SupportedOSPlatform("windows")]
     private static string Private(string root)
     {
-        string path = Path.Combine(root, Guid.NewGuid().ToString("N"));
+        string path = Path.GetFullPath(Path.Combine(root, Guid.NewGuid().ToString("N")));
         V2PublicationTests.CreatePrivate(path);
         return path;
     }
@@ -163,7 +163,14 @@ internal static partial class ManagedTests
             Console.WriteLine("stop");
             Thread.Sleep(Timeout.Infinite);
         };
-        if (point >= ManagedPoint.Reserved)
+        if (point is ManagedPoint.Copying or ManagedPoint.Mirrored)
+        {
+            var state = owner.InspectManaged(Profile);
+            var backup = state.Backups.Single();
+            var mirror = await owner.TransferManagedAsync(Profile, backup.Id, Path.Combine(path, "destination"), default);
+            Require(mirror.State == (point == ManagedPoint.Copying ? MirrorState.Uncertain : MirrorState.Verified));
+        }
+        else if (point >= ManagedPoint.Reserved)
         {
             if (action == "stop") await owner.CaptureManagedAsync(Profile, PlanId, 1);
             else

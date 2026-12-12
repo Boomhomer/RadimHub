@@ -101,19 +101,25 @@ internal sealed class ShellBackupScheduler : IDisposable
     internal BackupScheduleStore Store => _store;
 
     // Explicit isolated caller only. Neither Start nor the V1 timer supplies a managed profile.
-    internal static async Task<IReadOnlyList<LocalRun>> CheckManagedAsync(AutomaticBackups backups,
-        Guid profile, TaskService tasks, Func<bool> canRun, Guid? runNow = null)
+    internal static async Task<ManagedBatch> CheckManagedAsync(AutomaticBackups backups,
+        Guid profile, TaskService tasks, Func<bool> canRun, Guid? runNow = null,
+        IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
     {
-        if (!canRun()) return [new(Guid.Empty, LocalOutcome.NeedsDecision)];
-        IReadOnlyList<LocalRun>? results = null;
+        if (!canRun()) return new([new(Guid.Empty, LocalOutcome.NeedsDecision)], RetentionStatus.Blocked, []);
+        ManagedBatch? results = null;
         var job = tasks.StartTracked(BackupComponentIds.Shell, TaskName, async (token, _) =>
         {
-            results = await backups.RunManagedAsync(profile, runNow, token).ConfigureAwait(false);
-            bool success = results.All(r => r.Outcome is LocalOutcome.Skipped or LocalOutcome.Verified or LocalOutcome.Warning);
-            return new WorkResult(success ? WorkState.Completed : WorkState.Failed, string.Join(", ", results.Select(r => r.Outcome)));
+            results = await backups.CheckManagedAsync(profile, runNow, token, coverage, destination).ConfigureAwait(false);
+            int blocked = results.BlockedPlans.Length + results.BlockedTransfers.Length;
+            bool success = blocked == 0 && results.Local.All(r => r.Outcome is LocalOutcome.Skipped or LocalOutcome.Verified or LocalOutcome.Warning)
+                && results.Retention is RetentionStatus.Satisfied or RetentionStatus.NotRequested
+                && results.External.All(r => r.Outcome == MirrorState.Verified);
+            return new WorkResult(success ? WorkState.Completed : WorkState.Failed,
+                string.Join(", ", results.Local.Select(r => r.Outcome.ToString()).Append(results.Retention.ToString())
+                    .Concat(results.External.Select(r => r.Outcome.ToString()))) + (blocked > 0 ? $" (NeedsDecision {blocked})" : ""));
         });
         await tasks.WaitForCompletionAsync(job).ConfigureAwait(false);
-        return results ?? [new(Guid.Empty, LocalOutcome.Uncertain)];
+        return results ?? new([new(Guid.Empty, LocalOutcome.Uncertain)], RetentionStatus.Uncertain, []);
     }
 
     /// <summary>

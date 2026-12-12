@@ -24,6 +24,7 @@ public sealed partial class AutomaticBackups
     {
         using var root = new PrivateBackupDirectory(_directory);
         using var lease = LockIndex();
+        using var gate = engine.EnterLocalBackup();
         var state = LoadIndex(profile);
         Require(state.Revision == revision && state.Capture == null && state.Deleting == null);
         var plan = Decode<ManagedPlan>(Encode(policy));
