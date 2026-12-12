@@ -19,6 +19,37 @@ internal static partial class ManagedTests
         await Ceilings(root);
         await Cancellation(root);
         await ClockJumps(root);
+        await BusyAndFootprint(root);
+    }
+
+    // R13-F: a second live run loses with Busy and leaves the evidence byte-identical; diagnostics only report.
+    [SupportedOSPlatform("windows")]
+    private static async Task BusyAndFootprint(string root)
+    {
+        var (owner, path, _) = Fresh(root, Policy with { Count = 50 });
+        string index = Path.Combine(path, "automatic-state.json");
+        IReadOnlyList<LocalRun>? loser = null;
+        ManagedBatch? check = null;
+        owner.Checkpoint = p =>
+        {
+            if (p != ManagedPoint.Reserved) return;
+            var seen = File.ReadAllBytes(index);
+            loser = Owner(path).RunManagedAsync(Profile, null, default).GetAwaiter().GetResult();
+            check = Owner(path).CheckManagedAsync(Profile, PlanId, default).GetAwaiter().GetResult();
+            Require(File.ReadAllBytes(index).SequenceEqual(seen));
+        };
+        Require((await owner.RunManagedAsync(Profile, null, default)).Single().Outcome == LocalOutcome.Verified);
+        owner.Checkpoint = null;
+        Require(loser!.Single().Outcome == LocalOutcome.Busy && check!.Local.Single().Outcome == LocalOutcome.Busy &&
+            check.Retention == RetentionStatus.NotRequested && owner.InspectManaged(Profile).Backups.Length == 1);
+        Guid stray = Guid.NewGuid();
+        string strayPath = Path.Combine(path, $".radimhub-v2-{stray:N}.archive");
+        File.WriteAllText(strayPath, "stray");
+        var footprint = owner.DescribeManaged(Profile);
+        var state = owner.InspectManaged(Profile);
+        Require(footprint.RecordedBytes == state.Backups.Sum(b => b.Size) && footprint.ReservedBytes == 0 &&
+            footprint.Room == TotalBudget - footprint.RecordedBytes && footprint.SidecarFiles > 0 &&
+            footprint.UnreferencedStaging.Single() == stray && footprint.BlockedTransfers.Length == 0 && File.Exists(strayPath));
     }
 
     [SupportedOSPlatform("windows")]

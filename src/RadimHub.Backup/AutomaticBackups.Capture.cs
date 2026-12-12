@@ -4,7 +4,7 @@ using static RadimHub.Backup.AutomaticEvidence;
 
 namespace RadimHub.Backup;
 
-internal enum LocalOutcome { Skipped, Verified, Warning, Failed, Cancelled, Uncertain, NeedsDecision }
+internal enum LocalOutcome { Skipped, Verified, Warning, Failed, Cancelled, Uncertain, NeedsDecision, Busy }
 // Reason names why a run needs a decision without persisting it: budget, count-limit or clock (R13-D).
 internal sealed record LocalRun(Guid Plan, LocalOutcome Outcome, ManagedArtifact? Artifact = null, string? Reason = null);
 
@@ -328,6 +328,7 @@ public sealed partial class AutomaticBackups
         {
             LocalRun recovery;
             try { recovery = await RecoverCaptureAsync(profile, token).ConfigureAwait(false); }
+            catch (ManagedBusyException) { return [new(pending.Plan, LocalOutcome.Busy)]; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
                 recovery = new(pending.Plan, LocalOutcome.Uncertain);
@@ -357,6 +358,11 @@ public sealed partial class AutomaticBackups
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 runs.Add(new(policy.Id, LocalOutcome.Cancelled));
+                break;
+            }
+            catch (ManagedBusyException)
+            {
+                runs.Add(new(policy.Id, LocalOutcome.Busy));
                 break;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)

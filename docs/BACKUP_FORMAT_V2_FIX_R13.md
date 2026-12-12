@@ -255,6 +255,52 @@ Testy:
 
 Výsledky (Release, `artifacts/spb-v2-fix-r13/E/`): Restore.Tests `Managed`, `Retention`, `RemovalCrash` a `QualificationIsolation` 4/4, RadimHub.Tests `--settings-integration` 15/15.
 
+## R13-F Souběh, diagnostika, F05 a V1 transient
+
+### Busy (OBS-R13-02)
+
+- `LockIndex` při obsazeném `automatic.lock` vyhodí `ManagedBusyException` (podtyp `IOException` se stejnou zprávou, takže stávající odmítnutí zůstávají).
+- `RunManagedAsync` (i při recovery) a `CheckManagedAsync` (i při recovery odstranění a retenci) vrátí `LocalOutcome.Busy`, nově na konci výčtu.
+- Poražený nemění evidenci, nespouští retenci ani mirror a vrací retenci `NotRequested`.
+- Shell predikát úspěchu Busy nepovažuje za úspěch. Úloha je Failed se zprávou „Busy“, protože Shell nemá stav „přeskočeno“. Managed cesta v Shellu je dál jen interní.
+
+### Diagnostika (OBS-R13-03/04)
+
+`DescribeManaged(profil)` je jen pro čtení a nic neuklízí, neresetuje ani nepřeklasifikuje. Vrací:
+
+- evidované bajty, rezervace nejasných capture a zbývající prostor do 32 GiB;
+- počet a bajty publikačních sidecarů (`.radimhub-v2-*`) a důkazů odstranění;
+- stagingy, na které neodkazuje `Capture` ani `Unresolved`;
+- položky s externím `NeedsDecision`;
+- otevřená rozhodnutí.
+
+Zbývá:
+
+- Externí `NeedsDecision` dál nemá rozhodovací API (OBS-R13-03).
+- Sidecary se do rozpočtu nezapočítávají a neuklízejí. Jsou malé (≤ 4 KiB/záznam) a nyní viditelné (OBS-R13-04).
+- GC je vědomě mimo rozsah.
+
+### R13-F05 (beze změny kódu, 08A)
+
+- `TransferManagedAsync` drží `automatic.lock` a RestoreGate writer po celou dobu kopie. Pro pevné lokální disky je to v pořádku.
+- UNC odmítá `SupportedDestination` lexikálně. `DriveInfo` pro UNC navíc vyhazuje `ArgumentException`.
+- Skutečné síťové I/O, timeouty a životní cyklus zámků během dlouhého přenosu ověří 08A. Tato etapa externí prostředí nepovoluje.
+
+### SPB-V1-RENAME-TRANSIENT (jen nález, V1 beze změny)
+
+Reprodukce (izolovaná, deterministická): `artifacts/spb-v2-fix-r13/F/v1-rename-repro` (net10.0, mimo repozitář). V adresáři `staging-op` je otevřený soubor (s `FileShare.ReadWrite` i s `FileShare.Delete`). `Directory.Move` pak vyhodí `System.IO.IOException` s HResult `0x80070005`. Po uvolnění handle přesun projde.
+
+- Příčina selhání Calendar Transfer z FIX-G: `RestoreCoordinator.cs` volá `TransientFileSystem.Run(() => Directory.Move(staging, gate.Pending))`. `TransientFileSystem.IsTransient` ale považuje access denied za přechodný jen jako `UnauthorizedAccessException`. .NET hlásí odepření u přesunu adresáře jako `IOException` s E_ACCESSDENIED, takže krátké držení souboru skenerem není opakováno.
+- Doporučení pro vlastníka V1, mimo tuto etapu: úzce rozšířit opakování jen pro `Directory.Move` vlastního stagingu o `IOException { HResult: 0x80070005 }`, s dosavadním omezeným počtem pokusů. Žádné plošné opakování pro všechna access denied.
+- Jedno úspěšné opakování testu flaky test neodstraňuje. Stav: známé, reprodukované, neopravené.
+
+Výsledky (Release, `artifacts/spb-v2-fix-r13/F/`):
+
+- Backup.Tests `--managed` 5/5, včetně Busy a footprintu: vítěz Verified, poražený `RunManagedAsync` i `CheckManagedAsync` vrací Busy a evidence je bajtově shodná; cizí staging je hlášen a zachován.
+- Plná Backup.Tests 25/25.
+- RadimHub.Tests `--settings-integration` 15/15.
+- Repro V1 transientu: výše.
+
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
@@ -263,4 +309,5 @@ Výsledky (Release, `artifacts/spb-v2-fix-r13/E/`): Restore.Tests `Managed`, `Re
 - R13-C hotovo: chybějící objekt bez důkazu je izolované rozhodnutí. `Reconcile` a `Retain` pro removal.
 - R13-D hotovo: sdílený budget a limit writeru, Count rollover s důkazem, klasifikace zrušení a anomálie hodin.
 - R13-E hotovo: `QualificationWorkspace` a vázaná kvalifikace.
-- Další krok R13-F (Busy, diagnostika, F05 dokumentace, V1 rename transient).
+- R13-F hotovo: Busy, `DescribeManaged`, F05 dokumentace a reprodukce SPB-V1-RENAME-TRANSIENT (neopraveno).
+- Další krok R13-G: plné sady na finálním SHA, R13 harness, závěrečná dokumentace a ROADMAP.

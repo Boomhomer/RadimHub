@@ -23,17 +23,21 @@ public sealed partial class AutomaticBackups
         if (InspectManaged(profile).Deleting != null)
         {
             // An unproven removal becomes an isolated decision (R13-C); the rest of the profile then carries on.
-            status = await RecoverRemovalAsync(profile, token).ConfigureAwait(false);
+            try { status = await RecoverRemovalAsync(profile, token).ConfigureAwait(false); }
+            catch (ManagedBusyException) { return new([new(Guid.Empty, LocalOutcome.Busy)], RetentionStatus.NotRequested, []); }
             if (status != RetentionStatus.NeedsDecision) return new([], status, []);
         }
         var runs = await RunManagedAsync(profile, runNow, token, coverage).ConfigureAwait(false);
         var transfers = new List<MirrorRun>();
+        // R13-F: another live process owns the profile; this check stops without touching evidence.
+        if (runs.Any(r => r.Outcome == LocalOutcome.Busy)) return new(runs, RetentionStatus.NotRequested, transfers);
         if (runs.Any(r => r.Outcome == LocalOutcome.Uncertain)) return new(runs, RetentionStatus.Blocked, transfers);
         try
         {
             if (coverage != null)
                 status = await RetainManagedAsync(profile, InspectManaged(profile).Revision, coverage, token).ConfigureAwait(false);
         }
+        catch (ManagedBusyException) { return new([.. runs, new(Guid.Empty, LocalOutcome.Busy)], RetentionStatus.NotRequested, transfers); }
         catch (Exception ex) when (Operational(ex)) { status = RetentionStatus.Failed; }
         try
         {

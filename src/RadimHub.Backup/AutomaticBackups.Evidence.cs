@@ -15,6 +15,9 @@ internal enum ManagedPoint
     PublicationStep, StagingCreated, StagingRecorded, PublicationReady, PublicationRenamed
 }
 
+// R13-F: another live process holds automatic.lock. The loser changes nothing and reports Busy, not Uncertain.
+internal sealed class ManagedBusyException() : IOException("Automatic backup profile is busy.");
+
 public sealed partial class AutomaticBackups
 {
     private sealed record FileProof(LocalBackupIdentity Identity, int Length, string Digest);
@@ -80,7 +83,7 @@ public sealed partial class AutomaticBackups
 
     private FileStream LockIndex()
     {
-        var handle = Acquire() ?? throw new IOException("Automatic backup profile is busy.");
+        var handle = Acquire() ?? throw new ManagedBusyException();
         try
         {
             _ = LocalBackupFile.Identify(handle.SafeFileHandle, Path.Combine(_directory, "automatic.lock"));
