@@ -74,3 +74,9 @@ Vlastnictví G07-F01/F02, Q04-F03 a rozpočtů má Backup, prezentaci Shell, izo
 07A-1 dokončen. Testovací Main → BackupLab.Run → LabProfile, dva oddělené HubComponents.Providers s povinnými syntetickými HubPaths a explicitním souborem Pathfinderu, vlastní TaskService, SettingsWork, gate, lifecycle, planner a coordinator. Adresář odvozen jen od umístění testovacího buildu, nový privátní root s drženými identitami, žádný vstup cesty. Bez viditelné změny UI.
 
 Release RadimHub.Tests včetně Shellu bez chyb a varování, --backup-v2-lab boundary PASS. Kontrola odkazů sestavení Shellu, registru, cizího adresáře, aliasů a hardlinku se zachováním sentinelu. Logy artifacts/spb-v2-07a/build-boundary.log a boundary.log. Zbývají stránky a kvalifikace 2–6.
+
+### 07A-2 • po f4de1ee
+
+Dokončena ruční stránka v testovací sestavě. SettingsPage a SettingsWork s privátním TaskService. Kontrola celých adaptérů, simulovaný koncept poznámky, publikovaný hash dokumentu a dočasný XmlFeedExplorerBackup.Review s novou kontrolou fingerprintu v adaptéru. Režimy jsou předvolby výběru. ExportV2InternalAsync bez externí cesty, metadata výhradně podle skutečného výsledku. Záloha není tvrzení o obnovitelnosti.
+
+Release, scénář manual (manual3.log) ověřil všech pět adaptérů jednotlivě přes ReadInternalAsync, prázdný výběr, chybějící potvrzení konceptu, změnu dat a XML souhlasu, kolizi, zrušení, nejistotu po rename, CAL-R07, neznámý kód a povinnou chybu. Skutečné WinForms visual (v2c.log) úspěšně publikovalo běžný i neúplný archiv. Prohlédnuty čtyři snímky v visual, obě palety, 96 DPI, včetně kolize. První výstupní adresář měl zděděné ACL a byl odmítnut. Po vytvoření privátního umístění nahrazen neúplný DrawToBitmap metodou PrintWindow. Zbývají 3–6.

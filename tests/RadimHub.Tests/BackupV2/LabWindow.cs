@@ -1,0 +1,139 @@
+﻿using System.Drawing.Imaging;
+using System.Security.Cryptography;
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.Shell.UI;
+
+internal sealed class LabWindow : Form
+{
+    internal readonly FluentTabControl Tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Nastavení záloh" };
+    internal readonly ManualPage Manual;
+    internal readonly LabProfile Lab;
+    private readonly Label _activity = new() { AutoSize = true, Margin = new(12, 10, 8, 0) };
+    private readonly HubButton _cancel;
+    private readonly HubButton _theme;
+    private HubTheme _current;
+    internal LabWindow(LabProfile lab)
+    {
+        Lab = lab ?? throw new ArgumentNullException(nameof(lab));
+        Text = "RadimNexus  •  Nastavení záloh";
+        Font = new Font("Segoe UI", 10);
+        MinimumSize = new(690, 540);
+        ClientSize = new(940, 810);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        var banner = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new(8, 5, 8, 5) };
+        _theme = SettingsPage.Action("theme", "Světlý motiv", () => Theme(_current == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark));
+        _cancel = SettingsPage.Action("cancel", "Zrušit operaci", lab.Work.Cancel);
+        banner.Controls.AddRange([_activity, _theme, _cancel]);
+        Controls.Add(Tabs);
+        Controls.Add(banner);
+        Manual = new(lab);
+        Page("Ruční záloha", Manual);
+        Tabs.Deselecting += (_, e) =>
+        {
+            if (lab.Work.Busy) e.Cancel = true;
+            else if (e.TabPage?.Controls[0] is LabPage page) page.LeavePage();
+        };
+        FormClosing += (_, e) => { if (lab.Work.Busy) e.Cancel = true; };
+        lab.Work.Changed += Status;
+        Status();
+        Theme(HubTheme.Dark);
+    }
+
+    private void Page(string title, LabPage content)
+    {
+        var tab = new TabPage(title);
+        content.Dock = DockStyle.Fill;
+        tab.Controls.Add(content);
+        Tabs.TabPages.Add(tab);
+    }
+
+    private void Status()
+    {
+        Tabs.Enabled = !Lab.Work.Busy && !Lab.Work.Blocked;
+        _cancel.Visible = Lab.Work.Busy;
+        _activity.Text = "Testovací profil – V2 není aktivní pro běžná data" +
+            (Lab.Work.Busy ? "  •  " + Lab.Work.Status : "");
+    }
+
+    internal void Theme(HubTheme theme)
+    {
+        _current = theme;
+        _theme.Text = _theme.AccessibleName = theme == HubTheme.Dark ? "Světlý motiv" : "Tmavý motiv";
+        SettingsPage.PaintTree(this, ShellPalette.For(theme));
+        Invalidate(true);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PrintWindow(nint hwnd, nint dc, int flags);
+
+    internal void Shot(string state, int percent = 100)
+    {
+        Update();
+        using var bitmap = new Bitmap(Width, Height);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            var dc = graphics.GetHdc();
+            try { BackupLab.Require(PrintWindow(Handle, dc, 2), "PrintWindow"); }
+            finally { graphics.ReleaseHdc(dc); }
+        }
+        var folder = Path.Combine(LabProfile.Output, "visual");
+        RadimHub.Restore.RestoreGate.EnsurePrivateRoot(folder);
+        using var guard = new PrivateBackupDirectory(folder);
+        var name = $"{state}-{_current}-{percent}-{Guid.NewGuid():N}.png";
+        using var stream = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.ReadWrite);
+        bitmap.Save(stream, ImageFormat.Png);
+        stream.Position = 0;
+        var hash = Convert.ToHexString(SHA256.HashData(stream));
+        Console.WriteLine($"SHOT {name} {_current} dpi={DeviceDpi} scale={percent}% {Width}x{Height} {state} {hash}");
+    }
+}
+
+internal static partial class BackupLab
+{
+    private static int Show(bool visual)
+    {
+        using var lab = new LabProfile();
+        using var form = new LabWindow(lab);
+        int result = 0;
+        Console.WriteLine(lab.Root);
+        if (visual) form.Shown += async (_, _) =>
+        {
+            try { await Visual(form); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); result = 1; }
+            finally { form.Close(); }
+        };
+        Application.Run(form);
+        return result;
+    }
+
+    internal static T Find<T>(Control parent, string name) where T : Control =>
+        (T)parent.Controls.Find(name, true).Single();
+
+    private static async Task Visual(LabWindow form)
+    {
+        await Task.Yield();
+        var page = form.Manual;
+        form.Shot("manual");
+        Find<CheckBox>(page, BackupComponentIds.XmlFeedExplorer).Checked = false;
+        form.Theme(HubTheme.Light);
+        Find<HubButton>(page, "review").PerformClick();
+        Find<CheckBox>(page, "saved").Checked = true;
+        await page.Export();
+        Require(form.Lab.Published.Count == 1, Find<Label>(page, "publication").Text);
+        form.Shot("verified");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(form.Lab.Calendar)!, "workspace.json"), "invalid");
+        Find<HubButton>(page, "review").PerformClick();
+        Find<CheckBox>(page, "saved").Checked = true;
+        await page.Export();
+        Require(Find<Label>(page, "publication").Text.Contains("neúplná"), "CAL-R07");
+        form.Theme(HubTheme.Dark);
+        form.Shot("incomplete");
+        File.WriteAllText(form.Lab.Next, "sentinel");
+        Find<HubButton>(page, "review").PerformClick();
+        Find<CheckBox>(page, "saved").Checked = true;
+        await page.Export();
+        form.Shot("collision");
+    }
+}

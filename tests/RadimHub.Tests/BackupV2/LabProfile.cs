@@ -5,6 +5,9 @@ using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using RadimHub.XmlFeeds;
 
 // Deliberately in the test executable. No caller-supplied path, registry, planner or factory.
 internal sealed partial class LabProfile : IDisposable
@@ -59,6 +62,7 @@ internal sealed partial class LabProfile : IDisposable
             Work = new(_tasks);
             var source = Register(Source);
             var target = Register(Target);
+            new FeedCatalog(Xml).SaveGroup(new FeedGroup(Guid.NewGuid(), "Ukázka katalogu"));
             var day = new DateOnly(2026, 12, 12);
             File.WriteAllBytes(Calendar, CalendarDocument.Create(
                 [new(Guid.NewGuid(), 1, "Zkouška", day, day, NoteKind.Jine, new TimeSlot(540, 30), "Ukázka")],
@@ -125,12 +129,18 @@ internal sealed partial class LabProfile : IDisposable
                 }
                 else
                 {
-                    using var file = BackupContentReader.OpenStableFile(entry.FullName);
-                    _ = LocalBackupFile.Identify(file.SafeFileHandle, entry.FullName);
+                    // Attribute-only handle. Do not consume a payload or pre-read an optional locked layout.
+                    using var handle = CreateFileW(entry.FullName, 0, FileShare.ReadWrite | FileShare.Delete,
+                        0, FileMode.Open, 0x00200000, 0);
+                    _ = LocalBackupFile.Identify(handle, entry.FullName);
                 }
             }
         }
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
+        nint security, FileMode creation, uint flags, nint template);
 
     public void Dispose()
     {
