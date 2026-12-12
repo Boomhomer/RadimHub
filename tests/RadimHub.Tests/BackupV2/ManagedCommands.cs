@@ -55,7 +55,7 @@ internal static partial class BackupLab
         var b = view.Index!.Backups.Single(a => a.External != null);
         await Run(Save, save: plan with { Revision = 3, Enabled = false });
         await Run(ManagedAction.Mirror, b.Id, b.External!.Operation, expected: WorkState.Failed);
-        await Run(Acknowledge, b.Id, b.External.Operation, expected: WorkState.Failed);
+        await Run(Acknowledge, b.Id, b.External.Operation);
         await Run(LocalOnly, b.Id, b.External.Operation);
         Require(view.Index!.Backups.Single(a => a.Id == b.Id).External!.Settled, "settled");
         Require(view.Inventory is { Candidates: 0, Measured: > 0 }, "sidecars");

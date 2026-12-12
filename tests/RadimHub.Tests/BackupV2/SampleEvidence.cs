@@ -9,6 +9,7 @@ internal static class SampleEvidence
     {
         lab.RequireOwned(lab.Managed);
         lab.SampleEvidence = true;
+        File.WriteAllText(Path.Combine(lab.Root, "sample-evidence"), "fixture");
         var profile = foreign ? Guid.NewGuid() : lab.ProfileId;
         var root = AutomaticBackups.DirectoryIdentity(lab.Managed);
         var migration = Guid.NewGuid();

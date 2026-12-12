@@ -22,7 +22,7 @@ internal static class SpaceView
     internal static string Bytes(long n) => $"{n / 1048576m:N3} MiB ({n:N0} B)";
     internal static string Copy(MirrorState state) => state switch
     {
-        MirrorState.None => "nevyžádána", MirrorState.Pending => "čeká", MirrorState.Copying => "kopíruje se",
+        MirrorState.LocalOnly => "výslovně jen místní", MirrorState.None => "nevyžádána", MirrorState.Pending => "čeká", MirrorState.Copying => "kopíruje se",
         MirrorState.Verified => "ověřena", MirrorState.Failed => "chyba", MirrorState.Cancelled => "zrušena",
         MirrorState.Uncertain => "nejistá", MirrorState.NeedsDecision => "nutné rozhodnutí po potížích s přenosem",
         _ => "nedoloženo"

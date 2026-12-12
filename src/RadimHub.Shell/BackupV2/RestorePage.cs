@@ -282,7 +282,8 @@ internal sealed partial class RestorePage : V2Page
             .Select(s => Caption(s.Target.ComponentId)).Distinct().ToArray();
         if (unavailable.Length > 0)
             Reveal(_details, _details.Text + "\nPouze náhled. Nelze ověřit umístění pro " + string.Join(", ", unavailable) +
-                ". Pro obnovu zrušte jejich výběr a vytvořte nový náhled.");
+                ". Pro obnovu zrušte jejich výběr a vytvořte nový náhled." +
+                (plan.SelectedComponents.Contains(BackupComponentIds.ImageConverter) ? "\nPrism vyžaduje společné uzamčení editorů a knihovny při obnově i restartu." : ""));
         EnableApply(!conflicts && unavailable.Length == 0);
     }
 

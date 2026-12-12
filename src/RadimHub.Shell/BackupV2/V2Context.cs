@@ -108,6 +108,7 @@ internal sealed partial class V2Context : IDisposable
             if (_resume) _number = Directory.EnumerateFiles(Archives, "zkouska-*.rhbackup")
                 .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)["zkouska-".Length..], System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
+            SampleEvidence = RestoreGate.Exists(Path.Combine(Root, "sample-evidence"));
             Work = new(_tasks);
             var source = Register(Source);
             var target = Register(Target, located: true);

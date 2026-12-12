@@ -6,7 +6,7 @@ using RadimHub.Shell.UI;
 
 namespace RadimHub.Shell.BackupV2;
 
-internal sealed class DraftPage : V2Page
+internal sealed partial class DraftPage : V2Page
 {
     internal sealed record Sample(string Archive, int MiB, bool Pinned, long? Sequence, string Local, string External);
     internal static readonly Sample[] Samples =
@@ -24,10 +24,10 @@ internal sealed class DraftPage : V2Page
     private readonly Label _feedback;
     private bool _changing;
 
-    internal DraftPage(V2Context lab) : base(lab, "Automatika V2 není aktivní")
+    internal DraftPage(V2Context lab) : base(lab, "Plány testovacího profilu")
     {
-        Note("Návrh platí jen v tomto okně. Zálohy se samy nespustí. Konfigurace i kompletní záloha jsou nyní ruční.");
-        _mode = Menu("preset", "Předvolba pro budoucí zapnutí", "Konfigurační", "Kompletní", "Vlastní");
+        Note("Návrh se uloží až po potvrzení. Plánovač běží jen na výslovný pokyn v tomto okně.");
+        _mode = Menu("preset", "Návrh plánu", "Konfigurační", "Kompletní", "Vlastní");
         Note("Rozsah po celých komponentách  •  Synapse vyžaduje ruční posouzení a do návrhu nepatří.");
         _items = lab.Engine.Registry.DefaultSelection.Where(id => id != BackupComponentIds.XmlFeedExplorer).Select(id =>
         {
@@ -43,8 +43,9 @@ internal sealed class DraftPage : V2Page
         _feedback = Note("", "feedback");
         Button("reset", "Obnovit návrh", Preset);
         Note("Společně nejvýše 32 GiB včetně připnutých a historických položek i nejasných rezervací. Stropy negarantují místo. Na disku musí zbýt 2 GiB a pracovní prostor.");
+        if (!lab.SampleEvidence) InitManaged();
         // Static examples belong to the synthetic test host only; without fixtures the page shows no invented inventory.
-        if (lab.Grant.Fixtures)
+        if (lab.SampleEvidence && lab.Grant.Fixtures)
         {
             Note("Příklady evidence  •  syntetická data");
             foreach (var s in Samples)
@@ -53,7 +54,7 @@ internal sealed class DraftPage : V2Page
         }
         Note("Budoucí pravidla  •  přednost má konfigurace, nejvýše jedno dohnání na plán. Po chybě čekání 15, 30 a 60 minut. Čtvrtá chyba vyžaduje rozhodnutí. Zrušení není chyba.");
         Note("Při dosažení stropu čekání 60, 120, 240, 480, 960 a nejvýše 1 440 minut. Bez místa nebo bezpečné náhrady se plán zastaví. Rozhoduje pořadí rezervací, nikoli hodiny.");
-        Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Zapnutí, migrace, přenosy a mazání jsou do vyřešení rizik nedostupné.");
+        Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Přenosy probíhají jen v místní simulaci.");
         foreach (var field in new[] { _hours, _count, _budget }) field.TextChanged += (_, _) => ValidateDraft();
         foreach (var box in _items.Append(_incomplete)) box.CheckedChanged += (_, _) => ValidateDraft();
         _mode.SelectedIndexChanged += (_, _) => Preset();
@@ -93,13 +94,14 @@ internal sealed class DraftPage : V2Page
     private void ValidateDraft()
     {
         if (_changing) return;
+        InvalidateAction();
         var ids = _items.Where(b => b.Checked).Select(b => (string)b.Tag!).ToArray();
         _incomplete.Enabled = ids.Contains(BackupComponentIds.Kalendar);
         if (!_incomplete.Enabled) _incomplete.Checked = false;
         try
         {
             var plan = Draft(Context.Engine.Registry, (ManagedMode)_mode.SelectedIndex, ids, _hours.Text, _count.Text, _budget.Text, _incomplete.Checked);
-            _feedback.Text = $"Platný návrh  •  vypnuto  •  {plan.Bytes / (double)Budgets.GiB:0.###} GiB na plán  •  " +
+            _feedback.Text = $"Platný návrh  •  bez časovače  •  {plan.Bytes / (double)Budgets.GiB:0.###} GiB na plán  •  " +
                 (plan.Mode == ManagedMode.Configuration ? "64 MiB" : "10 GiB") + " nejvýše na archiv v mezích plánu.";
         }
         catch (Exception e) when (e is ArgumentException or FormatException or OverflowException or InvalidDataException)

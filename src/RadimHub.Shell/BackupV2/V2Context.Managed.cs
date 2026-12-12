@@ -119,10 +119,13 @@ internal sealed partial class V2Context
             case ManagedAction.Pin or ManagedAction.Unpin when item != null:
                 owner.PinManaged(ProfileId, revision, id, action == ManagedAction.Pin);
                 return Done(action == ManagedAction.Pin ? "Připnuto." : "Odepnuto.");
-            case ManagedAction.Retain or ManagedAction.Reconcile:
+            case ManagedAction.Retain:
+                await owner.DecideManagedAsync(ProfileId, revision, request.Operation, AutomaticBackups.ManagedDecision.Retain, token)
+                    .ConfigureAwait(false);
+                return Done("Ponecháno pod ochranou. Publikace není potvrzena.");
+            case ManagedAction.Reconcile:
                 return Local(await owner.DecideManagedAsync(ProfileId, revision, request.Operation,
-                    action == ManagedAction.Retain ? AutomaticBackups.ManagedDecision.Retain :
-                        AutomaticBackups.ManagedDecision.Reconcile, token).ConfigureAwait(false));
+                    AutomaticBackups.ManagedDecision.Reconcile, token).ConfigureAwait(false));
             case ManagedAction.Qualify:
                 var result = await QualifyShellAsync(revision, id, token).ConfigureAwait(false);
                 return Done("Izolovaná obnova Shellu ověřena." + (result.Residue ? " Zůstaly pracovní důkazy." : ""));
@@ -139,7 +142,7 @@ internal sealed partial class V2Context
                     : await owner.DecideExternalAsync(ProfileId, revision, id, request.Operation, dest, Archives,
                         action == ManagedAction.Retry ? ExternalDecision.Retry : action == ManagedAction.LocalOnly ?
                             ExternalDecision.KeepLocalOnly : ExternalDecision.Acknowledge, token).ConfigureAwait(false);
-                return new(updated.State switch
+                return new(updated.Acknowledged && action == ManagedAction.Acknowledge ? WorkState.Completed : updated.State switch
                 {
                     MirrorState.Verified or MirrorState.LocalOnly => WorkState.Completed,
                     MirrorState.Cancelled => WorkState.Canceled,
@@ -169,7 +172,7 @@ internal sealed partial class V2Context
         _ => "Výsledek nejistý"
     }) + (run.Reason switch
     {
-        "count-limit" => " • plný počet", "budget" => " • vyčerpán rozpočet",
-        "clock" or "clock-range" => " • zkontrolujte čas", "unknown-reservation" => " • neznámá rezervace", _ => ""
+        "count-limit" or "historical-count" => " • plný počet", "budget" => " • vyčerpán rozpočet",
+        "clock" or "clock-range" or "clock-during-publication" => " • zkontrolujte čas", "unknown-reservation" => " • neznámá rezervace", _ => ""
     }));
 }

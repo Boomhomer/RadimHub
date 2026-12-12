@@ -12,13 +12,13 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
 | FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
-| FIN-7 managed integrace v interní kompozici | interní příkazy a audit PASS, okno zbývá |
+| FIN-7 managed integrace v interní kompozici | interní příkazy a WinForms PASS v popsaném rozsahu |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-7b.
+- **Další krok** FIN-8.
 
 ## Schválené zadání
 
@@ -219,3 +219,9 @@ Rozsah je testovací kompozice bez otevřeného editoru. V2Context obnovuje při
 V2Context.ChangeManaged smí volat výhradně AutomaticBackups.MigrateManaged, RecoverCaptureAsync, RecoverRemovalAsync, ConfigureManaged, CaptureManagedAsync, RunManagedAsync, PinManaged, DecideManagedAsync, RevokeQualification, RetainManagedAsync, TransferManagedAsync, DecideExternalAsync. S trojicí z FIN-3 je to 15 přesných dvojic v BoundaryAudit. ExecuteManaged odmítá souběh, opět kontroluje grant, kořeny, recovery, stav a revizi. Pro založení vyžaduje otisk vstupní inventury a pro migraci neprázdné složky příznak fixtures. Cílem simulované kopie je pouze vlastní Archives. Žádné cesty z ovládacích prvků. Retence porovnává otisk návrhu a pod zámkem omezuje každý krok na schválené ID. Cyklus používá RunManagedAsync bez automatického mazání. Čas lze v nové syntetické instanci řídit pomocí TimeProvider.
 
 f7a2 locked build, commands PASS přes SettingsWork od inicializace po Count, pin, další zachycení, odmítnutí bez dokladu, dvě kvalifikace Shellu, odebrání staršího, odvolání dokladu, změnu plánu, posun času, místní NeedsDecision, Acknowledge, LocalOnly a Blocked. Boundary 15/15 včetně negativní kontroly a 14 odmítnutí. Výsledek LocalOnly zatím používá obecný text, upravit ve FIN-7b. Doklady skutečné obnovy a adresáře se zbytky se uchovávají.
+
+### FIN-7b – interní WinForms
+
+Stránka odděluje návrh, uložené plány, inventář a příkazy. Žádné automatické zapnutí. Čtení i provedení běží přes SettingsWork, ovládací prvky sdílejí existující zákaz souběhu a zavření, zrušení je žádost. Akce vyžaduje načtení, výběr a potvrzení dopadu. Odchod, úprava návrhu i provedení výběr ruší. SampleEvidence má i značku pro restart a nenabízí správu. U kopie se odděluje potvrzení upozornění od výsledku publikace. Odmítnuté či nejisté pořízení není úspěch. Trvalé doklady jen Shell, žádný GC sidecarů. Prism v náhledu vysvětluje chybějící společnou koordinaci.
+
+f7b3 locked Release, managed-ui, commands, boundary PASS. Skutečné okno přes inicializaci, nový i změněný plán, run-now, Count, pin/unpin, nepřítomnost odstranění bez dokladu, dvě kvalifikace, potvrzené odstranění starší, lokální simulaci a rozhodnutí. Posun hodin při publikaci vložil testovacím vlastníkem izolovanou položku. V okně Retain, plný Count, odmítnutí Reconcile, zvýšení Count, přijetí a stale výběr po cizí revizi. Prohlédnuto deset snímků f7b3-mui (Light minimum i Dark běžná velikost, 96 DPI) a vybrané f7b2-ui. Po prvním průchodu posun při potvrzení odhalí i tlačítko. Rozpočet až do limitu, migrace neprázdné V1 a všechny varianty přerušení nebyly procházeny jednotlivě v okně. Diagnostické kódy jsou místy technické. Bez důkazu fyzického vyššího DPI.
