@@ -301,6 +301,104 @@ Výsledky (Release, `artifacts/spb-v2-fix-r13/F/`):
 - RadimHub.Tests `--settings-integration` 15/15.
 - Repro V1 transientu: výše.
 
+## R13-G Závěr
+
+### 1. Rozsah a commity
+
+Všechny bloky jsou na `feature/backup-v2`, každý s pushem a ověřeným SHA na origin.
+
+| Blok | Commit | Obsah |
+| --- | --- | --- |
+| A | 69f86f3 | inventura a reprodukce na 2ff18ea |
+| B | 11c1691 | F01: obnova přerušené capture |
+| C | 4379b0a | F02: chybějící objekt během odstranění |
+| D | 5310933 | F03, F04, F07: rozpočty, zrušení, hodiny |
+| E | 88cdfe5 | F06: izolovaná kvalifikace |
+| F | 5052d03 | Busy, diagnostika, F05, V1 transient (finální kód) |
+| G | tento commit | jen dokumentace |
+
+Beze změny zůstaly:
+
+- formát V2 a manifest, limity parseru a závislosti;
+- verze a changelogy;
+- veřejný V1 timer, nastavení, startup a UI;
+- `main` a `artifacts/current`.
+
+Nové funkce jsou interní. Evidence má jen volitelná pole, která se při `null` nezapisují.
+
+### 2. Stav nálezů
+
+| ID | Stav |
+| --- | --- |
+| R13-F01 | opraveno (B) |
+| R13-F02 | opraveno (C) |
+| R13-F03 | opraveno (D1) |
+| R13-F04 | opraveno (D2) |
+| R13-F05 | 08A, dokumentováno |
+| R13-F06 | opraveno (E) |
+| R13-F07 | opraveno (D3) |
+| OBS-R13-02 | opraveno (Busy) |
+| OBS-R13-03/04 | jen diagnostika `DescribeManaged` |
+| OBS-R13-06 | beze změny, viz bod 4 |
+| SPB-V1-RENAME-TRANSIENT | reprodukováno, neopraveno |
+
+Stav „opraveno“ je vlastní ověření, ne nezávislé review.
+
+### 3. Finální sady na 5052d03 (nově naměřeno)
+
+Release build s `--artifacts-path artifacts/spb-v2-fix-r13/G-5052d03/build`, `--disable-build-servers` a `RestoreLockedMode`. Každá sada měla vlastní TEMP, TMP a `RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT`. Strom byl čistý (dirty=0). Souhrn `logs/summary.txt` má SHA-256 s prefixem 4621FD586C8D4E44.
+
+| Sada | Výsledek | Doba |
+| --- | --- | --- |
+| Backup.Tests (plná) | 25/25 | 96 s |
+| Restore.Tests (plná) | 50/50 | 325 s |
+| Compat | 4/4 | 15 s |
+| Calendar Transfer | 15/15 | 19 s |
+| Settings Integration | 15/15 | 19 s |
+| Settings Shell | 7/7 | 22 s |
+| Synapse XML restore | 10/10 | 22 s |
+| Synapse live validation | 5/5 | 14 s |
+| Shell Release build | exit 0 | – |
+
+Calendar Transfer tentokrát prošel napoprvé. SPB-V1-RENAME-TRANSIENT tím odstraněn není.
+
+### 4. Harness R13 (kopie `artifacts/spb-v2-fix-r13/harness-G`, review klon nedotčen)
+
+Úpravy kopie proti `harness-A` jsou všechny označené v kódu „R13-G“:
+
+- Nález, který se stále reprodukuje, se počítá jako selhání.
+- Přibyly kontroly nového chování F01, F02, F03 (count a plans), F04, F07 a OBS-02.
+- Druhá kopie nad Count=1 v nastavení F02 dostává coverage, kvůli R13-D1.
+- Kontrola F01 proběhne před rekonfigurací, která přepisuje progress plánu.
+- Kapacitní log počítá s limitem capture.
+- D05 kvalifikuje ve workspace a přidává případ živého koordinátoru, který musí být odmítnut.
+
+První běh `main` měl 4 neúspěšné kontroly. Všechny byly očekávání harnessu, která neodpovídala opravenému chování (nastavení bez coverage, kontrola po rekonfiguraci). Kód se kvůli nim neměnil.
+
+Výsledky:
+
+- `main`: exit 0, 0 neúspěšných kontrol. F01 (reserved i write), F02, F03, F04 a F07 se nereprodukují. OBS-02 vrací Busy. Log `main.log` má prefix 5E26A8C918FB5C4C.
+- `d05`: 0 neočekávaných (prefix E1B4521810662CB7). Kvalifikace ve workspace projde, živý koordinátor je odmítnut a živý soubor zůstane `old`.
+- `d03`: 1 označený případ, `gap-before-first-member` (prefix 7A42ED259850761C). Soubor je odmítnut readerem (Structure) i směrováním (UnknownFormat), liší se jen kategorie. Jde o známé OBS-R13-06. Výsledek je identický na 2ff18ea (R13-A) a `git diff 2ff18ea 5052d03` nad readerem V2 a směrováním je prázdný. Nejde o regresi, ale D03 tím formálně není bez výhrad.
+
+### 5. Omezení a zbývající rizika
+
+- Plán blízko `Plan.Bytes` nemá přechodnou rezervu v bajtech.
+- Úklid `QualificationWorkspace` je best-effort.
+- Externí `NeedsDecision` nemá rozhodovací API. Sidecary se nepočítají do rozpočtu.
+- Shell hlásí Busy jako Failed úlohy.
+- `Qualify` nepřijímá token zrušení.
+- Kill testy pokrývají body Reserved, StagingCreated, StagingRecorded, PublicationReady a PublicationRenamed s dvěma restarty. Nejsou pokryty: ukončení přesně uvnitř `CloseUnusedAsync` během recovery (existující testy FIX-C pokrývají closure samostatně) a hardlink nebo zamčený staging při recovery.
+- SPB-V1-RENAME-TRANSIENT zůstává možnou příčinou občasného selhání Calendar Transfer.
+- Vše je vlastní testování autora oprav.
+
+### 6. Brány
+
+- FIX-R13: GO pouze k nezávislému review.
+- Veřejná aktivace V2: NO-GO.
+- Etapa 07: NO-GO do nezávislého review FIX A–G a R13.
+- 08A: F05, síť a zámky během přenosu.
+- Žádný merge, vydání ani změna verze. Vydání se netýká žádné komponenty, protože jde o interní změny na pracovní větvi.
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
@@ -310,4 +408,6 @@ Výsledky (Release, `artifacts/spb-v2-fix-r13/F/`):
 - R13-D hotovo: sdílený budget a limit writeru, Count rollover s důkazem, klasifikace zrušení a anomálie hodin.
 - R13-E hotovo: `QualificationWorkspace` a vázaná kvalifikace.
 - R13-F hotovo: Busy, `DescribeManaged`, F05 dokumentace a reprodukce SPB-V1-RENAME-TRANSIENT (neopraveno).
-- Další krok R13-G: plné sady na finálním SHA, R13 harness, závěrečná dokumentace a ROADMAP.
+- R13-G hotovo: finální sady na 5052d03 bez selhání, harness bez neúspěšných kontrol, D03 se známým OBS-R13-06, dokumentace a ROADMAP.
+- Jiný počítač potřebuje pro navázání nové sestavení. `artifacts/` se nepřenáší a výsledky jsou zapsané výše.
+- Další krok: nezávislé review FIX A–G a R13. Etapu 07 nezahajovat.

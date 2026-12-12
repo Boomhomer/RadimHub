@@ -127,18 +127,18 @@ Zdroje: statický report SPB-V2_REVIEW_01-05_Claude.md nad c5beb7891de0acea1f306
 | OBS-06 | IDiskTransactionTarget interní | Beze změny, žádný produkční konzument | — | — | Kontrakt neověřen cizím konzumentem | Restore, s dalším konzumentem |
 
 ### Nové nálezy dynamického review (R13)
-Stav po FIX G na aktuálním kódu, harness R13. Mimo zadaný rozsah oprav F/G, proto bez změny kódu.
+Původní stav po FIX G (harness R13). Opravy provedla etapa [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) (11c1691 až 5052d03). Stav „opraveno“ je vlastní ověření, ne nezávislé review.
 
-| ID | Priorita | Stav | Vlastník, brána |
+| ID | Priorita | Stav po FIX-R13 | Vlastník, brána |
 |---|---|---|---|
-| R13-F01 | P2 | Reprodukováno. Pád během capture trvale blokuje profil, bez API cesty | Backup, před 07 a před aktivací automatiky |
-| R13-F02 | P3 | Reprodukováno. Záměr odstranění bez důkazu zastaví capture | Backup, před aktivací automatiky |
-| R13-F03 | P2 | Reprodukováno. Capture nevynucuje Count/Bytes ani součet plánů, retence bez coverage nemaže | Backup, před 07 a před aktivací automatiky |
-| R13-F04 | P3 | Reprodukováno. Zrušení uživatelem se počítá jako selhání | Backup a Shell, 07 |
-| R13-F05 | P3 | Staticky. UNC DriveInfo vyhazuje ArgumentException, I/O pod zámky | Storage, 08A |
-| R13-F06 | P3 | Staticky. Qualify nevynucuje izolovaný cíl | Restore, před aktivací |
-| R13-F07 | P3 | Reprodukováno. Posun hodin vpřed tiše zastaví capture | Backup, před aktivací automatiky |
-
+| R13-F01 | P2 | Opraveno (R13-B): obnova z vlastních důkazů, izolace nejistého, rozhodovací API | Backup, nezávislé review před 07 |
+| R13-F02 | P3 | Opraveno (R13-C): izolované rozhodnutí místo blokace profilu | Backup, nezávislé review před aktivací |
+| R13-F03 | P2 | Opraveno (R13-D1): sdílený limit capture, Count rollover jen s důkazem | Backup, nezávislé review před 07 |
+| R13-F04 | P3 | Opraveno (R13-D2): zrušení se nepočítá | Backup a Shell, nezávislé review |
+| R13-F05 | P3 | Beze změny kódu, dokumentováno | Storage, 08A |
+| R13-F06 | P3 | Opraveno (R13-E): `QualificationWorkspace` | Restore, nezávislé review před aktivací |
+| R13-F07 | P3 | Opraveno (R13-D3): anomálie hodin jako NeedsDecision | Backup, nezávislé review před aktivací |
+| SPB-V1-RENAME-TRANSIENT | P3 | Reprodukováno izolovaně, V1 neopraveno | Vlastník V1 obnovy, samostatné rozhodnutí |
 ### Brány P-01 až P-07
 Samostatné rozhodovací brány z dokumentu 02, FIX je nemění, jen doplňuje důkazy.
 
@@ -149,7 +149,7 @@ Samostatné rozhodovací brány z dokumentu 02, FIX je nemění, jen doplňuje d
 | P-03 | Autorita revize a lhůty opraveny, diagnostika a runbook. Nezávislé review oprav chybí | Restore, před 07 |
 | P-04 | Omise zúžena na jediný kvalifikovaný cíl. Politika a UI zůstávají | Calendar a Shell, 07A |
 | P-05 | Beze změny | Vlastník publikace, 08A |
-| P-06 | R13-F01 a F03 omezují provoz automatiky | Backup a uživatel, před veřejnými předvolbami v 07 |
+| P-06 | R13-F01 a F03 opraveny ve FIX-R13, čekají na nezávislé review | Backup a uživatel, před veřejnými předvolbami v 07 |
 | P-07 | Compat a Calendar Transfer prošly | Vlastníci adaptérů, při změně payloadu |
 
 ### Postup pro 07 při zablokované obnově
