@@ -48,9 +48,15 @@ internal static class LocalBackupFile
         return new(info.Volume, fileIndex);
     }
 
-    internal static SafeFileHandle HoldDirectory(string path)
+    internal static SafeFileHandle HoldDirectory(string path) => HoldDirectory(path, 0x80);
+
+    // Attribute-only handles do not deny rename on Windows. Include directory read access
+    // for the lifetime of an isolated qualification, without requesting write or delete.
+    internal static SafeFileHandle HoldQualificationDirectory(string path) => HoldDirectory(path, 0x81);
+
+    private static SafeFileHandle HoldDirectory(string path, uint access)
     {
-        var handle = CreateFileW(path, 0x80, FileShare.ReadWrite, 0, FileMode.Open, OpenReparsePoint | BackupSemantics, 0);
+        var handle = CreateFileW(path, access, FileShare.ReadWrite, 0, FileMode.Open, OpenReparsePoint | BackupSemantics, 0);
         try
         {
             if (handle.IsInvalid) throw LastError();

@@ -28,6 +28,7 @@ public sealed partial class AutomaticBackups
     internal Action<ManagedPoint>? Checkpoint { get; set; }
     internal Func<string, long>? Available { get; set; }
 
+    internal string ManagedDirectory => _directory;
     private string StatePath => Path.Combine(_directory, "automatic-state.json");
     private string Part(string role) => Path.Combine(_directory, ".managed-" + role);
     private string Intent => Part("migration.intent");

@@ -378,10 +378,7 @@ internal static class SettingsIntegrationTests
         Check(owner.InspectManaged(profile).Revision == 2);
         var proof = new ManagedCoverage();
         // R13-E: qualification only inside a workspace it creates, disjoint from the live root and the managed profile.
-        using var workspace = QualificationWorkspace.Create(Path.GetDirectoryName(fixture.Paths.Root)!, [fixture.Paths.Root, path]);
-        var gate = new RestoreGate(workspace.Recovery);
-        var isolated = new ManagedTarget(Path.Combine(workspace.Targets, "isolated.json"));
-        var planner = new RestorePlanner(new BackupEngine(registry), [isolated]);
+
         for (int i = 0; i < 2; i++)
         {
             // R13-D1: the second copy over Count=1 needs coverage that already proves the first one.
@@ -389,7 +386,11 @@ internal static class SettingsIntegrationTests
                 () => true, custom.Id, coverage: proof, destination: _ => external);
             var item = result.Local.Single().Artifact!;
             Check(result.External.Single().Outcome == MirrorState.Verified);
-            File.WriteAllText(isolated.FilePath, "{}");
+            using var workspace = QualificationWorkspace.CreateSynthetic(owner, profile, captureGate, Path.GetDirectoryName(fixture.Paths.Root)!);
+            var gate = new RestoreGate(workspace.Recovery);
+            var isolated = new ManagedTarget(Path.Combine(workspace.Targets, "isolated.json"));
+            var planner = new RestorePlanner(new BackupEngine(registry), [isolated]);
+            workspace.SeedTarget(isolated.FilePath, "{}"u8);
             await using var preview = await planner.PreviewV2Async(Path.Combine(path, item.Name), workspace.Staging, gate.Root, ["Fake"], RestoreMode.Replace);
             proof.Qualify(new RestoreCoordinator(gate, planner), preview, workspace);
             isolated.Verify();

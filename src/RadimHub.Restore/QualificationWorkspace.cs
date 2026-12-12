@@ -1,142 +1,191 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 using RadimHub.Backup;
 
 namespace RadimHub.Restore;
 
-// R13-E: the only place where a managed archive may be restored for qualification. The workspace is a directory this
-// object has just created exclusively with an owner/SYSTEM-only ACL and whose identity it holds for its lifetime. Every
-// root and every target of a qualifying restore must lie inside it, below directories whose final path is exactly
-// their path (no junction, symlink or mount point on the way). A caller flag, a name or a substring proves nothing.
-// Protected locations (live data, the managed backup profile, ...) may neither contain the workspace nor lie inside it.
+// Synthetic composition only. No live workspace factory exists. The managed directory is a direct
+// child of the synthetic data root. A qualification workspace is always a new sibling of that root.
 [SupportedOSPlatform("windows")]
 internal sealed class QualificationWorkspace : IDisposable
 {
-    private readonly SafeFileHandle _anchor;
-    private readonly LocalBackupIdentity _identity;
+    private readonly Dictionary<string, (SafeFileHandle Handle, LocalBackupIdentity Id)> _anchors =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LocalBackupIdentity> _owned = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AutomaticBackups _owner;
+    private readonly Guid _profile;
     private bool _disposed;
-
+    internal bool Residue { get; private set; }
     internal string Root { get; }
     internal string Recovery => Path.Combine(Root, "recovery");
     internal string Staging => Path.Combine(Root, "staging");
     internal string Targets => Path.Combine(Root, "targets");
 
-    private QualificationWorkspace(string root, SafeFileHandle anchor, LocalBackupIdentity identity)
+    private QualificationWorkspace(string root, AutomaticBackups owner, Guid profile)
     {
         Root = root;
-        _anchor = anchor;
-        _identity = identity;
+        _owner = owner;
+        _profile = profile;
     }
 
-    internal static QualificationWorkspace Create(string parent, IEnumerable<string> forbidden)
+    internal static QualificationWorkspace CreateSynthetic(AutomaticBackups owner, Guid profile, RestoreGate gate,
+        string parent, params string[] additional)
     {
-        string root = Path.Combine(Normalize(parent), "rh-qualification-" + Guid.NewGuid().ToString("N"));
-        if (forbidden.Any(other => Overlaps(root, Normalize(other))))
-            throw new InvalidDataException("A qualification workspace must not overlap a protected location.");
-        using (LocalBackupFile.HoldDirectory(Normalize(parent))) { }
-        // A fresh random name that must not exist yet; creation applies the owner/SYSTEM-only ACL, which is then verified.
-        if (RestoreGate.Exists(root)) throw new IOException("Qualification workspace already exists.");
-        RestoreGate.EnsurePrivateRoot(root);
-        var anchor = LocalBackupFile.HoldDirectory(root);
+        string managed = Canonical(owner.ManagedDirectory);
+        string data = Path.GetDirectoryName(managed) ?? throw new InvalidDataException();
+        parent = Canonical(parent);
+        if (!Same(parent, Path.GetDirectoryName(data)) || !Same(Path.GetFileName(managed), "managed"))
+            throw new InvalidDataException("Unknown synthetic profile layout.");
+        string root = Path.Combine(parent, "rh-qualification-" + Guid.NewGuid().ToString("N"));
+        var workspace = new QualificationWorkspace(root, owner, profile);
         try
         {
-            var workspace = new QualificationWorkspace(root, anchor, LocalBackupFile.Identify(anchor, root, directory: true));
-            foreach (string child in new[] { workspace.Recovery, workspace.Staging, workspace.Targets })
+            workspace.Anchor(parent);
+            foreach (string path in new[] { data, managed, gate.Root }.Concat(additional))
             {
-                if (RestoreGate.Exists(child)) throw new IOException("Qualification workspace is not new.");
-                RestoreGate.EnsurePrivateRoot(child);
+                string location = Canonical(path);
+                if (Overlaps(root, location)) throw new InvalidDataException("Protected location.");
+                workspace.Anchor(location);
+            }
+            if (owner.InspectManaged(profile).Root != workspace._anchors[managed].Id)
+                throw new InvalidDataException("Managed directory changed.");
+            foreach (string path in new[] { root, workspace.Recovery, workspace.Staging, workspace.Targets })
+            {
+                RestoreGate.EnsurePrivateRoot(path, exclusive: true);
+                workspace.Anchor(path);
+                workspace._owned.Add(path, workspace._anchors[path].Id);
             }
             return workspace;
         }
         catch
         {
-            anchor.Dispose();
+            workspace.Dispose();
             throw;
         }
     }
 
-    // A recovery or staging root must be exactly that workspace child; a target must lie strictly inside Targets.
+    private static string Canonical(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            path.AsSpan(2).Contains(':') || !Same(path, Path.GetFullPath(path)) ||
+            path.Split('\\').Any(part => part.EndsWith(' ') || part.EndsWith('.')))
+            throw new InvalidDataException("Expected a canonical local path.");
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
+            throw new InvalidDataException("Local NTFS required.");
+        return path;
+    }
+
+    private void Anchor(string path)
+    {
+        if (_anchors.ContainsKey(path)) return;
+        CheckAttributes(path);
+        var handle = LocalBackupFile.HoldQualificationDirectory(path);
+        try
+        {
+            var id = LocalBackupFile.Identify(handle, path, directory: true);
+            if (_anchors.Values.Any(a => a.Id == id)) throw new InvalidDataException("Aliased root.");
+            _anchors.Add(path, (handle, id));
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    internal void RequireSource(V2SourceSeal seal)
+    {
+        Check();
+        var state = _owner.InspectManaged(_profile);
+        if (state.Root != _anchors[_owner.ManagedDirectory].Id ||
+            !state.Backups.Any(b => b.Complete && b.Id == seal.BackupId && b.Identity == seal.Identity &&
+                b.Size == seal.Length && b.Sha256 == seal.Sha256))
+            throw new InvalidDataException("Source is not a complete archive of this profile.");
+    }
+
     internal void RequireRoot(string path, string child)
     {
         Check();
-        if (!Same(Normalize(path), child)) throw new InvalidDataException("Qualification root lies outside its workspace.");
-        using (LocalBackupFile.HoldDirectory(child)) { }
+        if ((!Same(child, Recovery) && !Same(child, Staging)) || !Same(Canonical(path), child))
+            throw new InvalidDataException("Unexpected qualification root.");
+    }
+
+    private static void CheckAttributes(string path)
+    {
+        if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
+            throw new InvalidDataException("Redirected or offline object.");
     }
 
     internal void RequireTarget(string path)
     {
         Check();
-        if (!Path.IsPathFullyQualified(path) || !Inside(Normalize(path), Targets))
-            throw new InvalidDataException("Qualification target lies outside its isolated workspace.");
-        string? existing = Path.GetDirectoryName(Normalize(path));
-        while (existing != null && !Directory.Exists(existing)) existing = Path.GetDirectoryName(existing);
-        if (existing == null || !(Same(existing, Targets) || Inside(existing, Targets)))
-            throw new InvalidDataException("Qualification target lies outside its isolated workspace.");
-        using (LocalBackupFile.HoldDirectory(existing)) { }
-        try
-        {
-            if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                throw new InvalidDataException("Qualification target is redirected.");
-        }
-        catch (FileNotFoundException) { }
-        catch (DirectoryNotFoundException) { }
+        if (!Inside(Canonical(path), Targets)) throw new InvalidDataException("Target outside workspace.");
+        // Refuse missing intermediate directories. Never resolve a child through a redirect.
+        var parent = Path.GetDirectoryName(path)!;
+        Anchor(parent);
+        try { CheckAttributes(path); }
+        catch (FileNotFoundException) { return; }
+        using var stable = BackupContentReader.OpenStableFile(path);
+        if (!_owned.TryGetValue(path, out var expected) ||
+            LocalBackupFile.Identify(stable.SafeFileHandle, path) != expected)
+            throw new InvalidDataException("Unowned qualification target.");
+    }
+
+    internal void SeedTarget(string path, ReadOnlySpan<byte> content)
+    {
+        RequireTarget(path);
+        using var file = LocalBackupFile.CreateOwned(path);
+        _owned.Add(path, LocalBackupFile.Identify(file.SafeFileHandle, path));
+        file.Write(content);
+        file.Flush(true);
     }
 
     private void Check()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (LocalBackupFile.Identify(_anchor, Root, directory: true) != _identity)
-            throw new InvalidDataException("Qualification workspace identity changed.");
-    }
-
-    internal static bool Overlaps(string a, string b) => Same(a, b) || Inside(a, b) || Inside(b, a);
-    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-    private static bool Inside(string path, string root) =>
-        path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-
-    // Bottom-up; a reparse point (junction, symlink, mount point) is removed as the link itself, never entered.
-    private static void Empty(DirectoryInfo directory)
-    {
-        foreach (var entry in directory.EnumerateFileSystemInfos())
+        foreach (var (path, anchor) in _anchors)
         {
-            if (entry is DirectoryInfo child && (entry.Attributes & FileAttributes.ReparsePoint) == 0)
-            {
-                Empty(child);
-                child.Delete();
-            }
-            else if (entry is DirectoryInfo link) Directory.Delete(link.FullName);
-            else
-            {
-                entry.Attributes &= ~FileAttributes.ReadOnly;
-                entry.Delete();
-            }
+            CheckAttributes(path);
+            if (LocalBackupFile.Identify(anchor.Handle, path, directory: true) != anchor.Id)
+                throw new InvalidDataException("Workspace identity changed.");
         }
     }
 
-    // Removes only the workspace this object created, after checking it is still that directory. Links are removed
-    // as links, never followed.
+    private static bool Overlaps(string a, string b) => Same(a, b) || Inside(a, b) || Inside(b, a);
+    private static bool Same(string a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool Inside(string path, string root) =>
+        path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    // Delete only objects created here. Transaction outputs and unknown children stay for inspection.
+    // The parent remains anchored. Reopen the object for deletion and compare identity on that same handle.
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
-        bool emptied = false;
         try
         {
-            if (LocalBackupFile.Identify(_anchor, Root, directory: true) == _identity)
+            try { Check(); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                Empty(new DirectoryInfo(Root));
-                emptied = true;
+                Residue = true;
+                return;
+            }
+            foreach (var (path, id) in _owned.Reverse())
+            {
+                bool directory = _anchors.TryGetValue(path, out var anchor);
+                if (directory) anchor.Handle.Dispose();
+                try
+                {
+                    CheckAttributes(path);
+                    using var handle = LocalBackupFile.OpenForRename(path, directory);
+                    LocalBackupFile.DeleteOwned(handle, path, id, directory);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    Residue = true;
+                }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        finally { _anchor.Dispose(); }
-        if (!emptied) return;
-        try
+        finally
         {
-            using var handle = LocalBackupFile.OpenForRename(Root, true);
-            LocalBackupFile.DeleteOwned(handle, Root, _identity, directory: true);
+            _disposed = true;
+            foreach (var anchor in _anchors.Values) anchor.Handle.Dispose();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

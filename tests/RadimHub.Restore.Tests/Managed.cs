@@ -9,13 +9,67 @@ internal static partial class TransactionTests
     private static BackupEngine NotesEngine(RestoreGate gate) => new(new([
         BackupAdapter.Create("Notes", 1, _ => ValueTask.FromResult(new { value = "new" }))]), null, gate.EnterWriter);
 
-    private static async Task Qualify(string root, BackupEngine engine, ManagedCoverage proof, ManagedArtifact item)
+    private static QualificationWorkspace Workspace(AutomaticBackups owner, string root) =>
+        QualificationWorkspace.CreateSynthetic(owner, Profile, new RestoreGate(Path.Combine(root, "capture")),
+            Path.GetDirectoryName(Path.GetFullPath(root))!);
+
+    private static void WorkspaceOwnership(AutomaticBackups owner, string root)
     {
-        using var workspace = QualificationWorkspace.Create(root, [Path.Combine(root, "managed")]);
+        var clean = Workspace(owner, root);
+        string file = Path.Combine(clean.Targets, "single.txt");
+        clean.SeedTarget(file, "owned"u8);
+        clean.RequireTarget(file);
+        Reject(() => Directory.Move(clean.Targets, clean.Targets + ".old"));
+        clean.Dispose();
+        Require(!clean.Residue && !Directory.Exists(clean.Root));
+
+        var space = Workspace(owner, root);
+        using var sentinel = Workspace(owner, root);
+        string outside = Path.Combine(sentinel.Targets, "readonly.txt");
+        File.WriteAllText(outside, "original");
+        File.SetAttributes(outside, FileAttributes.ReadOnly);
+        string link = Path.Combine(space.Targets, "linked.txt");
+        Require(CreateHardLinkW(link, outside, IntPtr.Zero));
+        string owned = Path.Combine(space.Targets, "owned.txt");
+        space.SeedTarget(owned, "inside"u8);
+        string other = Path.Combine(root, "second-link");
+        Require(CreateHardLinkW(other, owned, IntPtr.Zero));
+        string unknown = Path.Combine(space.Targets, "foreign.txt");
+        File.WriteAllText(unknown, "foreign");
+        Reject(() => space.RequireTarget(unknown));
+        Reject(() => space.RequireTarget(owned));
+        Reject(() => space.RequireTarget(link));
+        string locked = Path.Combine(space.Targets, "locked.txt");
+        space.SeedTarget(locked, "locked"u8);
+        using var hold = File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+        Reject(() => space.RequireTarget(locked));
+        var before = Snapshot(outside);
+        space.Dispose();
+        Require(space.Residue && File.Exists(locked) && File.Exists(unknown) && File.Exists(link) &&
+            File.Exists(owned) && File.Exists(other) && Snapshot(outside) == before && File.ReadAllText(outside) == "original");
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+        [System.Runtime.InteropServices.Out] uint[] information);
+
+    private static string Snapshot(string path)
+    {
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var info = new uint[13]; // BY_HANDLE_FILE_INFORMATION including all timestamps, volume and file index
+        Require(GetFileInformationByHandle(handle, info) && info[10] == 2);
+        return string.Join(",", info) + new FileInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(
+            System.Security.AccessControl.AccessControlSections.Owner | System.Security.AccessControl.AccessControlSections.Group |
+            System.Security.AccessControl.AccessControlSections.Access);
+    }
+
+    private static async Task Qualify(string root, AutomaticBackups owner, BackupEngine engine, ManagedCoverage proof, ManagedArtifact item)
+    {
+        using var workspace = Workspace(owner, root);
         var gate = new RestoreGate(workspace.Recovery);
         string path = Path.Combine(root, "managed", item.Name);
         string target = Path.Combine(workspace.Targets, "notes.txt");
-        File.WriteAllText(target, "old");
+        workspace.SeedTarget(target, "old"u8);
         var planner = new RestorePlanner(engine, [new Notes("A.notes", target)]);
         var coordinator = new RestoreCoordinator(gate, planner);
         if (item.Format == 1)
@@ -40,12 +94,18 @@ internal static partial class TransactionTests
         var item = owner.InspectManaged(Profile).Backups.Last();
         string archive = Path.Combine(root, "managed", item.Name);
         var engine = NotesEngine(new RestoreGate(Path.Combine(root, "capture")));
-        Reject(() => QualificationWorkspace.Create(Path.Combine(root, "managed"), [Path.Combine(root, "managed")]).Dispose());
-        Reject(() => QualificationWorkspace.Create(root, [Path.Combine(root, "managed"), root]).Dispose());
+        var protectedGate = new RestoreGate(Path.Combine(root, "capture"));
+        string parent = Path.GetDirectoryName(root)!;
+        Reject(() => QualificationWorkspace.CreateSynthetic(owner, Profile, protectedGate, root).Dispose());
+        Reject(() => QualificationWorkspace.CreateSynthetic(owner, Profile, protectedGate, root.ToUpperInvariant()).Dispose());
+        Reject(() => QualificationWorkspace.CreateSynthetic(owner, Profile, protectedGate, Path.Combine(root, "managed")).Dispose());
+        Reject(() => QualificationWorkspace.CreateSynthetic(owner, Profile, protectedGate, parent, parent).Dispose());
+        Reject(() => QualificationWorkspace.CreateSynthetic(owner, Profile, protectedGate, parent, @"\\?\" + root).Dispose());
+        WorkspaceOwnership(owner, root);
         string live = Path.Combine(root, "live.txt");
         string outside = Path.Combine(root, "outside");
         CreatePrivate(outside);
-        using var workspace = QualificationWorkspace.Create(root, [Path.Combine(root, "managed")]);
+        using var workspace = Workspace(owner, root);
         string junction = Path.Combine(workspace.Targets, "alias");
         // A junction needs no privilege; it is the alias a caller could slip under the targets directory.
         using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", "mklink", "/J", junction, outside }, CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
@@ -86,8 +146,7 @@ internal static partial class TransactionTests
         Require(!fresh.Covers(item) && coverage.Covers(item));
         string kept = workspace.Root;
         workspace.Dispose();
-        if (Directory.Exists(kept))
-            throw new Exception("Workspace left: " + string.Join(", ", Directory.GetFileSystemEntries(kept, "*", SearchOption.AllDirectories)));
+        Require(workspace.Residue && Directory.Exists(kept) && Directory.Exists(junction));
         Require(File.ReadAllText(Path.Combine(outside, "notes.txt")) == "old" && File.ReadAllText(live) == "live");
     }
 
@@ -102,7 +161,7 @@ internal static partial class TransactionTests
         await owner.RunIfDueAsync(new() { Enabled = true });
         var state = owner.MigrateManaged(Profile);
         var proof = new ManagedCoverage();
-        await Qualify(root, engine, proof, state.Backups.Single());
+        await Qualify(root, owner, engine, proof, state.Backups.Single());
         var (hours, copies, bytes) = mode switch
         {
             ManagedMode.Configuration => (24, 10, 1L << 30),
@@ -115,7 +174,7 @@ internal static partial class TransactionTests
             // R13-D1: a further copy over Count needs coverage that already proves the older one can go.
             var run = (await owner.RunManagedAsync(Profile, Plan, default, proof)).Single();
             Require(run.Outcome == LocalOutcome.Verified);
-            await Qualify(root, engine, proof, run.Artifact!);
+            await Qualify(root, owner, engine, proof, run.Artifact!);
         }
         return (owner, proof);
     }

@@ -14,6 +14,7 @@ internal sealed class ManagedCoverage : IManagedCoverage
     {
         ArgumentNullException.ThrowIfNull(workspace);
         if (preview.Owner != coordinator.Planner) throw new InvalidDataException("Preview belongs to another planner.");
+        workspace.RequireSource(preview.Source);
         workspace.RequireRoot(coordinator.RecoveryRoot, workspace.Recovery);
         workspace.RequireRoot(preview.RecoveryRoot, workspace.Recovery);
         workspace.RequireRoot(preview.StagingRoot, workspace.Staging);
