@@ -64,10 +64,15 @@ internal sealed partial class LabProfile : IDisposable
             var target = Register(Target);
             new FeedCatalog(Xml).SaveGroup(new FeedGroup(Guid.NewGuid(), "Ukázka katalogu"));
             var day = new DateOnly(2026, 12, 12);
+            Guid shared = Guid.NewGuid();
             File.WriteAllBytes(Calendar, CalendarDocument.Create(
-                [new(Guid.NewGuid(), 1, "Zkouška", day, day, NoteKind.Jine, new TimeSlot(540, 30), "Ukázka")],
+                [new(shared, 1, "Zkouška", day, day, NoteKind.Jine, new TimeSlot(540, 30), "Ukázka")],
                 2, CalendarDocument.CurrentSchema).ToJson());
-            File.WriteAllBytes(Notes, CalendarDocument.Create([], 1, CalendarDocument.CurrentSchema).ToJson());
+            File.WriteAllBytes(Notes, CalendarDocument.Create(
+                [new(shared, 1, "Místní úprava", day, day, NoteKind.Jine, null, null),
+                 new(Guid.NewGuid(), 2, "Další poznámka", day, day, NoteKind.Jine, null, null)],
+                3, CalendarDocument.CurrentSchema).ToJson());
+            File.WriteAllBytes(Layout, CalendarLayoutStore.Encode(CalendarLayout.Default));
             var gate = new RestoreGate(Recovery);
             var lifecycle = new RecoveryLifecycle(gate, target, HubComponents.Required, _tasks);
             if (RecoveryStartup.Start(lifecycle, () => new object()).Result.Outcome != RestoreOutcome.Clean)

@@ -86,3 +86,9 @@ Release, scénář manual (manual3.log) ověřil všech pět adaptérů jednotli
 Dokončen návrh vypnutých předvoleb. DraftPage používá pouze Registry.Select a čisté AutomaticEvidence.ValidatePlan. Přesná celočíselná pole v MiB, žádná aktivace ani ukládání. Synapse mimo nabídku, CAL-R07 výchozí zákaz. Evidence a stavy jsou příklady, bez tlačítek pro rozhodování či spuštění.
 
 Release --backup-v2-lab draft PASS včetně horních hranic, nuly, overflow, pinů a závislostí. Visual v3.log PASS včetně porovnání souborů při změně motivu. Prohlédnuty draft, custom a inventory ve visual při 96 DPI, minimum 690 × 540 s posuvem. Zbývají 4–6.
+
+### 07A-4 • po f3c821f
+
+Obnova přijímá jen vlastní lokální publikace současné relace. Dictionary podle přesné cesty → receipt, identita, délka a SHA pod handle → BackupContentReader.ReadStableAsync → Planner.PreviewV2Async → kontrola vazby. Výběr, režim a volby invalidují starou vazbu. Změny sleduje FileSystemWatcher a stav náhledu doménová RequireConfirmation. Při opuštění stránky se kandidáti uvolní. Skutečné Calendar a Synapse cíle včetně komponentového validátoru. Při konkrétním odmítnutí simulovaného zámku CalendarLayoutRestoreTarget.Unavailable lze požádat o nový plán bez layoutu. Jiný druh omise UI nenabízí. Cesta konfliktu dovoluje pouze testovací umístění.
+
+Release preview3.log PASS. Po prvním pokusu (preview.log) odstraněna chyba sondy, která zkoušela otevřít druhý plán během výlučného lease prvního. Nyní se před novým náhledem původní vždy uvolní. Ověřen Merge s konfliktem a změnou hash, Replace, odmítnutí starého potvrzení, cizí soubor, neznámé komponenty, poškozený archiv, zrušení, expirace, absence změny cíle, zamčený layout, povinný cíl a chybějící peer. Visual v4b.log PASS, skutečné UI s dvojitou kontrolou zdroje, CAL-R07, konflikt, přepočet, odmítnutí a explicitní CAL-R09, kontrola zániku při opuštění. Prohlédnuty oba motivy, 96 DPI. Zbývá potvrzení, zápis a integrovaná kvalifikace.

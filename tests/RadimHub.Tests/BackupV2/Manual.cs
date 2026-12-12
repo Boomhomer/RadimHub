@@ -13,7 +13,8 @@ internal sealed partial class LabProfile
     internal sealed record Review(string[] Ids, string File, string Revision, XmlBackupReview? XmlSnapshot);
     private int _number;
     internal string Next => Path.Combine(Archives, $"zkouska-{_number + 1:000}.rhbackup");
-    internal List<string> Published { get; } = [];
+    private readonly Dictionary<string, V2Receipt> _published = new(StringComparer.Ordinal);
+    internal IReadOnlyCollection<string> Published => _published.Keys;
 
     internal Review InspectSelection(string[] ids)
     {
@@ -40,7 +41,7 @@ internal sealed partial class LabProfile
         {
             var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault);
             if (result.Local is { State: V2PublicationState.Verified, Receipt.Completed: true, Archive: not null })
-                Published.Add(now.File);
+                _published.Add(now.File, result.Local.Receipt);
             return result.Local;
         }
         finally { Approval = null; }

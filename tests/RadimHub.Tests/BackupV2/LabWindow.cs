@@ -9,6 +9,7 @@ internal sealed class LabWindow : Form
 {
     internal readonly FluentTabControl Tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Nastavení záloh" };
     internal readonly ManualPage Manual;
+    internal readonly RestorePage Restore;
     internal readonly LabProfile Lab;
     private readonly Label _activity = new() { AutoSize = true, Margin = new(12, 10, 8, 0) };
     private readonly HubButton _cancel;
@@ -31,6 +32,9 @@ internal sealed class LabWindow : Form
         Manual = new(lab);
         Page("Ruční záloha", Manual);
         Page("Automatické zálohy", new DraftPage(lab));
+        Restore = new(lab);
+        Page("Obnova", Restore);
+        Tabs.SelectedIndexChanged += (_, _) => { if (Tabs.SelectedIndex == 2) Restore.Reload(); };
         Tabs.Deselecting += (_, e) =>
         {
             if (lab.Work.Busy) e.Cancel = true;
@@ -154,8 +158,43 @@ internal static partial class BackupLab
         var feedback = Find<Label>(draft, "feedback");
         ((ScrollableControl)feedback.Parent!.Parent!).AutoScrollPosition = new(0, 10000);
         form.Shot("inventory");
+        form.ClientSize = new(960, 910);
+        form.Tabs.SelectedIndex = 2;
+        var restore = form.Restore;
+        await Task.Yield();
+        await Task.WhenAll(restore.Verify(), restore.Verify());
+        Require(Find<Label>(restore, "metadata").Text.Contains("neúplný"), "R07 preview");
+        await restore.Preview(false);
+        Require(Find<ComboBox>(restore, "conflicts").Items.Count > 0, Find<Label>(restore, "restoreStatus").Text);
+        ScrollEnd(restore);
+        form.Shot("conflict");
+        Find<ComboBox>(restore, "solution").SelectedIndex = 1;
+        await restore.Resolve();
+        Require(Find<Label>(restore, "plan").Text.Contains("Sloučení"), Find<Label>(restore, "restoreStatus").Text);
+        form.Shot("resolved");
+        Find<ComboBox>(restore, "mode").SelectedIndex = 1;
+        Require(Find<Label>(restore, "plan").Text == "", "stale");
+        Find<CheckBox>(restore, "locked").Checked = true;
+        await restore.Preview(false);
+        Require(Find<HubButton>(restore, "omit").Visible, Find<Label>(restore, "restoreStatus").Text);
+        form.Theme(HubTheme.Dark);
+        ScrollEnd(restore);
+        form.Shot("refused");
+        await restore.Preview(true);
+        Require(Find<Label>(restore, "plan").Text.Contains("nezmění"), Find<Label>(restore, "restoreStatus").Text);
+        ScrollEnd(restore);
+        form.Shot("omitted");
+        form.Tabs.SelectedIndex = 0;
+        Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
     }
 
+    private static void ScrollEnd(LabPage page) =>
+        ((ScrollableControl)page.Controls[0]).AutoScrollPosition = new(0, 10000);
+
     private static string Fingerprint(string root) => string.Join("|", Directory.GetFiles(root, "*", SearchOption.AllDirectories)
-        .Order().Select(f => f + File.GetLastWriteTimeUtc(f).Ticks + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
+        .Order().Select(f =>
+        {
+            using var input = File.OpenRead(f);
+            return f + File.GetLastWriteTimeUtc(f).Ticks + Convert.ToHexString(SHA256.HashData(input));
+        }));
 }
