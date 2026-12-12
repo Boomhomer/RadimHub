@@ -186,7 +186,7 @@ internal static partial class BackupFiles
     }
 
     private static async Task<V2PublicationResult> ReconcileCoreAsync(string directory, Guid operation, BackupRegistry registry,
-        CancellationToken token, string? expectedName = null)
+        CancellationToken token, string? expectedName = null, bool recordCompletion = true)
     {
         var prepared = ReadReceipt(directory, operation, false);
         if (expectedName is not null && !string.Equals(expectedName, prepared.FileName, StringComparison.Ordinal))
@@ -207,7 +207,7 @@ internal static partial class BackupFiles
             var archive = await new V2Reader(registry).VerifyAsync(file, null, token).ConfigureAwait(false);
             if (archive.BackupId != prepared.BackupId)
                 return new(operation, V2PublicationState.Uncertain, prepared);
-            if (!alreadyComplete)
+            if (!alreadyComplete && recordCompletion)
                 Record(directory, completed);
             return new(operation, V2PublicationState.Verified, completed, archive);
         }

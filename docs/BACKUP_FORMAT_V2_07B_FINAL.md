@@ -1,13 +1,13 @@
-# SPB-V2-07B-FINAL · dokončení interní integrace, politik a transakčních kontraktů
+﻿# SPB-V2-07B-FINAL · dokončení interní integrace, politik a transakčních kontraktů
 
-Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_V2_07B_INT.md) a odstraňuje překážky, kvůli kterým INT-5 a INT-6 skončily částečně. Všechny výsledky v tomto dokumentu jsou **autorské ověření** (Claude Code). Nejde o nezávislé review. Kontrola kompozice INT, kterou napsal tentýž autor, je rovněž autorská.
+Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_V2_07B_INT.md) a odstraňuje překážky, kvůli kterým INT-5 a INT-6 skončily částečně. Výsledky jsou **autorské ověření**. Claude Code dokončil FIN-1 a začal model FIN-2. Codex převzal necommitovanou změnu se souhlasem uživatele na 01da3a9. Nejde o nezávislé review. Kontrola kompozice INT, kterou napsal tentýž autor, je rovněž autorská.
 
 ## Stav předání
 
 | Blok | Stav |
 |---|---|
 | FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
-| FIN-2 externí NeedsDecision | zbývá |
+| FIN-2 externí NeedsDecision | interní API ověřeno |
 | FIN-3 trvalý důkaz obnovitelnosti | zbývá |
 | FIN-4 sidecary a fyzická režie | zbývá |
 | FIN-5 Pathfinder | zbývá |
@@ -18,7 +18,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Doporučený další krok:** FIN-2.
+- **Další krok** FIN-3a.
 
 ## Schválené zadání
 
@@ -151,3 +151,17 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 Opravy byly obnoveny a build proběhl znovu bez inkrementace.
 
 **Rozsah:** změna se týká jen located targetu, který používá výhradně `V2Context`, a značky interní kompozice. Proto proběhly cílené scénáře a V1 Pathfinder, ne plná regrese (ta je ve FIN-8).
+
+## FIN-2 · rozhodnutí nad externí operací
+
+Pouze simulace na privátním lokálním NTFS. DecideExternalAsync vyžaduje koordinaci zápisu, automatic.lock, revizi, profil, ID archivu, operaci, identitu cílového adresáře, ověřený zdroj i receipt. Při zkoumání důkazu drží také zámek operace. Nikdy nepublikuje ani nemaže cílový objekt nebo staging.
+
+| Rozhodnutí v NeedsDecision | Důkaz | Výsledek |
+|---|---|---|
+| Acknowledge | shodné ID a počet pokusů | potlačí notifikaci, ruční inventura zobrazuje problém |
+| Retry nebo KeepLocalOnly | ověřený publikovaný objekt | Verified s konkrétním receiptem, bez druhé kopie |
+| Retry | NotPerformed nebo prokázané Unused | Pending s novou operací, stará ID v Prior, nejvýš 16 uzavření |
+| KeepLocalOnly | stejné uzavření | LocalOnly, stále platí všechny ostatní požadavky retence |
+| Retry nebo KeepLocalOnly | nejasnost, cizí soubor nebo staging | NeedsDecision, ochrana trvá, KeepLocalOnly zapíše unproven |
+
+Nová volitelná Decision a Prior chybějí v původním kanonickém zápisu, LocalOnly je přidaná poslední hodnota. Starší čtenář odmítne neznámé položky a stav. Zkontrolováno v kódu, bez spuštění starého binárního souboru. Dočasný neúspěch kompilace f2 kvůli platformě testu opraven. f2s Release bez varování, --managed-decisions 1/1 zahrnuje sedm scénářů, zamčený zdroj, chybný cíl a revizi, opakování, konkurenční Busy, simulovanou chybu před a po Save s novým vlastníkem, retenci i ztracené potvrzení. Skutečný kill u těchto dvou bodů a porucha disku nejsou tímto doloženy. Síť a R13-F05 čekají na 08A.

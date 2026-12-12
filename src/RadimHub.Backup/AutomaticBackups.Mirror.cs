@@ -54,7 +54,7 @@ public sealed partial class AutomaticBackups
         {
             var state = InspectManaged(profile);
             if (state.Deleting != null || state.Capture != null) return new(runs, RetentionStatus.Uncertain, transfers);
-            foreach (var b in state.Backups.Where(b => b.External is { State: not (MirrorState.Verified or MirrorState.NeedsDecision) })
+            foreach (var b in state.Backups.Where(b => b.External is { State: not (MirrorState.Verified or MirrorState.LocalOnly or MirrorState.NeedsDecision) })
                 .Where(b => !(b.External!.RetryUtc > engine.Time.GetUtcNow())).OrderBy(b => b.PublishedUtc).ThenBy(b => b.Id).Take(16))
             {
                 if (token.IsCancellationRequested) break;
@@ -76,7 +76,7 @@ public sealed partial class AutomaticBackups
                 BlockedPlans = final.Plans.Where(p => p.NeedsDecision || Blocked(final, p.Policy.Id) ||
                     (p.Policy.Enabled && ClockAnomaly(p, engine.Time.GetUtcNow()))).Select(p => p.Policy.Id).ToArray(),
                 Unresolved = final.Open,
-                BlockedTransfers = final.Backups.Where(b => b.External?.State == MirrorState.NeedsDecision)
+                BlockedTransfers = final.Backups.Where(b => b.External is { State: MirrorState.NeedsDecision, Acknowledged: false })
                     .Select(b => b.Id).ToArray()
             };
         }
@@ -97,7 +97,7 @@ public sealed partial class AutomaticBackups
         var item = state.Backups.Single(b => b.Id == id);
         var mirror = item.External ?? throw new InvalidDataException("Transfer was not requested.");
         var now = engine.Time.GetUtcNow();
-        if (mirror.State is MirrorState.Verified or MirrorState.NeedsDecision || mirror.RetryUtc > now) return mirror;
+        if (mirror.State is MirrorState.Verified or MirrorState.LocalOnly or MirrorState.NeedsDecision || mirror.RetryUtc > now) return mirror;
         Require(ClockRange(now));
         var policy = state.Plans.Single(p => p.Policy.Id == item.Plan);
         if (!policy.Policy.Enabled || policy.NeedsDecision || policy.Policy.Destination != mirror.Destination ||

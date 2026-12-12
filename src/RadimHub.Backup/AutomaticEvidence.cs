@@ -6,9 +6,31 @@ using RadimHub.Backup.V2;
 namespace RadimHub.Backup;
 
 internal enum ManagedMode { Configuration, Complete, Custom }
-internal enum MirrorState { None, Pending, Copying, Verified, Failed, Cancelled, Uncertain, NeedsDecision }
+// FIN-2: LocalOnly is appended so earlier values keep their numbers; a reader without it rejects the document.
+internal enum MirrorState { None, Pending, Copying, Verified, Failed, Cancelled, Uncertain, NeedsDecision, LocalOnly }
+// SPB-V2-07B-FIN-2: an explicit decision about a transfer that needs one. Retry opens a new attempt only after the old
+// operation is proven not performed or closed unused; KeepLocalOnly ends the request for a copy (settled only with that
+// proof); Acknowledge only silences the repeated notice for this very operation and attempt count.
+internal enum ExternalDecision { Retry, KeepLocalOnly, Acknowledge }
+// Proof: "none" (Acknowledge), "verified", "not-performed", "unused" or "unproven". Revision is the index revision the
+// decision was made against; Attempts the attempt count it saw. At is information only, never an order.
+internal sealed record MirrorDecision(ExternalDecision Kind, Guid Operation, long Revision, int Attempts, DateTimeOffset At, string Proof)
+{
+    internal const string None = "none", Verified = "verified", NotPerformed = "not-performed", Unused = "unused", Unproven = "unproven";
+}
 internal sealed record Mirror(Guid Operation, MirrorState State, int Attempts, DateTimeOffset? RetryUtc,
-    LocalBackupIdentity Destination, V2Receipt? Receipt);
+    LocalBackupIdentity Destination, V2Receipt? Receipt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MirrorDecision? Decision = null,
+    // Earlier operations of this copy request closed by Retry, oldest first. Their evidence stays where it is.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid[]? Prior = null)
+{
+    internal const int PriorLimit = 16;
+    /// <summary>KeepLocalOnly with proof that the request's operation never published: protection follows the plan again.</summary>
+    internal bool Settled => State == MirrorState.LocalOnly && Decision is { Proof: MirrorDecision.NotPerformed or MirrorDecision.Unused };
+    /// <summary>The notice for this exact operation and attempt count was acknowledged.</summary>
+    internal bool Acknowledged => State == MirrorState.NeedsDecision &&
+        Decision is { Kind: ExternalDecision.Acknowledge } d && d.Operation == Operation && d.Attempts == Attempts;
+}
 internal sealed record PayloadProof(string Id, int Version, BackupComponentStatus Status);
 internal interface IManagedCoverage
 {
@@ -211,9 +233,10 @@ internal static class AutomaticEvidence
                     Enum.IsDefined(mirror.State) && mirror.State != MirrorState.None && mirror.Attempts is >= 0 and <= 4 &&
                     Utc(mirror.RetryUtc) && (mirror.State == MirrorState.Verified) == (mirror.Receipt != null));
                 Require((mirror.State == MirrorState.Pending ? mirror.Attempts == 0 :
-                    mirror.Attempts > 0 || mirror.State == MirrorState.NeedsDecision) &&
+                    mirror.Attempts > 0 || mirror.State is MirrorState.NeedsDecision or MirrorState.LocalOnly) &&
                     (mirror.RetryUtc != null) == (mirror.State is MirrorState.Uncertain or MirrorState.Failed or MirrorState.Cancelled) &&
                     (mirror.RetryUtc == null || mirror.Attempts < 4));
+                ValidateDecision(state, mirror, operations);
                 if (mirror.Receipt is { } receipt)
                     Require(receipt.Version == 1 && receipt.Completed && receipt.Operation == mirror.Operation &&
                         receipt.BackupId == item.Id && receipt.Sha256 == item.Sha256 && receipt.Length == item.Size &&
@@ -261,6 +284,37 @@ internal static class AutomaticEvidence
             Require(deletion.Operation != Guid.Empty && operations.Add(deletion.Operation) &&
                 deletion.Revision == state.Revision - 1 && deletion.Reason is "count" or "bytes" or "total" &&
                 state.Backups.Any(b => b.Id == deletion.Id && b.Format == 2 && !b.Pinned));
+    }
+
+    // FIN-2: a decision always names the operation it was made about; Prior keeps every operation a Retry closed.
+    private static void ValidateDecision(ManagedIndex state, Mirror mirror, HashSet<Guid> operations)
+    {
+        if (mirror.Prior is { } prior)
+        {
+            Require(prior.Length is > 0 and <= Mirror.PriorLimit && mirror.Decision != null);
+            foreach (var operation in prior) Require(operation != Guid.Empty && operations.Add(operation));
+        }
+        if (mirror.Decision is not { } d)
+        {
+            Require(mirror.State != MirrorState.LocalOnly);
+            return;
+        }
+        Require(Enum.IsDefined(d.Kind) && d.Operation != Guid.Empty && d.Revision > 0 && d.Revision < state.Revision &&
+            d.Attempts is >= 0 and <= 4 && Utc(d.At) && d.At != DateTimeOffset.MinValue &&
+            d.Proof is MirrorDecision.None or MirrorDecision.Verified or MirrorDecision.NotPerformed or MirrorDecision.Unused
+                or MirrorDecision.Unproven);
+        bool closed = d.Proof is MirrorDecision.NotPerformed or MirrorDecision.Unused;
+        Require(d.Kind == ExternalDecision.Retry && closed || d.Attempts == mirror.Attempts);
+        bool verified = d.Proof == MirrorDecision.Verified && mirror.State == MirrorState.Verified && d.Operation == mirror.Operation;
+        Require(d.Kind switch
+        {
+            ExternalDecision.Acknowledge => d.Proof == MirrorDecision.None && mirror.State == MirrorState.NeedsDecision &&
+                d.Operation == mirror.Operation && d.Attempts == mirror.Attempts,
+            ExternalDecision.KeepLocalOnly => verified || (mirror.State == MirrorState.LocalOnly && d.Operation == mirror.Operation &&
+                closed) || (d.Proof == MirrorDecision.Unproven && mirror.State == MirrorState.NeedsDecision && d.Operation == mirror.Operation),
+            _ => verified || (closed && d.Operation != mirror.Operation && mirror.Prior is { Length: > 0 } p && p[^1] == d.Operation &&
+                mirror.State != MirrorState.LocalOnly)
+        });
     }
 
     internal static void ValidatePlan(ManagedPlan plan)

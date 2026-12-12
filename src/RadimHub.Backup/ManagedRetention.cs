@@ -28,7 +28,7 @@ internal static class ManagedRetention
     // An item retention may remove once a newer qualified replacement exists (also used for Count rollover).
     internal static bool Replaceable(ManagedArtifact item, ManagedPlan policy, IReadOnlySet<Guid> held) =>
         item.HistoricalRevision == null && item.Sequence != null && !item.Pinned && !held.Contains(item.Id) && item.Scope == policy.Scope && item.Complete &&
-        item.External is null or { State: MirrorState.Verified };
+        item.External is null or { State: MirrorState.Verified } or { Settled: true };
 
     internal static RetentionProposal Plan(ManagedIndex state, IReadOnlySet<Guid> verified)
     {
@@ -60,7 +60,7 @@ internal static class ManagedRetention
                 string reason = pending ? "pending" : held.Contains(item.Id) ? "unresolved" : item.Pinned ? "pin" : item.Sequence == null ? "unordered" :
                     item.HistoricalRevision != null ? "historical" : progress.NeedsDecision || !policy.Enabled ? "policy" :
                     item.Scope != scope ? "scope" : !item.Complete ? "incomplete" :
-                    item.External is { State: not MirrorState.Verified } ? "external" :
+                    item.External is { State: not MirrorState.Verified, Settled: false } ? "external" :
                     !verified.Contains(item.Id) ? "unproven" : item == keep ? "last" :
                     item.Sequence < keep?.Sequence ? "within" : "newer";
                 reasons.Add(item.Id, reason);
