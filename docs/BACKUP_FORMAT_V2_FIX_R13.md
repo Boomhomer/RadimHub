@@ -127,10 +127,43 @@ Rozhodovací testy: stale revize, neznámá operace a opakované `Retain` jsou o
 
 Sady: Backup.Tests `--managed` 4/4, plná Backup.Tests 24/24 (Release, `artifacts/spb-v2-fix-r13/B/`).
 
+## R13-C Chybějící objekt během odstranění (F02)
+
+`RecoverRemovalAsync` pod `automatic.lock` a writer gate:
+
+| Soubor položky | Důkaz `.removed` | Výsledek |
+| --- | --- | --- |
+| existuje | – | beze změny: ověření identity a zrušení záměru (FIX-B), jinak Uncertain |
+| chybí | existuje a odpovídá | potvrzení odstranění (beze změny) |
+| chybí | existuje, ale neodpovídá | Uncertain, `Deleting` zůstává (neplatná evidence = fail-closed) |
+| chybí | chybí | nové: `RetentionStatus.NeedsDecision` |
+
+Při stavu NeedsDecision:
+
+- `Deleting` se přesune do `Unresolved` (druh `removal`, důvod `unproven-{count,bytes,total}`, artefakt, plán, revize plánu, 0 rezervovaných bajtů).
+- Položka zůstává v evidenci, započítává se do rozpočtu a není kandidátem ani ponechanou náhradou (`unresolved`).
+- Důkaz odstranění se dodatečně nevyrábí a mazání se nepředstírá.
+- Receipt položky se před přesunem ověří, jinak Uncertain.
+- Retence je jako celek ve stavu NeedsDecision, dokud je některá nerozhodnutá removal operace (`ManagedRetention.Plan` vrací NeedsDecision bez odstranění).
+- `CheckManagedAsync` po přesunu pokračuje. Nezávislé plány zálohují, mirrory běží. Plán dotčené položky je blokován do rozhodnutí.
+
+Rozhodnutí přes stejné API jako v R13-B:
+
+- `Reconcile` uzavře záznam jen tehdy, když původní objekt existuje a ověří se proti receiptu (identita, délka, SHA). Výsledkem je Verified a položka zůstává.
+- Pokud objekt chybí, `Reconcile` nic nezmění. Cizí objekt pod stejným jménem se odmítne a nic se nezmění.
+- `Retain` záznam potvrdí. Položka zůstává evidovaná a chráněná. Retence ostatních položek a plán smějí pokračovat.
+
+Testy (Restore.Tests):
+
+- `RemovalCrash`: skutečné ukončení procesu při Removed a dva restarty. Výsledek je izolovaná removal operace, profil neblokován, 3 položky zachovány. Dále stale revize, `Reconcile` beze změny, `Retain`, retence vrací `unresolved` bez odstranění, nová capture stejného plánu Verified, všechny soubory zachovány.
+- `Retention`: přerušení po záměru, objekt přesunut pryč, NeedsDecision a retence NeedsDecision. Cizí soubor pod jménem se odmítne bez změny. Návrat původního objektu → `Reconcile` Verified, `Unresolved` prázdné. Pak původní kvalifikovaná retence Satisfied.
+
+Výsledky: Restore.Tests `Managed`, `Retention` a `RemovalCrash` 3/3, Backup.Tests `--managed` 4/4, RadimHub.Tests `--settings-integration` 15/15 (konzument `CheckManagedAsync`). Vše v Release, `artifacts/spb-v2-fix-r13/C/`.
+
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
 - R13-B hotovo: obnova přerušené capture, `.staged`, izolace `Unresolved` a rozhodovací API s testy ukončení procesu.
 - Budget pro izolované rezervace se vynucuje až v R13-D.
-- Rozhodnutí `Reconcile` pro druh `removal` zatím vrací NeedsDecision beze změny. Doplní ho R13-C.
-- Další krok R13-C.
+- R13-C hotovo: chybějící objekt bez důkazu je izolované rozhodnutí. `Reconcile` a `Retain` pro removal.
+- Další krok R13-D (rozpočty a rollover, klasifikace zrušení, anomálie hodin).

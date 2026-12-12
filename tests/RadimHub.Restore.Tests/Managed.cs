@@ -120,6 +120,29 @@ internal static partial class TransactionTests
         Require(await owner.RecoverRemovalAsync(Profile) == RetentionStatus.Blocked);
         state = owner.InspectManaged(Profile);
         Require(state.Deleting == null);
+        // R13-C: the target disappears after the removal intent but without its proof.
+        owner.Checkpoint = point => { if (point == ManagedPoint.RemovalIntent) throw new IOException("injected"); };
+        try { await owner.RetainManagedAsync(Profile, state.Revision, coverage); throw new Exception("No interruption"); }
+        catch (IOException) { }
+        owner.Checkpoint = null;
+        var removal = owner.InspectManaged(Profile).Deleting!;
+        File.Move(target, target + ".away");
+        Require(await owner.RecoverRemovalAsync(Profile) == RetentionStatus.NeedsDecision);
+        var held = owner.InspectManaged(Profile);
+        var open = held.Open.Single();
+        Require(held.Deleting == null && open.Kind == "removal" && open.Operation == removal.Operation && open.Artifact == old.Id &&
+            open.Reason == "unproven-" + removal.Reason && held.Backups.Any(b => b.Id == old.Id));
+        Require(await owner.RetainManagedAsync(Profile, held.Revision, coverage) == RetentionStatus.NeedsDecision);
+        File.WriteAllText(target, "foreign");
+        Reject(() => owner.DecideManagedAsync(Profile, held.Revision, open.Operation,
+            AutomaticBackups.ManagedDecision.Reconcile).GetAwaiter().GetResult());
+        Require(File.ReadAllText(target) == "foreign" && owner.InspectManaged(Profile).Revision == held.Revision);
+        File.Delete(target);
+        File.Move(target + ".away", target);
+        Require((await owner.DecideManagedAsync(Profile, held.Revision, open.Operation, AutomaticBackups.ManagedDecision.Reconcile))
+            .Outcome == LocalOutcome.Verified);
+        state = owner.InspectManaged(Profile);
+        Require(state.Unresolved == null && state.Backups.Any(b => b.Id == old.Id));
         owner.Checkpoint = point =>
         {
             if (point != ManagedPoint.RemovalIntent) return;
@@ -175,11 +198,40 @@ internal static partial class TransactionTests
             {
                 await Run(dir, "managed-recover", false);
                 var state = owner.InspectManaged(Profile);
-                Require((state.Deleting != null) == (p == ManagedPoint.Removed));
+                // R13-C: after a kill between deletion and its proof the removal is an isolated decision, never a
+                // whole-profile block, and the missing item stays recorded.
+                Require(state.Deleting == null && (state.Open.SingleOrDefault() is { Kind: "removal", Acknowledged: false } u
+                    ? p == ManagedPoint.Removed && u.Artifact == before.Backups[1].Id && u.Operation == before.Deleting?.Operation
+                    : p != ManagedPoint.Removed));
                 Require(state.Backups.Length == (p >= ManagedPoint.RemovalProved ? 2 : 3));
                 foreach (var item in new[] { before.Backups.First(), before.Backups.Last() })
                     using (await owner.OpenManagedAsync(Profile, item.Id)) Require(state.Backups.Any(b => b.Identity == item.Identity));
             }
+            if (p == ManagedPoint.Removed) await Undecided(owner, dir);
         }
+    }
+
+    private static async Task Undecided(AutomaticBackups owner, string dir)
+    {
+        var state = owner.InspectManaged(Profile);
+        var open = state.Open.Single();
+        var all = state.Backups.Select(b => b.Id).ToHashSet();
+        var files = Directory.GetFiles(Path.Combine(dir, "managed")).Order().ToArray();
+        var proposal = ManagedRetention.Plan(state, all);
+        Require(proposal.Status == RetentionStatus.NeedsDecision && proposal.Rows.All(r => !r.Remove) &&
+            proposal.Rows.Single(r => r.Artifact.Id == open.Artifact).Reason == "unresolved");
+        // The same plan waits for the decision; the result is no capture and no change.
+        Require((await owner.RunManagedAsync(Profile, Plan, default)).Count == 0);
+        Require((await owner.DecideManagedAsync(Profile, state.Revision, open.Operation, AutomaticBackups.ManagedDecision.Reconcile))
+            .Outcome == LocalOutcome.NeedsDecision && owner.InspectManaged(Profile).Revision == state.Revision);
+        Reject(() => owner.DecideManagedAsync(Profile, state.Revision + 1, open.Operation,
+            AutomaticBackups.ManagedDecision.Retain).GetAwaiter().GetResult());
+        await owner.DecideManagedAsync(Profile, state.Revision, open.Operation, AutomaticBackups.ManagedDecision.Retain);
+        var kept = owner.InspectManaged(Profile);
+        var after = ManagedRetention.Plan(kept, all);
+        Require(kept.Open.Single() == open with { Acknowledged = true } && kept.Backups.Length == state.Backups.Length &&
+            after.Status != RetentionStatus.NeedsDecision && after.Rows.Single(r => r.Artifact.Id == open.Artifact) is { Remove: false, Reason: "unresolved" });
+        Require((await owner.RunManagedAsync(Profile, Plan, default)).Single().Outcome == LocalOutcome.Verified);
+        Require(files.All(File.Exists));
     }
 }

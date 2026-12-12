@@ -104,7 +104,8 @@ public sealed partial class AutomaticBackups
             Save(state, state.WithOpen([.. rest, open with { Acknowledged = true }]));
             return new(open.Plan, LocalOutcome.NeedsDecision);
         }
-        if (open.Kind == UnresolvedOperation.Removal) return new(open.Plan, LocalOutcome.NeedsDecision);
+        if (open.Kind == UnresolvedOperation.Removal)
+            return await ReconcileRemovalAsync(state, open, token).ConfigureAwait(false);
         var result = await BackupFiles.RecoverUnpublishedAsync(_directory, operation, ManagedArtifact.NameOf(operation),
             engine.Registry, token).ConfigureAwait(false);
         if (token.IsCancellationRequested || result.State == V2PublicationState.Cancelled)

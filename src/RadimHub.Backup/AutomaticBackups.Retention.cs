@@ -91,9 +91,21 @@ public sealed partial class AutomaticBackups
         using var lease = LockIndex();
         using var gate = engine.EnterLocalBackup() ?? throw new InvalidOperationException("Restore coordination required.");
         var state = LoadIndex(profile);
-        if (state.Deleting == null) return RetentionStatus.NotRequested;
+        if (state.Deleting is not { } intent) return RetentionStatus.NotRequested;
         try
         {
+            var item = state.Backups.Single(b => b.Id == intent.Id);
+            if (!Exists(Path.Combine(_directory, item.Name)) && !Exists(Part($"{intent.Operation:N}.removed")))
+            {
+                // R13-C: the object is gone but nothing proves this removal took it. No proof is made up after the fact
+                // and the item is not dropped: it stays recorded, protected and counted, awaiting an explicit decision.
+                CheckReceipt(item);
+                var plan = state.Plans.Single(p => p.Policy.Id == item.Plan).Policy;
+                var open = new UnresolvedOperation(UnresolvedOperation.Removal, intent.Operation, plan.Id, plan.Revision,
+                    item.Scope!, engine.Time.GetUtcNow(), "unproven-" + intent.Reason, 0, item.Id, false);
+                Save(state, state.WithOpen([.. state.Open, open]) with { Deleting = null });
+                return RetentionStatus.NeedsDecision;
+            }
             await FinishRemoval(state, token).ConfigureAwait(false);
             return RetentionStatus.Blocked; // Re-plan only with fresh restore coverage.
         }
@@ -101,6 +113,17 @@ public sealed partial class AutomaticBackups
         {
             return RetentionStatus.Uncertain;
         }
+    }
+
+    // Reconcile of an unresolved removal: only the original object, verified against its receipt, closes it.
+    private async Task<LocalRun> ReconcileRemovalAsync(ManagedIndex state, UnresolvedOperation open, CancellationToken token)
+    {
+        var item = state.Backups.Single(b => b.Id == open.Artifact);
+        if (!Exists(Path.Combine(_directory, item.Name))) return new(open.Plan, LocalOutcome.NeedsDecision);
+        CheckReceipt(item);
+        using (await VerifiedLease(item, token).ConfigureAwait(false))
+            Save(state, state.WithOpen(state.Open.Where(u => u.Operation != open.Operation)));
+        return new(open.Plan, LocalOutcome.Verified, item);
     }
 
     private async Task<ManagedIndex> FinishRemoval(ManagedIndex state, CancellationToken token)

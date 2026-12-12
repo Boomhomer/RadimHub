@@ -19,11 +19,15 @@ public sealed partial class AutomaticBackups
     internal async Task<ManagedBatch> CheckManagedAsync(Guid profile, Guid? runNow, CancellationToken token,
         IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
     {
+        var status = RetentionStatus.NotRequested;
         if (InspectManaged(profile).Deleting != null)
-            return new([], await RecoverRemovalAsync(profile, token).ConfigureAwait(false), []);
+        {
+            // An unproven removal becomes an isolated decision (R13-C); the rest of the profile then carries on.
+            status = await RecoverRemovalAsync(profile, token).ConfigureAwait(false);
+            if (status != RetentionStatus.NeedsDecision) return new([], status, []);
+        }
         var runs = await RunManagedAsync(profile, runNow, token).ConfigureAwait(false);
         var transfers = new List<MirrorRun>();
-        var status = RetentionStatus.NotRequested;
         if (runs.Any(r => r.Outcome == LocalOutcome.Uncertain)) return new(runs, RetentionStatus.Blocked, transfers);
         try
         {
