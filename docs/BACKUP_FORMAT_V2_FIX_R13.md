@@ -399,6 +399,21 @@ Výsledky:
 - Etapa 07: NO-GO do nezávislého review FIX A–G a R13.
 - 08A: F05, síť a zámky během přenosu.
 - Žádný merge, vydání ani změna verze. Vydání se netýká žádné komponenty, protože jde o interní změny na pracovní větvi.
+
+### 7. Navazující review a HOTFIX-Q04
+
+Review SPB-V2-REVIEW-FIX-R13 (vlastní ověření autora, ne nezávislé review) našlo nálezy řady Q. P1 a P2 opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), ostatní čekají na své brány. Stav v [ROADMAP](ROADMAP.md).
+
+| Nález | Priorita | Týká se | Stav | Brána |
+|---|---|---|---|---|
+| SPB-Q04-F02 | P1 | R13-D3 a retence: po schválení vrácených hodin retence řadila podle PublishedUtc a mazala nové capture | opraveno v QH-B (pořadí rezervace), čeká na nezávislé review | nezávislé review HOTFIX-Q04 |
+| SPB-Q04-F01 | P2 | R13-D1: po dosažení stropu při zápisu plný zápis každých 15 min | opraveno v QH-C (omezené čekání), čeká na nezávislé review | nezávislé review HOTFIX-Q04 |
+| SPB-Q04-F03 | P3 | R13-B: ověřená izolovaná capture staré revize plánu nemá výstup | otevřeno | před rozhodovacím UI 07B |
+| SPB-Q05-F01 | P3 | R13-E: zakázané cesty QualificationWorkspace dodává volající, porovnání je lexikální | otevřeno | před produkční kvalifikací |
+| SPB-V1-RENAME-TRANSIENT | – | V1 RestoreCoordinator: odepřený přesun adresáře jako IOException se neopakuje | potvrzeno jen pro V1, neopraveno | před vydáním |
+| OBS-R13-06 (D03) | – | gap-before-first-member: jiná kategorie odmítnutí | známá odchylka, nejde o čistý PASS | zůstává evidována |
+| R13-F05 | – | síť a zámky během přenosu | otevřeno | 08A |
+| OBS-Q02-01, OBS-Q03-01 až 03, OBS-Q05-01 a 02 | – | pozorování bez opravy | evidováno v reportu review | podle reportu |
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.

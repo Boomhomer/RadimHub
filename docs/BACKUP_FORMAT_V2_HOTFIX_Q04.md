@@ -193,9 +193,83 @@ Harness Q z review je zkopírován beze změny do `artifacts/spb-v2-hotfix-q04/h
   | Restore `--only Managed Retention RemovalCrash QualificationIsolation` | 4/4 |
   | Settings Integration | 15/15 |
   | Harness Q | F01 a F02 EXPECTED, F03 FINDING |
+## QH-D – finální ověření a report
+
+Toto je vlastní ověření autora oprav (Claude Code), **ne nezávislé review**.
+
+### Commity a prostředí
+
+| Blok | Commit | Obsah |
+|---|---|---|
+| baseline | `bb7c97f` | FIX-R13 (R13-G) |
+| QH-A | `a66afdd` | inventura, reprodukce F01/F02 |
+| QH-B | `95f50fc` | F02: pořadí rezervace |
+| QH-C | `18bd9e0` | F01: omezené čekání po stropu |
+| QH-D | commit s touto sekcí | jen dokumentace (`docs/`), kód beze změny proti `18bd9e0` |
+
+- Finální SHA kódu: `18bd9e0df993cbe5352219727dd28f2daa304395`. Všechny sady a harnessy níže běžely na něm a na čistém stromu (`dirty=0`). Commit QH-D mění jen dokumenty, a proto se sady po něm neopakují.
+- Prostředí: Windows 11 (10.0.26300), .NET SDK 10.0.405, runtime 10.0.16, lokální NTFS, syntetické izolované profily v ignorovaném `artifacts/spb-v2-hotfix-q04/`. Žádná skutečná data ani zálohy uživatele.
+
+### Stav nálezů
+
+| Nález | Před (bb7c97f) | Po (18bd9e0) |
+|---|---|---|
+| SPB-Q04-F02 (P1) | FINDING: po schválení vrácených hodin retence odstranila 4/4 nové capture | EXPECTED: ponechány dvě poslední skutečné capture, 0/4 odstraněno, shodně s kontrolou bez anomálie |
+| SPB-Q04-F01 (P2) | FINDING: 16 plných zápisů za 16 ticků po 15 min | EXPECTED: 3 zápisy (0, 60, 180 min), mezi nimi bez I/O, nikdy zelený výsledek |
+| SPB-Q04-F03 (P3) | FINDING | FINDING, mimo rozsah |
+| SPB-Q05-F01 (P3) | FINDING (W1, W2) | FINDING, mimo rozsah |
+
+### Finální sady (nově naměřeno, Release)
+
+Skript `artifacts/spb-v2-hotfix-q04/D-18bd9e0/run-final.ps1` je kopií skriptu R13-G beze změn. Používá `--artifacts-path`, `--disable-build-servers` a `RestoreLockedMode`, každá sada má vlastní TEMP, TMP a `RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT`. Souhrn `logs/summary.txt` má SHA-256 s prefixem 5ED6AAEDA17E1074.
+
+| Sada | Výsledek | Doba |
+|---|---|---|
+| Backup.Tests (plná) | 27/27 | 111 s |
+| Restore.Tests (plná) | 50/50 | 282 s |
+| Compat | 4/4 | 13 s |
+| Calendar Transfer | 15/15 | 28 s |
+| Settings Integration | 15/15 | 16 s |
+| Settings Shell | 7/7 | 12 s |
+| Synapse XML restore | 10/10 | 21 s |
+| Synapse live validation | 5/5 | 13 s |
+| Shell Release build | exit 0 | – |
+
+Backup.Tests má o dva testy víc než v R13-G, a to nové testy HOTFIX-Q04.
+
+### Reprodukce (nově naměřeno)
+
+- **Harness Q** (nezměněná kopie z review, `Q.cs` prefix 12D95BEF): exit 0, `findings=3 broken=0`. F01 a F02 EXPECTED, zbývají F03, Q05-W1 a Q05-W2. Log `qh-d-harnessQ-18bd9e0.log` má prefix A756A31D103D965D.
+- **Harness R13-G** (kopie `artifacts/spb-v2-fix-r13/harness-G` beze změny, hash zdrojů shodný):
+  - `main`: exit 0, `controls failed: 0`, F01 (reserved i write), F02, F03, F04 a F07 se nereprodukují. Prefix 3FCBB965D8043A08.
+  - `d05`: 0 neočekávaných, živý koordinátor odmítnut, živý soubor zůstal `old`. Prefix 19964D57D55B51E6.
+  - `d03`: exit 1, **není čistý PASS**. Jeden označený případ `gap-before-first-member` (reader Structure, směrování UnknownFormat), tedy známá odchylka OBS-R13-06. Log je bajtově shodný s R13-G (prefix 7A42ED259850761C). HOTFIX-Q04 nemění reader V2 ani směrování (`git diff bb7c97f 18bd9e0` mění jen managed evidenci, plánování a retenci).
+
+### Nespuštěno a zbývající rizika
+
+- Nezávislé review neproběhlo. Autor oprav ho provést nemůže.
+- Nespuštěny: vizuální kontrola (žádná změna UI), testy ostatních modulů (nezávisí na managed evidenci), 08A (NAS, napájení, velké běhy) a dlouhodobý provoz automatiky.
+- Starý proces s novou evidencí je ověřen jen nepřímo: test odmítnutí neznámého pole při dekódování a kontrola, že bez nových hodnot se nová pole nezapisují. Binárka před HOTFIX-Q04 proti nové evidenci spuštěna nebyla.
+- Neočíslované V2 položky (z doby před QH-B) mohou zablokovat rollover, dokud uživatel nezvýší Count nebo rozpočet (viz konzervativní režim). Interní evidence V2 zatím nemá skutečné uživatele.
+- Při čekání po stropu hlásí každý tick `NeedsDecision/budget`. Shell to ukazuje jako nezdařenou úlohu, stejně jako dříve, jen bez I/O.
+
+### Brány
+
+| Položka | Brána |
+|---|---|
+| HOTFIX-Q04 (F01, F02) | GO pouze k nezávislému review |
+| SPB-Q04-F03 | před rozhodovacím UI 07B |
+| SPB-Q05-F01 | před produkční kvalifikací |
+| R13-F05 | 08A |
+| SPB-V1-RENAME-TRANSIENT | před vydáním |
+| D03 / OBS-R13-06 | známá odchylka, evidována |
+| Veřejná aktivace V2, etapa 07 a 08, merge do `main`, verze, vydání, `artifacts/current` | NO-GO |
+
+Verze: žádná komponenta se nevydává. Změny jsou interní na pracovní větvi a zadání vydání zakazuje.
+
 ## Stav předání
 
-- Hotovo: QH-A (inventura, baseline), QH-B (F02), QH-C (F01).
-- Zbývá: QH-D (plné sady, dokumentace, report).
-- Testy: baseline harness Q na bb7c97f, exit 0, 5 nálezů (F01, F02, F03, Q05-W1, Q05-W2), 0 vad harnessu.
-- Build: na jiném počítači je potřeba nové sestavení, `artifacts/` se nepřenáší.
+- Hotovo: QH-A (inventura, baseline), QH-B (F02), QH-C (F01) a QH-D (finální sady, harnessy, dokumentace).
+- Testy: viz QH-D. Vše prošlo, D03 se známou odchylkou OBS-R13-06.
+- Build: na jiném počítači je potřeba nové sestavení, `artifacts/` se nepřenáší. Výsledky jsou zapsané výše.
+- **Blokace pro uživatele:** nezávislé review HOTFIX-Q04 musí provést agent, který posuzované změny neimplementoval. Claude Code je autorem FIX-F/G, R13 i HOTFIX-Q04. Do té doby nezahajovat etapu 07, neaktivovat V2 a neslučovat do `main`.
