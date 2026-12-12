@@ -145,7 +145,7 @@ První běh laboratoře skončil `Neznámé umístění laboratoře`, protože `
 | G07-F03 P2 | Dispose změnil ReadOnly vnějšího souboru | opraveno (46f0e15) | g2 Links, Q05-W5 | best-effort zbytek (`Residue`) | Restore | review |
 | Pathfinder MemoryPath | blokováno | most doložen jen v testovacím hostu (3c5fe0c), produkce blokována | lab-pathfinder, V1 14/14 | AppPaths, chybějící dokument a živý editor neověřeny | Restore + Pathfinder | samostatný souhlas po review |
 | Prism assets | blokováno | audit dokončen, **blokace zachována** | V1 6/6, IC-D7 3/3, Compat | chybí transakční kolekce | Restore + Prism | samostatný návrh |
-| BFX7-F01 P2 | – | **nový, otevřený** | Q03-H 2× BROKEN | trvalá rezervace izolované neprovedené capture | Backup | rozhodnutí před Reconcile v 07B |
+| BFX7-F01 P2 | Q03-H 2× BROKEN, trvalá rezervace | opraveno se souhlasem uživatele (autorské ověření, viz níže) | ReconcileNotPerformed, plný Q bez selhání | legacy otevřené capture bez bound se dál neuzavírají (`unknown-reservation`) | Backup | cílené review jako autorská změna |
 | R13-F05, V1 rename, OBS-R13-06/D03, externí NeedsDecision, trvalá coverage, sidecary, P-01–P-07, GAP | otevřeno | beze změny | Q08 OBS, d03 | dle ROADMAP | dle ROADMAP | 08A / před vydáním / 07B |
 
 **Rozhodnutí pro 07B.** Interní opravy: **GO pouze k cílenému nezávislému review BFX**, s otevřeným BFX7-F01 k rozhodnutí. Napojení rozhodovacího UI, managed automatiky, kvalifikace a rozšířené obnovy Pathfinderu: NO-GO do review a samostatného souhlasu. Produkční obnova Prismu a Pathfinderu: blokována. Veřejná V2, 08A/08B, merge, vydání, verze a `artifacts/current`: NO-GO. Verze žádné komponenty se nemění, jde o interní práci na pracovní větvi.
@@ -153,7 +153,51 @@ První běh laboratoře skončil `Neznámé umístění laboratoře`, protože `
 ### Stav předání po BFX-7
 
 - Hotovo: RO-1 až RO-6, BFX-1 až BFX-7.
-- Otevřené: BFX7-F01 a nálezy v mapě výše.
+- Otevřené: nálezy v mapě výše. BFX7-F01 byl později opraven, viz následující sekce.
 - Projekt se sestaví (Release, locked restore). Jiný počítač potřebuje nové sestavení, protože `artifacts/` se nepřenáší.
 - Logy, snímky a harnessy zůstávají v `artifacts/spb-v2-07b-fix`. Smazány jsou jen regenerovatelné buildy a pracovní adresáře `final/`.
 - Další krok: cílené nezávislé review oprav BFX agentem, který je neimplementoval, a rozhodnutí o BFX7-F01. Další etapa se nezahajuje.
+
+### BFX7-F01 · oprava se souhlasem uživatele (autorská změna Claude Code)
+
+Uživatel schválil cílenou opravu: Reconcile smí uzavřít izolovanou operaci se stavem NotPerformed, pokud existující mechanismus prokáže, že publikace neproběhla a neexistuje rozporný důkaz. Tuto změnu navrhl, implementoval a testoval Claude Code. **Jde o autorské ověření, ne o nezávislé review.**
+
+**Kontrakt** (`DecideManagedAsync`, jedna nová větev, jinak beze změny):
+
+- **Kdy se operace uzavře:** jen když jsou splněny všechny podmínky:
+  - `RecoverUnpublishedAsync` vrátí `NotPerformed` (pod zámkem operace: žádný intent, ready, publishing, complete ani decision záznam, nic na finálním jménu, staging chybí nebo byl odstraněn podle vlastní staged identity);
+  - evidence operace nemá zaznamenaný intent (`open.Intent == null`);
+  - předchozí kontroly prošly: revize indexu, existence operace, známý bound a shoda intentu.
+- **Co se změní:** v jednom uložení se odstraní jen tato otevřená operace, tím se uvolní právě její rezervace. Výsledek je `Failed` s důvodem `not-performed`.
+- **Co se nezmění:**
+  - `PlanProgress` (Verified, Attempt, Retry, Failures, NeedsDecision, Hold), kadence ani novější capture;
+  - `LastSequence` a číslo operace zůstává spotřebované;
+  - položky, piny ani cizí objekty.
+- **Historická revize a scope** se pro uzavření neposuzují, protože se týkají jen přijetí záznamu. Proto větev stojí před nimi. Neprovedená operace staré revize už se tak nezasekne na `historical-proof` nebo `historical-scope`.
+- **Při nejistotě zůstane operace, rezervace i soubory beze změny.** Nejistotou se rozumí: překážka, cizí objekt pod jménem stagingu, staging bez staged záznamu, objekt na finálním jménu, intent, `Unused` nebo chyba čtení.
+- **Idempotence a zotavení:**
+  - Přerušení po odstranění stagingu a před uložením zanechá stav bez stagingu. Další Reconcile se rozhodne stejně.
+  - Opakované rozhodnutí se zastaralou i aktuální revizí je odmítnuto a nic nezmění, protože operace už neexistuje.
+- **Beze změny zůstávají:** `RecoverCaptureAsync`, `Unused` s intentem, `unknown-reservation` pro staré operace bez bound (záměrné zpřísnění BFX-2) i formát evidence.
+
+**Testy** (Release, výstupy `artifacts/spb-v2-07b-fix/bfx7f01`):
+
+- **Nový `Managed Reconcile closes an isolated capture proven not performed (BFX7-F01)`** (`ManagedNotPerformed.cs`). Skutečné ukončení vlastního potomka v bodě StagingRecorded, pak izolace při obnově.
+  - Uzavření: `locked` (zamčený staging, Retain, plán revize 2, novější capture s číslem 2), `hardlink` (rekonfigurace, operace historická) a `interrupted` (staging již odstraněn).
+  - V každém z nich: s překážkou Reconcile nic nezmění (index bajtově shodný). Po odstranění překážky `Failed/not-performed`, žádná otevřená operace, staging pryč, revize +1, progress, položky a `LastSequence` beze změny. Opakování (staré i aktuální revize, Retain) je odmítnuto beze změny. Další capture dostane číslo `LastSequence + 1`.
+  - Zachování: `unstaged` (StagingCreated), `swapped` (cizí obsah pod jménem stagingu) a `final-name` (objekt na finálním jménu). Dvakrát NeedsDecision, index i všechny soubory bajtově shodné.
+- **Negativní kontrola:** s dočasně vypnutou větví nový test selže na kontrole uzavření (`managed-negative-control.log`, 7/8). Oprava byla vrácena a diff ověřen.
+- **Backup `--managed`:** 8/8 (`managed.log` 474A869348DFE799).
+- **Restore `--only Managed Retention RemovalCrash QualificationIsolation`:** 4/4.
+- **Settings Integration:** 15/15.
+- **R13 main:** `controls failed: 0`.
+- **Plný harness Q:**
+  - S očekáváním R13-B (`Failures == 1`) nyní Q03-H hlásí `Failed, failures=0, staging left=False`, tedy stále 2 BROKEN (`harness-Q-before-expectation.log` 75E2DF39B0383B7F).
+  - Tento počet odporuje schválené podmínce nepřepisovat progress. Proto kopie `bfx7f01/harness/Q` (Q.cs 1783AA27DFB31F6B) mění jen tuto podmínku na „Failures beze změny“ a přidává kontrolu odmítnutí opakování. Originál a kopie BFX-7 jsou nedotčené.
+  - Výsledek: `findings=0 broken=0` (87C5F8952588A017). Q03-H hardlink a locked reconcile CONTROL, swapped CONTROL (cizí objekt zachován). Q03-K čtyřikrát EXPECTED. Q04-F01/F02/F03, Q05-W1 až W6 a Q08 beze změny.
+- **Rozsah:** jen nová větev ve sdílené metodě. Plné sady se po této změně neopakovaly. Platí výsledky BFX-7 na 3c5fe0c pro ostatní cesty a cílené testy výše pro dotčenou cestu.
+
+**Zbytkové riziko:**
+
+- Izolovaná operace bez bound (z doby před BFX-2) zůstává zablokovaná i při doložené neprovedenosti.
+- Externí smazání stagingu během izolace vede k `NotPerformed`, a tedy k uvolnění. To je bezpečné, protože bez intentu nemohla publikace proběhnout.

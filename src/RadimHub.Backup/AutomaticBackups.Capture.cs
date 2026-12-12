@@ -192,6 +192,17 @@ public sealed partial class AutomaticBackups
             engine.Registry, token).ConfigureAwait(false);
         if (token.IsCancellationRequested || result.State == V2PublicationState.Cancelled)
             return new(open.Plan, LocalOutcome.Cancelled);
+        // BFX7-F01: NotPerformed is the same durable proof RecoverCaptureAsync accepts (no intent, ready, publishing,
+        // complete or decision record, nothing at the final name, staging absent or removed here by its staged identity).
+        // With no intent recorded for the operation either, nothing was published: release exactly this operation and its
+        // reservation. Plan progress, cadence, failures and Sequence stay as they are (the number remains consumed);
+        // historical revision and scope only matter when a record would be accepted, so they are not consulted here.
+        // A repeat after an interrupted Reconcile finds the staging gone and decides the same way.
+        if (result.State == V2PublicationState.NotPerformed && open.Intent == null)
+        {
+            Save(state, state.WithOpen(rest));
+            return new(open.Plan, LocalOutcome.Failed, Reason: "not-performed");
+        }
         var progress = state.Plans.Single(p => p.Policy.Id == open.Plan);
         bool historical = progress.Policy.Revision != open.PolicyRevision;
         if (progress.Policy.Scope != open.Scope)
