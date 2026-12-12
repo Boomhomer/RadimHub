@@ -60,3 +60,9 @@ Finální vizuální sada má 77 ověřených PNG v visual, seznam visual/manife
 Release Shell a RadimHub.Tests 0 chyb, 0 varování. Parametr ui nahrazen scénáři boundary, manual, draft, preview, apply, visual, matrix, read, recovery, space a diagnostics, 11/11 běhů exit 0. --settings-integration 15/15, --settings-shell 7/7. Příkazy a výsledky v runs.txt, ro5-*.log, integration.log a shell.log. Výsledky jsou nově měřené na pracovním kódu tohoto checkpointu.
 
 V1 v1.log 3/3 přes testovací exe --settings-composition --only 'a manual backup of all five|the background check creates|a committed restore through'. Původní UI ve vlastních integračních fixture ověřilo zálohu pěti adaptérů se souhlasem, kontrolu po startu i potvrzenou obnovu. Žádné selhání V1 rename. Následuje předání RO-6.
+
+### RO-6 • uzavření
+
+**GO pouze pro čtení v izolované laboratoři.** Testovaný kód c583f61fad2f0de275046f39c1dfae8197d05559, ověřen proti originu s čistým stromem. Dokumentační checkpoint identifikuje `git log -1 --format=%H --grep="07B RO-6:"`, přesné SHA přebírá úvod následujícího dokumentu BFX. Pouze testy a dokumentace, bez vydání a změny verzí. Pracovní náhled po ověření vlastníka a umístění odstraněn. Zůstávají snímky, sestavení, logy a důkazy v lokálním ignorovaném prostoru.
+
+Nezávislé review se zde neprovádělo. Celá 07B, rozhodovací UI, managed zápisy z UI, produkční kvalifikace, veřejná V2, 08A, 08B, merge a release jsou NO-GO. Otevřené G07-F01/F02/F03, Q04-F03, Q05-F01, OBS01/02/03 a umístění Pathfinder/Prism přecházejí do schválených interních BFX. Další brány z registru 07A v ROADMAP platí včetně V1 rename, D03, R13-F05, externího NeedsDecision, trvalé coverage a GC sidecarů. Po BFX cílené nezávislé review a samostatná autorizace připojení.

@@ -67,6 +67,16 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-07B-RO • pouze pracovní větev
+
+[Čtecí diagnostika](BACKUP_FORMAT_V2_07B_RO.md) je v testovací laboratoři. Samostatná pozorování žurnálu, inventáře, evidence a úloh neudělují oprávnění k zápisům ani úklidu. P-06 a CAL-R07/R09 platí ve stejném rozsahu jako v 07A. Níže uvedené blokace 07A zůstávají při předání RO otevřené.
+
+| Další brána | Podmínka |
+|---|---|
+| Interní opravy BFX | Teprve po ověřeném checkpointu RO. G07-F01, F02, Q04-F03 a OBS01–03 patří Backup, Q05-F01 a G07-F03 Restore, umístění adaptérů Pathfinderu a Prismu vlastníkům modulů a Restore. |
+| Připojení 07B | NO-GO. Cílené nezávislé review oprav a samostatný souhlas. Před rozhodováním navíc API pro externí NeedsDecision, trvalý důkaz obnovitelnosti a politika režie a úklidu sidecarů. |
+| 08 a vydání | NO-GO. R13-F05 čeká na zkoušky 08A, V1 rename a D03 na vlastní rozhodnutí před vydáním. Veřejná V2, kvalifikace, merge ani vydání nejsou součástí tohoto kroku. |
+
 ### SPB-V2-07A • 12. 12. 2026 • pracovní větev
 
 [Interní nastavení a výsledky](BACKUP_FORMAT_V2_07A.md) jsou přístupné výhradně v testovacím hostu. Export, náhled a potvrzená obnova pracují s oddělenými syntetickými daty. P-06 je vypnutý návrh v paměti. Veřejná cesta zůstává V1. Souhlas s CAL-R07/R09 a P-06 neodstraňuje blokace G07.
