@@ -36,7 +36,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
-| Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
+| Mastermind | RH-065; redukovaný rozsah schválen 13. 12. 2026, implementace nezahájena | Střední, první vydání orientačně 6/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
@@ -434,7 +434,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | --- | --- | --- |
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
-| RH-065 | Mastermind | Střední priorita, jádro předběžně 8/10, plný rozsah k odhadu; integrace RH-050 Backup Format V2 |
+| RH-065 | Mastermind | Střední priorita, první vydání orientačně 6/10; integrace existujícího Backup V2 |
 | RH-066 | RadimNexus | Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 (RN-01 až RN-06); navazuje RH-072 ADX |
 
 #### RH-063 – AddressBook
@@ -447,31 +447,15 @@ Vlastní archivní kontejner pro celosystémové JSON zálohy s kompresí, kontr
 
 #### RH-065 – Mastermind
 
-Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, orientační náročnost jádra 8/10, plný rozsah k novému odhadu; schváleno k plánování, nikoli k zahájení implementace. Následující produktový rozsah obnovuje doložená rozhodnutí z podrobného plánování a návrhu roadmapy 3.0 ze 4. 12. 2026.
+Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli jeho úplná náhrada. **Revize rozsahu schválena 13. 12. 2026.** Střední priorita, první vydání orientačně 6/10. Implementace dosud neschválena. Autoritativní rozsah: [MASTERMIND_RH065.md § 0](MASTERMIND_RH065.md#0-závazný-rozsah-prvního-vydání--revize-schválená-13-12-2026).
 
-**Produktové priority**
+- **MM-01:** funkční editor v Shellu, myšlenková mapa, logický strom, organizační diagram a volná struktura, základní grafické vlastnosti, Undo/Redo, bezpečný .mmind.
+- **MM-02:** motivy, obrázky, ikony, vztahy, více listů, jednoduchá knihovna a šablony, hledání, PNG/PDF.
+- **MM-03:** integrace existujícího Backup V2, praktické ověření, nezbytné opravy a vydání.
+- **Testovací rozpočet:** 20–50 a 200 uzlů, dokument do 10 MB, nejvýše 10 minut cílených testů na blok bez dalšího souhlasu. Úplná regrese jen po schválení rozsahu a rozpočtu podle AGENTS.md.
+- **Odloženo, zachováno v plánu:** časová osa, rybí kost, kombinované layouty, další objekty, rozsáhlé knihovny stylů a ikon, vložené přílohy, více otevřených dokumentů, archiv/koš, pokročilé exporty, asociace Windows a spekulativní optimalizace. Úplný backlog viz § 0.3 a historická specifikace.
 
-- Bohaté grafické styly, typografie, hierarchie a způsoby napojování; flexibilní vlastní stylování má přednost před kompatibilitou s cizím formátem.
-- Kompatibilita s formátem `.xmind` je výslovně odložena; není podmínkou první verze.
-- Lokální, plně editovatelná mapa přenositelná jako samostatný soubor; integrace společného zálohování RH-050.
-
-**Funkční rozsah**
-
-- Nekonečné plátno a editor myšlenkových map; model mapy, listů, uzlů a vztahů.
-- Automatická i ruční rozložení, kombinování struktur v mapě, hierarchické větve a volné uzly. Šest navržených struktur: myšlenková mapa, logický strom, organizační diagram, časová osa, rybí kost a volná struktura. Rozsah kombinování ověřit prototypem.
-- Vztahy a spojnice mezi uzly, ohraničení a souhrny.
-- Grafické vlastnosti uzlů, větví a spojnic, typografie, motivy a vlastní styly; dědění stylu na úrovni mapy, úrovně, větve a uzlu; hromadné úpravy.
-- Poznámky a přílohy; Undo/Redo a automatické ukládání.
-- Knihovna map, vyhledávání a šablony.
-- Export PNG, SVG, PDF, JSON a Markdown. OPML a import Markdownu jsou návrhy, nikoli schválené povinné funkce.
-
-**Příprava implementace**
-
-- Po schváleném review 9. 12. 2026 členit MM-A až MM-G na funkční řezy: audit/prototyp; V0.1 jádro; V0.2 struktury; V0.3 grafika a obsah; V0.4 knihovna; V0.5 integrace a přenos; V1.0 kvalifikace celého schváleného rozsahu. Označení jsou pracovní milníky. Přesné hranice a odhady viz § 8 specifikace.
-- Před implementací rozhodnout technologii vykreslování (SkiaSharp je kandidát), detailní datový a souborový kontrakt, algoritmy rozložení a kvalifikační kritéria. Přípona `.mmind` a koncepce ZIP/UTF-8 JSON s binárními prostředky jsou schváleny. Využít existující společnou infrastrukturu RadimNexusu.
-- Průběžně rozšiřovaná produktová specifikace (původně 4. 12., aktualizována 8. 12. 2026) je uložena v [MASTERMIND_RH065.md](MASTERMIND_RH065.md). Je zdrojem podrobného rozsahu, rozlišuje schválené požadavky a návrhové detaily; tato roadmapa jej pouze shrnuje. Zahrnuje také layout inspirovaný Xmind, klávesové ovládání, více otevřených dokumentů, bohatou knihovnu motivů, ikon a šablon, obsahové vlastnosti uzlů, callouty, odkazy mezi mapami, archiv a koš, JSON import/export, textovou osnovu a kvalifikační podmínky. XLSX/CSV jsou Nice to Have; rozšířené diagramy a vlastní datová pole jsou kandidáti. Nezávislé [review Claude](MASTERMIND_RH065_REVIEW.md) bylo vyhodnoceno a závěry R1–R10 schváleny 9. 12. 2026; autoritativní rozhodnutí v § 9.1 specifikace. Produktová specifikace 1.0 čeká na zbývající otevřené body; implementace není zahájena.
-
-Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuální pořadí realizace ostatních kapitol.
+Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. Žádné nové RH-ID, změna priority nebo souhlas se zahájením implementace.
 
 #### RH-067 – Disk Explorer
 
@@ -616,7 +600,7 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 
 ## Orientační zbývající náročnost
 
-Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5 (modernizace IC-A až IC-F dokončena 9. 12. 2026; zbývající backlog RH-027, PF-01 a kandidáti K bez nového odhadu), první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind jádro 8 (celý rozsah k odhadu po MM-A) a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) a System Tray Integration (RH-071) odhadne audit ADX-00, resp. první blok RH-071.
+Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5 (modernizace IC-A až IC-F dokončena 9. 12. 2026; zbývající backlog RH-027, PF-01 a kandidáti K bez nového odhadu), první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind první vydání 6 (revidovaný rozsah 13. 12. 2026) a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) a System Tray Integration (RH-071) odhadne audit ADX-00, resp. první blok RH-071.
 
 ## Historie dokončených etap a původní vývojový plán
 
