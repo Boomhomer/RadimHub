@@ -28,6 +28,8 @@ public sealed class HubHome : Panel
     private IEnumerable<Group> VisibleGroups => _groups.Where(group => group.Active.Count > 0 || ShowPlanned);
     private readonly List<ModuleCard> _buttons = [];
     internal HomeCards Options { get; private set; } = new();
+    private HomeAppearance _appearance = new();
+    private bool _panelShown;
     private bool ShowPlanned => !Options.HidePlanned && _planned.Count > 0;
 
     internal void SetCards(HomeCards options)
@@ -119,6 +121,7 @@ public sealed class HubHome : Panel
         // A new day with another date, name day or holiday may need another clock size (RN-03 review P3-01).
         _clock.ContentSizeChanged += (_, _) => PerformLayout();
         _clock.DayChanged += (_, _) => _data.Refresh(Today);
+        _data.Changed += UpdateLiveCard;
         _dashboard.HeightChanged += (_, _) => PerformLayout();
         SuspendLayout();
         AutoScroll = true; Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
@@ -172,6 +175,29 @@ public sealed class HubHome : Panel
     /// <summary>The Shell's status snapshot (state, tasks, open modules); applied only on a real change.</summary>
     internal void SetOverview(ShellOverview overview) => _data.SetShell(overview);
 
+    internal void SetAppearance(HomeAppearance appearance, bool panelShown)
+    {
+        if (_appearance == appearance && _panelShown == panelShown) return;
+        _appearance = appearance;
+        _panelShown = panelShown;
+        _dashboard.SetSummaryOnly(panelShown);
+        UpdateLiveCard();
+        ApplyPalette(_palette);
+        UpdateActivity(force: false);
+        PerformLayout();
+    }
+
+    private void UpdateLiveCard()
+    {
+        if (_cards.FirstOrDefault(c => c.Module.Id == "Kalendar") is not { } card) return;
+        var calendar = _data.Calendar;
+        string? text = !_appearance.LiveCards ? null : calendar.State == DataState.Ready &&
+            calendar.TodayCount == 0 && calendar.Entries.FirstOrDefault() is { } entry
+            ? HomeDashboard.When(entry, calendar.Today) + " · " + entry.Text
+            : HomeDashboard.CalendarHeadline(calendar);
+        if (card.SetLiveText(text) && Mode == HomeLayoutKind.ApplicationDock) PerformLayout();
+    }
+
     private void ApplyMode()
     {
         SuspendLayout();
@@ -200,7 +226,7 @@ public sealed class HubHome : Panel
             HomeLayoutKind.EditorialWorkspace => OverviewPresentation.Editorial,
             _ => OverviewPresentation.Panel
         };
-        // Classic Grid stays a plain launcher: no overview, no reads.
+        // Classic Grid reads only for an enabled card or panel.
         _dashboard.Visible = Mode != HomeLayoutKind.ClassicGrid;
         _divider.Visible = Mode is HomeLayoutKind.ApplicationDock or HomeLayoutKind.EditorialWorkspace;
         AutoScrollPosition = Point.Empty;
@@ -216,7 +242,7 @@ public sealed class HubHome : Panel
     {
         _palette = palette;
         bool contrast = SystemInformation.HighContrast;
-        BackColor = contrast ? SystemColors.Window : palette.Canvas;
+        BackColor = contrast ? SystemColors.Window : _appearance.Tinted ? palette.Hover : palette.Canvas;
         foreach (Group group in _groups)
             group.Heading.ForeColor = contrast ? SystemColors.WindowText
             : Mode == HomeLayoutKind.EditorialWorkspace ? palette.AccentLight
@@ -247,6 +273,11 @@ public sealed class HubHome : Panel
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
+        UpdateVisibility();
+    }
+
+    internal void UpdateVisibility()
+    {
         _clock.UpdateRunning();
         UpdateActivity(force: false);
     }
@@ -271,9 +302,12 @@ public sealed class HubHome : Panel
     /// </summary>
     private void UpdateActivity(bool force)
     {
-        bool active = !IsDisposed && Visible && Mode != HomeLayoutKind.ClassicGrid &&
+        bool backups = _panelShown || Mode != HomeLayoutKind.ClassicGrid;
+        bool enableBackups = backups && !_data.IncludeBackups;
+        _data.IncludeBackups = backups;
+        bool active = !IsDisposed && Visible && (backups || _appearance.LiveCards) &&
             _form is not { WindowState: FormWindowState.Minimized };
-        bool start = active && (!_active || force);
+        bool start = active && (!_active || force || enableBackups);
         _active = _data.Active = active;
         if (start) _data.Refresh(Today);
     }
@@ -331,6 +365,7 @@ public sealed class HubHome : Panel
         HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count), Options.Size);
         float t = layout.Tier;
         // The clock: 80–110 px time, 18–24 px date and 14–18 px details, growing with the tier.
+        _clock.Configure(_appearance, (width - scroll / _scale - 2 * layout.Side) * .96f);
         _clock.SetSizes(HubClock.MinTimeSize + 30 * t, HubClock.MinDateSize + 6 * t, HubClock.MinDetailSize + 4 * t);
         foreach (PlannedModuleCard card in _planned) card.Tier = layout.CardTier;
         _dashboard.Tier = layout.Tier + .4f * layout.Extra;
@@ -385,10 +420,12 @@ public sealed class HubHome : Panel
         int y = heading.Bottom + Px(5);
         int tile = (width + gap) / columns - gap;
         if (group.Active.Count > 0)
-            y = Grid(group.Active, card => card.HeightForWidth(tile), x, y, columns, tile, gap);
+            y = Grid(group.Active, card => card.HeightForWidth(tile) -
+                (_panelShown && Mode == HomeLayoutKind.ClassicGrid && Adaptive.Columns == 2 && Options.Style != HomeCardStyle.Compact
+                    ? Px(22) : 0), x, y, columns, tile, gap);
         if (ShowPlanned && group.Planned.Count > 0)
         {
-            int chips = Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(175) + gap)));
+            int chips = Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(158) + gap)));
             int chipWidth = (width + gap) / chips - gap;
             y = Grid(group.Planned, card => card.ChipHeight, x, y, chips, chipWidth, gap);
         }
@@ -406,8 +443,9 @@ public sealed class HubHome : Panel
 
     private int ArrangeClassic(HomeLayout layout)
     {
-        int x = Px(layout.Left), width = Px(layout.Width), gap = Px(layout.Gap);
-        int top = Px(18) + _scrollY;
+        bool tight = _panelShown && layout.Columns == 2;
+        int x = Px(layout.Left), width = Px(layout.Width), gap = Px(tight ? 6 : layout.Gap);
+        int top = Px(tight ? 10 : 18) + _scrollY;
         int tile = Math.Min(Px(layout.CardWidth), (width + gap) / layout.Columns - gap);
         // Keep active pairs together and use free columns for the smaller categories.
         int[] next = Enumerable.Repeat(top, layout.Columns).ToArray();
@@ -420,7 +458,7 @@ public sealed class HubHome : Panel
             int y = next.Skip(column).Take(span).Max();
             int left = x + column * (tile + gap);
             int bottom = ArrangeGroup(group, left, y, span * (tile + gap) - gap, span, gap);
-            Array.Fill(next, bottom + Px(14), column, span);
+            Array.Fill(next, bottom + Px(tight ? 8 : 14), column, span);
             if (y == top) Columns += Math.Min(group.Active.Count, span);
         }
         int end = next.Max();
@@ -438,7 +476,7 @@ public sealed class HubHome : Panel
         float t = layout.Tier;
         int top = Px(20 + 6 * t) + _scrollY;
         int clientWidth = ClientSize.Width - (VerticalScroll.Visible ? 0 : scroll);
-        if (logicalWidth >= 1000)
+        if (logicalWidth >= 1000 && _clock.ContentWidth < clientWidth * .57f)
         {
             // The application panel on the left, the overview dominating the rest.
             int panel = Px(Math.Clamp(logicalWidth * .26f, 300, 360 + 60 * t + 160 * layout.Extra));
@@ -545,7 +583,7 @@ public sealed class HubHome : Panel
         float t = layout.Tier;
         (int x, int width) = Frame(layout, logicalWidth, logicalHeight, scroll, 2600);
         int top = Px(20 + 6 * t) + _scrollY;
-        bool wide = width >= Px(1000);
+        bool wide = width >= Px(1000) && _clock.ContentWidth < width * .50f;
         int left = wide ? Math.Min((int)(width * .42f), Px(520 + 100 * layout.CardTier)) : width;
         int columnGap = wide ? Math.Max(Px(48), (int)(width * .06f)) : 0;
         Block = new Rectangle(x, top - _scrollY, left, 0);
@@ -618,6 +656,7 @@ public sealed class HubHome : Panel
     {
         if (disposing)
         {
+            _data.Changed -= UpdateLiveCard;
             _data.Stop();
             if (_form is not null) { _form.Resize -= OnFormResize; _form = null; }
             _tips.Dispose();

@@ -273,6 +273,29 @@ internal sealed class V2Live : V2Session
         return new(Engine, Managed);
     }
 
+    // Read only the existing local evidence. Never create a managed profile or inspect mirror destinations.
+    internal (string Status, DateTimeOffset? Verified) ReadAutomaticStatus()
+    {
+        try
+        {
+            if (!RestoreGate.Exists(Path.Combine(Managed, ".managed-migration.commit")))
+                return ("bez potvrzené evidence automatiky", null);
+            var state = new AutomaticBackups(Engine, Managed).InspectManaged(Profile);
+            int enabled = state.Plans.Count(p => p.Policy.Enabled);
+            string status = enabled == 0 ? "automatika vypnutá" : $"zapnuté plány: {enabled}";
+            if (state.Plans.Any(p => p.NeedsDecision || p.Failures > 0) || state.Open.Any(item => !item.Acknowledged))
+                status += " · zkontrolujte zálohy";
+            var last = state.Backups.Where(b => b.Format == 2 && b.Complete && b.Receipt?.Completed == true)
+                .Max(b => b.PublishedUtc);
+            return (last is null ? status + " · bez záznamu o úplné ověřené záloze" : status, last);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            InvalidOperationException or ArgumentException or System.Text.Json.JsonException or System.Security.SecurityException)
+        {
+            return ("stav nelze přečíst", null);
+        }
+    }
+
     /// <summary>
     /// One background check of the Shell's timer, after the V1 check and never at the same time. Without the user's evidence
     /// (opt-in) or without a due enabled plan nothing runs and nothing is written; a due plan or an interrupted operation

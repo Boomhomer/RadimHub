@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Drawing.Text;
 using System.Globalization;
 using Microsoft.Win32;
+using RadimHub.Core;
 using RadimHub.Modules.Kalendar.Data;
 
 namespace RadimHub.Shell.UI;
@@ -15,21 +16,25 @@ internal readonly record struct ClockFace(string Time, string Date, string Detai
 {
     private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
 
-    public static ClockFace For(DateTime local)
+    public static ClockFace For(DateTime local, HomeAppearance? options = null)
     {
+        options ??= new();
         var day = DateOnly.FromDateTime(local);
         string weekday = Czech.DateTimeFormat.GetDayName(local.DayOfWeek);
         string date = $"{char.ToUpper(weekday[0], Czech)}{weekday[1..]}, {day.Day}. " +
             $"{Czech.DateTimeFormat.MonthGenitiveNames[day.Month - 1]} {day.Year}";
-        string week = $"{IsoWeek.Of(day).Week}. týden";
-        IReadOnlyList<string> names = CzechNameDays.Names(day);
-        string detail = names.Count switch
+        var details = new List<string>();
+        if (options.Week) details.Add($"{IsoWeek.Of(day).Week}. týden");
+        if (options.NameDays)
         {
-            0 => week,
-            1 => $"{week} · Svátek má {names[0]}",
-            _ => $"{week} · Svátek mají {CzechNameDays.Join(names)}",
-        };
-        return new(local.ToString("HH:mm", CultureInfo.InvariantCulture), date, detail, CzechCalendar.HolidayName(day) ?? "");
+            var names = CzechNameDays.Names(day);
+            if (names.Count == 1) details.Add($"Svátek má {names[0]}");
+            if (names.Count > 1) details.Add($"Svátek mají {CzechNameDays.Join(names)}");
+        }
+        string format = (options.TwelveHour ? "hh:mm" : "HH:mm") + (options.Seconds ? ":ss" : "") +
+            (options.TwelveHour ? " tt" : "");
+        return new(local.ToString(format, CultureInfo.InvariantCulture), date, string.Join(" · ", details),
+            options.Holidays ? CzechCalendar.HolidayName(day) ?? "" : "");
     }
 
     public string Spoken => $"{Time}, {Date}, {Detail.Replace(" · ", ", ")}" + (Holiday.Length > 0 ? ", " + Holiday : "");
@@ -65,6 +70,22 @@ public sealed class HubClock : Control
     private ShellPalette _palette = ShellPalette.For(Contracts.HubTheme.Dark);
     private Form? _form;
     private bool _subscribed;
+    private HomeAppearance _options = new();
+
+    internal void Configure(HomeAppearance options, float maxWidth)
+    {
+        _maxWidth = Math.Max(240, maxWidth);
+        if (_options == options) return;
+        _timer.Stop();
+        _options = options;
+        _width = null;
+        Face = ClockFace.For(_time.GetLocalNow().DateTime, options);
+        UpdateAccessibility();
+        if (ShouldRun) Schedule(_time.GetLocalNow());
+        Invalidate();
+    }
+
+    private float _maxWidth = float.MaxValue;
 
     public HubClock() : this(TimeProvider.System) { }
     internal HubClock(TimeProvider time)
@@ -115,7 +136,7 @@ public sealed class HubClock : Control
     /// <summary>Height of all lines when the clock is <paramref name="width"/> px wide (the holiday wraps within it).</summary>
     internal int HeightFor(int width)
     {
-        int height = TimeHeight + LineGap + DateFont.Height + LineGap + DetailFont.Height;
+        int height = TimeHeight + LineGap + DateFont.Height + (Face.Detail.Length == 0 ? 0 : LineGap + DetailFont.Height);
         if (Face.Holiday.Length == 0) return height;
         return height + HolidayGap + TextRenderer.MeasureText(Face.Holiday, DetailFont, new Size(Math.Max(1, width), 0),
             TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
@@ -134,7 +155,7 @@ public sealed class HubClock : Control
             // Segoe UI digits are tabular: "00:00" is as wide as any other time.
             int width = new[]
             {
-                Measure("00:00", TimeFont), Measure("Čtvrtek, 28. listopadu 2026", DateFont),
+                Measure("00:00" + (_options.Seconds ? ":00" : "") + (_options.TwelveHour ? " AM" : ""), TimeFont), Measure("Čtvrtek, 28. listopadu 2026", DateFont),
                 Measure("53. týden · Svátek má Bohumila", DetailFont), Measure(Face.Date, DateFont), Measure(Face.Detail, DetailFont),
             }.Max();
             _width = (key, width);
@@ -146,6 +167,9 @@ public sealed class HubClock : Control
     /// <summary>Sets the logical type sizes (the home's adaptive tier); a change releases the fonts and repaints.</summary>
     internal void SetSizes(float time, float date, float detail)
     {
+        time *= _options.ClockSize switch { HomeTextSize.Small => .72f, HomeTextSize.Large => 1.2f, _ => 1 };
+        date *= _options.DateSize switch { HomeTextSize.Small => .85f, HomeTextSize.Large => 1.2f, _ => 1 };
+        time = Math.Min(time, _maxWidth / (2.6f + (_options.Seconds ? 1.4f : 0) + (_options.TwelveHour ? 2 : 0)));
         if (time == TimeSize && date == DateSize && detail == DetailSize) return;
         TimeSize = time; DateSize = date; DetailSize = detail;
         ReleaseFonts();
@@ -159,7 +183,7 @@ public sealed class HubClock : Control
     internal void UpdateFace(bool schedule)
     {
         DateTimeOffset now = _time.GetLocalNow();
-        ClockFace face = ClockFace.For(now.DateTime);
+        ClockFace face = ClockFace.For(now.DateTime, _options);
         if (face != Face)
         {
             // Only a new day can change the date, detail or holiday line; an ordinary minute measures and lays out nothing.
@@ -177,8 +201,9 @@ public sealed class HubClock : Control
     private void Schedule(DateTimeOffset now)
     {
         // Wake just after the next minute boundary; a slightly early tick only reschedules the remainder.
-        long ticksIntoMinute = now.Ticks % TimeSpan.TicksPerMinute;
-        int delay = (int)Math.Ceiling((TimeSpan.TicksPerMinute - ticksIntoMinute) / (double)TimeSpan.TicksPerMillisecond) + 50;
+        long period = _options.Seconds ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute;
+        long ticksIntoMinute = now.Ticks % period;
+        int delay = (int)Math.Ceiling((period - ticksIntoMinute) / (double)TimeSpan.TicksPerMillisecond) + 50;
         _timer.Stop();
         _timer.Interval = Math.Clamp(delay, 50, 60_050);
         _timer.Start();
@@ -307,11 +332,11 @@ public sealed class HubClock : Control
         TextRenderer.DrawText(g, Face.Date, DateFont, new Rectangle(0, y, w, DateFont.Height), strong, back,
             Flags | align | TextFormatFlags.EndEllipsis);
         y += DateFont.Height + LineGap;
-        TextRenderer.DrawText(g, Face.Detail, DetailFont, new Rectangle(0, y, w, DetailFont.Height), muted, back,
+        if (Face.Detail.Length > 0) TextRenderer.DrawText(g, Face.Detail, DetailFont, new Rectangle(0, y, w, DetailFont.Height), muted, back,
             Flags | align | TextFormatFlags.EndEllipsis);
         if (Face.Holiday.Length == 0) return;
         // The holiday keeps the name day line and gets its own line(s) in a quiet accent.
-        y += DetailFont.Height + HolidayGap;
+        y += (Face.Detail.Length > 0 ? DetailFont.Height : 0) + HolidayGap;
         Color holiday = contrast ? SystemColors.WindowText : Palette.AccentLight;
         TextRenderer.DrawText(g, Face.Holiday, DetailFont, new Rectangle(0, y, w, Math.Max(0, ClientSize.Height - y)), holiday, back,
             TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | align);

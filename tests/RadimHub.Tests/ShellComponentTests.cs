@@ -255,7 +255,12 @@ internal static class ShellComponentTests
         // Replace: a non-default layout is exported and restored byte for byte.
         using (var fixture = new Fixture())
         {
-            var source = SourceSettings with { HomeLayout = HomeLayouts.EditorialWorkspace };
+            var source = SourceSettings with
+            {
+                HomeLayout = HomeLayouts.EditorialWorkspace,
+                Cards = new(HomeCardStyle.Watermark, HomeCardSize.Compact, 25, true),
+                Appearance = new(true, 374, true, true, HomeTextSize.Large, true, true, HomeTextSize.Small, false, false, false)
+            };
             WriteSettings(fixture.Source, source);
             WriteSettings(fixture.Target, new ShellSettings());
             byte[] backup = fixture.Export(fixture.Source);
@@ -273,7 +278,8 @@ internal static class ShellComponentTests
             byte[] backup = fixture.Export(fixture.Source);
             Check(!System.Text.Encoding.UTF8.GetString(backup).Contains("homeLayout", StringComparison.OrdinalIgnoreCase),
                 "Default layout must not be exported");
-            Check(ShellTransfer.ToSettings(ShellTransfer.Capture(fixture.Source)).HomeLayout is null, "Default layout must stay implicit");
+            Check(ShellTransfer.ToSettings(ShellTransfer.Capture(fixture.Source)) is { HomeLayout: null, Cards: null, Appearance: null },
+                "Default appearance must stay implicit");
             // Merge: the layout belongs to the appearance group; a different layout is a conflict, taking it takes both.
             WriteSettings(fixture.Target, SourceSettings with { HomeLayout = HomeLayouts.ApplicationDock });
             var open = fixture.Preview(backup, RestoreMode.Merge);

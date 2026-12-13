@@ -148,8 +148,18 @@ internal sealed class ShellComposition
             () => CalendarTransfer.Read(Paths.ModuleDirectory(BackupComponentIds.Kalendar)),
             () =>
             {
-                SchedulePreferences preferences = ScheduleStore.Load().Preferences;
-                return new BackupReading(preferences.Enabled, preferences.IntervalDays, automatic.LastSuccess());
+                var managed = v2.ReadAutomaticStatus();
+                try
+                {
+                    SchedulePreferences preferences = ScheduleStore.Load().Preferences;
+                    return new BackupReading(preferences.Enabled, preferences.IntervalDays, automatic.LastSuccess(),
+                        managed.Status, managed.Verified);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+                    ArgumentException or System.Text.Json.JsonException)
+                {
+                    return new BackupReading(false, 0, null, managed.Status, managed.Verified, V1Unavailable: true);
+                }
             },
             () => scheduler.Notice);
         scheduler.Changed += homeSources.NotifyBackups;

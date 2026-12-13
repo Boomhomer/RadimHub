@@ -12,6 +12,15 @@ public sealed class MainForm : Form
     private readonly ShellSettingsStore _settingsStore;
     private readonly Panel _workspace = new() { Dock = DockStyle.Fill };
     private readonly HubHome _home;
+    private readonly RatioSplitContainer _desktop = new()
+    {
+        Name = "HomeDesktop", Dock = DockStyle.Fill, FirstMinimum = 660, SecondMinimum = 280,
+        SplitterName = "Šířka InfoCentra", Panels = RatioSplitPanels.First
+    };
+    private readonly HomeDashboard _info;
+    private readonly HubButton _hideInfo = new() { Name = "HideInfoCenter", Text = "Skrýt", AccessibleName = "Skrýt InfoCenter", Chrome = true };
+    private readonly Label _infoTitle = new() { Text = "InfoCenter", AutoSize = true };
+    private HomeAppearance _appearance = new();
     private readonly HubHeader _header = new();
     private readonly HubStatusBar _statusBar = new();
     private readonly HubButton _homeButton;
@@ -54,6 +63,7 @@ public sealed class MainForm : Form
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
         _homeLayoutId = HomeLayouts.Stored(loaded.Settings.HomeLayout);
+        _appearance = loaded.Settings.Appearance ?? new();
         _home.SetCards(loaded.Settings.Cards ?? new());
         _home.Mode = HomeLayoutCatalog.FromId(_homeLayoutId);
         _home.ShowTasks = () => _statusBar.ShowDetails();
@@ -81,7 +91,30 @@ public sealed class MainForm : Form
         _header.Margin = _workspace.Margin = _statusBar.Margin = Padding.Empty;
         _root.Controls.Add(_header,0,0); _root.Controls.Add(_workspace,0,1); _root.Controls.Add(_statusBar,0,2);
         Controls.Add(_root);
-        _workspace.Controls.Add(_home);
+        _info = new HomeDashboard(_home.Data, host.Available.Any(m => m.Id == "Kalendar"),
+            () => _statusBar.ShowDetails(), () => OpenModule("Kalendar"), infoCenter: true);
+        _desktop.First.Controls.Add(_home);
+        _desktop.Second.AutoScroll = true;
+        _desktop.Second.Controls.AddRange([_infoTitle, _hideInfo, _info]);
+        _hideInfo.Click += (_, _) =>
+        {
+            _homeButton.Focus();
+            ChangeAppearance(_appearance with { InfoCenter = false });
+        };
+        _desktop.RatioCommitted += (_, _) =>
+        {
+            int width = (int)Math.Round(_desktop.Second.Width * 96d / _desktop.DeviceDpi);
+            ChangeAppearance(_appearance with { PanelWidth = Math.Clamp(width, 280, 600) });
+        };
+        // WinForms does not forward a hidden ancestor's visibility change to every descendant.
+        _desktop.VisibleChanged += (_, _) => _home.UpdateVisibility();
+        _desktop.SizeChanged += (_, _) => ArrangeDesktop();
+        _desktop.DpiChangedAfterParent += (_, _) => ArrangeDesktop();
+        _desktop.Second.VisibleChanged += (_, _) => ArrangeInfo();
+        _desktop.Second.SizeChanged += (_, _) => ArrangeInfo();
+        _info.HeightChanged += (_, _) => ArrangeInfo();
+        _workspace.Controls.Add(_desktop);
+        ArrangeDesktop();
         ApplyTheme();
         UpdateChromeScale();
         ShowHome(); // Never restore an active module from persistent settings.
@@ -95,12 +128,52 @@ public sealed class MainForm : Form
         };
         FormClosing += ClosingAsync;
     }
+    private void ChangeAppearance(HomeAppearance appearance)
+    {
+        if (_shutdownRequested || appearance == _appearance) return;
+        _appearance = appearance;
+        ArrangeDesktop();
+        _settings?.RefreshAppearance();
+        SaveShellSettings();
+    }
+
+    private void ArrangeDesktop()
+    {
+        bool show = _appearance.InfoCenter && _desktop.Fits;
+        if (!show && _desktop.Second.ContainsFocus) _homeButton.Focus();
+        _desktop.Panels = show ? RatioSplitPanels.Both : RatioSplitPanels.First;
+        if (show)
+        {
+            double unit = _desktop.DeviceDpi / (96d * _desktop.Available);
+            _desktop.MinimumRatio = Math.Max(0, 1 - 600 * unit);
+            _desktop.DefaultRatio = 1 - 320 * unit;
+            _desktop.Ratio = 1 - _appearance.PanelWidth * unit;
+            ArrangeInfo();
+        }
+        _home.SetAppearance(_appearance, show);
+    }
+
+    private void ArrangeInfo()
+    {
+        Panel panel = _desktop.Second;
+        if (_desktop.Panels != RatioSplitPanels.Both || panel.Width == 0) return;
+        int Px(int value) => (int)Math.Round(value * panel.DeviceDpi / 96d);
+        int width = Math.Max(1, panel.Width - SystemInformation.VerticalScrollBarWidth - Px(32));
+        int y = panel.AutoScrollPosition.Y;
+        _infoTitle.Location = new Point(Px(16), y + Px(16));
+        _hideInfo.SetBounds(Px(16) + width - Px(76), y + Px(8), Px(76), Px(34));
+        _info.SetBounds(Px(16), y + Px(52), width, _info.HeightForWidth(width));
+        panel.AutoScrollMinSize = new Size(0, _info.Bottom - y + Px(16));
+        // Recompute the scroll range after the split has resized a previously hidden panel.
+        if (panel.HorizontalScroll.Visible) panel.PerformLayout();
+    }
+
     public void ShowHome()
     {
         if (_closing || _shutdownRequested) return;
         if (_settings?.Visible == true && !LeaveSettings()) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
-        _home.Visible = true; _home.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
+        _desktop.Visible = true; _desktop.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
         MinimumSize = new Size(840, 600);
     }
     public void OpenModule(string id)
@@ -134,6 +207,11 @@ public sealed class MainForm : Form
         BackColor = _workspace.BackColor = _root.BackColor = palette.Canvas;
         ForeColor = palette.Text;
         _header.ApplyPalette(palette); _home.ApplyPalette(palette); _statusBar.ApplyPalette(palette);
+        _desktop.ApplyTheme(ControlTokens.For(palette.IsDark), palette.Accent);
+        _info.Palette = _hideInfo.Palette = palette;
+        _infoTitle.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : palette.Text;
+        _desktop.Second.BackColor = _info.BackColor = _hideInfo.BackColor =
+            SystemInformation.HighContrast ? SystemColors.Window : palette.Chrome;
         _settings?.ApplyTheme(_theme);
         _host.ApplyTheme(_theme);
     }
@@ -166,6 +244,7 @@ public sealed class MainForm : Form
         {
             _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
                 { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout,
+                    CurrentAppearance = () => _appearance, ChangeAppearance = ChangeAppearance,
                     CurrentCards = () => _home.Options, ChangeCards = cards =>
                     {
                         if (_shutdownRequested) return;
@@ -380,6 +459,7 @@ public sealed class MainForm : Form
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         return new() { Theme = _theme, X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
             Maximized = WindowState == FormWindowState.Maximized, HomeLayout = _homeLayoutId,
+            Appearance = _appearance == new HomeAppearance() ? null : _appearance,
             Cards = _home.Options == new HomeCards() ? null : _home.Options };
     }
     private void RefreshStatus()

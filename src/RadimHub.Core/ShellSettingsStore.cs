@@ -9,6 +9,11 @@ public enum HomeCardSize { Compact, Standard, Large }
 public sealed record HomeCards(HomeCardStyle Style = HomeCardStyle.Classic, HomeCardSize Size = HomeCardSize.Standard,
     int Transparency = 0, bool HidePlanned = false);
 
+public enum HomeTextSize { Small, Standard, Large }
+public sealed record HomeAppearance(bool InfoCenter = false, int PanelWidth = 320, bool LiveCards = false,
+    bool Tinted = false, HomeTextSize ClockSize = HomeTextSize.Standard, bool TwelveHour = false, bool Seconds = false,
+    HomeTextSize DateSize = HomeTextSize.Standard, bool Week = true, bool NameDays = true, bool Holidays = true);
+
 public sealed record ShellSettings
 {
     public int SchemaVersion { get; init; } = 1;
@@ -28,6 +33,9 @@ public sealed record ShellSettings
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HomeCards? Cards { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HomeAppearance? Appearance { get; init; }
 }
 
 /// <summary>Stable technical IDs of the home screen layouts (RN-03.1); independent of the shown names.</summary>
@@ -148,7 +156,7 @@ public sealed class ShellSettingsStore
             !document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) ||
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != 1)
             throw new InvalidDataException("Nepodporované nebo neplatné schéma nastavení.");
-        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards"];
+        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards", "appearance"];
         foreach (JsonProperty property in document.RootElement.EnumerateObject())
             if (!names.Add(property.Name) || !known.Contains(property.Name))
                 throw new InvalidDataException("Nejednoznačná nebo nepodporovaná nastavení.");
@@ -168,6 +176,8 @@ public sealed class ShellSettingsStore
     {
         if (settings.SchemaVersion != 1 || !Enum.IsDefined(settings.Theme) ||
             settings.Width is < 800 or > 16000 || settings.Height is < 560 or > 16000 ||
+            settings.Appearance is { } appearance && (appearance.PanelWidth is < 280 or > 600 ||
+                !Enum.IsDefined(appearance.ClockSize) || !Enum.IsDefined(appearance.DateSize)) ||
             settings.Cards is { } cards && (!Enum.IsDefined(cards.Style) || !Enum.IsDefined(cards.Size) ||
                 cards.Transparency is not (0 or 25 or 50 or 75)) ||
             settings.HomeLayout is { } layout && !HomeLayouts.IsWellFormed(layout))

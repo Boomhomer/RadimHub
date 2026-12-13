@@ -45,6 +45,17 @@ public sealed class ModuleCard : HubButton
         AccessibleDescription = module.Description + " Verze " + module.Version;
         Size = new(240, 280);
     }
+    private string? _liveText;
+    internal bool SetLiveText(string? text)
+    {
+        if (_liveText == text) return false;
+        bool resize = (_liveText is null) != (text is null);
+        _liveText = text;
+        AccessibleDescription = (text ?? Module.Description) + " Verze " + Module.Version;
+        Invalidate();
+        return resize;
+    }
+
     private bool IsCompact => Options.Style == HomeCardStyle.Compact;
     private bool DockItem => Presentation == CardPresentation.Dock;
     private bool Full => Presentation == CardPresentation.Card && !IsCompact;
@@ -62,6 +73,7 @@ public sealed class ModuleCard : HubButton
     {
         using var font = HubDrawing.Font(TitleSize, FontStyle.Bold);
         float name = MeasureGraphics.MeasureString(Module.Name, font).Width;
+        if (_liveText is not null) name = Math.Max(name, 138);
         return (int)Math.Ceiling((Pad * 2 + name + (IsCompact ? 44 : 68)) * DpiScale);
     }
 
@@ -91,7 +103,7 @@ public sealed class ModuleCard : HubButton
         using var fill = new SolidBrush(surface);
         g.FillPath(fill, shape);
 
-        float pad = Full ? Pad - 2 : Pad, artWidth = DockItem ? (IsCompact ? 38 : 60) : Math.Min(w * .36f, h * 1.36f);
+        float pad = Full ? Math.Min(Pad - 2, h / 11) : Pad, artWidth = DockItem ? (IsCompact ? 38 : 60) : Math.Min(w * .36f, h * 1.36f);
         float available = Math.Max(1, w - pad * 2 - artWidth);
         if (!contrast)
         {
@@ -120,14 +132,15 @@ public sealed class ModuleCard : HubButton
         using var body = HubDrawing.Font(13 + 2 * Tier);
         float titleHeight = title.GetHeight(MeasureGraphics) + 2;
         float bodyHeight = body.GetHeight(MeasureGraphics) + 1;
-        float y = DockItem ? (h - titleHeight) / 2 : Full ? pad - 1 :
+        bool liveDock = DockItem && _liveText is not null;
+        float y = DockItem ? (h - titleHeight - (liveDock ? bodyHeight : 0)) / 2 : Full ? pad - 1 :
             (h - titleHeight - 2 - bodyHeight * (IsCompact ? 1 : 2)) / 2;
         HubDrawing.Text(g, Module.Name, title, text, new(pad, y, available, titleHeight));
-        if (!DockItem)
+        if (!DockItem || liveDock)
         {
             y += titleHeight + (Full ? 3 : 2);
-            HubDrawing.Text(g, Module.Description, body, muted,
-                new(pad, y, available, bodyHeight * (IsCompact ? 1 : 2)), wrap: !IsCompact, top: true);
+            HubDrawing.Text(g, _liveText ?? Module.Description, body, muted,
+                new(pad, y, available, bodyHeight * (IsCompact || liveDock ? 1 : 2)), wrap: !IsCompact && !liveDock, top: true);
         }
         if (Full)
         {

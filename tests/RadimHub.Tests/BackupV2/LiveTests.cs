@@ -176,6 +176,12 @@ internal static partial class BackupLab
         var live = NewLive();
         RozcestnikIntegrationTests.CreateFile(live.Links);
         Seed(live, "Původní", HubTheme.Light);
+        File.WriteAllBytes(live.Settings, ShellSettingsStore.Serialize(new ShellSettings
+        {
+            Theme = HubTheme.Light, HomeLayout = HomeLayouts.ApplicationDock,
+            Cards = new(HomeCardStyle.Compact, HomeCardSize.Large, 50, true),
+            Appearance = new(InfoCenter: true, PanelWidth: 350, LiveCards: true, Seconds: true)
+        }));
         byte[] calendar = File.ReadAllBytes(live.Calendar), settings = File.ReadAllBytes(live.Settings);
         string file;
         Step("roundtrip shell");

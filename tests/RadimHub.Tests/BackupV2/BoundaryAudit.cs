@@ -121,6 +121,7 @@ internal static class BoundaryAudit
     [
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::.ctor"),
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::Pages"),
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::ReadAutomaticStatus"),
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::CheckScheduledAsync"),
         ("RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync", "RadimHub.Backup.AutomaticBackups::CheckManagedAsync")
     ];

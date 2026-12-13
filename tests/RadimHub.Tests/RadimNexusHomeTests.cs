@@ -47,6 +47,9 @@ internal static partial class RadimNexusTests
             Check(face.Time == time && face.Date == date && face.Detail == detail,
                 $"{local:yyyy-MM-dd HH:mm}: got '{face.Time}' / '{face.Date}' / '{face.Detail}'");
         }
+        var custom = ClockFace.For(new(2026, 12, 24, 21, 53, 59), new(TwelveHour: true, Seconds: true,
+            Week: false, NameDays: false, Holidays: false));
+        Check(custom is { Time: "09:53:59 PM", Detail: "", Holiday: "" }, "Custom clock options");
         Expect(new(2026, 12, 6, 21, 53, 59), "21:53", "Neděle, 6. prosince 2026", "49. týden · Svátek má Mikuláš");
         Expect(new(2026, 12, 7, 0, 5, 0), "00:05", "Pondělí, 7. prosince 2026", "50. týden · Svátek má Benjamín");
         // ISO 8601 at year boundaries: 2026 has 53 weeks, 1. 1. 2027 still belongs to it; 30. 12. 2024 is week 1 of 2025.

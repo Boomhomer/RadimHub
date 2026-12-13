@@ -30,7 +30,7 @@ internal sealed record CalendarOverview(DataState State, DateOnly Today, IReadOn
     int TodayCount = 0, int TodayEvents = 0);
 
 /// <summary>What the backup source reads: the local plan and the last verified automatic backup.</summary>
-internal sealed record BackupReading(bool Enabled, int IntervalDays, DateTimeOffset? LastVerified);
+internal sealed record BackupReading(bool Enabled, int IntervalDays, DateTimeOffset? LastVerified, string? V2Status = null, DateTimeOffset? V2Verified = null, bool V1Unavailable = false);
 
 internal sealed record BackupOverview(DataState State, BackupReading? Reading, string? Notice, string? Message);
 
@@ -101,8 +101,9 @@ internal sealed class HomeDashboardData
 
     /// <summary>True when a read may run: the home is visible in a window that is not minimized (set by the home).</summary>
     public bool Active { get; set; }
+    public bool IncludeBackups { get; set; } = true;
 
-    private void OnBackupsChanged() { if (Active) _ = RefreshBackupsAsync(); }
+    private void OnBackupsChanged() { if (Active && IncludeBackups) _ = RefreshBackupsAsync(); }
 
     /// <summary>Takes the Shell's status snapshot; only a real change raises <see cref="Changed"/>.</summary>
     public void SetShell(ShellOverview overview)
@@ -120,7 +121,7 @@ internal sealed class HomeDashboardData
         if (_stopped || !Active) return;
         _today = today;
         _ = RefreshCalendarAsync();
-        _ = RefreshBackupsAsync();
+        if (IncludeBackups) _ = RefreshBackupsAsync();
     }
 
     public void Stop()
@@ -195,7 +196,7 @@ internal sealed class HomeDashboardData
                 Backups = next;
                 Raise();
             }
-            while (_backupsAgain && !_stopped && Active);
+            while (_backupsAgain && !_stopped && Active && IncludeBackups);
         }
         finally { _backupsBusy = false; }
     }
@@ -214,7 +215,8 @@ internal enum OverviewPresentation
     /// <summary>Application Dock: up to four columns with larger type, divided by vertical hairlines.</summary>
     Hero,
     /// <summary>Editorial Workspace: one typographic column with small-caps labels and thin rules.</summary>
-    Editorial
+    Editorial,
+    InfoCenter
 }
 
 /// <summary>
@@ -240,8 +242,9 @@ public sealed class HomeDashboard : Control
     private List<Placed> _placed = [];
     private float _layoutWidth = -1;
 
-    internal HomeDashboard(HomeDashboardData data, bool calendarRegistered, Action showTasks, Action openCalendar)
+    internal HomeDashboard(HomeDashboardData data, bool calendarRegistered, Action showTasks, Action openCalendar, bool infoCenter = false)
     {
+        if (infoCenter) Presentation = OverviewPresentation.InfoCenter;
         _data = data;
         _calendarRegistered = calendarRegistered;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -251,6 +254,12 @@ public sealed class HomeDashboard : Control
         AccessibleRole = AccessibleRole.Grouping; AccessibleName = "Pracovní přehled";
         _tasksLink = Link("OverviewTasks", "Přehled úloh", HubIcon.Tasks, showTasks);
         _calendarLink = Link("OverviewCalendar", "Otevřít Calendar", HubIcon.Arrow, openCalendar);
+        if (infoCenter)
+        {
+            Name = AccessibleName = "InfoCenter";
+            _tasksLink.Name = "InfoTasks";
+            _calendarLink.Name = "InfoCalendar";
+        }
         _calendarLink.Visible = calendarRegistered;
         Controls.AddRange([_tasksLink, _calendarLink]);
         _data.Changed += OnDataChanged;
@@ -316,6 +325,7 @@ public sealed class HomeDashboard : Control
         float t = Tier;
         return Presentation switch
         {
+            OverviewPresentation.InfoCenter => new(1, 12, 17, "Segoe UI Semibold", 13, 0, 0, 18, false),
             OverviewPresentation.Hero => new(width >= 1060 ? 4 : width >= 560 ? 2 : 1, 11.5f + 1.5f * t, 26 + 10 * t, "Segoe UI Light",
                 14 + 2 * t, 0, 36 + 16 * t, 28 + 12 * t, true),
             OverviewPresentation.Editorial => new(width >= 860 ? 2 : 1, 11 + 1.5f * t, 19 + 5 * t, "Segoe UI Semibold",
@@ -477,10 +487,18 @@ public sealed class HomeDashboard : Control
         _ => _palette.Text
     };
 
+    private bool _summaryOnly;
+    internal void SetSummaryOnly(bool value)
+    {
+        if (_summaryOnly == value) return;
+        _summaryOnly = value;
+        OnDataChanged();
+    }
+
     private Section[] Sections()
     {
-        var sections = new List<Section> { StateSection(), TasksSection(), CalendarSection(), BackupSection() };
-        return sections.ToArray();
+        if (Presentation == OverviewPresentation.InfoCenter) return [CalendarSection(), BackupSection(), TasksSection()];
+        return _summaryOnly ? [StateSection()] : [StateSection(), TasksSection(), CalendarSection(), BackupSection()];
     }
 
     private Section StateSection()
@@ -536,11 +554,16 @@ public sealed class HomeDashboard : Control
         string headline;
         if (backups.Reading is { } reading)
         {
-            headline = reading.Enabled ? "Automatické zálohy zapnuté" : "Automatické zálohy vypnuté";
+            headline = reading.V1Unavailable ? "V1 · stav nedostupný"
+                : reading.Enabled ? "V1 · automatika zapnutá" : "V1 · automatika vypnutá";
             if (reading.Enabled) lines.Add(new(reading.IntervalDays == 1 ? "Každý den" : $"Každých {reading.IntervalDays} dní", Tone.Muted));
-            lines.Add(reading.LastVerified is { } last
-                ? new("Poslední ověřená automatická záloha " + last.ToLocalTime().ToString("d. M. yyyy 'v' H:mm", Czech), Tone.Normal)
-                : new("Automatická záloha zatím nevznikla.", Tone.Muted));
+            static string Stamp(DateTimeOffset date) => date.ToLocalTime().ToString("d. M. yyyy 'v' H:mm", Czech);
+            if (!reading.V1Unavailable)
+                lines.Add(new(reading.LastVerified is { } last ? "V1 · ověřená automatická " + Stamp(last)
+                    : "V1 · bez záznamu o ověřené záloze", Tone.Muted));
+            if (reading.V2Status is { } status) lines.Add(new("V2 · " + status, Tone.Normal));
+            if (reading.V2Verified is { } verified)
+                lines.Add(new("V2 · ověřená automatická " + Stamp(verified), Tone.Muted));
         }
         else headline = backups.State switch
         {
@@ -551,8 +574,6 @@ public sealed class HomeDashboard : Control
         if (backups.Notice is { } notice) lines.Add(new(notice, Tone.Warning));
         if (backups.Message is { } message) lines.Add(new(message, backups.State == DataState.Stale ? Tone.Warning : Tone.Error));
         if (backups.State == DataState.Unavailable) lines.Add(new("Zálohování není v této instalaci integrované.", Tone.Muted));
-        if (backups.State == DataState.Ready && backups.Reading is { Enabled: false })
-            lines.Add(new("Zapnete je v Nastavení › Zálohování.", Tone.Muted));
         return new("backups", "Zálohování", headline, backups.State == DataState.Error ? Tone.Error : Tone.Normal, lines, null, null);
     }
 

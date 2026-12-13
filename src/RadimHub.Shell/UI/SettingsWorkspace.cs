@@ -78,6 +78,7 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly Control[] _content;
     private readonly FluentComboBox _themes = SettingsPage.Choice("SettingsTheme", "Barevný motiv");
     private readonly FluentComboBox _cardStyle, _cardSize, _transparency, _planned;
+    private readonly List<(ComboBox Choice, Func<HomeAppearance, int> Read)> _appearanceChoices = [];
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
     private readonly SettingsProfiles? _profiles;
@@ -161,6 +162,31 @@ internal sealed class SettingsWorkspace : UserControl
             choice.SelectionChangeCommitted += (_, _) => ChangeCards?.Invoke(new(
                 (HomeCardStyle)_cardStyle.SelectedIndex, (HomeCardSize)_cardSize.SelectedIndex,
                 _transparency.SelectedIndex * 25, _planned.SelectedIndex == 1));
+        void Option(string key, string caption, Func<HomeAppearance, int> read,
+            Func<HomeAppearance, int, HomeAppearance> update, params string[] labels)
+        {
+            var choice = CardChoice("Home" + key, caption, labels);
+            choice.SelectionChangeCommitted += (_, _) =>
+            {
+                if (CurrentAppearance?.Invoke() is { } current)
+                    ChangeAppearance?.Invoke(update(current, choice.SelectedIndex));
+            };
+            _appearanceChoices.Add((choice, read));
+        }
+        void Toggle(string key, string caption, Func<HomeAppearance, bool> read, Func<HomeAppearance, bool, HomeAppearance> update) =>
+            Option(key, caption, a => read(a) ? 1 : 0, (a, i) => update(a, i == 1), "Ne", "Ano");
+        Toggle("InfoCenter", "Zobrazit InfoCenter vpravo", a => a.InfoCenter, (a, v) => a with { InfoCenter = v });
+        appearance.Note("Šířku upravíte tažením děliče nebo šipkami. V úzkém okně se panel dočasně skryje.");
+        Toggle("LiveCards", "Živé údaje na kartě Calendar", a => a.LiveCards, (a, v) => a with { LiveCards = v });
+        Option("Background", "Pozadí Domů", a => a.Tinted ? 1 : 0, (a, i) => a with { Tinted = i == 1 }, "Výchozí", "Tónované");
+        string[] sizes = ["Malé", "Standardní", "Velké"];
+        Option("ClockSize", "Velikost hodin", a => (int)a.ClockSize, (a, i) => a with { ClockSize = (HomeTextSize)i }, sizes);
+        Option("ClockFormat", "Formát času", a => a.TwelveHour ? 1 : 0, (a, i) => a with { TwelveHour = i == 1 }, "24 hodin", "12 hodin (AM/PM)");
+        Toggle("Seconds", "Zobrazit sekundy", a => a.Seconds, (a, v) => a with { Seconds = v });
+        Option("DateSize", "Velikost data", a => (int)a.DateSize, (a, i) => a with { DateSize = (HomeTextSize)i }, sizes);
+        Toggle("Week", "Zobrazit číslo týdne", a => a.Week, (a, v) => a with { Week = v });
+        Toggle("NameDays", "Zobrazit jmeniny", a => a.NameDays, (a, v) => a with { NameDays = v });
+        Toggle("Holidays", "Zobrazit státní a ostatní svátky", a => a.Holidays, (a, v) => a with { Holidays = v });
         _layouts.SelectionChanged += (_, _) => ApplyLayout();
         var moduleList = new SettingsPage(Sections[2]);
         foreach (var module in modules)
@@ -229,6 +255,17 @@ internal sealed class SettingsWorkspace : UserControl
     internal Func<HomeCards>? CurrentCards { get; init; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Action<HomeCards>? ChangeCards { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<HomeAppearance>? CurrentAppearance { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<HomeAppearance>? ChangeAppearance { get; init; }
+
+    internal void RefreshAppearance()
+    {
+        HomeAppearance appearance = CurrentAppearance?.Invoke() ?? new();
+        foreach (var (choice, read) in _appearanceChoices) choice.SelectedIndex = read(appearance);
+    }
+
     internal HomeLayoutPicker LayoutPicker => _layouts;
 
     private void ApplyLayout()
@@ -269,6 +306,7 @@ internal sealed class SettingsWorkspace : UserControl
         if (index == 1)
         {
             _themes.SelectedIndex = (int)_theme;
+            RefreshAppearance();
             HomeCards cards = CurrentCards?.Invoke() ?? new();
             _cardStyle.SelectedIndex = (int)cards.Style;
             _cardSize.SelectedIndex = (int)cards.Size;
