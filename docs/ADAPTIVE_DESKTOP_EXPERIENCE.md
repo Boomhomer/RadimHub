@@ -10,8 +10,41 @@ a implementační podrobnosti.
   historii. RH-072 rozšiřuje původní myšlenku Advanced Appearance na zastřešující kapitolu.
 - **Navazuje na:** RH-066 RadimNexus (header a dynamické záložky, Command Center se čtyřmi layouty, hodiny, přehled
   s datovou vrstvou `HomeDashboardData`, `ModuleIdentity`, `WorkspaceBackdrop`).
-- **Schvalování:** každá etapa ADX-00 až ADX-09 má vlastní schválené zadání, dokument stavu předání a ověření.
-  Rozsah testů určuje implementující agent podle [AGENTS.md](../AGENTS.md).
+- **Schvalování:** závazný redukovaný rozsah a postup podle § 0 a [AGENTS.md](../AGENTS.md).
+
+## 0. Závazný rozsah prvního vydání – revize schválená uživatelem
+
+ADX je cílená modernizace vzhledu a ergonomie osobního desktopového RadimNexusu, nikoli vývoj grafického frameworku. Využít současný WinForms Shell, jeho komponenty, metadata, artworky, nastavení a dostupná data. Tato sekce nahrazuje původní povinný rozsah a deset etap; § 1–18 zachovávají vizi a historický podrobný plán, odložené body nejsou podmínkou vydání. Při rozporu má § 0 přednost. RH-072, RH-061, RH-069 a vysoká priorita zůstávají. Pořadí ADX → System Tray → Scribe se nemění.
+
+### 0.1 Schválený rozsah
+
+- Domů bez prezentačního headeru a bez nové náhradní dekorace. Zachovat hlavní navigaci, čtyři layouty Classic Grid, Dashboard Workspace, Application Dock, Editorial Workspace, existující záložky a hodiny vpravo dole. Při maximalizaci využít prostor především počtem sloupců, nikoli nekontrolovaným růstem karet.
+- Modulové karty: společná nastavitelná velikost nezávislá na stylu; tři styly Classic, Watermark a Compact. Nastavitelná průhlednost artworku, zachování skutečných log a artworků, čitelnosti a poměru stran. Sekce Připravujeme kompaktní nebo skrytá.
+- Konzistentní povrchy, typografie a rozestupy s využitím existujících ControlTokens, ShellPalette, ModuleLayoutTokens a společných komponent. Světlý i tmavý motiv, jednoduché pozadí nebo jemný gradient. Bez plošného přepisu modulů.
+- RH-061: stručné volitelné živé údaje na kartách jen z dostupných bezpečných zdrojů, primárně Calendar. RH-069: jednoduchý pravý InfoCenter na Domů, skrytí, nastavitelná šířka, zapamatování preference; Calendar, stav záloh a aktivní úlohy podle dostupnosti skutečných dat. Využít HomeSources/HomeDashboardData a TaskService, žádný univerzální poskytovatelský framework. Pouhé zobrazení nesmí spouštět práci modulů, síťové kontroly či zálohy.
+- Běžné Nastavení › Vzhled místo Theme Studio: velikost a styl karet, artwork, Připravujeme, jednoduché pozadí, hodiny a datum, InfoCenter. Zachovat dosavadní preference a využít stávající infrastrukturu ukládání a záloh; žádné nové úložiště ani redesign zálohování.
+
+### 0.2 Odložené funkce
+
+V backlogu zůstávají další styly Minimal, Icon, List a pokročilé režimy velikosti karet; rozšířená dokování, pořadí sekcí a InfoCenter uvnitř modulů; další živé zdroje bez existujícího bezpečného rozhraní; globální hustota rozhraní; ambientní efekty nad rámec jednoduchého pozadí; animace a mikrointerakce; Theme Studio, živý náhled a přenositelné profily vzhledu; Mica/Mica Alt/Acrylic a experimentální nativní materiály. Nevytvářet preventivní frameworky či placeholdery pro tyto funkce. Jejich pozdější realizace podléhá samostatnému schválení.
+
+### 0.3 Postup a schvalování
+
+Před implementací připravit 2–3 vizuální varianty Domů vycházející ze současného RadimNexusu. Uživatel schválí vzhled karet, povrchy, rozmístění prvků a InfoCenter. Ilustrační návrhy nejsou nové produktové požadavky. Bez odsouhlaseného vizuálního návrhu a výslovného souhlasu se zahájením neimplementovat.
+
+| Blok | Výsledek |
+|---|---|
+| ADX-01 – Domovská obrazovka | Krátká kontrola relevantního existujícího kódu uvnitř bloku, odstranění headeru, čtyři layouty, velikosti a tři styly karet, sjednocení vzhledu. Spustitelné sestavení k osobnímu vyzkoušení. |
+| ADX-02 – Informace a přizpůsobení | InfoCenter, živé údaje, nastavení vzhledu a hodin, bezpečné uložení preferencí. Spustitelné sestavení k osobnímu vyzkoušení. |
+| ADX-03 – Dokončení | Nezbytné opravy ze skutečného používání, schválené ověření, vydání se souhlasem uživatele. |
+
+Uživatel rozhoduje o produktu a vizuálním výsledku, Ruby připravuje návrhy a zadání, Codex implementuje; Claude případně konzultuje nebo přebírá práci. Vždy jeden implementační agent podle AGENTS.md. Žádné povinné předávání mezi agenty, samostatný rozsáhlý audit ani další kvalifikační etapa.
+
+### 0.4 Akceptace a testování
+
+Čtyři stávající layouty, tři styly karet, oba motivy, běžné a maximalizované okno, reprezentativní DPI, čitelnost, klávesnicové ovládání dotčených prvků, otevírání modulů, skutečná data InfoCenter a zachování nastavení po restartu. Cílené vizuální ověření dle AGENTS.md, praktické vyzkoušení uživatelem po implementačních blocích. Zachovat existující funkce, data, navigaci a bezpečnostní kontrakty. Testovací rozpočet nejvýše 10 minut cíleného ověření na blok bez dalšího výslovného souhlasu; předvydávací regresi zahrnout do předem schváleného rozsahu a rozpočtu. Neprovádět plošné benchmarky, nevyžadovat úplnou kombinatorickou matici, neprovedené testy nevydávat za PASS. Známé skutečné vady řešit v dotčeném rozsahu, nesouvisející technický dluh ponechat v backlogu.
+
+Orientační náročnost prvního vydání 4/10 oproti původnímu celku 8/10 (odborný odhad, nikoli měření). Stav: rozsah a postup schváleny; vizuální návrh a zahájení implementace čekají na souhlas. Žádné změny kódu, verzí ani sestavení.
 
 ## 1. Vize a designové principy
 
@@ -242,7 +275,9 @@ s viditelným focusem, omezení animací, cache odvozených grafických prostře
 vizuálních aktualizací při skrytí aplikace, korektní uvolňování prostředků, žádné náročné operace jen kvůli
 vizualizaci.
 
-## 16. Etapy
+## 16. Etapy – historický plán
+
+Původní plán ADX-00 až ADX-09 je nahrazen třemi bloky podle § 0.3. Tabulka je zachována pro historii a backlog.
 
 | Etapa | Náplň | Priorita |
 | --- | --- | --- |
@@ -259,7 +294,9 @@ vizualizaci.
 
 Závislosti etap a jejich stav vede [roadmapa](ROADMAP.md#rh-072--radimnexus-adaptive-desktop-experience-adx).
 
-## 17. Kritéria dokončení
+## 17. Kritéria dokončení – historický úplný rozsah
+
+Pro první vydání jsou závazná pouze kritéria § 0.4; odložené funkce níže vydání neblokují.
 
 - Domovská obrazovka neobsahuje nadbytečný prezentační header.
 - Modulové karty nekontrolovaně nerostou při maximalizaci.
