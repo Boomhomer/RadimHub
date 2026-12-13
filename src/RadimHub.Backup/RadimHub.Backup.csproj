@@ -1,10 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <UseWindowsForms>false</UseWindowsForms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Backup.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Restore" />
+    <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Integration" />
+    <InternalsVisibleTo Include="RadimHub.Shell" />
+    <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
+    <InternalsVisibleTo Include="Rozcestnik.Module" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
+    <PackageReference Include="SharpZipLib" Version="[1.4.2]" />
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
   </ItemGroup>
 </Project>

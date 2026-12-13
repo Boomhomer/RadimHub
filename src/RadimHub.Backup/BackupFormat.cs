@@ -54,7 +54,7 @@ internal sealed class BackupFormat(BackupRegistry registry)
         return buffer.ToArray();
     }
 
-    internal BackupDocument Read(ReadOnlyMemory<byte> bytes)
+    internal BackupDocument Read(ReadOnlyMemory<byte> bytes, bool internalDiagnostics = false)
     {
         if (bytes.Length > BackupLimits.DocumentBytes) throw new InvalidDataException("Záloha překročila velikostní limit.");
         if (bytes.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
@@ -64,6 +64,15 @@ internal sealed class BackupFormat(BackupRegistry registry)
             using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions
             { AllowDuplicateProperties = false, MaxDepth = BackupLimits.JsonDepth });
             var root = document.RootElement;
+            if (internalDiagnostics && root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("format", out var knownFormat) && knownFormat.ValueKind == JsonValueKind.String)
+            {
+                if (!knownFormat.ValueEquals(Format))
+                    throw new BackupReadException(BackupReadIssue.UnknownFormat, "Unknown JSON backup format.");
+                if (root.TryGetProperty("formatVersion", out var storedVersion) && storedVersion.ValueKind == JsonValueKind.Number &&
+                    storedVersion.TryGetInt32(out int parsedVersion) && parsedVersion != Version)
+                    throw new BackupReadException(BackupReadIssue.Unsupported, "Unsupported JSON backup version.");
+            }
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 4 ||
                 !root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String || !format.ValueEquals(Format) ||
                 !root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number ||
@@ -75,7 +84,9 @@ internal sealed class BackupFormat(BackupRegistry registry)
             var digest = integrity.Deserialize<Integrity>(Wire);
             if (digest is not { Algorithm: "SHA-256" } || !BackupFiles.IsDigest(digest.BodySha256) ||
                 !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(digest.BodySha256), SHA256.HashData(BodyBytes(bytes.Span))))
-                throw new InvalidDataException("Kontrolní součet těla zálohy nesouhlasí.");
+                throw internalDiagnostics
+                    ? new BackupReadException(BackupReadIssue.Integrity, "V1 body hash mismatch.")
+                    : new InvalidDataException("Kontrolní součet těla zálohy nesouhlasí.");
 
             if (!body.TryGetProperty("components", out var components) || components.ValueKind != JsonValueKind.Array ||
                 components.GetArrayLength() is < 1 or > BackupLimits.ComponentCount)

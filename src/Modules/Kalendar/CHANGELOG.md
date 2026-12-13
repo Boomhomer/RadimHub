@@ -1,5 +1,9 @@
 # Kalendář – změny
 
+## 0.6.0 – 2026-12-13
+
+- Podpora záloh V2: upozornění na nečitelné rozložení v záloze a možnost obnovit poznámky bez rozložení, když je cílový `workspace.json` nečitelný (CAL-R09 zachováno).
+
 ## 0.5.0 – 2026-12-11
 
 - RH-077: časované události s délkou a podrobnostmi, rozdělená plocha Týden/Den, hodinová osa, jediný editor a integrace do hledání, přehledu, kopie týdne a Domů.

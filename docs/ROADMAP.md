@@ -65,7 +65,118 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 **Historické pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
 
-**Aktuální nejbližší blok:** SPB-V2-02 (Backup V2); poté se zachovává vzájemné pořadí ADX → System Tray → Scribe. Zahájení každé etapy vyžaduje samostatné schválení.
+Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
+
+### SPB-V2-ACTIVATE-RELEASE • pracovní větev • 13. 12. 2026
+
+[Zpřístupnění V2 v Nastavení](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md): ruční záloha, načtení zálohy, obnova s restartem a
+automatika po výslovném zapnutí. V1 zůstává beze změny. Výsledky jsou autorské.
+
+| Oblast | Stav |
+|---|---|
+| Testy | Produkční cesta 6/6, published kandidát 8/8 (V1 + V2), lab 18/18, V1 konzumenti 59/59, audit PASS, vizuální kontrola PASS. |
+| Omezení | Bez produkční retence a externí kopie ruční zálohy; úplná regrese a nezávislé review NOT RUN. |
+| Verdikt | GO. Uživatel přijal D03/Q08, výjimku z úplné regrese, autorskou kontrolu a verze (Backup 1.3.0, Restore 1.1.0, Integration 1.2.0, Shell 0.7.0, Prism 0.8.0, Rozcestník 1.16.0, Calendar 0.6.0). Merge do `main` čeká na souhlas. |
+
+### SPB-V2-08-FINAL • pracovní větev • 13. 12. 2026
+
+[Praktická kvalifikace a akceptace](BACKUP_FORMAT_V2_08_FINAL.md) spojuje 08A a 08B. Rozsah byl uživatelem zredukován a testování ukončeno. Produkční zdroje jsou shodné s b8036dd. Výsledky jsou autorské.
+
+| Oblast | Stav |
+|---|---|
+| 08A | PASS: ZIP64 10 GiB, 10 000 položek, transakce 4160 MiB, kolekce 128 MiB s kontrolou obsahu, kopie V2 D→E, odmítnutí UNC a přenosných svazků, Q08. NOT RUN: E mimo kopii, velké kolekce, NAS, média, napájení, fyzické DPI, více monitorů, Light stavy CLOSE. |
+| 08B | Kandidát d9bf597 připraven (audit a publikovaná V1 nad ním NOT RUN). Úplná regrese v 08 NOT RUN, převzatá regrese CLOSE nad shodnými zdroji. D03 a Q08 navrženy k přijetí. |
+| Verdikt | Podmíněné GO pro vydání s veřejnou V1 a neaktivní V2: přijetí D03/Q08, úplná předvydávací regrese nebo výslovná výjimka, rozhodnutí o verzích a merge. Veřejná V2 NO-GO. |
+
+### SPB-V2-07B-CLOSE • pracovní větev • 13. 12. 2026
+
+[Uzavření 07B](BACKUP_FORMAT_V2_07B_CLOSE.md) dokončuje FIN-6 a FIN-7 nad FINAL. Testovaná revize je b8036dd. Výsledky jsou autorské. Veřejný Shell používá V1.
+
+| Oblast | Stav po CLOSE |
+|---|---|
+| Prism | Sada čtyř částí je registrována v kompozici před startovním zotavením. Interní Apply je jen pro úplné v3 Replace, se zmrazením knihovny a editorů. Restart a rollback jsou ověřené. Merge a starší vstupy zůstávají jen jako náhled. |
+| Správa | Okno je ověřené pro budget hold, neprázdnou migraci V1, zrušení dlouhého I/O, Busy a znovuotevřené rozhodnutí. Bez plánovače a automatické aktivace. |
+| Kvalifikace | Backup 32/32, Restore 50/50, domény, V1 a 25 scénářů laboratoře PASS. Hranice 15 dvojic. Kandidát win-x64 a publikovaná V1 7/7. D03 FAIL jako diagnostická odchylka, Q08 provozní riziko dostupnosti; obojí s vlastníkem před 08B. |
+| Verdikt | 07B lze uzavřít. 08A doporučeno (GO) po cíleném nezávislém potvrzení diffu 8d8fdee..b8036dd a samostatném souhlasu. Živý profil, síť, veřejná V2, merge a vydání zůstávají NO-GO. |
+
+### SPB-V2-07B-FINAL • pracovní větev • 13. 12. 2026
+
+[Aktuální předání a kvalifikační matice](BACKUP_FORMAT_V2_07B_FINAL.md) navazují na historické výsledky INT, FIX, RO a 07A níže. Změny jsou na feature/backup-v2. Veřejný Shell používá V1.
+
+| Oblast | Stav po FINAL |
+|---|---|
+| Syntetický profil | Skutečné WinForms pro plán, explicitní cyklus, pin, řešení izolovaných operací, simulaci kopie, kvalifikaci Shellu a potvrzenou retenci. Bez veřejného timeru. |
+| Úložiště | Změny Evidence jsou aditivní, starý čteč rozšířený stav odmítne. Sidecary pouze měřit. Žádné automatické čištění. |
+| Pathfinder a Prism | Pathfinder interně Merge/Replace s vazbou na plán a zámek. Prism v3 Replace jen v oddělené testovací transakci. V okně pouze náhled do doložení společného zmrazení editorů a restartu. |
+| Kvalifikace | Zamčený publish win-x64 a 7/7 izolovaných běhů V1. D03 zůstává FAIL, Q08 pozorování. Otevřené P/GAP a konkrétní vlastníci v předání. |
+| Další krok | Cílené nezávislé review nových změn. 08A vyžaduje samostatný souhlas a izolované vybavení. Živý profil, síť, veřejná aktivace, 08B, merge a vydání zůstávají NO-GO. |
+
+### SPB-V2-07B-INT • pouze pracovní větev
+
+[Interní integrace](BACKUP_FORMAT_V2_07B_INT.md) přesouvá kompozici 07A do Shellu jako interní `RadimHub.Shell.BackupV2`. Vytvořit ji lze jen z testů nad ověřeným nově založeným soukromým kořenem. Veřejný Shell zůstává V1, což prokazuje statický audit IL. Výsledky jsou autorské ověření.
+
+| Blok | Stav |
+|---|---|
+| INT-1 až INT-4: guard a audit hranice, UI v Shellu, čtecí diagnostika, lifecycle | hotovo |
+| INT-5 managed tok | částečně: jen řízené testy a návrhy (externí NeedsDecision, trvalá coverage, sidecary) |
+| INT-6 Pathfinder a Prism | částečně: Pathfinder je doménový kontrakt v syntetické kompozici, Prism jen návrh |
+| INT-7 interní kandidát a regrese | hotovo. Cílená regrese V1/V2 PASS, Q `broken=0`. D03 (OBS-R13-06) není PASS. Fyzické DPI neověřeno |
+| INT-8 uzavření | hotovo. Verdikt po oblastech, zbývající rozhodnutí a plán 08A (nespuštěn) jsou v dokumentu etapy |
+| Veřejná V2, 08, merge, vydání, verze | NO-GO, beze změny |
+
+| Další brána | Podmínka |
+|---|---|
+| Aktivace čehokoli z INT | Cílené integrační review nových kompozičních změn (guard, `Resume`, located Pathfinder, IVT) a samostatný souhlas |
+| Rozhodovací UI, managed plánovač, retence | Schválení návrhů INT-5 (a)–(c) a jejich implementace |
+| 08A | Samostatný souhlas uživatele, rozhodnutí o publikační cestě kandidáta (NU1004) a vyhrazený testovací cíl |
+
+### SPB-V2-07B-FIX • pouze pracovní větev
+
+[Interní opravy BFX-1 až BFX-7](BACKUP_FORMAT_V2_07B_FIX.md) jsou hotové na pracovní větvi.
+
+- **Opraveno interně (vlastní ověření, ne nezávislé review):** G07-F01/F02/F03, Q04-F03, Q05-F01 a G07-OBS01/02/03.
+- **Pathfinder:** most k doloženému umístění je ověřen jen v testovacím hostu.
+- **Produkční obnova Pathfinderu a Prismu zůstává blokovaná.** Prism nemá transakční kontrakt pro kolekci podkladů.
+- **BFX-7:** plné sady i laboratoř prošly. Nález BFX7-F01 (P2, Reconcile neuzavřel prokazatelně neprovedenou izolovanou capture) je opraven se souhlasem uživatele jako autorská změna Claude Code. Plný harness Q je bez selhání.
+- **Review BFX-2 až BFX-6:** cílené nezávislé review (Claude Code, opravy neimplementoval) našlo RV-BFX-01 (P2, regrese BFX-4: uzavřená nepoužitá capture po změně revize trvale držela celé místo plánu) a RV-BFX-02 (P3, krok hodin zpět před zápisem manifestu znemožnil záznam publikace). Obě jsou opravena se souhlasem uživatele jako autorská změna Claude Code. BFX-2, BFX-3, BFX-5 a BFX-6 jsou bez blokujících vad. Následné statické review Ruby nad 6fb054a: BFX7-F01 a RV-BFX-01 GO, RV-BFX-02 CONDITIONAL GO a nový nález RUBY-BFX-01 (P2, pozdní Reconcile při stejné revizi mohl překročit Count). Ten je opraven se souhlasem uživatele jako autorská změna Claude Code.
+- **Stav bran:** aktuální stav nálezů G07 je v mapě v dokumentu etapy. Tabulka 07A níže zachycuje stav před opravami.
+
+| Další brána | Podmínka |
+|---|---|
+| Cílené nezávislé review BFX | Provedeno pro BFX-2 až BFX-6. Statické review Ruby po d1f1187: BFX7-F01, RV-BFX-01 a RUBY-BFX-01 GO, podmínka RV-BFX-02 splněna, GO. Nejde o dynamickou kvalifikaci. |
+| Připojení 07B (rozhodovací UI, managed automatika, kvalifikace, rozšířená obnova) | NO-GO do review a samostatného souhlasu. Před rozhodováním navíc API pro externí NeedsDecision, trvalý důkaz obnovitelnosti a politika sidecarů. |
+| 08, veřejná V2, merge, vydání, verze | NO-GO. Platí beze změny. |
+### SPB-V2-07B-RO • pouze pracovní větev
+
+[Čtecí diagnostika](BACKUP_FORMAT_V2_07B_RO.md) je v testovací laboratoři. Samostatná pozorování žurnálu, inventáře, evidence a úloh neudělují oprávnění k zápisům ani úklidu. P-06 a CAL-R07/R09 platí ve stejném rozsahu jako v 07A. Níže uvedené blokace 07A zůstávají při předání RO otevřené.
+
+| Další brána | Podmínka |
+|---|---|
+| Interní opravy BFX | Teprve po ověřeném checkpointu RO. G07-F01, F02, Q04-F03 a OBS01–03 patří Backup, Q05-F01 a G07-F03 Restore, umístění adaptérů Pathfinderu a Prismu vlastníkům modulů a Restore. |
+| Připojení 07B | NO-GO. Cílené nezávislé review oprav a samostatný souhlas. Před rozhodováním navíc API pro externí NeedsDecision, trvalý důkaz obnovitelnosti a politika režie a úklidu sidecarů. |
+| 08 a vydání | NO-GO. R13-F05 čeká na zkoušky 08A, V1 rename a D03 na vlastní rozhodnutí před vydáním. Veřejná V2, kvalifikace, merge ani vydání nejsou součástí tohoto kroku. |
+
+### SPB-V2-07A • 12. 12. 2026 • pracovní větev
+
+[Interní nastavení a výsledky](BACKUP_FORMAT_V2_07A.md) jsou přístupné výhradně v testovacím hostu. Export, náhled a potvrzená obnova pracují s oddělenými syntetickými daty. P-06 je vypnutý návrh v paměti. Veřejná cesta zůstává V1. Souhlas s CAL-R07/R09 a P-06 neodstraňuje blokace G07.
+
+07B nebyla zahájena. Doporučené pořadí po novém schválení je diagnostika pouze pro čtení a návrh životního cyklu, cílené opravy a rozhodnutí o sémantice, následně samostatné review a schválení každého připojení. Zapisující cesty, produkční kvalifikace, veřejná V2, externí provoz, 08, vydání a merge zůstávají uzavřené.
+
+| ID | Riziko / rozhodnutí | Nejpozdější brána | Vlastník | Stav |
+|---|---|---|---|---|
+| G07-F01 P2 | Pozdní Reconcile může snížit rezervaci na 1 B a přijetím překročit plán i 32 GiB; ověřený intent/limit a znovu spočítat součet pod lockem, nic neodstraňovat | Před Retain/Reconcile a managed plánováním 07B | Backup | otevřeno |
+| G07-F02 P2 | návrat UTC mezi publikací a RecordAsync blokuje profil; zachovat důkaz, sequence i nejasné časy, izolovat rozhodnutí, ostatní plány pokračují | Před scheduler/recovery rozhodováním 07B | Backup | otevřeno |
+| Q04-F03 P3 | pozdní potvrzená operace po změně plánu nemá cestu zpět; chránit data a rezervaci | Před rozhodovacím UI 07B | Backup + Shell | otevřeno |
+| G07-OBS01 | pozdní Reconcile staré capture nesmí bez zvláštní politiky přepsat aktuálnost, kadenci a novější chybový stav | Backup/Shell 07B | Backup + Shell | otevřeno |
+| G07-OBS02/03 | hranice DateTimeOffset, Limit kategorie nerozlišuje všechny důvody | Před 07B, cílená sémantika | Backup | otevřeno |
+| Q05-F01 + G07-F03 P2/P3 | izolace chráněných rootů nesmí záviset na volajícím seznamu/stringu; hardlink může změnit atribut vnějšího souboru při Dispose. Bez úpravy atributů cizího objektu; ověřit jediný link a stabilní identitu, při nejistotě ponechat | Před produkční kvalifikací, společná oprava; nevolat kvalifikaci v 07A | Restore + Storage | otevřeno |
+| R13-F05/P-05 | UNC/SMB, dlouhé I/O pod automatic.lock a writerem, timeout a ztráta spojení | 08A před externí aktivací | Storage + Backup | otevřeno |
+| P-06 | trvalý důkaz obnovitelnosti, bezpečný přechod V1, chráněné nečíslované záznamy, externí NeedsDecision API, sidecary, budget/Busy prezentace | 07B a před veřejnou retencí/automatikou; žádná destruktivní cesta nyní | Backup + Shell | otevřeno |
+| R09-F01/R08-F01 | Blocked/Deferred, inventář a runbook, žádné automatické či nucené odemčení/úklid | 07B, read-only diagnostika možná až po novém schválení | Restore + Shell | otevřeno |
+| V1 rename transient | úzký retry vlastního přesunu při doloženém konfliktu, nikoli obecné access denied | Před vydáním, samostatné schválení | Backup | otevřeno |
+| OBS-R13-06 / D03 | gap-before-first-member odmítán Structure vs UnknownFormat; žádný fallback | Před sjednocením veřejné diagnostiky; 07A neblokuje | Backup | otevřeno |
+| P-01/02/03/04/07 a GAP | parser a runtime, Windows/storage, velké kolekce, skutečné prostředí, transakční race, doménové adaptéry | cílené uzavření před aktivací/08, úplná předvydávací regrese v 08B | Backup + Restore + moduly | otevřeno |
+| 07A • cesty adaptérů | Pathfinder a podklady Prism bez ověřitelného umístění pro MemoryPath, jen náhled | před rozšířením zápisu | Restore + Pathfinder + Prism | otevřeno |
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 

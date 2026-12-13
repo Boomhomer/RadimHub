@@ -58,8 +58,17 @@ public static class CalendarTransfer
 
     public static string FilePath(string directory) => Path.Combine(directory, CalendarStore.FileName);
 
+    /// <summary>
+    /// SPB-V2-07B-INT-2: true only for the refusal of an unreadable target workspace.json (CAL-R09), the one case in which
+    /// a caller may offer a new plan that leaves the layout unchanged (<see cref="LayoutTargetId"/>). Any other error is false.
+    /// </summary>
+    public static bool IsLayoutUnavailable(Exception error) =>
+        error is InvalidDataException { Message: CalendarLayoutRestoreTarget.Unavailable };
+
     public static BackupAdapter Backup(string directory) => BackupAdapter.Create<CalendarPortableV2>(BackupComponentIds.Kalendar, PayloadVersion,
-        _ => ValueTask.FromResult(ToPortable(Read(directory), ReadLayout(directory))), Validate, MinimumPayloadVersion, Upgrade);
+        _ => ValueTask.FromResult(ToPortable(Read(directory), ReadLayout(directory))), Validate, MinimumPayloadVersion, Upgrade,
+        portable => portable.Layout?.State == CalendarPortableLayout.Unreadable
+            ? [new("calendar.layout.unreadable", LayoutTargetId)] : []);
 
     /// <summary>Cíl obnovy poznámek (calendar.json).</summary>
     public static IRestoreTarget Restore(string directory) => new CalendarRestoreTarget(directory);
@@ -310,7 +319,7 @@ internal sealed class CalendarRestoreTarget(string directory)
 /// Poškozený, ale čitelný místní soubor se nepřepíše a obnovu poznámek nezastaví; soubor, který nelze přečíst ani ověřit (zámek, oprávnění, přesměrování), obnovu Calendaru odmítne (CAL-R09). Beze změny vrací prázdného kandidáta: soubor
 /// se pak nezapisuje ani nevytváří; pro zbytek transakce (kopie, návrat) platí běžný <see cref="DocumentRestoreTarget"/>.
 /// </summary>
-internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTarget
+internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTarget, IIndependentPreviewOmission, IReadOnlyPreviewCapacity
 {
     private static readonly Guid ItemId = new("7a3c9a5e-2f41-4d8e-9b0c-4c1a6d0e7713");
 
@@ -323,6 +332,16 @@ internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTa
     public string ComponentId => _document.ComponentId;
     public string TargetId => _document.TargetId;
     public string StorageIdentity => _document.StorageIdentity;
+    string IReadOnlyPreviewCapacity.LivePath => _document.FilePath;
+
+    // Both modes of CalendarRestoreTarget read and project calendar.json only. Layout is presentation data.
+    bool IIndependentPreviewOmission.MayOmit(RestoreMode mode, IReadOnlyList<string> otherComponentTargets) =>
+        mode is RestoreMode.Merge or RestoreMode.Replace &&
+        otherComponentTargets is [CalendarTransfer.TargetId];
+
+    IReadOnlyList<PreviewSpaceDemand> IReadOnlyPreviewCapacity.EstimatePreviewSpace(ReadOnlyMemory<byte> candidate,
+        RestoreRevision original, string recoveryRoot) =>
+        ((IReadOnlyPreviewCapacity)_document).EstimatePreviewSpace(candidate, original, recoveryRoot);
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths)
     {

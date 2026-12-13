@@ -12,7 +12,7 @@ namespace RadimHub.Restore;
 /// its write-lock sidecar and ancestors (<see cref="LocalStoragePath"/>).
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public abstract class DocumentRestoreTarget : IRestoreTarget
+public abstract class DocumentRestoreTarget : IRestoreTarget, IReadOnlyPreviewCapacity
 {
     private readonly DocumentFile _file;
 
@@ -46,6 +46,20 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
     }
 
     public RestoreRevision ReadRevision() => ReadCurrent().Revision;
+
+    IReadOnlyList<PreviewSpaceDemand> IReadOnlyPreviewCapacity.EstimatePreviewSpace(ReadOnlyMemory<byte> candidate,
+        RestoreRevision original, string recoveryRoot)
+    {
+        var (revision, bytes) = ReadCurrent();
+        if (revision != original) throw new RestorePlanChangedException();
+        long length = bytes?.LongLength ?? 0;
+        return
+        [
+            new(FilePath, length, PreviewSpaceKind.Original, AlreadyAllocated: true),
+            new(recoveryRoot, length, PreviewSpaceKind.Protection),
+            new(FilePath, 2L * candidate.Length, PreviewSpaceKind.Publication)
+        ];
+    }
 
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) =>
         new(true, Integrity.Hash(candidate.Span));

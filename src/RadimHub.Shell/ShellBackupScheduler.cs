@@ -85,6 +85,12 @@ internal sealed class ShellBackupScheduler : IDisposable
         {
             _timer.Interval = (int)Interval.TotalMilliseconds;
             await CheckAsync(manual: false);
+            // SPB-V2-ACTIVATE-RELEASE: the automatic V2 backups of their own evidence, after the V1 check and never with it.
+            if (Managed is { } managed && !_disposed)
+            {
+                try { await managed(); }
+                catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException)) { }
+            }
         };
         approval.Changed += () =>
         {
@@ -99,6 +105,36 @@ internal sealed class ShellBackupScheduler : IDisposable
     internal static TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(15);
 
     internal BackupScheduleStore Store => _store;
+
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the background check of the automatic V2 backups, run by the timer after each V1 check. It
+    /// runs nothing until the user created the V2 evidence and saved an enabled plan; set by the production composition.
+    /// </summary>
+    internal Func<Task>? Managed { get; set; }
+
+    // The managed cycle of one profile as a tracked task: the production V2 composition (V2Live) and the isolated tests.
+    internal static async Task<ManagedBatch> CheckManagedAsync(AutomaticBackups backups,
+        Guid profile, TaskService tasks, Func<bool> canRun, Guid? runNow = null,
+        IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
+    {
+        if (!canRun()) return new([new(Guid.Empty, LocalOutcome.NeedsDecision)], RetentionStatus.Blocked, []);
+        ManagedBatch? results = null;
+        var job = tasks.StartTracked(BackupComponentIds.Shell, TaskName, async (token, _) =>
+        {
+            results = await backups.CheckManagedAsync(profile, runNow, token, coverage, destination).ConfigureAwait(false);
+            int blocked = results.BlockedPlans.Length + results.BlockedTransfers.Length;
+            bool success = blocked == 0 && results.Local.All(r => r.Outcome is LocalOutcome.Skipped or LocalOutcome.Verified or LocalOutcome.Warning)
+                && results.Retention is RetentionStatus.Satisfied or RetentionStatus.NotRequested
+                && results.External.All(r => r.Outcome == MirrorState.Verified);
+            // Shown in the Shell's status bar: a short Czech summary, the details stay on the page of the automatic V2 backups.
+            int created = results.Local.Count(r => r.Outcome == LocalOutcome.Verified);
+            return new WorkResult(success ? WorkState.Completed : WorkState.Failed,
+                !success ? "zálohy V2 vyžadují pozornost (Nastavení › Zálohování › Automatické zálohy V2)."
+                : created > 0 ? $"záloha V2 vytvořena a ověřena ({created})." : "žádná záloha V2 není splatná.");
+        });
+        await tasks.WaitForCompletionAsync(job).ConfigureAwait(false);
+        return results ?? new([new(Guid.Empty, LocalOutcome.Uncertain)], RetentionStatus.Uncertain, []);
+    }
 
     /// <summary>
     /// The pending approval notice or the unreadable record notice, or null. Raised through <see cref="Changed"/> on the UI thread.

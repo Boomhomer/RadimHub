@@ -16,6 +16,33 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var work, "--tx-large" or "--tx-small"] && Directory.Exists(work))
+        {
+            await TransactionQualification.Run(work, args[1] == "--tx-large");
+            return 0;
+        }
+        if (args is [var collectionWork, "--tx-collection-large"] && Directory.Exists(collectionWork))
+        {
+            await TransactionTests.LargeCollection(collectionWork);
+            return 0;
+        }
+        if (args is [var sizedWork, "--tx-collection", var sized] && Directory.Exists(sizedWork) && long.TryParse(sized, out long mib))
+        {
+            await TransactionTests.LargeCollection(sizedWork, mib);
+            return 0;
+        }
+        if (args is [var txRoot, "--tx-child", var pointName])
+            return await TransactionTests.Child(txRoot, pointName);
+        if (args is [var previewRoot, "--v2-04-preview-child", var point])
+        {
+            await DiskPreviewTests.Child(previewRoot, point);
+            return 3;
+        }
+        if (args is [var physicalRoot, "--v2-04-qualify"] && Directory.Exists(physicalRoot))
+        {
+            await V2DiskQualification.RunAsync(physicalRoot);
+            return 0;
+        }
         if (args is ["--child", var childRoot, var scenario])
         {
             RunChild(childRoot, scenario);
@@ -53,8 +80,26 @@ internal static class Program
             ("Path conflicts identify the changed item in both orders", PathCollisionOrder),
             ("Resolving a path conflict preserves local paths", PathCollisionResolution),
             ("Per-volume capacity, staging cleanup and changed originals or copies (SPB-07D.4.3)", RecoveryCopies),
+            ("SPB-V2-08 Q08 a foreign handle in the staging fails closed and the user's retry commits", ForeignHandle),
             ("Writers share the gate, exclusive entries wait a bounded time and a flow never waits for itself (SPB-07E.2)", SharedGate),
-            .. ComponentPlanningTests.Cases
+            .. ComponentPlanningTests.Cases,
+            ("V2 disk preview, staging, capacity and no-apply", DiskPreviewTests.DiskPreview),
+            ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart),
+            ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract),
+            ("V2 gated disk transaction", TransactionTests.DiskApply),
+            ("V2 bounded collection I/O", TransactionTests.Passes),
+            ("V2 registered casing and disk revision authority", TransactionTests.DiskContracts),
+            ("V2 single qualified Calendar omission", TransactionTests.Omissions),
+            ("Managed archive restore qualification", TransactionTests.Managed),
+            ("Managed retention and stale decisions", TransactionTests.Retention),
+            ("Managed retention process interruption", TransactionTests.RemovalCrash),
+            ("R13-E qualification restores only inside an isolated workspace", TransactionTests.QualificationIsolation),
+            ("V2 memory and disk rollback", TransactionTests.Mixed),
+            ("V2 complete collection Replace and disjoint Merge", TransactionTests.Collection),
+            ("V2 collection restart", TransactionTests.CollectionCrash),
+            ("V2 interrupted collection phases and foreign evidence", TransactionTests.CollectionEvidence),
+            ("V2 copy, ACL, concurrent claim and result verification", TransactionTests.EvidenceGuards),
+            ("V2 restart after interrupted claim and publication", TransactionTests.DiskCrash)
         ];
         if (args.Length > 1)
         {
@@ -307,6 +352,37 @@ internal static class Program
         Throws<IOException>(() => tampered.Gate.EnterWriter());
         Equal(RestoreOutcome.Blocked, new Fixture(tampered.Root).Coordinator.Recover().Outcome);
         Original(tampered);
+    }
+
+    // SPB-V2-08 (Q08): a foreign handle (a scanner or indexer) on a file of this staging makes Directory.Move report
+    // IOException 0x80070005, which TransientFileSystem does not retry. The restore must fail before any active change and
+    // must not be reported as done; once the handle closes, the user's retry with a new preview commits.
+    private static async Task ForeignHandle(string root)
+    {
+        var fixture = await SeedCrashFixture(Sub(root, "foreign-handle"));
+        var plan = fixture.Preview(RestoreMode.Replace, ["First"]);
+        FileStream? held = null;
+        fixture.Coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.BeforePrepared && held == null)
+                held = new FileStream(RestoreJournal.CopyPath(Directory.GetDirectories(fixture.Gate.Root, "staging-*").Single(), 0),
+                    FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        };
+        Exception? error = null;
+        try { fixture.Apply(plan); }
+        catch (Exception e) { error = e; }
+        finally { held?.Dispose(); }
+        Console.WriteLine($"Q08 foreign handle: {error?.GetType().Name} 0x{error?.HResult:X8}");
+        Check(error is IOException { HResult: unchecked((int)0x80070005) });
+        Original(fixture);
+        Check(!Directory.Exists(fixture.Gate.Pending) && !File.Exists(fixture.Gate.Active));
+        var residue = Directory.GetDirectories(fixture.Gate.Root, "staging-*");
+        Console.WriteLine($"Q08 staging left for review: {residue.Length}");
+        Equal(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+        fixture.Coordinator.Checkpoint = null;
+        Equal(RestoreOutcome.Committed, fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First"])).Outcome);
+        Equal("first new", fixture.First.ReadItems().Single().Name);
+        Equal("second original", fixture.Second.ReadItems().Single().Name);
     }
 
     // No staging folder of this process; pending and the active marker only when expected.

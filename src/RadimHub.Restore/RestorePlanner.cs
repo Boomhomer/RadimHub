@@ -29,7 +29,8 @@ public sealed class RestorePlan
     public string BackupHash { get; }
     public RestoreMode Mode { get; }
     public IReadOnlyList<ComponentPreview> Preview { get; }
-    public bool CanApply => Preview.All(p => p.Conflicts.Count == 0);
+    public bool CanApply => !PreviewOnly && Preview.All(p => p.Conflicts.Count == 0);
+    internal bool PreviewOnly { get; init; }
     internal PlanStep[] Steps { get; }
     internal ImmutableDictionary<string, ImmutableArray<byte>> IdentityMaps { get; }
     internal ImmutableArray<RestoreResolution> Resolutions { get; }
@@ -46,10 +47,15 @@ internal sealed record PlanStep(IRestoreTarget Target, string ComponentId, strin
     }
 }
 
-public sealed class RestorePlanner
+public sealed partial class RestorePlanner
 {
     private readonly BackupEngine _backups;
     private readonly Dictionary<string, IRestoreTarget> _targets = new(StringComparer.Ordinal);
+    // SPB-V2-07B-CLOSE (FIN-6): the four participants of one Prism set are kept apart from the ordinary targets. Their
+    // target IDs may repeat those of the existing Prism adapter; the storage identity tells them apart. Only a complete
+    // Prism v3 Replace plans over them, and Resolve finds them for the journal and the startup recovery.
+    private readonly Dictionary<string, IRestoreTarget> _prism = new(StringComparer.Ordinal);
+    internal IEnumerable<IRestoreTarget> RegisteredTargets => _targets.Values.Concat(_prism.Values);
     private readonly Dictionary<string, IComponentRestorePlanner> _componentPlanners = new(StringComparer.OrdinalIgnoreCase);
 
     public RestorePlanner(BackupEngine backups, IEnumerable<IRestoreTarget> targets)
@@ -65,8 +71,10 @@ public sealed class RestorePlanner
         foreach (var target in targets)
             if (string.IsNullOrWhiteSpace(target.TargetId) || string.IsNullOrWhiteSpace(target.ComponentId) ||
                 string.IsNullOrWhiteSpace(target.StorageIdentity) || !identities.Add(target.StorageIdentity) ||
-                !_targets.TryAdd(target.TargetId, target))
+                !(OperatingSystem.IsWindows() && target is PrismProjection.Part ? _prism : _targets).TryAdd(target.TargetId, target))
                 throw new ArgumentException("Nejednoznačná registrace úložiště obnovy.", nameof(targets));
+        if (_prism.Count != 0 && (!OperatingSystem.IsWindows() || !OneSet(_prism.Values)))
+            throw new ArgumentException("Neúplná registrace sady Prism.", nameof(targets));
 
         var targetComponents = _targets.Values.Select(target => target.ComponentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var planner in componentPlanners)
@@ -82,7 +90,14 @@ public sealed class RestorePlanner
         byte[] source = bytes.ToArray();
         string backupHash = Integrity.Hash(source);
         var document = _backups.Validate(source);
-        var components = document.Components.ToDictionary(component => component.Id, StringComparer.OrdinalIgnoreCase);
+        return BuildPlan(document.Components, backupHash, selection, mode, resolutions, paths);
+    }
+
+    private RestorePlan BuildPlan(IEnumerable<BackupComponent> inputComponents, string backupHash,
+        IReadOnlyCollection<string> selection, RestoreMode mode, IEnumerable<RestoreResolution>? resolutions,
+        IEnumerable<PathRule>? paths, IReadOnlySet<string>? omitted = null, bool previewOnly = false)
+    {
+        var components = inputComponents.ToDictionary(component => component.Id, StringComparer.OrdinalIgnoreCase);
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var targets = new List<IRestoreTarget>();
         foreach (string id in selection)
@@ -91,14 +106,9 @@ public sealed class RestorePlanner
                 throw new InvalidDataException("Vybraná komponenta chybí, je nekompatibilní nebo duplicitní.");
             var group = _targets.Values.Where(target => target.ComponentId.Equals(id, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (group.Length == 0) throw new InvalidDataException("Vybraná komponenta nemá adaptér obnovy.");
-            targets.AddRange(group);
+            targets.AddRange(group.Where(target => omitted?.Contains(target.TargetId) != true));
         }
-        var choices = (resolutions ?? []).OrderBy(r => r.Key.TargetId, StringComparer.Ordinal).ThenBy(r => r.Key.ItemId)
-            .ThenBy(r => r.Key.Kind).ThenBy(r => r.Key.RelatedId).ToArray();
-        var targetIds = targets.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
-        if (choices.Select(choice => choice.Key).Distinct().Count() != choices.Length ||
-            choices.Any(choice => !targetIds.Contains(choice.Key.TargetId) || !Enum.IsDefined(choice.Choice) || !Enum.IsDefined(choice.Key.Kind)))
-            throw new ArgumentException("Řešení konfliktu je neplatné, duplicitní nebo mimo rozsah výběru.", nameof(resolutions));
+        var choices = BindChoices(resolutions, targets.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal));
 
         var orderedTargets = targets.OrderBy(target => target.TargetId, StringComparer.Ordinal).ToArray();
         var groupedTargets = orderedTargets.GroupBy(target => target.ComponentId, StringComparer.OrdinalIgnoreCase)
@@ -108,14 +118,24 @@ public sealed class RestorePlanner
         var remapper = new PathRemapper(pathRules);
         var projections = new Dictionary<string, TargetPreview>(StringComparer.Ordinal);
         var componentBindings = new List<(string ComponentId, ImmutableArray<byte> IdentityMap)>();
+        long remaining = BackupLimits.DocumentBytes;
+        void AccountCandidate(int length)
+        {
+            if (previewOnly && (remaining -= length) < 0)
+                throw new InvalidDataException("Souhrnný rozpočet paměťových kandidátů V2 byl překročen.");
+        }
+
         foreach (var group in groupedTargets)
         {
             var groupTargets = group.ToDictionary(target => target.TargetId, StringComparer.Ordinal);
             var groupChoices = Array.AsReadOnly(choices.Where(choice => groupTargets.ContainsKey(choice.Key.TargetId)).ToArray());
             var plan = PlanComponent(_componentPlanners[group.Key], components[group.Key], groupTargets, mode, groupChoices, remapper);
             foreach (var projection in plan.Targets)
+            {
+                AccountCandidate(projection.Candidate.Length);
                 projections.Add(projection.TargetId, new(projection.Original, projection.Candidate.ToArray(),
                     projection.Changes, projection.Conflicts, projection.Sections.IsDefault ? null : projection.Sections));
+            }
             componentBindings.Add((group.Key, plan.IdentityMap));
         }
 
@@ -125,6 +145,7 @@ public sealed class RestorePlanner
             if (projections.TryGetValue(id, out var projection)) return new PlanStep(target, component, id, identity, projection);
             var projected = target.Plan(components[component], mode,
                 Array.AsReadOnly(choices.Where(choice => choice.Key.TargetId == id).ToArray()), remapper);
+            AccountCandidate(projected.Candidate.Length);
             return new PlanStep(target, component, id, identity, projected with
             {
                 Candidate = projected.Candidate.ToArray(),
@@ -154,7 +175,17 @@ public sealed class RestorePlanner
             });
         return new(Integrity.Hash(confirmation), backupHash, mode, steps,
             componentBindings.ToImmutableDictionary(item => item.ComponentId, item => item.IdentityMap, StringComparer.OrdinalIgnoreCase),
-            [.. choices], remapper);
+            [.. choices], remapper) { PreviewOnly = previewOnly };
+    }
+
+    private static RestoreResolution[] BindChoices(IEnumerable<RestoreResolution>? resolutions, IReadOnlySet<string> targetIds)
+    {
+        var choices = (resolutions ?? []).OrderBy(r => r.Key.TargetId, StringComparer.Ordinal).ThenBy(r => r.Key.ItemId)
+            .ThenBy(r => r.Key.Kind).ThenBy(r => r.Key.RelatedId).ToArray();
+        if (choices.Select(choice => choice.Key).Distinct().Count() != choices.Length ||
+            choices.Any(choice => !targetIds.Contains(choice.Key.TargetId) || !Enum.IsDefined(choice.Choice) || !Enum.IsDefined(choice.Key.Kind)))
+            throw new ArgumentException("Řešení konfliktu je neplatné, duplicitní nebo mimo rozsah výběru.", nameof(resolutions));
+        return choices;
     }
 
     internal void ValidateComponents(RestorePlan plan, CancellationToken token)
@@ -198,11 +229,32 @@ public sealed class RestorePlanner
         return plan;
     }
 
+    /// <summary>
+    /// CLOSE (FIN-6): joins the four participants of one Prism set to a planner whose registry already holds the existing
+    /// Prism adapter (same target IDs, other storage identities). Called once, by the internal composition, after the
+    /// planner is built and before its startup recovery or any preview; never again.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal void AddPrismSet(IEnumerable<IRestoreTarget> participants)
+    {
+        var set = participants.ToArray();
+        if (_prism.Count != 0 || set.Any(part => part is not PrismProjection.Part || string.IsNullOrWhiteSpace(part.StorageIdentity)) ||
+            !OneSet(set) || set.Select(part => part.TargetId).Distinct(StringComparer.Ordinal).Count() != 4 ||
+            RegisteredTargets.Select(target => target.StorageIdentity).Intersect(set.Select(part => part.StorageIdentity),
+                StringComparer.Ordinal).Any() || set.Select(part => part.StorageIdentity).Distinct(StringComparer.Ordinal).Count() != 4)
+            throw new ArgumentException("Neúplná registrace sady Prism.", nameof(participants));
+        foreach (var part in set) _prism.Add(part.TargetId, part);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool OneSet(IEnumerable<IRestoreTarget> parts) =>
+        parts.Count() == 4 && parts.Cast<PrismProjection.Part>().Select(part => part.Group).Distinct().Count() == 1;
+
     internal IRestoreTarget Resolve(string id, string storageIdentity)
     {
-        if (!_targets.TryGetValue(id, out var target) || target.StorageIdentity != storageIdentity)
-            throw new InvalidDataException("Místní úložiště neodpovídá evidenci obnovy.");
-        return target;
+        if (_targets.TryGetValue(id, out var target) && target.StorageIdentity == storageIdentity) return target;
+        if (_prism.TryGetValue(id, out target) && target.StorageIdentity == storageIdentity) return target;
+        throw new InvalidDataException("Místní úložiště neodpovídá evidenci obnovy.");
     }
 }
 

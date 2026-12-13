@@ -17,6 +17,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--backup-v2-lab", var scenario])
+        {
+            ApplicationConfiguration.Initialize();
+            return BackupLab.Run(scenario);
+        }
         // A short-lived process of this program, the predecessor of the SPB-07E.4 restart test.
         if (args is ["--sleep", var milliseconds]) { Thread.Sleep(int.Parse(milliseconds, System.Globalization.CultureInfo.InvariantCulture)); return 0; }
         int only = Array.IndexOf(args, "--only");
@@ -593,7 +598,7 @@ internal static class Program
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)));
-        Check(ComponentVersion.Of(typeof(MainForm)) == "0.6.0");
+        Check(ComponentVersion.Of(typeof(MainForm)) == "0.7.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.3.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.2.0");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);

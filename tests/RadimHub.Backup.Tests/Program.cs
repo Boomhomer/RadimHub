@@ -16,9 +16,37 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (OperatingSystem.IsWindows() && args is [var dir, "--managed-child", var pointName, var action])
+            return await ManagedTests.Child(dir, Enum.Parse<ManagedPoint>(pointName), action);
+        if (args is [var publicationRoot, "--v2-publication-child", var operation, var mode, var point])
+            return await V2PublicationTests.ChildAsync(publicationRoot, operation, mode, point);
+        if (args is [var benchmarkWork, "--v2-benchmark", "large" or "entries"] && Directory.Exists(benchmarkWork))
+        {
+            await V2Qualification.RunAsync(benchmarkWork, args[2] == "large");
+            return 0;
+        }
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
+        if (OperatingSystem.IsWindows() && args is [var mirrorWork, "--managed-mirrors", var mirrorTarget] && Directory.Exists(mirrorWork) &&
+            Directory.Exists(mirrorTarget))
+        {
+            await ManagedTests.Mirrors(Path.GetFullPath(mirrorWork), Path.GetFullPath(mirrorTarget));
+            Console.WriteLine("PASS managed mirrors to " + Path.GetPathRoot(Path.GetFullPath(mirrorTarget)));
+            return 0;
+        }
+        if (OperatingSystem.IsWindows() && args is [var refuseWork, "--v2-refuse", var unc] && Directory.Exists(refuseWork))
+        {
+            await V2PublicationTests.RefuseAsync(Path.GetFullPath(refuseWork), unc);
+            return 0;
+        }
+        bool inventoryOnly = args is [_, "--managed-inventory"];
+        bool proofOnly = args is [_, "--managed-proof"];
+        bool decisionsOnly = args is [_, "--managed-decisions"];
+        bool limitsOnly = args is [_, "--managed-limits"];
+        bool managedOnly = inventoryOnly || proofOnly || decisionsOnly || limitsOnly || args is [_, "--managed"];
+        bool publicationOnly = args is [_, "--publication"];
+        if (managedOnly || publicationOnly) args = [args[0]];
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
         {
             Console.Error.WriteLine("Provide an existing test work directory.");
@@ -28,6 +56,18 @@ internal static class Program
         (string Name, Func<string, Task> Run)[] tests =
         [
             ("Registry supports future components and rejects invalid or duplicate IDs", Registry),
+            ("Managed evidence and migration restart", ManagedTests.Run),
+            ("Managed scheduler retries and exclusion", ManagedTests.Schedule),
+            ("Managed retention budgets and index benchmark", ManagedTests.BudgetsAndScale),
+            ("Managed physical inventory", ManagedTests.Inventory),
+            ("Managed external decisions", ManagedTests.ExternalDecisions),
+            ("Managed mirror retries and restarts", ManagedTests.Mirrors),
+            ("Managed budgets, rollover, cancellation and clock anomalies", ManagedTests.Limits),
+            ("Managed retention follows reservation order, not the clock (HOTFIX-Q04)", ManagedTests.ReservationOrder),
+            ("Managed budget ceiling waits instead of rewriting every tick (HOTFIX-Q04)", ManagedTests.BudgetHolds),
+            ("Managed Reconcile closes an isolated capture proven not performed (BFX7-F01)", ManagedTests.ReconcileNotPerformed),
+            ("Managed Reconcile settles late unused and clock-held captures (RV-BFX-01/02)", ManagedTests.LateDecisions),
+            ("Managed Reconcile accepts an isolated publication only within Count (RUBY-BFX-01)", ManagedTests.LateCount),
             ("Default and selective export read exactly the selected components", Selection),
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),
@@ -41,9 +81,21 @@ internal static class Program
             ("SPB-09 an unreadable record of automatic backups is reported, never rewritten and recovers when moved aside",
                 UnreadableRecord),
             ("Retention protects manual, foreign, modified, replaced and pinned files", Retention),
-            ("External publication failures preserve verified local backups", ExternalPublication)
+            ("External publication failures preserve verified local backups", ExternalPublication),
+            ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
+            ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure),
+            ("V2 ZIP64 records and exact Deflate framing fixtures", V2ZipFixtures.Run),
+            ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer),
+            ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync),
+            ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
+        if (inventoryOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.Inventory)).ToArray();
+        if (proofOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.BudgetsAndScale)).ToArray();
+        if (decisionsOnly) tests = tests.Where(t => t.Run.Method.Name == nameof(ManagedTests.ExternalDecisions)).ToArray();
+        if (limitsOnly) tests = tests.Where(t => t.Name.StartsWith("Managed budgets,", StringComparison.Ordinal)).ToArray();
+        if (managedOnly) tests = tests.Where(t => t.Name.StartsWith("Managed", StringComparison.Ordinal)).ToArray();
+        if (publicationOnly) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(V2PublicationTests)).ToArray();
         foreach (var test in tests)
         {
             string root = Path.Combine(workDirectory, "backups-" + Guid.NewGuid().ToString("N"));

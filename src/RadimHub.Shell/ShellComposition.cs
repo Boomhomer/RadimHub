@@ -30,6 +30,9 @@ internal sealed class ShellComposition
         XmlApproval = new XmlBackupApprovalStore(paths, () => Lifecycle!.EnterWriter());
         Registry = new ComponentRegistry(HubComponents.Providers(paths, rozcestnikFile, XmlApproval.Approved));
         Lifecycle = new RecoveryLifecycle(gate, Registry, HubComponents.Required, tasks, enableRestore: true);
+        // SPB-V2-ACTIVATE-RELEASE: the four participants of the Prism set join the planner before the startup recovery, so
+        // a V2 Prism transaction and the recovery of its journal use one registration (as in CLOSE FIN-6).
+        Lifecycle.Planner.AddPrismSet(ImageConverterTransfer.RestoreSet(paths.ModuleDirectory(BackupComponentIds.ImageConverter)));
         // Recovery runs before any editor, profile library or settings store of this session is created.
         Startup = RecoveryStartup.Start(Lifecycle, () => new object()).Result;
         ImageConverter = new ImageConverterServices(paths.ModuleDirectory(BackupComponentIds.ImageConverter), Lifecycle.EnterWriter);
@@ -120,17 +123,25 @@ internal sealed class ShellComposition
         var approval = SettingsXmlApproval.Production(Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), XmlApproval);
         var scheduler = Scheduler = new ShellBackupScheduler(ScheduleStore, automatic, Registry.Backups, approval, Tasks,
             () => Lifecycle.CanRestore);
+        // A faulted module refuses already here, before any draft is saved (RN-02.1); the freeze refuses again.
+        Func<IReadOnlyCollection<string>, Task<string?>> prepare =
+            _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml);
+        // SPB-V2-ACTIVATE-RELEASE: the production Backup V2 over this composition (the only production entry into V2). It
+        // shares the gate, planner, engine, editors, restart and approval of V1; the timer checks its own evidence after V1.
+        var v2 = new BackupV2.V2Live(Paths, Lifecycle, Backup, Tasks, editors, approval, prepare, RestartAsync, settings.Retire);
+        scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,
             Lifecycle.Planner, new SettingsRestoreRunner(
                 (plan, token) => ApplyAsync(editors, plan, token),
-                // A faulted module refuses already here, before any draft is saved (RN-02.1); the freeze refuses again.
-                _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml),
+                prepare,
                 RestartAsync,
                 settings.Retire), Synthetic: false)
         {
             XmlApproval = approval, Scheduler = scheduler,
-            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), AutomaticBackupDirectory)
+            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), AutomaticBackupDirectory),
+            V2Pages = v2.Pages
         };
+        V2 = v2;
         // The home overview (RN-03.1) reads only: the Calendar file without opening the module, the schedule preferences,
         // the time of the last verified automatic copy and the scheduler's notice. Nothing here creates, writes or backs up.
         var homeSources = new HomeSources(
@@ -161,6 +172,9 @@ internal sealed class ShellComposition
     private BackupEngine? _backup;
 
     private static (IDisposable, Task)? Hold(IDisposable? freeze) => freeze is null ? null : (freeze, Task.CompletedTask);
+
+    /// <summary>The production Backup V2 of the last composed Shell; tests drive it over an isolated data root.</summary>
+    internal BackupV2.V2Live? V2 { get; private set; }
 
     /// <summary>The editors of the last composed Shell; tests check their guard directly.</summary>
     internal ShellRestoreEditors? RestoreEditors { get; private set; }

@@ -1,5 +1,9 @@
 # Image Converter
 
+## 0.8.0 – 2026-12-13
+
+- Úplná sada cílů obnovy Prismu (profily, plocha a podklady) pro obnovu záloh V2 způsobem Nahradit.
+
 ## 0.7.0 – 2026-12-09
 
 Modernizace Prismu IC-B až IC-F (RH-003 až RH-006, RH-023 až RH-026, RH-028, RH-051, relevantní část RH-042 a RH-045, RH-070, RH-073 až RH-076).

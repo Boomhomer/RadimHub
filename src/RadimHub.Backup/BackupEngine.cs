@@ -14,12 +14,84 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
 
     private readonly BackupFormat _format = new(registry);
     internal TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
+    internal BackupRegistry Registry => registry;
 
     // The host can keep a restore out from the first component read through local publication.
     internal IDisposable? EnterLocalBackup() => enterLocalBackup?.Invoke();
 
     public BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
     public BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
+
+    internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
+        new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
+
+    internal Task<V2.VerifiedBackup> ReadForPreviewAsync(Stream stableSource, V2.V2ReadSelection selection, CancellationToken token,
+        Action<long>? progress = null) =>
+        new V2.V2Reader(registry).VerifyAsync(stableSource, null, token, progress, selection: selection);
+
+    internal async Task<V2BackupResult> ExportV2InternalAsync(string path, Guid operation, IReadOnlyCollection<string>? selection = null,
+        string? externalPath = null, Guid? externalOperation = null, CancellationToken token = default,
+        Action<V2PublicationPoint>? fault = null)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
+        V2PublicationResult local;
+        using (EnterLocalBackup())
+            local = await BackupFiles.PublishV2Async(path, operation, registry,
+                (output, ct) => WriteV2CandidateAsync(output, selection, ct), token, fault).ConfigureAwait(false);
+        Guid mirrorId = externalOperation ?? Guid.NewGuid();
+        var external = new V2PublicationResult(mirrorId,
+            externalPath is null ? V2PublicationState.NotRequested : V2PublicationState.NotPerformed);
+        if (externalPath is not null && local is { State: V2PublicationState.Verified, Receipt: { } seal })
+            external = await BackupFiles.CopyV2Async(Path.GetDirectoryName(Path.GetFullPath(path))!, seal, externalPath,
+                mirrorId, registry, token).ConfigureAwait(false);
+        return new(local, external);
+    }
+
+    /// <summary>SPB-V2-ACTIVATE-RELEASE: a verified private copy of an existing archive (see <see cref="BackupFiles.ImportV2Async"/>).</summary>
+    internal async Task<V2PublicationResult> ImportV2InternalAsync(string source, string path, Guid operation,
+        CancellationToken token = default)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
+        using (EnterLocalBackup())
+            return await BackupFiles.ImportV2Async(source, path, operation, registry, token).ConfigureAwait(false);
+    }
+
+    // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.
+    internal Task<V2.Manifest> WriteV2CandidateAsync(Stream output, IReadOnlyCollection<string>? selection,
+        CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null, ManagedMode? scheduled = null)
+    {
+        var adapters = registry.Select(selection);
+        return V2.V2Writer.WriteAsync(output, Guid.NewGuid(), Time.GetUtcNow(),
+            adapters.Select(adapter => (Func<CancellationToken, ValueTask<V2.V2Capture>>)(ct => CaptureV2Async(adapter, ct))),
+            token, progress, beforeArchiveCompletion: beforeArchiveCompletion, scheduled: scheduled);
+    }
+
+    private static async ValueTask<V2.V2Capture> CaptureV2Async(BackupAdapter adapter, CancellationToken token)
+    {
+        try
+        {
+            if (adapter.CaptureFiles is { } capture)
+            {
+                var snapshot = await capture(token).ConfigureAwait(false);
+                try
+                {
+                    return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(snapshot.Payload),
+                        snapshot.Files, snapshot.Warnings, snapshot);
+                }
+                catch { snapshot.Dispose(); throw; }
+            }
+            var (payload, warnings) = await adapter.CaptureForV2Async(token).ConfigureAwait(false);
+            return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(payload), [], warnings);
+        }
+        catch (Exception error) when (error is IOException and not BackupReadException or UnauthorizedAccessException
+            or InvalidDataException or System.Text.Json.JsonException or FormatException or OverflowException
+            or ArgumentException and not ArgumentNullException)
+        {
+            throw new BackupExportException(adapter.Id, error);
+        }
+    }
 
     public async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)

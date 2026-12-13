@@ -1,13 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <!-- SPB-V2-07B-INT: the internal V2 composition of the Shell (RadimHub.Shell.BackupV2), reachable only from the test entry. -->
+    <InternalsVisibleTo Include="RadimHub.Shell" />
+    <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
+    <InternalsVisibleTo Include="Rozcestnik.Module" />
+    <InternalsVisibleTo Include="ImageConverter.Module" />
     <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Kalendar" />
+    <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />
   </ItemGroup>

@@ -1,5 +1,9 @@
 # Rozcestník modul
 
+## 1.16.0 – Zálohy V2 (2026-12-13)
+
+- Cíl obnovy se skutečnou cestou `links.json` a zámkem instance pro obnovu záloh V2; bez existujícího dokumentu zůstává původní cíl V1.
+
 ## 1.15.0 – RadimNexus (2026-12-06)
 
 - Modul se zobrazuje jako Pathfinder s popisem „Pracovní odkazy a cesty.“ (RH-066); ID, schéma 4 `links.json` a kompatibilita se samostatným Rozcestníkem se nemění.

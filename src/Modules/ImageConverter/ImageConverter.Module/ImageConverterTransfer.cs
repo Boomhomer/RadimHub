@@ -94,6 +94,13 @@ public static class ImageConverterTransfer
     public static IRestoreTarget[] Restore(string directory) =>
         [new ImageConverterWorkspaceTarget(directory), new ImageConverterProfilesTarget(directory), new ImageConverterAssetsTarget(directory)];
 
+    /// <summary>
+    /// SPB-V2-07B-CLOSE (FIN-6): the four participants of one complete Prism set (blob collection, manifest, profiles,
+    /// workspace) over an already provisioned private store, for the internal synthetic composition only. They plan only a
+    /// complete payload v3 Replace (see <see cref="PrismRestoreSet"/>); no other entry writes through them.
+    /// </summary>
+    public static IRestoreTarget[] RestoreSet(string directory) => new PrismRestoreSet(directory).Targets();
+
     internal static string WorkspacePath(string directory) => Path.Combine(Path.GetFullPath(directory), ConverterSettingsStore.FileName);
 
     internal static string ProfilesPath(string directory) =>
