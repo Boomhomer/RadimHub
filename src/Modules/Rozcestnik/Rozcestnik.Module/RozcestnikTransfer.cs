@@ -58,6 +58,17 @@ public static class RozcestnikTransfer
     /// </summary>
     public static IRestoreTarget LocatedRestore(string dataFile) => new RozcestnikLocatedRestoreTarget(dataFile);
 
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the located target over the store the host uses, with that store's own mutex: null is the
+    /// original location with the production mutex of Pathfinder, a host-supplied file keeps its isolated mutex. Null when
+    /// the document does not exist yet; the host then keeps <see cref="Restore"/>, which may create it (V1 behavior).
+    /// </summary>
+    public static IRestoreTarget? LocatedRestoreIfPresent(string? dataFile)
+    {
+        var location = RozcestnikLocation.Of(dataFile);
+        return File.Exists(location.FilePath) ? new RozcestnikLocatedRestoreTarget(location) : null;
+    }
+
     /// <summary>The folder of the Rozcestník store, outside the RadimHub root, which no other component may read as data.</summary>
     public static string StorageDirectory(string? dataFile = null) => Path.GetDirectoryName(RozcestnikLocation.Of(dataFile).FilePath)!;
 

@@ -85,6 +85,12 @@ internal sealed class ShellBackupScheduler : IDisposable
         {
             _timer.Interval = (int)Interval.TotalMilliseconds;
             await CheckAsync(manual: false);
+            // SPB-V2-ACTIVATE-RELEASE: the automatic V2 backups of their own evidence, after the V1 check and never with it.
+            if (Managed is { } managed && !_disposed)
+            {
+                try { await managed(); }
+                catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException)) { }
+            }
         };
         approval.Changed += () =>
         {
@@ -100,7 +106,13 @@ internal sealed class ShellBackupScheduler : IDisposable
 
     internal BackupScheduleStore Store => _store;
 
-    // Explicit isolated caller only. Neither Start nor the V1 timer supplies a managed profile.
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the background check of the automatic V2 backups, run by the timer after each V1 check. It
+    /// runs nothing until the user created the V2 evidence and saved an enabled plan; set by the production composition.
+    /// </summary>
+    internal Func<Task>? Managed { get; set; }
+
+    // The managed cycle of one profile as a tracked task: the production V2 composition (V2Live) and the isolated tests.
     internal static async Task<ManagedBatch> CheckManagedAsync(AutomaticBackups backups,
         Guid profile, TaskService tasks, Func<bool> canRun, Guid? runNow = null,
         IManagedCoverage? coverage = null, Func<LocalBackupIdentity, string?>? destination = null)
@@ -114,9 +126,11 @@ internal sealed class ShellBackupScheduler : IDisposable
             bool success = blocked == 0 && results.Local.All(r => r.Outcome is LocalOutcome.Skipped or LocalOutcome.Verified or LocalOutcome.Warning)
                 && results.Retention is RetentionStatus.Satisfied or RetentionStatus.NotRequested
                 && results.External.All(r => r.Outcome == MirrorState.Verified);
+            // Shown in the Shell's status bar: a short Czech summary, the details stay on the page of the automatic V2 backups.
+            int created = results.Local.Count(r => r.Outcome == LocalOutcome.Verified);
             return new WorkResult(success ? WorkState.Completed : WorkState.Failed,
-                string.Join(", ", results.Local.Select(r => r.Outcome.ToString()).Append(results.Retention.ToString())
-                    .Concat(results.External.Select(r => r.Outcome.ToString()))) + (blocked > 0 ? $" (NeedsDecision {blocked})" : ""));
+                !success ? "zálohy V2 vyžadují pozornost (Nastavení › Zálohování › Automatické zálohy V2)."
+                : created > 0 ? $"záloha V2 vytvořena a ověřena ({created})." : "žádná záloha V2 není splatná.");
         });
         await tasks.WaitForCompletionAsync(job).ConfigureAwait(false);
         return results ?? new([new(Guid.Empty, LocalOutcome.Uncertain)], RetentionStatus.Uncertain, []);

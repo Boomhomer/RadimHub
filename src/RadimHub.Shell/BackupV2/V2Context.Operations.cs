@@ -18,13 +18,12 @@ internal sealed partial class V2Context
 {
     // ---- Manual backup (07A-2) ----
 
-    internal sealed record Review(string[] Ids, string File, string Revision, XmlBackupReview? XmlSnapshot);
     private int _number;
-    internal string Next => Path.Combine(Archives, $"zkouska-{_number + 1:000}.rhbackup");
+    internal override string Next => Path.Combine(Archives, $"zkouska-{_number + 1:000}.rhbackup");
     private readonly Dictionary<string, V2Receipt> _published = new(StringComparer.Ordinal);
-    internal IReadOnlyCollection<string> Published => _published.Keys;
+    internal override IReadOnlyCollection<string> Published => _published.Keys;
 
-    internal Review InspectSelection(string[] ids)
+    internal override Review InspectSelection(string[] ids)
     {
         Check();
         Engine.Registry.Select(ids);
@@ -34,7 +33,7 @@ internal sealed partial class V2Context
         return new(ids.ToArray(), Next, revision, xml);
     }
 
-    internal async Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
+    internal override async Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
         CancellationToken token = default, Action<V2PublicationPoint>? fault = null)
     {
         if (seen.Ids.Contains(Kalendar) && !acceptSaved) throw new InvalidDataException("Neuložený koncept.");
@@ -61,7 +60,7 @@ internal sealed partial class V2Context
         _published.TryGetValue(file, out var proof) && proof.Completed && file == Path.Combine(Archives, proof.FileName)
             ? proof : throw new InvalidDataException("Neznámý zdroj.");
 
-    internal async Task<VerifiedBackup> Verify(string file, CancellationToken token)
+    internal override async Task<VerifiedBackup> Verify(string file, CancellationToken token)
     {
         var proof = Receipt(file);
         Check();
@@ -83,7 +82,7 @@ internal sealed partial class V2Context
             throw new RestorePlanChangedException();
     }
 
-    internal async Task<V2RestorePreview> Preview(string file, string[] ids, RestoreMode mode, bool omit,
+    internal override async Task<V2RestorePreview> Preview(string file, string[] ids, RestoreMode mode, bool omit,
         RestoreResolution[] choices, CancellationToken token = default, TimeProvider? clock = null)
     {
         Receipt(file);
@@ -137,6 +136,12 @@ internal sealed partial class V2Context
     internal IRestoreEditors? Editors { get; set; }
     internal TimeSpan EditorDrain { get; set; } = TimeSpan.FromSeconds(30);
     private IRestoreEditorFreeze? _retainedEditors;
+
+    internal override Task<V2RestoreResult> ApplyAsync(V2RestorePreview plan, string confirmed, CancellationToken token) =>
+        Task.FromResult(Apply(plan, confirmed, token));
+
+    internal override IReadOnlyList<string> Watched => [Archives, Target, Stage];
+    internal override string? RemapTarget => Target;
 
     internal V2RestoreResult Apply(V2RestorePreview plan, string confirmed, CancellationToken token)
     {

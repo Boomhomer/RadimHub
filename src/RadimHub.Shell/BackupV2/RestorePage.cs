@@ -1,6 +1,8 @@
 using System.Text;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
+using RadimHub.Contracts;
+using RadimHub.Core;
 using RadimHub.Controls;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
@@ -14,6 +16,8 @@ internal sealed partial class RestorePage : V2Page
     private readonly FluentTextBox _value;
     private readonly FluentCheckBox[] _components;
     private readonly FluentCheckBox _locked;
+    private readonly FluentTextBox? _import;
+    private readonly HubButton? _load;
     private readonly HubButton _verify, _preview, _omit, _resolve;
     private readonly Label _metadata, _details, _message;
     private readonly Dictionary<ConflictKey, RestoreResolution> _choices = [];
@@ -42,10 +46,26 @@ internal sealed partial class RestorePage : V2Page
         public override string ToString() => Caption(Component) + "  ·  " + Data.Description;
     }
 
-    internal RestorePage(V2Context lab) : base(lab, "Obnovit z místní zálohy")
+    internal RestorePage(V2Session lab) : base(lab, "Obnovit z místní zálohy")
     {
-        Note("Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. Pro starší formát použijte obnovu V1.");
-        _files = Menu("archives", "Zdroj v testovací složce archives");
+        Note(lab.Live ? "Zálohy V2 ze soukromé složky záloh V2. Jiný soubor .rhbackup na místním pevném disku nejprve načtěte; " +
+            "vznikne jeho ověřená kopie a obnova čte jen ji. Ověření integrity nepotvrzuje původ dat. Zálohy V1 (JSON) obnovíte " +
+            "na záložce Obnova."
+            : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. Pro starší formát použijte obnovu V1.");
+        if (lab.Live)
+        {
+            _import = Field("importFile", "Soubor zálohy V2 (.rhbackup) na místním pevném disku");
+            var browse = Action("importBrowse", "Vybrat soubor…", () =>
+            {
+                using var dialog = new OpenFileDialog { Filter = "Záloha V2 (*.rhbackup)|*.rhbackup", DefaultExt = "rhbackup" };
+                if (dialog.ShowDialog(this) == DialogResult.OK) _import.Text = dialog.FileName;
+            });
+            _load = Action("import", "Načíst zálohu", async () => await Import());
+            Actions(browse, _load);
+            _import.TextChanged += (_, _) => _load.Enabled = !string.IsNullOrWhiteSpace(_import.Text);
+            _load.Enabled = false;
+        }
+        _files = Menu("archives", lab.Live ? "Záloha V2" : "Zdroj v testovací složce archives");
         _verify = Button("verify", "Ověřit archiv", async () => await Verify());
         _metadata = Note("", "metadata");
         _components = lab.Engine.Registry.DefaultSelection.Select(id =>
@@ -57,10 +77,12 @@ internal sealed partial class RestorePage : V2Page
             return item;
         }).ToArray();
         _mode = Menu("mode", "Způsob obnovy", "Sloučit s místními daty", "Nahradit místní data");
-        Note("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. Cílový testovací profil nemá otevřené editory.");
+        Note("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. " +
+            (lab.Live ? "Otevřené editory dotčených modulů se během obnovy zmrazí; po dokončení se RadimNexus restartuje."
+                : "Cílový testovací profil nemá otevřené editory."));
         // Fixture control of the synthetic test host only: a real lock or unreadable layout takes the same CAL-R09 path.
         _locked = Option("locked", "Simulovat zámek cílového rozložení Calendaru");
-        _locked.Visible = lab.Grant.Fixtures;
+        _locked.Visible = lab is V2Context { Grant.Fixtures: true };
         _preview = Action("preview", "Připravit náhled", async () => await Preview(false));
         _omit = Action("omit", "Připravit nový plán bez nastavení rozložení", async () => await Preview(true));
         Actions(_preview, _omit);
@@ -78,7 +100,8 @@ internal sealed partial class RestorePage : V2Page
         _locked.CheckedChanged += (_, _) => LockChanged();
         _conflicts.SelectedIndexChanged += (_, _) => Solutions();
         _solutions.SelectedIndexChanged += (_, _) =>
-            _value.Visible = (_solutions.SelectedItem as Solution)?.Choice is RestoreChoice.RenameIncoming or RestoreChoice.RetargetReference;
+            _value.Visible = (_solutions.SelectedItem as Solution)?.Choice is RestoreChoice.RenameIncoming or RestoreChoice.RetargetReference ||
+                (_solutions.SelectedItem as Solution)?.Choice == RestoreChoice.RemapItemPath && Context.RemapTarget == null;
         _expiry.Tick += (_, _) =>
         {
             if (_plan == null || Context.Work.Busy) return;
@@ -87,6 +110,9 @@ internal sealed partial class RestorePage : V2Page
         };
         InitApply();
         Reload();
+        // Production: the Settings tab shows the current archives each time it opens, unless work is in progress there.
+        if (lab.Live)
+            VisibleChanged += (_, _) => { if (Visible && !Context.Work.Busy && _plan == null && _archive == null) Reload(); };
     }
 
     partial void InitApply();
@@ -106,7 +132,8 @@ internal sealed partial class RestorePage : V2Page
         _locked.Checked = false;
         foreach (var box in _components) { box.Checked = false; box.Enabled = false; }
         _verify.Enabled = FileName != null;
-        _metadata.Text = FileName == null ? "Nejprve vytvořte ruční zálohu." : "Soubor dosud není ověřený.";
+        _metadata.Text = FileName != null ? "Soubor dosud není ověřený." : Context.Live
+            ? "Ve složce záloh V2 zatím není žádný archiv. Vytvořte ruční zálohu nebo načtěte soubor." : "Nejprve vytvořte ruční zálohu.";
         InvalidateSelection();
     }
 
@@ -143,11 +170,11 @@ internal sealed partial class RestorePage : V2Page
         InvalidateSelection();
         _layoutLock?.Dispose();
         _layoutLock = null;
-        if (!_locked.Checked || !Context.Grant.Fixtures) return;
+        if (!_locked.Checked || Context is not V2Context { Grant.Fixtures: true } lab) return;
         try
         {
-            Context.Check();
-            _layoutLock = File.Open(Context.Layout, FileMode.Open, FileAccess.Read, FileShare.None);
+            lab.Check();
+            _layoutLock = File.Open(lab.Layout, FileMode.Open, FileAccess.Read, FileShare.None);
         }
         catch (Exception) { _locked.Checked = false; _message.Text = "Simulaci nelze spustit."; }
     }
@@ -175,6 +202,50 @@ internal sealed partial class RestorePage : V2Page
         catch (Exception error) { if (!IsDisposed && generation == _generation) Reveal(_metadata, Error(error)); }
     }
 
+    /// <summary>Production: publishes a verified private copy of the chosen file and selects it for verification.</summary>
+    internal async Task Import()
+    {
+        if (_import == null || Context.Work.Busy || Context.Work.Blocked || string.IsNullOrWhiteSpace(_import.Text)) return;
+        string source = _import.Text.Trim();
+        ClearArchive();
+        string text;
+        try
+        {
+            var result = await Context.Work.Run("Načítám zálohu V2", ct => Context.ImportAsync(source, ct),
+                r => new WorkResult(r.State switch
+                {
+                    V2PublicationState.Verified => WorkState.Completed,
+                    V2PublicationState.Cancelled => WorkState.Canceled,
+                    _ => WorkState.Failed
+                }, ImportText(r)));
+            if (IsDisposed) return;
+            text = ImportText(result);
+            if (result is { State: V2PublicationState.Verified, Receipt.FileName: { } name })
+            {
+                Reload();
+                var item = _files.Items.Cast<Source>().FirstOrDefault(s => Path.GetFileName(s.File) == name);
+                if (item != null) _files.SelectedItem = item;
+                _import.Text = "";
+            }
+        }
+        catch (Exception e)
+        {
+            if (IsDisposed) return;
+            text = Error(e);
+        }
+        Reveal(_metadata, text);
+    }
+
+    internal static string ImportText(V2PublicationResult result) => result.State switch
+    {
+        V2PublicationState.Verified => $"Záloha načtena jako ověřená kopie {result.Receipt?.FileName}. Ověřte ji a připravte náhled.",
+        V2PublicationState.Cancelled => "Načítání bylo zrušeno. Kopie nevznikla.",
+        V2PublicationState.Conflict => "Soubor se stejným názvem již ve složce záloh V2 existuje. Nebyl přepsán.",
+        V2PublicationState.Failed or V2PublicationState.NotPerformed => "Soubor nelze načíst jako zálohu V2. Musí jít o archiv " +
+            ".rhbackup na místním pevném disku, ne o síťové umístění ani výměnné médium. Zálohy V1 (JSON) obnovíte na záložce Obnova.",
+        _ => "Výsledek načtení je nejistý. Ve složce záloh V2 mohly zůstat pracovní soubory. Nic se neobnovilo."
+    };
+
     /// <summary>
     /// Manifest time, the time of this check and the evidence Sequence are separate facts and are never merged; a value
     /// that is not proven reads "nedoloženo". A manual archive has no Sequence. Only Sequence orders managed backups.
@@ -191,6 +262,7 @@ internal sealed partial class RestorePage : V2Page
     {
         OperationCanceledException => "Operace byla zrušena.",
         BackupReadException { Issue: BackupReadIssue.UnknownFormat } => "Nerozpoznaný formát souboru.",
+        ManagedBusyException => "Probíhá jiná práce se zálohami. Počkejte na její dokončení a akci opakujte.",
         BackupReadException { Issue: BackupReadIssue.Unsupported } => "Tato verze není podporována.",
         BackupReadException => "Archiv je neplatný nebo poškozený.",
         RestorePlanChangedException => "Zdroj nebo cíl se změnil. Znovu ověřte archiv.",
@@ -209,6 +281,13 @@ internal sealed partial class RestorePage : V2Page
         try
         {
             await _release;
+            if (generation != _generation) return;
+            // Drafts the open editors can save are saved now, while writing is allowed, so the plan sees them (as V1).
+            if (await Context.PrepareAsync(ids) is { } unsaved)
+            {
+                if (generation == _generation && !IsDisposed) Reveal(_message, "Náhled nelze připravit. " + unsaved);
+                return;
+            }
             if (generation != _generation) return;
             var plan = await Context.Work.Run("Připravuji náhled", ct => Context.Preview(file, ids, mode, omit, choices, ct));
             if (generation != _generation || IsDisposed) { await plan.DisposeAsync(); return; }
@@ -229,7 +308,7 @@ internal sealed partial class RestorePage : V2Page
 
     private void Watch(V2RestorePreview plan)
     {
-        foreach (var dir in new[] { Context.Archives, Context.Target, Context.Stage })
+        foreach (var dir in Context.Watched)
         {
             var watcher = new FileSystemWatcher(dir) { IncludeSubdirectories = true, SynchronizingObject = this,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Security };
@@ -270,7 +349,7 @@ internal sealed partial class RestorePage : V2Page
             summary.AppendLine("Zvolené řešení  •  " + ChoiceText(choice.Choice));
         foreach (var conflict in _conflicts.Items.Cast<Conflict>()) summary.AppendLine(conflict.ToString());
         foreach (var cap in plan.Capacity)
-            summary.AppendLine($"Testovací svazek  •  navíc {cap.Additional:N0} B, rezerva {cap.Reserve:N0} B, volno {cap.Free:N0} B");
+            summary.AppendLine($"{(Context.Live ? "Svazek" : "Testovací svazek")}  •  navíc {cap.Additional:N0} B, rezerva {cap.Reserve:N0} B, volno {cap.Free:N0} B");
         if (plan.UnknownCapacity.Count > 0) summary.AppendLine("Část nároků na místo nelze předem zjistit.");
         bool conflicts = _conflicts.Items.Count > 0;
         if (conflicts) summary.AppendLine("Konflikty vyžadují řešení. Po každé volbě vznikne jiný plán.");
@@ -291,14 +370,14 @@ internal sealed partial class RestorePage : V2Page
         EnableApply(!conflicts && unavailable.Length == 0);
     }
 
-    private static string ChoiceText(RestoreChoice choice) => choice switch
+    private string ChoiceText(RestoreChoice choice) => choice switch
     {
         RestoreChoice.KeepLocal => "Ponechat místní",
         RestoreChoice.UseIncoming => "Použít importované",
         RestoreChoice.CopyIncoming => "Vytvořit kopii poznámky",
         RestoreChoice.RenameIncoming => "Přejmenovat importované",
         RestoreChoice.RetargetReference => "Změnit cíl odkazu podle ID",
-        RestoreChoice.RemapItemPath => "Přesměrovat do testovací složky",
+        RestoreChoice.RemapItemPath => Context.RemapTarget == null ? "Přemapovat cestu položky na zadanou složku" : "Přesměrovat do testovací složky",
         _ => throw new InvalidDataException()
     };
 
@@ -330,15 +409,17 @@ internal sealed partial class RestorePage : V2Page
         if (_conflicts.SelectedItem is not Conflict conflict || _solutions.SelectedItem is not Solution solution || _plan == null) return;
         var key = conflict.Data.Key;
         var value = _value.Text.Trim();
+        string? remap = Context.RemapTarget ?? (Path.IsPathFullyQualified(value) ? value : null);
         if ((solution.Choice == RestoreChoice.RenameIncoming && value.Length == 0) ||
-            (solution.Choice == RestoreChoice.RetargetReference && !Guid.TryParse(value, out _)))
+            (solution.Choice == RestoreChoice.RetargetReference && !Guid.TryParse(value, out _)) ||
+            (solution.Choice == RestoreChoice.RemapItemPath && remap == null))
         { _message.Text = "Zadejte platný název nebo identifikátor."; return; }
         _choices[key] = solution.Choice switch
         {
             RestoreChoice.CopyIncoming => new(key, solution.Choice, Id: Guid.NewGuid()),
             RestoreChoice.RenameIncoming => new(key, solution.Choice, Name: value),
             RestoreChoice.RetargetReference => new(key, solution.Choice, Id: Guid.Parse(value)),
-            RestoreChoice.RemapItemPath => new(key, solution.Choice, Path: new(Context.Target)),
+            RestoreChoice.RemapItemPath => new(key, solution.Choice, Path: new(remap!)),
             _ => new(key, solution.Choice)
         };
         await Preview(_plan.Omitted.Count > 0);

@@ -10,9 +10,9 @@ using RadimHub.Shell.UI;
 namespace RadimHub.Shell.BackupV2;
 
 
-internal abstract class V2Page(V2Context lab, string title) : SettingsPage(title)
+internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title)
 {
-    internal V2Context Context { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
+    internal V2Session Context { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
     internal static string Caption(string id) => id switch
     {
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
@@ -61,10 +61,10 @@ internal sealed class ManualPage : V2Page
     private readonly FluentCheckBox _saved;
     private readonly HubButton _approve, _publish;
     private readonly Label _detail, _result;
-    private V2Context.Review? _review;
+    private V2Session.Review? _review;
     private string? _approved;
 
-    internal ManualPage(V2Context lab) : base(lab, "Co chcete zálohovat?")
+    internal ManualPage(V2Session lab) : base(lab, "Co chcete zálohovat?")
     {
         Note("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
         var mode = Menu("scope", "Rozsah ručního exportu", "Kompletní", "Konfigurační", "Vlastní");
@@ -81,7 +81,9 @@ internal sealed class ManualPage : V2Page
         _publish = Action("publish", "Vytvořit zálohu", async () => await Export());
         Actions(Action("review", "Zkontrolovat výběr", Inspect), _approve, _publish);
         _result = Note("", "publication");
-        Note("Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
+        Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Archiv vznikne v soukromé složce záloh V2 v datové složce " +
+            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova V2."
+            : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
         bool preset = false;
         foreach (var item in _items) item.CheckedChanged += (_, _) =>
         {
@@ -115,8 +117,10 @@ internal sealed class ManualPage : V2Page
         _saved.Checked = false;
         _saved.Visible = Selected.Contains(BackupComponentIds.Kalendar);
         _detail.Text = Selected.Length == 0 ? "Vyberte alespoň jednu komponentu." :
-            $"Místní soubor  •  archives\\{Path.GetFileName(Context.Next)}" +
-            (Selected.Contains(BackupComponentIds.Kalendar) ? "\nCalendar má rozpracovanou poznámku. Můžete se vrátit k úpravám bez exportu." : "");
+            (Context.Live ? $"Místní soubor  •  {Context.Next}" : $"Místní soubor  •  archives\\{Path.GetFileName(Context.Next)}") +
+            (!Selected.Contains(BackupComponentIds.Kalendar) ? "" : Context.Live
+                ? "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne."
+                : "\nCalendar má rozpracovanou poznámku. Můžete se vrátit k úpravám bez exportu.");
         _result.Text = "";
         RefreshActions();
     }
@@ -139,12 +143,20 @@ internal sealed class ManualPage : V2Page
         }
         catch (Exception) { Reveal(_result, "Výběr nelze ověřit. Zkontrolujte dostupnost dat a stav zotavení."); }
     }
-    private void Approve()
+    private async void Approve()
     {
         if (_review?.XmlSnapshot is not { } xml) return;
         if (MessageBox.Show(this, "Zahrnout tento volný text do nešifrovaného archivu?\n" +
             string.Join("\n", xml.Text.Select(t => t.Field + "  •  " + t.Value)), "Souhlas pro jediný export",
             MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        await ApproveAsync(xml);
+    }
+    private async Task ApproveAsync(XmlBackupReview xml)
+    {
+        // Production keeps the consent in the local approval of the exact snapshot (as V1); the test host only for this export.
+        try { if (!await Context.ApproveXmlAsync(xml)) return; }
+        catch (Exception) { if (!IsDisposed) Reveal(_result, "Souhlas se nepodařilo uložit. Zkuste to znovu."); return; }
+        if (IsDisposed || _review?.XmlSnapshot?.Fingerprint != xml.Fingerprint) return;
         _approved = xml.Fingerprint;
         _detail.Text += "\nObsah Synapse schválen pro tento snímek.";
         RefreshActions();

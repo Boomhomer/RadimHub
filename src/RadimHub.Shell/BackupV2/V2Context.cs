@@ -18,7 +18,7 @@ namespace RadimHub.Shell.BackupV2;
 /// re-checks the owned tree and the recovery state first. Nothing here reads HubPaths of the user or a caller-supplied path.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed partial class V2Context : IDisposable
+internal sealed partial class V2Context : V2Session, IDisposable
 {
     private readonly Stack<IDisposable> _leases = new();
     private readonly Dictionary<string, LocalBackupIdentity> _owned = new(StringComparer.Ordinal);
@@ -48,17 +48,18 @@ internal sealed partial class V2Context : IDisposable
     internal string Recovery { get; }
     internal string Stage { get; }
     /// <summary>The managed evidence of this profile (read-only in the pages; see INT-5).</summary>
-    internal string Managed { get; }
-    internal Guid ProfileId { get; private set; } = Guid.NewGuid();
+    internal override string Managed { get; }
+    private Guid _profile = Guid.NewGuid();
+    internal override Guid ProfileId => _profile;
     /// <summary>True only when the test entry seeded invented evidence; the pages then label it as a sample.</summary>
     internal bool SampleEvidence { get; set; }
     internal string Calendar => CalendarTransfer.FilePath(new HubPaths(Source).ModuleDirectory(BackupComponentIds.Kalendar));
     internal string Notes => CalendarTransfer.FilePath(new HubPaths(Target).ModuleDirectory(BackupComponentIds.Kalendar));
     internal string Layout => Path.Combine(Path.GetDirectoryName(Notes)!, "workspace.json");
     internal string Xml => new HubPaths(Source).ModuleDirectory(BackupComponentIds.XmlFeedExplorer);
-    internal SettingsWork Work { get; }
+    internal override SettingsWork Work { get; }
     internal TaskService Tasks => _tasks;
-    internal BackupEngine Engine { get; }
+    internal override BackupEngine Engine { get; }
     internal RestorePlanner Planner { get; }
     internal RestoreCoordinator Coordinator { get; }
     internal RestoreResult Startup { get; }
@@ -209,7 +210,7 @@ internal sealed partial class V2Context : IDisposable
             if (e?.Path is null || !_expected.TryAdd(e.Path, new(e.Volume, e.FileIndex))) throw new InvalidDataException("Neplatná značka kořene.");
         // The root itself was opened before the marker could be read; check it now.
         if (!_expected.TryGetValue(".", out var root) || root != _owned[Root]) throw new InvalidDataException("Změněná identita.");
-        ProfileId = marker.Profile;
+        _profile = marker.Profile;
     }
 
     internal void RequireOwned(string path)

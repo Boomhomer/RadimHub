@@ -26,6 +26,12 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
 
     /// <summary>The read-only size overview of the Storage page (SPB-09); null in a synthetic host.</summary>
     internal Func<StorageUsage>? StorageUsage { get; init; }
+
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the Backup V2 pages of the production Shell over the work of the Settings workspace, added
+    /// after the V1 tabs; null in a synthetic host. Only the production composition supplies them.
+    /// </summary>
+    internal Func<SettingsWork, IReadOnlyList<(string Title, SettingsPage Page)>>? V2Pages { get; init; }
 }
 
 /// <summary>

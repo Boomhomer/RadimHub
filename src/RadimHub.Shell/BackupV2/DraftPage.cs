@@ -24,9 +24,11 @@ internal sealed partial class DraftPage : V2Page
     private readonly Label _feedback;
     private bool _changing;
 
-    internal DraftPage(V2Context lab) : base(lab, "Plány testovacího profilu")
+    internal DraftPage(V2Session lab) : base(lab, lab.Live ? "Automatické zálohy V2" : "Plány testovacího profilu")
     {
-        Note("Návrh se uloží až po potvrzení. Plánovač běží jen na výslovný pokyn v tomto okně.");
+        Note(lab.Live ? "Automatické zálohy V2 jsou vypnuté, dokud níže nezaložíte evidenci a neuložíte povolený plán. " +
+            "Ukládají se do samostatné evidence; automatické zálohy V1 a jejich soubory zůstávají beze změny."
+            : "Návrh se uloží až po potvrzení. Plánovač běží jen na výslovný pokyn v tomto okně.");
         _mode = Menu("preset", "Návrh plánu", "Konfigurační", "Kompletní", "Vlastní");
         Note("Rozsah po celých komponentách  •  Synapse vyžaduje ruční posouzení a do návrhu nepatří.");
         _items = lab.Engine.Registry.DefaultSelection.Where(id => id != BackupComponentIds.XmlFeedExplorer).Select(id =>
@@ -43,18 +45,23 @@ internal sealed partial class DraftPage : V2Page
         _feedback = Note("", "feedback");
         Button("reset", "Obnovit návrh", Preset);
         Note("Společně nejvýše 32 GiB včetně připnutých a historických položek i nejasných rezervací. Stropy negarantují místo. Na disku musí zbýt 2 GiB a pracovní prostor.");
-        if (!lab.SampleEvidence) InitManaged();
+        bool sample = lab is V2Context { SampleEvidence: true };
+        if (!sample) InitManaged();
         // Static examples belong to the synthetic test host only; without fixtures the page shows no invented inventory.
-        if (lab.SampleEvidence && lab.Grant.Fixtures)
+        if (lab is V2Context { SampleEvidence: true, Grant.Fixtures: true })
         {
             Note("Příklady evidence  •  syntetická data");
             foreach (var s in Samples)
                 Note($"{s.Archive}  ·  pořadí {(s.Sequence is long n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "nedoloženo")}  ·  {s.MiB} MiB{(s.Pinned ? "  ·  připnuto" : "")}  ·  {s.Local}  /  externě {s.External}");
             Note($"Do počtu vstupují {Samples.Count(s => !s.Pinned)} položky. Do prostoru všech {Samples.Sum(s => s.MiB)} MiB. Čas manifestu nedoložen. Čas ověření nedoložen.");
         }
-        Note("Budoucí pravidla  •  přednost má konfigurace, nejvýše jedno dohnání na plán. Po chybě čekání 15, 30 a 60 minut. Čtvrtá chyba vyžaduje rozhodnutí. Zrušení není chyba.");
+        Note((lab.Live ? "Pravidla" : "Budoucí pravidla") + "  •  přednost má konfigurace, nejvýše jedno dohnání na plán. Po chybě čekání 15, 30 a 60 minut. Čtvrtá chyba vyžaduje rozhodnutí. Zrušení není chyba.");
         Note("Při dosažení stropu čekání 60, 120, 240, 480, 960 a nejvýše 1 440 minut. Bez místa nebo bezpečné náhrady se plán zastaví. Rozhoduje pořadí rezervací, nikoli hodiny.");
-        Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Přenosy probíhají jen v místní simulaci.");
+        if (lab.Live)
+            Note("Automatické odstraňování starších záloh V2 v této verzi neprobíhá: vyžaduje doklad obnovitelnosti, který lze " +
+                "vytvořit jen v izolovaném testovacím prostředí. Zálohy proto zůstávají chráněné. Po dosažení počtu nebo stropu " +
+                "plán nové zálohy nepořizuje a čeká na vaše rozhodnutí, například vyšší počet v novém plánu.");
+        else Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Přenosy probíhají jen v místní simulaci.");
         foreach (var field in new[] { _hours, _count, _budget }) field.TextChanged += (_, _) => ValidateDraft();
         foreach (var box in _items.Append(_incomplete)) box.CheckedChanged += (_, _) => ValidateDraft();
         _mode.SelectedIndexChanged += (_, _) => Preset();
@@ -101,7 +108,7 @@ internal sealed partial class DraftPage : V2Page
         try
         {
             var plan = Draft(Context.Engine.Registry, (ManagedMode)_mode.SelectedIndex, ids, _hours.Text, _count.Text, _budget.Text, _incomplete.Checked);
-            _feedback.Text = $"Platný návrh  •  bez časovače  •  {plan.Bytes / (double)Budgets.GiB:0.###} GiB na plán  •  " +
+            _feedback.Text = $"Platný návrh  •  {(Context.Live ? "spouští plánovač RadimNexusu" : "bez časovače")}  •  {plan.Bytes / (double)Budgets.GiB:0.###} GiB na plán  •  " +
                 (plan.Mode == ManagedMode.Configuration ? "64 MiB" : "10 GiB") + " nejvýše na archiv v mezích plánu.";
         }
         catch (Exception e) when (e is ArgumentException or FormatException or OverflowException or InvalidDataException)

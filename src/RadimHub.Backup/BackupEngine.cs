@@ -48,6 +48,16 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
         return new(local, external);
     }
 
+    /// <summary>SPB-V2-ACTIVATE-RELEASE: a verified private copy of an existing archive (see <see cref="BackupFiles.ImportV2Async"/>).</summary>
+    internal async Task<V2PublicationResult> ImportV2InternalAsync(string source, string path, Guid operation,
+        CancellationToken token = default)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
+        using (EnterLocalBackup())
+            return await BackupFiles.ImportV2Async(source, path, operation, registry, token).ConfigureAwait(false);
+    }
+
     // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.
     internal Task<V2.Manifest> WriteV2CandidateAsync(Stream output, IReadOnlyCollection<string>? selection,
         CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null, ManagedMode? scheduled = null)

@@ -13,7 +13,7 @@ internal static class BoundaryAudit
     internal const string Internal = "RadimHub.Shell.BackupV2";
     private static readonly string[] Writing =
     [
-        "ExportV2InternalAsync", "PreviewV2Async", "ApplyV2", "MigrateManaged", "CaptureManagedAsync", "DecideManagedAsync",
+        "ExportV2InternalAsync", "ImportV2InternalAsync", "PreviewV2Async", "ApplyV2", "MigrateManaged", "CaptureManagedAsync", "DecideManagedAsync",
         "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "RecoverRemovalAsync", "TransferManagedAsync", "DecideExternalAsync", "RecordQualificationAsync", "RevokeQualification",
         "Qualify", "CreateSynthetic"
     ];
@@ -38,21 +38,23 @@ internal static class BoundaryAudit
     /// </summary>
     internal static readonly (string Caller, string Target)[] Allowed =
     [
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::MigrateManaged"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverCaptureAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverRemovalAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::ConfigureManaged"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::CaptureManagedAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RunManagedAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::PinManaged"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideManagedAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RevokeQualification"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RetainManagedAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::TransferManagedAsync"),
-        (Internal + ".V2Context::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideExternalAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::MigrateManaged"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverCaptureAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RecoverRemovalAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::ConfigureManaged"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::CaptureManagedAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RunManagedAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::PinManaged"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideManagedAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RevokeQualification"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::RetainManagedAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::TransferManagedAsync"),
+        (Internal + ".V2Session::ChangeManaged", "RadimHub.Backup.AutomaticBackups::DecideExternalAsync"),
         (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.QualificationWorkspace::CreateSynthetic"),
         (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Restore.ManagedCoverage::Qualify"),
-        (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Backup.AutomaticBackups::RecordQualificationAsync")
+        (Internal + ".V2Context::QualifyShellAsync", "RadimHub.Backup.AutomaticBackups::RecordQualificationAsync"),
+        // SPB-V2-ACTIVATE-RELEASE: the shared managed flow moved to V2Session (above); the production timer runs one cycle.
+        (Internal + ".V2Live::CheckScheduledAsync", "RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync")
     ];
 
     /// <summary>Maps a finding to the source method that declares it (see <see cref="Allowed"/>).</summary>
@@ -104,11 +106,34 @@ internal static class BoundaryAudit
         return [.. findings];
     }
 
-    // Present since 06/R13 and documented as without a production caller. Tolerated only while nothing in the Shell calls it.
-    private static readonly string[] Dormant = ["RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync"];
+    // Tolerated only while nothing in the Shell calls it. Empty since SPB-V2-ACTIVATE-RELEASE: the former dormant
+    // ShellBackupScheduler::CheckManagedAsync now has a production caller and is listed in Production instead.
+    private static readonly string[] Dormant = [];
+
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the exact production entries outside the internal namespace (normalized caller as in
+    /// <see cref="Allowed"/>, exact target). Only the production composition creates <c>V2Live</c>, hands its pages to Settings
+    /// and its check to the timer; the scheduler's managed cycle is the one writing V2 call outside the namespace. Nothing is
+    /// allowed by prefix; an entry without its call is stale (see <see cref="ProductionMissing"/>). Documented in
+    /// BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md.
+    /// </summary>
+    internal static readonly (string Caller, string Target)[] Production =
+    [
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::.ctor"),
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::Pages"),
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::CheckScheduledAsync"),
+        ("RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync", "RadimHub.Backup.AutomaticBackups::CheckManagedAsync")
+    ];
+
+    /// <summary>Production entries listed in <see cref="Production"/> whose call is no longer in the assembly.</summary>
+    internal static (string Caller, string Target)[] ProductionMissing(string assembly)
+    {
+        var found = Scan(assembly, raw: true).Findings.Select(f => (Caller(f), f.Target)).ToHashSet();
+        return Production.Where(p => !found.Contains(p)).ToArray();
+    }
 
     /// <summary>Returns every forbidden reference from outside the internal namespace, and how many internal types exist.</summary>
-    internal static (Finding[] Findings, int InternalTypes, int Methods, string[] Dormant) Scan(string assembly)
+    internal static (Finding[] Findings, int InternalTypes, int Methods, string[] Dormant) Scan(string assembly, bool raw = false)
     {
         using var stream = File.OpenRead(assembly);
         using var pe = new PEReader(stream);
@@ -150,7 +175,8 @@ internal static class BoundaryAudit
                 method[type.Length..].Contains(name, StringComparison.Ordinal);
         }
         var dormant = Dormant.Where(m => !callers.TryGetValue(m, out var list) || list.All(c => Own(m, c))).ToArray();
-        var kept = findings.Where(f => !dormant.Any(m => Own(m, f.Method))).ToArray();
+        var kept = findings.Where(f => !dormant.Any(m => Own(m, f.Method)) &&
+            (raw || !Production.Contains((Caller(f), f.Target)))).ToArray();
         return (kept, internalTypes, methods, dormant);
     }
 

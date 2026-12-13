@@ -22,12 +22,14 @@ internal sealed partial class DraftPage
 
     private void InitManaged()
     {
-        _active = Option("enabledPlan", "Povolit návrh pro ručně spuštěný cyklus");
+        _active = Option("enabledPlan", Context.Live ? "Povolit automatické spouštění plánu" : "Povolit návrh pro ručně spuštěný cyklus");
         _simulate = Option("simulate", "Požadovat další kopii uvnitř testovací složky");
+        // Production keeps no extra managed copy: no plan may ask for one.
+        _simulate.Visible = !Context.Live;
         Button("managedRefresh", "Načíst evidenci a možnosti", async () => await LoadManaged());
         _commands = Menu("command", "Akce pro aktuální revizi");
         _impact = Note("Nejdřív načtěte evidenci.", "impact");
-        _consent = Option("authorize", "Potvrzuji uvedený dopad v testovacím profilu");
+        _consent = Option("authorize", Context.Live ? "Potvrzuji uvedený dopad" : "Potvrzuji uvedený dopad v testovacím profilu");
         _execute = Button("execute", "Provést vybranou akci", async () => await Execute());
         _terminal = Note("", "terminal");
         _evidence = Note("", "evidence");
@@ -113,7 +115,7 @@ internal sealed partial class DraftPage
 
         if (view.Index is not { } state)
         {
-            if (view.Files == 0 || Context.Grant.Fixtures)
+            if (view.Files == 0 || Context is V2Context { Grant.Fixtures: true })
                 Offer(M.Initialize, view.Files == 0 ? "Založit evidenci" : "Převést testovací evidenci",
                     $"Vstupních souborů {view.Files}. Původní záznamy zůstanou chráněné. Starší aplikace změnu nemusí načíst.");
             return;
@@ -178,7 +180,8 @@ internal sealed partial class DraftPage
             text.AppendLine($"Zachyceno {RestorePage.Utc(b.CapturedUtc)} • zveřejněno {RestorePage.Utc(b.PublishedUtc)}");
             Offer(b.Pinned ? M.Unpin : M.Pin, (b.Pinned ? "Odepnout " : "Připnout ") + label,
                 detail + "\nPřipnuté se nezapočítají do počtu, místo zabírají dál.", b.Id);
-            if (b.Complete && b.HistoricalRevision == null && b.Sequence != null &&
+            if (!Context.CanQualify) { }
+            else if (b.Complete && b.HistoricalRevision == null && b.Sequence != null &&
                 b.Payloads is [{ Id: BackupComponentIds.Shell, Version: 1 }])
                 Offer(M.Qualify, "Ověřit obnovu " + label, detail + "\nIzolovaný Replace celého Shellu a kontrola výsledku.", b.Id);
             else text.AppendLine("Trvalý doklad vyžaduje úplnou samostatnou zálohu Shellu v1.");

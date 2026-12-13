@@ -12,8 +12,11 @@ internal sealed partial class DiagnosticsPage : V2Page
     private readonly Label _status, _journal, _inventory, _space, _jobs;
     internal bool Reading { get; private set; }
 
+    private readonly V2Context _lab;
+
     internal DiagnosticsPage(V2Context lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
     {
+        _lab = lab;
         _reader = new(lab);
         _restore = restore;
         Note("Pouze čtení v testovacím profilu. Samostatná pozorování se mohou lišit. Čas je uveden v UTC.");
@@ -56,10 +59,10 @@ internal sealed partial class DiagnosticsPage : V2Page
                 var report = _reader.Journal();
                 var inventory = _reader.Inventory();
                 return (report, inventory,
-                    space: SpaceView.Describe(_reader.Index(), _reader.Space(), _reader.Volume(), Context.SampleEvidence));
+                    space: SpaceView.Describe(_reader.Index(), _reader.Space(), _reader.Volume(), _lab.SampleEvidence));
             });
             if (IsDisposed) return;
-            _jobs.Text = Context.Jobs();
+            _jobs.Text = _lab.Jobs();
             _space.Text = text.space;
             _journal.Text = $"Obnova  •  {RestorePage.Utc(text.report.At)}\n" + Describe(text.report.Value);
             _inventory.Text = $"Inventář  •  {RestorePage.Utc(text.inventory.At)}\n" +

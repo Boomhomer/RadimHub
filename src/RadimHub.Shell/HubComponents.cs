@@ -54,7 +54,10 @@ internal sealed class RozcestnikComponentProvider(string? dataFile) : IComponent
         registration.AddSettings(new ComponentSettings<RozcestnikPortable>(() => RozcestnikTransfer.Read(dataFile),
             RozcestnikTransfer.Validate));
         registration.AddBackup(RozcestnikTransfer.Backup(dataFile));
-        registration.AddRestore(RozcestnikTransfer.Restore(dataFile));
+        // SPB-V2-ACTIVATE-RELEASE: an existing store is restored through its located target (the real path and mutex pair,
+        // INT-6 identity binding) for V1 and V2 alike. Without the document the V1 target stays, so a V1 restore still creates
+        // it; V2 then offers Pathfinder as a preview only until the next start. Recovery of either target is the same.
+        registration.AddRestore(RozcestnikTransfer.LocatedRestoreIfPresent(dataFile) ?? RozcestnikTransfer.Restore(dataFile));
     }
 }
 

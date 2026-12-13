@@ -40,6 +40,8 @@ internal static partial class XmlRestorePlanTests
         run("SPB-09 published Shell: unreadable record of automatic backups",
             () => PublishedAcceptance(executable, evidence, "backup-record"));
         run("SPB-09 published Shell: copied recovery root", () => PublishedAcceptance(executable, evidence, "startup-acl"));
+        run("SPB-V2-ACTIVATE published Shell: V2 export, import, restore and restart in Settings",
+            () => PublishedAcceptance(executable, evidence, "v2"));
     }
 
     private static void PublishedAcceptance(string executable, string evidence, string scenario)
@@ -87,9 +89,21 @@ internal static partial class XmlRestorePlanTests
         {
             var incoming = new HubPaths(Path.Combine(root, "incoming-data"));
             SeedPublished(incoming, E7Incoming);
-            string[] selection = scenario == "replace" ? HubComponents.Required : [BackupComponentIds.Kalendar];
-            new BackupEngine(PublishedRegistry(incoming).Backups).ExportManualAsync(backup, selection).GetAwaiter().GetResult();
-            if (scenario == "startup-recovery") PreparePublishedRecovery(live, backup);
+            if (scenario == "v2")
+            {
+                // A V2 archive of another installation, on the same fixed disk but outside the data folder.
+                string source = Path.Combine(root, "v2-source");
+                RestoreGate.EnsurePrivateRoot(source);
+                var exported = new BackupEngine(PublishedRegistry(incoming).Backups).ExportV2InternalAsync(
+                    Path.Combine(source, "incoming.rhbackup"), Guid.NewGuid(), [BackupComponentIds.Kalendar]).GetAwaiter().GetResult();
+                Assert(exported.Local.State == RadimHub.Backup.V2PublicationState.Verified, "Could not prepare the incoming V2 archive.");
+            }
+            else
+            {
+                string[] selection = scenario == "replace" ? HubComponents.Required : [BackupComponentIds.Kalendar];
+                new BackupEngine(PublishedRegistry(incoming).Backups).ExportManualAsync(backup, selection).GetAwaiter().GetResult();
+                if (scenario == "startup-recovery") PreparePublishedRecovery(live, backup);
+            }
         }
 
         string? failureExe = null;
@@ -360,6 +374,7 @@ internal static partial class XmlRestorePlanTests
 
     private static void RunPublishedRestore(MainForm shell, HubPaths live, string scenario, string root)
     {
+        if (scenario == "v2") { RunPublishedV2(shell, live, root); return; }
         string backup = Path.Combine(root, "restore.json");
         RestoreMode mode = scenario == "merge" ? RestoreMode.Merge : RestoreMode.Replace;
         if (scenario == "replace")
@@ -436,6 +451,66 @@ internal static partial class XmlRestorePlanTests
         ConfirmAndApply(shell);
     }
 
+    // SPB-V2-ACTIVATE: the user's path through the three V2 tabs of Settings › Zálohování in the published Shell.
+    private static void RunPublishedV2(MainForm shell, HubPaths live, string root)
+    {
+        string storage = Path.Combine(live.Root, "Backups", "V2"), archives = Path.Combine(storage, "archives");
+        Assert(!Directory.Exists(storage), "The V2 storage existed before the first action.");
+        ShowBackups(shell, 3);
+        var tabs = Named<TabControl>(shell, "SettingsBackupTabs");
+        var manual = tabs.TabPages[3];
+        Assert(manual.Text == "Ruční záloha V2" && tabs.TabPages[4].Text == "Automatické zálohy V2" && tabs.TabPages[5].Text == "Obnova V2",
+            "The V2 tabs are missing in Settings.");
+        foreach (var box in Tree(manual).OfType<CheckBox>().Where(b => b.Tag is string))
+            box.Checked = (string)box.Tag! == BackupComponentIds.Kalendar;
+        V2Click(manual, "review");
+        Named<CheckBox>(manual, "saved").Checked = true;
+        V2Click(manual, "publish");
+        var published = Named<Label>(manual, "publication");
+        Pump(() => published.Text.Length > 0 && Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == 1,
+            "The published V2 manual backup did not finish.");
+        Assert(new DirectoryInfo(storage).GetAccessControl().AreAccessRulesProtected, "The V2 storage is not private.");
+        ShellUiTests.Capture(shell, Path.Combine(root, "v2-manual.png"));
+
+        ShowBackups(shell, 5);
+        var restore = tabs.TabPages[5];
+        string unc = @"\\localhost\" + char.ToUpperInvariant(root[0]) + "$" + Path.Combine(root, "v2-source", "incoming.rhbackup")[2..];
+        Named<TextBox>(restore, "importFile").Text = unc;
+        V2Click(restore, "import");
+        var metadata = Named<Label>(restore, "metadata");
+        Pump(() => metadata.Text.StartsWith("Soubor nelze načíst jako zálohu V2.", StringComparison.Ordinal),
+            "The network path was not refused: " + metadata.Text);
+        Assert(Directory.GetFiles(archives, "*.rhbackup").Length == 1, "A network source was imported.");
+        Named<TextBox>(restore, "importFile").Text = Path.Combine(root, "v2-source", "incoming.rhbackup");
+        V2Click(restore, "import");
+        Pump(() => Directory.GetFiles(archives, "*.rhbackup").Length == 2 && Named<TextBox>(restore, "importFile").Text == "",
+            "The published V2 import did not finish.");
+        V2Click(restore, "verify");
+        var calendar = Named<CheckBox>(restore, "restore" + BackupComponentIds.Kalendar);
+        Pump(() => calendar.Enabled && calendar.Checked, "The imported V2 archive did not verify.");
+        Named<ComboBox>(restore, "mode").SelectedIndex = 1;
+        V2Click(restore, "preview");
+        var confirm = Named<CheckBox>(restore, "confirm");
+        Pump(() => confirm.Visible, "The V2 restore plan was not prepared: " + Named<Label>(restore, "restoreStatus").Text);
+        var status = Named<Label>(restore, "restoreStatus");
+        status.TextChanged += (_, _) =>
+        {
+            if (status.Text.StartsWith("Obnova dat byla dokončena.", StringComparison.Ordinal))
+                File.WriteAllText(Path.Combine(root, "commit"), status.Text);
+        };
+        confirm.Checked = true;
+        ShellUiTests.Capture(shell, Path.Combine(root, "v2-plan.png"));
+        V2Click(restore, "apply");
+    }
+
+    private static void V2Click(Control page, string name)
+    {
+        var button = Named<HubButton>(page, name);
+        Pump(() => button.Enabled && button.Visible, $"{name} is unavailable.");
+        button.PerformClick();
+        Application.DoEvents();
+    }
+
     private static void VerifyPublishedSuccessor(MainForm shell, HubPaths live, string scenario, string root)
     {
         var settings = new ShellSettingsStore(live.ShellDirectory).Load().Settings;
@@ -453,6 +528,14 @@ internal static partial class XmlRestorePlanTests
                 "The reopened Shell did not load the restored settings, converter workspace or calendar.");
             Assert(new XmlBackupApprovalStore(live).Approved() == ReadPublishedFile(root, "local-approval") &&
                 !new BackupScheduleStore(live).Load().Preferences.Enabled, "The restart overwrote the restored plan or the local XML approval.");
+        }
+        else if (scenario == "v2")
+        {
+            // Only the Calendar came from the imported archive; the manual and the imported archive stay listed.
+            Assert(notes.SequenceEqual([E7Incoming]) && converter.Draft.Conversion.Quality == 73 && settings.Theme == HubTheme.Dark &&
+                Directory.GetFiles(Path.Combine(live.Root, "Backups", "V2", "archives"), "*.rhbackup").Length == 2,
+                "The V2 restore changed another component or lost an archive.");
+            ShowBackups(shell, 5);
         }
         else
         {

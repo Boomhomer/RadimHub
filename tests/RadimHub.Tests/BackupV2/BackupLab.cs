@@ -17,6 +17,7 @@ internal static partial class BackupLab
             if (scenario is "pathfinder" or "pathfinder-child") PathfinderTests(scenario == "pathfinder-child").GetAwaiter().GetResult();
             else if (scenario is "lifecycle" or "lifecycle-child") LifecycleTests(scenario == "lifecycle-child").GetAwaiter().GetResult();
             else if (scenario == "space") SpaceTests();
+            else if (scenario is "live" or "live-child" or "live-visual") LiveTests(scenario);
             else if (scenario.StartsWith("prism-context", StringComparison.Ordinal)) PrismContext(scenario).GetAwaiter().GetResult();
             else if (scenario.StartsWith("prism-crash", StringComparison.Ordinal)) PrismCrash(scenario).GetAwaiter().GetResult();
             else if (scenario == "prism-qualification") PrismQualification().GetAwaiter().GetResult();
@@ -82,10 +83,12 @@ internal static partial class BackupLab
         var managed = BoundaryAudit.CheckInternal(shell);
         foreach (var finding in managed.Unexpected) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
         foreach (var stale in managed.Missing) Console.WriteLine("ALLOWLIST STALE " + stale.Caller + " -> " + stale.Target);
-        Require(findings.Length == 0 && managed.Unexpected.Length == 0 && managed.Missing.Length == 0 && internalTypes > 0 &&
-            methods > 1000, "candidate audit");
+        var unused = BoundaryAudit.ProductionMissing(shell);
+        foreach (var listed in unused) Console.WriteLine("PRODUCTION STALE " + listed.Caller + " -> " + listed.Target);
+        Require(findings.Length == 0 && managed.Unexpected.Length == 0 && managed.Missing.Length == 0 && unused.Length == 0 &&
+            internalTypes > 0 && methods > 1000, "candidate audit");
         Console.WriteLine($"CANDIDATE AUDIT PASS methods={methods} internal-types={internalTypes} managed-calls={managed.Found} " +
-            $"allowlisted={BoundaryAudit.Allowed.Length} unexpected=0 " +
+            $"allowlisted={BoundaryAudit.Allowed.Length} production-entries={BoundaryAudit.Production.Length} unexpected=0 " +
             $"dormant-without-caller={string.Join(",", dormant)} sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(shell)))}");
     }
 
@@ -104,8 +107,15 @@ internal static partial class BackupLab
         // the Shell may reach that namespace or call a writing V2 entry.
         var (findings, internalTypes, methods, dormant) = BoundaryAudit.Scan(shell);
         foreach (var finding in findings) Console.WriteLine("AUDIT " + finding.Method + " -> " + finding.Target);
-        Require(findings.Length == 0 && internalTypes > 0 && methods > 1000, $"audit {findings.Length} {internalTypes} {methods}");
-        Console.WriteLine($"AUDIT PASS methods={methods} internal-types={internalTypes} dormant-without-caller={string.Join(",", dormant)}");
+        var unused = BoundaryAudit.ProductionMissing(shell);
+        foreach (var listed in unused) Console.WriteLine("PRODUCTION STALE " + listed.Caller + " -> " + listed.Target);
+        Require(findings.Length == 0 && unused.Length == 0 && internalTypes > 0 && methods > 1000,
+            $"audit {findings.Length} {unused.Length} {internalTypes} {methods}");
+        // ACTIVATE-RELEASE: the production entries are exact; without the list each of them is a finding again.
+        var raw = BoundaryAudit.Scan(shell, raw: true).Findings;
+        Require(raw.Length == BoundaryAudit.Production.Length + findings.Length, "production control");
+        Console.WriteLine($"AUDIT PASS methods={methods} internal-types={internalTypes} production-entries={BoundaryAudit.Production.Length} " +
+            $"raw-findings={raw.Length} dormant-without-caller={string.Join(",", dormant)}");
         // Negative control: the same audit finds the test entry that does create the internal composition.
         var control = BoundaryAudit.Scan(typeof(BackupLab).Assembly.Location).Findings;
         Require(control.Any(f => f.Method.EndsWith("Lab::Create", StringComparison.Ordinal) && f.Target.EndsWith("V2Context::Create", StringComparison.Ordinal)), "audit control");

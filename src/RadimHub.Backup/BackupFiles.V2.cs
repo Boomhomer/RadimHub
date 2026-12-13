@@ -174,6 +174,30 @@ internal static partial class BackupFiles
         }
     }
 
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: publishes a verified copy of an existing archive into a private local directory, so a restore
+    /// never reads a file that can change in place. The source must be a plain .rhbackup on a fixed local volume (UNC,
+    /// removable, network and unknown drives are refused before anything is read). Its SHA-256 is measured first; the copy is
+    /// verified as V2 and must match it. A V1 document or a damaged archive fails and leaves no artifact.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static async Task<V2PublicationResult> ImportV2Async(string sourcePath, string targetPath, Guid operation,
+        BackupRegistry registry, CancellationToken token)
+    {
+        try
+        {
+            if (operation == Guid.Empty || !SupportedDestination(sourcePath)) return new(operation, V2PublicationState.Failed);
+            await using var source = OpenArtifact(Path.GetFullPath(sourcePath));
+            if (source.Length <= 0 || source.Length > Budgets.Internal.ArchiveBytes) return new(operation, V2PublicationState.Failed);
+            string sha = await ArchiveHashAsync(source, token).ConfigureAwait(false);
+            source.Position = 0;
+            return await PublishV2Async(targetPath, operation, registry,
+                (destination, ct) => CopyV2ContentAsync(source, destination, null, ct), token, null, sha).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(operation, V2PublicationState.Cancelled); }
+        catch (Exception error) when (IsFileError(error)) { return new(operation, V2PublicationState.Failed); }
+    }
+
     private static async Task CopyV2ContentAsync(Stream source, Stream destination, Action<long>? progress, CancellationToken token)
     {
         byte[] buffer = new byte[V2Reader.BufferSize];

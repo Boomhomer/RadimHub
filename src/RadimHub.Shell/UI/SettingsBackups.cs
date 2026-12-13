@@ -14,6 +14,7 @@ internal sealed class SettingsBackups : UserControl
         Add("Ruční záloha", new ManualBackupPage(adapters, work, ComponentName));
         Add("Automatické zálohy", new ScheduledBackupPage(adapters, work));
         Add("Obnova", new SettingsRestore(adapters, work, ComponentName));
+        foreach (var (title, page) in adapters.V2Pages?.Invoke(work) ?? []) Add(title, page);
         Controls.Add(tabs);
 
         string ComponentName(string id) => id.Equals(BackupComponentIds.Shell, StringComparison.OrdinalIgnoreCase)

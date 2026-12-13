@@ -113,11 +113,25 @@ public sealed class RecoveryLifecycle
                 throw new IOException("Zápisy jsou zablokované stavem obnovy.");
     }
 
-    public async Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,
+    public Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,
         TimeSpan drainTimeout, CancellationToken token = default)
     {
         if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
             throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
+        var ids = plan.Preview.Select(item => item.ComponentId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return ApplyAsync(ids, editors, drainTimeout, (restore, ct) => restore.Apply(plan, confirmedHash, ct), result => result, token);
+    }
+
+    /// <summary>
+    /// SPB-V2-ACTIVATE-RELEASE: the one restore flow of this lifecycle for V1 and V2 plans. The editors of
+    /// <paramref name="componentIds"/> are frozen, their tasks paused and drained under one limit, then
+    /// <paramref name="apply"/> runs on this lifecycle's coordinator (the shared writer gate). A commit or a block keeps the
+    /// editors frozen and every writer closed for the rest of the session; anything else releases them again.
+    /// </summary>
+    internal async Task<T> ApplyAsync<T>(IReadOnlyCollection<string> componentIds, IRestoreEditors editors,
+        TimeSpan drainTimeout, Func<RestoreCoordinator, CancellationToken, T> apply, Func<T, RestoreResult> outcome,
+        CancellationToken token = default)
+    {
         lock (_state)
         {
             if (!CanRestore) throw new InvalidOperationException("Obnova není dostupná.");
@@ -128,14 +142,15 @@ public sealed class RecoveryLifecycle
         try
         {
             token.ThrowIfCancellationRequested();
-            var ids = plan.Preview.Select(item => item.ComponentId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var ids = componentIds.ToArray();
             frozen = editors.TryFreeze(Array.AsReadOnly(ids));
             if (frozen is null) throw new OperationCanceledException("Otevřený koncept nebyl vyřešen.");
             pause = _tasks.PauseModules(ids);
             // Shell tasks and the editors' own work (a module scheduler, its watchers and sessions) drain under one limit.
             await Task.WhenAll(pause.Completion, frozen.Drained).WaitAsync(drainTimeout);
             token.ThrowIfCancellationRequested();
-            var result = await Task.Run(() => _restore.Apply(plan, confirmedHash, token), token);
+            var applied = await Task.Run(() => apply(_restore, token), token);
+            var result = outcome(applied);
             lock (_state)
             {
                 _blocked = result.RequiresRecovery;
@@ -148,7 +163,7 @@ public sealed class RecoveryLifecycle
                     pause = null;
                 }
             }
-            return result;
+            return applied;
         }
         finally
         {
