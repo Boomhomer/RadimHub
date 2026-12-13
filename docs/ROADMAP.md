@@ -67,6 +67,17 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-07B-CLOSE • pracovní větev • 13. 12. 2026
+
+[Uzavření 07B](BACKUP_FORMAT_V2_07B_CLOSE.md) dokončuje FIN-6 a FIN-7 nad FINAL. Testovaná revize je b8036dd. Výsledky jsou autorské. Veřejný Shell používá V1.
+
+| Oblast | Stav po CLOSE |
+|---|---|
+| Prism | Sada čtyř částí je registrována v kompozici před startovním zotavením. Interní Apply je jen pro úplné v3 Replace, se zmrazením knihovny a editorů. Restart a rollback jsou ověřené. Merge a starší vstupy zůstávají jen jako náhled. |
+| Správa | Okno je ověřené pro budget hold, neprázdnou migraci V1, zrušení dlouhého I/O, Busy a znovuotevřené rozhodnutí. Bez plánovače a automatické aktivace. |
+| Kvalifikace | Backup 32/32, Restore 50/50, domény, V1 a 25 scénářů laboratoře PASS. Hranice 15 dvojic. Kandidát win-x64 a publikovaná V1 7/7. D03 FAIL jako diagnostická odchylka, Q08 provozní riziko dostupnosti; obojí s vlastníkem před 08B. |
+| Verdikt | 07B lze uzavřít. 08A doporučeno (GO) po cíleném nezávislém potvrzení diffu 8d8fdee..b8036dd a samostatném souhlasu. Živý profil, síť, veřejná V2, merge a vydání zůstávají NO-GO. |
+
 ### SPB-V2-07B-FINAL • pracovní větev • 13. 12. 2026
 
 [Aktuální předání a kvalifikační matice](BACKUP_FORMAT_V2_07B_FINAL.md) navazují na historické výsledky INT, FIX, RO a 07A níže. Změny jsou na feature/backup-v2. Veřejný Shell používá V1.
