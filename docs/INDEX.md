@@ -17,7 +17,7 @@ Stav 11. 12. 2026: centrální rozcestník `main:docs/` zahrnuje vydání Calend
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
 | Backup V2 | Návrh a review schváleny; další etapou je SPB-V2-02 po Calendaru. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md) |
-| Mastermind | Schválený návrh a review, nikoli implementace. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
+| Mastermind | Redukovaný rozsah prvního vydání schválen 13. 12. 2026; odložené funkce v backlogu, implementace nezahájena. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
 | Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
