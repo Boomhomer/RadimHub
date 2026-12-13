@@ -1,5 +1,10 @@
 # RadimHub Shell
 
+## 0.7.0 – 2026-12-13
+
+- **Zálohy V2 v Nastavení › Zálohování (SPB-V2).** Nové karty Ruční záloha V2, Automatické zálohy V2 a Obnova V2 za nezměněnými kartami V1: ruční záloha do soukromé složky `Backups\V2`, načtení zálohy z pevného místního disku, náhled a potvrzená obnova s řízeným restartem.
+- Automatické zálohy V2 jsou vypnuté, dokud je uživatel nezapne; běží po kontrole V1 s oddělenou evidencí. Automatické odstraňování starších záloh V2 neprobíhá. Zálohy V1 a jejich evidence zůstávají beze změny, nic se nemigruje.
+
 ## 0.6.1 – 2026-12-11
 
 - Domovská karta Calendaru rozlišuje poznámky a časované události a zobrazuje jejich čas.

@@ -76,7 +76,7 @@ automatika po výslovném zapnutí. V1 zůstává beze změny. Výsledky jsou au
 |---|---|
 | Testy | Produkční cesta 6/6, published kandidát 8/8 (V1 + V2), lab 18/18, V1 konzumenti 59/59, audit PASS, vizuální kontrola PASS. |
 | Omezení | Bez produkční retence a externí kopie ruční zálohy; úplná regrese a nezávislé review NOT RUN. |
-| Verdikt | GO pro vydání dostupné V2 po rozhodnutí o D03/Q08, regresi, nezávislé kontrole, verzích a merge. |
+| Verdikt | GO. Uživatel přijal D03/Q08, výjimku z úplné regrese, autorskou kontrolu a verze (Backup 1.3.0, Restore 1.1.0, Integration 1.2.0, Shell 0.7.0, Prism 0.8.0, Rozcestník 1.16.0, Calendar 0.6.0). Merge do `main` čeká na souhlas. |
 
 ### SPB-V2-08-FINAL • pracovní větev • 13. 12. 2026
 

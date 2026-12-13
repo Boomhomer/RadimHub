@@ -1,5 +1,10 @@
 # RadimHub.Backup
 
+## 1.3.0 – 2026-12-13
+
+- Formát záloh V2 (`.rhbackup`, SPB-V2): zápis a ověření archivu, bezpečná publikace do soukromé složky na pevném místním disku NTFS, ověřené načtení existujícího archivu (síťová, výměnná a neznámá umístění, V1 a poškozený soubor se odmítnou) a oddělená evidence automatických záloh V2 s limity a ochranou místa.
+- Čtení a obnova záloh V1 zůstávají beze změny.
+
 ## 1.2.0 – 2026-12-09
 
 - Adaptéry zálohy mohou deklarovat minimální podporovanou verzi payloadu (`MinimumPayloadVersion`) a starší payload při obnově ověřit a převést; zálohy s aktuální verzí beze změny, zpětně kompatibilní (Prism IC-B).

@@ -172,8 +172,8 @@ a povoleného plánu a neběží souběžně s V1; (4) registrace Pathfinderu a 
 - **Rozpracováno:** nic.
 - **Verdikt:** GO pro vydání uživatelsky dostupné V2 v kvalifikovaném rozsahu, bez známého závažného blokátoru, po
   rozhodnutích níže.
-- **Čeká na rozhodnutí uživatele:** přijetí D03 a Q08; úplná regrese nebo výslovná výjimka; nezávislá kontrola;
-  verze a changelogy; merge do `main`; aktualizace `artifacts/current`.
-- **Návrh verzí (diff proti `main`):** Backup 1.2.0 → 1.3.0, Restore 1.0.1 → 1.1.0, Integration 1.1.0 → 1.2.0,
-  Shell 0.6.1 → 0.7.0, Prism (ImageConverter.Module) 0.7.0 → 0.8.0, Rozcestník 1.15.0 → 1.16.0, Calendar 0.5.0 → 0.6.0.
-  Core a Contracts beze změny.
+- **Rozhodnutí uživatele (13. 12. 2026):** D03 a Q08 přijaty; úplná předvydávací regrese přeskočena (výslovná výjimka,
+  platí cílené testy výše); autorská kontrola stačí, nezávislé review se nevyžaduje; verze a changelogy schváleny.
+- **Vydané verze:** Backup 1.3.0, Restore 1.1.0, Integration 1.2.0, Shell 0.7.0, Prism (ImageConverter.Module) 0.8.0,
+  Rozcestník 1.16.0, Calendar 0.6.0. Core a Contracts beze změny.
+- **Čeká na souhlas:** merge do `main` a aktualizace `artifacts/current`.
