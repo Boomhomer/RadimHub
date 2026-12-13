@@ -4,8 +4,7 @@ Podrobná specifikace kapitoly ADX. Hlavním zdrojem vývojového plánu, priori
 [ROADMAP.md](ROADMAP.md#rh-072--radimnexus-adaptive-desktop-experience-adx); tento dokument rozpracovává designové
 a implementační podrobnosti.
 
-- **Stav:** plán, nezahájeno. Žádná část ADX není implementovaná. Zadání zařadil uživatel 7. 12. 2026 při uzavření
-  RH-066 ([RadimNexus](RADIMNEXUS.md)).
+- **Vydáno 13. 12. 2026** · RH-072 a bloky [ADX-01](ADX_01.md), [ADX-02](ADX_02.md) a [ADX-03](ADX_03.md) jsou uzavřené. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. Původní zadání pochází ze 7. 12. 2026 při uzavření RH-066 ([RadimNexus](RADIMNEXUS.md)).
 - **Zahrnuté požadavky:** RH-061 Live Module Cards a RH-069 InfoCenter; obě ID zůstávají stabilní a mají vlastní
   historii. RH-072 rozšiřuje původní myšlenku Advanced Appearance na zastřešující kapitolu.
 - **Navazuje na:** RH-066 RadimNexus (header a dynamické záložky, Command Center se čtyřmi layouty, hodiny, přehled
@@ -14,7 +13,7 @@ a implementační podrobnosti.
 
 ## 0. Závazný rozsah prvního vydání – revize schválená uživatelem
 
-ADX je cílená modernizace vzhledu a ergonomie osobního desktopového RadimNexusu, nikoli vývoj grafického frameworku. Využít současný WinForms Shell, jeho komponenty, metadata, artworky, nastavení a dostupná data. Tato sekce nahrazuje původní povinný rozsah a deset etap; § 1–18 zachovávají vizi a historický podrobný plán, odložené body nejsou podmínkou vydání. Při rozporu má § 0 přednost. RH-072, RH-061, RH-069 a vysoká priorita zůstávají. Pořadí ADX → System Tray → Scribe se nemění.
+ADX je cílená modernizace vzhledu a ergonomie osobního desktopového RadimNexusu, nikoli vývoj grafického frameworku. Využít současný WinForms Shell, jeho komponenty, metadata, artworky, nastavení a dostupná data. Tato sekce nahrazuje původní povinný rozsah a deset etap; § 1–18 zachovávají vizi a historický podrobný plán, odložené body nejsou podmínkou vydání. Při rozporu má § 0 přednost. RH-072, RH-061, RH-069 a vysoká priorita zůstávají. Po vydání ADX a před System Tray je v backlogu [Workspace Board](ROADMAP.md#workspace-board). Schválen je produktový návrh. Kompozice Dashboard Workspace zůstává v ADX beze změny.
 
 ### 0.1 Schválený rozsah
 
@@ -63,7 +62,7 @@ ADX-01 je schválen k předání Codexu. Vizuální doladění podle funkčního
 
 Čtyři stávající layouty, tři styly karet, oba motivy, běžné a maximalizované okno, reprezentativní DPI, čitelnost, klávesnicové ovládání dotčených prvků, otevírání modulů, skutečná data InfoCenter a zachování nastavení po restartu. Cílené vizuální ověření dle AGENTS.md, praktické vyzkoušení uživatelem po implementačních blocích. Zachovat existující funkce, data, navigaci a bezpečnostní kontrakty. Testovací rozpočet nejvýše 10 minut cíleného ověření na blok bez dalšího výslovného souhlasu; předvydávací regresi zahrnout do předem schváleného rozsahu a rozpočtu. Neprovádět plošné benchmarky, nevyžadovat úplnou kombinatorickou matici, neprovedené testy nevydávat za PASS. Známé skutečné vady řešit v dotčeném rozsahu, nesouvisející technický dluh ponechat v backlogu.
 
-Orientační náročnost prvního vydání 4/10 oproti původnímu celku 8/10 (odborný odhad, nikoli měření). Stav: rozsah, postup a vizuální směr schváleny; ADX-01 schválen k zahájení, implementace dosud nezahájena. Žádné změny kódu, verzí ani sestavení.
+Orientační náročnost prvního vydání 4/10 oproti původnímu celku 8/10 (odborný odhad, nikoli měření). Pro [ADX-03](ADX_03.md) uživatel schválil cílené ověření do 10 minut mimo sestavení a výjimku z úplné předvydávací regrese.
 
 ## 1. Vize a designové principy
 

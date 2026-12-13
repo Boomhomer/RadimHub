@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.4.0 – 2026-12-13
+
+- Přidány volitelné předvolby karet a vzhledu Domů, jejich validace a výchozí hodnoty pro starší nastavení.
+
 ## 0.3.0 – 2026-12-06
 
 - `ModuleHost` zavírá pracovní kontext modulu ze záložky (`CloseAsync`, `ModuleCloseResult`): odmítnutí při běžící úloze nebo podle modulu, stav otevření (`IsOpen`, `IsClosing`) a modul s neúspěšným uvolněním (`IsFaulted`, `FaultedModules`), který do restartu nelze otevřít. Ukončení aplikace počká na probíhající zavírání.

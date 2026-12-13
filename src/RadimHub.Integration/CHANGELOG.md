@@ -1,5 +1,9 @@
 # RadimHub.Integration
 
+## 1.3.0 – 2026-12-13
+
+- Přenos a obnova vzhledu Domů včetně karet, hodin a InfoCenter přes V1 a V2, včetně náhledu změn a řešení konfliktů.
+
 ## 1.2.0 – 2026-12-13
 
 - Životní cyklus obnovy provádí obnovu V1 i V2 jedním průběhem: zmrazení editorů, pozastavení úloh, drain, sdílený zápisový zámek, blokace po potvrzení a řízený restart.

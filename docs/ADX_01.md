@@ -1,5 +1,7 @@
 # ADX-01 – Domovská obrazovka
 
+**Uzavřeno 13. 12. 2026 v [řádném vydání ADX](ADX_03.md).** Níže je původní předání pracovního sestavení.
+
 Schváleno 13. 12. 2026 podle [RH-072, § 0](ADAPTIVE_DESKTOP_EXPERIENCE.md). Na feature/adx upravit Domů ve WinForms Shellu ve směru Professional Workspace. Odstranit prezentační hlavičku, zachovat navigaci, záložky, stav, hodiny a čtyři rozložení. Nad skutečným katalogem nabídnout tematické skupiny, Classic, Watermark a Compact, tři velikosti, průhlednost artworku a skrytí připravovaných položek. Použít stávající Vzhled a úložiště. Bez změn modulů, záloh, verzí, InfoCenter a dalších etap.
 
 Akceptace vyžaduje funkční Release win-x64 v artifacts/current pro osobní vyzkoušení. Cílené ověření do 10 minut mimo sestavení na izolovaném profilu se skutečným katalogem, oba motivy, běžné a maximalizované okno, reprezentativní DPI, rozložení, styly, klávesnice, otevření modulu, skrytí a restart. Bez plošné regrese. Schválen commit a push na feature/adx.

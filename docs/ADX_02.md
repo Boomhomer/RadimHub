@@ -1,5 +1,7 @@
 # ADX-02 – Informace a přizpůsobení
 
+**Uzavřeno 13. 12. 2026 v [řádném vydání ADX](ADX_03.md).** Níže je původní předání pracovního sestavení.
+
 Schváleno 13. 12. 2026 podle [RH-072 § 0](ADAPTIVE_DESKTOP_EXPERIENCE.md), navazuje na [ADX-01 F01–F03](ADX_01.md). Na feature/adx zachovat čtyři rozložení, kategorie, zkratku Nastavení, záložky a okamžité volby. Na Domů doplnit pravý skrytelný InfoCenter s nastavitelnou šířkou nad stávajícími čtecími zdroji, volitelné údaje Calendaru na kartě a ve Vzhledu pozadí, čas, datum a doplňky. Uložit předvolby ADX-01 i ADX-02 v existujícím nastavení a zahrnout je do přenosu a obnovy bez změny enginu.
 
 Akceptace vyžaduje místní Release win-x64 v artifacts/current, reprezentativní kontrolu obou motivů, DPI, rozměrů, rozložení, panelu a karty, restart a přenos preferencí přes Backup V2 s kompatibilitou V1. Do 10 minut cílených testů mimo sestavení, pouze malá izolovaná data. Bez plošné regrese, vydání nebo ADX-03.

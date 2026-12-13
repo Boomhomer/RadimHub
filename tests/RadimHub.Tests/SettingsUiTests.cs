@@ -32,19 +32,23 @@ internal static partial class ShellUiTests
         {
             form.Activate();
             Click(form, "ShellSettings");
-            Check(Find<HubButton>(form, "SettingsSection0").Focused, "Settings navigation was not focused");
+            Check(Find<HubButton>(form, "SettingsSection1").Focused, "Settings navigation was not focused");
             var message = typeof(Control).GetMethod("ProcessDialogKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            message.Invoke(Find<HubButton>(form, "SettingsSection0"), [Keys.Tab]);
-            Check(Find<HubButton>(form, "SettingsSection1").Focused, "Tab did not move between sections");
-            message.Invoke(Find<HubButton>(form, "SettingsSection1"), [Keys.Enter]);
-            Check(Find<ComboBox>(form, "SettingsTheme").Visible, "Enter did not open Appearance");
+            message.Invoke(Find<HubButton>(form, "SettingsSection1"), [Keys.Tab]);
+            Check(Find<HubButton>(form, "SettingsSection3").Focused, "Tab did not move between sections");
+            Check(Find<ComboBox>(form, "SettingsTheme").Visible, "Appearance was not the default");
+            message.Invoke(Find<HubButton>(form, "SettingsSection3"), [Keys.Enter]);
+            Check(!Find<ComboBox>(form, "SettingsTheme").Visible, "Enter did not switch pages");
+            Click(form, "SettingsSection1");
             Find<ComboBox>(form, "SettingsTheme").SelectedIndex = 1;
             Click(form, "SettingsApplyTheme");
             Check(fixture.Module.Theme == HubTheme.Light, "Theme was not propagated");
-            Click(form, "SettingsSection2");
-            Check(Find<Label>(form, "SettingsModuleFake").Text.Contains(fixture.Module.Info.Version), "Module metadata missing");
             Click(form, "SettingsSection7");
-            Check(Find<Label>(form, "SettingsAboutVersions").Text.Contains(fixture.Module.Info.Name), "About metadata missing");
+            var module = Find<Label>(form, "SettingsModuleFake");
+            Check(module.Visible && module.Text.Contains(fixture.Module.Info.Version) &&
+                module.Text.Contains(fixture.Module.Info.Name) && module.Text.Contains(fixture.Module.Info.Description), "Module metadata missing");
+            var versions = Find<Label>(form, "SettingsAboutVersions");
+            Check(versions.Visible && versions.Text.Contains(ComponentVersion.Of(typeof(MainForm))), "About metadata missing");
             foreach (int section in new[] { 3, 4 })
             {
                 Click(form, "SettingsSection" + section);
@@ -73,13 +77,13 @@ internal static partial class ShellUiTests
         Check(fixture.Store.Inspect().PreferredId == first && fixture.Store.Inspect().DefaultId == first, "Default or active profile not saved");
         Set(form, "ProfileDraft", "Neuložený text");
         Has(form, "ProfileState", "Neuložené");
-        ChoosePrompt(form, DialogResult.Cancel, () => Click(form, "SettingsSection0"));
+        ChoosePrompt(form, DialogResult.Cancel, () => Click(form, "SettingsSection1"));
         Check(Find<TextBox>(form, "ProfileDraft").Visible, "Stay was ignored");
-        ChoosePrompt(form, DialogResult.No, () => Click(form, "SettingsSection0"));
+        ChoosePrompt(form, DialogResult.No, () => Click(form, "SettingsSection1"));
         Click(form, "SettingsSection3");
         Check(Find<TextBox>(form, "ProfileDraft").Text == "Výchozí text", "Discard did not restore the draft");
         Set(form, "ProfileDraft", "Uložené změny");
-        ChoosePrompt(form, DialogResult.Yes, () => Click(form, "SettingsSection0"));
+        ChoosePrompt(form, DialogResult.Yes, () => Click(form, "SettingsSection1"));
         Check(fixture.Store.BeginDraft(first).Value.Text == "Uložené změny", "Save did not persist the draft");
         Click(form, "SettingsSection3");
         Set(form, "ProfileName", "Přejmenovaný");

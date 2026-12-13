@@ -38,11 +38,13 @@ internal sealed class AboutDialog : Form
         Controls.Add(layout); AcceptButton = close; CancelButton = close;
         ActiveControl = close;
     }
-    internal static string VersionDetails(IReadOnlyList<ModuleInfo> modules) =>
+    internal static string ComponentDetails =>
         BrandingAssets.ProductName + " Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\r\n" +
         "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\r\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
-        "\r\n\r\n" + string.Join("\r\n", modules.Select(module => module.Name + "  " + module.Version)) +
-        "\r\n\r\nSpolečné API: " + ModuleApi.Version;
+        "\r\nSpolečné API: " + ModuleApi.Version;
+
+    internal static string VersionDetails(IReadOnlyList<ModuleInfo> modules) =>
+        ComponentDetails + "\r\n\r\n" + string.Join("\r\n", modules.Select(module => module.Name + "  " + module.Version));
 
     protected override void Dispose(bool disposing)
     {

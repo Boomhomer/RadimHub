@@ -53,8 +53,9 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
-| 2b | ADX-01 až ADX-03 | RH-072: vizuální návrh před implementací, Domů a karty, InfoCenter a nastavení, praktické ověření a vydání. Redukovaný rozsah a Professional Workspace schváleny; ADX-01 připraven k zahájení. Vysoká priorita, orientačně 4/10; před System Tray a Scribe. |
-| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) po dokončení Prismu a ADX, před Scribe |
+| 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
+| 2b+ | [Workspace Board](#workspace-board) | Schválený produktový návrh pro Dashboard Workspace po vydání ADX, před System Tray. Implementace nezahájena. |
+| 2c | ST-A až ST-C | System Tray Integration (RH-071). Společná ikona, provoz na pozadí, bezpečné ukončení a kvalifikace. Schválená budoucí kapitola po Workspace Board, před Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -229,10 +230,10 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Pro Prism hotovo v IC-E3 (obecná `FileNameTemplate` ve FileNaming 1.1.0: název, přípona, formát, počítadlo, datum, rozměry; profil, plán dávky, retry), v `main` od Prism 0.7.0; ostatní moduly podle potřeby |
 | RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Hotovo, uzavřeno a sloučeno do `main` (`7662179`, 5. 12. 2026) |
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
-| RH-061 | Live Module Cards: stručný živý obsah karet modulů (1–2 řádky ze skutečných dat, volitelné, bez inicializace modulu, pokud existuje bezpečné čtecí rozhraní). Od 7. 12. 2026 součást ADX (RH-072, etapa ADX-02) se společnými datovými poskytovateli s InfoCenter (RH-069); původní rozsah (volitelné rozšíření kontraktu, první konzument Calendar, stávající moduly se nemění) zachován | Plán, přesunuto pod ADX |
-| RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Plán, součást ADX (ADX-02) |
+| RH-061 | Live Module Cards: stručný živý obsah karet modulů (1–2 řádky ze skutečných dat, volitelné, bez inicializace modulu, pokud existuje bezpečné čtecí rozhraní). Od 7. 12. 2026 součást ADX (RH-072, etapa ADX-02) se společnými datovými poskytovateli s InfoCenter (RH-069); původní rozsah (volitelné rozšíření kontraktu, první konzument Calendar, stávající moduly se nemění) zachován | Uzavřeno v ADX, živá karta Calendaru |
+| RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Uzavřeno v ADX, pravý panel Domů |
 | RH-071 | System Tray Integration: provoz celého RadimNexusu v systémové oblasti Windows (viz samostatná sekce) | Plán, vysoká priorita |
-| RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Plán, vysoká priorita |
+| RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Uzavřeno a vydáno 13. 12. 2026 |
 
 ### Prism (Image Converter)
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -514,7 +515,13 @@ Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklad
 
 ## RH-072 – RadimNexus Adaptive Desktop Experience (ADX)
 
-Vysoká priorita, RH-061 Live Module Cards a RH-069 InfoCenter zůstávají součástí. Redukovaný rozsah a postup schválen uživatelem; závazné zadání viz [ADAPTIVE_DESKTOP_EXPERIENCE.md § 0](ADAPTIVE_DESKTOP_EXPERIENCE.md). Původní úplný plán ADX-00 až ADX-09 je zachován v této specifikaci jako historie a backlog. Implementace nezahájena.
+Vysoká priorita, RH-061 Live Module Cards a RH-069 InfoCenter zůstávají součástí. Redukovaný rozsah a postup schválen uživatelem; závazné zadání viz [ADAPTIVE_DESKTOP_EXPERIENCE.md § 0](ADAPTIVE_DESKTOP_EXPERIENCE.md). Původní úplný plán ADX-00 až ADX-09 je zachován v této specifikaci jako historie a backlog.
+
+**Uzavření 13. 12. 2026** · RH-072 včetně RH-061 a RH-069 vydáno ve schváleném rozsahu. [ADX-01 včetně F01–F03](ADX_01.md), [ADX-02](ADX_02.md) a [ADX-03](ADX_03.md) jsou uzavřené. Shell 0.8.0 otevírá Nastavení na Vzhledu a sdružuje údaje o modulech v O aplikaci. Core 0.4.0 a Integration 1.3.0 ukládají a přenášejí předvolby. Uživatel schválil výjimku z úplné předvydávací regrese.
+
+**Backlog · Profily** – Po exportu a importu může při zmenšení Nastavení na 840 × 600 pravý okraj řádků přesahovat viditelnou oblast. Rozšíření okna zpřístupní celý obsah. Operace s profily v izolovaném testu prošly, vizuální omezení uživatel přijal pro vydání ADX. [Výsledky](ADX_03.md).
+
+Původní plán bloků a schválení
 
 - Vizuální směr Professional Workspace schválen 13. 12. 2026; tematické členění, horizontální karty s artworkem vpravo, stávající horní navigace a hodiny vpravo dole. ADX-01 schválen k předání Codexu, viz § 0.3.1 specifikace.
 - ADX-01 – Domovská obrazovka: odstranit prezentační header, zachovat čtyři layouty, velikost karet a tři styly Classic, Watermark, Compact, artwork a konzistentní povrchy nad stávajícím WinForms.
@@ -523,7 +530,13 @@ Vysoká priorita, RH-061 Live Module Cards a RH-069 InfoCenter zůstávají sou�
 - Odloženo: další styly, globální hustota, pokročilé dokování a poskytovatelé, animace, Theme Studio, profily vzhledu, Mica/Acrylic a další experimenty.
 - Testování: nejvýše 10 minut cíleného ověření na blok bez dalšího souhlasu; předvydávací regrese s předem schváleným rozsahem. Žádné plošné přepisování modulů nebo nový grafický framework.
 
-Orientační náročnost 4/10 namísto původního celku 8/10. Pořadí ADX → System Tray → Scribe zachováno.
+Orientační náročnost 4/10 namísto původního celku 8/10. Aktualizované pořadí je ADX → Workspace Board → System Tray → Scribe.
+
+### Workspace Board
+
+Uživatel schválil produktový návrh malé nástěnky inspirované OneNote v Dashboard Workspace po vydání ADX a před System Tray. Barevné textové lístky s volitelným nadpisem, přímou editací, tučným písmem, kurzívou a odrážkami půjde přesouvat, zvětšovat, zmenšovat a mazat. Obsah a poloha se uloží automaticky, zálohování využije stávající infrastrukturu. Preferovat standardní WinForms včetně RichTextBoxu bez vlastního enginu.
+
+Více nástěnek, obrázky, přílohy, kreslení a propojování poznámek zůstávají v backlogu. Před implementací uživatel samostatně schválí technický rozsah, akceptaci a rozpočet testů.
 
 
 ## RH-071 – System Tray Integration

@@ -260,7 +260,7 @@ public sealed class MainForm : Form
             if (control != _settings) control.Visible = false;
         _header.ShowSettings();
         _statusBar.SetModule(null);
-        _settings.FocusNavigation();
+        _settings.OpenAppearance();
     }
 
     private void ChangeSettingsTheme(HubTheme theme)

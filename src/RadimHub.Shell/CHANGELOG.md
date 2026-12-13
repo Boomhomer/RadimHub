@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 0.8.0 – 2026-12-13
+
+- Domů s tematickými kategoriemi, nastavitelnými kartami a hodinami, živým Calendarem a volitelným InfoCenter. Okamžitá volba rozložení a vzhledu karet. Nastavení se otevírá na Vzhledu, přehled modulů je v O aplikaci.
+
 ## 0.7.0 – 2026-12-13
 
 - **Zálohy V2 v Nastavení › Zálohování (SPB-V2).** Nové karty Ruční záloha V2, Automatické zálohy V2 a Obnova V2 za nezměněnými kartami V1: ruční záloha do soukromé složky `Backups\V2`, načtení zálohy z pevného místního disku, náhled a potvrzená obnova s řízeným restartem.

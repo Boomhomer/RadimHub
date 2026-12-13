@@ -72,7 +72,9 @@ internal sealed class SettingsRestoreRunner(Func<RestorePlan, CancellationToken,
 
 internal sealed class SettingsWorkspace : UserControl
 {
-    private static readonly string[] Sections = ["Obecné", "Vzhled", "Moduly", "Profily", "Zálohování", "Úložiště", "Diagnostika", "O aplikaci"];
+    // Keep the existing automation IDs independent of the menu position.
+    private static readonly (int Id, string Title)[] Sections =
+        [(1, "Vzhled"), (3, "Profily"), (4, "Zálohování"), (5, "Úložiště"), (6, "Diagnostika"), (7, "O aplikaci")];
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
     private readonly HubButton[] _navigation;
     private readonly Control[] _content;
@@ -106,7 +108,7 @@ internal sealed class SettingsWorkspace : UserControl
         menu.ColumnStyles.Add(new(SizeType.Percent, 100));
         _navigation = Sections.Select((section, index) =>
         {
-            var button = SettingsPage.Action("SettingsSection" + index, section, () => SelectSection(index));
+            var button = SettingsPage.Action("SettingsSection" + section.Id, section.Title, () => SelectSection(index));
             button.Dock = DockStyle.Top;
             button.Height = 34;
             button.Margin = new(0, 0, 0, 5);
@@ -132,10 +134,7 @@ internal sealed class SettingsWorkspace : UserControl
         Controls.Add(layout);
 
         _work = new(tasks);
-        var general = new SettingsPage(Sections[0]);
-        general.Note("RadimNexus otevírá přehled modulů. Nastavení můžete otevřít i během práce v modulu.");
-        if (adapters is { Synthetic: true }) general.Note("Izolovaný testovací host používá syntetická data.");
-        var appearance = new SettingsPage(Sections[1]);
+        var appearance = new SettingsPage(Sections[0].Title);
         appearance.Note("Barevný motiv");
         _themes.Items.AddRange(["Tmavý", "Světlý"]);
         appearance.Add(_themes);
@@ -188,13 +187,10 @@ internal sealed class SettingsWorkspace : UserControl
         Toggle("NameDays", "Zobrazit jmeniny", a => a.NameDays, (a, v) => a with { NameDays = v });
         Toggle("Holidays", "Zobrazit státní a ostatní svátky", a => a.Holidays, (a, v) => a with { Holidays = v });
         _layouts.SelectionChanged += (_, _) => ApplyLayout();
-        var moduleList = new SettingsPage(Sections[2]);
-        foreach (var module in modules)
-            moduleList.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
 
         IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
         if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
-        var storage = new SettingsPage(Sections[5]);
+        var storage = new SettingsPage(Sections[3].Title);
         storage.Note("Shell · místní nastavení");
         storage.Note(adapters switch
         {
@@ -210,7 +206,7 @@ internal sealed class SettingsWorkspace : UserControl
             storage.Button("SettingsStorageMeasure", "Zjistit velikost znovu", () => _ = MeasureUsageAsync());
             storage.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
         }
-        var diagnostics = new SettingsPage(Sections[6]);
+        var diagnostics = new SettingsPage(Sections[4].Title);
         _diagnostics = diagnostics.Note(adapters switch
         {
             null => "Zálohování a zotavení zatím nejsou integrované.",
@@ -222,11 +218,18 @@ internal sealed class SettingsWorkspace : UserControl
             _work.Changed += UpdateDiagnostics;
             _work.Changed += refreshTaskStatus;
         }
-        var about = new SettingsPage(Sections[7]);
-        about.Note(AboutDialog.VersionDetails(modules), "SettingsAboutVersions");
-        _content = [general, appearance, moduleList,
-            (SettingsPage?)_profiles ?? Unavailable(Sections[3], "Správa pracovních profilů modulů zatím není integrovaná."),
-            adapters is null ? Unavailable(Sections[4], "Zálohování a obnovení dat modulů zatím nejsou integrované.")
+        var about = new SettingsPage(Sections[5].Title);
+        about.Note(AboutDialog.ComponentDetails, "SettingsAboutVersions");
+        if (adapters is { Synthetic: true }) about.Note("Izolovaný testovací host používá syntetická data.");
+        if (modules.Count > 0)
+        {
+            about.Note("Nainstalované moduly").Margin = new(3, 16, 3, 7);
+            foreach (var module in modules)
+                about.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
+        }
+        _content = [appearance,
+            (SettingsPage?)_profiles ?? Unavailable(Sections[1].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
+            adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work, modules),
             storage, diagnostics, about];
         foreach (var page in _content)
@@ -235,7 +238,6 @@ internal sealed class SettingsWorkspace : UserControl
             page.Visible = false;
             _pages.Controls.Add(page);
         }
-        ShowSection(0);
     }
 
     private static SettingsPage Unavailable(string title, string text)
@@ -284,13 +286,18 @@ internal sealed class SettingsWorkspace : UserControl
             : "Rozložení domovské obrazovky v tomto hostiteli nelze změnit.";
     }
 
-    internal void FocusNavigation() => _navigation[_section].Focus();
+    internal void OpenAppearance()
+    {
+        // Preference callbacks are assigned by MainForm after construction.
+        ShowSection(0);
+        _navigation[0].Focus();
+    }
     internal bool ConfirmDraft() => _profiles?.ConfirmDraft() ?? true;
     internal bool CanLeave() => !_work.Busy && ConfirmDraft();
 
     private void SelectSection(int index)
     {
-        if (index == _section || (_section == 3 && !ConfirmDraft())) return;
+        if (index == _section || (_section == 1 && !ConfirmDraft())) return;
         ShowSection(index);
     }
 
@@ -303,7 +310,7 @@ internal sealed class SettingsWorkspace : UserControl
             _navigation[i].Primary = i == index;
             _navigation[i].Invalidate();
         }
-        if (index == 1)
+        if (index == 0)
         {
             _themes.SelectedIndex = (int)_theme;
             RefreshAppearance();
@@ -315,8 +322,8 @@ internal sealed class SettingsWorkspace : UserControl
             _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
             UpdateLayoutState();
         }
-        if (index == 6 && _profiles is not null) UpdateDiagnostics();
-        if (index == 5) _ = MeasureUsageAsync();
+        if (index == 4 && _profiles is not null) UpdateDiagnostics();
+        if (index == 3) _ = MeasureUsageAsync();
     }
 
     /// <summary>Measures the sizes off the UI thread; a measurement already running is not started again.</summary>
@@ -340,7 +347,7 @@ internal sealed class SettingsWorkspace : UserControl
     internal void ApplyTheme(HubTheme theme)
     {
         _theme = theme;
-        if (_section == 1) _themes.SelectedIndex = (int)theme;
+        if (_section == 0) _themes.SelectedIndex = (int)theme;
         SettingsPage.PaintTree(this, ShellPalette.For(theme));
         _layouts.Palette = ShellPalette.For(theme);
     }
