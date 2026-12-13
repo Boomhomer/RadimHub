@@ -2,7 +2,51 @@
 
 Pracovní dokument · 4. 12. 2026 · RadimNexus / technický projekt RadimHub
 
-Střední priorita, náročnost jádra 8/10 (orientační); celý schválený rozsah je náročnější, nový odhad po MM-A. Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
+Střední priorita, redukovaný rozsah orientačně 6/10; závazná revize prvního vydání viz § 0. Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
+
+## 0. Závazný rozsah prvního vydání – revize schválená 13. 12. 2026
+
+Po zkušenostech se Synapse a Backup V2 uživatel schválil redukci RH-065. Mastermind je osobní offline editor pro plánování a vizualizaci, nikoli náhrada celého Xmindu. Grafická flexibilita zůstává hlavním pilířem. Tato sekce nahrazuje starší požadavek na celý schválený rozsah v prvním vydání; podrobné historické části § 2–10 zůstávají zásobníkem produktových návrhů. V případě rozporu má § 0 přednost. Odložené funkce nejsou zrušené, ale nejsou podmínkou akceptace ani předmětem preventivní implementace. Zahájení vývoje není tímto schváleno.
+
+### 0.1 Rozsah první použitelné verze
+
+- Samostatný modul v existujícím Shellu, české UI, světlý a tmavý motiv, portable Windows x64; dominantní plátno, knihovna vlevo a sbalitelný inspektor vpravo.
+- Myšlenková mapa, logický strom, organizační diagram a volné rozmístění. Volba struktury celého listu, automatické rozložení stromů, volné uzly, ruční přesun, hierarchie, vztahové hrany mezi uzly, více listů. Bez kombinování různých layoutů uvnitř větví.
+- Přidávání, editace, mazání, přesuny a sbalení uzlů; zoom/pan, výběr, běžné klávesové zkratky, Undo/Redo. Obsah a hierarchie musí přežít podporované změny rozložení.
+- Bohaté barvy, tvary, fonty a spojnice, hromadná změna vlastností, několik odlišných továrních motivů, jednoduché uložení vlastního motivu. Nepřidávat samostatný správce palet, presetů a víceúrovňový systém pravidel dědění nad rámec skutečně potřebného stylování.
+- Text, poznámky, vložené obrázky, vestavěné ikony, priority, checkboxy, běžné odkazy; přílohy zprvu pouze jako explicitní odkazy na soubory. Bez automatického spouštění či načítání externích zdrojů.
+- Jednoduchá knihovna map se skupinami, oblíbenými a naposledy otevřenými mapami; základní šablony, hledání v otevřeném dokumentu a názvech map. Bez vlastního koše, retence a rozsáhlého dokumentového managementu. Pro první verzi postačí jedna otevřená mapa s více listy; více současných dokumentových relací zůstává v plánu.
+- Nativní přenositelný editovatelný .mmind (ZIP, UTF-8 JSON, vložené obrazové prostředky), PNG a PDF export; vlastní mapy a nastavení zahrnout prostřednictvím existující Backup V2. Externě odkazované soubory se nezálohují automaticky; rozsah musí být uživateli jasný. Záloha/obnova využívá schválené podporované cesty V2, nepřestavuje společný engine.
+
+### 0.2 Přiměřená technická realizace
+
+Jeden modul s logicky odděleným modelem, layoutem, rendererem, příkazy a úložištěm; žádné nové obecné frameworky ani povinné samostatné projekty pro každou odpovědnost. Plochý seznam uzlů se stabilními ID a parentId, validace hierarchie; neměnné snímky/strukturální sdílení pouze pokud zjednodušují Undo/Redo. Společná geometrie editoru a exportu. SkiaSharp je preferovaný kandidát: krátké praktické ověření českého textu, zoomu, exportu a portable sestavení; alternativy zkoumat jen při konkrétním problému.
+
+Jednoduchý verzovaný JSON dokument v ZIP s obrazovými prostředky, nikoli povinný členitý manifestový systém, deduplikace či samostatné kontejnery stylů. Bezpečné atomické uložení na místním disku, zachování originálu při chybě, validace formátu, referencí, velikostí a cest, žádné automatické spouštění příloh. Autosave jednoduchou zotavovací kopií s detekcí konfliktu původní revize, nikoli složitým žurnálem binárních změn. Běžný přepočet layoutu; prostorové indexy, dílčí přepočty a jiné optimalizace pouze při doložené potřebě. NAS, SMB, přenosná média a cloud nejsou kvalifikačním cílem prvního vydání.
+
+### 0.3 Odložený produktový plán (backlog)
+
+Zachovat podrobné návrhy v následujících sekcích, bez závazku termínu a bez podmínky vydání:
+- Timeline, Ishikawa, kombinované layouty větví, radiální a další diagramové rodiny.
+- Boundary, Summary, Callout; rozšířené obsahové karty, podtitulek, stav, průběh, vlastní štítky uzlů, více režimů zobrazení, bohatý editor poznámek, interní odkazy mezi uzly/listy/dokumenty, vlastní datová pole.
+- Vkládané dokumentové přílohy a deduplikace, import vlastních ikon, rozsáhlá správa ikon a oblíbených, pokročilé dědění, knihovny palet a presetů, import/export stylů, výběrové vlastní šablony a rozsáhlá galerie.
+- Rozšířená knihovna (podskupiny, štítky, miniatury a dlaždice, archiv, koš, evidence externích souborů, více otevřených dokumentů, hledání napříč obsahem knihovny).
+- SVG, JSON, Markdown, OPML, XLSX/CSV a .xmind výměna, pokročilý tisk, Windows asociace, specializované formáty stylů a šablon.
+- Pokročilé zotavovací žurnály, kvalifikace dalších úložišť a výkonnostní optimalizace pouze na základě skutečné potřeby.
+
+Každé rozšíření vyžaduje samostatné rozhodnutí uživatele podle AGENTS.md. Žádné předčasné placeholdery, datové kontrakty ani frameworky pro backlog.
+
+### 0.4 Realizace a akceptace
+
+| Blok | Výsledek |
+|---|---|
+| MM-01 – Funkční editor | Krátké ověření rendereru uvnitř bloku, plátno, editace, hierarchie, čtyři základní layouty, přesuny, výběr, zoom, Undo/Redo, grafické vlastnosti, bezpečné otevření/uložení .mmind. Použitelný editor v Shellu. |
+| MM-02 – Grafika a dokumenty | Motivy, obrázky, ikony, vztahy, více listů, knihovna, jednoduché šablony, hledání, PNG/PDF, zbývající schválené funkce § 0.1. |
+| MM-03 – Integrace a vydání | Backup V2 pro skutečně podporované prostředky, praktické ověření, nezbytné opravy a vydání. |
+
+Ověření: běžná mapa 20–50 uzlů, rozsáhlejší 200 uzlů, několik běžných obrázků, testovací dokument nejvýše 10 MB; nejvýše 10 minut cíleného ověření na blok bez dalšího výslovného souhlasu. Testovat editaci a integritu hierarchie, Undo/Redo, podporované layouty, bezpečné uložení a zotavení, odmítnutí poškozeného vstupu, PNG/PDF, oba motivy, praktickou odezvu a dotčenou integraci Backup V2. Při překročení rozpočtu neplánovat další sady bez souhlasu, uvést skutečný blokátor či neověřenou oblast. Úplná regrese dle AGENTS.md musí mít samostatně schválený rozsah a časový rozpočet; žádné automatické velkoobjemové benchmarky. Neprovedené testy nevydávat za PASS.
+
+Orientační náročnost redukovaného rozsahu 6/10, původního celku 9/10; nejde o odhad hodin ani měření. Priorita a RH-065 zůstávají. Tato revize nahrazuje MM-A až MM-G a podmínku úplného původního portfolia ve V1.0; historické rozhodnutí R1 je tím upraveno a R9/R10 zjednodušeny v rozsahu § 0.2/0.1. Další rozpory vyřešit podle § 0, ne novou kvalifikační etapou. Nezahajovat implementaci bez výslovného souhlasu uživatele.
 
 ## 1. Účel a rozsah
 
@@ -489,7 +533,7 @@ Architektonické principy jsou schváleny; konkrétní technologie, schémata, a
 
 ## 8. Funkční řezy a akceptace (revize 9. 12. 2026)
 
-Schválený produktový rozsah se nezmenšuje. Implementace proběhne po vertikálních řezech, každý s použitelným sestavením, cílenými testy a vizuální kvalifikací. Označení V0.x/V1.0 jsou pracovní milníky, nikoli schválené verze komponent; vydání a čísla verzí podle AGENTS.md. Zachovat RH-065, bez automatického zahájení.
+**Historický plán z 9. 12. 2026, nahrazený schválenou revizí § 0 ze 13. 12. 2026.** Následující milníky a akceptace jsou uchovány jako původní plán/backlog, nikoli platné podmínky prvního vydání. Implementace se řídí § 0.4. Označení V0.x/V1.0 jsou pracovní milníky, nikoli schválené verze komponent; vydání a čísla verzí podle AGENTS.md. Zachovat RH-065, bez automatického zahájení.
 
 | Milník | Rozsah |
 |---|---|
