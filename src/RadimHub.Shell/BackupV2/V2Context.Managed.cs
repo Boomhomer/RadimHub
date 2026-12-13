@@ -15,6 +15,9 @@ internal enum ManagedAction
 internal sealed record ManagedRequest(ManagedAction Action, long Revision, Guid Id = default,
     Guid Operation = default, ManagedPlan? Draft = null, bool Copy = false, string? Seal = null);
 
+/// <summary>CLOSE (FIN-7): the budget hold before any reservation; nothing was written.</summary>
+internal sealed class ManagedSpaceException() : IOException("Insufficient space for the operation budget and the reserve.");
+
 internal sealed record ManagedView(ManagedIndex? Index, PhysicalInventory? Inventory, RetentionProposal? Proposal,
     HashSet<Guid> Covered, string Seal, int Files);
 
@@ -22,11 +25,16 @@ internal sealed partial class V2Context
 {
     private int _managing;
 
+    // CLOSE (FIN-7): seams of the synthetic tests only (simulated long I/O at a managed step, simulated free space). The
+    // window never sets them; the engine applies its own checks and the 2 GiB reserve to the value either way.
+    internal Action<ManagedPoint>? ManagedCheckpoint { get; set; }
+    internal Func<string, long>? ManagedAvailable { get; set; }
+
     private AutomaticBackups ManagedOwner()
     {
         Check();
         if (SampleEvidence) throw new InvalidDataException();
-        return new(Engine, Managed);
+        return new(Engine, Managed) { Checkpoint = ManagedCheckpoint, Available = ManagedAvailable };
     }
 
     internal ManagedView ReadManaged(CancellationToken token)
@@ -106,7 +114,7 @@ internal sealed partial class V2Context
                 foreach (var p in policies)
                 {
                     long limit = AutomaticBackups.CaptureLimit(state, p.Policy);
-                    if (limit > 0 && !view.Inventory!.FitsCapture(limit)) throw new IOException();
+                    if (limit > 0 && !view.Inventory!.FitsCapture(limit)) throw new ManagedSpaceException();
                 }
                 if (action != ManagedAction.Cycle)
                     return Local(await owner.CaptureManagedAsync(ProfileId, id, policies.Single().Policy.Revision,
@@ -173,6 +181,7 @@ internal sealed partial class V2Context
     }) + (run.Reason switch
     {
         "count-limit" or "historical-count" => " • plný počet", "budget" => " • vyčerpán rozpočet",
+        "capacity" => " • nedostatek místa na disku, plán čeká na rozhodnutí",
         "clock" or "clock-range" or "clock-during-publication" => " • zkontrolujte čas", "unknown-reservation" => " • neznámá rezervace", _ => ""
     }));
 }

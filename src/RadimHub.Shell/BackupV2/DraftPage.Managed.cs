@@ -100,6 +100,7 @@ internal sealed partial class DraftPage
         }
         catch (RestorePlanChangedException) { message = "Výběr zastaral. Načtěte aktuální revizi."; }
         catch (ManagedBusyException) { message = "Profil používá jiná úloha."; }
+        catch (ManagedSpaceException) { message = "Nedostatek místa pro rozpočet zálohy a rezervu 2 GiB. Záloha se nespustila, nic se nezměnilo."; }
         catch (OperationCanceledException) { message = "Přerušeno. Před opakováním zkontrolujte evidenci."; }
         catch (Exception) { message = "Výsledek není potvrzen. Ověřte místo, zámky a stav zotavení."; }
         if (!IsDisposed) Reveal(_terminal, message.TrimEnd('.') + ". Načtěte evidenci znovu.");

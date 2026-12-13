@@ -265,10 +265,11 @@ public sealed partial class AutomaticBackups
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
             // Metadata itself may have no safe space. No reservation or capture has happened.
+            // CLOSE (FIN-7): the reason is reported only; the hold itself is unchanged.
             try { Capacity(_directory, 3L * MaximumBytes); }
-            catch (IOException) { return new(id, LocalOutcome.NeedsDecision); }
+            catch (IOException) { return new(id, LocalOutcome.NeedsDecision, Reason: "capacity"); }
             Save(state, Update(state, progress with { NeedsDecision = true }));
-            return new(id, LocalOutcome.NeedsDecision);
+            return new(id, LocalOutcome.NeedsDecision, Reason: "capacity");
         }
         // HOTFIX-Q04: the reservation order, assigned once here under automatic.lock and never derived from a clock.
         Require(state.LastSequence is not long.MaxValue);

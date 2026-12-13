@@ -11,6 +11,7 @@ internal static partial class BackupLab
         try
         {
             if (scenario == "managed-ui") return ManagedWindow();
+            if (scenario == "managed-ui-close") return ManagedWindowClose();
             if (scenario == "diagnostics") return Show(true, -1);
             if (scenario == "ui-plain") return PlainUi();
             if (scenario is "pathfinder" or "pathfinder-child") PathfinderTests(scenario == "pathfinder-child").GetAwaiter().GetResult();
