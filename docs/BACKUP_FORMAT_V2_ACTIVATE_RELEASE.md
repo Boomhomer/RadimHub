@@ -176,4 +176,7 @@ a povoleného plánu a neběží souběžně s V1; (4) registrace Pathfinderu a 
   platí cílené testy výše); autorská kontrola stačí, nezávislé review se nevyžaduje; verze a changelogy schváleny.
 - **Vydané verze:** Backup 1.3.0, Restore 1.1.0, Integration 1.2.0, Shell 0.7.0, Prism (ImageConverter.Module) 0.8.0,
   Rozcestník 1.16.0, Calendar 0.6.0. Core a Contracts beze změny.
+- **Vydávací kandidát:** sestaven ze zdrojů `57f608e` (locked Release win-x64, `artifacts/spb-v2-activate-release/candidate/`),
+  `RadimHub.Shell.dll` 0.7.0, SHA-256 `EF22A684…1A15E1E`. Nad ním: audit kandidáta PASS, published 8/8 PASS, test verzí
+  PASS. Test verzí měl Shell natvrdo 0.6.0 a selhával už na `main` (Shell 0.6.1); sjednocen na 0.7.0.
 - **Čeká na souhlas:** merge do `main` a aktualizace `artifacts/current`.
