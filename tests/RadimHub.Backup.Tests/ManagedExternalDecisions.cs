@@ -11,6 +11,30 @@ internal static partial class ManagedTests
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static async Task ExternalWindows(string root)
     {
+        foreach (var point in new[] { ManagedPoint.BeforeMirrorDecision, ManagedPoint.MirrorDecided })
+        {
+            var path = Private(root);
+            var clock = new Clock();
+            var owner = OrderedOwner(path, clock, () => new { value = "new" });
+            owner.MigrateManaged(Profile, true);
+            var dest = Path.Combine(path, "destination");
+            V2PublicationTests.CreatePrivate(dest);
+            owner.ConfigureManaged(Profile, 1, Policy with { Destination = AutomaticBackups.DirectoryIdentity(dest) });
+            var local = (await owner.CaptureManagedAsync(Profile, PlanId, 1)).Artifact!;
+            foreach (int delay in new[] { 15, 30, 60, 0 })
+            {
+                await owner.TransferManagedAsync(Profile, local.Id, null, default);
+                clock.Now = clock.Now.AddMinutes(delay);
+            }
+            var before = owner.InspectManaged(Profile);
+            await Restart(path, point);
+            var after = owner.InspectManaged(Profile);
+            Require(after.Revision == before.Revision + (point == ManagedPoint.MirrorDecided ? 1 : 0) &&
+                Encode(after.Plans).SequenceEqual(Encode(before.Plans)) && after.LastSequence == before.LastSequence &&
+                after.Backups.Single().Identity == local.Identity && !File.Exists(Path.Combine(dest, local.Name)) &&
+                Hash(File.ReadAllBytes(Path.Combine(path, local.Name))) == local.Sha256);
+            Console.WriteLine("Restart twice PASS " + point);
+        }
         foreach (var scenario in new[] { "local", "retry", "verified", "collision", "lost", "staged", "unused" })
         {
             string dest = Private(root);

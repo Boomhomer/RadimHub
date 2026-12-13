@@ -13,12 +13,12 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
 | FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
 | FIN-7 managed integrace v interní kompozici | interní příkazy a WinForms PASS v popsaném rozsahu |
-| FIN-8 publikační kandidát a kvalifikace | publish a IL PASS, společná regrese zbývá |
+| FIN-8 publikační kandidát a kvalifikace | interní publish a regrese hotovy s D03 a omezeními níže |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-8 – regrese.
+- **Další krok** FIN-9.
 
 ## Schválené zadání
 
@@ -237,3 +237,28 @@ dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false -
 ```
 
 Framework-dependent Shell, samostatný XmlWorker beze změny. 253 souborů, bez test hostu a fixtures. SHA-256 manifestu candidate.sha256 045DA890C2D0CA6503C697B9DB638075F3071C1C8E1B12E6CBF3CC89656F085F, EXE 81F9C2C8D4EFEE424F8770EBC901E5E62A915A4B7A6763B3AF58CD39D05E80A3, DLL F6B5427BD17DCBC7F78C9EFE5B625F6F18522A6CF1A4A4CBB157A4B76CCBFBA3. locks.sha256 4A15847D96A0D538B13DB83034CB8C1B596AC5F7F5B2896CE1985FDE412108E1, Backup lock 0D148B9FE79695B65781626B1006D5162AE4BB76661B8E2C8DAB2D3A2D0FD72E. audit-candidate 2045 metod, 80 interních typů, 16 volání pro 15 povolených dvojic (dvě větve DecideManagedAsync), žádná nečekaná vazba. ShellBackupScheduler.CheckManagedAsync zůstává bez volajícího.
+
+### FIN-8b – společná kvalifikace 12.–13. 12. 2026
+
+Autorský běh nad d0a36fb2759dee678bce8403be4f105f87de5c31 bez změn produkčních zdrojů po sestavení. Během regrese přibyly jen dva cílené testovací zásahy níže, žádný se nepromítl do testovaných binárek hlavní sady. Veškeré cesty jsou relativní k artifacts/spb-v2-07b-final. Zdejší run-fin8.ps1 (SHA-256 5952B1B2052DAD8E680C4ABD245CFA1EC9E4429B953B12079C8F55F5AE68D2D9) obsahuje příkazy a filtry. Skupiny build, backup, restore, domain, lab a probe spuštěny po blocích PowerShellu, samostatné work a TEMP/TMP pro každou sadu. Pro reprodukci použít nový prázdný výstup v kvalifikovaném adresáři, nepřepisovat důkazy. Nejprve build a publish, pak testy. Přehledy logs/<skupina>/summary.txt, hash soupisu logs.sha256 32736468C96C1D9CCF4F0508C2B497767018022B53F34DD6AC83A98DD5961B90. Runtime WindowsDesktop a NETCore 10.0, nejvyšší instalovaný patch 10.0.16. Kandidát z FIN-8a vytvořen s přesným zdrojovým diffem před uložením d0a36fb, kontrola finálních DLL nad stejným výstupem.
+
+| Rozsah | Nový výsledek |
+|---|---|
+| Locked Release testovacích projektů | 5 bez chyb a varování |
+| Plný Backup / Restore | 32/32 a 50/50. Včetně LateCount, NotPerformed/Unused, historické revize, stropu, přerušení procesu, izolace a obnovy. |
+| Compatibility | 4 skupiny PASS, pět adaptérů, Prism 1–3, Calendar 1–2, Synapse a CAL-R07/09 |
+| V1 přes RadimHub.Tests.exe | --settings-composition 22/22, --settings-integration 15/15, --settings-shell 7/7 |
+| Domény | Calendar Transfer 15/15, Synapse restore 10/10 a validation 5/5, Pathfinder SPB-07B 14/14, Prism SPB-07C.3 6/6 a IC-D7 P2-01 3/3 |
+| --backup-v2-lab | audit-candidate, boundary, manual, draft, preview, apply, read, recovery, lifecycle, commands, managed-ui, coverage, prism-set, prism, prism-qualification, prism-crash, managed, pathfinder, ui-plain, diagnostics, visual, matrix exit 0. Space viz níže. Záporná kontrola IL i 14 odmítnutí PASS. |
+| BFX7-F01 kopie Q | bfx7f01/harness/Q, findings=0 broken=0. Q08 Directory.Move se třemi variantami sdílení vrací IOException 0x80070005, IsTransient=False. Po zavření projde. UnauthorizedAccessException se stejným kódem je transient. Retry V1 beze změny. |
+| R13 z final/harness/R13 | main controls failed=0, D05 0 neočekávaných. D05 R07/ManagedCoverage a R13-F06 workspace NOT RUN kvůli odebrané Create. Samostatný současný Restore QualificationIsolation prošel. F05 pouze konstruktor DriveInfo, žádná síť. |
+| R13 D03 | **FAIL, exit 1**. gap-before-first-member odmítnut, reader Structure, routed UnknownFormat. Jedna odchylka OBS-R13-06. |
+| Publikovaná V1 | RadimHub.Tests.exe --settings-published "$r/candidate/RadimHub.Shell.exe" "$r/work/published" 7/7 (published.log SHA-256 6CAA583C2BB829D56A8B27AF7F1E511987698EDDDFDE204EDA7B09D79490D040). Existující startup hook nastavuje izolované HubPaths před Main včetně nástupce. Replace, Merge, restart-failure, startup-recovery, startup-blocked, backup-record, startup-acl. Po průchodu shodných všech 253 souborů kandidáta. |
+
+**Doplnění důkazů a negativní kontroly**
+
+- logs/lab/lab-space.log exit 1 na presentation. Test předpokládal osm popisů i po zavedení devátého stavu LocalOnly. Vyžaduje teď unikátní popis každé hodnoty, žádnou záměnu za neznámou a přesné znění LocalOnly. Stejná produkční DLL, přestavěn jen test host. f8b-space a f8b-boundary PASS. Původní neúspěch zůstal uložený.
+- Extra sestavení RadimHub.Backup.Tests s --managed-decisions nad stejným kódem přidává kill v BeforeMirrorDecision a MirrorDecided a pro každý dva nové čtenáře, kontrolu plánu, identity, SHA, revize a absence publikace. extra-decisions.log PASS, nepočítáno znovu do 32.
+- Downgrade v paměti přes lokální downgrade/Program.cs a staré AutomaticEvidence.Unpack z INT 8ae2b65, SHA-256 DLL A6504584CF3FE13AA5AE34DB11A843C7126ADEFEDE34BD59453C18415FC102D6. První generický přepočet JSON porušil kanonický digest a odmítl jej už současný reader. Opraven pouze generátor vstupu na skutečné Pack. downgrade3.log potvrzuje, že nový reader přijal čtyři varianty a starý pouze kontrolu bez rozšíření. Samotné rozhodnutí, samotný doklad i obě pole dohromady starý odmítl. Test čtení, nikoliv spuštění starého Shellu.
+
+**Vizuální kvalifikace** Všech 91 PNG ověřeno podle rozměrů a SHA, visual-manifest.csv SHA-256 9832847F68A206A2DAA7CF3C47BAB1B709BCD74CF31F55341817B2EC7C0D4BB2. Ve sloupci reviewed je 24 skutečně prohlédnutých výstupů nad společnou verzí, včetně všech deseti nových stavů správy. PrintWindow, Light/Dark, 690×540 i běžné okno, fyzických 96 DPI, 125/150/200 % pouze synteticky na vybraných stránkách. Fokus, scroll, dlouhý konflikt, potvrzení, stale, busy, požadavek na zrušení, rollback a blokace. Tlačítka mají při syntetickém zvětšení relativně menší text. Bez závěru o fyzickém DPI. Správa prověřena na 100 %, nikoliv každá kombinace. Více monitorů, high contrast, screen reader, fyzické vyšší DPI, hardwarové výpadky a velké/síťové testy neprovedeny. Běžná V1 navigace a ostatní moduly nebyly měněny, úplná předvydávací regrese patří 08B.

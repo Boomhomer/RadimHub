@@ -176,7 +176,21 @@ internal static partial class ManagedTests
             Console.WriteLine("stop");
             Thread.Sleep(Timeout.Infinite);
         };
-        if (point is ManagedPoint.Copying or ManagedPoint.Mirrored)
+        if (point is ManagedPoint.BeforeMirrorDecision or ManagedPoint.MirrorDecided)
+        {
+            var coordinated = OrderedOwner(path, new Clock(), () => new { value = "new" });
+            coordinated.Checkpoint = owner.Checkpoint;
+            var state = coordinated.InspectManaged(Profile);
+            var item = state.Backups.Single();
+            var mirror = item.External!;
+            if (action == "stop")
+                await coordinated.DecideExternalAsync(Profile, state.Revision, item.Id, mirror.Operation,
+                    mirror.Destination, Path.Combine(path, "destination"), ExternalDecision.KeepLocalOnly);
+            else Require(point == ManagedPoint.BeforeMirrorDecision ?
+                mirror is { State: MirrorState.NeedsDecision, Decision: null } :
+                mirror is { State: MirrorState.LocalOnly, Settled: true });
+        }
+        else if (point is ManagedPoint.Copying or ManagedPoint.Mirrored)
         {
             var state = owner.InspectManaged(Profile);
             var backup = state.Backups.Single();

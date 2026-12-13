@@ -26,7 +26,9 @@ internal static partial class BackupLab
             m.Backups.Count(b => b.Pinned) == 1 && m.Open.Any(u => u.Acknowledged && u.Kind == UnresolvedOperation.Removal), "held");
         var text = SpaceView.Describe(index, space);
         Require(text.Contains("nutné rozhodnutí") && text.Contains("nelze potvrdit") && text.Contains("pořadí nedoloženo") &&
-            Enum.GetValues<MirrorState>().Select(SpaceView.Copy).Distinct().Count() == 8 &&
+            Enum.GetValues<MirrorState>().Select(SpaceView.Copy).Distinct().Count() == Enum.GetValues<MirrorState>().Length &&
+            Enum.GetValues<MirrorState>().All(s => SpaceView.Copy(s) != SpaceView.Copy((MirrorState)(-1))) &&
+            SpaceView.Copy(MirrorState.LocalOnly) == "výslovně jen místní" &&
             SpaceView.Bytes(long.MaxValue).Contains(long.MaxValue.ToString("N0")), "presentation");
         Capacity(lab, reader, index, space);
         Require(before == Audit(lab.Root), "read only");
