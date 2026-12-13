@@ -53,7 +53,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
-| 2b | ADX-01 až ADX-03 | RH-072: vizuální návrh před implementací, Domů a karty, InfoCenter a nastavení, praktické ověření a vydání. Redukovaný rozsah schválen, vizuální návrh a zahájení čekají na souhlas. Vysoká priorita, orientačně 4/10; před System Tray a Scribe. |
+| 2b | ADX-01 až ADX-03 | RH-072: vizuální návrh před implementací, Domů a karty, InfoCenter a nastavení, praktické ověření a vydání. Redukovaný rozsah a Professional Workspace schváleny; ADX-01 připraven k zahájení. Vysoká priorita, orientačně 4/10; před System Tray a Scribe. |
 | 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) po dokončení Prismu a ADX, před Scribe |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
@@ -516,7 +516,7 @@ Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklad
 
 Vysoká priorita, RH-061 Live Module Cards a RH-069 InfoCenter zůstávají součástí. Redukovaný rozsah a postup schválen uživatelem; závazné zadání viz [ADAPTIVE_DESKTOP_EXPERIENCE.md § 0](ADAPTIVE_DESKTOP_EXPERIENCE.md). Původní úplný plán ADX-00 až ADX-09 je zachován v této specifikaci jako historie a backlog. Implementace nezahájena.
 
-- Nejprve 2–3 vizuální varianty Domů a jejich schválení uživatelem, potom výslovný souhlas se zahájením implementace.
+- Vizuální směr Professional Workspace schválen 13. 12. 2026; tematické členění, horizontální karty s artworkem vpravo, stávající horní navigace a hodiny vpravo dole. ADX-01 schválen k předání Codexu, viz § 0.3.1 specifikace.
 - ADX-01 – Domovská obrazovka: odstranit prezentační header, zachovat čtyři layouty, velikost karet a tři styly Classic, Watermark, Compact, artwork a konzistentní povrchy nad stávajícím WinForms.
 - ADX-02 – Informace a přizpůsobení: jednoduchý pravý InfoCenter na Domů, skutečná dostupná data, živé údaje na kartách, běžné nastavení vzhledu a hodin.
 - ADX-03 – Dokončení: praktické ověření, nezbytné opravy a vydání. Po implementačních blocích spustitelné sestavení k osobnímu vyzkoušení.
