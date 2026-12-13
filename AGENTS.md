@@ -1,5 +1,19 @@
 # Pracovní prostředí RadimHubu
 
+## 0. Závazná priorita projektu a schválení před zahájením
+
+RadimNexus (repozitář RadimHub) je osobní hobby projekt pro jednoho uživatele, nikoli enterprise produkt. Cílem je prakticky použitelná aplikace, radost z vývoje a úspora práce uživatele. Čas, vývojové limity a náklady na údržbu jsou omezené zdroje. Výchozí volbou je nejjednodušší bezpečné řešení odpovídající skutečnému využití. Tato pravidla jsou závazná i pro návrhy, zadání a review všech agentů.
+
+Před zahájením každého nového modulu nebo větší modernizace předlož uživateli jeden stručný návrh ke schválení:
+
+1. Záměr a konkrétní uživatelský scénář; skutečné prostředí, očekávaný objem dat a způsob použití.
+2. Minimální funkční řešení, jeho ovládání a přiměřenou technickou implementaci; jasně vymez, co není součástí.
+3. Odděleně označ nutné požadavky (s konkrétním zdůvodněním), užitečná rozšíření a volitelné nápady. Nepovinné položky nejsou součástí zadání bez výslovného souhlasu.
+4. Rozsah testování a review, konkrétní velikosti testovacích dat, očekávaná časová náročnost a podmínky vydání. Preferuj malé reprezentativní scénáře a praktické ověření. Rozsáhlé benchmarky, zátěžové testy, plošné regrese a další kvalifikační etapy vyžadují výslovně schválený rozsah; pokud je podle dalších pravidel nutná regrese, zahrň ji už do návrhu a nespouštěj ji bez schválení.
+5. Jednoznačná akceptační kritéria: dokončením je použitelná funkcionalita v aplikaci, nikoli interní prototyp nebo neaktivní implementace, pokud uživatel výslovně neschválil jiný cíl.
+
+Bez výslovného souhlasu uživatele s funkcemi, technickým rozsahem, testováním a akceptací nezačínej implementaci. Schválený rozsah stručně zaznamenej do existující dokumentace; nevytvářej samostatný administrativní proces ani další etapy jen kvůli schválení. U drobných oprav stačí přímo schválené zadání a přiměřené cílené ověření. Pokud je nutná změna rozsahu nebo testovacího rozpočtu, zastav dotčenou část a vyžádej si souhlas; nepřidávej požadavky nepřímo přes review, akceptaci či zadání dalšímu agentovi. Na již schválené práci nevynucuj zpětně nové etapy. Nezaměňuj chybějící ověření za úspěšný test a nesnižuj ochranu skutečných uživatelských dat; případné výjimky z dříve schválených bran rozhoduje uživatel po vysvětlení konkrétního rizika.
+
 ## Řízení rozsahu a dokončování etap
 
 - Schválené zadání, rozsah, akceptační kritéria a podmínky vydání jsou závazné. Před implementací je vyjasni v přiměřeném rozsahu; během práce je svévolně nerozšiřuj.
