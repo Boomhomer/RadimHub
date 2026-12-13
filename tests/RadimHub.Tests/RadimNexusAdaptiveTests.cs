@@ -116,7 +116,7 @@ internal static partial class RadimNexusTests
                         foreach (Control card in cards)
                             Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                         int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
-                        Check(columns <= layout.Columns && columns >= 1 && (count != 4 || columns == layout.Columns), $"{columns} columns at {state}");
+                        Check(columns <= layout.Columns && columns >= 1 && (count != 4 || columns == (layout.Columns >= 4 ? 4 : layout.Columns >= 2 ? 2 : 1)), $"{columns} columns at {state}");
                         Check(home.Cards.All(card => card.Width <= Math.Ceiling(layout.CardWidth * scale) + 1), "Card above its maximum at " + state);
                         foreach (ModuleCard card in home.Cards)
                         {
@@ -162,7 +162,7 @@ internal static partial class RadimNexusTests
                 bool changed = new Size(clock.ContentWidth, clock.ContentHeight) != size;
                 Check((home.Arrangements > before) == changed, $"Midnight to {next}: size {size}→{clock.ContentWidth}×{clock.ContentHeight}, layouts {before}→{home.Arrangements}");
                 if (changed) relayouts++;
-                Check(clock.Width >= clock.ContentWidth && !clock.Bounds.IntersectsWith(home.Controls.Find("ModulesSection", false)[0].Bounds),
+                Check(clock.Width >= clock.ContentWidth && home.Controls.OfType<Label>().All(label => !clock.Bounds.IntersectsWith(label.Bounds)),
                     "Clock clipped after midnight to " + next);
             }
             Console.WriteLine($"RN-03.1: {relayouts} day changes in 2028 needed a wider or narrower clock box");
@@ -176,7 +176,7 @@ internal static partial class RadimNexusTests
         HomeLayout layout = t.Home.Adaptive;
         float scale = t.Form.DeviceDpi / 96f;
         Check(layout.Tier > 0 && t.Home.Clock.TimeSize > 64, $"Maximized Shell did not grow the home: {layout}");
-        Check(t.Home.Cards.Count(card => card.Top == t.Home.Cards[0].Top) == layout.Columns, "Wrong column count when maximized");
+        Check(t.Home.Cards.Count(card => card.Top == t.Home.Cards[0].Top) == Math.Min(4, layout.Columns == 3 ? 2 : layout.Columns), "Wrong column count when maximized");
         Check(!t.Home.HorizontalScroll.Visible, "Horizontal scrolling when maximized");
         t.Card("Rozcestnik"); t.Card("Kalendar");
         t.Form.ShowHome();

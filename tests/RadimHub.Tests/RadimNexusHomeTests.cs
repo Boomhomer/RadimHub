@@ -267,13 +267,13 @@ internal static partial class RadimNexusTests
                         "Clock not in the bottom right corner at " + state);
                     Control[] cards = [.. home.Cards, .. home.PlannedCards];
                     Check(home.Cards.All(card => card.Top > section.Bottom) &&
-                        home.PlannedCards.All(card => card.Top > home.Cards.Max(item => item.Bottom)), "Section order at " + state);
+                        home.PlannedCards[0].Top > home.Cards[1].Bottom && home.PlannedCards[1].Top > home.Cards[3].Bottom, "Section order at " + state);
                     foreach (Control card in cards)
                         Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
                     Check(columns == (width == 520 ? 1 : width >= 1400 ? 4 : 2) && home.Columns == columns, $"{columns} columns at {state}");
                     Check(home.PlannedCards[0].Left == home.Cards[0].Left, "Placeholders left the grid at " + state);
-                    Check(Math.Abs(section.Font.Size - 12 * 96 / 72f * scale) < .2f &&
+                    Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f &&
                         (columns == 1 || Math.Abs(home.Cards[1].Left - home.Cards[0].Right - home.Adaptive.Gap * scale) <= 1),
                         "Fonts or gaps not scaled at " + state);
                     home.ScrollControlIntoView(home.PlannedCards[^1]); UiEvents();

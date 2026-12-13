@@ -19,7 +19,7 @@ ADX je cílená modernizace vzhledu a ergonomie osobního desktopového RadimNex
 ### 0.1 Schválený rozsah
 
 - Domů bez prezentačního headeru a bez nové náhradní dekorace. Zachovat hlavní navigaci, čtyři layouty Classic Grid, Dashboard Workspace, Application Dock, Editorial Workspace, existující záložky a hodiny vpravo dole. Při maximalizaci využít prostor především počtem sloupců, nikoli nekontrolovaným růstem karet.
-- Modulové karty: společná nastavitelná velikost nezávislá na stylu; tři styly Classic, Watermark a Compact. Nastavitelná průhlednost artworku, zachování skutečných log a artworků, čitelnosti a poměru stran. Sekce Připravujeme kompaktní nebo skrytá.
+- Modulové karty: společná nastavitelná velikost nezávislá na stylu; tři styly Classic, Watermark a Compact. Nastavitelná průhlednost artworku, zachování skutečných log a artworků, čitelnosti a poměru stran. Kompaktní připravované karty v příslušných kategoriích lze hromadně skrýt.
 - Konzistentní povrchy, typografie a rozestupy s využitím existujících ControlTokens, ShellPalette, ModuleLayoutTokens a společných komponent. Světlý i tmavý motiv, jednoduché pozadí nebo jemný gradient. Bez plošného přepisu modulů.
 - RH-061: stručné volitelné živé údaje na kartách jen z dostupných bezpečných zdrojů, primárně Calendar. RH-069: jednoduchý pravý InfoCenter na Domů, skrytí, nastavitelná šířka, zapamatování preference; Calendar, stav záloh a aktivní úlohy podle dostupnosti skutečných dat. Využít HomeSources/HomeDashboardData a TaskService, žádný univerzální poskytovatelský framework. Pouhé zobrazení nesmí spouštět práci modulů, síťové kontroly či zálohy.
 - Běžné Nastavení › Vzhled místo Theme Studio: velikost a styl karet, artwork, Připravujeme, jednoduché pozadí, hodiny a datum, InfoCenter. Zachovat dosavadní preference a využít stávající infrastrukturu ukládání a záloh; žádné nové úložiště ani redesign zálohování.
@@ -52,6 +52,8 @@ Tematické členění (aplikovat jen na skutečné existující položky katalog
 | Organizace a plánování | Pathfinder, Calendar, AddressBook, Mastermind |
 | Katalogy a sbírky | Archivist, MyCookbook |
 | Soubory a úložiště | Singularity, Disk Explorer |
+
+Po osobním vyzkoušení ADX-01 schváleny [opravy F01–F03](ADX_01.md). V každé kategorii následují za aktivními kartami neaktivní položky s přerušovaným rámečkem a textem Připravujeme. Samostatná sekce odpadá, prázdné skupiny se skryjí. Systém obsahuje zkratku do stávajícího Nastavení Shellu. Výběr rozložení i voleb karet ve Vzhledu se použije ihned bez potvrzovacích tlačítek a uloží i pro příští spuštění.
 
 Calendar a AddressBook patří k organizačním nástrojům. Backup V2 není modul; zálohování zůstává v Nastavení, jeho stav patří do budoucího InfoCenter. Nevytvářet nové položky katalogu pouze kvůli této tabulce.
 

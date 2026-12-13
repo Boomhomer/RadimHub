@@ -441,8 +441,19 @@ internal static partial class RadimNexusTests
                     option.AccessibilityObject.Role == AccessibleRole.RadioButton), "Option names, descriptions or roles");
             Check(picker.Options.Count(option => option.TabStop) == 1 && picker.Options[0].TabStop &&
                 picker.Options[0].AccessibilityObject.State.HasFlag(AccessibleStates.Checked), "Roving Tab stop or checked state");
-            var apply = (HubButton)t.Form.Controls.Find("SettingsApplyHomeLayout", true).Single();
-            Check(!apply.Enabled, "Apply enabled without a change");
+            Check(t.Form.Controls.Find("SettingsApplyHomeLayout", true).Length == 0, "Unexpected layout confirmation");
+            Check(t.Form.Controls.Find("ApplyHomeCards", true).Length == 0, "Unexpected card confirmation");
+            var style = (ComboBox)t.Form.Controls.Find("HomeCardStyle", true).Single();
+            style.Focus();
+            SendMessage(style.Handle, 0x100, (nint)Keys.Down, 0); SendMessage(style.Handle, 0x101, (nint)Keys.Down, 0); UiEvents();
+            Check(t.Home.Options.Style == HomeCardStyle.Watermark, "Card style was not applied immediately");
+            var dashboard = picker.Options[1];
+            SendMessage(dashboard.Handle, 0x201, 1, MakeLParam(20, 20));
+            SendMessage(dashboard.Handle, 0x202, 0, MakeLParam(20, 20)); UiEvents();
+            Check(t.Home.Mode == HomeLayoutKind.DashboardWorkspace && t.Home.PanelBand.Width > 0,
+                "Mouse selection did not rearrange Home immediately");
+            picker.Options[0].AccessibilityObject.DoDefaultAction();
+            Check(t.Home.Mode == HomeLayoutKind.ClassicGrid, "Returning to Classic Grid failed");
             Check(picker.Options.All(option => option.Height > 0 && option.Width > 0) &&
                 picker.Options.All(option => picker.Options.Where(other => other != option).All(other => !other.Bounds.IntersectsWith(option.Bounds))),
                 "Options overlap");
@@ -462,12 +473,8 @@ internal static partial class RadimNexusTests
             Key(Keys.Down);
             Check(picker.Selected == HomeLayoutKind.ClassicGrid, "Down wraps to the first option");
             Key(Keys.Left); Key(Keys.Left);
-            Check(picker.Selected == HomeLayoutKind.ApplicationDock && apply.Enabled, "Left arrow or apply state");
-            Check(t.Home.Mode == HomeLayoutKind.ClassicGrid, "Selecting applied the layout");
-
-            // Apply: no restart, the tabs and the module contexts stay, the choice is saved.
-            apply.PerformClick(); UiEvents();
-            Check(t.Home.Mode == HomeLayoutKind.ApplicationDock && !apply.Enabled, "Apply did not change the layout");
+            Check(picker.Selected == HomeLayoutKind.ApplicationDock && t.Home.Mode == HomeLayoutKind.ApplicationDock,
+                "Keyboard selection did not apply the dock");
             Check(t.Order.SequenceEqual(["Rozcestnik", "Kalendar"]) &&
                 ReferenceEquals(t.Modules.Single(module => module.Info.Id == "Kalendar").Screen, calendar), "Tabs or module context lost");
             string saved = File.ReadAllText(Path.Combine(shell, ShellSettingsStore.FileName));

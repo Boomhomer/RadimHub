@@ -6,7 +6,7 @@ namespace RadimHub.Shell.UI;
 /// <summary>
 /// The home layout choice of Settings → Vzhled (RH-066 RN-03.1): four options, each with a drawn preview, name, Czech
 /// description and a selection indicator. The options form one radio group: only the selected option is a Tab stop, the
-/// arrow keys, Home and End move the selection, Space selects. Choosing only selects; the page applies the choice.
+/// arrow keys, Home and End move the selection, Space selects. User selections notify the page immediately. Loading a saved value is silent.
 /// </summary>
 internal sealed class HomeLayoutPicker : Control
 {

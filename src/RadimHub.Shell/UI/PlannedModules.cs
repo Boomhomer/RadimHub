@@ -75,11 +75,11 @@ public sealed class PlannedModuleCard : Control
     internal int DockWidth()
     {
         using var font = HubDrawing.Font(SmallName);
-        float name = ModuleCard.MeasureGraphics.MeasureString(Module.Name, font).Width;
+        float name = Math.Max(92, ModuleCard.MeasureGraphics.MeasureString(Module.Name, font).Width);
         return (int)Math.Ceiling((12 + SmallTile + 8 + name + 12) * DpiScale);
     }
 
-    internal int ChipHeight => (int)Math.Ceiling((36 + 6 * Tier) * DpiScale);
+    internal int ChipHeight => (int)Math.Ceiling((48 + 6 * Tier) * DpiScale);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -100,7 +100,11 @@ public sealed class PlannedModuleCard : Control
             contrast ? SystemColors.GrayText : Blend(Palette.Muted, VisualProfile.Ink(Palette), 35), 1.4f);
         using var title = HubDrawing.Font(SmallName);
         float x = bounds.Right + 8;
-        HubDrawing.Text(g, Module.Name, title, name, new(x, 0, Math.Max(1, w - x - 4), h));
+        using var badge = HubDrawing.Font(11.5f + Tier);
+        float width = Math.Max(1, w - x - 4);
+        HubDrawing.Text(g, Module.Name, title, name, new(x, h / 2 - 20, width, 22));
+        HubDrawing.Text(g, Badge, badge, contrast ? SystemColors.WindowText : Palette.Muted,
+            new(x, h / 2 + 1, width, 18));
     }
 
     private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(

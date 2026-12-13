@@ -80,7 +80,6 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly FluentComboBox _cardStyle, _cardSize, _transparency, _planned;
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
-    private readonly HubButton _applyLayout;
     private readonly SettingsProfiles? _profiles;
     private readonly SettingsWork _work;
     private readonly Label _diagnostics;
@@ -143,10 +142,9 @@ internal sealed class SettingsWorkspace : UserControl
         // RN-03.1: the home layout; applied without a restart, open tabs and running work stay as they are.
         var layoutHeading = appearance.Note("Domovská obrazovka", "SettingsHomeLayoutHeading");
         layoutHeading.Margin = new(3, 18, 3, 4);
-        appearance.Note("Vyberte rozložení domovské obrazovky. Použité rozložení se projeví ihned; otevřené záložky a rozpracovaná práce zůstanou zachovány.");
+        appearance.Note("Rozložení i vzhled karet se ihned použijí a uloží. Otevřené záložky a rozpracovaná práce zůstanou zachovány.");
         appearance.Add(_layouts);
         _layoutState = appearance.Note("", "SettingsHomeLayoutState");
-        _applyLayout = appearance.Button("SettingsApplyHomeLayout", "Použít rozložení", ApplyLayout);
         FluentComboBox CardChoice(string name, string caption, params string[] choices)
         {
             appearance.Note(caption);
@@ -158,11 +156,12 @@ internal sealed class SettingsWorkspace : UserControl
         _cardStyle = CardChoice("HomeCardStyle", "Styl karet", "Classic", "Watermark", "Compact");
         _cardSize = CardChoice("HomeCardSize", "Velikost karet", "Kompaktní", "Standardní", "Velké");
         _transparency = CardChoice("HomeTransparency", "Průhlednost artworku", "0 %", "25 %", "50 %", "75 %");
-        _planned = CardChoice("HomePlanned", "Připravujeme", "Kompaktní", "Skrýt");
-        appearance.Button("ApplyHomeCards", "Použít vzhled karet", () => ChangeCards?.Invoke(new(
-            (HomeCardStyle)_cardStyle.SelectedIndex, (HomeCardSize)_cardSize.SelectedIndex,
-            _transparency.SelectedIndex * 25, _planned.SelectedIndex == 1)));
-        _layouts.SelectionChanged += (_, _) => UpdateLayoutState();
+        _planned = CardChoice("HomePlanned", "Připravujeme", "Zobrazit v kategoriích", "Skrýt");
+        foreach (var choice in new[] { _cardStyle, _cardSize, _transparency, _planned })
+            choice.SelectionChangeCommitted += (_, _) => ChangeCards?.Invoke(new(
+                (HomeCardStyle)_cardStyle.SelectedIndex, (HomeCardSize)_cardSize.SelectedIndex,
+                _transparency.SelectedIndex * 25, _planned.SelectedIndex == 1));
+        _layouts.SelectionChanged += (_, _) => ApplyLayout();
         var moduleList = new SettingsPage(Sections[2]);
         foreach (var module in modules)
             moduleList.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
@@ -242,10 +241,9 @@ internal sealed class SettingsWorkspace : UserControl
     private void UpdateLayoutState()
     {
         HomeLayoutKind? current = CurrentLayout?.Invoke();
-        _applyLayout.Enabled = ChangeLayout is not null && current != _layouts.Selected;
+        _layouts.Enabled = ChangeLayout is not null;
         _layoutState.Text = current is HomeLayoutKind kind
-            ? "Používáte: " + HomeLayoutCatalog.Of(kind).Name +
-              (kind == _layouts.Selected ? "." : ". Vybrané rozložení použijete tlačítkem níže.")
+            ? "Používáte: " + HomeLayoutCatalog.Of(kind).Name + "."
             : "Rozložení domovské obrazovky v tomto hostiteli nelze změnit.";
     }
 

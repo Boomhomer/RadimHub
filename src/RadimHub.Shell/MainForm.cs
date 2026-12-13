@@ -44,7 +44,7 @@ public sealed class MainForm : Form
         _profileFamilies = profileFamilies ?? [];
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
-        _home = new HubHome(host.Available, OpenModule, PlannedModules.Except(host.Available));
+        _home = new HubHome(host.Available, OpenModule, PlannedModules.Except(host.Available), showSettings: ShowSettings);
         _header.ModuleRequested += OpenModule;
         _header.CloseRequested += id => _ = CloseModulesAsync([id]);
         _header.CloseOthersRequested += id => _ = CloseModulesAsync(_header.TabOrder.Where(other => other != id).ToArray());
@@ -198,6 +198,8 @@ public sealed class MainForm : Form
     {
         if (_shutdownRequested) return;
         _homeLayoutId = HomeLayouts.Stored(HomeLayoutCatalog.Of(layout).Id);
+        // Returning focus to a moved card would scroll the newly selected layout past its overview.
+        if (_previousFocus is ModuleCard && _home.Mode != layout) _previousFocus = _homeButton;
         _home.Mode = layout;
         SaveShellSettings();
     }

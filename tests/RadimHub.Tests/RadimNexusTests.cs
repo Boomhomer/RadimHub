@@ -337,20 +337,20 @@ internal static partial class RadimNexusTests
         HubHome home = Descendants(form).OfType<HubHome>().Single();
         Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Prism", "Synapse", "Pathfinder", "Calendar"]), "Functional cards");
         Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "AddressBook", "Mastermind", "Archivist", "MyCookbook", "Singularity"]), "Placeholders missing");
-        Label heading = Descendants(home).OfType<Label>().Single(label => label.Name == "PlannedSection");
-        Check(heading.Visible && heading.Text == PlannedModuleCard.Badge, "Planned section heading");
+        Check(!home.Controls.ContainsKey("PlannedSection") && home.Controls.ContainsKey("CardShellSettings"),
+            "Unexpected planned section or missing Settings shortcut");
         foreach (PlannedModuleCard card in home.PlannedCards)
         {
             Check(!card.TabStop && !card.CanSelect && card.AccessibilityObject.Role == AccessibleRole.StaticText, "Placeholder is focusable");
             Check(card.AccessibleName!.Contains("připravujeme") && card.AccessibleDescription!.Contains("nelze otevřít"), "Placeholder accessibility");
             Check(card.VisualProfile.Artwork == ModuleArtwork.Workspace, "Placeholder must use the neutral fallback identity");
-            Check(card.Top > home.Cards.Max(functional => functional.Bottom), "Placeholders must follow the functional modules");
+            Check(card.Height >= card.ChipHeight, "Placeholder badge clipped");
         }
         Control[] all = [.. home.Cards, .. home.PlannedCards];
         foreach (Control card in all)
             Check(all.Where(other => other != card).All(other => !card.Bounds.IntersectsWith(other.Bounds)), "Cards overlap");
-        Check(home.PlannedCards.All(card => card.Width == home.PlannedCards[0].Width) &&
-            home.PlannedCards[0].Left == home.Cards[0].Left, "Placeholders do not share one metric from the grid's edge");
+        Check(home.PlannedCards[0].Left == home.Cards[0].Left && home.PlannedCards[0].Top > home.Cards[0].Bottom,
+            "Scribe must follow the work tools");
 
         // A mouse click and a programmatic click change nothing: no navigation, no task, no error dialog.
         foreach (PlannedModuleCard card in home.PlannedCards)

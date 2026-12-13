@@ -30,6 +30,13 @@ public sealed class ModuleCard : HubButton
     internal CardPresentation Presentation { get; set { if (field == value) return; field = value; Invalidate(); } }
     public ModuleInfo Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
+    internal bool IsSettings { get; }
+    internal ModuleCard() : this(new ModuleInfo("ShellSettings", "Nastavení", "Vzhled, moduly a zálohování.", "", "", ModuleApi.Version))
+    {
+        IsSettings = true;
+        AccessibleDescription = Module.Description;
+    }
+
     public ModuleCard(ModuleInfo module)
     {
         Module = module; Name = "Card" + module.Id; Text = module.Name;
@@ -93,7 +100,13 @@ public sealed class ModuleCard : HubButton
             var art = watermark
                 ? new RectangleF(w * .4f, 2, w * .6f, h - 4)
                 : new RectangleF(w - artWidth - pad / 2, 6, artWidth, h - 12);
-            ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
+            if (IsSettings)
+            {
+                var gear = ModuleIllustration.Fit(art, 1);
+                HubDrawing.Icon(g, HubIcon.Settings, RectangleF.Inflate(gear, -gear.Width * .12f, -gear.Height * .12f),
+                    Palette.AccentLight, 1.35f);
+            }
+            else ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
             float opacity = (watermark ? .38f : 1f) * (1 - Options.Transparency / 100f);
             if (opacity < 1)
             {
@@ -119,7 +132,7 @@ public sealed class ModuleCard : HubButton
         if (Full)
         {
             using var small = HubDrawing.Font(12 + Tier);
-            HubDrawing.Text(g, "v" + Module.Version, small, muted, new(pad, h - pad - 18, available - 22, 18));
+            if (!IsSettings) HubDrawing.Text(g, "v" + Module.Version, small, muted, new(pad, h - pad - 18, available - 22, 18));
             HubDrawing.Icon(g, HubIcon.Arrow, new(pad + available - 18, h - pad - 17, 16, 16), ink, 1.6f);
         }
         Color edge = contrast ? active ? SystemColors.Highlight : text
