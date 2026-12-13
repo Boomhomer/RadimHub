@@ -67,6 +67,18 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-07B-FINAL • pracovní větev • 13. 12. 2026
+
+[Aktuální předání a kvalifikační matice](BACKUP_FORMAT_V2_07B_FINAL.md) navazují na historické výsledky INT, FIX, RO a 07A níže. Změny jsou na feature/backup-v2. Veřejný Shell používá V1.
+
+| Oblast | Stav po FINAL |
+|---|---|
+| Syntetický profil | Skutečné WinForms pro plán, explicitní cyklus, pin, řešení izolovaných operací, simulaci kopie, kvalifikaci Shellu a potvrzenou retenci. Bez veřejného timeru. |
+| Úložiště | Změny Evidence jsou aditivní, starý čteč rozšířený stav odmítne. Sidecary pouze měřit. Žádné automatické čištění. |
+| Pathfinder a Prism | Pathfinder interně Merge/Replace s vazbou na plán a zámek. Prism v3 Replace jen v oddělené testovací transakci. V okně pouze náhled do doložení společného zmrazení editorů a restartu. |
+| Kvalifikace | Zamčený publish win-x64 a 7/7 izolovaných běhů V1. D03 zůstává FAIL, Q08 pozorování. Otevřené P/GAP a konkrétní vlastníci v předání. |
+| Další krok | Cílené nezávislé review nových změn. 08A vyžaduje samostatný souhlas a izolované vybavení. Živý profil, síť, veřejná aktivace, 08B, merge a vydání zůstávají NO-GO. |
+
 ### SPB-V2-07B-INT • pouze pracovní větev
 
 [Interní integrace](BACKUP_FORMAT_V2_07B_INT.md) přesouvá kompozici 07A do Shellu jako interní `RadimHub.Shell.BackupV2`. Vytvořit ji lze jen z testů nad ověřeným nově založeným soukromým kořenem. Veřejný Shell zůstává V1, což prokazuje statický audit IL. Výsledky jsou autorské ověření.

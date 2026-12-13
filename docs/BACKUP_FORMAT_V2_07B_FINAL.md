@@ -6,19 +6,19 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 
 | Blok | Stav |
 |---|---|
-| FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
-| FIN-2 externí NeedsDecision | interní API ověřeno |
-| FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
-| FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
-| FIN-5 Pathfinder | ověřeno v syntetické kompozici |
+| FIN-1 kontrola integrační hranice | hotovo, kontrola autora INT |
+| FIN-2 externí NeedsDecision | hotovo pro lokální simulaci |
+| FIN-3 trvalý důkaz obnovitelnosti | hotovo pro samotný Shell |
+| FIN-4 sidecary a fyzická režie | hotovo, inventura bez bezpečného kandidáta |
+| FIN-5 Pathfinder | hotovo v syntetické kompozici |
 | FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
-| FIN-7 managed integrace v interní kompozici | interní příkazy a WinForms PASS v popsaném rozsahu |
-| FIN-8 publikační kandidát a kvalifikace | interní publish a regrese hotovy s D03 a omezeními níže |
-| FIN-9 uzavření | zbývá |
+| FIN-7 managed integrace v interní kompozici | částečně, funkční správa, neúplná matice UI |
+| FIN-8 publikační kandidát a kvalifikace | hotovo s výhradami D03 a fyzického DPI |
+| FIN-9 uzavření | hotovo, předání s otevřenými branami |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-9.
+- **Další krok** Cíleně nezávisle posoudit protokoly a integrační hranice níže. Bez spuštění 08A.
 
 ## Schválené zadání
 
@@ -125,7 +125,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 - `CheckInternal` porovnává nalezená volání se seznamem v obou směrech.
 - Volání, které v seznamu není, selže. Položka seznamu bez skutečného volání také selže (zastaralý seznam).
 - Nic se nepovoluje podle názvu složky, viditelnosti `internal` ani existence značky.
-- Seznam je zatím prázdný. Každé přidání ve FIN-7 se zapíše sem.
+- Při FIN-1 byl seznam prázdný. Rozšíření jsou uvedena ve FIN-3 a FIN-7a.
 
 **Negativní kontroly** (`boundary`):
 - managed tok testů (`ManagedFlowTests → AutomaticBackups::CaptureManagedAsync`) je bez položky neočekávaný;
@@ -262,3 +262,58 @@ Autorský běh nad d0a36fb2759dee678bce8403be4f105f87de5c31 bez změn produkčn�
 - Downgrade v paměti přes lokální downgrade/Program.cs a staré AutomaticEvidence.Unpack z INT 8ae2b65, SHA-256 DLL A6504584CF3FE13AA5AE34DB11A843C7126ADEFEDE34BD59453C18415FC102D6. První generický přepočet JSON porušil kanonický digest a odmítl jej už současný reader. Opraven pouze generátor vstupu na skutečné Pack. downgrade3.log potvrzuje, že nový reader přijal čtyři varianty a starý pouze kontrolu bez rozšíření. Samotné rozhodnutí, samotný doklad i obě pole dohromady starý odmítl. Test čtení, nikoliv spuštění starého Shellu.
 
 **Vizuální kvalifikace** Všech 91 PNG ověřeno podle rozměrů a SHA, visual-manifest.csv SHA-256 9832847F68A206A2DAA7CF3C47BAB1B709BCD74CF31F55341817B2EC7C0D4BB2. Ve sloupci reviewed je 24 skutečně prohlédnutých výstupů nad společnou verzí, včetně všech deseti nových stavů správy. PrintWindow, Light/Dark, 690×540 i běžné okno, fyzických 96 DPI, 125/150/200 % pouze synteticky na vybraných stránkách. Fokus, scroll, dlouhý konflikt, potvrzení, stale, busy, požadavek na zrušení, rollback a blokace. Tlačítka mají při syntetickém zvětšení relativně menší text. Bez závěru o fyzickém DPI. Správa prověřena na 100 %, nikoliv každá kombinace. Více monitorů, high contrast, screen reader, fyzické vyšší DPI, hardwarové výpadky a velké/síťové testy neprovedeny. Běžná V1 navigace a ostatní moduly nebyly měněny, úplná předvydávací regrese patří 08B.
+
+## FIN-9 – rozhodovací předání 13. 12. 2026
+
+**Verdikt pro 07B je částečné dokončení.** Ověřené schopnosti jsou připravené k cílenému nezávislému review. V okně nelze potvrdit obnovu Prismu. Nepřipojovat k živému profilu. O dalším rozsahu rozhoduje uživatel po výsledku review.
+
+### Revize a reprodukce
+
+Základ [INT](BACKUP_FORMAT_V2_07B_INT.md) cebeb94. FIN-1 01da3a9, FIN-2 b65a390, FIN-3a/b/c bce5e22, aec885b, f01cf41, FIN-4 845617d, FIN-5 bd8a1e7, FIN-6a/b/c f77af86, 865e492, bbf173f, FIN-7a/b cf4fa2d, 1e9b916, FIN-8a/b d0a36fb, 96fb82a. Poslední ověřený vzdálený commit s testy je 96fb82a05845e06551eb45bbaf6a53602cb22682. FIN-9 mění pouze dokumentaci. Vlastní SHA nelze vložit do stejného commitu. Identifikuje jej první následník 96fb82a na této větvi s názvem „07B FIN-9: Record qualification boundaries and remaining release gates“. Přesný odeslaný SHA je ve výstupním reportu a lokálně v remote-final.txt, ověření přes git ls-remote origin refs/heads/feature/backup-v2 refs/heads/main.
+
+Proti cebeb94 přibylo nebo se změnilo 29 souborů src (+1181/−55), 17 testovacích (+890/−19) a tři dokumenty. Kontrola přes git diff --stat cebeb94..HEAD. Program, ShellComposition, veřejná Settings navigace a timer beze změny. Rozšíření IVT Restore pro ImageConverter.Module je kvůli interním transakčním kontraktům, nevytváří veřejnou registraci. Rizikový rozsah zahrnuje sdílený koordinátor i novou logiku evidence. Formát archivu se neměnil. Stará značka interního kořene se neupgraduje automaticky. Při neznámé evidenci se nesmí obnovovat stará aplikace přepsáním indexu ani zahodit pending.
+
+Na tomto stroji byly dostupné logs/fin1-* včetně obou negativních kontrol, INT logs/int7, kopie Q z bfx7f01, R13 z final a adresáře rvbfx, ruby, review-spb-v2-bfx a review-spb-v2-gate07. Žádný chybějící historický log nebyl použit jako PASS. Úplnost archivů jiných počítačů neověřena. Historická tvrzení a review Ruby platí pouze v rozsahu [FIX](BACKUP_FORMAT_V2_07B_FIX.md). Nová dynamická kontrola je autorská. Na jiném stroji nutný nový privátní kořen a sestavení. Git nepřenáší runner, binárky, snímky ani důkazy. Odstraněn jen vlastní dočasný náhledový obrázek po kontrole identity, vlastníka, cesty a jediného odkazu. Zachovat recovery, pracovní kořeny scénářů, kandidáta, runner i diagnostiku.
+
+### Matice skutečné dosažitelnosti
+
+Všechny kladné závěry v tabulce platí pro místní privátní syntetický profil, ověřený grant a kooperující procesy. Nezakládají ochranu proti svévolnému zápisu stejným účtem. Kombinace neuvedené jako doložené zůstávají nekvalifikované.
+
+| Oblast | Doložený rozsah | Mez |
+|---|---|---|
+| Ruční export a preview | Pět adaptérů, explicitní komponenty, Synapse jen se souhlasem nad přesným snapshotem. Neschválené změny zneplatní náhled. | Úplnost jen v rozsahu adaptérů, bez externích odkazů, cache a konceptů. |
+| Shell v1 | Interní Replace, oba dokumenty při kvalifikaci, restart a ověření výsledku. | Merge bez samostatného dokladu kvalifikace. |
+| Pathfinder v1 | Interní Replace a Merge s konkrétním úložištěm, mutexem, stale kontrolou a testem freeze. | Bez dokumentu odmítnutí. Skutečná otevřená instance mimo rozsah. |
+| Calendar v1/v2 | Kompatibilita čtení obou, aktuální v2 Merge/Replace včetně Synapse, rollback a explicitní CAL-R09. | CAL-R07 je warning. Nekvalifikuje neúplnou zálohu. Starší v1 nemá novou plnou matici UI. |
+| Synapse v1 | Interní ruční Merge/Replace s vazbami katalogu a workspace, potvrzením a kontrolou změn. | Bez rozšíření managed rozsahu. |
+| Prism v1/v2/v3 | Čtení podle Compat, okno pouze preview. Transakční Replace v3 o samotě se zřízenými rodiči a lockem pouze v testovacím hostu. | V1/2 a Merge v nové transakci odmítnuty. Nový kód neopravuje poškozený lokální blob. |
+| Lifecycle, diagnostika | Startup recovery před editací, gate, drain, dvojí otevření, sanitizované čtení a zobrazení Blocked/Deferred. | Žádné vynucení průchodu, čtení není oprávnění k zápisu. |
+| Správa, migrace | Návrh, inicializace, plán a jeho revize, ruční run-now/cyklus, přesné operace, pin, Retain/Reconcile. V1 fixtures pouze pod testovacím grantem. | V1 plán beze změny, bez produkčního plánovače. Neprázdná migrace prošla v enginu, nikoli novým průchodem celého okna. |
+| Kopie | Vlastní lokální simulace. Retry, LocalOnly a Acknowledge mají oddělené důkazy. | Nejasná operace zůstane chráněná. Žádná síť. |
+| Coverage a retence | Celý Shell v1 po skutečném Replace, kontrole výsledku, trvalém zápisu a opětovné validaci. Ručně potvrzený návrh nad ID a revizí. | Prism pouze v relaci. Pro další kombinace žádná persistentní autorita. Sidecary pouze inventarizovat. |
+| Kandidát | Release win-x64, ověřený locked publish a izolovaný veřejný V1. | Bez distribuce, bez povolení V2. |
+
+### Blokátory a vlastníci
+
+1. **Prism + Restore + Shell** mají před Apply v okně prokázat jedinou registraci čtyř cílů pro plánování a startup recovery před editory. Musí zachovat izolaci i při neúplném stavu knihovny, zmrazit všechny vlastníky po celou operaci a ověřit konflikty a shodný blob. Samostatná registrace testu dnes nenahrazuje tento kontrakt. Jinak hrozí souběžná změna odkazů nebo čtení mezistavu. Minimální další změna je společná továrna účastníků v syntetické kompozici a koordinace editorů nad existujícím žurnálem. Bez nové architektury či změny archivu.
+2. **Shell + Backup QA** doplní před úplným uzavřením FIN-7 průchod přes skutečný budget hold, neprázdnou migraci V1, zrušení a timeout při dlouhém I/O i opětovné otevření rozhodnutí z okna. Engine a samostatné lifecycle testy nelze zaměnit za tuto matici. Před veřejnou retencí rozhodnout dobu uchování důkazů, odvolání při změně prostředí a kvalifikaci jednotlivých dalších domén.
+3. **Nezávislý kvalifikátor** posoudí novou logiku rozhodnutí, coverage a retence, inventář, hranice grantu a volání, Pathfinder a Prism včetně restartu. Nepožaduje se opakování starého BFX. **Backup a Storage** rozhodnou D03 (jednotná diagnostika) a Q08 (ohraničená klasifikace chyby). Odmítnutí vadného vstupu je zachováno.
+4. **Uživatel a správce prostředí** musí samostatně schválit a vyhradit prostředí 08A. Veřejná aktivace, reálné profily, živé rozhodování či retence, 08A/08B, merge a vydání jsou samostatně NO-GO. Bez změny verzí a changelogů. Při pozdějším vydání funkcí doporučen MINOR Shellu, Backup, Restore a Prismu, pro samostatnou opravu vazby identity Pathfinderu PATCH. Při současné aktivaci nové funkce obnovy Pathfinderu MINOR. Calendar a Synapse bez změny zdrojů.
+
+### Brány 08A a 08B – jen příprava
+
+Navazuje [registr 06](BACKUP_FORMAT_V2_06.md), [GAP a runbook](BACKUP_FORMAT_V2_FIX.md), [R13](BACKUP_FORMAT_V2_FIX_R13.md), [Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), [07A](BACKUP_FORMAT_V2_07A.md) a [RO](BACKUP_FORMAT_V2_07B_RO.md).
+
+| Brána | Nový doklad a co zbývá |
+|---|---|
+| P-01, GAP-01/05/07 | Locked graph beze změny a autorské regrese. Nezávisle posoudit nové hranice. Původní profil parseru a podpis závislosti dle FIX. Před stabilizací uzavřít parser a limity, při změně runtime zopakovat mutace. |
+| P-02/05, GAP-02/03/08 | Lokální NTFS a process kill. V 08A ověřit další svazky, velkou kolekci, síťové locky R13-F05, odpojení, kapacitu a odolnost média. Žádná generalizace z lokální simulace na SMB. |
+| P-03, GAP-04 | Ověřeny konkrétní restarty a odmítnutí starým readerem. Před aktivací nezávisle ověřit závody, pending během upgrade a použití runbooku bez ztráty důkazů. |
+| P-04/06 | CAL-R07/R09 a P-06 podle schválené politiky. Před veřejným použitím validace s reálným UI, opt-in a schválený bezpečný postup přechodu V1. |
+| P-07, GAP-06 | Aktuální Compat a vybrané domény. Před 08B úplná matice historických payloadů a režimů po změnách adaptérů. |
+
+Pro 08A oddělit výsledky podle sestavení, prostředí, svazku, spojení, velikosti a počtu objektů, domény/payloadu, Merge/Replace a bodu přerušení. Každá buňka vyžaduje vlastní výsledek.
+
+- Použít znovu ověřený kandidát, vyhrazený profil a účet bez osobních dat. Místní pevný NTFS na stejném a jiném svazku, samostatné přenosné médium a zvlášť vyhrazený NAS se SMB/UNC. Známé vlastnictví, ACL, mount, 8.3, offline a stav zámků před zápisem.
+- Měřit skutečný 10 GiB ZIP64 a velkou kolekci včetně restore, špičku paměti, dobu, I/O, pracovní prostor a velikosti ochranných důkazů. Předem rozpočítat zdroj, staging, cíle, ochranu, karanténu, publikaci a recovery po svazcích. Zastavit před dalším zápisem, pokud nezbývá tento rozpočet plus 2 GiB, při neznámém vlastníkovi, ztrátě identity nebo neověřeném locku. Při nejasném výsledku uchovat důkazy a nepokračovat násilím.
+- Na vyhrazeném prostředí zvlášť měřit ztrátu spojení před a po potvrzení, odpojení média a řízené přerušení s dvojím restartem. Výpadek napájení vyžaduje samostatně bezpečný testovací stroj. Fyzicky ověřit DPI 100–200 %, přesuny mezi monitory, přístupnost a české texty. Před 08B schválená akceptace odchylek, úplná předvydávací regrese a samostatné rozhodnutí o verzích. Nic z těchto zkoušek 08A nebylo spuštěno.
