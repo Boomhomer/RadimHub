@@ -1,7 +1,7 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
 Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-078; další volné ID je RH-079.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-079; další volné ID je RH-080.
 
 ## Aktuální základ v `main`
 
@@ -35,6 +35,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
+| Memoir | RH-079; samostatný poznámkový modul, schválený produktový návrh | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | RH-065; redukovaný rozsah schválen 13. 12. 2026, implementace nezahájena | Střední, první vydání orientačně 6/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -54,8 +55,8 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
-| 2b+ | [Workspace Board](#workspace-board) | Schválený produktový návrh pro Dashboard Workspace po vydání ADX, před System Tray. Implementace nezahájena. |
-| 2c | ST-A až ST-C | System Tray Integration (RH-071). Společná ikona, provoz na pozadí, bezpečné ukončení a kvalifikace. Schválená budoucí kapitola po Workspace Board, před Scribe. |
+| 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. Implementace nezahájena. |
+| 2c | ST-A až ST-C | System Tray Integration (RH-071). Společná ikona, provoz na pozadí, bezpečné ukončení a kvalifikace. Schválená budoucí kapitola po Memoiru, před Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -530,14 +531,35 @@ Původní plán bloků a schválení
 - Odloženo: další styly, globální hustota, pokročilé dokování a poskytovatelé, animace, Theme Studio, profily vzhledu, Mica/Acrylic a další experimenty.
 - Testování: nejvýše 10 minut cíleného ověření na blok bez dalšího souhlasu; předvydávací regrese s předem schváleným rozsahem. Žádné plošné přepisování modulů nebo nový grafický framework.
 
-Orientační náročnost 4/10 namísto původního celku 8/10. Aktualizované pořadí je ADX → Workspace Board → System Tray → Scribe.
+Orientační náročnost 4/10 namísto původního celku 8/10. Aktualizované pořadí je ADX → Memoir → System Tray → Scribe.
 
-### Workspace Board
+## RH-079 – Memoir
 
-Uživatel schválil produktový návrh malé nástěnky inspirované OneNote v Dashboard Workspace po vydání ADX a před System Tray. Barevné textové lístky s volitelným nadpisem, přímou editací, tučným písmem, kurzívou a odrážkami půjde přesouvat, zvětšovat, zmenšovat a mazat. Obsah a poloha se uloží automaticky, zálohování využije stávající infrastrukturu. Preferovat standardní WinForms včetně RichTextBoxu bez vlastního enginu.
+**Schválený produktový návrh, 13. 12. 2026. Implementace nezahájena.** Nahrazuje původní Workspace Board: poznámky mají vlastní modul v kategorii Organizace a plánování, Domů je volitelné zobrazení vybraných poznámek. Odlehčená alternativa OneNotu pro jednoho uživatele. Ambiciózní vize, střídmá první implementace.
 
-Více nástěnek, obrázky, přílohy, kreslení a propojování poznámek zůstávají v backlogu. Před implementací uživatel samostatně schválí technický rozsah, akceptaci a rozpočet testů.
+### První vydání (MVP)
 
+- Poznámkové bloky a stránky; vytváření, úprava a mazání poznámek.
+- Volně rozmístitelné textové bloky a barevné lístky s volitelným nadpisem, přesunem a změnou velikosti.
+- Přímá editace, základní formátování (tučné, kurzíva, podtržení, odrážky).
+- Vyhledávání podle názvu a obsahu poznámek.
+- Automatické lokální ukládání obsahu a rozmístění.
+- Připnutí vybraných poznámek na Domů a přímá editace. Dashboard Workspace může využít střední plochu; obsah vlastní Memoir, nevytvářet kopie ani dvojí ukládání. Zobrazení nemá být datově závislé na jednom layoutu.
+- Integrace s existujícím Backup V2 včetně obnovy poznámek.
+
+Preferovat standardní WinForms, RichTextBox, stávající vizuální komponenty a jednoduché lokální úložiště. Bez vlastního textového či grafického enginu. Konkrétní formát dat a integrační rozhraní zůstávají k rozhodnutí před implementací.
+
+### Mimo první vydání
+
+Obrázky a přílohy, kreslení a ruční poznámky, tabulky, checklisty, odkazy mezi stránkami, šablony, historie změn, import/export bloků a pokročilé nástěnky. Nejsou podmínkou prvního vydání.
+
+### Orientační realizace
+
+1. MEM-01 – základ modulu, bloky, stránky a editor.
+2. MEM-02 – připnuté poznámky na Domů a integrace záloh.
+3. MEM-03 – praktické dokončení a vydání.
+
+Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
 
 ## RH-071 – System Tray Integration
 
