@@ -40,11 +40,28 @@ Před implementací připravit 2–3 vizuální varianty Domů vycházející ze
 
 Uživatel rozhoduje o produktu a vizuálním výsledku, Ruby připravuje návrhy a zadání, Codex implementuje; Claude případně konzultuje nebo přebírá práci. Vždy jeden implementační agent podle AGENTS.md. Žádné povinné předávání mezi agenty, samostatný rozsáhlý audit ani další kvalifikační etapa.
 
+### 0.3.1 Schválený vizuální směr a zahájení ADX-01 – 13. 12. 2026
+
+Uživatel vybral první vizuální koncept Professional Workspace a schválil přechod k ADX-01. Z konceptu převzít střídmé profesionální povrchy, horizontální modulové karty s artworkem napravo a tematické členění. Koncept není přesný screenshot ani závazný seznam prvků: nezavádět jeho boční navigaci, prezentační header, smyšlené moduly či data, rychlé akce nebo nové funkce mimo § 0.1. Zachovat stávající horní navigaci, dynamické záložky, čtyři layouty, skutečnou vizuální identitu a hodiny vpravo dole. InfoCenter bude vpravo v ADX-02; v ADX-01 nevytvářet nefunkční panel.
+
+Tematické členění (aplikovat jen na skutečné existující položky katalogu; připravované zůstanou neaktivní, vizuálně oddělené a skrytelné):
+
+| Kategorie | Moduly |
+|---|---|
+| Pracovní nástroje | Prism, Synapse, Harvester, Scribe |
+| Organizace a plánování | Pathfinder, Calendar, AddressBook, Mastermind |
+| Katalogy a sbírky | Archivist, MyCookbook |
+| Soubory a úložiště | Singularity, Disk Explorer |
+
+Calendar a AddressBook patří k organizačním nástrojům. Backup V2 není modul; zálohování zůstává v Nastavení, jeho stav patří do budoucího InfoCenter. Nevytvářet nové položky katalogu pouze kvůli této tabulce.
+
+ADX-01 je schválen k předání Codexu. Vizuální doladění podle funkčního sestavení; bez dalšího samostatného auditu, bez předčasného ADX-02/03. Výchozí Classic: horizontální karta s artworkem vpravo; Watermark a Compact podle § 0.1. Konkrétní rozměry a barvy odvodit z dnešních komponent a ověřit vizuálně, nikoli novým frameworkem.
+
 ### 0.4 Akceptace a testování
 
 Čtyři stávající layouty, tři styly karet, oba motivy, běžné a maximalizované okno, reprezentativní DPI, čitelnost, klávesnicové ovládání dotčených prvků, otevírání modulů, skutečná data InfoCenter a zachování nastavení po restartu. Cílené vizuální ověření dle AGENTS.md, praktické vyzkoušení uživatelem po implementačních blocích. Zachovat existující funkce, data, navigaci a bezpečnostní kontrakty. Testovací rozpočet nejvýše 10 minut cíleného ověření na blok bez dalšího výslovného souhlasu; předvydávací regresi zahrnout do předem schváleného rozsahu a rozpočtu. Neprovádět plošné benchmarky, nevyžadovat úplnou kombinatorickou matici, neprovedené testy nevydávat za PASS. Známé skutečné vady řešit v dotčeném rozsahu, nesouvisející technický dluh ponechat v backlogu.
 
-Orientační náročnost prvního vydání 4/10 oproti původnímu celku 8/10 (odborný odhad, nikoli měření). Stav: rozsah a postup schváleny; vizuální návrh a zahájení implementace čekají na souhlas. Žádné změny kódu, verzí ani sestavení.
+Orientační náročnost prvního vydání 4/10 oproti původnímu celku 8/10 (odborný odhad, nikoli měření). Stav: rozsah, postup a vizuální směr schváleny; ADX-01 schválen k zahájení, implementace dosud nezahájena. Žádné změny kódu, verzí ani sestavení.
 
 ## 1. Vize a designové principy
 
