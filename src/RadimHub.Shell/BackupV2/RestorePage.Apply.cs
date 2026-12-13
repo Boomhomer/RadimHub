@@ -64,6 +64,7 @@ internal sealed partial class RestorePage
             text = Outcome(result).Detail;
         }
         catch (OperationCanceledException) { text = "Zrušení přijato. Dokončení obnovy není potvrzeno."; }
+        catch (RestoreEditorsRefusedException e) { text = Error(e); }
         catch (Exception e) { text = Error(e) + " Dokončení obnovy není potvrzeno."; }
         if (IsDisposed) return;
         ClearArchive();

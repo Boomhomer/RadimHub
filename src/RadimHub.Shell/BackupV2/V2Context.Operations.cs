@@ -4,7 +4,9 @@ using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.XmlFeedExplorer;
+using RadimHub.Integration;
 using RadimHub.Restore;
+using RadimHub.Shell.UI;
 using static RadimHub.Backup.BackupComponentIds;
 
 namespace RadimHub.Shell.BackupV2;
@@ -115,11 +117,26 @@ internal sealed partial class V2Context
             parent = Path.GetDirectoryName(parent) ?? throw new InvalidDataException();
         }
         RequireOwned(parent);
-        if (RestoreGate.Exists(file))
+        // CLOSE (FIN-6): the Prism blob collection is a directory participant; it is held as one, never opened as a file.
+        if (RestoreGate.Exists(file) && (File.GetAttributes(file) & FileAttributes.Directory) != 0)
+        {
+            using var lease = LocalBackupFile.HoldDirectory(file);
+        }
+        else if (RestoreGate.Exists(file))
         {
             using var stable = BackupContentReader.OpenStableFile(file);
         }
     }
+
+    /// <summary>
+    /// SPB-V2-07B-CLOSE (FIN-6): the editors a host opened over the target profile. Every owner of the data is frozen for the
+    /// whole transaction: the writers of the stores by the exclusive restore gate, the Prism library by its lock (the
+    /// coordination of the blob collection) and the editors' drafts and work by this freeze, taken before the claim and kept
+    /// after a commit or a block (the editors stay read-only until the composition is opened again). Null: no editor is open.
+    /// </summary>
+    internal IRestoreEditors? Editors { get; set; }
+    internal TimeSpan EditorDrain { get; set; } = TimeSpan.FromSeconds(30);
+    private IRestoreEditorFreeze? _retainedEditors;
 
     internal V2RestoreResult Apply(V2RestorePreview plan, string confirmed, CancellationToken token)
     {
@@ -128,7 +145,39 @@ internal sealed partial class V2Context
         plan.RequireConfirmation(confirmed);
         Check(plan.Omitted.Count > 0);
         ValidateTargets(plan);
-        return Commit(plan, confirmed, token);
+        if (_retainedEditors != null)
+            throw new RestoreEditorsRefusedException("Editory zůstávají po předchozí obnově jen pro čtení. Otevřete testovací profil znovu.");
+        IRestoreEditorFreeze? frozen = null;
+        if (Editors is { } editors)
+        {
+            frozen = editors.TryFreeze(plan.SelectedComponents) ?? throw new RestoreEditorsRefusedException(
+                "Otevřený editor nelze zmrazit. Dokončete nebo zrušte práci v modulu, připravte nový náhled a obnovu spusťte znovu.");
+            try
+            {
+                if (!frozen.Drained.Wait(EditorDrain, token))
+                    throw new RestoreEditorsRefusedException("Práce editoru neskončila včas. Data zůstala beze změny.");
+            }
+            catch { frozen.Dispose(); throw; }
+        }
+        try
+        {
+            var result = Commit(plan, confirmed, token);
+            if (result.Transaction.Outcome == RestoreOutcome.Committed) Retain(ref frozen);
+            return result;
+        }
+        finally
+        {
+            // A block keeps the editors frozen as well: nothing may write over the evidence of the recovery.
+            if (Work.Blocked) Retain(ref frozen);
+            frozen?.Dispose();
+        }
+
+        void Retain(ref IRestoreEditorFreeze? held)
+        {
+            if (held == null) return;
+            _retainedEditors = held;
+            held = null;
+        }
     }
 
     /// <summary>Every target of the plan must have a documented location inside the owned target profile.</summary>

@@ -51,7 +51,11 @@ public sealed partial class RestorePlanner
 {
     private readonly BackupEngine _backups;
     private readonly Dictionary<string, IRestoreTarget> _targets = new(StringComparer.Ordinal);
-    internal IEnumerable<IRestoreTarget> RegisteredTargets => _targets.Values;
+    // SPB-V2-07B-CLOSE (FIN-6): the four participants of one Prism set are kept apart from the ordinary targets. Their
+    // target IDs may repeat those of the existing Prism adapter; the storage identity tells them apart. Only a complete
+    // Prism v3 Replace plans over them, and Resolve finds them for the journal and the startup recovery.
+    private readonly Dictionary<string, IRestoreTarget> _prism = new(StringComparer.Ordinal);
+    internal IEnumerable<IRestoreTarget> RegisteredTargets => _targets.Values.Concat(_prism.Values);
     private readonly Dictionary<string, IComponentRestorePlanner> _componentPlanners = new(StringComparer.OrdinalIgnoreCase);
 
     public RestorePlanner(BackupEngine backups, IEnumerable<IRestoreTarget> targets)
@@ -67,8 +71,10 @@ public sealed partial class RestorePlanner
         foreach (var target in targets)
             if (string.IsNullOrWhiteSpace(target.TargetId) || string.IsNullOrWhiteSpace(target.ComponentId) ||
                 string.IsNullOrWhiteSpace(target.StorageIdentity) || !identities.Add(target.StorageIdentity) ||
-                !_targets.TryAdd(target.TargetId, target))
+                !(OperatingSystem.IsWindows() && target is PrismProjection.Part ? _prism : _targets).TryAdd(target.TargetId, target))
                 throw new ArgumentException("Nejednoznačná registrace úložiště obnovy.", nameof(targets));
+        if (_prism.Count != 0 && (!OperatingSystem.IsWindows() || !OneSet(_prism.Values)))
+            throw new ArgumentException("Neúplná registrace sady Prism.", nameof(targets));
 
         var targetComponents = _targets.Values.Select(target => target.ComponentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var planner in componentPlanners)
@@ -223,11 +229,32 @@ public sealed partial class RestorePlanner
         return plan;
     }
 
+    /// <summary>
+    /// CLOSE (FIN-6): joins the four participants of one Prism set to a planner whose registry already holds the existing
+    /// Prism adapter (same target IDs, other storage identities). Called once, by the internal composition, after the
+    /// planner is built and before its startup recovery or any preview; never again.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal void AddPrismSet(IEnumerable<IRestoreTarget> participants)
+    {
+        var set = participants.ToArray();
+        if (_prism.Count != 0 || set.Any(part => part is not PrismProjection.Part || string.IsNullOrWhiteSpace(part.StorageIdentity)) ||
+            !OneSet(set) || set.Select(part => part.TargetId).Distinct(StringComparer.Ordinal).Count() != 4 ||
+            RegisteredTargets.Select(target => target.StorageIdentity).Intersect(set.Select(part => part.StorageIdentity),
+                StringComparer.Ordinal).Any() || set.Select(part => part.StorageIdentity).Distinct(StringComparer.Ordinal).Count() != 4)
+            throw new ArgumentException("Neúplná registrace sady Prism.", nameof(participants));
+        foreach (var part in set) _prism.Add(part.TargetId, part);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool OneSet(IEnumerable<IRestoreTarget> parts) =>
+        parts.Count() == 4 && parts.Cast<PrismProjection.Part>().Select(part => part.Group).Distinct().Count() == 1;
+
     internal IRestoreTarget Resolve(string id, string storageIdentity)
     {
-        if (!_targets.TryGetValue(id, out var target) || target.StorageIdentity != storageIdentity)
-            throw new InvalidDataException("Místní úložiště neodpovídá evidenci obnovy.");
-        return target;
+        if (_targets.TryGetValue(id, out var target) && target.StorageIdentity == storageIdentity) return target;
+        if (_prism.TryGetValue(id, out target) && target.StorageIdentity == storageIdentity) return target;
+        throw new InvalidDataException("Místní úložiště neodpovídá evidenci obnovy.");
     }
 }
 

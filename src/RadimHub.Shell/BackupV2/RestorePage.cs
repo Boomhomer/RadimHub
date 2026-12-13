@@ -194,6 +194,7 @@ internal sealed partial class RestorePage : V2Page
         BackupReadException { Issue: BackupReadIssue.Unsupported } => "Tato verze není podporována.",
         BackupReadException => "Archiv je neplatný nebo poškozený.",
         RestorePlanChangedException => "Zdroj nebo cíl se změnil. Znovu ověřte archiv.",
+        RestoreEditorsRefusedException refused => refused.Message,
         _ => "Operaci nelze dokončit. Ověřte dostupnost dat, prostor a stav zotavení."
     };
 
@@ -283,7 +284,10 @@ internal sealed partial class RestorePage : V2Page
         if (unavailable.Length > 0)
             Reveal(_details, _details.Text + "\nPouze náhled. Nelze ověřit umístění pro " + string.Join(", ", unavailable) +
                 ". Pro obnovu zrušte jejich výběr a vytvořte nový náhled." +
-                (plan.SelectedComponents.Contains(BackupComponentIds.ImageConverter) ? "\nPrism vyžaduje společné uzamčení editorů a knihovny při obnově i restartu." : ""));
+                (plan.SelectedComponents.Contains(BackupComponentIds.ImageConverter) ? "\nPrism lze obnovit jen samostatně a nahrazením celé sady ze zálohy formátu v3 nad zřízenou knihovnou." : ""));
+        if (plan.Disk.Any(s => s.Target is PrismProjection.Part))
+            Reveal(_details, _details.Text + "\nPrism  •  jedna obnova čtyř částí: podklady, jejich seznam, profily a pracovní plocha. " +
+                "Knihovna a otevřené editory zůstanou po celou dobu obnovy zmrazené.");
         EnableApply(!conflicts && unavailable.Length == 0);
     }
 

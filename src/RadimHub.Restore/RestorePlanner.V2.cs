@@ -133,6 +133,14 @@ public sealed partial class RestorePlanner
         {
             var json = new List<BackupComponent>();
             var targets = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
+            // CLOSE (FIN-6): a sole Prism selection replaced as a whole plans over the four registered participants. When the
+            // archive does not carry payload v3 or the store is not provisioned, the existing Prism adapter keeps its
+            // preview (the composition offers it as a preview only); a Merge or a mixed selection never reaches the set.
+            var prismSet = _prism.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
+            bool prismRequest = prismSet.Length != 0 && selected.Count == 1 && mode == RestoreMode.Replace && omitted.Count == 0 &&
+                resolutions?.Any() != true && paths?.Any() != true;
+            var legacy = targets;
+            if (prismRequest || (targets.Length == 0 && prismSet.Length != 0)) targets = prismSet;
             RequireOmissions(targets, omitted, mode);
             var active = targets.Where(target => !omitted.Contains(target.TargetId)).ToArray();
             var activeIds = active.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
@@ -237,6 +245,13 @@ public sealed partial class RestorePlanner
             {
                 long bytes = 0;
                 var entries = manifest.Entries.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+                if (prismRequest && legacy.Length != 0 && (manifest.Components.SingleOrDefault(component =>
+                        selected.Contains(component.Id))?.PayloadVersion != 3 ||
+                    !prismSet.OfType<PrismProjection.Part>().All(part => part.Group.Provisioned)))
+                {
+                    active = legacy;
+                    activeIds = active.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
+                }
                 int resolved = 0;
                 foreach (var component in manifest.Components.Where(component => selected.Contains(component.Id)))
                 {
@@ -292,7 +307,8 @@ public sealed partial class RestorePlanner
         if (OperatingSystem.IsWindows() && preview.Disk.FirstOrDefault()?.Target is PrismProjection.Part prism &&
             !prism.Group.Inspect(token).SequenceEqual(preview.Disk.Select(s => s.Original))) throw new RestorePlanChangedException();
         var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var registered = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
+        var registered = (preview.Disk.FirstOrDefault()?.Target is PrismProjection.Part ? _prism.Values : _targets.Values)
+            .Where(target => selected.Contains(target.ComponentId)).ToArray();
         var omitted = preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         RequireOmissions(registered, omitted, preview.LegacyProjection.Mode);
         if (!registered.Where(t => !omitted.Contains(t.TargetId)).ToHashSet(ReferenceEqualityComparer.Instance)

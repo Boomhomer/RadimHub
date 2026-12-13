@@ -116,6 +116,13 @@ internal sealed partial class V2Context : IDisposable
             if (!_resume) WriteMarker();
             var gate = new RestoreGate(Recovery);
             var lifecycle = new RecoveryLifecycle(gate, target, HubComponents.Required, _tasks);
+            // SPB-V2-07B-CLOSE (FIN-6): the four participants of the target's own Prism set (blob collection, manifest,
+            // profiles, workspace) join the one planner of this composition before its startup recovery. Previews,
+            // transactions and the recovery of their journal therefore use the same registration, before any page or
+            // editor exists. The existing Prism adapter keeps every other Prism preview (older payloads, Merge, mixed).
+            RequireOwned(Target);
+            lifecycle.Planner.AddPrismSet(RadimHub.Modules.ImageConverter.ImageConverterTransfer.RestoreSet(
+                new HubPaths(Target).ModuleDirectory(BackupComponentIds.ImageConverter)));
             // Recovery runs before any page exists. A blocked or deferred result keeps every writing page closed and
             // leaves only the read-only diagnostics; nothing here forces, repairs or unlocks.
             Startup = RecoveryStartup.Start(lifecycle, () => new object()).Result;

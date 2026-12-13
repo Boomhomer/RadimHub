@@ -10,6 +10,9 @@ namespace RadimHub.Restore;
 internal abstract class PrismProjection
 {
     internal abstract RestoreRevision[] Inspect(CancellationToken token);
+    // CLOSE (FIN-6): a store with its library lock in place. Without it the set never plans; the existing adapter previews.
+    // A provisioned store that is incomplete or inconsistent is refused by Inspect, never repaired.
+    internal virtual bool Provisioned => true;
     internal abstract FileStream Coordinate();
     internal sealed record Projection(RestoreRevision[] Original, Dictionary<string, byte[]> Files);
     internal abstract Projection Project(BackupComponent input, RestoreMode mode, CancellationToken token);

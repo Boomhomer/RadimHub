@@ -13,6 +13,7 @@ internal sealed class PrismRestoreSet(string directory) : PrismProjection
     internal string Profiles => ImageConverterTransfer.ProfilesPath(directory);
     internal string LibraryLock => Path.Combine(Library.Root, PrismAssetLibrary.LockName);
     internal string[] Documents => [Library.ManifestPath, Profiles, Workspace];
+    internal override bool Provisioned => RestoreGate.Exists(LibraryLock);
 
     internal override FileStream Coordinate()
     {
