@@ -4,6 +4,11 @@ using RadimHub.Storage;
 
 namespace RadimHub.Core;
 
+public enum HomeCardStyle { Classic, Watermark, Compact }
+public enum HomeCardSize { Compact, Standard, Large }
+public sealed record HomeCards(HomeCardStyle Style = HomeCardStyle.Classic, HomeCardSize Size = HomeCardSize.Standard,
+    int Transparency = 0, bool HidePlanned = false);
+
 public sealed record ShellSettings
 {
     public int SchemaVersion { get; init; } = 1;
@@ -20,6 +25,9 @@ public sealed record ShellSettings
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? HomeLayout { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HomeCards? Cards { get; init; }
 }
 
 /// <summary>Stable technical IDs of the home screen layouts (RN-03.1); independent of the shown names.</summary>
@@ -140,7 +148,7 @@ public sealed class ShellSettingsStore
             !document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) ||
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != 1)
             throw new InvalidDataException("Nepodporované nebo neplatné schéma nastavení.");
-        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout"];
+        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards"];
         foreach (JsonProperty property in document.RootElement.EnumerateObject())
             if (!names.Add(property.Name) || !known.Contains(property.Name))
                 throw new InvalidDataException("Nejednoznačná nebo nepodporovaná nastavení.");
@@ -160,6 +168,8 @@ public sealed class ShellSettingsStore
     {
         if (settings.SchemaVersion != 1 || !Enum.IsDefined(settings.Theme) ||
             settings.Width is < 800 or > 16000 || settings.Height is < 560 or > 16000 ||
+            settings.Cards is { } cards && (!Enum.IsDefined(cards.Style) || !Enum.IsDefined(cards.Size) ||
+                cards.Transparency is not (0 or 25 or 50 or 75)) ||
             settings.HomeLayout is { } layout && !HomeLayouts.IsWellFormed(layout))
             throw new InvalidDataException("Neplatné hodnoty nastavení Shellu.");
     }

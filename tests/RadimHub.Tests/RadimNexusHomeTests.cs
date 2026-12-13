@@ -21,7 +21,7 @@ internal static partial class RadimNexusTests
         run("UI RN-03: clock wakes at the minute and midnight, follows time and zone changes, repaints only on a change", ClockTicks);
         run("UI RN-03: clock runs only on a visible Home in a window that is not minimized and releases timer and events", ClockLifecycle);
         run("UI RN-03: cards show the new descriptions and assembly versions; a card opens or activates one tab", HomeCards);
-        run("UI RN-03: intro, clock and the card grid hold at 100–200 % scale, minimum and narrow widths without overlap", HomeLayout);
+        run("UI RN-03: categories, clock and the card grid hold at 100–200 % scale, minimum and narrow widths without overlap", HomeLayout);
         if (screenshots is not null) run("UI RN-03: capture the Command Center in both themes, sizes and scales", () => HomeScreenshots(screenshots));
     }
 
@@ -254,17 +254,14 @@ internal static partial class RadimNexusTests
                     home.ScaleOverride = scale; home.AutoScrollPosition = Point.Empty;
                     home.PerformLayout(); UiEvents();
                     string state = $"{theme} {scale:P0} {width}";
-                    Control[] intro = [.. home.Controls.OfType<Label>().Where(label => label.Name is not "ModulesSection" and not "PlannedSection")];
-                    Control divider = home.Controls.Find("HomeDivider", false).Single();
-                    Label section = (Label)home.Controls.Find("ModulesSection", false).Single();
+                    Check(!home.Controls.Cast<Control>().Any(item => item.Name is "HomeEyebrow" or "HomeTitle" or "HomeSubtitle"),
+                        "Presentation header at " + state);
+                    Label section = home.Controls.OfType<Label>().Single(label => label.Visible && label.Text == "Pracovní nástroje" &&
+                        label.Top < home.Cards[0].Top);
                     Check(!home.HorizontalScroll.Visible, "Horizontal scrolling at " + state);
                     foreach (Control control in home.Controls.Cast<Control>().Where(control => control.Visible))
                         Check(control.Left >= 0 && control.Right <= home.ClientSize.Width, $"{control.Name} {control.GetType().Name} clipped at {state}");
-                    Check(intro.All(label => !label.Bounds.IntersectsWith(home.Clock.Bounds)), "Intro and clock overlap at " + state);
                     Check(home.Clock.Width >= home.Clock.ContentWidth && home.Clock.Height >= home.Clock.ContentHeight, "Clock text clipped at " + state);
-                    Check(home.ClockStacked == (width == 520), $"Clock stacking {home.ClockStacked} at {state}");
-                    Check(divider.Top > intro.Max(label => label.Bottom) && section.Top > divider.Bottom,
-                        "Divider not between the intro and the cards at " + state);
                     // RN-03.1: the clock closes the home in the bottom right corner, after the module grid.
                     Check(home.Clock.Top > home.Cards.Max(card => card.Bottom) && home.Clock.Right >= home.Cards.Max(card => card.Right) - 1,
                         "Clock not in the bottom right corner at " + state);
@@ -274,11 +271,10 @@ internal static partial class RadimNexusTests
                     foreach (Control card in cards)
                         Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
-                    Check(columns == (width == 520 ? 2 : 4) && home.Columns == columns, $"{columns} columns at {state}");
-                    // Beside the clock the placeholders form their own row from the grid's left edge; stacked they join the grid.
-                    Check(home.PlannedCards[0].Left == home.Cards[0].Left &&
-                        (!home.ClockStacked || home.PlannedCards.All(card => card.Width == home.Cards[0].Width)), "Placeholders left the grid at " + state);
-                    Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f && Math.Abs(home.Cards[0].Width - (home.Cards[1].Left - home.Cards[0].Left - home.Adaptive.Gap * scale)) <= 1,
+                    Check(columns == (width == 520 ? 1 : width >= 1400 ? 4 : 2) && home.Columns == columns, $"{columns} columns at {state}");
+                    Check(home.PlannedCards[0].Left == home.Cards[0].Left, "Placeholders left the grid at " + state);
+                    Check(Math.Abs(section.Font.Size - 12 * 96 / 72f * scale) < .2f &&
+                        (columns == 1 || Math.Abs(home.Cards[1].Left - home.Cards[0].Right - home.Adaptive.Gap * scale) <= 1),
                         "Fonts or gaps not scaled at " + state);
                     home.ScrollControlIntoView(home.PlannedCards[^1]); UiEvents();
                     Check(home.ClientRectangle.Contains(home.PlannedCards[^1].Bounds), "Last placeholder not reachable at " + state);

@@ -77,6 +77,7 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly HubButton[] _navigation;
     private readonly Control[] _content;
     private readonly FluentComboBox _themes = SettingsPage.Choice("SettingsTheme", "Barevný motiv");
+    private readonly FluentComboBox _cardStyle, _cardSize, _transparency, _planned;
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
     private readonly HubButton _applyLayout;
@@ -146,6 +147,21 @@ internal sealed class SettingsWorkspace : UserControl
         appearance.Add(_layouts);
         _layoutState = appearance.Note("", "SettingsHomeLayoutState");
         _applyLayout = appearance.Button("SettingsApplyHomeLayout", "Použít rozložení", ApplyLayout);
+        FluentComboBox CardChoice(string name, string caption, params string[] choices)
+        {
+            appearance.Note(caption);
+            var choice = SettingsPage.Choice(name, caption);
+            choice.Items.AddRange(choices);
+            appearance.Add(choice);
+            return choice;
+        }
+        _cardStyle = CardChoice("HomeCardStyle", "Styl karet", "Classic", "Watermark", "Compact");
+        _cardSize = CardChoice("HomeCardSize", "Velikost karet", "Kompaktní", "Standardní", "Velké");
+        _transparency = CardChoice("HomeTransparency", "Průhlednost artworku", "0 %", "25 %", "50 %", "75 %");
+        _planned = CardChoice("HomePlanned", "Připravujeme", "Kompaktní", "Skrýt");
+        appearance.Button("ApplyHomeCards", "Použít vzhled karet", () => ChangeCards?.Invoke(new(
+            (HomeCardStyle)_cardStyle.SelectedIndex, (HomeCardSize)_cardSize.SelectedIndex,
+            _transparency.SelectedIndex * 25, _planned.SelectedIndex == 1)));
         _layouts.SelectionChanged += (_, _) => UpdateLayoutState();
         var moduleList = new SettingsPage(Sections[2]);
         foreach (var module in modules)
@@ -210,6 +226,10 @@ internal sealed class SettingsWorkspace : UserControl
     /// <summary>Applies and saves a home layout through the main window, like the theme.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Action<HomeLayoutKind>? ChangeLayout { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<HomeCards>? CurrentCards { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<HomeCards>? ChangeCards { get; init; }
     internal HomeLayoutPicker LayoutPicker => _layouts;
 
     private void ApplyLayout()
@@ -251,6 +271,11 @@ internal sealed class SettingsWorkspace : UserControl
         if (index == 1)
         {
             _themes.SelectedIndex = (int)_theme;
+            HomeCards cards = CurrentCards?.Invoke() ?? new();
+            _cardStyle.SelectedIndex = (int)cards.Style;
+            _cardSize.SelectedIndex = (int)cards.Size;
+            _transparency.SelectedIndex = cards.Transparency / 25;
+            _planned.SelectedIndex = cards.HidePlanned ? 1 : 0;
             _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
             UpdateLayoutState();
         }

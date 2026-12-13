@@ -335,8 +335,8 @@ internal static partial class RadimNexusTests
     private static void Placeholders() => WithShell((form, tasks) =>
     {
         HubHome home = Descendants(form).OfType<HubHome>().Single();
-        Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Pathfinder", "Prism", "Synapse", "Calendar"]), "Functional cards");
-        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Mastermind", "Archivist", "MyCookbook"]), "Placeholders missing");
+        Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Prism", "Synapse", "Pathfinder", "Calendar"]), "Functional cards");
+        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "AddressBook", "Mastermind", "Archivist", "MyCookbook", "Singularity"]), "Placeholders missing");
         Label heading = Descendants(home).OfType<Label>().Single(label => label.Name == "PlannedSection");
         Check(heading.Visible && heading.Text == PlannedModuleCard.Badge, "Planned section heading");
         foreach (PlannedModuleCard card in home.PlannedCards)

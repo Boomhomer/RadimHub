@@ -150,7 +150,7 @@ internal static partial class RadimNexusTests
         foreach (ModuleCard card in home.Cards)
             Check(card.Height >= card.HeightForWidth(card.Width) - 1, "Card text clipped at " + state);
         foreach (PlannedModuleCard card in home.PlannedCards)
-            Check(card.Height >= card.HeightForWidth(card.Width) - 1, "Placeholder text clipped at " + state);
+            Check(card.Height >= card.ChipHeight - 1, "Placeholder text clipped at " + state);
         if (home.Overview.Visible) Check(home.Overview.Height >= home.Overview.HeightForWidth(home.Overview.Width) - 1, "Overview clipped at " + state);
         Check(home.Overview.Visible == (home.Mode != HomeLayoutKind.ClassicGrid), "Overview visibility at " + state);
         Check(home.PlannedCards.All(card => !card.TabStop && !card.CanSelect), "Placeholder became focusable at " + state);

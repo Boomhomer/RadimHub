@@ -54,6 +54,7 @@ public sealed class MainForm : Form
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
         _homeLayoutId = HomeLayouts.Stored(loaded.Settings.HomeLayout);
+        _home.SetCards(loaded.Settings.Cards ?? new());
         _home.Mode = HomeLayoutCatalog.FromId(_homeLayoutId);
         _home.ShowTasks = () => _statusBar.ShowDetails();
         _home.SetSources(homeSources);
@@ -164,7 +165,13 @@ public sealed class MainForm : Form
         if (_settings is null)
         {
             _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
-                { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout };
+                { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout,
+                    CurrentCards = () => _home.Options, ChangeCards = cards =>
+                    {
+                        if (_shutdownRequested) return;
+                        _home.SetCards(cards);
+                        SaveShellSettings();
+                    } };
             _workspace.Controls.Add(_settings);
         }
         _settings.ApplyTheme(_theme);
@@ -370,7 +377,8 @@ public sealed class MainForm : Form
     {
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         return new() { Theme = _theme, X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
-            Maximized = WindowState == FormWindowState.Maximized, HomeLayout = _homeLayoutId };
+            Maximized = WindowState == FormWindowState.Maximized, HomeLayout = _homeLayoutId,
+            Cards = _home.Options == new HomeCards() ? null : _home.Options };
     }
     private void RefreshStatus()
     {

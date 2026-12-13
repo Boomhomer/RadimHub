@@ -303,11 +303,12 @@ public sealed class HomeDashboard : Control
     private void OnDataChanged()
     {
         if (IsDisposed) return;
-        int before = Width > 0 ? HeightForWidth(Width) : 0;
+        // The data already changed. Compare with the allocated height, not a second measurement of the new data.
+        int before = Height;
         _layoutWidth = -1;
         UpdateAccessibility();
         if (Width > 0 && HeightForWidth(Width) != before) HeightChanged?.Invoke(this, EventArgs.Empty);
-        else { PlaceLinks(); Invalidate(); }
+        PlaceLinks(); Invalidate();
     }
 
     private Style CurrentStyle(float width)

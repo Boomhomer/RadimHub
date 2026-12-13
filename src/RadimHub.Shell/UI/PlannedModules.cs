@@ -44,13 +44,6 @@ public sealed class PlannedModuleCard : Control
     /// <summary>Adaptive tier of the home; the tile grows less than the module cards so it stays secondary.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal float Tier { get; set { if (field == value) return; field = value; Invalidate(); } }
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal CardPresentation Presentation { get; set { if (field == value) return; field = value; Invalidate(); } }
-    private float Pad => 12 + 3 * Tier;
-    private float Tile => 40 + 6 * Tier;
-    private float Gap => 12 + 2 * Tier;
-    private float NameSize => 15 + 2.5f * Tier;
-    private float BodySize => 12.5f + 2 * Tier;
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     internal PlannedModule Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
@@ -75,11 +68,8 @@ public sealed class PlannedModuleCard : Control
         Size = new(240, 72);
     }
 
-    /// <summary>Logical sizes of the open presentations (row, dock chip, editorial line).</summary>
-    private float SmallTile => Presentation == CardPresentation.Dock ? 28 + 4 * Tier : 32 + 6 * Tier;
-    private float SmallName => Presentation == CardPresentation.Line ? 15 + 3 * Tier : 13.5f + 1.5f * Tier;
-    private float SmallBody => 12 + 1.5f * Tier;
-    private float LinePad => Presentation == CardPresentation.Line ? 6 + 2 * Tier : 10 + 4 * Tier;
+    private float SmallTile => 28 + 4 * Tier;
+    private float SmallName => 13.5f + 1.5f * Tier;
 
     /// <summary>Preferred width of a dock chip: glyph, gap and the whole name (physical px).</summary>
     internal int DockWidth()
@@ -89,96 +79,28 @@ public sealed class PlannedModuleCard : Control
         return (int)Math.Ceiling((12 + SmallTile + 8 + name + 12) * DpiScale);
     }
 
-    internal int HeightForWidth(int width)
-    {
-        if (Presentation is CardPresentation.Row or CardPresentation.Line)
-        {
-            float textWidth = Math.Max(40, width / DpiScale - SmallTile - 24);
-            using var name = HubDrawing.Font(SmallName, FontStyle.Bold); using var description = HubDrawing.Font(SmallBody);
-            float measured = name.GetHeight(ModuleCard.MeasureGraphics) + 1 + ModuleCard.Measure(Module.Description, description, textWidth, 2);
-            return (int)Math.Ceiling((Math.Max(SmallTile, measured) + LinePad * 2) * DpiScale);
-        }
-        if (Presentation == CardPresentation.Dock) return (int)Math.Ceiling(DockMetrics.For(Tier).Height * DpiScale);
-        float w = width / DpiScale, text = Math.Max(60, w - Pad * 2 - Tile - Gap);
-        using var bitmap = new Bitmap(1, 1); using Graphics g = Graphics.FromImage(bitmap);
-        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
-        float lines = Math.Min(g.MeasureString(Module.Description, body, (int)text).Height, body.GetHeight(g) * 2 + 1);
-        float content = g.MeasureString(Module.Name, title, (int)text).Height + 1 + lines;
-        return (int)Math.Ceiling((Pad * 2 + Math.Max(Tile, content)) * DpiScale);
-    }
+    internal int ChipHeight => (int)Math.Ceiling((36 + 6 * Tier) * DpiScale);
 
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         bool contrast = SystemInformation.HighContrast;
-        Color surface = contrast ? SystemColors.Window : Palette.Surface;
-        g.Clear(contrast ? SystemColors.Window : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(contrast ? SystemColors.Window : BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(DpiScale, DpiScale);
         float w = Width / DpiScale, h = Height / DpiScale;
-        Color ink = contrast ? SystemColors.WindowText : VisualProfile.Ink(Palette);
-        if (Presentation != CardPresentation.Card) { PaintOpen(g, w, h, contrast, ink); return; }
-        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
-        using var fill = new SolidBrush(surface);
-        // A dashed outline marks "not yet available" without greying out the whole tile.
-        using var border = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1) { DashPattern = [5, 3] };
-        g.FillPath(fill, shape); g.DrawPath(border, shape);
-
-        var tileBounds = new RectangleF(Pad, (h - Tile) / 2, Tile, Tile);
-        using (var tile = HubDrawing.Rounded(tileBounds, 8))
-        using (var tileFill = new SolidBrush(contrast ? SystemColors.Window : Color.FromArgb(Palette.IsDark ? 26 : 20, VisualProfile.Accent)))
-            g.FillPath(tileFill, tile);
-        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(tileBounds, -Tile * .225f, -Tile * .225f), ink, 1.5f);
-
-        float x = Pad + Tile + Gap, width = w - x - Pad;
-        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
-        float titleHeight = g.MeasureString(Module.Name, title, (int)width).Height;
-        float bodyHeight = Math.Min(g.MeasureString(Module.Description, body, (int)width).Height, body.GetHeight(g) * 2 + 1);
-        float y = (h - titleHeight - 1 - bodyHeight) / 2;
-        HubDrawing.Text(g, Module.Name, title, contrast ? SystemColors.WindowText : Palette.Text, new(x, y, width, titleHeight));
-        HubDrawing.Text(g, Module.Description, body, contrast ? SystemColors.WindowText : Palette.Muted,
-            new(x, y + titleHeight + 1, width, bodyHeight), wrap: true, top: true);
-    }
-
-    /// <summary>
-    /// The open presentations (RN-03.1): a glyph in a dashed frame and muted text; the dock chip has a dashed outline. The
-    /// name stays in the muted color, so a placeholder never competes with a module that opens.
-    /// </summary>
-    private void PaintOpen(Graphics g, float w, float h, bool contrast, Color ink)
-    {
-        Color muted = contrast ? SystemColors.GrayText : Palette.Muted;
+        if (w < 8 || h < 8) return;
         Color name = contrast ? SystemColors.WindowText : Blend(Palette.Muted, Palette.Text, 45);
         using var dashed = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1) { DashPattern = [4, 3] };
-        if (Presentation == CardPresentation.Dock)
-        {
-            using var chip = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), 8);
-            g.DrawPath(dashed, chip);
-        }
-        float tile = SmallTile, x = Presentation == CardPresentation.Dock ? 12 : 2;
-        var tileBounds = new RectangleF(x, Presentation == CardPresentation.Dock ? (h - tile) / 2 : LinePad, tile, tile);
-        using (var frame = HubDrawing.Rounded(tileBounds, 7))
-        {
-            if (Presentation != CardPresentation.Dock) g.DrawPath(dashed, frame);
-        }
-        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(tileBounds, -tile * .24f, -tile * .24f),
-            contrast ? SystemColors.GrayText : Blend(muted, ink, 35), 1.4f);
-        using var title = HubDrawing.Font(SmallName, Presentation == CardPresentation.Dock ? FontStyle.Regular : FontStyle.Bold);
-        float textX = tileBounds.Right + (Presentation == CardPresentation.Dock ? 8 : 12);
-        float width = Math.Max(10, w - textX - 4);
-        if (Presentation == CardPresentation.Dock)
-        {
-            HubDrawing.Text(g, Module.Name, title, name, new(textX, 0, width, h));
-            return;
-        }
-        using var body = HubDrawing.Font(SmallBody);
-        float titleHeight = title.GetHeight(ModuleCard.MeasureGraphics);
-        float bodyHeight = ModuleCard.Measure(Module.Description, body, width, 2);
-        HubDrawing.Text(g, Module.Name, title, name, new(textX, LinePad, width, titleHeight));
-        HubDrawing.Text(g, Module.Description, body, muted, new(textX, LinePad + titleHeight + 1, width, bodyHeight), wrap: true, top: true);
-        if (Presentation == CardPresentation.Line)
-        {
-            using var rule = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1);
-            g.DrawLine(rule, 0, h - .5f, w, h - .5f);
-        }
+        using var chip = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
+        g.DrawPath(dashed, chip);
+        float tile = SmallTile;
+        var bounds = new RectangleF(12, (h - tile) / 2, tile, tile);
+        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(bounds, -tile * .24f, -tile * .24f),
+            contrast ? SystemColors.GrayText : Blend(Palette.Muted, VisualProfile.Ink(Palette), 35), 1.4f);
+        using var title = HubDrawing.Font(SmallName);
+        float x = bounds.Right + 8;
+        HubDrawing.Text(g, Module.Name, title, name, new(x, 0, Math.Max(1, w - x - 4), h));
     }
 
     private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(

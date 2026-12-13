@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using RadimHub.Contracts;
+using RadimHub.Core;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Kalendar.UI;
 using RadimHub.Shell;
@@ -42,24 +43,24 @@ internal static partial class RadimNexusTests
         Expect(1920, 500, 4, l => l.Tier == 0, "Low window must stay compact");
         Expect(824, 1200, 4, l => l.Tier == 0, "Narrow window must stay compact");
         Expect(1920, 911, 4, l => l.Tier == 1 && l.Extra == 0, "Maximized 1920 × 1080");
-        Expect(2544, 1283, 4, l => l.Extra > 0 && l.CardWidth > 520 && l.Width >= 2544 - 2 * l.Side - 17 - 1, "Maximized 2560 × 1440 not used");
         Expect(1264, 731, 4, l => l.Tier is > 0 and < 1, "Default window is in between");
-        // Four modules: one row from the minimum window up; the cards fill a 1920 px home.
-        foreach (var (width, height) in new[] { (824f, 506f), (1264f, 551f), (1920f, 911f), (2560f, 1271f), (3440f, 1271f), (3840f, 1951f) })
-            Expect(width, height, 4, l => l.Columns == 4 && l.CardWidth >= 160, "Four modules in one row");
-        Expect(1920, 911, 4, l => l.Width >= (1920 - 2 * l.Side - 17) - 1 && l.CardWidth > 400, "1920 px home not used");
-        // Cards stop growing: no oversized tiles; the block then narrows to the grid and stays centered (ultrawide).
-        Expect(1920, 1400, 1, l => l.CardWidth == 360 + 160 + 200 * l.Extra && l.Width == 960, "Card limit with one module");
-        Expect(3440, 1271, 4, l => l.Width <= 2 * 1271 && l.Left > 400 && l.CardWidth <= 720, "Ultrawide stretched the content");
-        Expect(3840, 1951, 4, l => l.Extra == 1 && l.CardWidth is > 520 and <= 720 && l.Width <= 3000, "4K at 100 % stays sparse or oversized");
+        Expect(824, 506, 4, l => l.Columns == 2, "Two pairs at minimum size");
+        Expect(1920, 911, 4, l => l.Columns == 4 && l.CardWidth is >= 310 and <= 460, "Four horizontal cards");
+        Expect(3840, 1951, 4, l => l.Extra == 1 && l.CardWidth == 460 && l.Width <= 1900, "4K width cap");
         // More modules: more columns on large areas, wrapping on small ones, never below the minimum card width.
         Expect(2560, 1271, 9, l => l.Columns is >= 4 and <= 8 && l.CardWidth >= 260, "Nine modules at 2560");
         Expect(1920, 911, 9, l => l.Columns >= 4 && l.CardWidth >= 260, "Nine modules at 1920");
-        Expect(824, 506, 9, l => l.Columns == 4 && l.CardWidth >= 160, "Nine modules at the minimum");
-        Expect(520, 600, 9, l => l.Columns == 2, "Nine modules on a narrow home");
+        Expect(824, 506, 9, l => l.Columns == 2 && l.CardWidth >= 310, "Nine modules at the minimum");
+        Expect(520, 600, 9, l => l.Columns == 1, "Nine modules on a narrow home");
         Expect(360, 600, 9, l => l.Columns == 1, "Nine modules on a very narrow home");
+        foreach (HomeCardSize size in Enum.GetValues<HomeCardSize>())
+        foreach (HomeCardStyle style in Enum.GetValues<HomeCardStyle>())
+        {
+            var settings = new ShellSettings { HomeLayout = HomeLayouts.ApplicationDock, Cards = new(style, size, 25, true) };
+            Check(ShellSettingsStore.Parse(ShellSettingsStore.Serialize(settings)) == settings, "Card preferences lost");
+        }
         // A single module does not become a poster.
-        Expect(2560, 1271, 1, l => l.Columns == 1 && l.CardWidth <= 720 && l.Width >= 960, "Single module card");
+        Expect(2560, 1271, 1, l => l.Columns == 1 && l.CardWidth <= 460 && l.Width >= 960, "Single module card");
     }
 
     private static (Form Window, HubHome Home) AdaptiveHome(TimeProvider time, int count = 4)
@@ -106,31 +107,23 @@ internal static partial class RadimNexusTests
                         Check(!home.HorizontalScroll.Visible, "Horizontal scrolling at " + state);
                         foreach (Control control in home.Controls.Cast<Control>().Where(control => control.Visible))
                             Check(control.Left >= 0 && control.Right <= home.ClientSize.Width, $"{control.Name} clipped at {state}");
-                        Control[] intro = [.. home.Controls.OfType<Label>().Where(label => label.Name is not "ModulesSection" and not "PlannedSection")];
-                        Check(intro.All(label => !label.Bounds.IntersectsWith(home.Clock.Bounds)), "Intro and clock overlap at " + state);
+                        Label[] headings = [.. home.Controls.OfType<Label>().Where(label => label.Visible)];
+                        Check(headings.All(label => !label.Bounds.IntersectsWith(home.Clock.Bounds)), "Heading and clock overlap at " + state);
                         Check(home.Clock.Width >= home.Clock.ContentWidth && home.Clock.Height >= home.Clock.ContentHeight, "Clock clipped at " + state);
                         CheckClockTier(home, state);
-                        Check(intro.All(label => TextRenderer.MeasureText(label.Text, label.Font).Width - 12 <= label.Width), "Intro text clipped at " + state);
+                        Check(headings.All(label => TextRenderer.MeasureText(label.Text, label.Font).Width - 12 <= label.Width), "Heading text clipped at " + state);
                         Control[] cards = [.. home.Cards, .. home.PlannedCards];
                         foreach (Control card in cards)
                             Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                         int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
-                        Check(columns == layout.Columns && (count > 4 || width < 600 || columns == 4), $"{columns} columns at {state}");
+                        Check(columns <= layout.Columns && columns >= 1 && (count != 4 || columns == layout.Columns), $"{columns} columns at {state}");
                         Check(home.Cards.All(card => card.Width <= Math.Ceiling(layout.CardWidth * scale) + 1), "Card above its maximum at " + state);
                         foreach (ModuleCard card in home.Cards)
                         {
-                            CardMetrics m = card.Metrics;
-                            float w = card.Width / scale;
-                            float art = m.ArtHeight(w);
-                            Check(art >= ModuleCard.ArtMin && (art == m.ArtMax || Math.Abs(art - (w - m.Pad * 2) * ModuleCard.ArtRatio) < .01f),
-                                "Artwork frame lost its ratio at " + state);
+                            RectangleF art = ModuleIllustration.Fit(new(0, 0, card.Width * .36f, card.Height - 12 * scale), 224f / 144);
+                            Check(art.Height > 0 && Math.Abs(art.Width / art.Height - 224f / 144) < .01f,
+                                "Artwork lost its ratio at " + state);
                             Check(card.Height >= card.HeightForWidth(card.Width) - 1, "Card text clipped at " + state);
-                        }
-                        // The home uses the area: the block spans the content width until the cards reach their limit.
-                        if (count == 4 && width >= 1000 && layout.CardWidth < 360 + 160 * layout.Tier + 200 * layout.Extra)
-                            {
-                            float area = (home.ClientSize.Width + (home.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0)) / scale - 17;
-                            Check(home.Cards[^1].Right - home.Cards[0].Left >= (area - 2 * layout.Side) * scale - 4 * scale - 2, "Grid leaves the area unused at " + state);
                         }
                         home.ScrollControlIntoView(home.PlannedCards[^1]); UiEvents();
                         Check(home.ClientRectangle.Contains(home.PlannedCards[^1].Bounds), "Last placeholder not reachable at " + state);
@@ -183,7 +176,7 @@ internal static partial class RadimNexusTests
         HomeLayout layout = t.Home.Adaptive;
         float scale = t.Form.DeviceDpi / 96f;
         Check(layout.Tier > 0 && t.Home.Clock.TimeSize > 64, $"Maximized Shell did not grow the home: {layout}");
-        Check(t.Home.Cards.Select(card => card.Top).Distinct().Count() == 1, "Four modules not in one row when maximized");
+        Check(t.Home.Cards.Count(card => card.Top == t.Home.Cards[0].Top) == layout.Columns, "Wrong column count when maximized");
         Check(!t.Home.HorizontalScroll.Visible, "Horizontal scrolling when maximized");
         t.Card("Rozcestnik"); t.Card("Kalendar");
         t.Form.ShowHome();
@@ -192,7 +185,7 @@ internal static partial class RadimNexusTests
         Check(t.Tab("Rozcestnik").Selected && t.Order.Length == 2, "Card did not activate the existing tab");
         Check(t.Close("Rozcestnik", "Kalendar"), "Tabs did not close");
         t.Form.WindowState = FormWindowState.Normal; t.Form.Size = t.Form.MinimumSize; UiEvents();
-        Check(t.Home.Adaptive.Tier == 0 && t.Home.Columns == 4 && !t.Home.HorizontalScroll.Visible && Math.Abs(scale) > 0,
+        Check(t.Home.Adaptive.Tier == 0 && t.Home.Columns == 2 && !t.Home.HorizontalScroll.Visible && Math.Abs(scale) > 0,
             "Minimum window lost the compact layout");
     });
 

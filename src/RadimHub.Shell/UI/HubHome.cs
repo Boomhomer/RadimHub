@@ -1,10 +1,11 @@
 using RadimHub.Contracts;
+using RadimHub.Core;
 
 namespace RadimHub.Shell.UI;
 
 /// <summary>
 /// Home screen of the Shell (RH-066 RN-03 Command Center; adaptive and with four layouts since RN-03.1). One set of
-/// controls serves every layout: the intro labels, one <see cref="HubClock"/>, one <see cref="ModuleCard"/> per module,
+/// controls serves every layout: one <see cref="HubClock"/>, one <see cref="ModuleCard"/> per module,
 /// one <see cref="PlannedModuleCard"/> per placeholder and one <see cref="HomeDashboard"/> over one
 /// <see cref="HomeDashboardData"/>. A layout only changes the presentation of these controls and where they sit, so a
 /// switch creates, subscribes and disposes nothing. The clock sits in the bottom right corner of every layout. The home
@@ -13,9 +14,27 @@ namespace RadimHub.Shell.UI;
 public sealed class HubHome : Panel
 {
     internal const int MaxColumns = 8, ClockGap = 32;
-    private readonly Label _eyebrow = new() { Name = "HomeEyebrow", AutoSize = false, UseMnemonic = false };
-    private readonly Label _title = new() { Name = "HomeTitle", AutoSize = false, UseMnemonic = false };
-    private readonly Label _subtitle = new() { Name = "HomeSubtitle", AutoSize = false, UseMnemonic = false };
+    private static string Category(string id) => id switch
+    {
+        "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
+        "Rozcestnik" or "Kalendar" or "AddressBook" or "Mastermind" => "Organizace a plánování",
+        "Archivist" or "MyCookbook" => "Katalogy a sbírky",
+        "ArchiveTool" => "Soubory a úložiště",
+        _ => "Aplikace"
+    };
+
+    private readonly List<(Label Heading, List<ModuleCard> Items)> _groups = [];
+    private readonly List<(Label Heading, List<PlannedModuleCard> Items)> _future = [];
+    internal HomeCards Options { get; private set; } = new();
+    private bool ShowPlanned => !Options.HidePlanned && _planned.Count > 0;
+
+    internal void SetCards(HomeCards options)
+    {
+        if (Options == options) return;
+        Options = options;
+        ApplyMode();
+    }
+
     private readonly Label _section = new() { Name = "ModulesSection", AutoSize = false, UseMnemonic = false };
     private readonly Label _plannedSection = new() { Name = "PlannedSection", AutoSize = false, UseMnemonic = false };
     private readonly Control _divider = new() { Name = "HomeDivider", TabStop = false, AccessibleRole = AccessibleRole.Separator };
@@ -84,7 +103,14 @@ public sealed class HubHome : Panel
     internal HubHome(IEnumerable<ModuleInfo> modules, Action<string> open, IEnumerable<PlannedModule> planned, TimeProvider? time = null)
     {
         _time = time ?? TimeProvider.System;
-        ModuleInfo[] registered = modules.ToArray();
+        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar",
+            "AddressBook", "Mastermind", "Archivist", "MyCookbook", "ArchiveTool"];
+        int Rank(string id)
+        {
+            int index = Array.IndexOf(order, id);
+            return index < 0 ? order.Length : index;
+        }
+        ModuleInfo[] registered = modules.OrderBy(module => Rank(module.Id)).ToArray();
         // Created first: setting Dock or AutoScroll already lays the home out.
         _clock = new HubClock(_time);
         _data = new HomeDashboardData(registered.Length, Today);
@@ -94,22 +120,34 @@ public sealed class HubHome : Panel
         _clock.ContentSizeChanged += (_, _) => PerformLayout();
         _clock.DayChanged += (_, _) => _data.Refresh(Today);
         _dashboard.HeightChanged += (_, _) => PerformLayout();
+        SuspendLayout();
         AutoScroll = true; Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
-        Controls.AddRange([_eyebrow, _title, _subtitle, _clock, _divider, _section]);
+        Controls.AddRange([_clock, _divider, _section]);
         foreach (ModuleInfo module in registered)
         {
             var card = new ModuleCard(module) { TabIndex = _cards.Count };
             card.Click += (_, _) => open(module.Id); _cards.Add(card); Controls.Add(card);
         }
-        foreach (PlannedModule module in planned)
+        foreach (PlannedModule module in planned.OrderBy(module => Rank(module.Id)))
         {
             var card = new PlannedModuleCard(module);
             _planned.Add(card); Controls.Add(card);
         }
+        Label Heading(string text)
+        {
+            var label = new Label { Text = text, AutoSize = false, UseMnemonic = false };
+            Controls.Add(label);
+            return label;
+        }
+        foreach (var group in _cards.GroupBy(card => Category(card.Module.Id)))
+            _groups.Add((Heading(group.Key), group.ToList()));
+        foreach (var group in _planned.GroupBy(card => Category(card.Module.Id)))
+            _future.Add((Heading(group.Key), group.ToList()));
         _dashboard.TabIndex = _cards.Count;
         Controls.Add(_plannedSection);
         Controls.Add(_dashboard);
         ApplyMode();
+        ResumeLayout();
     }
 
     private DateOnly Today => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
@@ -126,17 +164,13 @@ public sealed class HubHome : Panel
 
     private void ApplyMode()
     {
-        (string eyebrow, string title, string subtitle, string section, string planned) = Mode switch
-        {
-            HomeLayoutKind.DashboardWorkspace => ("RADIMNEXUS", "Pracovní přehled", "Stav aplikace, úlohy, poznámky a zálohy na jednom místě.",
-                "Aplikace", "Připravujeme"),
-            HomeLayoutKind.ApplicationDock => ("DNES", "Přehled dne", "Co právě běží, co vás čeká a v jakém stavu jsou zálohy.",
-                "Aplikace", "Připravujeme"),
-            HomeLayoutKind.EditorialWorkspace => ("RADIMNEXUS", "Váš pracovní prostor", "Nástroje a přehled bez zbytečného šumu.",
-                "APLIKACE", "PŘIPRAVUJEME"),
-            _ => ("NÁSTROJE PRO KAŽDÝ DEN", "Váš pracovní prostor", "Všechny vaše nástroje na jednom místě.", "Vaše aplikace", "Připravujeme")
-        };
-        _eyebrow.Text = eyebrow; _title.Text = title; _subtitle.Text = subtitle; _section.Text = section; _plannedSection.Text = planned;
+        SuspendLayout();
+        _section.Text = Mode == HomeLayoutKind.EditorialWorkspace ? "APLIKACE" : "Aplikace";
+        _plannedSection.Text = "Připravujeme";
+        bool classic = Mode == HomeLayoutKind.ClassicGrid;
+        _section.Visible = !classic;
+        foreach (var group in _groups) group.Heading.Visible = classic;
+        foreach (var group in _future) group.Heading.Visible = classic && ShowPlanned;
         CardPresentation presentation = Mode switch
         {
             HomeLayoutKind.DashboardWorkspace => CardPresentation.Row,
@@ -147,13 +181,13 @@ public sealed class HubHome : Panel
         foreach (ModuleCard card in _cards)
         {
             card.Presentation = presentation;
-            // The dock shows only the name; its tooltip carries the description and version.
-            _tips.SetToolTip(card, presentation == CardPresentation.Dock ? $"{card.Module.Description}\nVerze {card.Module.Version}" : null);
+            card.Options = Options;
+            _tips.SetToolTip(card, $"{card.Module.Description}\nVerze {card.Module.Version}");
         }
         foreach (PlannedModuleCard card in _planned)
         {
-            card.Presentation = presentation;
-            _tips.SetToolTip(card, presentation == CardPresentation.Dock ? card.Module.Description + "\nModul se připravuje." : null);
+            card.Visible = ShowPlanned;
+            _tips.SetToolTip(card, card.Module.Description + "\nModul se připravuje.");
         }
         _dashboard.Presentation = Mode switch
         {
@@ -163,11 +197,12 @@ public sealed class HubHome : Panel
         };
         // Classic Grid stays a plain launcher: no overview, no reads.
         _dashboard.Visible = Mode != HomeLayoutKind.ClassicGrid;
-        _divider.Visible = Mode != HomeLayoutKind.DashboardWorkspace;
+        _divider.Visible = Mode is HomeLayoutKind.ApplicationDock or HomeLayoutKind.EditorialWorkspace;
         AutoScrollPosition = Point.Empty;
         ApplyPalette(_palette);
         // Leaving Classic Grid reads once; a switch between two layouts with the overview reads nothing new.
         UpdateActivity(force: false);
+        ResumeLayout(false);
         PerformLayout();
         Invalidate();
     }
@@ -177,12 +212,11 @@ public sealed class HubHome : Panel
         _palette = palette;
         bool contrast = SystemInformation.HighContrast;
         BackColor = contrast ? SystemColors.Window : palette.Canvas;
-        _eyebrow.ForeColor = contrast ? SystemColors.WindowText : palette.AccentLight;
-        _title.ForeColor = contrast ? SystemColors.WindowText : palette.Text;
+        foreach (var group in _groups) group.Heading.ForeColor = contrast ? SystemColors.WindowText : palette.Text;
+        foreach (var group in _future) group.Heading.ForeColor = contrast ? SystemColors.WindowText : palette.Muted;
         _section.ForeColor = _plannedSection.ForeColor = contrast ? SystemColors.WindowText
             : Mode == HomeLayoutKind.EditorialWorkspace ? palette.AccentLight
             : Mode == HomeLayoutKind.DashboardWorkspace ? palette.Muted : palette.Text;
-        _subtitle.ForeColor = contrast ? SystemColors.WindowText : palette.Muted;
         _divider.BackColor = contrast ? SystemColors.WindowText : palette.Border;
         _clock.Palette = palette;
         _dashboard.Palette = palette;
@@ -198,7 +232,6 @@ public sealed class HubHome : Panel
     private void UpdateBackColors()
     {
         Color canvas = BackColor, band = PanelBand.Width > 0 ? BandColor : canvas;
-        foreach (Label label in new[] { _eyebrow, _title, _subtitle }) label.BackColor = canvas;
         _section.BackColor = _plannedSection.BackColor = band;
         _clock.BackColor = canvas;
         _dashboard.BackColor = canvas;
@@ -291,16 +324,13 @@ public sealed class HubHome : Panel
         int scroll = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         float width = ClientSize.Width / _scale, height = ClientSize.Height / _scale;
         // Classic Grid keeps the active modules' columns; the planned section wraps independently.
-        int count = Mode == HomeLayoutKind.ClassicGrid ? _cards.Count : Math.Max(_cards.Count, _planned.Count);
-        HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count));
+        int count = Mode == HomeLayoutKind.ClassicGrid ? _cards.Count : Math.Max(_cards.Count, ShowPlanned ? _planned.Count : 0);
+        HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count), Options.Size);
         float t = layout.Tier;
         // The clock: 80–110 px time, 18–24 px date and 14–18 px details, growing with the tier.
         _clock.SetSizes(HubClock.MinTimeSize + 30 * t, HubClock.MinDateSize + 6 * t, HubClock.MinDetailSize + 4 * t);
-        // Large logical areas (Extra) let the cards grow in Classic Grid and every item of the overview layouts.
-        float items = Mode == HomeLayoutKind.ClassicGrid ? t : layout.CardTier;
-        foreach (ModuleCard card in _cards) card.Tier = layout.CardTier;
-        foreach (PlannedModuleCard card in _planned) card.Tier = items;
-        _dashboard.Tier = items;
+        foreach (PlannedModuleCard card in _planned) card.Tier = layout.CardTier;
+        _dashboard.Tier = layout.Tier + .4f * layout.Extra;
         Rectangle band = PanelBand;
         int bottom = Mode switch
         {
@@ -344,80 +374,64 @@ public sealed class HubHome : Panel
         }
     }
 
-    /// <summary>Eyebrow, title and subtitle stacked at the top; returns the bottom (client coordinates).</summary>
-    private int PlaceIntro(int x, int y, int width)
-    {
-        int eyebrow = _eyebrow.Font.Height, title = _title.Font.Height, subtitle = _subtitle.Font.Height;
-        int gap = Px(8 + 4 * Adaptive.Tier);
-        _eyebrow.SetBounds(x, y, width, eyebrow);
-        _title.SetBounds(x - Px(2), y + eyebrow + gap, width + Px(2), title);
-        _subtitle.SetBounds(x, y + eyebrow + gap + title + Px(4), width, subtitle);
-        return y + eyebrow + gap + title + Px(4) + subtitle;
-    }
-
-    private void SetIntroFonts(float title, string titleFamily = "Segoe UI", FontStyle titleStyle = FontStyle.Bold)
-    {
-        float t = Adaptive.Tier;
-        SetFont(_eyebrow, 9 + 1.5f * t, FontStyle.Bold);
-        SetFont(_title, title, titleStyle, titleFamily);
-        SetFont(_subtitle, 11 + 2.5f * t, FontStyle.Regular);
-    }
-
-    // ---- Classic Grid ---------------------------------------------------------------------------------------------
-
     private int ArrangeClassic(HomeLayout layout)
     {
-        float t = layout.Tier;
-        SetIntroFonts(28 + 14 * t + 4 * layout.Extra);
-        SetFont(_section, 11 + 2 * t, FontStyle.Bold); SetFont(_plannedSection, 11 + 2 * t, FontStyle.Bold);
-        int width = Px(layout.Width), gap = Px(layout.Gap);
-        int x = Px(layout.Left) + AutoScrollPosition.X;
-        int top = Px(28 + 20 * t) + _scrollY;
-        Block = new Rectangle(Px(layout.Left), Px(28 + 20 * t), width, 0);
-
-        int y = PlaceIntro(x, top, width) + Px(24 + 12 * t);
-        _divider.SetBounds(x, y, width, Math.Max(1, Px(1)));
-        y += Px(22 + 10 * t);
-        _section.SetBounds(x, y, width, _section.Font.Height + Px(4));
-        y += _section.Height + Px(10 + 4 * t);
-
+        int x = Px(layout.Left), width = Px(layout.Width), gap = Px(layout.Gap);
+        int top = Px(18) + _scrollY, y = top;
         Columns = layout.Columns;
-        int cardWidth = Math.Min(Px(layout.CardWidth), (width - (layout.Columns - 1) * gap) / layout.Columns);
-        y = Grid(_cards, card => card.HeightForWidth(cardWidth), x, y, layout.Columns, cardWidth, gap) - gap;
-        Block = Block with { Height = y - _scrollY - Block.Y };
-
-        // Bottom row: the placeholders on the left, the clock on the right, both anchored to the bottom of the view.
-        int after = y + Px(28 + 12 * t);
-        FitClock(after);
-        int clockWidth = _clock.ContentWidth + Px(4), clockHeight = _clock.HeightFor(clockWidth);
-        int label = _plannedSection.Font.Height + Px(4), labelGap = Px(10 + 4 * t);
-        int beside = width - clockWidth - Px(48 + 16 * t);
-        _plannedSection.Visible = _planned.Count > 0;
-        if (_planned.Count == 0)
+        int tile = Math.Min(Px(layout.CardWidth), (width - (Columns - 1) * gap) / Columns);
+        // Keep each heading with its cards. Two pairs share a row on a wide desktop.
+        int used = 0, bottom = y;
+        foreach (var (heading, items) in _groups)
+        {
+            int span = Math.Min(items.Count, Columns);
+            if (used + span > Columns) { used = 0; y = bottom + Px(14); }
+            int left = x + used * (tile + gap);
+            SetFont(heading, 12, FontStyle.Bold);
+            heading.SetBounds(left, y, span * (tile + gap) - gap, heading.Font.Height + Px(4));
+            bottom = Math.Max(bottom, Grid(items, card => card.HeightForWidth(tile), left, heading.Bottom + Px(8),
+                span, tile, gap) - gap);
+            used += span;
+        }
+        Block = new Rectangle(x, top - _scrollY, width, bottom - top);
+        int after = bottom + Px(16);
+        _plannedSection.Visible = ShowPlanned;
+        if (!ShowPlanned)
         {
             ClockStacked = true;
             return PlaceClock(x + width, after, out _);
         }
-        if (beside >= Px(360))
+
+        FitClock(after);
+        int clockWidth = _clock.ContentWidth + Px(4), clockHeight = _clock.HeightFor(clockWidth);
+        int available = width - clockWidth - Px(32);
+        ClockStacked = available < Px(412);
+        if (ClockStacked) available = width;
+        int columns = Math.Clamp((available + gap) / (Px(195) + gap), 1, _future.Count);
+        if (columns == 3 && _future.Count == 4) columns = 2;
+        int chip = Math.Min(Px(270), (available - (columns - 1) * gap) / columns);
+        SetFont(_plannedSection, 11, FontStyle.Bold);
+        int caption = _plannedSection.Font.Height + Px(4);
+        int chipHeight = _planned[0].ChipHeight;
+        int[] rowHeights = _future.Chunk(columns)
+            .Select(row => Px(28) + row.Max(group => group.Items.Count) * (chipHeight + Px(5))).ToArray();
+        int plannedHeight = caption + Px(8) + rowHeights.Sum();
+        int block = ClockStacked ? plannedHeight : Math.Max(plannedHeight, clockHeight);
+        int start = AnchorBottom(after, block);
+        _plannedSection.SetBounds(x, start, available, caption);
+        for (int i = 0; i < _future.Count; i++)
         {
-            ClockStacked = false;
-            int columns = Math.Clamp((beside + gap) / (Px(220 + 80 * t) + gap), 1, Math.Min(_planned.Count, 4));
-            int tile = (beside - (columns - 1) * gap) / columns;
-            int planned = GridHeight(_planned, card => card.HeightForWidth(tile), columns, gap);
-            int block = Math.Max(label + labelGap + planned, clockHeight);
-            int row = AnchorBottom(after, block);
-            int plannedTop = row + block - (label + labelGap + planned);
-            _plannedSection.SetBounds(x, plannedTop, beside, label);
-            Grid(_planned, card => card.HeightForWidth(tile), x, plannedTop + label + labelGap, columns, tile, gap);
-            _clock.Alignment = StringAlignment.Far;
-            _clock.SetBounds(x + width - clockWidth, row + block - clockHeight, clockWidth, clockHeight);
-            return row + block;
+            var (heading, items) = _future[i];
+            int left = x + i % columns * (chip + gap);
+            int row = _plannedSection.Bottom + Px(8) + rowHeights.Take(i / columns).Sum();
+            SetFont(heading, 10, FontStyle.Regular);
+            heading.SetBounds(left, row, chip, Px(24));
+            Grid(items, _ => chipHeight, left, row + Px(26), 1, chip, Px(5));
         }
-        // Narrow: the placeholders take the full width in the card columns, the clock follows on its own row.
-        ClockStacked = true;
-        _plannedSection.SetBounds(x, after, width, label);
-        int next = Grid(_planned, card => card.HeightForWidth(cardWidth), x, after + label + labelGap, layout.Columns, cardWidth, gap) - gap;
-        return PlaceClock(x + width, next + Px(28 + 8 * t), out _);
+        if (ClockStacked) return PlaceClock(x + width, start + block + Px(16), out _);
+        _clock.Alignment = StringAlignment.Far;
+        _clock.SetBounds(x + width - clockWidth, start + block - clockHeight, clockWidth, clockHeight);
+        return start + block;
     }
 
     // ---- Dashboard Workspace --------------------------------------------------------------------------------------
@@ -425,10 +439,9 @@ public sealed class HubHome : Panel
     private int ArrangeDashboard(HomeLayout layout, float logicalWidth, int scroll)
     {
         float t = layout.Tier;
-        SetIntroFonts(24 + 10 * t + 4 * layout.Extra);
         SetFont(_section, 10 + 1.5f * t, FontStyle.Bold); SetFont(_plannedSection, 10 + 1.5f * t, FontStyle.Bold);
-        _plannedSection.Visible = _planned.Count > 0;
-        int top = Px(28 + 20 * t) + _scrollY;
+        _plannedSection.Visible = ShowPlanned;
+        int top = Px(20 + 6 * t) + _scrollY;
         int label = _section.Font.Height + Px(4);
         int clientWidth = ClientSize.Width - (VerticalScroll.Visible ? 0 : scroll);
         if (logicalWidth >= 1000)
@@ -447,16 +460,16 @@ public sealed class HubHome : Panel
                 card.SetBounds(rowX, y, rowWidth, h);
                 y += h + Px(2);
             }
-            if (_planned.Count > 0)
+            if (ShowPlanned)
             {
                 y += Px(18 + 8 * t);
                 _plannedSection.SetBounds(pad, y, inner, label);
                 y += label + Px(4);
                 foreach (PlannedModuleCard card in _planned)
                 {
-                    int h = card.HeightForWidth(inner);
+                    int h = card.ChipHeight;
                     card.SetBounds(pad, y, inner, h);
-                    y += h;
+                    y += h + Px(5);
                 }
             }
             int panelBottom = y;
@@ -464,7 +477,7 @@ public sealed class HubHome : Panel
             int available = Math.Max(Px(200), right - left), width = Math.Min(available, Px(1800 + 900 * layout.Extra));
             int x = left + (available - width) / 2;
             Block = new Rectangle(x, top - _scrollY, width, 0);
-            y = PlaceIntro(x, top, width) + Px(28 + 12 * t);
+            y = top;
             int overview = _dashboard.HeightForWidth(width);
             _dashboard.SetBounds(x, y, width, overview);
             y += overview;
@@ -476,18 +489,18 @@ public sealed class HubHome : Panel
         // Compact: the application rows first, the overview below them.
         PanelBand = Rectangle.Empty;
         int frameX = Px(layout.Left), frame = Px(layout.Width), gap = Px(layout.Gap);
-        int yy = PlaceIntro(frameX, top, frame) + Px(24 + 8 * t);
+        int yy = top;
         _section.SetBounds(frameX, yy, frame, label);
         yy += label + Px(6);
         int columns = Columns = frame >= Px(640) ? 2 : 1;
         int item = (frame - (columns - 1) * gap) / columns;
-        yy = Grid(_cards, card => card.HeightForWidth(item), frameX, yy, columns, item, Px(2)) - Px(2);
-        if (_planned.Count > 0)
+        yy = Grid(_cards, card => card.HeightForWidth(item), frameX, yy, columns, item, gap) - gap;
+        if (ShowPlanned)
         {
             yy += Px(18);
             _plannedSection.SetBounds(frameX, yy, frame, label);
             yy += label + Px(4);
-            yy = Grid(_planned, card => card.HeightForWidth(item), frameX, yy, columns, item, 0);
+            yy = Grid(_planned, card => card.ChipHeight, frameX, yy, columns, item, gap);
         }
         yy += Px(24 + 8 * t);
         Block = new Rectangle(frameX, top - _scrollY, frame, yy - top);
@@ -510,12 +523,11 @@ public sealed class HubHome : Panel
     private int ArrangeDock(HomeLayout layout, float logicalWidth, float logicalHeight, int scroll)
     {
         float t = layout.Tier;
-        SetIntroFonts(30 + 14 * t + 4 * layout.Extra);
         SetFont(_section, 10 + 1.5f * t, FontStyle.Bold); SetFont(_plannedSection, 10 + 1.5f * t, FontStyle.Bold);
         (int x, int width) = Frame(layout, logicalWidth, logicalHeight, scroll, 3000);
-        int top = Px(28 + 20 * t) + _scrollY;
+        int top = Px(20 + 6 * t) + _scrollY;
         Block = new Rectangle(x, top - _scrollY, width, 0);
-        int y = PlaceIntro(x, top, width) + Px(28 + 16 * t);
+        int y = top;
         int overview = _dashboard.HeightForWidth(width);
         _dashboard.SetBounds(x, y, width, overview);
         y += overview;
@@ -528,7 +540,7 @@ public sealed class HubHome : Panel
         ClockStacked = available < Px(320);
         if (ClockStacked) available = width;
         int itemGap = Px(4), groupGap = Px(28 + 8 * t), rowGap = Px(6);
-        int itemHeight = (int)Math.Ceiling(DockMetrics.For(layout.CardTier).Height * _scale);
+        int itemHeight = _cards.FirstOrDefault()?.HeightForWidth(available) ?? Px(56);
         var flow = new List<(Control Item, int X, int Row)>();
         int cursor = 0, row = 0, plannedStart = -1;
         void Add(Control item, int itemWidth, int lead)
@@ -539,7 +551,7 @@ public sealed class HubHome : Panel
             cursor += itemWidth;
         }
         foreach (ModuleCard card in _cards) Add(card, Math.Min(available, card.DockWidth()), cursor == 0 ? 0 : itemGap);
-        foreach (PlannedModuleCard card in _planned)
+        foreach (PlannedModuleCard card in _planned.Where(_ => ShowPlanned))
         {
             Add(card, Math.Min(available, card.DockWidth()), cursor == 0 ? 0 : plannedStart < 0 ? groupGap : itemGap);
             if (plannedStart < 0) plannedStart = flow.Count - 1;
@@ -581,16 +593,15 @@ public sealed class HubHome : Panel
     private int ArrangeEditorial(HomeLayout layout, float logicalWidth, float logicalHeight, int scroll)
     {
         float t = layout.Tier;
-        SetIntroFonts(36 + 20 * t + 6 * layout.Extra, "Segoe UI Light", FontStyle.Regular);
         SetFont(_section, 9.5f + 1.5f * t, FontStyle.Bold); SetFont(_plannedSection, 9.5f + 1.5f * t, FontStyle.Bold);
-        _plannedSection.Visible = _planned.Count > 0;
+        _plannedSection.Visible = ShowPlanned;
         (int x, int width) = Frame(layout, logicalWidth, logicalHeight, scroll, 2600);
-        int top = Px(28 + 20 * t) + _scrollY;
+        int top = Px(20 + 6 * t) + _scrollY;
         bool wide = width >= Px(1000);
-        int left = wide ? (int)(width * .42f) : width;
+        int left = wide ? Math.Min((int)(width * .42f), Px(520 + 100 * layout.CardTier)) : width;
         int columnGap = wide ? Math.Max(Px(48), (int)(width * .06f)) : 0;
         Block = new Rectangle(x, top - _scrollY, left, 0);
-        int y = PlaceIntro(x, top, Math.Max(left, Math.Min(width, Px(900)))) + Px(28 + 8 * t);
+        int y = top;
         int label = _section.Font.Height + Px(4);
         int appsTop = y;
         _section.SetBounds(x, y, left, label);
@@ -602,18 +613,18 @@ public sealed class HubHome : Panel
         {
             int h = card.HeightForWidth(left);
             card.SetBounds(x, y, left, h);
-            y += h;
+            y += h + Px(5);
         }
-        if (_planned.Count > 0)
+        if (ShowPlanned)
         {
             y += Px(24 + 8 * t);
             _plannedSection.SetBounds(x, y, left, label);
             y += label + Px(4);
             foreach (PlannedModuleCard card in _planned)
             {
-                int h = card.HeightForWidth(left);
+                int h = card.ChipHeight;
                 card.SetBounds(x, y, left, h);
-                y += h;
+                y += h + Px(5);
             }
         }
         Block = Block with { Height = y - _scrollY - Block.Y };
@@ -634,38 +645,24 @@ public sealed class HubHome : Panel
         return PlaceClock(x + width, y + height + Px(28), out _);
     }
 
-    /// <summary>
-    /// Adaptive rules of the home (RN-03.1), all in logical px of the home's client area:
-    /// <list type="bullet">
-    /// <item>Tier t (0–1, in steps of 0.05) grows with both the width (1000 → 1800 px) and the height (560 → 880 px), so a
-    /// wide but low window stays compact. Type, spacing, clock (80–110 px) and cards follow t at different rates.</item>
-    /// <item>Side margins are 4 % of the width, at least 24 and at most 112 px; the content is at most 2 × the height
-    /// (at least 1200 px) and never above 3000 px, so ultrawide windows do not stretch it.</item>
-    /// <item>Columns aim at a preferred card width (170 → 400 px with t), at most one row for the current modules and
-    /// never below the minimum card width (160 → 260 px). A card is at most 360 → 520 px wide; when the cards stop
-    /// growing the content block narrows to the grid (at least 960 px) and is centered.</item>
-    /// <item>On large logical areas (from about 1900 × 1000 px, fully at 2900 × 1600 px) an extra factor lets the cards,
-    /// their text and the title grow further, up to 720 px wide cards, so a tall maximized window is used as well.</item>
-    /// </list>
-    /// The other layouts share t, the margins and the ultrawide cap; see their arrangement methods.
-    /// </summary>
-    internal static HomeLayout LayoutFor(float width, float height, float scrollBar, int count)
+    internal static HomeLayout LayoutFor(float width, float height, float scrollBar, int count,
+        HomeCardSize size = HomeCardSize.Standard)
     {
         static float Clamp01(float value) => Math.Clamp(value, 0, 1);
         float tier = MathF.Round(Math.Min(Clamp01((width - 1000) / 800), Clamp01((height - 560) / 320)) * 20) / 20;
         float extra = MathF.Round(Math.Min(Clamp01((width - 1900) / 1000), Clamp01((height - 1000) / 600)) * 20) / 20;
         float side = Math.Clamp(width * .04f, 24, 112);
-        float content = Math.Max(1, Math.Min(width - side * 2 - scrollBar, Math.Min(3000, Math.Max(1200, height * 2f))));
-        float gap = 16 + 8 * tier;
-        float preferred = 170 + 230 * tier + 200 * extra, minimum = 160 + 100 * tier, maximum = 360 + 160 * tier + 200 * extra;
-        int columns = Math.Clamp((int)Math.Round((content + gap) / (preferred + gap)), 1, Math.Min(count, MaxColumns));
-        while (columns > 1 && (content - (columns - 1) * gap) / columns < minimum) columns--;
+        float content = Math.Max(1, Math.Min(width - side * 2 - scrollBar, Math.Min(3000, Math.Max(1500, height * 2f))));
+        float cardTier = (int)size / 2f, gap = 12 + 4 * cardTier;
+        float minimum = 260 + 100 * cardTier, maximum = 390 + 140 * cardTier;
+        int columns = Math.Clamp((int)((content + gap) / (minimum + gap)), 1, Math.Min(count, MaxColumns));
+        if (columns == 3 && count == 4) columns = 2;
         float card = MathF.Floor(Math.Min(maximum, (content - (columns - 1) * gap) / columns));
         float grid = columns * card + (columns - 1) * gap;
         // Until the cards reach their maximum the block spans the content; then it narrows to the grid and is centered.
-        float block = card < maximum ? content : Math.Min(content, Math.Max(grid, 960));
+        float block = card < maximum ? content : Math.Min(content, Math.Max(grid, Math.Min(960, content)));
         float left = Math.Max(side, (width - scrollBar - block) / 2);
-        return new(tier, extra, side, left, block, columns, card, gap, tier + .4f * extra);
+        return new(tier, extra, side, left, block, columns, card, gap, cardTier);
     }
 
     private static int Grid<T>(List<T> cards, Func<T, int> height, int x, int y, int columns, int width, int gap) where T : Control
@@ -678,14 +675,6 @@ public sealed class HubHome : Panel
             y += row + gap;
         }
         return y;
-    }
-
-    private static int GridHeight<T>(List<T> cards, Func<T, int> height, int columns, int gap) where T : Control
-    {
-        int total = 0;
-        for (int start = 0; start < cards.Count; start += columns)
-            total += cards.Skip(start).Take(columns).Max(height) + (start > 0 ? gap : 0);
-        return total;
     }
 
     private void SetFont(Control control, float points, FontStyle style, string family = "Segoe UI")

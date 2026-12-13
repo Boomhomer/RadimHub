@@ -135,7 +135,7 @@ internal static class ModuleIdentityTests
         using var home = new HubHome([Module("Rozcestnik"), Module("ImageConverter")], _ => { });
         home.ApplyPalette(ShellPalette.For(HubTheme.Dark)); window.Controls.Add(home); window.Show(); Application.DoEvents();
         ModuleCard left = home.Cards[0], right = home.Cards[1];
-        Control section = home.Controls.Find("ModulesSection", false).Single();
+        Control section = home.Controls.OfType<Label>().First(label => label.Visible && label.Text == "Pracovní nástroje");
         int gap = (int)Math.Round(home.Adaptive.Gap * window.DeviceDpi / 96f);
         // RN-03.1: two modules take one row of two cards; a card stops at its maximum width instead of filling the row.
         Check(left.Top == right.Top && left.Width == right.Width && right.Left - left.Right == gap && left.Left == section.Left &&
