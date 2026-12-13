@@ -84,7 +84,7 @@ internal static partial class TransactionTests
         public Task<V2RestorePreview> Preview() =>
             Planner.PreviewV2Async(Archive, Stage, Gate.Root, Target is CollectionTarget ? ["Fixture", "Notes"] : ["Fixture"], RestoreMode.Replace);
 
-        public static async Task<Scenario> Create(string root, bool collection = false, int length = 8192)
+        public static async Task<Scenario> Create(string root, bool collection = false, long length = 8192)
         {
             root = Path.GetFullPath(root);
             var resources = CreateResources(root, length);
@@ -176,9 +176,22 @@ internal static partial class TransactionTests
                 .Select(m => m.Name + ":" + m.Digest)))));
     }
 
-    internal static async Task Passes(string root)
+    internal static Task Passes(string root) => Passes(root, [2, 32]);
+
+    // SPB-V2-08 (GAP-02): the same passes over a large collection with a large original, at the 4160 MiB of --tx-large.
+    // The fixed NTFS volume must hold six copies plus 4 GiB (the --tx-large budget, above the 2 GiB reserve) before any write.
+    internal static Task LargeCollection(string root)
     {
-        foreach (var size in new[] { 2, 32 })
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!);
+        Require(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS" &&
+            drive.AvailableFreeSpace >= 6 * (4160L << 20) + (4L << 30));
+        Console.WriteLine($"ENV {Environment.Version} {drive.Name} NTFS free={drive.AvailableFreeSpace}");
+        return Passes(root, [4160]);
+    }
+
+    private static async Task Passes(string root, long[] sizes)
+    {
+        foreach (var size in sizes)
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         {
             string dir = Directory.CreateDirectory(Path.Combine(root, $"{mode}-{size}")).FullName;
@@ -212,6 +225,9 @@ internal static partial class TransactionTests
                 coordinator.Checkpoint = (_, _) => Sample();
                 Expect(coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Committed);
                 Require(passes.Contains("apply/protected"));
+                // SPB-V2-08: the content of every archived member is checked after the commit, not only the outcome.
+                foreach (var (source, member) in new[] { ("document.bin", "main.bin"), ("extra.bin", "detail.bin"), ("empty.bin", "empty.bin") })
+                    Require(Integrity.HashFile(Path.Combine(s.Target.LivePath, member)) == Integrity.HashFile(Path.Combine(dir, "resources", source)));
                 Console.WriteLine($"{mode} {size}MiB wall={timer.ElapsedMilliseconds}ms cpu={(process.TotalProcessorTime - cpu).TotalMilliseconds:F0}ms " +
                     $"RSS={rss} disk={peak} hashed={read} " + string.Join(" ", passes.GroupBy(p => p).Select(g => $"{g.Key}={g.Count()}")));
             }

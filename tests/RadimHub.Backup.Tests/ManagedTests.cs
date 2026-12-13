@@ -157,6 +157,9 @@ internal static partial class ManagedTests
     {
         Require(File.ReadAllText(Path.Combine(path, ".managed-test-" + Profile.ToString("N"))) == point.ToString());
         var owner = Owner(path);
+        // SPB-V2-08: a mirror destination on another volume is named by the parent; otherwise the private local folder.
+        string named = Path.Combine(path, ".managed-destination");
+        string destination = File.Exists(named) ? File.ReadAllText(named) : Path.Combine(path, "destination");
         if (action == "clock")
         {
             var prior = owner.InspectManaged(Profile);
@@ -185,7 +188,7 @@ internal static partial class ManagedTests
             var mirror = item.External!;
             if (action == "stop")
                 await coordinated.DecideExternalAsync(Profile, state.Revision, item.Id, mirror.Operation,
-                    mirror.Destination, Path.Combine(path, "destination"), ExternalDecision.KeepLocalOnly);
+                    mirror.Destination, destination, ExternalDecision.KeepLocalOnly);
             else Require(point == ManagedPoint.BeforeMirrorDecision ?
                 mirror is { State: MirrorState.NeedsDecision, Decision: null } :
                 mirror is { State: MirrorState.LocalOnly, Settled: true });
@@ -194,7 +197,7 @@ internal static partial class ManagedTests
         {
             var state = owner.InspectManaged(Profile);
             var backup = state.Backups.Single();
-            var mirror = await owner.TransferManagedAsync(Profile, backup.Id, Path.Combine(path, "destination"), default);
+            var mirror = await owner.TransferManagedAsync(Profile, backup.Id, destination, default);
             Require(mirror.State == (point == ManagedPoint.Copying ? MirrorState.Uncertain : MirrorState.Verified));
         }
         else if (point >= ManagedPoint.Reserved)

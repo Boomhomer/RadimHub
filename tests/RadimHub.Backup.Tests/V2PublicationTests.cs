@@ -10,6 +10,27 @@ internal static class V2PublicationTests
 {
     private static readonly CancellationToken Token = CancellationToken.None;
 
+    /// <summary>
+    /// SPB-V2-08 (P-05/R13-F05): V2 publishes and mirrors only to a fixed local volume. A real UNC path (loopback onto the
+    /// private work root) and a removable or network volume are refused; the local publication stays verified and nothing
+    /// appears at the refused target.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static async Task RefuseAsync(string root, string unc)
+    {
+        string local = Path.Combine(root, "refuse-" + Guid.NewGuid().ToString("N"));
+        CreatePrivate(local);
+        Ensure(Directory.Exists(unc) && unc.StartsWith(@"\\", StringComparison.Ordinal));
+        string external = Path.Combine(unc, "refused-" + Guid.NewGuid().ToString("N") + ".rhbackup");
+        Ensure(!BackupFiles.SupportedDestination(external) && !BackupFiles.SupportedDestination(unc, directory: true));
+        foreach (var type in new[] { DriveType.Removable, DriveType.Network, DriveType.CDRom, DriveType.Unknown })
+            Ensure(!BackupFiles.SupportedDestination(Path.Combine(local, "x.rhbackup"), _ => type));
+        var pair = await new BackupEngine(Registry()).ExportV2InternalAsync(Path.Combine(local, "published.rhbackup"), Guid.NewGuid(),
+            externalPath: external, externalOperation: Guid.NewGuid());
+        Ensure(pair.Local.State == V2PublicationState.Verified && pair.External.State == V2PublicationState.Failed && !File.Exists(external));
+        Console.WriteLine($"PASS V2 refuses UNC {unc} and removable/network/unknown volumes; local verified, nothing written there");
+    }
+
     public static Task RunAsync(string root)
     {
         if (!OperatingSystem.IsWindows())

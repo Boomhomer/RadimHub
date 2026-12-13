@@ -28,6 +28,18 @@ internal static class Program
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
+        if (OperatingSystem.IsWindows() && args is [var mirrorWork, "--managed-mirrors", var mirrorTarget] && Directory.Exists(mirrorWork) &&
+            Directory.Exists(mirrorTarget))
+        {
+            await ManagedTests.Mirrors(Path.GetFullPath(mirrorWork), Path.GetFullPath(mirrorTarget));
+            Console.WriteLine("PASS managed mirrors to " + Path.GetPathRoot(Path.GetFullPath(mirrorTarget)));
+            return 0;
+        }
+        if (OperatingSystem.IsWindows() && args is [var refuseWork, "--v2-refuse", var unc] && Directory.Exists(refuseWork))
+        {
+            await V2PublicationTests.RefuseAsync(Path.GetFullPath(refuseWork), unc);
+            return 0;
+        }
         bool inventoryOnly = args is [_, "--managed-inventory"];
         bool proofOnly = args is [_, "--managed-proof"];
         bool decisionsOnly = args is [_, "--managed-decisions"];

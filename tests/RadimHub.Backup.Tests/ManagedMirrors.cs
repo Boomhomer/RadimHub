@@ -3,7 +3,11 @@ using static RadimHub.Backup.AutomaticEvidence;
 
 internal static partial class ManagedTests
 {
-    internal static async Task Mirrors(string root)
+    internal static Task Mirrors(string root) => Mirrors(root, null);
+
+    // SPB-V2-08 (P-05/GAP-03): the same scenarios with the mirror destination on another fixed NTFS volume, under a private
+    // folder of the approved test target. Nothing outside that folder is written.
+    internal static async Task Mirrors(string root, string? destinationRoot)
     {
         if (!OperatingSystem.IsWindows()) return;
         foreach (string scenario in new[] { "copy", "confirm", "retry", "limit", "collision", "replace", "cancel", "different" })
@@ -12,8 +16,13 @@ internal static partial class ManagedTests
             var clock = new Clock();
             var owner = Owner(path, clock);
             owner.MigrateManaged(Profile, true);
-            string destination = Path.Combine(path, "destination");
-            V2PublicationTests.CreatePrivate(destination);
+            string destination = destinationRoot is null ? Path.Combine(path, "destination") : Private(destinationRoot);
+            if (destinationRoot is null) V2PublicationTests.CreatePrivate(destination);
+            else
+            {
+                Require(Path.GetPathRoot(destination) != Path.GetPathRoot(path));
+                File.WriteAllText(Path.Combine(path, ".managed-destination"), destination);
+            }
             owner.ConfigureManaged(Profile, 1, Policy with { Destination = AutomaticBackups.DirectoryIdentity(destination) });
             var local = (await owner.RunManagedAsync(Profile, null, default)).Single().Artifact!;
             string target = Path.Combine(destination, local.Name);
