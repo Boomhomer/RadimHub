@@ -1,0 +1,18 @@
+# Backup V2 – 07B-CLOSE
+
+Pracovní větev `feature/backup-v2`. Navazuje na [07B-FINAL](BACKUP_FORMAT_V2_07B_FINAL.md). Veřejný Shell dál používá V1.
+
+## Schválené zadání
+
+Zdroj je zadání SPB-V2-07B-CLOSE pro Claude (SHA-256 9dd61812e4041135f2e1983b40f21bbd2b9557a5c525cc6c9c38b0c683e1c9f4). Nahrazuje nedokončené zadání REVIEW. Výchozí revize je fd390e5440a3354a144591b6695ad1a4a65538a8, rozsah review cebeb94..fd390e5. Produktový rozsah je zmrazený: žádné nové funkce, obecné refaktory, protokoly ani kvalifikační etapy. Platí D-FIN-01 až 06, P-06 a CAL-R07/R09.
+
+1. **Review a opravy.** Cílené review se zaměřením na ztrátu dat, nekonzistenci, neoprávněný zápis nebo mazání, falešně hlášený úspěch a nefunkční schválené scénáře. P0/P1 opravit povinně, P2 jen při ohrožení dat, bezpečnosti nebo schválené funkce, ostatní do backlogu se zdůvodněním. D03 a Q08 rozlišit na diagnostickou odchylku a provozní riziko. Test nepřepisovat na PASS, žádné plošné retry. Kontroly vlastního kódu označit jako autorské. Nezávislé potvrzení patří jinému agentovi nejpozději před 08A, pokud je jejím předpokladem.
+2. **FIN-6 Prism.** V interní syntetické kompozici nad existujícím žurnálem: společná registrace čtyř cílů (bloby, manifest, profily, pracovní plocha), tatáž registrace pro zotavení před otevřením editorů a společné zmrazení všech vlastníků po celou operaci. Ověřit izolaci neúplné knihovny, stale plán, konflikt editoru, shodný blob, rollback, restart a uvolnění zámků. Replace v3 v rozsahu, starší vstupy a Merge zůstávají v kompatibilní cestě jen pro náhled. Apply v interním UI pouze s doloženým kontraktem. Bez automatického úklidu zotavení, nové trvalé autority retence Prismu a změny formátu archivu.
+3. **FIN-7 Správa.** V existujícím interním WinForms ověřit skutečný budget hold, neprázdnou migraci syntetických V1 fixtures, zrušení a timeout při dlouhém I/O a opětovné otevření rozhodnutí. Nejistá operace není úspěch, Busy/stale/zrušení zachovávají ochranu, retence vyžaduje platný důkaz, nic se nemaže bez schválení. Bez produkčního plánovače a automatické aktivace, trvalé důkazy jen v Shellu, bez GC sidecarů.
+4. **Kvalifikace a uzavření.** Rozsah testů podle AGENTS.md a skutečných změn: reprodukce závažných nálezů a nové scénáře, regrese dotčených domén, Backup/Restore a veřejné V1, audit integračních hranic, zamčený Release publish win-x64 do samostatného kandidáta. Vizuálně jen nové nebo změněné stavy UI. Existující harness, žádná paralelní infrastruktura. Výsledky PASS/FAIL/NOT RUN s rozsahem a revizí. Chybějící historický artefakt není PASS. 07B lze uzavřít, pokud FIN-6/7 splní interní rozsah, nezůstane vážný blokátor a veřejná V1 funguje. GO pro 08A je doporučení, nikoli oprávnění ji spustit.
+
+**Bezpečnostní meze.** Jen `feature/backup-v2`: žádný main, merge/PR, force push, vydání, změna verzí a changelogů, veřejná aktivace V2 ani zásah do `artifacts/current`. 08A/08B se nezahajuje. Žádný živý profil, NAS/SMB/UNC, živá migrace, retence nebo GC, odpojování médií ani výpadek napájení. Nový ověřený privátní syntetický kořen s chráněným ACL, oddělené TEMP/TMP, plný rozpočet plus 2 GiB rezerva. Při nejistotě zastavit zápis a zachovat důkazy. Žádné násilné odemykání ani plošný úklid, žádné další klony, worktree ani subagenti. Logické bloky commitovat a pushovat na pracovní větev. Pevná cesta: 07B-CLOSE → 08A → 08B → RELEASE.
+
+## Stav předání
+
+Rozpracováno. Vzdálená větev se během práce posunula na 8d8fdee, kde přibyla jen pravidla rozsahu v AGENTS.md. Se souhlasem uživatele proběhl fast-forward a práce pokračuje nad 8d8fdee. Implementace FIN-6/FIN-7 a kvalifikace následují v dalších commitech této etapy.
