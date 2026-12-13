@@ -239,7 +239,7 @@ internal static partial class BackupLab
         await page.Preview(false);
         Require(details.Text.Contains("Pouze náhled") && details.Text.Contains("Prism lze obnovit jen samostatně") && !apply.Visible,
             "merge " + details.Text);
-        form.Shot("close-prism-merge");
+        form.ShotThemes("close-prism-merge");
         mode.SelectedIndex = 1;
         await page.Preview(false);
         Require(details.Text.Contains("jedna obnova čtyř částí") && !details.Text.Contains("Pouze náhled") && apply.Visible && !apply.Enabled,
@@ -249,11 +249,11 @@ internal static partial class BackupLab
         Control scroll = apply;
         while (scroll is not ScrollableControl { AutoScroll: true }) scroll = scroll.Parent!;
         ((ScrollableControl)scroll).ScrollControlIntoView(apply);
-        form.Shot("close-prism-replace");
+        form.ShotThemes("close-prism-replace");
         await page.ApplyPlan();
         string message = Find<Label>(page, "restoreStatus").Text;
         Require(message == "Obnova testovacích dat byla dokončena." && !form.Context.Work.Blocked && ImageConverterTransfer.ReadAssets(
             PrismDirectory(form.Context)).Assets.Select(a => (a.Id, a.Sha256)).SequenceEqual(expected), message);
-        form.Shot("close-prism-committed");
+        form.ShotThemes("close-prism-committed");
     }
 }

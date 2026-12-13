@@ -83,7 +83,7 @@ internal static partial class BackupLab
         Require(migrated.Backups is [{ Format: 1, Sequence: null }], "V1 record");
         await page.LoadManaged();
         Require(evidence.Text.Contains("historická ochrana") || evidence.Text.Contains("chráněno"), evidence.Text);
-        form.Shot("close-migrated");
+        form.ShotThemes("close-migrated");
 
         Find<ComboBox>(page, "preset").SelectedIndex = 2;
         Find<CheckBox>(page, "plan" + BackupComponentIds.Shell).Checked = true;
@@ -101,7 +101,7 @@ internal static partial class BackupLab
         string hold = await Command(page, M.Now);
         Require(hold.Contains("Nedostatek místa") && owner.InspectManaged(lab.ProfileId) is { Capture: null } s1 &&
             s1.Revision == before && s1.Backups.Length == 1, hold);
-        form.Shot("close-budget");
+        form.ShotThemes("close-budget");
 
         // 3. Budget hold of the engine: the page measured enough space, the engine's own check before the reservation does
         //    not. The plan is held for a decision; nothing is reserved and the page does not report a success.
@@ -119,7 +119,7 @@ internal static partial class BackupLab
         held = owner.InspectManaged(lab.ProfileId);
         Require(engine.Contains("nedostatek místa") && held.Capture == null && held.Backups.Length == 1 && held.Plans.Single().NeedsDecision,
             engine + " calls=" + calls);
-        form.Shot("close-engine-hold");
+        form.ShotThemes("close-engine-hold");
         lab.ManagedAvailable = null;
         await page.LoadManaged();
         Require(!Find<ComboBox>(page, "command").Items.Cast<DraftPage.Command>().Any(c => c.Request.Action == M.Remove), "removal offered");
@@ -145,7 +145,7 @@ internal static partial class BackupLab
         Require(lab.Work.Busy && !Find<HubButton>(page, "execute").Enabled, "busy");
         await page.LoadManaged();
         Require(Find<ComboBox>(page, "command").Items.Count == 0, "second command while busy");
-        form.Shot("close-busy");
+        form.ShotThemes("close-busy");
         lab.Work.Cancel();
         release.Set();
         await running;
@@ -155,7 +155,7 @@ internal static partial class BackupLab
         var after = owner.InspectManaged(lab.ProfileId);
         Require(!cancelled.Contains("ověřena") && (cancelled.Contains("Zrušeno") || cancelled.Contains("Přerušeno")) &&
             after.Capture == null && after.Backups.Length == 1, cancelled);
-        form.Shot("close-cancelled");
+        form.ShotThemes("close-cancelled");
 
         // 5. Another long operation holds the profile: the page waits for nothing and changes nothing.
         var blocker = new AutomaticBackups(lab.Engine, lab.Managed);
@@ -175,7 +175,7 @@ internal static partial class BackupLab
         string busy = await Command(page, M.Recover);
         Require((busy.Contains("obsazen") || busy.Contains("jiná úloha") || busy.Contains("zastaral")) &&
             owner.InspectManaged(lab.ProfileId).Revision == revision, busy);
-        form.Shot("close-held");
+        form.ShotThemes("close-held");
         free.Set();
         var finished = await other.WaitAsync(TimeSpan.FromSeconds(60));
         Require(finished.Outcome == LocalOutcome.Verified, "blocker " + finished.Outcome);
@@ -200,11 +200,11 @@ internal static partial class BackupLab
         var evidence = Find<Label>(page, "evidence");
         ((ScrollableControl)evidence.Parent!.Parent!).ScrollControlIntoView(evidence);
         Require(evidence.Text.Contains("nutné rozhodnutí") && evidence.Text.Contains("důkaz none"), evidence.Text);
-        form.Shot("close-reopened");
+        form.ShotThemes("close-reopened");
         string local = await Command(page, M.LocalOnly, c => c.Request.Id == id);
         var item = new AutomaticBackups(lab.Engine, lab.Managed).InspectManaged(lab.ProfileId).Backups.Single(b => b.Id == id);
         Require(local.Contains("výslovně jen místní") ? item.External!.Settled : item.External!.State == MirrorState.NeedsDecision, local);
-        form.Shot("close-decided");
+        form.ShotThemes("close-decided");
         return id;
     }
 }

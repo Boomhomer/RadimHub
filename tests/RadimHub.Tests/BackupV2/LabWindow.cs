@@ -12,6 +12,16 @@ internal static class LabShots
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool PrintWindow(nint hwnd, nint dc, int flags);
 
+    // SPB-V2-08: the same state in both themes (the CLOSE states were captured in Dark only). The theme switch changes no data.
+    internal static void ShotThemes(this V2Window form, string state)
+    {
+        var current = form.CurrentTheme;
+        form.Shot(state);
+        form.Theme(current == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark);
+        form.Shot(state);
+        form.Theme(current);
+    }
+
     internal static void Shot(this V2Window form, string state, int percent = 100)
     {
         form.Update();
