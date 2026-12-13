@@ -178,15 +178,16 @@ internal static partial class TransactionTests
 
     internal static Task Passes(string root) => Passes(root, [2, 32]);
 
-    // SPB-V2-08 (GAP-02): the same passes over a large collection with a large original, at the 4160 MiB of --tx-large.
-    // The fixed NTFS volume must hold six copies plus 4 GiB (the --tx-large budget, above the 2 GiB reserve) before any write.
-    internal static Task LargeCollection(string root)
+    // SPB-V2-08 (GAP-02): the same passes over a collection with an original of the given size (4160 MiB = --tx-large; the
+    // approved reduced qualification uses a representative 64-128 MiB). The fixed NTFS volume must hold six copies plus
+    // 4 GiB (the --tx-large budget, above the 2 GiB reserve) before any write.
+    internal static Task LargeCollection(string root, long mib = 4160)
     {
         var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!);
         Require(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS" &&
-            drive.AvailableFreeSpace >= 6 * (4160L << 20) + (4L << 30));
+            mib > 0 && drive.AvailableFreeSpace >= 6 * (mib << 20) + (4L << 30));
         Console.WriteLine($"ENV {Environment.Version} {drive.Name} NTFS free={drive.AvailableFreeSpace}");
-        return Passes(root, [4160]);
+        return Passes(root, [mib]);
     }
 
     private static async Task Passes(string root, long[] sizes)

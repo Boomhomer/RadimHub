@@ -26,6 +26,11 @@ internal static class Program
             await TransactionTests.LargeCollection(collectionWork);
             return 0;
         }
+        if (args is [var sizedWork, "--tx-collection", var sized] && Directory.Exists(sizedWork) && long.TryParse(sized, out long mib))
+        {
+            await TransactionTests.LargeCollection(sizedWork, mib);
+            return 0;
+        }
         if (args is [var txRoot, "--tx-child", var pointName])
             return await TransactionTests.Child(txRoot, pointName);
         if (args is [var previewRoot, "--v2-04-preview-child", var point])
