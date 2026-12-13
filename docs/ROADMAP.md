@@ -67,6 +67,16 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-08-FINAL • pracovní větev • 13. 12. 2026
+
+[Praktická kvalifikace a akceptace](BACKUP_FORMAT_V2_08_FINAL.md) spojuje 08A a 08B. Rozsah byl uživatelem zredukován a testování ukončeno. Produkční zdroje jsou shodné s b8036dd. Výsledky jsou autorské.
+
+| Oblast | Stav |
+|---|---|
+| 08A | PASS: ZIP64 10 GiB, 10 000 položek, transakce 4160 MiB, kolekce 128 MiB s kontrolou obsahu, kopie V2 D→E, odmítnutí UNC a přenosných svazků, Q08. NOT RUN: E mimo kopii, velké kolekce, NAS, média, napájení, fyzické DPI, více monitorů, Light stavy CLOSE. |
+| 08B | Kandidát d9bf597 připraven (audit a publikovaná V1 nad ním NOT RUN). Úplná regrese v 08 NOT RUN, převzatá regrese CLOSE nad shodnými zdroji. D03 a Q08 navrženy k přijetí. |
+| Verdikt | Podmíněné GO pro vydání s veřejnou V1 a neaktivní V2: přijetí D03/Q08, úplná předvydávací regrese nebo výslovná výjimka, rozhodnutí o verzích a merge. Veřejná V2 NO-GO. |
+
 ### SPB-V2-07B-CLOSE • pracovní větev • 13. 12. 2026
 
 [Uzavření 07B](BACKUP_FORMAT_V2_07B_CLOSE.md) dokončuje FIN-6 a FIN-7 nad FINAL. Testovaná revize je b8036dd. Výsledky jsou autorské. Veřejný Shell používá V1.
