@@ -1,5 +1,17 @@
 # Pracovní prostředí RadimHubu
 
+## Řízení rozsahu a dokončování etap
+
+- Schválené zadání, rozsah, akceptační kritéria a podmínky vydání jsou závazné. Před implementací je vyjasni v přiměřeném rozsahu; během práce je svévolně nerozšiřuj.
+- Implementuj nejmenší přiměřené řešení, které splní schválené zadání a zachová stávající bezpečnostní, datové a kompatibilitní kontrakty. Neprováděj oportunistické refaktory, nové funkce ani architektonická rozšíření mimo zadání.
+- Změnu rozsahu navrhni pouze tehdy, když konkrétní doložený problém brání splnění zadání nebo ohrožuje bezpečnost, integritu dat či základní funkčnost. Popiš důvod, minimální nutnou změnu, dopad na dokončení a alternativy. Před rozšířením si vyžádej výslovný souhlas uživatele. Běžné opravy uvnitř schváleného rozsahu nový souhlas nevyžadují.
+- Nové nápady, nepovinná vylepšení, kosmetiku a neblokující technický dluh stručně eviduj v existujícím backlogu nebo předání. Neimplementuj je ani z nich nevytvářej nové podmínky dokončení bez schválení.
+- Review ověřuje schválené požadavky a skutečná rizika změn; není příležitostí k rozšiřování produktu. Povinně řeš kritické a závažné vady a další vady, které prokazatelně brání akceptaci nebo ohrožují data či bezpečnost. Závažnost odůvodni konkrétním dopadem, nikoli pouze hypotetickou možností.
+- Po opravě proveď cílené ověření opravy a skutečně dotčených závislostí podle sekce Rozsah testování. Neopakuj plošná review a kvalifikace bez doloženého důvodu; již ověřené výsledky přebírej podle pravidel testování. Zachovej schválené nezávislé kontroly a bezpečnostní brány.
+- Po splnění akceptačních kritérií etapu uzavři a předej k nejbližší schválené bráně. Nepřidávej další mezietapy, reporty, audity ani podmínky jen proto, že existuje prostor pro další zdokonalení. Neúspěšné povinné testy a skutečné blokátory nesmíš skrýt ani obejít.
+- Při plánování zohledni čas, výpočetní náklady, limity agentů a dopad na ostatní priority projektu. Dokumentaci, testování a checkpointy udržuj úměrné riziku a rozsahu. Cílem je bezpečně dokončit schválený produkt, ne maximalizovat množství vývojových činností.
+- Tato pravidla platí pro implementační i kontrolní agenty a pro přípravu jejich zadání. Nemění již schválené bezpečnostní podmínky ani oprávnění k merge, vydání nebo publikaci.
+
 ## Verzování
 
 - Shell a všechny stávající i budoucí moduly mají vlastní nezávislou verzi ve tvaru `MAJOR.MINOR.PATCH`. Jediným zdrojem čísla verze každé komponenty je vlastnost `<Version>` v jejím souboru `.csproj`.
