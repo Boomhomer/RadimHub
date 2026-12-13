@@ -56,6 +56,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 - [BACKUP_FORMAT_V2](BACKUP_FORMAT_V2.md)
 - [BACKUP_FORMAT_V2_REVIEW](BACKUP_FORMAT_V2_REVIEW.md)
+- [Backup V2 – zpřístupnění v Nastavení ACTIVATE-RELEASE](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md)
 - [Backup V2 – kvalifikace a akceptace 08-FINAL](BACKUP_FORMAT_V2_08_FINAL.md)
 - [Backup V2 – uzavření 07B-CLOSE](BACKUP_FORMAT_V2_07B_CLOSE.md)
 - [Backup V2 – pracovní předání 07B-FINAL](BACKUP_FORMAT_V2_07B_FINAL.md)

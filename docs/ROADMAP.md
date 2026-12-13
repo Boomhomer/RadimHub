@@ -67,6 +67,17 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-ACTIVATE-RELEASE • pracovní větev • 13. 12. 2026
+
+[Zpřístupnění V2 v Nastavení](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md): ruční záloha, načtení zálohy, obnova s restartem a
+automatika po výslovném zapnutí. V1 zůstává beze změny. Výsledky jsou autorské.
+
+| Oblast | Stav |
+|---|---|
+| Testy | Produkční cesta 6/6, published kandidát 8/8 (V1 + V2), lab 18/18, V1 konzumenti 59/59, audit PASS, vizuální kontrola PASS. |
+| Omezení | Bez produkční retence a externí kopie ruční zálohy; úplná regrese a nezávislé review NOT RUN. |
+| Verdikt | GO pro vydání dostupné V2 po rozhodnutí o D03/Q08, regresi, nezávislé kontrole, verzích a merge. |
+
 ### SPB-V2-08-FINAL • pracovní větev • 13. 12. 2026
 
 [Praktická kvalifikace a akceptace](BACKUP_FORMAT_V2_08_FINAL.md) spojuje 08A a 08B. Rozsah byl uživatelem zredukován a testování ukončeno. Produkční zdroje jsou shodné s b8036dd. Výsledky jsou autorské.

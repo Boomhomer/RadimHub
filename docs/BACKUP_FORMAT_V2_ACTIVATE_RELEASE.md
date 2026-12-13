@@ -79,40 +79,101 @@ tohoto balíku po předání funkčního kandidáta.
   - `V2Grant`, `V2Context` a syntetické fixtures zůstávají beze změny izolované.
   - Stránky V2 (ruční záloha, automatické zálohy, obnova) pracují nad společnou bází `V2Session`. Laboratorní `V2Context` i
     produkční `V2Live` ji rozšiřují.
-- **Úložiště.** Všechna úložiště jsou soukromé adresáře (vlastník a SYSTEM) v datové složce RadimNexusu:
-  - `Backups\V2` – ruční a importované archivy;
-  - `Backups\V2-stage` – staging náhledu;
-  - `Backups\Managed` – nová oddělená evidence automatických záloh V2.
+- **Úložiště.** Všechna úložiště jsou soukromé adresáře (vlastník a SYSTEM) v datové složce RadimNexusu
+  `Backups\V2`. Vznikají až první akcí uživatele:
+  - `Backups\V2\archives` – ruční a importované archivy;
+  - `Backups\V2\stage` – staging náhledu a pracovní adresář automatiky;
+  - `Backups\V2\managed` – nová oddělená evidence automatických záloh V2.
+  - Pracovní adresáře evidence musí být sourozenci evidence, proto jsou všechny tři pod jedním kořenem.
   - Evidence V1 v `Backups\Automatic` zůstává beze změny. Nemigruje se a nemaže.
-- **Import.**
-  - Archiv mimo `Backups\V2` se nejprve ověřenou kopií zveřejní do `Backups\V2`, a to existující publikací V2 se
-    shodou otisku.
-  - Zdroj musí ležet na pevném místním disku.
-  - Plán se váže na identitu, délku a SHA-256 ověřené kopie. Transakce ji ověřuje znovu.
+  - Ruční záloha V2 nemá automatickou externí kopii. Stránka uvádí cestu a doporučuje kopii na jiný disk.
+- **Import („Načíst zálohu“).**
+  - Archiv `.rhbackup` z pevného místního disku se zveřejní jako ověřená kopie v `Backups\V2\archives`
+    (`<název>-import-<čas>.rhbackup`), existující publikací V2 se shodou otisku SHA-256.
+  - UNC, síťové, výměnné a neznámé svazky, dokument V1 i poškozený archiv se odmítnou. Viditelný soubor nevznikne;
+    zůstanou jen skryté záznamy protokolu publikace, jako u každé publikace V2.
+  - Obnova čte jen soubor přímo v `archives`. Ověření uloží pečeť (identita, délka, SHA-256), náhled i transakce ji
+    ověřují znovu. Účtenka téže relace se nevyžaduje.
 - **Registrace.**
   - Sada Prism se připojuje k plánovači před startovním zotavením.
   - Pathfinder registruje lokalizovaný cíl se skutečnou cestou a produkčním mutexem, pokud dokument existuje. Jinak zůstává
     původní cíl V1, takže obnova V1 na nové instalaci dokument dál vytvoří. Pathfinder je pak ve V2 jen náhledem do
     dalšího startu.
 - **Obnova.**
-  - `RecoveryLifecycle.ApplyV2Async` sdílí s V1 jeden průběh: zmrazení editorů, pozastavení úloh, drain, transakci na
-    sdíleném gate a blokaci po potvrzení nebo bloku.
-  - Po potvrzené obnově následuje řízený restart jako u V1.
+  - `RecoveryLifecycle.ApplyAsync<T>` (interní, obecný) sdílí s V1 jeden průběh: zmrazení editorů, pozastavení úloh, drain,
+    transakci na sdíleném gate a blokaci po potvrzení nebo bloku. Veřejná metoda V1 jen deleguje.
+  - Po potvrzené obnově následuje řízený restart jako u V1 (`ShellComposition.RestartAsync`).
 - **Automatika.**
   - Výchozí stav je bez evidence a bez plánu. Evidenci založí, plán uloží a povolí až výslovná akce uživatele.
   - Časovač Shellu po kontrole V1 spustí cyklus V2 jen při splatném povoleném plánu nebo přerušené operaci. Nikdy neběží
     souběžně s V1.
-  - Retence se v produkci nevyžaduje, protože doklad obnovitelnosti lze vytvořit jen v syntetickém prostředí. Zálohy
-    zůstávají chráněné a UI to vysvětluje.
+  - Retence se v produkci neprovádí, protože doklad obnovitelnosti lze vytvořit jen v syntetickém prostředí. Odebrání i
+    kvalifikace se odmítnou, zálohy zůstávají chráněné a UI to vysvětluje.
+  - Rozšířená kopie do druhého cíle se v produkci nenabízí.
+- **Nastavení.** Nastavení › Zálohování má za kartami V1 tři karty V2: „Ruční záloha V2“, „Automatické zálohy V2“ a
+  „Obnova V2“. Stránky jsou sdílené s laboratorním oknem.
+
+## Výsledky ověření
+
+Všechny výsledky jsou autorské a nově naměřené 13. 12. 2026 nad zdroji `78329a9`, pokud není uvedeno jinak. Data jsou
+syntetická, v řádu KB, v izolovaných kořenech pod `artifacts/spb-v2-activate-release/`.
+
+| Oblast | Výsledek |
+|---|---|
+| Produkční cesta (`--backup-v2-lab live`) | PASS 6/6: registrace Prism (4 části) a Pathfinderu; ruční export → změna dat → ověření → náhled → špatné potvrzení odmítnuto → Replace Committed → zapisovatelé zavřeni → řízený restart → staré editory nic nepřepsaly → nástupce Clean; import ověřenou kopií, odmítnutí V1, poškozeného archivu, UNC a souboru mimo `archives`; zrušení a změněný zdroj po náhledu bez změny dat; automatika vypnutá bez zápisu → evidence → plán → jeden běh časovačem Shellu → nesplatný podruhé → odebrání a kvalifikace odmítnuty → pozastavení během obnovy → evidence V1 bajtově beze změny; zabití procesu v `AfterApply` → start RolledBack s vysvětlením. |
+| Publikovaný kandidát (`--settings-published`) | PASS 8/8: sedm scénářů V1 (replace, merge, restart-failure, startup-recovery, startup-blocked, záznam automatiky, kopírovaný kořen) a nový scénář V2 přes UI Nastavení (ruční export, odmítnutí UNC, import, ověření, náhled, Replace Calendaru, automatický restart, nástupce s obnoveným Calendarem a nezměněnými ostatními komponentami). |
+| Audit hranic | `boundary` a `audit-candidate` PASS, 4 schválené produkční vstupy, 0 neočekávaných; kandidát `RadimHub.Shell.dll` SHA-256 `9BC460BE…D48234`. |
+| Regrese dotčených lab scénářů | PASS 18/18: manual, draft, preview, apply, commands, read, space, prism-set, managed, coverage, recovery, pathfinder, lifecycle, prism-context (včetně pádů), ui-plain, managed-ui, managed-ui-close, boundary. |
+| Regrese konzumentů V1 | PASS 59/59: `--settings-composition` 22, `--settings-shell` 7, `--settings-rozcestnik` 14, `--settings-integration` 15, `--settings-backup-ui` 1 (5 měřítek, oba motivy). |
+| Build konzumentů | RadimHub.Tests, Backup.Tests, Restore.Tests, Backup.Compatibility.Tests, Kalendar.Tests: 0 chyb, 0 varování (locked restore). |
+| Vizuální kontrola | `live-visual`: 24 snímků tří karet V2, světlý a tmavý motiv, automatika vypnutá a zapnutá, horní i spodní část; snímky V2 z publikovaného kandidáta. Bez ořezu a překryvu. |
+
+**Brány (cíleně, autorsky):**
+- P-01 parser: beze změny; import i obnova čtou přes stávající `V2Reader`. Dokument V1 a poškozený archiv odmítnuty.
+  Fuzz a objemové testy převzaty z CLOSE/08.
+- P-03 produkční zotavení: zabití uvnitř transakce V2 produkční kompozice → RolledBack; published startup-recovery PASS.
+- P-04/06: výchozí stav vypnuto, žádná migrace, evidence V1 beze změny, retence bez dokladu odmítnuta.
+- P-05 prostředí: UNC odmítnuto v lab i v publikovaném EXE. Výměnná média a NAS převzaty z 08 (odmítnutí).
+
+**Opravy nalezené během ověření:** text úlohy automatiky V2 ve stavovém řádku byl ze surových výčtů („Verified,
+NotRequested“), nyní české shrnutí; poznámka ruční zálohy tvrdila rozepsanou poznámku Calendaru i bez ní, nyní
+neutrální text.
+
+## Omezení a neověřené oblasti
+
+- Úplná předvydávací regrese NOT RUN (vyžaduje souhlas nebo výslovnou výjimku).
+- Nezávislé review NOT RUN; všechny výsledky jsou autorské.
+- Souhlas se Synapse v ruční záloze V2 produkční cestou NOT RUN (stejné úložiště souhlasu jako V1, ověřené v published
+  replace; v lab V2 PASS).
+- Karty V2 vizuálně jen ve standardní velikosti a nativním DPI; minimální okno a měřítka NOT RUN (V1 stránky PASS).
+- Fyzické DPI, více monitorů, NAS, fyzická výměnná média a výpadek napájení NOT RUN (stejně jako 08).
+- Ruční záloha V2 nemá externí kopii; uživatel ji kopíruje sám. Retence v produkci neprobíhá; plán po dosažení počtu
+  nové zálohy nepořizuje.
+- Pathfinder bez existujícího dokumentu je ve V2 jen náhledem do dalšího startu.
+
+## Backlog (neblokující)
+
+- Detail evidence automatiky V2 ukazuje technické názvy („Retence • Satisfied“, „manual / unknown“); sdíleno s laboratorní
+  stránkou.
+- Odmítnutý import zanechá skryté záznamy protokolu publikace (desítky bajtů); úklid není součástí rozsahu.
+
+## Otázka pro nezávislou kontrolu (Ruby), pokud bude vyžadována
+
+Diff `73ad721..78329a9 -- src` (20 souborů, +873/−216). Prosím o potvrzení: (1) `RecoveryLifecycle.ApplyAsync<T>`
+zachovává průběh V1 (zmrazení, drain, gate, blokace po commitu); (2) `V2Live.Verify/ApplyAsync` váže plán na pečeť
+ověřeného archivu a nejistý stav nikdy nehlásí jako úspěch; (3) `V2Live.CheckScheduledAsync` nic nespustí bez evidence
+a povoleného plánu a neběží souběžně s V1; (4) registrace Pathfinderu a sady Prism před startovním zotavením.
 
 ## Stav předání
 
-- **Dokončeno:**
-  - převzetí;
-  - kontrola repozitáře (HEAD `24884b1` = remote, `main` `30c7c6e`, čistý strom);
-  - studium;
-  - návrh zapojení;
-  - soukromý kořen `artifacts/spb-v2-activate-release/` s ACL pro uživatele a SYSTEM.
-- **Rozpracováno:** implementace produkčního zapojení.
-- **Testy:** zatím žádné.
-- **Další krok:** `V2Session`, `V2Live`, `RecoveryLifecycle.ApplyV2Async`, registrace a stránky v Nastavení.
+- **Dokončeno:** produkční zapojení V2 v Nastavení, import, obnova s restartem, automatika s opt-in, testy produkční
+  cesty, published scénář V2, audit, vizuální kontrola, locked Release win-x64 kandidát
+  `artifacts/spb-v2-activate-release/candidate/` (Git ho nepřenáší; na jiném počítači je nutné nové sestavení).
+- **Rozpracováno:** nic.
+- **Verdikt:** GO pro vydání uživatelsky dostupné V2 v kvalifikovaném rozsahu, bez známého závažného blokátoru, po
+  rozhodnutích níže.
+- **Čeká na rozhodnutí uživatele:** přijetí D03 a Q08; úplná regrese nebo výslovná výjimka; nezávislá kontrola;
+  verze a changelogy; merge do `main`; aktualizace `artifacts/current`.
+- **Návrh verzí (diff proti `main`):** Backup 1.2.0 → 1.3.0, Restore 1.0.1 → 1.1.0, Integration 1.1.0 → 1.2.0,
+  Shell 0.6.1 → 0.7.0, Prism (ImageConverter.Module) 0.7.0 → 0.8.0, Rozcestník 1.15.0 → 1.16.0, Calendar 0.5.0 → 0.6.0.
+  Core a Contracts beze změny.
