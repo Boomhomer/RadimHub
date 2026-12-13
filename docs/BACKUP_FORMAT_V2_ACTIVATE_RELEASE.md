@@ -179,4 +179,6 @@ a povoleného plánu a neběží souběžně s V1; (4) registrace Pathfinderu a 
 - **Vydávací kandidát:** sestaven ze zdrojů `57f608e` (locked Release win-x64, `artifacts/spb-v2-activate-release/candidate/`),
   `RadimHub.Shell.dll` 0.7.0, SHA-256 `EF22A684…1A15E1E`. Nad ním: audit kandidáta PASS, published 8/8 PASS, test verzí
   PASS. Test verzí měl Shell natvrdo 0.6.0 a selhával už na `main` (Shell 0.6.1); sjednocen na 0.7.0.
-- **Čeká na souhlas:** merge do `main` a aktualizace `artifacts/current`.
+- **Vydáno (13. 12. 2026, se souhlasem uživatele):** merge do `main` jako `b9b3198`. `artifacts/current` obsahuje
+  Release win-x64 (framework-dependent, bez symbolů) z `b9b3198`, Shell 0.7.0, 235 souborů. Shodné sestavení prošlo
+  published smoke 8/8 (V1 + V2). Na jiném počítači je potřeba nové sestavení.
