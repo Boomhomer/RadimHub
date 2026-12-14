@@ -188,7 +188,7 @@ internal static partial class BackupLab
         using (var shell = new LiveShell(live))
         {
             var v2 = shell.V2;
-            Require(!Directory.Exists(v2.Root) && shell.Pages.Select(p => p.Title).SequenceEqual(["Ruční záloha V2", "Automatické zálohy V2", "Obnova V2"]),
+            Require(!Directory.Exists(v2.Root) && shell.Pages.Select(p => p.Title).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova"]),
                 "nothing before the first action");
             Step("roundtrip inspect");
             var review = v2.InspectSelection([BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.Kalendar]);
@@ -456,6 +456,11 @@ internal static partial class BackupLab
         var live = NewLive();
         RozcestnikIntegrationTests.CreateFile(live.Links);
         Seed(live, "Vizuální kontrola", HubTheme.Light);
+        // A plan enabled in V1 only (every 3 days, keep 7), without V2 evidence.
+        var schedules = new BackupScheduleStore(live.Paths);
+        schedules.SaveLocal(schedules.Load(), new() { Enabled = true, IntervalDays = 3, Retention = 7 });
+        string schedule = Directory.GetFiles(live.Paths.ShellDirectory, "backup-schedule*.json").Single();
+        byte[] scheduleBytes = File.ReadAllBytes(schedule);
         using var shell = new LiveShell(live);
         var v2 = shell.V2;
         var form = shell.Form;
@@ -470,35 +475,43 @@ internal static partial class BackupLab
         LiveTree(form).OfType<HubButton>().Single(b => b.Name == "SettingsSection4").PerformClick();
         Application.DoEvents();
         var tabs = LiveTree(form).OfType<TabControl>().Single(t => t.Name == "SettingsBackupTabs");
-        Require(tabs.TabPages.Cast<TabPage>().Skip(3).Select(t => t.Text).SequenceEqual(["Ruční záloha V2", "Automatické zálohy V2", "Obnova V2"]),
-            "V2 tabs " + string.Join(",", tabs.TabPages.Cast<TabPage>().Select(t => t.Text)));
+        Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova"]),
+            "backup tabs " + string.Join(",", tabs.TabPages.Cast<TabPage>().Select(t => t.Text)));
+        // SPB-V2-CLEANUP: the enabled V1 plan is announced and its interval prefilled; nothing is enabled or written.
+        var automatic = tabs.TabPages[1];
+        Require(LiveTree(automatic).OfType<Label>().Single(l => l.Name == "formerPlan").Text.Contains("každých 3 dny", StringComparison.Ordinal) &&
+            LiveTree(automatic).OfType<TextBox>().Single(b => b.Name == "hours").Text == "72" && !Directory.Exists(v2.Managed) &&
+            File.ReadAllBytes(schedule).SequenceEqual(scheduleBytes), "former V1 plan");
         var review = v2.InspectSelection([BackupComponentIds.Shell, BackupComponentIds.Kalendar]);
         Require(Pumped(() => v2.Publish(review, true, null)).State == V2PublicationState.Verified, "export");
         void Capture(string state)
         {
-            foreach (var theme in new[] { HubTheme.Light, HubTheme.Dark })
+            foreach (var (theme, small) in new[] { (HubTheme.Light, false), (HubTheme.Dark, false), (HubTheme.Light, true), (HubTheme.Dark, true) })
             {
                 form.SetTheme(theme);
-                for (int tab = 3; tab < 6; tab++)
+                form.Size = small ? form.MinimumSize : new(1180, 780);
+                form.PerformLayout();
+                string size = small ? "-min" : "";
+                for (int tab = 0; tab < 3; tab++)
                 {
-                    tabs.SelectedIndex = 0;
+                    tabs.SelectedIndex = (tab + 1) % 3;
                     Application.DoEvents();
                     tabs.SelectedIndex = tab;
                     var settle = Stopwatch.StartNew();
                     while (settle.Elapsed < TimeSpan.FromMilliseconds(800)) { Application.DoEvents(); Thread.Sleep(10); }
-                    if (state == "on" && tab == 4)
+                    if (state == "on" && tab == 1)
                     {
                         LiveTree(tabs.SelectedTab!).OfType<HubButton>().Single(b => b.Text == "Načíst evidenci a možnosti").PerformClick();
                         var load = Stopwatch.StartNew();
                         while (load.Elapsed < TimeSpan.FromSeconds(2)) { Application.DoEvents(); Thread.Sleep(10); }
                     }
-                    ShellUiTests.Capture(form, Path.Combine(shots, $"{state}-{theme}-{tab - 2}.png"));
+                    ShellUiTests.Capture(form, Path.Combine(shots, $"{state}-{theme}{size}-{tab + 1}.png"));
                     var scroll = LiveTree(tabs.SelectedTab!).OfType<ScrollableControl>()
                         .FirstOrDefault(c => c.AutoScroll && c.VerticalScroll.Visible);
                     if (scroll is null) continue;
                     scroll.AutoScrollPosition = new Point(0, scroll.DisplayRectangle.Height);
                     Application.DoEvents();
-                    ShellUiTests.Capture(form, Path.Combine(shots, $"{state}-{theme}-{tab - 2}-bottom.png"));
+                    ShellUiTests.Capture(form, Path.Combine(shots, $"{state}-{theme}{size}-{tab + 1}-bottom.png"));
                     scroll.AutoScrollPosition = Point.Empty;
                 }
             }

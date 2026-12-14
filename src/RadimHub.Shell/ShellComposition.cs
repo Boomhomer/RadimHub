@@ -73,10 +73,15 @@ internal sealed class ShellComposition
     /// <summary>How long a restore waits for the frozen modules and their tasks to drain before it is refused.</summary>
     public static TimeSpan DrainTimeout { get; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>The automatic copies of the scheduler live in their own directory of the RadimHub data root.</summary>
+    /// <summary>
+    /// The former V1 automatic backups (SPB-V2-CLEANUP: no longer created, read or removed; user files stay as they are).
+    /// </summary>
     public string AutomaticBackupDirectory => Path.Combine(Paths.Root, "Backups", "Automatic");
 
-    /// <summary>The automatic backups of the Shell created last by <see cref="CreateShell"/>.</summary>
+    /// <summary>The root of Backup V2 in the RadimHub data root (archives, staging and the managed evidence).</summary>
+    public string BackupDirectory => Path.Combine(Paths.Root, "Backups", "V2");
+
+    /// <summary>The background timer of the automatic V2 backups of the Shell created last by <see cref="CreateShell"/>.</summary>
     public ShellBackupScheduler? Scheduler { get; private set; }
 
     /// <summary>Set when the Shell closed for the controlled restart after a committed restore.</summary>
@@ -127,52 +132,34 @@ internal sealed class ShellComposition
             return form?.CloseWithoutSavingAsync() ?? Task.FromResult(false);
         }, () => FaultedRestoreGuidance(host));
         RestoreEditors = editors;
-        var automatic = new AutomaticBackups(Backup, AutomaticBackupDirectory);
         var approval = SettingsXmlApproval.Production(Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), XmlApproval);
-        var scheduler = Scheduler = new ShellBackupScheduler(ScheduleStore, automatic, Registry.Backups, approval, Tasks,
-            () => Lifecycle.CanRestore);
+        var scheduler = Scheduler = new ShellBackupScheduler();
         // A faulted module refuses already here, before any draft is saved (RN-02.1); the freeze refuses again.
         Func<IReadOnlyCollection<string>, Task<string?>> prepare =
             _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml, memoir);
         // SPB-V2-ACTIVATE-RELEASE: the production Backup V2 over this composition (the only production entry into V2). It
-        // shares the gate, planner, engine, editors, restart and approval of V1; the timer checks its own evidence after V1.
+        // shares the gate, planner, engine, editors and restart; SPB-V2-CLEANUP: it is the only global backup and scheduler.
         var v2 = new BackupV2.V2Live(Paths, Lifecycle, Backup, Tasks, editors, approval, prepare, RestartAsync, settings.Retire)
         {
-            SaveMemoir = memoir.SaveForBackup
+            SaveMemoir = memoir.SaveForBackup,
+            CalendarDraft = () => kalendar.HasUnsavedNote
         };
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
-        var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,
-            Lifecycle.Planner, new SettingsRestoreRunner(
-                (plan, token) => ApplyAsync(editors, plan, token),
-                prepare,
-                RestartAsync,
-                settings.Retire), Synthetic: false)
+        var adapters = new SettingsAdapters([], Synthetic: false)
         {
-            XmlApproval = approval, Scheduler = scheduler,
-            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), AutomaticBackupDirectory),
+            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory),
             V2Pages = v2.Pages
         };
         V2 = v2;
-        // The home overview (RN-03.1) reads only: the Calendar file without opening the module, the schedule preferences,
-        // the time of the last verified automatic copy and the scheduler's notice. Nothing here creates, writes or backs up.
+        // The home overview (RN-03.1) reads only: the Calendar file without opening the module and the evidence of the
+        // automatic V2 backups. Nothing here creates, writes or backs up.
         var homeSources = new HomeSources(
             () => CalendarTransfer.Read(Paths.ModuleDirectory(BackupComponentIds.Kalendar)),
             () =>
             {
                 var managed = v2.ReadAutomaticStatus();
-                try
-                {
-                    SchedulePreferences preferences = ScheduleStore.Load().Preferences;
-                    return new BackupReading(preferences.Enabled, preferences.IntervalDays, automatic.LastSuccess(),
-                        managed.Status, managed.Verified);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
-                    ArgumentException or System.Text.Json.JsonException)
-                {
-                    return new BackupReading(false, 0, null, managed.Status, managed.Verified, V1Unavailable: true);
-                }
-            },
-            () => scheduler.Notice);
+                return new BackupReading(managed.Status, managed.Verified);
+            });
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
@@ -214,15 +201,6 @@ internal sealed class ShellComposition
         var names => $"Moduly {string.Join(", ", names)} se při zavření záložky nepodařilo bezpečně ukončit. Restartujte " +
             "RadimNexus a obnovu spusťte znovu."
     };
-
-    private async Task<RestoreResult> ApplyAsync(ShellRestoreEditors editors, RestorePlan plan, CancellationToken token)
-    {
-        try { return await Lifecycle.ApplyAsync(plan, plan.ConfirmationHash, editors, DrainTimeout, token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested && editors.Refusal is { } guidance)
-        {
-            throw new RestoreEditorsRefusedException(guidance);
-        }
-    }
 
     private async Task<bool> RestartAsync()
     {

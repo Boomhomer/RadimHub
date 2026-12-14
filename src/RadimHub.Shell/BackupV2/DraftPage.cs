@@ -24,11 +24,20 @@ internal sealed partial class DraftPage : V2Page
     private readonly Label _feedback;
     private bool _changing;
 
-    internal DraftPage(V2Session lab) : base(lab, lab.Live ? "Automatické zálohy V2" : "Plány testovacího profilu")
+    internal DraftPage(V2Session lab) : base(lab, lab.Live ? "Automatické zálohy" : "Plány testovacího profilu")
     {
-        Note(lab.Live ? "Automatické zálohy V2 jsou vypnuté, dokud níže nezaložíte evidenci a neuložíte povolený plán. " +
-            "Ukládají se do samostatné evidence; automatické zálohy V1 a jejich soubory zůstávají beze změny."
+        Note(lab.Live ? "Automatické zálohy jsou vypnuté, dokud níže nezaložíte evidenci a neuložíte povolený plán. " +
+            "Dřívější automatické zálohy formátu V1 se už nevytvářejí; jejich soubory zůstávají na disku beze změny."
             : "Návrh se uloží až po potvrzení. Plánovač běží jen na výslovný pokyn v tomto okně.");
+        // SPB-V2-CLEANUP: an enabled V1 plan without V2 evidence is explained once here; only its interval is prefilled.
+        var former = lab.FormerPlan;
+        if (former is not null)
+            Note($"Dříve jste měli zapnuté automatické zálohy V1 (každých {former.IntervalDays} " +
+                (former.IntervalDays == 1 ? "den" : former.IntervalDays < 5 ? "dny" : "dní") + $", uchovávat {former.Retention}" +
+                (former.External ? ", s externí kopií" : "") + "). Ty se od této verze nevytvářejí a nic se nezapnulo samo. " +
+                "Interval je níže předvyplněný ve vlastním návrhu; doplňte komponenty, počet a strop, založte evidenci a uložte plán. " +
+                "Počet uchovávaných záloh a externí složka se nepřevádějí: automatické zálohy V2 v této verzi starší zálohy " +
+                "nemažou a externí kopii nevytvářejí.", "formerPlan");
         _mode = Menu("preset", "Návrh plánu", "Konfigurační", "Kompletní", "Vlastní");
         Note("Rozsah po celých komponentách  •  Synapse vyžaduje ruční posouzení a do návrhu nepatří.");
         _items = lab.Engine.Registry.DefaultSelection.Where(id => id != BackupComponentIds.XmlFeedExplorer).Select(id =>
@@ -66,6 +75,11 @@ internal sealed partial class DraftPage : V2Page
         foreach (var box in _items.Append(_incomplete)) box.CheckedChanged += (_, _) => ValidateDraft();
         _mode.SelectedIndexChanged += (_, _) => Preset();
         Preset();
+        if (former is not null)
+        {
+            _mode.SelectedIndex = 2;
+            _hours.Text = Math.Clamp((long)former.IntervalDays * 24, 1, 8760).ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     private void Preset()

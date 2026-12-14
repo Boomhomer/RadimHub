@@ -35,10 +35,10 @@ internal static partial class XmlRestorePlanTests
 
     internal static void RegisterPublishedAcceptance(Action<string, Action> run, string executable, string evidence)
     {
-        foreach (string scenario in new[] { "replace", "merge", "restart-failure", "startup-recovery", "startup-blocked" })
+        // SPB-V2-CLEANUP: the V1 scenarios (replace, merge, backup-record) left with the V1 pages; the failed restart now
+        // follows a V2 restore. The startup scenarios prepare their interrupted restore with the internal V1 format.
+        foreach (string scenario in new[] { "restart-failure", "startup-recovery", "startup-blocked" })
             run("SPB-07E.7 published Shell: " + scenario, () => PublishedAcceptance(executable, evidence, scenario));
-        run("SPB-09 published Shell: unreadable record of automatic backups",
-            () => PublishedAcceptance(executable, evidence, "backup-record"));
         run("SPB-09 published Shell: copied recovery root", () => PublishedAcceptance(executable, evidence, "startup-acl"));
         run("SPB-V2-ACTIVATE published Shell: V2 export, import, restore and restart in Settings",
             () => PublishedAcceptance(executable, evidence, "v2"));
@@ -59,22 +59,7 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         string backup = Path.Combine(root, "restore.json");
         SeedPublished(live, E7Local);
-        string record = Path.Combine(live.Root, "Backups", "Automatic", "automatic-state.json");
-        string? automaticBackup = null;
-        byte[] automaticBytes = [];
-        if (scenario == "backup-record")
-        {
-            // A plan and one verified automatic backup of a previous session, then an empty record.
-            new BackupScheduleStore(live).SaveLocal(new BackupScheduleStore(live).Load(), new() { Enabled = true });
-            var created = new AutomaticBackups(new BackupEngine(PublishedRegistry(live).Backups), Path.GetDirectoryName(record)!)
-                .RunIfDueAsync(new BackupSchedule { Enabled = true }).GetAwaiter().GetResult();
-            Assert(created.Status == ScheduledBackupStatus.Created, "Could not seed the automatic backup.");
-            automaticBackup = created.Local!.FilePath;
-            automaticBytes = File.ReadAllBytes(automaticBackup);
-            File.WriteAllBytes(record, []);
-            SqliteConnection.ClearAllPools();
-        }
-        else if (scenario == "startup-acl")
+        if (scenario == "startup-acl")
         {
             // A copied data folder: the recovery root inherits the permissions of its parent.
             Directory.CreateDirectory(RecoveryStartup.LocalRoot(live));
@@ -89,7 +74,7 @@ internal static partial class XmlRestorePlanTests
         {
             var incoming = new HubPaths(Path.Combine(root, "incoming-data"));
             SeedPublished(incoming, E7Incoming);
-            if (scenario == "v2")
+            if (scenario is "v2" or "restart-failure")
             {
                 // A V2 archive of another installation, on the same fixed disk but outside the data folder.
                 string source = Path.Combine(root, "v2-source");
@@ -100,9 +85,9 @@ internal static partial class XmlRestorePlanTests
             }
             else
             {
-                string[] selection = scenario == "replace" ? HubComponents.Required : [BackupComponentIds.Kalendar];
-                new BackupEngine(PublishedRegistry(incoming).Backups).ExportManualAsync(backup, selection).GetAwaiter().GetResult();
-                if (scenario == "startup-recovery") PreparePublishedRecovery(live, backup);
+                // startup-recovery: an interrupted restore of the internal V1 format, recovered by the next start.
+                new BackupEngine(PublishedRegistry(incoming).Backups).ExportManualAsync(backup, [BackupComponentIds.Kalendar]).GetAwaiter().GetResult();
+                PreparePublishedRecovery(live, backup);
             }
         }
 
@@ -126,16 +111,6 @@ internal static partial class XmlRestorePlanTests
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The published Shell did not launch.");
             try
             {
-                if (scenario == "backup-record")
-                {
-                    // The background check of the real EXE meets the empty record: no crash, a notice, nothing rewritten.
-                    Assert(process.WaitForExit(TimeSpan.FromSeconds(90)) && process.ExitCode == 0 && !File.Exists(Path.Combine(root, "error.txt")) &&
-                        File.Exists(Path.Combine(root, "record-checked")), "The published Shell did not report the record: " + PublishedError(root));
-                    Assert(File.ReadAllBytes(record).Length == 0 && File.ReadAllBytes(automaticBackup!).AsSpan().SequenceEqual(automaticBytes) &&
-                        Directory.GetFiles(Path.GetDirectoryName(record)!, "radimhub-auto-*.json").Length == 1,
-                        "The published Shell rewrote the record or changed the backups.");
-                    return;
-                }
                 if (scenario.StartsWith("startup-", StringComparison.Ordinal))
                 {
                     string message = scenario switch
@@ -303,7 +278,6 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         Assert(Path.IsPathFullyQualified(root) && Directory.Exists(live.Root), "The isolated test root must already exist.");
         AppContext.SetData(RadimHub.Shell.Program.IsolatedDataRoot, live);
-        if (scenario == "backup-record") ShellBackupScheduler.FirstCheck = TimeSpan.FromMilliseconds(500);
         string[] args = Environment.GetCommandLineArgs()[1..];
         bool successor = args.Contains(ShellRestart.Argument, StringComparer.Ordinal);
         if (successor)
@@ -324,20 +298,6 @@ internal static partial class XmlRestorePlanTests
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
                 if (scenario is "startup-blocked" or "startup-acl") throw new InvalidOperationException("Blocked startup opened a MainForm.");
-                if (scenario == "backup-record")
-                {
-                    var tasks = Member<TaskService>(shell, "_tasks");
-                    Pump(() => tasks.Snapshot.Any(task => task is
-                        { Name: ShellBackupScheduler.TaskName, State: WorkState.Failed, Error: ShellBackupScheduler.StateNoticeText }),
-                        "The background check did not announce the unreadable record.");
-                    ShowBackups(shell, 1);
-                    Assert(Named<Label>(shell, "ScheduleApproval") is { Visible: true, Text: ShellBackupScheduler.StateNoticeText },
-                        "The Settings page does not show the unreadable record.");
-                    ShellUiTests.Capture(shell, Path.Combine(root, "backup-record.png"));
-                    File.WriteAllText(Path.Combine(root, "record-checked"), "");
-                    shell.Close();
-                    return;
-                }
                 if (scenario == "startup-recovery")
                 {
                     File.WriteAllText(Path.Combine(root, "opened"), "");
@@ -374,64 +334,6 @@ internal static partial class XmlRestorePlanTests
 
     private static void RunPublishedRestore(MainForm shell, HubPaths live, string scenario, string root)
     {
-        if (scenario == "v2") { RunPublishedV2(shell, live, root); return; }
-        string backup = Path.Combine(root, "restore.json");
-        RestoreMode mode = scenario == "merge" ? RestoreMode.Merge : RestoreMode.Replace;
-        if (scenario == "replace")
-        {
-            ReviewAndApprove(shell, E7Local);
-            var approval = new XmlBackupApprovalStore(live);
-            File.WriteAllText(Path.Combine(root, "local-approval"), approval.Approved()!);
-            var engine = new BackupEngine(PublishedRegistry(live).Backups);
-            string manual = Path.Combine(root, "manual.json");
-            Assert(ManualBackup(shell, manual).StartsWith("Místní záloha byla ověřena.", StringComparison.Ordinal) &&
-                engine.ValidateFile(manual).Components.Count == 5, "The published UI did not create its full manual backup.");
-            ShowBackups(shell, 1);
-            Named<CheckBox>(shell, "ScheduleEnabled").Checked = true;
-            Press(shell, "ScheduleSave");
-            Press(shell, "ScheduleCheck");
-            Pump(() => Text(shell, "ScheduleStatus") == "Automatická záloha byla ověřena.", "The published scheduled backup did not finish.");
-            string automatic = Directory.GetFiles(Path.Combine(live.Root, "Backups", "Automatic"), "radimhub-auto-*.json").Single();
-            Assert(engine.ValidateFile(automatic).Components.Count == 5, "The published automatic backup is incomplete.");
-
-            string xml = live.ModuleDirectory(ModuleId);
-            var before = Snapshot(xml);
-            Assert(before.CatalogSchema == 14, "The unpublished legacy catalog fixture is missing.");
-            PreviewRestore(shell, backup, mode);
-            string status = Finish(shell);
-            Assert(status.Contains("Nejdříve otevřete modul Synapse", StringComparison.Ordinal) &&
-                Snapshot(xml).CatalogSchema == 14 && FeedCatalog.ContentHash(Snapshot(xml)) == FeedCatalog.ContentHash(before) &&
-                !Directory.Exists(Path.Combine(RecoveryStartup.LocalRoot(live), "pending")),
-                "Restore did not refuse the unchanged legacy catalog with guidance: " + status);
-            var tasks = Member<TaskService>(shell, "_tasks");
-            var refused = tasks.Snapshot.Last(job => job.Name == "Obnovení zálohy");
-            Assert(refused.State == WorkState.Failed && tasks.GetDetail(refused.Id) == status, "The task did not report the same migration guidance.");
-            var label = Named<Label>(shell, "RestoreStatus");
-            ShellUiTests.SettingsViewport(label).ScrollControlIntoView(label);
-            ShellUiTests.Capture(shell, Path.Combine(root, "xml-v14.png"));
-            shell.OpenModule(ModuleId);
-            string copies = Path.Combine(RecoveryStartup.LocalRoot(live), "catalog-migration");
-            Pump(() => tasks.IsQuiescent && Directory.Exists(copies) && Directory.GetFiles(copies, "*.db").Length == 1,
-                "Opening the module did not create a verified migration copy.");
-            Assert(Snapshot(xml).CatalogSchema == 15 && FeedCatalog.ContentHash(Snapshot(xml)) == FeedCatalog.ContentHash(before),
-                "Module startup did not migrate the catalog without changing its content.");
-        }
-        else if (scenario == "merge")
-        {
-            ShowBackups(shell, 0);
-            foreach (string id in HubComponents.Required.Where(id => id != BackupComponentIds.Kalendar))
-                Named<CheckBox>(shell, "BackupComponent" + id).Checked = false;
-            string selective = Path.Combine(root, "selective.json");
-            Assert(ManualBackup(shell, selective).StartsWith("Místní záloha byla ověřena.", StringComparison.Ordinal) &&
-                new BackupEngine(PublishedRegistry(live).Backups).ValidateFile(selective).Components.Single().Id == BackupComponentIds.Kalendar,
-                "The published UI did not create its selective Calendar backup.");
-            shell.OpenModule(BackupComponentIds.ImageConverter);
-            var workspace = Tree(shell).OfType<ConverterWorkspace>().Single();
-            Pump(() => Named<TrackBar>(workspace, "Quality").Enabled, "Image Converter did not open.");
-            SetQuality(workspace, 64);
-        }
-
-        PreviewRestore(shell, backup, mode);
         if (scenario == "restart-failure")
         {
             string executable = Environment.ProcessPath!;
@@ -442,49 +344,54 @@ internal static partial class XmlRestorePlanTests
             access.AddAccessRule(new FileSystemAccessRule(user.User!, FileSystemRights.ExecuteFile, AccessControlType.Deny));
             file.SetAccessControl(access);
         }
-        var statusLabel = Named<Label>(shell, "RestoreStatus");
-        statusLabel.TextChanged += (_, _) =>
-        {
-            if (statusLabel.Text.StartsWith("Committed", StringComparison.Ordinal))
-                File.WriteAllText(Path.Combine(root, "commit"), statusLabel.Text);
-        };
-        ConfirmAndApply(shell);
+        RunPublishedV2(shell, live, root, manualFirst: scenario == "v2");
     }
 
-    // SPB-V2-ACTIVATE: the user's path through the three V2 tabs of Settings › Zálohování in the published Shell.
-    private static void RunPublishedV2(MainForm shell, HubPaths live, string root)
+    // SPB-V2-ACTIVATE: the user's path through the three backup tabs of Settings › Zálohování in the published Shell.
+    private static void RunPublishedV2(MainForm shell, HubPaths live, string root, bool manualFirst)
     {
         string storage = Path.Combine(live.Root, "Backups", "V2"), archives = Path.Combine(storage, "archives");
         Assert(!Directory.Exists(storage), "The V2 storage existed before the first action.");
-        ShowBackups(shell, 3);
+        ShowBackups(shell, 0);
         var tabs = Named<TabControl>(shell, "SettingsBackupTabs");
-        var manual = tabs.TabPages[3];
-        Assert(manual.Text == "Ruční záloha V2" && tabs.TabPages[4].Text == "Automatické zálohy V2" && tabs.TabPages[5].Text == "Obnova V2",
-            "The V2 tabs are missing in Settings.");
-        foreach (var box in Tree(manual).OfType<CheckBox>().Where(b => b.Tag is string))
-            box.Checked = (string)box.Tag! == BackupComponentIds.Kalendar;
-        V2Click(manual, "review");
-        Named<CheckBox>(manual, "saved").Checked = true;
-        V2Click(manual, "publish");
-        var published = Named<Label>(manual, "publication");
-        Pump(() => published.Text.Length > 0 && Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == 1,
-            "The published V2 manual backup did not finish.");
-        Assert(new DirectoryInfo(storage).GetAccessControl().AreAccessRulesProtected, "The V2 storage is not private.");
-        ShellUiTests.Capture(shell, Path.Combine(root, "v2-manual.png"));
+        var manual = tabs.TabPages[0];
+        // SPB-V2-CLEANUP: only the three V2 tabs, without the V2 suffix.
+        Assert(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova"]),
+            "Settings › Zálohování does not show exactly the three backup tabs.");
+        int existing = 0;
+        if (manualFirst)
+        {
+            foreach (var box in Tree(manual).OfType<CheckBox>().Where(b => b.Tag is string))
+                box.Checked = (string)box.Tag! == BackupComponentIds.Kalendar;
+            // SPB-V2-CLEANUP-00: one click; no Calendar draft and no Synapse text selected, so nothing is asked.
+            V2Click(manual, "publish");
+            var published = Named<Label>(manual, "publication");
+            Pump(() => published.Text.Length > 0 && !published.Text.EndsWith('…') && Directory.Exists(archives) &&
+                Directory.GetFiles(archives, "*.rhbackup").Length == 1,
+                "The published V2 manual backup did not finish.");
+            Assert(published.Text.StartsWith("Záloha vytvořena a její integrita ověřena", StringComparison.Ordinal) &&
+                published.Text.Contains("Umístění  •  " + archives, StringComparison.Ordinal), "The result lacks the location: " + published.Text);
+            Assert(new DirectoryInfo(storage).GetAccessControl().AreAccessRulesProtected, "The V2 storage is not private.");
+            ShellUiTests.Capture(shell, Path.Combine(root, "v2-manual.png"));
+            existing = 1;
+        }
 
-        ShowBackups(shell, 5);
-        var restore = tabs.TabPages[5];
-        string unc = @"\\localhost\" + char.ToUpperInvariant(root[0]) + "$" + Path.Combine(root, "v2-source", "incoming.rhbackup")[2..];
-        Named<TextBox>(restore, "importFile").Text = unc;
-        V2Click(restore, "import");
-        var metadata = Named<Label>(restore, "metadata");
-        Pump(() => metadata.Text.StartsWith("Soubor nelze načíst jako zálohu V2.", StringComparison.Ordinal),
-            "The network path was not refused: " + metadata.Text);
-        Assert(Directory.GetFiles(archives, "*.rhbackup").Length == 1, "A network source was imported.");
+        ShowBackups(shell, 2);
+        var restore = tabs.TabPages[2];
+        if (manualFirst)
+        {
+            string unc = @"\\localhost\" + char.ToUpperInvariant(root[0]) + "$" + Path.Combine(root, "v2-source", "incoming.rhbackup")[2..];
+            Named<TextBox>(restore, "importFile").Text = unc;
+            V2Click(restore, "import");
+            var metadata = Named<Label>(restore, "metadata");
+            Pump(() => metadata.Text.StartsWith("Soubor nelze načíst jako zálohu V2.", StringComparison.Ordinal),
+                "The network path was not refused: " + metadata.Text);
+            Assert(Directory.GetFiles(archives, "*.rhbackup").Length == 1, "A network source was imported.");
+        }
         Named<TextBox>(restore, "importFile").Text = Path.Combine(root, "v2-source", "incoming.rhbackup");
         V2Click(restore, "import");
-        Pump(() => Directory.GetFiles(archives, "*.rhbackup").Length == 2 && Named<TextBox>(restore, "importFile").Text == "",
-            "The published V2 import did not finish.");
+        Pump(() => Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == existing + 1 &&
+            Named<TextBox>(restore, "importFile").Text == "", "The published V2 import did not finish.");
         V2Click(restore, "verify");
         var calendar = Named<CheckBox>(restore, "restore" + BackupComponentIds.Kalendar);
         Pump(() => calendar.Enabled && calendar.Checked, "The imported V2 archive did not verify.");
@@ -519,30 +426,13 @@ internal static partial class XmlRestorePlanTests
         var notes = PublishedNotes(live);
         var catalog = Snapshot(xml);
         var links = LinkStore.ParseCurrent(File.ReadAllBytes(PublishedLinks(live)));
-        Assert(catalog.Groups.Single().Name == (scenario == "replace" ? E7Incoming : E7Local) &&
-            links.Links.Single().Name == (scenario == "replace" ? E7Incoming : E7Local), "The reopened Shell found the wrong XML or Rozcestník data.");
-        if (scenario == "replace")
-        {
-            Assert(notes.SequenceEqual([E7Incoming]) && converter.Draft.Conversion.Quality == 31 && catalog.CatalogSchema == 15 &&
-                settings.Theme == HubTheme.Light && shell.BackColor == ShellPalette.For(HubTheme.Light).Canvas,
-                "The reopened Shell did not load the restored settings, converter workspace or calendar.");
-            Assert(new XmlBackupApprovalStore(live).Approved() == ReadPublishedFile(root, "local-approval") &&
-                !new BackupScheduleStore(live).Load().Preferences.Enabled, "The restart overwrote the restored plan or the local XML approval.");
-        }
-        else if (scenario == "v2")
-        {
-            // Only the Calendar came from the imported archive; the manual and the imported archive stay listed.
-            Assert(notes.SequenceEqual([E7Incoming]) && converter.Draft.Conversion.Quality == 73 && settings.Theme == HubTheme.Dark &&
-                Directory.GetFiles(Path.Combine(live.Root, "Backups", "V2", "archives"), "*.rhbackup").Length == 2,
-                "The V2 restore changed another component or lost an archive.");
-            ShowBackups(shell, 5);
-        }
-        else
-        {
-            Assert(notes.SequenceEqual([E7Local, E7Incoming]) && converter.Draft.Conversion.Quality == 64 &&
-                catalog.CatalogSchema == 14 && settings.Theme == HubTheme.Dark,
-                "Selective merge lost local data, the saved converter draft, or affected another component.");
-        }
+        Assert(catalog.Groups.Single().Name == E7Local && links.Links.Single().Name == E7Local,
+            "The reopened Shell found the wrong XML or Rozcestník data.");
+        // Only the Calendar came from the imported archive; the manual and the imported archive stay listed.
+        Assert(scenario == "v2" && notes.SequenceEqual([E7Incoming]) && converter.Draft.Conversion.Quality == 73 &&
+            settings.Theme == HubTheme.Dark && Directory.GetFiles(Path.Combine(live.Root, "Backups", "V2", "archives"), "*.rhbackup").Length == 2,
+            "The V2 restore changed another component or lost an archive.");
+        ShowBackups(shell, 2);
         ShellUiTests.Capture(shell, Path.Combine(root, "successor.png"));
         File.WriteAllText(Path.Combine(root, "verified"), Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
     }

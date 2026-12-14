@@ -79,28 +79,40 @@ internal static partial class BackupLab
         var stamp = File.GetLastWriteTimeUtc(v1);
         var page = form.Manual;
         form.Shot("manual");
-        Find<HubButton>(page, "review").PerformClick();
-        Require(Find<HubButton>(page, "approve").Enabled, "Synapse review");
+        // SPB-V2-CLEANUP-00: one action; the only control besides the selection, no permanent Calendar checkbox.
+        Require(page.Controls.Find("review", true).Length == 0 && page.Controls.Find("approve", true).Length == 0 &&
+            page.Controls.Find("saved", true).Length == 0 && Find<HubButton>(page, "publish").Enabled, "single action");
+        // Selecting Synapse is the consent (user decision): its free text is backed up without a question.
+        string? asked = null;
+        page.Confirm = (_, caption) => { asked = caption; return false; };
+        Require(Find<Label>(page, "selection").Text.Contains("Výběrem Synapse souhlasíte"), "Synapse consent note");
+        await page.Export();
+        Require(asked == null && form.Context.Published.Count == 1, "Synapse export: " + Find<Label>(page, "publication").Text);
         form.Shot("approval");
         Find<CheckBox>(page, BackupComponentIds.XmlFeedExplorer).Checked = false;
         Require(Find<ComboBox>(page, "scope").SelectedIndex == 2, "custom selection");
-        form.Theme(HubTheme.Light);
-        Find<HubButton>(page, "review").PerformClick();
-        Find<CheckBox>(page, "saved").Checked = true;
+        // A Calendar draft asks only when it exists; continuing without it is the user's decision, a refusal writes nothing.
+        form.Context.CalendarDraft = () => true;
         await page.Export();
-        Require(form.Context.Published.Count == 1, Find<Label>(page, "publication").Text);
+        Require(asked == "Rozepsaná poznámka Calendaru" && form.Context.Published.Count == 1, "Calendar draft refusal");
+        asked = null;
+        form.Context.CalendarDraft = null;
+        form.Theme(HubTheme.Light);
+        await page.Export();
+        Require(asked == null && form.Context.Published.Count == 2, Find<Label>(page, "publication").Text);
+        Require(Find<Label>(page, "publication").Text.StartsWith("Záloha vytvořena a její integrita ověřena", StringComparison.Ordinal),
+            Find<Label>(page, "publication").Text);
         form.Shot("verified");
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(form.Context.Calendar)!, "workspace.json"), "invalid");
-        Find<HubButton>(page, "review").PerformClick();
-        Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
         Require(Find<Label>(page, "publication").Text.Contains("neúplná"), "CAL-R07");
         form.Theme(HubTheme.Dark);
         form.Shot("incomplete");
-        File.WriteAllText(form.Context.Next, "sentinel");
-        Find<HubButton>(page, "review").PerformClick();
-        Find<CheckBox>(page, "saved").Checked = true;
+        string occupied = form.Context.Next;
+        File.WriteAllText(occupied, "sentinel");
         await page.Export();
+        Require(Find<Label>(page, "publication").Text.Contains("Nebyl přepsán") && File.ReadAllText(occupied) == "sentinel",
+            "collision: " + Find<Label>(page, "publication").Text);
         form.Shot("collision");
         form.Tabs.SelectedIndex = 1;
         var draft = form.Tabs.SelectedTab!;

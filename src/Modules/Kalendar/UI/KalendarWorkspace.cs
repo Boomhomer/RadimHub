@@ -1189,6 +1189,9 @@ internal sealed class KalendarWorkspace : UserControl
     /// Zmrazí zápis před obnovou dat. Neprázdný rozepsaný text obnovu odmítne a zůstane
     /// v editoru beze změny; uživatel ho musí nejdřív dokončit nebo zrušit.
     /// </summary>
+    /// <summary>SPB-V2-CLEANUP-00: jen čtení – editor obsahuje rozepsaný neuložený text.</summary>
+    internal bool HasUnsavedNote => _editor.Active && _editor.HasContent;
+
     internal bool TryFreezeForRestore()
     {
         if (_editor.Active && _editor.HasContent)

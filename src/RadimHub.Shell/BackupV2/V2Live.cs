@@ -81,7 +81,31 @@ internal sealed class V2Live : V2Session
     {
         _work = work;
         var restore = new RestorePage(this);
-        return [("Ruční záloha V2", new ManualPage(this)), ("Automatické zálohy V2", new DraftPage(this)), ("Obnova V2", restore)];
+        return [("Ruční záloha", new ManualPage(this)), ("Automatické zálohy", new DraftPage(this)), ("Obnova", restore)];
+    }
+
+    /// <summary>
+    /// SPB-V2-CLEANUP: read only – the former V1 automatic plan when it is enabled and no V2 evidence exists yet. The V2 page
+    /// then explains that V1 backups are no longer created and prefills the interval; nothing is enabled or written. Existing
+    /// V2 evidence always wins, and an unreadable V1 plan is simply not offered.
+    /// </summary>
+    internal override LegacyPlan? FormerPlan
+    {
+        get
+        {
+            try
+            {
+                if (RestoreGate.Exists(Path.Combine(Managed, ".managed-migration.commit"))) return null;
+                var snapshot = new BackupScheduleStore(_paths).Load();
+                var plan = snapshot.Preferences;
+                return plan.Enabled ? new(plan.IntervalDays, plan.Retention, plan.ExternalDirectory is not null) : null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+                ArgumentException or System.Text.Json.JsonException or System.Security.SecurityException)
+            {
+                return null;
+            }
+        }
     }
 
     // Before every operation: this session may still write and no restore evidence is pending.
@@ -128,6 +152,8 @@ internal sealed class V2Live : V2Session
         await _approval.ApproveAsync(review);
         return true;
     }
+
+    internal override bool XmlApproved(XmlBackupReview review) => !_approval.NeedsApproval(review);
 
     internal override async Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
         CancellationToken token = default, Action<V2PublicationPoint>? fault = null)
@@ -284,10 +310,10 @@ internal sealed class V2Live : V2Session
         try
         {
             if (!RestoreGate.Exists(Path.Combine(Managed, ".managed-migration.commit")))
-                return ("bez potvrzené evidence automatiky", null);
+                return ("nenastavené", null);
             var state = new AutomaticBackups(Engine, Managed).InspectManaged(Profile);
             int enabled = state.Plans.Count(p => p.Policy.Enabled);
-            string status = enabled == 0 ? "automatika vypnutá" : $"zapnuté plány: {enabled}";
+            string status = enabled == 0 ? "vypnuté" : $"zapnuté plány: {enabled}";
             if (state.Plans.Any(p => p.NeedsDecision || p.Failures > 0) || state.Open.Any(item => !item.Acknowledged))
                 status += " · zkontrolujte zálohy";
             var last = state.Backups.Where(b => b.Format == 2 && b.Complete && b.Receipt?.Completed == true)
@@ -333,7 +359,7 @@ internal sealed class V2Live : V2Session
                 {
                     _tasks.StartTracked(BackupComponentIds.Shell, ShellBackupScheduler.TaskName, (_, _) => Task.FromResult(new WorkResult(WorkState.Failed,
                         "Automatické zálohy V2 nelze zkontrolovat: evidenci nelze přečíst nebo probíhá zotavení. Zálohy zůstaly " +
-                        "beze změny. Podrobnosti zobrazíte v Nastavení › Zálohování › Automatické zálohy V2.")));
+                        "beze změny. Podrobnosti zobrazíte v Nastavení › Zálohování › Automatické zálohy.")));
                     _unreadable = true;
                 }
                 catch (InvalidOperationException) { }

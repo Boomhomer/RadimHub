@@ -56,7 +56,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
-| 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Schválený záměr, detailní rozsah a testování ke schválení. |
+| 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
 | 2c | ST-A až ST-C | System Tray Integration (RH-071). Společná ikona, provoz na pozadí, bezpečné ukončení a kvalifikace. Schválená budoucí kapitola po Memoiru, před Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
@@ -570,7 +570,7 @@ z události, souhrny dne) jsou jen backlog. Rozsah, datový kontrakt odkazu a te
 
 ## SPB-V2-CLEANUP – úplný přechod na Backup V2
 
-**Schválený záměr (14. 12. 2026), nezahájeno.** Zařazeno po vydání Memoiru, před System Tray a Scribe. Uživatel nemá
+**Varianta A vydána 14. 12. 2026 (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1), etapa uzavřena** – rozsah, testy a stav v [dokumentu etapy](SPB_V2_CLEANUP.md). Původní záměr: zařazeno po vydání Memoiru, před System Tray a Scribe. Uživatel nemá
 historické zálohy V1. Cíl: Backup V2 je jediná cesta pro nové zálohy i obnovu; nepotřebné cesty V1 (karty Nastavení,
 plánovač, čtení a obnova V1) se odstraní až po ověření funkční úplné zálohy V2 a skutečných závislostí (např. export
 profilů, sdílené adaptéry a registr komponent). Žádná data ani kód V1 se do schválení detailního rozsahu neodstraňují;

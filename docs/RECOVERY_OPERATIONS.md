@@ -9,7 +9,8 @@ Výchozí datová složka je `%LOCALAPPDATA%\RadimHub`.
 | Složka nebo soubor | Obsah |
 |---|---|
 | `Shell`, `Modules\<modul>` | Nastavení a data modulů. Katalog XML je `Modules\XmlFeedExplorer\library\feed.db`. |
-| `Backups\Automatic` | Automatické zálohy `radimhub-auto-*.json` a jejich evidence `automatic-state.json`. |
+| `Backups\V2` | Zálohy V2 (`*.rhbackup`): ruční zálohy a ověřené načtené kopie v `archives`, automatické zálohy a jejich evidence v `managed`. Jediný podporovaný formát záloh od SPB-V2-CLEANUP. |
+| `Backups\Automatic` | Dřívější automatické zálohy V1 `radimhub-auto-*.json` a jejich evidence `automatic-state.json`. Od SPB-V2-CLEANUP nevznikají ani se nečtou; RadimNexus je nemaže a nelze z nich obnovit. |
 | `Recovery` | Soukromá složka obnovy: rozpracovaná obnova (`pending`, `active`), přípravy (`staging-*`), dokončené body návratu (`completed-*`) a ochranné kopie migrace katalogu (`catalog-migration`). |
 | `Modules\Kalendar\migration` | Ochranné kopie Kalendáře před převodem `calendar.json` ze schématu 1 na 2 (RH-077, zatím nevydáno). Obsahují soukromé poznámky. |
 
@@ -52,7 +53,15 @@ Pokud hlášení uvádí, že složku obnovy nelze bezpečně použít (napřík
 
 Katalog XML, který vytvořila obnova do instalace bez katalogu, má stejně jako složka `Recovery` oprávnění jen pro vlastníka a SYSTEM. Nástroje, které při kopírování zachovávají oprávnění (například `robocopy /SEC`), přenesou i tato oprávnění. Pod jiným uživatelským účtem pak katalog nepůjde otevřít. Přenos zálohou RadimHubu toto omezení nemá.
 
-## Nečitelná evidence automatických záloh
+## Zálohy V1 po přechodu na V2 (SPB-V2-CLEANUP)
+
+Zálohování a obnova používají jen formát V2 (Nastavení › Zálohování › Ruční záloha, Automatické zálohy, Obnova). Soubor
+zálohy V1 (JSON) Obnova odmítne s vysvětlením a nic nezapíše; soubor zůstane beze změny. Dřívější plán automatických záloh
+V1 se nepřevádí: pokud byl zapnutý a evidence V2 zatím neexistuje, karta Automatické zálohy na to upozorní a předvyplní
+interval. Počet uchovávaných záloh, výběr komponent a strop doplňte, založte evidenci a uložte povolený plán. Externí
+složka a retence V1 se nepřenášejí. Dřívější soubory V1 lze po vytvoření a ověření zálohy V2 odstranit ručně.
+
+## Nečitelná evidence automatických záloh V1 (historické, do Shellu 0.9.0)
 
 **Hlášení:** „Automatické zálohy se nevytvářejí: evidenci automatických záloh (automatic-state.json ve složce Backups\Automatic) nelze přečíst…“. Zobrazuje se ve stavovém řádku a v Nastavení › Zálohování › Automatické zálohy. Evidence je prázdná, poškozená, nebo ji zapsala novější verze RadimHubu.
 

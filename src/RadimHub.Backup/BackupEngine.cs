@@ -19,8 +19,10 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     // The host can keep a restore out from the first component read through local publication.
     internal IDisposable? EnterLocalBackup() => enterLocalBackup?.Invoke();
 
-    public BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
-    public BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
+    // SPB-V2-CLEANUP: the global V1 document is no longer a public path; it stays internal for the shared restore projection,
+    // the V1 restore journal and the qualification tests of the component adapters.
+    internal BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
+    internal BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
 
     internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
         new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
@@ -93,7 +95,7 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
         }
     }
 
-    public async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
+    internal async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)
     {
         path = Path.GetFullPath(path);
@@ -106,7 +108,7 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     }
 
     /// <summary>Copies an already completed backup. The destination directory must exist.</summary>
-    public string PublishCopy(BackupArtifact local, string externalDirectory)
+    internal string PublishCopy(BackupArtifact local, string externalDirectory)
     {
         byte[] bytes = BackupFiles.Read(local.FilePath);
         if (!BackupFiles.DigestMatches(bytes, local.Sha256))

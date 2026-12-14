@@ -60,11 +60,9 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
 internal sealed class ManualPage : V2Page
 {
     private readonly FluentCheckBox[] _items;
-    private readonly FluentCheckBox _saved;
-    private readonly HubButton _approve, _publish;
+    private readonly HubButton _publish;
     private readonly Label _detail, _result;
-    private V2Session.Review? _review;
-    private string? _approved;
+    private bool _running;
 
     internal ManualPage(V2Session lab) : base(lab, "Co chcete zálohovat?")
     {
@@ -78,13 +76,14 @@ internal sealed class ManualPage : V2Page
             return box;
         }).ToArray();
         _detail = Note("", "selection");
-        _saved = Option("saved", "Pokračovat s uloženými poznámkami bez konceptu");
-        _approve = Action("approve", "Posoudit obsah Synapse…", Approve);
+        // SPB-V2-CLEANUP-00: one action. The checks run in order after the click; the user decides only when it is needed.
         _publish = Action("publish", "Vytvořit zálohu", async () => await Export());
-        Actions(Action("review", "Zkontrolovat výběr", Inspect), _approve, _publish);
+        Actions(_publish);
         _result = Note("", "publication");
+        Note("Po kliknutí RadimNexus uloží rozepsané poznámky Memoiru, zkontroluje výběr, zeptá se jen při rozepsané " +
+            "poznámce Calendaru, zálohu vytvoří a ověří její integritu.");
         Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Archiv vznikne v soukromé složce záloh V2 v datové složce " +
-            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova V2."
+            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova."
             : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
         bool preset = false;
         foreach (var item in _items) item.CheckedChanged += (_, _) =>
@@ -107,93 +106,106 @@ internal sealed class ManualPage : V2Page
             preset = false;
             Reset();
         };
-        _saved.CheckedChanged += (_, _) => RefreshActions();
         Reset();
     }
 
     private string[] Selected => _items.Where(x => x.Checked).Select(x => (string)x.Tag!).ToArray();
     private void Reset()
     {
-        _review = null;
-        _approved = null;
-        _saved.Checked = false;
-        _saved.Visible = Selected.Contains(BackupComponentIds.Kalendar);
         _detail.Text = Selected.Length == 0 ? "Vyberte alespoň jednu komponentu." :
             (Context.Live ? $"Místní soubor  •  {Context.Next}" : $"Místní soubor  •  archives\\{Path.GetFileName(Context.Next)}") +
-            (!Selected.Contains(BackupComponentIds.Kalendar) ? "" : Context.Live
-                ? "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne."
-                : "\nCalendar má rozpracovanou poznámku. Můžete se vrátit k úpravám bez exportu.");
+            (!Selected.Contains(BackupComponentIds.Kalendar) ? ""
+                : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.") +
+            (!Selected.Contains(BackupComponentIds.XmlFeedExplorer) ? ""
+                : "\nVýběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
+                  "do nešifrovaného archivu.");
         _result.Text = "";
         RefreshActions();
     }
-    private void RefreshActions()
-    {
-        _approve.Enabled = _review?.XmlSnapshot is { Text.Count: > 0 } && _approved == null;
-        _publish.Enabled = _review != null && !_approve.Enabled && (!Selected.Contains(BackupComponentIds.Kalendar) || _saved.Checked);
-    }
-    private void Inspect()
-    {
-        Reset();
-        if (Selected.Length == 0) return;
-        try
-        {
-            _review = Context.InspectSelection(Selected);
-            _detail.Text += (_review.Revision == "" ? "" : "\nOtisk uloženého kalendáře  •  " + _review.Revision[..12]) +
-                "\nDalší revize nejsou doloženy. Nezaškrtnuté komponenty zůstanou mimo archiv." +
-                (_review.XmlSnapshot is { Text.Count: > 0 } ? "\nSynapse vyžaduje kontrolu volného textu." : "");
-            RefreshActions();
-        }
-        catch (Exception) { Reveal(_result, "Výběr nelze ověřit. Zkontrolujte dostupnost dat a stav zotavení."); }
-    }
-    private async void Approve()
-    {
-        if (_review?.XmlSnapshot is not { } xml) return;
-        if (MessageBox.Show(this, "Zahrnout tento volný text do nešifrovaného archivu?\n" +
-            string.Join("\n", xml.Text.Select(t => t.Field + "  •  " + t.Value)), "Souhlas pro jediný export",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        await ApproveAsync(xml);
-    }
-    private async Task ApproveAsync(XmlBackupReview xml)
-    {
-        // Production keeps the consent in the local approval of the exact snapshot (as V1); the test host only for this export.
-        try { if (!await Context.ApproveXmlAsync(xml)) return; }
-        catch (Exception) { if (!IsDisposed) Reveal(_result, "Souhlas se nepodařilo uložit. Zkuste to znovu."); return; }
-        if (IsDisposed || _review?.XmlSnapshot?.Fingerprint != xml.Fingerprint) return;
-        _approved = xml.Fingerprint;
-        _detail.Text += "\nObsah Synapse schválen pro tento snímek.";
-        RefreshActions();
-    }
+    private void RefreshActions() => _publish.Enabled = !_running && Selected.Length != 0;
+
+    /// <summary>Tests answer the decisions without a modal dialog; null asks the user.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, string, bool>? Confirm { get; set; }
+
+    private bool Ask(string text, string caption) => Confirm?.Invoke(text, caption) ?? MessageBox.Show(this, text, caption,
+        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+    /// <summary>
+    /// SPB-V2-CLEANUP-00: the whole manual backup after one click, in the order of the former steps: Memoir saved, the
+    /// Calendar draft decided (only when one exists), the selection reviewed, the Synapse free text approved (user decision
+    /// 14. 12. 2026: selecting Synapse is the consent, nothing is asked; the approval of the exact snapshot is still recorded),
+    /// the archive published and verified. <see cref="V2Session.Publish"/> checks the
+    /// selection, the Calendar revision, the Synapse fingerprint and the approval again; nothing here relaxes them.
+    /// </summary>
     internal async Task Export()
     {
-        if (!_publish.Enabled || Context.Work.Busy || _review is not { } review) return;
-        // MEM-02C: what was typed in Memoir or on Home is saved first; a backup is never reported for unsaved notes.
-        if (review.Ids.Contains(BackupComponentIds.Memoir) && Context.SaveNotes() is { } unsaved)
-        {
-            Reveal(_result, unsaved);
-            return;
-        }
-        bool saved = _saved.Checked;
-        var approved = _approved;
-        _review = null;
+        string[] ids = Selected;
+        if (_running || ids.Length == 0 || Context.Work.Busy) return;
+        _running = true;
         RefreshActions();
-        string text;
+        _result.Text = "Připravuji zálohu…";
         try
         {
-            var publication = await Context.Work.Run("Ruční záloha", ct => Context.Publish(review, saved, approved, ct),
+            string? text = await ExportCore(ids);
+            if (!IsDisposed && text is not null) Reveal(_result, text);
+        }
+        finally
+        {
+            _running = false;
+            if (!IsDisposed) RefreshActions();
+        }
+    }
+
+    private async Task<string?> ExportCore(string[] ids)
+    {
+        // MEM-02C: what was typed in Memoir or on Home is saved first; a backup is never reported for unsaved notes.
+        if (ids.Contains(BackupComponentIds.Memoir) && Context.SaveNotes() is { } unsaved) return unsaved;
+        if (ids.Contains(BackupComponentIds.Kalendar) && Context.CalendarDraftPending &&
+            !Ask("Calendar má rozepsanou neuloženou poznámku. Záloha obsahuje jen uložené poznámky, rozepsaná se nezahrne.\n\n" +
+                "Pokračovat bez ní?", "Rozepsaná poznámka Calendaru"))
+            return "Záloha nevznikla. Poznámku v Calendaru dokončete nebo zrušte, případně zálohu spusťte znovu a pokračujte bez ní.";
+        V2Session.Review review;
+        try { review = Context.InspectSelection(ids); }
+        catch (Exception) { return "Záloha nevznikla: výběr nelze ověřit. Zkontrolujte dostupnost dat a stav zotavení."; }
+        string? approved = null;
+        if (review.XmlSnapshot is { Text.Count: > 0 } xml)
+        {
+            // Selecting Synapse is the consent (user decision); the approval of the exact snapshot is recorded as before.
+            if (!Context.XmlApproved(xml))
+            {
+                try { if (!await Context.ApproveXmlAsync(xml)) return "Záloha nevznikla: souhlas s obsahem Synapse není platný."; }
+                catch (Exception) { return "Záloha nevznikla: souhlas s obsahem Synapse se nepodařilo uložit. Zkuste to znovu."; }
+            }
+            approved = xml.Fingerprint;
+        }
+        if (IsDisposed) return null;
+        _result.Text = "Vytvářím a ověřuji zálohu…";
+        string folder = Path.GetDirectoryName(review.File) ?? "";
+        try
+        {
+            // The user either has no Calendar draft or chose to continue without it: only saved notes are exported.
+            var publication = await Context.Work.Run("Ruční záloha", ct => Context.Publish(review, true, approved, ct),
                 r => new WorkResult(r.State switch { V2PublicationState.Verified => WorkState.Completed,
                     V2PublicationState.Cancelled => WorkState.Canceled, _ => WorkState.Failed }, Present(r)));
-            text = Present(publication);
+            if (IsDisposed) return null;
+            string text = Present(publication, Context.Live ? folder : null);
+            Reset();
+            return text;
         }
-        catch (Exception) { text = "Záloha není potvrzena. Zkontrolujte znovu revizi, výběr a souhlas."; }
-        if (IsDisposed) return;
-        Reset();
-        Reveal(_result, text);
+        catch (Exception)
+        {
+            if (!IsDisposed) Reset();
+            return "Záloha není potvrzena. Data se mezitím změnila nebo zápis selhal; zkuste zálohu vytvořit znovu.";
+        }
     }
-    internal static string Present(V2PublicationResult result) => result switch
+
+    internal static string Present(V2PublicationResult result, string? folder = null) => result switch
     {
         { State: V2PublicationState.Verified, Receipt: { Completed: true } proof, Archive: { } archive } =>
-            (archive.IsIncomplete ? "Záloha ověřena s upozorněním – neúplná" : "Místní záloha ověřena") +
-            $"\n{proof.FileName}  •  {proof.Length:N0} B\n" + RestorePage.Times(archive.CreatedUtc) + "\n" + Summary(archive),
+            (archive.IsIncomplete ? "Záloha ověřena s upozorněním – neúplná" : "Záloha vytvořena a její integrita ověřena") +
+            $"\n{proof.FileName}  •  {proof.Length:N0} B" + (folder is null ? "" : $"\nUmístění  •  {folder}") +
+            "\n" + RestorePage.Times(archive.CreatedUtc) + "\n" + Summary(archive),
         { State: V2PublicationState.Cancelled } => "Zrušeno před publikací.",
         { State: V2PublicationState.Conflict } => "Soubor již existuje. Nebyl přepsán.",
         { State: V2PublicationState.Failed or V2PublicationState.NotPerformed } => "Publikace se nezdařila. Ověřte prostor a zdroje.",

@@ -113,7 +113,7 @@ internal static partial class RadimNexusTests
             new(Guid.NewGuid(), 5, "Servis auta", today.AddDays(9), today.AddDays(9), NoteKind.Jine),
             new(Guid.NewGuid(), 6, "Narozeniny", today.AddDays(12), today.AddDays(12), NoteKind.Jine)
         ], 7),
-        () => new BackupReading(true, 1, now.AddHours(-5)),
+        () => new BackupReading("zapnuté plány: 1", now.AddHours(-5)),
         () => null) { Synthetic = true };
 
     private static void Settle(HubHome home)
@@ -281,7 +281,7 @@ internal static partial class RadimNexusTests
             {
                 gate.Wait(TimeSpan.FromSeconds(10));
                 return calendarFailure is { } error ? throw error : document;
-            }, () => backupFailure is { } error ? throw error : new BackupReading(true, 2, time.GetUtcNow().AddDays(-1)));
+            }, () => backupFailure is { } error ? throw error : new BackupReading("zapnuté plány: 2", time.GetUtcNow().AddDays(-1)));
             home.SetSources(sources);
             Check(data.Calendar.State == DataState.Loading, "Loading state missing");
             UiEvents();
@@ -289,7 +289,7 @@ internal static partial class RadimNexusTests
             gate.Set(); Settle(home);
             Check(data.Calendar.State == DataState.Ready && data.Calendar.Entries.Count == HomeDashboardData.MaxEntries && data.Calendar.More == 3,
                 $"Ready: {data.Calendar.State} {data.Calendar.Entries.Count} +{data.Calendar.More}");
-            Check(data.Backups.State == DataState.Ready && data.Backups.Reading!.IntervalDays == 2, "Backups ready");
+            Check(data.Backups.State == DataState.Ready && data.Backups.Reading!.Status == "zapnuté plány: 2", "Backups ready");
 
             // Error after data: the last data stay, marked stale; error without data: an error state.
             calendarFailure = new IOException("locked"); backupFailure = new IOException("locked");
@@ -310,12 +310,12 @@ internal static partial class RadimNexusTests
             [
                 new(Guid.NewGuid(), 1, "Dávno", today.AddDays(-30), today.AddDays(-29), NoteKind.Jine),
                 new(Guid.NewGuid(), 2, "Daleko", today.AddDays(60), today.AddDays(60), NoteKind.Jine)
-            ], 3), () => new BackupReading(false, 1, null)));
+            ], 3), () => new BackupReading("vypnuté")));
             Settle(home);
-            Check(data.Calendar.State == DataState.Empty && data.Backups.State == DataState.Ready && !data.Backups.Reading!.Enabled, "Empty state");
+            Check(data.Calendar.State == DataState.Empty && data.Backups.State == DataState.Ready && data.Backups.Reading!.Status == "vypnuté", "Empty state");
 
             // Reads only while shown: hidden, minimized and Classic Grid read nothing, not even on a backup change.
-            sources = new HomeSources(() => document, () => new BackupReading(true, 1, null));
+            sources = new HomeSources(() => document, () => new BackupReading("zapnuté plány: 1", null));
             home.SetSources(sources); Settle(home);
             int reads = data.Reads;
             home.Visible = false; UiEvents();

@@ -21,6 +21,12 @@ internal abstract class V2Session
 {
     internal sealed record Review(string[] Ids, string File, string Revision, XmlBackupReview? XmlSnapshot);
 
+    /// <summary>SPB-V2-CLEANUP: an enabled former V1 automatic plan (interval in days, kept count, external copy requested).</summary>
+    internal sealed record LegacyPlan(int IntervalDays, int Retention, bool External);
+
+    /// <summary>The former V1 plan to explain on the automatic page, or null; only the production session reads one.</summary>
+    internal virtual LegacyPlan? FormerPlan => null;
+
     internal abstract SettingsWork Work { get; }
     internal abstract BackupEngine Engine { get; }
 
@@ -33,6 +39,21 @@ internal abstract class V2Session
 
     /// <summary>Records the consent for the reviewed Synapse free text of one export; true when it is in force.</summary>
     internal virtual Task<bool> ApproveXmlAsync(XmlBackupReview review) => Task.FromResult(true);
+
+    /// <summary>
+    /// SPB-V2-CLEANUP-00: the reviewed Synapse free text is already approved for exactly this snapshot (production keeps the
+    /// local approval); false asks the user. The synthetic host asks for every export.
+    /// </summary>
+    internal virtual bool XmlApproved(XmlBackupReview review) => false;
+
+    /// <summary>
+    /// SPB-V2-CLEANUP-00: read on the UI thread – Calendar has a typed note that is not saved; a manual backup contains only
+    /// saved notes, so the user decides only then.
+    /// </summary>
+    internal bool CalendarDraftPending => CalendarDraft?.Invoke() ?? false;
+
+    /// <summary>The Calendar module's unsaved-note probe; set by the Shell composition (tests may set their own).</summary>
+    internal Func<bool>? CalendarDraft { get; set; }
 
     internal abstract Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
         CancellationToken token = default, Action<V2PublicationPoint>? fault = null);

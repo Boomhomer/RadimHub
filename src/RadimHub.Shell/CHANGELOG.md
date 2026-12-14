@@ -1,5 +1,12 @@
 # RadimHub Shell
 
+## 0.10.0 – 2026-12-14
+
+- SPB-V2-CLEANUP: Backup V2 je jediný systém záloh. Nastavení › Zálohování má karty Ruční záloha, Automatické zálohy a Obnova; karty, plánovač a obnova V1 byly odstraněny. Soubory V1 se nemažou.
+- Ruční záloha jedním tlačítkem „Vytvořit zálohu“: kontroly proběhnou automaticky, výběr Synapse je souhlasem se zahrnutím jeho textu, dotaz jen u rozepsané poznámky Calendaru; výsledek uvádí ověření integrity a umístění.
+- Zapnutý plán V1 bez evidence V2 se oznámí a předvyplní interval; nic se nezapne. Archiv V1 Obnova srozumitelně odmítne.
+- Domů, InfoCenter a Úložiště ukazují jen zálohy V2 (`Backups\V2`).
+
 ## 0.9.0 – 2026-12-14
 
 - Modul Memoir (RH-079). Volitelná nástěnka Připnuté poznámky na Domů ve všech čtyřech rozloženích (Nastavení › Vzhled), s přímou editací, odepnutím a otevřením v Memoiru.

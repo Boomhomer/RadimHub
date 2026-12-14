@@ -30,7 +30,11 @@ internal sealed record CalendarOverview(DataState State, DateOnly Today, IReadOn
     int TodayCount = 0, int TodayEvents = 0);
 
 /// <summary>What the backup source reads: the local plan and the last verified automatic backup.</summary>
-internal sealed record BackupReading(bool Enabled, int IntervalDays, DateTimeOffset? LastVerified, string? V2Status = null, DateTimeOffset? V2Verified = null, bool V1Unavailable = false);
+/// <summary>
+/// SPB-V2-CLEANUP: the state of the automatic V2 backups read from their own evidence (the only global backup); Verified is
+/// the last complete verified automatic backup, never inferred without evidence.
+/// </summary>
+internal sealed record BackupReading(string Status, DateTimeOffset? Verified = null);
 
 internal sealed record BackupOverview(DataState State, BackupReading? Reading, string? Notice, string? Message);
 
@@ -554,16 +558,13 @@ public sealed class HomeDashboard : Control
         string headline;
         if (backups.Reading is { } reading)
         {
-            headline = reading.V1Unavailable ? "V1 · stav nedostupný"
-                : reading.Enabled ? "V1 · automatika zapnutá" : "V1 · automatika vypnutá";
-            if (reading.Enabled) lines.Add(new(reading.IntervalDays == 1 ? "Každý den" : $"Každých {reading.IntervalDays} dní", Tone.Muted));
-            static string Stamp(DateTimeOffset date) => date.ToLocalTime().ToString("d. M. yyyy 'v' H:mm", Czech);
-            if (!reading.V1Unavailable)
-                lines.Add(new(reading.LastVerified is { } last ? "V1 · ověřená automatická " + Stamp(last)
-                    : "V1 · bez záznamu o ověřené záloze", Tone.Muted));
-            if (reading.V2Status is { } status) lines.Add(new("V2 · " + status, Tone.Normal));
-            if (reading.V2Verified is { } verified)
-                lines.Add(new("V2 · ověřená automatická " + Stamp(verified), Tone.Muted));
+            // The evidence status reads "first fact · further facts"; the first one is the headline.
+            string[] parts = reading.Status.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            headline = parts.Length == 0 ? "Automatické zálohy" : "Automatické zálohy · " + parts[0];
+            foreach (string part in parts.Skip(1))
+                lines.Add(new(char.ToUpper(part[0], Czech) + part[1..], part.StartsWith("zkontrolujte", StringComparison.Ordinal) ? Tone.Warning : Tone.Muted));
+            if (reading.Verified is { } verified)
+                lines.Add(new("Ověřená automatická záloha " + verified.ToLocalTime().ToString("d. M. yyyy 'v' H:mm", Czech), Tone.Muted));
         }
         else headline = backups.State switch
         {

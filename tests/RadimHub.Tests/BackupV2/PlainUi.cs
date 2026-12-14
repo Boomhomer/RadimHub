@@ -40,8 +40,6 @@ internal static partial class BackupLab
         form.Tabs.SelectedIndex = 0;
         var page = form.Manual;
         Find<CheckBox>(page, BackupComponentIds.XmlFeedExplorer).Checked = false;
-        Find<HubButton>(page, "review").PerformClick();
-        Find<CheckBox>(page, "saved").Checked = true;
         await page.Export();
         var publication = Find<Label>(page, "publication").Text;
         Require(lab.Published.Count == 1 && publication.Contains("Čas manifestu  •  ") &&
