@@ -360,3 +360,12 @@ Notebook na konec výčtu a novou větev; jejich cesty se nemění).
   (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1). Blokující vady nejsou známy.
 - **Po schválení:** pouze finální verzování, changelogy, dokončení dokumentace, sestavení a autorizovaný
   commit/merge/push. Další vývoj (SPB-V2-CLEANUP, System Tray) se nezahajuje.
+
+## Vydání (14. 12. 2026)
+
+Radim 14. 12. 2026 schválil verze z návrhu MEM-03 a vydání se sloučením do `main`. Vydáno: **Memoir 0.1.0, Shell
+0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1**; changelogy podle navržených textů (Memoir sloučil záznamy
+MEM-01 a MEM-02). Ostatní komponenty beze změny verze. Tagy se v projektu nepoužívají. Po změně verzí ověřeno
+sestavení, test verzí (čte `<Version>` z csproj) a sada Memoiru; kompletní Release win-x64 z vydaného stavu
+v `artifacts/current/RadimHub.Shell.exe`. Druhý počítač potřebuje nové sestavení. Další vývoj (SPB-V2-CLEANUP,
+System Tray) se nezahajuje bez samostatného schválení.

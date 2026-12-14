@@ -1,5 +1,11 @@
 # RadimHub Shell
 
+## 0.9.0 – 2026-12-14
+
+- Modul Memoir (RH-079). Volitelná nástěnka Připnuté poznámky na Domů ve všech čtyřech rozloženích (Nastavení › Vzhled), s přímou editací, odepnutím a otevřením v Memoiru.
+- Nastavení se otevírá jako plnohodnotná záložka. Classic Grid skládá kategorie v řádcích se společným horním okrajem.
+- Memoir je součástí záloh a obnovy V2 (a V1); ruční záloha V2 a obnova nejprve uloží rozpracované změny.
+
 ## 0.8.0 – 2026-12-13
 
 - Domů s tematickými kategoriemi, nastavitelnými kartami a hodinami, živým Calendarem a volitelným InfoCenter. Okamžitá volba rozložení a vzhledu karet. Nastavení se otevírá na Vzhledu, přehled modulů je v O aplikaci.

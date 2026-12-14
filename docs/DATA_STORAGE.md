@@ -18,7 +18,7 @@ Starší sestavení soubor schématu 2 neotevřou pro zápis a nezmění ho.
 Preference rozložení jsou zvlášť v `Modules/Kalendar/workspace.json` (vlastní schéma 1,
 `weekPercent` 20–80, výchozí 35); nečitelný soubor se nepřepisuje a poznámky neblokuje.
 Podrobnosti: [Calendar RH-077](CALENDAR_RH077.md#12-realizace-cal-s1).
-Memoir (MEM-01 až 03, kandidát 0.1.0, nevydáno) ukládá bloky, stránky a poznámky do `Modules/Memoir/memoir.json` (schéma 1) stejným
+Memoir (od verze 0.1.0, vydáno 14. 12. 2026) ukládá bloky, stránky a poznámky do `Modules/Memoir/memoir.json` (schéma 1) stejným
 bezpečným zápisem; poškozený nebo novější soubor otevře jen pro čtení. Od MEM-02 nese poznámka volitelné `pinned`
 (zapisuje se jen `true`, soubor bez připnutí zůstává bajtově shodný). Zobrazení nástěnky na Domů je v
 `Shell/settings.json` (`appearance.notes`, výchozí vypnuto se nezapisuje). Memoir je samostatná komponenta Backup V2
