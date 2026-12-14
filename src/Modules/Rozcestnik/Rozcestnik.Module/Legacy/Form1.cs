@@ -41,7 +41,7 @@ public partial class Form1 : UserControl
         base.OnParentChanged(e);
         if (_hostWindow is not null) _hostWindow.Resize -= HostWindowResized;
         _hostWindow = FindForm();
-        if (_hostWindow is not null) _hostWindow.Resize += HostWindowResized;
+        if (!_hostOwnsTray && _hostWindow is not null) _hostWindow.Resize += HostWindowResized;
     }
     private void HostWindowResized(object? sender, EventArgs e)
     {
@@ -50,6 +50,7 @@ public partial class Form1 : UserControl
     }
     private readonly FolderMetadataProvider _folderMetadataProvider;
     private readonly bool _systemIntegration;
+    private readonly bool _hostOwnsTray;
     internal Task StopMetadataAsync()
     {
         _folderMetadataCancellation.Cancel();
@@ -99,9 +100,10 @@ public partial class Form1 : UserControl
     }
 
     internal Form1(LinkStore linkStore, StoreLoadResult? startupResult = null,
-        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true)
+        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true, bool hostOwnsTray = false)
     {
         _systemIntegration = systemIntegration;
+        _hostOwnsTray = hostOwnsTray;
         _folderMetadataProvider = folderMetadataProvider ?? new FolderMetadataProvider();
         _folderMetadataToken = _folderMetadataCancellation.Token;
         _linkStore = linkStore
@@ -176,7 +178,7 @@ public partial class Form1 : UserControl
 
     private void ConfigureTrayIcon()
     {
-        if (!_systemIntegration) return;
+        if (!_systemIntegration || _hostOwnsTray) return;
         UiTheme.StyleContextMenu(_trayMenu, this);
 
         ToolStripItem openItem = _trayMenu.Items.Add(
@@ -286,7 +288,7 @@ public partial class Form1 : UserControl
 
         ActivationRequested?.Invoke(this, EventArgs.Empty);
         Form? shell = FindForm();
-        if (shell is not null)
+        if (!_hostOwnsTray && shell is not null)
         {
             shell.Show();
             if (shell.WindowState == FormWindowState.Minimized) shell.WindowState = FormWindowState.Normal;

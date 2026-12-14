@@ -27,6 +27,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModule
     public RozcestnikModule(Func<IDisposable> enterWriter) : this((string?)null, enterWriter) { }
     /// <summary>Provides the shared writer gate with a host-supplied data file.</summary>
     public RozcestnikModule(Func<IDisposable> enterWriter, string dataFile) : this(dataFile, enterWriter) { }
+    public bool HostOwnsTray { get; set; }
     public event EventHandler? ActivationRequested;
     public ModuleInfo Info { get; } = new("Rozcestnik", "Pathfinder",
         "Pracovní odkazy a cesty.", "↗",
@@ -59,7 +60,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModule
             if (!loaded.CanEdit) throw new InvalidDataException(loaded.WarningMessage);
             _store = store;
             store.Frozen = _restoreFrozen;
-            _screen = new Form1(store, loaded, _metadataProvider, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
+            _screen = new Form1(store, loaded, _metadataProvider, systemIntegration: _mutexName == AppInstance.MutexName, hostOwnsTray: HostOwnsTray) { Dock = DockStyle.Fill };
             _screen.ApplyTheme(_theme);
             _screen.ActivationRequested += (_, _) => ActivationRequested?.Invoke(this, EventArgs.Empty);
             _activation = new EventWaitHandle(false, EventResetMode.AutoReset,
@@ -102,8 +103,8 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModule
     public Task<string?> PrepareCloseAsync() => Task.FromResult<string?>(null);
 
     /// <summary>
-    /// Tab close (RN-02.1): ends the working context but keeps the screen. It hosts the session services of Pathfinder (tray
-    /// icon, global hotkey, activation by the standalone launcher and the single-instance lock), which must not end with a
+    /// Tab close (RN-02.1): ends the working context but keeps the screen. It hosts the session services of Pathfinder (global
+    /// hotkey, activation by the standalone launcher and the single-instance lock), which must not end with a
     /// tab. Reopening shows the start view of the same instance.
     /// </summary>
     public Task CloseAsync()

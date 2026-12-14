@@ -98,6 +98,7 @@ internal sealed class ShellComposition
         if (rozcestnik is null && _rozcestnikFile is not null)
             throw new InvalidOperationException("Izolovaný Pathfinder vyžaduje modul nad stejným souborem.");
         rozcestnik ??= new RozcestnikModule(Lifecycle.EnterWriter);
+        rozcestnik.HostOwnsTray = true;
         var image = new ImageConverterModule(ImageConverter);
         var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);

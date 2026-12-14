@@ -25,6 +25,7 @@ internal static partial class RadimNexusTests
     {
         run("MEM-02A: pin and unpin, one shared state, editor switch keeps unsaved text, move, delete, restart, tab close", MemoirPinShared);
         run("MEM-02A: write failure, restore freeze and read-only data protect Home edits too", MemoirPinProtection);
+        run("ST-A: shared tray and Pathfinder activation", () => TrayNavigation(screenshots));
         run("ST-00: shared card sizes in all Home layouts", () => HomeCardSizes(screenshots));
         run("MEM-02B: Home board in all four layouts, InfoCenter, hide, edit across layouts, open the original, Settings tab", MemoirHomeLayouts);
         run("MEM-02C: Backup V2 round trip of Memoir, saved Home edits, untouched components, archive without Memoir", MemoirBackupRoundTrip);
@@ -290,7 +291,7 @@ internal static partial class RadimNexusTests
             string links = Path.Combine(Temp.Root, "links.json");
             RozcestnikIntegrationTests.CreateFile(links);
             Memoir = new MemoirModule(null, (_, _) => false);
-            _modules = [new RozcestnikModule(links), new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule(), Memoir];
+            _modules = [new RozcestnikModule(links) { HostOwnsTray = true }, new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule(), Memoir];
             _host = new ModuleHost(_modules, new(Temp.Root), _tasks);
             Form = new MainForm(_host, _tasks, new(shell), null, null, null, new HomeNotes(Memoir, NotesDirectory));
             Form.Show(); UiEvents();

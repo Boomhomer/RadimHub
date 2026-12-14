@@ -85,7 +85,7 @@ public sealed class HubStatusBar : UserControl
             Font = Font, AutoScaleMode = AutoScaleMode.Dpi, MinimizeBox = false };
         var text = new FluentTextBox { Name = "StatusDetailsText", Dock = DockStyle.Fill, Multiline = true,
             ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = true, BorderStyle = BorderStyle.None,
-            BackColor = _palette.Canvas, ForeColor = _palette.Text, Text = _details, AccessibleName = "Úplné znění stavu a chyb" };
+            BackColor = _palette.Canvas, ForeColor = _palette.Text, Text = string.IsNullOrEmpty(_details) ? "Žádné úlohy." : _details, AccessibleName = "Úplné znění stavu a chyb" };
         dialog.Padding = new Padding(24); dialog.Controls.Add(text);
         dialog.ShowDialog(FindForm());
     }

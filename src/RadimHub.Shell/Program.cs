@@ -82,12 +82,8 @@ internal static class Program
 
         protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)
         {
-            if (MainForm is { IsDisposed: false } window)
-            {
-                if (window.WindowState == FormWindowState.Minimized)
-                    window.WindowState = FormWindowState.Normal;
-                window.Show();
-            }
+            e.BringToForeground = false;
+            if (MainForm is MainForm window) window.RestoreWindow();
             base.OnStartupNextInstance(e);
         }
     }

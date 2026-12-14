@@ -21,3 +21,16 @@ Nově provedeno v limitu pěti minut mimo sestavení, bez převzatých výsledk�
 - Kompletní Release win-x64 v `artifacts/current/RadimHub.Shell.exe`. SHA-256 všech 255 souborů souhlasí s výstupem publikace včetně XML workeru. Git sestavení ani snímky nepřenáší, na jiném počítači je nutné nové sestavení.
 
 Bez známé blokující vady. Další DPI, všechna rozlišení ani plošná regrese nebyly testovány. Datové zdroje InfoCentra nebyly předmětem ověření. Přípravná úprava Shellu se samostatně nevydává, verze zůstávají beze změny. Dalším krokem je osobní vyzkoušení. ST-A ani implementace System Tray nebyly zahájeny.
+
+## Schválený rozsah ST-A a ST-B · 14. 12. 2026
+
+Navazujeme na ST-00 (`9007ed1`). ST-A přidá jednu WinForms NotifyIcon RadimNexusu s nabídkou Otevřít, Přehled úloh, Nastavení a Ukončit. Zachovat aktivaci a zkratku Pathfinderu, samostatného hostitele, jednu instanci, stav okna a bezpečné uvolnění.
+ST-B přidá Obecné vedle výchozího Vzhledu. Nezávislé volby minimalizace, zavření do tray, skrytého startu a spuštění po přihlášení budou vypnuté. První tři patří do nastavení Shellu a zálohy, poslední jen k uživateli Windows. Skrytí musí zachovat záložky, editory, úlohy, ukládání a automatiku V2. Skutečné ukončení zachová stávající ochrany, řízený restart a ukončení Windows se nesmí změnit na skrytí.
+
+Na každý blok nejvýše deset minut aktivního cíleného ověřování mimo sestavení. Izolované profily, malé vzorky, vizuální kontrola obou motivů, běžného a menšího okna, test autostartu mimo osobní registr. Akceptace vyžaduje funkční ovládání v celém Release win-x64 s XmlWorkerem a zachování práce při skrytí. Bez nových služeb, úloh, oznámení, změn enginu záloh, plošné regrese, vydání, verzování a ST-C. Schváleny průběžné commity a push pouze na `feature/system-tray`.
+
+### Stav předání ST-A
+
+Společnou ikonu a nabídku vlastní MainForm. Aktivace druhou instancí, nabídkou i z Pathfinderu obnovuje totéž okno. Přehled úloh používá dialog stavového řádku, Nastavení původní záložku. ShellComposition předává Pathfinderu informaci o vlastnictví ikony. Pathfinder v tomto režimu neskrývá okno při minimalizaci, zachovává Escape, aktivaci a jedinou registraci Ctrl+Alt+mezerník. Samostatný režim má dál původní ikonu.
+
+Release sestavení testů bez chyb. Izolovaný test `--memoir --only ST-A:` prošel v limitu 10 minut. Ověřena viditelnost ikon v kódu, minimalizace s otevřeným Pathfinderem, návrat přes nabídku i simulovaný dvojklik, normální i maximalizované okno, Nastavení, dialog úloh, WM_HOTKEY s fokusem Pathfinderu a skutečné zavření s uvolněním ikony a nabídky. Po opravě zachycení samostatné nabídky vizuálně zkontrolovány snímky `artifacts/tray/menu-{light,dark}.png` při 1280 × 860 a 900 × 640. Izolovaný profil neregistruje globální klávesu. Fyzický stisk, přidělení zkratky ve Windows, počet ikon v Průzkumníku a samostatný hostitel nebyly ověřeny ručně. Zbývá ST-B a společné lokální sestavení.
