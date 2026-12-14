@@ -124,3 +124,15 @@ a znovu PASS. `close button, middle click and drag & drop` selhal jednou v dlouh
 zrušeném tažení a samostatně dvakrát prošel; kód `HubTab` se nezměnil – nestabilní test, nesouvisející.
 
 **Neověřeno:** fyzické DPI 125–200 % (pouze 100 % na tomto PC).
+
+## Závěrečný report MEM-01 (14. 12. 2026)
+
+- **Výsledek:** bloky MEM-01A–E hotové a ověřené. Commity `721f77a` (A, B) a `cd3c65f` (C–E) na `feature/memoir`,
+  stav vzdálené větve ověřen přes `git ls-remote`. Bez merge do `main`, tagu a vydání.
+- **Verze:** existující komponenty beze změny (Shell 0.8.0). Nový modul Memoir má 0.1.0, v CHANGELOGu vedený jako nevydaný.
+- **Sestavení:** kompletní Release win-x64 (framework-dependent) z `cd3c65f` v `artifacts/current/RadimHub.Shell.exe`;
+  před výměnou neběžel žádný proces RadimHubu. Git `artifacts/` nepřenáší – druhý počítač potřebuje nové sestavení.
+- **Testy:** viz Stav předání – Memoir 12/12 PASS, vizuální kontrola PASS, dotčené regrese 34/35 (1 nestabilní, nesouvisející).
+  Neprovedeno: plná regrese a benchmarky (mimo zadání), DPI nad 100 %, ruční práce s osobními daty.
+- **Zbývá / další krok:** MEM-02 (sdílená nástěnka `HomeNotesBoard` na Domů, integrace Memoiru do Backup V2) podle
+  rozhodnutí výše; MEM-03 finální vydání. Ani jedno nebylo zahájeno.
