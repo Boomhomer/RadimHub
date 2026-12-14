@@ -342,3 +342,21 @@ Notebook na konec výčtu a novou větev; jejich cesty se nemění).
   nezapisuje se).“
 - *Integration 1.3.1:* „Popis vzhledu Domů v náhledu zálohy uvádí zapnutou nástěnku připnutých poznámek.“
 - *Backup 1.3.1:* „Identifikátor komponenty `Memoir` pro zálohy a obnovu.“
+
+## Závěrečný report MEM-03 (14. 12. 2026)
+
+- **Výsledek:** MEM-03A–C hotové. Commit `282002b` na `feature/memoir` (test verzí, dokumentace, ROADMAP, AGENTS.md),
+  vzdálená větev ověřena přes `git ls-remote`. Produkční kód od `cef58f5` beze změny. Bez merge, tagu, vydání a změn verzí.
+- **Kandidát:** kompletní Release win-x64 (framework-dependent, včetně závislostí a `XmlWorker\`) z `282002b`
+  v `artifacts/current/RadimHub.Shell.exe` (38 s); před výměnou neběžel žádný proces RadimHubu ani XmlWorkeru,
+  uživatelská data se nespouštěla. Druhý počítač potřebuje nové sestavení.
+- **Testy – nově provedené:** sestavení všech komponent bez chyb (122 s), test verzí 1/1 PASS (2 s), Memoir 14/14 PASS
+  (29 s). **Převzaté z MEM-02** (nezměněný produkční kód): praktické scénáře, vizuální kontrola, round trip V2 včetně
+  archivu bez Memoiru, cílené regrese Shellu, Integration, kompozice, záloh V1/V2 a RadimNexus.
+- **Neprovedeno:** úplná regrese (schválená výjimka), fyzické DPI nad 100 %, práce s osobními daty.
+- **Úklid:** smazány schválené `artifacts/mem01`, `artifacts/mem02`, `artifacts/local-release/publish-build`;
+  `artifacts/current` a uživatelská data nedotčeny. `artifacts/mem03` (testovací build MEM-03) ponechán.
+- **GO/NO-GO:** **GO pro vydání podmíněně** – po Radimově osobním ověření kandidáta a schválení verzí z tabulky výše
+  (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1). Blokující vady nejsou známy.
+- **Po schválení:** pouze finální verzování, changelogy, dokončení dokumentace, sestavení a autorizovaný
+  commit/merge/push. Další vývoj (SPB-V2-CLEANUP, System Tray) se nezahajuje.
