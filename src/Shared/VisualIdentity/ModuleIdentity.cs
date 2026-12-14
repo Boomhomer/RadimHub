@@ -1,6 +1,6 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar }
+internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
@@ -19,6 +19,9 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
     private static readonly ModuleIdentity Calendar = new(ModuleMotif.DeskCalendar,
         Color.FromArgb(238, 106, 200), Color.FromArgb(249, 198, 234),
         Color.FromArgb(168, 27, 134), Color.FromArgb(135, 21, 108));
+    private static readonly ModuleIdentity Memoir = new(ModuleMotif.Notebook,
+        Color.FromArgb(155, 217, 74), Color.FromArgb(201, 240, 143),
+        Color.FromArgb(79, 122, 18), Color.FromArgb(63, 100, 16));
     private static readonly ModuleIdentity Default = new(ModuleMotif.Workspace,
         Color.FromArgb(110, 165, 195), Color.FromArgb(179, 209, 226),
         Color.FromArgb(54, 94, 119), Color.FromArgb(54, 94, 119));
@@ -29,6 +32,7 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
         "ImageConverter" => Images,
         "XmlFeedExplorer" => Xml,
         "Kalendar" => Calendar,
+        "Memoir" => Memoir,
         _ => Default
     };
     // Choose by the actual drawing surface: a module may retain a dark sidebar

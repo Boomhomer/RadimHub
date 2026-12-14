@@ -5,6 +5,7 @@ using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Memoir;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -95,7 +96,9 @@ internal sealed class ShellComposition
         var image = new ImageConverterModule(ImageConverter);
         var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar], Paths, Tasks);
+        // RH-079 MEM-01: Memoir writes through the shared gate; its Backup V2 integration follows in MEM-02.
+        var memoir = new MemoirModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(

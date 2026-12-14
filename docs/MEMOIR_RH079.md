@@ -63,13 +63,56 @@ a koncept zůstávají). Opakované otevření aktivuje existující instanci. Z
 `CanLeave` (běžící práce, potvrzení konceptu), uvolní instanci a další otevření začne na Vzhledu. Esc v Nastavení
 vrací na předchozí pohled a záložku ponechá. Ukončení aplikace potvrzuje koncept i ze skrytého Nastavení.
 
+### MEM-01C – modul a lokální data
+
+Projekt `src/Modules/Memoir` (`RadimHub.Memoir`, verze 0.1.0 – nevydáno), registrovaný v `ShellComposition` se
+sdílenou zápisovou branou `Lifecycle.EnterWriter`; karta v kategorii Organizace a plánování za Kalendářem, vlastní
+vizuální identita (motiv Notebook, limetkový akcent). Verze přes `ComponentVersion.Of(typeof(MemoirModule))`.
+
+**Umístění dat (vstup pro MEM-02 / Backup V2):** `%LOCALAPPDATA%\RadimHub\Modules\Memoir\memoir.json`, jediný soubor,
+`schema: 1`. Struktura: `notebooks[] → pages[] → notes[]`; každá položka má stabilní GUID `id`. Poznámka nese `kind`
+(`text`/`sticky`), volitelný `title`, `rtf` (zdroj formátování), `text` (čitelný text pro hledání), `color` (jen lístek,
+pevná paleta 6 barev) a logické (96 DPI) `x`, `y`, `width`, `height`. Zápis přes `RadimHub.Storage.DocumentFile`
+(dočasný soubor, WriteThrough, kontrola SHA-256 před nahrazením) pod sdílenou branou zápisu. Poškozený, neplatný nebo
+novější soubor se nepřepíše: modul se otevře jen pro čtení s upozorněním. Externí změna souboru během běhu zablokuje
+další zápis. Selhání zápisu (I/O) se hlásí a další pokus může uspět. Backup V2 zatím Memoir nezahrnuje (MEM-02).
+
+### MEM-01D – editor a Sticky Notes
+
+Tři panely: postranní panel bloků (`ModuleSidebar`), seznam stránek (220 px, pod 1000 px šířky 180 px) a editor
+s nástrojovou lištou a hledáním. Plocha stránky se posouvá (`AutoScroll`, rozsah dle poznámek), poznámky jsou
+`NoteBlock`: úchyt pro přesun, volitelný nadpis, nabídka „⋯“ (barva lístku, odstranit), RichTextBox, roh pro změnu
+velikosti. Psaní polohu nemění; poloha a velikost se ukládají v logických pixelech, takže přežijí změnu DPI.
+
+### MEM-01E – formátování, hledání, ukládání
+
+B / I / U a odrážky (tlačítka i Ctrl+B/I/U, Ctrl+Shift+L) přes RichTextBox; vložení schránky jen jako prostý text.
+Hledání (bez ohledu na velikost písmen a diakritiku) prochází názvy bloků, stránek, nadpisy a čitelný text, nikdy RTF.
+Výsledek otevře stránku a označí nález. Ukládání 800 ms po poslední změně, okamžitě při změně stránky/bloku,
+zavření záložky a ukončení aplikace. Stav „Neuloženo / Uloženo H:mm / Neuloženo – chyba zápisu“ je v editoru.
+Při selhání zůstávají úpravy v paměti, záložka se nezavře bez potvrzení a při ukončení aplikace modul nabídne
+zkopírování textu dotčených stránek do schránky.
+
 ## Stav předání
 
 | Blok | Stav |
 | --- | --- |
 | MEM-01A | Hotovo, ověřeno |
 | MEM-01B | Hotovo, ověřeno |
-| MEM-01C–E | Nezahájeno |
+| MEM-01C | Hotovo, ověřeno |
+| MEM-01D | Hotovo, ověřeno |
+| MEM-01E | Hotovo, ověřeno |
+
+**Testy MEM-01C–E (Debug, `RadimHub.Tests --memoir`, izolované dočasné adresáře, 3 bloky / 3 stránky / 4 poznámky):**
+12/12 PASS – úložiště (round trip, poškozený/novější/neplatný soubor se nemění, externí změna blokuje, selhání zápisu
+a další úspěšný zápis), hledání (diakritika, velikost písmen, nikdy RTF), struktura (vytvořit, přejmenovat, přesun
+stránky, mazání s potvrzením), poznámky po restartu (obsah, formát, barva, poloha, velikost), automatické ukládání
+a selhání, režim jen pro čtení, integrace do Shellu (karta v kategorii, záložka drží stránku, zavření ukládá, verze
+z csproj). Vizuální kontrola Memoiru 1280×820 a 840×560 a hledání v obou motivech PASS (po zúžení stránek opraveno
+zalomení nadpisu „Stránky“ a zbytečný vodorovný posuvník plochy).
+
+**Neprovedeno:** fyzické DPI nad 100 %, ruční běh na osobních datech (osobní profil se testy nedotkl), rozsáhlá data.
+**Známá omezení:** nenadepsaný lístek ukazuje tlumený zástupný text „Nadpis“; seznam výsledků hledání je max. 40 položek.
 
 **Testy (Debug, `RadimHub.Tests --memoir`):** MEM-01A geometrie Classic Grid (3 velikosti okna × připravované
 zobrazené/skryté, přepnutí layoutu a zpět) PASS; MEM-01B scénář záložky Nastavení PASS. Vizuální kontrola snímků

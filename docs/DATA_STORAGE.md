@@ -18,6 +18,9 @@ Starší sestavení soubor schématu 2 neotevřou pro zápis a nezmění ho.
 Preference rozložení jsou zvlášť v `Modules/Kalendar/workspace.json` (vlastní schéma 1,
 `weekPercent` 20–80, výchozí 35); nečitelný soubor se nepřepisuje a poznámky neblokuje.
 Podrobnosti: [Calendar RH-077](CALENDAR_RH077.md#12-realizace-cal-s1).
+Memoir (MEM-01, nevydáno) ukládá bloky, stránky a poznámky do `Modules/Memoir/memoir.json` (schéma 1) stejným
+bezpečným zápisem; poškozený nebo novější soubor otevře jen pro čtení. Backup V2 ho zatím nezahrnuje (MEM-02),
+podrobnosti v [Memoir RH-079](MEMOIR_RH079.md#mem-01c--modul-a-lokální-data).
 Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
 
 Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.

@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace RadimHub.Modules.Memoir.Data;
+
+/// <summary>A note on a page: a plain text block or a coloured sticky note.</summary>
+public enum NoteKind { Text, Sticky }
+
+/// <summary>
+/// One note of a page. The ID is stable and independent of title, position or order (for MEM-02 pinning). Position and
+/// size are logical pixels (96 DPI) on the page canvas. <see cref="Rtf"/> holds the formatted content and
+/// <see cref="Text"/> its plain text for search; the editor keeps both in step.
+/// </summary>
+public sealed class MemoirNote
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public NoteKind Kind { get; set; }
+    public string? Title { get; set; }
+    public string Rtf { get; set; } = "";
+    public string Text { get; set; } = "";
+    /// <summary>Sticky note colour key (<see cref="MemoirDocument.StickyColors"/>); null for a text block.</summary>
+    public string? Color { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+}
+
+public sealed class MemoirPage
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public DateTimeOffset Modified { get; set; }
+    public List<MemoirNote> Notes { get; set; } = [];
+}
+
+public sealed class MemoirNotebook
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public List<MemoirPage> Pages { get; set; } = [];
+}
+
+/// <summary>A memoir.json written by a newer build; it is never overwritten.</summary>
+public sealed class MemoirSchemaException(int schema)
+    : IOException($"Soubor poznámek má novější formát (schéma {schema}), než tato verze Memoiru zná.")
+{
+    public int Schema { get; } = schema;
+}
+
+/// <summary>
+/// The whole Memoir data: notebooks with pages with notes, schema 1. Reading validates everything and refuses an
+/// unknown schema; a refused file is never replaced (<see cref="MemoirStore"/>).
+/// </summary>
+public sealed class MemoirDocument
+{
+    public const int Schema = 1;
+    public const int MaxName = 200, MaxRtf = 4_000_000, MinWidth = 140, MinHeight = 90, MaxSize = 4000, MaxPosition = 50_000;
+    /// <summary>Sticky note colour keys in menu order.</summary>
+    public static readonly string[] StickyColors = ["yellow", "green", "blue", "pink", "purple", "orange"];
+
+    public List<MemoirNotebook> Notebooks { get; set; } = [];
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        // Czech text stays readable in the file; HTML-sensitive characters are still escaped.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All),
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
+    private sealed record FileModel(int Schema, List<MemoirNotebook>? Notebooks);
+
+    public byte[] ToJson()
+    {
+        Validate(this);
+        return JsonSerializer.SerializeToUtf8Bytes(new FileModel(Schema, Notebooks), Options);
+    }
+
+    public static MemoirDocument FromJson(ReadOnlySpan<byte> bytes)
+    {
+        using (JsonDocument probe = JsonDocument.Parse(bytes.ToArray()))
+        {
+            if (probe.RootElement.ValueKind != JsonValueKind.Object ||
+                !probe.RootElement.TryGetProperty("schema", out JsonElement schema) || !schema.TryGetInt32(out int value))
+                throw new InvalidDataException("Soubor poznámek nemá platné schéma.");
+            if (value > Schema) throw new MemoirSchemaException(value);
+            if (value != Schema) throw new InvalidDataException("Soubor poznámek má neplatné schéma.");
+        }
+        FileModel model = JsonSerializer.Deserialize<FileModel>(bytes, Options)
+            ?? throw new InvalidDataException("Soubor poznámek je prázdný.");
+        var document = new MemoirDocument { Notebooks = model.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků.") };
+        Validate(document);
+        return document;
+    }
+
+    /// <summary>Refuses missing or duplicate IDs, empty names, unknown kinds or colours and sizes outside the limits.</summary>
+    public static void Validate(MemoirDocument document)
+    {
+        var ids = new HashSet<Guid>();
+        void Id(Guid id) { if (id == Guid.Empty || !ids.Add(id)) throw new InvalidDataException("Duplicitní nebo chybějící ID."); }
+        static void Name(string? name, bool required)
+        {
+            if (name is null ? required : name.Length > MaxName || required && string.IsNullOrWhiteSpace(name))
+                throw new InvalidDataException("Neplatný název.");
+        }
+        foreach (MemoirNotebook notebook in document.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků."))
+        {
+            if (notebook is null) throw new InvalidDataException("Prázdný blok.");
+            Id(notebook.Id); Name(notebook.Name, true);
+            foreach (MemoirPage page in notebook.Pages ?? throw new InvalidDataException("Chybí stránky."))
+            {
+                if (page is null) throw new InvalidDataException("Prázdná stránka.");
+                Id(page.Id); Name(page.Title, true);
+                foreach (MemoirNote note in page.Notes ?? throw new InvalidDataException("Chybí poznámky."))
+                {
+                    if (note is null) throw new InvalidDataException("Prázdná poznámka.");
+                    Id(note.Id); Name(note.Title, false);
+                    if (!Enum.IsDefined(note.Kind)) throw new InvalidDataException("Neznámý typ poznámky.");
+                    if (note.Rtf is null || note.Text is null || note.Rtf.Length > MaxRtf) throw new InvalidDataException("Neplatný obsah poznámky.");
+                    if (note.Kind == NoteKind.Sticky ? !StickyColors.Contains(note.Color) : note.Color is not null)
+                        throw new InvalidDataException("Neplatná barva poznámky.");
+                    if (note.X is < 0 or > MaxPosition || note.Y is < 0 or > MaxPosition ||
+                        note.Width is < MinWidth or > MaxSize || note.Height is < MinHeight or > MaxSize)
+                        throw new InvalidDataException("Neplatná poloha nebo velikost poznámky.");
+                }
+            }
+        }
+    }
+
+    /// <summary>Where a search hit lies; <see cref="Note"/> is null for a notebook or page name.</summary>
+    public sealed record Hit(MemoirNotebook Notebook, MemoirPage? Page, MemoirNote? Note, string Snippet, int Index);
+
+    /// <summary>
+    /// Case- and accent-insensitive search in notebook names, page titles, note titles and the plain note text (never in
+    /// RTF control words). At most <paramref name="limit"/> hits in document order.
+    /// </summary>
+    public IReadOnlyList<Hit> Search(string query, int limit = 40)
+    {
+        query = query.Trim();
+        var hits = new List<Hit>();
+        if (query.Length == 0) return hits;
+        // The invariant comparison treats č, ř, š, ž as accented letters (Czech collation does not), so "zluty" finds "žlutý".
+        CompareInfo compare = CultureInfo.InvariantCulture.CompareInfo;
+        const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+        int Find(string? text) => text is null ? -1 : compare.IndexOf(text, query, options);
+        foreach (MemoirNotebook notebook in Notebooks)
+        {
+            if (Find(notebook.Name) >= 0) hits.Add(new(notebook, null, null, notebook.Name, -1));
+            foreach (MemoirPage page in notebook.Pages)
+            {
+                if (Find(page.Title) >= 0) hits.Add(new(notebook, page, null, page.Title, -1));
+                foreach (MemoirNote note in page.Notes)
+                {
+                    int index = Find(note.Text);
+                    if (index >= 0) hits.Add(new(notebook, page, note, Snippet(note.Text, index), index));
+                    else if (Find(note.Title) >= 0) hits.Add(new(notebook, page, note, note.Title!, -1));
+                    if (hits.Count >= limit) return hits;
+                }
+            }
+        }
+        return hits;
+    }
+
+    private static string Snippet(string text, int index)
+    {
+        int start = Math.Max(0, index - 24), end = Math.Min(text.Length, index + 56);
+        string part = text[start..end].ReplaceLineEndings(" ").Trim();
+        return (start > 0 ? "…" : "") + part + (end < text.Length ? "…" : "");
+    }
+}
