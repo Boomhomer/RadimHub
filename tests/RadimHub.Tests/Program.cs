@@ -343,6 +343,18 @@ internal static class Program
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
         }
+        else if (args.Contains("--pathfinder-pfc"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            string? shots = index >= 0 ? args[index + 1] : null;
+            Run("PF-C: dostupnost skutečných cílů", RadimNexusTests.PathfinderPfCRealProbe);
+            Run("PF-C: cache, timeout a ukončení dostupnosti", RadimNexusTests.PathfinderPfCProvider);
+            Run("PF-C: dostupnost v UI", RadimNexusTests.PathfinderPfCUi);
+            Run("PF-C: ikony formátů", () => RadimNexusTests.PathfinderPfCIcons(shots));
+            Run("PF-C: vizuální kontrola a vykreslování", () => RadimNexusTests.PathfinderPfCVisual(shots));
+        }
         else if (args.Contains("--pathfinder-pfb"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

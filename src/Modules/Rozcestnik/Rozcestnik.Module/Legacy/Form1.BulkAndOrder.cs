@@ -15,6 +15,42 @@ public partial class Form1
         _selectedGroupId != LinkGroups.AllId && !ShowingRecent &&
         string.IsNullOrWhiteSpace(_searchBox.Text);
 
+    /// <summary>
+    /// RH-021: shows the availability of a card's target. A cached result is applied at once; otherwise one background
+    /// check starts. A result that arrives after a refresh, an edit or removal of the item or closing is ignored.
+    /// </summary>
+    private async void RequestAvailability(ItemCard card)
+    {
+        string path = card.Item.Path.Trim();
+        int epoch = _availabilityEpoch;
+        if (_availabilityProvider.TryGetCached(path, out PathAvailability cached))
+        {
+            card.SetAvailability(cached);
+            return;
+        }
+        PathAvailability state;
+        try { state = await _availabilityProvider.GetAsync(path, _folderMetadataToken); }
+        catch (OperationCanceledException) { return; }
+        catch (ObjectDisposedException) { return; }
+        if (epoch != _availabilityEpoch || IsDisposed || card.IsDisposed || _folderMetadataToken.IsCancellationRequested ||
+            !card.Item.HasLocation || card.Item.Path.Trim() != path) return;
+        card.SetAvailability(state);
+    }
+
+    /// <summary>Manual refresh: forgets every result and checks again, displayed cards first.</summary>
+    internal void RefreshAvailability()
+    {
+        if (_folderMetadataToken.IsCancellationRequested) return;
+        _availabilityEpoch++;
+        _availabilityProvider.Invalidate();
+        foreach (ItemCard card in _displayedItemControls.Concat(_itemControlCache.Values).Distinct().ToArray())
+        {
+            if (card.IsDisposed || !card.Item.HasLocation) continue;
+            card.SetAvailability(PathAvailability.Unchecked);
+            RequestAvailability(card);
+        }
+    }
+
     private void ClearBulkSelection()
     {
         if (_bulkSelectedIds.Count == 0) return;

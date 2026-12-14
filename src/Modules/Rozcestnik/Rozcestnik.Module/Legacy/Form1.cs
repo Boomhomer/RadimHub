@@ -50,6 +50,8 @@ public partial class Form1 : UserControl
             _hostWindow.Hide();
     }
     private readonly FolderMetadataProvider _folderMetadataProvider;
+    private readonly PathAvailabilityProvider _availabilityProvider;
+    private int _availabilityEpoch;
     private readonly bool _systemIntegration;
     private readonly bool _hostOwnsTray;
     internal Task StopMetadataAsync()
@@ -57,6 +59,8 @@ public partial class Form1 : UserControl
         _folderMetadataCancellation.Cancel();
         _folderMetadataGenerationCancellation.Cancel();
         _folderMetadataProvider.Dispose();
+        // RH-021: availability checks are abandoned, never awaited, so closing does not wait for the network.
+        _availabilityProvider.Dispose();
         return _folderMetadataProvider.DisposalCompletion;
     }
 
@@ -103,8 +107,10 @@ public partial class Form1 : UserControl
     }
 
     internal Form1(LinkStore linkStore, StoreLoadResult? startupResult = null,
-        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true, bool hostOwnsTray = false)
+        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true, bool hostOwnsTray = false,
+        PathAvailabilityProvider? availabilityProvider = null)
     {
+        _availabilityProvider = availabilityProvider ?? new PathAvailabilityProvider();
         _systemIntegration = systemIntegration;
         _hostOwnsTray = hostOwnsTray;
         _folderMetadataProvider = folderMetadataProvider ?? new FolderMetadataProvider();
@@ -1488,6 +1494,8 @@ public partial class Form1 : UserControl
             ApplyItemCardState(card, item, card.IsHovered);
         };
 
+        if (item.HasLocation) RequestAvailability(card);
+
         if (item.IconType == ItemIconType.Folder)
         {
             _folderMetadataBindings.Add(new FolderMetadataBinding(
@@ -2083,6 +2091,9 @@ public partial class Form1 : UserControl
         ToolStripItem editItem =
             menu.Items.Add("Upravit", null, (_, _) => EditItem(item));
 
+        if (item.HasLocation)
+            menu.Items.Add("Znovu ověřit dostupnost (F5)", null, (_, _) => RefreshAvailability()).Padding = new Padding(7, 5, 9, 5);
+
         menu.Items.Add(new ToolStripSeparator());
 
         ToolStripItem deleteItem =
@@ -2386,6 +2397,9 @@ public partial class Form1 : UserControl
         {
             switch (keyCode)
             {
+                case Keys.F5:
+                    RefreshAvailability();
+                    return true;
                 case Keys.Escape when _bulkSelectedIds.Count > 0:
                     ClearBulkSelection();
                     return true;

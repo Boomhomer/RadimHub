@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
 
@@ -181,10 +182,19 @@ internal static class ItemIconRenderer
         Graphics graphics,
         Rectangle bounds,
         ItemIconType iconType,
-        ItemColorScheme scheme)
+        ItemColorScheme scheme,
+        string? path = null)
     {
         if (bounds.Width <= 2 || bounds.Height <= 2)
         {
+            return;
+        }
+
+        // RH-053: a chosen folder stays a folder; a file gets its format icon by the extension of the path text,
+        // otherwise the generic file icon. Nothing is read from disk.
+        if (iconType == ItemIconType.File && FileTypeIcons.FromPath(path) is { } format)
+        {
+            FileTypeIcons.Draw(graphics, FitSquare(bounds), format, scheme.IconOutline, ControlPaint.Light(scheme.IconFill, 0.85F));
             return;
         }
 
@@ -642,6 +652,16 @@ internal sealed class ItemIconControl : Control
 
 internal sealed class ItemAppearancePreview : Control
 {
+    private string? _targetPath;
+
+    /// <summary>Cíl položky pro ikonu formátu (RH-053).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal string? TargetPath
+    {
+        get => _targetPath;
+        set { if (_targetPath != value) { _targetPath = value; Invalidate(); } }
+    }
+
     private ItemIconType _iconType;
     private string _colorId = ItemColorPalette.DefaultId;
 
@@ -750,7 +770,8 @@ internal sealed class ItemAppearancePreview : Control
             eventArgs.Graphics,
             iconBounds,
             IconType,
-            scheme);
+            scheme,
+            TargetPath);
 
         int textLeft = iconBounds.Right + 16;
         var nameBounds = new Rectangle(

@@ -41,6 +41,12 @@ internal sealed class ItemCard : RoundedPanel
     internal const string IncompleteBadge = "· neúplný";
     internal const string IncompleteToolTip =
         "Neúplný odkaz: citlivou část adresy záloha nepřenáší. Doplňte cíl v úpravě položky.";
+    internal const string MissingLabel = "Chybí";
+    internal const string UnavailableLabel = "Nedostupné";
+    internal const string MissingToolTip =
+        "Cíl na tomto místě není (byl přesunut, přejmenován nebo smazán). Odkaz zůstává uložený. F5 ověří znovu.";
+    internal const string UnavailableToolTip =
+        "Umístění teď není dostupné (síť, disk nebo oprávnění) nebo neodpovědělo včas. Existenci nelze potvrdit. F5 ověří znovu.";
 
     private static readonly Font TileNameFont = UiTheme.CreateFont(11.5F, FontStyle.Bold);
     private static readonly Font ListNameFont = UiTheme.CreateFont(10.8F, FontStyle.Bold);
@@ -71,6 +77,7 @@ internal sealed class ItemCard : RoundedPanel
     private readonly ItemColorScheme _scheme;
     private string _metadataText = FolderMetadataFormatter.LoadingText;
     private string? _metadataToolTip;
+    private PathAvailability _availability;
     private bool _highlighted;
     private bool _copyFeedback;
     private ItemCardPart _hotPart;
@@ -213,6 +220,33 @@ internal sealed class ItemCard : RoundedPanel
     internal Color SecondaryTextColor =>
         _highlighted ? UiTheme.For(this).Text : UiTheme.For(this).TextMuted;
 
+    /// <summary>RH-021: stav dostupnosti cíle. Mění jen zobrazení, nikdy uložený odkaz ani spuštění.</summary>
+    internal PathAvailability Availability => _availability;
+
+    internal void SetAvailability(PathAvailability state)
+    {
+        if (_availability == state) return;
+        _availability = state;
+        AccessibleName = Item.Name + (_incomplete ? ", neúplný odkaz" : "") + state switch
+        {
+            PathAvailability.Missing => ", cíl chybí",
+            PathAvailability.Unavailable => ", cíl je nedostupný",
+            _ => ""
+        };
+        Invalidate();
+        if (_hotPart is ItemCardPart.Path or ItemCardPart.Name or ItemCardPart.Icon) UpdateToolTip(force: true);
+    }
+
+    private string? AvailabilityLabel => _incomplete ? null : _availability switch
+    {
+        PathAvailability.Missing => MissingLabel,
+        PathAvailability.Unavailable => UnavailableLabel,
+        _ => null
+    };
+
+    private string? AvailabilityToolTip => AvailabilityLabel is null ? null :
+        (_availability == PathAvailability.Missing ? MissingToolTip : UnavailableToolTip) + "\n" + Item.Path;
+
     internal void SetFolderMetadata(string text, string toolTip)
     {
         if (_metadataText == text && _metadataToolTip == toolTip) return;
@@ -234,6 +268,8 @@ internal sealed class ItemCard : RoundedPanel
             (_, ItemCardPart.Copy) => _copyFeedback ? CopiedToolTip : CopyToolTip,
             (not ItemCardLayout.Condensed, ItemCardPart.Path) when _incomplete => incomplete,
             (ItemCardLayout.Condensed, ItemCardPart.Icon or ItemCardPart.Name) when _incomplete => incomplete,
+            (not ItemCardLayout.Condensed, ItemCardPart.Path) when AvailabilityToolTip is { } state => state,
+            (ItemCardLayout.Condensed, ItemCardPart.Icon or ItemCardPart.Name) when AvailabilityToolTip is { } state => state,
             (ItemCardLayout.Tile, ItemCardPart.Path) => Item.Path.Length > 38 ? Item.Path : null,
             (ItemCardLayout.List, ItemCardPart.Path) => Item.Path,
             (not ItemCardLayout.Condensed, ItemCardPart.Metadata) => _metadataToolTip ?? MetadataLoadingToolTip,
@@ -405,7 +441,7 @@ internal sealed class ItemCard : RoundedPanel
                     graphics.DrawLine(dropPen, 7, y, Width - 7, y);
                 }
             }
-            ItemIconRenderer.Draw(graphics, g.Icon, Item.IconType, _scheme);
+            ItemIconRenderer.Draw(graphics, g.Icon, Item.IconType, _scheme, Item.Path);
 
             switch (_layout)
             {
@@ -453,25 +489,31 @@ internal sealed class ItemCard : RoundedPanel
 
     private static bool IsButton(ItemCardPart part) => part is ItemCardPart.Favorite or ItemCardPart.Location or ItemCardPart.Copy or ItemCardPart.Menu;
 
-    private string PathText => _incomplete ? IncompleteText : _pathText;
-    private Color PathColor(ModulePalette palette, Color secondary) => _incomplete ? palette.Danger : secondary;
+    private string PathText => _incomplete ? IncompleteText : AvailabilityLabel is { } state ? state + " · " + _pathText : _pathText;
+    private Color PathColor(ModulePalette palette, Color secondary) =>
+        _incomplete || _availability == PathAvailability.Missing ? palette.Danger : secondary;
 
-    /// <summary>Condensed cards have no path row: an incomplete link gets a short warning badge after its name.</summary>
+    /// <summary>
+    /// Condensed cards have no path row: an incomplete link, or a missing or unavailable target (RH-021), gets a short
+    /// badge after its name.
+    /// </summary>
     private void DrawCondensedName(Graphics graphics, ModulePalette palette, Rectangle bounds)
     {
         const TextFormatFlags alignment = TextFormatFlags.VerticalCenter | TextFormatFlags.Left;
-        if (!_incomplete)
+        string? text = _incomplete ? IncompleteBadge : AvailabilityLabel is { } state ? "· " + state.ToLowerInvariant() : null;
+        if (text is null)
         {
             DrawLabel(graphics, Item.Name, CondensedNameFont, bounds, palette.Text, alignment);
             return;
         }
+        Color badgeColor = _incomplete || _availability == PathAvailability.Missing ? palette.Danger : palette.TextMuted;
         const TextFormatFlags measure = TextFormatFlags.SingleLine | TextFormatFlags.TextBoxControl | TextFormatFlags.HidePrefix;
-        int badge = TextRenderer.MeasureText(graphics, IncompleteBadge, PathFont, Size.Empty, measure).Width;
+        int badge = TextRenderer.MeasureText(graphics, text, PathFont, Size.Empty, measure).Width;
         var name = bounds with { Width = Math.Max(0, bounds.Width - badge) };
         DrawLabel(graphics, Item.Name, CondensedNameFont, name, palette.Text, alignment | TextFormatFlags.SingleLine);
         int used = Math.Min(name.Width, TextRenderer.MeasureText(graphics, Item.Name, CondensedNameFont, Size.Empty, measure).Width);
-        DrawLabel(graphics, IncompleteBadge, PathFont,
-            Rectangle.FromLTRB(name.Left + used, bounds.Top, bounds.Right, bounds.Bottom), palette.Danger, alignment | TextFormatFlags.SingleLine);
+        DrawLabel(graphics, text, PathFont,
+            Rectangle.FromLTRB(name.Left + used, bounds.Top, bounds.Right, bounds.Bottom), badgeColor, alignment | TextFormatFlags.SingleLine);
     }
 
     private static void ResetQuality(Graphics graphics)
