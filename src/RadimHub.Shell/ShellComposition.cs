@@ -98,6 +98,7 @@ internal sealed class ShellComposition
         if (rozcestnik is null && _rozcestnikFile is not null)
             throw new InvalidOperationException("Izolovaný Pathfinder vyžaduje modul nad stejným souborem.");
         rozcestnik ??= new RozcestnikModule(Lifecycle.EnterWriter);
+        rozcestnik.HostOwnsTray = true;
         var image = new ImageConverterModule(ImageConverter);
         var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);
@@ -164,7 +165,8 @@ internal sealed class ShellComposition
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
         editors.Attach(form);
-        form.Shown += (_, _) => scheduler.Start();
+        // The UI thread also pumps the timer when the first window stays hidden.
+        scheduler.Start();
         form.FormClosed += (_, _) => scheduler.Dispose();
         return form;
     }

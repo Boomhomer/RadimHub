@@ -33,17 +33,13 @@ internal static class PlannedModules
 }
 
 /// <summary>
-/// Inactive compact home item of a planned module (RN-01, compacted in RN-03, presentations since RN-03.1). Not a button:
-/// it takes no focus, is outside the Tab order, raises no navigation and starts no work. It uses the neutral fallback
-/// identity, muted text and a dashed outline or a dashed glyph frame, so it never looks like a module that opens. The
-/// temporary glyph is not the module's final artwork.
+/// Inactive home card with a dashed outline and a temporary glyph. It takes no focus and starts no work.
 /// </summary>
 public sealed class PlannedModuleCard : Control
 {
     public const string Badge = "Připravujeme";
-    /// <summary>Adaptive tier of the home; the tile grows less than the module cards so it stays secondary.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal float Tier { get; set { if (field == value) return; field = value; Invalidate(); } }
+    internal HomeCardMetrics Metrics { get; set { field = value; Invalidate(); } } = new(new(), CardPresentation.Card);
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     internal PlannedModule Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
@@ -65,21 +61,8 @@ public sealed class PlannedModuleCard : Control
         AccessibleRole = AccessibleRole.StaticText;
         AccessibleName = module.Name + ", " + Badge.ToLowerInvariant();
         AccessibleDescription = module.Description + " Modul se připravuje a zatím ho nelze otevřít.";
-        Size = new(240, 72);
+        Size = new(240, Metrics.Height(DpiScale));
     }
-
-    private float SmallTile => 28 + 4 * Tier;
-    private float SmallName => 13.5f + 1.5f * Tier;
-
-    /// <summary>Preferred width of a dock chip: glyph, gap and the whole name (physical px).</summary>
-    internal int DockWidth()
-    {
-        using var font = HubDrawing.Font(SmallName);
-        float name = Math.Max(92, ModuleCard.MeasureGraphics.MeasureString(Module.Name, font).Width);
-        return (int)Math.Ceiling((12 + SmallTile + 8 + name + 12) * DpiScale);
-    }
-
-    internal int ChipHeight => (int)Math.Ceiling((48 + 6 * Tier) * DpiScale);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -92,19 +75,26 @@ public sealed class PlannedModuleCard : Control
         if (w < 8 || h < 8) return;
         Color name = contrast ? SystemColors.WindowText : Blend(Palette.Muted, Palette.Text, 45);
         using var dashed = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1) { DashPattern = [4, 3] };
-        using var chip = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
-        g.DrawPath(dashed, chip);
-        float tile = SmallTile;
-        var bounds = new RectangleF(12, (h - tile) / 2, tile, tile);
-        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(bounds, -tile * .24f, -tile * .24f),
-            contrast ? SystemColors.GrayText : Blend(Palette.Muted, VisualProfile.Ink(Palette), 35), 1.4f);
-        using var title = HubDrawing.Font(SmallName);
-        float x = bounds.Right + 8;
-        using var badge = HubDrawing.Font(11.5f + Tier);
-        float width = Math.Max(1, w - x - 4);
-        HubDrawing.Text(g, Module.Name, title, name, new(x, h / 2 - 20, width, 22));
+        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
+        g.DrawPath(dashed, shape);
+
+        bool watermark = Metrics.Options.Style == Core.HomeCardStyle.Watermark;
+        float pad = Metrics.Pad;
+        float tile = Math.Min(w * .3f, h * (watermark ? .8f : .52f));
+        Color ink = Blend(Palette.Muted, VisualProfile.Ink(Palette), 35);
+        float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
+        HubDrawing.Icon(g, Module.Glyph, new(w - pad - tile, (h - tile) / 2, tile, tile),
+            contrast ? SystemColors.WindowText : Blend(BackColor, ink, (int)(opacity * 100)), 1.6f);
+
+        using var title = HubDrawing.Font(Metrics.TitleSize, FontStyle.Bold);
+        using var badge = HubDrawing.Font(13 + 2 * Metrics.Tier);
+        float width = Math.Max(1, w - 2 * pad - tile - 4);
+        float titleHeight = title.GetHeight(ModuleCard.MeasureGraphics) + 2;
+        float badgeHeight = badge.GetHeight(ModuleCard.MeasureGraphics) + 1;
+        float y = Metrics.Full ? Math.Min(pad - 2, h / 11) - 1 : (h - titleHeight - badgeHeight - 2) / 2;
+        HubDrawing.Text(g, Module.Name, title, name, new(pad, y, width, titleHeight));
         HubDrawing.Text(g, Badge, badge, contrast ? SystemColors.WindowText : Palette.Muted,
-            new(x, h / 2 + 1, width, 18));
+            new(pad, y + titleHeight + 2, width, badgeHeight));
     }
 
     private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(

@@ -1,5 +1,9 @@
 # Rozcestník modul
 
+## 1.16.1 – 2026-12-14
+
+- V RadimNexusu přebírá ikonu a minimalizaci Shell. Pathfinder zachovává aktivaci přes Ctrl+Alt+mezerník a samostatný režim.
+
 ## 1.16.0 – Zálohy V2 (2026-12-13)
 
 - Cíl obnovy se skutečnou cestou `links.json` a zámkem instance pro obnovu záloh V2; bez existujícího dokumentu zůstává původní cíl V1.

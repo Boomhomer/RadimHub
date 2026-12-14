@@ -75,19 +75,19 @@ internal static class Program
             var form = composition.CreateShell(_isolatedRozcestnikFile is { } file
                 ? new RozcestnikModule(composition.Lifecycle.EnterWriter, file)
                 : null);
+            if (_isolatedRozcestnikFile is null) form.LoginStartup = LoginStartup.CurrentUser();
             if (composition.StartupMessage is { } message)
+            {
+                form.RequireVisibleStartup();
                 form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             MainForm = form;
         }
 
         protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)
         {
-            if (MainForm is { IsDisposed: false } window)
-            {
-                if (window.WindowState == FormWindowState.Minimized)
-                    window.WindowState = FormWindowState.Normal;
-                window.Show();
-            }
+            e.BringToForeground = false;
+            if (MainForm is MainForm window) window.RestoreWindow();
             base.OnStartupNextInstance(e);
         }
     }

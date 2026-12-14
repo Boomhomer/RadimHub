@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.6.0 – 2026-12-14
+
+- Nastavení Shellu ukládá tři volby chování okna. Při výchozích hodnotách se nové pole vynechá.
+
 ## 0.5.0 – 2026-12-14
 
 - Předvolba zobrazení připnutých poznámek Memoiru na Domů (`appearance.notes`, výchozí vypnuto, výchozí hodnota se nezapisuje).
