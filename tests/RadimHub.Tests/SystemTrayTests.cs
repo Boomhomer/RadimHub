@@ -67,6 +67,37 @@ internal static partial class RadimNexusTests
         }
     }
 
+    // Existing published Shell hook, isolated profile seeded with Close=true and the default layout.
+    internal static void TrayRestart(MainForm form, V2Live v2, HubPaths paths, bool successor)
+    {
+        var home = Descendants(form).OfType<HubHome>().Single();
+        Check(ShellTransfer.ReadSettings(paths)?.Tray?.Close == true && home.Mode == HomeLayoutKind.ClassicGrid,
+            "Expected restored Classic Grid with close-to-tray");
+        if (successor)
+        {
+            form.Close();
+            Check(!form.Visible && !form.IsDisposed, "Successor did not hide");
+            form.TrayIcon.ContextMenuStrip!.Items[4].PerformClick();
+            return;
+        }
+
+        var review = v2.InspectSelection([BackupComponentIds.Shell]);
+        Check(Pooled(() => v2.Publish(review, false, null)).State == V2PublicationState.Verified, "Publish");
+        form.OpenModule(HubHeader.SettingsId);
+        ((HubButton)form.Controls.Find("SettingsSection4", true).Single()).PerformClick();
+        form.ChangeSettingsLayout(HomeLayoutKind.ApplicationDock);
+        Check(ShellTransfer.ReadSettings(paths)?.HomeLayout == HomeLayouts.ApplicationDock, "Layout change not saved");
+        Pooled(() => v2.Verify(review.File, CancellationToken.None));
+        var plan = Pooled(() => v2.Preview(review.File, [BackupComponentIds.Shell], RestoreMode.Replace, false, []));
+        try
+        {
+            var result = OnUi(() => v2.ApplyAsync(plan, plan.ConfirmationHash, CancellationToken.None));
+            Check(result.Transaction.Outcome == RestoreOutcome.Committed, "Restore");
+        }
+        finally { Pooled(async () => { await plan.DisposeAsync(); return 0; }); }
+        Check(OnUi(() => v2.RestartAsync()), "Controlled restart");
+    }
+
     private static void TrayBehavior(string? screenshots)
     {
         using var context = new UiContext();

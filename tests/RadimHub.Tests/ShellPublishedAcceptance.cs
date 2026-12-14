@@ -297,6 +297,13 @@ internal static partial class XmlRestorePlanTests
                 var store = Member<ShellSettingsStore>(shell, "_settingsStore");
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
+                if (scenario == "tray-restart")
+                {
+                    var adapters = Member<SettingsAdapters>(shell, "_settingsAdapters");
+                    RadimNexusTests.TrayRestart(shell, (RadimHub.Shell.BackupV2.V2Live)adapters.V2Pages!.Target!, live, successor);
+                    if (successor) File.WriteAllText(Path.Combine(root, "restored"), "OK");
+                    return;
+                }
                 if (scenario is "startup-blocked" or "startup-acl") throw new InvalidOperationException("Blocked startup opened a MainForm.");
                 if (scenario == "startup-recovery")
                 {
@@ -327,7 +334,8 @@ internal static partial class XmlRestorePlanTests
             {
                 File.WriteAllText(Path.Combine(root, "error.txt"), error.ToString());
                 Environment.ExitCode = 3;
-                if (!shell.IsDisposed) shell.Close();
+                if (!shell.IsDisposed && scenario == "tray-restart") shell.TrayIcon.ContextMenuStrip!.Items[4].PerformClick();
+                else if (!shell.IsDisposed) shell.Close();
             }
         }
     }

@@ -54,3 +54,41 @@ ST-A (`4df9dd0`) a ST-B dokončeny na `feature/system-tray`. V Nastavení zůst�
 **Omezení.** Bez skutečného přihlášení, změn osobního registru, odhlášení či vypnutí Windows. Větev ukončení Windows ověřena čtením kódu. Řízená obnova byla ověřena v testovacím hostiteli s novou kompozicí, bez spuštění následníka po skutečné obnově v publikovaném EXE. Fyzická interakce s ikonou v Průzkumníku, globální stisk zkratky, další DPI a dlouhodobý provoz zůstávají neověřené. Bez známé blokující vady.
 
 Shell, Pathfinder, Core a Integration zůstávají na stávajících verzích podle zadání. Bez vydání, tagu a merge. ST-C nezahájeno. Nejbližší krok je Radimovo osobní vyzkoušení `artifacts/current/RadimHub.Shell.exe`.
+
+## ST-C – praktické dokončení a kandidát vydání · 14. 12. 2026
+
+Výchozí stav `feature/system-tray` na `a28ac16`. Zachovat ST-00, ST-A i ST-B, opravit jen doložené vady běžného použití nebo ochrany dat. Konkrétní poznatky z Radimova osobního vyzkoušení nebyly předány.
+
+Radim výslovně schválil pro ST-C výjimku z úplné předvydávací regrese a nejvýše deset minut aktivního cíleného ověřování mimo sestavení. Použít malé izolované profily, stávající testy a pokud možno ověřit i skutečného následníka po obnově V2. Zachovat osobní data a registr. Připravit celý Release win-x64 s XmlWorkerem, doložit nové i převzaté výsledky, omezení, GO/NO-GO, návrhy verzí a changelogů vůči main. Aktualizovat index a roadmapu. Commit a push pouze na pracovní větev. Bez změny verzí, merge, tagu, vydání nebo zahájení Scribe.
+
+### Stav předání a závěrečný report ST-C
+
+**GO pro předání kandidáta.** Vydání čeká na samostatný souhlas. Výchozí `main` je `cb4211a`, navazují ST-00 `9007ed1`, ST-A `4df9dd0` a ST-B `a28ac16`. ST-C doplňuje pouze dokumentaci a jeden scénář stávajícího testu publikované aplikace. Nenašla se vada vyžadující změnu produktového kódu ani UI. Osobní ověření Radimem není doloženo.
+
+**Sestavení.** Před publikací neběžel Shell ani XmlWorker. Kompletní Release win-x64 v `artifacts/current` má 255 souborů včetně `XmlWorker/RadimHub.XmlWorker.exe`. Spouští se `artifacts/current/RadimHub.Shell.exe`. U všech čtyř dotčených knihoven i Backup souhlasí ProductVersion s verzí projektu a zdrojovým commitem `a28ac16788e02d9241dccef96f049ae78bbfec52`. Git lokální sestavení nepřenáší.
+
+**Nová ověření.** Od zahájení kontroly diffu do dokončení kontrol uplynulo méně než šest minut i se sestavováním. Limit deseti minut aktivního ověřování mimo build byl dodržen. Plošná regrese se schválenou výjimkou neproběhla. Rizikem zůstávají chyby mimo cílené scénáře.
+
+- `--memoir --only "ST-A:|ST-B:"` prošly oba testy. Jeden Shell, nabídka, simulovaný dvojklik, návrat přes WM_HOTKEY Pathfinderu, zachování čtyř záložek, tři připnuté poznámky, zápis Memoiru při skrytí, ověření rozměrů karet po návratu Domů, vypnuté výchozí volby, obnova tří předvoleb a jedna kompletní automatická záloha při skrytém startu. Testovací náhrada autostartu pokryla uvozovky, zápis, smazání, chybu i ochranu cizího příkazu. Osobní registr se nepoužil.
+- `--settings-ui --only ST-B:` prošel. Odmítnutí ukončení ze skrytého okna ponechalo koncept i okno dostupné. Skutečné ukončení přes nabídku a uvolnění ikony ověřil ST-A.
+- Publikované EXE spuštěno s izolovanými daty. Skrytý start bez viditelného hlavního okna, druhé spuštění zobrazilo okno v původním procesu 15560. Oba procesy skončily s kódem 0.
+- Skutečný restart publikovaného EXE přes stávající startup hook se scénářem `tray-restart`. První pokus skončil před aplikací obnovy, protože test neotevřel stránky záloh. Po opravě testu proběhla záloha samotného Shellu, změna Classic Grid na Dock, ověření archivu, náhled a potvrzená obnova V2. Při zapnutém zavírání do tray původní proces 3012 skončil s kódem 0 a spustil skutečného následníka 5864. Ten načetl Classic Grid i volbu zavírání, při zavření se skryl a následně skončil přes nabídku. Test řídil obnovu přes produkční V2Live, bez ručního proklikání průvodce.
+
+**Převzaté výsledky.** Ze ST-00 přebíráme kontrolu rozměrů v 72 kombinacích a snímky čtyř rozložení. Od `9007ed1` zůstaly HubHome, ModuleCard, PlannedModules, výpočet rozměrů i metoda HomeCardSizes stejné. Izolovaný Pathfinder se při kontrole karet neotevírá. Projekty, závislosti a prostředí téhož počítače se SDK 10.0.403 zůstaly stejné. Návrat Domů byl ověřen znovu. Ze ST-A/B přebíráme vizuální kontrolu nabídky a Obecných v obou motivech na stejném stroji. Od `a28ac16` se nezměnil žádný soubor v `src` ani závislosti. Další vizuální matice se neopakovala.
+
+**Sestavení konzumentů a známá omezení.** Prošly Shell, Integration, RadimHub.Tests, RadimHub.Backup.Compatibility.Tests a e2/Probe. ImageBatch.Tests odmítl v uzamčeném režimu starší závislosti Backup (NU1004), s dočasným lock souborem v artifacts se sestavil. Původní lock soubor zůstal beze změny. Historický `prototypes/BackupV2.Compatibility` mimo řešení se nesestavil (šest CS1061). Už v main používá v Program.cs metody ExportManualAsync, Validate a ValidateFile, které jsou v BackupEngine interní a prototyp nemá přístup. Diff vůči main je pro prototyp, Backup, ImageBatch.Tests i projektové soubory prázdný. Ani jedno omezení nebrání sestavení či běhu kandidáta. Žádné zásahy do těchto projektů.
+
+Neověřeny zůstávají fyzický stisk zkratky, interakce s ikonou v Průzkumníku, samostatný hostitel Pathfinderu, skutečný autostart, přihlášení, odhlášení a vypnutí Windows. Ve zdroji je skrytí omezeno na UserClosing mimo řízené ukončení a restart. Před návratem ke starší verzi vypněte tři volby chování okna kvůli poli `tray`. Autostart je místní a při přemístění EXE jej nejprve vypněte v původním umístění.
+
+### Návrh verzí a textů changelogů
+
+Výchozí verze podle `<Version>` v uvedených projektech na main a pracovní větvi jsou shodné. Zatím nebyla změněna čísla ani changelogy.
+
+| Projekt | Nyní → návrh | Důvod | Navržený záznam |
+| --- | --- | --- | --- |
+| RadimHub.Shell.csproj | 0.10.0 → 0.11.0 | MINOR, nové ovládání aplikace | Společná ikona RadimNexusu umožňuje obnovit okno, otevřít úlohy a Nastavení nebo aplikaci ukončit. V Obecných lze zapnout skrývání při minimalizaci či zavření, skrytý start a spuštění po přihlášení. Připravované karty mají stejné rozměry jako aktivní. |
+| Rozcestnik.Module.csproj (Pathfinder) | 1.16.0 → 1.16.1 | PATCH, přizpůsobení hostiteli | V RadimNexusu přebírá ikonu a minimalizaci Shell. Pathfinder zachovává aktivaci přes Ctrl+Alt+mezerník a samostatný režim. |
+| RadimHub.Core.csproj | 0.5.0 → 0.6.0 | MINOR, rozšíření předvoleb | Nastavení Shellu ukládá tři volby chování okna. Při výchozích hodnotách se nové pole vynechá. |
+| RadimHub.Integration.csproj | 2.0.0 → 2.1.0 | MINOR, nový přenos předvoleb | Záloha a obnova skupiny Okno přenášejí minimalizaci, zavření do systémové oblasti a skrytý start. Spuštění po přihlášení zůstává místní. |
+
+Backup 2.0.0 zůstává beze změn. Žádný merge, tag ani vydání. Po předání kandidáta práce končí. Další prioritou po RH-071 zůstává Scribe, jeho vývoj nezačal.

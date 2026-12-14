@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Stav 13. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-077 a schválenou návrhovou dokumentaci Harvesteru. Začínej zde a otevírej jen dokumenty relevantní pro aktuální úkol.
+Stav 14. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-077 a schválenou návrhovou dokumentaci Harvesteru. Začínej zde a otevírej jen dokumenty relevantní pro aktuální úkol.
 
 ## Začni zde
 
@@ -14,6 +14,7 @@ Stav 13. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 
 | Projekt | Stav při vytvoření indexu | Zdroj |
 | --- | --- | --- |
+| System Tray RH-071 | Kandidát před vydáním na `feature/system-tray`. ST-00, ST-A, ST-B a ST-C. | [Rozsah, ověření a předání](SYSTEM_TRAY_RH071.md) |
 | ADX RH-072 | Vydáno 13. 12. 2026 včetně RH-061 a RH-069. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. | [Rozsah](ADAPTIVE_DESKTOP_EXPERIENCE.md), [Domů](ADX_01.md), [InfoCenter](ADX_02.md), [vydání a ověření](ADX_03.md) |
 | Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`. | [Etapa a stav předání](MEMOIR_RH079.md) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
@@ -24,7 +25,7 @@ Stav 13. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 | Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
-**Další etapou podle roadmapy je System Tray (RH-071); její zahájení vyžaduje samostatný souhlas.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
+**Po rozhodnutí o vydání System Tray je další prioritou Scribe. Vývoj Scribe nebyl zahájen.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
 ## Správa dokumentace
 
