@@ -242,3 +242,18 @@ ruční práce s osobními daty a zálohy na NAS.
 **Známá omezení:** nástěnka nemá vlastní řazení (pořadí podle Memoiru); velmi dlouhá poznámka se na kartě posouvá
 uvnitř; sestavení MEM-01 by připnutí při uložení zahodilo a vydaný Shell 0.8.0 by při uložení
 nastavení vynechal `appearance.notes` (nástěnka by se znovu skryla, připnutí v Memoiru zůstanou).
+
+## Závěrečný report MEM-02 (14. 12. 2026)
+
+- **Výsledek:** MEM-02A–C hotové a ověřené. Commit `cef58f5` na `feature/memoir`, stav vzdálené větve ověřen přes
+  `git ls-remote`. Bez merge do `main`, tagu a vydání; MEM-03 nezahájeno.
+- **Verze:** beze změny (Shell 0.8.0, Memoir 0.1.0 nevydán, změny Shellu, Core, Integration a Backup čekají na
+  vydání v MEM-03). CHANGELOG Memoiru má záznam „Nevydáno – MEM-02“.
+- **Sestavení:** kompletní Release win-x64 (framework-dependent) z `cef58f5` v `artifacts/current/RadimHub.Shell.exe`
+  (35 s); před výměnou neběžel žádný proces RadimHubu, osobní data se nespouštěla. Druhý počítač potřebuje nové
+  sestavení.
+- **Testy:** viz Stav předání MEM-02. Memoir 17/17 PASS (42 s), vizuální kontrola 4 rozložení × 2 motivy × 2 okna
+  PASS, dotčené regrese po úpravě očekávaného počtu komponent PASS; jedno známé nesouvisející selhání (test verzí).
+- **Připravenost:** vhodné k osobnímu používání. Nástěnku zapnout v Nastavení → Vzhled, poznámku připnout v Memoiru
+  přes „⋯“. Před přechodem doporučena záloha V2 (Memoir je nyní v ní).
+- **Další krok:** MEM-03 – praktické dokončení a vydání (verze, plná regrese před vydáním, DPI nad 100 %).
