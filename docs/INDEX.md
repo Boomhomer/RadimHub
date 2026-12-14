@@ -18,13 +18,13 @@ Stav 13. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 | Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`. | [Etapa a stav předání](MEMOIR_RH079.md) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
-| Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) implementován na `feature/backup-v2-cleanup`, nevydáno, čeká na schválení. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
+| Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
 | Mastermind | Redukovaný rozsah prvního vydání schválen 13. 12. 2026; odložené funkce v backlogu, implementace nezahájena. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
 | Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
-**Nejbližší doporučený blok je SPB-V2-02 (Backup V2).** CAL-R07/R09 zůstávají jeho požadavky. Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
+**Další etapou podle roadmapy je System Tray (RH-071); její zahájení vyžaduje samostatný souhlas.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
 ## Správa dokumentace
 

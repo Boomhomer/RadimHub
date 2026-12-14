@@ -1,5 +1,9 @@
 # RadimHub.Integration
 
+## 2.0.0 – 2026-12-14
+
+- SPB-V2-CLEANUP: obnova V1 již není veřejnou cestou (`RecoveryLifecycle.ApplyAsync` s plánem V1 je interní). Obecný průběh obnovy V2, startovní zotavení a `BackupScheduleStore` beze změny.
+
 ## 1.3.1 – 2026-12-14
 
 - Popis vzhledu Domů v náhledu zálohy uvádí zapnutou nástěnku připnutých poznámek.

@@ -93,7 +93,7 @@ Pokračování po Radimově potvrzení funkční ruční zálohy V2 („ok mám 
 | Blok | Stav |
 |---|---|
 | CLEANUP-00 | **Hotovo** (`af4f169`). Radim ověřil vytvoření ruční zálohy V2. |
-| Hlavní rozsah (varianta A) | **Hotovo** na `feature/backup-v2-cleanup`, nevydáno. Čeká na Radimovo osobní ověření a schválení vydání. |
+| Hlavní rozsah (varianta A) | **Hotovo a vydáno 14. 12. 2026.** Etapa uzavřena, viz Report vydání. |
 
 ### Záznam bloku CLEANUP-00 (stav před hlavním rozsahem)
 
@@ -173,3 +173,32 @@ splněna v rozsahu výše uvedených testů. Merge, verze, changelogy a vydání
 **Doporučený další krok:** Radim spustí `artifacts/current/RadimHub.Shell.exe`, projde Nastavení › Zálohování (tři karty),
 vytvoří ruční zálohu, případně si zkusí obnovu a nastaví automatické zálohy V2. Potom schválí verze, changelogy, merge a vydání.
 Úklid `artifacts/spb-v2-cleanup/` (lab, kandidát, snímky) jen na výslovný pokyn.
+
+## Report vydání (14. 12. 2026)
+
+**Schválení:** Radim schválil vydání SPB-V2-CLEANUP, navržené verze a changelogy, commit, merge do `main` a push, ponechání
+výjimky z úplné regrese a známých kosmetických nedostatků v backlogu a odstranění `artifacts/spb-v2-cleanup/`.
+
+**Vydané verze** (jediný zdroj `<Version>` v csproj, záznamy v `CHANGELOG.md` komponent):
+
+| Komponenta | Verze |
+|---|---|
+| Shell | 0.9.0 → 0.10.0 |
+| Backup | 1.3.1 → 2.0.0 |
+| Integration | 1.3.1 → 2.0.0 |
+| Calendar | 0.6.0 → 0.6.1 |
+| Core, Restore, Memoir a ostatní | beze změny |
+
+**Ověření vydání (nově naměřené):** sestavení `RadimHub.Tests` Release 0 chyb a varování; test „Independent module
+versions and API compatibility“ PASS (verze sestavení = csproj); verze v publikovaných DLL Shell 0.10.0, Backup 2.0.0,
+Integration 2.0.0, Calendar 0.6.1. Funkční testy převzaty ze závěrečného reportu výše – kód se od nich liší jen číslem verze.
+Úplná regrese neprovedena (schválená výjimka).
+
+**Sestavení:** `artifacts/current/` = Release win-x64 framework-dependent bez symbolů z commitu vydání, 236 souborů. Před
+výměnou neběžel žádný proces RadimHubu ani XmlWorkeru. Git `artifacts/` nepřenáší; jiný počítač potřebuje nové sestavení.
+
+**Backlog (neblokující, ponecháno):** spojování víceřádkového výsledku ve stavovém řádku; poznámka o plánu V1 zůstává na
+kartě do zavření Nastavení.
+
+**Úklid:** `artifacts/spb-v2-cleanup/` (testovací sestavení, kandidáti, syntetické profily, snímky – vše regenerovatelné)
+odstraněn po ověření obsahu. Etapa SPB-V2-CLEANUP je uzavřena; další vývoj se nezahajuje.

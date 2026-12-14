@@ -1,5 +1,9 @@
 # RadimHub.Backup
 
+## 2.0.0 – 2026-12-14
+
+- SPB-V2-CLEANUP: globální zálohy formátu V1 již nejsou veřejnou cestou. `BackupEngine.Validate`, `ValidateFile`, `ExportManualAsync`, `PublishCopy` a `AutomaticBackups.RunIfDueAsync`, `IsDue`, `LastSuccess`, `SetPinned` jsou interní; formát V1 zůstává interně pro testy, startovní zotavení a založení evidence V2.
+
 ## 1.3.1 – 2026-12-14
 
 - Identifikátor komponenty `Memoir` pro zálohy a obnovu.

@@ -1,5 +1,9 @@
 # Kalendář – změny
 
+## 0.6.1 – 2026-12-14
+
+- Čtecí sonda rozepsané neuložené poznámky, aby se ruční záloha V2 před vytvořením zeptala (SPB-V2-CLEANUP-00).
+
 ## 0.6.0 – 2026-12-13
 
 - Podpora záloh V2: upozornění na nečitelné rozložení v záloze a možnost obnovit poznámky bez rozložení, když je cílový `workspace.json` nečitelný (CAL-R09 zachováno).
