@@ -29,6 +29,7 @@ internal static partial class RadimNexusTests
         run("MEM-01C: damaged file opens read-only with a notice and is never written", MemoirReadOnly);
         run("MEM-01C: Shell – Memoir card in Organizace a plánování, tab keeps its page, close saves, version from csproj", MemoirShell);
         if (screenshots is not null) run("MEM-01D: capture Memoir and Home in both themes and two window sizes", () => MemoirShots(screenshots));
+        RegisterMemoirHome(run, screenshots);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------

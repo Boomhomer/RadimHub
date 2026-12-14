@@ -9,17 +9,18 @@ namespace RadimHub.Modules.Memoir.UI;
 /// Memoir workspace (RH-079 MEM-01): notebooks in the module sidebar, the pages of the selected notebook next to it and
 /// the largest area for the page canvas with its text blocks and sticky notes. Changes save automatically after a short
 /// delay and always on a page change, tab close and shutdown; a failed save keeps everything in memory and says so.
+/// Since MEM-02 the data, the delayed save and the save state belong to the shared <see cref="MemoirSession"/>, which the
+/// Home board edits as well; the workspace is one of its views.
 /// </summary>
-internal sealed class MemoirWorkspace : UserControl
+internal sealed class MemoirWorkspace : UserControl, IMemoirView
 {
     internal const string ModuleId = "Memoir";
-    internal const int SaveDelay = 800, PagesWide = 220, PagesNarrow = 180, NarrowBelow = 1000;
+    internal const int SaveDelay = MemoirSession.SaveDelay, PagesWide = 220, PagesNarrow = 180, NarrowBelow = 1000;
     private static readonly Color StickyText = Color.FromArgb(31, 41, 55), StickyMuted = Color.FromArgb(75, 85, 99);
 
-    private readonly MemoirStore _store;
-    private readonly MemoirDocument _document;
+    private readonly MemoirSession _session;
+    private readonly bool _ownsSession;
     private readonly Func<string, string, bool> _offerCopy;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = SaveDelay };
     private readonly ToolTip _tips = new();
     private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
     private readonly ModuleSidebar _sidebar;
@@ -52,16 +53,17 @@ internal sealed class MemoirWorkspace : UserControl
     private readonly WorkspaceBackdrop _backdrop;
     private readonly List<NoteBlock> _blocks = [];
     private readonly Dictionary<MemoirNotebook, MemoirPage> _lastPage = [];
-    private readonly HashSet<MemoirPage> _touched = [];
-    private readonly bool _readOnly;
     private MemoirNotebook? _notebook;
     private MemoirPage? _page;
     private NoteBlock? _active, _menuNote;
     private ControlTokens _tokens = ControlTokens.Dark;
-    private bool _dark = true, _dirty, _switching, _stopped, _saveFailed;
-    private string? _lastError;
+    private bool _dark = true, _switching;
 
+    /// <summary>A workspace with its own session (tests and a module without the shared one).</summary>
     public MemoirWorkspace(string dataDirectory, Func<IDisposable>? enterWriter = null, Func<string, string, bool>? offerCopy = null)
+        : this(new MemoirSession(dataDirectory, enterWriter), offerCopy, ownsSession: true) { }
+
+    internal MemoirWorkspace(MemoirSession session, Func<string, string, bool>? offerCopy, bool ownsSession = false)
     {
         Name = "MemoirWorkspace";
         AutoScaleDimensions = new(96, 96);
@@ -69,10 +71,8 @@ internal sealed class MemoirWorkspace : UserControl
         Font = new Font("Segoe UI", 10f);
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + PagesNarrow + 380, 420);
         _offerCopy = offerCopy ?? OfferCopy;
-        _store = new MemoirStore(dataDirectory, enterWriter);
-        MemoirLoad load = _store.Load();
-        _document = load.Document;
-        _readOnly = !load.CanSave;
+        _session = session;
+        _ownsSession = ownsSession;
 
         var footer = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         footer.ColumnStyles.Add(new(SizeType.Percent, 100)); footer.ColumnStyles.Add(new(SizeType.Absolute, 46));
@@ -130,20 +130,23 @@ internal sealed class MemoirWorkspace : UserControl
 
         BuildMenus();
         Wire();
-        _timer.Tick += (_, _) => Flush();
-        if (load.Error is not null) ShowNotice(load.Error, error: true);
+        _session.Attach(this);
+        if (_session.LoadError is not null) ShowNotice(_session.LoadError, error: true);
         RebuildNotebooks();
-        SelectNotebook(_document.Notebooks.FirstOrDefault());
+        SelectNotebook(Document.Notebooks.FirstOrDefault());
         UpdateCommands();
         ApplyTheme(dark: true);
+        StatusChanged();
     }
 
-    internal MemoirDocument Document => _document;
-    internal MemoirStore Store => _store;
+    private bool ReadOnlyNow => _session.ReadOnly;
+    internal MemoirSession Session => _session;
+    internal MemoirDocument Document => _session.Document;
+    internal MemoirStore Store => _session.Store;
     internal MemoirNotebook? CurrentNotebook => _notebook;
     internal MemoirPage? CurrentPage => _page;
     internal IReadOnlyList<NoteBlock> Blocks => _blocks;
-    internal bool Dirty => _dirty || _blocks.Any(block => block.ContentDirty);
+    internal bool Dirty => _session.Dirty || _blocks.Any(block => block.ContentDirty);
     internal string StatusText => _status.Text;
     internal Panel Canvas => _canvas;
     internal ListBox PageList => _pages;
@@ -189,8 +192,8 @@ internal sealed class MemoirWorkspace : UserControl
             if (e.KeyCode == Keys.F2) { RenamePage(); e.Handled = true; }
             else if (e.KeyCode == Keys.Delete) { DeletePage(); e.Handled = true; }
         };
-        _pageMenu.Opening += (_, e) => { if (_page is null || _readOnly) e.Cancel = true; else FillMoveMenu(); };
-        _notebookMenu.Opening += (_, e) => { if (_notebook is null || _readOnly) e.Cancel = true; };
+        _pageMenu.Opening += (_, e) => { if (_page is null || ReadOnlyNow) e.Cancel = true; else FillMoveMenu(); };
+        _notebookMenu.Opening += (_, e) => { if (_notebook is null || ReadOnlyNow) e.Cancel = true; };
         _search.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter) { RunSearch(); e.SuppressKeyPress = true; }
@@ -198,7 +201,9 @@ internal sealed class MemoirWorkspace : UserControl
         };
         _canvas.MouseDown += (_, _) => _canvas.Focus();
         _canvas.Scroll += (_, _) => _canvas.Invalidate();
-        _status.Click += (_, _) => { if (_saveFailed) Flush(); };
+        _status.Click += (_, _) => { if (_session.SaveFailed) Flush(); };
+        // Switching from the Home board: its typed text first, then this view shows the current notes.
+        VisibleChanged += (_, _) => { if (Visible && !IsDisposed) { _session.CommitAll(); RefreshNotes(); } };
         SizeChanged += (_, _) => UpdateColumns();
         DpiChangedAfterParent += (_, _) => { UpdateColumns(); PlaceBlocks(); };
     }
@@ -218,12 +223,15 @@ internal sealed class MemoirWorkspace : UserControl
             item.Click += (_, _) => { if (_menuNote is { } block) SetColor(block, key); };
             colors.DropDownItems.Add(item);
         }
+        var pin = new ToolStripMenuItem("Připnout na Domů", null, (_, _) => { if (_menuNote is { } block) TogglePin(block); }) { Name = "MemoirPinNote" };
+        _noteMenu.Items.Add(pin);
         _noteMenu.Items.Add(colors);
         _noteMenu.Items.Add(new ToolStripMenuItem("Odstranit poznámku…", null, (_, _) => { if (_menuNote is { } block) DeleteNote(block); }) { Name = "MemoirDeleteNote" });
         _noteMenu.Opening += (_, e) =>
         {
-            if (_menuNote is null || _readOnly) { e.Cancel = true; return; }
+            if (_menuNote is null || ReadOnlyNow) { e.Cancel = true; return; }
             colors.Visible = _menuNote.Note.Kind == NoteKind.Sticky;
+            pin.Text = _menuNote.Note.Pinned ? "Odepnout z Domů" : "Připnout na Domů";
             foreach (ToolStripMenuItem item in colors.DropDownItems) item.Checked = Equals(item.Tag, _menuNote.Note.Color);
         };
     }
@@ -259,14 +267,14 @@ internal sealed class MemoirWorkspace : UserControl
 
     private void UpdateCommands()
     {
-        bool editable = !_readOnly;
+        bool editable = !ReadOnlyNow;
         _addNotebook.Enabled = editable;
         _notebookMenuButton.Enabled = editable && _notebook is not null;
         _addPage.Enabled = editable && _notebook is not null;
         _pageMenuButton.Enabled = editable && _page is not null;
         _addText.Enabled = _addSticky.Enabled = editable && _page is not null;
         _bold.Enabled = _italic.Enabled = _underline.Enabled = _bullets.Enabled = editable && _page is not null;
-        _search.Enabled = _document.Notebooks.Count > 0;
+        _search.Enabled = Document.Notebooks.Count > 0;
     }
 
     // ---- Notebooks -------------------------------------------------------------------------------------------------
@@ -275,7 +283,7 @@ internal sealed class MemoirWorkspace : UserControl
     {
         _notebooks.SuspendLayout();
         foreach (Control old in _notebooks.Controls.Cast<Control>().ToArray()) { _notebooks.Controls.Remove(old); old.Dispose(); }
-        foreach (MemoirNotebook notebook in _document.Notebooks)
+        foreach (MemoirNotebook notebook in Document.Notebooks)
         {
             var item = new ModuleNavigationItem(notebook.Name, DrawNotebookIcon) { Name = "Notebook" + notebook.Id.ToString("N"), Tag = notebook };
             item.Click += (_, _) => SelectNotebook(notebook);
@@ -314,43 +322,42 @@ internal sealed class MemoirWorkspace : UserControl
 
     private void NewNotebook()
     {
-        if (_readOnly) return;
-        string? name = Ask("Nový poznámkový blok", "Název bloku:", Unique("Nový blok", _document.Notebooks.Select(n => n.Name)));
+        if (ReadOnlyNow) return;
+        string? name = Ask("Nový poznámkový blok", "Název bloku:", Unique("Nový blok", Document.Notebooks.Select(n => n.Name)));
         if (name is null) return;
         var notebook = new MemoirNotebook { Name = name };
         var page = new MemoirPage { Title = "Nová stránka", Modified = DateTimeOffset.Now };
         notebook.Pages.Add(page);
-        _document.Notebooks.Add(notebook);
-        _touched.Add(page);
+        Document.Notebooks.Add(notebook);
         RebuildNotebooks();
         SelectNotebook(notebook);
-        MarkDirty();
+        MarkDirty(page);
     }
 
     private void RenameNotebook()
     {
-        if (_notebook is not { } notebook || _readOnly) return;
+        if (_notebook is not { } notebook || ReadOnlyNow) return;
         string? name = Ask("Přejmenovat blok", "Název bloku:", notebook.Name);
         if (name is null || name == notebook.Name) return;
         notebook.Name = name;
         RebuildNotebooks();
-        MarkDirty();
+        MarkDirty(null, others: true);
     }
 
-    private void DeleteNotebook()
+    internal void DeleteNotebook()
     {
-        if (_notebook is not { } notebook || _readOnly) return;
+        if (_notebook is not { } notebook || ReadOnlyNow) return;
         int notes = notebook.Pages.Sum(page => page.Notes.Count);
         if (!Confirm($"Odstranit blok „{notebook.Name}“ včetně {notebook.Pages.Count} stránek a {notes} poznámek?\n\nTuto akci nelze vrátit.")) return;
-        int index = _document.Notebooks.IndexOf(notebook);
+        int index = Document.Notebooks.IndexOf(notebook);
         ClearCanvas();
         _page = null;
-        _document.Notebooks.Remove(notebook);
+        Document.Notebooks.Remove(notebook);
         _lastPage.Remove(notebook);
         _notebook = null;
         RebuildNotebooks();
-        SelectNotebook(_document.Notebooks.Count == 0 ? null : _document.Notebooks[Math.Min(index, _document.Notebooks.Count - 1)]);
-        MarkDirty();
+        SelectNotebook(Document.Notebooks.Count == 0 ? null : Document.Notebooks[Math.Min(index, Document.Notebooks.Count - 1)]);
+        MarkDirty(null, others: true);
         Flush();
     }
 
@@ -395,32 +402,31 @@ internal sealed class MemoirWorkspace : UserControl
 
     private void NewPage()
     {
-        if (_notebook is not { } notebook || _readOnly) return;
+        if (_notebook is not { } notebook || ReadOnlyNow) return;
         string? title = Ask("Nová stránka", "Název stránky:", Unique("Nová stránka", notebook.Pages.Select(p => p.Title)));
         if (title is null) return;
         var page = new MemoirPage { Title = title, Modified = DateTimeOffset.Now };
         notebook.Pages.Add(page);
-        _touched.Add(page);
         if (!LeavePage()) return;
         RebuildPages();
         ShowPage(page);
-        MarkDirty();
+        MarkDirty(page);
     }
 
     private void RenamePage()
     {
-        if (_page is not { } page || _readOnly) return;
+        if (_page is not { } page || ReadOnlyNow) return;
         string? title = Ask("Přejmenovat stránku", "Název stránky:", page.Title);
         if (title is null || title == page.Title) return;
         page.Title = title;
         _pages.Invalidate();
         UpdatePageTitle();
-        MarkDirty();
+        MarkDirty(page, others: true);
     }
 
-    private void DeletePage()
+    internal void DeletePage()
     {
-        if (_page is not { } page || _notebook is not { } notebook || _readOnly) return;
+        if (_page is not { } page || _notebook is not { } notebook || ReadOnlyNow) return;
         if (!Confirm(page.Notes.Count == 0 ? $"Odstranit prázdnou stránku „{page.Title}“?"
             : $"Odstranit stránku „{page.Title}“ s {page.Notes.Count} {Plural(page.Notes.Count)}?\n\nTuto akci nelze vrátit.")) return;
         int index = notebook.Pages.IndexOf(page);
@@ -429,7 +435,7 @@ internal sealed class MemoirWorkspace : UserControl
         notebook.Pages.Remove(page);
         RebuildPages();
         ShowPage(notebook.Pages.Count == 0 ? null : notebook.Pages[Math.Min(index, notebook.Pages.Count - 1)]);
-        MarkDirty();
+        MarkDirty(null, others: true);
         Flush();
     }
 
@@ -438,7 +444,7 @@ internal sealed class MemoirWorkspace : UserControl
         var move = (ToolStripMenuItem)_pageMenu.Items["MemoirMovePage"]!;
         foreach (ToolStripItem old in move.DropDownItems.Cast<ToolStripItem>().ToArray()) old.Dispose();
         move.DropDownItems.Clear();
-        foreach (MemoirNotebook target in _document.Notebooks.Where(notebook => notebook != _notebook))
+        foreach (MemoirNotebook target in Document.Notebooks.Where(notebook => notebook != _notebook))
             move.DropDownItems.Add(new ToolStripMenuItem(target.Name, null, (_, _) => MovePage(target)) { Tag = target });
         move.Enabled = move.DropDownItems.Count > 0;
     }
@@ -446,14 +452,13 @@ internal sealed class MemoirWorkspace : UserControl
     /// <summary>Moves the current page with all its notes to another notebook and follows it there.</summary>
     internal void MovePage(MemoirNotebook target)
     {
-        if (_page is not { } page || _notebook is not { } source || target == source || _readOnly) return;
+        if (_page is not { } page || _notebook is not { } source || target == source || ReadOnlyNow) return;
         if (!LeavePage()) return;
         source.Pages.Remove(page);
         target.Pages.Add(page);
-        _touched.Add(page);
         _lastPage[target] = page;
         _lastPage.Remove(source);
-        MarkDirty();
+        MarkDirty(page, others: true);
         SelectNotebook(target);
         Flush();
     }
@@ -498,7 +503,7 @@ internal sealed class MemoirWorkspace : UserControl
     private void UpdatePageTitle()
     {
         _pageTitle.Text = _page is null ? _notebook is null ? "Memoir" : _notebook.Name : _notebook!.Name + "  ›  " + _page.Title;
-        _hint.Text = _document.Notebooks.Count == 0
+        _hint.Text = Document.Notebooks.Count == 0
             ? "Zatím tu nejsou žádné poznámkové bloky.\nVytvořte první tlačítkem „+ Nový blok“ vlevo dole."
             : _page is null ? "Blok nemá žádnou stránku.\nPřidejte ji tlačítkem „+“ v seznamu stránek."
             : "Prázdná stránka.\nPřidejte textový blok nebo barevný lístek z lišty nahoře.";
@@ -509,7 +514,7 @@ internal sealed class MemoirWorkspace : UserControl
 
     private NoteBlock AddBlock(MemoirNote note)
     {
-        var block = new NoteBlock(note, _tips) { ReadOnly = _readOnly };
+        var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow };
         block.Changed += BlockChanged;
         block.Placed += BlockPlaced;
         block.Activated += activated => { _active = activated; activated.BringToFront(); };
@@ -542,7 +547,7 @@ internal sealed class MemoirWorkspace : UserControl
 
     private void BlockPlaced(NoteBlock block)
     {
-        if (_readOnly) { PlaceBlocks(); return; }
+        if (ReadOnlyNow) { PlaceBlocks(); return; }
         Point scroll = _canvas.AutoScrollPosition;
         MemoirNote note = block.Note;
         note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
@@ -552,15 +557,11 @@ internal sealed class MemoirWorkspace : UserControl
         UpdateExtent();
     }
 
-    private void BlockChanged(NoteBlock block)
-    {
-        if (_page is not null) _touched.Add(_page);
-        MarkDirty();
-    }
+    private void BlockChanged(NoteBlock block) => MarkDirty(_page);
 
     internal NoteBlock? AddNote(NoteKind kind)
     {
-        if (_page is not { } page || _readOnly) return null;
+        if (_page is not { } page || ReadOnlyNow) return null;
         Point scroll = _canvas.AutoScrollPosition;
         int step = 28 * (page.Notes.Count % 6);
         var note = new MemoirNote
@@ -570,19 +571,18 @@ internal sealed class MemoirWorkspace : UserControl
             Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
         };
         page.Notes.Add(note);
-        _touched.Add(page);
         NoteBlock block = AddBlock(note);
         PlaceBlocks();
         UpdatePageTitle();
         _pages.Invalidate();
         block.Editor.Focus();
-        MarkDirty();
+        MarkDirty(page);
         return block;
     }
 
     internal void DeleteNote(NoteBlock block)
     {
-        if (_page is not { } page || _readOnly) return;
+        if (_page is not { } page || ReadOnlyNow) return;
         block.Commit();
         bool content = block.Note.Text.Trim().Length > 0 || block.Note.Title is not null;
         if (content && !Confirm("Odstranit tuto poznámku i s jejím textem?\n\nTuto akci nelze vrátit.")) return;
@@ -591,38 +591,50 @@ internal sealed class MemoirWorkspace : UserControl
         _canvas.Controls.Remove(block);
         if (_active == block) _active = null;
         block.Dispose();
-        _touched.Add(page);
         UpdateExtent();
         UpdatePageTitle();
         _pages.Invalidate();
-        MarkDirty();
+        // A pinned note leaves Home with it; the Home board refreshes now.
+        MarkDirty(page, others: true);
     }
 
     internal void SetColor(NoteBlock block, string key)
     {
-        if (block.Note.Kind != NoteKind.Sticky || block.Note.Color == key || _readOnly) return;
+        if (block.Note.Kind != NoteKind.Sticky || block.Note.Color == key || ReadOnlyNow) return;
         block.Note.Color = key;
         ColorBlock(block);
-        if (_page is not null) _touched.Add(_page);
-        MarkDirty();
+        MarkDirty(_page, others: block.Note.Pinned);
+    }
+
+    /// <summary>Pins the note to Home or unpins it; the note itself stays where it is.</summary>
+    internal void TogglePin(NoteBlock block)
+    {
+        if (ReadOnlyNow) return;
+        _session.SetPinned(block.Note, !block.Note.Pinned, this);
+        block.PerformLayout();
+        block.Invalidate();
     }
 
     private void Format(Action<NoteBlock> apply)
     {
-        if (_active is not { IsDisposed: false } block || _readOnly) return;
+        if (_active is not { IsDisposed: false } block || ReadOnlyNow) return;
         apply(block);
         block.Editor.Focus();
     }
 
-    private void ColorBlock(NoteBlock block)
+    private void ColorBlock(NoteBlock block) => ColorNote(block, _dark);
+
+    /// <summary>The colours of a note in the workspace and on Home: the sticky paper, or the theme surface for a text block.</summary>
+    internal static void ColorNote(NoteBlock block, bool dark)
     {
-        Color accent = ModuleIdentity.For(ModuleId).AccentFor(_dark);
+        ControlTokens tokens = ControlTokens.For(dark);
+        Color accent = ModuleIdentity.For(ModuleId).AccentFor(dark);
         if (block.Note.Kind == NoteKind.Sticky)
         {
             Color paper = StickyColor(block.Note.Color);
             block.ApplyColors(paper, Shade(paper, .07f), StickyText, StickyMuted, Shade(paper, .28f), Shade(paper, .55f));
         }
-        else block.ApplyColors(_tokens.Raised, _tokens.Panel, _tokens.Text, _tokens.Muted, _tokens.Border, accent);
+        else block.ApplyColors(tokens.Raised, tokens.Panel, tokens.Text, tokens.Muted, tokens.Border, accent);
     }
 
     private static Color Shade(Color color, float amount) =>
@@ -635,38 +647,56 @@ internal sealed class MemoirWorkspace : UserControl
         foreach (NoteBlock block in _blocks) block.Commit();
     }
 
-    private void MarkDirty()
-    {
-        if (_readOnly || _stopped) return;
-        _dirty = true;
-        if (_page is not null && _touched.Contains(_page)) _page.Modified = DateTimeOffset.Now;
-        SetStatus(_saveFailed ? "Neuloženo – " + _lastError : "Neuloženo", _saveFailed);
-        _timer.Stop();
-        _timer.Start();
-    }
+    private void MarkDirty(MemoirPage? page, bool others = false) => _session.Changed(page, this, others);
 
     /// <summary>Saves pending changes now. False when they could not be saved; they stay in memory.</summary>
-    internal bool Flush()
+    internal bool Flush() => _session.Flush();
+
+    void IMemoirView.CommitEdits() => CommitBlocks();
+
+    /// <summary>The save state, read-only state or restore freeze of the shared session changed.</summary>
+    public void StatusChanged()
     {
-        _timer.Stop();
-        CommitBlocks();
-        if (_readOnly) return !_dirty;
-        if (!_dirty) return true;
-        if (_store.Save(_document, out string? error))
+        if (IsDisposed) return;
+        SetStatus(_session.StatusText, _session.SaveFailed);
+        if (_session.SaveFailed)
+            ShowNotice("Poznámky se nepodařilo uložit. " + _session.LastError + "\nZměny zůstávají otevřené v Memoiru; další úprava " +
+                "nebo klepnutí na stav uložení zkusí uložení znovu.", error: true);
+        else if (_session.LoadError is { } load) ShowNotice(load, error: true);
+        else if (_session.Frozen) ShowNotice("Probíhá obnova dat. Memoir je do jejího dokončení jen pro čtení.", error: false);
+        else _notice.Visible = false;
+        foreach (NoteBlock block in _blocks) block.ReadOnly = ReadOnlyNow;
+        UpdateCommands();
+        _pages.Invalidate();
+    }
+
+    /// <summary>
+    /// Another view (Home) changed the shared notes: the lists, the open page and its blocks show the current state. Text typed
+    /// here and not committed yet stays; a removed notebook, page or note disappears.
+    /// </summary>
+    public void RefreshNotes()
+    {
+        if (IsDisposed) return;
+        RebuildNotebooks();
+        if (_notebook is not null && !Document.Notebooks.Contains(_notebook))
         {
-            _dirty = false;
-            _saveFailed = false;
-            _lastError = null;
-            SetStatus("Uloženo " + DateTime.Now.ToString("H:mm", CultureInfo.InvariantCulture), false);
-            HideNotice();
-            _pages.Invalidate();
-            return true;
+            ClearCanvas();
+            _notebook = null; _page = null;
+            SelectNotebook(Document.Notebooks.FirstOrDefault());
+            return;
         }
-        _saveFailed = true;
-        _lastError = error ?? "Neznámá chyba.";
-        SetStatus("Neuloženo – chyba zápisu", true);
-        ShowNotice("Poznámky se nepodařilo uložit. " + _lastError + "\nZměny zůstávají otevřené v Memoiru; další úprava nebo klepnutí na stav uložení zkusí uložení znovu.", error: true);
-        return false;
+        RebuildPages();
+        if (_page is not null && (_notebook is null || !_notebook.Pages.Contains(_page) || !_blocks.Select(block => block.Note).SequenceEqual(_page.Notes)))
+        {
+            MemoirPage? page = _notebook?.Pages.Contains(_page) == true ? _page : _notebook?.Pages.FirstOrDefault();
+            ClearCanvas();
+            _page = null;
+            ShowPage(page);
+            return;
+        }
+        foreach (NoteBlock block in _blocks) { block.Reload(); block.PerformLayout(); ColorBlock(block); }
+        UpdatePageTitle();
+        UpdateCommands();
     }
 
     private void SetStatus(string text, bool error)
@@ -683,30 +713,11 @@ internal sealed class MemoirWorkspace : UserControl
         _notice.Visible = true;
     }
 
-    private void HideNotice()
-    {
-        if (!_readOnly) _notice.Visible = false;
-    }
-
     /// <summary>Tab close: saves pending changes; a failed save keeps the tab and the data.</summary>
-    internal string? PrepareClose() => Flush() ? null
-        : "Poznámky se nepodařilo uložit, záložka proto zůstává otevřená, aby se změny neztratily.\n\n" + _lastError;
+    internal string? PrepareClose() => _session.PrepareClose();
 
     /// <summary>Shutdown: saves pending changes; on failure offers the text of the changed pages for the clipboard.</summary>
-    internal void Stop()
-    {
-        if (_stopped) return;
-        bool saved = Flush();
-        _stopped = true;
-        _timer.Stop();
-        if (saved || _readOnly) return;
-        string text = string.Join(Environment.NewLine + Environment.NewLine, _document.Notebooks.SelectMany(notebook =>
-            notebook.Pages.Where(_touched.Contains).Select(page => notebook.Name + " › " + page.Title + Environment.NewLine +
-                string.Join(Environment.NewLine + Environment.NewLine, page.Notes.Select(note => (note.Title is null ? "" : note.Title + Environment.NewLine) + note.Text)))));
-        try { if (text.Length > 0 && _offerCopy(text, _lastError ?? "")) Clipboard.SetText(text); }
-        catch (System.Runtime.InteropServices.ExternalException) { }
-        catch (ThreadStateException) { }
-    }
+    internal void Stop() => _session.Stop(_offerCopy);
 
     private bool OfferCopy(string text, string error) =>
         MessageBox.Show(FindForm(), "Poznámky se nepodařilo uložit.\n\n" + error + "\n\nZkopírovat text změněných stránek do schránky?",
@@ -719,7 +730,7 @@ internal sealed class MemoirWorkspace : UserControl
         CommitBlocks();
         foreach (ToolStripItem old in _results.Items.Cast<ToolStripItem>().ToArray()) old.Dispose();
         _results.Items.Clear();
-        IReadOnlyList<MemoirDocument.Hit> hits = _document.Search(_search.Text);
+        IReadOnlyList<MemoirDocument.Hit> hits = Document.Search(_search.Text);
         if (_search.Text.Trim().Length == 0) return;
         if (hits.Count == 0) _results.Items.Add(new ToolStripMenuItem("Nic nenalezeno") { Enabled = false });
         foreach (MemoirDocument.Hit hit in hits)
@@ -731,6 +742,18 @@ internal sealed class MemoirWorkspace : UserControl
             _results.Items.Add(item);
         }
         _results.Show(_search, new Point(0, _search.Height));
+    }
+
+    /// <summary>Opens the note's page (from Home) and puts the caret into it.</summary>
+    internal void RevealNote(MemoirNote note)
+    {
+        if (Document.Locate(note) is not { } place) return;
+        SelectNotebook(place.Notebook);
+        if (place.Page != _page) ShowPage(place.Page);
+        if (_blocks.FirstOrDefault(block => block.Note == note) is not { } block) return;
+        _canvas.ScrollControlIntoView(block);
+        block.BringToFront();
+        block.Editor.Focus();
     }
 
     /// <summary>Opens the hit's page and selects the found text in its note.</summary>
@@ -807,7 +830,7 @@ internal sealed class MemoirWorkspace : UserControl
         _pagesTitle.ForeColor = _pages.ForeColor = _tokens.Text;
         _editor.BackColor = _toolbar.BackColor = _tokens.Canvas;
         _pageTitle.ForeColor = _tokens.Text;
-        _status.ForeColor = _saveFailed ? _tokens.Error : _tokens.Muted;
+        _status.ForeColor = _session.SaveFailed ? _tokens.Error : _tokens.Muted;
         _notice.BackColor = _tokens.Panel;
         _notice.ForeColor = _tokens.Error;
         _canvas.BackColor = _tokens.Canvas;
@@ -833,7 +856,8 @@ internal sealed class MemoirWorkspace : UserControl
         Font[] fonts = [.. new Control[] { this, _pagesTitle, _pageTitle, _bold, _italic, _underline }.Select(control => control.Font)];
         if (disposing)
         {
-            _timer.Dispose();
+            _session.Detach(this);
+            if (_ownsSession) _session.Dispose();
             _backdrop.Dispose();
             _tips.Dispose();
             foreach (ContextMenuStrip menu in new[] { _notebookMenu, _pageMenu, _noteMenu, _results }) menu.Dispose();

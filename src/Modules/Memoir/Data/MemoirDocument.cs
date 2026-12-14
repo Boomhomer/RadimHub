@@ -25,6 +25,12 @@ public sealed class MemoirNote
     public int Y { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
+    /// <summary>
+    /// Shown on Home (MEM-02). The same note, not a copy; written only when true, so a file without pins stays exactly as
+    /// schema 1 of MEM-01 wrote it. Deleting the note, its page or notebook removes the pin with it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Pinned { get; set; }
 }
 
 public sealed class MemoirPage
@@ -129,6 +135,20 @@ public sealed class MemoirDocument
                 }
             }
         }
+    }
+
+    /// <summary>The pinned notes in document order (notebook, page, note) with their place.</summary>
+    public IEnumerable<(MemoirNotebook Notebook, MemoirPage Page, MemoirNote Note)> PinnedNotes() =>
+        Notebooks.SelectMany(notebook => notebook.Pages.SelectMany(page =>
+            page.Notes.Where(note => note.Pinned).Select(note => (notebook, page, note))));
+
+    /// <summary>The notebook and page of a note, or null when it no longer exists.</summary>
+    public (MemoirNotebook Notebook, MemoirPage Page)? Locate(MemoirNote note)
+    {
+        foreach (MemoirNotebook notebook in Notebooks)
+            foreach (MemoirPage page in notebook.Pages)
+                if (page.Notes.Contains(note)) return (notebook, page);
+        return null;
     }
 
     /// <summary>Where a search hit lies; <see cref="Note"/> is null for a notebook or page name.</summary>

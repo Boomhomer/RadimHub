@@ -1,4 +1,4 @@
-# Memoir RH-079 – etapa MEM-01
+# Memoir RH-079 – etapy MEM-01 a MEM-02
 
 Pracovní větev `feature/memoir` (z `main` 03b8c06). Produktový rámec: [ROADMAP – RH-079](ROADMAP.md#rh-079--memoir).
 
@@ -136,3 +136,109 @@ zrušeném tažení a samostatně dvakrát prošel; kód `HubTab` se nezměnil �
   Neprovedeno: plná regrese a benchmarky (mimo zadání), DPI nad 100 %, ruční práce s osobními daty.
 - **Zbývá / další krok:** MEM-02 (sdílená nástěnka `HomeNotesBoard` na Domů, integrace Memoiru do Backup V2) podle
   rozhodnutí výše; MEM-03 finální vydání. Ani jedno nebylo zahájeno.
+
+## Schválené zadání MEM-02 (14. 12. 2026)
+
+Navazuje na MEM-01 na `feature/memoir`; průběžný commit a push schváleny výhradně na této větvi. Bez merge, vydání,
+změn verzí existujících komponent a bez zahájení MEM-03. Nejjednodušší bezpečné řešení, žádný nový framework.
+
+- **MEM-02A – připnutí a jeden aktuální stav:** „Připnout na Domů / Odepnout z Domů“ pro textové bloky i lístky,
+  viditelné a trvalé; připnutí není kopie. Stabilní GUID, minimální rozšíření modelu, staré schéma 1 bez nových polí
+  funguje. Jeden sdílený stav s koordinovaným zápisem; zavření záložky Memoiru připnutí neruší. Přechody zachovají
+  neuložené změny, formát i stav chyby zápisu. Přesun stránky připnutí zachová, potvrzené smazání poznámky, stránky
+  nebo bloku připnutí odstraní, odepnutí poznámku nemaže. Ochrana jen pro čtení platí i na Domů.
+- **MEM-02B – sdílená nástěnka Domů:** jedna komponenta umístěná společným kontejnerem Domů ve všech čtyřech
+  rozloženích (Dashboard volná střední plocha, Classic pod kartami, Dock a Editorial dostupná pracovní plocha).
+  Volitelná, jedno okamžitě ukládané nastavení v Nastavení → Vzhled, výchozí vypnuto; skrytí nemění připnutí.
+  Přizpůsobí se menšímu oknu, nepřekrývá hodiny ani InfoCenter, přepnutí layoutu nemění obsah ani neztratí úpravu.
+  Karty s nadpisem, barvou a formátovaným obsahem; přímá editace, odepnutí, otevření originálu v Memoiru; znovu použít
+  `NoteBlock`, bez druhého editoru; prázdný stav s odkazem do Memoiru; bez přesunu a změny velikosti na Domů.
+  Ukládání stejným mechanismem (800 ms, přechody, zavření, ukončení), chyby viditelné. Bez pollingu souboru.
+- **MEM-02C – Backup V2 a obnova:** Memoir v katalogu komponent a skutečné cestě V2 (výběr, zachycení, náhled,
+  obnova, spravované zálohy). Data `memoir.json` schéma 1 včetně hierarchie, textu, formátu, barvy, polohy, velikosti,
+  připnutí; preference nástěnky v příslušné komponentě (Shell). Neuložené úpravy vyřešit před zachycením i obnovou,
+  nikdy nehlásit zálohu neuložených změn, stará instance nesmí přepsat obnovená data. Starší archivy bez Memoiru
+  kompatibilní a nesmažou aktuální poznámky. Cesty V1 beze změny, žádné automatické přepsání poškozených dat.
+  Ověřit skutečný round trip V2 na izolovaném profilu.
+
+**Testování:** nejvýše 10 minut cíleného ověřování na blok, malé izolované profily (≤ 5 bloků, 20 stránek,
+50 poznámek), žádné benchmarky, plná regrese ani matice. Povinná vizuální kontrola všech čtyř rozložení, světlý
+i tmavý motiv, běžné i menší okno; neověřené DPI uvést. Po etapě kompletní Release win-x64 v `artifacts/current/`.
+
+**Mimo rozsah:** obrázky, přílohy, kreslení, checklisty, tabulky, šablony, historie, import/export bloků, cloud,
+další rozložení a změny ostatních modulů.
+
+## Realizace MEM-02
+
+### MEM-02A – připnutí a sdílený stav
+
+- Model: `MemoirNote.Pinned` (`pinned` v JSON) se zapisuje jen při `true`, takže soubor bez připnutí zůstává bajtově
+  shodný a dál má `schema: 1`; starší soubor bez pole se načte beze změny. Pořadí na Domů = pořadí v dokumentu.
+- `MemoirSession` je jediný stav modulu: dokument, úložiště, časovač 800 ms, příznaky Neuloženo / chyba zápisu,
+  režim jen pro čtení (blokace, obnova, ukončení). Pohledy (`MemoirWorkspace`, `MemoirHomeBoard`) se k ní přihlásí
+  přes `IMemoirView`; každý zápis nejprve potvrdí rozepsaný text všech pohledů. Při zobrazení pohled načte změny
+  ostatních; `NoteBlock.Reload` nikdy nepřepíše rozepsaný text.
+- Session vlastní `MemoirModule`, ne záložka: zavření záložky jen uloží a uvolní UI, nástěnka i připnutí žijí dál.
+  Ukončení aplikace volá `StopNotes` i pro modul, jehož záložka nebyla otevřena.
+- Nabídka „⋯“ poznámky má „Připnout na Domů / Odepnout z Domů“, připnutá poznámka nese značku špendlíku. Smazání
+  poznámky, stránky či bloku odstraní poznámku i s připnutím; přesun stránky ji nemění.
+- **Pozor:** sestavení z MEM-01 (nevydané) pole `pinned` nezná a při uložení by připnutí zahodilo.
+
+### MEM-02B – nástěnka na Domů
+
+- `MemoirHomeBoard` (nadpis „Připnuté poznámky“, stav uložení, upozornění, prázdný stav s tlačítkem „Otevřít
+  Memoir“). Karty jsou `NoteBlock` s `Movable = false` (bez úchytu a rohu) v mřížce: min. 240 px, max. 4 sloupce,
+  výška 150–260 px. Nabídka karty: Otevřít v Memoiru (i dvojklik na záhlaví) a Odepnout z Domů.
+- Umístění řídí `HubHome.PlaceBoard` v jediném společném kontejneru: Classic pod kartami (hodiny za nástěnkou),
+  Dashboard pod přehledem a před hodinami (v úzkém okně za přehledem), Dock mezi přehledem a dokem, Editorial
+  v pravém sloupci pod přehledem (v úzkém okně za přehledem). InfoCenter ani hodiny se nepřekrývají, delší obsah
+  se posouvá stávajícím posuvníkem Domů.
+- Nastavení → Vzhled → „Připnuté poznámky Memoiru na Domů“ (`HomeAppearance.Notes`, výchozí vypnuto, okamžité
+  uložení do `Shell/settings.json`, výchozí hodnota se nezapisuje).
+
+### MEM-02C – Backup V2 a obnova
+
+- Nová komponenta `Memoir` (`BackupComponentIds.Memoir`) v `HubComponents.Required` → výchozí výběr ruční, plánované
+  i spravované zálohy V2 a sdíleným registrem i V1. Payload v1 (`MemoirTransfer`): bloky → stránky → poznámky se
+  všemi poli včetně `pinned`. Cíl obnovy `memoir.notes`: nahrazení, nebo sloučení po blocích (konflikt identity
+  KeepLocal / UseIncoming; sloučení, které by zdvojilo ID, se odmítne). Preference nástěnky je v komponentě Shell
+  (vzhled Domů).
+- Před zachycením i obnovou se neuložené úpravy uloží (`SaveDraftsAsync` začíná Memoirem; ruční záloha V2 volá
+  `SaveForBackup`). Pokud zápis selže, záloha ani obnova nezačne a uživatel dostane pokyn. Obnova zmrazí session
+  (`TryFreeze`), takže stará instance už nic nezapíše; po obnově se Shell restartuje.
+- Archiv bez Memoiru: komponenta v náhledu chybí a aktuální poznámky zůstanou beze změny. Poškozený soubor Memoiru
+  se nezálohuje (zachycení selže s chybou) ani automaticky nepřepíše (čtení přes stávající validaci úložiště).
+- Plánovaná automatická záloha zachytí uložený soubor; běžná úprava je uložena nejpozději do 0,8 s.
+
+## Stav předání MEM-02
+
+| Blok | Stav |
+| --- | --- |
+| MEM-02A | Hotovo, ověřeno |
+| MEM-02B | Hotovo, ověřeno (vizuálně 100 % DPI) |
+| MEM-02C | Hotovo, ověřeno round trip V2 na izolovaném profilu |
+
+**Testy (Debug, `RadimHub.Tests --memoir`, izolované dočasné adresáře, 2 bloky / 3 stránky / ≤ 6 poznámek):**
+17/17 PASS za 42 s (MEM-01 12 testů + 5 nových): sdílené připnutí mezi Memoirem a Domů (přechody, zavření záložky,
+přesun a smazání stránky, odepnutí, chyba zápisu sdílená oběma pohledy), ochrana jen pro čtení na Domů, umístění
+nástěnky ve 4 rozloženích × 2 velikosti okna × InfoCenter bez překryvu hodin/přehledu/karet, round trip Backup V2
+(ruční záloha s neuloženou úpravou → změna → náhled a obnova → restart → obsah, formát, poloha, připnutí; archiv bez
+Memoiru zachová poznámky) a snímky.
+
+**Vizuální kontrola:** Classic, Dashboard (i s InfoCenterem), Dock, Editorial; tmavý i světlý; 1280×860 a 900×640,
+včetně snímků posunutých k nástěnce. PASS – nástěnka nic nepřekrývá, karty čitelné v obou motivech.
+
+**Dotčené regrese (cíleně podle diffu):** `--settings-shell` 7/7 (3 s), `--settings-integration` 15/15 (3 s),
+`--radimnexus` 50/51 (136 s), `--settings-composition` 17/22 (138 s), `--settings-backup-ui` 0/1 (15 s). Všech 7
+selhání způsobil očekávaný nový počet komponent (5 → 6, Memoir v hostiteli a v názvech výběru); testy upraveny
+a znovu PASS (composition 5/5 za 40 s + 1/1 za 19 s, RN-01 1/1 za < 1 s, backup UI 1/1 za 86 s včetně snímků
+stránek záloh při 100–200 % logického měřítka).
+
+**Známé nesouvisející selhání:** `Independent module versions and API compatibility` (výchozí sada) čeká Shell
+0.7.0, ale Shell je od `eeff2cc` 0.8.0; soubor testu ani verze Shellu se v MEM-02 nezměnily.
+
+**Neprovedeno / neověřeno:** fyzické DPI nad 100 % pro nástěnku, plná regrese (mimo zadání, patří do MEM-03),
+ruční práce s osobními daty a zálohy na NAS.
+**Známá omezení:** nástěnka nemá vlastní řazení (pořadí podle Memoiru); velmi dlouhá poznámka se na kartě posouvá
+uvnitř; sestavení MEM-01 by připnutí při uložení zahodilo a vydaný Shell 0.8.0 by při uložení
+nastavení vynechal `appearance.notes` (nástěnka by se znovu skryla, připnutí v Memoiru zůstanou).

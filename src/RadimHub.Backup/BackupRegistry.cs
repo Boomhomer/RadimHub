@@ -10,6 +10,7 @@ public static class BackupComponentIds
     public const string ImageConverter = "ImageConverter";
     public const string XmlFeedExplorer = "XmlFeedExplorer";
     public const string Kalendar = "Kalendar";
+    public const string Memoir = "Memoir";
 }
 
 public sealed record BackupCaptureWarning(string Code, string? TargetId = null);

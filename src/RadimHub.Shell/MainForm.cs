@@ -41,6 +41,7 @@ public sealed class MainForm : Form
     private bool _closeRetryRequested;
     // Tab closes in progress (RN-02.1): a second request for the same module joins the running close.
     private readonly Dictionary<string, Task<bool>> _tabCloses = new(StringComparer.Ordinal);
+    private readonly HomeNotes? _homeNotes;
     private bool _shutdownRequested;
     private bool _canClose;
     private bool _resourcesDisposed;
@@ -52,8 +53,9 @@ public sealed class MainForm : Form
         : this(host, tasks, settingsStore, null) { }
 
     internal MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore, SettingsAdapters? settingsAdapters,
-        IReadOnlyList<SettingsFamily>? profileFamilies = null, HomeSources? homeSources = null)
+        IReadOnlyList<SettingsFamily>? profileFamilies = null, HomeSources? homeSources = null, HomeNotes? homeNotes = null)
     {
+        _homeNotes = homeNotes;
         _profileFamilies = profileFamilies ?? [];
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
@@ -132,6 +134,10 @@ public sealed class MainForm : Form
         };
         FormClosing += ClosingAsync;
     }
+    /// <summary>The Home appearance; setting it applies and saves it like the Settings page does.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal HomeAppearance HomeAppearance { get => _appearance; set => ChangeAppearance(value); }
+
     private void ChangeAppearance(HomeAppearance appearance)
     {
         if (_shutdownRequested || appearance == _appearance) return;
@@ -143,6 +149,9 @@ public sealed class MainForm : Form
 
     private void ArrangeDesktop()
     {
+        // MEM-02B: the pinned notes are created the first time they are shown; hiding keeps the board and every pin.
+        if (_appearance.Notes && _homeNotes is { } notes && _home.Board is null)
+            _home.SetBoard(notes.Module.CreateHomeBoard(notes.Directory, () => OpenModule(notes.Module.Info.Id)));
         bool show = _appearance.InfoCenter && _desktop.Fits;
         if (!show && _desktop.Second.ContainsFocus) _homeButton.Focus();
         _desktop.Panels = show ? RatioSplitPanels.Both : RatioSplitPanels.First;
@@ -559,6 +568,8 @@ public sealed class MainForm : Form
         if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
+        // MEM-02: notes typed on Home are saved even when the Memoir tab was never opened (the host stops opened modules only).
+        _homeNotes?.Module.StopNotes();
         bool stopped = false;
         try
         {
@@ -613,3 +624,6 @@ public sealed class MainForm : Form
         if (disposing) _applicationIcon.Dispose();
     }
 }
+
+/// <summary>MEM-02B: the Memoir module and its data folder for the pinned notes on Home.</summary>
+internal sealed record HomeNotes(RadimHub.Modules.Memoir.MemoirModule Module, string Directory);

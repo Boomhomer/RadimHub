@@ -1,5 +1,6 @@
 using RadimHub.Contracts;
 using RadimHub.Core;
+using RadimHub.Modules.Memoir.UI;
 
 namespace RadimHub.Shell.UI;
 
@@ -49,7 +50,24 @@ public sealed class HubHome : Panel
     private readonly List<PlannedModuleCard> _planned = [];
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private Form? _form;
+    private MemoirHomeBoard? _board;
     private bool _arranging, _active;
+    /// <summary>The pinned Memoir notes (MEM-02B): one board for every layout, shown when chosen in Settings.</summary>
+    internal MemoirHomeBoard? Board => _board;
+    private bool ShowBoard => _board is not null && _appearance.Notes;
+
+    /// <summary>Adds the one Home board; every layout places it in its free working area.</summary>
+    internal void SetBoard(MemoirHomeBoard board)
+    {
+        if (_board is not null) return;
+        _board = board;
+        board.TabIndex = _buttons.Count + 1;
+        board.Visible = ShowBoard;
+        board.HeightChanged += (_, _) => PerformLayout();
+        Controls.Add(board);
+        board.ApplyTheme(_palette.IsDark, BackColor);
+        PerformLayout();
+    }
     public IReadOnlyList<ModuleCard> Cards => _cards;
     /// <summary>Inactive placeholders of approved future modules; never part of navigation or the Tab order.</summary>
     public IReadOnlyList<PlannedModuleCard> PlannedCards => _planned;
@@ -181,6 +199,7 @@ public sealed class HubHome : Panel
         _appearance = appearance;
         _panelShown = panelShown;
         _dashboard.SetSummaryOnly(panelShown);
+        if (_board is not null) _board.Visible = ShowBoard;
         UpdateLiveCard();
         ApplyPalette(_palette);
         UpdateActivity(force: false);
@@ -253,6 +272,7 @@ public sealed class HubHome : Panel
         foreach (ModuleCard card in _buttons) card.Palette = palette;
         foreach (PlannedModuleCard card in _planned) card.Palette = palette;
         UpdateBackColors();
+        _board?.ApplyTheme(palette.IsDark, BackColor);
         Invalidate();
     }
 
@@ -470,6 +490,13 @@ public sealed class HubHome : Panel
         }
         int end = next.Max();
         Block = new Rectangle(x, top - _scrollY, width, end - top);
+        if (ShowBoard)
+        {
+            // MEM-02B: the pinned notes take the space below the cards; the clock follows them on its own row.
+            int below = PlaceBoard(x, end - rowGap, width);
+            ClockStacked = true;
+            return PlaceClock(x + width, below + Px(16), out _);
+        }
         // The clock may share a row only when it fits entirely in the last column.
         int after = _clock.ContentWidth + Px(12) <= tile ? next[^1] : end;
         ClockStacked = after == end;
@@ -499,6 +526,8 @@ public sealed class HubHome : Panel
             _dashboard.SetBounds(x, y, width, overview);
             y += overview;
             Block = Block with { Height = y - _scrollY - Block.Y };
+            // MEM-02B: the pinned notes fill the free middle below the overview.
+            y = PlaceBoard(x, y, width);
             int clockBottom = PlaceClock(x + width, y + Px(24 + 8 * t), out int clockTop);
             ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
             return Math.Max(panelBottom, clockBottom);
@@ -511,7 +540,7 @@ public sealed class HubHome : Panel
         int dashboard = _dashboard.HeightForWidth(frame);
         _dashboard.SetBounds(frameX, yy, frame, dashboard);
         ClockStacked = true;
-        return PlaceClock(frameX + frame, yy + dashboard + Px(28), out _);
+        return PlaceClock(frameX + frame, PlaceBoard(frameX, yy + dashboard, frame) + Px(28), out _);
     }
 
     // ---- Application Dock -----------------------------------------------------------------------------------------
@@ -535,6 +564,8 @@ public sealed class HubHome : Panel
         _dashboard.SetBounds(x, y, width, overview);
         y += overview;
         Block = Block with { Height = y - _scrollY - Block.Y };
+        // MEM-02B: the pinned notes sit in the working area between the overview and the dock.
+        y = PlaceBoard(x, y, width);
 
         // The dock packs whole categories into a bottom strip, wrapping at category boundaries.
         FitClock(y + Px(40));
@@ -604,7 +635,9 @@ public sealed class HubHome : Panel
             int rightX = x + left + columnGap, rightWidth = width - left - columnGap;
             int overview = _dashboard.HeightForWidth(rightWidth);
             _dashboard.SetBounds(rightX, appsTop, rightWidth, overview);
-            int clockBottom = PlaceClock(x + width, appsTop + overview + Px(40 + 8 * t), out int clockTop);
+            // MEM-02B: the pinned notes continue the right column below the overview.
+            int notes = PlaceBoard(rightX, appsTop + overview, rightWidth);
+            int clockBottom = PlaceClock(x + width, notes + Px(40 + 8 * t), out int clockTop);
             ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
             return Math.Max(y, clockBottom);
         }
@@ -612,7 +645,19 @@ public sealed class HubHome : Panel
         int height = _dashboard.HeightForWidth(width);
         _dashboard.SetBounds(x, y, width, height);
         ClockStacked = true;
-        return PlaceClock(x + width, y + height + Px(28), out _);
+        return PlaceClock(x + width, PlaceBoard(x, y + height, width) + Px(28), out _);
+    }
+
+    /// <summary>
+    /// Places the pinned notes below <paramref name="top"/> across <paramref name="width"/> and returns their bottom; without
+    /// the board (not chosen, Memoir missing) it returns <paramref name="top"/> and the layout stays exactly as before.
+    /// </summary>
+    private int PlaceBoard(int x, int top, int width)
+    {
+        if (!ShowBoard) return top;
+        int y = top + Px(24), height = _board!.HeightForWidth(width);
+        _board.SetBounds(x, y, width, height);
+        return y + height;
     }
 
     internal static HomeLayout LayoutFor(float width, float height, float scrollBar, int count,

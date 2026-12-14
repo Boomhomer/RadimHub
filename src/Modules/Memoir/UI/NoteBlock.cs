@@ -11,11 +11,13 @@ namespace RadimHub.Modules.Memoir.UI;
 /// </summary>
 internal sealed class NoteBlock : Control
 {
-    internal const int Header = 30, GripWidth = 26, Corner = 14, MenuWidth = 28;
+    internal const int Header = 30, GripWidth = 26, Corner = 14, MenuWidth = 28, PinWidth = 18;
     private readonly TextBox _title = new() { BorderStyle = BorderStyle.None, PlaceholderText = "Nadpis", MaxLength = MemoirDocument.MaxName };
     private readonly ToolTip _tips;
     private Color _surface, _headerColor, _text, _muted, _border, _accent;
     private bool _loading, _dragging, _resizing;
+    private string _loadedRtf = "", _loadedText = "";
+    private string? _loadedTitle;
     private Point _pressScreen;
     private Rectangle _pressBounds;
 
@@ -36,7 +38,7 @@ internal sealed class NoteBlock : Control
         _title.AccessibleName = "Nadpis poznámky";
         MenuButton = new FluentButton { Name = "NoteMenu", Text = "⋯", AccessibleName = "Možnosti poznámky", TabStop = true };
         Controls.AddRange([_title, Editor, MenuButton]);
-        _tips.SetToolTip(MenuButton, "Barva a odstranění poznámky");
+        _tips.SetToolTip(MenuButton, "Připnutí, barva a odstranění poznámky");
         Load();
         Editor.TextChanged += (_, _) => Edited();
         _title.TextChanged += (_, _) => Edited();
@@ -57,6 +59,9 @@ internal sealed class NoteBlock : Control
         get => Editor.ReadOnly;
         set { Editor.ReadOnly = value; _title.ReadOnly = value; }
     }
+    /// <summary>False on Home (MEM-02B): the block keeps its card place, no grip, no resize corner.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Movable { get; set { field = value; PerformLayout(); Invalidate(); } } = true;
     public RichTextBox Editor { get; }
     public FluentButton MenuButton { get; }
     internal TextBox TitleBox => _title;
@@ -84,8 +89,23 @@ internal sealed class NoteBlock : Control
             }
             else Editor.Text = Note.Text;
             Editor.ClearUndo();
+            Remember();
         }
         finally { _loading = false; }
+        UpdateAccessibleName();
+        Invalidate();
+    }
+
+    private void Remember() => (_loadedRtf, _loadedText, _loadedTitle) = (Note.Rtf, Note.Text, Note.Title);
+
+    /// <summary>
+    /// Shows the note's current content after another editor changed it. Text typed here and not yet committed is never
+    /// replaced; an unchanged note is not reloaded, so the caret and the scroll position stay.
+    /// </summary>
+    public void Reload()
+    {
+        if (ContentDirty || (Note.Rtf == _loadedRtf && Note.Text == _loadedText && Note.Title == _loadedTitle)) { Invalidate(); return; }
+        Load();
     }
 
     private void Edited()
@@ -107,6 +127,7 @@ internal sealed class NoteBlock : Control
         Note.Rtf = Editor.Rtf ?? "";
         Note.Text = Editor.Text;
         ContentDirty = false;
+        Remember();
     }
 
     /// <summary>Applies the theme or sticky colour. The text colour is normalised without marking the note changed.</summary>
@@ -167,10 +188,11 @@ internal sealed class NoteBlock : Control
     {
         base.OnLayout(levent);
         int header = Px(Header), grip = Px(GripWidth), menu = Px(MenuWidth), pad = Px(8);
-        int titleHeight = _title.PreferredHeight;
-        _title.SetBounds(grip + Px(2), (header - titleHeight) / 2 + Px(1), Math.Max(Px(20), Width - grip - menu - Px(10)), titleHeight);
+        int titleHeight = _title.PreferredHeight, left = Movable ? grip + Px(2) : Px(10), pin = Note.Pinned ? Px(PinWidth) : 0;
+        _title.SetBounds(left, (header - titleHeight) / 2 + Px(1), Math.Max(Px(20), Width - left - menu - pin - Px(10)), titleHeight);
         MenuButton.SetBounds(Width - menu - Px(4), (header - Px(24)) / 2, menu, Px(24));
-        Editor.SetBounds(pad, header + Px(4), Math.Max(Px(20), Width - 2 * pad), Math.Max(Px(20), Height - header - Px(4) - Px(Corner)));
+        Editor.SetBounds(pad, header + Px(4), Math.Max(Px(20), Width - 2 * pad),
+            Math.Max(Px(20), Height - header - Px(4) - (Movable ? Px(Corner) : Px(8))));
     }
 
     private Rectangle GripBounds => new(0, 0, Px(GripWidth), Px(Header));
@@ -187,6 +209,7 @@ internal sealed class NoteBlock : Control
                 Math.Max(Px(MemoirDocument.MinHeight), _pressBounds.Height + delta.Height));
             return;
         }
+        if (!Movable) { Cursor = Cursors.Default; return; }
         Cursor = CornerBounds.Contains(e.Location) ? Cursors.SizeNWSE
             : GripBounds.Contains(e.Location) || e.Y < Px(Header) ? Cursors.SizeAll : Cursors.Default;
     }
@@ -194,7 +217,7 @@ internal sealed class NoteBlock : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || !Movable) return;
         _resizing = CornerBounds.Contains(e.Location);
         _dragging = !_resizing && e.Y < Px(Header);
         if (!_dragging && !_resizing || ReadOnly) { _dragging = _resizing = false; return; }
@@ -244,23 +267,37 @@ internal sealed class NoteBlock : Control
         int header = Px(Header);
         using (var top = new SolidBrush(contrast ? SystemColors.Control : _headerColor)) g.FillRectangle(top, 0, 0, Width, header);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var dots = new SolidBrush(contrast ? SystemColors.WindowText : _muted))
+        if (Movable)
         {
-            float size = Math.Max(2, Px(3)), x = Px(9), y = (header - size * 5) / 2f;
-            for (int row = 0; row < 3; row++)
-            for (int column = 0; column < 2; column++)
-                g.FillEllipse(dots, x + column * size * 2, y + row * size * 2, size, size);
-        }
-        using (var corner = new Pen(contrast ? SystemColors.WindowText : _muted, Math.Max(1, Px(1))))
-        {
+            using (var dots = new SolidBrush(contrast ? SystemColors.WindowText : _muted))
+            {
+                float size = Math.Max(2, Px(3)), x = Px(9), y = (header - size * 5) / 2f;
+                for (int row = 0; row < 3; row++)
+                for (int column = 0; column < 2; column++)
+                    g.FillEllipse(dots, x + column * size * 2, y + row * size * 2, size, size);
+            }
+            using var corner = new Pen(contrast ? SystemColors.WindowText : _muted, Math.Max(1, Px(1)));
             int r = Width - Px(4), b = Height - Px(4);
             for (int i = 1; i <= 3; i++) g.DrawLine(corner, r - Px(4) * i, b, r, b - Px(4) * i);
         }
+        if (Note.Pinned) DrawPin(g, new RectangleF(Width - Px(MenuWidth) - Px(4) - Px(PinWidth), (header - Px(16)) / 2f, Px(16), Px(16)),
+            contrast ? SystemColors.WindowText : _accent);
         g.SmoothingMode = SmoothingMode.None;
         bool focused = ContainsFocus;
         using var edge = new Pen(contrast ? SystemColors.WindowText : focused ? _accent : _border, focused ? Math.Max(2, Px(2)) : 1);
         float inset = edge.Width / 2;
         g.DrawRectangle(edge, inset, inset, Width - edge.Width, Height - edge.Width);
+    }
+
+    /// <summary>The pin mark of a note shown on Home: a round head on a short needle.</summary>
+    internal static void DrawPin(Graphics g, RectangleF box, Color ink)
+    {
+        float unit = box.Width / 16f;
+        using var pen = new Pen(ink, Math.Max(1.2f, 1.6f * unit)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var fill = new SolidBrush(ink);
+        g.FillEllipse(fill, box.X + 5 * unit, box.Y + 1 * unit, 7 * unit, 7 * unit);
+        g.DrawLine(pen, box.X + 4 * unit, box.Y + 8.5f * unit, box.X + 13 * unit, box.Y + 8.5f * unit);
+        g.DrawLine(pen, box.X + 8.5f * unit, box.Y + 9 * unit, box.X + 8.5f * unit, box.Y + 15 * unit);
     }
 
     protected override void Dispose(bool disposing)
