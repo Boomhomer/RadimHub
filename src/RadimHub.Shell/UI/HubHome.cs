@@ -17,7 +17,7 @@ public sealed class HubHome : Panel
     private static string Category(string id) => id switch
     {
         "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
-        "Rozcestnik" or "Kalendar" or "AddressBook" or "Mastermind" => "Organizace a plánování",
+        "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" or "Mastermind" => "Organizace a plánování",
         "Archivist" or "MyCookbook" => "Katalogy a sbírky",
         "ArchiveTool" => "Soubory a úložiště",
         _ => "Aplikace"
@@ -105,7 +105,7 @@ public sealed class HubHome : Panel
     internal HubHome(IEnumerable<ModuleInfo> modules, Action<string> open, IEnumerable<PlannedModule> planned, TimeProvider? time = null, Action? showSettings = null)
     {
         _time = time ?? TimeProvider.System;
-        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar",
+        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar", "Memoir",
             "AddressBook", "Mastermind", "Archivist", "MyCookbook", "ArchiveTool"];
         int Rank(string id)
         {
@@ -361,7 +361,9 @@ public sealed class HubHome : Panel
         // never changes the layout width.
         int scroll = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         float width = ClientSize.Width / _scale, height = ClientSize.Height / _scale;
-        int count = VisibleGroups.Sum(group => Math.Max(1, group.Active.Count));
+        // Classic Grid places the shown placeholders on the card columns too (MEM-01A); the other layouts count cards only.
+        int count = VisibleGroups.Sum(group => Math.Max(1, Mode == HomeLayoutKind.ClassicGrid && ShowPlanned
+            ? Math.Max(group.Active.Count, group.Planned.Count) : group.Active.Count));
         HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count), Options.Size);
         float t = layout.Tier;
         // The clock: 80–110 px time, 18–24 px date and 14–18 px details, growing with the tier.
@@ -412,7 +414,8 @@ public sealed class HubHome : Panel
         }
     }
 
-    private int ArrangeGroup(Group group, int x, int top, int width, int columns, int gap)
+    /// <param name="chipColumns">Classic Grid: the placeholders follow the card columns; null keeps the free chip grid of the lists.</param>
+    private int ArrangeGroup(Group group, int x, int top, int width, int columns, int gap, int? chipColumns = null)
     {
         Label heading = group.Heading;
         SetFont(heading, Mode == HomeLayoutKind.ClassicGrid ? 11 : 10, FontStyle.Bold);
@@ -425,7 +428,7 @@ public sealed class HubHome : Panel
                     ? Px(22) : 0), x, y, columns, tile, gap);
         if (ShowPlanned && group.Planned.Count > 0)
         {
-            int chips = Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(158) + gap)));
+            int chips = chipColumns ?? Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(158) + gap)));
             int chipWidth = (width + gap) / chips - gap;
             y = Grid(group.Planned, card => card.ChipHeight, x, y, chips, chipWidth, gap);
         }
@@ -447,19 +450,23 @@ public sealed class HubHome : Panel
         int x = Px(layout.Left), width = Px(layout.Width), gap = Px(tight ? 6 : layout.Gap);
         int top = Px(tight ? 10 : 18) + _scrollY;
         int tile = Math.Min(Px(layout.CardWidth), (width + gap) / layout.Columns - gap);
-        // Keep active pairs together and use free columns for the smaller categories.
+        // MEM-01A (ADX-F04): categories flow in their fixed order in rows on one column grid. A category takes as many
+        // columns as its widest item row (active cards, or placeholders when shown) and starts a new row when it does not
+        // fit; the categories of one row share their top, so headings and cards align. Placeholders use the card columns.
         int[] next = Enumerable.Repeat(top, layout.Columns).ToArray();
+        int column = 0, rowTop = top, rowBottom = top, rowGap = Px(tight ? 8 : 14);
         Columns = 0;
         foreach (Group group in VisibleGroups)
         {
-            int span = Math.Clamp(group.Active.Count, 1, layout.Columns);
-            int column = Enumerable.Range(0, layout.Columns - span + 1)
-                .MinBy(i => next.Skip(i).Take(span).Max());
-            int y = next.Skip(column).Take(span).Max();
+            int items = Math.Max(group.Active.Count, ShowPlanned ? group.Planned.Count : 0);
+            int span = Math.Clamp(items, 1, layout.Columns);
+            if (column > 0 && column + span > layout.Columns) { column = 0; rowTop = rowBottom; }
             int left = x + column * (tile + gap);
-            int bottom = ArrangeGroup(group, left, y, span * (tile + gap) - gap, span, gap);
-            Array.Fill(next, bottom + Px(tight ? 8 : 14), column, span);
-            if (y == top) Columns += Math.Min(group.Active.Count, span);
+            int bottom = ArrangeGroup(group, left, rowTop, span * (tile + gap) - gap, span, gap, span) + rowGap;
+            Array.Fill(next, bottom, column, span);
+            rowBottom = Math.Max(rowBottom, bottom);
+            if (rowTop == top) Columns += Math.Min(group.Active.Count, span);
+            column += span;
         }
         int end = next.Max();
         Block = new Rectangle(x, top - _scrollY, width, end - top);

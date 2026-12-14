@@ -299,6 +299,13 @@ internal static class Program
             BrandingTests.Register(Run, ui: false);
             BrandingTests.Register(Run, ui: true, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--memoir"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RadimNexusTests.RegisterMemoirShell(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
         else if (args.Contains("--radimnexus"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

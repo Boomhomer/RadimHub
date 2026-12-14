@@ -32,7 +32,7 @@ public sealed class HubHeader : UserControl
     private readonly ContextMenuStrip _tabMenu = new() { Name = "TabMenu", ShowImageMargin = false };
     private readonly ToolStripMenuItem _closeItem = new("Zavřít záložku") { Name = "TabMenuClose" };
     private readonly ToolStripMenuItem _closeOthersItem = new("Zavřít ostatní záložky") { Name = "TabMenuCloseOthers" };
-    private readonly ToolStripMenuItem _closeAllItem = new("Zavřít všechny modulové záložky") { Name = "TabMenuCloseAll" };
+    private readonly ToolStripMenuItem _closeAllItem = new("Zavřít všechny záložky") { Name = "TabMenuCloseAll" };
     private readonly ContextMenuStrip _overflowMenu = new() { Name = "TabOverflowMenu", ShowImageMargin = false, ShowItemToolTips = true };
     private readonly ToolTip _tips = new();
     private readonly Font _contextFont = new("Segoe UI", 10f, FontStyle.Bold);
@@ -67,7 +67,7 @@ public sealed class HubHeader : UserControl
         {
             _menuTarget = _tabMenu.SourceControl as HubTab;
             if (_menuTarget is null || _menuTarget.Closing) { e.Cancel = true; return; }
-            _closeItem.ShortcutKeyDisplayString = _menuTarget.ModuleId == _active && !_inSettings ? "Ctrl+W" : null;
+            _closeItem.ShortcutKeyDisplayString = _menuTarget.ModuleId == _active ? "Ctrl+W" : null;
             _closeItem.Enabled = true;
             _closeOthersItem.Enabled = _tabs.Count > 1;
             _closeAllItem.Enabled = _tabs.Count > 0;
@@ -139,16 +139,23 @@ public sealed class HubHeader : UserControl
         tab.Enabled = !closing;
     }
 
-    internal void ShowSettings()
+    /// <summary>
+    /// Tab ID of the Shell settings (MEM-01B, ADX-F05). Settings are a tab like a module's: one instance, switching away
+    /// keeps it, it closes only by the usual close means. The character keeps it apart from every module ID.
+    /// </summary>
+    internal const string SettingsId = "#Settings";
+
+    /// <summary>Shows the settings tab, creating it after the last tab when it is not open yet.</summary>
+    internal void ShowSettings(string version)
     {
-        HomeButton.Text = "Zpět"; HomeButton.Icon = HubIcon.Back;
-        HomeButton.AccessibleName = "Zpět z nastavení";
-        _tips.SetToolTip(HomeButton, "Zpět z nastavení (Esc)");
+        RestoreHome();
+        if (Tab(SettingsId) is null) AddTab(new ModuleInfo(SettingsId, "Nastavení", "Vzhled, moduly a zálohování.", "", version, ModuleApi.Version));
         HomeButton.Selected = false; HomeButton.AccessibleDescription = "Vždy první záložka";
-        foreach (HubTab tab in _tabs) Select(tab, false);
+        _active = SettingsId;
+        foreach (HubTab tab in _tabs) Select(tab, tab.ModuleId == SettingsId);
         SettingsButton.Selected = true;
         _inSettings = true;
-        _context.Text = AccessibleName = "Nastavení";
+        AccessibleName = "Nastavení";
         PerformLayout();
         Invalidate();
     }
@@ -164,10 +171,12 @@ public sealed class HubHeader : UserControl
     {
         _info[module.Id] = module;
         var profile = ModuleVisualProfile.For(module.Id);
+        bool settings = module.Id == SettingsId;
         var tab = new HubTab(module.Id)
         {
-            Name = "Tab" + module.Id, Text = module.Name, AccessibleName = module.Name,
-            Glyph = (g, box, palette) => ModuleIllustration.DrawGlyph(g, box, profile, palette),
+            Name = settings ? "TabSettings" : "Tab" + module.Id, Text = module.Name, AccessibleName = module.Name,
+            Glyph = settings ? (g, box, palette) => HubDrawing.Icon(g, HubIcon.Settings, box, palette.Text, 1.5f)
+                : (g, box, palette) => ModuleIllustration.DrawGlyph(g, box, profile, palette),
             ContextMenuStrip = _tabMenu, BackColor = BackColor, Palette = _palette, Indicator = profile.Ink(_palette)
         };
         tab.Click += (_, _) => ModuleRequested?.Invoke(tab.ModuleId);
@@ -187,17 +196,19 @@ public sealed class HubHeader : UserControl
         UpdateTabOrder();
     }
 
-    private static string TabTip(ModuleInfo module) => $"{module.Name} – verze {module.Version}";
+    private static string TabTip(ModuleInfo module) =>
+        module.Id == SettingsId ? "Nastavení RadimNexusu" : $"{module.Name} – verze {module.Version}";
 
-    /// <summary>Ctrl+W closes only the active module tab outside the settings; other close buttons do not offer it.</summary>
+    /// <summary>Ctrl+W closes only the active tab; other close buttons do not offer it.</summary>
     private string CloseTip(ModuleInfo module) =>
-        module.Id == _active && !_inSettings ? $"Zavřít {module.Name} (Ctrl+W)" : $"Zavřít {module.Name}";
+        module.Id == _active ? $"Zavřít {module.Name} (Ctrl+W)" : $"Zavřít {module.Name}";
 
     private void Select(HubTab tab, bool active)
     {
         tab.Selected = active;
         ModuleInfo info = _info[tab.ModuleId];
-        tab.AccessibleDescription = $"Modul, verze {info.Version}{(active ? ", aktivní" : "")}. " +
+        string kind = tab.ModuleId == SettingsId ? "Nastavení" : $"Modul, verze {info.Version}";
+        tab.AccessibleDescription = $"{kind}{(active ? ", aktivní" : "")}. " +
             $"Zavřít: Delete{(active ? " nebo Ctrl+W" : "")}, nabídka: Shift+F10, přesun: přetažení myší.";
     }
 

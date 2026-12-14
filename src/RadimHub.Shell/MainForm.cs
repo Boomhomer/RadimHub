@@ -35,6 +35,8 @@ public sealed class MainForm : Form
     private readonly IReadOnlyList<SettingsFamily> _profileFamilies;
     private SettingsWorkspace? _settings;
     private Control? _previousFocus;
+    // The view active before the settings tab (MEM-01B): Escape returns to it while its tab is still open.
+    private string? _beforeSettings;
     private bool _closing;
     private bool _closeRetryRequested;
     // Tab closes in progress (RN-02.1): a second request for the same module joins the running close.
@@ -44,6 +46,8 @@ public sealed class MainForm : Form
     private bool _resourcesDisposed;
     private TaskCompletionSource<bool>? _closeWithoutSaving;
     public string? ActiveModuleId => _host.ActiveId;
+    /// <summary>The active tab: the settings tab, a module or null for Home.</summary>
+    internal string? ActiveView => _settings?.Visible == true ? HubHeader.SettingsId : _host.ActiveId;
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
         : this(host, tasks, settingsStore, null) { }
 
@@ -80,7 +84,7 @@ public sealed class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, HubHeader.BarHeight));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        _homeButton.Click += (_, _) => { if (_settings?.Visible == true) LeaveSettings(); else ShowHome(); };
+        _homeButton.Click += (_, _) => ShowHome();
         _header.SettingsButton.Click += (_, _) => ShowSettings();
         _header.TasksButton.Click += (_, _) => _statusBar.ShowDetails();
         _header.AboutButton.Click += (_, _) =>
@@ -171,15 +175,16 @@ public sealed class MainForm : Form
     public void ShowHome()
     {
         if (_closing || _shutdownRequested) return;
-        if (_settings?.Visible == true && !LeaveSettings()) return;
+        HideSettings();
         foreach (Control control in _workspace.Controls) control.Visible = false;
         _desktop.Visible = true; _desktop.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
         MinimumSize = new Size(840, 600);
     }
     public void OpenModule(string id)
     {
+        if (id == HubHeader.SettingsId) { ShowSettings(); return; }
         if (_closing || _shutdownRequested || _host.IsClosing(id)) return;
-        if (_settings?.Visible == true && !LeaveSettings()) return;
+        HideSettings();
         try
         {
             UserControl screen = _host.Open(id);
@@ -235,11 +240,17 @@ public sealed class MainForm : Form
         Icon = _applicationIcon;
         previous.Dispose();
     }
+    /// <summary>
+    /// Opens or activates the single settings tab (MEM-01B, ADX-F05) from the home card, the header button or the tab.
+    /// A new instance starts on Vzhled; an existing one keeps its section and drafts.
+    /// </summary>
     private void ShowSettings()
     {
         if (_closing || _shutdownRequested) return;
-        if (_settings?.Visible == true) { LeaveSettings(); return; }
+        if (_settings?.Visible == true) { _header.ShowSettings(ComponentVersion.Of(typeof(MainForm))); return; }
         _previousFocus = FocusedControl(this);
+        _beforeSettings = _host.ActiveId;
+        bool created = _settings is null;
         if (_settings is null)
         {
             _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
@@ -258,9 +269,35 @@ public sealed class MainForm : Form
         _settings.BringToFront();
         foreach (Control control in _workspace.Controls)
             if (control != _settings) control.Visible = false;
-        _header.ShowSettings();
+        _host.Home();
+        MinimumSize = new Size(840, 600);
+        _header.ShowSettings(ComponentVersion.Of(typeof(MainForm)));
         _statusBar.SetModule(null);
-        _settings.OpenAppearance();
+        if (created) _settings.OpenAppearance();
+    }
+
+    /// <summary>Switching to another tab only hides the settings: their section and any draft stay as they are.</summary>
+    private void HideSettings()
+    {
+        if (_settings?.Visible == true) _settings.Hide();
+    }
+
+    /// <summary>
+    /// Closes the settings tab: the usual draft confirmation and the running-work check first, then the instance is released
+    /// so the next opening starts afresh. A refusal keeps the tab and its state.
+    /// </summary>
+    private bool CloseSettings()
+    {
+        if (_settings is null) { _header.RemoveTab(HubHeader.SettingsId); return true; }
+        bool visible = _settings.Visible;
+        if (!_settings.CanLeave()) return false;
+        if (visible) LeaveClosingTab(HubHeader.SettingsId);
+        SettingsWorkspace settings = _settings;
+        _settings = null;
+        _workspace.Controls.Remove(settings);
+        settings.Dispose();
+        _header.RemoveTab(HubHeader.SettingsId);
+        return true;
     }
 
     private void ChangeSettingsTheme(HubTheme theme)
@@ -289,16 +326,14 @@ public sealed class MainForm : Form
             MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    private bool LeaveSettings()
+    /// <summary>Escape in the settings: returns to the view opened before them; the settings tab stays open.</summary>
+    private void LeaveSettings()
     {
-        if (_settings?.Visible != true) return true;
-        if (!_settings.CanLeave()) return false;
-        _settings.Hide();
-        if (_host.ActiveId is { } id) OpenModule(id);
-        else ShowHome();
+        if (_settings?.Visible != true) return;
+        string? back = _beforeSettings is { } id && _host.IsOpen(id) && _header.Tab(id) is { Closing: false } ? id : null;
+        ActivateTab(back);
         if (_previousFocus is { CanFocus: true }) _previousFocus.Focus();
         else _header.SettingsButton.Focus();
-        return true;
     }
 
     private static Control? FocusedControl(Control parent) =>
@@ -331,8 +366,8 @@ public sealed class MainForm : Form
         if (modifiers != Keys.Control) return false;
         if (key == Keys.W)
         {
-            // Closes the active module tab only; on Home and in the settings nothing closes, least of all the application.
-            if (_settings?.Visible == true || _host.ActiveId is not { } active) return false;
+            // Closes the active tab, the settings included; on Home nothing closes, least of all the application.
+            if (ActiveView is not { } active) return false;
             _ = CloseModulesAsync([active]);
             return true;
         }
@@ -347,7 +382,7 @@ public sealed class MainForm : Form
     private void CycleTabs(int step)
     {
         string?[] items = [null, .. _header.TabOrder];
-        int current = Math.Max(0, Array.IndexOf(items, _host.ActiveId));
+        int current = Math.Max(0, Array.IndexOf(items, ActiveView));
         // A tab that is closing cannot be activated; the cycle passes over it. Home is always available.
         for (int offset = 1; offset <= items.Length; offset++)
         {
@@ -398,6 +433,7 @@ public sealed class MainForm : Form
 
     private async Task<bool> CloseTabAsync(string id)
     {
+        if (id == HubHeader.SettingsId) return CloseSettings();
         if (_host.IsClosing(id)) return false;
         _header.SetClosing(id, true);
         ModuleCloseResult result;
@@ -444,14 +480,14 @@ public sealed class MainForm : Form
     /// </summary>
     private void LeaveClosingTab(string id)
     {
-        if (_settings?.Visible == true || _host.ActiveId != id) return;
+        if (ActiveView != id) return;
         // Tabs closing at the same time are skipped: they cannot be activated and are about to go.
         List<string> order = [.. _header.TabOrder];
         int index = order.IndexOf(id);
         string? next = order.Take(Math.Max(0, index)).LastOrDefault(other => !IsTabClosing(other))
             ?? order.Skip(index + 1).FirstOrDefault(other => !IsTabClosing(other));
         ActivateTab(next);
-        if (_host.ActiveId == id) ShowHome();
+        if (ActiveView == id) ShowHome();
     }
 
     private ShellSettings CaptureSettings()
@@ -482,7 +518,7 @@ public sealed class MainForm : Form
         // The home overview reuses this snapshot (RN-03.1): no second timer, no second task query.
         WorkInfo? lastFailed = jobs.LastOrDefault(job => job.State == WorkState.Failed);
         WorkInfo? first = running.FirstOrDefault();
-        _home.SetOverview(new ShellOverview(state, failed, _host.Available.Count, _header.TabOrder.Count, _host.FaultedModules,
+        _home.SetOverview(new ShellOverview(state, failed, _host.Available.Count, _header.TabOrder.Count(id => id != HubHeader.SettingsId), _host.FaultedModules,
             running.Length, first?.Name, first?.Progress is double progress ? (int)Math.Round(progress * 100) : null,
             lastFailed is null ? null : WorkSummary(lastFailed), details.Length > 0));
     }
@@ -520,7 +556,7 @@ public sealed class MainForm : Form
         if (_canClose) return;
         e.Cancel = true;
         if (_closing) { _closeRetryRequested = true; return; }
-        if (_closeWithoutSaving is null && !_shutdownRequested && _settings?.Visible == true && !_settings.ConfirmDraft()) return;
+        if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         bool stopped = false;
