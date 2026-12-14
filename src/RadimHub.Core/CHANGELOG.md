@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.5.0 – 2026-12-14
+
+- Předvolba zobrazení připnutých poznámek Memoiru na Domů (`appearance.notes`, výchozí vypnuto, výchozí hodnota se nezapisuje).
+
 ## 0.4.0 – 2026-12-13
 
 - Přidány volitelné předvolby karet a vzhledu Domů, jejich validace a výchozí hodnoty pro starší nastavení.

@@ -1,5 +1,6 @@
 using RadimHub.Contracts;
 using RadimHub.Core;
+using RadimHub.Modules.Memoir.UI;
 
 namespace RadimHub.Shell.UI;
 
@@ -17,7 +18,7 @@ public sealed class HubHome : Panel
     private static string Category(string id) => id switch
     {
         "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
-        "Rozcestnik" or "Kalendar" or "AddressBook" or "Mastermind" => "Organizace a plánování",
+        "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" or "Mastermind" => "Organizace a plánování",
         "Archivist" or "MyCookbook" => "Katalogy a sbírky",
         "ArchiveTool" => "Soubory a úložiště",
         _ => "Aplikace"
@@ -49,7 +50,24 @@ public sealed class HubHome : Panel
     private readonly List<PlannedModuleCard> _planned = [];
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private Form? _form;
+    private MemoirHomeBoard? _board;
     private bool _arranging, _active;
+    /// <summary>The pinned Memoir notes (MEM-02B): one board for every layout, shown when chosen in Settings.</summary>
+    internal MemoirHomeBoard? Board => _board;
+    private bool ShowBoard => _board is not null && _appearance.Notes;
+
+    /// <summary>Adds the one Home board; every layout places it in its free working area.</summary>
+    internal void SetBoard(MemoirHomeBoard board)
+    {
+        if (_board is not null) return;
+        _board = board;
+        board.TabIndex = _buttons.Count + 1;
+        board.Visible = ShowBoard;
+        board.HeightChanged += (_, _) => PerformLayout();
+        Controls.Add(board);
+        board.ApplyTheme(_palette.IsDark, BackColor);
+        PerformLayout();
+    }
     public IReadOnlyList<ModuleCard> Cards => _cards;
     /// <summary>Inactive placeholders of approved future modules; never part of navigation or the Tab order.</summary>
     public IReadOnlyList<PlannedModuleCard> PlannedCards => _planned;
@@ -105,7 +123,7 @@ public sealed class HubHome : Panel
     internal HubHome(IEnumerable<ModuleInfo> modules, Action<string> open, IEnumerable<PlannedModule> planned, TimeProvider? time = null, Action? showSettings = null)
     {
         _time = time ?? TimeProvider.System;
-        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar",
+        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar", "Memoir",
             "AddressBook", "Mastermind", "Archivist", "MyCookbook", "ArchiveTool"];
         int Rank(string id)
         {
@@ -181,6 +199,7 @@ public sealed class HubHome : Panel
         _appearance = appearance;
         _panelShown = panelShown;
         _dashboard.SetSummaryOnly(panelShown);
+        if (_board is not null) _board.Visible = ShowBoard;
         UpdateLiveCard();
         ApplyPalette(_palette);
         UpdateActivity(force: false);
@@ -253,6 +272,7 @@ public sealed class HubHome : Panel
         foreach (ModuleCard card in _buttons) card.Palette = palette;
         foreach (PlannedModuleCard card in _planned) card.Palette = palette;
         UpdateBackColors();
+        _board?.ApplyTheme(palette.IsDark, BackColor);
         Invalidate();
     }
 
@@ -361,7 +381,9 @@ public sealed class HubHome : Panel
         // never changes the layout width.
         int scroll = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         float width = ClientSize.Width / _scale, height = ClientSize.Height / _scale;
-        int count = VisibleGroups.Sum(group => Math.Max(1, group.Active.Count));
+        // Classic Grid places the shown placeholders on the card columns too (MEM-01A); the other layouts count cards only.
+        int count = VisibleGroups.Sum(group => Math.Max(1, Mode == HomeLayoutKind.ClassicGrid && ShowPlanned
+            ? Math.Max(group.Active.Count, group.Planned.Count) : group.Active.Count));
         HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count), Options.Size);
         float t = layout.Tier;
         // The clock: 80–110 px time, 18–24 px date and 14–18 px details, growing with the tier.
@@ -412,7 +434,8 @@ public sealed class HubHome : Panel
         }
     }
 
-    private int ArrangeGroup(Group group, int x, int top, int width, int columns, int gap)
+    /// <param name="chipColumns">Classic Grid: the placeholders follow the card columns; null keeps the free chip grid of the lists.</param>
+    private int ArrangeGroup(Group group, int x, int top, int width, int columns, int gap, int? chipColumns = null)
     {
         Label heading = group.Heading;
         SetFont(heading, Mode == HomeLayoutKind.ClassicGrid ? 11 : 10, FontStyle.Bold);
@@ -425,7 +448,7 @@ public sealed class HubHome : Panel
                     ? Px(22) : 0), x, y, columns, tile, gap);
         if (ShowPlanned && group.Planned.Count > 0)
         {
-            int chips = Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(158) + gap)));
+            int chips = chipColumns ?? Math.Min(group.Planned.Count, Math.Max(1, (width + gap) / (Px(158) + gap)));
             int chipWidth = (width + gap) / chips - gap;
             y = Grid(group.Planned, card => card.ChipHeight, x, y, chips, chipWidth, gap);
         }
@@ -447,22 +470,33 @@ public sealed class HubHome : Panel
         int x = Px(layout.Left), width = Px(layout.Width), gap = Px(tight ? 6 : layout.Gap);
         int top = Px(tight ? 10 : 18) + _scrollY;
         int tile = Math.Min(Px(layout.CardWidth), (width + gap) / layout.Columns - gap);
-        // Keep active pairs together and use free columns for the smaller categories.
+        // MEM-01A (ADX-F04): categories flow in their fixed order in rows on one column grid. A category takes as many
+        // columns as its widest item row (active cards, or placeholders when shown) and starts a new row when it does not
+        // fit; the categories of one row share their top, so headings and cards align. Placeholders use the card columns.
         int[] next = Enumerable.Repeat(top, layout.Columns).ToArray();
+        int column = 0, rowTop = top, rowBottom = top, rowGap = Px(tight ? 8 : 14);
         Columns = 0;
         foreach (Group group in VisibleGroups)
         {
-            int span = Math.Clamp(group.Active.Count, 1, layout.Columns);
-            int column = Enumerable.Range(0, layout.Columns - span + 1)
-                .MinBy(i => next.Skip(i).Take(span).Max());
-            int y = next.Skip(column).Take(span).Max();
+            int items = Math.Max(group.Active.Count, ShowPlanned ? group.Planned.Count : 0);
+            int span = Math.Clamp(items, 1, layout.Columns);
+            if (column > 0 && column + span > layout.Columns) { column = 0; rowTop = rowBottom; }
             int left = x + column * (tile + gap);
-            int bottom = ArrangeGroup(group, left, y, span * (tile + gap) - gap, span, gap);
-            Array.Fill(next, bottom + Px(tight ? 8 : 14), column, span);
-            if (y == top) Columns += Math.Min(group.Active.Count, span);
+            int bottom = ArrangeGroup(group, left, rowTop, span * (tile + gap) - gap, span, gap, span) + rowGap;
+            Array.Fill(next, bottom, column, span);
+            rowBottom = Math.Max(rowBottom, bottom);
+            if (rowTop == top) Columns += Math.Min(group.Active.Count, span);
+            column += span;
         }
         int end = next.Max();
         Block = new Rectangle(x, top - _scrollY, width, end - top);
+        if (ShowBoard)
+        {
+            // MEM-02B: the pinned notes take the space below the cards; the clock follows them on its own row.
+            int below = PlaceBoard(x, end - rowGap, width);
+            ClockStacked = true;
+            return PlaceClock(x + width, below + Px(16), out _);
+        }
         // The clock may share a row only when it fits entirely in the last column.
         int after = _clock.ContentWidth + Px(12) <= tile ? next[^1] : end;
         ClockStacked = after == end;
@@ -492,6 +526,8 @@ public sealed class HubHome : Panel
             _dashboard.SetBounds(x, y, width, overview);
             y += overview;
             Block = Block with { Height = y - _scrollY - Block.Y };
+            // MEM-02B: the pinned notes fill the free middle below the overview.
+            y = PlaceBoard(x, y, width);
             int clockBottom = PlaceClock(x + width, y + Px(24 + 8 * t), out int clockTop);
             ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
             return Math.Max(panelBottom, clockBottom);
@@ -504,7 +540,7 @@ public sealed class HubHome : Panel
         int dashboard = _dashboard.HeightForWidth(frame);
         _dashboard.SetBounds(frameX, yy, frame, dashboard);
         ClockStacked = true;
-        return PlaceClock(frameX + frame, yy + dashboard + Px(28), out _);
+        return PlaceClock(frameX + frame, PlaceBoard(frameX, yy + dashboard, frame) + Px(28), out _);
     }
 
     // ---- Application Dock -----------------------------------------------------------------------------------------
@@ -528,6 +564,8 @@ public sealed class HubHome : Panel
         _dashboard.SetBounds(x, y, width, overview);
         y += overview;
         Block = Block with { Height = y - _scrollY - Block.Y };
+        // MEM-02B: the pinned notes sit in the working area between the overview and the dock.
+        y = PlaceBoard(x, y, width);
 
         // The dock packs whole categories into a bottom strip, wrapping at category boundaries.
         FitClock(y + Px(40));
@@ -597,7 +635,9 @@ public sealed class HubHome : Panel
             int rightX = x + left + columnGap, rightWidth = width - left - columnGap;
             int overview = _dashboard.HeightForWidth(rightWidth);
             _dashboard.SetBounds(rightX, appsTop, rightWidth, overview);
-            int clockBottom = PlaceClock(x + width, appsTop + overview + Px(40 + 8 * t), out int clockTop);
+            // MEM-02B: the pinned notes continue the right column below the overview.
+            int notes = PlaceBoard(rightX, appsTop + overview, rightWidth);
+            int clockBottom = PlaceClock(x + width, notes + Px(40 + 8 * t), out int clockTop);
             ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
             return Math.Max(y, clockBottom);
         }
@@ -605,7 +645,19 @@ public sealed class HubHome : Panel
         int height = _dashboard.HeightForWidth(width);
         _dashboard.SetBounds(x, y, width, height);
         ClockStacked = true;
-        return PlaceClock(x + width, y + height + Px(28), out _);
+        return PlaceClock(x + width, PlaceBoard(x, y + height, width) + Px(28), out _);
+    }
+
+    /// <summary>
+    /// Places the pinned notes below <paramref name="top"/> across <paramref name="width"/> and returns their bottom; without
+    /// the board (not chosen, Memoir missing) it returns <paramref name="top"/> and the layout stays exactly as before.
+    /// </summary>
+    private int PlaceBoard(int x, int top, int width)
+    {
+        if (!ShowBoard) return top;
+        int y = top + Px(24), height = _board!.HeightForWidth(width);
+        _board.SetBounds(x, y, width, height);
+        return y + height;
     }
 
     internal static HomeLayout LayoutFor(float width, float height, float scrollBar, int count,

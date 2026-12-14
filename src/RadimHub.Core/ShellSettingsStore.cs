@@ -12,7 +12,11 @@ public sealed record HomeCards(HomeCardStyle Style = HomeCardStyle.Classic, Home
 public enum HomeTextSize { Small, Standard, Large }
 public sealed record HomeAppearance(bool InfoCenter = false, int PanelWidth = 320, bool LiveCards = false,
     bool Tinted = false, HomeTextSize ClockSize = HomeTextSize.Standard, bool TwelveHour = false, bool Seconds = false,
-    HomeTextSize DateSize = HomeTextSize.Standard, bool Week = true, bool NameDays = true, bool Holidays = true);
+    HomeTextSize DateSize = HomeTextSize.Standard, bool Week = true, bool NameDays = true, bool Holidays = true,
+    // MEM-02B: the pinned Memoir notes on Home. Written only when on, so settings and Shell backups with the board off stay
+    // byte-for-byte as before and older builds keep reading them.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool Notes = false);
 
 public sealed record ShellSettings
 {

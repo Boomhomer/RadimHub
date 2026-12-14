@@ -187,6 +187,11 @@ internal sealed class V2Live : V2Session
 
     internal override Task<string?> PrepareAsync(IReadOnlyCollection<string> ids) => _prepare(ids);
 
+    /// <summary>MEM-02C: the Memoir module's save before a manual backup; set by the Shell composition.</summary>
+    internal Func<string?>? SaveMemoir { get; set; }
+
+    internal override string? SaveNotes() => SaveMemoir?.Invoke();
+
     private static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 

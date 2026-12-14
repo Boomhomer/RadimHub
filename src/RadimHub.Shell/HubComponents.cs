@@ -3,6 +3,7 @@ using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
@@ -10,7 +11,7 @@ using RadimHub.Shell.UI;
 namespace RadimHub.Shell;
 
 /// <summary>
-/// Composes the production data providers of Shell, Rozcestník, Image Converter, XML Feed Explorer and Kalendář from the
+/// Composes the production data providers of Shell, Rozcestník, Image Converter, XML Feed Explorer, Kalendář and Memoir from the
 /// adapters in their own assemblies. Construction reads nothing and creates no module UI. Production activation belongs to
 /// SPB-07E.
 /// </summary>
@@ -18,7 +19,7 @@ internal static class HubComponents
 {
     public static readonly string[] Required =
         [BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer,
-         BackupComponentIds.Kalendar];
+         BackupComponentIds.Kalendar, BackupComponentIds.Memoir];
 
     /// <param name="rozcestnikFile">Null uses the original location and mutex of Rozcestník; tests pass an isolated file.</param>
     /// <param name="xmlApproval">The local approval of the XML free text, read at every capture; null approves nothing.</param>
@@ -29,7 +30,8 @@ internal static class HubComponents
         new ImageConverterComponentProvider(paths.ModuleDirectory(BackupComponentIds.ImageConverter)),
         new XmlFeedExplorerComponentProvider(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), ProtectedRoots(paths, rozcestnikFile),
             xmlApproval ?? (() => null)),
-        new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar))
+        new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar)),
+        new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir))
     ];
 
     /// <summary>
@@ -100,5 +102,17 @@ internal sealed class KalendarComponentProvider(string directory) : IComponentDa
         registration.AddBackup(CalendarTransfer.Backup(directory));
         // RH-077: notes (calendar.json) and layout preferences (workspace.json) share the Calendar payload.
         foreach (var target in CalendarTransfer.RestoreTargets(directory)) registration.AddRestore(target);
+    }
+}
+
+/// <summary>MEM-02C: Memoir (memoir.json with notebooks, pages, notes and pins) as one component with one restore target.</summary>
+internal sealed class MemoirComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => BackupComponentIds.Memoir;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(MemoirTransfer.Backup(directory));
+        registration.AddRestore(MemoirTransfer.Restore(directory));
     }
 }

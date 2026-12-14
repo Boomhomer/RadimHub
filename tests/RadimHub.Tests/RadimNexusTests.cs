@@ -203,7 +203,7 @@ internal static partial class RadimNexusTests
         IReadOnlyList<PlannedModule> remaining = PlannedModules.Except([real]);
         Check(remaining.Count == 5 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
         // No registry, backup or profile contract knows the planned modules.
-        Check(HubComponents.Required.Length == 5 && !PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id)),
+        Check(HubComponents.Required.Length == 6 && !PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id)),
             "Placeholders reached the backup registry");
     }
 

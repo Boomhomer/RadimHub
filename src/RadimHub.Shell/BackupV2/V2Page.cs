@@ -16,13 +16,15 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     internal static string Caption(string id) => id switch
     {
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
-        BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", _ => "Neznámá komponenta"
+        BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
+        _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
     {
         BackupComponentIds.Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
         BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
-        BackupComponentIds.Kalendar => "poznámky a rozložení", _ => "rozsah nedoložen"
+        BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
+        _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
         ? "Nastavení rozložení kalendáře se nepodařilo přečíst; nebylo zahrnuto."
@@ -164,6 +166,12 @@ internal sealed class ManualPage : V2Page
     internal async Task Export()
     {
         if (!_publish.Enabled || Context.Work.Busy || _review is not { } review) return;
+        // MEM-02C: what was typed in Memoir or on Home is saved first; a backup is never reported for unsaved notes.
+        if (review.Ids.Contains(BackupComponentIds.Memoir) && Context.SaveNotes() is { } unsaved)
+        {
+            Reveal(_result, unsaved);
+            return;
+        }
         bool saved = _saved.Checked;
         var approved = _approved;
         _review = null;

@@ -1,5 +1,9 @@
 # RadimHub.Integration
 
+## 1.3.1 – 2026-12-14
+
+- Popis vzhledu Domů v náhledu zálohy uvádí zapnutou nástěnku připnutých poznámek.
+
 ## 1.3.0 – 2026-12-13
 
 - Přenos a obnova vzhledu Domů včetně karet, hodin a InfoCenter přes V1 a V2, včetně náhledu změn a řešení konfliktů.

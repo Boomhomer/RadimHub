@@ -177,6 +177,7 @@ internal sealed class SettingsWorkspace : UserControl
         Toggle("InfoCenter", "Zobrazit InfoCenter vpravo", a => a.InfoCenter, (a, v) => a with { InfoCenter = v });
         appearance.Note("Šířku upravíte tažením děliče nebo šipkami. V úzkém okně se panel dočasně skryje.");
         Toggle("LiveCards", "Živé údaje na kartě Calendar", a => a.LiveCards, (a, v) => a with { LiveCards = v });
+        Toggle("Notes", "Připnuté poznámky Memoiru na Domů", a => a.Notes, (a, v) => a with { Notes = v });
         Option("Background", "Pozadí Domů", a => a.Tinted ? 1 : 0, (a, i) => a with { Tinted = i == 1 }, "Výchozí", "Tónované");
         string[] sizes = ["Malé", "Standardní", "Velké"];
         Option("ClockSize", "Velikost hodin", a => (int)a.ClockSize, (a, i) => a with { ClockSize = (HomeTextSize)i }, sizes);

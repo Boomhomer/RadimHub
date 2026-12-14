@@ -49,6 +49,9 @@ internal abstract class V2Session
     internal virtual Task<V2PublicationResult> ImportAsync(string source, CancellationToken token) =>
         throw new InvalidOperationException("Import není v tomto prostředí dostupný.");
 
+    /// <summary>MEM-02C: saves the Memoir notes before a manual backup; guidance when they stay unsaved.</summary>
+    internal virtual string? SaveNotes() => null;
+
     /// <summary>Saves what the open editors can save before a preview or a restore; guidance when something stays unsaved.</summary>
     internal virtual Task<string?> PrepareAsync(IReadOnlyCollection<string> ids) => Task.FromResult<string?>(null);
 

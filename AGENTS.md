@@ -64,6 +64,7 @@ Bez výslovného souhlasu uživatele s funkcemi, technickým rozsahem, testován
 - Git nepřenáší obsah `artifacts/`. Výsledky potřebné k navázání zapiš do dokumentace a uveď, zda je na jiném počítači potřeba nové sestavení.
 - Při plánovaném přerušení předej aktuální stav. Se souhlasem uživatele lze rozpracované změny uložit do pracovní větve jako commit označený `WIP:` a odeslat je pushem. Ve „Stavu předání“, u malé opravy v popisu commitu, uveď, zda jde projekt sestavit a co nefunguje nebo není ověřené. Neověřenou funkcionalitu neoznačuj za dokončenou.
 - Přebírající agent nejprve zkontroluje repozitář podle sekce Střídání agentů a prostuduje schválené zadání a dokumentaci etapy. Stav předání ověří proti kódu. Dokončenou práci zbytečně neopakuje a převzetí výsledků testů se řídí sekcí Rozsah testování.
+- Po každé dokončené etapě zapiš závěrečný report do existujícího dokumentu etapy na pracovní větvi a odešli ho se schváleným commitem. Před dalším zadáním si tuto výstupní dokumentaci přečti přímo z pracovní větve a porovnej ji se schváleným rozsahem, testy a omezeními. Nevytvářej kvůli tomu nové audity ani reportovací soubory.
 - Průběžný commit ani push neznamená schválení etapy, vydání nové verze ani souhlas se sloučením do `main`. Verzování a finální publikace sestavení se řídí sekcí Verzování a schváleným zadáním etapy.
 
 ## Rozsah testování

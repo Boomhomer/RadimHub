@@ -128,7 +128,7 @@ internal static partial class XmlRestorePlanTests
         string backupPath = CapturedFile() ?? throw new InvalidOperationException("The backup was not published.");
         var backup = new BackupEngine(registry).ValidateFile(backupPath);
         var calendar = backup.Components.Single(component => component.Id == BackupComponentIds.Kalendar);
-        Assert(backup.Components.Count == 5 && calendar.Payload.GetProperty("notes").EnumerateArray()
+        Assert(backup.Components.Count == HubComponents.Required.Length && calendar.Payload.GetProperty("notes").EnumerateArray()
                 .Any(note => note.GetProperty("text").GetString() == currentNote),
             "The backup missed the pre-restore calendar.");
         using var live = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(c.CalendarFile));
@@ -242,7 +242,7 @@ internal static partial class XmlRestorePlanTests
         File.Delete(ApprovalFile(c.Paths));
         string selective = Path.Combine(env.Root, "selective.json");
         Assert(ManualBackup(c.Shell, selective).StartsWith("Místní záloha byla ověřena", StringComparison.Ordinal) &&
-            new BackupEngine(components).Validate(File.ReadAllBytes(selective)).Components.Count == 4,
+            new BackupEngine(components).Validate(File.ReadAllBytes(selective)).Components.Count == HubComponents.Required.Length - 1,
             "A selective backup without XML needed the approval.");
     }
 
@@ -335,7 +335,7 @@ internal static partial class XmlRestorePlanTests
         Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check did not finish.");
         Assert(Text(c.Shell, "ScheduleStatus") == "Automatická záloha byla ověřena.", "The due backup was not created: " + Text(c.Shell, "ScheduleStatus"));
         string created = Directory.GetFiles(automatic, "radimhub-auto-*.json").Single();
-        Assert(new BackupEngine(c.Composition.Registry.Backups).Validate(File.ReadAllBytes(created)).Components.Count == 5,
+        Assert(new BackupEngine(c.Composition.Registry.Backups).Validate(File.ReadAllBytes(created)).Components.Count == HubComponents.Required.Length,
             "The automatic backup does not hold all five components.");
         Assert(Finished(c, ShellBackupScheduler.TaskName).Count(task => task.State == WorkState.Completed) == 1,
             "The created backup was not reported as a task.");

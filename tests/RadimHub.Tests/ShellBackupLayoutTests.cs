@@ -26,7 +26,7 @@ internal static partial class XmlRestorePlanTests
             Pump(() => Named<HubButton>(form, "XmlApprove").Enabled, "The XML review did not finish.");
             Assert(ManualBackup(form, Path.Combine(env.Root, "manual.json")).StartsWith("Záloha nevznikla:", StringComparison.Ordinal),
                 "The manual backup did not explain its refusal.");
-            Assert(new[] { "Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar" }.SequenceEqual(
+            Assert(new[] { "Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar", "Memoir" }.SequenceEqual(
                 HubComponents.Required.Select(id => Named<CheckBox>(form, "BackupComponent" + id).Text)),
                 "The backup component names do not match the visible module names.");
 

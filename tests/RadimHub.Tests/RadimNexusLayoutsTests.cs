@@ -475,15 +475,15 @@ internal static partial class RadimNexusTests
             Key(Keys.Left); Key(Keys.Left);
             Check(picker.Selected == HomeLayoutKind.ApplicationDock && t.Home.Mode == HomeLayoutKind.ApplicationDock,
                 "Keyboard selection did not apply the dock");
-            Check(t.Order.SequenceEqual(["Rozcestnik", "Kalendar"]) &&
+            Check(t.Order.SequenceEqual(["Rozcestnik", "Kalendar", HubHeader.SettingsId]) &&
                 ReferenceEquals(t.Modules.Single(module => module.Info.Id == "Kalendar").Screen, calendar), "Tabs or module context lost");
             string saved = File.ReadAllText(Path.Combine(shell, ShellSettingsStore.FileName));
             Check(saved.Contains("application-dock", StringComparison.Ordinal), "Layout not saved: " + saved);
-            ((HubButton)t.Form.Controls.Find("ShellSettings", true).Single()).PerformClick(); UiEvents();
-            Check(t.Form.ActiveModuleId == "Kalendar", "Leaving Settings lost the active module");
+            // MEM-01B: Settings are a tab; Escape returns to the module opened before them.
+            Check(t.Key(Keys.Escape) && t.Form.ActiveModuleId == "Kalendar", "Leaving Settings lost the active module");
             t.Form.ShowHome(); UiEvents();
             Check(t.Home.Visible && t.Home.Overview.Visible && t.Home.Cards.All(card => card.Presentation == CardPresentation.Dock), "Dock not shown on Home");
-            Check(t.Close("Rozcestnik", "Kalendar"), "Tabs did not close");
+            Check(t.Close("Rozcestnik", "Kalendar", HubHeader.SettingsId), "Tabs did not close");
 
             // A theme change keeps the layout; switching back to Classic Grid removes the key again.
             t.Form.SetTheme(HubTheme.Light); UiEvents();
@@ -593,7 +593,7 @@ internal static partial class RadimNexusTests
                 string settings = $"rn031-settings-home-layout-{suffix}.png";
                 using (Bitmap bitmap = Capture(t.Form)) bitmap.Save(Path.Combine(directory, settings), ImageFormat.Png);
                 report.Add($"{settings}: real window {t.Form.Width}×{t.Form.Height} px, Settings → Vzhled → Domovská obrazovka");
-                ((HubButton)t.Form.Controls.Find("ShellSettings", true).Single()).PerformClick(); UiEvents();
+                t.Form.ShowHome(); UiEvents(); // MEM-01B: Settings stay a tab; Home leaves them.
             }
         });
 

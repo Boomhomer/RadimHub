@@ -5,6 +5,7 @@ using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Memoir;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -13,7 +14,7 @@ using RadimHub.Shell.UI;
 namespace RadimHub.Shell;
 
 /// <summary>
-/// The production composition of the Shell (SPB-07E.3): the registry of all five components, the recovery lifecycle with
+/// The production composition of the Shell (SPB-07E.3): the registry of all components (six since MEM-02), the recovery lifecycle with
 /// restore enabled, the startup recovery before any editor exists and one writer gate for every participating writer.
 /// Construction runs the startup recovery; <see cref="Startup"/> says whether editors may open.
 /// </summary>
@@ -95,7 +96,9 @@ internal sealed class ShellComposition
         var image = new ImageConverterModule(ImageConverter);
         var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar], Paths, Tasks);
+        // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
+        var memoir = new MemoirModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -111,7 +114,12 @@ internal sealed class ShellComposition
                 () => xml.TryFreezeForRestore() is { } frozen ? (frozen, frozen.Drained) : null),
             new(BackupComponentIds.Kalendar, true,
                 "Calendar má rozepsanou poznámku. Dokončete ji nebo ji zrušte a obnovu spusťte znovu.",
-                () => Hold(kalendar.TryFreezeForRestore()))
+                () => Hold(kalendar.TryFreezeForRestore())),
+            // MEM-02C: always frozen (a committed restore restarts and would discard unsaved notes typed in Memoir or on Home).
+            new(BackupComponentIds.Memoir, true,
+                "Memoir má neuložené změny poznámek, které se nepodařilo uložit. Vyřešte chybu zápisu (stav uložení v Memoiru " +
+                "nebo na Domů) a obnovu spusťte znovu.",
+                () => Hold(memoir.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -125,10 +133,13 @@ internal sealed class ShellComposition
             () => Lifecycle.CanRestore);
         // A faulted module refuses already here, before any draft is saved (RN-02.1); the freeze refuses again.
         Func<IReadOnlyCollection<string>, Task<string?>> prepare =
-            _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml);
+            _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml, memoir);
         // SPB-V2-ACTIVATE-RELEASE: the production Backup V2 over this composition (the only production entry into V2). It
         // shares the gate, planner, engine, editors, restart and approval of V1; the timer checks its own evidence after V1.
-        var v2 = new BackupV2.V2Live(Paths, Lifecycle, Backup, Tasks, editors, approval, prepare, RestartAsync, settings.Retire);
+        var v2 = new BackupV2.V2Live(Paths, Lifecycle, Backup, Tasks, editors, approval, prepare, RestartAsync, settings.Retire)
+        {
+            SaveMemoir = memoir.SaveForBackup
+        };
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,
             Lifecycle.Planner, new SettingsRestoreRunner(
@@ -163,7 +174,8 @@ internal sealed class ShellComposition
             },
             () => scheduler.Notice);
         scheduler.Changed += homeSources.NotifyBackups;
-        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources);
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
+            new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
         editors.Attach(form);
         form.Shown += (_, _) => scheduler.Start();
         form.FormClosed += (_, _) => scheduler.Dispose();
@@ -171,8 +183,9 @@ internal sealed class ShellComposition
     }
 
     // Before planning and again before applying: the drafts the modules can save are saved while writing is allowed.
-    private static async Task<string?> SaveDraftsAsync(ImageConverterModule image, XmlFeedExplorerModule xml)
+    private static async Task<string?> SaveDraftsAsync(ImageConverterModule image, XmlFeedExplorerModule xml, MemoirModule memoir)
     {
+        if (memoir.SaveForBackup() is { } notes) return notes;
         if (image.SaveDraftForRestore() is { } problem)
             return "Pracovní nastavení Prismu nelze uložit: " + problem + " Opravte ho v modulu a akci opakujte.";
         return await xml.SaveDraftForRestoreAsync() is { } unsaved ? unsaved + " Chvíli počkejte a akci opakujte." : null;

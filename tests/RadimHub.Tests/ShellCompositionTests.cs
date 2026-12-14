@@ -35,8 +35,8 @@ internal static partial class XmlRestorePlanTests
         string recovery = RecoveryStartup.LocalRoot(paths);
         Assert(composition.Startup.Outcome == RestoreOutcome.Clean && composition.CanOpenEditors && composition.StartupMessage is null &&
             composition.Lifecycle.CanRestore, "The clean start is not complete: " + composition.Startup.Outcome);
-        Assert(HubComponents.Required.Length == 5 && composition.Registry.Backups.DefaultSelection.SequenceEqual(HubComponents.Required),
-            "The registry does not hold the five components.");
+        Assert(HubComponents.Required.Length == 6 && composition.Registry.Backups.DefaultSelection.SequenceEqual(HubComponents.Required),
+            "The registry does not hold the six components (MEM-02 adds Memoir).");
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
             "The migration copies are not under the private recovery root.");
         Assert(Throws(() => composition.CreateShell()) is InvalidOperationException, "An isolated Rozcestník fell back to the original file.");
@@ -51,8 +51,8 @@ internal static partial class XmlRestorePlanTests
         try
         {
             Assert(host.Available.Select(module => module.Id).SequenceEqual(
-                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar]),
-                "The host does not hold the four modules.");
+                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir]),
+                "The host does not hold the five modules.");
             // The production module migrates v14 under the shared gate with a verified copy in the recovery root.
             shell.OpenModule(ModuleId);
             Pump(() => composition.Tasks.IsQuiescent && Directory.Exists(composition.MigrationDirectory) &&

@@ -35,7 +35,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
-| Memoir | RH-079; samostatný poznámkový modul, schválený produktový návrh | Po ADX, před System Tray; první verze orientačně 5/10 |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | RH-065; redukovaný rozsah schválen 13. 12. 2026, implementace nezahájena | Střední, první vydání orientačně 6/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -55,7 +55,8 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
-| 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. Implementace nezahájena. |
+| 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
+| 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Schválený záměr, detailní rozsah a testování ke schválení. |
 | 2c | ST-A až ST-C | System Tray Integration (RH-071). Společná ikona, provoz na pozadí, bezpečné ukončení a kvalifikace. Schválená budoucí kapitola po Memoiru, před Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
@@ -535,7 +536,7 @@ Orientační náročnost 4/10 namísto původního celku 8/10. Aktualizované po
 
 ## RH-079 – Memoir
 
-**Schválený produktový návrh, 13. 12. 2026. Implementace nezahájena.** Nahrazuje původní Workspace Board: poznámky mají vlastní modul v kategorii Organizace a plánování, Domů je volitelné zobrazení vybraných poznámek. Odlehčená alternativa OneNotu pro jednoho uživatele. Ambiciózní vize, střídmá první implementace.
+**Schválený produktový návrh, 13. 12. 2026. MEM-01 až MEM-03 schváleny a dokončeny 14. 12. 2026, vydáno jako Memoir 0.1.0 a sloučeno do `main`; zadání, rozhodnutí pro MEM-02 a stav předání v [MEMOIR_RH079](MEMOIR_RH079.md).** Nahrazuje původní Workspace Board: poznámky mají vlastní modul v kategorii Organizace a plánování, Domů je volitelné zobrazení vybraných poznámek. Odlehčená alternativa OneNotu pro jednoho uživatele. Ambiciózní vize, střídmá první implementace.
 
 ### První vydání (MVP)
 
@@ -559,7 +560,21 @@ Obrázky a přílohy, kreslení a ruční poznámky, tabulky, checklisty, odkazy
 2. MEM-02 – připnuté poznámky na Domů a integrace záloh.
 3. MEM-03 – praktické dokončení a vydání.
 
-Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
+Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → SPB-V2-CLEANUP → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
+
+### Budoucí rozšíření: Memoir – Calendar Integration
+
+Budoucí kapitola, bez implementace a bez termínu. První rozšíření: obousměrný odkaz mezi poznámkou Memoiru a událostí
+(poznámkou) Calendaru – z poznámky otevřít událost a z události poznámku. Další scénáře (např. vytvoření poznámky
+z události, souhrny dne) jsou jen backlog. Rozsah, datový kontrakt odkazu a testování se schválí samostatně.
+
+## SPB-V2-CLEANUP – úplný přechod na Backup V2
+
+**Schválený záměr (14. 12. 2026), nezahájeno.** Zařazeno po vydání Memoiru, před System Tray a Scribe. Uživatel nemá
+historické zálohy V1. Cíl: Backup V2 je jediná cesta pro nové zálohy i obnovu; nepotřebné cesty V1 (karty Nastavení,
+plánovač, čtení a obnova V1) se odstraní až po ověření funkční úplné zálohy V2 a skutečných závislostí (např. export
+profilů, sdílené adaptéry a registr komponent). Žádná data ani kód V1 se do schválení detailního rozsahu neodstraňují;
+detailní rozsah, migrace preferencí a testování se schválí samostatně.
 
 ## RH-071 – System Tray Integration
 

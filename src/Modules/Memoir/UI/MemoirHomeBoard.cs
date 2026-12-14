@@ -1,0 +1,243 @@
+using RadimHub.Controls;
+using RadimHub.Modules.Memoir.Data;
+using RadimHub.VisualIdentity;
+
+namespace RadimHub.Modules.Memoir.UI;
+
+/// <summary>
+/// The pinned notes on Home (MEM-02B, working name HomeNotesBoard): one component for every Home layout; the Home container
+/// only decides where it sits and how wide it is (<see cref="HeightForWidth"/>). The cards are the notes themselves, edited
+/// through the shared <see cref="MemoirSession"/> with the same delayed save as the workspace. Cards keep their place in
+/// a simple grid (no moving or resizing on Home); each one can be unpinned or opened in Memoir.
+/// </summary>
+public sealed class MemoirHomeBoard : Control, IMemoirView
+{
+    internal const int MinCard = 240, MaxColumns = 4, Gap = 12, MinCardHeight = 150, MaxCardHeight = 260, HeaderHeight = 34;
+    private readonly MemoirSession _session;
+    private readonly Action<MemoirNote> _open;
+    private readonly ToolTip _tips = new();
+    private readonly Label _title = new() { Name = "HomeNotesTitle", Text = "Připnuté poznámky", AutoSize = true, UseMnemonic = false };
+    private readonly Label _status = new() { Name = "HomeNotesStatus", AutoSize = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleRight };
+    private readonly Label _notice = new() { Name = "HomeNotesNotice", AutoSize = false, Visible = false, UseMnemonic = false, Padding = new(8, 6, 8, 6) };
+    private readonly Label _empty = new() { Name = "HomeNotesEmpty", AutoSize = false, UseMnemonic = false,
+        Text = "Zatím tu nejsou žádné připnuté poznámky. V Memoiru zvolte u poznámky „⋯“ → „Připnout na Domů“." };
+    private readonly FluentButton _openMemoir = new() { Name = "HomeNotesOpenMemoir", Text = "Otevřít Memoir", AccessibleName = "Otevřít Memoir" };
+    private readonly ContextMenuStrip _menu = new() { Name = "HomeNotesMenu", ShowImageMargin = false };
+    private readonly List<NoteBlock> _blocks = [];
+    private NoteBlock? _menuNote;
+    private bool _dark = true;
+
+    internal MemoirHomeBoard(MemoirSession session, Action<MemoirNote> open, Action openMemoir)
+    {
+        _session = session;
+        _open = open;
+        Name = "HomeNotesBoard";
+        AccessibleName = "Připnuté poznámky";
+        AccessibleRole = AccessibleRole.Grouping;
+        TabStop = false;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+        _title.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+        Controls.AddRange([_title, _status, _notice, _empty, _openMemoir]);
+        _openMemoir.Click += (_, _) => openMemoir();
+        _status.Click += (_, _) => { if (_session.SaveFailed) _session.Flush(); };
+        _menu.Items.Add(new ToolStripMenuItem("Otevřít v Memoiru", null, (_, _) => { if (_menuNote is { } block) OpenNote(block); }) { Name = "HomeNotesOpen" });
+        _menu.Items.Add(new ToolStripMenuItem("Odepnout z Domů", null, (_, _) => { if (_menuNote is { } block) Unpin(block); }) { Name = "HomeNotesUnpin" });
+        _menu.Opening += (_, e) =>
+        {
+            if (_menuNote is null) { e.Cancel = true; return; }
+            _menu.Items["HomeNotesUnpin"]!.Enabled = !_session.ReadOnly;
+            string place = _session.Document.Locate(_menuNote.Note) is { } where ? where.Notebook.Name + " › " + where.Page.Title : "";
+            _menu.Items["HomeNotesOpen"]!.Text = place.Length == 0 ? "Otevřít v Memoiru" : "Otevřít v Memoiru (" + Shorten(place) + ")";
+        };
+        _session.Attach(this);
+        VisibleChanged += (_, _) => { if (Visible && !IsDisposed) { _session.CommitAll(); RefreshNotes(); } };
+        RefreshNotes();
+        StatusChanged();
+        ApplyTheme(dark: true, ControlTokens.Dark.Canvas);
+    }
+
+    /// <summary>The content height changed (cards added or removed, a notice shown); the Home container lays out again.</summary>
+    public event EventHandler? HeightChanged;
+
+    internal IReadOnlyList<NoteBlock> Blocks => _blocks;
+    internal ContextMenuStrip Menu => _menu;
+
+    private float DpiScale => DeviceDpi / 96f;
+    private int Px(float logical) => (int)Math.Round(logical * DpiScale);
+
+    private static string Shorten(string text) => text.Length > 60 ? text[..59] + "…" : text;
+
+    // ---- Content -----------------------------------------------------------------------------------------------------
+
+    void IMemoirView.CommitEdits()
+    {
+        foreach (NoteBlock block in _blocks) block.Commit();
+    }
+
+    /// <summary>Shows the current pinned notes: removed or unpinned ones go, new pins come, the others reload when changed.</summary>
+    public void RefreshNotes()
+    {
+        if (IsDisposed) return;
+        MemoirNote[] pinned = [.. _session.Document.PinnedNotes().Select(entry => entry.Note)];
+        bool changed = false;
+        foreach (NoteBlock block in _blocks.Where(block => !pinned.Contains(block.Note)).ToArray())
+        {
+            block.Commit();
+            _blocks.Remove(block);
+            Controls.Remove(block);
+            block.Dispose();
+            changed = true;
+        }
+        for (int index = 0; index < pinned.Length; index++)
+        {
+            MemoirNote note = pinned[index];
+            NoteBlock? block = _blocks.FirstOrDefault(existing => existing.Note == note);
+            if (block is null)
+            {
+                block = Create(note);
+                changed = true;
+            }
+            else block.Reload();
+            if (_blocks.IndexOf(block) != index) { _blocks.Remove(block); _blocks.Insert(index, block); changed = true; }
+            block.ReadOnly = _session.ReadOnly;
+            MemoirWorkspace.ColorNote(block, _dark);
+            block.PerformLayout();
+        }
+        UpdateEmpty();
+        if (changed) { PerformLayout(); HeightChanged?.Invoke(this, EventArgs.Empty); }
+        Invalidate(true);
+    }
+
+    private NoteBlock Create(MemoirNote note)
+    {
+        var block = new NoteBlock(note, _tips) { Movable = false, ReadOnly = _session.ReadOnly, TabStop = true };
+        block.Changed += changed => _session.Changed(_session.Document.Locate(changed.Note)?.Page, this);
+        block.MenuButton.Click += (_, _) => { _menuNote = block; _menu.Show(block.MenuButton, new Point(0, block.MenuButton.Height)); };
+        block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) { _menuNote = block; _menu.Show(block, e.Location); } };
+        block.MouseDoubleClick += (_, e) => { if (e.Y < Px(NoteBlock.Header)) OpenNote(block); };
+        _tips.SetToolTip(block.MenuButton, "Otevřít v Memoiru nebo odepnout z Domů");
+        _blocks.Add(block);
+        Controls.Add(block);
+        return block;
+    }
+
+    private void UpdateEmpty()
+    {
+        bool empty = _blocks.Count == 0;
+        _empty.Visible = _openMemoir.Visible = empty;
+    }
+
+    private void OpenNote(NoteBlock block)
+    {
+        block.Commit();
+        _open(block.Note);
+    }
+
+    /// <summary>Unpins a note; the note stays in Memoir as it is.</summary>
+    internal void Unpin(NoteBlock block)
+    {
+        if (_session.ReadOnly) return;
+        _session.SetPinned(block.Note, false, this);
+        RefreshNotes();
+    }
+
+    // ---- State -------------------------------------------------------------------------------------------------------
+
+    /// <summary>The save state, a failed write, a blocked file or a restore freeze: visible on Home as in the workspace.</summary>
+    public void StatusChanged()
+    {
+        if (IsDisposed) return;
+        ControlTokens tokens = ControlTokens.For(_dark);
+        _status.Text = _session.StatusText;
+        _status.ForeColor = _session.SaveFailed ? tokens.Error : tokens.Muted;
+        _tips.SetToolTip(_status, _session.SaveFailed ? "Klepnutím zkusíte uložit znovu" : null);
+        string? notice = _session.SaveFailed
+            ? "Poznámky se nepodařilo uložit. " + _session.LastError + " Změny zůstávají otevřené; další úprava nebo klepnutí na stav uložení zkusí uložení znovu."
+            : _session.LoadError ?? (_session.Frozen ? "Probíhá obnova dat. Poznámky jsou do jejího dokončení jen pro čtení." : null);
+        bool was = _notice.Visible;
+        _notice.Text = notice ?? "";
+        _notice.ForeColor = _session.SaveFailed || _session.LoadError is not null ? tokens.Error : tokens.Text;
+        _notice.Visible = notice is not null;
+        foreach (NoteBlock block in _blocks) block.ReadOnly = _session.ReadOnly;
+        if (was != _notice.Visible || _notice.Visible) { PerformLayout(); HeightChanged?.Invoke(this, EventArgs.Empty); }
+    }
+
+    public void ApplyTheme(bool dark, Color canvas)
+    {
+        _dark = dark;
+        ControlTokens tokens = ControlTokens.For(dark);
+        Color accent = ModuleIdentity.For(MemoirWorkspace.ModuleId).AccentFor(dark);
+        BackColor = _title.BackColor = _status.BackColor = _empty.BackColor = canvas;
+        _title.ForeColor = tokens.Text;
+        _empty.ForeColor = tokens.Muted;
+        _notice.BackColor = tokens.Panel;
+        _openMemoir.BackColor = canvas; _openMemoir.ForeColor = tokens.Text; _openMemoir.Accent = accent; _openMemoir.Invalidate();
+        _menu.BackColor = tokens.Raised; _menu.ForeColor = tokens.Text;
+        foreach (NoteBlock block in _blocks) MemoirWorkspace.ColorNote(block, dark);
+        StatusChanged();
+        Invalidate(true);
+    }
+
+    // ---- Layout ------------------------------------------------------------------------------------------------------
+
+    /// <summary>The height the board needs at the given width (physical px), for the Home container.</summary>
+    public int HeightForWidth(int width) => Arrange(width, apply: false);
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        Arrange(Width, apply: true);
+    }
+
+    private int Arrange(int width, bool apply)
+    {
+        int gap = Px(Gap), y = 0;
+        int header = Px(HeaderHeight);
+        if (apply)
+        {
+            _title.Location = new(0, (header - _title.Height) / 2);
+            _status.Location = new(Math.Max(_title.Right + Px(12), width - _status.Width), (header - _status.Height) / 2);
+        }
+        y += header + Px(4);
+        if (_notice.Visible)
+        {
+            int height = TextRenderer.MeasureText(_notice.Text, _notice.Font, new Size(Math.Max(1, width - Px(16)), 0),
+                TextFormatFlags.WordBreak).Height + Px(12);
+            if (apply) _notice.SetBounds(0, y, width, height);
+            y += height + Px(8);
+        }
+        if (_blocks.Count == 0)
+        {
+            int text = TextRenderer.MeasureText(_empty.Text, _empty.Font, new Size(Math.Max(1, width), 0), TextFormatFlags.WordBreak).Height;
+            if (apply)
+            {
+                _empty.SetBounds(0, y, width, text);
+                _openMemoir.SetBounds(0, y + text + Px(8), Px(150), Px(34));
+            }
+            return y + text + Px(8) + Px(34);
+        }
+        int columns = Math.Clamp((width + gap) / (Px(MinCard) + gap), 1, Math.Min(MaxColumns, _blocks.Count));
+        int card = Math.Max(1, (width - (columns - 1) * gap) / columns);
+        for (int start = 0; start < _blocks.Count; start += columns)
+        {
+            int row = _blocks.Skip(start).Take(columns).Max(block => Px(Math.Clamp(block.Note.Height, MinCardHeight, MaxCardHeight)));
+            for (int column = 0; column < columns && start + column < _blocks.Count; column++)
+                if (apply) _blocks[start + column].SetBounds(column * (card + gap), y, card, row);
+            y += row + gap;
+        }
+        return y - gap;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Font title = _title.Font;
+        if (disposing)
+        {
+            _session.Detach(this);
+            _tips.Dispose();
+            _menu.Dispose();
+        }
+        base.Dispose(disposing);
+        if (disposing) title.Dispose();
+    }
+}

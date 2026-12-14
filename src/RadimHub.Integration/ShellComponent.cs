@@ -173,7 +173,8 @@ public static class ShellTransfer
             static string On(bool enabled) => enabled ? "ano" : "ne";
             text += $" · InfoCenter {On(a.InfoCenter)} ({a.PanelWidth} px), živé údaje {On(a.LiveCards)}, tónování {On(a.Tinted)}" +
                 $" · hodiny {a.ClockSize}, {(a.TwelveHour ? 12 : 24)} h, sekundy {On(a.Seconds)}, datum {a.DateSize}" +
-                $", týden {On(a.Week)}, jmeniny {On(a.NameDays)}, svátky {On(a.Holidays)}";
+                $", týden {On(a.Week)}, jmeniny {On(a.NameDays)}, svátky {On(a.Holidays)}" +
+                (a.Notes ? " · připnuté poznámky na Domů ano" : "");
         }
         return text;
     }

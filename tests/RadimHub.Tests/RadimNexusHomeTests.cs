@@ -172,7 +172,7 @@ internal static partial class RadimNexusTests
             Check(clock.Running, "Clock did not resume on Home");
             ((HubButton)form.Controls.Find("ShellSettings", true).Single()).PerformClick(); UiEvents();
             Check(!clock.Running, "Clock runs behind the settings");
-            ((HubButton)form.Controls.Find("ShellSettings", true).Single()).PerformClick(); UiEvents();
+            form.ShowHome(); UiEvents(); // MEM-01B: the settings button activates the settings tab, Home leaves it.
             Check(clock.Running, "Clock did not resume after the settings");
             form.WindowState = FormWindowState.Minimized; UiEvents();
             Check(!clock.Running, "Clock runs in a minimized window");

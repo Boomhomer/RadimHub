@@ -14,7 +14,7 @@ internal static class ModuleIllustration
     /// </summary>
     public static void DrawFitted(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette, bool emphasized)
     {
-        if (profile.Artwork is not (ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar))
+        if (profile.Artwork is not (ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar or ModuleArtwork.Notebook))
             bounds = Fit(bounds, 224f / 144);
         Draw(graphics, bounds, profile, palette, emphasized);
     }
@@ -32,7 +32,7 @@ internal static class ModuleIllustration
     /// <summary>The module's small identity glyph, shared by the home card tile and the header navigation.</summary>
     public static void DrawGlyph(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette)
     {
-        if (profile.Artwork is ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar)
+        if (profile.Artwork is ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar or ModuleArtwork.Notebook)
             DrawCompact(graphics, bounds, profile, palette);
         else
         {
@@ -47,6 +47,7 @@ internal static class ModuleIllustration
         ModuleArtwork.ImageLayers => ModuleMotif.ImageLayers,
         ModuleArtwork.XmlDocument => ModuleMotif.XmlDocument,
         ModuleArtwork.DeskCalendar => ModuleMotif.DeskCalendar,
+        ModuleArtwork.Notebook => ModuleMotif.Notebook,
         _ => ModuleMotif.Workspace
     };
 }
