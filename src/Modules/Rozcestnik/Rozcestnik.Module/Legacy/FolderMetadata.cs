@@ -159,7 +159,7 @@ internal sealed class FolderMetadataProvider : IDisposable
             _cache.Remove(path);
     }
 
-    private static bool IsNetworkPath(string path)
+    internal static bool IsNetworkPath(string path)
     {
         if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return true;
         string drivePath = path.StartsWith(@"\\?\", StringComparison.Ordinal)

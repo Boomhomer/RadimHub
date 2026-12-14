@@ -313,6 +313,7 @@ public partial class Form1 : UserControl
     /// </summary>
     internal void ResetWorkingContext()
     {
+        _openGeneration++;
         _selectedGroupId = LinkGroups.AllId;
         RebuildGroupButtons();
         _searchBox.Text = "";
@@ -1796,9 +1797,51 @@ public partial class Form1 : UserControl
             return;
         }
 
+        // PF-D: the existence check of a network or uncertain path can block for the network timeout, so it runs off
+        // the UI thread. Local paths, web addresses and command names keep the original synchronous check.
+        if (Path.IsPathFullyQualified(target) && FolderMetadataProvider.IsNetworkPath(target))
+        {
+            _ = OpenNetworkItemAsync(item, target);
+            return;
+        }
+
+        FinishOpen(item, target, () => CanAttemptOpen(target));
+    }
+
+    /// <summary>The existence check before launching; replaceable in tests like <see cref="Launch"/>.</summary>
+    internal Func<string, bool> CanAttemptOpen = LinkTarget.CanAttemptOpen;
+
+    private const int MaximumPendingOpens = 4;
+    private readonly HashSet<string> _pendingOpens = new(StringComparer.OrdinalIgnoreCase);
+    private int _openGeneration;
+
+    /// <summary>Number of network existence checks waiting for their result, for tests.</summary>
+    internal int PendingOpenCount => _pendingOpens.Count;
+
+    /// <summary>
+    /// One background existence check per item and at most <see cref="MaximumPendingOpens"/> at once; a repeated click
+    /// while it runs is ignored. The decision, dialogs, launch and history stay on the UI thread. The result is dropped
+    /// after an edit or removal of the item, closing the module tab or shutting the module down.
+    /// </summary>
+    private async Task OpenNetworkItemAsync(LinkItem item, string target)
+    {
+        if (_pendingOpens.Count >= MaximumPendingOpens || !_pendingOpens.Add(item.Id)) return;
+        int generation = _openGeneration;
+        bool canOpen;
+        Func<string, bool> check = CanAttemptOpen;
+        try { canOpen = await Task.Run(() => check(target)); }
+        catch (Exception) { canOpen = false; }
+        finally { _pendingOpens.Remove(item.Id); }
+        if (IsDisposed || Disposing || _folderMetadataToken.IsCancellationRequested || generation != _openGeneration ||
+            !Items.Contains(item) || item.IncompleteTarget || item.Path.Trim() != target) return;
+        FinishOpen(item, target, () => canOpen);
+    }
+
+    private void FinishOpen(LinkItem item, string target, Func<bool> canAttemptOpen)
+    {
         try
         {
-            if (!LinkTarget.CanAttemptOpen(target))
+            if (!canAttemptOpen())
             {
                 MessageBox.Show(
                     this,

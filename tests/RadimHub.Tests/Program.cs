@@ -231,6 +231,10 @@ internal static class Program
             Application.Idle += BeginLifecycle;
             Application.Run(context);
         }
+        else if (args is ["--pathfinder-published", var pathfinderExecutable, var pathfinderEvidence])
+        {
+            XmlRestorePlanTests.RegisterPathfinderPublished(Run, pathfinderExecutable, pathfinderEvidence);
+        }
         else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
         {
             XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);
@@ -342,6 +346,12 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
+        }
+        else if (args.Contains("--pathfinder-pfd"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("PF-D: otevření síťového cíle mimo UI vlákno", RadimNexusTests.PathfinderPfDOpen);
         }
         else if (args.Contains("--pathfinder-pfc"))
         {
