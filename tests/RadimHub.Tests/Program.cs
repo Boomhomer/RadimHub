@@ -343,6 +343,13 @@ internal static class Program
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
         }
+        else if (args.Contains("--pathfinder-pfb"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            Run("PF-B: pořadí, výběr a hromadné akce", () => RadimNexusTests.PathfinderPfB(index >= 0 ? args[index + 1] : null));
+        }
         else if (args.Contains("--settings-shell"))
         {
             ApplicationConfiguration.Initialize();

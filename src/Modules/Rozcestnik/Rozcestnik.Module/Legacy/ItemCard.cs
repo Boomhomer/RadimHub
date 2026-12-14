@@ -76,6 +76,9 @@ internal sealed class ItemCard : RoundedPanel
     private ItemCardPart _hotPart;
     private ItemCardPart _pressedPart;
     private ItemCardPart _mouseDownPart;
+    private Point _dragStart;
+    private bool _dragged;
+    private int _dropEdge;
     private string? _activeToolTip;
     private int _geometryWidth = -1;
     private Geometry _geometry;
@@ -141,6 +144,11 @@ internal sealed class ItemCard : RoundedPanel
 
     /// <summary>Kliknutí mimo tlačítka.</summary>
     internal event EventHandler? OpenRequested;
+    /// <summary>Tah myší z plochy karty; pak se položka po uvolnění neotevře.</summary>
+    internal event EventHandler? DragRequested;
+    /// <summary>Indikátor cíle přetažení: −1/1 nad/pod kartou, −2/2 vlevo/vpravo, 0 žádný.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int DropEdge { get => _dropEdge; set { if (_dropEdge != value) { _dropEdge = value; Invalidate(); } } }
 
     internal event EventHandler? FavoriteRequested;
     internal event EventHandler? LocationRequested;
@@ -309,6 +317,13 @@ internal sealed class ItemCard : RoundedPanel
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (!_dragged && e.Button == MouseButtons.Left && !IsButton(_mouseDownPart) &&
+            (Math.Abs(e.X - _dragStart.X) >= SystemInformation.DragSize.Width / 2 ||
+             Math.Abs(e.Y - _dragStart.Y) >= SystemInformation.DragSize.Height / 2))
+        {
+            _dragged = true;
+            DragRequested?.Invoke(this, EventArgs.Empty);
+        }
         if (!IsHovered) SetHovered(true);
         SetHotPart(HitTest(e.Location));
     }
@@ -316,6 +331,8 @@ internal sealed class ItemCard : RoundedPanel
     protected override void OnMouseDown(MouseEventArgs e)
     {
         _mouseDownPart = HitTest(e.Location);
+        _dragStart = e.Location;
+        _dragged = false;
         if (e.Button == MouseButtons.Left && IsButton(_mouseDownPart))
         {
             _pressedPart = _mouseDownPart;
@@ -355,7 +372,7 @@ internal sealed class ItemCard : RoundedPanel
     {
         base.OnClick(e);
         // Stisk začal na tlačítku: jeho akci řeší OnMouseUp, položka se neotevírá.
-        if (!IsButton(_mouseDownPart) && !IsDisposed)
+        if (!IsButton(_mouseDownPart) && !IsDisposed && !_dragged)
         {
             OpenRequested?.Invoke(this, EventArgs.Empty);
         }
@@ -374,6 +391,20 @@ internal sealed class ItemCard : RoundedPanel
         try
         {
             ResetQuality(graphics);
+            if (_dropEdge != 0)
+            {
+                using var dropPen = new Pen(palette.Accent, 4);
+                if (Math.Abs(_dropEdge) == 2)
+                {
+                    int x = _dropEdge < 0 ? 2 : Width - 3;
+                    graphics.DrawLine(dropPen, x, 7, x, Height - 7);
+                }
+                else
+                {
+                    int y = _dropEdge < 0 ? 2 : Height - 3;
+                    graphics.DrawLine(dropPen, 7, y, Width - 7, y);
+                }
+            }
             ItemIconRenderer.Draw(graphics, g.Icon, Item.IconType, _scheme);
 
             switch (_layout)

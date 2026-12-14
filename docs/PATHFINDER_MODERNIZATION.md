@@ -2,6 +2,14 @@
 
 Po vydání RH-071 má přednost modernizace Pathfinderu, po ní Scribe. Výchozí `main` je `a8f1531` s Pathfinderem 1.16.1 a Shellem 0.11.0.
 
+## PF-B – schválené zadání · 14. 12. 2026
+
+Radim schválil RH-019 a RH-022 na domácím počítači, návazně na PF-A na `feature/pathfinder-modernization`. Pro osobní katalog běžných skupin a odkazů jde o ruční Drag & Drop pořadí položek uvnitř skupiny a skupin v navigaci, Ctrl/Shift výběr a hromadný přesun, změnu oblíbených a odstranění odkazů po jednom potvrzení. Ruční přesun se nepoužije při hledání, automatickém řazení a v historii; oblíbené zůstávají pohledem na původní položky. Pořadí, identity a stav položek musí přežít restart, export/import a Backup V2 ve schématu 4. Hromadné změny mají jediný bezpečný zápis s návratem při selhání. Skutečné soubory a složky se nemažou.
+
+Nutné je zachovat stávající ochrany LinkStore, kompatibilitu starších dat, Shell, tray, globální aktivaci, motivy a PF-A. Užitečné rozšíření v tomto bloku je zřetelný počet vybraných položek a zrušení výběru v existující liště. Hromadná náhrada cesty, přesun Drag & Drop mezi skupinami, automatizace, RH-068, PF-C, PF-D a Scribe jsou mimo rozsah.
+
+Akceptace je použitelná funkce v aplikaci a kompletní Release win-x64 v `artifacts/current` včetně XmlWorkeru. Schváleno nejvýše 10 minut aktivního cíleného ověřování mimo sestavení na malých izolovaných profilech: pořadí, výběr, hromadné akce, uložení a chyba zápisu, přenos, malý průchod V2, dotčené části PF-A, tray a vizuální kontrola obou motivů při běžné a menší velikosti. Bez plošné regrese. Commit a push pouze na pracovní větev, bez změny verzí, merge, tagu a vydání.
+
 ## PF-A – schválené zadání
 
 - RH-001 přidá ke kopírování a do nabídky otevření umístění souboru s označením nebo přímé otevření složky. Lokální a UNC cesty, bez interpretace příkazové řádky a bez čekání UI na síť.

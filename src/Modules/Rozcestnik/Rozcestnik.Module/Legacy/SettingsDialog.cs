@@ -145,7 +145,8 @@ internal sealed class SettingsDialog : Form
         [
             "Název A–Z",
             "Název Z–A",
-            "Skupina A–Z"
+            "Skupina A–Z",
+            "Ruční pořadí"
         ]);
         ConfigureComboBox(_tileColumnsBox);
         ConfigureComboBox(_listColumnsBox);
@@ -339,6 +340,7 @@ internal sealed class SettingsDialog : Form
         {
             LinkSortMode.NameDescending => 1,
             LinkSortMode.GroupAscending => 2,
+            LinkSortMode.Manual => 3,
             _ => 0
         };
         _tileColumnsBox.SelectedIndex =
@@ -356,6 +358,7 @@ internal sealed class SettingsDialog : Form
         {
             1 => LinkSortMode.NameDescending,
             2 => LinkSortMode.GroupAscending,
+            3 => LinkSortMode.Manual,
             _ => LinkSortMode.NameAscending
         };
         SelectedTileColumnCount =

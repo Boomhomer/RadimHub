@@ -16,7 +16,8 @@ internal enum LinkSortMode
 {
     NameAscending,
     NameDescending,
-    GroupAscending
+    GroupAscending,
+    Manual
 }
 
 internal enum GroupIconType
@@ -639,6 +640,7 @@ internal static class LinkQuery
 
         return sortMode switch
         {
+            LinkSortMode.Manual => filteredItems,
             LinkSortMode.NameDescending =>
                 filteredItems.OrderByDescending(item => item.Name, comparer),
             LinkSortMode.GroupAscending =>
@@ -657,6 +659,7 @@ internal static class LinkQuery
     {
         return sortMode switch
         {
+            LinkSortMode.Manual => "Ruční pořadí",
             LinkSortMode.NameDescending => "Název Z–A",
             LinkSortMode.GroupAscending => "Skupina A–Z",
             _ => "Název A–Z"

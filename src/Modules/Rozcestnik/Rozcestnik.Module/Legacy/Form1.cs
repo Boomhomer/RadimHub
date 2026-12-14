@@ -26,6 +26,7 @@ public partial class Form1 : UserControl
     private readonly RoundedButton _listViewButton = new();
     private readonly RoundedButton _condensedViewButton = new();
     private readonly RoundedButton _sortButton = new();
+    private readonly RoundedButton _bulkButton = new();
     private readonly Label _versionLabel = new();
     private readonly PillLabel _itemCountLabel = new();
     private readonly ToolTip _toolTip = new();
@@ -458,6 +459,7 @@ public partial class Form1 : UserControl
         _toolTip.SetToolTip(button, groupName);
 
         button.Click += GroupButton_Click;
+        ConfigureGroupDrag(button, groupId);
         return button;
     }
 
@@ -652,7 +654,7 @@ public partial class Form1 : UserControl
         var toolbar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 6,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty
@@ -662,6 +664,8 @@ public partial class Form1 : UserControl
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 136F));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 10F));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174F));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 8F));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
         toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         var searchContainer = UiTheme.Bind(this, new RoundedPanel
@@ -778,6 +782,12 @@ public partial class Form1 : UserControl
         toolbar.Controls.Add(searchContainer, 0, 0);
         toolbar.Controls.Add(viewSurface, 1, 0);
         toolbar.Controls.Add(_sortButton, 3, 0);
+        _bulkButton.Dock = DockStyle.Fill;
+        _bulkButton.Text = "Vybrat";
+        _bulkButton.AccessibleName = "Hromadné akce";
+        UiTheme.StyleSecondaryButton(_bulkButton, this);
+        _bulkButton.Click += (_, _) => ShowBulkMenu();
+        toolbar.Controls.Add(_bulkButton, 5, 0);
 
         surface.Controls.Add(toolbar);
         return surface;
@@ -869,6 +879,7 @@ public partial class Form1 : UserControl
             menu,
             "Skupina A–Z",
             LinkSortMode.GroupAscending);
+        AddSortMenuItem(menu, "Ruční pořadí", LinkSortMode.Manual);
 
         ShowContextMenu(menu, _sortButton);
     }
@@ -895,6 +906,7 @@ public partial class Form1 : UserControl
             return;
         }
 
+        ClearBulkSelection();
         LinkSortMode previousSortMode = _sortMode;
         _sortMode = sortMode;
         _appData.Settings.SortMode = sortMode;
@@ -921,6 +933,7 @@ public partial class Form1 : UserControl
 
     private void SearchBox_TextChanged(object? sender, EventArgs eventArgs)
     {
+        ClearBulkSelection();
         DisplayItems(reuseItemControls: true);
 
         if (_searchBox.Text.Trim().Length == 0 ||
@@ -971,6 +984,10 @@ public partial class Form1 : UserControl
                     _sortMode)
                 .ToList();
             _itemCountLabel.Text = GetItemCountText(filteredItems.Count);
+            // Výběr nesmí obsahovat položky, které pohled nezobrazuje (např. po přesunu úpravou).
+            _bulkSelectedIds.IntersectWith(filteredItems.Select(item => item.Id));
+            if (_bulkAnchorId is not null && !_bulkSelectedIds.Contains(_bulkAnchorId)) _bulkAnchorId = null;
+            UpdateBulkButton();
 
             _displayedItems.AddRange(filteredItems);
             _selectedItemIndex = filteredItems.Count == 0
@@ -1450,7 +1467,8 @@ public partial class Form1 : UserControl
             c.ShadowColor = p.CardShadow;
         });
 
-        card.OpenRequested += (_, _) => OpenItem(item);
+        card.OpenRequested += (_, _) => HandleItemClick(item);
+        ConfigureItemDrag(card, item);
         card.FavoriteRequested += (_, _) => ToggleFavorite(item);
         card.LocationRequested += (_, _) => OpenLocation(item);
         card.CopyRequested += (_, _) => CopyItemPath(item);
@@ -1701,7 +1719,7 @@ public partial class Form1 : UserControl
         LinkItem item,
         bool hovered)
     {
-        bool keyboardSelected = IsKeyboardSelectedItem(item);
+        bool keyboardSelected = IsKeyboardSelectedItem(item) || _bulkSelectedIds.Contains(item.Id);
 
         card.SetAppearance(
             borderColor: keyboardSelected
@@ -1810,6 +1828,7 @@ public partial class Form1 : UserControl
         }
 
         _selectedGroupId = groupId;
+        ClearBulkSelection();
 
         if (selectedButton.Parent is not null)
         {
@@ -2367,6 +2386,9 @@ public partial class Form1 : UserControl
         {
             switch (keyCode)
             {
+                case Keys.Escape when _bulkSelectedIds.Count > 0:
+                    ClearBulkSelection();
+                    return true;
                 case Keys.Escape:
                     HideToTray();
                     return true;
