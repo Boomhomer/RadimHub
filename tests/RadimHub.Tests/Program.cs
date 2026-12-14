@@ -602,13 +602,29 @@ internal static class Program
         catch (ArgumentException) { }
         Check(new HubPaths().Root.EndsWith("RadimHub"));
     }
+    /// <summary>The <Version> of a project under src/, found from the test build upwards; a missing tree fails the test.</summary>
+    private static string ProjectVersion(string project)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            string path = Path.Combine(dir.FullName, "src", project);
+            if (!File.Exists(path)) continue;
+            var match = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(path), "<Version>([^<]+)</Version>");
+            Check(match.Success, "No <Version> in " + project);
+            return match.Groups[1].Value;
+        }
+        throw new InvalidOperationException("The source tree with " + project + " was not found above the test build.");
+    }
+
     private static void Versions()
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)));
-        Check(ComponentVersion.Of(typeof(MainForm)) == "0.7.0");
-        Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.3.0");
-        Check(ComponentVersion.Of(typeof(IModule)) == "0.2.0");
+        // The single source of a version is <Version> in the component's csproj (AGENTS.md); the built assemblies must carry it.
+        Check(ComponentVersion.Of(typeof(MainForm)) == ProjectVersion("RadimHub.Shell/RadimHub.Shell.csproj"), "Shell version differs from its csproj");
+        Check(ComponentVersion.Of(typeof(ModuleHost)) == ProjectVersion("RadimHub.Core/RadimHub.Core.csproj"), "Core version differs from its csproj");
+        Check(ComponentVersion.Of(typeof(IModule)) == ProjectVersion("RadimHub.Contracts/RadimHub.Contracts.csproj"), "Contracts version differs from its csproj");
+        Check(ComponentVersion.Of(typeof(RadimHub.Modules.Memoir.MemoirModule)) == ProjectVersion("Modules/Memoir/RadimHub.Memoir.csproj"), "Memoir version differs from its csproj");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);
         using var temp = new Temp(); using var tasks = new TaskService();
         using var incompatible = new FakeModule(99);

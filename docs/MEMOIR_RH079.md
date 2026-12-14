@@ -1,4 +1,4 @@
-# Memoir RH-079 – etapy MEM-01 a MEM-02
+# Memoir RH-079 – etapy MEM-01 až MEM-03
 
 Pracovní větev `feature/memoir` (z `main` 03b8c06). Produktový rámec: [ROADMAP – RH-079](ROADMAP.md#rh-079--memoir).
 
@@ -257,3 +257,88 @@ nastavení vynechal `appearance.notes` (nástěnka by se znovu skryla, připnut�
 - **Připravenost:** vhodné k osobnímu používání. Nástěnku zapnout v Nastavení → Vzhled, poznámku připnout v Memoiru
   přes „⋯“. Před přechodem doporučena záloha V2 (Memoir je nyní v ní).
 - **Další krok:** MEM-03 – praktické dokončení a vydání (verze, plná regrese před vydáním, DPI nad 100 %).
+
+## Schválené zadání MEM-03 (14. 12. 2026)
+
+Dokončení a první vydání Memoiru na `feature/memoir` bez rozšiřování produktu (reference: předání MEM-02 `3f94a3e`).
+Bez System Tray, Scribe, Calendar Integration a odstranění V1.
+
+- **MEM-03A – praktické dokončení:** zachovat vše z MEM-01/02; řešit jen konkrétní vady bránící používání (případně
+  Radimovy poznatky v jejich rozsahu). Srovnat zastaralý test verzí se skutečným verzováním, ne jen kvůli průchodu.
+  Ověřit rozdíl ruční/plánované zálohy vůči neuloženým změnám (plánovač nepředělávat, záloha nesmí tvrdit, že obsahuje
+  neuložené změny). Zdokumentovat omezení downgrade a chybějící vlastní řazení nástěnky.
+- **MEM-03B – předvydávací kontrola:** uživatel 14. 12. 2026 schválil **výjimku z úplné regrese**: cílená kontrola
+  dotčených cest (Memoir, Shell, Core, Integration, Backup, sdílený registr V1, počet komponent) do ~10 minut
+  s převzetím doložených výsledků nezměněných cest MEM-01/02; malé izolované profily, žádné osobní údaje.
+- **MEM-03C – kandidát a dokumentace:** návrh verzí jen dotčených komponent a texty changelogů ke schválení (změny
+  verzí, merge, tag a vydání až po výslovném souhlasu); kompletní Release win-x64 v `artifacts/current/`; dokumentace
+  (tento dokument, DATA_STORAGE, ROADMAP, INDEX); v ROADMAP budoucí Memoir – Calendar Integration a záměr
+  SPB-V2-CLEANUP; v AGENTS.md pravidlo o závěrečném reportu v dokumentu etapy.
+
+**Oprávnění:** průběžné commity a push výhradně na `feature/memoir` (schváleno 14. 12. 2026); úklid vlastních
+výstupů `artifacts/mem01`, `artifacts/mem02` a `artifacts/local-release/publish-build` po dokončení schválen.
+
+## Realizace MEM-03
+
+- **Test verzí:** `Independent module versions and API compatibility` měl pevné hodnoty Shell 0.7.0 a Core 0.3.0,
+  zastaralé od vydání ADX (`eeff2cc`: Shell 0.8.0, Core 0.4.0). Nově porovnává verzi sestavení
+  (`ComponentVersion.Of`) s `<Version>` v csproj Shellu, Core, Contracts a Memoiru, nalezeným ve zdrojovém stromu nad
+  sestavením testů (chybějící strom nebo `<Version>` test shodí). Ověřuje tak pravidlo jediného zdroje verze
+  a skutečný nesoulad sestavení s csproj by odhalil; po změně verze ho není nutné přepisovat.
+- **Zálohy a neuložené změny (rozbor kódu, beze změny produkčního kódu):** ruční záloha V2 (`SaveNotes`) a obnova
+  V1 i V2 (`SaveDraftsAsync`) nejprve uloží rozpracované úpravy Memoiru; při chybě zápisu nezačnou a zobrazí pokyn.
+  Plánované zálohy V1/V2 a ruční záloha V1 zachytí uložený `memoir.json` – úprava je běžně uložena do 0,8 s; při
+  trvalé chybě zápisu ukazuje Memoir i Domů „Neuloženo – chyba zápisu“ a záloha obsahuje poslední uložený stav.
+  Žádná zpráva zálohy netvrdí, že obsahuje neuložené změny. Přijato jako známé omezení (zadání MEM-03A).
+- **Jiné vady bránící používání:** nenalezeny; produkční kód se v MEM-03 nemění.
+
+## Stav předání MEM-03
+
+| Blok | Stav |
+| --- | --- |
+| MEM-03A | Hotovo – test verzí srovnán, omezení zdokumentována, bez nalezených vad |
+| MEM-03B | Hotovo – cílená kontrola podle schválené výjimky |
+| MEM-03C | Kandidát připraven; verze, merge, tag a vydání čekají na Radimovo ověření a schválení |
+
+**Nově provedené testy (Debug, `artifacts/mem03/build`):** sestavení všech komponent přes testovací projekt bez
+chyb (122 s); `Independent module versions and API compatibility` 1/1 PASS (2 s); `--memoir` 14/14 PASS (29 s;
+tři snímkovací testy běží jen se `--screenshots`, UI se v MEM-03 nezměnilo). Celkem ~31 s testů.
+
+**Převzaté výsledky (produkční kód od `cef58f5` beze změny, mění se jen testy a dokumentace):** praktické scénáře
+MEM-02 (vytvoření a editace, připnutí, editace z Domů, návrat do Memoiru, přepnutí layoutu, zavření záložky, restart,
+data a formát), vizuální kontrola 4 rozložení × 2 motivy × 2 okna, izolovaný round trip Backup V2 včetně archivu bez
+Memoiru, cílené regrese Shellu, Integration, kompozice, záloh (V1 i počet komponent) a RadimNexus – viz Stav předání
+MEM-02.
+
+**Neprovedeno / neověřeno:** úplná regrese (schválená výjimka), fyzické DPI nad 100 % (na tomto PC není k dispozici),
+ruční práce s osobními daty. **Známá nestabilita:** `close button, middle click and drag & drop` (MEM-01, beze změny).
+**Známá omezení:** viz MEM-02 a rozbor záloh výše; vlastní řazení nástěnky není implementováno (pořadí podle Memoiru);
+downgrade – sestavení MEM-01 zahodí `pinned`, vydaný Shell 0.8.0 při uložení vynechá `appearance.notes` (nevydané
+vývojové buildy se zpětně neřeší).
+
+### Návrh verzí ke schválení (vůči `main` 03b8c06)
+
+| Komponenta | Stará → navržená | Důvod |
+| --- | --- | --- |
+| Memoir | 0.1.0 (nevydán) → **0.1.0** | První vydání nového modulu |
+| Shell | 0.8.0 → **0.9.0** | Nové funkce: modul Memoir, nástěnka na Domů, Nastavení jako záložka, Memoir v Backup V2; oprava Classic Grid |
+| Core | 0.4.0 → **0.5.0** | Nová předvolba `HomeAppearance.Notes` (precedent: 0.4.0 za předvolby Domů) |
+| Integration | 1.3.0 → **1.3.1** | Popis vzhledu Domů zmiňuje nástěnku (drobné rozšíření textu) |
+| Backup | 1.3.0 → **1.3.1** | Nový identifikátor komponenty `Memoir`, engine beze změny |
+
+Beze změny verze: Contracts, Restore, Storage, Controls a ostatní moduly (sdílená `VisualIdentity` jen přidává motiv
+Notebook na konec výčtu a novou větev; jejich cesty se nemění).
+
+**Navržené changelogy:**
+
+- *Memoir 0.1.0:* „První vydání: poznámkové bloky, stránky, textové bloky a barevné lístky s formátováním,
+  hledáním a automatickým ukládáním; připnutí poznámek na Domů; zálohování a obnova v Backup V2.“ (sloučí záznamy
+  Nevydáno MEM-01 a MEM-02).
+- *Shell 0.9.0:* „Modul Memoir. Volitelná nástěnka Připnuté poznámky na Domů ve všech čtyřech rozloženích
+  (Nastavení › Vzhled). Nastavení se otevírá jako plnohodnotná záložka. Classic Grid skládá kategorie v řádcích se
+  společným horním okrajem. Memoir je součástí záloh a obnovy V2 (a V1) včetně uložení rozpracovaných změn před
+  ruční zálohou V2 a obnovou.“
+- *Core 0.5.0:* „Předvolba zobrazení připnutých poznámek Memoiru na Domů (`appearance.notes`, výchozí vypnuto,
+  nezapisuje se).“
+- *Integration 1.3.1:* „Popis vzhledu Domů v náhledu zálohy uvádí zapnutou nástěnku připnutých poznámek.“
+- *Backup 1.3.1:* „Identifikátor komponenty `Memoir` pro zálohy a obnovu.“
