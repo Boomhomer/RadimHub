@@ -1,5 +1,7 @@
 # System Tray (RH-071)
 
+**Vydáno a uzavřeno 14. 12. 2026.** [Závěrečný report vydání](#závěrečný-report-vydání-a-stav-předání) zahrnuje ST-00 až ST-C.
+
 ## ST-00 – Sjednocení velikosti modulových karet
 
 Schválený přípravný blok na `feature/system-tray` z `main` (`cb4211a`). Na Domů mají aktivní i připravované karty sdílet rozměry ve všech čtyřech rozloženích, třech velikostech a stylech Classic, Watermark a Compact. Připravované karty zůstanou neaktivní, skrytelné, tlumené, s přerušovaným okrajem, vlastní ikonou, názvem a textem „Připravujeme“. Zachovat kategorie, InfoCenter, nástěnku Memoiru a hodiny.
@@ -96,3 +98,11 @@ Backup 2.0.0 zůstává beze změn.
 ## Vydání RH-071 včetně ST-00 · 14. 12. 2026
 
 Radim schválil vydání ST-00 až ST-C, všechny čtyři verze a texty changelogů, commit, merge do `main` a push. Výjimka z úplné regrese zůstává v platnosti. Finální ověření zahrnuje verze publikovaných sestavení a základní spuštění EXE. Známé problémy pomocných projektů evidujeme v [technickém backlogu](ROADMAP.md#technický-dluh-a-kvalifikace) bez oprav.
+
+### Závěrečný report vydání a stav předání
+
+**RH-071 je uzavřeno.** Vydání z větve `feature/system-tray` do `main` zahrnuje ST-00 (`9007ed1`), ST-A (`4df9dd0`), ST-B (`a28ac16`), ST-C (`5dc85dc`) a verzování (`f6273b3`). Vydané komponenty jsou Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. Každá má záznam v příslušném CHANGELOG.md. Backup zůstává na 2.0.0.
+
+**Nově ověřeno při vydání.** Před publikací neběžel Shell ani XmlWorker. Kompletní Release win-x64 s 255 soubory včetně XmlWorkeru je v `artifacts/current`. U Shellu a XmlWorkeru byly ověřeny EXE i DLL, u Pathfinderu, Core, Integration a Backup příslušné DLL. ProductVersion odpovídá hodnotám v projektech a commitu `f6273b3cb6bdabb926c23f1d30624a227c109fe1`. XmlWorker zůstal na 0.4.0. Finální `artifacts/current/RadimHub.Shell.exe` byl spuštěn přes stávající testovací hook. Na izolovaném profilu se zobrazilo reagující okno RadimNexus a proces se řádně ukončil s kódem 0. Git sestavení nepřenáší, na jiném počítači je nutné sestavit Release znovu.
+
+**Převzaté výsledky a omezení.** Od ST-C se v `src` změnila pouze čtyři čísla verzí a odpovídající changelogy. Funkční kód, závislosti a prostředí se SDK 10.0.403 zůstaly stejné. Proto platí výsledky i neověřené oblasti popsané u ST-C. Funkční testy jsme neopakovali a úplná regrese se schválenou výjimkou neproběhla. NU1004 a CS1061 zůstávají otevřené v technickém backlogu. Bez známé vady bránící vydání. Scribe nebyl zahájen.
