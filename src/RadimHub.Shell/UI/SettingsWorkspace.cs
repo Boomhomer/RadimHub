@@ -38,7 +38,7 @@ internal sealed class SettingsWorkspace : UserControl
 {
     // Keep the existing automation IDs independent of the menu position.
     private static readonly (int Id, string Title)[] Sections =
-        [(1, "Vzhled"), (3, "Profily"), (4, "Zálohování"), (5, "Úložiště"), (6, "Diagnostika"), (7, "O aplikaci")];
+        [(1, "Vzhled"), (0, "Obecné"), (3, "Profily"), (4, "Zálohování"), (5, "Úložiště"), (6, "Diagnostika"), (7, "O aplikaci")];
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
     private readonly HubButton[] _navigation;
     private readonly Control[] _content;
@@ -58,7 +58,8 @@ internal sealed class SettingsWorkspace : UserControl
 
     /// <param name="families">Production profile families; a test host adds its own through <paramref name="adapters"/>.</param>
     internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters,
-        IReadOnlyList<SettingsFamily> families, Action<HubTheme> changeTheme, Action refreshTaskStatus)
+        IReadOnlyList<SettingsFamily> families, Action<HubTheme> changeTheme, Action refreshTaskStatus,
+        TraySettings tray, Func<TraySettings, bool> saveTray, LoginStartup? login)
     {
         Name = "SettingsWorkspace";
         AutoScaleDimensions = new(96, 96);
@@ -155,7 +156,7 @@ internal sealed class SettingsWorkspace : UserControl
 
         IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
         if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
-        var storage = new SettingsPage(Sections[3].Title);
+        var storage = new SettingsPage(Sections[4].Title);
         storage.Note("Shell · místní nastavení");
         storage.Note(adapters switch
         {
@@ -171,7 +172,7 @@ internal sealed class SettingsWorkspace : UserControl
             storage.Button("SettingsStorageMeasure", "Zjistit velikost znovu", () => _ = MeasureUsageAsync());
             storage.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
         }
-        var diagnostics = new SettingsPage(Sections[4].Title);
+        var diagnostics = new SettingsPage(Sections[5].Title);
         _diagnostics = diagnostics.Note(adapters switch
         {
             null => "Zálohování a zotavení zatím nejsou integrované.",
@@ -183,7 +184,7 @@ internal sealed class SettingsWorkspace : UserControl
             _work.Changed += UpdateDiagnostics;
             _work.Changed += refreshTaskStatus;
         }
-        var about = new SettingsPage(Sections[5].Title);
+        var about = new SettingsPage(Sections[6].Title);
         about.Note(AboutDialog.ComponentDetails, "SettingsAboutVersions");
         if (adapters is { Synthetic: true }) about.Note("Izolovaný testovací host používá syntetická data.");
         if (modules.Count > 0)
@@ -192,9 +193,9 @@ internal sealed class SettingsWorkspace : UserControl
             foreach (var module in modules)
                 about.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
         }
-        _content = [appearance,
-            (SettingsPage?)_profiles ?? Unavailable(Sections[1].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
-            adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
+        _content = [appearance, General(tray, saveTray, login),
+            (SettingsPage?)_profiles ?? Unavailable(Sections[2].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
+            adapters is null ? Unavailable(Sections[3].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work),
             storage, diagnostics, about];
         foreach (var page in _content)
@@ -203,6 +204,55 @@ internal sealed class SettingsWorkspace : UserControl
             page.Visible = false;
             _pages.Controls.Add(page);
         }
+    }
+
+    private static SettingsPage General(TraySettings tray, Func<TraySettings, bool> save, LoginStartup? login)
+    {
+        var page = new SettingsPage(Sections[1].Title);
+        FluentCheckBox Option(string name, string text, bool initial = false)
+        {
+            var box = new FluentCheckBox { Name = name, Text = text, AutoSize = true, Checked = initial };
+            page.Add(box);
+            return box;
+        }
+
+        page.Note("Chování okna");
+        var minimize = Option("TrayMinimize", "Minimalizovat do systémové oblasti", tray.Minimize);
+        var close = Option("TrayClose", "Při zavření okna skrýt do systémové oblasti", tray.Close);
+        var hidden = Option("TrayHidden", "Spustit skrytě v systémové oblasti", tray.StartHidden);
+        void Change(object? sender, EventArgs e)
+        {
+            if (!save(new(minimize.Checked, close.Checked, hidden.Checked)) && sender is CheckBox box)
+                box.Checked = !box.Checked;
+        }
+        minimize.Click += Change;
+        close.Click += Change;
+        hidden.Click += Change;
+        page.Note("Dvojklikem na ikonu u hodin okno znovu otevřete. Pro ukončení klikněte na ikonu pravým tlačítkem a vyberte Ukončit RadimNexus.");
+
+        page.Note("Spuštění na tomto počítači").Margin = new(3, 18, 3, 7);
+        var startup = Option("TrayStartup", "Spustit po přihlášení do Windows");
+        var status = page.Note("", "TrayStartupStatus");
+        void RefreshStartup(bool apply)
+        {
+            if (login is null) { startup.Enabled = false; status.Text = "V izolovaném režimu není tato volba dostupná."; return; }
+            try
+            {
+                if (apply) login.Enabled = startup.Checked;
+                startup.Checked = login.Enabled;
+                startup.Enabled = true;
+                status.Text = "Platí jen pro váš účet ve Windows. Tato volba se ze zálohy neobnovuje.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            {
+                if (apply) RefreshStartup(false);
+                else { startup.Checked = false; startup.Enabled = false; }
+                status.Text = "Spuštění po přihlášení nelze " + (apply ? "nastavit. " : "ověřit. ") + error.Message;
+            }
+        }
+        page.VisibleChanged += (_, _) => { if (page.Visible) RefreshStartup(false); };
+        startup.Click += (_, _) => RefreshStartup(true);
+        return page;
     }
 
     private static SettingsPage Unavailable(string title, string text)
@@ -262,7 +312,7 @@ internal sealed class SettingsWorkspace : UserControl
 
     private void SelectSection(int index)
     {
-        if (index == _section || (_section == 1 && !ConfirmDraft())) return;
+        if (index == _section || (_section == 2 && !ConfirmDraft())) return;
         ShowSection(index);
     }
 
@@ -287,8 +337,8 @@ internal sealed class SettingsWorkspace : UserControl
             _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
             UpdateLayoutState();
         }
-        if (index == 4 && _profiles is not null) UpdateDiagnostics();
-        if (index == 3) _ = MeasureUsageAsync();
+        if (index == 5 && _profiles is not null) UpdateDiagnostics();
+        if (index == 4) _ = MeasureUsageAsync();
     }
 
     /// <summary>Measures the sizes off the UI thread; a measurement already running is not started again.</summary>

@@ -18,6 +18,8 @@ public sealed record HomeAppearance(bool InfoCenter = false, int PanelWidth = 32
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool Notes = false);
 
+public sealed record TraySettings(bool Minimize = false, bool Close = false, bool StartHidden = false);
+
 public sealed record ShellSettings
 {
     public int SchemaVersion { get; init; } = 1;
@@ -40,6 +42,9 @@ public sealed record ShellSettings
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HomeAppearance? Appearance { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TraySettings? Tray { get; init; }
 }
 
 /// <summary>Stable technical IDs of the home screen layouts (RN-03.1); independent of the shown names.</summary>
@@ -160,7 +165,7 @@ public sealed class ShellSettingsStore
             !document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) ||
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != 1)
             throw new InvalidDataException("Nepodporované nebo neplatné schéma nastavení.");
-        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards", "appearance"];
+        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards", "appearance", "tray"];
         foreach (JsonProperty property in document.RootElement.EnumerateObject())
             if (!names.Add(property.Name) || !known.Contains(property.Name))
                 throw new InvalidDataException("Nejednoznačná nebo nepodporovaná nastavení.");

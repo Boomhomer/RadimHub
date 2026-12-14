@@ -31,6 +31,12 @@ public sealed class MainForm : Form
     internal NotifyIcon TrayIcon { get; } = new();
     private readonly ContextMenuStrip _trayMenu = new() { ShowImageMargin = false };
     private FormWindowState _restoreState;
+    private bool _exitRequested;
+    private bool _startHidden;
+    private TraySettings _tray = new();
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal LoginStartup? LoginStartup { get; set; }
+    internal void RequireVisibleStartup() => _startHidden = false;
     private HubTheme _theme;
     // The stored home layout ID (RN-03.1); an unknown well-formed ID of a newer build is kept until the user picks another.
     private string? _homeLayoutId;
@@ -70,6 +76,8 @@ public sealed class MainForm : Form
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += ActivateModule;
         SettingsLoad loaded = settingsStore.Load();
+        _tray = loaded.Settings.Tray ?? new();
+        _startHidden = _tray.StartHidden && loaded.Warning is null;
         _theme = loaded.Settings.Theme;
         _homeLayoutId = HomeLayouts.Stored(loaded.Settings.HomeLayout);
         _appearance = loaded.Settings.Appearance ?? new();
@@ -129,7 +137,6 @@ public sealed class MainForm : Form
         ShowHome(); // Never restore an active module from persistent settings.
         RefreshStatus();
         _timer.Tick += (_, _) => RefreshStatus();
-        _timer.Start();
         Shown += (_, _) =>
         {
             if (loaded.Warning is not null)
@@ -166,6 +173,7 @@ public sealed class MainForm : Form
     internal bool RestoreWindow()
     {
         if (_closing || IsDisposed || Disposing) return false;
+        _startHidden = false;
         if (WindowState == FormWindowState.Minimized) WindowState = _restoreState;
         if (!Visible) Show();
         Activate();
@@ -174,13 +182,37 @@ public sealed class MainForm : Form
 
     private void ExitFromTray()
     {
-        if (RestoreWindow()) Close();
+        if (!RestoreWindow()) return;
+        _exitRequested = true;
+        try { Close(); }
+        finally { _exitRequested = false; }
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        // Consume only the first Show requested by the WinForms application loop. Keep a window handle for activation.
+        if (value && _startHidden)
+        {
+            _startHidden = false;
+            _ = Handle;
+            return;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (_resourcesDisposed || _closing || _shutdownRequested) return;
+        _timer.Enabled = Visible;
+        if (Visible) RefreshStatus();
     }
 
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
         if (WindowState != FormWindowState.Minimized) _restoreState = WindowState;
+        else if (_tray.Minimize && Visible && !_shutdownRequested && !_exitRequested) Hide();
     }
     /// <summary>The Home appearance; setting it applies and saves it like the Settings page does.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -312,7 +344,7 @@ public sealed class MainForm : Form
         bool created = _settings is null;
         if (_settings is null)
         {
-            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
+            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus, _tray, SaveTray, LoginStartup)
                 { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout,
                     CurrentAppearance = () => _appearance, ChangeAppearance = ChangeAppearance,
                     CurrentCards = () => _home.Options, ChangeCards = cards =>
@@ -377,6 +409,20 @@ public sealed class MainForm : Form
         if (_previousFocus is ModuleCard && _home.Mode != layout) _previousFocus = _homeButton;
         _home.Mode = layout;
         SaveShellSettings();
+    }
+
+    private bool SaveTray(TraySettings options)
+    {
+        if (_shutdownRequested) return false;
+        var settings = CaptureSettings() with { Tray = options == new TraySettings() ? null : options };
+        if (!_settingsStore.Save(settings, out string? error))
+        {
+            MessageBox.Show(this, error ?? "Nastavení nelze nyní uložit.", "Nastavení nebylo uloženo",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        _tray = options;
+        return true;
     }
 
     private void SaveShellSettings()
@@ -553,7 +599,8 @@ public sealed class MainForm : Form
     {
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         return new() { Theme = _theme, X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
-            Maximized = WindowState == FormWindowState.Maximized, HomeLayout = _homeLayoutId,
+            Maximized = (WindowState == FormWindowState.Minimized ? _restoreState : WindowState) == FormWindowState.Maximized,
+            HomeLayout = _homeLayoutId, Tray = _tray == new TraySettings() ? null : _tray,
             Appearance = _appearance == new HomeAppearance() ? null : _appearance,
             Cards = _home.Options == new HomeCards() ? null : _home.Options };
     }
@@ -615,6 +662,12 @@ public sealed class MainForm : Form
         if (_canClose) return;
         e.Cancel = true;
         if (_closing) { _closeRetryRequested = true; return; }
+        if (_tray.Close && e.CloseReason == CloseReason.UserClosing && !_exitRequested &&
+            !_shutdownRequested && _closeWithoutSaving is null)
+        {
+            Hide();
+            return;
+        }
         if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;

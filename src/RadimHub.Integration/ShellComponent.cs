@@ -10,7 +10,8 @@ using RadimHub.Storage;
 
 namespace RadimHub.Integration;
 
-public sealed record ShellPortableWindow(int X, int Y, int Width, int Height, bool Maximized);
+public sealed record ShellPortableWindow(int X, int Y, int Width, int Height, bool Maximized,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TraySettings? Tray = null);
 
 /// <summary>Portable backup preferences. The local confirmation of the external target is never part of it.</summary>
 public sealed record ShellPortableSchedule(bool Enabled, int IntervalDays, int Retention, string? ExternalDirectory,
@@ -83,7 +84,7 @@ public static class ShellTransfer
         ShellSettings settings = ReadSettings(paths) ?? new();
         SchedulePreferences schedule = new BackupScheduleStore(paths).Load().Preferences;
         return new(ThemeName(settings.Theme),
-            new(settings.X, settings.Y, settings.Width, settings.Height, settings.Maximized),
+            new(settings.X, settings.Y, settings.Width, settings.Height, settings.Maximized, settings.Tray),
             new(schedule.Enabled, schedule.IntervalDays, schedule.Retention, schedule.ExternalDirectory,
                 schedule.Components?.ToArray()), HomeLayouts.Stored(settings.HomeLayout), settings.Cards, settings.Appearance);
     }
@@ -100,7 +101,7 @@ public static class ShellTransfer
                 _ => throw new InvalidDataException("Záloha Shellu obsahuje neznámý motiv.")
             },
             X = portable.Window.X, Y = portable.Window.Y,
-            Width = portable.Window.Width, Height = portable.Window.Height, Maximized = portable.Window.Maximized,
+            Width = portable.Window.Width, Height = portable.Window.Height, Maximized = portable.Window.Maximized, Tray = portable.Window.Tray,
             HomeLayout = HomeLayouts.Stored(portable.HomeLayout), Cards = portable.Cards, Appearance = portable.Appearance
         };
         ShellSettingsStore.Validate(settings);
@@ -180,7 +181,8 @@ public static class ShellTransfer
     }
 
     internal static string Describe(ShellSettings window) => string.Create(CultureInfo.InvariantCulture,
-        $"Okno · {window.Width}×{window.Height} na {window.X}, {window.Y}{(window.Maximized ? ", maximalizované" : "")}");
+        $"Okno · {window.Width}×{window.Height} na {window.X}, {window.Y}{(window.Maximized ? ", maximalizované" : "")}") +
+        (window.Tray is { } tray ? $" · systémová oblast (minimalizace {(tray.Minimize ? "ano" : "ne")}, zavření {(tray.Close ? "ano" : "ne")}, skrytý start {(tray.StartHidden ? "ano" : "ne")})" : "");
 
     internal static string Describe(SchedulePreferences schedule, bool confirmed) =>
         "Automatické zálohy · " + (schedule.Enabled ? "zapnuto" : "vypnuto") +
@@ -218,9 +220,9 @@ internal sealed class ShellSettingsTarget(HubPaths paths)
             Cards = incoming.Cards, Appearance = incoming.Appearance };
         bool? window = ShellTransfer.Decide(TargetId, ShellTransfer.Window, mode, local is not null,
             ShellTransfer.Describe(current) == ShellTransfer.Describe(incoming), resolutions, conflicts,
-            "Geometrie okna se liší od místního nastavení.");
+            "Nastavení okna se liší od místního nastavení.");
         if (window == true)
-            result = result with { X = incoming.X, Y = incoming.Y, Width = incoming.Width, Height = incoming.Height, Maximized = incoming.Maximized };
+            result = result with { X = incoming.X, Y = incoming.Y, Width = incoming.Width, Height = incoming.Height, Maximized = incoming.Maximized, Tray = incoming.Tray };
 
         RestoreChange[] changes =
         [

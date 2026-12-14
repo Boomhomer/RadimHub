@@ -75,8 +75,12 @@ internal static class Program
             var form = composition.CreateShell(_isolatedRozcestnikFile is { } file
                 ? new RozcestnikModule(composition.Lifecycle.EnterWriter, file)
                 : null);
+            if (_isolatedRozcestnikFile is null) form.LoginStartup = LoginStartup.CurrentUser();
             if (composition.StartupMessage is { } message)
+            {
+                form.RequireVisibleStartup();
                 form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             MainForm = form;
         }
 

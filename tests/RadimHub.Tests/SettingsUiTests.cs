@@ -14,6 +14,7 @@ internal static partial class ShellUiTests
 {
     internal static void RegisterSettings(Action<string, Action> run, string? screenshots)
     {
+        run("ST-B: veto tray exit with unsaved draft", TrayDraft);
         run("SPB-06: isolated profile CRUD, exchange and draft prompts", ProfilesInSettings);
         // SPB-V2-CLEANUP: the V1 backup and restore pages left Settings; the V2 tabs are covered by the V2 lab.
     }
@@ -58,6 +59,20 @@ internal static partial class ShellUiTests
             Check(fixture.Tasks.Snapshot.Any(job => job.Name == "Background" && job.State == WorkState.Running), "Settings interrupted a running task");
         }
         finally { release.Set(); }
+    });
+
+    private static void TrayDraft() => WithSettings(true, (form, fixture) =>
+    {
+        Click(form, "ShellSettings");
+        Click(form, "SettingsSection3");
+        Set(form, "ProfileName", "Test");
+        Set(form, "ProfileDraft", "Původní");
+        Click(form, "ProfileCreate");
+        Set(form, "ProfileDraft", "Rozepsáno");
+        form.Hide();
+        ChoosePrompt(form, DialogResult.Cancel, () => form.TrayIcon.ContextMenuStrip!.Items[4].PerformClick());
+        Check(form.Visible && form.TrayIcon.Visible && Find<TextBox>(form, "ProfileDraft").Text == "Rozepsáno", "Draft lost");
+        ChoosePrompt(form, DialogResult.No, () => Click(form, "SettingsSection1"));
     });
 
     private static void ProfilesInSettings() => WithSettings(true, (form, fixture) =>

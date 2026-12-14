@@ -165,7 +165,8 @@ internal sealed class ShellComposition
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
         editors.Attach(form);
-        form.Shown += (_, _) => scheduler.Start();
+        // The UI thread also pumps the timer when the first window stays hidden.
+        scheduler.Start();
         form.FormClosed += (_, _) => scheduler.Dispose();
         return form;
     }
