@@ -637,6 +637,18 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 
 Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5 (modernizace IC-A až IC-F dokončena 9. 12. 2026; zbývající backlog RH-027, PF-01 a kandidáti K bez nového odhadu), první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind první vydání 6 (revidovaný rozsah 13. 12. 2026) a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) po redukci orientačně 4/10; System Tray Integration (RH-071) odhadne první blok RH-071.
 
+## Praktické testování – Nastavení a Domů (14. 12. 2026)
+
+Po dokončení modernizace Pathfinderu následuje několik dní praktického používání a kontroly modulů, domovských rozložení a Nastavení. Synapse má vlastní průchod od napojení feedu přes mapování a indexaci až po vyhledávání, produktovou kartu, aktualizace a export; vycházet z již vydaných úprav workflow. Níže jsou poznatky, nikoli schválení zahájení implementace. Identifikátory SET slouží k evidenci praktických nálezů.
+
+| ID | Poznatek a návrh | Stav |
+| --- | --- | --- |
+| SET-01 | V Nastavení → Vzhled se krátké rozbalovací seznamy roztahují přes téměř celou šířku pracovní plochy. Šířku přizpůsobit účelu a obsahu (orientačně 250–350 logických px pro běžné volby), zachovat zarovnání, čitelnost a responzivitu. Navrženy přepínače pro Ano/Ne a posuvník s procenty pro průhlednost artworku. Obecný princip použít i v dalších modulech, konkrétní rozsah schválit před implementací. | Evidováno, návrh |
+| SET-02 | Dashboard Workspace a Editorial Workspace jsou kompozičně příliš podobné; Editorial se liší hlavně pozadím sidebaru a okraji. Radim zvolil variantu A: přepracovat Editorial jako skutečně minimalistickou typografickou kompozici s textovou navigací místo klasického sidebaru s kartami, jemným členěním kategorií a odlišným pracovním přehledem. Dashboard ponechat. Zachovat hodiny, InfoCenter a poznámky Memoiru. | Směr redesignu schválen, konkrétní návrh a implementace čekají |
+| SET-03 | Application Dock dnes působí jako zmenšená mřížka vedle hodin u spodního okraje. Návrh: vycentrovaný vodorovný aplikační panel s výraznějšími ikonami a názvy pod nimi, jemnými oddělovači kategorií, tlumenými neaktivními připravovanými moduly a samostatným horizontálním posuvem při nedostatku místa. Hodiny prostorově oddělit, centrální plochu využít pro pracovní přehled a Memoir. | Evidováno, návrh |
+
+Související RH-080 (nezávisle posuvné sidebary) již má vlastní záznam a designový standard. Classic Grid a Dashboard Workspace zatím ponechat beze změny. Před realizací společně schválit konkrétní rozložení, rozsah a přiměřené ověření. Bez změny produktového kódu či verzí v tomto zápisu.
+
 ## Historie dokončených etap a původní vývojový plán
 
 Následující původní záznam je zachován pro kontext; jeho starší verze a pořadí nenahrazují aktuální backlog výše.
