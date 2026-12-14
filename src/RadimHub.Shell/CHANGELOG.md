@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 0.11.0 – 2026-12-14
+
+- Společná ikona RadimNexusu umožňuje obnovit okno, otevřít úlohy a Nastavení nebo aplikaci ukončit. V Obecných lze zapnout skrývání při minimalizaci či zavření, skrytý start a spuštění po přihlášení. Připravované karty mají stejné rozměry jako aktivní.
+
 ## 0.10.0 – 2026-12-14
 
 - SPB-V2-CLEANUP: Backup V2 je jediný systém záloh. Nastavení › Zálohování má karty Ruční záloha, Automatické zálohy a Obnova; karty, plánovač a obnova V1 byly odstraněny. Soubory V1 se nemažou.

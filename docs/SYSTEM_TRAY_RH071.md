@@ -63,7 +63,7 @@ Radim výslovně schválil pro ST-C výjimku z úplné předvydávací regrese a
 
 ### Stav předání a závěrečný report ST-C
 
-**GO pro předání kandidáta.** Vydání čeká na samostatný souhlas. Výchozí `main` je `cb4211a`, navazují ST-00 `9007ed1`, ST-A `4df9dd0` a ST-B `a28ac16`. ST-C doplňuje pouze dokumentaci a jeden scénář stávajícího testu publikované aplikace. Nenašla se vada vyžadující změnu produktového kódu ani UI. Osobní ověření Radimem není doloženo.
+**GO pro předání kandidáta.** Následné schválení vydání je zaznamenáno níže. Výchozí `main` je `cb4211a`, navazují ST-00 `9007ed1`, ST-A `4df9dd0` a ST-B `a28ac16`. ST-C doplňuje pouze dokumentaci a jeden scénář stávajícího testu publikované aplikace. Nenašla se vada vyžadující změnu produktového kódu ani UI. Osobní ověření Radimem není doloženo.
 
 **Sestavení.** Před publikací neběžel Shell ani XmlWorker. Kompletní Release win-x64 v `artifacts/current` má 255 souborů včetně `XmlWorker/RadimHub.XmlWorker.exe`. Spouští se `artifacts/current/RadimHub.Shell.exe`. U všech čtyř dotčených knihoven i Backup souhlasí ProductVersion s verzí projektu a zdrojovým commitem `a28ac16788e02d9241dccef96f049ae78bbfec52`. Git lokální sestavení nepřenáší.
 
@@ -80,15 +80,19 @@ Radim výslovně schválil pro ST-C výjimku z úplné předvydávací regrese a
 
 Neověřeny zůstávají fyzický stisk zkratky, interakce s ikonou v Průzkumníku, samostatný hostitel Pathfinderu, skutečný autostart, přihlášení, odhlášení a vypnutí Windows. Ve zdroji je skrytí omezeno na UserClosing mimo řízené ukončení a restart. Před návratem ke starší verzi vypněte tři volby chování okna kvůli poli `tray`. Autostart je místní a při přemístění EXE jej nejprve vypněte v původním umístění.
 
-### Návrh verzí a textů changelogů
+### Verze a texty changelogů schválené k vydání
 
-Výchozí verze podle `<Version>` v uvedených projektech na main a pracovní větvi jsou shodné. Zatím nebyla změněna čísla ani changelogy.
+Radim schválil následující změny proti `main` na `cb4211a`. Každá komponenta má vlastní verzi v projektu a odpovídající záznam v changelogu.
 
-| Projekt | Nyní → návrh | Důvod | Navržený záznam |
+| Projekt | Původní → vydaná | Důvod | Záznam |
 | --- | --- | --- | --- |
 | RadimHub.Shell.csproj | 0.10.0 → 0.11.0 | MINOR, nové ovládání aplikace | Společná ikona RadimNexusu umožňuje obnovit okno, otevřít úlohy a Nastavení nebo aplikaci ukončit. V Obecných lze zapnout skrývání při minimalizaci či zavření, skrytý start a spuštění po přihlášení. Připravované karty mají stejné rozměry jako aktivní. |
 | Rozcestnik.Module.csproj (Pathfinder) | 1.16.0 → 1.16.1 | PATCH, přizpůsobení hostiteli | V RadimNexusu přebírá ikonu a minimalizaci Shell. Pathfinder zachovává aktivaci přes Ctrl+Alt+mezerník a samostatný režim. |
 | RadimHub.Core.csproj | 0.5.0 → 0.6.0 | MINOR, rozšíření předvoleb | Nastavení Shellu ukládá tři volby chování okna. Při výchozích hodnotách se nové pole vynechá. |
 | RadimHub.Integration.csproj | 2.0.0 → 2.1.0 | MINOR, nový přenos předvoleb | Záloha a obnova skupiny Okno přenášejí minimalizaci, zavření do systémové oblasti a skrytý start. Spuštění po přihlášení zůstává místní. |
 
-Backup 2.0.0 zůstává beze změn. Žádný merge, tag ani vydání. Po předání kandidáta práce končí. Další prioritou po RH-071 zůstává Scribe, jeho vývoj nezačal.
+Backup 2.0.0 zůstává beze změn.
+
+## Vydání RH-071 včetně ST-00 · 14. 12. 2026
+
+Radim schválil vydání ST-00 až ST-C, všechny čtyři verze a texty changelogů, commit, merge do `main` a push. Výjimka z úplné regrese zůstává v platnosti. Finální ověření zahrnuje verze publikovaných sestavení a základní spuštění EXE. Známé problémy pomocných projektů evidujeme v [technickém backlogu](ROADMAP.md#technický-dluh-a-kvalifikace) bez oprav.

@@ -5,7 +5,7 @@
 > odstraněny; formát V1 zůstává jen interně pro testy a startovní zotavení. Profily, jejich export a import se nemění.
 > Viz [SPB_V2_CLEANUP](SPB_V2_CLEANUP.md) a [provozní postupy](RECOVERY_OPERATIONS.md). Text níže je historický záznam RH-050.
 
-## System Tray – kandidát RH-071
+## System Tray – RH-071 od Shellu 0.11.0
 
 Nastavení se dál otevírá na stránce Vzhled. V části **Obecné** jsou čtyři nezávislé volby, ve výchozím stavu vypnuté. Minimalizaci do systémové oblasti, skrytí při zavření a skrytý start přenáší záloha Shellu ve skupině Okno. Před návratem ke staršímu Shellu tyto tři volby vypněte, aby se uložilo nastavení bez pole `tray`.
 

@@ -1,5 +1,9 @@
 # RadimHub.Integration
 
+## 2.1.0 – 2026-12-14
+
+- Záloha a obnova skupiny Okno přenášejí minimalizaci, zavření do systémové oblasti a skrytý start. Spuštění po přihlášení zůstává místní.
+
 ## 2.0.0 – 2026-12-14
 
 - SPB-V2-CLEANUP: obnova V1 již není veřejnou cestou (`RecoveryLifecycle.ApplyAsync` s plánem V1 je interní). Obecný průběh obnovy V2, startovní zotavení a `BackupScheduleStore` beze změny.

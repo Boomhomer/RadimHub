@@ -57,7 +57,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
 | 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
-| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Kandidát před vydáním, další prioritou je Scribe. |
+| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Další prioritou je Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -234,7 +234,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
 | RH-061 | Live Module Cards: stručný živý obsah karet modulů (1–2 řádky ze skutečných dat, volitelné, bez inicializace modulu, pokud existuje bezpečné čtecí rozhraní). Od 7. 12. 2026 součást ADX (RH-072, etapa ADX-02) se společnými datovými poskytovateli s InfoCenter (RH-069); původní rozsah (volitelné rozšíření kontraktu, první konzument Calendar, stávající moduly se nemění) zachován | Uzavřeno v ADX, živá karta Calendaru |
 | RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Uzavřeno v ADX, pravý panel Domů |
-| RH-071 | System Tray Integration – provoz celého RadimNexusu v systémové oblasti Windows | Kandidát před vydáním |
+| RH-071 | System Tray Integration – provoz celého RadimNexusu v systémové oblasti Windows | Vydáno 14. 12. 2026 |
 | RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Uzavřeno a vydáno 13. 12. 2026 |
 
 ### Prism (Image Converter)
@@ -578,7 +578,7 @@ detailní rozsah, migrace preferencí a testování se schválí samostatně.
 
 ## RH-071 – System Tray Integration
 
-**Kandidát před vydáním na `feature/system-tray` · 14. 12. 2026.** [Rozsah, výsledky a omezení](SYSTEM_TRAY_RH071.md). Vydání i sloučení vyžadují samostatné rozhodnutí. Další prioritou zůstává Scribe.
+**Vydáno a uzavřeno 14. 12. 2026** včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. [Závěrečný report a omezení](SYSTEM_TRAY_RH071.md). Další prioritou zůstává Scribe.
 
 - ST-00 sjednotil rozměry aktivních a připravovaných karet na Domů.
 - ST-A přidal společnou ikonu RadimNexusu. Dvojklik obnoví okno, nabídka zpřístupňuje také přehled úloh, Nastavení a skutečné ukončení. Pathfinder si zachovává aktivaci a zkratku.
@@ -608,6 +608,11 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 **Zamítnuto, mimo aktivní plán:** Quick Actions bez jednoznačného praktického využití; obecný systém uživatelských widgetů; Personal Dashboard s libovolnými widgety (nahrazen InfoCenter RH-069); oblíbené a naposledy používané moduly; ukládání a obnova celých pracovních relací (Workspace Sessions, nahrazeno RH-071); marketingové hero sekce; mobilní launcherový design; fiktivní provozní statistiky; povinné dekorativní animace.
 
 ## Technický dluh a kvalifikace
+
+**Pomocné projekty – otevřené položky z [ST-C](SYSTEM_TRAY_RH071.md), 14. 12. 2026.** Oba problémy existovaly již na `main` před RH-071. Neovlivňují publikaci Shellu.
+
+- **NU1004** – `tests/RadimHub.ImageBatch.Tests` má neaktuální `packages.lock.json` pro závislosti Backup. Obnova v uzamčeném režimu selhává. S dočasným lock souborem se projekt sestavil. Při samostatné opravě zkontrolovat změny závislostí a ověřit uzamčenou obnovu.
+- **CS1061** – historický `prototypes/BackupV2.Compatibility` mimo řešení nemá přístup k interním metodám V1 `BackupEngine.ExportManualAsync`, `Validate` a `ValidateFile`. Sestavení končí šesti chybami. Před případnou úpravou rozhodnout o dalším využití prototypu.
 
 **Technický dluh k prověření v ADX (evidováno při review IC-C5, 8. 12. 2026):** UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-01 při auditu Shellu a hlaviček. **Ověřeno 9. 12. 2026 (IC-RELEASE):** selhává stejně na čistém `main` `d39577b` (stejný řádek a text), tedy existující nedostatek nesouvisející s Prismem. Pravděpodobně zastaralé očekávání testu: test hledá viditelný štítek `v{verze}` v záhlaví, které verzi od RN-06 nezobrazuje (verze aktivního modulu je ve stavové liště; test RN-06 to ověřuje a prochází); `AccessibleName` záhlaví verzi dál obsahuje. Neopraveno, zůstává k prověření v ADX-01.
 
