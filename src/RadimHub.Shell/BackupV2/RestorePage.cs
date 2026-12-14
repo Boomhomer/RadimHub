@@ -49,9 +49,8 @@ internal sealed partial class RestorePage : V2Page
     internal RestorePage(V2Session lab) : base(lab, "Obnovit z místní zálohy")
     {
         Note(lab.Live ? "Zálohy V2 ze soukromé složky záloh V2. Jiný soubor .rhbackup na místním pevném disku nejprve načtěte; " +
-            "vznikne jeho ověřená kopie a obnova čte jen ji. Ověření integrity nepotvrzuje původ dat. Zálohy V1 (JSON) obnovíte " +
-            "na záložce Obnova."
-            : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. Pro starší formát použijte obnovu V1.");
+            "vznikne jeho ověřená kopie a obnova čte jen ji. Ověření integrity nepotvrzuje původ dat. " + V1Unsupported
+            : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. " + V1Unsupported);
         if (lab.Live)
         {
             _import = Field("importFile", "Soubor zálohy V2 (.rhbackup) na místním pevném disku");
@@ -190,7 +189,7 @@ internal sealed partial class RestorePage : V2Page
             if (generation != _generation) return;
             var archive = await Context.Work.Run("Ověřuji obsah", ct => Context.Verify(file, ct));
             if (generation != _generation || IsDisposed) return;
-            if (archive.FormatVersion != 2) { _metadata.Text = "Použijte původní obnovu V1."; return; }
+            if (archive.FormatVersion != 2) { Reveal(_metadata, V1Unsupported); return; }
             _archive = archive;
             _metadata.Text = $"Ověřený obsah V2  •  {(archive.IsIncomplete ? "neúplný" : "bez upozornění")}\n" + Times(archive.CreatedUtc) + "\n" +
                 Summary(archive) + string.Concat(archive.Components.Where(c => c.Status != BackupComponentStatus.Supported)
@@ -236,13 +235,17 @@ internal sealed partial class RestorePage : V2Page
         Reveal(_metadata, text);
     }
 
+    /// <summary>SPB-V2-CLEANUP: the global V1 archive (JSON) is no longer supported; the file itself stays untouched.</summary>
+    internal const string V1Unsupported = "Starší zálohy formátu V1 (JSON) již nejsou podporovány a nelze je obnovit; soubor " +
+        "zůstane beze změny. Vytvořte novou zálohu na záložce Ruční záloha.";
+
     internal static string ImportText(V2PublicationResult result) => result.State switch
     {
         V2PublicationState.Verified => $"Záloha načtena jako ověřená kopie {result.Receipt?.FileName}. Ověřte ji a připravte náhled.",
         V2PublicationState.Cancelled => "Načítání bylo zrušeno. Kopie nevznikla.",
         V2PublicationState.Conflict => "Soubor se stejným názvem již ve složce záloh V2 existuje. Nebyl přepsán.",
         V2PublicationState.Failed or V2PublicationState.NotPerformed => "Soubor nelze načíst jako zálohu V2. Musí jít o archiv " +
-            ".rhbackup na místním pevném disku, ne o síťové umístění ani výměnné médium. Zálohy V1 (JSON) obnovíte na záložce Obnova.",
+            ".rhbackup na místním pevném disku, ne o síťové umístění ani výměnné médium. " + V1Unsupported,
         _ => "Výsledek načtení je nejistý. Ve složce záloh V2 mohly zůstat pracovní soubory. Nic se neobnovilo."
     };
 

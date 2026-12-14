@@ -415,7 +415,7 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             SettingsIntegrationTests.Register(Run);
         }
-        else if (args.Contains("--settings-ui") || args.Contains("--settings-backup-ui"))
+        else if (args.Contains("--settings-ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
@@ -428,10 +428,8 @@ internal static class Program
                 try
                 {
                     string? screenshots = index >= 0 ? args[index + 1] : null;
-                    if (args.Contains("--settings-backup-ui"))
-                        Run("SPB-07E.6: production backup and restore pages fit both window sizes at native DPI and four logical scales",
-                            () => XmlRestorePlanTests.BackupPageLayout(screenshots));
-                    else ShellUiTests.RegisterSettings(Run, screenshots);
+                    // SPB-V2-CLEANUP: --settings-backup-ui covered the V1 pages; the V2 layout is checked by --backup-v2-lab live-visual.
+                    ShellUiTests.RegisterSettings(Run, screenshots);
                 }
                 finally { context.ExitThread(); }
             }

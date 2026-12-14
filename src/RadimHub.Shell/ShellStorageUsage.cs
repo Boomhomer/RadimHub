@@ -8,7 +8,7 @@ internal readonly record struct StorageGroup(int Count, long Bytes)
 }
 
 internal sealed record StorageUsage(string RecoveryRoot, StorageGroup ReturnPoints, StorageGroup MigrationCopies,
-    StorageGroup AutomaticBackups, StorageGroup OtherRecovery);
+    StorageGroup Backups, StorageGroup OtherRecovery);
 
 /// <summary>
 /// The size overview of the Storage page (SPB-09). It reads only names and lengths: no gate, no lock, no hash and no file
@@ -27,11 +27,11 @@ internal static class ShellStorageUsage
         "cesty a během zálohy nebo obnovy se mohou měnit. Body návratu ani migrační kopie RadimNexus sám nemaže. Místo uvolníte " +
         "ručně: ukončete všechny spuštěné instance RadimNexusu, i v jiných relacích Windows, a ve složce Recovery smažte jen celé " +
         "starší složky completed-… nebo starší soubory ve složce catalog-migration. Složky " +
-        "pending, active a staging-… ani ostatní obsah složky Recovery nikdy nemažte. Počet automatických záloh omezuje " +
-        "nastavení Počet uchovávaných automatických záloh.";
+        "pending, active a staging-… ani ostatní obsah složky Recovery nikdy nemažte. Zálohy V2 RadimNexus " +
+        "sám nemaže.";
 
     /// <summary>Measures off the UI thread; a folder that changes meanwhile throws <see cref="IOException"/>.</summary>
-    internal static StorageUsage Measure(string recoveryRoot, string automaticDirectory)
+    internal static StorageUsage Measure(string recoveryRoot, string backupDirectory)
     {
         StorageGroup points = default, migration = default, other = default, backups = default;
         if (Usable(recoveryRoot))
@@ -46,10 +46,11 @@ internal static class ShellStorageUsage
                     other = other.Add(entry is DirectoryInfo directory ? Size(directory) : ((FileInfo)entry).Length);
             }
         }
-        if (Usable(automaticDirectory))
+        // SPB-V2-CLEANUP: the archives of Backup V2 (manual, imported and automatic); hidden work records are not backups.
+        if (Usable(backupDirectory))
         {
-            foreach (var file in new DirectoryInfo(automaticDirectory).EnumerateFiles("radimhub-auto-*.json", Top))
-                backups = backups.Add(file.Length);
+            foreach (var file in new DirectoryInfo(backupDirectory).EnumerateFiles("*.rhbackup", Tree))
+                if (!file.Name.StartsWith('.')) backups = backups.Add(file.Length);
         }
         return new(recoveryRoot, points, migration, backups, other);
     }
@@ -58,7 +59,7 @@ internal static class ShellStorageUsage
     {
         string text = $"Dokončené body návratu (Recovery\\completed-…): {Line(usage.ReturnPoints)}\r\n" +
             $"Migrační kopie katalogu XML (Recovery\\catalog-migration): {Line(usage.MigrationCopies)}\r\n" +
-            $"Automatické zálohy (Backups\\Automatic): {Line(usage.AutomaticBackups)}";
+            $"Zálohy V2 (Backups\\V2): {Line(usage.Backups)}";
         if (usage.OtherRecovery.Count > 0)
             text += $"\r\nEvidence obnovy a ostatní obsah složky Recovery, který nemažte: {Format(usage.OtherRecovery.Bytes)}";
         return text + "\r\nSložka Recovery: " + usage.RecoveryRoot;

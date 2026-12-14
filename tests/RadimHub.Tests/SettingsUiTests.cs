@@ -15,11 +15,7 @@ internal static partial class ShellUiTests
     internal static void RegisterSettings(Action<string, Action> run, string? screenshots)
     {
         run("SPB-06: isolated profile CRUD, exchange and draft prompts", ProfilesInSettings);
-        run("SPB-06: isolated manual and scheduled backup results", BackupsInSettings);
-        run("SPB-06: restore compatibility, conflicts, remapping and confirmation", RestoreInSettings);
-        run("SPB-06: task cancellation, rollback and blocked writing", () => RestoreOutcomes(screenshots));
-        run("SPB-07E.6: keyboard reaches the restore conflict resolution and confirmation in a resized Shell",
-            () => RestoreKeyboard(screenshots));
+        // SPB-V2-CLEANUP: the V1 backup and restore pages left Settings; the V2 tabs are covered by the V2 lab.
     }
 
     private static void Settings() => WithSettings(false, (form, fixture) =>
@@ -110,172 +106,6 @@ internal static partial class ShellUiTests
         CheckPage(import);
     });
 
-    private static void BackupsInSettings() => WithSettings(true, (form, fixture) =>
-    {
-        OpenBackup(form, 0);
-        Set(form, "BackupLocal", Path.Combine(fixture.Root, "manual.json"));
-        Set(form, "BackupExternal", Path.Combine(fixture.Root, "missing"));
-        Find<CheckBox>(form, "BackupComponentOther").Checked = false;
-        Click(form, "BackupRun");
-        Pump(() => Find<Label>(form, "BackupStatus").Text.Contains("nepodařilo ověřit"));
-        Has(form, "BackupStatus", "Místní záloha byla ověřena");
-        Check(fixture.Adapters!.Backup.ValidateFile(Path.Combine(fixture.Root, "manual.json")).Components.Single().Id == "Fake", "Selection ignored");
-        OpenBackup(form, 1, reopen: false);
-        Check(!Find<CheckBox>(form, "ScheduleEnabled").Checked && Find<NumericUpDown>(form, "ScheduleDays").Value == 1 &&
-            Find<NumericUpDown>(form, "ScheduleRetention").Value == 10, "Schedule defaults wrong");
-        Click(form, "ScheduleCheck");
-        Pump(() => Find<Label>(form, "ScheduleStatus").Text == "Plán je vypnutý.");
-        Find<CheckBox>(form, "ScheduleEnabled").Checked = true;
-        Click(form, "ScheduleCheck");
-        Pump(() => Find<Label>(form, "ScheduleStatus").Text.Contains("Místní záloha byla ověřena"));
-    });
-
-    private static void RestoreInSettings() => WithSettings(true, (form, fixture) =>
-    {
-        OpenBackup(form, 2);
-        string invalid = Path.Combine(fixture.Root, "invalid.json");
-        File.WriteAllText(invalid, "{}");
-        Set(form, "RestoreFile", invalid);
-        Click(form, "RestoreVerify");
-        Pump(() => Find<Label>(form, "RestoreStatus").Text.Contains("neplatná"));
-        LoadRestore(form, fixture.Input!);
-        Check(!Find<CheckBox>(form, "RestoreComponentFuture").Enabled && !Find<CheckBox>(form, "RestoreComponentOther").Enabled,
-            "Incompatible components were selectable");
-        var supported = Find<CheckBox>(form, "RestoreComponentFake");
-        Check(supported.Text == fixture.Module.Info.Name && supported.AccessibleName == supported.Text &&
-            Find<CheckBox>(form, "RestoreComponentFuture").Text == "Neznámá komponenta", "Restore exposed internal component IDs");
-        supported.Checked = false;
-        Check(!Find<HubButton>(form, "RestorePreview").Enabled, "Empty selection allows preview");
-        supported.Checked = true;
-        Plan(form, "konflikty");
-        Check(Find<ComboBox>(form, "RestoreConflict").Text.StartsWith(fixture.Module.Info.Name, StringComparison.Ordinal),
-            "The conflict does not name its module");
-        Check(!Find<HubButton>(form, "RestoreApply").Enabled, "Conflicts allow applying");
-        Find<ComboBox>(form, "RestoreChoice").SelectedIndex = 1;
-        Pump(() => Find<HubButton>(form, "RestoreResolve").Enabled && Find<HubButton>(form, "RestoreResolve").Visible);
-        Click(form, "RestoreResolve");
-        Pump(() => Find<CheckBox>(form, "RestoreConfirmed").Enabled);
-        Find<CheckBox>(form, "RestoreConfirmed").Checked = true;
-        Find<ComboBox>(form, "RestoreMode").SelectedIndex = 1;
-        Check(!Find<CheckBox>(form, "RestoreConfirmed").Checked && !Find<HubButton>(form, "RestoreApply").Enabled, "Mode did not invalidate confirmation");
-        Set(form, "RestoreFrom", @"C:\Previous");
-        Set(form, "RestoreTo", @"D:\Moved");
-        Click(form, "RestoreRule");
-        Plan(form, "potvrďte plán");
-        Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Odstranit"), "Replace did not preview removal");
-        Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Podmínky testu:" + Environment.NewLine + "  • položky mimo zálohu se odstraní"),
-            "The preview did not show the component's section: " + Find<TextBox>(form, "RestoreChanges").Text);
-        Check(Find<TextBox>(form, "RestoreChanges").Text.StartsWith(fixture.Module.Info.Name, StringComparison.Ordinal),
-            "The changes do not name their module");
-        Find<CheckBox>(form, "RestoreConfirmed").Checked = true;
-        Click(form, "RestoreApply");
-        try { Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Committed", StringComparison.Ordinal)); }
-        catch (InvalidOperationException error)
-        {
-            string status = Find<Label>(form, "RestoreStatus").Text;
-            string tasks = string.Join(", ", fixture.Tasks.Snapshot.Select(job => $"{job.Name}={job.State}"));
-            throw new InvalidOperationException($"Restore status: {status}. Tasks: {tasks}", error);
-        }
-        Has(form, "RestoreStatus", "Committed");
-        Check(fixture.Target!.Items.Single().Path!.Value == @"D:\Moved\feed", "Path rule was not applied");
-    });
-
-    private static void RestoreOutcomes(string? screenshots)
-    {
-        foreach (bool block in new[] { false, true })
-            WithSettings(true, (form, fixture) =>
-            {
-                OpenBackup(form, 2);
-                LoadRestore(form, fixture.Input!);
-                Find<ComboBox>(form, "RestoreMode").SelectedIndex = 1;
-                Plan(form, "potvrďte plán");
-                using var entered = new ManualResetEventSlim();
-                using var release = new ManualResetEventSlim();
-                fixture.Target!.AfterApply = () =>
-                {
-                    if (block) { fixture.Target.Seed([Item("Cizí změna")]); throw new IOException("Synthetic conflict"); }
-                    entered.Set();
-                    if (!release.Wait(TimeSpan.FromSeconds(10))) throw new IOException("Test checkpoint expired");
-                };
-                Find<CheckBox>(form, "RestoreConfirmed").Checked = true;
-                Click(form, "RestoreApply");
-                if (!block)
-                {
-                    try
-                    {
-                        Pump(() => entered.IsSet);
-                        Check(fixture.Tasks.Snapshot.Any(job => job.Name == "Obnovení zálohy" && job.State == WorkState.Running), "Work was not tracked");
-                        Click(form, "RestoreCancel");
-                        Check(Find<HubButton>(form, "RestoreCancel").Enabled && !Find<HubButton>(form, "RestoreApply").Enabled,
-                            "Cancellation prematurely unlocked the operation");
-                    }
-                    finally { release.Set(); }
-                }
-                Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith(block ? "Blocked" : "RolledBack", StringComparison.Ordinal));
-                string status = Find<Label>(form, "RestoreStatus").Text;
-                var job = fixture.Tasks.Snapshot.Single(item => item.Name == "Obnovení zálohy");
-                Check(job.State == (block ? WorkState.Failed : WorkState.Canceled) && fixture.Tasks.GetDetail(job.Id) == status,
-                    "TaskService and the restore wizard disagree");
-                var statusBar = Descendants(form).OfType<HubStatusBar>().Single().Controls.OfType<Label>()
-                    .Select(label => label.Text).ToArray();
-                Check(statusBar.Any(message => message.Contains(status, StringComparison.Ordinal)),
-                    $"The Shell status bar shows an outdated outcome: {string.Join(" | ", statusBar)}");
-                if (screenshots is not null)
-                {
-                    Directory.CreateDirectory(screenshots);
-                    Capture(form, Path.Combine(screenshots, block ? "restore-blocked.png" : "restore-rolled-back.png"));
-                }
-                Check(fixture.Target.Items.Any(item => item.Name == (block ? "Cizí změna" : "Místní záznam")), "Wrong state after recovery");
-                if (block)
-                {
-                    OpenBackup(form, 0, reopen: false);
-                    Set(form, "BackupLocal", Path.Combine(fixture.Root, "blocked.json"));
-                    Check(!Find<HubButton>(form, "BackupRun").Enabled, "Blocked outcome allowed a new write");
-                }
-                Click(form, "SettingsSection6");
-                Check(Find<Label>(form, "SettingsDiagnostics").Text == status, "Diagnostics and the restore wizard disagree");
-                if (block && screenshots is not null) Capture(form, Path.Combine(screenshots, "diagnostics-blocked.png"));
-            });
-    }
-
-    private static void RestoreKeyboard(string? screenshots) => WithSettings(true, (form, fixture) =>
-    {
-        OpenBackup(form, 1);
-        var tabs = Find<TabControl>(form, "SettingsBackupTabs");
-        Check(tabs.Focus(), "Backup tabs cannot receive focus");
-        SendMessage(tabs.Handle, 0x100, (nint)Keys.Right, 0);
-        SendMessage(tabs.Handle, 0x101, (nint)Keys.Right, 0);
-        Check(tabs.SelectedIndex == 2, "Right Arrow did not open Restore");
-        LoadRestore(form, fixture.Input!);
-        Plan(form, "konflikty");
-        form.Size = form.MinimumSize;
-        Application.DoEvents();
-
-        var resolve = Find<HubButton>(form, "RestoreResolve");
-        CheckPage(resolve);
-        var choice = Find<ComboBox>(form, "RestoreChoice");
-        choice.SelectedIndex = 1;
-        Check(choice.Focus(), "The conflict choice cannot receive focus");
-        FocusByTab(choice, resolve);
-        if (screenshots is not null)
-        {
-            Directory.CreateDirectory(screenshots);
-            Capture(form, Path.Combine(screenshots, "restore-conflict-keyboard.png"));
-        }
-        DialogKey(resolve, Keys.Enter);
-        Pump(() => Find<CheckBox>(form, "RestoreConfirmed").Enabled);
-
-        var confirmation = Find<CheckBox>(form, "RestoreConfirmed");
-        var apply = Find<HubButton>(form, "RestoreApply");
-        var preview = Find<TextBox>(form, "RestoreChanges");
-        Check(preview.Focus(), "The preview cannot receive focus");
-        FocusByTab(preview, confirmation);
-        Key(confirmation, Keys.Space);
-        Check(confirmation.Checked && apply.Enabled, "Space did not confirm the restore plan");
-        FocusByTab(confirmation, apply);
-        DialogKey(apply, Keys.Enter);
-        Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Committed", StringComparison.Ordinal));
-    });
 
     internal static void CheckPage(Control child)
     {
@@ -360,31 +190,6 @@ internal static partial class ShellUiTests
         Check(confirmed, "Confirmation prompt was not reached");
     }
 
-    private static void OpenBackup(MainForm form, int tab, bool reopen = true)
-    {
-        if (reopen) { Click(form, "ShellSettings"); Click(form, "SettingsSection4"); }
-        Find<TabControl>(form, "SettingsBackupTabs").SelectedIndex = tab;
-        Application.DoEvents();
-    }
-    private static void LoadRestore(Form form, string path)
-    {
-        Set(form, "RestoreFile", path);
-        Click(form, "RestoreVerify");
-        Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Integrita ověřena", StringComparison.Ordinal));
-    }
-    private static void Plan(Form form, string state)
-    {
-        var status = Find<Label>(form, "RestoreStatus");
-        bool completed = false;
-        void Changed(object? sender, EventArgs e) => completed = status.Text.Contains(state, StringComparison.OrdinalIgnoreCase);
-        status.TextChanged += Changed;
-        try
-        {
-            Click(form, "RestorePreview");
-            Pump(() => completed);
-        }
-        finally { status.TextChanged -= Changed; }
-    }
     private static void Set(Control form, string name, string text) => Find<TextBox>(form, name).Text = text;
     private static void Has(Control form, string label, string text)
     {
@@ -426,29 +231,14 @@ internal static partial class ShellUiTests
             if (!synthetic) return;
             var store = new ProfileStore<SettingsProfileData>(root, new("Fake", "work", 1, _ => { }));
             Store = store;
-            Target = new TestTarget(Path.Combine(root, "live.json"));
-            Target.Seed([Item("Místní záznam"), Item("K odstranění") with { Id = Guid.NewGuid() }]);
-            var selected = BackupAdapter.Create<TestPayload>("Fake", 1, _ => ValueTask.FromResult(new TestPayload([Item("Importovaný záznam", @"C:\Previous\feed")])));
-            var other = BackupAdapter.Create<TestPayload>("Other", 1, _ => ValueTask.FromResult(new TestPayload([])));
-            var backup = new BackupEngine(new([selected, other]));
-            var planner = new RestorePlanner(backup, [Target]);
             Adapters = new([new("Fake", "Pracovní profily", new ProfileLibrary<SettingsProfileData>(() => store, data => data.Text,
-                () => new(""), text => new(text)))], backup, ["Fake", "Other"],
-                new(backup, Path.Combine(root, "auto")), planner,
-                SettingsRestoreRunner.Direct(new(new(Path.Combine(root, "private")), planner)));
-            var incompatible = new BackupEngine(new([selected,
-                BackupAdapter.Create<TestPayload>("Other", 2, _ => ValueTask.FromResult(new TestPayload([]))),
-                BackupAdapter.Create<TestPayload>("Future", 1, _ => ValueTask.FromResult(new TestPayload([])))]));
-            Input = Path.Combine(root, "restore.json");
-            incompatible.ExportManualAsync(Input).GetAwaiter().GetResult();
+                () => new(""), text => new(text)))]);
         }
         public string Root { get; }
         public SettingsModule Module { get; }
         public TaskService Tasks { get; }
         public SettingsAdapters? Adapters { get; }
         public ProfileStore<SettingsProfileData>? Store { get; }
-        public TestTarget? Target { get; }
-        public string? Input { get; }
     }
 
     internal sealed record TestPayload(RestoreItem[] Items);

@@ -81,7 +81,7 @@ internal static partial class RadimNexusTests
         CalendarDocument second = CalendarDocument.Create([new(Guid.NewGuid(), 1, "Porada", today, today, NoteKind.Jine),
             new(Guid.NewGuid(), 2, "Lékař", today, today, NoteKind.Lekar)], 3);
         using var calendar = new GatedRead<CalendarDocument>(() => first);
-        using var backups = new GatedRead<BackupReading>(() => new BackupReading(true, 1, null));
+        using var backups = new GatedRead<BackupReading>(() => new BackupReading("zapnuté plány: 1", null));
         var sources = new HomeSources(calendar.Read, backups.Read);
         var data = new HomeDashboardData(4, today) { Sources = sources };
         void Release(int calendarReads, int backupReads)
@@ -144,7 +144,7 @@ internal static partial class RadimNexusTests
         time.Local(2026, 12, 6, 10, 0);
         var today = new DateOnly(2026, 12, 6);
         using var calendar = new GatedRead<CalendarDocument>(() => CalendarDocument.Create([], 1));
-        using var backups = new GatedRead<BackupReading>(() => new BackupReading(true, 1, null));
+        using var backups = new GatedRead<BackupReading>(() => new BackupReading("zapnuté plány: 1", null));
         var (window, home) = AdaptiveHome(time);
         HomeDashboardData data = home.Data;
         using (window)
@@ -288,7 +288,7 @@ internal static partial class RadimNexusTests
             CalendarDocument document = CalendarDocument.Create(notes, sequence + 1);
             bool fail = false;
             t.Home.SetSources(new HomeSources(() => fail ? throw new IOException("locked") : document,
-                () => new BackupReading(true, 1, DateTimeOffset.Now.AddHours(-5))) { Synthetic = true });
+                () => new BackupReading("zapnuté plány: 1", DateTimeOffset.Now.AddHours(-5))) { Synthetic = true });
             foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
             {
                 string suffix = theme.ToString().ToLowerInvariant();

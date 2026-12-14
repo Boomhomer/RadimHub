@@ -83,7 +83,7 @@ internal sealed class ManualPage : V2Page
         Note("Po kliknutí RadimNexus uloží rozepsané poznámky Memoiru, zkontroluje výběr, zeptá se jen při rozepsané " +
             "poznámce Calendaru, zálohu vytvoří a ověří její integritu.");
         Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Archiv vznikne v soukromé složce záloh V2 v datové složce " +
-            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova V2."
+            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova."
             : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
         bool preset = false;
         foreach (var item in _items) item.CheckedChanged += (_, _) =>

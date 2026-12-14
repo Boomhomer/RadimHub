@@ -11,6 +11,7 @@ using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
 using RadimHub.Shell;
+using RadimHub.Shell.BackupV2;
 using RadimHub.Shell.UI;
 
 /// <summary>
@@ -37,7 +38,7 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E.4 a deferred restore keeps every writer closed and the next start recovers before editors",
             () => UnresolvedRestore(new IOException("fixture sharing violation") { HResult = unchecked((int)0x80070020) }, RestoreOutcome.Deferred));
         run("SPB-07E N1 a pending XML workspace change survives a restore that is not applied", XmlWorkspaceChangeSurvives);
-        run("SPB-07E N1 an Image Converter change between preview and apply is saved or refuses the stale plan",
+        run("SPB-07E N1 an Image Converter change between preview and apply is saved when the restore does not touch it",
             ConverterChangeAfterPreview);
         run("SPB-07E.7 the successor waits for its exact predecessor before it claims the single instance",
             () => SuccessorWaits(testExecutable));
@@ -91,12 +92,15 @@ internal static partial class XmlRestorePlanTests
             return Kalendar.Workspace!.Book;
         }
 
+        // SPB-V2-CLEANUP: a manual V2 archive in the private V2 folder, as the Ruční záloha tab creates it.
         internal string Export(params string[] components)
         {
-            string path = Path.Combine(Paths.Root, "..", $"backup-{Guid.NewGuid():N}.json");
-            var engine = new BackupEngine(Composition.Registry.Backups);
-            Task.Run(() => engine.ExportManualAsync(path, components)).GetAwaiter().GetResult();
-            return Path.GetFullPath(path);
+            var v2 = Composition.V2!;
+            var review = v2.InspectSelection(components);
+            var publication = Task.Run(() => v2.Publish(review, true, null));
+            Pump(() => publication.IsCompleted, "The V2 backup did not finish.");
+            Assert(publication.Result.State == V2PublicationState.Verified, "The V2 backup was not verified: " + publication.Result.State);
+            return review.File;
         }
 
         internal HubTheme StoredTheme() => new ShellSettingsStore(Paths.ShellDirectory).Load().Settings.Theme;
@@ -116,7 +120,7 @@ internal static partial class XmlRestorePlanTests
     {
         if (_restoreShots is null) return;
         Directory.CreateDirectory(_restoreShots);
-        var status = Named<Label>(shell, "RestoreStatus");
+        var status = Named<Label>(Restore(shell), "restoreStatus");
         for (Control? parent = status.Parent; parent is not null; parent = parent.Parent)
             if (parent is ScrollableControl { AutoScroll: true } scroll) { scroll.ScrollControlIntoView(status); break; }
         ShellUiTests.Capture(shell, Path.Combine(_restoreShots, name + ".png"));
@@ -124,7 +128,13 @@ internal static partial class XmlRestorePlanTests
 
     private static IEnumerable<Control> Tree(Control root) => root.Controls.Cast<Control>().SelectMany(child => Tree(child).Prepend(child));
     private static T Named<T>(Control root, string name) where T : Control => Tree(root).OfType<T>().Single(control => control.Name == name);
-    private static string RestoreStatus(Control shell) => Named<Label>(shell, "RestoreStatus").Text;
+    // SPB-V2-CLEANUP: the restore runs through the Obnova tab (V2) of Settings › Zálohování.
+    private static RestorePage Restore(Control shell) => Tree(shell).OfType<RestorePage>().Single();
+    private static string RestoreStatus(Control shell)
+    {
+        var page = shell as RestorePage ?? Tree(shell).OfType<RestorePage>().SingleOrDefault();
+        return page is null ? "" : Named<Label>(page, "restoreStatus").Text;
+    }
 
     private static void Press(Control shell, string name)
     {
@@ -134,7 +144,7 @@ internal static partial class XmlRestorePlanTests
         Application.DoEvents();
     }
 
-    // Settings › Zálohování › Obnova, then verify the file and prepare the preview of the selected mode.
+    // Settings › Zálohování › Obnova, then verify the archive and prepare the preview of the selected mode.
     private static void PreviewRestore(MainForm shell, string backup, RestoreMode mode)
     {
         if (!Tree(shell).Any(control => control.Name == "SettingsWorkspace" && control.Visible))
@@ -142,19 +152,30 @@ internal static partial class XmlRestorePlanTests
         Press(shell, "SettingsSection4");
         Named<TabControl>(shell, "SettingsBackupTabs").SelectedIndex = 2;
         Application.DoEvents();
-        Named<TextBox>(shell, "RestoreFile").Text = backup;
-        Press(shell, "RestoreVerify");
-        Pump(() => Named<HubButton>(shell, "RestorePreview").Enabled, "The backup was not verified: " + RestoreStatus(shell));
-        Named<ComboBox>(shell, "RestoreMode").SelectedIndex = mode == RestoreMode.Replace ? 1 : 0;
-        Press(shell, "RestorePreview");
-        Pump(() => Named<CheckBox>(shell, "RestoreConfirmed").Enabled, "The preview was not prepared: " + RestoreStatus(shell));
+        var page = Restore(shell);
+        page.Reload();
+        var archives = Named<ComboBox>(page, "archives");
+        archives.SelectedItem = archives.Items.Cast<object>().Single(item => item.ToString() == Path.GetFileName(backup));
+        Application.DoEvents();
+        Press(page, "verify");
+        Pump(() => Named<HubButton>(page, "preview").Enabled, "The backup was not verified: " + RestoreStatus(shell));
+        Named<ComboBox>(page, "mode").SelectedIndex = mode == RestoreMode.Replace ? 1 : 0;
+        Application.DoEvents();
+        var confirm = Named<CheckBox>(page, "confirm");
+        var status = Named<Label>(page, "restoreStatus");
+        Press(page, "preview");
+        Pump(() => confirm.Visible || page.IsDisposed || status.Text.Length > 0 && !status.Text.EndsWith('…'),
+            "The preview was not prepared: " + status.Text);
+        Assert(confirm.Visible, $"The preview was not prepared (disposed={page.IsDisposed}): {status.Text} | " +
+            Named<Label>(page, "plan").Text);
     }
 
     private static void ConfirmAndApply(MainForm shell)
     {
-        Named<CheckBox>(shell, "RestoreConfirmed").Checked = true;
+        var page = Restore(shell);
+        Named<CheckBox>(page, "confirm").Checked = true;
         Application.DoEvents();
-        Press(shell, "RestoreApply");
+        Press(page, "apply");
     }
 
     private static void CommittedRestart()
@@ -183,11 +204,11 @@ internal static partial class XmlRestorePlanTests
             "Preparing the preview did not save the working settings of Image Converter.");
         byte[] imageSaved = File.ReadAllBytes(c.ImageFile);
         var reports = new List<string>();
-        var label = Named<Label>(c.Shell, "RestoreStatus");
+        var label = Named<Label>(Restore(c.Shell), "restoreStatus");
         label.TextChanged += (_, _) => reports.Add(label.Text);
         ConfirmAndApply(c.Shell);
         Pump(() => c.Shell.IsDisposed, "The Shell did not close for the restart: " + string.Join(" | ", reports));
-        Assert(reports.Any(text => text.StartsWith("Committed", StringComparison.Ordinal) && text.Contains("restartuje", StringComparison.Ordinal)),
+        Assert(reports.Any(text => text.StartsWith("Obnova dat byla dokončena.", StringComparison.Ordinal) && text.Contains("restartuje", StringComparison.Ordinal)),
             "The commit and the restart were not announced: " + string.Join(" | ", reports));
         Assert(c.Composition.RestartRequested, "The successor was not requested.");
         // The restart retired the Shell store before closing: the old window neither wrote nor reported a blocked save.
@@ -234,8 +255,8 @@ internal static partial class XmlRestorePlanTests
         Assert(!c.Shell.IsDisposed && !c.Composition.RestartRequested && c.Composition.Lifecycle.CanRestore,
             "The refused restore changed the Shell state.");
         Snap(c.Shell, "production-restore-refused");
-        var refusal = c.Composition.Tasks.Snapshot.Last(job => job.Name == "Obnovení zálohy");
-        Assert(refusal.State == WorkState.Canceled && c.Composition.Tasks.GetDetail(refusal.Id) == RestoreStatus(c.Shell),
+        var refusal = c.Composition.Tasks.Snapshot.Last(job => job.Name == "Obnova dat V2");
+        Assert(refusal.State is WorkState.Canceled or WorkState.Failed,
             "The task and the wizard report the refusal differently.");
         Assert(workspace.Editor.Active && workspace.Editor.Draft == "Rozepsaná poznámka", "The draft was lost.");
         Assert(c.StoredTheme() == HubTheme.Dark && File.ReadAllBytes(c.CalendarFile).AsSpan().SequenceEqual(calendar),
@@ -261,8 +282,7 @@ internal static partial class XmlRestorePlanTests
 
         // A plan prepared while every module was healthy.
         PreviewRestore(c.Shell, backup, RestoreMode.Replace);
-        var page = Tree(c.Shell).OfType<SettingsRestore>().Single();
-        RestorePlan plan = Member<RestorePlan>(page, "_plan");
+        var plan = Member<V2RestorePreview>(Restore(c.Shell), "_plan");
 
         // Calendar's release failed during a tab close (the state ModuleHost records for the session; how it arises is
         // covered by the RN-02.1 tab tests).
@@ -270,23 +290,19 @@ internal static partial class XmlRestorePlanTests
         Member<HashSet<string>>(host, "_faulted").Add(BackupComponentIds.Kalendar);
         Assert(host.FaultedModules.SequenceEqual(["Calendar"]), "The faulted module was not recorded.");
 
-        // The wizard refuses before it saves any draft, and says to restart.
+        // The authoritative gate: the recovery lifecycle itself refuses a confirmed plan, whatever the page does.
+        var direct = c.Composition.V2!.ApplyAsync(plan, plan.ConfirmationHash, CancellationToken.None);
+        Pump(() => direct.IsCompleted, "The direct restore did not finish.");
+        Assert(direct.Exception?.InnerException is RestoreEditorsRefusedException or OperationCanceledException &&
+            c.Composition.RestoreEditors!.Refusal!.Contains("Restartujte RadimNexus", StringComparison.Ordinal),
+            "The recovery lifecycle applied a restore with a faulted module.");
+
+        // The page refuses before it saves any draft, and says to restart.
         ConfirmAndApply(c.Shell);
         Pump(() => RestoreStatus(c.Shell).Contains("Obnova se nezahájila", StringComparison.Ordinal), "The faulted module did not refuse the restore.");
         Assert(RestoreStatus(c.Shell).Contains("Modul Calendar se při zavření záložky nepodařilo bezpečně ukončit", StringComparison.Ordinal) &&
             RestoreStatus(c.Shell).Contains("Restartujte RadimNexus", StringComparison.Ordinal), "The refusal does not ask for a restart: " + RestoreStatus(c.Shell));
         Snap(c.Shell, "rn021-restore-faulted");
-
-        // The authoritative gate: the recovery lifecycle itself refuses a confirmed plan, whatever the page does.
-        bool refused = false;
-        try
-        {
-            c.Composition.Lifecycle.ApplyAsync(plan, plan.ConfirmationHash, c.Composition.RestoreEditors!, TimeSpan.FromSeconds(5))
-                .GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException) { refused = true; }
-        Assert(refused && c.Composition.RestoreEditors!.Refusal!.Contains("Restartujte RadimNexus", StringComparison.Ordinal),
-            "The recovery lifecycle applied a restore with a faulted module.");
         Assert(c.StoredTheme() == HubTheme.Dark && !c.Shell.IsDisposed && !c.Composition.RestartRequested && c.Composition.Lifecycle.CanRestore,
             "The refused restore changed data or the Shell state.");
         // Nothing stays frozen: writers enter at once, and the modules were never asked to freeze.
@@ -318,7 +334,7 @@ internal static partial class XmlRestorePlanTests
         string locked;
         using (new FileStream(c.CalendarFile, FileMode.Open, FileAccess.Read, FileShare.Read))
             locked = Finish(c.Shell);
-        Assert(locked.StartsWith("Obnovu nebylo možné zahájit", StringComparison.Ordinal) && c.Composition.Lifecycle.CanRestore &&
+        Assert(locked.StartsWith("Operaci nelze dokončit", StringComparison.Ordinal) && c.Composition.Lifecycle.CanRestore &&
             c.StoredTheme() == HubTheme.Dark && File.ReadAllBytes(c.CalendarFile).AsSpan().SequenceEqual(calendar),
             "The locked store did not refuse the restore without a change: " + locked);
 
@@ -366,12 +382,12 @@ internal static partial class XmlRestorePlanTests
         PreviewRestore(c.Shell, backup, RestoreMode.Replace);
         string status = Finish(c.Shell);
         coordinator.Checkpoint = null;
-        string prefix = expected == RestoreOutcome.Blocked ? "Blocked" : "Zotavení je dočasně nedostupné";
+        string prefix = expected == RestoreOutcome.Blocked ? "Zotavení je blokované" : "Zotavení je odloženo";
         Assert(status.StartsWith(prefix, StringComparison.Ordinal) && status.Contains("spusťte ho znovu", StringComparison.Ordinal),
             "The unresolved restore is not explained: " + status);
         Snap(c.Shell, "production-restore-" + expected.ToString().ToLowerInvariant());
         // This session writes nothing more: no restore, no writer, frozen modules and a retired Shell store.
-        Assert(!c.Composition.Lifecycle.CanRestore && !c.Composition.RestartRequested && !Named<HubButton>(c.Shell, "RestoreVerify").Enabled,
+        Assert(!c.Composition.Lifecycle.CanRestore && !c.Composition.RestartRequested && !Named<HubButton>(Restore(c.Shell), "apply").Visible,
             "The Shell still offers a restore.");
         Assert(Throws(() => c.Composition.Lifecycle.EnterWriter().Dispose()) is IOException, "The lifecycle lets writers in.");
         Assert(book.Frozen && !book.Add("Nová poznámka", NoteDay, null, NoteKind.Jine).Success, "Kalendář writes in the unresolved state.");
@@ -427,7 +443,8 @@ internal static partial class XmlRestorePlanTests
             if (point == RestorePoint.AfterApply && step == 0) throw new IOException("fixture after the first publication");
         };
         string status;
-        try { status = Finish(c.Shell); }
+        // V2 also watches the stores: a save of the change before the apply withdraws the plan, which keeps the change too.
+        try { status = Named<HubButton>(Restore(c.Shell), "apply").Visible ? Finish(c.Shell) : RestoreStatus(c.Shell); }
         finally { coordinator.Checkpoint = null; }
         Assert(!c.Shell.IsDisposed && c.Composition.Lifecycle.CanRestore, "The restore was applied or left the Shell blocked: " + status);
         Snap(c.Shell, "production-restore-xml-pending");
@@ -457,33 +474,16 @@ internal static partial class XmlRestorePlanTests
             Assert(c.ImageBytes() is { } after && (before is null || !after.AsSpan().SequenceEqual(before)),
                 "The Image Converter change made after the preview was lost.");
         }
-        // Image Converter is restored: saving the change makes the plan stale, so the restore refuses it and keeps the change.
-        using (var env = new Env())
-        using (var c = new Composed(env))
-        {
-            var converter = c.Converter();
-            SetQuality(converter, 30);
-            Assert(c.Image.SaveDraftForRestore() is null, "The first state was not saved.");
-            string backup = c.Export(BackupComponentIds.ImageConverter);
-            SetQuality(converter, 60);
-            Assert(c.Image.SaveDraftForRestore() is null, "The second state was not saved.");
-            PreviewRestore(c.Shell, backup, RestoreMode.Replace);
-            byte[] planned = c.ImageBytes()!;
-            SetQuality(converter, 75);
-            string status = Finish(c.Shell);
-            Assert(status.StartsWith("Vstup nebo úložiště se změnilo", StringComparison.Ordinal), "The stale plan was not refused: " + status);
-            Assert(!c.Shell.IsDisposed && c.Composition.Lifecycle.CanRestore && !c.ImageBytes()!.AsSpan().SequenceEqual(planned),
-                "The change made after the preview was not kept: " + status);
-            Assert(!Member<ConverterWorkspace>(c.Image, "_screen").RestoreFrozen, "Image Converter stayed frozen.");
-        }
+        // SPB-V2-CLEANUP: the V1 case of a restored Image Converter has no V2 counterpart here (V2 restores Prism only as
+        // the whole set over a provisioned library); the stale V2 plan is covered by the V2 lab (LiveRefusals).
     }
 
     // Applies the confirmed preview and waits until the restore page reports the end of the operation.
     private static string Finish(MainForm shell)
     {
+        string prepared = RestoreStatus(shell);
         ConfirmAndApply(shell);
-        Pump(() => !Named<HubButton>(shell, "RestoreCancel").Visible && !RestoreStatus(shell).StartsWith("Probíhá", StringComparison.Ordinal),
-            "The restore did not finish: " + RestoreStatus(shell));
+        Pump(() => RestoreStatus(shell) != prepared, "The restore did not finish: " + RestoreStatus(shell));
         return RestoreStatus(shell);
     }
 

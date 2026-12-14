@@ -113,7 +113,8 @@ public sealed class RecoveryLifecycle
                 throw new IOException("Zápisy jsou zablokované stavem obnovy.");
     }
 
-    public Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,
+    // SPB-V2-CLEANUP: the V1 plan entry is internal (qualification tests); production applies V2 plans through the generic flow.
+    internal Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,
         TimeSpan drainTimeout, CancellationToken token = default)
     {
         if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))

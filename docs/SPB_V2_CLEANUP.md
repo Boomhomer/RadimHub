@@ -48,12 +48,54 @@ dál zaznamenává vázaný na přesný snímek a `Publish` ho kontroluje jako d
 - Calendar: jen čtecí sonda `KalendarModule.HasUnsavedNote` (rozepsaný neuložený text v editoru), napojená v `ShellComposition`.
 - `V2Session.XmlApproved`: produkce se neptá znovu pro již schválený snímek.
 
+## Hlavní rozsah – varianta A (14. 12. 2026)
+
+Pokračování po Radimově potvrzení funkční ruční zálohy V2 („ok mám ruční zálohu, můžeme pokračovat“).
+
+**Shell a UI**
+- Nastavení › Zálohování má jen tři karty V2: „Ruční záloha“, „Automatické zálohy“, „Obnova“ (`V2Live.Pages`,
+  `SettingsBackups`). Stránka obnovy V1 (`SettingsRestore`) a běh obnovy V1 (`SettingsRestoreRunner`) odstraněny; bez stránek
+  V2 (izolovaný hostitel) karta jen oznámí, že zálohování není dostupné.
+- `ShellBackupScheduler` je jen časovač kontroly automatiky V2 (žádný plán V1, žádné hlášení evidence V1). Schvalování
+  obsahu Synapse (`SettingsXmlApproval`) zachováno.
+- Domů a InfoCenter čtou jen stav automatiky V2 (`BackupReading(Status, Verified)`: „nenastavené“, „vypnuté“,
+  „zapnuté plány: N“, případně „zkontrolujte zálohy“).
+- Úložiště měří `Backups\V2` (soubory `*.rhbackup`, bez pracovních souborů s tečkou); `Backups\Automatic` se neměří ani nemaže.
+- Obnova odmítne archiv V1 hláškou „Starší zálohy formátu V1 (JSON) již nejsou podporovány… soubor zůstane beze změny“
+  (ověření i načtení souboru), bez zápisu.
+- Plán zapnutý jen ve V1 bez evidence V2: karta Automatické zálohy ho oznámí (interval, retence, externí kopie), předvyplní
+  vlastní návrh s intervalem v hodinách, nic nezapne ani nezapíše; retence a externí složka se nepřevádějí
+  (`V2Live.FormerPlan`, jen čtení `backup-schedule.json`; existující evidence V2 má přednost).
+- `ShellComposition`: odstraněno napojení V1 (automatické zálohy V1, plánovač V1, běh obnovy V1).
+
+**Knihovny (zúžení veřejného API V1 na interní a testové použití)**
+- Backup: `BackupEngine.Validate`, `ValidateFile`, `ExportManualAsync`, `PublishCopy`; `AutomaticBackups.RunIfDueAsync`,
+  `IsDue`, `LastSuccess`, `SetPinned` → `internal` (IVT doplněno pro `RadimHub.Kalendar.Tests`).
+- Integration: `RecoveryLifecycle.ApplyAsync(RestorePlan…)` (V1) → `internal`. Obecný průběh pro V2 beze změny.
+- Zachováno dle zadání: registr, adaptéry, validace a kódování manifestu (evidence V2), `RestoreCoordinator`/`RestorePlanner`
+  (sdílené s V2, volá je Integration), startovní zotavení včetně deníku V1, interní formát V1 pro testy,
+  `BackupScheduleStore` (payload Shellu), profily s exportem a importem.
+- Uživatelská data se nemažou: archivy V1, `Backups\Automatic`, `backup-schedule.json` zůstávají beze změny.
+
+**Testy (úpravy kvůli odstranění V1, žádné nové kvalifikační etapy)**
+- Odstraněny testy stránek a plánovače V1: `ShellBackupLayoutTests` (`--settings-backup-ui`), V1 část `ShellBackupTests`,
+  V1 části `SettingsUiTests`, publikované scénáře `replace`, `merge`, `backup-record`.
+- Testy životního cyklu obnovy v produkčním Shellu (`ShellRestoreTests`) přepojeny na kartu Obnova V2 (texty V2). Druhá
+  polovina testu změny Image Converteru (zastaralý plán Prismu) nemá ve V2 obdobu (Prism se obnovuje jen jako celá sada nad
+  zřízenou knihovnou); zastaralý plán V2 pokrývá lab `LiveRefusals`.
+- Publikovaný scénář `restart-failure` nyní prochází obnovou V2. `startup-*` připravují přerušenou obnovu interním formátem V1.
+- Lab `live-visual`: tituly karet, plán V1 se 3 dny → upozornění a 72 h bez zápisu, snímky v obou motivech i v minimálním okně.
+- `BoundaryAudit.Production`: doplněna produkční napojení `V2Live::set_SaveMemoir` (MEM-02C, audit dosud nebyl
+  aktualizován – dříve neodhalené selhání) a `V2Session::set_CalendarDraft` (CLEANUP-00).
+
 ## Stav předání
 
 | Blok | Stav |
 |---|---|
-| CLEANUP-00 | **Hotovo.** Release win-x64 v `artifacts/current/`. Čeká na Radimovo osobní vytvoření a ověření úplné zálohy V2. |
-| Hlavní rozsah (varianta A) | **Nezahájeno.** Pokračuje se až po Radimově potvrzení. |
+| CLEANUP-00 | **Hotovo** (`af4f169`). Radim ověřil vytvoření ruční zálohy V2. |
+| Hlavní rozsah (varianta A) | **Hotovo** na `feature/backup-v2-cleanup`, nevydáno. Čeká na Radimovo osobní ověření a schválení vydání. |
+
+### Záznam bloku CLEANUP-00 (stav před hlavním rozsahem)
 
 **Testy CLEANUP-00 (nově naměřené, autorské, izolovaný kořen `artifacts/spb-v2-cleanup/` s chráněným ACL, syntetická data;
 celkem přibližně 4,5 min):**
@@ -83,3 +125,51 @@ vlastnost `HasUnsavedNote`, PATCH) se posoudí společně s hlavním rozsahem.
 **Stav živého profilu (tento počítač, jen čtení):** bez plánu V1, bez `Backups\Automatic`, bez archivů a evidence V2 –
 **žádná globální záloha**. Další krok: Radim vytvoří a ověří úplnou zálohu V2 v `artifacts/current/RadimHub.Shell.exe`
 (Nastavení › Zálohování › Ruční záloha V2 › Vytvořit zálohu) a potvrdí pokračování hlavním rozsahem.
+
+## Závěrečný report
+
+**Testy hlavního rozsahu (nově naměřené, izolované kořeny v `artifacts/spb-v2-cleanup/` a dočasné složky, syntetická data;
+aktivně přibližně 6,5 min, v rozpočtu 10 min):**
+- Build: `RadimHub.Shell` Release 0 chyb, 0 varování; konzumenti `RadimHub.Backup.Tests`, `RadimHub.Restore.Tests`,
+  `RadimHub.Backup.Compatibility.Tests`, `RadimHub.Kalendar.Tests`, `RadimHub.Profiles.Tests` a `RadimHub.Tests` 0 chyb.
+- `--settings-composition` (start, zotavení, 8 testů obnovy přes kartu Obnova V2, Úložiště `Backups\V2`): 14/14 PASS
+  (první běh 12/14 – dva rozdíly textů a Prism viz výše, po úpravě testů obě PASS).
+- `--settings-ui` (profily: CRUD, export, import, výzvy konceptu) 1/1 PASS; `--settings-integration` 15/15 PASS.
+- Lab `live` PASS: registrace, úplný průchod ruční záloha → ověření → náhled → obnova → restart → nástupce, import a
+  odmítnutí V1/poškozeného/UNC souboru, odmítnutí, **automatika V2 spuštěná háčkem časovače vytvořila zálohu**, evidence V1
+  bajtově beze změny, havárie a zotavení.
+- Lab `live-visual` PASS (48 snímků; upozornění na plán V1, předvyplněných 72 h, nic nezapsáno), lab `boundary` PASS, `draft` PASS.
+- `--radimnexus` (stavy přehledu Domů, deaktivace, zavření, snímky) 4/4 PASS.
+- Publikovaný kandidát `--settings-published`: 5/5 PASS (`restart-failure` přes obnovu V2, `startup-recovery`,
+  `startup-blocked`, `startup-acl`, `v2` – jen tři karty, ruční záloha, import, odmítnutí UNC, obnova, restart).
+- Vizuální kontrola: Nastavení › Zálohování (všechny tři karty), světlý i tmavý motiv, běžné i minimální okno; Domů se stavem
+  V2. Bez ořezu, překryvu a vodorovného posuvníku.
+
+**Neprovedeno / neověřeno (výjimka z úplné regrese schválena):** úplná regresní sada; knihovní testové sady Backup/Restore/
+Compatibility/Kalendar/Profiles jen sestaveny (změna je jen viditelnost API bez změny chování); DPI nad 100 %; živý profil
+uživatele (jen čtení v CLEANUP-00).
+
+**Známé drobnosti (backlog, neblokuje):** stavový řádek spojuje víceřádkový výsledek ruční zálohy bez oddělovače
+(„834 BČas manifestu“) – existující chování stavového řádku; poznámka o plánu V1 zůstane na kartě do zavření Nastavení i po
+založení evidence V2 (stránka se sestavuje při otevření).
+
+**Sestavení:** `artifacts/current/` = Release win-x64 framework-dependent bez symbolů z pracovního stromu tohoto commitu,
+236 souborů, Shell 0.9.0 (verze neměněny), `RadimHub.Shell.dll` SHA-256 `1A723729…39ED8D6BC`. Před výměnou neběžel žádný
+proces RadimHubu ani XmlWorkeru. Git `artifacts/` nepřenáší; jiný počítač potřebuje nové sestavení.
+
+**Návrh verzí a changelogů (neprovedeno, ke schválení):**
+
+| Komponenta | Návrh | Důvod a text záznamu |
+|---|---|---|
+| Backup | 1.3.1 → **2.0.0** | Nekompatibilní: veřejné API V1 (`Validate`, `ValidateFile`, `ExportManualAsync`, `PublishCopy`, `RunIfDueAsync`, `IsDue`, `LastSuccess`, `SetPinned`) zúženo na interní. „Globální zálohy formátu V1 již nejsou veřejnou cestou; formát zůstává interně pro testy a zotavení.“ |
+| Integration | 1.3.1 → **2.0.0** | Nekompatibilní: `RecoveryLifecycle.ApplyAsync(RestorePlan…)` interní. „Obnova V1 již není veřejnou cestou; obecný průběh obnovy V2 beze změny.“ |
+| Shell | 0.9.0 → **0.10.0** | Nová funkce/modernizace: Backup V2 jediný systém záloh, karty bez přípony V2, ruční záloha jedním tlačítkem, upozornění na plán V1, odmítnutí archivu V1, Úložiště a Domů jen V2. |
+| Calendar | 0.6.0 → **0.6.1** | Drobné rozšíření: čtecí sonda rozepsané poznámky pro dotaz před ruční zálohou. |
+| Core, Restore, ostatní moduly | beze změny | Bez změn v kódu. |
+
+**GO/NO-GO:** **GO** pro Radimovo osobní ověření `artifacts/current/RadimHub.Shell.exe`. Akceptační kritéria varianty A
+splněna v rozsahu výše uvedených testů. Merge, verze, changelogy a vydání až po samostatném schválení.
+
+**Doporučený další krok:** Radim spustí `artifacts/current/RadimHub.Shell.exe`, projde Nastavení › Zálohování (tři karty),
+vytvoří ruční zálohu, případně si zkusí obnovu a nastaví automatické zálohy V2. Potom schválí verze, changelogy, merge a vydání.
+Úklid `artifacts/spb-v2-cleanup/` (lab, kandidát, snímky) jen na výslovný pokyn.

@@ -21,6 +21,12 @@ internal abstract class V2Session
 {
     internal sealed record Review(string[] Ids, string File, string Revision, XmlBackupReview? XmlSnapshot);
 
+    /// <summary>SPB-V2-CLEANUP: an enabled former V1 automatic plan (interval in days, kept count, external copy requested).</summary>
+    internal sealed record LegacyPlan(int IntervalDays, int Retention, bool External);
+
+    /// <summary>The former V1 plan to explain on the automatic page, or null; only the production session reads one.</summary>
+    internal virtual LegacyPlan? FormerPlan => null;
+
     internal abstract SettingsWork Work { get; }
     internal abstract BackupEngine Engine { get; }
 

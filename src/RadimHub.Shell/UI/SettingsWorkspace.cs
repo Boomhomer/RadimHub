@@ -14,22 +14,15 @@ internal sealed record SettingsFamily(string ModuleId, string Name, IProfileLibr
 }
 
 // Backup and restore: the production composition of the Shell (SPB-07E.4) or an isolated test host with synthetic data.
-internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, BackupEngine Backup,
-    IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, SettingsRestoreRunner Restore,
-    bool Synthetic = true)
+// SPB-V2-CLEANUP: the global V1 backup, schedule and restore pages were removed; Backup V2 is the only global backup.
+internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, bool Synthetic = true)
 {
-    /// <summary>The local approval of the XML free text (SPB-07E.5); null in a synthetic host without XML.</summary>
-    internal SettingsXmlApproval? XmlApproval { get; init; }
-
-    /// <summary>The persisted plan and the background checks of the production Shell; null in a synthetic host.</summary>
-    internal ShellBackupScheduler? Scheduler { get; init; }
-
     /// <summary>The read-only size overview of the Storage page (SPB-09); null in a synthetic host.</summary>
     internal Func<StorageUsage>? StorageUsage { get; init; }
 
     /// <summary>
-    /// SPB-V2-ACTIVATE-RELEASE: the Backup V2 pages of the production Shell over the work of the Settings workspace, added
-    /// after the V1 tabs; null in a synthetic host. Only the production composition supplies them.
+    /// SPB-V2-ACTIVATE-RELEASE: the Backup V2 pages of the production Shell over the work of the Settings workspace; null in a
+    /// synthetic host. Only the production composition supplies them.
     /// </summary>
     internal Func<SettingsWork, IReadOnlyList<(string Title, SettingsPage Page)>>? V2Pages { get; init; }
 }
@@ -40,35 +33,6 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
 /// </summary>
 internal sealed class RestoreEditorsRefusedException(string guidance)
     : InvalidOperationException("Obnova se nezahájila, data zůstala beze změny. " + guidance);
-
-/// <summary>
-/// How the restore page carries out a confirmed plan. Production runs it through <c>RecoveryLifecycle.ApplyAsync</c> with
-/// the Shell's editors and restarts RadimHub after a commit; a test host may apply directly through a coordinator.
-/// </summary>
-internal sealed class SettingsRestoreRunner(Func<RestorePlan, CancellationToken, Task<RestoreResult>> apply,
-    Func<IReadOnlyCollection<string>, Task<string?>>? prepare = null, Func<Task<bool>>? restart = null, Action? blocked = null)
-{
-    internal static SettingsRestoreRunner Direct(RestoreCoordinator coordinator) =>
-        new((plan, token) => Task.FromResult(coordinator.Apply(plan, plan.ConfirmationHash, token)));
-
-    /// <summary>
-    /// Saves what the editors can save while writing is still allowed, on the UI thread, before planning and again before
-    /// applying; returns guidance when something stays unsaved. A store that changed since the preview refuses the plan.
-    /// </summary>
-    internal Task<string?> PrepareAsync(IReadOnlyCollection<string> components) =>
-        prepare?.Invoke(components) ?? Task.FromResult<string?>(null);
-
-    /// <summary>Runs on the restore control task.</summary>
-    internal Task<RestoreResult> ApplyAsync(RestorePlan plan, CancellationToken token) => apply(plan, token);
-
-    internal bool RestartsAfterCommit => restart is not null;
-
-    /// <summary>Closes RadimHub without saving after a commit; true when the Shell is closing and its successor will start.</summary>
-    internal Task<bool> RestartAsync() => restart?.Invoke() ?? Task.FromResult(false);
-
-    /// <summary>A blocked or deferred restore keeps every writer closed for the rest of this session.</summary>
-    internal void Blocked() => blocked?.Invoke();
-}
 
 internal sealed class SettingsWorkspace : UserControl
 {
@@ -197,12 +161,12 @@ internal sealed class SettingsWorkspace : UserControl
         {
             null => "Přehled úložišť modulů zatím není integrovaný.",
             { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
-            _ => "Data modulů, automatické zálohy a interní body návratu jsou v místní datové složce RadimNexusu."
+            _ => "Data modulů, zálohy V2 a interní body návratu jsou v místní datové složce RadimNexusu."
         });
         if (adapters?.StorageUsage is { } measureUsage)
         {
             _measureUsage = measureUsage;
-            storage.Note("Velikost ochranných kopií a automatických záloh");
+            storage.Note("Velikost ochranných kopií a záloh V2");
             _usage = storage.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
             storage.Button("SettingsStorageMeasure", "Zjistit velikost znovu", () => _ = MeasureUsageAsync());
             storage.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
@@ -231,7 +195,7 @@ internal sealed class SettingsWorkspace : UserControl
         _content = [appearance,
             (SettingsPage?)_profiles ?? Unavailable(Sections[1].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
             adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
-                : new SettingsBackups(adapters, _work, modules),
+                : new SettingsBackups(adapters, _work),
             storage, diagnostics, about];
         foreach (var page in _content)
         {

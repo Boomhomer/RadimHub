@@ -1,5 +1,10 @@
 # RadimHub – Settings, Profiles & Backup (RH-050)
 
+> **Stav od SPB-V2-CLEANUP (14. 12. 2026, větev `feature/backup-v2-cleanup`, nevydáno):** zálohování a obnova v Nastavení
+> používají jen Backup V2. Stránky ruční zálohy, automatických záloh a obnovy formátu V1 a plánovač V1 popsané níže byly
+> odstraněny; formát V1 zůstává jen interně pro testy a startovní zotavení. Profily, jejich export a import se nemění.
+> Viz [SPB_V2_CLEANUP](SPB_V2_CLEANUP.md) a [provozní postupy](RECOVERY_OPERATIONS.md). Text níže je historický záznam RH-050.
+
 ## Schválené zadání
 
 ### 1. Kontext a pravidla

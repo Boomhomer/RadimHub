@@ -17,7 +17,10 @@ public enum ScheduledBackupStatus { Disabled, NotDue, Busy, Created }
 public sealed record ScheduledBackupResult(ScheduledBackupStatus Status,
     BackupArtifact? Local = null, string? ExternalPath = null, Exception? ExternalError = null);
 
-/// <summary>One coordinator per trusted local directory. Call at startup and periodically while running.</summary>
+/// <summary>
+/// One coordinator per trusted local directory. SPB-V2-CLEANUP: the V1 schedule (RunIfDueAsync, IsDue, LastSuccess, SetPinned)
+/// is internal and has no production caller; the managed V2 evidence and its migration of the V1 manifest stay shared.
+/// </summary>
 public sealed partial class AutomaticBackups(BackupEngine engine, string localDirectory)
 {
     private static readonly JsonSerializerOptions ManifestJson = new()
@@ -45,7 +48,7 @@ public sealed partial class AutomaticBackups(BackupEngine engine, string localDi
         return error;
     }
 
-    public async Task<ScheduledBackupResult> RunIfDueAsync(BackupSchedule schedule, IReadOnlyCollection<string>? selection = null,
+    internal async Task<ScheduledBackupResult> RunIfDueAsync(BackupSchedule schedule, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)
     {
         if (!schedule.Enabled) return new(ScheduledBackupStatus.Disabled);
@@ -93,7 +96,7 @@ public sealed partial class AutomaticBackups(BackupEngine engine, string localDi
     /// Read-only: whether <see cref="RunIfDueAsync"/> would capture now. Takes no lock and writes nothing, so a periodic
     /// check creates no task while nothing is due; <see cref="RunIfDueAsync"/> decides again under its lock.
     /// </summary>
-    public bool IsDue(BackupSchedule schedule)
+    internal bool IsDue(BackupSchedule schedule)
     {
         if (!schedule.Enabled) return false;
         if (!File.Exists(Path.Combine(_directory, "automatic-state.json"))) return true;
@@ -106,14 +109,14 @@ public sealed partial class AutomaticBackups(BackupEngine engine, string localDi
     /// exists yet. Takes no lock and writes nothing, like <see cref="IsDue"/>; an unreadable record throws the same
     /// <see cref="InvalidDataException"/> (<see cref="IsUnreadableRecord"/>).
     /// </summary>
-    public DateTimeOffset? LastSuccess()
+    internal DateTimeOffset? LastSuccess()
     {
         if (!File.Exists(Path.Combine(_directory, "automatic-state.json"))) return null;
         var (_, _, state) = LoadManifest();
         return state.LastSuccessUtc;
     }
 
-    public void SetPinned(Guid backupId, bool pinned)
+    internal void SetPinned(Guid backupId, bool pinned)
     {
         using var lease = Acquire() ?? throw new IOException("Probíhá automatické zálohování.");
         var (file, revision, state) = LoadManifest();

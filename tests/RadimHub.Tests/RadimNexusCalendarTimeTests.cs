@@ -121,7 +121,7 @@ internal static partial class RadimNexusTests
             var settle = Stopwatch.StartNew();
             Pump(() => settle.ElapsedMilliseconds > 400);
             CalendarDocument document = TimedHomeDocument(DateOnly.FromDateTime(DateTime.Now), out _);
-            t.Home.SetSources(new HomeSources(() => document, () => new BackupReading(true, 1, DateTimeOffset.Now.AddHours(-5))) { Synthetic = true });
+            t.Home.SetSources(new HomeSources(() => document, () => new BackupReading("zapnuté plány: 1", DateTimeOffset.Now.AddHours(-5))) { Synthetic = true });
             foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
             {
                 string suffix = theme.ToString().ToLowerInvariant();

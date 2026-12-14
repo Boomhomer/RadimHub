@@ -123,6 +123,9 @@ internal static class BoundaryAudit
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::Pages"),
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::ReadAutomaticStatus"),
         ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::CheckScheduledAsync"),
+        // MEM-02C: Memoir saves before a manual backup; SPB-V2-CLEANUP-00: an unsaved Calendar note is asked about.
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Live::set_SaveMemoir"),
+        ("RadimHub.Shell.ShellComposition::CreateShell", Internal + ".V2Session::set_CalendarDraft"),
         ("RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync", "RadimHub.Backup.AutomaticBackups::CheckManagedAsync")
     ];
 

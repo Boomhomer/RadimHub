@@ -16,6 +16,8 @@
     <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
     <InternalsVisibleTo Include="Rozcestnik.Module" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <!-- SPB-V2-CLEANUP: the CAL-R07/R09 qualification reads the internal V1 document of the Calendar adapter. -->
+    <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
     <PackageReference Include="SharpZipLib" Version="[1.4.2]" />
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
   </ItemGroup>

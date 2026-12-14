@@ -22,10 +22,10 @@ Memoir (od verze 0.1.0, vydáno 14. 12. 2026) ukládá bloky, stránky a poznám
 bezpečným zápisem; poškozený nebo novější soubor otevře jen pro čtení. Od MEM-02 nese poznámka volitelné `pinned`
 (zapisuje se jen `true`, soubor bez připnutí zůstává bajtově shodný). Zobrazení nástěnky na Domů je v
 `Shell/settings.json` (`appearance.notes`, výchozí vypnuto se nezapisuje). Memoir je samostatná komponenta Backup V2
-(a sdíleným registrem i V1), preference nástěnky putuje v komponentě Shell; podrobnosti v
+(sdílený registr komponent používá i interní formát V1 testů), preference nástěnky putuje v komponentě Shell; podrobnosti v
 [Memoir RH-079](MEMOIR_RH079.md#mem-02c--backup-v2-a-obnova).
-Omezení: ruční záloha V2 a obnova napřed uloží rozpracované změny, plánované zálohy a ruční záloha V1 zachytí
-uložený soubor (autosave 800 ms). Downgrade: sestavení MEM-01 zahodí `pinned`, Shell 0.8.0 vynechá `appearance.notes`.
+Omezení: ruční záloha V2 a obnova napřed uloží rozpracované změny, automatické zálohy V2 zachytí uložený soubor
+(autosave 800 ms). Downgrade: sestavení MEM-01 zahodí `pinned`, Shell 0.8.0 vynechá `appearance.notes`.
 Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
 
 Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.

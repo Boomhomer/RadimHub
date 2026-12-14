@@ -18,7 +18,7 @@ Stav 13. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 | Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`. | [Etapa a stav předání](MEMOIR_RH079.md) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
-| Backup V2 | Návrh a review schváleny; další etapou je SPB-V2-02 po Calendaru. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md) |
+| Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) implementován na `feature/backup-v2-cleanup`, nevydáno, čeká na schválení. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
 | Mastermind | Redukovaný rozsah prvního vydání schválen 13. 12. 2026; odložené funkce v backlogu, implementace nezahájena. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
 | Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
@@ -62,6 +62,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [Backup V2 – kvalifikace a akceptace 08-FINAL](BACKUP_FORMAT_V2_08_FINAL.md)
 - [Backup V2 – uzavření 07B-CLOSE](BACKUP_FORMAT_V2_07B_CLOSE.md)
 - [Backup V2 – pracovní předání 07B-FINAL](BACKUP_FORMAT_V2_07B_FINAL.md)
+- [Backup V2 – úplný přechod SPB-V2-CLEANUP](SPB_V2_CLEANUP.md)
 - [RECOVERY_OPERATIONS](RECOVERY_OPERATIONS.md)
 - [SETTINGS_PROFILES_BACKUP](SETTINGS_PROFILES_BACKUP.md)
 
