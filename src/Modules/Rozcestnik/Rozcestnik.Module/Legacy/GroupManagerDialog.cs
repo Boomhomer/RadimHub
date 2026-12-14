@@ -258,7 +258,7 @@ internal sealed class GroupManagerDialog : Form
         helpPanel.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
-            Text = "Skupina Vše je pevný souhrnný filtr. Ostatní skupiny " +
+            Text = "Oblíbené a historie jsou pevné pohledy. Skupiny " +
                    "můžete libovolně pojmenovat a seřadit.",
             ForeColor = UiTheme.For(this).AccentHover,
             Font = UiTheme.CreateFont(9F),

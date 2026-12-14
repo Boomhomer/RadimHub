@@ -20,7 +20,9 @@ public sealed record RozcestnikPortableGroup(string Id, string Name, string Icon
 /// (<see cref="TargetRedacted"/>) and is never transferred in plain form.
 /// </summary>
 public sealed record RozcestnikPortableLink(string Id, string Name, string Target, bool TargetRedacted, string GroupId,
-    string Icon, string Color);
+    string Icon, string Color,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Favorite = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RecentRank = 0);
 
 /// <summary>
 /// Payload version 1, an explicit allowlist of schema 4: sort mode, default and "all" views, groups and links in
@@ -110,7 +112,7 @@ public static class RozcestnikTransfer
                 string target = Redact(link.Path, out bool redacted);
                 // A locally marked incomplete link is always exported as incomplete.
                 if (link.IncompleteTarget && !redacted) (target, redacted) = (RedactedValue, true);
-                return new RozcestnikPortableLink(link.Id, link.Name, target, redacted, link.GroupId, Name(link.IconType), link.ColorId);
+                return new RozcestnikPortableLink(link.Id, link.Name, target, redacted, link.GroupId, Name(link.IconType), link.ColorId, link.Favorite, link.RecentRank);
             }).ToArray());
         Decode(portable);
         return portable;
@@ -139,8 +141,11 @@ public static class RozcestnikTransfer
                 return new GroupData(id, name, Parse<GroupIconType>(group.Icon), View(group.View));
             }).ToArray();
             RequireUniqueLinkIds(portable.Links.Select(link => link.Id));
+            var ranks = new HashSet<int>();
             var links = portable.Links.Select(link =>
             {
+                if (link.RecentRank is < 0 or > AppData.RecentLimit || link.RecentRank != 0 && !ranks.Add(link.RecentRank))
+                    throw new InvalidDataException("Záloha Pathfinderu obsahuje neplatné pořadí historie.");
                 string group = Id(link.GroupId);
                 if (!groupIds.Contains(group)) throw new InvalidDataException("Položka zálohy Pathfinderu odkazuje na neznámou skupinu.");
                 if (link.Color is null || !ItemColorPalette.IsValidId(link.Color))
@@ -153,7 +158,7 @@ public static class RozcestnikTransfer
                         "nebo nekonzistentně označený cíl. Komponentu Pathfinder nelze z této zálohy obnovit.");
                 return new LinkData(Id(link.Id), Text(link.Name, MaxName), target,
                     groups.First(item => item.Id.Equals(group, StringComparison.OrdinalIgnoreCase)).Id,
-                    Parse<ItemIconType>(link.Icon), ItemColorPalette.Get(link.Color).Id, link.TargetRedacted);
+                    Parse<ItemIconType>(link.Icon), ItemColorPalette.Get(link.Color).Id, link.TargetRedacted, link.Favorite, link.RecentRank);
             }).ToArray();
             return new(new(Parse<LinkSortMode>(portable.SortMode), View(portable.View), View(portable.AllView)), groups, links);
         }
@@ -298,14 +303,14 @@ public static class RozcestnikTransfer
 
     internal sealed record SettingsData(LinkSortMode Sort, ViewData View, ViewData All);
     internal sealed record GroupData(string Id, string Name, GroupIconType Icon, ViewData View);
-    internal sealed record LinkData(string Id, string Name, string Target, string GroupId, ItemIconType Icon, string Color, bool Redacted);
+    internal sealed record LinkData(string Id, string Name, string Target, string GroupId, ItemIconType Icon, string Color, bool Redacted, bool Favorite = false, int RecentRank = 0);
     internal sealed record Model(SettingsData Settings, GroupData[] Groups, LinkData[] Links)
     {
         public static Model Of(AppData? data) => data is null
             ? new(new(LinkSortMode.NameAscending, ViewData.Of(new ViewPreferences()), ViewData.Of(new ViewPreferences())), [], [])
             : new(new(data.Settings.SortMode, ViewData.Of(data.Settings), ViewData.Of(data.Settings.GetGroupView(LinkGroups.AllId))),
                 data.Groups.Select(group => new GroupData(group.Id, group.Name, group.Icon, ViewData.Of(data.Settings.GetGroupView(group.Id)))).ToArray(),
-                data.Links.Select(link => new LinkData(link.Id, link.Name, link.Path, link.GroupId, link.IconType, link.ColorId, link.IncompleteTarget)).ToArray());
+                data.Links.Select(link => new LinkData(link.Id, link.Name, link.Path, link.GroupId, link.IconType, link.ColorId, link.IncompleteTarget, link.Favorite, link.RecentRank)).ToArray());
     }
 }
 
@@ -343,6 +348,9 @@ internal static class RozcestnikRestorePlanner
         AppData candidate = mode == RestoreMode.Replace
             ? Replace(targetId, local, incoming, conflicts)
             : Merge(targetId, local, before, incoming, resolutions.ToDictionary(resolution => resolution.Key), conflicts);
+        // Independent histories may have the same positions after a merge. Stable order breaks ties.
+        if (mode == RestoreMode.Merge && candidate.Recent.GroupBy(item => item.RecentRank).Any(group => group.Count() > 1))
+            candidate.SetRecent(candidate.Recent);
         candidate.Normalize();
         return new(candidate, Changes(before, RozcestnikTransfer.Model.Of(candidate), local is not null), conflicts.ToArray());
     }
@@ -369,7 +377,7 @@ internal static class RozcestnikRestorePlanner
             data.Links.Add(new LinkItem
             {
                 Id = link.Id, Name = link.Name, Path = link.Target, GroupId = link.GroupId, IconType = link.Icon,
-                ColorId = link.Color, AdditionalData = Copy(own?.AdditionalData), IncompleteTarget = link.Redacted
+                ColorId = link.Color, AdditionalData = Copy(own?.AdditionalData), IncompleteTarget = link.Redacted, Favorite = link.Favorite, RecentRank = link.RecentRank
             });
         }
         data.Settings = settings;
@@ -467,7 +475,7 @@ internal static class RozcestnikRestorePlanner
             if (existing is not null)
             {
                 var own = new RozcestnikTransfer.LinkData(existing.Id, existing.Name, existing.Path, existing.GroupId,
-                    existing.IconType, existing.ColorId, existing.IncompleteTarget);
+                    existing.IconType, existing.ColorId, existing.IncompleteTarget, existing.Favorite, existing.RecentRank);
                 if (Same(own, link)) continue;
                 var key = new ConflictKey(targetId, item, RestoreConflictKind.Identity);
                 var resolution = decisions.GetValueOrDefault(key);
@@ -519,11 +527,12 @@ internal static class RozcestnikRestorePlanner
             {
                 existing.Name = link.Name; existing.Path = link.Target; existing.GroupId = link.GroupId;
                 existing.IconType = link.Icon; existing.ColorId = link.Color; existing.IncompleteTarget = link.Redacted;
+                existing.Favorite = link.Favorite; existing.RecentRank = link.RecentRank;
             }
             else data.Links.Add(new LinkItem
             {
                 Id = link.Id, Name = link.Name, Path = link.Target, GroupId = link.GroupId, IconType = link.Icon, ColorId = link.Color,
-                IncompleteTarget = link.Redacted
+                IncompleteTarget = link.Redacted, Favorite = link.Favorite, RecentRank = link.RecentRank
             });
         }
         return data;
@@ -557,7 +566,7 @@ internal static class RozcestnikRestorePlanner
         before is null ? null : describe(before), after is null ? null : describe(after));
 
     private static string Describe(RozcestnikTransfer.SettingsData settings) =>
-        $"Zobrazení · řazení {RozcestnikTransfer.Name(settings.Sort)} · výchozí {settings.View} · Vše {settings.All}";
+        $"Zobrazení · řazení {RozcestnikTransfer.Name(settings.Sort)} · výchozí {settings.View} · Oblíbené {settings.All}";
 
     private static string Describe(RozcestnikTransfer.GroupData group) =>
         $"Skupina {group.Name} · {RozcestnikTransfer.Name(group.Icon)} · {group.View}";
@@ -567,11 +576,13 @@ internal static class RozcestnikRestorePlanner
         $"{link.Name} · {RozcestnikTransfer.Redact(link.Target, out _)} · " +
         (model.Groups.FirstOrDefault(group => Ids.Equals(group.Id, link.GroupId))?.Name ?? link.GroupId) +
         $" · {RozcestnikTransfer.Name(link.Icon)} · {link.Color}" +
+        (link.Favorite ? " · oblíbené" : "") +
+        (link.RecentRank > 0 ? $" · historie č. {link.RecentRank}" : "") +
         (link.Redacted ? " · neúplný cíl bez citlivých údajů, doplňte ho ručně" : "");
 
     private static bool Same(RozcestnikTransfer.LinkData a, RozcestnikTransfer.LinkData b) =>
         a.Name == b.Name && a.Target == b.Target && Ids.Equals(a.GroupId, b.GroupId) && a.Icon == b.Icon && a.Color == b.Color &&
-        a.Redacted == b.Redacted;
+        a.Redacted == b.Redacted && a.Favorite == b.Favorite && a.RecentRank == b.RecentRank;
 
     private static bool SameTarget(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
     private static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= RozcestnikTransfer.MaxName &&

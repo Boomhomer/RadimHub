@@ -31,12 +31,12 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 | Modul | Stav | Priorita / orientační náročnost |
 | --- | --- | --- |
-| Pathfinder | Existující | Další rozšíření dle backlogu |
+| Pathfinder | Vydáno 1.16.1 | [Modernizace PF-A](PATHFINDER_MODERNIZATION.md) před Scribe |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
-| Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
+| Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
 | Mastermind | RH-065; redukovaný rozsah schválen 13. 12. 2026, implementace nezahájena | Střední, první vydání orientačně 6/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
@@ -57,7 +57,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
 | 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
-| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Další prioritou je Scribe. |
+| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Následuje modernizace Pathfinderu a potom Scribe. |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -186,12 +186,15 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 ## Produktový backlog (77 stabilních RH-ID)
 
 ### Pathfinder (Rozcestník)
+
+Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A je dokončen na `feature/pathfinder-modernization`. PF-B (RH-019 a RH-022), PF-C (RH-021 a RH-053) a PF-D (dokončení a vydání) čekají na další pokyn.
+
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | Plán |
-| RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | Plán |
+| RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | PF-A na pracovní větvi |
+| RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | PF-A na pracovní větvi |
 | RH-019 | Ruční Drag & Drop řazení položek a skupin, trvalé pořadí, chování při filtrování | Prověřit existující řazení |
-| RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; návrh limitu 20 | Plán |
+| RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; limit 20 | PF-A na pracovní větvi |
 | RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
 | RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Plán |
 | RH-047 | Nový tyrkysový artwork (kompas), Hero/Background/Compact, oba motivy, DPI | Hotovo v RH-066 RN-05 (7. 12. 2026): kompas s cestami plošného spoje ze sdíleného modelu, ikona okna a tray generovaná z něj; místo dodaného SVG schválený návrh B |
@@ -256,7 +259,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-073 | Vestavěné konverzní předvolby z ImageConversionPresets (Produktové fotografie, Energetické štítky), jasně odlišené od uživatelských profilů (audit K-04) | Hotovo v IC-E5 (Produktová fotografie, Energetický štítek; neuložené změny profilu, bez automatického vzniku profilu); v `main` od Prism 0.7.0 |
 | RH-074 | Zachování seznamu souborů a výsledků po zavření záložky a po restartu; návrh trvalého ukládání a životního cyklu, přesunuté nebo odstraněné zdroje, bez automatického opakování dokončených konverzí; provázání s RH-039 (audit K-05) | Hotovo v IC-E6 až IC-E6.2 (pracovní seznam `worklist.json` s revizemi, poslední výsledky, přerušené dávky, evidence vlastních stažených souborů se SHA-256); v `main` od Prism 0.7.0; trvalá historie RH-039 mimo rozsah a dál otevřená |
 | RH-075 | Vyhledávání v seznamu souborů, filtrování podle výsledku, návrat filtru „jen chyby“, použitelnost při velkém počtu položek (audit K-06) | Hotovo v IC-E7 a IC-E7.1 (hledání, filtry stavu a formátu, rozsah dávky, výběr podle identity, 2 000 položek bez blokování; IC-F změřeno 5 000 položek); v `main` od Prism 0.7.0 |
-| RH-076 | Otevření originálního souboru a zobrazení v Průzkumníku s označením souboru přes vhodnou společnou infrastrukturu s Pathfinderem (audit K-07, souvisí s RH-001) | Pro Prism hotovo v IC-E7 a IC-E7.1 (sdílená `RadimHub.Controls.ShellLocations` v Controls 0.3.0, ověřeno skutečným shellem); v `main` od Prism 0.7.0; Pathfinder zatím nemigrován (RH-001 zůstává plánem) |
+| RH-076 | Otevření originálního souboru a zobrazení v Průzkumníku s označením souboru přes vhodnou společnou infrastrukturu s Pathfinderem (audit K-07, souvisí s RH-001) | Pro Prism hotovo v IC-E7 a IC-E7.1 (sdílená `RadimHub.Controls.ShellLocations` v Controls 0.3.0, ověřeno skutečným shellem); v `main` od Prism 0.7.0; Pathfinder navazuje v PF-A (RH-001) |
 
 Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a publikaci. Zachovat výchozí chování a zpětnou kompatibilitu.
 
@@ -578,7 +581,7 @@ detailní rozsah, migrace preferencí a testování se schválí samostatně.
 
 ## RH-071 – System Tray Integration
 
-**Vydáno a uzavřeno 14. 12. 2026** včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. [Závěrečný report a omezení](SYSTEM_TRAY_RH071.md). Další prioritou zůstává Scribe.
+**Vydáno a uzavřeno 14. 12. 2026** včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. [Závěrečný report a omezení](SYSTEM_TRAY_RH071.md). Následuje modernizace Pathfinderu a potom Scribe.
 
 - ST-00 sjednotil rozměry aktivních a připravovaných karet na Domů.
 - ST-A přidal společnou ikonu RadimNexusu. Dvojklik obnoví okno, nabídka zpřístupňuje také přehled úloh, Nastavení a skutečné ukončení. Pathfinder si zachovává aktivaci a zkratku.

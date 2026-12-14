@@ -13,6 +13,7 @@ internal static class RozcestnikThemeTests
 {
     public static void Register(Action<string, Action> run, string? screenshots = null)
     {
+        run("PF-A: Pathfinder", () => RadimNexusTests.Pathfinder(screenshots));
         run("UI: condensed view fills the viewport before deferred rendering", () => CondensedViewport(screenshots));
         run("UI: Rozcestnik remembers first theme and isolates module instances", Initial);
         run("UI: theme changes preserve search, group, scroll, controls and original JSON in all views", State);
@@ -286,6 +287,7 @@ internal static class RozcestnikThemeTests
                 folders ? System.IO.Path.Combine(_root, "folder") : sample ? @"Projekty\" + names[index % names.Length] + ".pdf" : System.IO.Path.Combine(_root, "item-" + index + ".txt"),
                 index % 2 == 0 ? LinkGroups.WorkId : data.Groups[1].Id, folders ? ItemIconType.Folder : ItemIconType.File,
                 ItemColorPalette.All[index % ItemColorPalette.All.Count].Id)).ToList();
+            data.Links.ForEach(item => item.Favorite = true);
             Check(store.TrySave(data, out _), "Fixture save failed");
             Module = provider is null ? new RozcestnikModule(Path) : new RozcestnikModule(Path, provider);
             Host = new ModuleHost([Module], new(_root), Tasks); Shell = new MainForm(Host, Tasks, new(System.IO.Path.Combine(_root, "shell")));

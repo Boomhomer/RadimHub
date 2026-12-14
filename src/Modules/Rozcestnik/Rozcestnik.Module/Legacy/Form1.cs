@@ -92,7 +92,9 @@ public partial class Form1 : UserControl
     private Control? _emptyStateControl;
 
     private List<LinkItem> Items => _appData.Links;
-    private ViewPreferences CurrentView => _appData.Settings.GetGroupView(_selectedGroupId);
+    private bool ShowingRecent => _selectedGroupId == LinkGroups.RecentId;
+    private string ViewId => ShowingRecent ? LinkGroups.AllId : _selectedGroupId;
+    private ViewPreferences CurrentView => _appData.Settings.GetGroupView(ViewId);
 
     public Form1()
         : this(new LinkStore(AppPaths.LinksFilePath))
@@ -418,7 +420,7 @@ public partial class Form1 : UserControl
 
     private void RebuildGroupButtons()
     {
-        if (_selectedGroupId != LinkGroups.AllId &&
+        if (ViewId != LinkGroups.AllId &&
             LinkGroups.FindById(_appData.Groups, _selectedGroupId) is null)
         {
             _selectedGroupId = LinkGroups.AllId;
@@ -429,7 +431,8 @@ public partial class Form1 : UserControl
         _groupsPanel.Controls.Add(CreateGroupButton(
             LinkGroups.AllId,
             LinkGroups.AllName,
-            UiIcon.Home));
+            UiIcon.Star));
+        _groupsPanel.Controls.Add(CreateGroupButton(LinkGroups.RecentId, LinkGroups.RecentName, UiIcon.Clock));
 
         foreach (LinkGroup group in _appData.Groups)
         {
@@ -842,6 +845,12 @@ public partial class Form1 : UserControl
 
     private void SortButton_Click(object? sender, EventArgs e)
     {
+        if (ShowingRecent)
+        {
+            ChangeHistory(null);
+            return;
+        }
+
         var menu = new ContextMenuStrip
         {
             AutoSize = true
@@ -902,7 +911,11 @@ public partial class Form1 : UserControl
 
     private void UpdateSortButton()
     {
-        _sortButton.Text = LinkQuery.GetDisplayName(_sortMode);
+        _sortButton.Text = ShowingRecent ? "Vymazat historii" : LinkQuery.GetDisplayName(_sortMode);
+        _sortButton.AccessibleName = ShowingRecent ? "Vymazat historii" : "Změnit řazení";
+        _sortButton.Icon = ShowingRecent ? UiIcon.None : UiIcon.Sort;
+        _sortButton.TrailingIcon = ShowingRecent ? UiIcon.None : UiIcon.ChevronDown;
+        _sortButton.Enabled = !ShowingRecent || Items.Any(item => item.RecentRank > 0);
         _sortButton.Invalidate();
     }
 
@@ -929,6 +942,8 @@ public partial class Form1 : UserControl
 
         _isKeyboardSelectionVisible = false;
         _itemRenderTimer.Stop();
+        UpdateSortButton();
+        _searchBox.PlaceholderText = _selectedGroupId == LinkGroups.AllId ? "Hledat ve všech skupinách…" : "Hledat podle názvu…";
 
         _tilesPanel.BeginUpdate();
         _tilesPanel.SuspendLayout();
@@ -1121,8 +1136,9 @@ public partial class Form1 : UserControl
         bool hasSearch = _searchBox.Text.Trim().Length > 0;
         string message = _searchBox.Text.Trim().Length > 0
             ? "Pro zadané hledání nebyly nalezeny žádné položky."
+            : ShowingRecent ? "Zde se zobrazí až 20 naposledy otevřených položek."
             : _selectedGroupId == LinkGroups.AllId
-                ? "Přidejte položku tlačítkem nebo ji přetáhněte do okna."
+                ? "Ve skupině nebo ve výsledcích hledání označte položku hvězdičkou."
                 : $"Ve skupině {GetGroupName(_selectedGroupId)} " +
                   "zatím nejsou žádné položky.";
 
@@ -1177,7 +1193,8 @@ public partial class Form1 : UserControl
         textLayout.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
-            Text = hasSearch ? "Žádné výsledky" : "Prázdný rozcestník",
+            Text = hasSearch ? "Žádné výsledky" : ShowingRecent ? "Historie je prázdná" :
+                _selectedGroupId == LinkGroups.AllId ? "Zatím žádné oblíbené" : "Prázdná skupina",
             ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(11F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
@@ -1434,6 +1451,8 @@ public partial class Form1 : UserControl
         });
 
         card.OpenRequested += (_, _) => OpenItem(item);
+        card.FavoriteRequested += (_, _) => ToggleFavorite(item);
+        card.LocationRequested += (_, _) => OpenLocation(item);
         card.CopyRequested += (_, _) => CopyItemPath(item);
         card.MenuRequested += (_, _) => ShowItemMenu(item, card, card.MenuAnchor);
         card.HoverChanged += (_, _) =>
@@ -1460,6 +1479,39 @@ public partial class Form1 : UserControl
         }
 
         return card;
+    }
+
+    private void ToggleFavorite(LinkItem item)
+    {
+        item.Favorite = !item.Favorite;
+        if (!TrySaveData()) { item.Favorite = !item.Favorite; return; }
+        if (_itemControlCache.TryGetValue(item, out var card)) card.RefreshFavorite();
+        if (_selectedGroupId == LinkGroups.AllId && string.IsNullOrWhiteSpace(_searchBox.Text))
+            DisplayItems(reuseItemControls: true);
+    }
+
+    private void ChangeHistory(LinkItem? opened)
+    {
+        if (opened?.RecentRank == 1) return;
+        var previous = _appData.Recent.Select(item => (Item: item, Rank: item.RecentRank)).ToArray();
+        if (opened is null) _appData.SetRecent([]);
+        else _appData.SetRecent(_appData.Recent.Prepend(opened));
+        if (!TrySaveData())
+        {
+            if (opened is not null) opened.RecentRank = 0;
+            foreach (var entry in previous) entry.Item.RecentRank = entry.Rank;
+            return;
+        }
+        if (ShowingRecent) DisplayItems(reuseItemControls: true);
+    }
+
+    private async void OpenLocation(LinkItem item)
+    {
+        if (!item.HasLocation) return;
+        string path = item.Path.Trim();
+        string? problem = await Task.Run(() => LinkTarget.OpenLocation(path));
+        if (problem is not null && !IsDisposed && !Disposing && Visible)
+            MessageBox.Show(this, problem, "Umístění nelze otevřít", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void CopyItemPath(LinkItem item)
@@ -1744,7 +1796,9 @@ public partial class Form1 : UserControl
                 "Chyba",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
+            return;
         }
+        ChangeHistory(item);
     }
 
     private void GroupButton_Click(object? sender, EventArgs e)
@@ -1803,7 +1857,7 @@ public partial class Form1 : UserControl
                 dialog.GroupReassignments);
         }
 
-        if (_selectedGroupId != LinkGroups.AllId &&
+        if (ViewId != LinkGroups.AllId &&
             LinkGroups.FindById(_appData.Groups, _selectedGroupId) is null)
         {
             string reassignedGroupId = ResolveGroupReassignment(
@@ -2003,6 +2057,10 @@ public partial class Form1 : UserControl
             menu.Items.Add("Otevřít", null, (_, _) => OpenItem(item));
         ToolStripItem copyItem =
             menu.Items.Add("Kopírovat cestu", null, (_, _) => CopyItemPath(item));
+        if (item.HasLocation)
+            menu.Items.Add("Otevřít umístění", null, (_, _) => OpenLocation(item)).Padding = new Padding(7, 5, 9, 5);
+        menu.Items.Add(item.Favorite ? "Odebrat z oblíbených" : "Přidat do oblíbených", null,
+            (_, _) => ToggleFavorite(item)).Padding = new Padding(7, 5, 9, 5);
         ToolStripItem editItem =
             menu.Items.Add("Upravit", null, (_, _) => EditItem(item));
 
@@ -2086,7 +2144,7 @@ public partial class Form1 : UserControl
             CurrentView.ListColumnCount,
             CurrentView.CondensedColumnCount,
             _linkStore.FilePath,
-            _selectedGroupId == LinkGroups.AllId ? LinkGroups.AllName : GetGroupName(_selectedGroupId));
+            ShowingRecent ? LinkGroups.RecentName : _selectedGroupId == LinkGroups.AllId ? LinkGroups.AllName : GetGroupName(_selectedGroupId));
 
         if (UiTheme.Follow(dialog, this).ShowDialog(this) != DialogResult.OK)
         {
@@ -2107,7 +2165,7 @@ public partial class Form1 : UserControl
 
         if (!TrySaveData())
         {
-            _appData.Settings.GroupViews[_selectedGroupId] = previousView;
+            _appData.Settings.GroupViews[ViewId] = previousView;
             _sortMode = previousSortMode;
             _appData.Settings.SortMode = previousSortMode;
         }

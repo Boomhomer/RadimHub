@@ -301,6 +301,7 @@ internal static class UpstreamUiRegressionTests
             Data.Links = Enumerable.Range(0, count).Select(index =>
                 LinkItem.Create($"Položka {index:00}", System.IO.Path.Combine(_directory, "folder-" + index),
                     index % 2 == 0 ? "a" : "b", ItemIconType.Folder, "blue")).ToList();
+            Data.Links.ForEach(item => item.Favorite = true);
             Data.Normalize();
             Check(Store.TrySave(Data, out _));
             Form = new Form1(Store, result, provider, systemIntegration: false) { Dock = DockStyle.Fill };
