@@ -14,6 +14,31 @@ internal enum CardPresentation
     Line
 }
 
+internal sealed record HomeCardMetrics(HomeCards Options, CardPresentation Presentation)
+{
+    internal float Tier => (int)Options.Size / 2f;
+    internal bool IsCompact => Options.Style == HomeCardStyle.Compact;
+    internal bool DockItem => Presentation == CardPresentation.Dock;
+    internal bool Full => Presentation == CardPresentation.Card && !IsCompact;
+    internal float TitleSize => (DockItem ? 14 : Full ? 18 : 16) + 3 * Tier;
+    internal float Pad => ModuleLayoutTokens.NavigationPadding + 4 * Tier;
+
+    internal int Height(float scale)
+    {
+        float height = DockItem ? (56 + 12 * Tier) - (IsCompact ? 10 : 0)
+            : IsCompact ? 58 + 18 * Tier : Full ? 104 + 28 * Tier : 76 + 20 * Tier;
+        return (int)Math.Ceiling(height * scale);
+    }
+
+    internal int DockWidth(string title, float scale, bool live = false)
+    {
+        using var font = HubDrawing.Font(TitleSize, FontStyle.Bold);
+        float name = ModuleCard.MeasureGraphics.MeasureString(title, font).Width;
+        if (live) name = Math.Max(name, 138);
+        return (int)Math.Ceiling((Pad * 2 + name + (IsCompact ? 44 : 68)) * scale);
+    }
+}
+
 /// <summary>
 /// Home item of a registered module (RH-066 RN-03, presentations since RN-03.1). The same control serves every home
 /// layout, so a layout switch creates and disposes nothing: the module's existing Hero artwork or identity glyph, its
@@ -24,10 +49,8 @@ public sealed class ModuleCard : HubButton
 {
     internal const float Radius = 8;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal HomeCards Options { get; set { field = value; Invalidate(); } } = new();
-    internal float Tier => (int)Options.Size / 2f;
-    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal CardPresentation Presentation { get; set { if (field == value) return; field = value; Invalidate(); } }
+    internal HomeCardMetrics Metrics { get; set { field = value; Invalidate(); } } = new(new(), CardPresentation.Card);
+    internal CardPresentation Presentation => Metrics.Presentation;
     public ModuleInfo Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
     internal bool IsSettings { get; }
@@ -56,26 +79,8 @@ public sealed class ModuleCard : HubButton
         return resize;
     }
 
-    private bool IsCompact => Options.Style == HomeCardStyle.Compact;
-    private bool DockItem => Presentation == CardPresentation.Dock;
-    private bool Full => Presentation == CardPresentation.Card && !IsCompact;
-    private float TitleSize => (DockItem ? 14 : Full ? 18 : 16) + 3 * Tier;
-    private float Pad => ModuleLayoutTokens.NavigationPadding + 4 * Tier;
-
-    internal int HeightForWidth(int width)
-    {
-        float height = DockItem ? (56 + 12 * Tier) - (IsCompact ? 10 : 0)
-            : IsCompact ? 58 + 18 * Tier : Full ? 104 + 28 * Tier : 76 + 20 * Tier;
-        return (int)Math.Ceiling(height * DpiScale);
-    }
-
-    internal int DockWidth()
-    {
-        using var font = HubDrawing.Font(TitleSize, FontStyle.Bold);
-        float name = MeasureGraphics.MeasureString(Module.Name, font).Width;
-        if (_liveText is not null) name = Math.Max(name, 138);
-        return (int)Math.Ceiling((Pad * 2 + name + (IsCompact ? 44 : 68)) * DpiScale);
-    }
+    internal int HeightForWidth(int width) => Metrics.Height(DpiScale);
+    internal int DockWidth() => Metrics.DockWidth(Module.Name, DpiScale, _liveText is not null);
 
     /// <summary>Measured height of at most <paramref name="lines"/> wrapped lines.</summary>
     internal static float Measure(string text, Font font, float width, int lines)
@@ -94,7 +99,7 @@ public sealed class ModuleCard : HubButton
         float w = Width / DpiScale, h = Height / DpiScale;
         if (w < 8 || h < 8) return;
         bool active = Hovered || Focused;
-        bool watermark = Options.Style == HomeCardStyle.Watermark;
+        bool watermark = Metrics.Options.Style == HomeCardStyle.Watermark;
         Color surface = contrast ? SystemColors.Window : VisualProfile.Surface(Palette, Hovered, Pressed);
         Color ink = contrast ? SystemColors.WindowText : VisualProfile.Ink(Palette);
         Color text = contrast ? SystemColors.WindowText : Palette.Text;
@@ -103,7 +108,7 @@ public sealed class ModuleCard : HubButton
         using var fill = new SolidBrush(surface);
         g.FillPath(fill, shape);
 
-        float pad = Full ? Math.Min(Pad - 2, h / 11) : Pad, artWidth = DockItem ? (IsCompact ? 38 : 60) : Math.Min(w * .36f, h * 1.36f);
+        float pad = Metrics.Full ? Math.Min(Metrics.Pad - 2, h / 11) : Metrics.Pad, artWidth = Metrics.DockItem ? (Metrics.IsCompact ? 38 : 60) : Math.Min(w * .36f, h * 1.36f);
         float available = Math.Max(1, w - pad * 2 - artWidth);
         if (!contrast)
         {
@@ -119,7 +124,7 @@ public sealed class ModuleCard : HubButton
                     Palette.AccentLight, 1.35f);
             }
             else ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
-            float opacity = (watermark ? .38f : 1f) * (1 - Options.Transparency / 100f);
+            float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
             if (opacity < 1)
             {
                 using var veil = new SolidBrush(Color.FromArgb((int)(255 * (1 - opacity)), surface));
@@ -128,23 +133,23 @@ public sealed class ModuleCard : HubButton
             g.Restore(clip);
         }
 
-        using var title = HubDrawing.Font(TitleSize, FontStyle.Bold);
-        using var body = HubDrawing.Font(13 + 2 * Tier);
+        using var title = HubDrawing.Font(Metrics.TitleSize, FontStyle.Bold);
+        using var body = HubDrawing.Font(13 + 2 * Metrics.Tier);
         float titleHeight = title.GetHeight(MeasureGraphics) + 2;
         float bodyHeight = body.GetHeight(MeasureGraphics) + 1;
-        bool liveDock = DockItem && _liveText is not null;
-        float y = DockItem ? (h - titleHeight - (liveDock ? bodyHeight : 0)) / 2 : Full ? pad - 1 :
-            (h - titleHeight - 2 - bodyHeight * (IsCompact ? 1 : 2)) / 2;
+        bool liveDock = Metrics.DockItem && _liveText is not null;
+        float y = Metrics.DockItem ? (h - titleHeight - (liveDock ? bodyHeight : 0)) / 2 : Metrics.Full ? pad - 1 :
+            (h - titleHeight - 2 - bodyHeight * (Metrics.IsCompact ? 1 : 2)) / 2;
         HubDrawing.Text(g, Module.Name, title, text, new(pad, y, available, titleHeight));
-        if (!DockItem || liveDock)
+        if (!Metrics.DockItem || liveDock)
         {
-            y += titleHeight + (Full ? 3 : 2);
+            y += titleHeight + (Metrics.Full ? 3 : 2);
             HubDrawing.Text(g, _liveText ?? Module.Description, body, muted,
-                new(pad, y, available, bodyHeight * (IsCompact || liveDock ? 1 : 2)), wrap: !IsCompact && !liveDock, top: true);
+                new(pad, y, available, bodyHeight * (Metrics.IsCompact || liveDock ? 1 : 2)), wrap: !Metrics.IsCompact && !liveDock, top: true);
         }
-        if (Full)
+        if (Metrics.Full)
         {
-            using var small = HubDrawing.Font(12 + Tier);
+            using var small = HubDrawing.Font(12 + Metrics.Tier);
             if (!IsSettings) HubDrawing.Text(g, "v" + Module.Version, small, muted, new(pad, h - pad - 18, available - 22, 18));
             HubDrawing.Icon(g, HubIcon.Arrow, new(pad + available - 18, h - pad - 17, 16, 16), ink, 1.6f);
         }

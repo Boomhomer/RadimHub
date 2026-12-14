@@ -25,6 +25,7 @@ internal static partial class RadimNexusTests
     {
         run("MEM-02A: pin and unpin, one shared state, editor switch keeps unsaved text, move, delete, restart, tab close", MemoirPinShared);
         run("MEM-02A: write failure, restore freeze and read-only data protect Home edits too", MemoirPinProtection);
+        run("ST-00: shared card sizes in all Home layouts", () => HomeCardSizes(screenshots));
         run("MEM-02B: Home board in all four layouts, InfoCenter, hide, edit across layouts, open the original, Settings tab", MemoirHomeLayouts);
         run("MEM-02C: Backup V2 round trip of Memoir, saved Home edits, untouched components, archive without Memoir", MemoirBackupRoundTrip);
         if (screenshots is not null) run("MEM-02B: capture the Home board in the four layouts", () => MemoirHomeShots(screenshots));
@@ -319,6 +320,45 @@ internal static partial class RadimNexusTests
 
     private static readonly HomeLayoutKind[] BoardLayouts =
         [HomeLayoutKind.ClassicGrid, HomeLayoutKind.DashboardWorkspace, HomeLayoutKind.ApplicationDock, HomeLayoutKind.EditorialWorkspace];
+
+    private static void HomeCardSizes(string? screenshots)
+    {
+        if (screenshots is not null) Directory.CreateDirectory(screenshots);
+        foreach (bool dark in new[] { false, true })
+        {
+            using var shell = new HomeShell(new(Notes: true, InfoCenter: true), dark, new Size(1280, 860));
+            HubHome home = shell.Home;
+            foreach (HomeLayoutKind layout in BoardLayouts)
+            {
+                home.Mode = layout;
+                foreach (HomeCardSize size in Enum.GetValues<HomeCardSize>())
+                foreach (HomeCardStyle style in Enum.GetValues<HomeCardStyle>())
+                {
+                    home.SetCards(new(style, size));
+                    Settle(home);
+                    string state = $"{layout}-{style}-{size}-{(dark ? "dark" : "light")}";
+                    Control[] cards = [.. home.Controls.OfType<ModuleCard>(), .. home.PlannedCards];
+                    Check(cards.All(c => c.Visible && c.Size == home.Cards[0].Size), "Card size mismatch " + state);
+                    Check(home.PlannedCards.All(c => !c.TabStop && !c.CanSelect), "Focusable placeholder " + state);
+                    CheckBoard(home, state);
+                    foreach (Control card in cards)
+                        Check(home.Controls.Cast<Control>().All(other => other == card || !other.Visible ||
+                            !card.Bounds.IntersectsWith(other.Bounds)), "Overlap " + card.Name + " " + state);
+                    if (screenshots is null || (layout, style, size, dark) is not
+                        ((HomeLayoutKind.ClassicGrid, HomeCardStyle.Classic, HomeCardSize.Standard, false) or
+                         (HomeLayoutKind.DashboardWorkspace, HomeCardStyle.Watermark, HomeCardSize.Large, true) or
+                         (HomeLayoutKind.ApplicationDock, HomeCardStyle.Compact, HomeCardSize.Compact, false) or
+                         (HomeLayoutKind.EditorialWorkspace, HomeCardStyle.Classic, HomeCardSize.Large, true))) continue;
+                    home.ScrollControlIntoView(home.PlannedCards[0]); Settle(home);
+                    using Bitmap shot = Capture(shell.Form);
+                    shot.Save(Path.Combine(screenshots, state + ".png"), ImageFormat.Png);
+                    home.AutoScrollPosition = Point.Empty;
+                }
+                home.SetCards(new(HidePlanned: true)); Settle(home);
+                Check(home.PlannedCards.All(c => !c.Visible) && home.Cards.All(c => c.Visible), "Hide " + layout);
+            }
+        }
+    }
 
     private static void MemoirHomeLayouts()
     {
