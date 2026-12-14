@@ -1,7 +1,7 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
 Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-079; další volné ID je RH-080.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-080; další volné ID je RH-081.
 
 ## Aktuální základ v `main`
 
@@ -183,11 +183,11 @@ automatika po výslovném zapnutí. V1 zůstává beze změny. Výsledky jsou au
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 
-## Produktový backlog (77 stabilních RH-ID)
+## Produktový backlog (78 stabilních RH-ID)
 
 ### Pathfinder (Rozcestník)
 
-Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A a PF-B jsou dokončeny na `feature/pathfinder-modernization`. PF-C (RH-021 a RH-053) a PF-D (dokončení a vydání) čekají na další pokyn.
+Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A, PF-B a PF-C jsou dokončeny na `feature/pathfinder-modernization`. PF-D (dokončení a vydání) čeká na další pokyn.
 
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
@@ -195,10 +195,10 @@ Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), pot
 | RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | PF-A na pracovní větvi |
 | RH-019 | Ruční Drag & Drop řazení položek a skupin, trvalé pořadí, chování při filtrování | PF-B na pracovní větvi |
 | RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; limit 20 | PF-A na pracovní větvi |
-| RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
+| RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | PF-C na pracovní větvi |
 | RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | PF-B na pracovní větvi (bez náhrady části cesty, ta zůstává volitelným kandidátem) |
 | RH-047 | Nový tyrkysový artwork (kompas), Hero/Background/Compact, oba motivy, DPI | Hotovo v RH-066 RN-05 (7. 12. 2026): kompas s cestami plošného spoje ze sdíleného modelu, ikona okna a tray generovaná z něj; místo dodaného SVG schválený návrh B |
-| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | Schváleno, střední priorita, 3/10 |
+| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | PF-C na pracovní větvi (FileTypeIcons v Controls, integrován jen Pathfinder) |
 | RH-068 | Převod datového souboru `links.json` ze schématu 3 na schéma 4 se souhlasem uživatele a přesnou zálohou; ostatní starší schémata zůstávají odmítnutá ([návrh zadání](RH-068_PATHFINDER_SCHEMA_MIGRATION.md)) | Návrh, čeká na schválení |
 
 Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schématu 4 a ochranu souběhu. Migraci a dopad na samostatný Rozcestník výslovně posoudit; nepřepisovat neznámá či poškozená data. Opravit známý kontrast karty, pokud souvisí s etapou. Dodržet [designový standard](MODULE_DESIGN_GUIDELINES.md).
@@ -239,6 +239,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Uzavřeno v ADX, pravý panel Domů |
 | RH-071 | System Tray Integration – provoz celého RadimNexusu v systémové oblasti Windows | Vydáno 14. 12. 2026 |
 | RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Uzavřeno a vydáno 13. 12. 2026 |
+| RH-080 | Samostatně svisle posuvné sidebary: levé navigační a pravé informační či nastavovací panely se posouvají nezávisle na hlavní ploše i sobě navzájem. Kolečko nad panelem, posuvník při nedostatku místa, pevná záhlaví a ovládání, zachování pozice při přepínání záložek. Domů, InfoCenter, Nastavení a moduly, přednostně společné řešení ([designový standard](MODULE_DESIGN_GUIDELINES.md#6-umístění-a-rozložení)) | Schválený požadavek (14. 12. 2026), zatím bez implementace |
 
 ### Prism (Image Converter)
 | ID | Požadavek a zbývající rozsah | Stav |

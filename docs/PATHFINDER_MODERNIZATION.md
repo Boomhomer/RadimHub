@@ -2,6 +2,15 @@
 
 Po vydání RH-071 má přednost modernizace Pathfinderu, po ní Scribe. Výchozí `main` je `a8f1531` s Pathfinderem 1.16.1 a Shellem 0.11.0.
 
+## PF-C – schválené zadání · 14. 12. 2026
+
+Navazuje na PF-B (`ab13a30`) na `feature/pathfinder-modernization`.
+
+- RH-021: neblokující kontrola dostupnosti lokálních a UNC cílů mimo UI vlákno. Rozšířit existující mechanismus. Rozlišit dostupné, neexistující, nedostupné (síť, oprávnění, timeout) a neověřené cíle. URL a příkazy se neověřují. Paměťová cache s omezenou platností, omezená souběžnost, žádná neomezená fronta. Překreslení nespouští nový dotaz, ruční obnova je v UI, přednost mají zobrazené položky. Zastaralé výsledky nepřepíší aktuální stav. Timeout nesmí množit blokující operace a ukončení nečeká na síť. Stav se zobrazuje nenápadně ve stávajících kartách. Kontrola nemění data ani nebrání spuštění.
+- RH-053: sdílený katalog a renderer FileTypeIcons ve stávající sdílené knihovně, integrace jen v Pathfinderu. Motiv dokumentu se symbolem, zkratkou a barvou, čitelnost nezávisí jen na barvě. Výběr podle přípony bez ohledu na velikost písmen, složené přípony mají přednost. Priorita: ručně zvolená ikona > ikona formátu > obecný soubor. Bez čtení obsahu souborů a registru. Sada 28 formátů dle roadmapy, RHA jen rezerva. Všechny režimy, oba motivy, DPI, omezená cache, zachovaný výkon a schéma 4.
+- Dokumentace: zapsat schválený požadavek na samostatně posuvné sidebary (RH-080) do designového standardu a roadmapy, bez implementace.
+- Zachovat PF-A, PF-B, tray, aktivaci, schéma 4, ochranu zápisu, přenos a Backup V2. Bez RH-068, Scribe a hromadné náhrady cest. Nejvýše 10 minut aktivního cíleného ověřování mimo build, bez plošné regrese, malé izolované profily, bez skutečných dat a bez potřeby síťového serveru. Kompletní Release win-x64 s XmlWorkerem. Commit a push jen na pracovní větev, bez změny verzí, merge, tagu a vydání. PF-D a Scribe nezahajovat.
+
 ## PF-B – schválené zadání · 14. 12. 2026
 
 Radim schválil RH-019 a RH-022 na domácím počítači, návazně na PF-A na `feature/pathfinder-modernization`. Pro osobní katalog běžných skupin a odkazů jde o ruční Drag & Drop pořadí položek uvnitř skupiny a skupin v navigaci, Ctrl/Shift výběr a hromadný přesun, změnu oblíbených a odstranění odkazů po jednom potvrzení. Ruční přesun se nepoužije při hledání, automatickém řazení a v historii; oblíbené zůstávají pohledem na původní položky. Pořadí, identity a stav položek musí přežít restart, export/import a Backup V2 ve schématu 4. Hromadné změny mají jediný bezpečný zápis s návratem při selhání. Skutečné soubory a složky se nemažou.
@@ -68,6 +77,53 @@ Cíleně, izolované dočasné profily, celkem asi 1,5 minuty běhu testů a kr�
 - Jednorázové odepření zápisu z PF-A se v šesti bězích nevyskytlo.
 - Neověřeno: fyzické tažení myší (smyčka OLE Drag & Drop). Ověřena logika přesunu, vykreslení indikátoru a potlačení otevření po zahájení tahu. Publikovaný EXE nebyl spuštěn: bez testovacího hooku by použil skutečný profil a dostupný hook spouští jen celou sadu scénářů obnovy. Shell, tray a integrace se nezměnily. Neověřeno dále DPI mimo 100 %, starší sestavení a plošná regrese.
 
-## Stav předání
+### Předání PF-B
 
 RH-019 a RH-022 jsou dokončeny na `feature/pathfinder-modernization` (implementace `6831178`), společně s PF-A. Kompletní Release win-x64 je v `artifacts/current` z commitu `6831178`: 236 souborů včetně `RadimHub.Shell.exe` a `XmlWorker/RadimHub.XmlWorker.exe`, publikace bez chyb a varování, před výměnou neběžel žádný proces RadimHubu. Počet souborů se liší od 255 v PF-A na jiném počítači, rozdíl nebyl zkoumán. ProductVersion: Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0, Integration 2.1.0, Backup 2.0.0, XmlWorker 0.4.0, vše `+6831178`. Verze se nemění, nové funkce Pathfinderu patří k plánovanému zvýšení MINOR v PF-D. Na jiném počítači je nutné sestavení zopakovat. Doporučený další krok: Radim si vyzkouší skutečné tažení myší v `artifacts/current`, potom pokyn k PF-C. Bez merge, tagu a vydání. PF-C, PF-D, RH-068 ani Scribe nebyly zahájeny.
+
+## Závěrečný report PF-C · 14. 12. 2026
+
+**GO pro předání PF-C na pracovní větvi.** Bez vydání. Před zahájením se lokální i vzdálená větev shodovaly na `ab13a30`. Pracovní strom obsahoval jen cizí změnu `tests/RadimHub.ImageBatch.Tests/packages.lock.json`, ta zůstala necommitovaná a nedotčená. Implementace je v commitu `e7edeb8`.
+
+### RH-021 – dostupnost cest
+
+- Výchozí stav: sdílený `ShellLocations.Check` už rozlišoval chybějící a nedostupný cíl. `FolderMetadataProvider` řešil metadata složek mimo UI vlákno s cache a omezenou souběžností. Obojí zůstalo beze změny. Nový `PathAvailabilityProvider` sondu `ShellLocations.Check` volá a vzor poskytovatele přebírá.
+- Stavy: Dostupné, Chybí (kořen disku nebo sdílení je dosažitelný a cíl tam není), Nedostupné (síť, nepřipojený disk, oprávnění, chyba I/O nebo timeout) a Neověřeno. Neověřují se URL, názvy příkazů, relativní ani neúplné cíle (stejné pravidlo jako u otevření umístění z PF-A).
+- Limity: cache v paměti 2 minuty, nejvýše 512 záznamů. Současně běží nejvýše 3 kontroly a ve frontě může čekat nejvýše 256, další zůstanou neověřené do příštího zobrazení. Timeout je 4 s a hlásí stav Nedostupné. Zablokovaná operace označí svůj kořen (disk nebo `\\server\sdílení`) a další cíle na něm se do jejího konce hlásí jako nedostupné bez nového I/O. Zablokované operace mohou být nejvýše 4. Po dosažení limitu se nové kontroly odkládají jako neověřené, i lokální.
+- UI: kontrolu spouští jen vytvoření karty, tedy viditelná oblast v pořadí vykreslování. Opakované překreslení a přepnutí pohledu používají stav karty a cache. **F5** nebo „Znovu ověřit dostupnost (F5)“ v nabídce položky zahodí cache a ověří znovu, nejdřív zobrazené karty. Výsledek po obnově, úpravě cesty, odstranění položky nebo zavření modulu se zahodí. Ukončení modulu kontroly jen zruší a nečeká na ně.
+- Zobrazení: dlaždice a seznam ukazují před cestou „Chybí ·“ (barva chyby) nebo „Nedostupné ·“ (tlumená barva). Kompaktní seznam ukazuje odznak za názvem stejně jako u neúplného odkazu. Vysvětlení je v tooltipu i v přístupném názvu. Dostupné a neověřené cíle zůstávají beze změny. Neúplný odkaz má přednost. Uložené odkazy se nemění a spuštění se neblokuje. Dosavadní kontrola před spuštěním (`CanAttemptOpen` na UI vlákně) zůstala beze změny.
+
+### RH-053 – ikony formátů
+
+- `FileTypeIcons` v `RadimHub.Controls` (nový soubor, žádná závislost na Pathfinderu) obsahuje katalog 28 formátů z roadmapy, aliasy JPEG a HTM a vektorový renderer. Ikona je stránka dokumentu s barevným pruhem se zkratkou a symbolem rodiny formátu (tabulka, text, PDF, prezentace, data, databáze, archiv, program, zástupce, obrázek, vrstvy, kód, skript, Markdown). Malé ikony pod 30 px (kompaktní seznam) mají vyšší pruh přes celou šířku se zkrácenou zkratkou, bez symbolu. Přípona se určuje jen z textu cesty bez ohledu na velikost písmen, složené `tar.*` mají přednost. Webové adresy, neznámé přípony a RHA dostávají obecnou ikonu.
+- Pathfinder: položka se zvolenou ikonou Složka zůstává složkou. U ikony Soubor se použije ikona formátu, jinak obecný soubor. Obrys a podklad stránky přebírají uživatelem zvolenou barvu. Ikona se používá v kartách všech režimů i v náhledu dialogu položky. Nic se neukládá, `links.json` zůstává ve schématu 4.
+- Cache vykreslených bitmap je omezená na 96 záznamů a po naplnění se celá uvolní. Velikost se počítá v pixelech zařízení, takže následuje škálování rozvržení.
+
+### Vývojová poznámka
+
+Požadavek RH-080 na samostatně posuvné sidebary je zapsán v [designovém standardu](MODULE_DESIGN_GUIDELINES.md#6-umístění-a-rozložení) a v [roadmapě](ROADMAP.md). Neimplementováno.
+
+### Nově provedené ověření
+
+Cíleně, izolované dočasné profily, bez skutečných dat a bez síťového serveru. Běhy testů trvaly celkem asi 6 minut. Z toho jeden první běh zabral 242 s s nezjištěnou příčinou, pravděpodobně dialog dosavadní kontroly před spuštěním v původní verzi testu. Opakované úplné běhy PF-C trvají 14 s.
+
+- `--pathfinder-pfc`, 5 testů, prošlo:
+  - Skutečné cíle: existující soubor a složka, chybějící soubor a složka, nepřipojené písmeno disku hlásí Nedostupné a ne Chybí, skutečně nedosažitelná UNC cesta na rezervovaném názvu `.invalid` hlásí Nedostupné za 31–53 ms. Chyba oprávnění (ACL odepření pro aktuálního uživatele na souboru a složce) hlásí Nedostupné.
+  - Poskytovatel se simulovanou pomalou sítí: cache bez nové sondy, timeout a označení kořene, žádné nové I/O na zablokovaném kořeni, limit 4 zablokovaných operací, obnova nezmnoží zablokovanou kontrolu, zotavení, zastaralý výsledek se po obnově neuloží, okamžité uvolnění.
+  - UI se simulovanou sítí: nejdelší akce při blokované kontrole 52–68 ms (hledání, řazení, skupiny, překreslení). URL a příkaz se neověřují. Stav se zobrazí textem i v přístupném názvu, překreslení nespustí novou kontrolu. Stav Chybí nebrání spuštění. F5 ověří znovu bez zmnožení zablokované kontroly. Starý výsledek se po změně cíle ignoruje, `links.json` se nemění a ukončení modulu s blokovanou kontrolou trvá 1–2 ms.
+  - Ikony: všech 28 formátů ve třech variantách velikosti písmen, lokálně i UNC. Složené přípony, aliasy, neznámé a prázdné přípony, URL a RHA. Rozdílné vykreslení formátů proti obecné ikoně, zvolená složka beze změny. Omezená cache.
+  - Vizuální test v Shellu (26 položek): stavy a ikony ve všech režimech a `links.json` beze změny.
+- Výkon: 2 000 vykreslení ikony formátu 25–41 ms oproti 268–478 ms u dosavadní obecné ikony. Ikona formátu je díky cache levnější. Překreslení dlaždic se 20 kartami (medián ze 7) 16,8 ms oproti 17,0 ms se stejnými kartami s obecnou ikonou.
+- Vizuálně (lokálně v `artifacts/pfc`): katalog ikon na světlém a tmavém podkladu ve velikostech 20–84 px, tmavé dlaždice a tmavý seznam se stavy při 1280 × 820, světlý kompaktní seznam se stavy, světlý kompaktní seznam a světlé dlaždice při 980 × 720. Po kontrole doplněna čitelná zkratka u malých ikon, předtím u nich čitelnost závisela jen na barvě.
+- Cílené regrese dotčených konzumentů `Form1` a `ItemCard`: `--rozcestnik-theme` 11/11 (PF-A, karty, motivy), `--pathfinder-pfb` 1/1 (pořadí, výběr, přenos, V2), `--settings-rozcestnik-b31` 5/5 (neúplné odkazy, odznak v kompaktním seznamu). Sdílená knihovna Controls má jen nový soubor. Sestavily se všichni konzumenti v Release, UI testy jiných modulů se nespouštěly.
+- Neověřeno: fyzické DPI 125–200 % (prostředí má jedno nastavení, jako náhrada slouží velikosti 20–84 px v katalogu), skutečný pomalý síťový server (simulováno), fyzické tažení myší z PF-B (dál bez Radimova výsledku), spuštění publikovaného EXE (bez testovacího hooku by použil skutečný profil) a plošná regrese.
+
+### Omezení
+
+- Bez síťového serveru nebylo ověřeno chování, kdy server odpovídá pomalu, ale nakonec odpoví. Pokrývá ho simulace a timeout.
+- Na stejném zablokovaném kořeni zůstanou všechny cíle Nedostupné, dokud blokovaná operace neskončí. Jde o záměrnou ochranu.
+- Rozdíl 236/255 souborů sestavení zůstává k ověření v PF-D. PF-C ho nezměnil, protože sestavení PF-B i PF-C má 236 souborů.
+
+## Stav předání
+
+RH-019, RH-020, RH-021, RH-022, RH-053 a RH-001, RH-002 jsou dokončeny na `feature/pathfinder-modernization`. PF-C je implementován v `e7edeb8`. Kompletní Release win-x64 je v `artifacts/current` z commitu `e7edeb8`: 236 souborů včetně `RadimHub.Shell.exe` a `XmlWorker/RadimHub.XmlWorker.exe`, publikace bez chyb a varování, před výměnou neběžel Shell ani XmlWorker. ProductVersion: Shell 0.11.0, Pathfinder 1.16.1, Controls 0.4.0, Core 0.6.0, Integration 2.1.0, Backup 2.0.0, XmlWorker 0.4.0, vše `+e7edeb8`. Verze se nemění. Pro PF-D se navrhuje Pathfinder MINOR a Controls MINOR (nový `FileTypeIcons`). Na jiném počítači je nutné sestavení zopakovat. Doporučený další krok: Radim vyzkouší `artifacts/current` (ikony, F5, tažení myší z PF-B), potom pokyn k PF-D. Bez merge, tagu a vydání. PF-D ani Scribe nebyly zahájeny.
