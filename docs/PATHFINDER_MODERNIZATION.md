@@ -2,6 +2,18 @@
 
 Po vydání RH-071 má přednost modernizace Pathfinderu, po ní Scribe. Výchozí `main` je `a8f1531` s Pathfinderem 1.16.1 a Shellem 0.11.0.
 
+## PF-D – schválené zadání · 14. 12. 2026
+
+Navazuje na PF-C (`650b8c3`) na `feature/pathfinder-modernization`. Cílem je dokončit modernizaci a připravit kandidáta k vydání.
+
+- Zohlednit Radimovy osobní poznatky. Žádné nebyly předány, proto jsou vedeny jako nezdokumentované.
+- Prověřit synchronní `CanAttemptOpen` při otevírání síťových odkazů a blokující I/O přesunout mimo UI vlákno stávajícími mechanismy. Rozhodovací logika zůstává, dialogy běží na UI vlákně a historie se zapíše až po úspěšném předání ke spuštění. Bez dvojího spuštění, se zahozením zastaralých výsledků a bez neomezených čekajících operací. Odezvu ověřit simulovaným pomalým cílem. Limit zablokovaných kontrol z PF-C je přijatelný.
+- Opravit jen doložené vady. Vysvětlit rozdíl 236/255 souborů publikace.
+- Radim výslovně schválil nejvýše 10 minut aktivního cíleného ověřování mimo build pro celé PF-D a výjimku z plošné regrese před vydáním. Výsledky PF-A až PF-C se přebírají pro nezměněný kód. Sestavit konzumenty Controls. Fyzické tažení myší vyzkouší Radim, pokud ho nelze bezpečně ověřit.
+- Kompletní Release win-x64 v `artifacts/current` včetně XmlWorkeru, s kontrolou běžících procesů bez ukončení uživatelova procesu. Základní spuštění a čisté ukončení publikovaného EXE s izolovanými daty stávajícím testovacím mechanismem, nikdy se skutečným profilem.
+- Dokumentovat omezení návratu ke starším verzím. Navrhnout verze a changelogy bez jejich změny: Pathfinder 1.16.1 → 1.17.0, Controls 0.4.0 → 0.5.0, ostatní beze změny.
+- Commit a push jen na pracovní větev. Bez merge, tagu, změny verzí a vydání. Mimo rozsah: RH-068, hromadná náhrada cest, implementace RH-080 a Scribe.
+
 ## PF-C – schválené zadání · 14. 12. 2026
 
 Navazuje na PF-B (`ab13a30`) na `feature/pathfinder-modernization`.
@@ -124,6 +136,94 @@ Cíleně, izolované dočasné profily, bez skutečných dat a bez síťového s
 - Na stejném zablokovaném kořeni zůstanou všechny cíle Nedostupné, dokud blokovaná operace neskončí. Jde o záměrnou ochranu.
 - Rozdíl 236/255 souborů sestavení zůstává k ověření v PF-D. PF-C ho nezměnil, protože sestavení PF-B i PF-C má 236 souborů.
 
-## Stav předání
+### Předání PF-C
 
 RH-019, RH-020, RH-021, RH-022, RH-053 a RH-001, RH-002 jsou dokončeny na `feature/pathfinder-modernization`. PF-C je implementován v `e7edeb8`. Kompletní Release win-x64 je v `artifacts/current` z commitu `e7edeb8`: 236 souborů včetně `RadimHub.Shell.exe` a `XmlWorker/RadimHub.XmlWorker.exe`, publikace bez chyb a varování, před výměnou neběžel Shell ani XmlWorker. ProductVersion: Shell 0.11.0, Pathfinder 1.16.1, Controls 0.4.0, Core 0.6.0, Integration 2.1.0, Backup 2.0.0, XmlWorker 0.4.0, vše `+e7edeb8`. Verze se nemění. Pro PF-D se navrhuje Pathfinder MINOR a Controls MINOR (nový `FileTypeIcons`). Na jiném počítači je nutné sestavení zopakovat. Doporučený další krok: Radim vyzkouší `artifacts/current` (ikony, F5, tažení myší z PF-B), potom pokyn k PF-D. Bez merge, tagu a vydání. PF-D ani Scribe nebyly zahájeny.
+
+## Závěrečný report PF-D · 14. 12. 2026
+
+**GO pro kandidáta k vydání na pracovní větvi.** Nic nebylo vydáno. Před zahájením se lokální i vzdálená větev shodovaly na `650b8c3`. Pracovní strom obsahoval jen cizí změnu `tests/RadimHub.ImageBatch.Tests/packages.lock.json`, která zůstala necommitovaná a nedotčená. Implementace i sestavení kandidáta jsou z commitu `42da106`. Radim žádné osobní poznatky nepředal, proto nejsou zdokumentovány. Fyzické tažení myší vyzkouší sám.
+
+### Oprava: otevírání síťových cílů
+
+- Doložená vada: `CanAttemptOpen` volal `File.Exists` a `Directory.Exists` na UI vlákně. Pro nedosažitelnou UNC cestu tak kliknutí na kartu zamrazilo celé okno Shellu, dokud systém nevypršel.
+- Oprava v `Form1`: úplné cesty, které `FolderMetadataProvider.IsNetworkPath` považuje za síťové nebo nejisté (UNC a síťová písmena disků), ověřuje `Task.Run` mimo UI vlákno.
+  - Rozhodovací logika `LinkTarget.CanAttemptOpen` se nemění.
+  - Dialog „Položku nelze otevřít“, spuštění i zápis historie zůstávají na UI vlákně. Historie se zapíše až po úspěšném předání ke spuštění.
+  - Lokální cesty, URL a příkazy se otevírají synchronně jako dřív.
+- Ochrany:
+  - Opakované kliknutí na položku s probíhající kontrolou se ignoruje.
+  - Současně mohou čekat nejvýše 4 kontroly, další kliknutí se ignorují.
+  - Výsledek se zahodí po zavření modulu, obnově pracovního kontextu (import, obnova, přepnutí profilu), odstranění položky nebo změně či neúplnosti jejího cíle.
+  - Ukončení modulu na kontrolu nečeká.
+- `IsNetworkPath` se změnil z `private` na `internal`, chování je stejné.
+
+### Rozdíl 236/255 souborů publikace
+
+Publikace se standardním nastavením symbolů do dočasné složky z téhož commitu vytvořila přesně 255 souborů. Navíc oproti `artifacts/current` je jen 19 souborů `.pdb`, tedy symboly vlastních sestavení (Shell, Core, Contracts, Controls, Storage, Integration, Profiles, Backup, Restore, Rozcestnik.Module, Kalendar, Memoir, FileNaming, ImageConverter.Module, ImageDownloading, ImageProcessing, XmlFeedExplorer, XmlFeeds, XmlProcessing). Žádný soubor aplikace nechybí. PF-A na jiném počítači byl tedy pravděpodobně publikován bez `DebugType=None`. Rozdíl nemá funkční dopad. Dočasná publikace byla smazána.
+
+### Návrh verzí a changelogů (nezměněno)
+
+Ze `src` se proti `main` (`a8f1531`) změnily jen Pathfinder (`Rozcestnik.Module`) a Controls (`FileTypeIcons`). Shell, Core, Integration, Backup, XmlWorker a ostatní moduly zůstávají beze změny verze.
+
+- **Pathfinder 1.17.0** (MINOR, nové funkce):
+  - Oblíbené místo Vše, Naposledy otevřené (20 položek) a otevření umístění souboru či složky.
+  - Ruční pořadí položek a skupin přetažením, výběr Ctrl/Shift a hromadný přesun, oblíbené a odstranění.
+  - Nenápadné stavy Chybí a Nedostupné, ověřené mimo UI vlákno, s obnovou F5, a ikony 28 souborových formátů.
+  - Otevírání síťových cílů nezamrazí okno.
+- **Controls 0.5.0** (MINOR): nový veřejný katalog a renderer `FileTypeIcons`.
+
+Změnu `<Version>` a zápis do `CHANGELOG.md` provést až při schváleném vydání.
+
+### Omezení návratu ke starší verzi
+
+- `links.json` zůstává ve schématu 4.
+- Starší sestavení nepřijme soubor ani zálohu s řazením `manual`. Starší striktní čtečka přenosu může odmítnout pole `favorite` a `recentRank` z PF-A.
+- Stávající ochrany starších verzí takový soubor nepřepíší, data se neztratí.
+- Před návratem ke starší verzi stačí v nové verzi zvolit jiné řazení než Ruční pořadí. Oblíbené a historie se ve starší verzi nezobrazí. Kompatibilita se staršími čtečkami přenosu s novými poli není zaručena.
+
+### Nově provedené ověření
+
+Cíleně, izolované dočasné profily, bez skutečných dat a bez síťového serveru. Aktivní běh testů celkem asi 1,8 minuty, v limitu 10 minut.
+
+- Nový test `--pathfinder-pfd` prošel (1/1, 5 s). Simulovaný pomalý síťový cíl blokoval kontrolu na bráně. Ověřeno:
+  - Lokální cíl se otevře synchronně a zapíše historii.
+  - Kliknutí na síťový cíl vrátí řízení za méně než 200 ms a UI zůstává odezvové.
+  - Opakované kliknutí neprovede druhou kontrolu.
+  - Před uvolněním není spuštění ani historie. Po uvolnění proběhne právě jedno spuštění a zápis historie.
+  - Upravená položka i obnova pracovního kontextu výsledek zahodí.
+  - Chybějící cíl zobrazí dialog a nespustí se.
+  - Čekající kontroly jsou omezeny na 4.
+  - Ukončení modulu s blokovanou kontrolou trvá pod 1 s a později už nic nespustí.
+- Dva první běhy nového testu selhaly na chybách testu: výchozí pohled Oblíbené neobsahoval položku a obnova kontextu přepnula pohled. Kód se kvůli tomu neměnil.
+- Cílené regrese dotčeného `Form1` (celkem 58 s), všechny prošly:
+  - `--rozcestnik-theme` 11/11
+  - `--pathfinder-pfb` 1/1
+  - `--pathfinder-pfc` 5/5
+  - `--settings-rozcestnik-b31` 5/5
+- Konzumenti Controls se sestavili v rámci kompletní Release publikace bez chyb a varování.
+- Nový publikovaný smoke test `--pathfinder-published` prošel (1/1, 8 s).
+  - Postup: publikovaný `artifacts/current/RadimHub.Shell.exe` se spustil přes stávající startup hook s izolovaným profilem a otevřel Pathfinder. Test ověřil, že modul používá izolovaný `links.json`, pořídil snímek a Shell se čistě ukončil přes nabídku v tray s návratovým kódem 0. Žádný proces nezůstal.
+  - Snímek je lokálně v `artifacts/pfd/published`: Pathfinder v1.16.1, tmavý motiv, prázdné Oblíbené, rozložení v pořádku.
+- Převzato bez opakování: výsledky PF-A, PF-B a PF-C pro nezměněný kód, včetně vizuálních kontrol. Změna PF-D nemá vlastní vizuální prvek, dialog je dosavadní.
+- Neověřeno:
+  - fyzické tažení myší (vyzkouší Radim)
+  - skutečný pomalý síťový server (pouze simulace)
+  - fyzické DPI mimo 100 %
+  - plošná regrese (schválená výjimka)
+  - starší externí sestavení při návratu verze
+
+## Stav předání
+
+PF-A až PF-D jsou dokončeny na `feature/pathfinder-modernization` (RH-001, RH-002, RH-019, RH-020, RH-021, RH-022, RH-053 a oprava otevírání síťových cílů). Implementace PF-D je v `42da106`.
+
+Kompletní Release win-x64 je v `artifacts/current` z commitu `42da106`:
+
+- 236 souborů včetně `RadimHub.Shell.exe` a `XmlWorker/RadimHub.XmlWorker.exe`
+- publikace bez chyb a varování
+- před výměnou neběžel žádný proces RadimHubu, uživatelovu aplikaci zavřel Radim
+- ProductVersion: Shell 0.11.0, Pathfinder 1.16.1, Controls 0.4.0, XmlWorker 0.4.0, vše `+42da106`
+
+Na jiném počítači je nutné sestavení zopakovat. Verze ani changelogy se nezměnily, návrh je výše.
+
+Doporučený další krok: Radim vyzkouší `artifacts/current`, hlavně fyzické tažení myší, síťové odkazy a ikony. Potom rozhodne o vydání (verze 1.17.0 a 0.5.0, changelogy, merge do `main`). RH-080 zůstává v backlogu. Bez merge, tagu a vydání. Scribe ani další etapa nebyly zahájeny.

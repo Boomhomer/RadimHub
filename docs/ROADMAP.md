@@ -31,7 +31,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 | Modul | Stav | Priorita / orientační náročnost |
 | --- | --- | --- |
-| Pathfinder | Vydáno 1.16.1 | [Modernizace PF-A](PATHFINDER_MODERNIZATION.md) před Scribe |
+| Pathfinder | Vydáno 1.16.1 | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md): kandidát 1.17.0 čeká na schválení vydání, potom Scribe |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
@@ -187,7 +187,7 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 
 ### Pathfinder (Rozcestník)
 
-Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A, PF-B a PF-C jsou dokončeny na `feature/pathfinder-modernization`. PF-D (dokončení a vydání) čeká na další pokyn.
+Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A až PF-D jsou dokončeny na `feature/pathfinder-modernization`. Kandidát k vydání (`42da106`, navrženo Pathfinder 1.17.0 a Controls 0.5.0) čeká na Radimovo vyzkoušení a schválení vydání.
 
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
