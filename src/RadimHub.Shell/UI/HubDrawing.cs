@@ -33,6 +33,19 @@ internal static class HubDrawing
         };
         g.DrawString(text, font, brush, bounds, format);
     }
+    private static PointF[] GearOutline()
+    {
+        const float tip = 10.4f, root = 7.7f, tipHalf = 9 * MathF.PI / 180, rootHalf = 15 * MathF.PI / 180;
+        var points = new PointF[32];
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * MathF.PI / 4 - MathF.PI / 2;
+            PointF At(float radius, float angle) => new(12 + radius * MathF.Cos(angle), 12 + radius * MathF.Sin(angle));
+            points[i * 4] = At(root, a - rootHalf); points[i * 4 + 1] = At(tip, a - tipHalf);
+            points[i * 4 + 2] = At(tip, a + tipHalf); points[i * 4 + 3] = At(root, a + rootHalf);
+        }
+        return points;
+    }
     // All icons share a 24-unit grid, round strokes and no font/glyph dependency.
     public static void Icon(Graphics g, HubIcon icon, RectangleF bounds, Color color, float stroke = 1.7f)
     {
@@ -63,13 +76,9 @@ internal static class HubDrawing
             case HubIcon.Arrow:
                 g.DrawLine(pen, 4, 12, 20, 12); g.DrawLines(pen, [new(14, 6), new(20, 12), new(14, 18)]); break;
             case HubIcon.Settings:
-                for (int i = 0; i < 8; i++)
-                {
-                    double angle = i * Math.PI / 4;
-                    g.DrawLine(pen, 12 + 8 * (float)Math.Cos(angle), 12 + 8 * (float)Math.Sin(angle),
-                        12 + 10 * (float)Math.Cos(angle), 12 + 10 * (float)Math.Sin(angle));
-                }
-                g.DrawEllipse(pen, 4, 4, 16, 16); g.DrawEllipse(pen, 9, 9, 6, 6); break;
+                // One closed outline of 8 tapered teeth (like the Settings card artwork) and a hub ring; reads at 16 px.
+                g.DrawPolygon(pen, GearOutline());
+                g.DrawEllipse(pen, 8.6f, 8.6f, 6.8f, 6.8f); break;
             case HubIcon.Info:
                 g.DrawEllipse(pen, 3, 3, 18, 18); g.FillEllipse(brush, 11, 6.5f, 2, 2);
                 g.DrawLine(pen, 12, 11, 12, 17); break;

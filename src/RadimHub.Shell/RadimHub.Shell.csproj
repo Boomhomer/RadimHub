@@ -13,6 +13,7 @@
 <EmbeddedResource Include="../../assets/branding/radimnexus.ico" LogicalName="RadimHub.Branding.ApplicationIcon" />
 <EmbeddedResource Include="../../assets/branding/radimnexus-logo-dark.png" LogicalName="RadimHub.Branding.LogoDark" />
 <EmbeddedResource Include="../../assets/branding/radimnexus-logo-light.png" LogicalName="RadimHub.Branding.LogoLight" />
+<EmbeddedResource Include="../../assets/branding/settings-artwork.png" LogicalName="RadimHub.Branding.SettingsArtwork" />
 <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
 <ProjectReference Include="../RadimHub.Profiles/RadimHub.Profiles.csproj" />
 <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />

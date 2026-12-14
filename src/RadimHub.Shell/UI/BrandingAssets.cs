@@ -19,6 +19,8 @@ internal static class BrandingAssets
     }
     /// <summary>The horizontal logo for the surface: white wordmark on dark, the derived navy wordmark on light.</summary>
     public static Bitmap CreateLogo(bool darkSurface) => LoadImage(darkSurface ? "LogoDark" : "LogoLight");
+    /// <summary>Raster artwork of the Settings card (transparent background, both themes); small surfaces keep the vector glyph.</summary>
+    public static Bitmap CreateSettingsArtwork() => LoadImage("SettingsArtwork");
     private static Bitmap LoadImage(string name)
     {
         using Stream stream = Open(name);

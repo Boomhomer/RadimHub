@@ -79,6 +79,29 @@ public sealed class ModuleCard : HubButton
         return resize;
     }
 
+    private Bitmap? _rasterSource, _rasterScaled;
+    private (Size Size, bool Dark) _rasterKey;
+    /// <summary>Settings and modules with raster artwork (Memoir) draw an image instead of the vector Hero motif.</summary>
+    private bool HasRaster => IsSettings || ModuleArtworkImage.Has(Module.Id);
+    /// <summary>
+    /// The raster artwork rendered once per device size and theme, so hover repaints do not resample the source.
+    /// </summary>
+    private Bitmap RasterSource => _rasterSource ??= IsSettings ? BrandingAssets.CreateSettingsArtwork() : ModuleArtworkImage.CreateSource(Module.Id)!;
+    private Bitmap RasterArtwork(SizeF logical)
+    {
+        var size = new Size(Math.Max(1, (int)Math.Round(logical.Width * DpiScale)), Math.Max(1, (int)Math.Round(logical.Height * DpiScale)));
+        bool dark = Palette.IsDark;
+        if (_rasterScaled is not null && _rasterKey == (size, dark)) return _rasterScaled;
+        _rasterScaled?.Dispose();
+        _rasterKey = (size, dark);
+        return _rasterScaled = ModuleArtworkImage.Render(RasterSource, size, dark);
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { _rasterScaled?.Dispose(); _rasterSource?.Dispose(); _rasterScaled = _rasterSource = null; }
+        base.Dispose(disposing);
+    }
+
     internal int HeightForWidth(int width) => Metrics.Height(DpiScale);
     internal int DockWidth() => Metrics.DockWidth(Module.Name, DpiScale, _liveText is not null);
 
@@ -117,11 +140,11 @@ public sealed class ModuleCard : HubButton
             var art = watermark
                 ? new RectangleF(w * .4f, 2, w * .6f, h - 4)
                 : new RectangleF(w - artWidth - pad / 2, 6, artWidth, h - 12);
-            if (IsSettings)
+            if (HasRaster)
             {
-                var gear = ModuleIllustration.Fit(art, 1);
-                HubDrawing.Icon(g, HubIcon.Settings, RectangleF.Inflate(gear, -gear.Width * .12f, -gear.Height * .12f),
-                    Palette.AccentLight, 1.35f);
+                // The source artwork has a wide transparent margin, so it fills the art box slightly beyond the square fit.
+                RectangleF target = ModuleArtworkImage.Target(art, RasterSource.Size);
+                g.DrawImage(RasterArtwork(target.Size), target);
             }
             else ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
             float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
