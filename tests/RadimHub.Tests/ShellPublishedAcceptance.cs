@@ -463,12 +463,14 @@ internal static partial class XmlRestorePlanTests
             "The V2 tabs are missing in Settings.");
         foreach (var box in Tree(manual).OfType<CheckBox>().Where(b => b.Tag is string))
             box.Checked = (string)box.Tag! == BackupComponentIds.Kalendar;
-        V2Click(manual, "review");
-        Named<CheckBox>(manual, "saved").Checked = true;
+        // SPB-V2-CLEANUP-00: one click; no Calendar draft and no Synapse text selected, so nothing is asked.
         V2Click(manual, "publish");
         var published = Named<Label>(manual, "publication");
-        Pump(() => published.Text.Length > 0 && Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == 1,
+        Pump(() => published.Text.Length > 0 && !published.Text.EndsWith('…') && Directory.Exists(archives) &&
+            Directory.GetFiles(archives, "*.rhbackup").Length == 1,
             "The published V2 manual backup did not finish.");
+        Assert(published.Text.StartsWith("Záloha vytvořena a její integrita ověřena", StringComparison.Ordinal) &&
+            published.Text.Contains("Umístění  •  " + archives, StringComparison.Ordinal), "The result lacks the location: " + published.Text);
         Assert(new DirectoryInfo(storage).GetAccessControl().AreAccessRulesProtected, "The V2 storage is not private.");
         ShellUiTests.Capture(shell, Path.Combine(root, "v2-manual.png"));
 

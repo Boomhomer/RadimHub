@@ -138,7 +138,8 @@ internal sealed class ShellComposition
         // shares the gate, planner, engine, editors, restart and approval of V1; the timer checks its own evidence after V1.
         var v2 = new BackupV2.V2Live(Paths, Lifecycle, Backup, Tasks, editors, approval, prepare, RestartAsync, settings.Retire)
         {
-            SaveMemoir = memoir.SaveForBackup
+            SaveMemoir = memoir.SaveForBackup,
+            CalendarDraft = () => kalendar.HasUnsavedNote
         };
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,

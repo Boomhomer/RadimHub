@@ -129,6 +129,8 @@ internal sealed class V2Live : V2Session
         return true;
     }
 
+    internal override bool XmlApproved(XmlBackupReview review) => !_approval.NeedsApproval(review);
+
     internal override async Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
         CancellationToken token = default, Action<V2PublicationPoint>? fault = null)
     {

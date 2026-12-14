@@ -46,6 +46,12 @@ public sealed class KalendarModule : IModule, IModuleWorkspaceClose
     }
 
     /// <summary>
+    /// SPB-V2-CLEANUP-00: jen čtení na UI vlákně – otevřený editor obsahuje rozepsanou neuloženou poznámku, kterou ruční
+    /// záloha nezahrne. Nic neukládá ani nemění.
+    /// </summary>
+    public bool HasUnsavedNote => _screen is { IsDisposed: false } screen && screen.HasUnsavedNote;
+
+    /// <summary>
     /// Volá se na UI vlákně před obnovou dat. Vrátí null, pokud editor obsahuje neuložený
     /// text; ten zůstane beze změny. Uvolnění zámku (Dispose) po neprovedené obnově zápis
     /// znovu povolí. Po dokončené obnově se zámek neuvolňuje a modul se zavírá bez ukládání.
