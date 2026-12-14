@@ -189,6 +189,25 @@ Obsah sidebaru určuje modul. Rozcestník kombinuje skupiny, jejich správu a
 Nastavení. Image Converter používá místo navigace nastavení výstupu a akci
 Rozšířená nastavení. XML Feed Explorer vkládá sedm přepínatelných sekcí.
 
+### Nastavovací formuláře (SET-01)
+
+Schválený designový požadavek z 14. 12. 2026, zatím bez implementace.
+Platí pro celé Nastavení i nastavovací panely jednotlivých modulů.
+
+- Související volby seskupovat do tematických sekcí.
+- Popisek umístit vlevo, ovládací prvek vpravo; prvky jednotně zarovnat.
+- Šířka ovládacího prvku odpovídá jeho účelu a obsahu, nikoli celé dostupné
+  šířce okna. Běžné rozbalovací seznamy orientačně 250–350 px při 96 DPI.
+- Binární volby Ano/Ne řešit přepínači, průhlednost artworku posuvníkem
+  s čitelnou procentuální hodnotou.
+- Používat přiměřenou maximální šířku formuláře a adaptivní rozložení;
+  v širokém okně lze využít dva sloupce tematických sekcí.
+- Zachovat čitelnost, dostupnost a funkčnost při změně velikosti okna a DPI.
+  Samostatné posouvání panelů řeší RH-080.
+
+Konkrétní rozsah implementace a ověření schválit před zahájením práce.
+Evidence: [SET-01 v roadmapě](ROADMAP.md#praktické-testování--nastavení-a-domů-14-12-2026).
+
 ### Motiv pracovní plochy (`WorkspaceBackdrop`)
 
 Každý modul zobrazuje Background svého motivu jednou sdílenou komponentou
