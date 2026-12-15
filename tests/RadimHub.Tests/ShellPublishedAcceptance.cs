@@ -313,6 +313,7 @@ internal static partial class XmlRestorePlanTests
                     "The production Shell did not open the isolated settings.");
                 if (scenario == "pathfinder-smoke")
                 {
+                    ShellUiTests.Capture(shell, Path.Combine(root, "home.png"));
                     shell.OpenModule("Rozcestnik");
                     Application.DoEvents();
                     Form1? view = FindPathfinder(shell);

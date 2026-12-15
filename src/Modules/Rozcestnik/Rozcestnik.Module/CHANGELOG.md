@@ -1,5 +1,13 @@
 # Rozcestník modul
 
+## 1.17.0 – Modernizace Pathfinderu (2026-12-15)
+
+- Místo Vše jsou Oblíbené (hvězdička, trvalé uložení i přenos), Naposledy otevřené (20 položek bez duplicit, vymazání historie) a otevření umístění souboru či složky (RH-001, RH-002, RH-020).
+- Ruční pořadí položek a skupin přetažením, výběr Ctrl/Shift a hromadný přesun, označení oblíbených a odstranění s potvrzením (RH-019, RH-022).
+- Nenápadné stavy Chybí a Nedostupné ověřené mimo UI vlákno s ruční obnovou F5 a ikony 28 souborových formátů; ruční volba ikony má přednost (RH-021, RH-053).
+- Otevírání síťových cílů nezamrazí okno: dostupnost se ověřuje mimo UI vlákno, opakované kliknutí se ignoruje a zastaralé výsledky se zahodí.
+- `links.json` zůstává ve schématu 4. Starší verze nepřijme řazení Ruční pořadí, před návratem ke starší verzi zvolte jiné řazení.
+
 ## 1.16.1 – 2026-12-14
 
 - V RadimNexusu přebírá ikonu a minimalizaci Shell. Pathfinder zachovává aktivaci přes Ctrl+Alt+mezerník a samostatný režim.
