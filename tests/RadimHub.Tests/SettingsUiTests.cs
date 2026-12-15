@@ -14,8 +14,7 @@ internal static partial class ShellUiTests
 {
     internal static void RegisterSettings(Action<string, Action> run, string? screenshots)
     {
-        run("ST-B: veto tray exit with unsaved draft", TrayDraft);
-        run("SPB-06: isolated profile CRUD, exchange and draft prompts", ProfilesInSettings);
+        // SET-B: the central Profily page left (profiles are managed in Prism), with its draft prompts and tray veto tests.
         // SPB-V2-CLEANUP: the V1 backup and restore pages left Settings; the V2 tabs are covered by the V2 lab.
     }
 
@@ -47,7 +46,7 @@ internal static partial class ShellUiTests
                 module.Text.Contains(fixture.Module.Info.Name) && module.Text.Contains(fixture.Module.Info.Description), "Module metadata missing");
             var versions = Find<Label>(form, "SettingsAboutVersions");
             Check(versions.Visible && versions.Text.Contains(ComponentVersion.Of(typeof(MainForm))), "About metadata missing");
-            foreach (int section in new[] { 3, 4 })
+            foreach (int section in new[] { 4 })
             {
                 Click(form, "SettingsSection" + section);
                 Check(Descendants(form).OfType<Label>().Any(label => label.Visible && label.Name == "SettingsUnavailable"), "Missing integration status");
@@ -61,67 +60,6 @@ internal static partial class ShellUiTests
         }
         finally { release.Set(); }
     });
-
-    private static void TrayDraft() => WithSettings(true, (form, fixture) =>
-    {
-        Click(form, "ShellSettings");
-        Click(form, "SettingsSection3");
-        Set(form, "ProfileName", "Test");
-        Set(form, "ProfileDraft", "Původní");
-        Click(form, "ProfileCreate");
-        Set(form, "ProfileDraft", "Rozepsáno");
-        form.Hide();
-        ChoosePrompt(form, DialogResult.Cancel, () => form.TrayIcon.ContextMenuStrip!.Items[4].PerformClick());
-        Check(form.Visible && form.TrayIcon.Visible && Find<TextBox>(form, "ProfileDraft").Text == "Rozepsáno", "Draft lost");
-        ChoosePrompt(form, DialogResult.No, () => Click(form, "SettingsSection1"));
-    });
-
-    private static void ProfilesInSettings() => WithSettings(true, (form, fixture) =>
-    {
-        Click(form, "ShellSettings");
-        Click(form, "SettingsSection3");
-        Set(form, "ProfileName", "První");
-        Set(form, "ProfileDraft", "Výchozí text");
-        Click(form, "ProfileCreate");
-        Guid first = fixture.Store!.Inspect().Profiles.Single().Id;
-        Click(form, "ProfileDefault");
-        Click(form, "ProfileActive");
-        Check(fixture.Store.Inspect().PreferredId == first && fixture.Store.Inspect().DefaultId == first, "Default or active profile not saved");
-        Set(form, "ProfileDraft", "Neuložený text");
-        Has(form, "ProfileState", "Neuložené");
-        ChoosePrompt(form, DialogResult.Cancel, () => Click(form, "SettingsSection1"));
-        Check(Find<TextBox>(form, "ProfileDraft").Visible, "Stay was ignored");
-        ChoosePrompt(form, DialogResult.No, () => Click(form, "SettingsSection1"));
-        Click(form, "SettingsSection3");
-        Check(Find<TextBox>(form, "ProfileDraft").Text == "Výchozí text", "Discard did not restore the draft");
-        Set(form, "ProfileDraft", "Uložené změny");
-        ChoosePrompt(form, DialogResult.Yes, () => Click(form, "SettingsSection1"));
-        Check(fixture.Store.BeginDraft(first).Value.Text == "Uložené změny", "Save did not persist the draft");
-        Click(form, "SettingsSection3");
-        Set(form, "ProfileName", "Přejmenovaný");
-        Click(form, "ProfileRename");
-        Check(fixture.Store.Inspect().Profiles.Single().Name == "Přejmenovaný", "Rename failed");
-        Set(form, "ProfileName", "Kopie");
-        Click(form, "ProfileDuplicate");
-        Check(fixture.Store.Inspect().Profiles.Count == 2, "Duplicate failed");
-        Set(form, "ProfileFile", Path.Combine(fixture.Root, "profile.json"));
-        Click(form, "ProfileExport");
-        Pump(() => Find<Label>(form, "ProfileState").Text.Contains("exportován"));
-        Set(form, "ProfileName", "Importovaná kopie");
-        ChoosePrompt(form, DialogResult.No, () =>
-        {
-            Click(form, "ProfileImport");
-            Pump(() => fixture.Store.Inspect().Profiles.Count == 3);
-        });
-        ChoosePrompt(form, DialogResult.Yes, () => Click(form, "ProfileDelete"));
-        Check(fixture.Store.Inspect().Profiles.Count == 2, "Delete failed");
-        form.Size = form.MinimumSize;
-        Application.DoEvents();
-        var import = Find<HubButton>(form, "ProfileImport");
-        Check(SettingsViewport(import).VerticalScroll.Visible, "The Profiles page did not expose vertical scroll at minimum size");
-        CheckPage(import);
-    });
-
 
     internal static void CheckPage(Control child)
     {

@@ -19,8 +19,8 @@ internal static class ImageConverterCentralTests
     {
         run("SPB-07C.3 services: the store and the shared library join one lease of the non-reentrant restore gate", SharedGate);
         run("SPB-07C.3 registration: production provider is required and registers without reading or creating data", Registration);
-        run("SPB-07C.3 central: Profily manages the module's profiles through the one shared library", CentralProfiles);
-        if (screenshots is not null) run("SPB-07C.3 UI: central Profily page of Image Converter in both themes", () => Screenshots(screenshots));
+        run("SET-04: Prism manages its profile library in the module, Settings has no Profily page", CentralProfiles);
+        if (screenshots is not null) run("SET-04 UI: Prism profile actions in both themes", () => Screenshots(screenshots));
     }
 
     private static void Check(bool condition, string message = "Assertion failed")
@@ -199,69 +199,79 @@ internal static class ImageConverterCentralTests
     private static void Autosave(ConverterWorkspace view) =>
         typeof(ConverterWorkspace).GetMethod("SaveSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [view.Settings]);
 
+    // SET-04: Prism manages its library in the module; Settings has no Profily page. Same store, same rules.
     private static void CentralProfiles()
     {
         using var c = new Central();
         var view = c.View;
-        Check(ReferenceEquals(view.Store.Profiles, c.Services.Profiles), "Module and central management use different libraries");
+        Check(c.Form.Controls.Find("SettingsSection3", true).Length == 0, "The central Profily page is still offered");
+        Click(c.Form, "ShellSettings");
+        Check(c.Form.Controls.Find("SettingsSection3", true).Length == 0, "Settings still shows Profily");
+        Click(c.Form, "HomeButton");
+        c.Form.OpenModule("ImageConverter");
+        Application.DoEvents();
         Quality(view).Value = 60;
         Autosave(view);
         Guid initial = view.ActiveProfileId ?? throw new InvalidOperationException("First save attached no profile");
+        var library = c.Services.Library;
+        string Names() => string.Join(", ", library.Inspect().Profiles.Select(p => p.Name).Order(StringComparer.Ordinal));
 
-        c.Settings();
-        Check(Find<ComboBox>(Page(c), "ProfileModule").Text == "Prism" && Find<ComboBox>(Page(c), "ProfileFamily").Text == "Profily konverze",
-            "Image Converter family is not offered");
-        var editor = Find<TextBox>(Page(c), "ProfileDraft");
-        Check(Find<ComboBox>(Page(c), "ProfileSelection").Text.StartsWith("Výchozí · výchozí · poslední aktivní", StringComparison.Ordinal) &&
-            editor.ReadOnly && editor.Text.Contains("Výstup:") && !Find<HubButton>(Page(c), "ProfileSave").Enabled &&
-            Find<Label>(Page(c), "ProfileState").Text.Contains("v modulu"), "Initial profile is not shown read-only");
+        view.ProfileNameForTest = (_, create) => create("Hlavní") is null;
+        Check(view.RenameProfile() && view.ActiveProfileName == "Hlavní" && view.ActiveProfileId == initial, "Rename: " + Names());
+        view.ProfileNameForTest = (_, create) => create("Hlavní") is not null && create("Hlavní 2") is null;
+        Check(view.DuplicateProfile() && Names() == "Hlavní, Hlavní 2" && view.ActiveProfileId == initial, "Duplicate (name conflict first): " + Names());
+        // The first profile is the default already: the action clears it, the next one sets it again.
+        Check(library.Inspect().DefaultId == initial && view.ToggleDefaultProfile() && library.Inspect().DefaultId is null, "Default cleared");
+        Check(view.ToggleDefaultProfile() && library.Inspect().DefaultId == initial && view.DefaultProfileId == initial, "Default set");
 
-        Find<TextBox>(Page(c), "ProfileName").Text = "Tisk";
-        Click(Page(c), "ProfileCreate");
-        Commit(Find<ComboBox>(Page(c), "ProfileSelection"), "Výchozí");
-        Find<TextBox>(Page(c), "ProfileName").Text = "Hlavní";
-        Click(Page(c), "ProfileRename");
-        Find<TextBox>(Page(c), "ProfileName").Text = "Hlavní 2";
-        Click(Page(c), "ProfileDuplicate");
-        Commit(Find<ComboBox>(Page(c), "ProfileSelection"), "Tisk");
-        Confirm(DialogResult.Yes, () => Click(Page(c), "ProfileDelete"));
-        var names = c.Services.Library.Inspect().Profiles.Select(profile => profile.Name).ToArray();
-        Check(names.SequenceEqual(["Hlavní", "Hlavní 2"]), "Central operations: " + string.Join(", ", names));
+        string file = Path.Combine(c.Root, "hlavni.json");
+        view.ProfileFileForTest = _ => file;
+        Check(view.ExportProfile() && File.Exists(file), "Export");
+        long length = new FileInfo(file).Length;
+        Check(!view.ExportProfile() && new FileInfo(file).Length == length, "Export overwrote an existing file");
+        view.ProfileImportForTest = sameId => sameId ? ProfileImportChoice.Copy : ProfileImportChoice.Cancel;
+        view.ProfileNameForTest = (_, create) => create("Importovaný") is null;
+        Check(view.ImportProfile() && Names() == "Hlavní, Hlavní 2, Importovaný" && view.ActiveProfileId == initial, "Import as copy: " + Names());
+        view.ProfileImportForTest = _ => ProfileImportChoice.Replace;
+        Check(view.ImportProfile() && library.Inspect().Profiles.Count == 3 && view.ActiveProfileId == initial &&
+            Quality(view).Value == 60, "Import replacing the active profile kept the working settings");
+        string broken = Path.Combine(c.Root, "broken.json");
+        File.WriteAllText(broken, "{}");
+        view.ProfileFileForTest = _ => broken;
+        Check(!view.ImportProfile() && library.Inspect().Profiles.Count == 3, "A broken file was imported");
 
-        // Back in the module, the shared library shows the central changes and keeps the active profile.
-        Click(c.Form, "HomeButton");
-        Check(c.Form.ActiveModuleId == "ImageConverter" && view.ActiveProfileId == initial && view.ActiveProfileName == "Hlavní",
-            "Module did not follow the rename: " + view.ActiveProfileName);
-        var choice = Find<ComboBox>(view, "ProfileChoice");
-        Check(choice.Items.Cast<string>().SequenceEqual(["Hlavní", "Hlavní 2"]), "Module list: " + string.Join(", ", choice.Items.Cast<string>()));
-        Check(view.ProfileDirty && Quality(view).Value == 60, "Module draft changed through central management");
-
-        // Removing the active profile centrally detaches the draft without losing it.
-        c.Settings();
-        Commit(Find<ComboBox>(Page(c), "ProfileSelection"), "Hlavní ·");
-        Confirm(DialogResult.Yes, () => Click(Page(c), "ProfileDelete"));
-        Click(c.Form, "HomeButton");
-        Check(view.ActiveProfileId is null && Quality(view).Value == 60 && Find<Label>(view, "WorkspaceStatus").Text.Contains("odstraněn"),
-            "Removed active profile was not detached");
-        Check(view.SelectProfile(c.Services.Library.Inspect().Profiles.Single().Id) && view.ActiveProfileName == "Hlavní 2",
-            "Module cannot use a centrally created profile");
+        view.ProfileConfirmForTest = _ => false;
+        Check(!view.RemoveProfile() && library.Inspect().Profiles.Count == 3, "Remove without confirmation");
+        view.ProfileConfirmForTest = _ => true;
+        Check(view.RemoveProfile() && view.ActiveProfileId is null && Quality(view).Value == 60 && library.Inspect().Profiles.Count == 2 &&
+            library.Inspect().DefaultId is null && Find<Label>(view, "WorkspaceStatus").Text.Contains("odstraněn"), "Remove of the active profile");
+        Check(view.SelectProfile(library.Inspect().Profiles.First(p => p.Name == "Hlavní 2").Id) && view.ActiveProfileName == "Hlavní 2",
+            "Another profile is not usable after the removal");
     }
 
     private static void Screenshots(string directory)
     {
         Directory.CreateDirectory(directory);
-        foreach (var (theme, small) in new[] { (HubTheme.Dark, false), (HubTheme.Light, false), (HubTheme.Dark, true), (HubTheme.Light, true) })
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             using var c = new Central();
             c.Form.SetTheme(theme);
             Quality(c.View).Value = 82;
             Autosave(c.View);
-            c.Services.Library.Create("Tisk A4");
-            c.Settings();
-            if (small) c.Form.ClientSize = new(840, 600);
             c.Form.PerformLayout();
             Application.DoEvents();
-            Save(Capture(c.Form), directory, $"central-profiles-{theme.ToString().ToLowerInvariant()}{(small ? "-small" : "")}");
+            var actions = Find<Control>(c.View, "ProfileActions");
+            var menu = (ContextMenuStrip)typeof(ConverterWorkspace).GetField("_profileMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.View)!;
+            Application.DoEvents();
+            if (!menu.Visible) menu.Show(actions, new Point(0, actions.Height));
+            Application.DoEvents();
+            Save(Capture(c.Form), directory, $"prism-profiles-{theme.ToString().ToLowerInvariant()}");
+            using (var image = new Bitmap(menu.Width, menu.Height))
+            {
+                menu.DrawToBitmap(image, new Rectangle(Point.Empty, menu.Size));
+                image.Save(Path.Combine(directory, $"prism-profile-menu-{theme.ToString().ToLowerInvariant()}.png"), ImageFormat.Png);
+            }
+            menu.Close();
         }
     }
 

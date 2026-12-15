@@ -40,10 +40,10 @@ internal sealed class RestoreEditorsRefusedException(string guidance)
 internal sealed class SettingsWorkspace : UserControl
 {
     // Keep the existing automation IDs independent of the menu position. SET-12: flat menu with thematic icons; the
-    // Profily page stays until its content has a new home (SET-B). SET-C: Úložiště and Diagnostika are the fourth card of
-    // Zálohování a údržba.
+    // SET-B: the profiles are managed in their module (Prism, the only family), the Profily page left. SET-C: Úložiště and
+    // Diagnostika are the fourth card of Zálohování a údržba.
     private static readonly (int Id, string Title, HubIcon Icon)[] Sections =
-        [(1, "Vzhled", HubIcon.Palette), (0, "Obecné", HubIcon.Window), (3, "Profily", HubIcon.Cards),
+        [(1, "Vzhled", HubIcon.Palette), (0, "Obecné", HubIcon.Window),
          (4, "Zálohování a údržba", HubIcon.Archive), (7, "O aplikaci", HubIcon.Info)];
     internal const int MenuWidth = 236, NarrowMenuWidth = 196;
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
@@ -61,7 +61,6 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly List<Action<HomeAppearance>> _appearanceRefresh = [];
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
-    private readonly SettingsProfiles? _profiles;
     private readonly SettingsWork _work;
     private readonly Label _diagnostics, _runtime;
     private readonly Label? _usage;
@@ -73,7 +72,7 @@ internal sealed class SettingsWorkspace : UserControl
     private HubTheme _theme;
     private int _section;
 
-    /// <param name="families">Production profile families; a test host adds its own through <paramref name="adapters"/>.</param>
+    /// <param name="families">The profile families of the modules; SET-B: they are managed in the modules, not here.</param>
     internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters,
         IReadOnlyList<SettingsFamily> families, Action<HubTheme> changeTheme, Action refreshTaskStatus,
         TraySettings tray, Func<TraySettings, bool> saveTray, LoginStartup? login)
@@ -206,8 +205,6 @@ internal sealed class SettingsWorkspace : UserControl
         appearance.EndSection();
         _layouts.SelectionChanged += (_, _) => ApplyLayout();
 
-        IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
-        if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
         _modules = modules;
         _tasks = tasks;
         _dataRoot = adapters?.DataRoot;
@@ -217,7 +214,7 @@ internal sealed class SettingsWorkspace : UserControl
             _work.Changed += UpdateDiagnostics;
             _work.Changed += refreshTaskStatus;
         }
-        var about = new SettingsPage(Sections[4].Title);
+        var about = new SettingsPage(Sections[3].Title);
         about.Note(AboutDialog.ComponentDetails, "SettingsAboutVersions");
         if (adapters is { Synthetic: true }) about.Note("Izolovaný testovací host používá syntetická data.");
         if (modules.Count > 0)
@@ -227,8 +224,7 @@ internal sealed class SettingsWorkspace : UserControl
                 about.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
         }
         _content = [appearance, General(tray, saveTray, login),
-            (SettingsPage?)_profiles ?? Unavailable(Sections[2].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
-            adapters is null ? Unavailable(Sections[3].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
+            adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work, maintenance),
             about];
         foreach (var page in _content)
@@ -446,12 +442,12 @@ internal sealed class SettingsWorkspace : UserControl
         ShowSection(0);
         _navigation[0].Focus();
     }
-    internal bool ConfirmDraft() => _profiles?.ConfirmDraft() ?? true;
+    internal bool ConfirmDraft() => true;
     internal bool CanLeave() => !_work.Busy && ConfirmDraft();
 
     private void SelectSection(int index)
     {
-        if (index == _section || (_section == 2 && !ConfirmDraft())) return;
+        if (index == _section) return;
         ShowSection(index);
     }
 

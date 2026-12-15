@@ -46,7 +46,7 @@ internal static partial class RadimNexusTests
         var form = shell.Form;
         OpenSettings(form, "SettingsSection1");
         var items = Descendants(form).OfType<SettingsNavItem>().ToArray();
-        Check(items.Select(i => i.Text).Take(2).SequenceEqual(["Vzhled", "Obecné"]) && items.All(i => i.Icon is not null),
+        Check(items.Select(i => i.Text).SequenceEqual(["Vzhled", "Obecné", "Zálohování a údržba", "O aplikaci"]) && items.All(i => i.Icon is not null),
             "Menu order or icons");
         Check(items.Count(i => i.Primary) == 1 && Named<HubButton>(form, "SettingsSection1").Primary, "Active item");
         var menu = Named<Panel>(form, "SettingsMenu");

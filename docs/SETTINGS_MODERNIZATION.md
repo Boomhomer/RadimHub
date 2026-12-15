@@ -152,7 +152,36 @@ Odhad: menší až střední blok.
 - Backlog (kosmetika, pre-existující): skryté rozbalovací seznamy konfliktů v kartě Náhled a potvrzení nechávají prázdné
   místo.
 
+## SET-B – Profily v modulech (SET-04)
+
+**Hotovo.**
+
+- Mapa: centrální stránka Profily měla jediného konzumenta, rodinu „Profily konverze“ modulu Prism
+  (`HubComponents.Families`). Prism už v modulu uměl výběr, uložení, uložení jako nový, zahození změn, předvolby a
+  zapamatování posledního aktivního profilu. Chybělo přejmenování, duplikace, výchozí profil, odstranění, export a import.
+- Doplněno do nabídky profilu v Prism (`ConverterWorkspace.ProfileLibrary.cs`): Přejmenovat…, Duplikovat… (kopie uložené
+  verze), Nastavit jako výchozí / Zrušit výchozí profil, Odstranit… (s potvrzením; pracovní nastavení zůstane bez
+  profilu), Exportovat… (uložená verze, existující soubor se nepřepíše), Importovat… (konflikt ID: nahradit nebo kopie
+  pod novým názvem; konflikt názvu: kopie; nahrazení aktivního profilu nemění pracovní nastavení). Vše přes stejný
+  `ProfileStore`, jeho validaci, zámek zápisu a pravidla konfliktů; formát profilů ani knihovny se nezměnil.
+- Centrální stránka Profily a `SettingsProfiles.cs` odstraněny; menu Nastavení: Vzhled, Obecné, Zálohování a údržba,
+  O aplikaci. Rodina profilů dál existuje pro zálohy a obnovu (Backup V2 profilová data Prism zachovává beze změny kódu).
+  Jiná rodina profilů bez hostitele v modulu neexistuje, překážka tedy nenastala.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- `--settings-imageconverter`: nový test SET-04 (přejmenování, duplikace s konfliktem názvu, výchozí profil, export bez
+  přepsání, import jako kopie, import nahrazením aktivního profilu, odmítnutí poškozeného souboru, odstranění s potvrzením
+  a bez něj, použití jiného profilu poté, žádná sekce Profily v Nastavení) a ostatní testy Prism profilů a přenosu
+  (SPB-07C.3) – 15/15 po opravě očekávání výchozího profilu v testu.
+- `--settings-modernization` 2/2 (menu se čtyřmi sekcemi).
+- Snímky `artifacts/set/shots-b`: Prism a nabídka profilu v obou motivech; zkontrolováno.
+- Odstraněné testy centrální stránky: SPB-06 (CRUD na stránce Profily) a ST-B veto ukončení z tray kvůli konceptu na
+  stránce Profily – obě funkce zanikly se stránkou.
+- Neověřeno: skutečné souborové a potvrzovací dialogy myší (testy používají háčky), malé okno pro nabídku.
+- Backlog (pre-existující): v nabídce profilu Prism nejsou neaktivní položky barevně odlišené.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A a SET-C hotovo, další je SET-B (profily Prism). Projekt jde sestavit; kandidát v
+Etapa zahájena 15. 12. 2026. SET-A, SET-C a SET-B hotovo, další je SET-D (O aplikaci a historie změn). Projekt jde sestavit; kandidát v
 `artifacts/current` zatím z této etapy nevznikl.

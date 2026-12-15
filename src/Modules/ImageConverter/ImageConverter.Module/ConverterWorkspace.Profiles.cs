@@ -62,6 +62,7 @@ internal sealed partial class ConverterWorkspace
         _profileActions.ActionButton.Name = "SaveProfile";
         _profileActions.MenuButton.Name = "ProfileMenu";
         _profileMenu.Items.AddRange([_saveProfileAs, _discardProfile]);
+        InitializeLibraryActions();
         InitializePresets();
         _profileActions.ActionButton.Click += (_, _) => { if (_draft is null) SaveProfileAs(); else SaveProfile(); };
         _profileActions.MenuButton.Click += (_, _) =>
@@ -352,6 +353,7 @@ internal sealed partial class ConverterWorkspace
         _profileActions.MenuButton.Enabled = editable;
         _saveProfileAs.Enabled = editable;
         _discardProfile.Enabled = editable && dirty;
+        UpdateLibraryActions(editable);
         foreach (var item in _presetItems) item.Enabled = editable && _settings.Enabled;
         string? preset = AppliedPreset;
         _profileState.Text = !available ? "Profily nejsou dostupné."
@@ -425,21 +427,27 @@ internal sealed partial class ConverterWorkspace
         return dialog;
     }
 
-    private bool AskProfileName(string suggested, Func<string, string?> tryCreate)
+    private bool AskProfileName(string suggested, Func<string, string?> tryCreate) =>
+        AskProfileName(suggested, tryCreate, "Uložit jako nový profil", "Název nového profilu", "Uložit");
+
+    private bool AskProfileName(string suggested, Func<string, string?> tryCreate, string title, string caption, string action)
     {
-        using var dialog = CreateProfileNameDialog(suggested, tryCreate);
+        using var dialog = CreateProfileNameDialog(suggested, tryCreate, title, caption, action);
         return dialog.ShowDialog(FindForm()) == DialogResult.OK;
     }
 
-    internal Form CreateProfileNameDialog(string suggested, Func<string, string?> tryCreate)
+    internal Form CreateProfileNameDialog(string suggested, Func<string, string?> tryCreate) =>
+        CreateProfileNameDialog(suggested, tryCreate, "Uložit jako nový profil", "Název nového profilu", "Uložit");
+
+    internal Form CreateProfileNameDialog(string suggested, Func<string, string?> tryCreate, string title, string caption, string action)
     {
-        var dialog = DialogShell("ProfileNameDialog", "Uložit jako nový profil", new(460, 196));
+        var dialog = DialogShell("ProfileNameDialog", title, new(460, 196));
         var layout = DialogLayout(dialog);
         var tokens = ControlTokens.For(_dark);
-        layout.Controls.Add(new Label { Text = "Název nového profilu", AutoSize = true, UseMnemonic = false, Margin = new(0, 0, 0, 6) }, 0, 0);
+        layout.Controls.Add(new Label { Text = caption, AutoSize = true, UseMnemonic = false, Margin = new(0, 0, 0, 6) }, 0, 0);
         var name = new FluentTextBox
         {
-            Name = "ProfileName", AccessibleName = "Název nového profilu", Text = suggested, Dock = DockStyle.Top, MaxLength = 100,
+            Name = "ProfileName", AccessibleName = caption, Text = suggested, Dock = DockStyle.Top, MaxLength = 100,
             Margin = new(0, 0, 0, 6), BackColor = tokens.Panel, ForeColor = tokens.Text,
             Accent = ModuleIdentity.For("ImageConverter").AccentFor(_dark)
         };
@@ -450,7 +458,7 @@ internal sealed partial class ConverterWorkspace
             AccessibleName = "Chyba názvu profilu", Visible = false
         };
         layout.Controls.Add(error, 0, 2);
-        var save = DialogButton(dialog, "CreateProfile", "Uložit", DialogResult.None, primary: true);
+        var save = DialogButton(dialog, "CreateProfile", action, DialogResult.None, primary: true);
         var cancel = DialogButton(dialog, "CancelCreateProfile", "Zrušit", DialogResult.Cancel);
         layout.Controls.Add(DialogButtons(save, cancel), 0, 3);
         name.TextChanged += (_, _) => { error.Visible = false; name.InvalidInput = false; save.Enabled = name.Text.Trim().Length > 0; };
