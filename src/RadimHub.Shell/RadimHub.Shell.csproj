@@ -28,6 +28,28 @@
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>
+<!-- SET-11: the change history of every component is bundled at build time and shown offline in O aplikaci. -->
+<ItemGroup>
+<EmbeddedResource Include="CHANGELOG.md" LogicalName="RadimHub.Changelog.Shell" />
+<EmbeddedResource Include="../RadimHub.Core/CHANGELOG.md" LogicalName="RadimHub.Changelog.Core" />
+<EmbeddedResource Include="../RadimHub.Contracts/CHANGELOG.md" LogicalName="RadimHub.Changelog.Contracts" />
+<EmbeddedResource Include="../Shared/Controls/CHANGELOG.md" LogicalName="RadimHub.Changelog.Controls" />
+<EmbeddedResource Include="../RadimHub.Backup/CHANGELOG.md" LogicalName="RadimHub.Changelog.Backup" />
+<EmbeddedResource Include="../RadimHub.Restore/CHANGELOG.md" LogicalName="RadimHub.Changelog.Restore" />
+<EmbeddedResource Include="../RadimHub.Integration/CHANGELOG.md" LogicalName="RadimHub.Changelog.Integration" />
+<EmbeddedResource Include="../RadimHub.Storage/CHANGELOG.md" LogicalName="RadimHub.Changelog.Storage" />
+<EmbeddedResource Include="../RadimHub.Profiles/CHANGELOG.md" LogicalName="RadimHub.Changelog.Profiles" />
+<EmbeddedResource Include="../RadimHub.FileNaming/CHANGELOG.md" LogicalName="RadimHub.Changelog.FileNaming" />
+<EmbeddedResource Include="../RadimHub.ImageProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.ImageProcessing" />
+<EmbeddedResource Include="../RadimHub.XmlFeeds/CHANGELOG.md" LogicalName="RadimHub.Changelog.XmlFeeds" />
+<EmbeddedResource Include="../RadimHub.XmlProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.XmlProcessing" />
+<EmbeddedResource Include="../RadimHub.XmlWorker/CHANGELOG.md" LogicalName="RadimHub.Changelog.XmlWorker" />
+<EmbeddedResource Include="../Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md" LogicalName="RadimHub.Changelog.Pathfinder" />
+<EmbeddedResource Include="../Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md" LogicalName="RadimHub.Changelog.Prism" />
+<EmbeddedResource Include="../Modules/XmlFeedExplorer/CHANGELOG.md" LogicalName="RadimHub.Changelog.Synapse" />
+<EmbeddedResource Include="../Modules/Kalendar/CHANGELOG.md" LogicalName="RadimHub.Changelog.Calendar" />
+<EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
+</ItemGroup>
 <!-- WorkerClient clears the environment before launch. Bundle a private runtime for the worker. -->
 <Target Name="CollectXmlWorkerFiles" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
   <MSBuild Projects="$(XmlWorkerProject)" Targets="GetBundledWorkerFiles"

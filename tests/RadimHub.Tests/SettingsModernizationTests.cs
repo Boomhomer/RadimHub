@@ -13,6 +13,8 @@ internal static partial class RadimNexusTests
     {
         run("SET-A: flat menu, sections and immediately saved options", SettingsForm);
         run("SET-A: Settings visuals in both themes, normal and narrow window", () => SettingsVisuals(screenshots));
+        run("SET-11: changelog parser skips unreleased sections and never invents dates", ChangelogParser);
+        run("SET-D: O aplikaci overview, history and visuals in both themes", () => AboutPage(screenshots));
     }
 
     private static T Named<T>(Control root, string name) where T : Control =>
@@ -131,6 +133,87 @@ internal static partial class RadimNexusTests
             Shot(form, screenshots, "set-a-appearance-end-" + suffix);
             Named<HubButton>(form, "SettingsSection0").PerformClick(); UiEvents();
             Shot(form, screenshots, "set-a-general-" + suffix);
+        }
+    }
+
+    private static void ChangelogParser()
+    {
+        const string text = "# X\n\n## Unreleased\n\n- draft\n\n## 2.0.0 – nevydáno\n\n- draft too\n\n" +
+            "## 1.2.0 – Nová funkce (2026-12-15)\n\n### Přidáno\n\n- one\n  continued\n- `two`\n\n" +
+            "## 1.1.0 — oprava, 2026-11-17\n\n- fix\n\n## 1.0.0\n\n- first\n";
+        var entries = ChangelogCatalog.Parse("X", text);
+        Check(entries.Select(e => e.Version).SequenceEqual(["1.2.0", "1.1.0", "1.0.0"]), "Versions " + string.Join(",", entries.Select(e => e.Version)));
+        Check(entries.All(e => e.Lines.All(l => !l.Contains("draft"))), "Unreleased content shown");
+        Check(entries[0].Date == new DateOnly(2026, 12, 15) && entries[0].Title == "Nová funkce", "Title/date: " + entries[0].Title);
+        Check(entries[0].Lines.SequenceEqual(["§Přidáno", "•  one continued", "•  two"]), "Lines: " + string.Join("|", entries[0].Lines));
+        Check(entries[1].Date == new DateOnly(2026, 11, 17) && entries[1].Title == "oprava", "Second: " + entries[1].Title);
+        Check(entries[2].Date is null && entries[2].Title == "", "Undated entry got a date");
+        var sorted = ChangelogCatalog.Sort([entries[2], entries[1], entries[0], new("Y", "0.1.0", new(2026, 12, 15), "", [])]);
+        Check(sorted.Select(e => e.Component + e.Version).SequenceEqual(["X1.2.0", "Y0.1.0", "X1.1.0", "X1.0.0"]), "Order");
+        Check(ChangelogCatalog.Available().Count == 19, "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
+        var all = ChangelogCatalog.Load();
+        Check(all.Count > 80 && all.All(e => !e.Lines.Any(l => l.Contains("Unreleased", StringComparison.OrdinalIgnoreCase))), "Loaded " + all.Count);
+        Check(all.Any(e => e.Component == "Pathfinder" && e.Version == "1.17.0" && e.Date == new DateOnly(2026, 12, 15)), "Pathfinder 1.17.0");
+    }
+
+    private static void AboutPage(string? screenshots)
+    {
+        foreach (bool dark in new[] { true, false })
+        foreach (var size in new[] { new Size(1280, 860), new Size(900, 640) })
+        {
+            using var shell = new HomeShell(new(), dark, size);
+            var form = shell.Form;
+            string suffix = (dark ? "dark" : "light") + "-" + size.Width;
+            OpenSettings(form, "SettingsSection7");
+            var about = Named<SettingsAbout>(form, "SettingsAbout");
+            Check(about.Visible, "About not shown");
+            var versions = Named<Label>(form, "SettingsAboutVersions");
+            Check(versions.Visible && versions.Text.Contains(ComponentVersion.Of(typeof(MainForm))) && versions.Text.Contains("API modulů: " + ModuleApi.Version),
+                "Versions: " + versions.Text);
+            var tiles = Descendants(about).OfType<AboutTile>().ToArray();
+            var components = tiles.Where(t => t.Name.StartsWith("SettingsComponent", StringComparison.Ordinal)).ToArray();
+            Check(components.Length == 14 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
+                components.Single(t => t.DisplayName == "Controls").Version == ComponentVersion.Of(typeof(FluentToggle)), "Component tiles");
+            var modules = tiles.Where(t => t.Name.StartsWith("SettingsModule", StringComparison.Ordinal)).ToArray();
+            Check(modules.Length == 5 && modules.Single(t => t.DisplayName == "Pathfinder").Version ==
+                ComponentVersion.Of(typeof(RadimHub.Modules.Rozcestnik.RozcestnikModule)), "Module tiles " + modules.Length);
+            Shot(form, screenshots, "set-d-overview-" + suffix);
+            int columns = components.Select(t => t.Left).Distinct().Count();
+            Check(columns == (size.Width >= 1200 ? 3 : 2), "Columns " + columns + " at " + size.Width + ": " +
+                string.Join(",", components.Select(t => t.Bounds)) + " flow " + components[0].Parent!.Bounds + " max " + components[0].Parent!.MaximumSize);
+            foreach (var grid in Descendants(about).OfType<TileGrid>().Where(g => g.Visible))
+                Check(grid.Parent!.Parent!.Height < grid.Height + 160, "Tile section not fitted: card " + grid.Parent.Parent.Height +
+                    " body " + grid.Parent.Height + " grid " + grid.Height + " pref " + grid.PreferredSize + " cardpref " + grid.Parent.Parent.PreferredSize + " bodypref " + grid.Parent.PreferredSize + " rows " + string.Join(",", ((TableLayoutPanel)grid.Parent).GetRowHeights()));
+            foreach (var card in Descendants(about).OfType<SettingsCard>().Where(c => c.Visible))
+                Check(Descendants(card).All(c => !c.Visible || card.ClientRectangle.Contains(card.RectangleToClient(c.RectangleToScreen(c.ClientRectangle)))),
+                    "A control of " + card.Title + " leaves its section");
+            if (size.Width >= 1200)
+            {
+                // Narrowing the open window re-flows the tiles to two columns and the sections shrink with them.
+                form.Width = 900; UiEvents(); UiEvents();
+                int narrow = components.Select(t => t.Left).Distinct().Count();
+                var grid = (TileGrid)components[0].Parent!;
+                Check(narrow == 2 && grid.Parent!.Parent!.Height < grid.Height + 160 &&
+                    grid.Right <= grid.Parent.ClientSize.Width, "Resize to narrow: " + narrow + " columns, grid " + grid.Bounds);
+                form.Width = size.Width; UiEvents(); UiEvents();
+                Check(components.Select(t => t.Left).Distinct().Count() == 3, "Resize back to wide");
+            }
+            var page = Descendants(about).OfType<SettingsPage>().First(p => p.Visible);
+            page.Scroller.AutoScrollPosition = new Point(0, 2000); UiEvents();
+            Shot(form, screenshots, "set-d-overview-end-" + suffix);
+
+            Named<FluentTabControl>(form, "SettingsAboutTabs").SelectedIndex = 1; UiEvents();
+            Check(about.Filter.SelectedIndex == 0 && about.Changes is { Count: > 80 }, "History not loaded");
+            var headings = about.Entries.Controls.Cast<Control>().Where(c => c.Name.StartsWith("SettingsChange", StringComparison.Ordinal)).ToArray();
+            Check(headings.Length == about.Changes!.Count, "All entries shown");
+            Check(about.Changes[0].Date >= about.Changes.Where(e => e.Date.HasValue).Max(e => e.Date), "Newest first");
+            Check(about.Entries.Controls.Cast<Control>().All(c => c.Right <= about.Entries.Parent!.ClientSize.Width + 1), "Entry wider than its card");
+            Shot(form, screenshots, "set-d-history-" + suffix);
+            about.Filter.SelectedItem = "Pathfinder"; UiEvents();
+            headings = about.Entries.Controls.Cast<Control>().Where(c => c.Name.StartsWith("SettingsChange", StringComparison.Ordinal)).ToArray();
+            Check(headings.Length == about.Changes.Count(e => e.Component == "Pathfinder") && headings[0].Text == "Pathfinder  1.17.0" &&
+                Named<Label>(form, "SettingsChangelogCount").Text.Contains("vydaných verzí"), "Filter: " + headings.Length);
+            Shot(form, screenshots, "set-d-history-pathfinder-" + suffix);
         }
     }
 

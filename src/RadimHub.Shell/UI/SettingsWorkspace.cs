@@ -67,6 +67,7 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly IReadOnlyList<ModuleInfo> _modules;
     private readonly TaskService _tasks;
     private readonly string? _dataRoot;
+    private readonly SettingsAbout _about;
     private Func<StorageUsage>? _measureUsage;
     private bool _measuring, _syncing;
     private HubTheme _theme;
@@ -214,19 +215,12 @@ internal sealed class SettingsWorkspace : UserControl
             _work.Changed += UpdateDiagnostics;
             _work.Changed += refreshTaskStatus;
         }
-        var about = new SettingsPage(Sections[3].Title);
-        about.Note(AboutDialog.ComponentDetails, "SettingsAboutVersions");
-        if (adapters is { Synthetic: true }) about.Note("Izolovaný testovací host používá syntetická data.");
-        if (modules.Count > 0)
-        {
-            about.Note("Nainstalované moduly").Margin = new(3, 16, 3, 7);
-            foreach (var module in modules)
-                about.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
-        }
+        // SET-D: O aplikaci with the inner cards Přehled aplikace and Historie změn.
+        _about = new SettingsAbout(modules, adapters is { Synthetic: true });
         _content = [appearance, General(tray, saveTray, login),
             adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work, maintenance),
-            about];
+            _about];
         foreach (var page in _content)
         {
             page.Dock = DockStyle.Fill;
@@ -526,6 +520,7 @@ internal sealed class SettingsWorkspace : UserControl
         foreach (var item in _navigation) item.Surface = menu;
         _title.Palette = palette;
         _layouts.Palette = palette;
+        _about.ApplyTheme(palette);
     }
 }
 
@@ -724,7 +719,7 @@ internal class SettingsPage : UserControl
         foreach (Control control in table.Controls)
         {
             // A wrapping button row measures its height for the column width, so the card grows with a second row.
-            if (control is FlowLayoutPanel { WrapContents: true } flow && (table.ColumnCount == 1 || table.GetColumnSpan(flow) > 1))
+            if (control is FlowLayoutPanel { WrapContents: true } flow and not TileGrid && (table.ColumnCount == 1 || table.GetColumnSpan(flow) > 1))
             {
                 var limit = new Size(Math.Max(60, table.ClientSize.Width - table.Padding.Horizontal - flow.Margin.Horizontal), 0);
                 if (flow.MaximumSize != limit) flow.MaximumSize = limit;

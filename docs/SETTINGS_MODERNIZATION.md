@@ -181,7 +181,39 @@ Odhad: menší až střední blok.
 - Neověřeno: skutečné souborové a potvrzovací dialogy myší (testy používají háčky), malé okno pro nabídku.
 - Backlog (pre-existující): v nabídce profilu Prism nejsou neaktivní položky barevně odlišené.
 
+## SET-D – O aplikaci a historie změn (SET-10, SET-11)
+
+**Hotovo** (ověření přibalení v publikovaném EXE proběhne při sestavení kandidáta, viz Stav předání).
+
+- O aplikaci má dvě vnitřní karty (`SettingsAbout.cs`). **Přehled aplikace:** logo, verze aplikace (Shell) a odděleně
+  „Společné API modulů“ s vysvětlením, že jde o číslo rozhraní, ne o verzi součásti; dlaždice modulů s vektorovým
+  artworkem (`ModuleIllustration.DrawFitted`) a verzí z `ModuleInfo.Version`; dlaždice 14 systémových součástí (Shell,
+  Core, Contracts, Controls, Backup, Restore, Integration, Storage, Profiles, FileNaming, ImageProcessing, XmlFeeds,
+  XmlProcessing, XmlWorker) s ikonou, verzí a popisem. Verze přes `ComponentVersion.Of` z typu každého sestavení,
+  XmlWorker z metadat `XmlWorker\RadimHub.XmlWorker.exe` (bez načtení; chybí-li, „není k dispozici“). Žádné dynamické
+  načítání DLL. Sloupce 3 / 2 / 1 podle šířky karty, přepočet při změně velikosti okna.
+  RadimHub.ImageDownloading nemá vlastní verzi ani CHANGELOG, proto není v přehledu.
+- **Historie změn:** 19 souborů CHANGELOG.md je přibaleno do Shellu jako prostředky `RadimHub.Changelog.<Součást>`
+  (`RadimHub.Shell.csproj`), čtou se offline až při prvním otevření karty. Parser (`ChangelogCatalog.cs`): nadpis
+  `## X.Y.Z …` je vydání, datum je první ISO datum v nadpisu (jinak „datum neuvedeno“, nikdy z času souboru), zbytek je
+  název; `###` je kategorie (v současných changelozích žádné nejsou); nadpisy bez verze nebo označené Unreleased /
+  nevydáno se i s obsahem přeskočí. Řazení: datum sestupně, nedatované na konci, pak verze. Filtr „Součást“ (Všechny
+  součásti + 19 komponent) a počet vydaných verzí.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- `--settings-modernization --only "SET-11|SET-D|SET-A"` 4/4: parser (Unreleased i „nevydáno“ přeskočeny, datum
+  z nadpisu i v závorce, nedatované bez data, kategorie, spojení zalomených odrážek, pořadí), 19 přibalených changelogů,
+  98 vydaných verzí; Přehled (verze Shellu a API, 5 modulů, 14 součástí se skutečnými verzemi, 3 sloupce v 1280 px,
+  2 v 900 px, přepočet při zúžení a rozšíření otevřeného okna, karty obepínají dlaždice, nic nepřesahuje sekci);
+  Historie (vše, nejnovější nahoře, filtr Pathfinder = 12 verzí, text se zalamuje v kartě). SET-A beze změny.
+- `--shell-ui --only "settings workspace preserves"`: kontroly O aplikaci (`SettingsModuleFake`,
+  `SettingsAboutVersions`) prošly; test dál končí známou nesouvisející chybou u HomeButton (viz SET-A).
+- Snímky `artifacts/set/shots-d` (přehled nahoře a na konci, historie, historie Pathfinder; oba motivy, 1280 a 900 px);
+  zkontrolováno.
+- Neověřeno: jiné DPI než 100 %, odečítač obrazovky.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A, SET-C a SET-B hotovo, další je SET-D (O aplikaci a historie změn). Projekt jde sestavit; kandidát v
-`artifacts/current` zatím z této etapy nevznikl.
+Etapa zahájena 15. 12. 2026. SET-A, SET-C, SET-B a SET-D hotovo, další je SET-E (rozložení Domů Editorial a Application
+Dock). Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.
