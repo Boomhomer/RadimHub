@@ -1,24 +1,34 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace RadimHub.VisualIdentity;
 
+internal enum ArtworkMode { Hero, Background, Compact }
+
 internal static class ModuleArtworkDrawing
 {
+    /// <summary>Below this many device pixels a compact mark uses its small variant with heavier strokes (SET-R17).</summary>
+    internal const float SmallMark = 24;
+    /// <summary>The Hero frame shared by every SET-R17 motif (x −6…46, y 0…40) and the Compact square.</summary>
+    internal static readonly RectangleF HeroFrame = new(-6, 0, 52, 40), CompactFrame = new(0, 0, 40, 40);
+    /// <summary>The whole opaque Hero is laid over a workspace at this opacity, so its layers never show through.</summary>
+    internal const float BackgroundOpacity = .16f;
+
     // Decorative artwork has no child controls, hit targets, tasks or animation timers.
-    // The three compositions share a 224 x 144 coordinate space and scale with the card.
     public static void DrawIllustration(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, bool emphasized)
         => Draw(g, bounds, motif, ink, ink, ArtworkMode.Hero, emphasized);
 
+    /// <summary>
+    /// The module artwork. The SET-R17 motifs take their fixed colours from <see cref="ArtworkPalette"/> by the theme of
+    /// <paramref name="ink"/>; hover and focus belong to the caller's surface, so <paramref name="emphasized"/> only
+    /// affects the neutral motif of unknown modules.
+    /// </summary>
     public static void Draw(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent, ArtworkMode mode, bool emphasized = false)
     {
         if (motif == ModuleMotif.Compass)
             CompassArtwork.Draw(g, bounds, CompassGeometry.Default, mode, ink, accent, emphasized);
-        else if (motif == ModuleMotif.XmlDocument)
-            XmlDocumentArtwork.Draw(g, bounds, mode, ink, accent, emphasized);
-        else if (motif == ModuleMotif.DeskCalendar)
-            CalendarArtwork.Draw(g, bounds, CalendarGeometry.Default, mode, ink, accent, emphasized);
-        else if (motif == ModuleMotif.Notebook)
-            MemoirArtwork.Draw(g, bounds, mode, ink, accent, emphasized);
+        else if (motif != ModuleMotif.Workspace)
+            Paint(g, bounds, mode, ArtworkPalette.For(motif, ArtworkPalette.IsDarkInk(ink)), (graphics, variant, p) => Motif(graphics, motif, variant, p));
         else if (mode == ArtworkMode.Compact) DrawCompact(g, bounds, motif, ink, accent);
         else if (mode == ArtworkMode.Background)
         {
@@ -28,6 +38,98 @@ internal static class ModuleArtworkDrawing
         }
         else DrawLarge(g, bounds, motif, ink, emphasized ? 210 : 140);
     }
+
+    /// <summary>The high-contrast compact mark (<c>*-mono.svg</c>) in the system colours; the neutral motif has none.</summary>
+    public static void DrawMono(Graphics g, RectangleF bounds, ModuleMotif motif, Color fore, Color back)
+    {
+        ArtworkPalette palette = ArtworkPalette.Monochrome(fore, back);
+        if (motif == ModuleMotif.Compass)
+            Paint(g, bounds, ArtworkMode.Compact, palette, (graphics, variant, p) => CompassArtwork.Paint(graphics, CompassGeometry.Default, variant, p));
+        else if (motif != ModuleMotif.Workspace)
+            Paint(g, bounds, ArtworkMode.Compact, palette, (graphics, variant, p) => Motif(graphics, motif, variant, p));
+    }
+
+    private static void Motif(Graphics g, ModuleMotif motif, ArtworkVariant variant, ArtworkPalette p)
+    {
+        switch (motif)
+        {
+            case ModuleMotif.ImageLayers: PrismArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.XmlDocument: XmlDocumentArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.DeskCalendar: CalendarArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Notebook: MemoirArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Gear: GearArtwork.Paint(g, variant, p); break;
+        }
+    }
+
+    /// <summary>
+    /// Projects one motif into <paramref name="bounds"/>: the frame scales uniformly and is centred, Compact switches to
+    /// the small variant below <see cref="SmallMark"/> device pixels (including the caller's transform), and Background
+    /// is the opaque Hero rendered in device pixels and laid over at <see cref="BackgroundOpacity"/>.
+    /// </summary>
+    internal static void Paint(Graphics g, RectangleF bounds, ArtworkMode mode, ArtworkPalette palette,
+        Action<Graphics, ArtworkVariant, ArtworkPalette> draw)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        (float sx, float sy) = DeviceScale(g);
+        if (mode == ArtworkMode.Background) { Background(g, bounds, sx, sy, palette, draw); return; }
+        ArtworkVariant variant = mode == ArtworkMode.Hero ? ArtworkVariant.Hero
+            : Math.Min(bounds.Width * sx, bounds.Height * sy) < SmallMark ? ArtworkVariant.Small : ArtworkVariant.Compact;
+        Project(g, bounds, variant, palette, draw);
+    }
+
+    private static void Project(Graphics g, RectangleF bounds, ArtworkVariant variant, ArtworkPalette palette,
+        Action<Graphics, ArtworkVariant, ArtworkPalette> draw)
+    {
+        RectangleF frame = variant == ArtworkVariant.Hero ? HeroFrame : CompactFrame;
+        float scale = Math.Min(bounds.Width / frame.Width, bounds.Height / frame.Height);
+        if (scale <= 0) return;
+        GraphicsState state = g.Save();
+        try
+        {
+            g.SetClip(bounds, CombineMode.Intersect);
+            g.TranslateTransform(bounds.X + (bounds.Width - frame.Width * scale) / 2 - frame.X * scale,
+                bounds.Y + (bounds.Height - frame.Height * scale) / 2 - frame.Y * scale);
+            g.ScaleTransform(scale, scale);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            draw(g, variant, palette);
+        }
+        finally { g.Restore(state); }
+    }
+
+    private static void Background(Graphics g, RectangleF bounds, float sx, float sy, ArtworkPalette palette,
+        Action<Graphics, ArtworkVariant, ArtworkPalette> draw)
+    {
+        // Device pixels of the bounds; a very large workspace is rendered coarser rather than with a huge bitmap.
+        float limit = Math.Min(1, 4096 / Math.Max(bounds.Width * sx, bounds.Height * sy));
+        int width = Math.Max(1, (int)Math.Ceiling(bounds.Width * sx * limit)), height = Math.Max(1, (int)Math.Ceiling(bounds.Height * sy * limit));
+        using var image = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        using (Graphics canvas = Graphics.FromImage(image))
+        {
+            canvas.Clear(Color.Transparent);
+            canvas.ScaleTransform(width / bounds.Width, height / bounds.Height);
+            Project(canvas, new RectangleF(0, 0, bounds.Width, bounds.Height), ArtworkVariant.Hero, palette, draw);
+        }
+        using var attributes = new ImageAttributes();
+        attributes.SetColorMatrix(new ColorMatrix { Matrix33 = BackgroundOpacity });
+        GraphicsState state = g.Save();
+        try
+        {
+            g.SetClip(bounds, CombineMode.Intersect);
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(image, [new PointF(bounds.X, bounds.Y), new PointF(bounds.Right, bounds.Y), new PointF(bounds.X, bounds.Bottom)],
+                new RectangleF(0, 0, width, height), GraphicsUnit.Pixel, attributes);
+        }
+        finally { g.Restore(state); }
+    }
+
+    private static (float X, float Y) DeviceScale(Graphics g)
+    {
+        using Matrix transform = g.Transform;
+        float[] m = transform.Elements;
+        return (Math.Max(MathF.Sqrt(m[0] * m[0] + m[1] * m[1]), 1e-3f), Math.Max(MathF.Sqrt(m[2] * m[2] + m[3] * m[3]), 1e-3f));
+    }
+
     private static void DrawLarge(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, int opacity)
     {
         var state = g.Save();
@@ -35,11 +137,7 @@ internal static class ModuleArtworkDrawing
         {
             g.TranslateTransform(bounds.X, bounds.Y); g.ScaleTransform(bounds.Width / 224, bounds.Height / 144);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            switch (motif)
-            {
-                case ModuleMotif.ImageLayers: Images(g, ink, opacity); break;
-                default: Workspace(g, ink, opacity); break;
-            }
+            Workspace(g, ink, opacity);
         }
         finally { g.Restore(state); }
     }
@@ -59,36 +157,6 @@ internal static class ModuleArtworkDrawing
             g.DrawLine(line, rect.X + 8, rect.Y + 16, rect.Right - 12, rect.Y + 16);
         }
     }
-    private static void Images(Graphics g, Color ink, int opacity)
-    {
-        Frame(g, new(31, 30, 119, 86), -12, ink, opacity / 3, false);
-        Frame(g, new(58, 26, 119, 86), -3, ink, opacity / 2, false);
-        Frame(g, new(82, 37, 119, 86), 9, ink, opacity, true);
-        using var line = Stroke(ink, opacity / 2, 1.3f);
-        g.DrawBezier(line, 23, 112, 22, 136, 57, 136, 69, 133);
-        g.DrawLines(line, [new(63, 129), new(70, 133), new(65, 139)]);
-        g.DrawLine(line, 194, 15, 204, 15); g.DrawLine(line, 199, 10, 199, 20);
-    }
-    private static void Frame(Graphics g, RectangleF rect, float angle, Color ink, int opacity, bool image)
-    {
-        var state = g.Save();
-        g.TranslateTransform(rect.X + rect.Width / 2, rect.Y + rect.Height / 2); g.RotateTransform(angle);
-        var frame = new RectangleF(-rect.Width / 2, -rect.Height / 2, rect.Width, rect.Height);
-        using var path = Rounded(frame, 8);
-        using var fill = new SolidBrush(Color.FromArgb(opacity / 9, ink));
-        using var line = Stroke(ink, opacity);
-        g.FillPath(fill, path); g.DrawPath(line, path);
-        if (image)
-        {
-            using var mountainFill = new SolidBrush(Color.FromArgb(opacity / 5, ink));
-            PointF[] ridge = [new(frame.X + 12, frame.Bottom - 13), new(frame.X + 44, frame.Y + 31),
-                new(frame.X + 66, frame.Y + 53), new(frame.X + 82, frame.Y + 39), new(frame.Right - 12, frame.Bottom - 13)];
-            g.FillPolygon(mountainFill, ridge); g.DrawLines(line, ridge);
-            using var sun = new SolidBrush(Color.FromArgb(opacity / 2, ink));
-            g.FillEllipse(sun, frame.Right - 35, frame.Y + 15, 11, 11);
-        }
-        g.Restore(state);
-    }
     private static void Workspace(Graphics g, Color ink, int opacity)
     {
         using var orbit = Stroke(ink, opacity / 4, 1);
@@ -98,29 +166,13 @@ internal static class ModuleArtworkDrawing
         Node(g, new(56, 83, 48, 38), ink, opacity / 2, false);
         Node(g, new(122, 83, 48, 38), ink, opacity, true);
     }
-    // Compact marks retain the large illustration's motif, without its text-like
-    // strokes, orbit, pins or other decorative details. A 40-unit square scales
-    // uniformly and stays inside its bounds at every supported DPI.
+    // The compact mark. The SET-R17 motifs project their Compact drawing; the neutral motif of unknown modules keeps its
+    // tiles in a 40-unit square that scales uniformly and stays inside its bounds at every supported DPI.
     public static void DrawCompact(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent)
     {
-        if (motif == ModuleMotif.Compass)
+        if (motif != ModuleMotif.Workspace)
         {
-            CompassArtwork.Draw(g, bounds, CompassGeometry.Default, ArtworkMode.Compact, ink, accent);
-            return;
-        }
-        if (motif == ModuleMotif.XmlDocument)
-        {
-            XmlDocumentArtwork.Draw(g, bounds, ArtworkMode.Compact, ink, accent);
-            return;
-        }
-        if (motif == ModuleMotif.DeskCalendar)
-        {
-            CalendarArtwork.Draw(g, bounds, CalendarGeometry.Default, ArtworkMode.Compact, ink, accent);
-            return;
-        }
-        if (motif == ModuleMotif.Notebook)
-        {
-            MemoirArtwork.Draw(g, bounds, ArtworkMode.Compact, ink, accent);
+            Draw(g, bounds, motif, ink, accent, ArtworkMode.Compact);
             return;
         }
         float scale = Math.Min(bounds.Width, bounds.Height) / 40;
@@ -132,22 +184,11 @@ internal static class ModuleArtworkDrawing
             g.ScaleTransform(scale, scale); g.SmoothingMode = SmoothingMode.AntiAlias;
             using var line = Stroke(ink, 255, 1.8f);
             using var fill = new SolidBrush(accent);
-            if (motif == ModuleMotif.ImageLayers)
+            g.DrawLine(line, 11, 11, 29, 11); g.DrawLine(line, 11, 11, 11, 29); g.DrawLine(line, 11, 29, 29, 29);
+            foreach (PointF point in new PointF[] { new(6, 6), new(24, 6), new(6, 24), new(24, 24) })
             {
-                using var back = Rounded(new(4, 7, 25, 23), 3);
-                using var front = Rounded(new(11, 12, 25, 23), 3);
-                g.DrawPath(line, back); g.DrawPath(line, front);
-                g.DrawLines(line, [new(14, 30), new(21, 22), new(26, 27), new(30, 23), new(34, 30)]);
-                g.FillEllipse(fill, 28, 17, 3, 3);
-            }
-            else
-            {
-                g.DrawLine(line, 11, 11, 29, 11); g.DrawLine(line, 11, 11, 11, 29); g.DrawLine(line, 11, 29, 29, 29);
-                foreach (PointF point in new PointF[] { new(6, 6), new(24, 6), new(6, 24), new(24, 24) })
-                {
-                    using var tile = Rounded(new(point.X, point.Y, 10, 10), 2.5f);
-                    g.FillPath(fill, tile); g.DrawPath(line, tile);
-                }
+                using var tile = Rounded(new(point.X, point.Y, 10, 10), 2.5f);
+                g.FillPath(fill, tile); g.DrawPath(line, tile);
             }
         }
         finally { g.Restore(state); }

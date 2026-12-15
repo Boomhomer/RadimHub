@@ -83,13 +83,13 @@ public sealed class PlannedModuleCard : Control
         using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
         g.DrawPath(dashed, shape);
 
-        bool watermark = Metrics.Options.Style == Core.HomeCardStyle.Watermark;
         float pad = Metrics.Pad;
-        float tile = Math.Min(w * .3f, h * (watermark ? .8f : .52f));
-        Color ink = Blend(Palette.Muted, VisualProfile.Ink(Palette), 35);
-        float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
+        // SET-R17: a quiet glyph of 40 % of the card height in every style, without an identity of its own; the
+        // transparency option lowers it like the artwork of the active modules.
+        float tile = Math.Min(w * .3f, h * .4f);
+        float opacity = 1 - Metrics.Options.Transparency / 100f;
         HubDrawing.Icon(g, Module.Glyph, new(w - pad - tile, (h - tile) / 2, tile, tile),
-            contrast ? SystemColors.WindowText : Blend(BackColor, ink, (int)(opacity * 100)), 1.6f);
+            contrast ? SystemColors.WindowText : Blend(BackColor, QuietInk, (int)(opacity * 100)), 1.6f);
 
         using var title = HubDrawing.Font(Metrics.TitleSize, FontStyle.Bold);
         using var badge = HubDrawing.Font(13 + 2 * Metrics.Tier);
@@ -105,7 +105,7 @@ public sealed class PlannedModuleCard : Control
     /// <summary>SET-02/03: the dock tile and the editorial row of a placeholder – a muted glyph and name, nothing to click.</summary>
     private void PaintQuiet(Graphics g, float w, float h, bool contrast, Color name)
     {
-        Color glyph = contrast ? SystemColors.GrayText : Blend(BackColor, Blend(Palette.Muted, VisualProfile.Ink(Palette), 25), 70);
+        Color glyph = contrast ? SystemColors.GrayText : QuietInk;
         Color muted = contrast ? SystemColors.GrayText : Palette.Muted;
         if (Metrics.DockItem)
         {
@@ -128,6 +128,9 @@ public sealed class PlannedModuleCard : Control
         HubDrawing.Text(g, Module.Name, title, name, new(x, y, Math.Max(1, w - x - pad), titleHeight));
         if (badge) HubDrawing.Text(g, Badge, body, muted, new(x, y + titleHeight, Math.Max(1, w - x - pad), bodyHeight));
     }
+
+    /// <summary>SET-R17: the glyph of a planned module, halfway from the background of the card to the muted text.</summary>
+    private Color QuietInk => Blend(BackColor, Palette.Muted, 50);
 
     private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(
         (a.R * (100 - percent) + b.R * percent) / 100,

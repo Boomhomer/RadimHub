@@ -300,10 +300,67 @@ Odhad: menší až střední blok.
 nezávislý posuv), Controls 0.5.0 → 0.6.0 (nový `PanelScroll`, `FluentToggle`, posuv v `ModuleSidebar`), Prism
 (ImageConverter.Module) 0.8.0 → 0.9.0 (správa profilů v modulu). Ostatní komponenty se kódově nezměnily.
 
+## SET-R17 – Modernizace vektorových artworků (varianta B)
+
+**Zadání (schváleno 15. 12. 2026):** přepsat schválený návrh varianty B (specifikace, výkresy SVG a náhledy předané
+mimo Git) do C# / `Graphics` ve sdíleném rendereru `src/Shared/VisualIdentity` a upravit konzumenty. Bez nových
+motivů, rendereru SVG, závislostí a vložených SVG/PNG. Classic Grid ve všech stylech a velikostech, Dashboard,
+Editorial a Dock jen s novými glyfy, sidebary, navigace a O aplikaci. Ostatní SET-R01 až SET-R16 nejsou součástí.
+Revertovaný pokus `bfddc62` se neobnovuje.
+
+**Hotovo.**
+
+- `ArtworkPalette` (nový): pevné neprůhledné barvy šesti motivů pro tmavé a světlé téma, monochromní paleta
+  vysokého kontrastu, gradienty `Body` a `Key` (TileFlipXY, štětec o jednotku větší), pomocný stavitel cest.
+- Motivy podle výkresů ve třech variantách (Hero 52 × 40, Compact a malý Compact 40 × 40): Pathfinder
+  (`CompassArtwork`, model `CompassGeometry.Default` v nových souřadnicích, střed, poloměr, jehla i cesty se promítají
+  do všech režimů), Prism (`PrismArtwork`, nový), Synapse, Calendar, Memoir a Nastavení (`GearArtwork`, nový).
+  Hranice malé varianty 24 px zařízení společně pro všechny motivy.
+- Background: neprůhledný Hero do dočasné bitmapy v pixelech zařízení, vložený s opacitou 0,16; ořez na `bounds`
+  i ořez volajícího zachován. Neutrální motiv neznámých modulů beze změny (otisky `FutureModule` beze změny).
+- Nastavení: identita `ShellSettings` / `#Settings` (motiv `Gear` v `ModuleMotif` i `ModuleArtwork`, akcent
+  `#38A6D0`). Karta, Dock, Editorial, záložka a nadpis Nastavení mají barevné kolo; tlačítko v záhlaví
+  a `HubIcon.Settings` beze změny.
+- Karty: Hero při plném krytí (snižuje ho jen průhlednost), Watermark se základem 0,55 zarovnaný vpravo 8 px od
+  okraje, šířka textu beze změny. Připravované moduly: glyf 40 % výšky karty ve všech stylech, barva v polovině mezi
+  pozadím karty a `Muted`; v Docku a Editorialu stejné ztlumení bez změny velikosti. Prism má vlastní poměr stran
+  i vlastní Compact.
+- Vysoký kontrast: Dock, Editorial a nadpis Nastavení kreslí monochromní značku (`DrawMono`); karty Classic Grid
+  a Dashboard zůstávají bez artworku.
+- `Rozcestnik.ico` a `Rozcestnik.png` přegenerovány nástrojem `RadimHub.BrandingAssets pathfinder`. Ikona RadimNexusu
+  beze změny.
+- Testy: povolené dvě úpravy `ArtworkRegressionTests` (pořadí krytí Background < Hero ≤ Compact; první čtyři otisky
+  ImageConverter po vizuálním porovnání se schváleným návrhem). Jiný test neupraven.
+- Designový standard: neplatná pravidla (průsvitné vrstvy, opacita 72, popis kompasu a hranice 22 px) nahrazena,
+  tabulka akcentů doplněna o Nastavení.
+
+**Ověření (nově, 15. 12. 2026):** sestaveny `RadimHub.Tests` (Shell a všechny moduly), `RadimHub.Kalendar.Tests`
+a `RadimHub.BrandingAssets` bez chyb a varování.
+
+- `--module-design` 14/16 (včetně `ArtworkRegressionTests` 4/4: sdílený model ve všech režimech, ořez a DPI 100–200 %,
+  otisky, každý rámec ICO z modelu). Dvě selhání:
+  - „compact geometry…“: test vyžaduje, aby severní polovina jehly byla přesně barvou akcentu. Specifikace ji plní
+    gradientem Key1 → Key2, ve světlém tématu akcent mezi barvami Key vůbec není. Rozpor testu se schváleným
+    návrhem, test neupraven (k rozhodnutí Radimovi). Zbylé kontroly testu (obvod ciferníku, oddělení jehly, cesta)
+    ověřeny stejným výpočtem mimo test: projdou při 100–200 % v obou tématech, sever je v toleranci 60 od akcentu.
+  - „sidebar uses accessible vector artwork…“: hledá verzi modulu v záhlaví, kterou RN-06 (`455efae`) přesunul do
+    stavového řádku. Starší nesouvisející selhání.
+- `--branding` 6/6, Calendar `--ui --only Artwork` 1/1, `--radimnexus` (RN-03.1, CAL-S3, CAL-S4, RN-04) 21/21,
+  `--memoir` (ST-00, MEM-02B, ST-A, ST-B) 4/4, `--settings-modernization --only "SET-"` 8/8.
+- `--shell-ui` 10/13: tytéž tři známé odchylky kandidáta SET-A–F (viz výše), žádná nová.
+- Vizuální kontrola (snímky v `artifacts/set-r17/snimky`, nejsou v Gitu): sada motivů proti `01-sada`, glyfy 16–48 px
+  a monochrom proti `03-male-glyfy`, karty Classic / Watermark / Compact při průhlednosti 0/25/50/75 % včetně
+  Nastavení a připravovaného modulu v obou tématech, čtyři rozložení Domů při 1280 a 900 px, O aplikaci, sidebar,
+  pozadí pracovní plochy proti `10-pozadi` a náhled rámců ICO 16–256 px. Bez ořezu, překryvu textu a nesouměrnosti.
+- Neověřeno: fyzické DPI nad 100 % (jen simulované měřítko v testech), skutečný systémový vysoký kontrast v Shellu
+  (monochromní značky ověřeny jen vykreslením), ikona v oznamovací oblasti na reálném panelu (ověřen soubor ICO
+  a testy `--branding`).
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. Projekt jde sestavit; kandidát
-z commitu SET-F je v `artifacts/current`. Na jiném počítači je nutné sestavení zopakovat. Verze nezměněny, bez merge,
+Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B)
+hotovo a předáno k posouzení vzhledu; k rozhodnutí je rozpor testu jehly s návrhem (sekce SET-R17). Projekt jde sestavit; kandidát
+se SET-R17 je v `artifacts/current`. Na jiném počítači je nutné sestavení zopakovat. Verze nezměněny, bez merge,
 tagu a vydání.
 
 - Neověřeno: fyzické DPI nad 100 %, skutečné kolečko, touchpad a tažení myší, vysoký kontrast u nových posuvníků,
@@ -312,5 +369,5 @@ tagu a vydání.
 - Navržená rozšíření k samostatnému schválení: Synapse v automatických zálohách (vyžaduje souhlas na úrovni plánu =
   změna formátu evidence) a vlastní cílová složka automatických záloh (zapnutí existující kopie do podsložky
   „RadimNexus zálohy“), viz [Průzkum SET-08](#průzkum--neimplementováno-set-08).
-- Doporučený další krok: Radim vyzkouší kandidáta (kontrolní seznam v závěrečném reportu) a rozhodne o Editorial
+- Doporučený další krok: Radim posoudí vzhled SET-R17 v kandidátovi, rozhodne o testu jehly a dále o Editorial
   a Docku, verzích, rozšířeních záloh a vydání.

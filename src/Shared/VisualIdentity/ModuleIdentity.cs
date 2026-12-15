@@ -1,6 +1,6 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook }
+internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
@@ -22,6 +22,10 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
     private static readonly ModuleIdentity Memoir = new(ModuleMotif.Notebook,
         Color.FromArgb(155, 217, 74), Color.FromArgb(201, 240, 143),
         Color.FromArgb(79, 122, 18), Color.FromArgb(63, 100, 16));
+    // SET-R17: Settings of the Shell, its home card (ShellSettings) and its tab (#Settings).
+    private static readonly ModuleIdentity Settings = new(ModuleMotif.Gear,
+        Color.FromArgb(56, 166, 208), Color.FromArgb(143, 221, 245),
+        Color.FromArgb(23, 115, 154), Color.FromArgb(18, 92, 124));
     private static readonly ModuleIdentity Default = new(ModuleMotif.Workspace,
         Color.FromArgb(110, 165, 195), Color.FromArgb(179, 209, 226),
         Color.FromArgb(54, 94, 119), Color.FromArgb(54, 94, 119));
@@ -33,6 +37,7 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
         "XmlFeedExplorer" => Xml,
         "Kalendar" => Calendar,
         "Memoir" => Memoir,
+        "ShellSettings" or "#Settings" => Settings,
         _ => Default
     };
     // Choose by the actual drawing surface: a module may retain a dark sidebar

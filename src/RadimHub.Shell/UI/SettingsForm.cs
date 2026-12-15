@@ -291,6 +291,8 @@ internal sealed class SettingsTitle : Control
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal ShellPalette Palette { get => _palette; set { _palette = value; Invalidate(); } }
 
+    private static readonly ModuleVisualProfile SettingsProfile = ModuleVisualProfile.For(HubHeader.SettingsId);
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -298,8 +300,10 @@ internal sealed class SettingsTitle : Control
         g.Clear(contrast ? SystemColors.Window : BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float scale = DeviceDpi / 96f;
-        HubDrawing.Icon(g, HubIcon.Settings, new RectangleF(14 * scale, (Height - 24 * scale) / 2, 24 * scale, 24 * scale),
-            contrast ? SystemColors.Highlight : _palette.AccentLight, 1.7f);
+        // SET-R17: the heading shows the gear of the Settings identity (monochrome in high contrast).
+        var mark = new RectangleF(12 * scale, (Height - 28 * scale) / 2, 28 * scale, 28 * scale);
+        if (contrast) ModuleIllustration.DrawContrastGlyph(g, mark, SettingsProfile);
+        else ModuleIllustration.DrawGlyph(g, mark, SettingsProfile, _palette);
         using var font = HubDrawing.Font(19 * scale, FontStyle.Bold);
         HubDrawing.Text(g, Text, font, contrast ? SystemColors.WindowText : _palette.Text, new RectangleF(46 * scale, 0, Width - 50 * scale, Height));
     }

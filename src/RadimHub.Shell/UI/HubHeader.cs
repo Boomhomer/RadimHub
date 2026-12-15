@@ -175,8 +175,8 @@ public sealed class HubHeader : UserControl
         var tab = new HubTab(module.Id)
         {
             Name = settings ? "TabSettings" : "Tab" + module.Id, Text = module.Name, AccessibleName = module.Name,
-            Glyph = settings ? (g, box, palette) => HubDrawing.Icon(g, HubIcon.Settings, box, palette.Text, 1.5f)
-                : (g, box, palette) => ModuleIllustration.DrawGlyph(g, box, profile, palette),
+            // SET-R17: the Settings tab carries the coloured gear of its identity like the module tabs.
+            Glyph = (g, box, palette) => ModuleIllustration.DrawGlyph(g, box, profile, palette),
             ContextMenuStrip = _tabMenu, BackColor = BackColor, Palette = _palette, Indicator = profile.Ink(_palette)
         };
         tab.Click += (_, _) => ModuleRequested?.Invoke(tab.ModuleId);

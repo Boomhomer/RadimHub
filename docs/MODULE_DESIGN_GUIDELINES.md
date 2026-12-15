@@ -37,8 +37,9 @@ Hero, Background a Compact. Referencí vizuální výraznosti je Image Converter
 
 Každý modul odvozuje velkou ilustraci, dekorativní pozadí a kompaktní značku z jednoho
 vlastního tematického motivu. Vychází ze sdíleného rendereru a komponent Shellu.
-Lehký styl Fluent / Microsoft 365 využívá vzdušnou geometrii, jemné konzistentní
-linky, průsvitné vrstvy a střídmý akcent sladěný s aktuálním tématem Shellu.
+Od SET-R17 (varianta B) mají motivy plné, neprůhledné plochy s gradientem těla
+a nejjasnějšího prvku, výrazné kulaté kontury a pevné barvy pro motiv a téma
+(`ArtworkPalette`); nekreslí se průsvitné vrstvy přes sebe.
 Domovská karta i hlavička sidebaru vykreslují Hero ve vyhrazené ploše.
 Compact redukuje motiv na symbol pro malé povrchy. Background je od RN-05 povinný
 tlumený motiv ve volném pravém dolním rohu pracovní plochy každého modulu.
@@ -82,18 +83,22 @@ Pathfinderu (Rozcestníku) je od RN-05 kompas na tmavé dlaždici, odvozený ná
 
 Profily a vlastní kresby mají jediný zdroj v `src/Shared/VisualIdentity/`.
 `ModuleIdentity.For(moduleId)` obsahuje současné profily a fallback.
+`ArtworkPalette` drží pevné barvy každého motivu pro tmavé a světlé téma i vysoký kontrast.
 `ModuleArtworkDrawing` rozlišuje režimy Hero, Background a Compact. Shell nad tímto
 zdrojem ponechává dosavadní adaptér `ModuleVisualProfile`, `ModuleIllustration`
 a komponentu `ModuleCard`.
 
 ## 3. Jediná geometrie a tři režimy
 
-**Hero** je ilustrace domovské karty a hlavičky sidebaru. Může obsahovat prostorovou kompozici, další spojnice, jemné
-dekorace, průsvitné vrstvy nebo detaily uzlů. Musí zůstat oddělená od textů,
-čísel verze a akcí karty. Nepřidává ovládací prvky ani vlastní časovače.
+**Hero** je ilustrace domovské karty a hlavičky sidebaru v rámu 52 × 40 jednotek. Za hlavním
+předmětem smí mít neprůhledné zadní plochy a spojnice s tečkou, vše plnou barvou. Kreslí se
+při plném krytí; snižuje ho jen volba průhlednosti karty (Watermark má základ 0,55).
+Musí zůstat oddělená od textů, čísel verze a akcí karty. Nepřidává ovládací prvky ani
+vlastní časovače. Hover a fokus vyjadřuje povrch a okraj karty, ne kresba.
 
-**Background** je jemná dekorativní kresba v pracovní ploše. Používá stejný motiv,
-jinou velikost a nižší opacitu (72 z 255). Nenahrazuje se samostatnou druhou ikonou
+**Background** je jemná dekorativní kresba v pracovní ploše. Je to tentýž neprůhledný Hero
+vykreslený do dočasné bitmapy v pixelech zařízení a vložený s celkovou opacitou 0,16, aby
+vrstvy neprosvítaly. Nenahrazuje se samostatnou druhou ikonou
 ani bitmapovým pozadím. Od RN-05 ji každý modul zobrazuje jedinou sdílenou komponentou
 `WorkspaceBackdrop` z `RadimHub.Controls` (viz část 6).
 
@@ -102,17 +107,17 @@ Není samostatně navrženou volnou variací ani prostým zmenšením celé ilus
 V malé velikosti se vynechávají dekorace a drobné vnitřní čáry. Spojnice musí
 být zřetelné, důležité uzly rozlišitelné a hlavní uzel dominantní.
 
-Pathfinder (ID `Rozcestnik`) má od RN-05 jediný model `CompassGeometry.Default`
-v `CompassArtwork.cs`: plátno 224 × 144 jednotek, ciferník se středem a poloměrem,
-tlumený „duch“ ciferníku, čtyři rysky, jehlu (délka, šířka, úhel, severní polovina
-vyplněná akcentem), středový hub a cesty plošného spoje s ploškami. Hlavní cesta
-(`Primary`) pokračuje z ciferníku ve směru jehly – nalezená cesta. `CompactFrame`
-je čtvercový výřez téhož plátna.
+Pathfinder (ID `Rozcestnik`) má jediný model `CompassGeometry.Default`
+v `CompassArtwork.cs` v souřadnicích společných rámu Hero a čtverci Compact
+(`CompactFrame`): ciferník se středem a poloměrem, zapuštěný vnitřek, jehlu (délka,
+šířka, úhel; severní polovina v gradientu nejjasnějšího prvku), hub a cesty s ploškami.
+Hlavní cesta (`Primary`) pokračuje z ciferníku ve směru jehly – nalezená cesta.
 
-`CompassArtwork.Draw` promítá model do všech tří režimů. Hero kreslí vše včetně
-ducha a cest označených `HeroOnly`. Background vynechá ducha i tyto cesty.
-Compact promítne `CompactFrame` do čtverce 40 jednotek a ponechá ciferník, jehlu
-a hlavní cestu. Pod 22 px zařízení použije silnější čáry a vynechá hub.
+`CompassArtwork.Draw` promítá model do všech tří režimů. Hero přidá mapu s vrstevnicemi,
+osm rysek a zadní spojnici (`HeroOnly`); Background je tentýž Hero. Compact ponechá
+ciferník, jehlu, hub a hlavní cestu s koncem nejvýše na x = 35. Pod 24 px zařízení
+(`ModuleArtworkDrawing.SmallMark`, společně pro všechny motivy) použije malou variantu
+se silnějšími čarami bez zapuštění a hubu.
 `CompassArtwork.DrawTile` kreslí Compact na tmavé dlaždici. Nástroj
 `tools/RadimHub.BrandingAssets pathfinder` z něj vykresluje každý rámec ICO zvlášť.
 
@@ -129,6 +134,7 @@ její promítnutí do všech tří režimů a shodu každého rámce ICO s model
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
+| Nastavení (`ShellSettings`, `#Settings`) | Ozubené kolo s nábojem | `#38A6D0` / `#8FDDF5` | `#17739A` / `#125C7C` |
 | Neznámý modul | Neutrální pracovní plocha | `#6EA5C3` / `#B3D1E2` | `#365E77` |
 
 Akcent se používá účelně, nikoli na každý obrys nebo celý povrch. Barvy nesmějí

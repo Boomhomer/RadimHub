@@ -122,7 +122,8 @@ internal static class ArtworkRegressionTests
                 // layers stack (the hub of the compass), which saturates in Hero as well.
                 alphas.Sort(); alpha.Add(mode, alphas[alphas.Count * 9 / 10]);
             }
-            Check(alpha["Background"] < alpha["Hero"] && alpha["Hero"] < alpha["Compact"],
+            // SET-R17: Hero is drawn at full coverage like Compact; Background stays the faint copy of the Hero.
+            Check(alpha["Background"] < alpha["Hero"] && alpha["Hero"] <= alpha["Compact"],
                 $"Render modes lost their opacity hierarchy: {string.Join(", ", alpha.Select(pair => pair.Key + " " + pair.Value))}");
         }
         // Narrow background with a separate caller clip: oversized decoration must
@@ -147,13 +148,13 @@ internal static class ArtworkRegressionTests
     }
     private static void UnchangedMotifs()
     {
-        // Pixel digests captured independently from approved commit 3a10099.
-        // Rozcestnik intentionally has no historical pixel baseline here.
+        // Pixel digests: ImageConverter (the first four) from the approved SET-R17 design (variant B, 15. 12. 2026),
+        // FutureModule from approved commit 3a10099. Rozcestnik intentionally has no historical pixel baseline here.
         string[] expected = [
-            "463B97912C9524AC388F43ECB42B0ECAF5C68F72B053EE41513F586D1C903197",
-            "5B9EE2E9CA9D83553A757B00A4A5720858237861C455C0345CAFCE96BF2324F2",
-            "9910439184C27B4A3D734B09AF546FBE2637C0A64FD82E2B5D27DC35C0580869",
-            "4D10A70CE19CE96C9BC1E779AEF80718A0AD33376E950E7EDD9F5F748390FC52",
+            "BAB92C4E3DC7F638A772BAC93073A1B57C13651BC5CF7E83C83B03AACC9DCFDB",
+            "BAB92C4E3DC7F638A772BAC93073A1B57C13651BC5CF7E83C83B03AACC9DCFDB",
+            "33AEE01FFBDF3A58FCB8ADC19DDCF25ED235D188E66C12CA90C12131E2D5CAD9",
+            "33AEE01FFBDF3A58FCB8ADC19DDCF25ED235D188E66C12CA90C12131E2D5CAD9",
             "C56864909AB2F4DDEC53A15056C9D7D4B3E0C4461F3B217E4A93334C680B0A46",
             "399F93E3D3C16DF91FB9FAB26BCAF47493AD13135EE892DBB3C93FD8FB2C80C9",
             "822FB71154AB2B720FF9F96DFEB923C0F2D9B52AF1EE9C3EA38A1CEC55B85129",

@@ -56,6 +56,7 @@ public sealed class ModuleCard : HubButton
     public ModuleInfo Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
     internal bool IsSettings { get; }
+    internal const float WatermarkOpacity = .55f, WatermarkInset = 8;
     internal ModuleCard() : this(new ModuleInfo("ShellSettings", "Nastavení", "Vzhled, moduly a zálohování.", "", "", ModuleApi.Version))
     {
         IsSettings = true;
@@ -125,14 +126,16 @@ public sealed class ModuleCard : HubButton
             var art = watermark
                 ? new RectangleF(w * .4f, 2, w * .6f, h - 4)
                 : new RectangleF(w - artWidth - pad / 2, 6, artWidth, h - 12);
-            if (IsSettings)
+            if (watermark)
             {
-                var gear = ModuleIllustration.Fit(art, 1);
-                HubDrawing.Icon(g, HubIcon.Settings, RectangleF.Inflate(gear, -gear.Width * .12f, -gear.Height * .12f),
-                    Palette.AccentLight, 1.35f);
+                // SET-R17: the watermark sits at the right edge, 8 px in, behind the text of unchanged width.
+                art = ModuleIllustration.Fit(art, ModuleIllustration.Ratio(VisualProfile));
+                art.X = w - WatermarkInset - art.Width;
             }
-            else ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
-            float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
+            // Settings has its own motif too; hover and focus stay with the surface and the border of the card.
+            ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
+            // The Hero is opaque at full coverage; only the transparency option (and the watermark style) lowers it.
+            float opacity = (watermark ? WatermarkOpacity : 1f) * (1 - Metrics.Options.Transparency / 100f);
             if (opacity < 1)
             {
                 using var veil = new SolidBrush(Color.FromArgb((int)(255 * (1 - opacity)), surface));
@@ -178,10 +181,7 @@ public sealed class ModuleCard : HubButton
         }
         float icon = Math.Min(Metrics.DockIcon, h - 30);
         var box = new RectangleF((w - icon) / 2, 7, icon, icon);
-        if (IsSettings)
-            HubDrawing.Icon(g, HubIcon.Settings, RectangleF.Inflate(box, -icon * .1f, -icon * .1f),
-                contrast ? SystemColors.WindowText : Palette.AccentLight, 1.5f);
-        else if (contrast) HubDrawing.Icon(g, VisualProfile.Icon, RectangleF.Inflate(box, -icon / 10, -icon / 10), SystemColors.WindowText);
+        if (contrast) ModuleIllustration.DrawContrastGlyph(g, box, VisualProfile, icon / 10);
         else ModuleIllustration.DrawGlyph(g, box, VisualProfile, Palette);
         using var font = HubDrawing.Font(Metrics.DockFont);
         HubDrawing.Text(g, Module.Name, font, contrast ? SystemColors.WindowText : Palette.Text,
@@ -209,8 +209,7 @@ public sealed class ModuleCard : HubButton
         using (var rule = new Pen(contrast ? SystemColors.GrayText : Palette.Border)) g.DrawLine(rule, 6, h - 1, w - 6, h - 1);
         float icon = 24 + 4 * Metrics.Tier, pad = 10, x = pad + icon + 14;
         var box = new RectangleF(pad, (h - icon) / 2, icon, icon);
-        if (IsSettings) HubDrawing.Icon(g, HubIcon.Settings, box, contrast ? text : Palette.AccentLight, 1.5f);
-        else if (contrast) HubDrawing.Icon(g, VisualProfile.Icon, box, text);
+        if (contrast) ModuleIllustration.DrawContrastGlyph(g, box, VisualProfile);
         else ModuleIllustration.DrawGlyph(g, box, VisualProfile, Palette);
         using var title = HubDrawing.Font(16 + 2 * Metrics.Tier, FontStyle.Bold);
         using var body = HubDrawing.Font(13 + Metrics.Tier);
