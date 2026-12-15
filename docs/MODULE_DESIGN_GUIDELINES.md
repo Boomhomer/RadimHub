@@ -5,8 +5,8 @@
 Shell a každý nový modul používá WinForms komponenty z projektu
 `src/Shared/Controls/RadimHub.Controls.csproj`. Přidejte na něj `ProjectReference`
 a použijte namespace `RadimHub.Controls`. K dispozici jsou `FluentButton`,
-`FluentComboBox`, `FluentTextBox`, `FluentSlider`, `FluentCheckBox` a
-`FluentRadioButton`. Pro horní záložky použijte `FluentTabControl` s běžnými
+`FluentComboBox`, `FluentTextBox`, `FluentSlider`, `FluentCheckBox`,
+`FluentToggle` (přepínač pro binární volby) a `FluentRadioButton`. Pro horní záložky použijte `FluentTabControl` s běžnými
 `TabPage`, přístupným názvem a akcentem modulu. Pruh záložek, zvýraznění
 výběru a indikátor zaměření vykresluje sdílená komponenta.
 Hodnoty, výběr, klávesové události, pořadí Tab a
@@ -191,7 +191,9 @@ Rozšířená nastavení. XML Feed Explorer vkládá sedm přepínatelných sekc
 
 ### Nastavovací formuláře (SET-01)
 
-Schválený designový požadavek z 14. 12. 2026, zatím bez implementace.
+Schválený designový požadavek z 14. 12. 2026. V Nastavení Shellu realizován v SET-A
+([etapa](SETTINGS_MODERNIZATION.md)); nastavovací panely modulů se převádějí jen v rámci
+schválené práce na daném modulu, nikoli plošně.
 Platí pro celé Nastavení i nastavovací panely jednotlivých modulů.
 
 - Související volby seskupovat do tematických sekcí.
@@ -205,7 +207,25 @@ Platí pro celé Nastavení i nastavovací panely jednotlivých modulů.
 - Zachovat čitelnost, dostupnost a funkčnost při změně velikosti okna a DPI.
   Samostatné posouvání panelů řeší RH-080.
 
-Konkrétní rozsah implementace a ověření schválit před zahájením práce.
+**Nápověda a texty (SET-01).** Na ploše je co nejméně trvalého textu.
+
+- Krátké dovysvětlení volby patří do tooltipu popisku i prvku. Tooltip nesmí nést
+  jedinou informaci potřebnou k bezpečnému rozhodnutí.
+- Informace důležité pro rozhodnutí (bezpečnost dat, nešifrovaný obsah, stejný disk,
+  nahrazení dat, skutečné ukončení aplikace) jsou ve viditelném infoboxu. Upozornění
+  má jantarovou značku, informace akcentní.
+- Technické detaily (formát, identifikátory, časy manifestu, pravidla enginu) jsou
+  ve sbalených Podrobnostech, které se ovládají i klávesnicí.
+- Tlumený text (Hint) jen pro krátké stavové nebo kontextové věty.
+
+**Stavební prvky Shellu.** `SettingsPage.Section` (karta s ikonou a nadpisem),
+`Row` (popisek vlevo, prvek u pravého okraje, rozbalovací seznamy a pole 300
+logických px), `Hint`, `Info`, `BeginDetails`/`EndDetails`. Maximální šířka
+formuláře je 880 logických px, šířka navigace 236 px (v úzkém okně 196 px).
+Binární volby používají sdílený `FluentToggle` z Controls (jde o `CheckBox`,
+zachovává `Checked`, `Click`, klávesnici i přístupnost).
+Dva sloupce sekcí zatím nejsou použity, jeden sloupec s omezenou šířkou je čitelnější.
+
 Evidence: [SET-01 v roadmapě](ROADMAP.md#praktické-testování--nastavení-a-domů-14-12-2026).
 
 ### Motiv pracovní plochy (`WorkspaceBackdrop`)

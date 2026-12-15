@@ -36,15 +36,26 @@ internal sealed class RestoreEditorsRefusedException(string guidance)
 
 internal sealed class SettingsWorkspace : UserControl
 {
-    // Keep the existing automation IDs independent of the menu position.
-    private static readonly (int Id, string Title)[] Sections =
-        [(1, "Vzhled"), (0, "Obecné"), (3, "Profily"), (4, "Zálohování"), (5, "Úložiště"), (6, "Diagnostika"), (7, "O aplikaci")];
+    // Keep the existing automation IDs independent of the menu position. SET-12: flat menu with thematic icons; the
+    // Profily, Úložiště and Diagnostika pages stay until their content has a new home (SET-B, SET-C).
+    private static readonly (int Id, string Title, HubIcon Icon)[] Sections =
+        [(1, "Vzhled", HubIcon.Palette), (0, "Obecné", HubIcon.Window), (3, "Profily", HubIcon.Cards),
+         (4, "Zálohování a údržba", HubIcon.Archive), (5, "Úložiště", HubIcon.Storage), (6, "Diagnostika", HubIcon.Pulse),
+         (7, "O aplikaci", HubIcon.Info)];
+    internal const int MenuWidth = 236, NarrowMenuWidth = 196;
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
-    private readonly HubButton[] _navigation;
+    private readonly Panel _sidebar = new() { Name = "SettingsMenu", Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+    private readonly SettingsTitle _title = new() { Name = "SettingsTitle" };
+    private readonly SettingsNavItem[] _navigation;
     private readonly Control[] _content;
     private readonly FluentComboBox _themes = SettingsPage.Choice("SettingsTheme", "Barevný motiv");
-    private readonly FluentComboBox _cardStyle, _cardSize, _transparency, _planned;
-    private readonly List<(ComboBox Choice, Func<HomeAppearance, int> Read)> _appearanceChoices = [];
+    private readonly FluentComboBox _cardStyle, _cardSize;
+    private readonly FluentSlider _transparency = new() { Name = "HomeTransparency", AccessibleName = "Průhlednost artworku",
+        Minimum = 0, Maximum = 3, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Width = 200 };
+    private readonly Label _transparencyValue = new() { Name = "HomeTransparencyValue", AutoSize = true, UseMnemonic = false };
+    private readonly FluentToggle _planned = SettingsPage.Toggle("HomePlanned", "Zobrazit připravované moduly");
+    private readonly List<Action<HomeAppearance>> _appearanceRefresh = [];
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
     private readonly SettingsProfiles? _profiles;
@@ -52,7 +63,7 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly Label _diagnostics;
     private readonly Label? _usage;
     private readonly Func<StorageUsage>? _measureUsage;
-    private bool _measuring;
+    private bool _measuring, _syncing;
     private HubTheme _theme;
     private int _section;
 
@@ -64,94 +75,129 @@ internal sealed class SettingsWorkspace : UserControl
         Name = "SettingsWorkspace";
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        layout.ColumnStyles.Add(new(SizeType.Absolute, 182));
-        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
-        layout.RowStyles.Add(new(SizeType.Percent, 100));
-        var sidebar = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
-        var menu = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(12) };
+        _layout.ColumnStyles.Add(new(SizeType.Absolute, MenuWidth));
+        _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _layout.RowStyles.Add(new(SizeType.Percent, 100));
+        var menu = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(10, 6, 10, 12) };
         menu.ColumnStyles.Add(new(SizeType.Percent, 100));
+        menu.Controls.Add(_title);
         _navigation = Sections.Select((section, index) =>
         {
-            var button = SettingsPage.Action("SettingsSection" + section.Id, section.Title, () => SelectSection(index));
-            button.Dock = DockStyle.Top;
-            button.Height = 34;
-            button.Margin = new(0, 0, 0, 5);
-            menu.Controls.Add(button);
-            return button;
+            var item = new SettingsNavItem("SettingsSection" + section.Id, section.Title, section.Icon);
+            item.Click += (_, _) => SelectSection(index);
+            menu.Controls.Add(item);
+            return item;
         }).ToArray();
         menu.PreviewKeyDown += (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) e.IsInputKey = true; };
         for (int i = 0; i < _navigation.Length; i++)
         {
             int current = i;
-            _navigation[i].PreviewKeyDown += (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) e.IsInputKey = true; };
+            _navigation[i].PreviewKeyDown += (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End) e.IsInputKey = true; };
             _navigation[i].KeyDown += (_, e) =>
             {
-                if (e.KeyCode is not (Keys.Up or Keys.Down)) return;
-                int next = (current + (e.KeyCode == Keys.Up ? -1 : 1) + _navigation.Length) % _navigation.Length;
+                int next = e.KeyCode switch
+                {
+                    Keys.Up => (current - 1 + _navigation.Length) % _navigation.Length,
+                    Keys.Down => (current + 1) % _navigation.Length,
+                    Keys.Home => 0,
+                    Keys.End => _navigation.Length - 1,
+                    _ => -1
+                };
+                if (next < 0) return;
                 _navigation[next].Focus();
                 e.Handled = true;
             };
         }
-        sidebar.Controls.Add(menu);
-        layout.Controls.Add(sidebar, 0, 0);
-        layout.Controls.Add(_pages, 1, 0);
-        Controls.Add(layout);
+        _sidebar.Controls.Add(menu);
+        _layout.Controls.Add(_sidebar, 0, 0);
+        _layout.Controls.Add(_pages, 1, 0);
+        Controls.Add(_layout);
 
         _work = new(tasks);
         var appearance = new SettingsPage(Sections[0].Title);
-        appearance.Note("Barevný motiv");
+        // SET-A: themed sections; every option applies and saves at once (no confirmation), like before.
+        appearance.Section("Motiv", HubIcon.Palette);
         _themes.Items.AddRange(["Tmavý", "Světlý"]);
-        appearance.Add(_themes);
-        appearance.Button("SettingsApplyTheme", "Použít motiv", () => changeTheme((HubTheme)_themes.SelectedIndex));
+        appearance.Row("Barevný motiv", _themes, "Motiv se použije ihned v celé aplikaci.");
+        _themes.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_syncing && _themes.SelectedIndex >= 0 && (HubTheme)_themes.SelectedIndex != _theme) changeTheme((HubTheme)_themes.SelectedIndex);
+        };
+
         // RN-03.1: the home layout; applied without a restart, open tabs and running work stay as they are.
-        var layoutHeading = appearance.Note("Domovská obrazovka", "SettingsHomeLayoutHeading");
-        layoutHeading.Margin = new(3, 18, 3, 4);
-        appearance.Note("Rozložení i vzhled karet se ihned použijí a uloží. Otevřené záložky a rozpracovaná práce zůstanou zachovány.");
+        appearance.Section("Domovská obrazovka", HubIcon.Home);
+        appearance.Hint("Rozložení i vzhled se ihned použijí a uloží. Otevřené záložky a rozpracovaná práce zůstanou zachovány.");
         appearance.Add(_layouts);
-        _layoutState = appearance.Note("", "SettingsHomeLayoutState");
+        _layoutState = appearance.Hint("", "SettingsHomeLayoutState");
+        void AppearanceToggle(string key, string caption, Func<HomeAppearance, bool> read,
+            Func<HomeAppearance, bool, HomeAppearance> update, string? tip = null)
+        {
+            var toggle = SettingsPage.Toggle("Home" + key, caption);
+            appearance.Row(caption, toggle, tip);
+            toggle.CheckedChanged += (_, _) =>
+            {
+                if (!_syncing && CurrentAppearance?.Invoke() is { } current && read(current) != toggle.Checked)
+                    ChangeAppearance?.Invoke(update(current, toggle.Checked));
+            };
+            _appearanceRefresh.Add(a => toggle.Checked = read(a));
+        }
+        void AppearanceChoice(string key, string caption, Func<HomeAppearance, int> read,
+            Func<HomeAppearance, int, HomeAppearance> update, params string[] labels)
+        {
+            var choice = SettingsPage.Choice("Home" + key, caption);
+            choice.Items.AddRange(labels);
+            appearance.Row(caption, choice);
+            choice.SelectionChangeCommitted += (_, _) =>
+            {
+                if (CurrentAppearance?.Invoke() is { } current) ChangeAppearance?.Invoke(update(current, choice.SelectedIndex));
+            };
+            _appearanceRefresh.Add(a => choice.SelectedIndex = read(a));
+        }
+        AppearanceToggle("Background", "Tónované pozadí", a => a.Tinted, (a, v) => a with { Tinted = v },
+            "Domovská obrazovka použije jemně tónovaný podklad místo výchozího.");
+
+        appearance.Section("Karty modulů", HubIcon.Cards);
         FluentComboBox CardChoice(string name, string caption, params string[] choices)
         {
-            appearance.Note(caption);
             var choice = SettingsPage.Choice(name, caption);
             choice.Items.AddRange(choices);
-            appearance.Add(choice);
+            appearance.Row(caption, choice);
+            choice.SelectionChangeCommitted += (_, _) => ApplyCards();
             return choice;
         }
         _cardStyle = CardChoice("HomeCardStyle", "Styl karet", "Classic", "Watermark", "Compact");
         _cardSize = CardChoice("HomeCardSize", "Velikost karet", "Kompaktní", "Standardní", "Velké");
-        _transparency = CardChoice("HomeTransparency", "Průhlednost artworku", "0 %", "25 %", "50 %", "75 %");
-        _planned = CardChoice("HomePlanned", "Připravujeme", "Zobrazit v kategoriích", "Skrýt");
-        foreach (var choice in new[] { _cardStyle, _cardSize, _transparency, _planned })
-            choice.SelectionChangeCommitted += (_, _) => ChangeCards?.Invoke(new(
-                (HomeCardStyle)_cardStyle.SelectedIndex, (HomeCardSize)_cardSize.SelectedIndex,
-                _transparency.SelectedIndex * 25, _planned.SelectedIndex == 1));
-        void Option(string key, string caption, Func<HomeAppearance, int> read,
-            Func<HomeAppearance, int, HomeAppearance> update, params string[] labels)
+        var transparency = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
+        _transparencyValue.Margin = new(6, 10, 0, 0);
+        _transparencyValue.MinimumSize = new(44, 0);
+        transparency.Controls.AddRange([_transparency, _transparencyValue]);
+        appearance.Row("Průhlednost artworku", transparency, "Jak výrazně prosvítá kresba modulu na kartě.");
+        _transparency.ValueChanged += (_, _) =>
         {
-            var choice = CardChoice("Home" + key, caption, labels);
-            choice.SelectionChangeCommitted += (_, _) =>
-            {
-                if (CurrentAppearance?.Invoke() is { } current)
-                    ChangeAppearance?.Invoke(update(current, choice.SelectedIndex));
-            };
-            _appearanceChoices.Add((choice, read));
-        }
-        void Toggle(string key, string caption, Func<HomeAppearance, bool> read, Func<HomeAppearance, bool, HomeAppearance> update) =>
-            Option(key, caption, a => read(a) ? 1 : 0, (a, i) => update(a, i == 1), "Ne", "Ano");
-        Toggle("InfoCenter", "Zobrazit InfoCenter vpravo", a => a.InfoCenter, (a, v) => a with { InfoCenter = v });
-        appearance.Note("Šířku upravíte tažením děliče nebo šipkami. V úzkém okně se panel dočasně skryje.");
-        Toggle("LiveCards", "Živé údaje na kartě Calendar", a => a.LiveCards, (a, v) => a with { LiveCards = v });
-        Toggle("Notes", "Připnuté poznámky Memoiru na Domů", a => a.Notes, (a, v) => a with { Notes = v });
-        Option("Background", "Pozadí Domů", a => a.Tinted ? 1 : 0, (a, i) => a with { Tinted = i == 1 }, "Výchozí", "Tónované");
+            _transparencyValue.Text = _transparency.Value * 25 + " %";
+            _transparency.AccessibleDescription = _transparencyValue.Text;
+            if (!_syncing) ApplyCards();
+        };
+        appearance.Row("Zobrazit připravované moduly", _planned, "Připravované moduly se zobrazí utlumeně ve svých kategoriích.");
+        _planned.CheckedChanged += (_, _) => { if (!_syncing) ApplyCards(); };
+        AppearanceToggle("LiveCards", "Živé údaje na kartě Calendar", a => a.LiveCards, (a, v) => a with { LiveCards = v },
+            "Karta Calendar ukáže nejbližší poznámku nebo počet dnešních poznámek.");
+
+        appearance.Section("Pracovní přehled", HubIcon.Tasks);
+        AppearanceToggle("InfoCenter", "Zobrazit InfoCenter vpravo", a => a.InfoCenter, (a, v) => a with { InfoCenter = v },
+            "Šířku upravíte tažením děliče nebo šipkami. V úzkém okně se panel dočasně skryje.");
+        AppearanceToggle("Notes", "Připnuté poznámky Memoiru na Domů", a => a.Notes, (a, v) => a with { Notes = v });
+
+        appearance.Section("Hodiny a datum", HubIcon.Clock);
         string[] sizes = ["Malé", "Standardní", "Velké"];
-        Option("ClockSize", "Velikost hodin", a => (int)a.ClockSize, (a, i) => a with { ClockSize = (HomeTextSize)i }, sizes);
-        Option("ClockFormat", "Formát času", a => a.TwelveHour ? 1 : 0, (a, i) => a with { TwelveHour = i == 1 }, "24 hodin", "12 hodin (AM/PM)");
-        Toggle("Seconds", "Zobrazit sekundy", a => a.Seconds, (a, v) => a with { Seconds = v });
-        Option("DateSize", "Velikost data", a => (int)a.DateSize, (a, i) => a with { DateSize = (HomeTextSize)i }, sizes);
-        Toggle("Week", "Zobrazit číslo týdne", a => a.Week, (a, v) => a with { Week = v });
-        Toggle("NameDays", "Zobrazit jmeniny", a => a.NameDays, (a, v) => a with { NameDays = v });
-        Toggle("Holidays", "Zobrazit státní a ostatní svátky", a => a.Holidays, (a, v) => a with { Holidays = v });
+        AppearanceChoice("ClockSize", "Velikost hodin", a => (int)a.ClockSize, (a, i) => a with { ClockSize = (HomeTextSize)i }, sizes);
+        AppearanceChoice("ClockFormat", "Formát času", a => a.TwelveHour ? 1 : 0, (a, i) => a with { TwelveHour = i == 1 }, "24 hodin", "12 hodin (AM/PM)");
+        AppearanceToggle("Seconds", "Zobrazit sekundy", a => a.Seconds, (a, v) => a with { Seconds = v });
+        AppearanceChoice("DateSize", "Velikost data", a => (int)a.DateSize, (a, i) => a with { DateSize = (HomeTextSize)i }, sizes);
+        AppearanceToggle("Week", "Zobrazit číslo týdne", a => a.Week, (a, v) => a with { Week = v });
+        AppearanceToggle("NameDays", "Zobrazit jmeniny", a => a.NameDays, (a, v) => a with { NameDays = v });
+        AppearanceToggle("Holidays", "Zobrazit státní a ostatní svátky", a => a.Holidays, (a, v) => a with { Holidays = v });
+        appearance.EndSection();
         _layouts.SelectionChanged += (_, _) => ApplyLayout();
 
         IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
@@ -206,20 +252,40 @@ internal sealed class SettingsWorkspace : UserControl
         }
     }
 
+    private void ApplyCards()
+    {
+        if (_syncing) return;
+        ChangeCards?.Invoke(new((HomeCardStyle)Math.Max(0, _cardStyle.SelectedIndex), (HomeCardSize)Math.Max(0, _cardSize.SelectedIndex),
+            _transparency.Value * 25, !_planned.Checked));
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        // SET-12: 236 logical px, narrower in a small window so the form keeps its room.
+        int width = LogicalToDeviceUnits(Width < LogicalToDeviceUnits(760) ? NarrowMenuWidth : MenuWidth);
+        if (_layout.ColumnStyles.Count > 0 && Math.Abs(_layout.ColumnStyles[0].Width - width) > .5f) _layout.ColumnStyles[0].Width = width;
+    }
+
     private static SettingsPage General(TraySettings tray, Func<TraySettings, bool> save, LoginStartup? login)
     {
         var page = new SettingsPage(Sections[1].Title);
-        FluentCheckBox Option(string name, string text, bool initial = false)
+        // SET-01: the four options keep their independent meaning, defaults and immediate saving; only the presentation changes.
+        FluentToggle Option(string name, string text, bool initial = false, string? tip = null)
         {
-            var box = new FluentCheckBox { Name = name, Text = text, AutoSize = true, Checked = initial };
-            page.Add(box);
+            var box = SettingsPage.Toggle(name, text);
+            box.Checked = initial;
+            page.Row(text, box, tip);
             return box;
         }
 
-        page.Note("Chování okna");
-        var minimize = Option("TrayMinimize", "Minimalizovat do systémové oblasti", tray.Minimize);
-        var close = Option("TrayClose", "Při zavření okna skrýt do systémové oblasti", tray.Close);
-        var hidden = Option("TrayHidden", "Spustit skrytě v systémové oblasti", tray.StartHidden);
+        page.Section("Chování okna", HubIcon.Window);
+        var minimize = Option("TrayMinimize", "Minimalizovat do systémové oblasti", tray.Minimize,
+            "Minimalizované okno zmizí z hlavního panelu a zůstane ikona u hodin.");
+        var close = Option("TrayClose", "Při zavření okna skrýt do systémové oblasti", tray.Close,
+            "Zavření okna aplikaci neukončí, jen ji skryje.");
+        var hidden = Option("TrayHidden", "Spustit skrytě v systémové oblasti", tray.StartHidden,
+            "Po spuštění se okno nezobrazí, aplikace čeká v systémové oblasti.");
         void Change(object? sender, EventArgs e)
         {
             if (!save(new(minimize.Checked, close.Checked, hidden.Checked)) && sender is CheckBox box)
@@ -228,11 +294,12 @@ internal sealed class SettingsWorkspace : UserControl
         minimize.Click += Change;
         close.Click += Change;
         hidden.Click += Change;
-        page.Note("Dvojklikem na ikonu u hodin okno znovu otevřete. Pro ukončení klikněte na ikonu pravým tlačítkem a vyberte Ukončit RadimNexus.");
+        page.Info("Dvojklikem na ikonu u hodin okno znovu otevřete. Pro ukončení klikněte na ikonu pravým tlačítkem a vyberte Ukončit RadimNexus.",
+            "TrayExitInfo");
 
-        page.Note("Spuštění na tomto počítači").Margin = new(3, 18, 3, 7);
+        page.Section("Spuštění na tomto počítači", HubIcon.Power);
         var startup = Option("TrayStartup", "Spustit po přihlášení do Windows");
-        var status = page.Note("", "TrayStartupStatus");
+        var status = page.Hint("", "TrayStartupStatus");
         void RefreshStartup(bool apply)
         {
             if (login is null) { startup.Enabled = false; status.Text = "V izolovaném režimu není tato volba dostupná."; return; }
@@ -250,6 +317,7 @@ internal sealed class SettingsWorkspace : UserControl
                 status.Text = "Spuštění po přihlášení nelze " + (apply ? "nastavit. " : "ověřit. ") + error.Message;
             }
         }
+        page.EndSection();
         page.VisibleChanged += (_, _) => { if (page.Visible) RefreshStartup(false); };
         startup.Click += (_, _) => RefreshStartup(true);
         return page;
@@ -280,7 +348,10 @@ internal sealed class SettingsWorkspace : UserControl
     internal void RefreshAppearance()
     {
         HomeAppearance appearance = CurrentAppearance?.Invoke() ?? new();
-        foreach (var (choice, read) in _appearanceChoices) choice.SelectedIndex = read(appearance);
+        bool syncing = _syncing;
+        _syncing = true;
+        try { foreach (var refresh in _appearanceRefresh) refresh(appearance); }
+        finally { _syncing = syncing; }
     }
 
     internal HomeLayoutPicker LayoutPicker => _layouts;
@@ -323,18 +394,25 @@ internal sealed class SettingsWorkspace : UserControl
         {
             _content[i].Visible = i == index;
             _navigation[i].Primary = i == index;
+            _navigation[i].AccessibleDescription = i == index ? "Aktivní sekce" : null;
             _navigation[i].Invalidate();
         }
         if (index == 0)
         {
-            _themes.SelectedIndex = (int)_theme;
-            RefreshAppearance();
-            HomeCards cards = CurrentCards?.Invoke() ?? new();
-            _cardStyle.SelectedIndex = (int)cards.Style;
-            _cardSize.SelectedIndex = (int)cards.Size;
-            _transparency.SelectedIndex = cards.Transparency / 25;
-            _planned.SelectedIndex = cards.HidePlanned ? 1 : 0;
-            _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
+            _syncing = true;
+            try
+            {
+                _themes.SelectedIndex = (int)_theme;
+                RefreshAppearance();
+                HomeCards cards = CurrentCards?.Invoke() ?? new();
+                _cardStyle.SelectedIndex = (int)cards.Style;
+                _cardSize.SelectedIndex = (int)cards.Size;
+                _transparency.Value = Math.Clamp(cards.Transparency / 25, 0, 3);
+                _transparencyValue.Text = _transparency.Value * 25 + " %";
+                _planned.Checked = !cards.HidePlanned;
+                _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
+            }
+            finally { _syncing = false; }
             UpdateLayoutState();
         }
         if (index == 5 && _profiles is not null) UpdateDiagnostics();
@@ -362,30 +440,90 @@ internal sealed class SettingsWorkspace : UserControl
     internal void ApplyTheme(HubTheme theme)
     {
         _theme = theme;
-        if (_section == 0) _themes.SelectedIndex = (int)theme;
-        SettingsPage.PaintTree(this, ShellPalette.For(theme));
-        _layouts.Palette = ShellPalette.For(theme);
+        if (_section == 0)
+        {
+            _syncing = true;
+            try { _themes.SelectedIndex = (int)theme; }
+            finally { _syncing = false; }
+        }
+        var palette = ShellPalette.For(theme);
+        SettingsPage.PaintTree(this, palette);
+        // The menu column sits on the raised chrome surface, the pages on the canvas.
+        Color menu = SystemInformation.HighContrast ? SystemColors.Window : palette.Chrome;
+        SettingsPage.PaintTree(_sidebar, palette, menu);
+        foreach (var item in _navigation) item.Surface = menu;
+        _title.Palette = palette;
+        _layouts.Palette = palette;
     }
 }
 
 internal class SettingsPage : UserControl
 {
-    protected readonly TableLayoutPanel Rows = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(22, 16, 22, 16) };
+    /// <summary>SET-01: the widest form column (logical px); wider windows leave the rest of the page empty.</summary>
+    internal const int MaxFormWidth = 880, ControlWidth = 300;
+    protected readonly TableLayoutPanel Rows = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(26, 18, 26, 18) };
+    private readonly Panel _scroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Name = "SettingsPageScroll" };
     private readonly Font _heading = new("Segoe UI", 18, FontStyle.Bold);
+    private readonly ToolTip _tips = new() { AutoPopDelay = 15000, InitialDelay = 400 };
+    private TableLayoutPanel _target;
+    private TableLayoutPanel? _section;
+
     internal SettingsPage(string title)
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+        _target = Rows;
         Rows.ColumnStyles.Add(new(SizeType.Percent, 100));
-        scroll.Controls.Add(Rows);
-        Controls.Add(scroll);
+        _scroll.Controls.Add(Rows);
+        Controls.Add(_scroll);
         var heading = Note(title);
+        heading.Name = "SettingsPageTitle";
         heading.Font = _heading;
-        heading.Margin = new(3, 0, 3, 12);
-        Rows.SizeChanged += (_, _) =>
-        {
-            foreach (Label label in Rows.Controls.OfType<Label>())
-                label.MaximumSize = new(Math.Max(30, Rows.ClientSize.Width - Rows.Padding.Horizontal - 12), 0);
-        };
+        heading.Margin = new(0, 0, 3, 14);
+        _scroll.Resize += (_, _) => FitWidth();
+        Rows.SizeChanged += (_, _) => Fit(Rows);
+    }
+
+    /// <summary>The scrolling surface of the page (RH-080: it scrolls on its own, independent of the menu).</summary>
+    internal ScrollableControl Scroller => _scroll;
+
+    private void FitWidth()
+    {
+        int extra = Math.Max(0, _scroll.ClientSize.Width - LogicalToDeviceUnits(MaxFormWidth));
+        var padding = new Padding(0, 0, extra, 0);
+        if (_scroll.Padding != padding) _scroll.Padding = padding;
+    }
+
+    /// <summary>Starts a themed section; until the next section or <see cref="EndSection"/> rows go into it.</summary>
+    internal SettingsCard Section(string title, HubIcon icon, string? name = null)
+    {
+        var card = new SettingsCard(title, icon) { Name = name ?? "" };
+        Rows.Controls.Add(card);
+        _section = _target = card.Body;
+        card.Body.SizeChanged += (_, _) => Fit(card.Body);
+        return card;
+    }
+
+    internal void EndSection() { _section = null; _target = Rows; }
+
+    /// <summary>Starts a collapsed Podrobnosti block inside the current section; <see cref="EndDetails"/> closes it.</summary>
+    internal SettingsDetails BeginDetails(string name, string title = "Podrobnosti")
+    {
+        var details = new SettingsDetails(title, name);
+        Place(details, span: true);
+        _target = details.Body;
+        details.Body.SizeChanged += (_, _) => Fit(details.Body);
+        details.ExpandedChanged += (_, _) => Fit(details.Body);
+        return details;
+    }
+
+    internal void EndDetails() => _target = _section ?? Rows;
+
+    private void Place(Control control, bool span)
+    {
+        var target = _target;
+        if (target.ColumnCount == 1) { target.Controls.Add(control); return; }
+        target.Controls.Add(control, 0, target.RowCount);
+        target.SetColumnSpan(control, 2);
+        target.RowCount++;
     }
 
     internal void Add(Control control)
@@ -398,19 +536,76 @@ internal class SettingsPage : UserControl
             var row = new Panel { Dock = DockStyle.Top, Height = choice.Height };
             choice.SizeChanged += (_, _) => row.Height = choice.Height;
             row.Controls.Add(choice);
-            Rows.Controls.Add(row);
+            Place(row, span: true);
         }
-        else Rows.Controls.Add(control);
+        else Place(control, span: true);
     }
+
+    /// <summary>One form row: the caption on the left, the control aligned to the right edge of the section.</summary>
+    internal Label Row(string caption, Control control, string? tip = null)
+    {
+        if (_target.ColumnCount == 1)
+        {
+            var note = Note(caption);
+            Add(control);
+            if (tip is not null) Tip(control, tip);
+            return note;
+        }
+        var label = new Label { Text = caption, AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left, Margin = new(0, 6, 16, 6) };
+        int row = _target.RowCount;
+        _target.Controls.Add(label, 0, row);
+        Control host = control;
+        if (control is ComboBox or TextBoxBase)
+        {
+            control.Dock = DockStyle.None;
+            control.Width = ControlWidth;
+            if (control is ComboBox choice)
+            {
+                // Same native-combo guard as Add: a fixed-size host panel.
+                var panel = new Panel { Size = new(choice.Width, choice.Height), Margin = Padding.Empty };
+                choice.SizeChanged += (_, _) => panel.Size = choice.Size;
+                choice.Location = Point.Empty;
+                panel.Controls.Add(choice);
+                host = panel;
+            }
+        }
+        host.Anchor = AnchorStyles.Right;
+        host.Margin = new(0, 5, 0, 5);
+        _target.Controls.Add(host, 1, row);
+        _target.RowCount++;
+        if (tip is not null) { Tip(label, tip); Tip(control, tip); }
+        if (string.IsNullOrEmpty(control.AccessibleName)) control.AccessibleName = caption;
+        return label;
+    }
+
+    internal void Tip(Control control, string text) => _tips.SetToolTip(control, text);
 
     internal int RowCount => Rows.Controls.Count;
     internal Control[] RowsFrom(int first) => Rows.Controls.Cast<Control>().Skip(first).ToArray();
 
     internal Label Note(string text, string? name = null)
     {
-        var label = new Label { Text = text, AutoSize = true, Name = name ?? "", Margin = new(3, 4, 3, 7) };
+        var label = new Label { Text = text, AutoSize = true, Name = name ?? "", Margin = new(0, 4, 3, 7), UseMnemonic = false };
         Add(label);
         return label;
+    }
+
+    /// <summary>A muted explanation; keep it short (SET-01).</summary>
+    internal Label Hint(string text, string? name = null)
+    {
+        var label = new MutedLabel { Text = text, Name = name ?? "", Margin = new(0, 2, 3, 6) };
+        Add(label);
+        return label;
+    }
+
+    /// <summary>A visible info box for information needed to decide; returns its text label (named).</summary>
+    internal Label Info(string text, string? name = null, bool warning = false)
+    {
+        var info = new SettingsInfo(text, warning);
+        info.Message.Name = name ?? "";
+        info.Name = name is null ? "" : name + "Box";
+        Add(info);
+        return info.Message;
     }
 
     internal static HubButton Action(string name, string text, Action run)
@@ -437,28 +632,49 @@ internal class SettingsPage : UserControl
 
     internal FluentTextBox Field(string name, string caption)
     {
-        Note(caption);
         var field = new FluentTextBox { Name = name, AccessibleName = caption };
-        Add(field);
+        if (_target.ColumnCount == 2) Row(caption, field);
+        else { Note(caption); Add(field); }
         return field;
     }
 
     internal static FluentComboBox Choice(string name, string caption) =>
-        new() { Name = name, AccessibleName = caption, DropDownStyle = ComboBoxStyle.DropDownList };
+        new() { Name = name, AccessibleName = caption, DropDownStyle = ComboBoxStyle.DropDownList, Width = ControlWidth };
 
-    internal static void PaintTree(Control control, ShellPalette palette)
+    internal static FluentToggle Toggle(string name, string caption) =>
+        new() { Name = name, AccessibleName = caption, AutoSize = true };
+
+    /// <summary>Wraps the full-width labels of a column to its width and row captions to their column.</summary>
+    private static void Fit(TableLayoutPanel table)
     {
-        control.BackColor = control is TextBoxBase or ComboBox or ListBox ? palette.Surface : palette.Canvas;
-        control.ForeColor = palette.Text;
+        if (table.ClientSize.Width <= 0) return;
+        int[] widths = table.GetColumnWidths();
+        foreach (Control control in table.Controls)
+        {
+            if (control is not Label label) continue;
+            bool span = table.ColumnCount == 1 || table.GetColumnSpan(label) > 1;
+            int width = (span ? table.ClientSize.Width - table.Padding.Horizontal : widths.Length > 0 ? widths[0] : 0) - label.Margin.Horizontal;
+            var size = new Size(Math.Max(30, width), 0);
+            if (label.MaximumSize != size) label.MaximumSize = size;
+        }
+    }
+
+    internal static void PaintTree(Control control, ShellPalette palette, Color? surface = null)
+    {
+        Color back = surface ?? palette.Canvas;
+        if (control is SettingsCard card) { card.Palette = palette; back = SystemInformation.HighContrast ? SystemColors.Window : palette.Chrome; }
+        if (control is SettingsInfo info) { info.Palette = palette; back = info.Tint; }
+        control.BackColor = control is TextBoxBase or ComboBox or ListBox ? palette.Surface : back;
+        control.ForeColor = control is MutedLabel ? palette.Muted : palette.Text;
         if (control is HubButton button) button.Palette = palette;
         else if (control is IAccentControl accent) accent.Accent = palette.Accent;
-        foreach (Control child in control.Controls) PaintTree(child, palette);
+        foreach (Control child in control.Controls) PaintTree(child, palette, back);
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) _heading.Dispose();
+        if (disposing) { _heading.Dispose(); _tips.Dispose(); }
     }
 }
 

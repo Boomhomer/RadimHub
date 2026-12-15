@@ -311,6 +311,13 @@ internal static class Program
             RadimNexusTests.RegisterMemoirShell(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
             RadimNexusTests.RegisterMemoir(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args.Contains("--settings-modernization"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RadimNexusTests.RegisterSettingsModernization(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
         else if (args.Contains("--radimnexus"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

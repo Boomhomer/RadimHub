@@ -3,7 +3,8 @@ using System.Drawing.Drawing2D;
 namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook }
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook,
+    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning }
 
 internal static class HubDrawing
 {
@@ -33,6 +34,23 @@ internal static class HubDrawing
         };
         g.DrawString(text, font, brush, bounds, format);
     }
+    /// <summary>The Settings gear on the 24-unit grid: eight trapezoid teeth between the root and tip radius.</summary>
+    internal static GraphicsPath Gear(float cx = 12, float cy = 12, float root = 7.4f, float tip = 10.4f, int teeth = 8)
+    {
+        var points = new List<PointF>();
+        double step = 2 * Math.PI / teeth;
+        (double Offset, float Radius)[] profile = [(-.36, root), (-.2, tip), (.2, tip), (.36, root)];
+        for (int i = 0; i < teeth; i++)
+        {
+            double a = i * step - Math.PI / 2;
+            foreach (var (offset, radius) in profile)
+                points.Add(new(cx + radius * (float)Math.Cos(a + offset * step), cy + radius * (float)Math.Sin(a + offset * step)));
+        }
+        var path = new GraphicsPath();
+        path.AddPolygon(points.ToArray());
+        return path;
+    }
+
     // All icons share a 24-unit grid, round strokes and no font/glyph dependency.
     public static void Icon(Graphics g, HubIcon icon, RectangleF bounds, Color color, float stroke = 1.7f)
     {
@@ -63,13 +81,56 @@ internal static class HubDrawing
             case HubIcon.Arrow:
                 g.DrawLine(pen, 4, 12, 20, 12); g.DrawLines(pen, [new(14, 6), new(20, 12), new(14, 18)]); break;
             case HubIcon.Settings:
-                for (int i = 0; i < 8; i++)
-                {
-                    double angle = i * Math.PI / 4;
-                    g.DrawLine(pen, 12 + 8 * (float)Math.Cos(angle), 12 + 8 * (float)Math.Sin(angle),
-                        12 + 10 * (float)Math.Cos(angle), 12 + 10 * (float)Math.Sin(angle));
-                }
-                g.DrawEllipse(pen, 4, 4, 16, 16); g.DrawEllipse(pen, 9, 9, 6, 6); break;
+                // SET-A: one geometric gear (eight trapezoid teeth, round hub) for the header, the Settings tab and module
+                // cards; a single closed outline stays readable at 16 px and uses the same stroke as the other icons.
+                using (var gear = Gear()) g.DrawPath(pen, gear);
+                g.DrawEllipse(pen, 8.6f, 8.6f, 6.8f, 6.8f); break;
+            case HubIcon.Palette:
+                g.DrawBezier(pen, 12, 3.5f, 6, 3.5f, 3, 7.5f, 3, 12);
+                g.DrawBezier(pen, 3, 12, 3, 17.5f, 7.5f, 20.5f, 11.5f, 20.5f);
+                g.DrawBezier(pen, 11.5f, 20.5f, 14, 20.5f, 13.5f, 17, 15.5f, 16);
+                g.DrawBezier(pen, 15.5f, 16, 18, 15, 21, 16, 21, 11.5f);
+                g.DrawBezier(pen, 21, 11.5f, 21, 7, 17.5f, 3.5f, 12, 3.5f);
+                g.FillEllipse(brush, 7, 10, 2.4f, 2.4f); g.FillEllipse(brush, 10.3f, 6.4f, 2.4f, 2.4f); g.FillEllipse(brush, 14.8f, 7.6f, 2.4f, 2.4f);
+                break;
+            case HubIcon.Clock:
+                g.DrawEllipse(pen, 3, 3, 18, 18); g.DrawLines(pen, [new PointF(12, 7), new PointF(12, 12), new PointF(15.5f, 14)]); break;
+            case HubIcon.Window:
+                using (var window = Rounded(new(3, 4.5f, 18, 15), 2.5f)) g.DrawPath(pen, window);
+                g.DrawLine(pen, 3, 8.5f, 21, 8.5f); g.FillEllipse(brush, 5.2f, 5.8f, 1.6f, 1.6f); g.FillEllipse(brush, 7.8f, 5.8f, 1.6f, 1.6f); break;
+            case HubIcon.Power:
+                g.DrawArc(pen, 4, 4.5f, 16, 16, -60, 300); g.DrawLine(pen, 12, 3, 12, 11); break;
+            case HubIcon.Restore:
+                g.DrawArc(pen, 4, 4, 16, 16, 200, 290);
+                g.DrawLines(pen, [new PointF(3.2f, 4.5f), new PointF(4.6f, 9.2f), new PointF(9.2f, 8)]);
+                g.DrawLines(pen, [new PointF(12, 8), new PointF(12, 12), new PointF(14.8f, 13.8f)]); break;
+            case HubIcon.Pulse:
+                g.DrawLines(pen, [new PointF(2.5f, 12.5f), new PointF(7, 12.5f), new PointF(9.5f, 6), new PointF(13.5f, 18.5f),
+                    new PointF(16, 12.5f), new PointF(21.5f, 12.5f)]); break;
+            case HubIcon.Storage:
+                using (var upper = Rounded(new(3.5f, 4, 17, 7), 2)) g.DrawPath(pen, upper);
+                using (var lower = Rounded(new(3.5f, 13, 17, 7), 2)) g.DrawPath(pen, lower);
+                g.FillEllipse(brush, 15.5f, 6.7f, 1.8f, 1.8f); g.FillEllipse(brush, 15.5f, 15.7f, 1.8f, 1.8f); break;
+            case HubIcon.History:
+                g.DrawLine(pen, 7, 4, 7, 20); g.FillEllipse(brush, 5, 5, 4, 4); g.FillEllipse(brush, 5, 15, 4, 4);
+                g.DrawLine(pen, 11, 7, 20, 7); g.DrawLine(pen, 11, 10.5f, 17, 10.5f); g.DrawLine(pen, 11, 17, 20, 17); break;
+            case HubIcon.Folder:
+                g.DrawLines(pen, [new PointF(3, 18), new PointF(3, 6), new PointF(9, 6), new PointF(11, 8.5f), new PointF(21, 8.5f),
+                    new PointF(21, 18), new PointF(3, 18)]); break;
+            case HubIcon.Shield:
+                g.DrawLines(pen, [new PointF(12, 3), new PointF(19.5f, 6), new PointF(19.5f, 11.5f)]);
+                g.DrawBezier(pen, 19.5f, 11.5f, 19.5f, 16.5f, 16, 19.5f, 12, 21);
+                g.DrawBezier(pen, 12, 21, 8, 19.5f, 4.5f, 16.5f, 4.5f, 11.5f);
+                g.DrawLines(pen, [new PointF(4.5f, 11.5f), new PointF(4.5f, 6), new PointF(12, 3)]);
+                g.DrawLines(pen, [new PointF(8.8f, 12), new PointF(11.2f, 14.4f), new PointF(15.4f, 9.6f)]); break;
+            case HubIcon.Cards:
+                using (var c1 = Rounded(new(3, 4, 8, 7), 2)) g.DrawPath(pen, c1);
+                using (var c2 = Rounded(new(13, 4, 8, 7), 2)) g.DrawPath(pen, c2);
+                using (var c3 = Rounded(new(3, 13, 8, 7), 2)) g.DrawPath(pen, c3);
+                using (var c4 = Rounded(new(13, 13, 8, 7), 2)) g.DrawPath(pen, c4); break;
+            case HubIcon.Warning:
+                g.DrawPolygon(pen, [new PointF(12, 3.5f), new PointF(21, 19.5f), new PointF(3, 19.5f)]);
+                g.DrawLine(pen, 12, 9.5f, 12, 13.5f); g.FillEllipse(brush, 11, 15.6f, 2, 2); break;
             case HubIcon.Info:
                 g.DrawEllipse(pen, 3, 3, 18, 18); g.FillEllipse(brush, 11, 6.5f, 2, 2);
                 g.DrawLine(pen, 12, 11, 12, 17); break;

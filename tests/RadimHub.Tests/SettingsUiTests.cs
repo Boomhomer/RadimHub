@@ -32,13 +32,14 @@ internal static partial class ShellUiTests
             Check(Find<HubButton>(form, "SettingsSection1").Focused, "Settings navigation was not focused");
             var message = typeof(Control).GetMethod("ProcessDialogKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             message.Invoke(Find<HubButton>(form, "SettingsSection1"), [Keys.Tab]);
-            Check(Find<HubButton>(form, "SettingsSection3").Focused, "Tab did not move between sections");
+            // SET-12: Tab leaves Vzhled for another menu item (the flat menu keeps every item a Tab stop).
+            var next = Descendants(form).OfType<SettingsNavItem>().SingleOrDefault(item => item.Focused);
+            Check(next is not null && next.Name != "SettingsSection1", "Tab did not move between sections");
             Check(Find<ComboBox>(form, "SettingsTheme").Visible, "Appearance was not the default");
-            message.Invoke(Find<HubButton>(form, "SettingsSection3"), [Keys.Enter]);
+            message.Invoke(next!, [Keys.Enter]);
             Check(!Find<ComboBox>(form, "SettingsTheme").Visible, "Enter did not switch pages");
             Click(form, "SettingsSection1");
             Find<ComboBox>(form, "SettingsTheme").SelectedIndex = 1;
-            Click(form, "SettingsApplyTheme");
             Check(fixture.Module.Theme == HubTheme.Light, "Theme was not propagated");
             Click(form, "SettingsSection7");
             var module = Find<Label>(form, "SettingsModuleFake");

@@ -35,6 +35,41 @@ merge do `main`.
 - **Mimo rozsah:** Scribe, Harvester, další moduly, plošný redesign modulů, aktualizační služba, nová databáze historie,
   síťové zálohování.
 
+## SET-A – Nastavení, designový standard a navigace (SET-01, SET-12)
+
+**Hotovo.**
+
+- Ploché levé menu (`SettingsNavItem`, odvozené z `HubButton`; názvy `SettingsSection{Id}` i výběr přes `Primary`
+  zůstaly): tematické ikony, tlumený hover, aktivní položka s jemným akcentním podbarvením a svislou linkou, fokus jako
+  samostatný obrys. Šipky, Home a End přesouvají fokus, Enter otevírá sekci. Šířka 236 logických px, v úzkém okně 196.
+  Nad menu je titulek s novým symbolem Nastavení. Menu je samostatně posuvný panel.
+- Nový vektorový symbol Nastavení: geometrické ozubené kolo s osmi zuby a nábojem (`HubDrawing.Gear`) na jediném místě,
+  v `HubIcon.Settings`. Odtud ho přebírá záhlaví, záložka Nastavení, menu i karta Nastavení na Domů. Žádné PNG ani
+  nová knihovna.
+- Formuláře (`SettingsForm.cs`, `SettingsPage`): karty sekcí s ikonou, řádky s popiskem vlevo a prvkem u pravého okraje,
+  rozbalovací seznamy 300 logických px, maximální šířka formuláře 880 px, tooltipy, tlumené nápovědy, infoboxy a
+  sbalitelné Podrobnosti. Sdílený přepínač `FluentToggle` v Controls (je to `CheckBox`).
+- Vzhled: sekce Motiv, Domovská obrazovka, Karty modulů, Pracovní přehled, Hodiny a datum. Všechny dosavadní volby a
+  jejich význam zůstaly. Binární volby jsou přepínače, průhlednost artworku je posuvník 0–75 % po 25 % s hodnotou.
+  Motiv se nově použije ihned po výběru jako ostatní volby vzhledu (tlačítko Použít motiv odpadlo).
+- Obecné: Chování okna (tři nezávislé volby tray) a Spuštění na tomto počítači (autostart). Výchozí hodnoty, okamžité
+  ukládání i vracení při chybě zápisu beze změny. Informace o skutečném ukončení je viditelný infobox, místní povaha
+  autostartu zůstává u volby.
+- Stránky Profily, Úložiště a Diagnostika zůstávají funkční do dokončení SET-B a SET-C.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- `--settings-modernization` 2/2 (12 s): pořadí a ikony menu, šířka, klávesnice; okamžité uložení přepínače,
+  posuvníku, karet a motivu do `settings.json`; zobrazení uložených hodnot po návratu; čtyři volby tray s výchozími
+  hodnotami a nezávislým uložením; zarovnání přepínačů a ořez v každé sekci, maximální šířka formuláře.
+- Snímky v `artifacts/set/shots-a`: tmavý a světlý motiv, 1280 × 860 a 900 × 640, začátek a konec Vzhledu, Obecné,
+  fokus menu.
+- Cílené regrese prošly: MEM-01B (karta Nastavení), ST-B (tray a restart V2), RN-03.1 (výběr rozložení klávesnicí).
+- `UI: settings workspace preserves module…` (`--shell-ui`) prošel až po aserci po kliknutí na Domů. Ta očekává aktivní
+  modul a viditelný editor i po `ShowHome`, které od záložek RN-02 modul deaktivuje; `MainForm` ani hlavička se
+  neměnily. Známé nesouvisející selhání zastaralého testu. Test byl upraven jen v kontrole Tabu (Tab přesune fokus na
+  jinou položku menu) a o kliknutí na zrušené tlačítko Použít motiv.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. Probíhá SET-A.
+Etapa zahájena 15. 12. 2026. SET-A hotovo, probíhá SET-C.
