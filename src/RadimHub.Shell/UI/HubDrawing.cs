@@ -83,12 +83,7 @@ internal static class HubDrawing
             case HubIcon.Settings:
                 // SET-A: one geometric gear (eight trapezoid teeth, round hub) for the header, the Settings tab and module
                 // cards; a single closed outline stays readable at 16 px and uses the same stroke as the other icons.
-                using (var gear = Gear())
-                {
-                    gear.AddEllipse(8.6f, 8.6f, 6.8f, 6.8f);
-                    using var gearFill = new LinearGradientBrush(new RectangleF(1, 1, 22, 22), Color.FromArgb(color.A * 3 / 5, color), Color.FromArgb(color.A / 5, color), 65f);
-                    g.FillPath(gearFill, gear); g.DrawPath(pen, gear);
-                }
+                using (var gear = Gear()) g.DrawPath(pen, gear);
                 g.DrawEllipse(pen, 8.6f, 8.6f, 6.8f, 6.8f); break;
             case HubIcon.Palette:
                 g.DrawBezier(pen, 12, 3.5f, 6, 3.5f, 3, 7.5f, 3, 12);

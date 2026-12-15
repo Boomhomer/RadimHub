@@ -48,7 +48,7 @@ internal static class CompassArtwork
         float scale = Math.Min(bounds.Width / frame.Width, bounds.Height / frame.Height);
         // The device size of the compact square decides the small rule, independent of the caller's transform.
         bool small = compact && Math.Min(bounds.Width, bounds.Height) * Math.Max(Math.Abs(g.Transform.Elements[0]), 1e-3f) < SmallMark;
-        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 255 : 245 };
+        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 230 : 205 };
         GraphicsState state = g.Save();
         try
         {
@@ -59,7 +59,7 @@ internal static class CompassArtwork
             g.SmoothingMode = SmoothingMode.AntiAlias;
             // Compact stroke widths are given in the 40-unit square and converted back to canvas units.
             float unit = compact ? frame.Width / 40 : 1;
-            float width = compact ? (small ? 2.7f : 1.9f) * unit : 3.2f;
+            float width = compact ? (small ? 2.7f : 1.9f) * unit : 2.4f;
             float detail = compact ? (small ? 1.9f : 1.5f) * unit : width;
 
             if (mode == ArtworkMode.Hero)
@@ -86,7 +86,7 @@ internal static class CompassArtwork
                 g.DrawLines(line, [.. points]);
                 g.DrawEllipse(line, Circle(end, pad));
             }
-            using (var dialFill = new LinearGradientBrush(Circle(model.Center, model.Radius), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 6 : opacity * 3 / 4, accent), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 10 : opacity, Tint(accent, true)), 65f))
+            using (var dialFill = new SolidBrush(Color.FromArgb(compact ? opacity / 6 : opacity / 8, accent)))
             using (var dialLine = Stroke(ink, opacity, width))
             {
                 g.FillEllipse(dialFill, Circle(model.Center, model.Radius));
@@ -147,8 +147,6 @@ internal static class CompassArtwork
         PointF left = model.OnDial(model.NeedleAngle - 90, half), right = model.OnDial(model.NeedleAngle + 90, half);
         using var outline = Stroke(ink, opacity, width);
         using var north = new SolidBrush(Color.FromArgb(opacity, accent));
-        using var south = new SolidBrush(Color.FromArgb(opacity, ink));
-        g.FillPolygon(south, [model.Center, right, tail, left]);
         g.DrawPolygon(outline, [tip, right, tail, left]);
         g.FillPolygon(north, [tip, right, model.Center, left]);
         g.DrawPolygon(outline, [tip, right, model.Center, left]);

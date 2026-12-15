@@ -28,7 +28,7 @@ internal static class CalendarArtwork
         Color ink, Color accent, bool emphasized = false)
     {
         bool compact = mode == ArtworkMode.Compact;
-        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 255 : 245 };
+        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 250 : 218 };
         // Hero and Background reserve room for the side decoration; Compact fills its square.
         float scale = Math.Min(bounds.Width / (compact ? 40 : 59), bounds.Height / 40);
         if (scale <= 0) return;
@@ -39,11 +39,11 @@ internal static class CalendarArtwork
             graphics.TranslateTransform(bounds.X + (bounds.Width - 40 * scale) / 2, bounds.Y + (bounds.Height - 40 * scale) / 2);
             graphics.ScaleTransform(scale, scale);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            float width = compact ? 1.6f : 1.05f;
+            float width = compact ? 1.6f : .75f;
             using var line = Stroke(ink, opacity, width);
             using var detail = Stroke(accent, opacity, width);
-            using var paper = new LinearGradientBrush(model.Body, Color.FromArgb(mode == ArtworkMode.Background ? opacity / 8 : opacity * 2 / 3, accent), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 12 : opacity / 3, accent), 70f);
-            using var band = new SolidBrush(Color.FromArgb(mode == ArtworkMode.Background ? opacity / 3 : opacity, accent));
+            using var paper = new SolidBrush(Color.FromArgb(compact ? opacity / 6 : opacity / 8, ink));
+            using var band = new SolidBrush(Color.FromArgb(compact ? opacity * 3 / 5 : opacity / 3, accent));
             using var day = new SolidBrush(Color.FromArgb(opacity, accent));
 
             if (!compact)
@@ -81,8 +81,7 @@ internal static class CalendarArtwork
                 {
                     if (i == model.Highlight) continue;
                     using var path = Rounded(model.Cell(i), .8f);
-                    using var cellFill = new SolidBrush(Color.FromArgb(mode == ArtworkMode.Background ? opacity / 8 : opacity / 3, ink));
-                    graphics.FillPath(cellFill, path); graphics.DrawPath(cell, path);
+                    graphics.DrawPath(cell, path);
                 }
             }
             using (var highlight = Rounded(model.Cell(model.Highlight), compact ? 1.2f : .8f))

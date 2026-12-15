@@ -17,7 +17,7 @@ internal static class MemoirArtwork
     public static void Draw(Graphics graphics, RectangleF bounds, ArtworkMode mode, Color ink, Color accent, bool emphasized = false)
     {
         bool compact = mode == ArtworkMode.Compact;
-        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 255 : 245 };
+        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 250 : 218 };
         float scale = Math.Min(bounds.Width / (compact ? 40 : 59), bounds.Height / 40);
         if (scale <= 0) return;
         var transform = graphics.Save();
@@ -27,8 +27,8 @@ internal static class MemoirArtwork
             graphics.TranslateTransform(bounds.X + (bounds.Width - 40 * scale) / 2, bounds.Y + (bounds.Height - 40 * scale) / 2);
             graphics.ScaleTransform(scale, scale);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var line = Stroke(ink, opacity, compact ? 1.6f : 1.05f);
-            using var paper = new LinearGradientBrush(Notebook, Color.FromArgb(mode == ArtworkMode.Background ? opacity / 8 : opacity * 3 / 4, accent), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 12 : opacity / 3, accent), 75f);
+            using var line = Stroke(ink, opacity, compact ? 1.6f : .7f);
+            using var paper = new SolidBrush(Color.FromArgb(opacity / 8, ink));
             if (!compact)
             {
                 using var layer = Stroke(ink, opacity / 3, .55f);
@@ -57,7 +57,7 @@ internal static class MemoirArtwork
         graphics.RotateTransform(angle);
         float l = -note.Width / 2, t = -note.Height / 2, r = note.Width / 2, b = note.Height / 2;
         PointF[] outline = [new(l, t), new(r, t), new(r, b - Fold), new(r - Fold, b), new(l, b)];
-        using var fill = new SolidBrush(Color.FromArgb(opacity < 100 ? opacity / 4 : opacity * 3 / 4, color));
+        using var fill = new SolidBrush(Color.FromArgb(opacity / 4, color));
         using var pen = Stroke(color, opacity, width);
         graphics.FillPolygon(fill, outline);
         graphics.DrawPolygon(pen, outline);
