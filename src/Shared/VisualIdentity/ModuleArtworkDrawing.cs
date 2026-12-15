@@ -26,7 +26,7 @@ internal static class ModuleArtworkDrawing
             try { g.SetClip(bounds, CombineMode.Intersect); DrawLarge(g, bounds, motif, ink, 64); }
             finally { g.Restore(state); }
         }
-        else DrawLarge(g, bounds, motif, ink, emphasized ? 210 : 140);
+        else DrawLarge(g, bounds, motif, ink, emphasized ? 255 : 245);
     }
     private static void DrawLarge(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, int opacity)
     {
@@ -75,12 +75,12 @@ internal static class ModuleArtworkDrawing
         g.TranslateTransform(rect.X + rect.Width / 2, rect.Y + rect.Height / 2); g.RotateTransform(angle);
         var frame = new RectangleF(-rect.Width / 2, -rect.Height / 2, rect.Width, rect.Height);
         using var path = Rounded(frame, 8);
-        using var fill = new SolidBrush(Color.FromArgb(opacity / 9, ink));
-        using var line = Stroke(ink, opacity);
+        using var fill = new LinearGradientBrush(frame, Color.FromArgb(opacity < 100 ? opacity / 9 : opacity * 2 / 3, ink), Color.FromArgb(opacity < 100 ? opacity / 12 : opacity / 4, ink), 65f);
+        using var line = Stroke(ink, opacity, 2.6f);
         g.FillPath(fill, path); g.DrawPath(line, path);
         if (image)
         {
-            using var mountainFill = new SolidBrush(Color.FromArgb(opacity / 5, ink));
+            using var mountainFill = new SolidBrush(Color.FromArgb(opacity * 3 / 5, ink));
             PointF[] ridge = [new(frame.X + 12, frame.Bottom - 13), new(frame.X + 44, frame.Y + 31),
                 new(frame.X + 66, frame.Y + 53), new(frame.X + 82, frame.Y + 39), new(frame.Right - 12, frame.Bottom - 13)];
             g.FillPolygon(mountainFill, ridge); g.DrawLines(line, ridge);
@@ -136,7 +136,9 @@ internal static class ModuleArtworkDrawing
             {
                 using var back = Rounded(new(4, 7, 25, 23), 3);
                 using var front = Rounded(new(11, 12, 25, 23), 3);
-                g.DrawPath(line, back); g.DrawPath(line, front);
+                using var backFill = new SolidBrush(Color.FromArgb(110, accent));
+                using var frontFill = new LinearGradientBrush(new RectangleF(11, 12, 25, 23), Color.FromArgb(225, accent), Color.FromArgb(100, accent), 65f);
+                g.FillPath(backFill, back); g.DrawPath(line, back); g.FillPath(frontFill, front); g.DrawPath(line, front);
                 g.DrawLines(line, [new(14, 30), new(21, 22), new(26, 27), new(30, 23), new(34, 30)]);
                 g.FillEllipse(fill, 28, 17, 3, 3);
             }

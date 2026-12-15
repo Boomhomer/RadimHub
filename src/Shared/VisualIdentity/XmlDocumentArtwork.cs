@@ -15,7 +15,7 @@ internal static class XmlDocumentArtwork
         bool emphasized = false)
     {
         bool compact = mode == ArtworkMode.Compact;
-        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 250 : 218 };
+        int opacity = mode switch { ArtworkMode.Compact => 255, ArtworkMode.Background => 72, _ => emphasized ? 255 : 245 };
         float scale = Math.Min(bounds.Width / (compact ? 40 : 59), bounds.Height / 40);
         if (scale <= 0) return;
         var transform = graphics.Save();
@@ -26,10 +26,10 @@ internal static class XmlDocumentArtwork
                 bounds.Y + (bounds.Height - 40 * scale) / 2);
             graphics.ScaleTransform(scale, scale);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var detail = Stroke(accent, opacity, compact ? 1.6f : .75f);
-            using var line = Stroke(ink, opacity, compact ? 1.6f : .7f);
-            using var paper = new SolidBrush(Color.FromArgb(opacity / 8, ink));
-            using var glass = new SolidBrush(Color.FromArgb(opacity / 6, accent));
+            using var detail = Stroke(accent, opacity, compact ? 1.6f : 1.1f);
+            using var line = Stroke(ink, opacity, compact ? 1.6f : 1.05f);
+            using var paper = new SolidBrush(Color.FromArgb(mode == ArtworkMode.Background ? opacity / 8 : opacity * 2 / 3, accent));
+            using var glass = new LinearGradientBrush(new RectangleF(Lens.X - Radius, Lens.Y - Radius, Radius * 2, Radius * 2), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 6 : opacity, accent), Color.FromArgb(mode == ArtworkMode.Background ? opacity / 8 : opacity * 2 / 3, ink), 70f);
             if (!compact)
             {
                 using var layer = Stroke(ink, opacity / 3, .55f);

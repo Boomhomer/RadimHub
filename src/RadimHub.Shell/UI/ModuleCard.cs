@@ -132,7 +132,7 @@ public sealed class ModuleCard : HubButton
                     Palette.AccentLight, 1.35f);
             }
             else ModuleIllustration.DrawFitted(g, art, VisualProfile, Palette, active);
-            float opacity = (watermark ? .38f : 1f) * (1 - Metrics.Options.Transparency / 100f);
+            float opacity = (watermark ? .72f : 1f) * (1 - Metrics.Options.Transparency / 100f);
             if (opacity < 1)
             {
                 using var veil = new SolidBrush(Color.FromArgb((int)(255 * (1 - opacity)), surface));

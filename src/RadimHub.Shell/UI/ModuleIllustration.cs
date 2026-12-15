@@ -32,7 +32,7 @@ internal static class ModuleIllustration
     /// <summary>The module's small identity glyph, shared by the home card tile and the header navigation.</summary>
     public static void DrawGlyph(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette)
     {
-        if (profile.Artwork is ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar or ModuleArtwork.Notebook)
+        if (profile.Artwork is ModuleArtwork.Compass or ModuleArtwork.ImageLayers or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar or ModuleArtwork.Notebook)
             DrawCompact(graphics, bounds, profile, palette);
         else
         {
