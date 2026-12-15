@@ -154,10 +154,12 @@ internal static partial class XmlRestorePlanTests
         Application.DoEvents();
         var page = Restore(shell);
         page.Reload();
+        Pump(() => page.Scanning.IsCompleted, "The archives were not listed.");
         var archives = Named<ComboBox>(page, "archives");
-        archives.SelectedItem = archives.Items.Cast<object>().Single(item => item.ToString() == Path.GetFileName(backup));
+        archives.SelectedItem = archives.Items.Cast<ArchiveEntry>().Single(item => Path.GetFileName(item.File) == Path.GetFileName(backup));
         Application.DoEvents();
-        Press(page, "verify");
+        // SET-09: choosing an archive verifies it; the test starts the same step directly.
+        _ = page.Verify();
         Pump(() => Named<HubButton>(page, "preview").Enabled, "The backup was not verified: " + RestoreStatus(shell));
         Named<ComboBox>(page, "mode").SelectedIndex = mode == RestoreMode.Replace ? 1 : 0;
         Application.DoEvents();

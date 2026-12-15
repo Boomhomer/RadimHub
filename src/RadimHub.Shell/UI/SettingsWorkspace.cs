@@ -20,6 +20,9 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
     /// <summary>The read-only size overview of the Storage page (SPB-09); null in a synthetic host.</summary>
     internal Func<StorageUsage>? StorageUsage { get; init; }
 
+    /// <summary>SET-05: the data root shown and opened from Diagnostika a úložiště; null in a synthetic host.</summary>
+    internal string? DataRoot { get; init; }
+
     /// <summary>
     /// SPB-V2-ACTIVATE-RELEASE: the Backup V2 pages of the production Shell over the work of the Settings workspace; null in a
     /// synthetic host. Only the production composition supplies them.
@@ -37,11 +40,11 @@ internal sealed class RestoreEditorsRefusedException(string guidance)
 internal sealed class SettingsWorkspace : UserControl
 {
     // Keep the existing automation IDs independent of the menu position. SET-12: flat menu with thematic icons; the
-    // Profily, Úložiště and Diagnostika pages stay until their content has a new home (SET-B, SET-C).
+    // Profily page stays until its content has a new home (SET-B). SET-C: Úložiště and Diagnostika are the fourth card of
+    // Zálohování a údržba.
     private static readonly (int Id, string Title, HubIcon Icon)[] Sections =
         [(1, "Vzhled", HubIcon.Palette), (0, "Obecné", HubIcon.Window), (3, "Profily", HubIcon.Cards),
-         (4, "Zálohování a údržba", HubIcon.Archive), (5, "Úložiště", HubIcon.Storage), (6, "Diagnostika", HubIcon.Pulse),
-         (7, "O aplikaci", HubIcon.Info)];
+         (4, "Zálohování a údržba", HubIcon.Archive), (7, "O aplikaci", HubIcon.Info)];
     internal const int MenuWidth = 236, NarrowMenuWidth = 196;
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
     private readonly Panel _sidebar = new() { Name = "SettingsMenu", Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
@@ -60,9 +63,12 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly Label _layoutState;
     private readonly SettingsProfiles? _profiles;
     private readonly SettingsWork _work;
-    private readonly Label _diagnostics;
+    private readonly Label _diagnostics, _runtime;
     private readonly Label? _usage;
-    private readonly Func<StorageUsage>? _measureUsage;
+    private readonly IReadOnlyList<ModuleInfo> _modules;
+    private readonly TaskService _tasks;
+    private readonly string? _dataRoot;
+    private Func<StorageUsage>? _measureUsage;
     private bool _measuring, _syncing;
     private HubTheme _theme;
     private int _section;
@@ -202,35 +208,16 @@ internal sealed class SettingsWorkspace : UserControl
 
         IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
         if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
-        var storage = new SettingsPage(Sections[4].Title);
-        storage.Note("Shell · místní nastavení");
-        storage.Note(adapters switch
-        {
-            null => "Přehled úložišť modulů zatím není integrovaný.",
-            { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
-            _ => "Data modulů, zálohy V2 a interní body návratu jsou v místní datové složce RadimNexusu."
-        });
-        if (adapters?.StorageUsage is { } measureUsage)
-        {
-            _measureUsage = measureUsage;
-            storage.Note("Velikost ochranných kopií a záloh V2");
-            _usage = storage.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
-            storage.Button("SettingsStorageMeasure", "Zjistit velikost znovu", () => _ = MeasureUsageAsync());
-            storage.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
-        }
-        var diagnostics = new SettingsPage(Sections[5].Title);
-        _diagnostics = diagnostics.Note(adapters switch
-        {
-            null => "Zálohování a zotavení zatím nejsou integrované.",
-            { Synthetic: true } => "Testovací zálohování a zotavení jsou připravené.",
-            _ => "Zálohování a obnova dat jsou připravené."
-        }, "SettingsDiagnostics");
+        _modules = modules;
+        _tasks = tasks;
+        _dataRoot = adapters?.DataRoot;
+        var maintenance = Maintenance(adapters, out _diagnostics, out _runtime, out _usage);
         if (adapters is not null)
         {
             _work.Changed += UpdateDiagnostics;
             _work.Changed += refreshTaskStatus;
         }
-        var about = new SettingsPage(Sections[6].Title);
+        var about = new SettingsPage(Sections[4].Title);
         about.Note(AboutDialog.ComponentDetails, "SettingsAboutVersions");
         if (adapters is { Synthetic: true }) about.Note("Izolovaný testovací host používá syntetická data.");
         if (modules.Count > 0)
@@ -242,8 +229,8 @@ internal sealed class SettingsWorkspace : UserControl
         _content = [appearance, General(tray, saveTray, login),
             (SettingsPage?)_profiles ?? Unavailable(Sections[2].Title, "Správa pracovních profilů modulů zatím není integrovaná."),
             adapters is null ? Unavailable(Sections[3].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
-                : new SettingsBackups(adapters, _work),
-            storage, diagnostics, about];
+                : new SettingsBackups(adapters, _work, maintenance),
+            about];
         foreach (var page in _content)
         {
             page.Dock = DockStyle.Fill;
@@ -321,6 +308,87 @@ internal sealed class SettingsWorkspace : UserControl
         page.VisibleChanged += (_, _) => { if (page.Visible) RefreshStartup(false); };
         startup.Click += (_, _) => RefreshStartup(true);
         return page;
+    }
+
+    // SET-05/06: one card for the state of the application and its storage; slow measurements run off the UI thread.
+    private SettingsPage Maintenance(SettingsAdapters? adapters, out Label diagnostics, out Label runtime, out Label? usage)
+    {
+        var page = new SettingsPage("Diagnostika a úložiště") { Name = "SettingsMaintenance" };
+        page.Section("Stav aplikace", HubIcon.Pulse);
+        diagnostics = page.Note(adapters switch
+        {
+            null => "Zálohování a zotavení zatím nejsou integrované.",
+            { Synthetic: true } => "Testovací zálohování a zotavení jsou připravené.",
+            _ => "Zálohování a obnova dat jsou připravené."
+        }, "SettingsDiagnostics");
+        runtime = page.Note("", "SettingsRuntime");
+        page.Section("Úložiště", HubIcon.Storage);
+        page.Hint(adapters switch
+        {
+            null => "Přehled úložišť modulů zatím není integrovaný.",
+            { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
+            _ => "Data modulů, zálohy V2 a interní body návratu jsou v místní datové složce RadimNexusu."
+        });
+        if (adapters?.DataRoot is { } root) page.Hint("Datová složka  •  " + root, "SettingsDataFolder");
+        usage = null;
+        if (adapters?.StorageUsage is { } measureUsage)
+        {
+            _measureUsage = measureUsage;
+            usage = page.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
+        }
+        var refresh = SettingsPage.Action("SettingsStorageMeasure", "Obnovit", () => { UpdateDiagnostics(); _ = MeasureUsageAsync(); });
+        var open = SettingsPage.Action("SettingsOpenData", "Otevřít datovou složku", OpenDataFolder);
+        open.Visible = adapters?.DataRoot is not null;
+        var copy = SettingsPage.Action("SettingsCopyDiagnostics", "Kopírovat diagnostiku", CopyDiagnostics);
+        page.Actions(refresh, open, copy);
+        page.Hint("Kopie diagnostiky neobsahuje vaše jméno ani cestu k profilu Windows.");
+        if (usage is not null)
+        {
+            page.BeginDetails("SettingsCleanupDetails", "Jak bezpečně uvolnit místo");
+            page.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
+            page.EndDetails();
+        }
+        page.EndSection();
+        page.VisibleChanged += (_, _) =>
+        {
+            if (!page.Visible) return;
+            UpdateDiagnostics();
+            _ = MeasureUsageAsync();
+        };
+        return page;
+    }
+
+    private void OpenDataFolder()
+    {
+        if (_dataRoot is not { } root || !Directory.Exists(root)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + root + "\"") { UseShellExecute = true }); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    /// <summary>The diagnostics as plain text without the user's name or profile path (SET-06).</summary>
+    internal string DiagnosticsText()
+    {
+        string text = "RadimNexus – diagnostika" + Environment.NewLine + AboutDialog.ComponentDetails + Environment.NewLine +
+            _diagnostics.Text + Environment.NewLine + _runtime.Text +
+            (_usage is { } usage ? Environment.NewLine + usage.Text : "") +
+            (_dataRoot is { } root ? Environment.NewLine + "Datová složka: " + root : "");
+        return Sanitize(text);
+    }
+
+    internal static string Sanitize(string text)
+    {
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (profile.Length > 0) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        foreach (string name in new[] { Environment.UserName, Environment.MachineName })
+            if (name.Length > 2) text = text.Replace(name, "<skryto>", StringComparison.OrdinalIgnoreCase);
+        return text;
+    }
+
+    private void CopyDiagnostics()
+    {
+        UpdateDiagnostics();
+        try { Clipboard.SetText(DiagnosticsText()); }
+        catch (System.Runtime.InteropServices.ExternalException) { }
     }
 
     private static SettingsPage Unavailable(string title, string text)
@@ -415,8 +483,6 @@ internal sealed class SettingsWorkspace : UserControl
             finally { _syncing = false; }
             UpdateLayoutState();
         }
-        if (index == 5 && _profiles is not null) UpdateDiagnostics();
-        if (index == 4) _ = MeasureUsageAsync();
     }
 
     /// <summary>Measures the sizes off the UI thread; a measurement already running is not started again.</summary>
@@ -435,7 +501,17 @@ internal sealed class SettingsWorkspace : UserControl
         if (!label.IsDisposed) label.Text = text;
     }
 
-    private void UpdateDiagnostics() => _diagnostics.Text = _work.Status;
+    private void UpdateDiagnostics()
+    {
+        _diagnostics.Text = "Zálohování a obnova  •  " + _work.Status;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var uptime = DateTime.Now - process.StartTime;
+        int running = _tasks.Snapshot.Count(t => t.State == WorkState.Running);
+        _runtime.Text = $"Spuštěno  •  {(int)uptime.TotalHours} h {uptime.Minutes} min\r\n" +
+            $"Paměť  •  {ShellStorageUsage.Format(process.WorkingSet64)} (spravovaná {ShellStorageUsage.Format(GC.GetTotalMemory(false))})\r\n" +
+            $"Probíhající úlohy  •  {running}\r\n" +
+            $"Moduly  •  {(_modules.Count == 0 ? "žádné" : string.Join(", ", _modules.Select(m => m.Name + " " + m.Version)))}";
+    }
 
     internal void ApplyTheme(HubTheme theme)
     {
@@ -651,6 +727,13 @@ internal class SettingsPage : UserControl
         int[] widths = table.GetColumnWidths();
         foreach (Control control in table.Controls)
         {
+            // A wrapping button row measures its height for the column width, so the card grows with a second row.
+            if (control is FlowLayoutPanel { WrapContents: true } flow && (table.ColumnCount == 1 || table.GetColumnSpan(flow) > 1))
+            {
+                var limit = new Size(Math.Max(60, table.ClientSize.Width - table.Padding.Horizontal - flow.Margin.Horizontal), 0);
+                if (flow.MaximumSize != limit) flow.MaximumSize = limit;
+                continue;
+            }
             if (control is not Label label) continue;
             bool span = table.ColumnCount == 1 || table.GetColumnSpan(label) > 1;
             int width = (span ? table.ClientSize.Width - table.Padding.Horizontal : widths.Length > 0 ? widths[0] : 0) - label.Margin.Horizontal;

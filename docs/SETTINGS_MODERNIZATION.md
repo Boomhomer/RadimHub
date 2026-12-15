@@ -70,6 +70,89 @@ merge do `main`.
   neměnily. Známé nesouvisející selhání zastaralého testu. Test byl upraven jen v kontrole Tabu (Tab přesune fokus na
   jinou položku menu) a o kliknutí na zrušené tlačítko Použít motiv.
 
+## SET-C – Zálohování a údržba (SET-05 až SET-09)
+
+**Hotovo.** Zálohování a údržba má čtyři karty: Ruční záloha, Automatické zálohy, Obnova, Diagnostika a úložiště.
+Samostatné sekce menu Úložiště a Diagnostika odpadly; ID `SettingsSection4` a `SettingsSection7` zůstala. Bezpečnostní
+brány V2 (soukromé složky, ověření integrity, revize evidence, zámky, náhled, potvrzení, body návratu, řízený restart)
+jsou beze změny; formát záloh ani evidence se nezměnil.
+
+- **Ruční záloha (SET-07):** sekce Co zálohovat, Kam uložit, Výsledek. Cíl je datová složka (výchozí) nebo vlastní
+  složka na místním disku; poslední vlastní složka se pamatuje v `Backups\V2\locations.json` (jen místně, není součástí
+  zálohy). Do vlastní složky se zálohuje do soukromé podsložky „RadimNexus zálohy“ (vlastník a SYSTEM), protože
+  publikační protokol V2 vyžaduje soukromý adresář a existující složku uživatele nemění. Jádro přijímá jen pevný místní
+  disk: síťové umístění, USB flash ani jiné výměnné médium nepodporuje; UI to řekne a volbu odmítne. Jedinečné názvy
+  `RadimNexus-yyyyMMdd-NNN` v cílové složce, nic se nepřepisuje. Jedno tlačítko Vytvořit zálohu, ověření integrity po
+  zápisu, Otevřít cílovou složku po úspěchu. Viditelná varování: stejný disk jako data, nešifrovaný volný text Synapse
+  (výběr Synapse zůstává souhlasem). Při chybě nikdy není hlášen úspěch.
+- **Automatické zálohy (SET-08):** v produkci karta Stav (zapnuto/vypnuto, poslední ověřená záloha, další běh, důvod
+  pozastavení – čtení evidence nic nezakládá) a karta Plán: přepínač, rozsah a komponenty, Jak často (hodina, 12 h, den,
+  3 dny, týden, vlastní), počet, limit v MiB s přesným převodem na GiB a bajty, jedno tlačítko Uložit nastavení. Uložení
+  přečte evidenci, při prvním zapnutí ji založí (jen bez neznámých souborů), zkontroluje revizi a uloží jediný plán
+  (nahradí stávající s vyšší revizí). Skutečné konflikty (přerušená operace, neznámé soubory, více plánů, změněná revize)
+  se zobrazí a nic se neuloží; řeší se v Pokročilých možnostech, kde zůstalo dosavadní ovládání evidence. Předvolby
+  Konfigurační a Kompletní jsou v jádře pevné plány, proto každá úprava hodnot přepne rozsah na Vlastní. Výchozí stav
+  vypnuto, zastavení na stropu a žádné automatické mazání beze změny.
+- **Obnova (SET-09):** Hledat zálohy v datové složce nebo ve vlastní složce (pamatuje se; prohledá ji i její podsložku
+  „RadimNexus zálohy“), navíc Otevřít jiný soubor. Seznam se načítá mimo UI vlákno jen z omezeného `manifest.json`
+  (nejvýše 4 MiB), řadí se od nejnovějšího podle `createdUtc` manifestu s místním časem a typem; neplatné archivy jsou
+  označené a na konci. Po výběru se záloha sama načte a plně ověří; soubor mimo datovou složku se jako dosud nejprve
+  zkopíruje jako ověřená kopie (opakovaný výběr nezměněného souboru kopii znovu použije). Tlačítka Načíst a Ověřit
+  odpadla, kontroly zůstaly; rychlá změna výběru ověří jen poslední volbu a starší výsledek zahodí. Po ověření datum,
+  typ, rozsah, velikost, verze formátu a komponenty. Sloučit (výchozí) nebo Nahradit, náhled, konflikty, potvrzení,
+  body návratu a restart beze změny; výběr ani náhled nezapisují do živých dat.
+- **Diagnostika a úložiště (SET-05/06):** stav záloh a obnovy, doba běhu, paměť, probíhající úlohy, moduly s verzemi,
+  datová složka, velikosti bodů návratu, migračních kopií, záloh V2 a nově dat modulů (měření mimo UI vlákno).
+  Obnovit, Otevřít datovou složku, Kopírovat diagnostiku (bez jména uživatele, názvu počítače a cesty k profilu).
+  Bezpečné uvolnění místa je jen návod v Podrobnostech, nic se nemaže.
+- Formuláře: karta sekce roste i s textem, který se změní po prvním rozvržení, a řádek tlačítek se zalamuje uvnitř karty.
+
+### Průzkum – neimplementováno (SET-08)
+
+**Synapse v automatických zálohách.** Jádro ho záměrně odmítá na třech místech: `DraftPage.Draft`,
+`V2Session.ChangeManaged` (Save) a `AutomaticBackups.CheckSelection`. Důvod: volný text Synapse (názvy, popisy, adresy
+a cesty zdrojů) jde do nešifrovaného archivu a ruční záloha váže souhlas na otisk konkrétního snímku
+(`SettingsXmlApproval`); automatický běh takový souhlas získat nemůže. Minimální bezpečné řešení: trvalý, odvolatelný
+souhlas na úrovni plánu („zahrnout volný text Synapse do automatických záloh“) uložený s revizí plánu a zobrazený ve
+stavu; jen režim Vlastní/Kompletní (katalog nepatří do 64 MiB konfigurační zálohy). Dopad: nové pole v `ManagedPlan`
+(evidence zakazuje neznámé členy, starší verze ji pak nenačtou – změna formátu evidence vyžaduje schválení), úprava
+kontrol v jádře a Shellu, testy Backup.Tests a BackupV2. Odhad: střední blok.
+
+**Vlastní cílová složka automatických záloh.** Primární evidence je vázaná na identitu adresáře `Backups\V2\managed`
+a její inventuru; přesun primárního umístění nedoporučuji. Jádro už ale umí ověřenou externí kopii (mirror):
+`ManagedPlan.Destination`, `TransferManagedAsync`, rozhodnutí `DecideExternalAsync` (Retry, Jen místní, Vzít na
+vědomí) a přenos po cyklu v `CheckManagedAsync`; cíl musí být soukromý adresář na pevném disku (`SupportedDestination`).
+Produkce to má vypnuté (`V2Live.MirrorDirectory` je null, Pokročilé ovládání kopii nenabízí). Minimální bezpečné
+řešení: v produkci povolit kopii do soukromé podsložky „RadimNexus zálohy“ zvolené složky (stejně jako ruční záloha),
+primární zálohy ponechat v datové složce, stav kopie a rozhodnutí při chybě zobrazit v kartě Stav. Dopad: override
+`MirrorDirectory` a předání cesty plánovači, volba složky ve formuláři, texty stavů kopie, ověření přenosu, chyby a
+nedostupného disku v BackupV2 testech; formát evidence se nemění (pole existují). USB a síť zůstanou nepodporované.
+Odhad: menší až střední blok.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- Nový scénář `--backup-v2-lab set-c` (produkční kompozice, izolovaný kořen, KB dat; 75–80 s): síťová složka odmítnuta,
+  vlastní složka zapamatována, dvě zálohy `-001` a `-002` v soukromé podsložce, varování stejného disku, seznam obnovy
+  (2 platné od nejnovější + neplatný označený, nic nepředvybráno), automatické načtení a ověření s jedinou ochrannou
+  kopií a nezměněným zdrojem, odmítnutí neplatného archivu, výchozí vypnuto bez založení evidence, uložení zapnutí,
+  vypnutí a opětovného zapnutí jako jediného plánu, diagnostika s daty modulů a očištěný text. Prošel 4× po sobě
+  (poslední tři běhy po opravách); v jednom dřívějším běhu jednou selhala kontrola po ověření zálohy a už se
+  neopakovala – aserce teď vypisuje podrobný stav.
+- Snímky `artifacts/spb-v2-cleanup/set-c` (36): všechny čtyři karty v obou motivech, 1180 × 780 i minimální okno,
+  začátek i konec stránky, výsledek ruční zálohy a ověřená obnova. Vizuálně zkontrolováno.
+- Cílené regrese prošly: `--backup-v2-lab` ui-plain, managed-ui, visual, manual, live (registrace, roundtrip, import,
+  odmítnutí, řízené zálohy, pád), live-visual; `--settings-composition` SPB-09 (úložiště), SPB-07E.4 committed restore
+  a unsaved draft; `--settings-modernization` 2/2 po změně rozvržení karet.
+- Testy upravené na nové ovládání: Synapse varování (LabWindow), čtvrtá karta (LiveTests, ShellPublishedAcceptance,
+  ShellBackupTests), výběr položky seznamu a ověření bez tlačítka (ShellRestoreTests), import přes `RestorePage.Open`
+  (ShellPublishedAcceptance – publikovaný scénář nyní nespuštěn).
+- Laboratoř V2 vyžaduje Release build v `artifacts/spb-v2-cleanup/build` a soukromou ACL této složky (nastaveno).
+- Neověřeno: skutečné dialogy výběru složky a souboru myší, USB a síťový disk fyzicky (odmítnutí ověřeno UNC cestou),
+  jiné DPI než 100 %.
+- Backlog (kosmetika, pre-existující): skryté rozbalovací seznamy konfliktů v kartě Náhled a potvrzení nechávají prázdné
+  místo.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A hotovo, probíhá SET-C.
+Etapa zahájena 15. 12. 2026. SET-A a SET-C hotovo, další je SET-B (profily Prism). Projekt jde sestavit; kandidát v
+`artifacts/current` zatím z této etapy nevznikl.

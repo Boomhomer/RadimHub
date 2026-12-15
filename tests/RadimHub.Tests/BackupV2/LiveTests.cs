@@ -475,7 +475,7 @@ internal static partial class BackupLab
         LiveTree(form).OfType<HubButton>().Single(b => b.Name == "SettingsSection4").PerformClick();
         Application.DoEvents();
         var tabs = LiveTree(form).OfType<TabControl>().Single(t => t.Name == "SettingsBackupTabs");
-        Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova"]),
+        Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova", "Diagnostika a úložiště"]),
             "backup tabs " + string.Join(",", tabs.TabPages.Cast<TabPage>().Select(t => t.Text)));
         // SPB-V2-CLEANUP: the enabled V1 plan is announced and its interval prefilled; nothing is enabled or written.
         var automatic = tabs.TabPages[1];

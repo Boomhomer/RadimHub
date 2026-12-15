@@ -16,10 +16,16 @@ internal sealed partial class RestorePage : V2Page
     private readonly FluentTextBox _value;
     private readonly FluentCheckBox[] _components;
     private readonly FluentCheckBox _locked;
-    private readonly FluentTextBox? _import;
-    private readonly HubButton? _load;
-    private readonly HubButton _verify, _preview, _omit, _resolve;
+    private readonly FluentComboBox? _from;
+    private readonly Label? _folderText;
+    private readonly HubButton? _folderButton;
+    private readonly HubButton _preview, _omit, _resolve;
     private readonly Label _metadata, _details, _message;
+    private readonly Dictionary<string, (long Length, DateTime Written, string Copy)> _copies = new(StringComparer.OrdinalIgnoreCase);
+    private string? _folder;
+    private Task _scan = Task.CompletedTask;
+    private int _scanGeneration;
+    private bool _filling;
     private readonly Dictionary<ConflictKey, RestoreResolution> _choices = [];
     private readonly System.Windows.Forms.Timer _expiry = new() { Interval = 1000 };
     private readonly List<FileSystemWatcher> _watchers = [];
@@ -30,13 +36,11 @@ internal sealed partial class RestorePage : V2Page
     private Task _release = Task.CompletedTask;
     private int _generation;
     private bool _canOmit;
-    private string? FileName => _files.SelectedItem is Source item ? item.File : null;
+    private string? FileName => _files.SelectedItem is ArchiveEntry item ? item.File : null;
+    /// <summary>The running scan of the chosen folder (production); completed in the synthetic host.</summary>
+    internal Task Scanning => _scan;
     private string[] Selection => _components.Where(c => c.Enabled && c.Checked).Select(c => (string)c.Tag!).ToArray();
     private RestoreMode Mode => _mode.SelectedIndex == 0 ? RestoreMode.Merge : RestoreMode.Replace;
-    private sealed record Source(string File)
-    {
-        public override string ToString() => Path.GetFileName(File);
-    }
     private sealed record Solution(RestoreChoice Choice, string Text)
     {
         public override string ToString() => Text;
@@ -46,27 +50,35 @@ internal sealed partial class RestorePage : V2Page
         public override string ToString() => Caption(Component) + "  ·  " + Data.Description;
     }
 
-    internal RestorePage(V2Session lab) : base(lab, "Obnovit z místní zálohy")
+    // SET-09: choose where to look, pick an archive (newest first) and it is loaded and fully verified at once. The checks
+    // stay the same; only the separate Načíst and Ověřit steps are gone. Nothing is written on selection or preview.
+    internal RestorePage(V2Session lab) : base(lab, "Obnova")
     {
-        Note(lab.Live ? "Zálohy V2 ze soukromé složky záloh V2. Jiný soubor .rhbackup na místním pevném disku nejprve načtěte; " +
-            "vznikne jeho ověřená kopie a obnova čte jen ji. Ověření integrity nepotvrzuje původ dat. " + V1Unsupported
-            : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. " + V1Unsupported);
+        Section("Zdroj zálohy", HubIcon.Folder);
         if (lab.Live)
         {
-            _import = Field("importFile", "Soubor zálohy V2 (.rhbackup) na místním pevném disku");
-            var browse = Action("importBrowse", "Vybrat soubor…", () =>
+            _from = Menu("restoreFrom", "Hledat zálohy", "Datová složka RadimNexusu", "Vlastní složka");
+            _folderText = Hint("", "restoreFolderPath");
+            _folderButton = Action("restoreFolder", "Vybrat složku…", ChooseFolder);
+            var single = Action("importBrowse", "Otevřít jiný soubor…", () =>
             {
                 using var dialog = new OpenFileDialog { Filter = "Záloha V2 (*.rhbackup)|*.rhbackup", DefaultExt = "rhbackup" };
-                if (dialog.ShowDialog(this) == DialogResult.OK) _import.Text = dialog.FileName;
+                if (dialog.ShowDialog(this) == DialogResult.OK) _ = Open(dialog.FileName);
             });
-            _load = Action("import", "Načíst zálohu", async () => await Import());
-            Actions(browse, _load);
-            _import.TextChanged += (_, _) => _load.Enabled = !string.IsNullOrWhiteSpace(_import.Text);
-            _load.Enabled = false;
+            Actions(_folderButton, single);
+            _folder = lab.RememberedFolder("restore");
+            if (_folder is not null) _from.SelectedIndex = 1;
+            _from.SelectedIndexChanged += (_, _) =>
+            {
+                if (_from.SelectedIndex == 1 && _folder is null) ChooseFolder();
+                else Reload();
+            };
         }
-        _files = Menu("archives", lab.Live ? "Záloha V2" : "Zdroj v testovací složce archives");
-        _verify = Button("verify", "Ověřit archiv", async () => await Verify());
+        _files = Menu("archives", lab.Live ? "Záloha" : "Zdroj v testovací složce archives");
+        Hint(lab.Live ? "Po výběru se záloha načte a ověří. Soubor mimo datovou složku se nejprve zkopíruje jako ověřená kopie; " +
+            "obnova čte jen ji. Ověření integrity nepotvrzuje původ dat." : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat.");
         _metadata = Note("", "metadata");
+        Section("Co obnovit", HubIcon.Restore);
         _components = lab.Engine.Registry.DefaultSelection.Select(id =>
         {
             var item = Option("restore" + id, Caption(id));
@@ -76,12 +88,13 @@ internal sealed partial class RestorePage : V2Page
             return item;
         }).ToArray();
         _mode = Menu("mode", "Způsob obnovy", "Sloučit s místními daty", "Nahradit místní data");
-        Note("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. " +
+        Hint("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. " +
             (lab.Live ? "Otevřené editory dotčených modulů se během obnovy zmrazí; po dokončení se RadimNexus restartuje."
                 : "Cílový testovací profil nemá otevřené editory."));
         // Fixture control of the synthetic test host only: a real lock or unreadable layout takes the same CAL-R09 path.
         _locked = Option("locked", "Simulovat zámek cílového rozložení Calendaru");
         _locked.Visible = lab is V2Context { Grant.Fixtures: true };
+        Section("Náhled a potvrzení", HubIcon.Shield);
         _preview = Action("preview", "Připravit náhled", async () => await Preview(false));
         _omit = Action("omit", "Připravit nový plán bez nastavení rozložení", async () => await Preview(true));
         Actions(_preview, _omit);
@@ -94,7 +107,9 @@ internal sealed partial class RestorePage : V2Page
         _value = new FluentTextBox { Name = "decision", AccessibleName = "Nový název nebo identifikátor odkazu" };
         Add(_value);
         _resolve = Button("resolve", "Použít řešení a přepočítat plán", async () => await Resolve());
-        _files.SelectedIndexChanged += (_, _) => ClearArchive();
+        _files.SelectedIndexChanged += (_, _) => { if (!_filling) ClearArchive(); };
+        // A choice by the user loads and verifies at once; a programmatic selection waits for Verify (tests, reload).
+        _files.SelectionChangeCommitted += (_, _) => { if (lab.Live) _ = Choose(); };
         _mode.SelectedIndexChanged += (_, _) => InvalidateSelection();
         _locked.CheckedChanged += (_, _) => LockChanged();
         _conflicts.SelectedIndexChanged += (_, _) => Solutions();
@@ -108,6 +123,7 @@ internal sealed partial class RestorePage : V2Page
             catch (Exception) { Drop("Platnost náhledu skončila. Připravte nový."); }
         };
         InitApply();
+        EndSection();
         Reload();
         // Production: the Settings tab shows the current archives each time it opens, unless work is in progress there.
         if (lab.Live)
@@ -117,12 +133,67 @@ internal sealed partial class RestorePage : V2Page
     partial void InitApply();
     partial void EnableApply(bool enabled);
 
+    /// <summary>
+    /// Lists the archives: production scans the chosen folder off the UI thread (manifest only, newest first, invalid ones
+    /// marked); the synthetic host lists its session archives at once. A later reload makes an earlier scan stale.
+    /// </summary>
     internal void Reload()
     {
-        _files.Items.Clear();
-        _files.Items.AddRange(Context.Published.Select(f => new Source(f)).ToArray());
-        if (_files.Items.Count != 0) _files.SelectedIndex = _files.Items.Count - 1;
+        int scan = ++_scanGeneration;
+        if (Context is not V2Live live)
+        {
+            Fill(Context.Published.Select(ArchiveList.Read)
+                .OrderByDescending(e => e.Valid).ThenByDescending(e => e.Created ?? DateTimeOffset.MinValue)
+                .ThenByDescending(e => e.File, StringComparer.OrdinalIgnoreCase).ToArray());
+            return;
+        }
+        bool custom = _from?.SelectedIndex == 1 && _folder is not null;
+        string[] folders = custom ? [_folder!, Path.Combine(_folder!, V2Live.FolderName)] : [live.Archives];
+        if (_folderText is not null) _folderText.Text = "Složka  •  " + (custom ? _folder : live.Archives);
+        if (_folderButton is not null) _folderButton.Visible = _from?.SelectedIndex == 1;
+        Fill([]);
+        _metadata.Text = "Hledám zálohy…";
+        _scan = ScanAsync();
+
+        async Task ScanAsync()
+        {
+            ArchiveEntry[] found;
+            try { found = await Task.Run(() => ArchiveList.Scan(folders, default)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { found = []; }
+            if (IsDisposed || scan != _scanGeneration) return;
+            Fill(found);
+        }
+    }
+
+    private void Fill(ArchiveEntry[] entries)
+    {
+        _filling = true;
+        try
+        {
+            _files.Items.Clear();
+            _files.Items.AddRange(entries);
+            // Production waits for the user's choice (newest first), so nothing is copied or verified unasked.
+            if (_files.Items.Count != 0) _files.SelectedIndex = Context.Live ? -1 : 0;
+        }
+        finally { _filling = false; }
         ClearArchive();
+    }
+
+    private void ChooseFolder()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Složka se zálohami RadimNexusu", UseDescriptionForTitle = true,
+            InitialDirectory = _folder ?? "" };
+        if (dialog.ShowDialog(this) == DialogResult.OK) ChooseFolder(dialog.SelectedPath);
+        else if (_folder is null && _from is not null) _from.SelectedIndex = 0;
+    }
+
+    /// <summary>Looks for archives in a custom folder (also the test entry) and remembers it.</summary>
+    internal void ChooseFolder(string folder)
+    {
+        _folder = folder;
+        Context.RememberFolder("restore", folder);
+        if (_from is not null && _from.SelectedIndex != 1) _from.SelectedIndex = 1;
+        else Reload();
     }
 
     private void ClearArchive()
@@ -130,9 +201,11 @@ internal sealed partial class RestorePage : V2Page
         _archive = null;
         _locked.Checked = false;
         foreach (var box in _components) { box.Checked = false; box.Enabled = false; }
-        _verify.Enabled = FileName != null;
-        _metadata.Text = FileName != null ? "Soubor dosud není ověřený." : Context.Live
-            ? "Ve složce záloh V2 zatím není žádný archiv. Vytvořte ruční zálohu nebo načtěte soubor." : "Nejprve vytvořte ruční zálohu.";
+        _metadata.Text = _files.SelectedItem is ArchiveEntry { Valid: false } ? "Soubor není platná záloha V2 nebo je poškozený. " + V1Unsupported
+            : FileName != null ? (Context.Live ? "Záloha se ověří po výběru ze seznamu." : "Soubor dosud není ověřený.")
+            : Context.Live && _files.Items.Count > 0 ? "Vyberte zálohu ze seznamu (nejnovější nahoře). Po výběru se načte a ověří."
+            : Context.Live ? "Ve vybrané složce není žádná záloha. Vytvořte ruční zálohu, vyberte jinou složku nebo otevřete soubor."
+            : "Nejprve vytvořte ruční zálohu.";
         InvalidateSelection();
     }
 
@@ -178,6 +251,10 @@ internal sealed partial class RestorePage : V2Page
         catch (Exception) { _locked.Checked = false; _message.Text = "Simulaci nelze spustit."; }
     }
 
+    /// <summary>
+    /// Loads and verifies the selected archive. A file outside the private archives (production) is first published there as
+    /// a verified copy, as before; a repeated choice of an unchanged file reuses its copy from this session.
+    /// </summary>
     internal async Task Verify()
     {
         if (Context.Work.Busy || FileName is not string file) return;
@@ -187,11 +264,25 @@ internal sealed partial class RestorePage : V2Page
         {
             await _release;
             if (generation != _generation) return;
+            if (Context is V2Live live && !Inside(live.Archives, file))
+            {
+                _metadata.Text = "Načítám zálohu…";
+                if (await CopyAsync(file) is not { } copy)
+                    return;
+                if (generation != _generation || IsDisposed) return;
+                file = copy;
+            }
+            _metadata.Text = "Ověřuji zálohu…";
             var archive = await Context.Work.Run("Ověřuji obsah", ct => Context.Verify(file, ct));
             if (generation != _generation || IsDisposed) return;
             if (archive.FormatVersion != 2) { Reveal(_metadata, V1Unsupported); return; }
             _archive = archive;
-            _metadata.Text = $"Ověřený obsah V2  •  {(archive.IsIncomplete ? "neúplný" : "bez upozornění")}\n" + Times(archive.CreatedUtc) + "\n" +
+            _verifiedFile = file;
+            long size = new FileInfo(file).Length;
+            _metadata.Text = $"Ověřený obsah V2  •  {(archive.IsIncomplete ? "neúplný" : "bez upozornění")}\n" +
+                $"Vytvořeno  •  {archive.CreatedUtc.ToLocalTime():d. M. yyyy  HH:mm}  •  {(archive.Kind == BackupKind.Manual ? "ruční" : "automatická")} záloha" +
+                (archive.Scope is { Length: > 0 } scope ? $"  •  rozsah {scope}" : "") + $"\nVelikost  •  {ShellStorageUsage.Format(size)}  •  formát V{archive.FormatVersion}\n" +
+                Times(archive.CreatedUtc) + "\n" +
                 Summary(archive) + string.Concat(archive.Components.Where(c => c.Status != BackupComponentStatus.Supported)
                     .Select(c => "\n" + Caption(c.Id) + " nelze obnovit v této verzi."));
             foreach (var item in _components)
@@ -201,38 +292,62 @@ internal sealed partial class RestorePage : V2Page
         catch (Exception error) { if (!IsDisposed && generation == _generation) Reveal(_metadata, Error(error)); }
     }
 
-    /// <summary>Production: publishes a verified private copy of the chosen file and selects it for verification.</summary>
-    internal async Task Import()
+    private string? _verifiedFile;
+    private Task _verifying = Task.CompletedTask;
+
+    // The user's choice: a quick change of mind waits for the running check, then verifies only the last choice.
+    private async Task Choose()
     {
-        if (_import == null || Context.Work.Busy || Context.Work.Blocked || string.IsNullOrWhiteSpace(_import.Text)) return;
-        string source = _import.Text.Trim();
-        ClearArchive();
-        string text;
-        try
-        {
-            var result = await Context.Work.Run("Načítám zálohu V2", ct => Context.ImportAsync(source, ct),
-                r => new WorkResult(r.State switch
-                {
-                    V2PublicationState.Verified => WorkState.Completed,
-                    V2PublicationState.Cancelled => WorkState.Canceled,
-                    _ => WorkState.Failed
-                }, ImportText(r)));
-            if (IsDisposed) return;
-            text = ImportText(result);
-            if (result is { State: V2PublicationState.Verified, Receipt.FileName: { } name })
+        string? file = FileName;
+        try { await _verifying; } catch (Exception) { }
+        if (IsDisposed || file is null || FileName != file || _archive != null) return;
+        _verifying = Verify();
+        await _verifying;
+    }
+
+    /// <summary>The archive in the private folder that the current plan reads (the copy of an external file).</summary>
+    private string? SourceFile => _archive is null ? null : _verifiedFile;
+
+    private static bool Inside(string folder, string file) => string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)),
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Production: one file chosen outside the list (also the test entry); it is listed, loaded and verified.</summary>
+    internal async Task Open(string file)
+    {
+        if (Context.Work.Busy || Context.Work.Blocked || string.IsNullOrWhiteSpace(file)) return;
+        var entry = await Task.Run(() => ArchiveList.Read(file.Trim()));
+        if (IsDisposed) return;
+        ++_scanGeneration;
+        Fill([entry]);
+        _filling = true;
+        try { _files.SelectedIndex = 0; }
+        finally { _filling = false; }
+        await Verify();
+    }
+
+    // Publishes a verified private copy of an external file (the existing protective import); null after a refusal.
+    private async Task<string?> CopyAsync(string source)
+    {
+        var info = new FileInfo(source);
+        if (info.Exists && _copies.TryGetValue(source, out var known) && known.Length == info.Length &&
+            known.Written == info.LastWriteTimeUtc && File.Exists(known.Copy))
+            return known.Copy;
+        var result = await Context.Work.Run("Načítám zálohu V2", ct => Context.ImportAsync(source, ct),
+            r => new WorkResult(r.State switch
             {
-                Reload();
-                var item = _files.Items.Cast<Source>().FirstOrDefault(s => Path.GetFileName(s.File) == name);
-                if (item != null) _files.SelectedItem = item;
-                _import.Text = "";
-            }
-        }
-        catch (Exception e)
+                V2PublicationState.Verified => WorkState.Completed,
+                V2PublicationState.Cancelled => WorkState.Canceled,
+                _ => WorkState.Failed
+            }, ImportText(r)));
+        if (IsDisposed) return null;
+        if (result is not { State: V2PublicationState.Verified, Receipt.FileName: { } name } || Context is not V2Live live)
         {
-            if (IsDisposed) return;
-            text = Error(e);
+            Reveal(_metadata, ImportText(result));
+            return null;
         }
-        Reveal(_metadata, text);
+        string copy = Path.Combine(live.Archives, name);
+        if (info.Exists) _copies[source] = (info.Length, info.LastWriteTimeUtc, copy);
+        return copy;
     }
 
     /// <summary>SPB-V2-CLEANUP: the global V1 archive (JSON) is no longer supported; the file itself stays untouched.</summary>
@@ -241,7 +356,7 @@ internal sealed partial class RestorePage : V2Page
 
     internal static string ImportText(V2PublicationResult result) => result.State switch
     {
-        V2PublicationState.Verified => $"Záloha načtena jako ověřená kopie {result.Receipt?.FileName}. Ověřte ji a připravte náhled.",
+        V2PublicationState.Verified => $"Záloha načtena jako ověřená kopie {result.Receipt?.FileName}.",
         V2PublicationState.Cancelled => "Načítání bylo zrušeno. Kopie nevznikla.",
         V2PublicationState.Conflict => "Soubor se stejným názvem již ve složce záloh V2 existuje. Nebyl přepsán.",
         V2PublicationState.Failed or V2PublicationState.NotPerformed => "Soubor nelze načíst jako zálohu V2. Musí jít o archiv " +
@@ -275,7 +390,7 @@ internal sealed partial class RestorePage : V2Page
 
     internal async Task Preview(bool omit)
     {
-        if (Context.Work.Busy || !_preview.Enabled || FileName is not string file || (omit && !_canOmit)) return;
+        if (Context.Work.Busy || !_preview.Enabled || SourceFile is not string file || (omit && !_canOmit)) return;
         var ids = Selection;
         var mode = Mode;
         var choices = _choices.Values.ToArray();

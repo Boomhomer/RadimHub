@@ -85,7 +85,7 @@ internal static partial class BackupLab
         // Selecting Synapse is the consent (user decision): its free text is backed up without a question.
         string? asked = null;
         page.Confirm = (_, caption) => { asked = caption; return false; };
-        Require(Find<Label>(page, "selection").Text.Contains("Výběrem Synapse souhlasíte"), "Synapse consent note");
+        Require(Find<Label>(page, "synapseWarning").Text.Contains("Výběrem Synapse souhlasíte"), "Synapse consent note");
         await page.Export();
         Require(asked == null && form.Context.Published.Count == 1, "Synapse export: " + Find<Label>(page, "publication").Text);
         form.Shot("approval");

@@ -8,7 +8,11 @@ internal readonly record struct StorageGroup(int Count, long Bytes)
 }
 
 internal sealed record StorageUsage(string RecoveryRoot, StorageGroup ReturnPoints, StorageGroup MigrationCopies,
-    StorageGroup Backups, StorageGroup OtherRecovery);
+    StorageGroup Backups, StorageGroup OtherRecovery)
+{
+    /// <summary>SET-05: the module data and settings of the data root (without Backups and Recovery); null when not measured.</summary>
+    internal StorageGroup? Data { get; init; }
+}
 
 /// <summary>
 /// The size overview of the Storage page (SPB-09). It reads only names and lengths: no gate, no lock, no hash and no file
@@ -31,7 +35,7 @@ internal static class ShellStorageUsage
         "sám nemaže.";
 
     /// <summary>Measures off the UI thread; a folder that changes meanwhile throws <see cref="IOException"/>.</summary>
-    internal static StorageUsage Measure(string recoveryRoot, string backupDirectory)
+    internal static StorageUsage Measure(string recoveryRoot, string backupDirectory, string? dataRoot = null)
     {
         StorageGroup points = default, migration = default, other = default, backups = default;
         if (Usable(recoveryRoot))
@@ -52,7 +56,21 @@ internal static class ShellStorageUsage
             foreach (var file in new DirectoryInfo(backupDirectory).EnumerateFiles("*.rhbackup", Tree))
                 if (!file.Name.StartsWith('.')) backups = backups.Add(file.Length);
         }
-        return new(recoveryRoot, points, migration, backups, other);
+        StorageGroup? data = null;
+        if (dataRoot is not null && Usable(dataRoot))
+        {
+            StorageGroup sum = default;
+            string[] skip = [Path.GetFullPath(recoveryRoot), Path.GetFullPath(Path.Combine(dataRoot, "Backups"))];
+            foreach (var entry in new DirectoryInfo(dataRoot).EnumerateFileSystemInfos("*", Top))
+            {
+                if (skip.Any(s => string.Equals(Path.TrimEndingDirectorySeparator(s), entry.FullName, StringComparison.OrdinalIgnoreCase))) continue;
+                if (entry is DirectoryInfo directory)
+                    foreach (var file in directory.EnumerateFiles("*", Tree)) sum = sum.Add(file.Length);
+                else sum = sum.Add(((FileInfo)entry).Length);
+            }
+            data = sum;
+        }
+        return new(recoveryRoot, points, migration, backups, other) { Data = data };
     }
 
     internal static string Describe(StorageUsage usage)
@@ -60,6 +78,7 @@ internal static class ShellStorageUsage
         string text = $"Dokončené body návratu (Recovery\\completed-…): {Line(usage.ReturnPoints)}\r\n" +
             $"Migrační kopie katalogu XML (Recovery\\catalog-migration): {Line(usage.MigrationCopies)}\r\n" +
             $"Zálohy V2 (Backups\\V2): {Line(usage.Backups)}";
+        if (usage.Data is { } data) text += $"\r\nData modulů a nastavení: {Format(data.Bytes)} ({data.Count} souborů)";
         if (usage.OtherRecovery.Count > 0)
             text += $"\r\nEvidence obnovy a ostatní obsah složky Recovery, který nemažte: {Format(usage.OtherRecovery.Bytes)}";
         return text + "\r\nSložka Recovery: " + usage.RecoveryRoot;

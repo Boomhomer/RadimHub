@@ -35,6 +35,16 @@ internal abstract class V2Session
 
     // ---- Manual backup ----
     internal abstract string Next { get; }
+
+    /// <summary>SET-07: the chosen folder of a manual backup; null publishes into the private archives of the data root.</summary>
+    internal virtual string? Destination { get => null; set { } }
+
+    /// <summary>SET-07/09: the last custom folders, remembered locally (never part of a backup); null when not supported.</summary>
+    internal virtual string? RememberedFolder(string key) => null;
+    internal virtual void RememberFolder(string key, string? folder) { }
+
+    /// <summary>The data root shown and opened by the user; null in the synthetic host.</summary>
+    internal virtual string? DataRoot => null;
     internal abstract Review InspectSelection(string[] ids);
 
     /// <summary>Records the consent for the reviewed Synapse free text of one export; true when it is in force.</summary>

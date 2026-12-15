@@ -41,11 +41,10 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     }
     protected FluentComboBox Menu(string name, string caption, params string[] labels)
     {
-        Note(caption);
         var combo = Choice(name, caption);
         combo.Items.AddRange(labels);
         if (labels.Length != 0) combo.SelectedIndex = 0;
-        Add(combo);
+        Row(caption, combo);
         return combo;
     }
     protected void Reveal(Label label, string message)
@@ -60,31 +59,55 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
 internal sealed class ManualPage : V2Page
 {
     private readonly FluentCheckBox[] _items;
-    private readonly HubButton _publish;
-    private readonly Label _detail, _result;
+    private readonly HubButton _publish, _open;
+    private readonly FluentComboBox _where;
+    private readonly HubButton? _browse;
+    private readonly Label _detail, _result, _folder, _sameDisk, _synapse;
+    private string? _custom, _published;
     private bool _running;
 
-    internal ManualPage(V2Session lab) : base(lab, "Co chcete zálohovat?")
+    // SET-07: three sections – what, where and the result. The order of the checks after the one click is unchanged.
+    internal ManualPage(V2Session lab) : base(lab, "Ruční záloha")
     {
-        Note("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
-        var mode = Menu("scope", "Rozsah ručního exportu", "Kompletní", "Konfigurační", "Vlastní");
-        Note("I konfigurace zahrnuje nedělitelné položky níže. Volba mění výběr v návrhu, typ archivu zůstává ruční.");
+        Section("Co zálohovat", HubIcon.Archive);
+        var mode = Menu("scope", "Rozsah", "Kompletní", "Konfigurační", "Vlastní");
+        Hint("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
         _items = lab.Engine.Registry.DefaultSelection.Select(id =>
         {
             var box = Option(id, Caption(id) + "  ·  " + Describe(id), true);
             box.Tag = id;
             return box;
         }).ToArray();
-        _detail = Note("", "selection");
+        _synapse = Info("", "synapseWarning", warning: true);
+
+        Section("Kam uložit", HubIcon.Folder);
+        _where = Menu("destination", "Umístění", "Datová složka RadimNexusu", "Vlastní složka na místním disku");
+        _folder = Hint("", "destinationFolder");
+        if (lab.Live)
+        {
+            _browse = Action("destinationBrowse", "Vybrat složku…", ChooseFolder);
+            Actions(_browse);
+            _custom = lab.RememberedFolder("backup");
+        }
+        else _where.Enabled = false;
+        _sameDisk = Info("", "sameDisk", warning: true);
+        _detail = Hint("", "selection");
+
+        Section("Výsledek", HubIcon.Shield);
         // SPB-V2-CLEANUP-00: one action. The checks run in order after the click; the user decides only when it is needed.
         _publish = Action("publish", "Vytvořit zálohu", async () => await Export());
-        Actions(_publish);
+        _open = Action("openDestination", "Otevřít cílovou složku", OpenDestination);
+        _open.Enabled = false;
+        Actions(_publish, _open);
         _result = Note("", "publication");
+        BeginDetails("manualDetails");
         Note("Po kliknutí RadimNexus uloží rozepsané poznámky Memoiru, zkontroluje výběr, zeptá se jen při rozepsané " +
-            "poznámce Calendaru, zálohu vytvoří a ověří její integritu.");
-        Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Archiv vznikne v soukromé složce záloh V2 v datové složce " +
-            "RadimNexusu. Pro ochranu před poruchou disku ho zkopírujte na jiný disk; obnovíte ho na záložce Obnova."
+            "poznámce Calendaru, zálohu vytvoří a ověří její integritu. Existující soubor se nikdy nepřepíše.");
+        Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Ve vlastní složce vznikne soukromá podsložka „" + V2Live.FolderName +
+            "“ přístupná jen vašemu účtu Windows. Zálohu obnovíte na záložce Obnova."
             : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
+        EndDetails();
+        EndSection();
         bool preset = false;
         foreach (var item in _items) item.CheckedChanged += (_, _) =>
         {
@@ -106,19 +129,61 @@ internal sealed class ManualPage : V2Page
             preset = false;
             Reset();
         };
+        if (_custom is not null) _where.SelectedIndex = 1;
+        _where.SelectedIndexChanged += (_, _) =>
+        {
+            if (_where.SelectedIndex == 1 && _custom is null) ChooseFolder();
+            Reset();
+        };
         Reset();
+    }
+
+    private void ChooseFolder()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Složka pro ruční zálohy", UseDescriptionForTitle = true,
+            ShowNewFolderButton = true, InitialDirectory = _custom ?? "" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) { if (_custom is null) _where.SelectedIndex = 0; return; }
+        ChooseFolder(dialog.SelectedPath);
+    }
+
+    /// <summary>Selects a custom folder (also the test entry). A refused folder keeps the previous choice.</summary>
+    internal bool ChooseFolder(string folder)
+    {
+        if (V2Live.Unsupported(folder) is { } refused) { Reveal(_result, refused); return false; }
+        _custom = folder;
+        Context.RememberFolder("backup", folder);
+        if (_where.SelectedIndex != 1) _where.SelectedIndex = 1;
+        else Reset();
+        return true;
+    }
+
+    private void OpenDestination()
+    {
+        if (_published is not { } folder || !Directory.Exists(folder)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true }); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     private string[] Selected => _items.Where(x => x.Checked).Select(x => (string)x.Tag!).ToArray();
     private void Reset()
     {
+        bool custom = Context.Live && _where.SelectedIndex == 1 && _custom is not null;
+        Context.Destination = custom ? _custom : null;
+        string next = Context.Next, folder = Path.GetDirectoryName(next) ?? "";
+        _folder.Text = Context.Live ? "Složka  •  " + folder : "Testovací složka archives";
+        if (_browse is not null) _browse.Visible = _where.SelectedIndex == 1;
+        // SET-07: a backup on the same volume as the data does not survive a disk failure.
+        string? data = Context.DataRoot;
+        _sameDisk.Text = data is not null && string.Equals(Path.GetPathRoot(Path.GetFullPath(folder)), Path.GetPathRoot(Path.GetFullPath(data)),
+            StringComparison.OrdinalIgnoreCase) ? "Záloha bude na stejném disku jako data RadimNexusu. Před poruchou disku nechrání; " +
+            "zvolte jiný disk nebo zálohu později zkopírujte jinam." : "";
         _detail.Text = Selected.Length == 0 ? "Vyberte alespoň jednu komponentu." :
-            (Context.Live ? $"Místní soubor  •  {Context.Next}" : $"Místní soubor  •  archives\\{Path.GetFileName(Context.Next)}") +
+            (Context.Live ? $"Název souboru  •  {Path.GetFileName(next)}" : $"Místní soubor  •  archives\\{Path.GetFileName(next)}") +
             (!Selected.Contains(BackupComponentIds.Kalendar) ? ""
-                : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.") +
-            (!Selected.Contains(BackupComponentIds.XmlFeedExplorer) ? ""
-                : "\nVýběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
-                  "do nešifrovaného archivu.");
+                : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.");
+        _synapse.Text = !Selected.Contains(BackupComponentIds.XmlFeedExplorer) ? ""
+            : "Výběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
+              "do nešifrovaného archivu.";
         _result.Text = "";
         RefreshActions();
     }
@@ -143,6 +208,8 @@ internal sealed class ManualPage : V2Page
         string[] ids = Selected;
         if (_running || ids.Length == 0 || Context.Work.Busy) return;
         _running = true;
+        _open.Enabled = false;
+        _published = null;
         RefreshActions();
         _result.Text = "Připravuji zálohu…";
         try
@@ -191,11 +258,17 @@ internal sealed class ManualPage : V2Page
             if (IsDisposed) return null;
             string text = Present(publication, Context.Live ? folder : null);
             Reset();
+            if (publication.State == V2PublicationState.Verified && Context.Live) { _published = folder; _open.Enabled = true; }
             return text;
         }
-        catch (Exception)
+        catch (Exception error)
         {
             if (!IsDisposed) Reset();
+            if (error is RadimHub.Restore.RecoveryRootPermissionsException)
+                return "Záloha nevznikla: podsložka „" + V2Live.FolderName + "“ ve vybrané složce už existuje a není soukromá. " +
+                    "Zvolte jinou složku.";
+            if (Context.Destination is { } target && V2Live.Unsupported(Path.GetDirectoryName(target)!) is { } refused)
+                return "Záloha nevznikla. " + refused;
             return "Záloha není potvrzena. Data se mezitím změnila nebo zápis selhal; zkuste zálohu vytvořit znovu.";
         }
     }

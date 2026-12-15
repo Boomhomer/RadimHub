@@ -123,15 +123,81 @@ internal sealed class V2Live : V2Session
 
     // ---- Manual backup ----
 
+    /// <summary>
+    /// SET-07: the private subfolder created inside a folder the user chose. The publication protocol needs a directory owned
+    /// by the user with a protected ACL (as <see cref="Archives"/>), so an existing user folder is never re-secured; the
+    /// archive goes into this subfolder instead. Only fixed local volumes are accepted by the engine.
+    /// </summary>
+    internal const string FolderName = "RadimNexus zálohy";
+
+    internal static string PrivateFolder(string chosen)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen));
+        return string.Equals(Path.GetFileName(full), FolderName, StringComparison.OrdinalIgnoreCase) ? full : Path.Combine(full, FolderName);
+    }
+
+    /// <summary>Null when the folder can hold a manual backup, otherwise the reason in plain words.</summary>
+    internal static string? Unsupported(string folder)
+    {
+        if (!Path.IsPathFullyQualified(folder) || !BackupFiles.SupportedDestination(folder, directory: true))
+            return "Vybraná složka není na pevném místním disku. Síťové umístění, USB flash disk ani jiné výměnné médium " +
+                "zálohy V2 nepodporují; zálohu na ně zkopírujte až po vytvoření.";
+        return null;
+    }
+
+    private string? _destination;
+
+    internal override string? Destination
+    {
+        get => _destination;
+        set => _destination = value is null || Same(value, Archives) ? null : PrivateFolder(value);
+    }
+
+    internal override string DataRoot => _paths.Root;
+
+    private string Locations => Path.Combine(Root, "locations.json");
+
+    internal override string? RememberedFolder(string key)
+    {
+        try
+        {
+            if (!File.Exists(Locations)) return null;
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Locations));
+            return document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String &&
+                value.GetString() is { Length: > 0 } folder && Path.IsPathFullyQualified(folder) ? folder : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Remembers a folder for the next visit. A failure only forgets it; it never blocks a backup or a restore.</summary>
+    internal override void RememberFolder(string key, string? folder)
+    {
+        try
+        {
+            var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (string name in new[] { "backup", "restore" })
+                if (name != key && RememberedFolder(name) is { } kept) values[name] = kept;
+            if (folder is not null) values[key] = folder;
+            Ensure();
+            File.WriteAllBytes(Locations, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(values));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.Security.SecurityException) { }
+    }
+
     internal override string Next
     {
         get
         {
+            string folder = Destination ?? Archives;
             string day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), prefix = $"RadimNexus-{day}-";
-            int last = !Directory.Exists(Archives) ? 0 : Directory.EnumerateFiles(Archives, prefix + "*.rhbackup")
+            int last = !Directory.Exists(folder) ? 0 : Directory.EnumerateFiles(folder, prefix + "*.rhbackup")
                 .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)[prefix.Length..], NumberStyles.None,
                     CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
-            return Path.Combine(Archives, $"{prefix}{last + 1:000}.rhbackup");
+            return Path.Combine(folder, $"{prefix}{last + 1:000}.rhbackup");
         }
     }
 
@@ -165,6 +231,11 @@ internal sealed class V2Live : V2Session
             (now.XmlSnapshot is { Text.Count: > 0 } xml && (approved != xml.Fingerprint || _approval.NeedsApproval(xml))))
             throw new InvalidDataException("Změněný výběr nebo chybějící souhlas.");
         Ensure(Archives);
+        if (Destination is { } folder)
+        {
+            if (Unsupported(Path.GetDirectoryName(folder)!) is { } refused) throw new InvalidDataException(refused);
+            RestoreGate.EnsurePrivateRoot(folder);
+        }
         var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault)
             .ConfigureAwait(false);
         return result.Local;
@@ -324,6 +395,49 @@ internal sealed class V2Live : V2Session
             InvalidOperationException or ArgumentException or System.Text.Json.JsonException or System.Security.SecurityException)
         {
             return ("stav nelze přečíst", null);
+        }
+    }
+
+    /// <summary>SET-08: what the simple form shows – the one plan (null when none) and the state in plain words.</summary>
+    internal sealed record PlanStatus(string Text, ManagedPlan? Plan, bool Evidence, int Plans);
+
+    /// <summary>
+    /// SET-08: reads the evidence without creating anything (as <see cref="ReadAutomaticStatus"/>): the state, the last
+    /// verified backup, the next run and the reason of a pause.
+    /// </summary>
+    internal PlanStatus ReadPlan()
+    {
+        try
+        {
+            if (!RestoreGate.Exists(Path.Combine(Managed, ".managed-migration.commit")))
+                return new("Vypnuto  •  automatické zálohy zatím nejsou nastavené.", null, false, 0);
+            var state = new AutomaticBackups(Engine, Managed).InspectManaged(Profile);
+            var now = Engine.Time.GetUtcNow();
+            var last = state.Backups.Where(b => b.Format == 2 && b.Complete && b.Receipt?.Completed == true).Max(b => b.PublishedUtc);
+            var progress = state.Plans.FirstOrDefault();
+            string Local(DateTimeOffset t) => t.ToLocalTime().ToString("d. M. yyyy  HH:mm", CultureInfo.GetCultureInfo("cs-CZ"));
+            var text = new System.Text.StringBuilder(progress is not { Policy.Enabled: true } ? "Vypnuto" : "Zapnuto");
+            text.Append("\nPoslední ověřená záloha  •  ").Append(last is { } l ? Local(l) : "zatím žádná");
+            if (progress is { Policy.Enabled: true } p)
+            {
+                string? pause = state.Capture != null || state.Deleting != null ? "přerušená operace čeká na zotavení (Pokročilé možnosti)"
+                    : AutomaticBackups.Blocked(state, p.Policy.Id) || p.NeedsDecision ? "čeká na vaše rozhodnutí (Pokročilé možnosti)"
+                    : p.Failures >= 4 ? "opakované chyby, čeká na vaše rozhodnutí (Pokročilé možnosti)"
+                    : AutomaticBackups.ClockAnomaly(p, now) ? "změnil se systémový čas, zkontrolujte jej"
+                    : p.Hold is { } hold ? $"dosažen limit počtu nebo prostoru; další pokus nejdříve {Local(hold.Until)}. Starší zálohy se nemažou."
+                    : null;
+                DateTimeOffset? next = p.Retry ?? (p.Verified is { } v ? v + TimeSpan.FromHours(p.Policy.Hours) : null);
+                text.Append("\nDalší běh  •  ").Append(pause is not null ? "pozastaveno" : next is { } n && n > now ? Local(n) : "při nejbližší kontrole");
+                if (pause is not null) text.Append("\nDůvod  •  ").Append(pause);
+                else if (p.Failures > 0) text.Append($"\nPo chybě  •  pokus {p.Failures} ze 4");
+            }
+            if (state.Plans.Length > 1) text.Append($"\nPlánů v evidenci  •  {state.Plans.Length}; upravte je v Pokročilých možnostech.");
+            return new(text.ToString(), progress?.Policy, true, state.Plans.Length);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            InvalidOperationException or ArgumentException or System.Text.Json.JsonException or System.Security.SecurityException)
+        {
+            return new("Stav nelze přečíst. Zkontrolujte Pokročilé možnosti nebo diagnostiku.", null, true, 0);
         }
     }
 

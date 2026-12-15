@@ -148,7 +148,8 @@ internal sealed class ShellComposition
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Synthetic: false)
         {
-            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory),
+            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory, Paths.Root),
+            DataRoot = Paths.Root,
             V2Pages = v2.Pages
         };
         V2 = v2;

@@ -3,12 +3,13 @@ using RadimHub.Controls;
 namespace RadimHub.Shell.UI;
 
 /// <summary>
-/// Settings › Zálohování. SPB-V2-CLEANUP: Backup V2 is the only global backup; its pages (manual backup, automatic backups,
-/// restore) come from the production composition. The global V1 pages were removed.
+/// Settings › Zálohování a údržba. SPB-V2-CLEANUP: Backup V2 is the only global backup; its pages (manual backup, automatic
+/// backups, restore) come from the production composition. SET-C: the fourth card, Diagnostika a úložiště, joins the former
+/// Úložiště and Diagnostika pages.
 /// </summary>
 internal sealed class SettingsBackups : UserControl
 {
-    internal SettingsBackups(SettingsAdapters adapters, SettingsWork work)
+    internal SettingsBackups(SettingsAdapters adapters, SettingsWork work, SettingsPage? maintenance = null)
     {
         var tabs = new FluentTabControl { Name = "SettingsBackupTabs", Dock = DockStyle.Fill };
         var pages = adapters.V2Pages?.Invoke(work) ?? [];
@@ -19,6 +20,7 @@ internal sealed class SettingsBackups : UserControl
             unavailable.Note("Zálohování a obnova nejsou v tomto hostiteli dostupné.", "SettingsUnavailable");
             Add("Zálohování", unavailable);
         }
+        if (maintenance is not null) Add("Diagnostika a úložiště", maintenance);
         Controls.Add(tabs);
 
         void Add(string title, SettingsPage page)

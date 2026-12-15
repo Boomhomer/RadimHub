@@ -84,9 +84,8 @@ internal static partial class XmlRestorePlanTests
         // A restore holds restore.lock exclusively; the overview neither waits for it nor needs it.
         using (File.Open(Path.Combine(recovery, "restore.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            if (!Tree(c.Shell).Any(control => control.Name == "SettingsWorkspace" && control.Visible))
-                typeof(MainForm).GetMethod("ShowSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Shell, null);
-            Press(c.Shell, "SettingsSection5");
+            // SET-C: the overview is the fourth card of Zálohování a údržba.
+            ShowBackups(c.Shell, 3);
             Pump(() => Text(c.Shell, "SettingsStorageUsage").StartsWith("Dokončené", StringComparison.Ordinal),
                 () => "The overview did not finish during a held gate: " + Text(c.Shell, "SettingsStorageUsage"));
         }

@@ -18,6 +18,7 @@ internal static partial class BackupLab
             else if (scenario is "lifecycle" or "lifecycle-child") LifecycleTests(scenario == "lifecycle-child").GetAwaiter().GetResult();
             else if (scenario == "space") SpaceTests();
             else if (scenario is "live" or "live-child" or "live-visual") LiveTests(scenario);
+            else if (scenario == "set-c") SetCLive();
             else if (scenario.StartsWith("prism-context", StringComparison.Ordinal)) PrismContext(scenario).GetAwaiter().GetResult();
             else if (scenario.StartsWith("prism-crash", StringComparison.Ordinal)) PrismCrash(scenario).GetAwaiter().GetResult();
             else if (scenario == "prism-qualification") PrismQualification().GetAwaiter().GetResult();

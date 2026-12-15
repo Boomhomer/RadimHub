@@ -41,6 +41,8 @@ internal sealed class SettingsCard : Panel
         Body.ColumnStyles.Add(new(SizeType.Percent, 100));
         Body.ColumnStyles.Add(new(SizeType.AutoSize));
         Controls.Add(Body);
+        // A text that grows after the first layout (a measurement, a result) must grow the card as well.
+        Body.SizeChanged += (_, _) => { if (Parent is { } parent && Height != PreferredSize.Height) parent.PerformLayout(this, nameof(Bounds)); };
     }
 
     internal string Title { get; }

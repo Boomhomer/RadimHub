@@ -390,9 +390,9 @@ internal static partial class XmlRestorePlanTests
         ShowBackups(shell, 0);
         var tabs = Named<TabControl>(shell, "SettingsBackupTabs");
         var manual = tabs.TabPages[0];
-        // SPB-V2-CLEANUP: only the three V2 tabs, without the V2 suffix.
-        Assert(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova"]),
-            "Settings › Zálohování does not show exactly the three backup tabs.");
+        // SPB-V2-CLEANUP: the three V2 tabs, without the V2 suffix; SET-C adds Diagnostika a úložiště.
+        Assert(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(["Ruční záloha", "Automatické zálohy", "Obnova", "Diagnostika a úložiště"]),
+            "Settings › Zálohování does not show exactly the four cards.");
         int existing = 0;
         if (manualFirst)
         {
@@ -416,18 +416,16 @@ internal static partial class XmlRestorePlanTests
         if (manualFirst)
         {
             string unc = @"\\localhost\" + char.ToUpperInvariant(root[0]) + "$" + Path.Combine(root, "v2-source", "incoming.rhbackup")[2..];
-            Named<TextBox>(restore, "importFile").Text = unc;
-            V2Click(restore, "import");
+            _ = Tree(restore).OfType<RadimHub.Shell.BackupV2.RestorePage>().Single().Open(unc);
             var metadata = Named<Label>(restore, "metadata");
             Pump(() => metadata.Text.StartsWith("Soubor nelze načíst jako zálohu V2.", StringComparison.Ordinal),
                 "The network path was not refused: " + metadata.Text);
             Assert(Directory.GetFiles(archives, "*.rhbackup").Length == 1, "A network source was imported.");
         }
-        Named<TextBox>(restore, "importFile").Text = Path.Combine(root, "v2-source", "incoming.rhbackup");
-        V2Click(restore, "import");
-        Pump(() => Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == existing + 1 &&
-            Named<TextBox>(restore, "importFile").Text == "", "The published V2 import did not finish.");
-        V2Click(restore, "verify");
+        // SET-09: one file chosen outside the list is copied as a verified private copy and verified at once.
+        _ = Tree(restore).OfType<RadimHub.Shell.BackupV2.RestorePage>().Single().Open(Path.Combine(root, "v2-source", "incoming.rhbackup"));
+        Pump(() => Directory.Exists(archives) && Directory.GetFiles(archives, "*.rhbackup").Length == existing + 1,
+            "The published V2 import did not finish.");
         var calendar = Named<CheckBox>(restore, "restore" + BackupComponentIds.Kalendar);
         Pump(() => calendar.Enabled && calendar.Checked, "The imported V2 archive did not verify.");
         Named<ComboBox>(restore, "mode").SelectedIndex = 1;
