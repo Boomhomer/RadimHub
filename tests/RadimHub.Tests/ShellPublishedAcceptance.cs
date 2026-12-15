@@ -44,6 +44,10 @@ internal static partial class XmlRestorePlanTests
             () => PublishedAcceptance(executable, evidence, "v2"));
     }
 
+    /// <summary>PF-D: start the published Shell on isolated data, open Pathfinder and exit through the tray menu.</summary>
+    internal static void RegisterPathfinderPublished(Action<string, Action> run, string executable, string evidence) =>
+        run("PF-D published Shell: Pathfinder start and clean exit", () => PublishedAcceptance(executable, evidence, "pathfinder-smoke"));
+
     private static void PublishedAcceptance(string executable, string evidence, string scenario)
     {
         executable = Path.GetFullPath(executable);
@@ -59,7 +63,11 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         string backup = Path.Combine(root, "restore.json");
         SeedPublished(live, E7Local);
-        if (scenario == "startup-acl")
+        if (scenario == "pathfinder-smoke")
+        {
+            if (!File.Exists(PublishedLinks(live))) RozcestnikIntegrationTests.CreateFile(PublishedLinks(live));
+        }
+        else if (scenario == "startup-acl")
         {
             // A copied data folder: the recovery root inherits the permissions of its parent.
             Directory.CreateDirectory(RecoveryStartup.LocalRoot(live));
@@ -111,6 +119,12 @@ internal static partial class XmlRestorePlanTests
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The published Shell did not launch.");
             try
             {
+                if (scenario == "pathfinder-smoke")
+                {
+                    Assert(process.WaitForExit(TimeSpan.FromSeconds(30)) && process.ExitCode == 0 && File.Exists(Path.Combine(root, "opened")) &&
+                        !File.Exists(Path.Combine(root, "error.txt")), "The published Pathfinder did not open and exit cleanly: " + PublishedError(root));
+                    return;
+                }
                 if (scenario.StartsWith("startup-", StringComparison.Ordinal))
                 {
                     string message = scenario switch
@@ -297,6 +311,19 @@ internal static partial class XmlRestorePlanTests
                 var store = Member<ShellSettingsStore>(shell, "_settingsStore");
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
+                if (scenario == "pathfinder-smoke")
+                {
+                    ShellUiTests.Capture(shell, Path.Combine(root, "home.png"));
+                    shell.OpenModule("Rozcestnik");
+                    Application.DoEvents();
+                    Form1? view = FindPathfinder(shell);
+                    Assert(view is not null && Member<LinkStore>(view, "_linkStore").FilePath == PublishedLinks(live),
+                        "The published Pathfinder did not open the isolated links.json.");
+                    ShellUiTests.Capture(shell, Path.Combine(root, "pathfinder.png"));
+                    File.WriteAllText(Path.Combine(root, "opened"), "");
+                    shell.TrayIcon.ContextMenuStrip!.Items[4].PerformClick();
+                    return;
+                }
                 if (scenario == "tray-restart")
                 {
                     var adapters = Member<SettingsAdapters>(shell, "_settingsAdapters");
@@ -444,4 +471,7 @@ internal static partial class XmlRestorePlanTests
         ShellUiTests.Capture(shell, Path.Combine(root, "successor.png"));
         File.WriteAllText(Path.Combine(root, "verified"), Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
     }
+
+    private static Form1? FindPathfinder(Control root) =>
+        root is Form1 form ? form : root.Controls.Cast<Control>().Select(FindPathfinder).FirstOrDefault(found => found is not null);
 }

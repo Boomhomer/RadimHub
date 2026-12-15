@@ -231,6 +231,10 @@ internal static class Program
             Application.Idle += BeginLifecycle;
             Application.Run(context);
         }
+        else if (args is ["--pathfinder-published", var pathfinderExecutable, var pathfinderEvidence])
+        {
+            XmlRestorePlanTests.RegisterPathfinderPublished(Run, pathfinderExecutable, pathfinderEvidence);
+        }
         else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
         {
             XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);
@@ -342,6 +346,31 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
+        }
+        else if (args.Contains("--pathfinder-pfd"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("PF-D: otevření síťového cíle mimo UI vlákno", RadimNexusTests.PathfinderPfDOpen);
+        }
+        else if (args.Contains("--pathfinder-pfc"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            string? shots = index >= 0 ? args[index + 1] : null;
+            Run("PF-C: dostupnost skutečných cílů", RadimNexusTests.PathfinderPfCRealProbe);
+            Run("PF-C: cache, timeout a ukončení dostupnosti", RadimNexusTests.PathfinderPfCProvider);
+            Run("PF-C: dostupnost v UI", RadimNexusTests.PathfinderPfCUi);
+            Run("PF-C: ikony formátů", () => RadimNexusTests.PathfinderPfCIcons(shots));
+            Run("PF-C: vizuální kontrola a vykreslování", () => RadimNexusTests.PathfinderPfCVisual(shots));
+        }
+        else if (args.Contains("--pathfinder-pfb"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            Run("PF-B: pořadí, výběr a hromadné akce", () => RadimNexusTests.PathfinderPfB(index >= 0 ? args[index + 1] : null));
         }
         else if (args.Contains("--settings-shell"))
         {

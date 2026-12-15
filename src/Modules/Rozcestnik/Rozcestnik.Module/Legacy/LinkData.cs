@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,7 +16,8 @@ internal enum LinkSortMode
 {
     NameAscending,
     NameDescending,
-    GroupAscending
+    GroupAscending,
+    Manual
 }
 
 internal enum GroupIconType
@@ -69,6 +71,17 @@ internal sealed class AppData
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalData { get; set; }
+
+    internal const int RecentLimit = 20;
+
+    internal IEnumerable<LinkItem> Recent => Links.Where(item => item.RecentRank > 0).OrderBy(item => item.RecentRank);
+
+    internal void SetRecent(IEnumerable<LinkItem> ordered)
+    {
+        var kept = ordered.DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase).Take(RecentLimit).ToArray();
+        foreach (var item in Links) item.RecentRank = 0;
+        for (int i = 0; i < kept.Length; i++) kept[i].RecentRank = i + 1;
+    }
 
     public static AppData CreateDefault()
     {
@@ -335,6 +348,16 @@ internal sealed class LinkItem
 
     public string Path { get; set; } = string.Empty;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Favorite { get; set; }
+
+    // One-based position on the item itself. Removing the item also removes its history.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RecentRank { get; set; }
+
+    [JsonIgnore]
+    public bool HasLocation => !IncompleteTarget && System.IO.Path.IsPathFullyQualified(Path.Trim());
+
     /// <summary>
     /// The target lacks a part that a backup never transfers (credentials, token, signature). Stored as the
     /// extension field <see cref="IncompleteTargetField"/>, so schema 4 and older readers keep it unchanged.
@@ -430,6 +453,8 @@ internal sealed class LinkItem
             iconType,
             colorId);
         editedItem.Id = Id;
+        editedItem.Favorite = Favorite;
+        editedItem.RecentRank = RecentRank;
         editedItem.AdditionalData = AdditionalData is null ? null : new(AdditionalData);
         // A changed target is the user's completion of an incomplete link.
         if (!string.Equals(editedItem.Path, Path, StringComparison.Ordinal)) editedItem.IncompleteTarget = false;
@@ -497,7 +522,10 @@ internal sealed class LinkItem
 internal static class LinkGroups
 {
     public const string AllId = "__all";
-    public const string AllName = "Vše";
+    public const string AllName = "Oblíbené";
+    // A real group cannot have an empty ID. Both virtual views use the original global layout.
+    public const string RecentId = "";
+    public const string RecentName = "Naposledy otevřené";
     public const string WorkId = "work";
     public const string FeedsId = "feeds";
     public const string ToolsId = "tools";
@@ -592,16 +620,17 @@ internal static class LinkQuery
 
         string normalizedSearch = searchText.Trim();
 
-        IEnumerable<LinkItem> filteredItems = items.Where(item =>
-            (selectedGroupId == LinkGroups.AllId ||
-             item.GroupId.Equals(
-                 selectedGroupId,
-                 StringComparison.OrdinalIgnoreCase))
-            &&
-            (normalizedSearch.Length == 0 ||
-             item.Name.Contains(
-                 normalizedSearch,
-                 StringComparison.OrdinalIgnoreCase)));
+        IEnumerable<LinkItem> filteredItems = selectedGroupId switch
+        {
+            LinkGroups.AllId when normalizedSearch.Length == 0 => items.Where(item => item.Favorite),
+            LinkGroups.AllId => items,
+            LinkGroups.RecentId => items.Where(item => item.RecentRank > 0),
+            _ => items.Where(item => item.GroupId.Equals(selectedGroupId, StringComparison.OrdinalIgnoreCase))
+        };
+        if (normalizedSearch.Length > 0)
+            filteredItems = filteredItems.Where(item => item.Name.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase));
+        if (selectedGroupId == LinkGroups.RecentId)
+            return filteredItems.OrderBy(item => item.RecentRank);
 
         StringComparer comparer = StringComparer.CurrentCultureIgnoreCase;
         var groupNames = groups.ToDictionary(
@@ -611,6 +640,7 @@ internal static class LinkQuery
 
         return sortMode switch
         {
+            LinkSortMode.Manual => filteredItems,
             LinkSortMode.NameDescending =>
                 filteredItems.OrderByDescending(item => item.Name, comparer),
             LinkSortMode.GroupAscending =>
@@ -629,6 +659,7 @@ internal static class LinkQuery
     {
         return sortMode switch
         {
+            LinkSortMode.Manual => "Ruční pořadí",
             LinkSortMode.NameDescending => "Název Z–A",
             LinkSortMode.GroupAscending => "Skupina A–Z",
             _ => "Název A–Z"
@@ -638,6 +669,18 @@ internal static class LinkQuery
 
 internal static class LinkTarget
 {
+    // Determine the actual type off the UI thread, independently of the user-selected icon.
+    internal static string? OpenLocation(string path)
+        => OpenLocation(path, ShellLocations.Check(path), ShellLocations.ShowInFolder, ShellLocations.OpenFolder);
+
+    internal static string? OpenLocation(string path, ShellLocationCheck check,
+        Func<string, string?> selectFile, Func<string, string?> openFolder) => check.State switch
+    {
+        ShellLocationState.Ready => selectFile(path),
+        ShellLocationState.NotAFile => openFolder(path),
+        _ => check.Problem
+    };
+
     public static ProcessStartInfo CreateStartInfo(string target)
     {
         string normalizedTarget = target.Trim();

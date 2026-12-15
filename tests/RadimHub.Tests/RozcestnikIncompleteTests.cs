@@ -155,6 +155,7 @@ internal static class RozcestnikIncompleteTests
             data.Links.Add(Link("s1", "Firemní API", $"https://api.example/x?access_token={Mark}", incomplete: true));
             data.Links.Add(Link("s2", "Velmi dlouhý název neúplného odkazu, který se do kompaktní karty nevejde celý",
                 $"https://{Mark}@intranet.example/a", incomplete: true));
+            data.Links.ForEach(item => item.Favorite = true);
             RozcestnikTransferTests.Write(path, data);
             var store = new LinkStore(path);
             var loaded = store.LoadOrCreate();

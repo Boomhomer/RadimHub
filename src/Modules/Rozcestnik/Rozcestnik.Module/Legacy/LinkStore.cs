@@ -406,8 +406,11 @@ internal sealed class LinkStore
                 throw new InvalidDataException("Soubor obsahuje neplatnou nebo duplicitní skupinu.");
         }
         IReadOnlyList<LinkGroup> groups = data.Groups.Count == 0 ? LinkGroups.CreateDefaults() : data.Groups;
+        var ranks = new HashSet<int>();
         foreach (LinkItem item in data.Links)
         {
+            if (item.RecentRank is < 0 or > AppData.RecentLimit || item.RecentRank != 0 && !ranks.Add(item.RecentRank))
+                throw new InvalidDataException("Neplatné nebo duplicitní pořadí historie Pathfinderu.");
             string assignment = string.IsNullOrWhiteSpace(item.GroupId)
                 ? item.LegacyGroupName?.Trim() ?? string.Empty : item.GroupId.Trim();
             if (assignment.Length > 0 && !groups.Any(group =>

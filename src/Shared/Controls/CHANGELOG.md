@@ -1,5 +1,9 @@
 # RadimHub.Controls
 
+## 0.5.0 – 2026-12-15
+
+- Nový veřejný katalog a renderer `FileTypeIcons` s ikonami 28 souborových formátů podle přípony (RH-053); stávající ovládací prvky beze změny.
+
 ## 0.4.0 – 2026-12-11
 
 - Nový veřejný `RatioSplitContainer` pro rozdělenou plochu Calendaru; stávající ovládací prvky beze změny.

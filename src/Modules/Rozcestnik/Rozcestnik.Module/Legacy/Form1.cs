@@ -26,6 +26,7 @@ public partial class Form1 : UserControl
     private readonly RoundedButton _listViewButton = new();
     private readonly RoundedButton _condensedViewButton = new();
     private readonly RoundedButton _sortButton = new();
+    private readonly RoundedButton _bulkButton = new();
     private readonly Label _versionLabel = new();
     private readonly PillLabel _itemCountLabel = new();
     private readonly ToolTip _toolTip = new();
@@ -49,6 +50,8 @@ public partial class Form1 : UserControl
             _hostWindow.Hide();
     }
     private readonly FolderMetadataProvider _folderMetadataProvider;
+    private readonly PathAvailabilityProvider _availabilityProvider;
+    private int _availabilityEpoch;
     private readonly bool _systemIntegration;
     private readonly bool _hostOwnsTray;
     internal Task StopMetadataAsync()
@@ -56,6 +59,8 @@ public partial class Form1 : UserControl
         _folderMetadataCancellation.Cancel();
         _folderMetadataGenerationCancellation.Cancel();
         _folderMetadataProvider.Dispose();
+        // RH-021: availability checks are abandoned, never awaited, so closing does not wait for the network.
+        _availabilityProvider.Dispose();
         return _folderMetadataProvider.DisposalCompletion;
     }
 
@@ -92,7 +97,9 @@ public partial class Form1 : UserControl
     private Control? _emptyStateControl;
 
     private List<LinkItem> Items => _appData.Links;
-    private ViewPreferences CurrentView => _appData.Settings.GetGroupView(_selectedGroupId);
+    private bool ShowingRecent => _selectedGroupId == LinkGroups.RecentId;
+    private string ViewId => ShowingRecent ? LinkGroups.AllId : _selectedGroupId;
+    private ViewPreferences CurrentView => _appData.Settings.GetGroupView(ViewId);
 
     public Form1()
         : this(new LinkStore(AppPaths.LinksFilePath))
@@ -100,8 +107,10 @@ public partial class Form1 : UserControl
     }
 
     internal Form1(LinkStore linkStore, StoreLoadResult? startupResult = null,
-        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true, bool hostOwnsTray = false)
+        FolderMetadataProvider? folderMetadataProvider = null, bool systemIntegration = true, bool hostOwnsTray = false,
+        PathAvailabilityProvider? availabilityProvider = null)
     {
+        _availabilityProvider = availabilityProvider ?? new PathAvailabilityProvider();
         _systemIntegration = systemIntegration;
         _hostOwnsTray = hostOwnsTray;
         _folderMetadataProvider = folderMetadataProvider ?? new FolderMetadataProvider();
@@ -304,6 +313,7 @@ public partial class Form1 : UserControl
     /// </summary>
     internal void ResetWorkingContext()
     {
+        _openGeneration++;
         _selectedGroupId = LinkGroups.AllId;
         RebuildGroupButtons();
         _searchBox.Text = "";
@@ -418,7 +428,7 @@ public partial class Form1 : UserControl
 
     private void RebuildGroupButtons()
     {
-        if (_selectedGroupId != LinkGroups.AllId &&
+        if (ViewId != LinkGroups.AllId &&
             LinkGroups.FindById(_appData.Groups, _selectedGroupId) is null)
         {
             _selectedGroupId = LinkGroups.AllId;
@@ -429,7 +439,8 @@ public partial class Form1 : UserControl
         _groupsPanel.Controls.Add(CreateGroupButton(
             LinkGroups.AllId,
             LinkGroups.AllName,
-            UiIcon.Home));
+            UiIcon.Star));
+        _groupsPanel.Controls.Add(CreateGroupButton(LinkGroups.RecentId, LinkGroups.RecentName, UiIcon.Clock));
 
         foreach (LinkGroup group in _appData.Groups)
         {
@@ -455,6 +466,7 @@ public partial class Form1 : UserControl
         _toolTip.SetToolTip(button, groupName);
 
         button.Click += GroupButton_Click;
+        ConfigureGroupDrag(button, groupId);
         return button;
     }
 
@@ -649,7 +661,7 @@ public partial class Form1 : UserControl
         var toolbar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 6,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty
@@ -659,6 +671,8 @@ public partial class Form1 : UserControl
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 136F));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 10F));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174F));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 8F));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
         toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         var searchContainer = UiTheme.Bind(this, new RoundedPanel
@@ -775,6 +789,12 @@ public partial class Form1 : UserControl
         toolbar.Controls.Add(searchContainer, 0, 0);
         toolbar.Controls.Add(viewSurface, 1, 0);
         toolbar.Controls.Add(_sortButton, 3, 0);
+        _bulkButton.Dock = DockStyle.Fill;
+        _bulkButton.Text = "Vybrat";
+        _bulkButton.AccessibleName = "Hromadné akce";
+        UiTheme.StyleSecondaryButton(_bulkButton, this);
+        _bulkButton.Click += (_, _) => ShowBulkMenu();
+        toolbar.Controls.Add(_bulkButton, 5, 0);
 
         surface.Controls.Add(toolbar);
         return surface;
@@ -842,6 +862,12 @@ public partial class Form1 : UserControl
 
     private void SortButton_Click(object? sender, EventArgs e)
     {
+        if (ShowingRecent)
+        {
+            ChangeHistory(null);
+            return;
+        }
+
         var menu = new ContextMenuStrip
         {
             AutoSize = true
@@ -860,6 +886,7 @@ public partial class Form1 : UserControl
             menu,
             "Skupina A–Z",
             LinkSortMode.GroupAscending);
+        AddSortMenuItem(menu, "Ruční pořadí", LinkSortMode.Manual);
 
         ShowContextMenu(menu, _sortButton);
     }
@@ -886,6 +913,7 @@ public partial class Form1 : UserControl
             return;
         }
 
+        ClearBulkSelection();
         LinkSortMode previousSortMode = _sortMode;
         _sortMode = sortMode;
         _appData.Settings.SortMode = sortMode;
@@ -902,12 +930,17 @@ public partial class Form1 : UserControl
 
     private void UpdateSortButton()
     {
-        _sortButton.Text = LinkQuery.GetDisplayName(_sortMode);
+        _sortButton.Text = ShowingRecent ? "Vymazat historii" : LinkQuery.GetDisplayName(_sortMode);
+        _sortButton.AccessibleName = ShowingRecent ? "Vymazat historii" : "Změnit řazení";
+        _sortButton.Icon = ShowingRecent ? UiIcon.None : UiIcon.Sort;
+        _sortButton.TrailingIcon = ShowingRecent ? UiIcon.None : UiIcon.ChevronDown;
+        _sortButton.Enabled = !ShowingRecent || Items.Any(item => item.RecentRank > 0);
         _sortButton.Invalidate();
     }
 
     private void SearchBox_TextChanged(object? sender, EventArgs eventArgs)
     {
+        ClearBulkSelection();
         DisplayItems(reuseItemControls: true);
 
         if (_searchBox.Text.Trim().Length == 0 ||
@@ -929,6 +962,8 @@ public partial class Form1 : UserControl
 
         _isKeyboardSelectionVisible = false;
         _itemRenderTimer.Stop();
+        UpdateSortButton();
+        _searchBox.PlaceholderText = _selectedGroupId == LinkGroups.AllId ? "Hledat ve všech skupinách…" : "Hledat podle názvu…";
 
         _tilesPanel.BeginUpdate();
         _tilesPanel.SuspendLayout();
@@ -956,6 +991,10 @@ public partial class Form1 : UserControl
                     _sortMode)
                 .ToList();
             _itemCountLabel.Text = GetItemCountText(filteredItems.Count);
+            // Výběr nesmí obsahovat položky, které pohled nezobrazuje (např. po přesunu úpravou).
+            _bulkSelectedIds.IntersectWith(filteredItems.Select(item => item.Id));
+            if (_bulkAnchorId is not null && !_bulkSelectedIds.Contains(_bulkAnchorId)) _bulkAnchorId = null;
+            UpdateBulkButton();
 
             _displayedItems.AddRange(filteredItems);
             _selectedItemIndex = filteredItems.Count == 0
@@ -1121,8 +1160,9 @@ public partial class Form1 : UserControl
         bool hasSearch = _searchBox.Text.Trim().Length > 0;
         string message = _searchBox.Text.Trim().Length > 0
             ? "Pro zadané hledání nebyly nalezeny žádné položky."
+            : ShowingRecent ? "Zde se zobrazí až 20 naposledy otevřených položek."
             : _selectedGroupId == LinkGroups.AllId
-                ? "Přidejte položku tlačítkem nebo ji přetáhněte do okna."
+                ? "Ve skupině nebo ve výsledcích hledání označte položku hvězdičkou."
                 : $"Ve skupině {GetGroupName(_selectedGroupId)} " +
                   "zatím nejsou žádné položky.";
 
@@ -1177,7 +1217,8 @@ public partial class Form1 : UserControl
         textLayout.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
-            Text = hasSearch ? "Žádné výsledky" : "Prázdný rozcestník",
+            Text = hasSearch ? "Žádné výsledky" : ShowingRecent ? "Historie je prázdná" :
+                _selectedGroupId == LinkGroups.AllId ? "Zatím žádné oblíbené" : "Prázdná skupina",
             ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(11F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
@@ -1433,7 +1474,10 @@ public partial class Form1 : UserControl
             c.ShadowColor = p.CardShadow;
         });
 
-        card.OpenRequested += (_, _) => OpenItem(item);
+        card.OpenRequested += (_, _) => HandleItemClick(item);
+        ConfigureItemDrag(card, item);
+        card.FavoriteRequested += (_, _) => ToggleFavorite(item);
+        card.LocationRequested += (_, _) => OpenLocation(item);
         card.CopyRequested += (_, _) => CopyItemPath(item);
         card.MenuRequested += (_, _) => ShowItemMenu(item, card, card.MenuAnchor);
         card.HoverChanged += (_, _) =>
@@ -1451,6 +1495,8 @@ public partial class Form1 : UserControl
             ApplyItemCardState(card, item, card.IsHovered);
         };
 
+        if (item.HasLocation) RequestAvailability(card);
+
         if (item.IconType == ItemIconType.Folder)
         {
             _folderMetadataBindings.Add(new FolderMetadataBinding(
@@ -1460,6 +1506,39 @@ public partial class Form1 : UserControl
         }
 
         return card;
+    }
+
+    private void ToggleFavorite(LinkItem item)
+    {
+        item.Favorite = !item.Favorite;
+        if (!TrySaveData()) { item.Favorite = !item.Favorite; return; }
+        if (_itemControlCache.TryGetValue(item, out var card)) card.RefreshFavorite();
+        if (_selectedGroupId == LinkGroups.AllId && string.IsNullOrWhiteSpace(_searchBox.Text))
+            DisplayItems(reuseItemControls: true);
+    }
+
+    private void ChangeHistory(LinkItem? opened)
+    {
+        if (opened?.RecentRank == 1) return;
+        var previous = _appData.Recent.Select(item => (Item: item, Rank: item.RecentRank)).ToArray();
+        if (opened is null) _appData.SetRecent([]);
+        else _appData.SetRecent(_appData.Recent.Prepend(opened));
+        if (!TrySaveData())
+        {
+            if (opened is not null) opened.RecentRank = 0;
+            foreach (var entry in previous) entry.Item.RecentRank = entry.Rank;
+            return;
+        }
+        if (ShowingRecent) DisplayItems(reuseItemControls: true);
+    }
+
+    private async void OpenLocation(LinkItem item)
+    {
+        if (!item.HasLocation) return;
+        string path = item.Path.Trim();
+        string? problem = await Task.Run(() => LinkTarget.OpenLocation(path));
+        if (problem is not null && !IsDisposed && !Disposing && Visible)
+            MessageBox.Show(this, problem, "Umístění nelze otevřít", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void CopyItemPath(LinkItem item)
@@ -1649,7 +1728,7 @@ public partial class Form1 : UserControl
         LinkItem item,
         bool hovered)
     {
-        bool keyboardSelected = IsKeyboardSelectedItem(item);
+        bool keyboardSelected = IsKeyboardSelectedItem(item) || _bulkSelectedIds.Contains(item.Id);
 
         card.SetAppearance(
             borderColor: keyboardSelected
@@ -1718,9 +1797,51 @@ public partial class Form1 : UserControl
             return;
         }
 
+        // PF-D: the existence check of a network or uncertain path can block for the network timeout, so it runs off
+        // the UI thread. Local paths, web addresses and command names keep the original synchronous check.
+        if (Path.IsPathFullyQualified(target) && FolderMetadataProvider.IsNetworkPath(target))
+        {
+            _ = OpenNetworkItemAsync(item, target);
+            return;
+        }
+
+        FinishOpen(item, target, () => CanAttemptOpen(target));
+    }
+
+    /// <summary>The existence check before launching; replaceable in tests like <see cref="Launch"/>.</summary>
+    internal Func<string, bool> CanAttemptOpen = LinkTarget.CanAttemptOpen;
+
+    private const int MaximumPendingOpens = 4;
+    private readonly HashSet<string> _pendingOpens = new(StringComparer.OrdinalIgnoreCase);
+    private int _openGeneration;
+
+    /// <summary>Number of network existence checks waiting for their result, for tests.</summary>
+    internal int PendingOpenCount => _pendingOpens.Count;
+
+    /// <summary>
+    /// One background existence check per item and at most <see cref="MaximumPendingOpens"/> at once; a repeated click
+    /// while it runs is ignored. The decision, dialogs, launch and history stay on the UI thread. The result is dropped
+    /// after an edit or removal of the item, closing the module tab or shutting the module down.
+    /// </summary>
+    private async Task OpenNetworkItemAsync(LinkItem item, string target)
+    {
+        if (_pendingOpens.Count >= MaximumPendingOpens || !_pendingOpens.Add(item.Id)) return;
+        int generation = _openGeneration;
+        bool canOpen;
+        Func<string, bool> check = CanAttemptOpen;
+        try { canOpen = await Task.Run(() => check(target)); }
+        catch (Exception) { canOpen = false; }
+        finally { _pendingOpens.Remove(item.Id); }
+        if (IsDisposed || Disposing || _folderMetadataToken.IsCancellationRequested || generation != _openGeneration ||
+            !Items.Contains(item) || item.IncompleteTarget || item.Path.Trim() != target) return;
+        FinishOpen(item, target, () => canOpen);
+    }
+
+    private void FinishOpen(LinkItem item, string target, Func<bool> canAttemptOpen)
+    {
         try
         {
-            if (!LinkTarget.CanAttemptOpen(target))
+            if (!canAttemptOpen())
             {
                 MessageBox.Show(
                     this,
@@ -1744,7 +1865,9 @@ public partial class Form1 : UserControl
                 "Chyba",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
+            return;
         }
+        ChangeHistory(item);
     }
 
     private void GroupButton_Click(object? sender, EventArgs e)
@@ -1756,6 +1879,7 @@ public partial class Form1 : UserControl
         }
 
         _selectedGroupId = groupId;
+        ClearBulkSelection();
 
         if (selectedButton.Parent is not null)
         {
@@ -1803,7 +1927,7 @@ public partial class Form1 : UserControl
                 dialog.GroupReassignments);
         }
 
-        if (_selectedGroupId != LinkGroups.AllId &&
+        if (ViewId != LinkGroups.AllId &&
             LinkGroups.FindById(_appData.Groups, _selectedGroupId) is null)
         {
             string reassignedGroupId = ResolveGroupReassignment(
@@ -2003,8 +2127,15 @@ public partial class Form1 : UserControl
             menu.Items.Add("Otevřít", null, (_, _) => OpenItem(item));
         ToolStripItem copyItem =
             menu.Items.Add("Kopírovat cestu", null, (_, _) => CopyItemPath(item));
+        if (item.HasLocation)
+            menu.Items.Add("Otevřít umístění", null, (_, _) => OpenLocation(item)).Padding = new Padding(7, 5, 9, 5);
+        menu.Items.Add(item.Favorite ? "Odebrat z oblíbených" : "Přidat do oblíbených", null,
+            (_, _) => ToggleFavorite(item)).Padding = new Padding(7, 5, 9, 5);
         ToolStripItem editItem =
             menu.Items.Add("Upravit", null, (_, _) => EditItem(item));
+
+        if (item.HasLocation)
+            menu.Items.Add("Znovu ověřit dostupnost (F5)", null, (_, _) => RefreshAvailability()).Padding = new Padding(7, 5, 9, 5);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -2086,7 +2217,7 @@ public partial class Form1 : UserControl
             CurrentView.ListColumnCount,
             CurrentView.CondensedColumnCount,
             _linkStore.FilePath,
-            _selectedGroupId == LinkGroups.AllId ? LinkGroups.AllName : GetGroupName(_selectedGroupId));
+            ShowingRecent ? LinkGroups.RecentName : _selectedGroupId == LinkGroups.AllId ? LinkGroups.AllName : GetGroupName(_selectedGroupId));
 
         if (UiTheme.Follow(dialog, this).ShowDialog(this) != DialogResult.OK)
         {
@@ -2107,7 +2238,7 @@ public partial class Form1 : UserControl
 
         if (!TrySaveData())
         {
-            _appData.Settings.GroupViews[_selectedGroupId] = previousView;
+            _appData.Settings.GroupViews[ViewId] = previousView;
             _sortMode = previousSortMode;
             _appData.Settings.SortMode = previousSortMode;
         }
@@ -2309,6 +2440,12 @@ public partial class Form1 : UserControl
         {
             switch (keyCode)
             {
+                case Keys.F5:
+                    RefreshAvailability();
+                    return true;
+                case Keys.Escape when _bulkSelectedIds.Count > 0:
+                    ClearBulkSelection();
+                    return true;
                 case Keys.Escape:
                     HideToTray();
                     return true;

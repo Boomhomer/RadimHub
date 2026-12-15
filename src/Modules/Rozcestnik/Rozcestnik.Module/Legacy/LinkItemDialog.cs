@@ -102,7 +102,7 @@ internal sealed class LinkItemDialog : Form
         Controls.Add(root);
 
         _nameBox.TextChanged += (_, _) => ClearError();
-        _pathBox.TextChanged += (_, _) => ClearError();
+        _pathBox.TextChanged += (_, _) => { ClearError(); _preview.TargetPath = _pathBox.Text; };
         _groupBox.SelectedIndexChanged += (_, _) => ClearError();
         _iconTypeBox.SelectedIndexChanged += (_, _) =>
         {
@@ -448,6 +448,7 @@ internal sealed class LinkItemDialog : Form
     {
         _preview.IconType = SelectedIconType;
         _preview.ColorId = _selectedColorId;
+        _preview.TargetPath = _pathBox.Text;
     }
 
     private ItemIconType SelectedIconType =>

@@ -37,6 +37,7 @@ internal static class RozcestnikPerformanceTests
                 LinkItem.Create("Projektová složka", Path.Combine(root, "slozka"), "a", ItemIconType.Folder, "blue"),
                 LinkItem.Create("Velmi dlouhý název smyšlené položky, který se do karty nevejde celý", @"C:\Smyšlená\cesta\k\souboru\se\spoustou\podsložek\dokument.txt", "b", ItemIconType.File, "orange"),
                 LinkItem.Create("Krátký", "https://example.invalid/a", "a", ItemIconType.File, "green")];
+            data.Links.ForEach(item => item.Favorite = true);
             data.Normalize();
             if (!store.TrySave(data, out _)) throw new InvalidOperationException("Seed save failed");
             var provider = new FolderMetadataProvider((_, _) => new FolderMetadata(3, 5, 123456, true, false), TimeProvider.System, _ => false);
@@ -172,6 +173,7 @@ internal static class RozcestnikPerformanceTests
                 colors[index % colors.Length])).ToList();
             ItemViewMode mode = view switch { "condensed" => ItemViewMode.Condensed, "list" => ItemViewMode.List, _ => ItemViewMode.Tiles };
             foreach (string id in new[] { LinkGroups.AllId, "a", "b" }) data.Settings.GetGroupView(id).ViewMode = mode;
+            data.Links.ForEach(item => item.Favorite = true);
             data.Normalize();
             if (!store.TrySave(data, out _)) throw new InvalidOperationException("Seed save failed");
 

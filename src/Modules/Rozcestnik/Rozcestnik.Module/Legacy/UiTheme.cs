@@ -141,7 +141,9 @@ internal enum UiIcon
     Cloud,
     Database,
     Team,
-    Idea
+    Idea,
+    Star,
+    StarFilled
 }
 
 internal static class UiIconRenderer
@@ -265,6 +267,13 @@ internal static class UiIconRenderer
                     break;
                 case UiIcon.Calendar:
                     DrawCalendar(graphics, pen);
+                    break;
+                case UiIcon.Star:
+                case UiIcon.StarFilled:
+                    PointF[] star = [new(12, 2), new(15, 8.5f), new(22, 9.5f), new(17, 14.5f), new(18.2f, 22),
+                        new(12, 18.5f), new(5.8f, 22), new(7, 14.5f), new(2, 9.5f), new(9, 8.5f)];
+                    if (icon == UiIcon.StarFilled) graphics.FillPolygon(brush, star);
+                    graphics.DrawPolygon(pen, star);
                     break;
                 case UiIcon.Clock:
                     DrawClock(graphics, pen);

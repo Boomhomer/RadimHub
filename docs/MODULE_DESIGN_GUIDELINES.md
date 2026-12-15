@@ -176,9 +176,37 @@ používá tlumený text a ikonu. Delší názvy se zalomí do dvou řádků. Na
 rozsah se použije výpustka a celý text poskytne přístupný název. Skupiny
 Rozcestníku zpřístupňují celé názvy i v tooltipu.
 
+**Samostatně posuvné sidebary (RH-080, schválený požadavek 14. 12. 2026, zatím
+neimplementováno).** Levé navigační a pravé informační či nastavovací panely se
+posouvají svisle nezávisle na hlavní ploše i na ostatních panelech. Kolečko myši
+posouvá panel, nad kterým je ukazatel. Při nedostatku místa se zobrazí posuvník.
+Záhlaví panelu a jeho ovládací prvky zůstávají pevné a dostupné. Pozice posunu se
+zachová při přepínání záložek. Platí pro relevantní rozvržení Domů, InfoCenter,
+Nastavení a moduly. Přednost má společné řešení ve sdílených ovládacích prvcích
+před úpravami jednotlivých modulů. Implementace vyžaduje samostatné schválení.
+
 Obsah sidebaru určuje modul. Rozcestník kombinuje skupiny, jejich správu a
 Nastavení. Image Converter používá místo navigace nastavení výstupu a akci
 Rozšířená nastavení. XML Feed Explorer vkládá sedm přepínatelných sekcí.
+
+### Nastavovací formuláře (SET-01)
+
+Schválený designový požadavek z 14. 12. 2026, zatím bez implementace.
+Platí pro celé Nastavení i nastavovací panely jednotlivých modulů.
+
+- Související volby seskupovat do tematických sekcí.
+- Popisek umístit vlevo, ovládací prvek vpravo; prvky jednotně zarovnat.
+- Šířka ovládacího prvku odpovídá jeho účelu a obsahu, nikoli celé dostupné
+  šířce okna. Běžné rozbalovací seznamy orientačně 250–350 px při 96 DPI.
+- Binární volby Ano/Ne řešit přepínači, průhlednost artworku posuvníkem
+  s čitelnou procentuální hodnotou.
+- Používat přiměřenou maximální šířku formuláře a adaptivní rozložení;
+  v širokém okně lze využít dva sloupce tematických sekcí.
+- Zachovat čitelnost, dostupnost a funkčnost při změně velikosti okna a DPI.
+  Samostatné posouvání panelů řeší RH-080.
+
+Konkrétní rozsah implementace a ověření schválit před zahájením práce.
+Evidence: [SET-01 v roadmapě](ROADMAP.md#praktické-testování--nastavení-a-domů-14-12-2026).
 
 ### Motiv pracovní plochy (`WorkspaceBackdrop`)
 

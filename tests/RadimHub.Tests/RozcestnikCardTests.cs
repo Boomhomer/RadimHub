@@ -102,6 +102,16 @@ internal static class RozcestnikCardTests
             LeftClick(card, Center(copy));
             Check(host.Opened == 1 && host.Copied == 1, $"{layout}: copy button must copy and not open");
 
+            int favorites = 0, locations = 0;
+            card.FavoriteRequested += (_, _) => favorites++;
+            card.LocationRequested += (_, _) => locations++;
+            int first = card.ShowsMetadata ? 1 : 0;
+            var star = card.AccessibilityObject.GetChild(first)!;
+            Check(star.Role == AccessibleRole.CheckButton && star.Name!.Contains("oblíbených"), "Favorite accessible name");
+            LeftClick(card, card.PointToClient(Center(star.Bounds)));
+            LeftClick(card, card.PointToClient(Center(card.AccessibilityObject.GetChild(first + 1)!.Bounds)));
+            Check(favorites == 1 && locations == 1 && host.Opened == 1 && host.Copied == 1, $"{layout}: action isolation");
+
             LeftClick(card, menu);
             Check(host.Opened == 1 && host.Menus == 1, $"{layout}: menu button must show the menu and not open");
 
@@ -137,13 +147,13 @@ internal static class RozcestnikCardTests
 
             AccessibleObject accessible = card.AccessibilityObject;
             Check(accessible.Name == host.Item.Name && accessible.Role == AccessibleRole.ListItem, "Card accessible name");
-            Check(accessible.GetChildCount() == 3, "Folder tile exposes metadata, copy and menu");
+            Check(accessible.GetChildCount() == 5, "Folder tile exposes metadata, favorite, location, copy and menu");
             Check(accessible.GetChild(0)!.Name == $"Metadata složky {host.Item.Name}" && accessible.GetChild(0)!.Value == "3 podsložky", "Metadata accessible text");
-            Check(accessible.GetChild(1)!.Name == $"Kopírovat cestu položky {host.Item.Name}" && accessible.GetChild(1)!.Role == AccessibleRole.PushButton, "Copy accessible button");
-            Check(accessible.GetChild(2)!.Name == $"Nabídka položky {host.Item.Name}", "Menu accessible button");
-            Check(accessible.GetChild(1)!.Bounds.Size == card.CopyBounds.Size, "Copy accessible bounds");
-            accessible.GetChild(1)!.DoDefaultAction();
-            accessible.GetChild(2)!.DoDefaultAction();
+            Check(accessible.GetChild(3)!.Name == $"Kopírovat cestu položky {host.Item.Name}" && accessible.GetChild(3)!.Role == AccessibleRole.PushButton, "Copy accessible button");
+            Check(accessible.GetChild(4)!.Name == $"Nabídka položky {host.Item.Name}", "Menu accessible button");
+            Check(accessible.GetChild(3)!.Bounds.Size == card.CopyBounds.Size, "Copy accessible bounds");
+            accessible.GetChild(3)!.DoDefaultAction();
+            accessible.GetChild(4)!.DoDefaultAction();
             Check(host.Copied == 1 && host.Menus == 1 && host.Opened == 0, "Accessible default actions");
 
             Move(card, new Point(card.Width / 2, card.Height - 4));
@@ -153,7 +163,7 @@ internal static class RozcestnikCardTests
         using (var host = new Host(ItemCardLayout.Condensed))
         {
             ItemCard card = host.Card;
-            Check(!card.ShowsMetadata && card.AccessibilityObject.GetChildCount() == 2, "Condensed card shows metadata only in the tooltip");
+            Check(!card.ShowsMetadata && card.AccessibilityObject.GetChildCount() == 4, "Condensed card shows metadata only in the tooltip");
             Check(card.GetToolTip(ItemCardPart.Name) == host.Item.Path + "\n" + FolderMetadataFormatter.LoadingText, "Condensed loading tooltip");
             card.SetFolderMetadata("3 podsložky", "Podrobnosti");
             Check(card.GetToolTip(ItemCardPart.Name) == host.Item.Path + "\nPodrobnosti", "Condensed metadata tooltip");
@@ -162,7 +172,7 @@ internal static class RozcestnikCardTests
 
         using (var host = new Host(ItemCardLayout.List, ItemIconType.File))
         {
-            Check(host.Card.AccessibilityObject.GetChildCount() == 2, "File card has no metadata part");
+            Check(host.Card.AccessibilityObject.GetChildCount() == 4, "File card has no metadata part");
             Check(host.Card.GetToolTip(ItemCardPart.Path) == host.Item.Path, "List path tooltip");
         }
     }
@@ -179,6 +189,7 @@ internal static class RozcestnikCardTests
             data.Links = [
                 LinkItem.Create("První", "https://example.invalid/a", data.Groups[0].Id, ItemIconType.File, "blue"),
                 LinkItem.Create("Druhá", "https://example.invalid/b", data.Groups[0].Id, ItemIconType.File, "green")];
+            data.Links.ForEach(item => item.Favorite = true);
             data.Normalize();
             Check(store.TrySave(data, out _), "Seed save failed");
             using var provider = new FolderMetadataProvider((_, _) => FolderMetadata.Unavailable, TimeProvider.System, _ => false);

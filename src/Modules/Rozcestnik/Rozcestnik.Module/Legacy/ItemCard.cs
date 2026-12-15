@@ -20,6 +20,8 @@ internal enum ItemCardPart
     Path,
     Metadata,
     Group,
+    Favorite,
+    Location,
     Copy,
     Menu
 }
@@ -39,6 +41,12 @@ internal sealed class ItemCard : RoundedPanel
     internal const string IncompleteBadge = "· neúplný";
     internal const string IncompleteToolTip =
         "Neúplný odkaz: citlivou část adresy záloha nepřenáší. Doplňte cíl v úpravě položky.";
+    internal const string MissingLabel = "Chybí";
+    internal const string UnavailableLabel = "Nedostupné";
+    internal const string MissingToolTip =
+        "Cíl na tomto místě není (byl přesunut, přejmenován nebo smazán). Odkaz zůstává uložený. F5 ověří znovu.";
+    internal const string UnavailableToolTip =
+        "Umístění teď není dostupné (síť, disk nebo oprávnění) nebo neodpovědělo včas. Existenci nelze potvrdit. F5 ověří znovu.";
 
     private static readonly Font TileNameFont = UiTheme.CreateFont(11.5F, FontStyle.Bold);
     private static readonly Font ListNameFont = UiTheme.CreateFont(10.8F, FontStyle.Bold);
@@ -69,11 +77,15 @@ internal sealed class ItemCard : RoundedPanel
     private readonly ItemColorScheme _scheme;
     private string _metadataText = FolderMetadataFormatter.LoadingText;
     private string? _metadataToolTip;
+    private PathAvailability _availability;
     private bool _highlighted;
     private bool _copyFeedback;
     private ItemCardPart _hotPart;
     private ItemCardPart _pressedPart;
     private ItemCardPart _mouseDownPart;
+    private Point _dragStart;
+    private bool _dragged;
+    private int _dropEdge;
     private string? _activeToolTip;
     private int _geometryWidth = -1;
     private Geometry _geometry;
@@ -139,8 +151,22 @@ internal sealed class ItemCard : RoundedPanel
 
     /// <summary>Kliknutí mimo tlačítka.</summary>
     internal event EventHandler? OpenRequested;
+    /// <summary>Tah myší z plochy karty; pak se položka po uvolnění neotevře.</summary>
+    internal event EventHandler? DragRequested;
+    /// <summary>Indikátor cíle přetažení: −1/1 nad/pod kartou, −2/2 vlevo/vpravo, 0 žádný.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int DropEdge { get => _dropEdge; set { if (_dropEdge != value) { _dropEdge = value; Invalidate(); } } }
 
+    internal event EventHandler? FavoriteRequested;
+    internal event EventHandler? LocationRequested;
     internal event EventHandler? CopyRequested;
+
+    internal void RefreshFavorite()
+    {
+        Invalidate(CurrentGeometry.Favorite);
+        if (_hotPart == ItemCardPart.Favorite) UpdateToolTip(force: true);
+        AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+    }
 
     internal event EventHandler? MenuRequested;
 
@@ -194,6 +220,33 @@ internal sealed class ItemCard : RoundedPanel
     internal Color SecondaryTextColor =>
         _highlighted ? UiTheme.For(this).Text : UiTheme.For(this).TextMuted;
 
+    /// <summary>RH-021: stav dostupnosti cíle. Mění jen zobrazení, nikdy uložený odkaz ani spuštění.</summary>
+    internal PathAvailability Availability => _availability;
+
+    internal void SetAvailability(PathAvailability state)
+    {
+        if (_availability == state) return;
+        _availability = state;
+        AccessibleName = Item.Name + (_incomplete ? ", neúplný odkaz" : "") + state switch
+        {
+            PathAvailability.Missing => ", cíl chybí",
+            PathAvailability.Unavailable => ", cíl je nedostupný",
+            _ => ""
+        };
+        Invalidate();
+        if (_hotPart is ItemCardPart.Path or ItemCardPart.Name or ItemCardPart.Icon) UpdateToolTip(force: true);
+    }
+
+    private string? AvailabilityLabel => _incomplete ? null : _availability switch
+    {
+        PathAvailability.Missing => MissingLabel,
+        PathAvailability.Unavailable => UnavailableLabel,
+        _ => null
+    };
+
+    private string? AvailabilityToolTip => AvailabilityLabel is null ? null :
+        (_availability == PathAvailability.Missing ? MissingToolTip : UnavailableToolTip) + "\n" + Item.Path;
+
     internal void SetFolderMetadata(string text, string toolTip)
     {
         if (_metadataText == text && _metadataToolTip == toolTip) return;
@@ -210,9 +263,13 @@ internal sealed class ItemCard : RoundedPanel
         string incomplete = IncompleteToolTip + "\n" + Item.Path;
         return (_layout, part) switch
         {
+            (_, ItemCardPart.Favorite) => Item.Favorite ? "Odebrat z oblíbených" : "Přidat do oblíbených",
+            (_, ItemCardPart.Location) => "Otevřít umístění",
             (_, ItemCardPart.Copy) => _copyFeedback ? CopiedToolTip : CopyToolTip,
             (not ItemCardLayout.Condensed, ItemCardPart.Path) when _incomplete => incomplete,
             (ItemCardLayout.Condensed, ItemCardPart.Icon or ItemCardPart.Name) when _incomplete => incomplete,
+            (not ItemCardLayout.Condensed, ItemCardPart.Path) when AvailabilityToolTip is { } state => state,
+            (ItemCardLayout.Condensed, ItemCardPart.Icon or ItemCardPart.Name) when AvailabilityToolTip is { } state => state,
             (ItemCardLayout.Tile, ItemCardPart.Path) => Item.Path.Length > 38 ? Item.Path : null,
             (ItemCardLayout.List, ItemCardPart.Path) => Item.Path,
             (not ItemCardLayout.Condensed, ItemCardPart.Metadata) => _metadataToolTip ?? MetadataLoadingToolTip,
@@ -229,6 +286,8 @@ internal sealed class ItemCard : RoundedPanel
     {
         if (!ClientRectangle.Contains(point)) return ItemCardPart.None;
         Geometry g = CurrentGeometry;
+        if (g.Favorite.Contains(point)) return ItemCardPart.Favorite;
+        if (g.Location.Contains(point)) return ItemCardPart.Location;
         if (g.Copy.Contains(point)) return ItemCardPart.Copy;
         if (g.Menu.Contains(point)) return ItemCardPart.Menu;
         if (g.Icon.Contains(point)) return ItemCardPart.Icon;
@@ -257,6 +316,12 @@ internal sealed class ItemCard : RoundedPanel
     {
         switch (part)
         {
+            case ItemCardPart.Favorite:
+                FavoriteRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case ItemCardPart.Location:
+                if (Item.HasLocation) LocationRequested?.Invoke(this, EventArgs.Empty);
+                break;
             case ItemCardPart.Copy:
                 CopyRequested?.Invoke(this, EventArgs.Empty);
                 break;
@@ -288,6 +353,13 @@ internal sealed class ItemCard : RoundedPanel
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (!_dragged && e.Button == MouseButtons.Left && !IsButton(_mouseDownPart) &&
+            (Math.Abs(e.X - _dragStart.X) >= SystemInformation.DragSize.Width / 2 ||
+             Math.Abs(e.Y - _dragStart.Y) >= SystemInformation.DragSize.Height / 2))
+        {
+            _dragged = true;
+            DragRequested?.Invoke(this, EventArgs.Empty);
+        }
         if (!IsHovered) SetHovered(true);
         SetHotPart(HitTest(e.Location));
     }
@@ -295,6 +367,8 @@ internal sealed class ItemCard : RoundedPanel
     protected override void OnMouseDown(MouseEventArgs e)
     {
         _mouseDownPart = HitTest(e.Location);
+        _dragStart = e.Location;
+        _dragged = false;
         if (e.Button == MouseButtons.Left && IsButton(_mouseDownPart))
         {
             _pressedPart = _mouseDownPart;
@@ -334,7 +408,7 @@ internal sealed class ItemCard : RoundedPanel
     {
         base.OnClick(e);
         // Stisk začal na tlačítku: jeho akci řeší OnMouseUp, položka se neotevírá.
-        if (!IsButton(_mouseDownPart) && !IsDisposed)
+        if (!IsButton(_mouseDownPart) && !IsDisposed && !_dragged)
         {
             OpenRequested?.Invoke(this, EventArgs.Empty);
         }
@@ -353,7 +427,21 @@ internal sealed class ItemCard : RoundedPanel
         try
         {
             ResetQuality(graphics);
-            ItemIconRenderer.Draw(graphics, g.Icon, Item.IconType, _scheme);
+            if (_dropEdge != 0)
+            {
+                using var dropPen = new Pen(palette.Accent, 4);
+                if (Math.Abs(_dropEdge) == 2)
+                {
+                    int x = _dropEdge < 0 ? 2 : Width - 3;
+                    graphics.DrawLine(dropPen, x, 7, x, Height - 7);
+                }
+                else
+                {
+                    int y = _dropEdge < 0 ? 2 : Height - 3;
+                    graphics.DrawLine(dropPen, 7, y, Width - 7, y);
+                }
+            }
+            ItemIconRenderer.Draw(graphics, g.Icon, Item.IconType, _scheme, Item.Path);
 
             switch (_layout)
             {
@@ -377,6 +465,10 @@ internal sealed class ItemCard : RoundedPanel
                     break;
             }
 
+            DrawButton(graphics, palette, g.Favorite, Item.Favorite ? UiIcon.StarFilled : UiIcon.Star,
+                Item.Favorite ? palette.Accent : palette.TextMuted, ItemCardPart.Favorite);
+            if (!g.Location.IsEmpty)
+                DrawButton(graphics, palette, g.Location, UiIcon.Folder, palette.TextMuted, ItemCardPart.Location);
             DrawButton(graphics, palette, g.Copy, _copyFeedback ? UiIcon.Check : UiIcon.Copy,
                 _copyFeedback ? palette.Accent : palette.TextMuted, ItemCardPart.Copy);
             DrawButton(graphics, palette, g.Menu, UiIcon.More, palette.TextMuted, ItemCardPart.Menu);
@@ -395,27 +487,33 @@ internal sealed class ItemCard : RoundedPanel
 
     protected override AccessibleObject CreateAccessibilityInstance() => new CardAccessibleObject(this);
 
-    private static bool IsButton(ItemCardPart part) => part is ItemCardPart.Copy or ItemCardPart.Menu;
+    private static bool IsButton(ItemCardPart part) => part is ItemCardPart.Favorite or ItemCardPart.Location or ItemCardPart.Copy or ItemCardPart.Menu;
 
-    private string PathText => _incomplete ? IncompleteText : _pathText;
-    private Color PathColor(ModulePalette palette, Color secondary) => _incomplete ? palette.Danger : secondary;
+    private string PathText => _incomplete ? IncompleteText : AvailabilityLabel is { } state ? state + " · " + _pathText : _pathText;
+    private Color PathColor(ModulePalette palette, Color secondary) =>
+        _incomplete || _availability == PathAvailability.Missing ? palette.Danger : secondary;
 
-    /// <summary>Condensed cards have no path row: an incomplete link gets a short warning badge after its name.</summary>
+    /// <summary>
+    /// Condensed cards have no path row: an incomplete link, or a missing or unavailable target (RH-021), gets a short
+    /// badge after its name.
+    /// </summary>
     private void DrawCondensedName(Graphics graphics, ModulePalette palette, Rectangle bounds)
     {
         const TextFormatFlags alignment = TextFormatFlags.VerticalCenter | TextFormatFlags.Left;
-        if (!_incomplete)
+        string? text = _incomplete ? IncompleteBadge : AvailabilityLabel is { } state ? "· " + state.ToLowerInvariant() : null;
+        if (text is null)
         {
             DrawLabel(graphics, Item.Name, CondensedNameFont, bounds, palette.Text, alignment);
             return;
         }
+        Color badgeColor = _incomplete || _availability == PathAvailability.Missing ? palette.Danger : palette.TextMuted;
         const TextFormatFlags measure = TextFormatFlags.SingleLine | TextFormatFlags.TextBoxControl | TextFormatFlags.HidePrefix;
-        int badge = TextRenderer.MeasureText(graphics, IncompleteBadge, PathFont, Size.Empty, measure).Width;
+        int badge = TextRenderer.MeasureText(graphics, text, PathFont, Size.Empty, measure).Width;
         var name = bounds with { Width = Math.Max(0, bounds.Width - badge) };
         DrawLabel(graphics, Item.Name, CondensedNameFont, name, palette.Text, alignment | TextFormatFlags.SingleLine);
         int used = Math.Min(name.Width, TextRenderer.MeasureText(graphics, Item.Name, CondensedNameFont, Size.Empty, measure).Width);
-        DrawLabel(graphics, IncompleteBadge, PathFont,
-            Rectangle.FromLTRB(name.Left + used, bounds.Top, bounds.Right, bounds.Bottom), palette.Danger, alignment | TextFormatFlags.SingleLine);
+        DrawLabel(graphics, text, PathFont,
+            Rectangle.FromLTRB(name.Left + used, bounds.Top, bounds.Right, bounds.Bottom), badgeColor, alignment | TextFormatFlags.SingleLine);
     }
 
     private static void ResetQuality(Graphics graphics)
@@ -564,6 +662,8 @@ internal sealed class ItemCard : RoundedPanel
         Geometry g = CurrentGeometry;
         return part switch
         {
+            ItemCardPart.Favorite => g.Favorite,
+            ItemCardPart.Location => g.Location,
             ItemCardPart.Copy => g.Copy,
             ItemCardPart.Menu => g.Menu,
             ItemCardPart.Icon => g.Icon,
@@ -592,31 +692,37 @@ internal sealed class ItemCard : RoundedPanel
     // Rozměry odpovídají dřívějšímu rozložení TableLayoutPanel uvnitř odsazení karty.
     private Geometry CreateGeometry(int width)
     {
+        bool location = Item.HasLocation;
+        int extra = location ? 2 : 1;
         switch (_layout)
         {
             case ItemCardLayout.List:
             {
-                int details = Math.Max(0, width - 159);
+                int details = Math.Max(0, width - 159 - extra * 36);
                 return new Geometry(
                     Icon: new Rectangle(20, 26, 42, 42),
                     Name: new Rectangle(76, 9, details, 26),
                     Path: new Rectangle(76, 61, details, 24),
                     Metadata: _isFolder ? new Rectangle(192, 35, Math.Max(0, details - 116), 26) : Rectangle.Empty,
                     Group: new Rectangle(76, 35, _isFolder ? Math.Min(116, details) : details, 26),
+                    Favorite: new Rectangle(width - 81 - extra * 36, 31, 32, 32),
+                    Location: location ? new Rectangle(width - 117, 31, 32, 32) : Rectangle.Empty,
                     Copy: new Rectangle(width - 81, 31, 32, 32),
                     Menu: new Rectangle(width - 45, 31, 32, 32));
             }
             case ItemCardLayout.Condensed:
             {
-                int name = Math.Max(0, width - 202);
+                int name = Math.Max(0, width - 202 - extra * 32);
                 return new Geometry(
                     Icon: new Rectangle(11, 8, 24, 24),
                     Name: new Rectangle(43, 3, Math.Max(0, name - 6), 34),
                     Path: Rectangle.Empty,
                     Metadata: Rectangle.Empty,
                     Group: new Rectangle(43 + name, 3, 84, 34),
-                    Copy: new Rectangle(43 + name + 90, 6, 28, 28),
-                    Menu: new Rectangle(43 + name + 122, 6, 28, 28));
+                    Favorite: new Rectangle(43 + name + 90, 6, 28, 28),
+                    Location: location ? new Rectangle(width - 101, 6, 28, 28) : Rectangle.Empty,
+                    Copy: new Rectangle(width - 69, 6, 28, 28),
+                    Menu: new Rectangle(width - 37, 6, 28, 28));
             }
             default:
             {
@@ -628,6 +734,8 @@ internal sealed class ItemCard : RoundedPanel
                     Path: _isFolder ? new Rectangle(21, 85, content, 18) : new Rectangle(21, 95, content, 24),
                     Metadata: _isFolder ? new Rectangle(21, 103, content, 19) : Rectangle.Empty,
                     Group: new Rectangle(21, 125, 108, 23),
+                    Favorite: new Rectangle(21 + iconColumn - extra * 36, 15, 36, 32),
+                    Location: location ? new Rectangle(21 + iconColumn - 36, 15, 36, 32) : Rectangle.Empty,
                     Copy: new Rectangle(21 + iconColumn, 15, 36, 32),
                     Menu: new Rectangle(21 + iconColumn + 36, 15, 34, 32));
             }
@@ -640,6 +748,8 @@ internal sealed class ItemCard : RoundedPanel
         Rectangle Path,
         Rectangle Metadata,
         Rectangle Group,
+        Rectangle Favorite,
+        Rectangle Location,
         Rectangle Copy,
         Rectangle Menu);
 
@@ -651,10 +761,13 @@ internal sealed class ItemCard : RoundedPanel
         public CardAccessibleObject(ItemCard owner) : base(owner)
         {
             _owner = owner;
-            ItemCardPart[] parts = owner.ShowsMetadata
-                ? [ItemCardPart.Metadata, ItemCardPart.Copy, ItemCardPart.Menu]
-                : [ItemCardPart.Copy, ItemCardPart.Menu];
-            _parts = Array.ConvertAll(parts, part => new PartAccessibleObject(owner, part));
+            List<ItemCardPart> parts = [];
+            if (owner.ShowsMetadata) parts.Add(ItemCardPart.Metadata);
+            parts.Add(ItemCardPart.Favorite);
+            if (owner.Item.HasLocation) parts.Add(ItemCardPart.Location);
+            parts.Add(ItemCardPart.Copy);
+            parts.Add(ItemCardPart.Menu);
+            _parts = parts.Select(part => new PartAccessibleObject(owner, part)).ToArray();
         }
 
         public override string? Name => _owner.Item.Name;
@@ -687,6 +800,7 @@ internal sealed class ItemCard : RoundedPanel
 
         public override string? Name => part switch
         {
+            ItemCardPart.Favorite or ItemCardPart.Location => $"{owner.GetToolTip(part)} – {owner.Item.Name}",
             ItemCardPart.Copy => $"Kopírovat cestu položky {owner.Item.Name}",
             ItemCardPart.Menu => $"Nabídka položky {owner.Item.Name}",
             _ => $"Metadata složky {owner.Item.Name}"
@@ -699,7 +813,8 @@ internal sealed class ItemCard : RoundedPanel
         }
 
         public override AccessibleRole Role =>
-            part == ItemCardPart.Metadata ? AccessibleRole.StaticText : AccessibleRole.PushButton;
+            part == ItemCardPart.Metadata ? AccessibleRole.StaticText :
+            part == ItemCardPart.Favorite ? AccessibleRole.CheckButton : AccessibleRole.PushButton;
 
         public override string? DefaultAction => part == ItemCardPart.Metadata ? null : "Stisknout";
 
@@ -714,6 +829,7 @@ internal sealed class ItemCard : RoundedPanel
                 AccessibleStates states = AccessibleStates.None;
                 if (owner.IsDisposed || !owner.Visible) states |= AccessibleStates.Invisible;
                 if (part != ItemCardPart.Metadata && owner._hotPart == part) states |= AccessibleStates.HotTracked;
+                if (part == ItemCardPart.Favorite && owner.Item.Favorite) states |= AccessibleStates.Checked;
                 if (part == ItemCardPart.Metadata) states |= AccessibleStates.ReadOnly;
                 return states;
             }
