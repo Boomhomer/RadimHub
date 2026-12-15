@@ -10,7 +10,9 @@ internal enum CardPresentation
 {
     Card,
     Row,
+    /// <summary>SET-03: a launcher tile of the Application Dock – the module glyph above its name.</summary>
     Dock,
+    /// <summary>SET-02: a typographic row of Editorial Workspace – name, description and a hairline, no artwork.</summary>
     Line
 }
 
@@ -19,24 +21,24 @@ internal sealed record HomeCardMetrics(HomeCards Options, CardPresentation Prese
     internal float Tier => (int)Options.Size / 2f;
     internal bool IsCompact => Options.Style == HomeCardStyle.Compact;
     internal bool DockItem => Presentation == CardPresentation.Dock;
+    internal bool LineItem => Presentation == CardPresentation.Line;
+    /// <summary>The launcher glyph of the dock: 36–44 logical px (SET-03 asks for 32–48).</summary>
+    internal float DockIcon => (IsCompact ? 34 : 36) + 8 * Tier;
     internal bool Full => Presentation == CardPresentation.Card && !IsCompact;
     internal float TitleSize => (DockItem ? 14 : Full ? 18 : 16) + 3 * Tier;
     internal float Pad => ModuleLayoutTokens.NavigationPadding + 4 * Tier;
 
     internal int Height(float scale)
     {
-        float height = DockItem ? (56 + 12 * Tier) - (IsCompact ? 10 : 0)
+        float height = DockItem ? DockIcon + 36 + 2 * Tier
+            : LineItem ? (IsCompact ? 50 : 64) + 12 * Tier
             : IsCompact ? 58 + 18 * Tier : Full ? 104 + 28 * Tier : 76 + 20 * Tier;
         return (int)Math.Ceiling(height * scale);
     }
 
-    internal int DockWidth(string title, float scale, bool live = false)
-    {
-        using var font = HubDrawing.Font(TitleSize, FontStyle.Bold);
-        float name = ModuleCard.MeasureGraphics.MeasureString(title, font).Width;
-        if (live) name = Math.Max(name, 138);
-        return (int)Math.Ceiling((Pad * 2 + name + (IsCompact ? 44 : 68)) * scale);
-    }
+    /// <summary>The narrowest launcher tile of the dock; the layout widens all tiles to the longest name.</summary>
+    internal int DockWidth(float scale) => (int)Math.Ceiling((DockIcon + 36 + 8 * Tier) * scale);
+    internal float DockFont => 11.5f + Tier;
 }
 
 /// <summary>
@@ -80,7 +82,7 @@ public sealed class ModuleCard : HubButton
     }
 
     internal int HeightForWidth(int width) => Metrics.Height(DpiScale);
-    internal int DockWidth() => Metrics.DockWidth(Module.Name, DpiScale, _liveText is not null);
+    internal int DockWidth() => Metrics.DockWidth(DpiScale);
 
     /// <summary>Measured height of at most <paramref name="lines"/> wrapped lines.</summary>
     internal static float Measure(string text, Font font, float width, int lines)
@@ -99,6 +101,12 @@ public sealed class ModuleCard : HubButton
         float w = Width / DpiScale, h = Height / DpiScale;
         if (w < 8 || h < 8) return;
         bool active = Hovered || Focused;
+        if (Metrics.DockItem || Metrics.LineItem)
+        {
+            if (Metrics.DockItem) PaintLauncher(g, w, h, contrast, active);
+            else PaintLine(g, w, h, contrast, active);
+            return;
+        }
         bool watermark = Metrics.Options.Style == HomeCardStyle.Watermark;
         Color surface = contrast ? SystemColors.Window : VisualProfile.Surface(Palette, Hovered, Pressed);
         Color ink = contrast ? SystemColors.WindowText : VisualProfile.Ink(Palette);
@@ -157,6 +165,71 @@ public sealed class ModuleCard : HubButton
             : Focused ? ink : Hovered ? Blend(Palette.Border, ink, 45) : Palette.Border;
         using var border = new Pen(edge, Focused ? 2 : 1);
         g.DrawPath(border, shape);
+    }
+
+    /// <summary>SET-03: the glyph above the name; a quiet surface only on hover, press and focus.</summary>
+    private void PaintLauncher(Graphics g, float w, float h, bool contrast, bool active)
+    {
+        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), Radius);
+        if (active || Pressed)
+        {
+            using var fill = new SolidBrush(contrast ? SystemColors.Window : VisualProfile.Surface(Palette, Hovered, Pressed));
+            g.FillPath(fill, shape);
+        }
+        float icon = Math.Min(Metrics.DockIcon, h - 30);
+        var box = new RectangleF((w - icon) / 2, 7, icon, icon);
+        if (IsSettings)
+            HubDrawing.Icon(g, HubIcon.Settings, RectangleF.Inflate(box, -icon * .1f, -icon * .1f),
+                contrast ? SystemColors.WindowText : Palette.AccentLight, 1.5f);
+        else if (contrast) HubDrawing.Icon(g, VisualProfile.Icon, RectangleF.Inflate(box, -icon / 10, -icon / 10), SystemColors.WindowText);
+        else ModuleIllustration.DrawGlyph(g, box, VisualProfile, Palette);
+        using var font = HubDrawing.Font(Metrics.DockFont);
+        HubDrawing.Text(g, Module.Name, font, contrast ? SystemColors.WindowText : Palette.Text,
+            new(3, box.Bottom + 5, w - 6, font.GetHeight(MeasureGraphics) + 2), alignment: StringAlignment.Center);
+        if (Focused || (contrast && active))
+        {
+            using var focus = new Pen(contrast ? SystemColors.Highlight : VisualProfile.Ink(Palette), 2);
+            g.DrawPath(focus, shape);
+        }
+    }
+
+    /// <summary>
+    /// SET-02 (direction A): a typographic row – a small identity glyph, the name, one line of description, the version on
+    /// the right and a hairline below; no box and no artwork. Hover and focus add a quiet surface.
+    /// </summary>
+    private void PaintLine(Graphics g, float w, float h, bool contrast, bool active)
+    {
+        Color text = contrast ? SystemColors.WindowText : Palette.Text, muted = contrast ? text : Palette.Muted;
+        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 3), 6);
+        if (active || Pressed)
+        {
+            using var fill = new SolidBrush(contrast ? SystemColors.Window : VisualProfile.Surface(Palette, Hovered, Pressed));
+            g.FillPath(fill, shape);
+        }
+        using (var rule = new Pen(contrast ? SystemColors.GrayText : Palette.Border)) g.DrawLine(rule, 6, h - 1, w - 6, h - 1);
+        float icon = 24 + 4 * Metrics.Tier, pad = 10, x = pad + icon + 14;
+        var box = new RectangleF(pad, (h - icon) / 2, icon, icon);
+        if (IsSettings) HubDrawing.Icon(g, HubIcon.Settings, box, contrast ? text : Palette.AccentLight, 1.5f);
+        else if (contrast) HubDrawing.Icon(g, VisualProfile.Icon, box, text);
+        else ModuleIllustration.DrawGlyph(g, box, VisualProfile, Palette);
+        using var title = HubDrawing.Font(16 + 2 * Metrics.Tier, FontStyle.Bold);
+        using var body = HubDrawing.Font(13 + Metrics.Tier);
+        using var small = HubDrawing.Font(12 + Metrics.Tier);
+        float version = IsSettings ? 0 : MeasureGraphics.MeasureString("v" + Module.Version, small).Width + 4;
+        float available = Math.Max(1, w - x - pad - version - (active ? 26 : 8));
+        float titleHeight = title.GetHeight(MeasureGraphics) + 1, bodyHeight = body.GetHeight(MeasureGraphics) + 1;
+        bool description = !Metrics.IsCompact;
+        float y = (h - titleHeight - (description ? bodyHeight : 0)) / 2;
+        HubDrawing.Text(g, Module.Name, title, text, new(x, y, available, titleHeight));
+        if (description) HubDrawing.Text(g, _liveText ?? Module.Description, body, muted, new(x, y + titleHeight, available, bodyHeight));
+        float right = w - pad - (active ? 22 : 0);
+        if (!IsSettings) HubDrawing.Text(g, "v" + Module.Version, small, muted, new(right - version, 0, version, h), alignment: StringAlignment.Far);
+        if (active) HubDrawing.Icon(g, HubIcon.Arrow, new(w - pad - 16, (h - 16) / 2, 16, 16), contrast ? text : VisualProfile.Ink(Palette), 1.6f);
+        if (Focused)
+        {
+            using var focus = new Pen(contrast ? SystemColors.Highlight : VisualProfile.Ink(Palette), 2);
+            g.DrawPath(focus, shape);
+        }
     }
 
     private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(

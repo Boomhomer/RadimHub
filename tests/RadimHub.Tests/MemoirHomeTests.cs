@@ -314,7 +314,8 @@ internal static partial class RadimNexusTests
         Check(board.Visible && board.Blocks.Count == 3 && b.Width >= 260 && b.Right <= home.ClientSize.Width + 1 && b.Left >= 0, "Board place: " + state + " " + b);
         Check(!b.IntersectsWith(home.Clock.Bounds), "Board covers the clock: " + state + $" {b} {home.Clock.Bounds}");
         if (home.Overview.Visible) Check(!b.IntersectsWith(home.Overview.Bounds), "Board covers the overview: " + state);
-        foreach (Control card in home.Cards.Cast<Control>().Concat(home.PlannedCards).Where(card => card.Visible))
+        // SET-03: dock tiles live in the fixed launcher bar (other coordinates); the main area scrolls under it.
+        foreach (Control card in home.Cards.Cast<Control>().Concat(home.PlannedCards).Where(card => card.Visible && card.Parent == home))
             Check(!b.IntersectsWith(card.Bounds), "Board covers a card: " + state);
         foreach (NoteBlock block in board.Blocks)
             Check(block.Right <= board.Width && block.Bottom <= board.Height && block.Width >= 200, "Card outside the board: " + state);
@@ -339,12 +340,13 @@ internal static partial class RadimNexusTests
                     home.SetCards(new(style, size));
                     Settle(home);
                     string state = $"{layout}-{style}-{size}-{(dark ? "dark" : "light")}";
-                    Control[] cards = [.. home.Controls.OfType<ModuleCard>(), .. home.PlannedCards];
+                    // SET-03: in Application Dock the tiles live in the launcher bar; overlap is checked among their siblings.
+                    Control[] cards = [.. home.Cards[0].Parent!.Controls.OfType<ModuleCard>(), .. home.PlannedCards];
                     Check(cards.All(c => c.Visible && c.Size == home.Cards[0].Size), "Card size mismatch " + state);
                     Check(home.PlannedCards.All(c => !c.TabStop && !c.CanSelect), "Focusable placeholder " + state);
                     CheckBoard(home, state);
                     foreach (Control card in cards)
-                        Check(home.Controls.Cast<Control>().All(other => other == card || !other.Visible ||
+                        Check(card.Parent!.Controls.Cast<Control>().All(other => other == card || !other.Visible ||
                             !card.Bounds.IntersectsWith(other.Bounds)), "Overlap " + card.Name + " " + state);
                     if (screenshots is null || (layout, style, size, dark) is not
                         ((HomeLayoutKind.ClassicGrid, HomeCardStyle.Classic, HomeCardSize.Standard, false) or

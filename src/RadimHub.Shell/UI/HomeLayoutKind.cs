@@ -14,7 +14,7 @@ internal static class HomeLayoutCatalog
     [
         new(HomeLayoutKind.ClassicGrid, HomeLayouts.ClassicGrid, "Classic Grid", "Klasická adaptivní mřížka modulů."),
         new(HomeLayoutKind.DashboardWorkspace, HomeLayouts.DashboardWorkspace, "Dashboard Workspace", "Aplikační panel a pracovní přehled."),
-        new(HomeLayoutKind.ApplicationDock, HomeLayouts.ApplicationDock, "Application Dock", "Dashboard s kompaktním pásem aplikací."),
+        new(HomeLayoutKind.ApplicationDock, HomeLayouts.ApplicationDock, "Application Dock", "Přehled se spouštěčem modulů dole."),
         new(HomeLayoutKind.EditorialWorkspace, HomeLayouts.EditorialWorkspace, "Editorial Workspace", "Minimalistické typografické rozložení.")
     ];
 

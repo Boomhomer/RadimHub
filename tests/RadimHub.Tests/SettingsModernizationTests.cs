@@ -15,6 +15,8 @@ internal static partial class RadimNexusTests
         run("SET-A: Settings visuals in both themes, normal and narrow window", () => SettingsVisuals(screenshots));
         run("SET-11: changelog parser skips unreleased sections and never invents dates", ChangelogParser);
         run("SET-D: O aplikaci overview, history and visuals in both themes", () => AboutPage(screenshots));
+        run("SET-E: the four home layouts in both themes, normal and narrow window", () => HomeLayoutShots(screenshots));
+        run("SET-E: dock launches modules, scrolls on its own, stays at the bottom and returns its tiles", DockBehavior);
     }
 
     private static T Named<T>(Control root, string name) where T : Control =>
@@ -215,6 +217,69 @@ internal static partial class RadimNexusTests
                 Named<Label>(form, "SettingsChangelogCount").Text.Contains("vydaných verzí"), "Filter: " + headings.Length);
             Shot(form, screenshots, "set-d-history-pathfinder-" + suffix);
         }
+    }
+
+    private static void HomeLayoutShots(string? screenshots)
+    {
+        foreach (bool dark in new[] { true, false })
+        foreach (var size in new[] { new Size(1280, 860), new Size(900, 640) })
+        {
+            using var shell = new HomeShell(new() { Notes = true }, dark, size);
+            var form = shell.Form;
+            shell.Home.SetSources(SyntheticSources(DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.Now));
+            foreach (HomeLayoutKind layout in HomeLayoutCatalog.All.Select(e => e.Kind))
+            {
+                form.ChangeSettingsLayout(layout);
+                shell.Home.AutoScrollPosition = Point.Empty; Settle(shell.Home);
+                Check(shell.Home.Mode == layout, "Layout not applied");
+                Shot(form, screenshots, $"set-e-{layout}-{(dark ? "dark" : "light")}-{size.Width}");
+            }
+        }
+    }
+
+    private static void DockBehavior()
+    {
+        using var shell = new HomeShell(new() { Notes = true }, dark: true, new Size(900, 640));
+        var form = shell.Form;
+        HubHome home = shell.Home;
+        form.ChangeSettingsLayout(HomeLayoutKind.ApplicationDock);
+        home.AutoScrollPosition = Point.Empty; Settle(home);
+        HomeDockBar dock = home.DockBar;
+        Check(dock.Visible && home.Cards.All(card => card.Parent == dock) && home.PlannedCards.All(card => card.Parent == dock), "Tiles not in the dock");
+        Check(dock.HorizontalScroll.Visible && !home.HorizontalScroll.Visible, "Narrow dock does not scroll on its own");
+        Check(dock.Separators.Count >= 2 && home.PlannedCards.All(card => !card.CanSelect), "Separators or inactive placeholders");
+
+        // The wheel over the dock scrolls it sideways; the home stays where it is.
+        int homeScroll = home.AutoScrollPosition.Y;
+        SendMessage(dock.Handle, 0x020A, unchecked((nint)((-120 << 16) & 0xFFFF0000)), 0);
+        UiEvents();
+        Check(dock.AutoScrollPosition.X < 0 && home.AutoScrollPosition.Y == homeScroll, "Wheel did not scroll the dock: " + dock.AutoScrollPosition);
+        dock.AutoScrollPosition = Point.Empty; UiEvents();
+
+        // Focus on the last tile scrolls it into view inside the dock.
+        ModuleCard settings = dock.Controls.OfType<ModuleCard>().OrderBy(card => card.Left).Last();
+        form.ActiveControl = settings; UiEvents();
+        Check(settings.Focused && settings.Left >= 0 && settings.Right <= dock.ClientSize.Width, $"Focused tile not scrolled into view: {settings.Bounds} in {dock.ClientSize}");
+        dock.AutoScrollPosition = Point.Empty; UiEvents();
+
+        // The home scrolls under the fixed dock.
+        if (home.VerticalScroll.Visible)
+        {
+            int top = dock.Top;
+            SendMessage(home.Handle, 0x0115, 3, 0); UiEvents(); // SB_PAGEDOWN
+            Check(home.AutoScrollPosition.Y < 0 && dock.Top == top && dock.Bottom == home.ClientSize.Height, "Dock moved with the home scroll");
+            home.AutoScrollPosition = Point.Empty; Settle(home);
+        }
+
+        // A tile opens its module like the home card.
+        ModuleCard calendar = home.Cards.Single(card => card.Module.Id == "Kalendar");
+        calendar.PerformClick(); UiEvents();
+        Check(form.ActiveModuleId == "Kalendar", "Dock tile did not open Calendar");
+        form.ShowHome(); UiEvents();
+
+        // Another layout takes the tiles back to the home.
+        form.ChangeSettingsLayout(HomeLayoutKind.ClassicGrid); Settle(home);
+        Check(!dock.Visible && dock.Controls.Count == 0 && home.Cards.All(card => card.Parent == home && card.Visible), "Tiles not returned");
     }
 
     private static void Shot(Form form, string? screenshots, string name)

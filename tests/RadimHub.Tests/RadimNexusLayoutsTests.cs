@@ -128,7 +128,11 @@ internal static partial class RadimNexusTests
     private static void CheckGeometry(HubHome home, string state)
     {
         Check(!home.HorizontalScroll.Visible, "Horizontal scrolling at " + state);
-        Control[] visible = [.. home.Controls.Cast<Control>().Where(control => control.Visible && control.Width > 0 && control.Height > 0)];
+        // SET-03: the launcher bar of Application Dock is fixed at the bottom and the main area scrolls under it; it has its
+        // own checks below and is left out of the overlap and clock rules of the scrolling content.
+        HomeDockBar? dock = home.Mode == HomeLayoutKind.ApplicationDock ? home.DockBar : null;
+        Check(home.DockBar.Visible == (dock is not null), "Dock bar visibility at " + state);
+        Control[] visible = [.. home.Controls.Cast<Control>().Where(control => control.Visible && control.Width > 0 && control.Height > 0 && control != dock)];
         foreach (Control control in visible)
             Check(control.Left >= 0 && control.Right <= home.ClientSize.Width, $"{control.Name} {control.GetType().Name} clipped at {state}");
         foreach (Control control in visible)
@@ -141,8 +145,9 @@ internal static partial class RadimNexusTests
         Check(visible.All(control => control == clock || control.Right <= clock.Right + 1), "Content right of the clock at " + state);
         Check(visible.All(control => control == clock || control.Right <= clock.Left || control.Bottom <= clock.Top),
             "Content below the clock at " + state);
+        int floor = dock?.Top ?? home.ClientSize.Height;
         if (home.AutoScrollMinSize.Height <= home.ClientSize.Height)
-            Check(home.ClientSize.Height - clock.Bottom is >= 0 and <= 80, $"Clock not at the bottom at {state}: {clock.Bounds} in {home.ClientSize}");
+            Check(floor - clock.Bottom is >= 0 and <= 80, $"Clock not at the bottom at {state}: {clock.Bounds} in {home.ClientSize}");
         Check(clock.TimeSize is >= HubClock.MinTimeSize and <= HubClock.MaxTimeSize && clock.DateSize is >= 18 and <= 24 &&
             clock.DetailSize is >= 14 and <= 18, $"Clock sizes {clock.TimeSize}/{clock.DateSize}/{clock.DetailSize} at {state}");
         foreach (Label label in visible.OfType<Label>())
@@ -154,6 +159,44 @@ internal static partial class RadimNexusTests
         if (home.Overview.Visible) Check(home.Overview.Height >= home.Overview.HeightForWidth(home.Overview.Width) - 1, "Overview clipped at " + state);
         Check(home.Overview.Visible == (home.Mode != HomeLayoutKind.ClassicGrid), "Overview visibility at " + state);
         Check(home.PlannedCards.All(card => !card.TabStop && !card.CanSelect), "Placeholder became focusable at " + state);
+        if (dock is not null) CheckDock(home, dock, state);
+    }
+
+    /// <summary>SET-03: the launcher bar is a centered bottom band; its tiles stay inside, the main area is reachable above it.</summary>
+    private static void CheckDock(HubHome home, HomeDockBar dock, string state)
+    {
+        Check(dock.Bottom == home.ClientSize.Height && dock.Left >= 0 && dock.Right <= home.ClientSize.Width, $"Dock band at {state}: {dock.Bounds}");
+        Rectangle plate = dock.Plate;
+        Check(plate.Left >= 0 && plate.Right <= dock.ClientSize.Width && plate.Bottom <= dock.ClientSize.Height, $"Dock plate at {state}: {plate}");
+        bool overflow = dock.HorizontalScroll.Visible;
+        if (!overflow) Check(Math.Abs(plate.Left - (dock.ClientSize.Width - plate.Right)) <= 1, $"Dock plate not centered at {state}: {plate} in {dock.ClientSize}");
+        Check(!dock.VerticalScroll.Visible, "Dock scrolls vertically at " + state);
+        Control[] tiles = [.. dock.Controls.Cast<Control>().Where(control => control.Visible)];
+        Check(home.Cards.All(tiles.Contains) && home.PlannedCards.Where(card => card.Visible).All(tiles.Contains) &&
+            !home.Controls.OfType<ModuleCard>().Any(), "Dock tiles at " + state);
+        foreach (Control tile in tiles)
+        {
+            Check(tile.Top >= plate.Top && tile.Bottom <= plate.Bottom, $"Tile {tile.Name} leaves the plate at {state}");
+            if (!overflow) Check(tile.Left >= plate.Left && tile.Right <= plate.Right, $"Tile {tile.Name} leaves the plate at {state}");
+        }
+        foreach (Control tile in tiles)
+        foreach (Control other in tiles)
+            if (tile != other && tile.Bounds.IntersectsWith(other.Bounds)) throw new InvalidOperationException($"{tile.Name} and {other.Name} overlap at {state}");
+        foreach (ModuleCard card in home.Cards)
+        {
+            float scale = home.ScaleOverride ?? home.DeviceDpi / 96f;
+            Check(card.Metrics.DockIcon is >= 32 and <= 48 && card.TabStop, $"Dock tile {card.Name} at {state}");
+            Check(card.Width >= card.DockWidth() - 1 && card.Height >= card.HeightForWidth(card.Width) - 1 && scale > 0, $"Dock tile size at {state}");
+        }
+        // Scrolled to the end, all of the main area sits above the band.
+        if (home.VerticalScroll.Visible)
+        {
+            home.AutoScrollPosition = new Point(0, home.AutoScrollMinSize.Height); home.PerformLayout(); UiEvents();
+            Check(dock.Bottom == home.ClientSize.Height, "Dock band moved with the scroll at " + state);
+            foreach (Control control in home.Controls.Cast<Control>().Where(c => c.Visible && c != dock && c.Height > 0))
+                Check(control.Bottom <= dock.Top, $"{control.Name} hidden under the dock at the end of {state}: {control.Bounds} {dock.Bounds}");
+            home.AutoScrollPosition = Point.Empty; home.PerformLayout(); UiEvents();
+        }
     }
 
     /// <summary>The clock uses one size step: the tier's sizes, or smaller ones down to 80 / 18 / 14 px when it would not fit.</summary>
@@ -165,8 +208,10 @@ internal static partial class RadimNexusTests
             Math.Abs(clock.DetailSize - (14 + 4 * step)) < .01f, $"Clock sizes {clock.TimeSize}/{clock.DateSize}/{clock.DetailSize} at {state}");
         // Smaller than the tier only when the full clock would not fit below the content.
         float scale = home.ScaleOverride ?? home.DeviceDpi / 96f;
+        int floor = home.Mode == HomeLayoutKind.ApplicationDock ? home.DockBar.Top - (int)Math.Round((12 + 4 * home.Adaptive.Tier) * scale)
+            : home.ClientSize.Height - (int)Math.Round((24 + 12 * home.Adaptive.Tier) * scale);
         if (step < home.Adaptive.Tier - .001f)
-            Check(clock.Bottom >= home.ClientSize.Height - (int)Math.Round((24 + 12 * home.Adaptive.Tier) * scale) - 2, "Clock shrank without need at " + state);
+            Check(clock.Bottom >= floor - 2, "Clock shrank without need at " + state);
     }
 
     // ---- UI ---------------------------------------------------------------------------------------------------------
@@ -238,7 +283,9 @@ internal static partial class RadimNexusTests
             for (int i = 0; i < 25; i++) Cycle();
             GC.Collect(); GC.WaitForPendingFinalizers(); UiEvents();
             uint gdiAfter = GetGuiResources(process.Handle, 0), userAfter = GetGuiResources(process.Handle, 1);
-            Check(home.Controls.Cast<Control>().SequenceEqual(controls), "A switch created or removed controls");
+            // SET-03: Application Dock lends the tiles to its launcher bar and returns them; WinForms may then re-sync the child
+            // order from the native z-order, so the check is that no control was created or removed.
+            Check(home.Controls.Count == controls.Length && controls.All(home.Controls.Contains), "A switch created or removed controls");
             Check(gdiAfter <= gdi + 20 && userAfter <= user + 20, $"Handles grew: GDI {gdi}→{gdiAfter}, USER {user}→{userAfter}");
             // Each return from Classic Grid reads once; switching between overview layouts reads nothing.
             Check(home.Data.Reads == reads + 25 * 2, $"Unexpected reads: {home.Data.Reads - reads} in 25 cycles");

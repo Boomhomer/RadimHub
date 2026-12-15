@@ -41,6 +41,13 @@ public sealed class HubHome : Panel
     }
 
     private readonly Control _divider = new() { Name = "HomeDivider", TabStop = false, AccessibleRole = AccessibleRole.Separator };
+    /// <summary>SET-03: the launcher bar of Application Dock; it hosts the module tiles only while the dock is shown.</summary>
+    private readonly HomeDockBar _dock = new() { TabIndex = 0 };
+    private readonly List<Control> _docked = [];
+    private Control[] _homeOrder = [];
+    private Rectangle _dockBounds;
+    private int _dockReserve;
+    internal HomeDockBar DockBar => _dock;
     private readonly HubClock _clock;
     private readonly HomeDashboardData _data;
     private readonly HomeDashboard _dashboard;
@@ -143,7 +150,8 @@ public sealed class HubHome : Panel
         _dashboard.HeightChanged += (_, _) => PerformLayout();
         SuspendLayout();
         AutoScroll = true; Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
-        Controls.AddRange([_clock, _divider]);
+        // The launcher bar is first in the z-order: the main area of the dock scrolls under it.
+        Controls.AddRange([_dock, _clock, _divider]);
         foreach (ModuleInfo module in registered)
         {
             var card = new ModuleCard(module) { TabIndex = _cards.Count };
@@ -222,7 +230,10 @@ public sealed class HubHome : Panel
     private void ApplyMode()
     {
         SuspendLayout();
-        foreach (Group group in _groups) group.Heading.Visible = group.Active.Count > 0 || ShowPlanned;
+        foreach (Group group in _groups)
+            group.Heading.Visible = (group.Active.Count > 0 || ShowPlanned) && Mode != HomeLayoutKind.ApplicationDock;
+        MoveDock(Mode == HomeLayoutKind.ApplicationDock);
+        _dock.Visible = Mode == HomeLayoutKind.ApplicationDock;
         _metrics = new(Options, Mode switch
         {
             HomeLayoutKind.DashboardWorkspace => CardPresentation.Row,
@@ -249,7 +260,7 @@ public sealed class HubHome : Panel
         };
         // Classic Grid reads only for an enabled card or panel.
         _dashboard.Visible = Mode != HomeLayoutKind.ClassicGrid;
-        _divider.Visible = Mode is HomeLayoutKind.ApplicationDock or HomeLayoutKind.EditorialWorkspace;
+        _divider.Visible = Mode == HomeLayoutKind.EditorialWorkspace;
         AutoScrollPosition = Point.Empty;
         ApplyPalette(_palette);
         // Leaving Classic Grid reads once; a switch between two layouts with the overview reads nothing new.
@@ -269,6 +280,7 @@ public sealed class HubHome : Panel
             : Mode == HomeLayoutKind.EditorialWorkspace ? palette.AccentLight
             : Mode == HomeLayoutKind.DashboardWorkspace ? palette.Muted : palette.Text;
         _divider.BackColor = contrast ? SystemColors.WindowText : palette.Border;
+        _dock.Palette = palette;
         _clock.Palette = palette;
         _dashboard.Palette = palette;
         foreach (ModuleCard card in _buttons) card.Palette = palette;
@@ -287,8 +299,10 @@ public sealed class HubHome : Panel
         foreach (Group group in _groups) group.Heading.BackColor = band;
         _clock.BackColor = canvas;
         _dashboard.BackColor = canvas;
-        foreach (ModuleCard card in _buttons) card.BackColor = band;
-        foreach (PlannedModuleCard card in _planned) card.BackColor = band;
+        // The dock tiles sit on the surface of the launcher bar.
+        Color item = _docked.Count > 0 ? _dock.Surface : band;
+        foreach (ModuleCard card in _buttons) card.BackColor = item;
+        foreach (PlannedModuleCard card in _planned) card.BackColor = item;
     }
 
     // WinForms tells children only when a parent becomes visible, not when it is hidden: stop the clock here.
@@ -337,8 +351,48 @@ public sealed class HubHome : Panel
     // A switch to or from a high contrast theme changes the system colors at run time.
     protected override void OnSystemColorsChanged(EventArgs e) { base.OnSystemColorsChanged(e); ApplyPalette(_palette); }
 
+    /// <summary>
+    /// Moves the tiles into the launcher bar for Application Dock and back to the home for the other layouts, at their
+    /// former child index, so the controls stay the same and in the same order (RN-03.1: a switch creates nothing).
+    /// </summary>
+    private void MoveDock(bool into)
+    {
+        if (into == _docked.Count > 0) return;
+        if (into)
+        {
+            _homeOrder = [.. Controls.Cast<Control>()];
+            _docked.AddRange(_buttons.Cast<Control>().Concat(_planned));
+            _dock.SuspendLayout();
+            foreach (Control item in _docked) _dock.Controls.Add(item);
+            _dock.ResumeLayout(false);
+            return;
+        }
+        SuspendLayout();
+        foreach (Control item in _docked) Controls.Add(item);
+        // The former order first, then anything added meanwhile (the pinned notes board).
+        Control[] order = [.. _homeOrder.Where(Controls.Contains), .. Controls.Cast<Control>().Except(_homeOrder)];
+        for (int i = 0; i < order.Length; i++) Controls.SetChildIndex(order[i], i);
+        ResumeLayout(false);
+        _docked.Clear();
+        _homeOrder = [];
+        _dock.AutoScrollMinSize = Size.Empty;
+    }
+
+    /// <summary>The bar stays at the bottom of the view while the home scrolls (scroll bar, wheel or focus).</summary>
+    private void KeepDock()
+    {
+        if (_dock.Visible && _dockBounds.Width > 0 && _dock.Bounds != _dockBounds) _dock.Bounds = _dockBounds;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg is 0x0115 or 0x020A) KeepDock();
+    }
+
     protected override void OnPaintBackground(PaintEventArgs e)
     {
+        KeepDock();
         base.OnPaintBackground(e);
         if (PanelBand.Width <= 0) return;
         // The application panel spans the whole visible height; scrolling moves its content, not its surface.
@@ -348,7 +402,7 @@ public sealed class HubHome : Panel
         e.Graphics.DrawLine(edge, PanelBand.Width - 1, 0, PanelBand.Width - 1, ClientSize.Height);
     }
 
-    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); if (PanelBand.Width > 0) Invalidate(new Rectangle(0, 0, PanelBand.Width, ClientSize.Height)); }
+    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); KeepDock(); if (PanelBand.Width > 0) Invalidate(new Rectangle(0, 0, PanelBand.Width, ClientSize.Height)); }
 
     protected override void OnLayout(LayoutEventArgs levent)
     {
@@ -392,6 +446,7 @@ public sealed class HubHome : Panel
         _clock.Configure(_appearance, (width - scroll / _scale - 2 * layout.Side) * .96f);
         _clock.SetSizes(HubClock.MinTimeSize + 30 * t, HubClock.MinDateSize + 6 * t, HubClock.MinDetailSize + 4 * t);
         _dashboard.Tier = layout.Tier + .4f * layout.Extra;
+        _dockReserve = 0;
         Rectangle band = PanelBand;
         int bottom = Mode switch
         {
@@ -402,11 +457,11 @@ public sealed class HubHome : Panel
         };
         if (Mode != HomeLayoutKind.DashboardWorkspace) PanelBand = Rectangle.Empty;
         if (PanelBand != band) { UpdateBackColors(); Invalidate(); }
-        AutoScrollMinSize = new(0, bottom - _scrollY + Px(24 + 12 * t));
+        AutoScrollMinSize = new(0, bottom - _scrollY + (_dockReserve > 0 ? _dockReserve : Px(24 + 12 * t)));
     }
 
-    /// <summary>Bottom margin above the status bar (physical px).</summary>
-    private int BottomMargin => Px(24 + 12 * Adaptive.Tier);
+    /// <summary>Bottom margin above the status bar, or above the launcher bar of the dock (physical px).</summary>
+    private int BottomMargin => _dockReserve > 0 ? _dockReserve : Px(24 + 12 * Adaptive.Tier);
 
     /// <summary>Top of a block of the given height anchored to the bottom of the view, but never above <paramref name="after"/>.</summary>
     private int AnchorBottom(int after, int blockHeight) => Math.Max(after, ClientSize.Height - BottomMargin - blockHeight + _scrollY);
@@ -451,12 +506,12 @@ public sealed class HubHome : Panel
         return y - gap;
     }
 
-    private int ArrangeList(int x, int top, int width, int columns)
+    private int ArrangeList(int x, int top, int width, int columns, int gap = 5)
     {
         Columns = columns;
         int y = top;
         foreach (Group group in VisibleGroups)
-            y = ArrangeGroup(group, x, y, width, columns, Px(5)) + Px(12);
+            y = ArrangeGroup(group, x, y, width, columns, Px(gap)) + Px(12);
         return y;
     }
 
@@ -553,61 +608,60 @@ public sealed class HubHome : Panel
     {
         float t = layout.Tier;
         (int x, int width) = Frame(layout, logicalWidth, logicalHeight, scroll, 3000);
-        int top = Px(20 + 6 * t) + _scrollY;
-        Block = new Rectangle(x, top - _scrollY, width, 0);
-        int y = top;
-        int overview = _dashboard.HeightForWidth(width);
-        _dashboard.SetBounds(x, y, width, overview);
-        y += overview;
-        Block = Block with { Height = y - _scrollY - Block.Y };
-        // MEM-02B: the pinned notes sit in the working area between the overview and the dock.
-        y = PlaceBoard(x, y, width);
 
-        // The dock packs whole categories into a bottom strip, wrapping at category boundaries.
-        FitClock(y + Px(40));
-        int clockWidth = _clock.ContentWidth + Px(4), clockHeight = _clock.HeightFor(clockWidth);
-        int available = width - clockWidth - Px(32);
-        ClockStacked = available < Px(350);
-        if (ClockStacked) available = width;
-        int gap = Px(6), cursor = 0, rowTop = 0, bottom = 0;
-        Columns = 0;
-        var placed = new List<Control>();
-        int itemWidth = Math.Max(Px(168), _buttons.Select(card => card.DockWidth()).DefaultIfEmpty().Max());
-        if (ShowPlanned)
-            itemWidth = Math.Max(itemWidth, _planned.Select(card => _metrics.DockWidth(card.Module.Name, _scale)).DefaultIfEmpty().Max());
-        int height = Math.Max(_metrics.Height(_scale), Px(50));
+        // SET-03: one row of launcher tiles; categories are divided by separators, never wrapped. The plate is centered
+        // and as wide as its tiles; wider content scrolls inside the band.
+        // All tiles share one width: at least the icon with a margin, and the longest shown name without an ellipsis.
+        int item = _metrics.DockWidth(_scale), itemHeight = _metrics.Height(_scale);
+        using (var font = HubDrawing.Font(_metrics.DockFont * _scale))
+            foreach (string name in _buttons.Select(card => card.Module.Name).Concat(_planned.Where(_ => ShowPlanned).Select(card => card.Module.Name)))
+                item = Math.Max(item, (int)Math.Ceiling(ModuleCard.MeasureGraphics.MeasureString(name, font).Width) + Px(6));
+        int gap = Px(2), pad = Px(10), split = Px(14), above = Px(10), margin = Px(12 + 6 * t);
+        int content = pad * 2 - gap, groups = 0;
         foreach (Group group in VisibleGroups)
         {
             int count = group.Active.Count + (ShowPlanned ? group.Planned.Count : 0);
-            int cols = Math.Min(count, Math.Max(1, (available + gap) / (itemWidth + gap)));
-            int span = Math.Min(available, Math.Max(Px(188), cols * (itemWidth + gap) - gap));
-            if (cursor > 0 && cursor + span > available) { cursor = 0; rowTop = bottom + Px(12); }
-            SetFont(group.Heading, 10, FontStyle.Bold);
-            group.Heading.SetBounds(x + cursor, rowTop, span, group.Heading.Font.Height + Px(4));
-            placed.Add(group.Heading);
-            int index = 0;
-            foreach (Control card in group.Active.Cast<Control>().Concat(group.Planned.Where(_ => ShowPlanned)))
-            {
-                card.SetBounds(x + cursor + index % cols * (itemWidth + gap), group.Heading.Bottom + gap + index / cols * (height + gap),
-                    Math.Min(itemWidth, span), height);
-                bottom = Math.Max(bottom, card.Bottom);
-                placed.Add(card);
-                index++;
-            }
-            Columns = Math.Max(Columns, cols);
-            cursor += span + Px(16);
+            if (count == 0) continue;
+            content += count * (item + gap) + (groups++ > 0 ? split - gap : 0);
         }
-        int block = ClockStacked ? bottom : Math.Max(bottom, clockHeight);
-        int bandTop = AnchorBottom(y + Px(40), block);
-        foreach (Control item in placed) item.Top += bandTop + block - bottom;
-        _divider.SetBounds(x, bandTop - Px(18), width, Math.Max(1, Px(1)));
-        if (!ClockStacked)
+        bool overflow = content > width;
+        int plateWidth = Math.Min(width, content), plateHeight = itemHeight + pad * 2;
+        int bandHeight = above + plateHeight + margin + (overflow ? SystemInformation.HorizontalScrollBarHeight : 0);
+        // The band gets its height (with room for the scroll bar) before the scroll range, so it never needs a vertical bar.
+        _dockBounds = new Rectangle(x, ClientSize.Height - bandHeight, width, bandHeight);
+        _dock.Bounds = _dockBounds;
+        Size minimum = overflow ? new(content, 0) : Size.Empty;
+        if (_dock.AutoScrollMinSize != minimum) _dock.AutoScrollMinSize = minimum;
+        _dock.Plate = new Rectangle((width - plateWidth) / 2, above, plateWidth, plateHeight);
+        int offset = _dock.AutoScrollPosition.X, cursor = _dock.Plate.X + pad;
+        var separators = new List<int>();
+        Columns = 0;
+        foreach (Group group in VisibleGroups)
         {
-            _clock.Alignment = StringAlignment.Far;
-            _clock.SetBounds(x + width - clockWidth, bandTop + block - clockHeight, clockWidth, clockHeight);
-            return bandTop + block;
+            Control[] items = [.. group.Active.Cast<Control>().Concat(group.Planned.Where(_ => ShowPlanned))];
+            if (items.Length == 0) continue;
+            if (Columns > 0) { separators.Add(cursor - gap + split / 2); cursor += split - gap; }
+            foreach (Control control in items)
+            {
+                control.SetBounds(cursor + offset, above + pad, item, itemHeight);
+                cursor += item + gap;
+                Columns++;
+            }
         }
-        return PlaceClock(x + width, bandTop + block + Px(24), out _);
+        _dock.SetSeparators(separators);
+        _dockReserve = bandHeight + Px(12 + 4 * t);
+
+        // The main area above the bar: the overview, the pinned notes and the clock in its bottom right corner.
+        int top = Px(20 + 6 * t) + _scrollY;
+        Block = new Rectangle(x, top - _scrollY, width, 0);
+        int overview = _dashboard.HeightForWidth(width);
+        _dashboard.SetBounds(x, top, width, overview);
+        int y = top + overview;
+        Block = Block with { Height = y - _scrollY - Block.Y };
+        y = PlaceBoard(x, y, width);
+        int clockBottom = PlaceClock(x + width, y + Px(24 + 8 * t), out int clockTop);
+        ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
+        return clockBottom;
     }
 
     // ---- Editorial Workspace --------------------------------------------------------------------------------------
@@ -623,7 +677,8 @@ public sealed class HubHome : Panel
         Block = new Rectangle(x, top - _scrollY, left, 0);
         int appsTop = top;
         _divider.SetBounds(x, top, left, Math.Max(1, Px(1)));
-        int y = ArrangeList(x, top + Px(10), left, 1);
+        // SET-02 (direction A): typographic rows divided by hairlines, without gaps.
+        int y = ArrangeList(x, top + Px(10), left, 1, gap: 0);
         Block = Block with { Height = y - _scrollY - Block.Y };
         if (wide)
         {

@@ -289,12 +289,23 @@ internal sealed class HomeLayoutOption : Control
                 break;
             }
             case HomeLayoutKind.ApplicationDock:
+            {
+                // SET-03: the overview above, the clock on its own and a centered launcher with separators at the bottom.
                 Bar(x0 + 8 * u, y0 + 6 * u, 32 * u, 4 * u, inkBrush);
-                for (int i = 0; i < 3; i++) Box(x0 + 8 * u + i * 21 * u, y0 + 14 * u, 19 * u, 20 * u);
-                g.DrawLine(blockPen, x0 + 8 * u, y0 + hh - 17 * u, x0 + ww - 8 * u, y0 + hh - 17 * u);
-                for (int i = 0; i < 5; i++) Box(x0 + 8 * u + i * 11 * u, y0 + hh - 12 * u, 9 * u, 6 * u, i < 4 ? tint : null);
-                Clock();
+                for (int i = 0; i < 3; i++) Box(x0 + 8 * u + i * 29 * u, y0 + 14 * u, 26 * u, 14 * u);
+                Bar(x0 + ww - 22 * u, y0 + hh - 28 * u, 16 * u, 5 * u, accentBrush);
+                Bar(x0 + ww - 26 * u, y0 + hh - 21 * u, 20 * u, 2 * u, inkBrush);
+                float plate = 66 * u, px = x0 + (ww - plate) / 2, py = y0 + hh - 15 * u;
+                Box(px, py, plate, 11 * u);
+                for (int i = 0; i < 7; i++)
+                {
+                    float x = px + 4 * u + i * 8.6f * u + (i >= 3 ? 2 * u : 0) + (i >= 6 ? 2 * u : 0);
+                    Box(x, py + 3 * u, 5 * u, 5 * u, i is 2 or 5 ? null : tint);
+                }
+                g.DrawLine(blockPen, px + 30.5f * u, py + 2 * u, px + 30.5f * u, py + 9 * u);
+                g.DrawLine(blockPen, px + 58.5f * u, py + 2 * u, px + 58.5f * u, py + 9 * u);
                 break;
+            }
             case HomeLayoutKind.EditorialWorkspace:
                 Bar(x0 + 8 * u, y0 + 6 * u, 40 * u, 7 * u, inkBrush);
                 for (int i = 0; i < 5; i++)

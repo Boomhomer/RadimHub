@@ -213,7 +213,42 @@ Odhad: menší až střední blok.
   zkontrolováno.
 - Neověřeno: jiné DPI než 100 %, odečítač obrazovky.
 
+## SET-E – Domů: Editorial a Application Dock (SET-02, SET-03)
+
+**Hotovo** (kandidáti ke kontrole Radimem).
+
+- Classic Grid a Dashboard Workspace beze změny (kód rozložení nedotčen, snímky před a po porovnány).
+- **Editorial Workspace (směr A):** moduly jako typografické řádky bez rámečků a artworku – malý identifikační glyph,
+  název, jeden řádek popisu, verze vpravo a vlasová linka pod řádkem; připravované moduly utlumeně s přerušovanou linkou.
+  Hover a fokus dají tichý podklad a šipku. Přehled a hodiny vpravo jako dosud (`ModuleCard.PaintLine`,
+  `PlannedModuleCard.PaintQuiet`).
+- **Application Dock:** skutečný spouštěč u spodního okraje (`HomeDock.cs`): pás přes šířku obsahu zůstává dole i při
+  svislém posuvu Domů, uvnitř vycentrovaná zaoblená deska široká podle dlaždic. Dlaždice = vektorový glyph 36–44
+  logických px nad názvem (šířka podle nejdelšího názvu, bez zkracování), hover/stisk/fokus, oddělovače kategorií,
+  připravované moduly utlumené a neaktivní, Nastavení na konci. Když se dlaždice nevejdou, deska se roztáhne a posouvá
+  se sama vodorovně (posuvník podle motivu, kolečko myši nad pásem, fokus klávesnicí); Domů se vodorovně nikdy
+  neposouvá. Hlavní plocha nad pásem: přehled, připnuté poznámky Memoiru a hodiny vpravo dole nad pásem; InfoCenter
+  vpravo jako dosud. Dlaždice jsou stále tytéž ovládací prvky (při Docku se přesunou do pásu a zpět), nic se
+  nevytváří ani neruší. Živý údaj Calendaru se v Docku na dlaždici neukazuje – stejný údaj je v přehledu.
+- Náhled rozložení v Nastavení › Vzhled a popis „Přehled se spouštěčem modulů dole.“ odpovídají novému Docku.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- `--settings-modernization --only "SET-"` 6/6: nový SET-E snímkový test čtyř rozložení (oba motivy, 1280 a 900 px)
+  a funkční test Docku (dlaždice v pásu, vlastní vodorovný posuv kolečkem i fokusem, Domů se při tom neposune, pás
+  zůstane dole při stránkování Domů, dlaždice otevře Calendar, návrat dlaždic do Classic Grid).
+- `--radimnexus --only "RN-03.1|CAL-S3|CAL-S4|RN-04"` 21/21 – geometrie všech rozložení při 100–200 % (simulované
+  měřítko) a velikostech 520–3424 px; pro Dock doplněné kontroly pásu (dole, vycentrovaná deska, dlaždice uvnitř,
+  bez svislého posuvu, na konci posuvu je celý obsah nad pásem). Test přepínání rozložení nově porovnává ovládací prvky
+  jako množinu: WinForms po vrácení dlaždic srovná pořadí podle nativního z-order (bez viditelného dopadu).
+- `--memoir --only "ST-00|MEM-02B: Home board|ST-B|ST-A"` 4/4 (překryvy dlaždic Docku se kontrolují mezi sourozenci
+  v pásu).
+- Snímky `artifacts/set/shots-e` (čtyři rozložení, oba motivy, 1280 a 900 px), `artifacts/set/shots-e2` (náhledy
+  v Nastavení), `artifacts/set/shots-st00`; zkontrolováno.
+- Neověřeno: fyzické DPI nad 100 %, skutečné kolečko myši a dotykové posouvání (testy posílají zprávy oknu), vzhled
+  posuvníku pásu ve vysokém kontrastu.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A, SET-C, SET-B a SET-D hotovo, další je SET-E (rozložení Domů Editorial a Application
-Dock). Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.
+Etapa zahájena 15. 12. 2026. SET-A, SET-C, SET-B, SET-D a SET-E hotovo, další je SET-F (nezávislý posuv bočních panelů,
+RH-080). Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.
