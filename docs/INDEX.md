@@ -14,7 +14,7 @@ Stav 14. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 
 | Projekt | Stav při vytvoření indexu | Zdroj |
 | --- | --- | --- |
-| Nastavení a Domů SET-A až SET-F | Probíhá na `feature/settings-modernization` (SET-01 až SET-12, RH-080). | [Zadání a stav předání](SETTINGS_MODERNIZATION.md) |
+| Nastavení a Domů SET-A až SET-F | SET-A až SET-F hotovo na `feature/settings-modernization`, kandidát čeká na schválení (SET-01 až SET-12, RH-080). | [Zadání a stav předání](SETTINGS_MODERNIZATION.md) |
 | Pathfinder | Vydáno 1.17.0 (15. 12. 2026) s Controls 0.5.0, PF-A až PF-D sloučeny do `main`. Další na řadě Scribe. | [Rozsah a předání](PATHFINDER_MODERNIZATION.md) |
 | System Tray RH-071 | Vydáno 14. 12. 2026 včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. | [Rozsah, ověření a předání](SYSTEM_TRAY_RH071.md) |
 | ADX RH-072 | Vydáno 13. 12. 2026 včetně RH-061 a RH-069. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. | [Rozsah](ADAPTIVE_DESKTOP_EXPERIENCE.md), [Domů](ADX_01.md), [InfoCenter](ADX_02.md), [vydání a ověření](ADX_03.md) |

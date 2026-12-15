@@ -276,7 +276,41 @@ Odhad: menší až střední blok.
 - Neověřeno: fyzické DPI nad 100 %, skutečné kolečko a touchpad (testy posílají zprávy oknu), fyzické tažení myší
   v Pathfinderu, Synapse sidebar samostatným UI testem (používá stejný `ModuleSidebar`).
 
+## Integrační ověření a kandidát
+
+**Ověření (nově, 15. 12. 2026, po SET-F):**
+
+- `--settings-composition` 14/14, `--settings-shell` 7/7, `--settings-imageconverter` 34/34, `--settings-modernization
+  --only "SET-"` 8/8, `--radimnexus` (RN-03.1, CAL-S3, CAL-S4, RN-04) 21/21, `--memoir` (ST-00, MEM-02B, ST-A, ST-B)
+  4/4, `--pathfinder-pfb` 1/1.
+- `--shell-ui` 10/13. Tři selhání nesouvisí s touto etapou:
+  - „settings workspace preserves…“ (`SettingsUiTests.cs:58`): zastaralá kontrola tlačítka Domů, známá od SET-A;
+    části testu pro Nastavení a O aplikaci před ní projdou.
+  - „responsive cards…“ (Classic Grid má při 1280 px tři sloupce místo čtyř) a „Tab, Space and Enter…“ (Tab z O aplikaci
+    skončí na `HomeDesktop`). Obě selhání trvají i po pokusném odebrání nových ovládacích prvků Domů (pás Docku,
+    panel Dashboardu). Hlavička Shellu ani výpočet sloupců Classic Gridu se na větvi nezměnily. Poslední zapsaný
+    výsledek 13/13 je starší než MEM-01A, který Classic Grid přeuspořádal. Dál se nezkoumalo.
+- Kandidát: `dotnet publish` Release win-x64 framework-dependent přes `artifacts/set/release` do `artifacts/current`
+  (236 souborů, stejná sada jako předchozí kandidát, včetně `XmlWorker/RadimHub.XmlWorker.exe`). Před výměnou neběžel
+  žádný proces RadimHubu. `RadimHub.Shell.dll` obsahuje všech 19 přibalených changelogů (`RadimHub.Changelog.*`).
+- `--pathfinder-published` nad `artifacts/current/RadimHub.Shell.exe` s izolovaným profilem: 1/1 (start a čisté ukončení).
+- Plošná regrese se nespouštěla (mimo schválený rozsah, posoudí se před vydáním).
+
+**Návrh verzí (neprovedeno, rozhodne Radim při vydání):** Shell 0.11.0 → 0.12.0 (nové Nastavení, O aplikaci, Domů,
+nezávislý posuv), Controls 0.5.0 → 0.6.0 (nový `PanelScroll`, `FluentToggle`, posuv v `ModuleSidebar`), Prism
+(ImageConverter.Module) 0.8.0 → 0.9.0 (správa profilů v modulu). Ostatní komponenty se kódově nezměnily.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo; zbývá integrační ověření, kandidát v `artifacts/current`
-a předání ke schválení. Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.
+Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. Projekt jde sestavit; kandidát
+z commitu SET-F je v `artifacts/current`. Na jiném počítači je nutné sestavení zopakovat. Verze nezměněny, bez merge,
+tagu a vydání.
+
+- Neověřeno: fyzické DPI nad 100 %, skutečné kolečko, touchpad a tažení myší, vysoký kontrast u nových posuvníků,
+  Synapse sidebar samostatným UI testem.
+- Známá nesouvisející selhání: tři testy `--shell-ui` (viz výše).
+- Navržená rozšíření k samostatnému schválení: Synapse v automatických zálohách (vyžaduje souhlas na úrovni plánu =
+  změna formátu evidence) a vlastní cílová složka automatických záloh (zapnutí existující kopie do podsložky
+  „RadimNexus zálohy“), viz [Průzkum SET-08](#průzkum--neimplementováno-set-08).
+- Doporučený další krok: Radim vyzkouší kandidáta (kontrolní seznam v závěrečném reportu) a rozhodne o Editorial
+  a Docku, verzích, rozšířeních záloh a vydání.
