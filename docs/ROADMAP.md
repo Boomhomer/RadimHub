@@ -31,7 +31,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 | Modul | Stav | Priorita / orientační náročnost |
 | --- | --- | --- |
-| Pathfinder | Vydáno 1.16.1 | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md): kandidát 1.17.0 čeká na schválení vydání, potom Scribe |
+| Pathfinder | Vydáno 1.17.0 (15. 12. 2026) | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md) dokončena a vydána, další na řadě Scribe |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
@@ -187,18 +187,18 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 
 ### Pathfinder (Rozcestník)
 
-Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A až PF-D jsou dokončeny na `feature/pathfinder-modernization`. Kandidát k vydání (`42da106`, navrženo Pathfinder 1.17.0 a Controls 0.5.0) čeká na Radimovo vyzkoušení a schválení vydání.
+Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A až PF-D jsou dokončeny a 15. 12. 2026 vydány (PF-RELEASE) jako Pathfinder 1.17.0 a Controls 0.5.0, sloučeno do `main`.
 
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | PF-A na pracovní větvi |
-| RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | PF-A na pracovní větvi |
-| RH-019 | Ruční Drag & Drop řazení položek a skupin, trvalé pořadí, chování při filtrování | PF-B na pracovní větvi |
-| RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; limit 20 | PF-A na pracovní větvi |
-| RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | PF-C na pracovní větvi |
-| RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | PF-B na pracovní větvi (bez náhrady části cesty, ta zůstává volitelným kandidátem) |
+| RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | Vydáno v 1.17.0 (PF-A) |
+| RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | Vydáno v 1.17.0 (PF-A) |
+| RH-019 | Ruční Drag & Drop řazení položek a skupin, trvalé pořadí, chování při filtrování | Vydáno v 1.17.0 (PF-B) |
+| RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; limit 20 | Vydáno v 1.17.0 (PF-A) |
+| RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Vydáno v 1.17.0 (PF-C) |
+| RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Vydáno v 1.17.0 (PF-B, bez náhrady části cesty, ta zůstává volitelným kandidátem) |
 | RH-047 | Nový tyrkysový artwork (kompas), Hero/Background/Compact, oba motivy, DPI | Hotovo v RH-066 RN-05 (7. 12. 2026): kompas s cestami plošného spoje ze sdíleného modelu, ikona okna a tray generovaná z něj; místo dodaného SVG schválený návrh B |
-| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | PF-C na pracovní větvi (FileTypeIcons v Controls, integrován jen Pathfinder) |
+| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | Vydáno v 1.17.0 a Controls 0.5.0 (PF-C, FileTypeIcons integrován jen v Pathfinderu) |
 | RH-068 | Převod datového souboru `links.json` ze schématu 3 na schéma 4 se souhlasem uživatele a přesnou zálohou; ostatní starší schémata zůstávají odmítnutá ([návrh zadání](RH-068_PATHFINDER_SCHEMA_MIGRATION.md)) | Návrh, čeká na schválení |
 
 Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schématu 4 a ochranu souběhu. Migraci a dopad na samostatný Rozcestník výslovně posoudit; nepřepisovat neznámá či poškozená data. Opravit známý kontrast karty, pokud souvisí s etapou. Dodržet [designový standard](MODULE_DESIGN_GUIDELINES.md).

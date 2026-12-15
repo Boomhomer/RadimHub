@@ -1,6 +1,13 @@
 # Modernizace Pathfinderu
 
-Po vydání RH-071 má přednost modernizace Pathfinderu, po ní Scribe. Výchozí `main` je `a8f1531` s Pathfinderem 1.16.1 a Shellem 0.11.0.
+Po vydání RH-071 má přednost modernizace Pathfinderu, po ní Scribe. Výchozí `main` je `a8f1531` s Pathfinderem 1.16.1 a Shellem 0.11.0. Modernizace je vydána 15. 12. 2026 jako Pathfinder 1.17.0 a Controls 0.5.0 (PF-RELEASE).
+
+## PF-RELEASE – schválené zadání · 15. 12. 2026
+
+- Vydat modernizaci z `feature/pathfinder-modernization` (`533cac2`, po rollbacku PNG experimentu se zachováním SVG artworků) jako Pathfinder 1.17.0 a Controls 0.5.0. Ostatní verze beze změny. Aktualizovat changelogy, roadmapu a stav předání. Zachovat dokumentaci SET-01 až SET-12 a RH-080.
+- Fast-forward pull schválen. Commit, push pracovní větve a merge do `main` bez přepisu historie, pokud se nezjistí blokátor.
+- Cílené ověření sestavení a vizuální kontrola po rollbacku PNG. Nejvýše 10 minut aktivního běhu testů mimo sestavení, malé izolované profily, bez plošné regrese a benchmarků.
+- Kompletní Release win-x64 v `artifacts/current` včetně XmlWorkeru. Bez nových funkcí, Scribe a modernizace Nastavení.
 
 ## PF-D – schválené zadání · 14. 12. 2026
 
@@ -213,17 +220,35 @@ Cíleně, izolované dočasné profily, bez skutečných dat a bez síťového s
   - plošná regrese (schválená výjimka)
   - starší externí sestavení při návratu verze
 
+## Závěrečný report PF-RELEASE · 15. 12. 2026
+
+**Vydáno.** Pathfinder 1.16.1 → 1.17.0, Controls 0.4.0 → 0.5.0. Ostatní komponenty beze změny verze: Shell 0.11.0, Core 0.6.0, Contracts 0.2.0, Integration 2.1.0, Backup 2.0.0, Restore 1.1.0, Storage 1.0.0, Profiles 1.1.0, Prism 0.8.0, Synapse 0.7.0, XmlWorker 0.4.0, Calendar 0.6.1, Memoir 0.1.0.
+
+- Výchozí stav odpovídal zadání: lokální i vzdálený `main` `a8f1531`, pracovní větev `533cac2`, pull nebyl potřeba. Cizí změna `tests/RadimHub.ImageBatch.Tests/packages.lock.json` zůstala necommitovaná a nedotčená.
+- Mezi kandidátem PF-D `42da106` a `533cac2` se změnila jen dokumentace (`docs/`: SET-01 až SET-12, RH-080, roadmapa). PNG experiment (`1defeb0`, `75a0d3b`) je v historii zachován a revert `533cac2` vrátil kód, testy i assety bajtově do stavu `42da106`. Původní SVG artworky platí.
+- Commit `5709cbe` zvýšil verze, doplnil changelogy a do publikovaného smoke testu přidal snímek Domů. Jiný kód se nezměnil.
+- Sestavení: kompletní Release win-x64 z `5709cbe`, framework-dependent, bez symbolů, bez chyb a varování (asi 1,5 minuty).
+
+### Nově provedené ověření
+
+Aktivní běh testů asi 10 s, izolovaný dočasný profil, bez skutečných dat.
+
+- `--pathfinder-published` proti `artifacts/current/RadimHub.Shell.exe` prošel (1/1, 10 s). Modul použil izolovaný `links.json`, Shell se čistě ukončil přes nabídku v tray s návratovým kódem 0 a žádný proces nezůstal.
+- Vizuální kontrola po rollbacku PNG ze snímků v `artifacts/pf-release/published`:
+  - Domů: karty Prism, Synapse, Pathfinder, Calendar a Memoir mají původní vektorové artworky, verze karet odpovídají csproj (Pathfinder v1.17.0).
+  - Pathfinder: vektorový kompas v postranním panelu, tmavý motiv, stavová lišta „Pathfinder · v1.17.0“, rozložení shodné se snímkem PF-D.
+  - Pozorování: pod prázdným seznamem je na obou snímcích (PF-D i nyní) světlý vodorovný pruh, pravděpodobně posuvník panelu dlaždic vykreslený při snímání přes `DrawToBitmap`. Vydání ho nemění. Ve skutečném okně nebyl ověřen.
+- Převzato bez opakování (kód shodný s `42da106`): cílené testy PF-A až PF-D včetně `--pathfinder-pfd`, `--rozcestnik-theme`, `--pathfinder-pfb`, `--pathfinder-pfc`, `--settings-rozcestnik-b31` a sestavení konzumentů Controls.
+- Neověřeno: fyzické tažení myší, skutečný pomalý síťový server (jen simulace), fyzické DPI mimo 100 %, plošná regrese (schválená výjimka), starší externí sestavení při návratu verze. Omezení návratu ke starší verzi viz PF-D.
+
 ## Stav předání
 
-PF-A až PF-D jsou dokončeny na `feature/pathfinder-modernization` (RH-001, RH-002, RH-019, RH-020, RH-021, RH-022, RH-053 a oprava otevírání síťových cílů). Implementace PF-D je v `42da106`.
+Modernizace Pathfinderu (PF-A až PF-D: RH-001, RH-002, RH-019, RH-020, RH-021, RH-022, RH-053 a oprava otevírání síťových cílů) je vydána jako Pathfinder 1.17.0 a Controls 0.5.0 a sloučena merge commitem do `main` bez přepisu historie.
 
-Kompletní Release win-x64 je v `artifacts/current` z commitu `42da106`:
+Kompletní Release win-x64 je v `artifacts/current` z commitu `5709cbe` (kód je shodný s výsledným `main`, další commity mění jen dokumentaci):
 
 - 236 souborů včetně `RadimHub.Shell.exe` a `XmlWorker/RadimHub.XmlWorker.exe`
-- publikace bez chyb a varování
-- před výměnou neběžel žádný proces RadimHubu, uživatelovu aplikaci zavřel Radim
-- ProductVersion: Shell 0.11.0, Pathfinder 1.16.1, Controls 0.4.0, XmlWorker 0.4.0, vše `+42da106`
+- publikace bez chyb a varování, před výměnou neběžel žádný proces RadimHubu
+- ProductVersion: Shell 0.11.0, Pathfinder 1.17.0, Controls 0.5.0, Core 0.6.0, Integration 2.1.0, Backup 2.0.0, XmlWorker 0.4.0, vše `+5709cbe`
 
-Na jiném počítači je nutné sestavení zopakovat. Verze ani changelogy se nezměnily, návrh je výše.
-
-Doporučený další krok: Radim vyzkouší `artifacts/current`, hlavně fyzické tažení myší, síťové odkazy a ikony. Potom rozhodne o vydání (verze 1.17.0 a 0.5.0, changelogy, merge do `main`). RH-080 zůstává v backlogu. Bez merge, tagu a vydání. Scribe ani další etapa nebyly zahájeny.
+Na jiném počítači je nutné sestavení zopakovat. RH-068, RH-080 a náhrada části cesty zůstávají v backlogu. Doporučený další krok: Radim v běžném provozu vyzkouší fyzické tažení myší a skutečné síťové odkazy. Scribe ani modernizace Nastavení nebyly zahájeny.
