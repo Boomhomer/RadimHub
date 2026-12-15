@@ -4,10 +4,5 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../VisualIdentity/*.cs" Link="VisualIdentity/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../../assets/branding/memoir-artwork.png" LogicalName="RadimHub.Controls.Artwork.Memoir" />
-    <EmbeddedResource Include="../../../assets/branding/pathfinder-artwork.png" LogicalName="RadimHub.Controls.Artwork.Pathfinder" />
-    <EmbeddedResource Include="../../../assets/branding/prism-artwork.png" LogicalName="RadimHub.Controls.Artwork.Prism" />
-    <EmbeddedResource Include="../../../assets/branding/synapse-artwork.png" LogicalName="RadimHub.Controls.Artwork.Synapse" />
-    <EmbeddedResource Include="../../../assets/branding/calendar-artwork.png" LogicalName="RadimHub.Controls.Artwork.Calendar" />
   </ItemGroup>
 </Project>

@@ -25,8 +25,7 @@ public sealed class WorkspaceBackdrop : IDisposable
     private readonly ModuleIdentity _identity;
     private readonly Func<IEnumerable<Rectangle>>? _occupied;
     private readonly bool _horizontalScrollRepaints;
-    private Bitmap? _cache, _source;
-    private bool _vectorOnly;
+    private Bitmap? _cache;
     private (Size Size, bool Dark) _cacheKey;
     private bool _dark = true;
     private bool _updating;
@@ -102,8 +101,6 @@ public sealed class WorkspaceBackdrop : IDisposable
         _surface.DpiChangedAfterParent -= OnChanged;
         _cache?.Dispose();
         _cache = null;
-        _source?.Dispose();
-        _source = null;
     }
 
     private void OnSurfacePaint(object? sender, PaintEventArgs e) => Paint(e.Graphics, _surface);
@@ -143,20 +140,10 @@ public sealed class WorkspaceBackdrop : IDisposable
         if (_cache is not null && _cacheKey == (size, _dark)) return _cache;
         _cache?.Dispose();
         var art = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-        // The decoded raster source is kept for later sizes and themes; it stays null for vector-only modules.
-        if (!_vectorOnly && _source is null) { _source = ModuleArtworkImage.CreateSource(_identity.Motif); _vectorOnly = _source is null; }
-        Bitmap? source = _source;
         using (Graphics g = Graphics.FromImage(art))
         {
             g.Clear(Color.Transparent);
-            if (source is not null)
-            {
-                // Fitted to the motif box with the source's aspect and the same faint opacity as the vector motif.
-                Rectangle target = Rectangle.Round(ModuleArtworkImage.Target(new RectangleF(0, 0, size.Width, size.Height), source.Size));
-                using Bitmap image = ModuleArtworkImage.Render(source, target.Size, _dark, 72 / 255f);
-                g.DrawImage(image, target);
-            }
-            else ModuleArtworkDrawing.Draw(g, new RectangleF(0, 0, size.Width, size.Height), _identity.Motif,
+            ModuleArtworkDrawing.Draw(g, new RectangleF(0, 0, size.Width, size.Height), _identity.Motif,
                 _identity.Ink(_dark), _identity.AccentFor(_dark), ArtworkMode.Background);
         }
         _cacheKey = (size, _dark);

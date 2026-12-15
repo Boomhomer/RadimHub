@@ -161,28 +161,6 @@ public sealed class ModuleBrandHeader : TableLayoutPanel
             Invalidate();
         }
 
-        private Bitmap? _source, _scaled;
-        private (Size Size, bool Dark) _scaledKey;
-        private bool _vectorOnly;
-        // Raster artwork rendered once per size and theme; null when the module has only vector artwork.
-        private Bitmap? Raster(RectangleF bounds)
-        {
-            if (_vectorOnly) return null;
-            _source ??= ModuleArtworkImage.CreateSource(_identity.Motif);
-            if (_source is null) { _vectorOnly = true; return null; }
-            Size size = Rectangle.Round(ModuleArtworkImage.Target(bounds, _source.Size)).Size;
-            if (_scaled is not null && _scaledKey == (size, _dark)) return _scaled;
-            _scaled?.Dispose();
-            _scaledKey = (size, _dark);
-            return _scaled = ModuleArtworkImage.Render(_source, size, _dark);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { _scaled?.Dispose(); _source?.Dispose(); _scaled = _source = null; }
-            base.Dispose(disposing);
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -191,11 +169,6 @@ public sealed class ModuleBrandHeader : TableLayoutPanel
             if (height <= 0) return;
             float width = height * aspect;
             var bounds = new RectangleF((Width - width) / 2, (Height - height) / 2, width, height);
-            if (Raster(bounds) is { } image)
-            {
-                e.Graphics.DrawImage(image, Rectangle.Round(ModuleArtworkImage.Target(bounds, _source!.Size)));
-                return;
-            }
             ModuleArtworkDrawing.Draw(e.Graphics, bounds, _identity.Motif, _identity.Ink(_dark), _identity.AccentFor(_dark),
                 ArtworkMode.Hero, emphasized: true);
         }
