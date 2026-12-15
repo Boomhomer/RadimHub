@@ -239,7 +239,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Uzavřeno v ADX, pravý panel Domů |
 | RH-071 | System Tray Integration – provoz celého RadimNexusu v systémové oblasti Windows | Vydáno 14. 12. 2026 |
 | RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Uzavřeno a vydáno 13. 12. 2026 |
-| RH-080 | Samostatně svisle posuvné sidebary: levé navigační a pravé informační či nastavovací panely se posouvají nezávisle na hlavní ploše i sobě navzájem. Kolečko nad panelem, posuvník při nedostatku místa, pevná záhlaví a ovládání, zachování pozice při přepínání záložek. Domů, InfoCenter, Nastavení a moduly, přednostně společné řešení ([designový standard](MODULE_DESIGN_GUIDELINES.md#6-umístění-a-rozložení)) | Schválený požadavek (14. 12. 2026), zatím bez implementace |
+| RH-080 | Samostatně svisle posuvné sidebary: levé navigační a pravé informační či nastavovací panely se posouvají nezávisle na hlavní ploše i sobě navzájem. Kolečko nad panelem, posuvník při nedostatku místa, pevná záhlaví a ovládání, zachování pozice při přepínání záložek. Domů, InfoCenter, Nastavení a moduly, přednostně společné řešení ([designový standard](MODULE_DESIGN_GUIDELINES.md#6-umístění-a-rozložení)) | Implementováno v SET-F na `feature/settings-modernization` (15. 12. 2026), čeká na schválení a vydání |
 
 ### Prism (Image Converter)
 | ID | Požadavek a zbývající rozsah | Stav |

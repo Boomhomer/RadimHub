@@ -20,6 +20,8 @@ public sealed class MainForm : Form
     private readonly HomeDashboard _info;
     private readonly HubButton _hideInfo = new() { Name = "HideInfoCenter", Text = "Skrýt", AccessibleName = "Skrýt InfoCenter", Chrome = true };
     private readonly Label _infoTitle = new() { Text = "InfoCenter", AutoSize = true };
+    /// <summary>RH-080: the InfoCenter content scrolls on its own below the fixed title and Skrýt.</summary>
+    private readonly Panel _infoScroll = new() { Name = "InfoCenterScroll", AccessibleName = "Obsah InfoCenteru" };
     private HomeAppearance _appearance = new();
     private readonly HubHeader _header = new();
     private readonly HubStatusBar _statusBar = new();
@@ -111,8 +113,9 @@ public sealed class MainForm : Form
         _info = new HomeDashboard(_home.Data, host.Available.Any(m => m.Id == "Kalendar"),
             () => _statusBar.ShowDetails(), () => OpenModule("Kalendar"), infoCenter: true);
         _desktop.First.Controls.Add(_home);
-        _desktop.Second.AutoScroll = true;
-        _desktop.Second.Controls.AddRange([_infoTitle, _hideInfo, _info]);
+        _infoScroll.Controls.Add(_info);
+        PanelScroll.Attach(_infoScroll);
+        _desktop.Second.Controls.AddRange([_infoTitle, _hideInfo, _infoScroll]);
         _hideInfo.Click += (_, _) =>
         {
             _homeButton.Focus();
@@ -252,13 +255,15 @@ public sealed class MainForm : Form
         if (_desktop.Panels != RatioSplitPanels.Both || panel.Width == 0) return;
         int Px(int value) => (int)Math.Round(value * panel.DeviceDpi / 96d);
         int width = Math.Max(1, panel.Width - SystemInformation.VerticalScrollBarWidth - Px(32));
-        int y = panel.AutoScrollPosition.Y;
-        _infoTitle.Location = new Point(Px(16), y + Px(16));
-        _hideInfo.SetBounds(Px(16) + width - Px(76), y + Px(8), Px(76), Px(34));
-        _info.SetBounds(Px(16), y + Px(52), width, _info.HeightForWidth(width));
-        panel.AutoScrollMinSize = new Size(0, _info.Bottom - y + Px(16));
+        // The title row stays in place; only the content below it scrolls.
+        _infoTitle.Location = new Point(Px(16), Px(16));
+        _hideInfo.SetBounds(Px(16) + width - Px(76), Px(8), Px(76), Px(34));
+        _infoScroll.SetBounds(0, Px(48), panel.ClientSize.Width, Math.Max(1, panel.ClientSize.Height - Px(48)));
+        int y = _infoScroll.AutoScrollPosition.Y;
+        _info.SetBounds(Px(16), y + Px(4), width, _info.HeightForWidth(width));
+        _infoScroll.AutoScrollMinSize = new Size(0, _info.Bottom - y + Px(16));
         // Recompute the scroll range after the split has resized a previously hidden panel.
-        if (panel.HorizontalScroll.Visible) panel.PerformLayout();
+        if (_infoScroll.HorizontalScroll.Visible) _infoScroll.PerformLayout();
     }
 
     public void ShowHome()
@@ -305,7 +310,8 @@ public sealed class MainForm : Form
         _desktop.ApplyTheme(ControlTokens.For(palette.IsDark), palette.Accent);
         _info.Palette = _hideInfo.Palette = palette;
         _infoTitle.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : palette.Text;
-        _desktop.Second.BackColor = _info.BackColor = _hideInfo.BackColor =
+        PanelScroll.ApplyTheme(_infoScroll, palette.IsDark);
+        _desktop.Second.BackColor = _infoScroll.BackColor = _info.BackColor = _hideInfo.BackColor =
             SystemInformation.HighContrast ? SystemColors.Window : palette.Chrome;
         _settings?.ApplyTheme(_theme);
         _host.ApplyTheme(_theme);

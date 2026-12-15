@@ -176,14 +176,14 @@ používá tlumený text a ikonu. Delší názvy se zalomí do dvou řádků. Na
 rozsah se použije výpustka a celý text poskytne přístupný název. Skupiny
 Rozcestníku zpřístupňují celé názvy i v tooltipu.
 
-**Samostatně posuvné sidebary (RH-080, schválený požadavek 14. 12. 2026, zatím
-neimplementováno).** Levé navigační a pravé informační či nastavovací panely se
+**Samostatně posuvné sidebary (RH-080, implementováno v SET-F 15. 12. 2026).** Levé navigační a pravé informační či nastavovací panely se
 posouvají svisle nezávisle na hlavní ploše i na ostatních panelech. Kolečko myši
 posouvá panel, nad kterým je ukazatel. Při nedostatku místa se zobrazí posuvník.
 Záhlaví panelu a jeho ovládací prvky zůstávají pevné a dostupné. Pozice posunu se
 zachová při přepínání záložek. Platí pro relevantní rozvržení Domů, InfoCenter,
 Nastavení a moduly. Přednost má společné řešení ve sdílených ovládacích prvcích
-před úpravami jednotlivých modulů. Implementace vyžaduje samostatné schválení.
+před úpravami jednotlivých modulů: posuvný panel se napojí přes `PanelScroll.Attach`
+(Controls); `ModuleSidebar` to dělá sám, motiv posuvníku nastaví `PanelScroll.ApplyTheme`.
 
 Obsah sidebaru určuje modul. Rozcestník kombinuje skupiny, jejich správu a
 Nastavení. Image Converter používá místo navigace nastavení výstupu a akci

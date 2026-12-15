@@ -17,6 +17,8 @@ internal static partial class RadimNexusTests
         run("SET-D: O aplikaci overview, history and visuals in both themes", () => AboutPage(screenshots));
         run("SET-E: the four home layouts in both themes, normal and narrow window", () => HomeLayoutShots(screenshots));
         run("SET-E: dock launches modules, scrolls on its own, stays at the bottom and returns its tiles", DockBehavior);
+        run("SET-F: shared panel scroll - wheel under the pointer, value controls untouched, position kept", PanelScrollRules);
+        run("SET-F: Dashboard panel, InfoCenter and Settings scroll on their own with fixed headers", () => IndependentPanels(screenshots));
     }
 
     private static T Named<T>(Control root, string name) where T : Control =>
@@ -280,6 +282,98 @@ internal static partial class RadimNexusTests
         // Another layout takes the tiles back to the home.
         form.ChangeSettingsLayout(HomeLayoutKind.ClassicGrid); Settle(home);
         Check(!dock.Visible && dock.Controls.Count == 0 && home.Cards.All(card => card.Parent == home && card.Visible), "Tiles not returned");
+    }
+
+    private static void Wheel(Control control, int delta)
+    {
+        var screen = control.PointToScreen(new Point(control.Width / 2, control.Height / 2));
+        SendMessage(control.Handle, 0x020A, unchecked((nint)((delta << 16) & 0xFFFF0000)), (nint)((screen.Y << 16) | (screen.X & 0xFFFF)));
+        UiEvents();
+    }
+
+    private static void PanelScrollRules()
+    {
+        using var form = new Form { ClientSize = new(400, 300), StartPosition = FormStartPosition.Manual, Location = new(20, 20) };
+        var panel = new Panel { Dock = DockStyle.Fill };
+        var other = new TextBox { Dock = DockStyle.Top };
+        var combo = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new(10, 10), Width = 200 };
+        combo.Items.AddRange(["A", "B", "C"]);
+        combo.SelectedIndex = 1;
+        var tall = new Label { Location = new(10, 60), Size = new(100, 1200), Text = "obsah" };
+        panel.Controls.AddRange([combo, tall]);
+        form.Controls.AddRange([panel, other]);
+        PanelScroll.Attach(panel);
+        Check(PanelScroll.IsAttached(panel) && panel.AutoScroll, "Not attached");
+        form.Show(); other.Focus(); UiEvents();
+        Check(panel.VerticalScroll.Visible && !panel.HorizontalScroll.Visible, "Scroll bar only when needed");
+        Wheel(combo, -120);
+        Check(combo.SelectedIndex == 1 && panel.AutoScrollPosition.Y < 0, $"Wheel over an unfocused combo: index {combo.SelectedIndex}, scroll {panel.AutoScrollPosition}");
+        Wheel(tall, -120);
+        int y = panel.AutoScrollPosition.Y;
+        Check(y < 0, "Wheel over a label did not scroll the panel");
+        panel.Visible = false; UiEvents();
+        panel.AutoScrollPosition = Point.Empty;
+        panel.Visible = true; UiEvents(); UiEvents();
+        Check(panel.AutoScrollPosition.Y == y, $"Position not kept: {panel.AutoScrollPosition.Y} vs {y}");
+        Check(PanelScroll.IsAttached(new ModuleSidebarStack()), "Module sidebars do not use the shared scroll");
+        form.Close();
+    }
+
+    private static void IndependentPanels(string? screenshots)
+    {
+        foreach (bool dark in new[] { true, false })
+        {
+            using var shell = new HomeShell(new() { Notes = true, InfoCenter = true }, dark, new Size(1600, 760));
+            var form = shell.Form;
+            HubHome home = shell.Home;
+            form.ChangeSettingsLayout(HomeLayoutKind.DashboardWorkspace);
+            home.AutoScrollPosition = Point.Empty; Settle(home);
+            Panel side = home.AppPanel;
+            Check(side.Visible && home.Cards.All(card => card.Parent == side) && PanelScroll.IsAttached(side), "Dashboard panel");
+            Check(side.VerticalScroll.Visible, "Dashboard panel does not scroll at 760 px");
+            // The wheel over a tile scrolls the panel, not the home.
+            int homeY = home.AutoScrollPosition.Y;
+            Wheel(home.Cards[0], -240);
+            Check(side.AutoScrollPosition.Y < 0 && home.AutoScrollPosition.Y == homeY, $"Panel wheel: side {side.AutoScrollPosition}, home {home.AutoScrollPosition}");
+            int sideY = side.AutoScrollPosition.Y;
+            Shot(form, screenshots, "set-f-dashboard-panel-" + (dark ? "dark" : "light"));
+            // The home scrolls without moving the panel.
+            if (home.VerticalScroll.Visible)
+            {
+                SendMessage(home.Handle, 0x0115, 3, 0); UiEvents();
+                Check(home.AutoScrollPosition.Y < 0 && side.Top == 0 && side.Height == home.ClientSize.Height && side.AutoScrollPosition.Y == sideY,
+                    "Panel moved with the home");
+                home.AutoScrollPosition = Point.Empty; Settle(home);
+            }
+            // A round trip through another layout and a module keeps the panel position.
+            form.ChangeSettingsLayout(HomeLayoutKind.ClassicGrid); Settle(home);
+            Check(!side.Visible && home.Cards.All(card => card.Parent == home), "Tiles not returned from the panel");
+            form.ChangeSettingsLayout(HomeLayoutKind.DashboardWorkspace); Settle(home);
+            Check(side.Visible && home.Cards.All(card => card.Parent == side), "Panel not restored");
+
+            // InfoCenter: the title row stays, the content scrolls.
+            var info = Named<Panel>(form, "InfoCenterScroll");
+            var hide = Named<HubButton>(form, "HideInfoCenter");
+            Check(info.Visible && PanelScroll.IsAttached(info), "InfoCenter scroll");
+            // Today's InfoCenter content fits even the minimum window (600 px) at 100 %; overflow happens with
+            // more cards or larger text scaling, so the test enlarges the scroll extent to exercise it.
+            Point hideAt = hide.Location;
+            info.AutoScrollMinSize = new Size(0, info.Height + 400); UiEvents();
+            Check(info.VerticalScroll.Visible, "InfoCenter cannot scroll");
+            Wheel(info, -360);
+            Check(info.AutoScrollPosition.Y < 0 && hide.Location == hideAt && hide.Bottom <= info.Top + 2, "InfoCenter header moved");
+            Shot(form, screenshots, "set-f-infocenter-" + (dark ? "dark" : "light"));
+
+            // Settings: the page keeps its position when another section is shown and back.
+            OpenSettings(form, "SettingsSection1");
+            var page = Descendants(form).OfType<SettingsPage>().Single(p => p.Visible);
+            Check(PanelScroll.IsAttached(page.Scroller) && PanelScroll.IsAttached(Named<Panel>(form, "SettingsMenu")), "Settings panels");
+            page.Scroller.AutoScrollPosition = new Point(0, 300); UiEvents();
+            int pageY = page.Scroller.AutoScrollPosition.Y;
+            Named<HubButton>(form, "SettingsSection0").PerformClick(); UiEvents();
+            Named<HubButton>(form, "SettingsSection1").PerformClick(); UiEvents(); UiEvents();
+            Check(pageY < 0 && page.Scroller.AutoScrollPosition.Y == pageY, $"Settings position: {page.Scroller.AutoScrollPosition.Y} vs {pageY}");
+        }
     }
 
     private static void Shot(Form form, string? screenshots, string name)

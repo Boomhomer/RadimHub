@@ -248,7 +248,35 @@ Odhad: menší až střední blok.
 - Neověřeno: fyzické DPI nad 100 %, skutečné kolečko myši a dotykové posouvání (testy posílají zprávy oknu), vzhled
   posuvníku pásu ve vysokém kontrastu.
 
+## SET-F – Nezávislý posuv bočních panelů (RH-080)
+
+**Hotovo.**
+
+- Společné řešení v Controls: `PanelScroll` (`src/Shared/Controls/PanelScroll.cs`). `Attach(panel)` zapne posuv
+  panelu a pohlídá jeho potomky: kolečko nad nezaměřeným rozbalovacím seznamem, posuvníkem, číselníkem nebo datem
+  hodnotu nezmění a posune panel (zaměřený prvek kolečko dál ovládá). Seznamy, víceřádková pole a vnořené posuvné
+  panely se posouvají samy. Pozice posunu se při skrytí panelu (přepnutí záložky, stránky) uloží a po zobrazení
+  obnoví. `ApplyTheme` dá posuvníku světlý nebo tmavý systémový vzhled.
+- Pokryté panely: všechny `ModuleSidebar` (Prism včetně nastavení výstupu, Calendar, Memoir, Pathfinder, Synapse),
+  menu a stránky Nastavení, InfoCenter (obsah pod pevným názvem a tlačítkem Skrýt), levý panel modulů v Dashboard
+  Workspace (nově vlastní posuv, Domů se posouvá zvlášť) a vodorovný pás Application Docku ze SET-E.
+- Ponecháno: nadpis menu Nastavení se posouvá spolu se čtyřmi položkami (menu se vejde i do nejmenšího okna);
+  hlavní posuvník Domů zůstává systémový bez úpravy motivu.
+
+**Ověření (nově, 15. 12. 2026):**
+
+- `--settings-modernization --only "SET-"` 8/8, z toho nové SET-F: pravidla `PanelScroll` (kolečko pod ukazatelem,
+  hodnoty prvků nedotčené, pozice zachovaná při skrytí) a panel Dashboardu, InfoCenter a Nastavení v obou motivech
+  (1600×760; panel se posouvá sám, hlavní plocha stojí, záhlaví pevná). Obsah InfoCenteru se dnes vejde i do
+  nejmenšího okna (600 px) při 100 %, test proto přetečení simuluje zvětšením rozsahu posuvu.
+- `--radimnexus --only "RN-03.1|CAL-S3|CAL-S4|RN-04"` 21/21, `--memoir --only "ST-00|MEM-02B: Home board|ST-B|ST-A"`
+  4/4, `--settings-imageconverter` 34/34 (Prism sidebar), `--pathfinder-pfb` 1/1 (pořadí, výběr a hromadné akce
+  v Pathfinderu).
+- Snímky `artifacts/set/shots-f` (`set-f-dashboard-panel-*`, `set-f-infocenter-*`); zkontrolováno.
+- Neověřeno: fyzické DPI nad 100 %, skutečné kolečko a touchpad (testy posílají zprávy oknu), fyzické tažení myší
+  v Pathfinderu, Synapse sidebar samostatným UI testem (používá stejný `ModuleSidebar`).
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A, SET-C, SET-B, SET-D a SET-E hotovo, další je SET-F (nezávislý posuv bočních panelů,
-RH-080). Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.
+Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo; zbývá integrační ověření, kandidát v `artifacts/current`
+a předání ke schválení. Projekt jde sestavit; kandidát v `artifacts/current` zatím z této etapy nevznikl.

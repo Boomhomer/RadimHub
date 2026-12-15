@@ -31,18 +31,11 @@ internal sealed class HomeDockBar : Panel
     }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal ShellPalette Palette { get => _palette; set { _palette = value; BackColor = Surface; ThemeScrollBar(); Invalidate(); } }
-
-    [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern int SetWindowTheme(nint hwnd, string? app, string? id);
-
-    /// <summary>The bar's own scroll bar follows the theme (as in the Prism file list).</summary>
-    private void ThemeScrollBar()
+    internal ShellPalette Palette
     {
-        if (IsHandleCreated) SetWindowTheme(Handle, SystemInformation.HighContrast ? null : _palette.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+        get => _palette;
+        set { _palette = value; BackColor = Surface; RadimHub.Controls.PanelScroll.ApplyTheme(this, value.IsDark); Invalidate(); }
     }
-
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ThemeScrollBar(); }
 
     internal Color Surface => SystemInformation.HighContrast ? SystemColors.Window : _palette.Chrome;
 

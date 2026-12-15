@@ -43,11 +43,15 @@ public sealed class HubHome : Panel
     private readonly Control _divider = new() { Name = "HomeDivider", TabStop = false, AccessibleRole = AccessibleRole.Separator };
     /// <summary>SET-03: the launcher bar of Application Dock; it hosts the module tiles only while the dock is shown.</summary>
     private readonly HomeDockBar _dock = new() { TabIndex = 0 };
-    private readonly List<Control> _docked = [];
+    /// <summary>RH-080: the application panel of Dashboard Workspace; it scrolls on its own while the overview scrolls with the home.</summary>
+    private readonly Panel _side = new() { Name = "HomeAppPanel", AccessibleName = "Aplikační panel", Visible = false, TabIndex = 0 };
+    private readonly List<Control> _lentItems = [];
+    private ScrollableControl? _lent;
     private Control[] _homeOrder = [];
-    private Rectangle _dockBounds;
+    private Rectangle _dockBounds, _sideBounds;
     private int _dockReserve;
     internal HomeDockBar DockBar => _dock;
+    internal Panel AppPanel => _side;
     private readonly HubClock _clock;
     private readonly HomeDashboardData _data;
     private readonly HomeDashboard _dashboard;
@@ -151,7 +155,8 @@ public sealed class HubHome : Panel
         SuspendLayout();
         AutoScroll = true; Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
         // The launcher bar is first in the z-order: the main area of the dock scrolls under it.
-        Controls.AddRange([_dock, _clock, _divider]);
+        Controls.AddRange([_dock, _side, _clock, _divider]);
+        RadimHub.Controls.PanelScroll.Attach(_side);
         foreach (ModuleInfo module in registered)
         {
             var card = new ModuleCard(module) { TabIndex = _cards.Count };
@@ -232,8 +237,10 @@ public sealed class HubHome : Panel
         SuspendLayout();
         foreach (Group group in _groups)
             group.Heading.Visible = (group.Active.Count > 0 || ShowPlanned) && Mode != HomeLayoutKind.ApplicationDock;
-        MoveDock(Mode == HomeLayoutKind.ApplicationDock);
+        // The dock lends the tiles to its bar; Dashboard Workspace decides between its panel and the home in its layout.
+        if (Mode != HomeLayoutKind.DashboardWorkspace) Lend(Mode == HomeLayoutKind.ApplicationDock ? _dock : null);
         _dock.Visible = Mode == HomeLayoutKind.ApplicationDock;
+        if (Mode != HomeLayoutKind.DashboardWorkspace) _side.Visible = false;
         _metrics = new(Options, Mode switch
         {
             HomeLayoutKind.DashboardWorkspace => CardPresentation.Row,
@@ -281,6 +288,7 @@ public sealed class HubHome : Panel
             : Mode == HomeLayoutKind.DashboardWorkspace ? palette.Muted : palette.Text;
         _divider.BackColor = contrast ? SystemColors.WindowText : palette.Border;
         _dock.Palette = palette;
+        RadimHub.Controls.PanelScroll.ApplyTheme(_side, palette.IsDark);
         _clock.Palette = palette;
         _dashboard.Palette = palette;
         foreach (ModuleCard card in _buttons) card.Palette = palette;
@@ -300,7 +308,8 @@ public sealed class HubHome : Panel
         _clock.BackColor = canvas;
         _dashboard.BackColor = canvas;
         // The dock tiles sit on the surface of the launcher bar.
-        Color item = _docked.Count > 0 ? _dock.Surface : band;
+        Color item = _lent == _dock ? _dock.Surface : band;
+        _side.BackColor = BandColor;
         foreach (ModuleCard card in _buttons) card.BackColor = item;
         foreach (PlannedModuleCard card in _planned) card.BackColor = item;
     }
@@ -352,36 +361,42 @@ public sealed class HubHome : Panel
     protected override void OnSystemColorsChanged(EventArgs e) { base.OnSystemColorsChanged(e); ApplyPalette(_palette); }
 
     /// <summary>
-    /// Moves the tiles into the launcher bar for Application Dock and back to the home for the other layouts, at their
-    /// former child index, so the controls stay the same and in the same order (RN-03.1: a switch creates nothing).
+    /// Lends the tiles (with the category headings for the panel of Dashboard Workspace) to a scrolling container – the
+    /// launcher bar of Application Dock or the application panel – or returns them to the home in their former order. The
+    /// controls stay the same (RN-03.1: a switch creates nothing).
     /// </summary>
-    private void MoveDock(bool into)
+    private void Lend(ScrollableControl? host)
     {
-        if (into == _docked.Count > 0) return;
-        if (into)
+        if (host == _lent) return;
+        if (_lent is { } previous)
         {
-            _homeOrder = [.. Controls.Cast<Control>()];
-            _docked.AddRange(_buttons.Cast<Control>().Concat(_planned));
-            _dock.SuspendLayout();
-            foreach (Control item in _docked) _dock.Controls.Add(item);
-            _dock.ResumeLayout(false);
-            return;
+            SuspendLayout();
+            foreach (Control item in _lentItems) Controls.Add(item);
+            // The former order first, then anything added meanwhile (the pinned notes board).
+            Control[] order = [.. _homeOrder.Where(Controls.Contains), .. Controls.Cast<Control>().Except(_homeOrder)];
+            for (int i = 0; i < order.Length; i++) Controls.SetChildIndex(order[i], i);
+            ResumeLayout(false);
+            _lentItems.Clear();
+            _homeOrder = [];
+            previous.AutoScrollMinSize = Size.Empty;
+            _lent = null;
         }
-        SuspendLayout();
-        foreach (Control item in _docked) Controls.Add(item);
-        // The former order first, then anything added meanwhile (the pinned notes board).
-        Control[] order = [.. _homeOrder.Where(Controls.Contains), .. Controls.Cast<Control>().Except(_homeOrder)];
-        for (int i = 0; i < order.Length; i++) Controls.SetChildIndex(order[i], i);
-        ResumeLayout(false);
-        _docked.Clear();
-        _homeOrder = [];
-        _dock.AutoScrollMinSize = Size.Empty;
+        if (host is null) return;
+        _homeOrder = [.. Controls.Cast<Control>()];
+        _lentItems.AddRange(_buttons.Cast<Control>().Concat(_planned));
+        if (host == _side) _lentItems.AddRange(_groups.Select(group => group.Heading));
+        host.SuspendLayout();
+        foreach (Control item in _lentItems) host.Controls.Add(item);
+        host.ResumeLayout(false);
+        _lent = host;
+        UpdateBackColors();
     }
 
-    /// <summary>The bar stays at the bottom of the view while the home scrolls (scroll bar, wheel or focus).</summary>
+    /// <summary>The bar and the panel stay in place while the home scrolls (scroll bar, wheel or focus).</summary>
     private void KeepDock()
     {
         if (_dock.Visible && _dockBounds.Width > 0 && _dock.Bounds != _dockBounds) _dock.Bounds = _dockBounds;
+        if (_side.Visible && _sideBounds.Width > 0 && _side.Bounds != _sideBounds) _side.Bounds = _sideBounds;
     }
 
     protected override void WndProc(ref Message m)
@@ -563,11 +578,21 @@ public sealed class HubHome : Panel
         int clientWidth = ClientSize.Width - (VerticalScroll.Visible ? 0 : scroll);
         if (logicalWidth >= 1000 && _clock.ContentWidth < clientWidth * .57f)
         {
-            // The application panel on the left, the overview dominating the rest.
+            // The application panel on the left, the overview dominating the rest. RH-080: the panel stays in place and
+            // scrolls on its own; the overview, the notes and the clock scroll with the home.
             int panel = Px(Math.Clamp(logicalWidth * .26f, 300, 360 + 60 * t + 160 * layout.Extra));
             PanelBand = new Rectangle(0, 0, panel, ClientSize.Height);
-            int pad = Px(20 + 8 * t), inner = panel - pad * 2, rowX = pad - Px(8), rowWidth = inner + Px(16);
-            int panelBottom = ArrangeList(rowX, top, rowWidth, 1);
+            Lend(_side);
+            _sideBounds = new Rectangle(0, 0, panel - 1, ClientSize.Height);
+            _side.Bounds = _sideBounds;
+            _side.Visible = true;
+            int pad = Px(20 + 8 * t), rowX = pad - Px(8), sideTop = Px(20 + 6 * t) + _side.AutoScrollPosition.Y;
+            int Rows(int bar) => ArrangeList(rowX, sideTop, panel - 1 - bar - 2 * rowX, 1);
+            int panelBottom = Rows(0);
+            // A scroll bar takes its width from the rows, so they never run under it.
+            int bar = SystemInformation.VerticalScrollBarWidth;
+            if (panelBottom - _side.AutoScrollPosition.Y + Px(24) > _side.Height) panelBottom = Rows(bar - Px(8));
+            _side.AutoScrollMinSize = new Size(0, panelBottom - _side.AutoScrollPosition.Y + Px(24));
             int left = panel + Px(40 + 24 * t), right = clientWidth - Px(layout.Side);
             int available = Math.Max(Px(200), right - left), width = Math.Min(available, Px(1800 + 900 * layout.Extra));
             int x = left + (available - width) / 2;
@@ -581,10 +606,12 @@ public sealed class HubHome : Panel
             y = PlaceBoard(x, y, width);
             int clockBottom = PlaceClock(x + width, y + Px(24 + 8 * t), out int clockTop);
             ClockStacked = clockTop > ClientSize.Height - BottomMargin - _clock.Height + _scrollY;
-            return Math.Max(panelBottom, clockBottom);
+            return clockBottom;
         }
         // Compact: the application rows first, the overview below them.
         PanelBand = Rectangle.Empty;
+        _side.Visible = false;
+        Lend(null);
         int frameX = Px(layout.Left), frame = Px(layout.Width);
         int yy = ArrangeList(frameX, top, frame, frame >= Px(640) ? 2 : 1) + Px(12);
         Block = new Rectangle(frameX, top - _scrollY, frame, yy - top);
@@ -762,7 +789,7 @@ public sealed class HubHome : Panel
             _data.Stop();
             if (_form is not null) { _form.Resize -= OnFormResize; _form = null; }
             _tips.Dispose();
-            foreach (Label label in Controls.OfType<Label>()) if (label.Tag is Font font) font.Dispose();
+            foreach (Group group in _groups) if (group.Heading.Tag is Font font) font.Dispose();
         }
         base.Dispose(disposing);
     }

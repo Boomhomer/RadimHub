@@ -115,6 +115,7 @@ internal sealed class SettingsWorkspace : UserControl
             };
         }
         _sidebar.Controls.Add(menu);
+        PanelScroll.Attach(_sidebar);
         _layout.Controls.Add(_sidebar, 0, 0);
         _layout.Controls.Add(_pages, 1, 0);
         Controls.Add(_layout);
@@ -503,6 +504,15 @@ internal sealed class SettingsWorkspace : UserControl
             $"Moduly  •  {(_modules.Count == 0 ? "žádné" : string.Join(", ", _modules.Select(m => m.Name + " " + m.Version)))}";
     }
 
+    private static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (Control nested in Descendants(child)) yield return nested;
+        }
+    }
+
     internal void ApplyTheme(HubTheme theme)
     {
         _theme = theme;
@@ -517,6 +527,10 @@ internal sealed class SettingsWorkspace : UserControl
         // The menu column sits on the raised chrome surface, the pages on the canvas.
         Color menu = SystemInformation.HighContrast ? SystemColors.Window : palette.Chrome;
         SettingsPage.PaintTree(_sidebar, palette, menu);
+        // RH-080: the menu and every page scroll on their own; their scroll bars follow the theme.
+        PanelScroll.ApplyTheme(_sidebar, palette.IsDark);
+        foreach (var scroller in Descendants(this).OfType<ScrollableControl>().Where(PanelScroll.IsAttached))
+            PanelScroll.ApplyTheme(scroller, palette.IsDark);
         foreach (var item in _navigation) item.Surface = menu;
         _title.Palette = palette;
         _layouts.Palette = palette;
@@ -540,6 +554,7 @@ internal class SettingsPage : UserControl
         _target = Rows;
         Rows.ColumnStyles.Add(new(SizeType.Percent, 100));
         _scroll.Controls.Add(Rows);
+        PanelScroll.Attach(_scroll);
         Controls.Add(_scroll);
         var heading = Note(title);
         heading.Name = "SettingsPageTitle";

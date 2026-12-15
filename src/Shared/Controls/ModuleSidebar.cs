@@ -23,10 +23,12 @@ public static class ModuleLayoutTokens
 public sealed class ModuleSidebar : TableLayoutPanel
 {
     private readonly ModuleBrandHeader _brand;
+    private readonly Control _body;
 
     public ModuleSidebar(ModuleBrandHeader brand, Control body, Control? footer = null)
     {
         _brand = brand;
+        _body = body;
         AccessibleName = "Postranní panel modulu";
         TabStop = false;
         Dock = DockStyle.Fill;
@@ -59,6 +61,8 @@ public sealed class ModuleSidebar : TableLayoutPanel
         BackColor = tokens.Panel;
         ForeColor = tokens.Text;
         _brand.ApplyTheme(dark, tokens);
+        // RH-080: the scroll bar of a scrolling body follows the theme.
+        if (_body is ScrollableControl scroll && PanelScroll.IsAttached(scroll)) PanelScroll.ApplyTheme(scroll, dark);
         Invalidate();
     }
 
@@ -187,6 +191,8 @@ public sealed class ModuleSidebarStack : FlowLayoutPanel
         AutoScroll = true;
         FlowDirection = FlowDirection.TopDown;
         WrapContents = false;
+        // RH-080: the body of every module sidebar scrolls on its own below the fixed brand header and footer.
+        PanelScroll.Attach(this);
     }
 
     protected override void OnLayout(LayoutEventArgs levent)
