@@ -67,7 +67,8 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly IReadOnlyList<ModuleInfo> _modules;
     private readonly TaskService _tasks;
     private readonly string? _dataRoot;
-    private readonly SettingsAbout _about;
+    private readonly Func<Control>?[] _lazy;
+    private SettingsAbout? _about;
     private Func<StorageUsage>? _measureUsage;
     private bool _measuring, _syncing;
     private HubTheme _theme;
@@ -217,11 +218,15 @@ internal sealed class SettingsWorkspace : UserControl
             _work.Changed += refreshTaskStatus;
         }
         // SET-D: O aplikaci with the inner cards Přehled aplikace and Historie změn.
-        _about = new SettingsAbout(modules, adapters is { Synthetic: true });
-        _content = [appearance, General(tray, saveTray, login),
-            adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
+        // SET-R01: Zálohování a údržba and O aplikaci are built when they are first opened; until then the V2 pages do not
+        // exist, exactly as before the first opening of Settings (their checks run when a page acts, never here).
+        bool synthetic = adapters is { Synthetic: true };
+        _lazy = [null, null,
+            () => adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work, maintenance),
-            _about];
+            () => _about = new SettingsAbout(modules, synthetic)];
+        _content = [appearance, General(tray, saveTray, login),
+            new Panel { Name = "SettingsBackupsHost", Margin = Padding.Empty }, new Panel { Name = "SettingsAboutHost", Margin = Padding.Empty }];
         foreach (var page in _content)
         {
             page.Dock = DockStyle.Fill;
@@ -449,6 +454,16 @@ internal sealed class SettingsWorkspace : UserControl
     private void ShowSection(int index)
     {
         _section = index;
+        // SET-R01: a hidden page is not docked; give it its final size before it shows, so it is laid out once at that width.
+        if (!_content[index].Visible) _content[index].Bounds = _pages.DisplayRectangle;
+        if (_lazy[index] is { } build)
+        {
+            _lazy[index] = null;
+            var page = build();
+            page.Dock = DockStyle.Fill;
+            _content[index].Controls.Add(page);
+            ApplyTheme(_theme);
+        }
         for (int i = 0; i < _content.Length; i++)
         {
             _content[i].Visible = i == index;
@@ -534,7 +549,7 @@ internal sealed class SettingsWorkspace : UserControl
         foreach (var item in _navigation) item.Surface = menu;
         _title.Palette = palette;
         _layouts.Palette = palette;
-        _about.ApplyTheme(palette);
+        _about?.ApplyTheme(palette);
     }
 }
 
@@ -548,10 +563,16 @@ internal class SettingsPage : UserControl
     private readonly ToolTip _tips = new() { AutoPopDelay = 15000, InitialDelay = 400 };
     private TableLayoutPanel _target;
     private TableLayoutPanel? _section;
+    // SET-R01: while a page is being built nothing is laid out; every added row used to lay the whole page out again (seconds
+    // for the backup pages). The layout resumes once, when the page gets its handle: a page on a hidden card is not laid out
+    // until it is first shown.
+    private List<Control>? _building = [];
 
     internal SettingsPage(string title)
     {
         _target = Rows;
+        Hold(this);
+        Hold(Rows);
         Rows.ColumnStyles.Add(new(SizeType.Percent, 100));
         _scroll.Controls.Add(Rows);
         PanelScroll.Attach(_scroll);
@@ -562,6 +583,27 @@ internal class SettingsPage : UserControl
         heading.Margin = new(0, 0, 3, 14);
         _scroll.Resize += (_, _) => FitWidth();
         Rows.SizeChanged += (_, _) => Fit(Rows);
+    }
+
+    private void Hold(Control control)
+    {
+        if (_building is null) return;
+        control.SuspendLayout();
+        _building.Add(control);
+    }
+
+    /// <summary>Lays the built page out once (SET-R01); later rows are laid out as they come. Called on the first handle.</summary>
+    internal void EndBuild()
+    {
+        if (_building is not { } held) return;
+        _building = null;
+        for (int i = held.Count - 1; i >= 0; i--) held[i].ResumeLayout(i == 0);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        EndBuild();
+        base.OnHandleCreated(e);
     }
 
     /// <summary>The scrolling surface of the page (RH-080: it scrolls on its own, independent of the menu).</summary>
@@ -578,6 +620,8 @@ internal class SettingsPage : UserControl
     internal SettingsCard Section(string title, HubIcon icon, string? name = null)
     {
         var card = new SettingsCard(title, icon) { Name = name ?? "" };
+        Hold(card);
+        Hold(card.Body);
         Rows.Controls.Add(card);
         _section = _target = card.Body;
         card.Body.SizeChanged += (_, _) => Fit(card.Body);
@@ -590,6 +634,8 @@ internal class SettingsPage : UserControl
     internal SettingsDetails BeginDetails(string name, string title = "Podrobnosti")
     {
         var details = new SettingsDetails(title, name);
+        Hold(details);
+        Hold(details.Body);
         Place(details, span: true);
         _target = details.Body;
         details.Body.SizeChanged += (_, _) => Fit(details.Body);

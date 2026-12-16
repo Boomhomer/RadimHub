@@ -381,6 +381,21 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   testy, zálohy na izolovaném profilu, vizuální kontrola obou motivů a zúženého okna. Stav SET-R01–R16 sem. Kandidát
   Release win-x64 v `artifacts/current` po ukončení běžící aplikace, ověření startu a ukončení, push ověřit `ls-remote`.
 
+### Stav SET-R01 až SET-R16
+
+- **SET-R01 – hotovo.** Příčina: každý přidaný řádek `SettingsPage` znovu rozvrhl celou stránku (vnořené AutoSize
+  `TableLayoutPanel` a přepočet zalomení), u stránek záloh se stovkou prvků to dělalo sekundy. Oprava: stránka, tabulka
+  řádků, karty sekcí a Podrobnosti mají během stavby pozastavené rozvržení a rozvrhnou se jednou při vytvoření handle;
+  skrytá stránka dostane před zobrazením konečnou velikost. Zálohování a údržba a O aplikaci se sestaví až při prvním
+  otevření sekce (stránky V2 do té doby neexistují stejně jako před prvním otevřením Nastavení; jejich kontroly běží až
+  při akci, nic se neobchází). Stav formulářů, koncepty i skrytí/zobrazení záložky beze změny.
+  Měření (`--backup-v2-lab set-r01`, izolovaný kořen, Release, stejné PC 16. 12. 2026, 3 běhy; PC zatížené, rozptyl až
+  2×): první otevření **12–24 s → 0,8–1,3 s**, opakované otevření (nová instance po zavření záložky) **6–31 s →
+  0,3–0,6 s**, sestavení tří stránek V2 4,5–9 s → 0,2–0,3 s. První přepnutí na Zálohování a údržba 1,5–2,4 s (včetně
+  líného sestavení), O aplikaci 0,7–1,5 s; návrat na skrytou záložku okamžitě. Orientační cíl 500/150 ms splněn
+  není: zbytek je vytvoření oken (každý popisek WinForms je samostatné okno, Vzhled jich má přes sto) a jedno
+  rozvržení; další zrychlení by vyžadovalo přestavbu stránek na méně ovládacích prvků (mimo přiměřený rozsah).
+
 ## Stav předání
 
 Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B)
