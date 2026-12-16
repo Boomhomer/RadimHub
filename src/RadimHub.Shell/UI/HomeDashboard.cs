@@ -484,7 +484,9 @@ public sealed class HomeDashboard : Control
 
     private Color Color(Tone tone, bool contrast) => contrast ? SystemColors.WindowText : tone switch
     {
-        Tone.Muted => _palette.Muted,
+        // SET-R11/R12: the secondary lines of the Editorial and Dock overview read a step stronger.
+        Tone.Muted => Presentation is OverviewPresentation.Hero or OverviewPresentation.Editorial
+            ? ModuleCard.Blend(_palette.Muted, _palette.Text, 30) : _palette.Muted,
         Tone.Accent => _palette.AccentLight,
         Tone.Warning => _palette.IsDark ? System.Drawing.Color.FromArgb(240, 190, 90) : System.Drawing.Color.FromArgb(150, 92, 0),
         Tone.Error => _palette.Error,

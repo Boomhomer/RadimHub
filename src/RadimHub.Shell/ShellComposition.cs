@@ -150,7 +150,8 @@ internal sealed class ShellComposition
         {
             StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory, Paths.Root),
             DataRoot = Paths.Root,
-            V2Pages = v2.Pages
+            V2Pages = v2.Pages,
+            V2Work = v2.Attach
         };
         V2 = v2;
         // The home overview (RN-03.1) reads only: the Calendar file without opening the module and the evidence of the

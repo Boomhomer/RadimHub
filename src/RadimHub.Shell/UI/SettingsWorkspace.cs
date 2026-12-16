@@ -28,6 +28,9 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
     /// synthetic host. Only the production composition supplies them.
     /// </summary>
     internal Func<SettingsWork, IReadOnlyList<(string Title, SettingsPage Page)>>? V2Pages { get; init; }
+
+    /// <summary>SET-R01: attaches the work of Settings to Backup V2 when Settings opens; the pages follow lazily.</summary>
+    internal Action<SettingsWork>? V2Work { get; init; }
 }
 
 /// <summary>
@@ -223,6 +226,7 @@ internal sealed class SettingsWorkspace : UserControl
         // SET-R01: Zálohování a údržba and O aplikaci are built when they are first opened; until then the V2 pages do not
         // exist, exactly as before the first opening of Settings (their checks run when a page acts, never here).
         bool synthetic = adapters is { Synthetic: true };
+        adapters?.V2Work?.Invoke(_work);
         _lazy = [null, null,
             () => adapters is null ? Unavailable(Sections[2].Title, "Zálohování a obnovení dat modulů zatím nejsou integrované.")
                 : new SettingsBackups(adapters, _work, maintenance),

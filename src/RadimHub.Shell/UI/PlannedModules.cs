@@ -82,6 +82,11 @@ public sealed class PlannedModuleCard : Control
         using var dashed = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1) { DashPattern = [4, 3] };
         using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
         g.DrawPath(dashed, shape);
+        if (Metrics.RowItem)
+        {
+            PaintQuietRow(g, w, h, contrast, name);
+            return;
+        }
 
         float pad = Metrics.Pad;
         // SET-R17: a quiet glyph of 40 % of the card height in every style, without an identity of its own; the
@@ -102,6 +107,21 @@ public sealed class PlannedModuleCard : Control
             new(pad, y + titleHeight + 2, width, badgeHeight));
     }
 
+    /// <summary>SET-R16: the Dashboard row of a placeholder – a muted glyph on the left, no identity bar, nothing to click.</summary>
+    private void PaintQuietRow(Graphics g, float w, float h, bool contrast, Color name)
+    {
+        float pad = Metrics.Pad, icon = Math.Min(Metrics.RowIcon, h - 12) * .82f;
+        float left = ModuleCard.RowBar + pad - 2 + Math.Min(Metrics.RowIcon, h - 12) * .09f;
+        HubDrawing.Icon(g, Module.Glyph, new(left, (h - icon) / 2, icon, icon), contrast ? SystemColors.GrayText : QuietInk, 1.5f);
+        float x = ModuleCard.RowBar + pad - 2 + Math.Min(Metrics.RowIcon, h - 12) + 12, available = Math.Max(1, w - x - pad);
+        using var title = HubDrawing.Font(Metrics.TitleSize, FontStyle.Bold);
+        using var badge = HubDrawing.Font(13 + Metrics.Tier);
+        float titleHeight = title.GetHeight(ModuleCard.MeasureGraphics) + 1, badgeHeight = badge.GetHeight(ModuleCard.MeasureGraphics) + 1;
+        float y = (h - titleHeight - badgeHeight) / 2;
+        HubDrawing.Text(g, Module.Name, title, name, new(x, y, available, titleHeight));
+        HubDrawing.Text(g, Badge, badge, contrast ? SystemColors.GrayText : Palette.Muted, new(x, y + titleHeight, available, badgeHeight));
+    }
+
     /// <summary>SET-02/03: the dock tile and the editorial row of a placeholder – a muted glyph and name, nothing to click.</summary>
     private void PaintQuiet(Graphics g, float w, float h, bool contrast, Color name)
     {
@@ -118,10 +138,10 @@ public sealed class PlannedModuleCard : Control
             return;
         }
         using (var rule = new Pen(contrast ? SystemColors.GrayText : Palette.Border) { DashPattern = [4, 3] }) g.DrawLine(rule, 6, h - 1, w - 6, h - 1);
-        float size = 24 + 4 * Metrics.Tier, pad = 10, x = pad + size + 14;
+        float size = ModuleCard.EditorialIcon(Metrics), pad = 10, x = pad + size + 14;
         HubDrawing.Icon(g, Module.Glyph, new(pad, (h - size) / 2, size, size), glyph, 1.5f);
-        using var title = HubDrawing.Font(16 + 2 * Metrics.Tier, FontStyle.Bold);
-        using var body = HubDrawing.Font(13 + Metrics.Tier);
+        using var title = HubDrawing.Font(ModuleCard.EditorialTitle(Metrics), FontStyle.Bold);
+        using var body = HubDrawing.Font(ModuleCard.EditorialBody(Metrics));
         float titleHeight = title.GetHeight(ModuleCard.MeasureGraphics) + 1, bodyHeight = body.GetHeight(ModuleCard.MeasureGraphics) + 1;
         bool badge = !Metrics.IsCompact;
         float y = (h - titleHeight - (badge ? bodyHeight : 0)) / 2;

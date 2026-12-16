@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace RadimHub.Controls;
 
@@ -7,10 +9,19 @@ namespace RadimHub.Controls;
 /// An on/off switch for binary settings (SET-01). It is a <see cref="CheckBox"/>, so <c>Checked</c>, <c>Click</c>,
 /// keyboard (Space), mnemonic-free text and UI Automation (check button) behave as before; only the painting differs.
 /// The text sits on the left and the switch is drawn at the right edge, so a stack of toggles aligns on one line.
+/// SET-R14: the knob and the colors move in about 160 ms. <c>Checked</c> changes at once (the setting applies and saves
+/// immediately); only the painting follows. The timer runs only during a move, and with animations turned off in
+/// Windows the switch jumps as before.
 /// </summary>
 public sealed class FluentToggle : CheckBox, IAccentControl
 {
+    internal const int AnimationMilliseconds = 160;
     private bool _hot;
+    // 0 = off, 1 = on: where the painting is; it follows Checked.
+    private float _position;
+    private float _from;
+    private readonly Stopwatch _clock = new();
+    private System.Windows.Forms.Timer? _timer;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color Accent { get; set; } = SystemColors.Highlight;
@@ -43,7 +54,61 @@ public sealed class FluentToggle : CheckBox, IAccentControl
 
     protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+    protected override void OnCheckedChanged(EventArgs e)
+    {
+        float target = Checked ? 1 : 0;
+        if (!IsHandleCreated || !Visible || !AnimationsEnabled) Settle(target);
+        else
+        {
+            _from = _position;
+            _clock.Restart();
+            _timer ??= CreateTimer();
+            _timer.Start();
+        }
+        Invalidate();
+        base.OnCheckedChanged(e);
+    }
+
+    /// <summary>True while the knob is moving (tests and diagnostics).</summary>
+    internal bool Animating => _timer?.Enabled == true;
+    internal float Position => _position;
+
+    private System.Windows.Forms.Timer CreateTimer()
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 15 };
+        timer.Tick += (_, _) =>
+        {
+            float target = Checked ? 1 : 0, t = Math.Min(1f, _clock.ElapsedMilliseconds / (float)AnimationMilliseconds);
+            float eased = 1 - (1 - t) * (1 - t) * (1 - t);
+            _position = _from + (target - _from) * eased;
+            // WinForms does not tell a child that its parent was hidden: a hidden toggle stops at the next tick.
+            if (t >= 1 || !Visible) Settle(target);
+            Invalidate();
+        };
+        return timer;
+    }
+
+    private void Settle(float target)
+    {
+        _timer?.Stop();
+        _clock.Reset();
+        _position = target;
+    }
+
+    protected override void OnCreateControl() { base.OnCreateControl(); Settle(Checked ? 1 : 0); }
+    protected override void OnVisibleChanged(EventArgs e) { if (!Visible) Settle(Checked ? 1 : 0); base.OnVisibleChanged(e); }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _timer?.Dispose();
+        base.Dispose(disposing);
+    }
+
+    /// <summary>Windows „Zobrazit animace ve Windows“ (SPI_GETCLIENTAREAANIMATION); off means no motion.</summary>
+    internal static bool AnimationsEnabled =>
+        !SystemInformation.HighContrast && (!SystemParametersInfo(0x1042, 0, out int on, 0) || on != 0);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(int action, int param, out int value, int ignore);
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
@@ -76,18 +141,25 @@ public sealed class FluentToggle : CheckBox, IAccentControl
         path.AddArc(bounds.Right - track.Height, bounds.Top, track.Height, track.Height, 270, 180);
         path.CloseFigure();
         var tokens = ControlTokens.On(back);
-        Color edge = !Enabled ? FluentPaint.Blend(tokens.Border, back, 30) : Checked ? accent
+        // p moves from 0 (off) to 1 (on); with no animation it equals Checked.
+        float p = _position;
+        int percent = (int)Math.Round(p * 100);
+        Color offEdge = !Enabled ? FluentPaint.Blend(tokens.Border, back, 30)
             : _hot ? FluentPaint.Blend(tokens.Border, accent, 60) : FluentPaint.Blend(tokens.Border, tokens.Muted, 45);
-        if (Checked)
+        Color onEdge = !Enabled ? FluentPaint.Blend(tokens.Border, back, 30) : accent;
+        Color edge = FluentPaint.Blend(offEdge, onEdge, percent);
+        if (p > 0)
         {
-            using var fill = new SolidBrush(Enabled ? _hot ? FluentPaint.Blend(accent, Color.White, 12) : accent : FluentPaint.Blend(back, tokens.Muted, 40));
+            Color on = Enabled ? _hot ? FluentPaint.Blend(accent, Color.White, 12) : accent : FluentPaint.Blend(back, tokens.Muted, 40);
+            using var fill = new SolidBrush(FluentPaint.Blend(back, on, percent));
             g.FillPath(fill, path);
         }
         using (var pen = new Pen(edge, LogicalToDeviceUnits(1))) g.DrawPath(pen, path);
-        float knob = track.Height - LogicalToDeviceUnits(Checked ? 8 : 10);
-        float cx = Checked ? bounds.Right - radius : bounds.Left + radius;
-        Color knobColor = Checked ? accent.GetBrightness() > .6f ? Color.Black : Color.White
-            : Enabled ? FluentPaint.Blend(tokens.Muted, text, 30) : tokens.Border;
+        float knob = track.Height - LogicalToDeviceUnits(10) + LogicalToDeviceUnits(2) * p;
+        float cx = bounds.Left + radius + (bounds.Width - 2 * radius) * p;
+        Color offKnob = Enabled ? FluentPaint.Blend(tokens.Muted, text, 30) : tokens.Border;
+        Color onKnob = accent.GetBrightness() > .6f ? Color.Black : Color.White;
+        Color knobColor = FluentPaint.Blend(offKnob, onKnob, percent);
         using (var brush = new SolidBrush(knobColor))
             g.FillEllipse(brush, cx - knob / 2, bounds.Top + (track.Height - knob) / 2f, knob, knob);
         if (Focused && ShowFocusCues && Enabled)

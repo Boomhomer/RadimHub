@@ -76,10 +76,16 @@ internal sealed class V2Live : V2Session
     internal override Guid ProfileId => Profile;
     private RestorePlanner Planner => _lifecycle.Planner;
 
+    /// <summary>
+    /// SET-R01: the work of a Settings workspace is attached when Settings opens, before its V2 pages are built lazily, so
+    /// the one-operation rule and the scheduler see it exactly as before.
+    /// </summary>
+    internal void Attach(SettingsWork work) => _work = work;
+
     /// <summary>The pages of Settings › Zálohování over the work of that Settings workspace (one operation at a time).</summary>
     internal IReadOnlyList<(string Title, SettingsPage Page)> Pages(SettingsWork work)
     {
-        _work = work;
+        Attach(work);
         var restore = new RestorePage(this);
         return [("Ruční záloha", new ManualPage(this)), ("Automatické zálohy", new DraftPage(this)), ("Obnova", restore)];
     }

@@ -15,11 +15,12 @@ namespace RadimHub.Shell.UI;
 public sealed class HubHome : Panel
 {
     internal const int MaxColumns = 8, ClockGap = 32;
-    private static string Category(string id) => id switch
+    internal static string Category(string id) => id switch
     {
         "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
-        "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" or "Mastermind" => "Organizace a plánování",
-        "Archivist" or "MyCookbook" => "Katalogy a sbírky",
+        "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" => "Organizace a plánování",
+        // SET-R13: Mastermind belongs with the catalogues; this one source serves all four layouts.
+        "Mastermind" or "Archivist" or "MyCookbook" => "Katalogy a sbírky",
         "ArchiveTool" => "Soubory a úložiště",
         _ => "Aplikace"
     };
@@ -277,14 +278,20 @@ public sealed class HubHome : Panel
         Invalidate();
     }
 
+    /// <summary>
+    /// SET-R15: the tinted home background. It used the full hover tone (teal), which read too green; it is now halfway
+    /// between the canvas and that tone. Off and the immediate switch are unchanged; no new setting.
+    /// </summary>
+    internal static Color Tint(ShellPalette palette) => ModuleCard.Blend(palette.Canvas, palette.Hover, 45);
+
     public void ApplyPalette(ShellPalette palette)
     {
         _palette = palette;
         bool contrast = SystemInformation.HighContrast;
-        BackColor = contrast ? SystemColors.Window : _appearance.Tinted ? palette.Hover : palette.Canvas;
+        BackColor = contrast ? SystemColors.Window : _appearance.Tinted ? Tint(palette) : palette.Canvas;
         foreach (Group group in _groups)
             group.Heading.ForeColor = contrast ? SystemColors.WindowText
-            : Mode == HomeLayoutKind.EditorialWorkspace ? palette.AccentLight
+            : Mode == HomeLayoutKind.EditorialWorkspace ? ModuleCard.Blend(palette.AccentLight, palette.Text, 20)
             : Mode == HomeLayoutKind.DashboardWorkspace ? palette.Muted : palette.Text;
         _divider.BackColor = contrast ? SystemColors.WindowText : palette.Border;
         _dock.Palette = palette;
@@ -508,7 +515,7 @@ public sealed class HubHome : Panel
     private int ArrangeGroup(Group group, int x, int top, int width, int columns, int gap)
     {
         Label heading = group.Heading;
-        SetFont(heading, Mode == HomeLayoutKind.ClassicGrid ? 11 : 10, FontStyle.Bold);
+        SetFont(heading, Mode is HomeLayoutKind.ClassicGrid or HomeLayoutKind.EditorialWorkspace ? 11 : 10, FontStyle.Bold);
         heading.SetBounds(x, top, width, heading.Font.Height + Px(4));
         int y = heading.Bottom + Px(5);
         int tile = (width + gap) / columns - gap;

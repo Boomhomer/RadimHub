@@ -395,6 +395,9 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   líného sestavení), O aplikaci 0,7–1,5 s; návrat na skrytou záložku okamžitě. Orientační cíl 500/150 ms splněn
   není: zbytek je vytvoření oken (každý popisek WinForms je samostatné okno, Vzhled jich má přes sto) a jedno
   rozvržení; další zrychlení by vyžadovalo přestavbu stránek na méně ovládacích prvků (mimo přiměřený rozsah).
+  Doplněno po regresi `--memoir` (ST-B volá obnovu V2 po otevření Nastavení bez otevření sekce Zálohování):
+  pracovní kontext Nastavení (`SettingsWork`, pravidlo jedné operace, které vidí i plánovač) se k V2 připojí už při
+  otevření Nastavení jako dřív; líně vznikají jen stránky.
 - **SET-R02 – hotovo.** Ruční záloha má tři očíslované karty (1 Co zálohovat, 2 Kam uložit, 3 Vytvořit zálohu) na
   jedné stránce. Jediná hlavní akce Vytvořit zálohu; po ověřené záloze výsledek s názvem, velikostí a umístěním
   a vedlejší Otevřít složku (jinak skryté). Odmítnutí a neúspěch jsou viditelné varování, varování o stejném disku
@@ -449,6 +452,34 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   existující test „Production V2 publication…“ selhává až na kroku vytvoření symbolického odkazu (chybí oprávnění
   `SeCreateSymbolicLink` na tomto PC); vše před ním prošlo, změna R04 tento krok nemění – známé prostředím dané
   selhání. Build 0 varování, 0 chyb. Fyzické DPI nad 100 % a USB médium neověřeny.
+- **SET-R11 – hotovo.** Editorial: glyf 24 → 28 px, název 16 → 17 px, popis 13 → 14 px (s úrovní velikosti karet),
+  popis a verze o krok kontrastnější (30 % od `Muted` k textu), nadpisy skupin 11 px a o 20 % blíž k textu.
+  Sekundární řádky přehledu Editorialu stejně kontrastnější. Velké hodiny, plocha a Memoir beze změny, bez karet.
+- **SET-R12 – hotovo.** Dock: popisky 11,5 → 12 px (12,5 px se při 1280 px už nevešlo a Dock by se posouval),
+  glyf, poloha, samostatný vodorovný posuv a ztlumené připravované moduly beze změny; sekundární text přehledu
+  kontrastnější (jako R11).
+- **SET-R13 – hotovo.** Mastermind ve skupině Katalogy a sbírky (s Archivistem a MyCookbookem); jediný zdroj
+  `HubHome.Category` platí pro všechna čtyři rozložení, ostatní skupiny beze změny. V Docku je oddělovač před
+  Mastermindem, ne mezi ním a Archivistem.
+- **SET-R14 – hotovo.** `FluentToggle` (Controls): jezdec, výplň, okraj a barva jezdce přejdou za 160 ms
+  (ease-out). `Checked`, událost, uložení a klávesnice se mění okamžitě; časovač běží jen během přechodu (i skrytý
+  přepínač se zastaví v nejbližším tiku). Při vypnutém „Zobrazit animace ve Windows“ (SPI_GETCLIENTAREAANIMATION)
+  a ve vysokém kontrastu se přepne bez animace. Klidový vzhled v obou motivech beze změny. Bez nové knihovny.
+  Systémové vypnutí animací ověřeno jen čtením nastavení (na tomto PC zapnuto), ne přepnutím Windows.
+- **SET-R15 – hotovo.** Příčina: tónované pozadí Domů používalo přímo barvu `Hover` (tmavá #203A47, světlá #E7F2F3,
+  tyrkysový nádech). Nyní je to 45 % mezi plátnem a touto barvou – jemnější a neutrálnější v obou motivech. Vypnuto
+  ve výchozím stavu a okamžitá odezva beze změny, žádný nový parametr ani migrace.
+- **SET-R16 – hotovo.** Dashboard (prezentace `Row`, jen toto rozvržení): akcentní svislý pruh barvy modulu,
+  kompaktní glyf SET-R17 vlevo (36 px + úroveň, rozsah 36–40), název a popis (až dva řádky), jemná plocha karty
+  a silnější okraj při najetí/fokusu; bez artworku, takže nic nepřekrývá text. Připravované moduly přerušovaný okraj,
+  ztlumený glyf vlevo, bez pruhu. Posuv panelu, fokus, klávesnice a kliknutí beze změny.
+- **Testy bloku B (16. 12. 2026, nově):** nový test „SET-R11–R16“ v `--settings-modernization` (rozměry,
+  kategorie a oddělovač v Docku, Dock bez posuvníku při 1280 px, odstín tónování mezi plátnem a `Hover`, pruh
+  a prázdná pravá čtvrtina řádku Dashboardu, okamžité `Checked`, průběh a zastavení animace) – sada 9/9.
+  Vizuálně zkontrolovány snímky čtyř rozložení v obou motivech při 1280 a 900 px a tónované pozadí v obou motivech.
+  Regrese dotčených částí: `--radimnexus` 51/51, `--memoir` 17/17 (po opravě R01 výše), `--settings-composition`
+  14/14, `--settings-shell` 7/7, `--backup-v2-lab set-r` a `set-c` PASS, `--shell-ui` 10/13 – tytéž tři známé
+  nesouvisející odchylky jako u SET-A–F a SET-R17, žádná nová.
 
 ## Stav předání
 

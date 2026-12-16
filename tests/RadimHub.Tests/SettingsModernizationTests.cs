@@ -19,6 +19,93 @@ internal static partial class RadimNexusTests
         run("SET-E: dock launches modules, scrolls on its own, stays at the bottom and returns its tiles", DockBehavior);
         run("SET-F: shared panel scroll - wheel under the pointer, value controls untouched, position kept", PanelScrollRules);
         run("SET-F: Dashboard panel, InfoCenter and Settings scroll on their own with fixed headers", () => IndependentPanels(screenshots));
+        run("SET-R11–R16: Home typography, Mastermind group, animated toggle, softer tint and Dashboard rows", () => SetRHome(screenshots));
+    }
+
+    private static void SetRHome(string? screenshots)
+    {
+        foreach (bool dark in new[] { true, false })
+        {
+            using var tinted = new HomeShell(new() { Tinted = true }, dark, new Size(1280, 860));
+            tinted.Form.ChangeSettingsLayout(HomeLayoutKind.EditorialWorkspace);
+            Settle(tinted.Home);
+            Shot(tinted.Form, screenshots, $"set-r15-tinted-{(dark ? "dark" : "light")}");
+        }
+        // R11/R12: a step larger editorial rows and dock labels; the dock glyph keeps its size.
+        var line = new HomeCardMetrics(new(), CardPresentation.Line);
+        var dockMetrics = new HomeCardMetrics(new(), CardPresentation.Dock);
+        float tier = line.Tier;
+        Check(ModuleCard.EditorialIcon(line) == 28 + 4 * tier && ModuleCard.EditorialTitle(line) == 17 + 2 * tier &&
+            ModuleCard.EditorialBody(line) == 14 + tier && dockMetrics.DockFont == 12f + tier && dockMetrics.DockIcon == 36 + 8 * tier, "R11/R12 sizes");
+
+        // R13: one source of the groups; in the dock Mastermind sits with Archivist, a separator before it.
+        Check(HubHome.Category("Mastermind") == "Katalogy a sbírky" && HubHome.Category("Archivist") == "Katalogy a sbírky" &&
+            HubHome.Category("AddressBook") == "Organizace a plánování", "R13 category");
+        using (var shell = new HomeShell(new() { Tinted = true }, dark: true, new Size(1280, 860)))
+        {
+            HubHome home = shell.Home;
+            // R15: the tint lies between the canvas and the former full hover tone.
+            var palette = ShellPalette.For(HubTheme.Dark);
+            Color tint = HubHome.Tint(palette);
+            bool Between(int a, int t, int b) => t >= Math.Min(a, b) && t <= Math.Max(a, b);
+            Check(home.BackColor == tint && tint != palette.Hover && Between(palette.Canvas.R, tint.R, palette.Hover.R) &&
+                Between(palette.Canvas.G, tint.G, palette.Hover.G) && Between(palette.Canvas.B, tint.B, palette.Hover.B), "R15 tint " + tint);
+
+            shell.Form.ChangeSettingsLayout(HomeLayoutKind.ApplicationDock);
+            Settle(home);
+            PlannedModuleCard Planned(string id) => home.PlannedCards.Single(c => c.Module.Id == id);
+            var mastermind = Planned("Mastermind");
+            var address = Planned("AddressBook");
+            var archivist = Planned("Archivist");
+            var separators = home.DockBar.Separators;
+            Check(!home.DockBar.HorizontalScroll.Visible, "R12 the larger labels still fit the dock at 1280 px");
+            Check(!separators.Any(x => x > mastermind.Right && x < archivist.Left) && separators.Any(x => x > address.Right && x < mastermind.Left),
+                $"R13 dock order: {address.Left}/{mastermind.Left}/{archivist.Left} separators {string.Join(",", separators)}");
+
+            // R16: a Dashboard row has the identity bar on the left and no artwork over the text on the right.
+            shell.Form.ChangeSettingsLayout(HomeLayoutKind.DashboardWorkspace);
+            Settle(home);
+            ModuleCard card = home.Cards.First(c => c.Module.Id != "ShellSettings");
+            Check(card.Presentation == CardPresentation.Row && card.Metrics.RowIcon is >= 32 and <= 44, "R16 row metrics");
+            using var bitmap = new Bitmap(card.Width, card.Height);
+            card.DrawToBitmap(bitmap, new Rectangle(Point.Empty, card.Size));
+            float scale = card.DeviceDpi / 96f;
+            Color bar = bitmap.GetPixel((int)(3 * scale), card.Height / 2), ink = card.VisualProfile.Ink(palette);
+            Check(Math.Abs(bar.R - ink.R) + Math.Abs(bar.G - ink.G) + Math.Abs(bar.B - ink.B) < 40, $"R16 bar {bar} vs {ink}");
+            Color surface = card.VisualProfile.Surface(palette, false, false);
+            int differing = 0, total = 0;
+            for (int x = card.Width * 3 / 4; x < card.Width - (int)(8 * scale); x += 2)
+                for (int y = (int)(6 * scale); y < card.Height - (int)(6 * scale); y += 2, total++)
+                {
+                    Color c = bitmap.GetPixel(x, y);
+                    if (Math.Abs(c.R - surface.R) + Math.Abs(c.G - surface.G) + Math.Abs(c.B - surface.B) > 60) differing++;
+                }
+            Check(differing < total / 20, $"R16 artwork or text in the right quarter: {differing}/{total}");
+        }
+
+        // R14: Checked changes at once, the knob follows in about 160 ms and the timer stops afterwards.
+        using var form = new Form { Size = new(300, 120), StartPosition = FormStartPosition.Manual, Location = new(40, 40) };
+        var toggle = new FluentToggle { Text = "Test", Location = new(10, 10), Size = new(200, 30) };
+        form.Controls.Add(toggle);
+        form.Show(); UiEvents();
+        var type = typeof(FluentToggle);
+        bool Animating() => (bool)type.GetProperty("Animating", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(toggle)!;
+        float Position() => (float)type.GetProperty("Position", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(toggle)!;
+        bool enabled = (bool)type.GetProperty("AnimationsEnabled", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        int changes = 0;
+        toggle.CheckedChanged += (_, _) => changes++;
+        ClickBox(toggle);
+        Check(toggle.Checked && changes == 1, "R14 Checked is immediate");
+        if (enabled) Check(Animating() && Position() < 1, "R14 animation started at " + Position());
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while ((Animating() || Position() < 1) && wait.ElapsedMilliseconds < 2000) { UiEvents(); Thread.Sleep(5); }
+        Check(!Animating() && Position() == 1, "R14 animation settles");
+        Check(wait.ElapsedMilliseconds < 1000, "R14 animation takes " + wait.ElapsedMilliseconds + " ms");
+        toggle.Checked = false;
+        form.Hide();
+        for (var hidden = System.Diagnostics.Stopwatch.StartNew(); Animating() && hidden.ElapsedMilliseconds < 100;) { UiEvents(); Thread.Sleep(5); }
+        Check(!Animating() && Position() == 0, $"R14 hidden toggle stops: {Animating()} {Position()}");
+        Console.WriteLine($"  SET-R14 animations enabled in Windows: {enabled}");
     }
 
     private static T Named<T>(Control root, string name) where T : Control =>
