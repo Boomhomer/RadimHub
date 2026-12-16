@@ -1,5 +1,16 @@
 # RadimHub Shell
 
+## 0.12.0 – 2026-12-16
+
+Modernizace Nastavení a Domů (SET-A až SET-F, SET-R01 až SET-R17).
+
+- Nastavení: ploché menu s ikonami (Vzhled, Obecné, Zálohování a údržba, O aplikaci), karty sekcí, přepínače a okamžité ukládání; nový vektorový symbol Nastavení. Rychlejší otevření (stránky se rozvrhnou jednou, Zálohování a O aplikaci se sestaví až při prvním otevření).
+- Zálohování a údržba: Ruční záloha ve třech krocích do datové nebo vlastní složky (i USB disk či flash disk naformátovaný NTFS), po ověření zůstane jen soubor zálohy; Automatické zálohy s intervalem 14 dní, vlastním intervalem v hodinách/dnech/týdnech a limitem v MiB/GiB; Obnova ve třech krocích s volbou Sloučit/Nahradit; Diagnostika a úložiště s metrikami a pruhy podílu interních dat.
+- O aplikaci: Přehled aplikace s výraznou verzí a skutečnými verzemi součástí, Historie změn z přibalených changelogů s čitelnými odkazy.
+- Centrální stránka Profily odstraněna (správa profilů je v Prismu).
+- Domů: Editorial Workspace jako typografické řádky, Application Dock jako spodní spouštěč s vlastním posuvem, Dashboard s kompaktními řádky modulů, Mastermind ve skupině Katalogy a sbírky, jemnější tónované pozadí, nové vektorové artworky a identita Nastavení.
+- Nezávislý posuv bočních panelů; stavový řádek na jeden řádek s výpustkou a celým textem v tooltipu.
+
 ## 0.11.0 – 2026-12-14
 
 - Společná ikona RadimNexusu umožňuje obnovit okno, otevřít úlohy a Nastavení nebo aplikaci ukončit. V Obecných lze zapnout skrývání při minimalizaci či zavření, skrytý start a spuštění po přihlášení. Připravované karty mají stejné rozměry jako aktivní.

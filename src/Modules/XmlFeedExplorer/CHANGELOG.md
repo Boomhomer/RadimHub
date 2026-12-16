@@ -1,5 +1,9 @@
 # XML Feed Explorer – změny
 
+## 0.7.1 – 2026-12-16
+
+- Nový vektorový artwork Synapse (SET-R17); funkce beze změny.
+
 ## 0.7.0 – 2026-12-06
 
 - Modul se zobrazuje jako Synapse (RH-066 RadimNexus); ID, katalog v15 a data se nemění.

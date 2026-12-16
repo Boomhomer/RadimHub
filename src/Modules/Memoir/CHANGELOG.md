@@ -1,5 +1,9 @@
 # Changelog – Memoir
 
+## 0.1.1 – 2026-12-16
+
+- Nový vektorový artwork Memoiru (SET-R17); funkce beze změny.
+
 ## 0.1.0 – 2026-12-14
 
 První vydání (RH-079, MEM-01 až MEM-03).

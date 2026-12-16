@@ -142,11 +142,11 @@ internal sealed class V2Live : V2Session
         return string.Equals(Path.GetFileName(full), FolderName, StringComparison.OrdinalIgnoreCase) ? full : Path.Combine(full, FolderName);
     }
 
-    /// <summary>Null when the folder can hold a manual backup, otherwise the reason in plain words.</summary>
     /// <summary>
-    /// SET-R03: why a folder cannot hold V2 backups, or null. The rule is the approved one (a fixed local NTFS volume: the
-    /// private folder needs its ACL and stable file identity); this only names the reason before anything is written. An
-    /// external USB disk that Windows reports as a local NTFS disk is supported; a USB flash drive is a removable medium.
+    /// SET-R03: why a folder cannot hold a manual V2 backup (or be a restore source), or null. Allowed are a fixed local
+    /// NTFS volume and, since SET-RELEASE, a local removable medium (USB flash drive, memory card) formatted NTFS: the
+    /// private folder needs its ACL and stable file identity, which FAT/exFAT do not have. Network locations never.
+    /// This only names the reason before anything is written; the Backup checks enforce the same rule again.
     /// </summary>
     internal static string? Unsupported(string folder, Func<string, (DriveType Type, string Format)>? probe = null)
     {
@@ -163,19 +163,19 @@ internal sealed class V2Live : V2Session
         {
             return "Disk vybrané složky není dostupný. Zkontrolujte, zda je připojený.";
         }
-        if (volume.Type == DriveType.Removable)
-            return "Vybraná složka je na výměnném médiu (USB flash disk, paměťová karta). Zálohy V2 vyžadují místní disk NTFS." + copy;
-        if (volume.Type != DriveType.Fixed || !BackupFiles.SupportedDestination(folder, _ => volume.Type, directory: true))
-            return "Vybraná složka není na místním disku (síťová, optická nebo neznámá jednotka)." + copy;
+        if (volume.Type is not (DriveType.Fixed or DriveType.Removable) ||
+            !BackupFiles.SupportedDestination(folder, _ => volume.Type, directory: true, removable: true, format: _ => "NTFS"))
+            return "Vybraná složka není na místním disku ani výměnném médiu (síťová, optická nebo neznámá jednotka)." + copy;
         if (!string.Equals(volume.Format, "NTFS", StringComparison.OrdinalIgnoreCase))
-            return $"Disk vybrané složky používá systém souborů {volume.Format}. Zálohy V2 vyžadují NTFS (soukromá složka " +
-                "a ověření identity souborů); externí disk naformátovaný NTFS lze použít." + copy;
+            return (volume.Type == DriveType.Removable ? "Výměnné médium" : "Disk") + $" vybrané složky používá systém souborů " +
+                $"{volume.Format}. Zálohy V2 vyžadují NTFS (soukromá složka a ověření identity souborů); USB disk nebo " +
+                "flash disk naformátovaný NTFS lze použít." + copy;
         return null;
 
         static (DriveType, string) Volume(string root)
         {
             var drive = new DriveInfo(root);
-            return (drive.DriveType, drive.DriveType == DriveType.Fixed ? drive.DriveFormat : "");
+            return (drive.DriveType, drive.DriveType is DriveType.Fixed or DriveType.Removable ? drive.DriveFormat : "");
         }
     }
 
@@ -270,8 +270,9 @@ internal sealed class V2Live : V2Session
             if (Unsupported(Path.GetDirectoryName(folder)!) is { } refused) throw new InvalidDataException(refused);
             RestoreGate.EnsurePrivateRoot(folder);
         }
-        var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault)
-            .ConfigureAwait(false);
+        // SET-R03: only a chosen folder may be on a removable NTFS medium; the default folder stays on the data volume.
+        var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault,
+            removable: Destination is not null).ConfigureAwait(false);
         // SET-R04: the verified archive stays as the one file; the finished operation's own records go. On any doubt they stay.
         if (result.Local is { State: V2PublicationState.Verified, Receipt: { Completed: true } seal })
             BackupFiles.ForgetCompletedManualV2(Path.GetDirectoryName(Path.GetFullPath(now.File))!, seal);
@@ -316,7 +317,7 @@ internal sealed class V2Live : V2Session
         string name = Path.GetFileNameWithoutExtension(source.Trim());
         if (name.Length > 80) name = name[..80];
         string target = Path.Combine(Archives, $"{name}-import-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.rhbackup");
-        return await Engine.ImportV2InternalAsync(source.Trim(), target, Guid.NewGuid(), token).ConfigureAwait(false);
+        return await Engine.ImportV2InternalAsync(source.Trim(), target, Guid.NewGuid(), token, removableSource: true).ConfigureAwait(false);
     }
 
     internal override Task<string?> PrepareAsync(IReadOnlyCollection<string> ids) => _prepare(ids);

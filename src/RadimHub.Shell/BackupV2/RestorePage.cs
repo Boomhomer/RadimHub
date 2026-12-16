@@ -404,7 +404,7 @@ internal sealed partial class RestorePage : V2Page
         V2PublicationState.Cancelled => "Načítání bylo zrušeno. Kopie nevznikla.",
         V2PublicationState.Conflict => "Soubor se stejným názvem již ve složce záloh V2 existuje. Nebyl přepsán.",
         V2PublicationState.Failed or V2PublicationState.NotPerformed => "Soubor nelze načíst jako zálohu V2. Musí jít o archiv " +
-            ".rhbackup na místním pevném disku, ne o síťové umístění ani výměnné médium. " + V1Unsupported,
+            ".rhbackup na místním disku nebo na výměnném médiu NTFS, ne o síťové umístění ani médium FAT/exFAT. " + V1Unsupported,
         _ => "Výsledek načtení je nejistý. Ve složce záloh V2 mohly zůstat pracovní soubory. Nic se neobnovilo."
     };
 

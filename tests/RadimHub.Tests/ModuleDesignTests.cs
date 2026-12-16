@@ -121,7 +121,20 @@ internal static class ModuleDesignTests
                 }
                 bool Close(Color pixel, Color target) => Math.Abs(pixel.R - target.R) + Math.Abs(pixel.G - target.G) + Math.Abs(pixel.B - target.B) <= 60;
                 float radius = Value<float>("Radius"), angle = Value<float>("NeedleAngle"), needle = Value<float>("Needle");
-                Check(Near(OnDial(angle, needle * .5f), pixel => pixel.ToArgb() == accent.ToArgb()), "The north half of the needle lost its fill at " + scale);
+                // SET-R17 (approved at SET-RELEASE): the north half is filled with the Key1 → Key2 gradient of the theme, not
+                // with the plain accent; a pixel must lie within 60 (sum of channel differences) of that gradient and keep a
+                // contrast of at least 3:1 to the background.
+                Type paletteType = Consumers[1].GetType("RadimHub.VisualIdentity.ArtworkPalette", true)!;
+                object palette = paletteType.GetMethod("For")!.Invoke(null, [profile.GetType().GetProperty("Motif")!.GetValue(profile)!, dark])!;
+                Color key1 = (Color)paletteType.GetProperty("Key1")!.GetValue(palette)!, key2 = (Color)paletteType.GetProperty("Key2")!.GetValue(palette)!;
+                bool OnKey(Color pixel)
+                {
+                    float dr = key2.R - key1.R, dg = key2.G - key1.G, db = key2.B - key1.B, length = dr * dr + dg * dg + db * db;
+                    float t = length == 0 ? 0 : Math.Clamp(((pixel.R - key1.R) * dr + (pixel.G - key1.G) * dg + (pixel.B - key1.B) * db) / length, 0, 1);
+                    float distance = Math.Abs(pixel.R - (key1.R + t * dr)) + Math.Abs(pixel.G - (key1.G + t * dg)) + Math.Abs(pixel.B - (key1.B + t * db));
+                    return distance <= 60 && Ratio(pixel, background) >= 3;
+                }
+                Check(Near(OnDial(angle, needle * .5f), OnKey), "The north half of the needle lost its fill at " + scale);
                 foreach (float rim in new[] { 135f, 225f, 315f })
                 {
                     Check(Near(OnDial(rim, radius), pixel => Close(pixel, ink)), "The dial rim is not readable at " + scale);

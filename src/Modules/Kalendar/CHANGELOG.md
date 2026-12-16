@@ -1,5 +1,9 @@
 # Kalendář – změny
 
+## 0.6.2 – 2026-12-16
+
+- Nový vektorový artwork Calendaru (SET-R17); funkce beze změny.
+
 ## 0.6.1 – 2026-12-14
 
 - Čtecí sonda rozepsané neuložené poznámky, aby se ruční záloha V2 před vytvořením zeptala (SPB-V2-CLEANUP-00).

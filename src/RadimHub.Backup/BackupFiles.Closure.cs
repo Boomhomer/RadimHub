@@ -6,7 +6,12 @@ namespace RadimHub.Backup;
 
 internal static partial class BackupFiles
 {
-    internal static bool SupportedDestination(string path, Func<string, DriveType>? drive = null, bool directory = false)
+    /// <summary>
+    /// A plain path on a fixed local volume. SET-R03: with <paramref name="removable"/> (only the target of a manual backup
+    /// and the source of a restore import) also a local removable medium formatted NTFS; FAT/exFAT and network never.
+    /// </summary>
+    internal static bool SupportedDestination(string path, Func<string, DriveType>? drive = null, bool directory = false,
+        bool removable = false, Func<string, string>? format = null)
     {
         try
         {
@@ -15,8 +20,10 @@ internal static partial class BackupFiles
             string full = Path.GetFullPath(path);
             if (!directory && !IsArtifactName(Path.GetFileName(full))) return false;
             string root = Path.GetPathRoot(full)!;
-            return root.Length == 3 && char.IsAsciiLetter(root[0]) && root[1] == ':' &&
-                (drive?.Invoke(root) ?? new DriveInfo(root).DriveType) == DriveType.Fixed;
+            if (root.Length != 3 || !char.IsAsciiLetter(root[0]) || root[1] != ':') return false;
+            DriveType type = drive?.Invoke(root) ?? new DriveInfo(root).DriveType;
+            return type == DriveType.Fixed || (removable && type == DriveType.Removable &&
+                string.Equals(format?.Invoke(root) ?? new DriveInfo(root).DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (IsFileError(ex) || ex is ArgumentException or NotSupportedException) { return false; }
     }
@@ -168,7 +175,8 @@ internal static partial class BackupFiles
             var intent = complete with { Completed = false };
             Guid operation = complete.Operation;
             string lease;
-            using (var root = new PrivateBackupDirectory(directory))
+            // Manual only: the folder may be on a removable NTFS medium (SET-R03), with the same private-folder checks.
+            using (var root = new PrivateBackupDirectory(directory, removable: true))
             {
                 directory = root.Path;
                 lease = IntentPath(directory, operation, "lock");

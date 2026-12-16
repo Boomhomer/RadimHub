@@ -1,5 +1,10 @@
 # RadimHub.Backup
 
+## 2.1.0 – 2026-12-16
+
+- Ruční záloha V2 smí mít cíl a obnova zdroj i na místním výměnném médiu (USB flash disk, paměťová karta) naformátovaném NTFS; kontroly soukromé složky, ACL, identity souborů, přesměrování a transakční publikace platí beze změny. FAT/exFAT, síťová umístění a automatické zálohy na výměnné médium se dál odmítají.
+- Po ověřené a dokončené ruční publikaci se odstraní jen pracovní záznamy této operace (`ForgetCompletedManualV2`); při jakékoli pochybnosti zůstanou. Formát V2 beze změny.
+
 ## 2.0.0 – 2026-12-14
 
 - SPB-V2-CLEANUP: globální zálohy formátu V1 již nejsou veřejnou cestou. `BackupEngine.Validate`, `ValidateFile`, `ExportManualAsync`, `PublishCopy` a `AutomaticBackups.RunIfDueAsync`, `IsDue`, `LastSuccess`, `SetPinned` jsou interní; formát V1 zůstává interně pro testy, startovní zotavení a založení evidence V2.

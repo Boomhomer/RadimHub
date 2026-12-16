@@ -126,7 +126,12 @@ internal static partial class BackupLab
     {
         Step("pure rules");
         Require(V2Live.Unsupported(@"\\server\share\x") is { } unc && unc.StartsWith("Síťové", StringComparison.Ordinal), "unc");
-        Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Removable, "NTFS")) is { } usb && usb.Contains("výměnném médiu", StringComparison.Ordinal), "usb");
+        // SET-RELEASE R03: a removable medium formatted NTFS is allowed; FAT/exFAT on it are refused with the reason.
+        Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Removable, "NTFS")) is null, "usb ntfs");
+        Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Removable, "exFAT")) is { } usb && usb.StartsWith("Výměnné médium", StringComparison.Ordinal) &&
+            usb.Contains("exFAT", StringComparison.Ordinal), "usb exfat");
+        Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Removable, "FAT32")) is not null, "usb fat32");
+        Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.CDRom, "")) is not null, "optical");
         Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Fixed, "exFAT")) is { } fat && fat.Contains("exFAT", StringComparison.Ordinal), "exfat");
         Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Network, "")) is { } net && net.Contains("není na místním disku", StringComparison.Ordinal), "network");
         Require(V2Live.Unsupported(@"D:\Zalohy", _ => (DriveType.Fixed, "NTFS")) is null, "fixed ntfs");

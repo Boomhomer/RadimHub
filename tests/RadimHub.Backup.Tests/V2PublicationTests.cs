@@ -77,6 +77,65 @@ internal static class V2PublicationTests
         Console.WriteLine("PASS SET-R04 manual publication leaves its archive only; doubt keeps every record");
     }
 
+    /// <summary>
+    /// SET-R03: a removable NTFS medium as the target of a manual backup and the source of a restore import. No physical
+    /// removable medium is used: the rules take the drive type and format from the existing seam, and the publication with
+    /// the flag runs on the isolated fixed NTFS work folder, where every private-folder check still applies.
+    /// </summary>
+    public static async Task RemovableAsync(string root)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        Ensure(PrivateBackupDirectory.Supported(DriveType.Removable, "NTFS", removable: true) &&
+            PrivateBackupDirectory.Supported(DriveType.Fixed, "NTFS", removable: false));
+        Ensure(!PrivateBackupDirectory.Supported(DriveType.Removable, "NTFS", removable: false));
+        foreach (string format in new[] { "exFAT", "FAT32", "FAT", "" })
+            Ensure(!PrivateBackupDirectory.Supported(DriveType.Removable, format, removable: true) &&
+                !PrivateBackupDirectory.Supported(DriveType.Fixed, format, removable: true));
+        foreach (var type in new[] { DriveType.Network, DriveType.CDRom, DriveType.Unknown, DriveType.NoRootDirectory, DriveType.Ram })
+            Ensure(!PrivateBackupDirectory.Supported(type, "NTFS", removable: true));
+        string usb = @"E:\Zalohy\RadimNexus-20261216-001.rhbackup";
+        Ensure(BackupFiles.SupportedDestination(usb, _ => DriveType.Removable, removable: true, format: _ => "NTFS"));
+        Ensure(!BackupFiles.SupportedDestination(usb, _ => DriveType.Removable, removable: true, format: _ => "exFAT"));
+        Ensure(!BackupFiles.SupportedDestination(usb, _ => DriveType.Removable, format: _ => "NTFS"));
+        Ensure(!BackupFiles.SupportedDestination(usb, _ => DriveType.Network, removable: true, format: _ => "NTFS"));
+        Ensure(!BackupFiles.SupportedDestination(@"\\server\share\RadimNexus-20261216-001.rhbackup", removable: true));
+
+        var registry = Registry();
+        var engine = new BackupEngine(registry);
+        // The flag weakens nothing: a folder with an inherited (shared) ACL is still refused and nothing appears in it.
+        string shared = Path.Combine(root, "shared");
+        Directory.CreateDirectory(shared);
+        V2PublicationState refused;
+        try { refused = (await engine.ExportV2InternalAsync(Path.Combine(shared, "RadimNexus-20261216-001.rhbackup"), Guid.NewGuid(), removable: true)).Local.State; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { refused = V2PublicationState.Failed; }
+        Ensure(refused != V2PublicationState.Verified && !Directory.EnumerateFiles(shared, "*.rhbackup").Any());
+
+        // A private folder: publication, verification, cleanup of its own records and a verified import copy as before.
+        string medium = Path.Combine(root, "medium"), import = Path.Combine(root, "import");
+        CreatePrivate(medium);
+        CreatePrivate(import);
+        string first = Path.Combine(medium, "RadimNexus-20261216-001.rhbackup");
+        var done = (await engine.ExportV2InternalAsync(first, Guid.NewGuid(), removable: true)).Local;
+        Ensure(done is { State: V2PublicationState.Verified, Receipt.Completed: true });
+        Ensure(BackupFiles.ForgetCompletedManualV2(medium, done.Receipt!));
+        Ensure(Directory.GetFiles(medium).Select(Path.GetFileName).SequenceEqual(["RadimNexus-20261216-001.rhbackup"]));
+        Ensure((await engine.ReadInternalAsync(first)).BackupId == done.Receipt!.BackupId);
+        var copy = await BackupFiles.ImportV2Async(first, Path.Combine(import, "kopie.rhbackup"), Guid.NewGuid(), registry, Token,
+            removableSource: true);
+        Ensure(copy.State == V2PublicationState.Verified && copy.Archive!.BackupId == done.Receipt.BackupId);
+
+        // A disconnected medium (the folder is gone): no false success, nothing is reported as verified.
+        string gone = Path.Combine(root, "odpojeno", "RadimNexus-20261216-001.rhbackup");
+        V2PublicationState lost;
+        try { lost = (await engine.ExportV2InternalAsync(gone, Guid.NewGuid(), removable: true)).Local.State; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { lost = V2PublicationState.Failed; }
+        Ensure(lost != V2PublicationState.Verified && !File.Exists(gone));
+        var missing = await BackupFiles.ImportV2Async(gone, Path.Combine(import, "chybi.rhbackup"), Guid.NewGuid(), registry, Token,
+            removableSource: true);
+        Ensure(missing.State != V2PublicationState.Verified && !File.Exists(Path.Combine(import, "chybi.rhbackup")));
+        Console.WriteLine("PASS SET-R03 removable NTFS allowed for manual target and restore source only; FAT/exFAT and network refused");
+    }
+
     public static Task RunAsync(string root)
     {
         if (!OperatingSystem.IsWindows())

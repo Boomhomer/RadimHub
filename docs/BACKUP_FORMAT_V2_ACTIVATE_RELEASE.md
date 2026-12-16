@@ -15,6 +15,8 @@ tohoto balíku po předání funkčního kandidáta.
 - Synapse: jen konfigurace připojení a metadata, ne stažené feedy, cache ani indexy. Ochrana citlivých údajů a souhlasy
   zůstávají.
 - Podporované prostředí: pevný místní svazek NTFS. NAS, SMB/UNC, výměnná média a cloud se bezpečně odmítají.
+  **Změna SET-RELEASE (16. 12. 2026, schválil Radim):** cílem ruční zálohy a zdrojem importu pro obnovu smí být i místní
+  výměnné médium (USB flash disk, paměťová karta) naformátované NTFS. Viz dodatek na konci dokumentu.
 - Podpora V1 se neodstraňuje. Zůstává čtení V1, P-06 a CAL-R07/R09.
 
 **Funkce**
@@ -90,7 +92,8 @@ tohoto balíku po předání funkčního kandidáta.
 - **Import („Načíst zálohu“).**
   - Archiv `.rhbackup` z pevného místního disku se zveřejní jako ověřená kopie v `Backups\V2\archives`
     (`<název>-import-<čas>.rhbackup`), existující publikací V2 se shodou otisku SHA-256.
-  - UNC, síťové, výměnné a neznámé svazky, dokument V1 i poškozený archiv se odmítnou. Viditelný soubor nevznikne;
+  - UNC, síťové a neznámé svazky, výměnné médium jiné než NTFS, dokument V1 i poškozený archiv se odmítnou
+    (výměnné médium NTFS je od SET-RELEASE povolené). Viditelný soubor nevznikne;
     zůstanou jen skryté záznamy protokolu publikace, jako u každé publikace V2.
   - Obnova čte jen soubor přímo v `archives`. Ověření uloží pečeť (identita, délka, SHA-256), náhled i transakce ji
     ověřují znovu. Účtenka téže relace se nevyžaduje.
@@ -182,3 +185,22 @@ a povoleného plánu a neběží souběžně s V1; (4) registrace Pathfinderu a 
 - **Vydáno (13. 12. 2026, se souhlasem uživatele):** merge do `main` jako `b9b3198`. `artifacts/current` obsahuje
   Release win-x64 (framework-dependent, bez symbolů) z `b9b3198`, Shell 0.7.0, 235 souborů. Shodné sestavení prošlo
   published smoke 8/8 (V1 + V2). Na jiném počítači je potřeba nové sestavení.
+
+## Dodatek SET-RELEASE – výměnná média NTFS (16. 12. 2026)
+
+- **Schváleno Radimem:** úzká změna kontraktu „Podporované prostředí“ jen pro dvě cesty: cíl ruční zálohy V2 (vlastní
+  složka) a zdroj importu („Načíst zálohu“) při obnově. Povoleno je místní výměnné médium (`DriveType.Removable`)
+  naformátované NTFS.
+- **Beze změny:** soukromá podsložka s chráněným ACL vlastníka (+ SYSTEM), držení předků proti přejmenování
+  a přesměrování, identita souborů a svazku, transakční publikace se záznamy, ověření archivu, úklid jen vlastních
+  záznamů (SET-R04), import jako ověřená kopie v `Backups\V2\archives` (obnova nikdy nečte přímo z média), náhled,
+  ochranné body návratu, potvrzení, rollback a řízený restart.
+- **Dál odmítnuto:** FAT, FAT32, exFAT a jiné systémy souborů, síťové a UNC cesty, optické a neznámé jednotky;
+  automatické zálohy, zrcadlo, interní archivy a kořen obnovy zůstávají jen na pevném místním NTFS (výchozí hodnota
+  `removable: false` v `PrivateBackupDirectory`, `PublishV2Async` a `SupportedDestination`).
+- **Odpojení média:** souborové operace selžou, výsledek je Failed nebo Uncertain, úspěch se nehlásí a nedokončené
+  záznamy zůstanou; úklid SET-R04 při chybě nic nemaže.
+- **Ověření:** `RadimHub.Backup.Tests --set-r` (pravidla přes stávající seam typu a formátu svazku, publikace s příznakem
+  na izolované NTFS složce, odmítnutí nesoukromé složky, úklid, opakované čtení a ověřený import, chybějící médium bez
+  úspěchu) a `--backup-v2-lab set-r` (hlášky UI). **Fyzické výměnné médium nebylo ověřeno** (na zkušebním PC není);
+  Radim toto omezení pro vydání přijal.

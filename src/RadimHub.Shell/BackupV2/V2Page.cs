@@ -111,8 +111,8 @@ internal sealed class ManualPage : V2Page
         Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Ve vlastní složce vznikne soukromá podsložka „" + V2Live.FolderName +
             "“ přístupná jen vašemu účtu Windows. Po úspěchu v ní zůstane jen soubor zálohy. Zálohu obnovíte na záložce Obnova."
             : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
-        Note("USB flash disky a paměťové karty (výměnná média) a síťová umístění zatím nejsou podporované. Externí USB disk " +
-            "naformátovaný NTFS, který Windows hlásí jako místní disk, použít lze.");
+        Note("Cílem může být místní disk, externí USB disk nebo USB flash disk či paměťová karta naformátované NTFS. " +
+            "Média FAT/exFAT a síťová umístění podporované nejsou. Médium během zálohy neodpojujte; po odpojení záloha není potvrzena.");
         EndDetails();
         EndSection();
         bool preset = false;

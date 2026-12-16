@@ -1,5 +1,10 @@
 # Image Converter
 
+## 0.9.0 – 2026-12-16
+
+- Správa profilů přímo v Prismu (SET-B): Přejmenovat, Duplikovat, Nastavit jako výchozí / Zrušit výchozí, Odstranit, Exportovat a Importovat s řešením konfliktů; formát profilů beze změny. Centrální stránka Profily v Nastavení odpadla.
+- Nový vektorový artwork Prismu (SET-R17).
+
 ## 0.8.0 – 2026-12-13
 
 - Úplná sada cílů obnovy Prismu (profily, plocha a podklady) pro obnovu záloh V2 způsobem Nahradit.

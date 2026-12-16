@@ -12,12 +12,16 @@ internal sealed class PrivateBackupDirectory : IDisposable
     private readonly List<SafeFileHandle> _anchors = [];
     internal string Path { get; }
 
-    internal PrivateBackupDirectory(string path)
+    /// <param name="removable">
+    /// SET-R03: also a local removable medium (USB flash drive, memory card) formatted NTFS – only for the target of a
+    /// manual backup. The anchors, the reparse-free ancestors and the owned protected ACL are required the same way.
+    /// </param>
+    internal PrivateBackupDirectory(string path, bool removable = false)
     {
         Path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
         var drive = new DriveInfo(System.IO.Path.GetPathRoot(Path)!);
-        if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
-            throw new IOException("V2 local publication requires a fixed NTFS volume.");
+        if (!Supported(drive.DriveType, drive.DriveFormat, removable))
+            throw new IOException("V2 local publication requires a fixed NTFS volume (or, for a manual backup, a removable NTFS medium).");
 
         var parents = new Stack<string>();
         for (DirectoryInfo? info = new(Path); info is not null; info = info.Parent)
@@ -30,6 +34,10 @@ internal sealed class PrivateBackupDirectory : IDisposable
         }
         catch { Dispose(); throw; }
     }
+
+    internal static bool Supported(DriveType type, string format, bool removable) =>
+        (type == DriveType.Fixed || (removable && type == DriveType.Removable)) &&
+        string.Equals(format, "NTFS", StringComparison.Ordinal);
 
     private void CheckAcl()
     {

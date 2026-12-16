@@ -303,7 +303,7 @@ internal static partial class RadimNexusTests
             Shot(form, screenshots, "set-d-history-" + suffix);
             about.Filter.SelectedItem = "Pathfinder"; UiEvents();
             headings = about.Entries.Controls.Cast<Control>().Where(c => c.Name.StartsWith("SettingsChange", StringComparison.Ordinal)).ToArray();
-            Check(headings.Length == about.Changes.Count(e => e.Component == "Pathfinder") && headings[0].Text == "Pathfinder  1.17.0" &&
+            Check(headings.Length == about.Changes.Count(e => e.Component == "Pathfinder") && headings[0].Text == "Pathfinder  " + about.Changes.First(e => e.Component == "Pathfinder").Version &&
                 Named<Label>(form, "SettingsChangelogCount").Text.Contains("vydaných verzí"), "Filter: " + headings.Length);
             Shot(form, screenshots, "set-d-history-pathfinder-" + suffix);
         }

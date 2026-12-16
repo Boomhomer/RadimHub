@@ -496,7 +496,51 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   `--pathfinder-published` nad `artifacts/current/RadimHub.Shell.exe` s izolovaným profilem 1/1 (start a čisté
   ukončení), po testu žádný běžící proces. Verze, changelogy, merge, tag ani vydání beze změny.
 
+## SET-RELEASE – Schválení a vydání (16. 12. 2026)
+
+**Schválení Radimem:** dokončení a vydání SET-A–F a SET-R01–R17. Prakticky ověřil rychlé otevření Nastavení, animaci
+přepínačů, Dashboard, přesun Mastermindu, nové artworky a ruční zálohu s jediným výsledným souborem. Další
+optimalizace výkonu R01 se nepožaduje. Schválena úzká změna kontraktu R03, úprava testu jehly R17, verze, merge do
+`main` a publikace do `artifacts/current`. Bez tagu a GitHub Release.
+
+- **R03 – hotovo (bez fyzického média).** Místní výměnné médium (`DriveType.Removable`) s NTFS je povolené jako cíl
+  ruční zálohy V2 a zdroj „Načíst zálohu“ pro obnovu; příznak `removable` jen pro tyto cesty
+  (`PrivateBackupDirectory`, `PublishV2Async`, `ForgetCompletedManualV2`, `ImportV2Async`/`SupportedDestination`).
+  Automatické zálohy, zrcadlo, interní archivy a kořen obnovy zůstávají na pevném NTFS. ACL soukromé složky,
+  identita souborů a svazku, nepřesměrování, transakční publikace, ověření a ochranné kopie beze změny. FAT/exFAT,
+  síťové, optické a neznámé jednotky odmítnuty se srozumitelnou hláškou; po odpojení média se úspěch nehlásí.
+  Kontrakt: [dodatek ACTIVATE-RELEASE](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md#dodatek-set-release--výměnná-média-ntfs-16-12-2026).
+  **Fyzický USB flash disk ani paměťová karta nebyly ověřeny** (na zkušebním PC nejsou), jen přes test seam.
+- **R17 – hotovo.** V `--module-design` (Dpi test) se severní jehla nově porovnává s úsečkou Key1–Key2 palety motivu
+  (`ArtworkPalette.For`, tolerance L1 ≤ 60) a kontrastem k pozadí ≥ 3; ostatní geometrické kontroly beze změny.
+  Artworky beze změny. Test SET-D nově odvozuje nejnovější verzi Pathfinderu z historie místo pevného „1.17.0“
+  (důsledek schváleného PATCH); test Memoiru čte verzi přes `ComponentVersion`.
+- **Verze (diff proti `8de6211`):** Shell 0.11.0 → **0.12.0** (Nastavení, zálohy, Domů, O aplikaci), Controls
+  0.5.0 → **0.6.0** (`FluentToggle`, `PanelScroll`, artworky), Backup 2.0.0 → **2.1.0** (výměnné médium NTFS,
+  `ForgetCompletedManualV2`, formát V2 beze změny), Prism 0.8.0 → **0.9.0** (profily v modulu SET-B a artwork).
+  Kosmetické PATCH kvůli sdíleným vektorovým rendererům `Shared/VisualIdentity` zkompilovaným do modulu: Pathfinder
+  1.17.0 → **1.17.1** (také regenerovaná ikona), Synapse 0.7.0 → **0.7.1**, Calendar 0.6.1 → **0.6.2**, Memoir
+  0.1.0 → **0.1.1**. Beze změny (žádný diff zdrojů): Integration, Core, Contracts, Restore, Storage, Profiles,
+  XmlFeeds, XmlWorker a ostatní knihovny. Každá zvýšená verze má záznam v `CHANGELOG.md`, UI čte verze přes
+  `ComponentVersion`.
+- **Testy SET-RELEASE (16. 12. 2026, nově naměřené):** úplné sestavení `RadimHub.slnx` Release 0 chyb;
+  `RadimHub.Backup.Tests --set-r` 2/2 (R03, R04); `--publication` jen známé selhání symbolického odkazu, R03/R04
+  v ní PASS; `--backup-v2-lab set-r` a `set-c` PASS; `--memoir` 17/17; `--settings-modernization` 9/9 (po úpravě
+  SET-D); `--settings-composition` 14/14; `--settings-shell` 7/7; `--radimnexus` 51/51; `--module-design` 14/15
+  (jen známé „sidebar…verze v záhlaví“, test jehly R17 PASS); `--shell-ui` 10/13 (tytéž tři známé). Převzato
+  beze změny kódu: vizuální kontroly SET-R11–R16 a SET-R17, měření R01, praktické ověření Radimem.
+- **Neověřeno:** fyzické výměnné médium, fyzické DPI nad 100 %, systémový vysoký kontrast, systémové vypnutí
+  animací přepnutím Windows, skutečná obnova uživatelských dat.
+
 ## Stav předání
+
+**16. 12. 2026 – SET-RELEASE:** SET-A–F, SET-R01–R17 a úpravy SET-RELEASE (R03, R17) jsou hotové, schválené
+Radimem a připravené ke sloučení do `main` (výsledek merge, publikace a úklidu viz závěrečný report níže).
+Žádná další etapa bez nového zadání. Synapse v automatických zálohách a vlastní cíl automatických záloh zůstávají
+neimplementované návrhy ([Průzkum SET-08](#průzkum--neimplementováno-set-08)). Na jiném počítači je nutné nové
+sestavení (`artifacts/` se nepřenáší).
+
+### Předchozí stav (SET-R, před schválením)
 
 Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B) hotovo,
 vzhled schválen. **SET-R (16. 12. 2026):** SET-R01, R02 a R04–R16 hotovo a ověřeno cílenými testy a vizuální

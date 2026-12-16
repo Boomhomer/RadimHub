@@ -33,14 +33,14 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
 
     internal async Task<V2BackupResult> ExportV2InternalAsync(string path, Guid operation, IReadOnlyCollection<string>? selection = null,
         string? externalPath = null, Guid? externalOperation = null, CancellationToken token = default,
-        Action<V2PublicationPoint>? fault = null)
+        Action<V2PublicationPoint>? fault = null, bool removable = false)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
         V2PublicationResult local;
         using (EnterLocalBackup())
             local = await BackupFiles.PublishV2Async(path, operation, registry,
-                (output, ct) => WriteV2CandidateAsync(output, selection, ct), token, fault).ConfigureAwait(false);
+                (output, ct) => WriteV2CandidateAsync(output, selection, ct), token, fault, removable: removable).ConfigureAwait(false);
         Guid mirrorId = externalOperation ?? Guid.NewGuid();
         var external = new V2PublicationResult(mirrorId,
             externalPath is null ? V2PublicationState.NotRequested : V2PublicationState.NotPerformed);
@@ -52,12 +52,12 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
 
     /// <summary>SPB-V2-ACTIVATE-RELEASE: a verified private copy of an existing archive (see <see cref="BackupFiles.ImportV2Async"/>).</summary>
     internal async Task<V2PublicationResult> ImportV2InternalAsync(string source, string path, Guid operation,
-        CancellationToken token = default)
+        CancellationToken token = default, bool removableSource = false)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
         using (EnterLocalBackup())
-            return await BackupFiles.ImportV2Async(source, path, operation, registry, token).ConfigureAwait(false);
+            return await BackupFiles.ImportV2Async(source, path, operation, registry, token, removableSource).ConfigureAwait(false);
     }
 
     // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.

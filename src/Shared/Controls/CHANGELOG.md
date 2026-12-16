@@ -1,5 +1,11 @@
 # RadimHub.Controls
 
+## 0.6.0 – 2026-12-16
+
+- Nový sdílený přepínač `FluentToggle` (je to `CheckBox`) s plynulým přechodem asi 160 ms; při vypnutých animacích Windows a ve vysokém kontrastu bez animace.
+- Nový `PanelScroll` pro nezávislý svislý posuv panelů (kolečko nad nezaměřeným rozbalovacím seznamem nebo posuvníkem posune panel, pozice se pamatuje); `ModuleSidebar` ho používá.
+- Nové vektorové artworky modulů (SET-R17) ve sdíleném rendereru.
+
 ## 0.5.0 – 2026-12-15
 
 - Nový veřejný katalog a renderer `FileTypeIcons` s ikonami 28 souborových formátů podle přípony (RH-053); stávající ovládací prvky beze změny.

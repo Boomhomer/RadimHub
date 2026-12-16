@@ -402,7 +402,7 @@ internal static partial class RadimNexusTests
             HubHome home = Descendants(form).OfType<HubHome>().Single();
             ModuleCard card = home.Cards.Single(c => c.Module.Id == "Memoir");
             Label heading = home.Controls.OfType<Label>().Single(label => label.Text == "Organizace a plánování");
-            Check(card.Visible && card.Top > heading.Top && card.Module.Version == "0.1.0" && card.Module.Name == "Memoir", "Memoir card");
+            Check(card.Visible && card.Top > heading.Top && card.Module.Version == ComponentVersion.Of(typeof(MemoirModule)) && card.Module.Name == "Memoir", "Memoir card");
             Check(home.PlannedCards.All(planned => planned.Module.Id != "Memoir"), "Memoir also shown as a placeholder");
             card.PerformClick(); UiEvents();
             Check(form.ActiveModuleId == "Memoir", "Card did not open Memoir");

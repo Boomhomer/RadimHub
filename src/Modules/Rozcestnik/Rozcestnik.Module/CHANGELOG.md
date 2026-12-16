@@ -1,5 +1,9 @@
 # Rozcestník modul
 
+## 1.17.1 – 2026-12-16
+
+- Nový vektorový artwork kompasu a z něj přegenerovaná ikona Pathfinderu (SET-R17); funkce beze změny.
+
 ## 1.17.0 – Modernizace Pathfinderu (2026-12-15)
 
 - Místo Vše jsou Oblíbené (hvězdička, trvalé uložení i přenos), Naposledy otevřené (20 položek bez duplicit, vymazání historie) a otevření umístění souboru či složky (RH-001, RH-002, RH-020).

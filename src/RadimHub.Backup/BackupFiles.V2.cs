@@ -22,7 +22,7 @@ internal static partial class BackupFiles
     [SupportedOSPlatform("windows")]
     internal static async Task<V2PublicationResult> PublishV2Async(string targetPath, Guid operation, BackupRegistry registry,
         Func<Stream, CancellationToken, Task> write, CancellationToken token, Action<V2PublicationPoint>? fault = null,
-        string? expectedArchiveHash = null)
+        string? expectedArchiveHash = null, bool removable = false)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(operation, Guid.Empty);
         string target = Path.GetFullPath(targetPath);
@@ -34,7 +34,7 @@ internal static partial class BackupFiles
         bool renameAttempted = false;
         try
         {
-            using var lease = new PrivateBackupDirectory(directory);
+            using var lease = new PrivateBackupDirectory(directory, removable);
             preserveEvidence = true;
             using var ownership = LocalBackupFile.OpenExclusiveLease(IntentPath(lease.Path, operation, "lock"));
             string staging = IntentPath(lease.Path, operation, "archive");
@@ -182,11 +182,13 @@ internal static partial class BackupFiles
     /// </summary>
     [SupportedOSPlatform("windows")]
     internal static async Task<V2PublicationResult> ImportV2Async(string sourcePath, string targetPath, Guid operation,
-        BackupRegistry registry, CancellationToken token)
+        BackupRegistry registry, CancellationToken token, bool removableSource = false)
     {
         try
         {
-            if (operation == Guid.Empty || !SupportedDestination(sourcePath)) return new(operation, V2PublicationState.Failed);
+            // SET-R03: the restore import may read from a removable NTFS medium; the private copy is always on the data volume.
+            if (operation == Guid.Empty || !SupportedDestination(sourcePath, removable: removableSource))
+                return new(operation, V2PublicationState.Failed);
             await using var source = OpenArtifact(Path.GetFullPath(sourcePath));
             if (source.Length <= 0 || source.Length > Budgets.Internal.ArchiveBytes) return new(operation, V2PublicationState.Failed);
             string sha = await ArchiveHashAsync(source, token).ConfigureAwait(false);
