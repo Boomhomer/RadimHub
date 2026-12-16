@@ -549,15 +549,17 @@ sestavení (`artifacts/` se nepřenáší).
   236 souborů včetně `XmlWorker/RadimHub.XmlWorker.exe`, stejná sada souborů jako dosavadní `artifacts/current`,
   19 přibalených changelogů. Verze souborů: Shell 0.12.0, Controls 0.6.0, Backup 2.1.0, Prism 0.9.0, Pathfinder
   1.17.1, Synapse 0.7.1, Calendar 0.6.2, Memoir 0.1.1 (vše `+b1ebf19`).
-- **Nedokončeno – výměna `artifacts/current`:** z `artifacts/current` běžela Radimova instance RadimNexusu (spuštěná
-  z Průzkumníka s ostrým profilem). Kvůli možným neuloženým datům nebyla ukončena. Proto se neprovedlo ani zrcadlení,
-  ani test startu a čistého ukončení (`--pathfinder-published` odmítl běh kvůli zámku jediné instance). Po zavření
-  aplikace Radimem zbývá `robocopy artifacts\set-release\release artifacts\current /MIR` a test
-  `--pathfinder-published` nad `artifacts/current`.
+- **Publikace `artifacts/current` – hotovo.** Výměna proběhla po ukončení Radimovy instance (bez násilného ukončení;
+  před zrcadlením neběžel žádný proces RadimNexusu ani XmlWorkeru). `robocopy /MIR` z `artifacts/set-release/release`
+  bez chyb, obsah obou složek ověřen shodnými SHA-256 (236 souborů). `--pathfinder-published` nad
+  `artifacts/current/RadimHub.Shell.exe` s izolovaným profilem 1/1 (start a čisté ukončení), po testu žádný proces.
+  Sestavení odpovídá kódu `b1ebf19`; pozdější commity obsahují jen tento report.
 - **Úklid:** odstraněno `artifacts/set-r` (build, release, evidence předchozího kandidáta), ze
-  `artifacts/spb-v2-cleanup` snímky `set-r`, `set-c`, `set-r-shell`, `set-r-home-before` a testovací profily `live`,
-  `work-r04`, `work-r03`, dále `artifacts/set-release/build`. Ponecháno: `artifacts/spb-v2-cleanup/build` (testovací
-  EXE pro zbývající test, regenerovatelné), `artifacts/set-release/release` a `evidence`, `artifacts/current`.
+  `artifacts/spb-v2-cleanup` snímky `set-r`, `set-c`, `set-r-shell`, `set-r-home-before`, testovací profily `live`,
+  `work-r04`, `work-r03` a laboratorní sestavení `build` (složka `spb-v2-cleanup` je prázdná), dále
+  `artifacts/set-release/build`. Ponecháno: `artifacts/current`, `artifacts/set-release/release` (kopie shodná
+  s `current`) a `evidence`, `evidence-current` (důkazy testu startu) – lze smazat na pokyn.
+- **GO.** SET je vydaný; žádná další etapa bez nového zadání. Na jiném počítači je nutné nové sestavení.
 
 ### Předchozí stav (SET-R, před schválením)
 
