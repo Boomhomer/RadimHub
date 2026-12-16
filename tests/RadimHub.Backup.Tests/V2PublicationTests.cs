@@ -31,6 +31,52 @@ internal static class V2PublicationTests
         Console.WriteLine($"PASS V2 refuses UNC {unc} and removable/network/unknown volumes; local verified, nothing written there");
     }
 
+    /// <summary>
+    /// SET-R04: a verified manual publication leaves only its archive. Foreign records and other files stay, the archive is
+    /// read and imported again; a changed completion record, an interrupted publication or a second call remove nothing.
+    /// </summary>
+    public static async Task ForgetManualAsync(string root)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        string local = Path.Combine(root, "manual"), import = Path.Combine(root, "import");
+        CreatePrivate(local);
+        CreatePrivate(import);
+        var registry = Registry();
+        var engine = new BackupEngine(registry);
+        string foreign = Path.Combine(local, $".radimhub-v2-{Guid.NewGuid():N}.intent"), note = Path.Combine(local, "poznamka.txt");
+        File.WriteAllBytes(foreign, [1, 2, 3]);
+        File.WriteAllText(note, "cizí soubor");
+        string[] Listing() => Directory.GetFiles(local).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
+
+        string first = Path.Combine(local, "RadimNexus-20261216-001.rhbackup");
+        var done = (await engine.ExportV2InternalAsync(first, Guid.NewGuid())).Local;
+        Ensure(done is { State: V2PublicationState.Verified, Receipt.Completed: true } && Listing().Length == 8);
+        Ensure(BackupFiles.ForgetCompletedManualV2(local, done.Receipt!));
+        Ensure(Listing().SequenceEqual(new[] { Path.GetFileName(foreign), "RadimNexus-20261216-001.rhbackup", "poznamka.txt" }.Order(StringComparer.Ordinal)));
+        Ensure((await engine.ReadInternalAsync(first)).BackupId == done.Receipt!.BackupId);
+        var copy = await BackupFiles.ImportV2Async(first, Path.Combine(import, "kopie.rhbackup"), Guid.NewGuid(), registry, Token);
+        Ensure(copy.State == V2PublicationState.Verified && copy.Archive!.BackupId == done.Receipt.BackupId);
+        Ensure(!BackupFiles.ForgetCompletedManualV2(local, done.Receipt) && File.Exists(first));
+
+        // A completion record that differs from the result proves nothing: every record of that operation stays.
+        string second = Path.Combine(local, "RadimNexus-20261216-002.rhbackup");
+        var other = (await engine.ExportV2InternalAsync(second, Guid.NewGuid())).Local;
+        Ensure(other.State == V2PublicationState.Verified);
+        string[] before = Listing();
+        Ensure(!BackupFiles.ForgetCompletedManualV2(local, other.Receipt! with { Sha256 = new string('0', 64) }));
+        Ensure(Listing().SequenceEqual(before));
+
+        // Interrupted before the completion record: nothing is complete, nothing is removed.
+        string third = Path.Combine(local, "RadimNexus-20261216-003.rhbackup");
+        var cut = (await engine.ExportV2InternalAsync(third, Guid.NewGuid(),
+            fault: point => { if (point == V2PublicationPoint.BeforeConfirmation) throw new IOException("přerušeno"); })).Local;
+        Ensure(cut.State == V2PublicationState.Uncertain && cut.Receipt is { Completed: false });
+        before = Listing();
+        Ensure(!BackupFiles.ForgetCompletedManualV2(local, cut.Receipt! with { Completed = true }));
+        Ensure(Listing().SequenceEqual(before) && File.Exists(foreign) && File.Exists(note));
+        Console.WriteLine("PASS SET-R04 manual publication leaves its archive only; doubt keeps every record");
+    }
+
     public static Task RunAsync(string root)
     {
         if (!OperatingSystem.IsWindows())

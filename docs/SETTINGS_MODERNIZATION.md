@@ -395,10 +395,66 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   líného sestavení), O aplikaci 0,7–1,5 s; návrat na skrytou záložku okamžitě. Orientační cíl 500/150 ms splněn
   není: zbytek je vytvoření oken (každý popisek WinForms je samostatné okno, Vzhled jich má přes sto) a jedno
   rozvržení; další zrychlení by vyžadovalo přestavbu stránek na méně ovládacích prvků (mimo přiměřený rozsah).
+- **SET-R02 – hotovo.** Ruční záloha má tři očíslované karty (1 Co zálohovat, 2 Kam uložit, 3 Vytvořit zálohu) na
+  jedné stránce. Jediná hlavní akce Vytvořit zálohu; po ověřené záloze výsledek s názvem, velikostí a umístěním
+  a vedlejší Otevřít složku (jinak skryté). Odmítnutí a neúspěch jsou viditelné varování, varování o stejném disku
+  zůstává; vysvětlení rozsahu je v nápovědě, technické poznámky v Podrobnostech. Ochrany V2 beze změny.
+- **SET-R03 – částečně, k rozhodnutí.** Externí USB disk, který Windows hlásí jako pevný a je naformátovaný NTFS,
+  funguje jako cíl ruční zálohy už nyní. USB flash disk a paměťová karta (výměnné médium) a svazky FAT/exFAT se dál
+  odmítají: schválený kontrakt (ACTIVATE-RELEASE: „pevný místní svazek NTFS; výměnná média se bezpečně odmítají“)
+  a `PrivateBackupDirectory` vyžadují soukromou složku s ACL a identitu souborů, kterou FAT/exFAT nemá. Bez změny
+  bezpečnostního kontraktu to bezpečně rozšířit nejde. Odmítnutí je nyní konkrétní (síť, výměnné médium, jiný systém
+  souborů) a radí zálohu vytvořit na místním disku a zkopírovat. **Návrh k rozhodnutí:** povolit výměnné médium
+  jen s NTFS jako cíl ruční zálohy a zdroj obnovy (FAT/exFAT nikdy), se stejnými kontrolami ACL a identity;
+  vyžaduje souhlas se změnou kontraktu. Fyzické USB médium na tomto PC není (C:, D: pevné NTFS), ověřeno jen pravidlo
+  s podvrženým typem svazku.
+- **SET-R04 – hotovo.** Po ověřené a dokončené ruční publikaci `BackupFiles.ForgetCompletedManualV2` smaže jen
+  záznamy této operace (`.staged`, `.publishing`, `.intent`, `.complete`, nakonec `.lock`), každý přes handle
+  s ověřením identity, pod výhradním zámkem a jen když se dokončovací záznam shoduje s výsledkem, archiv má
+  očekávanou identitu a délku a nic dalšího (rozhodnutí, `.ready`, staging) neexistuje. Při jakékoli pochybnosti
+  nebo chybě zůstane vše. Bez globů, vnější ZIP a formát V2 beze změny; automatické zálohy a import se nemění.
+  Ověřeno `RadimHub.Backup.Tests --set-r04` (složka zůstane jen s archivem, cizí soubory i cizí `.radimhub-v2-*`
+  zůstanou, archiv se znovu přečte a importuje, opakované volání nic nesmaže, odlišný záznam a přerušení před
+  potvrzením nemažou nic) a v laboratoři SET-R (dvě zálohy → jen dva `.rhbackup`, obnova je najde a ověří).
+- **SET-R05 – hotovo.** Bez trvalého textu o V1 (podmíněná poznámka o dřívějším plánu zůstává). Interval nabízí
+  i Každých 14 dní (336 h); Vlastní = číslo + hodiny/dny/týdny, převod přesný, mez 1 h až 52 týdnů. Limit prostoru
+  číslem + MiB/GiB (přesně, 1 MiB až 32 GiB) s přepočtem na bajty. Popisek počtu „Nejvýše záloh“ (rozsah v nápovědě),
+  pod limity věta, že se plán zastaví a nic nemaže. Jedna hlavní akce Uložit nastavení. Plán se ukládá dál v hodinách
+  a MiB (formát a evidence beze změny); po načtení se zobrazí v největší přesné jednotce. Výchozí stav vypnuto,
+  validace a revize beze změny. Synapse a vlastní cíl automatických záloh neimplementovány.
+- **SET-R06 – hotovo.** Obnova ve třech krocích (1 Vybrat zálohu – ověří se sama, 2 Co a jak obnovit, 3 Náhled
+  a potvrzení). Sloučit (výchozí) a Nahradit jako dvě volby; u Nahradit varování. Řádky konfliktů se skrývají celé,
+  bez prázdného místa. Ochranná kopie, úplné ověření, konflikty, náhled, potvrzení, rollback a řízený restart beze
+  změny; skutečná obnova uživatelských dat v testech neproběhla.
+- **SET-R07 – hotovo.** Stav aplikace: čtyři malé metriky (Doba běhu, Paměť, Probíhající úlohy, Moduly), detail běhu
+  v Podrobnostech. Úložiště: pruhy podílu změřených interních dat (Data modulů a nastavení, Zálohy V2, Body návratu,
+  případně migrační kopie a evidence obnovy), s výslovnou poznámkou, že nejde o kapacitu disku. Měření běží mimo UI
+  vlákno; při opakovaném měření zůstanou poslední pruhy. Řádek stavu ukazuje Připraveno, ne text dokončené úlohy.
+  Obnovit, Otevřít datovou složku a Kopírovat diagnostiku zůstávají.
+- **SET-R08 – hotovo.** Stavový řádek Shellu (společný pro všechny moduly) kreslí jen první řádek zprávy s výpustkou;
+  celý text je v tooltipu. Výška pevná, modul, verze, chyby a stav úloh beze změny.
+- **SET-R09 – hotovo.** O aplikaci: výrazná „Verze X“ s logem, bez „Shell“ v záhlaví a bez odstavce o API; číslo
+  společného API modulů je v Podrobnostech Technické údaje.
+- **SET-R10 – hotovo.** Historie bez věty o zdroji CHANGELOG.md; odkazy Markdown se zobrazují jako čitelný název.
+  Všechny odkazy v changelozích míří do dokumentace repozitáře, která se s aplikací nedodává, proto nejsou klikací.
+- **Testovací poznámka (A):** laboratoř bez `Application.Run` po `Application.DoEvents` vracela obecný
+  `SynchronizationContext`, takže pokračování po `await` běželo mimo vlákno UI a nativní okna neodpovídala stavu
+  (Otevřít složku a popisek Hledat zálohy se nevykreslily). V aplikaci kliknutí běží v kontextu WinForms; test SET-R
+  proto akce spouští v tomto kontextu a ověřuje i nativní viditelnost tlačítka. Kód aplikace se kvůli tomu neměnil.
+  Totéž dostal test SET-C, kde se stejná příčina projevovala občasným selháním „Ověřuji zálohu“.
+- **Testy bloku A (16. 12. 2026, Release, izolované profily, nově naměřeno):** `--backup-v2-lab set-r` PASS (36 snímků,
+  vizuálně zkontrolovány všechny čtyři záložky, tmavý/světlý motiv, běžné a minimální okno), `--backup-v2-lab set-c`
+  2× PASS, `--settings-modernization` 8/8 (snímky O aplikaci a Historie zkontrolovány), `--settings-composition`
+  14/14, `--settings-shell` 7/7, `RadimHub.Backup.Tests --set-r04` 1/1. `RadimHub.Backup.Tests --publication`:
+  existující test „Production V2 publication…“ selhává až na kroku vytvoření symbolického odkazu (chybí oprávnění
+  `SeCreateSymbolicLink` na tomto PC); vše před ním prošlo, změna R04 tento krok nemění – známé prostředím dané
+  selhání. Build 0 varování, 0 chyb. Fyzické DPI nad 100 % a USB médium neověřeny.
 
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B)
+Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. **SET-R (16. 12. 2026):** blok A
+(R01–R10) hotový a ověřený kromě R03 (USB flash čeká na rozhodnutí o kontraktu); bloky B (R11–R16) a C rozpracované,
+kandidát `artifacts/current` zatím bez SET-R. SET-R17 (artworky varianty B)
 hotovo a předáno k posouzení vzhledu; k rozhodnutí je rozpor testu jehly s návrhem (sekce SET-R17). Projekt jde sestavit; kandidát
 se SET-R17 je v `artifacts/current`. Na jiném počítači je nutné sestavení zopakovat. Verze nezměněny, bez merge,
 tagu a vydání.

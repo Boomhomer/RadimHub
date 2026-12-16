@@ -48,6 +48,15 @@ internal sealed class SettingsCard : Panel
     internal string Title { get; }
     internal HubIcon Icon { get; }
 
+    /// <summary>SET-R02: the number of a step in a page that reads as a procedure; drawn in place of the icon.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int? Step
+    {
+        get => _step;
+        set { _step = value; AccessibleName = value is int n ? $"Krok {n}: {Title}" : Title; Invalidate(); }
+    }
+    private int? _step;
+
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal ShellPalette Palette { get => _palette; set { _palette = value; Invalidate(); } }
 
@@ -64,8 +73,17 @@ internal sealed class SettingsCard : Panel
         using (var fill = new SolidBrush(contrast ? SystemColors.Window : BackColor)) g.FillPath(fill, path);
         using (var edge = new Pen(contrast ? SystemColors.WindowText : _palette.Border)) g.DrawPath(edge, path);
         Color ink = contrast ? SystemColors.WindowText : _palette.Text;
-        HubDrawing.Icon(g, Icon, new RectangleF(18 * scale, 15 * scale, 18 * scale, 18 * scale),
-            contrast ? SystemColors.Highlight : _palette.AccentLight, 1.6f);
+        Color mark = contrast ? SystemColors.Highlight : _palette.AccentLight;
+        if (_step is int step)
+        {
+            // A filled accent disc with the number, the same place and size as the icon.
+            var disc = new RectangleF(16 * scale, 13 * scale, 22 * scale, 22 * scale);
+            using (var fill = new SolidBrush(contrast ? SystemColors.Highlight : _palette.Accent)) g.FillEllipse(fill, disc);
+            using var digits = HubDrawing.Font(12.5f * scale, FontStyle.Bold);
+            HubDrawing.Text(g, step.ToString(System.Globalization.CultureInfo.InvariantCulture), digits,
+                contrast ? SystemColors.HighlightText : _palette.PrimaryText, disc, alignment: StringAlignment.Center);
+        }
+        else HubDrawing.Icon(g, Icon, new RectangleF(18 * scale, 15 * scale, 18 * scale, 18 * scale), mark, 1.6f);
         using var font = HubDrawing.Font(14.5f * scale, FontStyle.Bold);
         HubDrawing.Text(g, Title, font, ink, new RectangleF(44 * scale, 10 * scale, Width - 60 * scale, 28 * scale));
     }
@@ -79,7 +97,7 @@ internal sealed class SettingsInfo : Panel
 
     internal SettingsInfo(string text, bool warning)
     {
-        Warning = warning;
+        _warning = warning;
         Message.Text = text;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -95,7 +113,10 @@ internal sealed class SettingsInfo : Panel
         SizeChanged += (_, _) => Fit();
     }
 
-    internal bool Warning { get; }
+    /// <summary>An amber warning rather than an information (SET-R02: a result box switches between the two).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Warning { get => _warning; set { _warning = value; Palette = _palette; } }
+    private bool _warning;
     internal Color Ink => SystemInformation.HighContrast ? SystemColors.Highlight
         : Warning ? _palette.IsDark ? Color.FromArgb(0xF5, 0xB5, 0x4A) : Color.FromArgb(0x9A, 0x5B, 0x00) : _palette.AccentLight;
     internal Color Tint => SystemInformation.HighContrast ? SystemColors.Window

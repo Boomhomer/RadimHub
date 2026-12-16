@@ -23,7 +23,8 @@ internal sealed class SettingsAbout : UserControl
     };
     private readonly Label _count;
     private readonly Bitmap _logoDark = BrandingAssets.CreateLogo(true), _logoLight = BrandingAssets.CreateLogo(false);
-    private readonly Font _bold = new("Segoe UI", 10.5f, FontStyle.Bold), _category = new("Segoe UI", 9.5f, FontStyle.Bold);
+    private readonly Font _bold = new("Segoe UI", 10.5f, FontStyle.Bold), _category = new("Segoe UI", 9.5f, FontStyle.Bold),
+        _version = new("Segoe UI", 16f, FontStyle.Bold);
     private readonly LogoView _logo;
     private IReadOnlyList<ChangelogEntry>? _changes;
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
@@ -38,11 +39,12 @@ internal sealed class SettingsAbout : UserControl
         _logo = new LogoView(this) { Name = "SettingsAboutLogo", AccessibleName = "Logo " + BrandingAssets.ProductName,
             AccessibleRole = AccessibleRole.Graphic, Height = 72, Margin = new(0, 2, 0, 10) };
         overview.Add(_logo);
-        overview.Note("Verze aplikace (Shell)  " + ComponentVersion.Of(typeof(MainForm)) + "\r\n" +
-            "Společné API modulů: " + ModuleApi.Version, "SettingsAboutVersions").Font = _bold;
-        overview.Hint("Společné API je číslo rozhraní mezi Shellem a moduly, nejde o verzi žádné součásti. " +
-            "Každý modul i součást mají vlastní verzi.");
+        // SET-R09: the real version, large under the logo; the module API number stays in Technické údaje.
+        overview.Note("Verze " + ComponentVersion.Of(typeof(MainForm)), "SettingsAboutVersions").Font = _version;
         if (synthetic) overview.Hint("Izolovaný testovací host používá syntetická data.");
+        overview.BeginDetails("SettingsAboutTechnical", "Technické údaje");
+        overview.Note("Společné API modulů: " + ModuleApi.Version, "SettingsAboutApi");
+        overview.EndDetails();
 
         overview.Section("Moduly", HubIcon.Cards, "SettingsAboutModules");
         if (modules.Count == 0) overview.Hint("Žádný modul není nainstalovaný.");
@@ -61,8 +63,6 @@ internal sealed class SettingsAbout : UserControl
         foreach (string component in ChangelogCatalog.Available()) _filter.Items.Add(component);
         _history.Row("Součást", _filter, "Zobrazí historii jedné součásti nebo všech najednou.");
         _count = _history.Hint("", "SettingsChangelogCount");
-        _history.Hint("Záznamy pocházejí ze souborů CHANGELOG.md přibalených k této verzi aplikace, nejnovější jsou nahoře. " +
-            "Nevydané změny se nezobrazují.");
         _history.Add(_entries);
         _history.EndSection();
         _entries.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -145,7 +145,7 @@ internal sealed class SettingsAbout : UserControl
         {
             var heading = new Label { Text = entry.Component + "  " + entry.Version, AutoSize = true, UseMnemonic = false,
                 Font = _bold, Margin = new(0, 14, 3, 0), Name = "SettingsChange" + entry.Component + "_" + entry.Version };
-            var meta = new MutedLabel { Text = ChangelogCatalog.FormatDate(entry.Date) + (entry.Title.Length > 0 ? "  ·  " + entry.Title : ""),
+            var meta = new MutedLabel { Text = ChangelogCatalog.FormatDate(entry.Date) + (entry.Title.Length > 0 ? "  ·  " + ChangelogCatalog.Readable(entry.Title) : ""),
                 Margin = new(0, 0, 3, 4) };
             _entries.Controls.Add(heading);
             _entries.Controls.Add(meta);
@@ -158,9 +158,9 @@ internal sealed class SettingsAbout : UserControl
             }
             foreach (string line in entry.Lines)
             {
-                if (!line.StartsWith('§')) { body.Add(line); continue; }
+                if (!line.StartsWith('§')) { body.Add(ChangelogCatalog.Readable(line)); continue; }
                 FlushBody();
-                _entries.Controls.Add(new Label { Text = line[1..], AutoSize = true, UseMnemonic = false, Font = _category, Margin = new(0, 6, 3, 2) });
+                _entries.Controls.Add(new Label { Text = ChangelogCatalog.Readable(line[1..]), AutoSize = true, UseMnemonic = false, Font = _category, Margin = new(0, 6, 3, 2) });
             }
             FlushBody();
         }
@@ -190,7 +190,7 @@ internal sealed class SettingsAbout : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _logoDark.Dispose(); _logoLight.Dispose(); _bold.Dispose(); _category.Dispose(); }
+        if (disposing) { _logoDark.Dispose(); _logoLight.Dispose(); _bold.Dispose(); _category.Dispose(); _version.Dispose(); }
         base.Dispose(disposing);
     }
 

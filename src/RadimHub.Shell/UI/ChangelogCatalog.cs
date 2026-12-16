@@ -148,6 +148,15 @@ internal static partial class ChangelogCatalog
         return result;
     }
 
+    /// <summary>
+    /// SET-R10: a Markdown link reads as its name: „[Provozní postupy](../../docs/X.md)“ becomes „Provozní postupy“. The
+    /// targets are documents of the repository that the application does not ship, so nothing is clickable.
+    /// </summary>
+    internal static string Readable(string line) => MarkdownLink().Replace(line, match => match.Groups[1].Value);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[([^\]\r\n]+)\]\(([^()\s]+)\)")]
+    private static partial System.Text.RegularExpressions.Regex MarkdownLink();
+
     internal static string FormatDate(DateOnly? date) =>
         date is { } d ? d.ToString("d. M. yyyy", CultureInfo.GetCultureInfo("cs-CZ")) : "datum neuvedeno";
 }

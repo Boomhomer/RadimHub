@@ -70,6 +70,8 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly Func<Control>?[] _lazy;
     private SettingsAbout? _about;
     private Func<StorageUsage>? _measureUsage;
+    private MetricTiles _metrics = null!;
+    private StorageBars? _bars;
     private bool _measuring, _syncing;
     private HubTheme _theme;
     private int _section;
@@ -317,7 +319,12 @@ internal sealed class SettingsWorkspace : UserControl
             { Synthetic: true } => "Testovací zálohování a zotavení jsou připravené.",
             _ => "Zálohování a obnova dat jsou připravené."
         }, "SettingsDiagnostics");
+        // SET-R07: small tiles of the existing runtime data; the full text (modules with versions) stays in Podrobnosti.
+        _metrics = new MetricTiles { Name = "SettingsMetrics" };
+        page.Add(_metrics);
+        page.BeginDetails("SettingsRuntimeDetails", "Podrobnosti o běhu");
         runtime = page.Note("", "SettingsRuntime");
+        page.EndDetails();
         page.Section("Úložiště", HubIcon.Storage);
         page.Hint(adapters switch
         {
@@ -330,6 +337,8 @@ internal sealed class SettingsWorkspace : UserControl
         if (adapters?.StorageUsage is { } measureUsage)
         {
             _measureUsage = measureUsage;
+            _bars = new StorageBars { Name = "SettingsStorageBars" };
+            page.Add(_bars);
             usage = page.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
         }
         var refresh = SettingsPage.Action("SettingsStorageMeasure", "Obnovit", () => { UpdateDiagnostics(); _ = MeasureUsageAsync(); });
@@ -497,22 +506,43 @@ internal sealed class SettingsWorkspace : UserControl
         if (_measureUsage is not { } measure || _usage is not { } label || _measuring) return;
         _measuring = true;
         label.Text = "Zjišťuji velikost…";
+        // The last measured bars stay while a new measurement runs, so the page does not jump.
+        if (_bars is { Groups.Count: 0 }) _bars.SetState("Zjišťuji velikost…");
         string text;
-        try { text = ShellStorageUsage.Describe(await Task.Run(measure)); }
+        StorageUsage? measured = null;
+        try { measured = await Task.Run(measure); text = ShellStorageUsage.Describe(measured); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             text = "Velikost se nyní nepodařilo zjistit, obsah složky se právě mění. Zkuste to znovu později.";
         }
         finally { _measuring = false; }
-        if (!label.IsDisposed) label.Text = text;
+        if (label.IsDisposed) return;
+        label.Text = text;
+        if (_bars is not { IsDisposed: false } bars) return;
+        if (measured is null) bars.SetState("Velikost se nyní nepodařilo zjistit.");
+        else
+        {
+            // Only what was measured in the data folder; no group is invented and no disk capacity is implied.
+            var groups = new List<(string, long)>();
+            if (measured.Data is { } data) groups.Add(("Data modulů a nastavení", data.Bytes));
+            groups.Add(("Zálohy V2", measured.Backups.Bytes));
+            groups.Add(("Body návratu", measured.ReturnPoints.Bytes));
+            if (measured.MigrationCopies.Count > 0) groups.Add(("Migrační kopie katalogu", measured.MigrationCopies.Bytes));
+            if (measured.OtherRecovery.Count > 0) groups.Add(("Evidence obnovy", measured.OtherRecovery.Bytes));
+            bars.SetGroups([.. groups]);
+        }
     }
 
     private void UpdateDiagnostics()
     {
-        _diagnostics.Text = "Zálohování a obnova  •  " + _work.Status;
+        // The text of a finished operation stays in Status; only a running or blocking one is shown as the state.
+        _diagnostics.Text = "Zálohování a obnova  •  " + (_work.Busy || _work.Blocked ? _work.Status : "Připraveno");
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var uptime = DateTime.Now - process.StartTime;
         int running = _tasks.Snapshot.Count(t => t.State == WorkState.Running);
+        _metrics.SetItems(("Doba běhu", $"{(int)uptime.TotalHours} h {uptime.Minutes} min"),
+            ("Paměť", ShellStorageUsage.Format(process.WorkingSet64)), ("Probíhající úlohy", running.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ("Moduly", _modules.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         _runtime.Text = $"Spuštěno  •  {(int)uptime.TotalHours} h {uptime.Minutes} min\r\n" +
             $"Paměť  •  {ShellStorageUsage.Format(process.WorkingSet64)} (spravovaná {ShellStorageUsage.Format(GC.GetTotalMemory(false))})\r\n" +
             $"Probíhající úlohy  •  {running}\r\n" +
@@ -617,9 +647,9 @@ internal class SettingsPage : UserControl
     }
 
     /// <summary>Starts a themed section; until the next section or <see cref="EndSection"/> rows go into it.</summary>
-    internal SettingsCard Section(string title, HubIcon icon, string? name = null)
+    internal SettingsCard Section(string title, HubIcon icon, string? name = null, int? step = null)
     {
-        var card = new SettingsCard(title, icon) { Name = name ?? "" };
+        var card = new SettingsCard(title, icon) { Name = name ?? "", Step = step };
         Hold(card);
         Hold(card.Body);
         Rows.Controls.Add(card);
@@ -654,7 +684,8 @@ internal class SettingsPage : UserControl
         target.RowCount++;
     }
 
-    internal void Add(Control control)
+    /// <summary>Adds a full-width control; returns what was placed (a combo sits in its own host panel: hide that).</summary>
+    internal Control Add(Control control)
     {
         control.Dock = DockStyle.Top;
         if (control is ComboBox choice)
@@ -665,8 +696,10 @@ internal class SettingsPage : UserControl
             choice.SizeChanged += (_, _) => row.Height = choice.Height;
             row.Controls.Add(choice);
             Place(row, span: true);
+            return row;
         }
-        else Place(control, span: true);
+        Place(control, span: true);
+        return control;
     }
 
     /// <summary>One form row: the caption on the left, the control aligned to the right edge of the section.</summary>

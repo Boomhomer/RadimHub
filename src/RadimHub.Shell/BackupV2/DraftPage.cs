@@ -50,10 +50,14 @@ internal sealed partial class DraftPage : V2Page
             item.Tag = id;
             return item;
         }).ToArray();
-        if (live) InitInterval();
-        _hours = Field("hours", "Interval v hodinách (1–8 760)");
-        _count = Field("count", live ? "Počet uchovávaných záloh (1–4 096)" : "Počet nepřipnutých záloh (1–4 096)");
-        _budget = Field("budget", live ? "Limit prostoru v MiB (1–32 768)" : "Strop plánu v MiB (1–32 768)");
+        // SET-R05: production asks for the interval and the limit as a number with a unit; the hidden fields hours and
+        // budget stay the one exact source of the plan (validation, saving and the presets are unchanged).
+        _hours = live ? IntervalRows() : Field("hours", "Interval v hodinách (1–8 760)");
+        _count = Field("count", live ? "Nejvýše záloh" : "Počet nepřipnutých záloh (1–4 096)");
+        if (live) Tip(_count, "1 až 4 096 záloh. Po dosažení počtu se další automatické zálohy nevytvářejí; starší se nemažou.");
+        _budget = live ? BudgetRow() : Field("budget", "Strop plánu v MiB (1–32 768)");
+        if (live) Hint("Po dosažení počtu záloh nebo limitu prostoru se plán zastaví a další zálohy nevytváří, dokud nastavení " +
+            "nezměníte. Starší zálohy se automaticky nemažou.", "autoStopNote");
         _feedback = (live ? Hint("", "feedback") : Note("", "feedback"));
         if (live) EndSimple();
         _incomplete = Option("incomplete", "Připustit chybějící rozložení Calendaru");
@@ -109,6 +113,7 @@ internal sealed partial class DraftPage : V2Page
         if (!_keep) _incomplete.Checked = false;
         _changing = false;
         SyncInterval();
+        SyncUnits();
         ValidateDraft();
     }
 
@@ -133,6 +138,7 @@ internal sealed partial class DraftPage : V2Page
         if (_changing) return;
         _edited = true;
         SyncInterval();
+        SyncUnits();
         InvalidateAction();
         var ids = _items.Where(b => b.Checked).Select(b => (string)b.Tag!).ToArray();
         _incomplete.Enabled = ids.Contains(BackupComponentIds.Kalendar);
@@ -148,6 +154,8 @@ internal sealed partial class DraftPage : V2Page
         catch (Exception e) when (e is ArgumentException or FormatException or OverflowException or InvalidDataException)
         {
             _feedback.Text = ids.Length == 0 ? "Vyberte alespoň jednu celou komponentu." :
+                Context.Live && !InRange(_hours.Text, 8760) ? "Interval musí být 1 hodina až 52 týdnů (8 760 hodin)." :
+                Context.Live && !InRange(_budget.Text, 32768) ? "Limit prostoru musí být 1 MiB až 32 GiB." :
                 "Návrh není platný. Zkontrolujte rozsahy a zadejte celá čísla bez mezer.";
         }
     }

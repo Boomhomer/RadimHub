@@ -3,13 +3,38 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Shell.UI;
 
+/// <summary>
+/// SET-R08: a status text on exactly one line of the fixed bar: the first line of the message, cut with an ellipsis when
+/// there is no room. The full text stays in the tooltip and the details dialog.
+/// </summary>
+internal sealed class StatusText : Label
+{
+    public StatusText() { AutoEllipsis = true; UseMnemonic = false; }
+
+    /// <summary>The first non-empty line of a message, trimmed (a multi-line result reads as its headline).</summary>
+    internal static string Line(string text)
+    {
+        foreach (string line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            return line;
+        return "";
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding |
+            (TextAlign == ContentAlignment.MiddleRight ? TextFormatFlags.Right : TextFormatFlags.Left);
+        TextRenderer.DrawText(e.Graphics, Line(Text), Font, ClientRectangle, Enabled ? ForeColor : SystemColors.GrayText, flags);
+    }
+}
+
 public sealed class HubStatusBar : UserControl
 {
-    public Label StateLabel { get; } = new() { Text = "Připraveno", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Label _task = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Label _count = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight };
+    public Label StateLabel { get; } = new StatusText { Text = "Připraveno", TextAlign = ContentAlignment.MiddleLeft };
+    private readonly StatusText _task = new() { Name = "StatusTask", TextAlign = ContentAlignment.MiddleLeft };
+    private readonly StatusText _count = new() { TextAlign = ContentAlignment.MiddleRight };
     // RN-06: name and version of the active module; empty on Home and in Settings.
-    private readonly Label _module = new() { Name = "StatusModule", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight, UseMnemonic = false };
+    private readonly StatusText _module = new() { Name = "StatusModule", TextAlign = ContentAlignment.MiddleRight };
     private readonly HubIconButton _detailsButton = new(HubIcon.Details, "Úplné podrobnosti stavu a úloh") { Name = "StatusDetails", Chrome = true };
     private readonly ToolTip _tips = new() { AutoPopDelay = 30000 };
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
@@ -29,7 +54,8 @@ public sealed class HubStatusBar : UserControl
         StateLabel.AccessibleName = state; _task.AccessibleName = task;
         _detailsButton.Enabled = !string.IsNullOrEmpty(details);
         _detailsButton.AccessibleDescription = details;
-        _tips.SetToolTip(StateLabel, state); _tips.SetToolTip(_task, details);
+        // SET-R08: the bar shows one line each; the tooltip has the whole text (the task's own message, not every job).
+        _tips.SetToolTip(StateLabel, state); _tips.SetToolTip(_task, task.Length > 0 ? task : details);
         StateLabel.ForeColor = warning ? _palette.Error : _palette.Text;
         PerformLayout(); Invalidate();
     }

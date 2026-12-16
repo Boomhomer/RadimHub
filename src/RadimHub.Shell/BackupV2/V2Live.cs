@@ -137,12 +137,40 @@ internal sealed class V2Live : V2Session
     }
 
     /// <summary>Null when the folder can hold a manual backup, otherwise the reason in plain words.</summary>
-    internal static string? Unsupported(string folder)
+    /// <summary>
+    /// SET-R03: why a folder cannot hold V2 backups, or null. The rule is the approved one (a fixed local NTFS volume: the
+    /// private folder needs its ACL and stable file identity); this only names the reason before anything is written. An
+    /// external USB disk that Windows reports as a local NTFS disk is supported; a USB flash drive is a removable medium.
+    /// </summary>
+    internal static string? Unsupported(string folder, Func<string, (DriveType Type, string Format)>? probe = null)
     {
-        if (!Path.IsPathFullyQualified(folder) || !BackupFiles.SupportedDestination(folder, directory: true))
-            return "Vybraná složka není na pevném místním disku. Síťové umístění, USB flash disk ani jiné výměnné médium " +
-                "zálohy V2 nepodporují; zálohu na ně zkopírujte až po vytvoření.";
+        const string copy = " Zálohu vytvořte na místním disku a na toto médium ji potom zkopírujte.";
+        if (!Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal))
+            return "Síťové umístění zálohy V2 nepodporují." + copy;
+        (DriveType Type, string Format) volume;
+        try
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(folder))!;
+            volume = probe?.Invoke(root) ?? Volume(root);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return "Disk vybrané složky není dostupný. Zkontrolujte, zda je připojený.";
+        }
+        if (volume.Type == DriveType.Removable)
+            return "Vybraná složka je na výměnném médiu (USB flash disk, paměťová karta). Zálohy V2 vyžadují místní disk NTFS." + copy;
+        if (volume.Type != DriveType.Fixed || !BackupFiles.SupportedDestination(folder, _ => volume.Type, directory: true))
+            return "Vybraná složka není na místním disku (síťová, optická nebo neznámá jednotka)." + copy;
+        if (!string.Equals(volume.Format, "NTFS", StringComparison.OrdinalIgnoreCase))
+            return $"Disk vybrané složky používá systém souborů {volume.Format}. Zálohy V2 vyžadují NTFS (soukromá složka " +
+                "a ověření identity souborů); externí disk naformátovaný NTFS lze použít." + copy;
         return null;
+
+        static (DriveType, string) Volume(string root)
+        {
+            var drive = new DriveInfo(root);
+            return (drive.DriveType, drive.DriveType == DriveType.Fixed ? drive.DriveFormat : "");
+        }
     }
 
     private string? _destination;
@@ -238,6 +266,9 @@ internal sealed class V2Live : V2Session
         }
         var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault)
             .ConfigureAwait(false);
+        // SET-R04: the verified archive stays as the one file; the finished operation's own records go. On any doubt they stay.
+        if (result.Local is { State: V2PublicationState.Verified, Receipt: { Completed: true } seal })
+            BackupFiles.ForgetCompletedManualV2(Path.GetDirectoryName(Path.GetFullPath(now.File))!, seal);
         return result.Local;
     }
 

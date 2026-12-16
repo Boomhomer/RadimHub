@@ -63,15 +63,17 @@ internal sealed class ManualPage : V2Page
     private readonly FluentComboBox _where;
     private readonly HubButton? _browse;
     private readonly Label _detail, _result, _folder, _sameDisk, _synapse;
+    private readonly SettingsInfo _resultBox;
     private string? _custom, _published;
     private bool _running;
 
-    // SET-07: three sections – what, where and the result. The order of the checks after the one click is unchanged.
+    // SET-R02: one page as a procedure of three numbered steps – what, where, create. One primary action; after success the
+    // result with its folder and a secondary Otevřít složku. The order of the checks after the one click is unchanged.
     internal ManualPage(V2Session lab) : base(lab, "Ruční záloha")
     {
-        Section("Co zálohovat", HubIcon.Archive);
+        Section("Co zálohovat", HubIcon.Archive, "manualStep1", step: 1);
         var mode = Menu("scope", "Rozsah", "Kompletní", "Konfigurační", "Vlastní");
-        Hint("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
+        Tip(mode, "Zálohují se uložená data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
         _items = lab.Engine.Registry.DefaultSelection.Select(id =>
         {
             var box = Option(id, Caption(id) + "  ·  " + Describe(id), true);
@@ -80,7 +82,7 @@ internal sealed class ManualPage : V2Page
         }).ToArray();
         _synapse = Info("", "synapseWarning", warning: true);
 
-        Section("Kam uložit", HubIcon.Folder);
+        Section("Kam uložit", HubIcon.Folder, "manualStep2", step: 2);
         _where = Menu("destination", "Umístění", "Datová složka RadimNexusu", "Vlastní složka na místním disku");
         _folder = Hint("", "destinationFolder");
         if (lab.Live)
@@ -91,21 +93,26 @@ internal sealed class ManualPage : V2Page
         }
         else _where.Enabled = false;
         _sameDisk = Info("", "sameDisk", warning: true);
-        _detail = Hint("", "selection");
 
-        Section("Výsledek", HubIcon.Shield);
+        Section("Vytvořit zálohu", HubIcon.Shield, "manualStep3", step: 3);
+        _detail = Hint("", "selection");
         // SPB-V2-CLEANUP-00: one action. The checks run in order after the click; the user decides only when it is needed.
         _publish = Action("publish", "Vytvořit zálohu", async () => await Export());
-        _open = Action("openDestination", "Otevřít cílovou složku", OpenDestination);
+        _publish.Primary = true;
+        _open = Action("openDestination", "Otevřít složku", OpenDestination);
         _open.Enabled = false;
+        _open.Visible = false;
         Actions(_publish, _open);
-        _result = Note("", "publication");
+        _result = Info("", "publication");
+        _resultBox = (SettingsInfo)_result.Parent!;
         BeginDetails("manualDetails");
         Note("Po kliknutí RadimNexus uloží rozepsané poznámky Memoiru, zkontroluje výběr, zeptá se jen při rozepsané " +
             "poznámce Calendaru, zálohu vytvoří a ověří její integritu. Existující soubor se nikdy nepřepíše.");
         Note(lab.Live ? "Místní ověření nedokládá obnovitelnost. Ve vlastní složce vznikne soukromá podsložka „" + V2Live.FolderName +
-            "“ přístupná jen vašemu účtu Windows. Zálohu obnovíte na záložce Obnova."
+            "“ přístupná jen vašemu účtu Windows. Po úspěchu v ní zůstane jen soubor zálohy. Zálohu obnovíte na záložce Obnova."
             : "Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
+        Note("USB flash disky a paměťové karty (výměnná média) a síťová umístění zatím nejsou podporované. Externí USB disk " +
+            "naformátovaný NTFS, který Windows hlásí jako místní disk, použít lze.");
         EndDetails();
         EndSection();
         bool preset = false;
@@ -149,7 +156,7 @@ internal sealed class ManualPage : V2Page
     /// <summary>Selects a custom folder (also the test entry). A refused folder keeps the previous choice.</summary>
     internal bool ChooseFolder(string folder)
     {
-        if (V2Live.Unsupported(folder) is { } refused) { Reveal(_result, refused); return false; }
+        if (V2Live.Unsupported(folder) is { } refused) { _resultBox.Warning = true; Reveal(_result, refused); return false; }
         _custom = folder;
         Context.RememberFolder("backup", folder);
         if (_where.SelectedIndex != 1) _where.SelectedIndex = 1;
@@ -185,6 +192,7 @@ internal sealed class ManualPage : V2Page
             : "Výběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
               "do nešifrovaného archivu.";
         _result.Text = "";
+        _open.Visible = _open.Enabled = false;
         RefreshActions();
     }
     private void RefreshActions() => _publish.Enabled = !_running && Selected.Length != 0;
@@ -208,14 +216,20 @@ internal sealed class ManualPage : V2Page
         string[] ids = Selected;
         if (_running || ids.Length == 0 || Context.Work.Busy) return;
         _running = true;
-        _open.Enabled = false;
+        _open.Visible = _open.Enabled = false;
         _published = null;
         RefreshActions();
+        _resultBox.Warning = false;
         _result.Text = "Připravuji zálohu…";
         try
         {
             string? text = await ExportCore(ids);
-            if (!IsDisposed && text is not null) Reveal(_result, text);
+            if (!IsDisposed && text is not null)
+            {
+                // A verified backup reads as information with Otevřít složku; anything else is a visible warning.
+                _resultBox.Warning = _published is null;
+                Reveal(_result, text);
+            }
         }
         finally
         {
@@ -258,7 +272,11 @@ internal sealed class ManualPage : V2Page
             if (IsDisposed) return null;
             string text = Present(publication, Context.Live ? folder : null);
             Reset();
-            if (publication.State == V2PublicationState.Verified && Context.Live) { _published = folder; _open.Enabled = true; }
+            if (publication.State == V2PublicationState.Verified)
+            {
+                _published = folder;
+                _open.Visible = _open.Enabled = Context.Live;
+            }
             return text;
         }
         catch (Exception error)

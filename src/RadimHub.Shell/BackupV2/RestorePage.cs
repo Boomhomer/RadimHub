@@ -21,6 +21,8 @@ internal sealed partial class RestorePage : V2Page
     private readonly HubButton? _folderButton;
     private readonly HubButton _preview, _omit, _resolve;
     private readonly Label _metadata, _details, _message;
+    // SET-R06: the host panels of the conflict choices; hiding them leaves no empty space.
+    private readonly Control _conflictsRow, _solutionsRow;
     private readonly Dictionary<string, (long Length, DateTime Written, string Copy)> _copies = new(StringComparer.OrdinalIgnoreCase);
     private string? _folder;
     private Task _scan = Task.CompletedTask;
@@ -52,9 +54,10 @@ internal sealed partial class RestorePage : V2Page
 
     // SET-09: choose where to look, pick an archive (newest first) and it is loaded and fully verified at once. The checks
     // stay the same; only the separate Načíst and Ověřit steps are gone. Nothing is written on selection or preview.
+    // SET-R06: three numbered steps on one page; Sloučit and Nahradit are two plain choices (Sloučit by default).
     internal RestorePage(V2Session lab) : base(lab, "Obnova")
     {
-        Section("Zdroj zálohy", HubIcon.Folder);
+        Section("Vybrat zálohu", HubIcon.Folder, "restoreStep1", step: 1);
         if (lab.Live)
         {
             _from = Menu("restoreFrom", "Hledat zálohy", "Datová složka RadimNexusu", "Vlastní složka");
@@ -75,10 +78,15 @@ internal sealed partial class RestorePage : V2Page
             };
         }
         _files = Menu("archives", lab.Live ? "Záloha" : "Zdroj v testovací složce archives");
-        Hint(lab.Live ? "Po výběru se záloha načte a ověří. Soubor mimo datovou složku se nejprve zkopíruje jako ověřená kopie; " +
-            "obnova čte jen ji. Ověření integrity nepotvrzuje původ dat." : "Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat.");
+        if (lab.Live)
+        {
+            Tip(_files, "Po výběru se záloha načte a ověří. Soubor mimo datovou složku se nejprve zkopíruje jako ověřená kopie; " +
+                "obnova čte jen ji.");
+            Hint("Záloha se po výběru sama ověří. Ověření integrity nepotvrzuje původ dat.");
+        }
+        else Hint("Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat.");
         _metadata = Note("", "metadata");
-        Section("Co obnovit", HubIcon.Restore);
+        Section("Co a jak obnovit", HubIcon.Restore, "restoreStep2", step: 2);
         _components = lab.Engine.Registry.DefaultSelection.Select(id =>
         {
             var item = Option("restore" + id, Caption(id));
@@ -87,23 +95,58 @@ internal sealed partial class RestorePage : V2Page
             item.CheckedChanged += (_, _) => InvalidateSelection();
             return item;
         }).ToArray();
-        _mode = Menu("mode", "Způsob obnovy", "Sloučit s místními daty", "Nahradit místní data");
-        Hint("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. " +
-            (lab.Live ? "Otevřené editory dotčených modulů se během obnovy zmrazí; po dokončení se RadimNexus restartuje."
-                : "Cílový testovací profil nemá otevřené editory."));
+        if (lab.Live)
+        {
+            // The combo stays the one source of the mode (hidden); the two choices only set it.
+            _mode = Choice("mode", "Způsob obnovy");
+            _mode.Items.AddRange(["Sloučit s místními daty", "Nahradit místní data"]);
+            _mode.SelectedIndex = 0;
+            var merge = new FluentRadioButton { Name = "modeMerge", Text = "Sloučit s místními daty (doporučeno)  ·  místní položky zůstanou, " +
+                "konflikty vyřešíte v náhledu", AutoSize = true, Checked = true, AccessibleName = "Sloučit s místními daty" };
+            var replace = new FluentRadioButton { Name = "modeReplace", Text = "Nahradit místní data  ·  položky, které v záloze " +
+                "nejsou, se odstraní", AutoSize = true, AccessibleName = "Nahradit místní data" };
+            var modes = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown,
+                WrapContents = false, Margin = new(0, 6, 0, 2), Name = "restoreModes" };
+            var hidden = new Panel { Size = _mode.Size, Visible = false, Margin = Padding.Empty };
+            hidden.Controls.Add(_mode);
+            modes.Controls.AddRange([merge, replace, hidden]);
+            Add(modes);
+            var replaceWarning = Info("", "replaceWarning", warning: true);
+            void Pick(object? sender, EventArgs e)
+            {
+                if (sender is RadioButton { Checked: true } radio) _mode.SelectedIndex = radio == merge ? 0 : 1;
+            }
+            merge.CheckedChanged += Pick;
+            replace.CheckedChanged += Pick;
+            _mode.SelectedIndexChanged += (_, _) =>
+            {
+                merge.Checked = _mode.SelectedIndex == 0;
+                replace.Checked = _mode.SelectedIndex == 1;
+                replaceWarning.Text = _mode.SelectedIndex == 1 ? "Nahrazení může odstranit místní položky, které v záloze nejsou. " +
+                    "Před obnovou se vytvoří body návratu." : "";
+            };
+            Hint("Otevřené editory dotčených modulů se během obnovy zmrazí; po dokončení se RadimNexus restartuje.");
+        }
+        else
+        {
+            _mode = Menu("mode", "Způsob obnovy", "Sloučit s místními daty", "Nahradit místní data");
+            Hint("Sloučení zachová místní položky a nabídne řešení konfliktů. Nahrazení může odstranit položky chybějící v archivu. " +
+                "Cílový testovací profil nemá otevřené editory.");
+        }
         // Fixture control of the synthetic test host only: a real lock or unreadable layout takes the same CAL-R09 path.
         _locked = Option("locked", "Simulovat zámek cílového rozložení Calendaru");
         _locked.Visible = lab is V2Context { Grant.Fixtures: true };
-        Section("Náhled a potvrzení", HubIcon.Shield);
+        Section("Náhled a potvrzení", HubIcon.Shield, "restoreStep3", step: 3);
         _preview = Action("preview", "Připravit náhled", async () => await Preview(false));
+        _preview.Primary = true;
         _omit = Action("omit", "Připravit nový plán bez nastavení rozložení", async () => await Preview(true));
         Actions(_preview, _omit);
         _message = Note("", "restoreStatus");
         _details = Note("", "plan");
         _conflicts = Choice("conflicts", "Nevyřešený konflikt");
-        Add(_conflicts);
+        _conflictsRow = Add(_conflicts);
         _solutions = Choice("solution", "Řešení konfliktu");
-        Add(_solutions);
+        _solutionsRow = Add(_solutions);
         _value = new FluentTextBox { Name = "decision", AccessibleName = "Nový název nebo identifikátor odkazu" };
         Add(_value);
         _resolve = Button("resolve", "Použít řešení a přepočítat plán", async () => await Resolve());
@@ -235,6 +278,7 @@ internal sealed partial class RestorePage : V2Page
         _conflicts.Items.Clear();
         _solutions.Items.Clear();
         _conflicts.Visible = _solutions.Visible = _value.Visible = _resolve.Visible = false;
+        _conflictsRow.Visible = _solutionsRow.Visible = false;
     }
 
     private void LockChanged()
@@ -472,6 +516,7 @@ internal sealed partial class RestorePage : V2Page
         bool conflicts = _conflicts.Items.Count > 0;
         if (conflicts) summary.AppendLine("Konflikty vyžadují řešení. Po každé volbě vznikne jiný plán.");
         _conflicts.Visible = _solutions.Visible = _resolve.Visible = conflicts;
+        _conflictsRow.Visible = _solutionsRow.Visible = conflicts;
         if (conflicts) _conflicts.SelectedIndex = 0;
         _message.Text = "Náhled platí nejvýše 30 minut. Příprava a převzetí mají vlastní limit 2 hodin.";
         Reveal(_details, summary.ToString().Trim());

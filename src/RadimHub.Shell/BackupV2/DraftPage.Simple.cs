@@ -15,20 +15,27 @@ namespace RadimHub.Shell.BackupV2;
 /// </summary>
 internal sealed partial class DraftPage
 {
+    // SET-R05: a common 14-day interval; Vlastní is always the last item.
     private static readonly (string Text, int Hours)[] Intervals =
-        [("Každou hodinu", 1), ("Každých 12 hodin", 12), ("Jednou denně", 24), ("Každé 3 dny", 72), ("Jednou týdně", 168), ("Vlastní", 0)];
+        [("Každou hodinu", 1), ("Každých 12 hodin", 12), ("Jednou denně", 24), ("Každé 3 dny", 72), ("Jednou týdně", 168),
+         ("Každých 14 dní", 336), ("Vlastní", 0)];
+    private static readonly int Custom = Intervals.Length - 1;
+    // Exact factors of the units: hours, days and weeks; MiB and GiB (1 GiB = 1 024 MiB).
+    private static readonly (string Text, int Factor)[] TimeUnits = [("hodiny", 1), ("dny", 24), ("týdny", 168)];
+    private static readonly (string Text, int Factor)[] SizeUnits = [("MiB", 1), ("GiB", 1024)];
 
     private FluentToggle? _toggle;
-    private FluentComboBox? _interval;
-    private Label? _status, _saveResult;
+    private FluentComboBox? _interval, _intervalUnit, _budgetUnit;
+    private FluentTextBox? _intervalValue, _budgetValue;
+    private Label? _status, _saveResult, _intervalLabel;
+    private Control? _intervalRow;
     private HubButton? _save;
-    private bool _keep, _syncingInterval, _edited;
+    private bool _keep, _syncingInterval, _edited, _syncingUnits;
 
     private void BeginSimple()
     {
         Section("Stav", HubIcon.Shield);
         _status = Info("Zjišťuji stav…", "autoStatus");
-        Hint("Dřívější automatické zálohy formátu V1 se už nevytvářejí; jejich soubory zůstávají na disku beze změny.");
     }
 
     private void InitToggle()
@@ -38,19 +45,113 @@ internal sealed partial class DraftPage
         Row("Automatické zálohy", _toggle, "Zálohy poběží na pozadí, dokud je RadimNexus spuštěný (i v oznamovací oblasti).");
     }
 
-    private void InitInterval()
+    /// <summary>Jak často and, for Vlastní, a number with a unit; returns the hidden exact field in hours.</summary>
+    private FluentTextBox IntervalRows()
     {
         _interval = Menu("autoInterval", "Jak často", Intervals.Select(i => i.Text).ToArray());
+        var hours = new FluentTextBox { Name = "hours", AccessibleName = "Interval v hodinách", Visible = false };
+        (_intervalValue, _intervalUnit, _intervalRow) = Pair("autoIntervalValue", "autoIntervalUnit", "Vlastní interval", TimeUnits, hours);
+        _intervalLabel = Row("Vlastní interval", _intervalRow, "Celé číslo s jednotkou; převede se přesně na hodiny (1 hodina až 52 týdnů).");
         _interval.SelectedIndexChanged += (_, _) =>
         {
-            if (_syncingInterval || _interval.SelectedIndex is < 0 or >= 5) return;
-            _hours.Text = Intervals[_interval.SelectedIndex].Hours.ToString(CultureInfo.InvariantCulture);
+            if (_syncingInterval || _interval.SelectedIndex < 0) return;
+            if (_interval.SelectedIndex < Custom) hours.Text = Intervals[_interval.SelectedIndex].Hours.ToString(CultureInfo.InvariantCulture);
+            ShowCustomInterval();
         };
+        void FromUnits(object? sender, EventArgs e)
+        {
+            if (_syncingUnits) return;
+            // While the user types a custom value the choice stays Vlastní, even when it equals a common interval.
+            _syncingInterval = true;
+            try { hours.Text = Exact(_intervalValue.Text, TimeUnits[Math.Max(0, _intervalUnit.SelectedIndex)].Factor); }
+            finally { _syncingInterval = false; }
+        }
+        _intervalValue.TextChanged += FromUnits;
+        _intervalUnit.SelectedIndexChanged += FromUnits;
+        ShowCustomInterval();
+        return hours;
+    }
+
+    /// <summary>Limit prostoru as a number with MiB or GiB; returns the hidden exact field in MiB.</summary>
+    private FluentTextBox BudgetRow()
+    {
+        var budget = new FluentTextBox { Name = "budget", AccessibleName = "Limit prostoru v MiB", Visible = false };
+        (_budgetValue, _budgetUnit, var row) = Pair("autoBudgetValue", "autoBudgetUnit", "Limit prostoru", SizeUnits, budget);
+        Row("Limit prostoru", row, "Celé číslo, 1 MiB až 32 GiB. Převádí se přesně: 1 GiB = 1 024 MiB.");
+        void FromUnits(object? sender, EventArgs e)
+        {
+            if (!_syncingUnits) budget.Text = Exact(_budgetValue.Text, SizeUnits[Math.Max(0, _budgetUnit.SelectedIndex)].Factor);
+        }
+        _budgetValue.TextChanged += FromUnits;
+        _budgetUnit.SelectedIndexChanged += FromUnits;
+        return budget;
+    }
+
+    private static (FluentTextBox, FluentComboBox, Control) Pair(string value, string unit, string caption,
+        (string Text, int Factor)[] units, FluentTextBox hidden)
+    {
+        var number = new FluentTextBox { Name = value, AccessibleName = caption + " – počet", Width = 96, Margin = new(0, 0, 8, 0) };
+        var choice = Choice(unit, caption + " – jednotka");
+        choice.Items.AddRange(units.Select(u => u.Text).ToArray());
+        choice.SelectedIndex = 0;
+        choice.Width = 120;
+        // The same native-combo guard as SettingsPage.Row: a fixed-size host.
+        var host = new Panel { Size = choice.Size, Margin = Padding.Empty };
+        choice.SizeChanged += (_, _) => host.Size = choice.Size;
+        host.Controls.Add(choice);
+        var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
+        row.Controls.AddRange([number, host, hidden]);
+        return (number, choice, row);
+    }
+
+    /// <summary>The exact whole value in the base unit, or the typed text itself when it is no whole number (then invalid).</summary>
+    private static string Exact(string text, int factor) =>
+        long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n is > 0 and <= int.MaxValue
+            ? (n * factor).ToString(CultureInfo.InvariantCulture) : text.Trim().Length == 0 ? "" : "0";
+
+    private static bool InRange(string text, int max) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 1 && n <= max;
+
+    /// <summary>Shows a saved or preset value in the largest unit that holds it exactly (168 h = 1 týdny, 2048 MiB = 2 GiB).</summary>
+    private void SyncUnits()
+    {
+        if (_intervalValue is null || _intervalUnit is null || _budgetValue is null || _budgetUnit is null || _syncingUnits) return;
+        _syncingUnits = true;
+        try
+        {
+            static void Show(string exact, FluentTextBox value, FluentComboBox unit, (string Text, int Factor)[] units)
+            {
+                if (!int.TryParse(exact, NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n <= 0)
+                {
+                    if (exact.Length == 0 && value.Text.Length > 0 && !value.Focused) value.Text = "";
+                    return;
+                }
+                // The user's own unit stays while the value already matches it.
+                int current = Math.Max(0, unit.SelectedIndex);
+                if (long.TryParse(value.Text, NumberStyles.None, CultureInfo.InvariantCulture, out long typed) &&
+                    typed * units[current].Factor == n) return;
+                int index = Array.FindLastIndex(units, u => n % u.Factor == 0);
+                unit.SelectedIndex = index;
+                value.Text = (n / units[index].Factor).ToString(CultureInfo.InvariantCulture);
+            }
+            Show(_hours.Text.Trim(), _intervalValue, _intervalUnit, TimeUnits);
+            Show(_budget.Text.Trim(), _budgetValue, _budgetUnit, SizeUnits);
+        }
+        finally { _syncingUnits = false; }
+        ShowCustomInterval();
+    }
+
+    private void ShowCustomInterval()
+    {
+        if (_interval is null || _intervalRow is null || _intervalLabel is null) return;
+        bool custom = _interval.SelectedIndex == Custom;
+        _intervalRow.Visible = _intervalLabel.Visible = custom;
     }
 
     private void EndSimple()
     {
         _save = Action("autoSave", "Uložit nastavení", async () => await SaveSettings());
+        _save.Primary = true;
         Actions(_save);
         _saveResult = Info("", "autoResult");
         BeginDetails("draftAdvanced", "Pokročilé možnosti");
@@ -74,10 +175,10 @@ internal sealed partial class DraftPage
 
     private void SyncInterval()
     {
-        if (_interval is null) return;
+        if (_interval is null || _syncingInterval) return;
         int index = Array.FindIndex(Intervals, i => i.Hours > 0 && i.Hours.ToString(CultureInfo.InvariantCulture) == _hours.Text.Trim());
         _syncingInterval = true;
-        try { _interval.SelectedIndex = index < 0 ? 5 : index; }
+        try { _interval.SelectedIndex = index < 0 ? Custom : index; }
         finally { _syncingInterval = false; }
     }
 

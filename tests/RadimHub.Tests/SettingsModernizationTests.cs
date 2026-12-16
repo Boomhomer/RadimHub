@@ -172,8 +172,9 @@ internal static partial class RadimNexusTests
             var about = Named<SettingsAbout>(form, "SettingsAbout");
             Check(about.Visible, "About not shown");
             var versions = Named<Label>(form, "SettingsAboutVersions");
-            Check(versions.Visible && versions.Text.Contains(ComponentVersion.Of(typeof(MainForm))) && versions.Text.Contains("API modulů: " + ModuleApi.Version),
-                "Versions: " + versions.Text);
+            // SET-R09: the header shows the version only; the module API number is in Technické údaje.
+            Check(versions.Visible && versions.Text == "Verze " + ComponentVersion.Of(typeof(MainForm)) &&
+                Named<Label>(form, "SettingsAboutApi").Text == "Společné API modulů: " + ModuleApi.Version, "Versions: " + versions.Text);
             var tiles = Descendants(about).OfType<AboutTile>().ToArray();
             var components = tiles.Where(t => t.Name.StartsWith("SettingsComponent", StringComparison.Ordinal)).ToArray();
             Check(components.Length == 14 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&

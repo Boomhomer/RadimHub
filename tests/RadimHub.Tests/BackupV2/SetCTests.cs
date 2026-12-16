@@ -27,13 +27,15 @@ internal static partial class BackupLab
         typeof(MainForm).GetMethod("ShowSettings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(form, null);
         Application.DoEvents();
+        WinForms();
         LiveTree(form).OfType<HubButton>().Single(b => b.Name == "SettingsSection4").PerformClick();
         Application.DoEvents();
         var tabs = LiveTree(form).OfType<TabControl>().Single(t => t.Name == "SettingsBackupTabs");
         T Get<T>(int tab, string name) where T : Control => LiveTree(tabs.TabPages[tab]).OfType<T>().Single(c => c.Name == name);
-        void Settle(int ms = 400) { var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(10); } }
+        void Settle(int ms = 400) { var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(10); } WinForms(); }
 
         Step("manual into a custom folder");
+        WinForms();
         var manual = LiveTree(tabs.TabPages[0]).OfType<ManualPage>().Single();
         string custom = Path.Combine(live.Root, "Moje zálohy");
         Directory.CreateDirectory(custom);
@@ -46,7 +48,7 @@ internal static partial class BackupLab
         string target = Path.Combine(custom, V2Live.FolderName);
         for (int run = 1; run <= 2; run++)
         {
-            Ui(async () => { await manual.Export(); return true; });
+            Clicked(manual.Export);
             string text = Get<Label>(0, "publication").Text;
             Require(text.StartsWith("Záloha vytvořena a její integrita ověřena", StringComparison.Ordinal) &&
                 text.Contains("Umístění  •  " + target, StringComparison.Ordinal) && Get<HubButton>(0, "openDestination").Enabled, "export " + run + ": " + text);
@@ -62,8 +64,7 @@ internal static partial class BackupLab
         tabs.SelectedIndex = 2;
         Settle();
         var restore = LiveTree(tabs.TabPages[2]).OfType<RestorePage>().Single();
-        restore.ChooseFolder(custom);
-        Ui(async () => { await restore.Scanning; return true; });
+        Clicked(() => { restore.ChooseFolder(custom); return restore.Scanning; });
         var list = Get<ComboBox>(2, "archives");
         var entries = list.Items.Cast<ArchiveEntry>().ToArray();
         Require(entries.Length == 3 && entries[0].Valid && entries[1].Valid && !entries[2].Valid && entries[0].Created >= entries[1].Created &&
@@ -71,7 +72,7 @@ internal static partial class BackupLab
             list.SelectedIndex == -1, "list " + string.Join(" | ", entries.Select(e => e.ToString())));
         string listed = string.Join(",", Directory.GetFiles(target).Select(Path.GetFileName));
         list.SelectedIndex = 0;
-        Ui(async () => { await restore.Verify(); return true; });
+        Clicked(restore.Verify);
         string metadata = Get<Label>(2, "metadata").Text;
         Require(metadata.StartsWith("Ověřený obsah V2", StringComparison.Ordinal) && metadata.Contains("ruční záloha", StringComparison.Ordinal) &&
             metadata.Contains("Velikost", StringComparison.Ordinal) && Get<CheckBox>(2, "restore" + Kalendar).Checked &&
@@ -80,14 +81,14 @@ internal static partial class BackupLab
         int copies = Directory.GetFiles(v2.Archives, "*.rhbackup").Length;
         list.SelectedIndex = 1;
         list.SelectedIndex = 0;
-        Ui(async () => { await restore.Verify(); return true; });
+        Clicked(restore.Verify);
         Require(copies == 1 && Directory.GetFiles(v2.Archives, "*.rhbackup").Length == 1 &&
             string.Join(",", Directory.GetFiles(target).Select(Path.GetFileName)) == listed, "one protective copy, source untouched");
         list.SelectedIndex = 2;
-        Ui(async () => { await restore.Verify(); return true; });
+        Clicked(restore.Verify);
         Require(!Get<HubButton>(2, "preview").Enabled && Directory.GetFiles(v2.Archives, "*.rhbackup").Length == 1, "invalid archive refused");
         list.SelectedIndex = 0;
-        Ui(async () => { await restore.Verify(); return true; });
+        Clicked(restore.Verify);
         Shot(form, tabs, 2, shots, "restore-verified");
 
         Step("automatic backups, one save");
@@ -99,18 +100,18 @@ internal static partial class BackupLab
         Get<ComboBox>(1, "autoInterval").SelectedIndex = 3;
         Require(Get<TextBox>(1, "hours").Text == "72", "interval preset");
         Get<CheckBox>(1, "autoEnabled").Checked = true;
-        Ui(async () => { await draft.SaveSettings(); return true; });
+        Clicked(draft.SaveSettings);
         var saved = v2.ReadPlan();
         Require(saved.Plan is { Enabled: true, Hours: 72, Count: 10 } && saved.Text.StartsWith("Zapnuto", StringComparison.Ordinal) &&
             Get<Label>(1, "autoResult").Text.StartsWith("Nastavení uloženo", StringComparison.Ordinal), "enabled " + Get<Label>(1, "autoResult").Text + " | " + Get<ComboBox>(1, "preset").SelectedIndex + " " +
             Get<TextBox>(1, "hours").Text + "/" + Get<TextBox>(1, "count").Text + "/" + Get<TextBox>(1, "budget").Text + " " +
             string.Join(",", LiveTree(draft).OfType<CheckBox>().Where(b => b.Checked).Select(b => b.Name)) + " " + Get<Label>(1, "feedback").Text);
         Get<CheckBox>(1, "autoEnabled").Checked = false;
-        Ui(async () => { await draft.SaveSettings(); return true; });
+        Clicked(draft.SaveSettings);
         saved = v2.ReadPlan();
         Require(saved.Plan is { Enabled: false } && saved.Plans == 1 && saved.Text.StartsWith("Vypnuto", StringComparison.Ordinal), "disabled " + saved.Text);
         Get<CheckBox>(1, "autoEnabled").Checked = true;
-        Ui(async () => { await draft.SaveSettings(); return true; });
+        Clicked(draft.SaveSettings);
         Require(v2.ReadPlan().Plan is { Enabled: true } && v2.ReadPlan().Plans == 1, "re-enabled, one plan");
 
         Step("diagnostics and storage");
@@ -130,6 +131,7 @@ internal static partial class BackupLab
         Step("screenshots");
         foreach (var (theme, small) in new[] { (HubTheme.Dark, false), (HubTheme.Light, false), (HubTheme.Dark, true), (HubTheme.Light, true) })
         {
+            WinForms();
             form.SetTheme(theme);
             form.Size = small ? form.MinimumSize : new(1180, 780);
             form.PerformLayout();
@@ -143,6 +145,7 @@ internal static partial class BackupLab
         tabs.SelectedIndex = tab;
         var w = Stopwatch.StartNew();
         while (w.ElapsedMilliseconds < 500) { Application.DoEvents(); Thread.Sleep(10); }
+        WinForms();
         ShellUiTests.Capture(form, Path.Combine(shots, name + ".png"));
         var scroll = LiveTree(tabs.TabPages[tab]).OfType<ScrollableControl>().FirstOrDefault(c => c.AutoScroll && c.VerticalScroll.Visible);
         if (scroll is null) return;

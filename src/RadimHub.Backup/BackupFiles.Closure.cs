@@ -150,6 +150,54 @@ internal static partial class BackupFiles
         catch (Exception ex) when (IsFileError(ex) || ex is InvalidDataException or JsonException) { return uncertain; }
     }
 
+    /// <summary>
+    /// SET-R04: removes the bookkeeping of one finished manual publication (staged, publishing, intent, complete and the
+    /// lock of this operation) from the folder of its archive. The operation id of a manual backup is not kept anywhere
+    /// else, so nothing reconciles it later; the archive alone is what the user restores. Only exact proof of this
+    /// completed operation removes anything: both receipts equal the result, the publishing phase is valid, no decision,
+    /// ready or staging record exists and the archive at the receipt's name is the published object. Every file is
+    /// removed through its own handle by identity, the completion record last. Any doubt or error keeps the rest as it is
+    /// and returns false; automatic (managed) publications never come here.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static bool ForgetCompletedManualV2(string directory, V2Receipt complete)
+    {
+        try
+        {
+            if (!ValidReceipt(complete, complete.Operation, true)) return false;
+            var intent = complete with { Completed = false };
+            Guid operation = complete.Operation;
+            string lease;
+            using (var root = new PrivateBackupDirectory(directory))
+            {
+                directory = root.Path;
+                lease = IntentPath(directory, operation, "lock");
+                using var ownership = LocalBackupFile.OpenExclusiveLease(lease);
+                if (ReadReceipt(directory, operation, true) != complete || ReadReceipt(directory, operation, false) != intent ||
+                    HasDecision(directory, operation) || Exists(IntentPath(directory, operation, "ready")) ||
+                    Exists(IntentPath(directory, operation, "archive")))
+                    return false;
+                VerifyPhase(directory, intent, "publishing", "ready");
+                string archive = Path.Combine(directory, complete.FileName);
+                using (var file = OpenArtifact(archive))
+                    if (LocalBackupFile.Identify(file.SafeFileHandle, archive) != complete.Identity || file.Length != complete.Length)
+                        return false;
+                foreach (string role in new[] { "staged", "publishing", "intent", "complete" })
+                    DeleteRecord(IntentPath(directory, operation, role));
+            }
+            DeleteRecord(lease);
+            return true;
+        }
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException) { return false; }
+
+        static void DeleteRecord(string path)
+        {
+            if (!Exists(path)) return;
+            using var handle = LocalBackupFile.OpenForRename(path, false);
+            LocalBackupFile.DeleteOwned(handle, path, LocalBackupFile.Identify(handle, path));
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     internal static async Task<V2PublicationResult> CloseUnusedAsync(string directory, Guid operation,
         BackupRegistry registry, CancellationToken token, Action<V2PublicationPoint>? fault = null)

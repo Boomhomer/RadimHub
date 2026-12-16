@@ -46,7 +46,8 @@ internal static class Program
         bool limitsOnly = args is [_, "--managed-limits"];
         bool managedOnly = inventoryOnly || proofOnly || decisionsOnly || limitsOnly || args is [_, "--managed"];
         bool publicationOnly = args is [_, "--publication"];
-        if (managedOnly || publicationOnly) args = [args[0]];
+        bool setR04 = args is [_, "--set-r04"];
+        if (managedOnly || publicationOnly || setR04) args = [args[0]];
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
         {
             Console.Error.WriteLine("Provide an existing test work directory.");
@@ -87,6 +88,7 @@ internal static class Program
             ("V2 ZIP64 records and exact Deflate framing fixtures", V2ZipFixtures.Run),
             ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer),
             ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync),
+            ("SET-R04 a verified manual publication leaves only its archive", V2PublicationTests.ForgetManualAsync),
             ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
@@ -96,6 +98,7 @@ internal static class Program
         if (limitsOnly) tests = tests.Where(t => t.Name.StartsWith("Managed budgets,", StringComparison.Ordinal)).ToArray();
         if (managedOnly) tests = tests.Where(t => t.Name.StartsWith("Managed", StringComparison.Ordinal)).ToArray();
         if (publicationOnly) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(V2PublicationTests)).ToArray();
+        if (setR04) tests = tests.Where(t => t.Name.StartsWith("SET-R04", StringComparison.Ordinal)).ToArray();
         foreach (var test in tests)
         {
             string root = Path.Combine(workDirectory, "backups-" + Guid.NewGuid().ToString("N"));

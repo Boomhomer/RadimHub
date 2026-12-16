@@ -21,6 +21,7 @@ internal static partial class BackupLab
             else if (scenario == "set-c") SetCLive();
             else if (scenario == "set-r01") SetR01Timing();
             else if (scenario == "set-r01-parts") SetR01Parts();
+            else if (scenario == "set-r") SetRLive();
             else if (scenario.StartsWith("prism-context", StringComparison.Ordinal)) PrismContext(scenario).GetAwaiter().GetResult();
             else if (scenario.StartsWith("prism-crash", StringComparison.Ordinal)) PrismCrash(scenario).GetAwaiter().GetResult();
             else if (scenario == "prism-qualification") PrismQualification().GetAwaiter().GetResult();
