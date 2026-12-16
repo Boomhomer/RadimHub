@@ -540,6 +540,25 @@ Radimem a připravené ke sloučení do `main` (výsledek merge, publikace a úk
 neimplementované návrhy ([Průzkum SET-08](#průzkum--neimplementováno-set-08)). Na jiném počítači je nutné nové
 sestavení (`artifacts/` se nepřenáší).
 
+### Závěrečný report SET-RELEASE (16. 12. 2026)
+
+- **Git:** větev `feature/settings-modernization` (`5ebc50c` změny SET-RELEASE, `b1ebf19` merge `origin/main`
+  bez konfliktu, dokumentace CAL-EVT v ROADMAP zachována) a `main` fast-forward na `b1ebf19`, ověřeno
+  `git ls-remote`. Bez force push, tagu a GitHub Release.
+- **Sestavení z `main` `b1ebf19`:** Release win-x64 framework-dependent v `artifacts/set-release/release`,
+  236 souborů včetně `XmlWorker/RadimHub.XmlWorker.exe`, stejná sada souborů jako dosavadní `artifacts/current`,
+  19 přibalených changelogů. Verze souborů: Shell 0.12.0, Controls 0.6.0, Backup 2.1.0, Prism 0.9.0, Pathfinder
+  1.17.1, Synapse 0.7.1, Calendar 0.6.2, Memoir 0.1.1 (vše `+b1ebf19`).
+- **Nedokončeno – výměna `artifacts/current`:** z `artifacts/current` běžela Radimova instance RadimNexusu (spuštěná
+  z Průzkumníka s ostrým profilem). Kvůli možným neuloženým datům nebyla ukončena. Proto se neprovedlo ani zrcadlení,
+  ani test startu a čistého ukončení (`--pathfinder-published` odmítl běh kvůli zámku jediné instance). Po zavření
+  aplikace Radimem zbývá `robocopy artifacts\set-release\release artifacts\current /MIR` a test
+  `--pathfinder-published` nad `artifacts/current`.
+- **Úklid:** odstraněno `artifacts/set-r` (build, release, evidence předchozího kandidáta), ze
+  `artifacts/spb-v2-cleanup` snímky `set-r`, `set-c`, `set-r-shell`, `set-r-home-before` a testovací profily `live`,
+  `work-r04`, `work-r03`, dále `artifacts/set-release/build`. Ponecháno: `artifacts/spb-v2-cleanup/build` (testovací
+  EXE pro zbývající test, regenerovatelné), `artifacts/set-release/release` a `evidence`, `artifacts/current`.
+
 ### Předchozí stav (SET-R, před schválením)
 
 Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B) hotovo,
