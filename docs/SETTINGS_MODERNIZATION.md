@@ -481,20 +481,42 @@ commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a c
   14/14, `--settings-shell` 7/7, `--backup-v2-lab set-r` a `set-c` PASS, `--shell-ui` 10/13 – tytéž tři známé
   nesouvisející odchylky jako u SET-A–F a SET-R17, žádná nová.
 
+- **SET-R17 – test jehly (návrh, neprovedeno).** `ModuleDesignTests.cs` (`--module-design`, „compact geometry…“,
+  řádek s „The north half of the needle lost its fill“) vyžaduje přesnou barvu akcentu, schválený návrh plní severní
+  polovinu gradientem Key1 → Key2. Návrh úzké úpravy: nahradit jen tuto podmínku kontrolou, že pixel u středu severní
+  poloviny leží v toleranci 60 od úsečky Key1–Key2 z `ArtworkPalette` (pro dané téma) a výrazně se liší od pozadí;
+  obvod ciferníku, oddělení jehly a cesta zůstávají beze změny. Nic jiného se nemění a test se do schválení
+  nevykazuje jako úspěšný. Starší nesouvisející selhání beze změny: `--module-design` „sidebar uses accessible vector
+  artwork…“ (verze v záhlaví, přesunutá RN-06), tři testy `--shell-ui`, `RadimHub.Backup.Tests --publication`
+  (chybí oprávnění pro symbolický odkaz na tomto PC). SET-R se jich nedotýká (jiné soubory a cesty kódu).
+- **Kandidát (16. 12. 2026):** před výměnou neběžel žádný proces RadimNexusu ani XmlWorkeru. `dotnet publish
+  src/RadimHub.Shell -c Release -r win-x64 --self-contained false` (bez symbolů, uzamčený restore) přes
+  `artifacts/set-r/release` zrcadlen do `artifacts/current`: 236 souborů včetně `XmlWorker/RadimHub.XmlWorker.exe`,
+  stejná sada jako předchozí kandidát bez 19 souborů `.pdb`. `RadimHub.Shell.dll` 0.11.0+`9a109b9`.
+  `--pathfinder-published` nad `artifacts/current/RadimHub.Shell.exe` s izolovaným profilem 1/1 (start a čisté
+  ukončení), po testu žádný běžící proces. Verze, changelogy, merge, tag ani vydání beze změny.
+
 ## Stav předání
 
-Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. **SET-R (16. 12. 2026):** blok A
-(R01–R10) hotový a ověřený kromě R03 (USB flash čeká na rozhodnutí o kontraktu); bloky B (R11–R16) a C rozpracované,
-kandidát `artifacts/current` zatím bez SET-R. SET-R17 (artworky varianty B)
-hotovo a předáno k posouzení vzhledu; k rozhodnutí je rozpor testu jehly s návrhem (sekce SET-R17). Projekt jde sestavit; kandidát
-se SET-R17 je v `artifacts/current`. Na jiném počítači je nutné sestavení zopakovat. Verze nezměněny, bez merge,
-tagu a vydání.
+Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B) hotovo,
+vzhled schválen. **SET-R (16. 12. 2026):** SET-R01, R02 a R04–R16 hotovo a ověřeno cílenými testy a vizuální
+kontrolou (sekce Stav SET-R01 až SET-R16); SET-R03 částečně – externí USB disk NTFS hlášený jako pevný funguje,
+USB flash a paměťové karty čekají na rozhodnutí o změně bezpečnostního kontraktu. Projekt jde sestavit (0 varování,
+0 chyb); kandidát se SET-R je v `artifacts/current` (kód `9a109b9`). Na jiném počítači je nutné sestavení
+zopakovat. Verze nezměněny, bez merge, tagu a vydání.
 
-- Neověřeno: fyzické DPI nad 100 %, skutečné kolečko, touchpad a tažení myší, vysoký kontrast u nových posuvníků,
-  Synapse sidebar samostatným UI testem.
-- Známá nesouvisející selhání: tři testy `--shell-ui` (viz výše).
-- Navržená rozšíření k samostatnému schválení: Synapse v automatických zálohách (vyžaduje souhlas na úrovni plánu =
-  změna formátu evidence) a vlastní cílová složka automatických záloh (zapnutí existující kopie do podsložky
-  „RadimNexus zálohy“), viz [Průzkum SET-08](#průzkum--neimplementováno-set-08).
-- Doporučený další krok: Radim posoudí vzhled SET-R17 v kandidátovi, rozhodne o testu jehly a dále o Editorial
-  a Docku, verzích, rozšířeních záloh a vydání.
+- K rozhodnutí Radimem: (1) SET-R03 – povolit výměnné médium s NTFS jako cíl ruční zálohy a zdroj obnovy (změna
+  kontraktu ACTIVATE-RELEASE, FAT/exFAT dál odmítnuty); (2) SET-R17 – úzká úprava očekávání testu jehly (viz výše);
+  (3) verze a vydání. Návrh verzí (neprovedeno): dřívější návrh Shell 0.11.0 → 0.12.0 a Controls 0.5.0 → 0.6.0
+  pokrývá i SET-R (Shell: Nastavení, zálohy, Domů; Controls: animace `FluentToggle`); Backup 2.0.0 → 2.1.0 (nový
+  úklid záznamů dokončené ruční publikace `ForgetCompletedManualV2`, formát V2 beze změny).
+- Neověřeno: fyzické DPI nad 100 %, fyzické USB médium, systémové vypnutí animací přepnutím Windows (jen čtení
+  nastavení), skutečné kolečko, touchpad a tažení myší, systémový vysoký kontrast u nových posuvníků, řádků
+  Dashboardu a animovaného přepínače, skutečná obnova uživatelských dat (jen izolované profily).
+- Známá nesouvisející selhání: tři testy `--shell-ui`, `--module-design` „sidebar…“, `--publication` (symbolický
+  odkaz) – viz výše. Test jehly SET-R17 čeká na rozhodnutí.
+- Plošná regrese, benchmarky ani zátěžové testy se nespouštěly (mimo schválený rozsah); měření R01 je orientační.
+- Navržená rozšíření k samostatnému schválení beze změny: Synapse v automatických zálohách a vlastní cílová složka
+  automatických záloh, viz [Průzkum SET-08](#průzkum--neimplementováno-set-08).
+- Doporučený další krok: Radim prakticky vyzkouší `artifacts/current/RadimHub.Shell.exe` (Nastavení › Zálohování,
+  Obnova, Diagnostika, O aplikaci, čtyři rozložení Domů, tónované pozadí, přepínače) a rozhodne o bodech výše.
