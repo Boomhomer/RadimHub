@@ -603,9 +603,28 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední další prioritou po vydání Calendaru je Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 
+## CAL-EVT – Calendar: modernizace událostí (16. 12. 2026)
+
+**Stav: záměr do roadmapy, nikoli souhlas k zahájení implementace.** Navazuje na vydaný RH-077 (CAL-S0–S4). Inspirace Google Calendar se týká práce s událostmi, nikoli kopírování celého UI nebo cloudové synchronizace. Zachovat stávající dělenou pracovní plochu, jmeniny, výběr týdne a růžovou linku aktuálního času.
+
+**Požadované chování:** časová událost s konkrétním začátkem a koncem (nebo délkou), celodenní událost, vícedenní celodenní i časová událost přes půlnoc. Jeden editor, výběr počátku a konce, přímá délka a běžné předvolby (15/30/60/90/120 minut); při posunu začátku zachovat délku, validovat rozsah. Celodenní položky bez časových polí v samostatném pásu nad osou. Vícedenní událost je jeden záznam, zobrazovaný ve všech dotčených dnech; datum konce celodenní události je v UI včetně posledního dne. Starší poznámky bez času nezaměňovat automaticky za celodenní události.
+
+**CAL-EVT-R01 – oddělení navigace a editace:** levý panel týdne slouží pouze k výběru dne, kliknutí ani dvojklik neotevírá editor a nevytváří poznámku. Zachovat zvýraznění dnešního a vybraného dne, datum a jmeniny. Stručný přehled událostí v levém panelu je návrh k upřesnění. Pravý panel slouží k vytvoření, zobrazení a editaci událostí, včetně explicitního tlačítka + Událost a časové osy. Zachovat ochranu rozpracovaného konceptu při změně dne a dostupnost stávajících poznámek.
+
+| Návrh bloku | Obsah |
+|---|---|
+| CAL-EVT-01 | Audit současných možností a modelu, doplnit jen chybějící typy a kompatibilní migraci, zachovat identitu záznamů a starší data. |
+| CAL-EVT-02 | Jednotný editor, začátek/konec/délka, celodenní režim, CAL-EVT-R01. |
+| CAL-EVT-03 | Zobrazení celodenních a vícedenních událostí v detailu dne a přehledu týdne, korektní ořez časových bloků na hranici dne a překryvy. |
+| CAL-EVT-04 | Návrh rozšíření: výběr rozsahu tažením, přesun a změna délky tažením, zachovat přesné časy a alternativu editoru. |
+| CAL-EVT-05 | Volitelné rozšíření: opakování denní/týdenní/měsíční/roční a výjimky, rozsah samostatně schválit. |
+| CAL-EVT-06 | Ověřit dopady na hledání, kopii týdne, InfoCenter, Domů, Memoir a Backup V2 včetně kompatibility obnovy; upravovat jen dotčené cesty. |
+
+Místo konání, popis a barva jsou návrhy doplňkových polí; nepřidávat duplicitní funkce. Před zahájením přečíst CALENDAR_RH077.md a aktuální kód, určit skutečné mezery, předložit minimální rozsah, migraci, akceptaci a cílené malé scénáře (časová, celodenní, přes půlnoc, více dní, překryv, změna dne, uložení a obnova). Bez cloudové synchronizace, pozvánek, nových služeb a plošné regrese bez schválení. Priorita: nejprve dokončit aktuální Nastavení/Domů; pořadí dalších etap rozhodne uživatel.
+
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 
-Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rodiny a vlastní datová pole jsou kandidáti, kompatibilita .xmind je odložena. Viz [specifikace](MASTERMIND_RH065.md). Calendar RH-077: opakování, drag/drop časových bloků a externí synchronizace nejsou povinným rozsahem. Kandidáti Prismu K-01, K-02, K-08 až K-10 zůstávají v backlogu bez implementace.
+Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rodiny a vlastní datová pole jsou kandidáti, kompatibilita .xmind je odložena. Viz [specifikace](MASTERMIND_RH065.md). Calendar RH-077: opakování a drag/drop jsou kandidáti CAL-EVT; externí synchronizace zůstává mimo jeho navržený rozsah. Kandidáti Prismu K-01, K-02, K-08 až K-10 zůstávají v backlogu bez implementace.
 
 **Kandidáti k budoucí diskusi** (rozsah nedohodnut, bez závazných etap a bez odvozené funkcionality): Keyboard Shortcuts Manager; Multi-Monitor Workspace.
 
