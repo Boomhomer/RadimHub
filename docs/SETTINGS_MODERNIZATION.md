@@ -356,6 +356,31 @@ a `RadimHub.BrandingAssets` bez chyb a varování.
   (monochromní značky ověřeny jen vykreslením), ikona v oznamovací oblasti na reálném panelu (ověřen soubor ICO
   a testy `--branding`).
 
+## SET-R – Dokončení Nastavení a Domů (SET-R01 až SET-R16)
+
+**Zadání (schváleno 16. 12. 2026, z praktického testování 15. 12. 2026):** pokračovat na této větvi od `cb7e347`.
+SET-R17 je hotový a vzhled schválen, artworky se nepředělávají. CAL-EVT (roadmapa v `main`) není součástí. Průběžné
+commity a push na pracovní větev; bez merge, vydání, tagu, změny verzí a changelogů.
+
+- **A – Nastavení a zálohování:** R01 rychlejší otevření Nastavení (měření před/po, odložení nepotřebných stránek,
+  I/O mimo UI vlákno, bezpečnostní kontroly neodkládat; orientačně 500 / 150 ms, ne SLA). R02 Ruční záloha jako tři
+  očíslované sekce na jedné stránce, jedna hlavní akce, výsledek s cestou a Otevřít složku. R03 ruční záloha na USB
+  v bezpečném rozsahu (jinak zdokumentovat omezení a předložit rozhodnutí; síť mimo rozsah). R04 úklid transakčních
+  souborů `.radimhub-v2-*` vlastní dokončené transakce (jen prokazatelně nepotřebné, bez globů, bez změny formátu V2).
+  R05 Automatické zálohy: bez trvalého textu o V1, interval 14 dní, vlastní interval číslem a jednotkou, kapacita
+  MiB/GiB, jedna akce Uložit nastavení, popis zastavení na limitu, skutečný stav; Synapse a vlastní cíl
+  neimplementovat. R06 Obnova ve třech krocích na jedné stránce, výchozí sloučení, bez prázdného místa. R07 Diagnostika
+  s malými metrikami a pruhy podílu interních dat. R08 stavový řádek jeden řádek s ellipsis a tooltipem (společné
+  chování). R09 O aplikaci bez „Shell“ v záhlaví a odstavce o API. R10 Historie bez textu o zdroji, odkazy Markdown
+  jako čitelný text.
+- **B – Domů a Controls:** R11 Editorial větší ikony a názvy, kontrast. R12 Dock větší popisky a kontrast přehledu.
+  R13 Mastermind do skupiny Katalogy a sbírky (společný zdroj). R14 animovaný `FluentToggle` 150–180 ms, respekt
+  k systémovému omezení animací. R15 jemnější tónované pozadí (zjemnění stávajícího efektu; nový parametr intenzity jen
+  po potvrzení). R16 Dashboard: levý panel s ikonou vlevo, akcentem, názvem a popisem.
+- **C – Ověření a předání:** R17 jen návrh úzké úpravy očekávání testu jehly (bez přepisu jiných testů). Cílené malé
+  testy, zálohy na izolovaném profilu, vizuální kontrola obou motivů a zúženého okna. Stav SET-R01–R16 sem. Kandidát
+  Release win-x64 v `artifacts/current` po ukončení běžící aplikace, ověření startu a ukončení, push ověřit `ls-remote`.
+
 ## Stav předání
 
 Etapa zahájena 15. 12. 2026. SET-A až SET-F hotovo a ověřeno podle sekcí výše. SET-R17 (artworky varianty B)
