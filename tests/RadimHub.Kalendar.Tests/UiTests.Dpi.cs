@@ -65,6 +65,10 @@ internal static partial class UiTests
             "Program:\n1. Rozpočet\n2. Termíny dodávek")).Note!;
         w.OpenEdit(detailed.Id, Thursday); Pump();
         Shot("event-details");
+        e.TypeField.SelectedIndex = (int)RecordMode.AllDay;
+        Shot("all-day");
+        e.TypeField.SelectedIndex = (int)RecordMode.Note;
+        Shot("note");
         w.CancelEdit(); Pump();
 
         w.OpenNewTimed(Thursday, 9 * 60); Pump();

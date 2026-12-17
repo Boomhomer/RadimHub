@@ -35,7 +35,7 @@ internal static partial class UiTests
         host.W.OpenNew(Wednesday);
         host.Type("first");
         var down = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        down.Invoke(host.W.WeekTitle, [new MouseEventArgs(MouseButtons.Left, 1, 2, 2, 0)]);
+        down.Invoke(host.W.DayView.AllDay, [new MouseEventArgs(MouseButtons.Left, 1, 2, 2, 0)]);
         int generation = host.Editor.Generation;
         Assert.True(host.W.TryCommit(true) && host.Editor.Generation != generation);
         host.Editor.TextField.Text = "second";

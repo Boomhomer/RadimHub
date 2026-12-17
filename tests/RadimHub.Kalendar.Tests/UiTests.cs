@@ -194,7 +194,7 @@ internal static partial class UiTests
         host.Type("Tohle zahodím");
         Key(Keys.Escape);
         Assert.True(!host.Editor.Active && host.Notes.Count == 2, "Esc must discard the entry");
-        Assert.True(host.Row(Wednesday).Focused, "Focus returns to the day after Esc");
+        Assert.True(host.W.DayView.Header.Focused, "Focus returns to the day header after Esc");
         host.W.OpenNew(Wednesday);
         Pump();
         Key(Keys.Enter);
@@ -255,7 +255,11 @@ internal static partial class UiTests
         var down = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         down.Invoke(host.W.WeekTitle, [new MouseEventArgs(MouseButtons.Left, 1, 2, 2, 0)]);
         Pump();
-        Assert.True(!host.Editor.Active && host.Notes.Count == 3, "Click on header did not save");
+        Assert.True(host.Editor.Active && host.Notes.Count == 2, "Week header must leave the draft alone");
+        Click(host.Row(host.W.SelectedDay)); Pump();
+        Assert.True(host.Editor.Active && host.Notes.Count == 2, "Selecting the current day keeps the draft");
+        host.Editor.SaveButton.PerformClick();
+        Assert.True(host.Notes.Count == 3, "Save in day panel");
     }
 
     private static void KindDetection()
@@ -410,6 +414,9 @@ internal static partial class UiTests
         Pump();
         Key(Keys.Delete);
         Assert.True(host.Notes.Count == 2 && host.W.UndoVisible, "Delete key or undo offer failed");
+        host.Row(Wednesday).Focus(); Pump();
+        Key(Keys.Control | Keys.Z);
+        Assert.True(host.Notes.Count == 2, "Week shortcut cannot undo a deletion");
         host.Time.Advance(TimeSpan.FromSeconds(9));
         host.W.UndoButton.PerformClick();
         Pump();
@@ -445,7 +452,8 @@ internal static partial class UiTests
         Key(Keys.Enter);
         Assert.True(host.Editor.Active && host.Editor.NoteId == a.Id && host.Editor.TextField.Focused, "Enter opens edit");
         Key(Keys.Escape);
-        Assert.True(host.Row(Wednesday.AddDays(-1)).Lines.Single().Focused, "Esc returns to note");
+        Assert.True(host.W.DayView.Lines.Single().Focused, "Esc returns to note in day panel");
+        host.Row(Wednesday.AddDays(-1)).Lines.Single().Focus(); Pump();
         Key(Keys.Down);
         Assert.True(host.Row(Wednesday).Focused, "Down to Wednesday");
         Key(Keys.Enter);

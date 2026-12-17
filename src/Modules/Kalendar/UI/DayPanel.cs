@@ -166,11 +166,11 @@ internal sealed class DayPanel : Panel
         Header.SetBounds(0, 0, width, header);
         int available = Math.Max(0, height - header);
         // Formulář události dostane celou potřebnou výšku, pokud pod ním zůstane aspoň pruh celodenních záznamů a kus osy
-        // (160 px); v nízkém okně má aspoň 200 px a vlastní posuv. Tlačítka Uložit a Zrušit tak bývají vidět bez posouvání.
+        // (138 px); v nízkém okně má vlastní posuv.
         int editor = 0;
         if (EditorArea.Editor != null)
         {
-            editor = Math.Min(EditorArea.PreferredHeightFor(width), Math.Max(LogicalToDeviceUnits(200), available - LogicalToDeviceUnits(160)));
+            editor = Math.Min(EditorArea.PreferredHeightFor(width), Math.Max(LogicalToDeviceUnits(200), available - LogicalToDeviceUnits(138)));
             editor = Math.Min(editor, available);
         }
         EditorArea.SetBounds(0, header, width, editor);
@@ -460,7 +460,7 @@ internal sealed class EditorArea : Panel
         AutoScroll = true;
         DoubleBuffered = true;
         AccessibleRole = AccessibleRole.Grouping;
-        AccessibleName = "Formulář události";
+        AccessibleName = "Editor záznamu";
     }
 
     public NoteEditor? Editor { get; private set; }

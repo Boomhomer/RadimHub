@@ -1,5 +1,6 @@
 using RadimHub.Contracts;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Kalendar.UI;
 
 internal static partial class UiTests
 {
@@ -25,7 +26,7 @@ internal static partial class UiTests
             Assert.True(w.TryCommit(false));
             w.OpenNewTimed(d, 540);
             h.Type("Školení");
-            ((RadimHub.Controls.FluentButton)e.Controls["AllDayToggle"]!).PerformClick();
+            e.TypeField.SelectedIndex = (int)RecordMode.AllDay;
             e.ToField.Text = "4. 12. 2026";
             e.FromField.Text = "3. 12. 2026";
             Assert.True(e.ToField.Text == "5. 12. 2026");
@@ -84,12 +85,21 @@ internal static partial class UiTests
             w.ShowDayOf(n.To);
             Assert.True(w.DayView.Blocks.Single(b => b.Note.Id == n.Id).Placement.EndMinute == 45);
             w.OpenEdit(n.Id,n.To);
-            Shot("editor");
+            e.DetailField.Text = "Odjezd z hlavního nádraží. Rezervace je uložená v e-mailu.";
+            Shot("event");
+            e.TypeField.SelectedIndex = (int)RecordMode.AllDay;
+            Assert.True(!e.StartField.Visible && !e.EndField.Visible && !e.DurationField.Visible);
+            Shot("allDay");
+            e.TypeField.SelectedIndex = (int)RecordMode.Note;
+            Assert.True(!e.StartField.Visible && e.FromField.Visible && e.ToField.Visible);
+            Shot("note");
+            e.TypeField.SelectedIndex = (int)RecordMode.Event;
             Assert.True(e.HostDay == n.To);
             e.EndField.Text = "xyz";
             w.ShowDayOf(d);
             Assert.True(e.Active && w.SelectedDay == n.To && !w.TryFreezeForRestore());
-            e.EndField.Text = "00:45";
+            w.CancelEdit();
+            w.OpenEdit(n.Id, n.To);
             h.Form.ClientSize = new Size(990,650);
             Shot("small");
         }

@@ -578,3 +578,17 @@ PASS v kompletním vydaném Shellu 0.12.0 s Calendarem 0.6.2. Vlastní testovac�
 ### Závěrečný stav CAL-EVT-FIX
 
 Kód odpovídá f3279ef. PASS Release win-x64 s CalendarCandidate=true, původní spouštěč po změně otisků odmítl spuštění (65), aktualizovaný --check vrátil 0. Chybějící i jiný kořen 64, obsazený zámek 73. PASS start přes Start-CAL-EVT.cmd, správná cesta procesu a titulek izolovaného profilu, reagující okno a řádné ukončení. Spouštěč i data zůstávají na cestách výše. Bez změny verzí a bez publikace do current. Plošná regrese, fyzické vyšší DPI a nezávislá kontrola oprav NOT RUN. Rozsah pro review git diff c523cfe...HEAD. Autorský verdikt CONDITIONAL GO pouze pro praktické ověření. Při něm zopakovat Enter při změně fokusu, zejména s otevřenými podrobnostmi. Původní příčinu historického selhání nelze uzavřít s jistotou.
+
+## CAL-EVT-R02 · editor záznamů a oddělení pracovních ploch
+
+Výchozí commit 5c966b9. Praktická zkouška schválila přepracování editoru jako samostatný blok před akceptací vzhledu. Týdenní řádky slouží k přehledu a navigaci. Odstraněno jejich rozhraní pro hostování editoru. Kliknutí, dvojklik, Enter a výběr stejného dne nevytvářejí záznam. Delete a místní nabídka úpravy zůstávají na záznamech v panelu dne. Ctrl+Z pro vrácení smazání funguje v panelu dne. Tlačítko kopie týdne nabízí obě existující akce. Rozpracovaný editor při změně dne či týdne dál používá ochranu CAL-EVT.
+
+Jedna horní nabídka typu obsahuje Událost, Celodenní událost a Poznámku. + Událost a klik do osy začínají v režimu Událost. + Poznámka otevře přímo Poznámku. Přepnutí zachová text, detail a vybraná data. Čas a délka se skryjí mimo režim Událost a vrátí se při návratu. Pokud uživatel mezitím změní datum, délka se odvodí z nového intervalu a zadaných hodin. Pole délky přijímá vlastní hodnotu a přilehlá nabídka má pět předvoleb. Ctrl+T otevře typ, Alt+šipka dolů u délky předvolby, Ctrl+D přesune fokus do podrobností. Terminologii a obsluhu popisuje KALENDAR.md.
+
+### Stav předání CAL-EVT-R02
+
+- PASS 23 vybraných UI scénářů během vývoje, 7 finálních cílených scénářů editoru, výběru a klávesnice, 4 UI scénáře obnovy. Počty zahrnují překryv testů.
+- První kontrola rozložení odhalila překryv prázdné nápovědy přes horní okraj výběru typu. Po skrytí prázdného popisku PASS při 96 DPI, 840 × 600 i 1280 × 800 ve světlém a tmavém motivu. Vyšší fyzické DPI, čtečka a plošná regrese NOT RUN.
+- Snímky skutečného WinForms okna v artifacts/cal-evt/r02-shots. event, allDay a note ve variantách Light a Dark. small zachycuje editor u užšího panelu.
+- PASS Release win-x64 s CalendarCandidate=true v artifacts/cal-evt/app-r02. Start-CAL-EVT-R02.cmd ověřil otisky a bezpečně odmítl sdílený profil při běžícím předchozím kandidátu. Přímý start s nesprávným nebo chybějícím kořenem vrátil 64. Izolovaná data zůstávají v artifacts/cal-evt/data. První spuštění celého R02 s tímto profilem čeká na zavření původního kandidáta.
+- Autorský verdikt CONDITIONAL GO pro praktické ověření. Vzhled čeká na souhlas uživatele.
