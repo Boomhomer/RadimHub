@@ -9,6 +9,7 @@
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../RadimHub.Restore/RadimHub.Restore.csproj" />
+    <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
     <PackageReference Include="SkiaSharp" Version="[3.119.4]" GeneratePathProperty="true" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="[3.119.4]" GeneratePathProperty="true" />
     <None Include="$(PkgSkiaSharp)/LICENSE.txt" Link="ThirdPartyNotices/SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />

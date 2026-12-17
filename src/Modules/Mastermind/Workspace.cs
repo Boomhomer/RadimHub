@@ -14,17 +14,31 @@ internal sealed partial class Workspace : UserControl
     }
 
     private readonly Surface canvas = new() { Dock = DockStyle.Fill, AccessibleName = "Plátno mapy" };
+    private readonly Panel centerHost = new() { Dock = DockStyle.Fill };
     private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleCenter };
-    private readonly Label title = new() { Dock = DockStyle.Top, Height = 58, AutoEllipsis = true };
-    private readonly Panel left = new() { Dock = DockStyle.Left, Width = ModuleLayoutTokens.SidebarWidth };
-    private readonly Panel inspector = new() { Dock = DockStyle.Right, AutoScroll = true, Width = 266 };
-    private readonly ModuleSidebar sidebar;
+    private readonly Label title = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true };
+    private readonly Panel left = new() { Dock = DockStyle.Fill };
+    private readonly Panel inspector = new() { Dock = DockStyle.Fill };
+    private readonly RatioSplitContainer outerSplit = new()
+    {
+        Dock = DockStyle.Fill, FirstMinimum = WorkspaceLayout.MinLibraryWidth, SecondMinimum = 380,
+        SplitterSize = 6, SplitterName = "Oddělovač panelu knihovny"
+    };
+    private readonly RatioSplitContainer innerSplit = new()
+    {
+        Dock = DockStyle.Fill, FirstMinimum = 380, SecondMinimum = WorkspaceLayout.MinInspectorWidth,
+        SplitterSize = 6, SplitterName = "Oddělovač kontextového inspektoru"
+    };
     private readonly Viewport view = new();
     private readonly HashSet<Guid> selected = [];
+    private Relation? selectedRelation;
+    private Guid? hoveredNode;
+    private Guid? dropTargetNode;
+    private Relation? hoveredRelation;
     private History history = new(Map.New());
     internal Map Document => history.Current;
     private Geometry scene;
-    private bool syncing, autoFit = true, darkTheme, showGrid, focusMode;
+    private bool syncing, autoFit = true, darkTheme, showGrid = true, focusMode;
     private bool searchBarVisible = false;
     private PopupHost? structurePopup = null;
     private PopupHost? themePopup = null;
@@ -32,26 +46,23 @@ internal sealed partial class Workspace : UserControl
     private float Dpi => DeviceDpi / 96f;
     private Point Middle => new(canvas.Width / 2, canvas.Height / 2);
 
-    private bool IsLibraryShown => left.Visible;
-    private bool IsInspectorShown => inspector.Visible;
-
-    private void ToggleLibraryPanel() { left.Visible = !left.Visible; SyncToolbarState(); }
-    private void ToggleInspectorPanel() { inspector.Visible = !inspector.Visible; SyncToolbarState(); }
-    private void ToggleGrid() { showGrid = !showGrid; SyncToolbarState(); canvas.Invalidate(); }
-    private void ToggleFocusMode() { focusMode = !focusMode; SyncToolbarState(); }
-    private void OpenSearch() => FindTopic();
-    private void RefreshStructurePopup() { }
-    private void RefreshThemePopup() { }
-    private void RefreshThemeGalleries() { }
-
     private readonly ManagedMaps managed;
+    private readonly WorkspaceLayoutStore layoutStore;
+    private WorkspaceLayout layoutPrefs = WorkspaceLayout.Default;
+    private bool narrowLibraryOverride, narrowInspectorOverride, applyingLayout;
     private readonly Func<IDisposable>? enterWriter;
     private bool frozen, recoveryInitialized;
+
+    private bool IsLibraryShown => outerSplit.Panels != RatioSplitPanels.Second;
+    private bool IsInspectorShown => innerSplit.Panels != RatioSplitPanels.First;
+
+    internal WorkspaceLayout CurrentLayoutPreferences => layoutPrefs;
 
     internal Workspace(string directory, Func<IDisposable>? enterWriter = null, bool frozen = false)
     {
         recovery = Path.Combine(directory, "recovery.mmind");
         managed = new(directory);
+        layoutStore = new(directory, enterWriter);
         this.enterWriter = enterWriter;
         this.frozen = frozen;
         Enabled = !frozen;
@@ -59,28 +70,188 @@ internal sealed partial class Workspace : UserControl
         Font = new Font("Segoe UI", 9.5f);
         scene = new(Document);
         selected.Add(Document.RootId);
-        var body = new Panel();
-        sidebar = new(new ModuleBrandHeader("Mastermind", "Mastermind", "Myšlenkové mapy"), body);
-        left.Controls.Add(sidebar);
-        BuildLibrary(body);
-        var area = new Panel { Dock = DockStyle.Fill };
-        area.Controls.AddRange([canvas, inspector, status, toolbar]);
-        Controls.AddRange([area, left]);
+
+        var loadedLayout = layoutStore.Load();
+        layoutPrefs = loadedLayout.Layout.Clamp();
+        showGrid = layoutPrefs.ShowGrid;
+        if (loadedLayout.Error != null) notice = "Rozložení výchozí";
+
+        centerHost.Controls.AddRange([canvas, status]);
+        outerSplit.First.Controls.Add(left);
+        outerSplit.Second.Controls.Add(innerSplit);
+        innerSplit.First.Controls.Add(centerHost);
+        innerSplit.Second.Controls.Add(inspector);
+
+        Controls.AddRange([outerSplit, toolbar]);
+
         BuildToolbar();
+        BuildLibrary(left);
         BuildInspector();
+        BindSplitters();
         BindInput();
+
         canvas.Paint += PaintMap;
         canvas.Resize += (_, _) => { if (autoFit) Fit(); else canvas.Invalidate(); };
         Resize += (_, _) =>
         {
-            left.Visible = Width >= LogicalToDeviceUnits(1040);
+            ApplyPanelLayout();
             UpdateToolbarDensity();
             SyncToolbarState();
         };
         if (!frozen) ShownRecovery();
+        ApplyPanelLayout();
         ActiveControl = canvas;
         RefreshMap(true);
     }
+
+    private void BindSplitters()
+    {
+        outerSplit.RatioCommitted += (_, _) =>
+        {
+            if (applyingLayout || focusMode || !IsLibraryShown) return;
+            int logical = (int)Math.Round(outerSplit.First.Width / Dpi);
+            SaveLayoutPrefs(layoutPrefs with { LibraryWidth = logical });
+        };
+        innerSplit.RatioCommitted += (_, _) =>
+        {
+            if (applyingLayout || focusMode || !IsInspectorShown) return;
+            int logical = (int)Math.Round(innerSplit.Second.Width / Dpi);
+            SaveLayoutPrefs(layoutPrefs with { InspectorWidth = logical });
+        };
+    }
+
+    private void SaveLayoutPrefs(WorkspaceLayout next)
+    {
+        layoutPrefs = next.Clamp();
+        showGrid = layoutPrefs.ShowGrid;
+        if (!frozen) layoutStore.Save(layoutPrefs, out _);
+    }
+
+    private bool IsNarrowWindow => Width > 0 && Width < LogicalToDeviceUnits(1040);
+
+    private void ApplyPanelLayout()
+    {
+        if (applyingLayout) return;
+        applyingLayout = true;
+        try
+        {
+            if (focusMode)
+            {
+                outerSplit.Panels = RatioSplitPanels.Second;
+                innerSplit.Panels = RatioSplitPanels.First;
+                toolbar.Visible = false;
+                return;
+            }
+
+            toolbar.Visible = true;
+            bool showLib = layoutPrefs.LibraryOpen;
+            bool showInsp = layoutPrefs.InspectorOpen;
+
+            if (IsNarrowWindow)
+            {
+                if (showLib && showInsp)
+                {
+                    if (narrowLibraryOverride) showInsp = false;
+                    else if (narrowInspectorOverride) showLib = false;
+                    else showLib = false;
+                }
+            }
+            else
+            {
+                narrowLibraryOverride = narrowInspectorOverride = false;
+            }
+
+            outerSplit.Panels = showLib ? RatioSplitPanels.Both : RatioSplitPanels.Second;
+            innerSplit.Panels = showInsp ? RatioSplitPanels.Both : RatioSplitPanels.First;
+
+            int totalWidth = Math.Max(1, outerSplit.Available);
+            if (showLib)
+            {
+                double libPx = LogicalToDeviceUnits(layoutPrefs.LibraryWidth);
+                outerSplit.MinimumRatio = Math.Clamp(LogicalToDeviceUnits(WorkspaceLayout.MinLibraryWidth) / (double)totalWidth, 0.05, 0.45);
+                outerSplit.MaximumRatio = Math.Clamp(LogicalToDeviceUnits(WorkspaceLayout.MaxLibraryWidth) / (double)totalWidth, outerSplit.MinimumRatio, 0.55);
+                outerSplit.DefaultRatio = Math.Clamp(LogicalToDeviceUnits(WorkspaceLayout.DefaultLibraryWidth) / (double)totalWidth, outerSplit.MinimumRatio, outerSplit.MaximumRatio);
+                outerSplit.Ratio = Math.Clamp(libPx / totalWidth, outerSplit.MinimumRatio, outerSplit.MaximumRatio);
+            }
+
+            int innerWidth = Math.Max(1, innerSplit.Available);
+            if (showInsp)
+            {
+                double inspPx = LogicalToDeviceUnits(layoutPrefs.InspectorWidth);
+                double minCanvas = LogicalToDeviceUnits(380);
+                double maxInspPx = Math.Min(LogicalToDeviceUnits(WorkspaceLayout.MaxInspectorWidth), Math.Max(LogicalToDeviceUnits(WorkspaceLayout.MinInspectorWidth), innerWidth - minCanvas));
+                innerSplit.MinimumRatio = Math.Clamp(1.0 - maxInspPx / innerWidth, 0.35, 0.90);
+                innerSplit.MaximumRatio = Math.Clamp(1.0 - LogicalToDeviceUnits(WorkspaceLayout.MinInspectorWidth) / (double)innerWidth, innerSplit.MinimumRatio, 0.95);
+                innerSplit.DefaultRatio = Math.Clamp(1.0 - LogicalToDeviceUnits(WorkspaceLayout.DefaultInspectorWidth) / (double)innerWidth, innerSplit.MinimumRatio, innerSplit.MaximumRatio);
+                innerSplit.Ratio = Math.Clamp(1.0 - inspPx / innerWidth, innerSplit.MinimumRatio, innerSplit.MaximumRatio);
+            }
+        }
+        finally { applyingLayout = false; }
+    }
+
+    internal void ToggleLibraryPanel()
+    {
+        CommitInspectorContent();
+        if (focusMode) { ToggleFocusMode(); return; }
+        if (IsNarrowWindow)
+        {
+            bool next = !IsLibraryShown;
+            narrowLibraryOverride = next;
+            narrowInspectorOverride = false;
+            SaveLayoutPrefs(layoutPrefs with { LibraryOpen = next });
+        }
+        else
+        {
+            SaveLayoutPrefs(layoutPrefs with { LibraryOpen = !layoutPrefs.LibraryOpen });
+        }
+        ApplyPanelLayout();
+        SyncToolbarState();
+    }
+
+    internal void ToggleInspectorPanel()
+    {
+        CommitInspectorContent();
+        if (focusMode) { ToggleFocusMode(); return; }
+        if (IsNarrowWindow)
+        {
+            bool next = !IsInspectorShown;
+            narrowInspectorOverride = next;
+            narrowLibraryOverride = false;
+            SaveLayoutPrefs(layoutPrefs with { InspectorOpen = next });
+        }
+        else
+        {
+            SaveLayoutPrefs(layoutPrefs with { InspectorOpen = !layoutPrefs.InspectorOpen });
+        }
+        ApplyPanelLayout();
+        SyncToolbarState();
+    }
+
+    internal void SetGridVisible(bool visible)
+    {
+        if (showGrid == visible) return;
+        SaveLayoutPrefs(layoutPrefs with { ShowGrid = visible });
+        SyncInspector();
+        SyncToolbarState();
+        canvas.Invalidate();
+    }
+
+    private void ToggleGrid() => SetGridVisible(!showGrid);
+
+    internal void ToggleFocusMode()
+    {
+        CommitInspectorContent();
+        focusMode = !focusMode;
+        ApplyPanelLayout();
+        SyncToolbarState();
+        canvas.Invalidate();
+    }
+
+    private void OpenSearch() => FindTopic();
+    private void RefreshStructurePopup() { }
+    private void RefreshThemePopup() { }
+    private void RefreshThemeGalleries() { }
+    private void RefreshInspectorGalleries() { }
 
     internal void Theme(bool dark)
     {
@@ -88,16 +259,20 @@ internal sealed partial class Workspace : UserControl
         var t = ControlTokens.For(dark);
         var accent = ModuleIdentity.For("Mastermind").AccentFor(dark);
         ColorControls(this, t, accent);
-        sidebar.ApplyTheme(dark);
-        PanelScroll.ApplyTheme(inspector, dark);
+        outerSplit.ApplyTheme(t, accent);
+        innerSplit.ApplyTheme(t, accent);
+        centerHost.BackColor = t.Canvas;
         status.ForeColor = t.Muted;
         ApplyToolbarTheme(t, accent);
+        ApplyLibraryTheme(t);
+        ApplyInspectorTheme(t, accent);
         SyncInspector();
         SyncToolbarState();
     }
 
     private static void ColorControls(Control control, ControlTokens tokens, Color accent)
     {
+        if (control is ThemedNumberBox) return;
         control.BackColor = control is TextBoxBase or ComboBox or ListBox ? tokens.Raised : tokens.Panel;
         control.ForeColor = tokens.Text;
         if (control is IAccentControl styled) styled.Accent = accent;
@@ -116,7 +291,19 @@ internal sealed partial class Workspace : UserControl
             var c = surface.Canvas;
             c.Translate(view.Origin);
             c.Scale(view.Scale);
-            Renderer.Draw(c, preview ?? Document, preview == null ? scene : new Geometry(preview), selected, view.Scale);
+            var topLeft = view.World(Point.Empty);
+            var bottomRight = view.World(new Point(canvas.Width, canvas.Height));
+            var visibleWorld = new SKRect(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
+            var overlay = new EditorOverlay(
+                selected,
+                selected.Count > 0 ? Primary : null,
+                hoveredNode,
+                dropTargetNode,
+                selectedRelation,
+                hoveredRelation,
+                showGrid,
+                visibleWorld);
+            Renderer.Draw(c, preview ?? Document, preview == null ? scene : new Geometry(preview), selected, view.Scale, overlay);
         }
         finally { bitmap.UnlockBits(data); }
         e.Graphics.DrawImageUnscaled(bitmap, 0, 0);
@@ -154,14 +341,21 @@ internal sealed partial class Workspace : UserControl
 
     private void Travel(bool redo)
     {
+        CommitInspectorContent();
         if (redo) history.Redo(); else history.Undo();
-        RefreshMap(true);
+        RefreshMap(false);
     }
 
     private void RefreshMap(bool fit = false)
     {
         scene = new(Document);
         selected.RemoveWhere(id => !scene.Boxes.ContainsKey(id));
+        if (selectedRelation != null && !Document.Relations.Contains(selectedRelation))
+            selectedRelation = null;
+        if (hoveredNode != null && !scene.Boxes.ContainsKey(hoveredNode.Value))
+            hoveredNode = null;
+        if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))
+            hoveredRelation = null;
         if (fit || autoFit) Fit();
         SyncInspector();
         UpdateStatus();
@@ -171,8 +365,8 @@ internal sealed partial class Workspace : UserControl
 
     private void UpdateStatus()
     {
-        title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" :
-            Path.GetFileName(source.Path) + (managed.Contains(source.Path) ? "\nSpravovaná mapa" : "\nMapa mimo zálohu"));
+        title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" : Path.GetFileName(source.Path));
+        docSubtitle.Text = source == null ? "Neuložená mapa" : (managed.Contains(source.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu");
         status.Text = $"{Document.Name}  •  {Document.Nodes.Length} uzlů  •  Vybráno {selected.Count}  •  {view.Scale / Dpi:P0}  {notice}";
         SyncToolbarState();
     }
@@ -181,9 +375,11 @@ internal sealed partial class Workspace : UserControl
     {
         if (disposing)
         {
+            CommitInspectorContent();
             timer.Dispose(); menu.Dispose(); tips.Dispose();
             fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose();
             structurePopup?.Dispose(); themePopup?.Dispose();
+            contentPreview.Image?.Dispose();
         }
         base.Dispose(disposing);
     }

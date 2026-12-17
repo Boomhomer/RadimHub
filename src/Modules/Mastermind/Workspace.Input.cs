@@ -13,11 +13,42 @@ internal sealed partial class Workspace
 
     private void SelectNodes(params Guid[] ids)
     {
+        CommitInspectorContent();
+        selectedRelation = null;
         selected.Clear();
         selected.UnionWith(ids);
         SyncInspector();
         UpdateStatus();
         canvas.Invalidate();
+    }
+
+    private void SelectRelation(Relation? relation)
+    {
+        CommitInspectorContent();
+        selected.Clear();
+        selectedRelation = relation;
+        SyncInspector();
+        UpdateStatus();
+        canvas.Invalidate();
+    }
+
+    private void ReverseSelectedRelation()
+    {
+        if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
+        var reversed = new Relation(rel.To, rel.From);
+        if (Apply(Document.ReverseRelation(rel)))
+        {
+            selectedRelation = reversed;
+            SyncInspector();
+            canvas.Invalidate();
+        }
+    }
+
+    private void DeleteSelectedRelation()
+    {
+        if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
+        selectedRelation = null;
+        Apply(Document.RemoveRelation(rel));
     }
 
     private void Add(Guid? parent, Point? at = null)
@@ -86,15 +117,23 @@ internal sealed partial class Workspace
             var box = scene.Hit(point);
             if (e.Button == MouseButtons.Left)
             {
-                var plus = scene.Boxes.Values.LastOrDefault(b => b.HasChildren && b.Node.Folded &&
-                    Math.Abs(b.Bounds.Right - point.X) <= 9 && Math.Abs(b.Center.Y - point.Y) <= 9);
-                if (plus != null) { SelectNodes(plus.Node.Id); Fold(); return; }
+                var foldBox = scene.Boxes.Values.LastOrDefault(b => b.HasChildren &&
+                    (b.Node.Folded || hoveredNode == b.Node.Id || selected.Contains(b.Node.Id)) &&
+                    HitFoldBadge(b, point));
+                if (foldBox != null) { SelectNodes(foldBox.Node.Id); Fold(); return; }
             }
+            var hitRel = box == null ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
             if (e.Button == MouseButtons.Right)
             {
+                if (hitRel != null) { SelectRelation(hitRel); Context(e.Location); return; }
                 if (box == null) SelectNodes();
                 else if (!selected.Contains(box.Node.Id)) SelectNodes(box.Node.Id);
                 Context(e.Location);
+                return;
+            }
+            if (e.Button == MouseButtons.Left && hitRel != null)
+            {
+                SelectRelation(hitRel);
                 return;
             }
             start = last = e.Location;
@@ -103,6 +142,7 @@ internal sealed partial class Workspace
             {
                 if (e.Button == MouseButtons.Left) SelectNodes();
                 if (e.Clicks == 2 && e.Button == MouseButtons.Left) { pan = false; Add(null, e.Location); }
+                else canvas.Cursor = Cursors.SizeAll;
                 return;
             }
             var id = box!.Node.Id;
@@ -117,7 +157,12 @@ internal sealed partial class Workspace
         };
         canvas.MouseMove += (_, e) =>
         {
-            if (e.Button == MouseButtons.None) { ResetDrag(); return; }
+            if (e.Button == MouseButtons.None)
+            {
+                ResetDrag();
+                UpdateHover(e.Location);
+                return;
+            }
             if (pan)
             {
                 autoFit = false;
@@ -128,6 +173,21 @@ internal sealed partial class Workspace
             else if (dragging && Math.Abs(start.X-e.X) + Math.Abs(start.Y-e.Y) >= 5)
             {
                 preview = Document.Move(selected, (e.X-start.X)/view.Scale, (e.Y-start.Y)/view.Scale);
+                var target = scene.Hit(view.World(e.Location));
+                dropTargetNode = target != null && !selected.Contains(target.Node.Id)
+                    && !Document.Tops(selected).Contains(Document.RootId)
+                    && !Document.Branches(selected).Contains(target.Node.Id)
+                    ? target.Node.Id : null;
+                canvas.Invalidate();
+            }
+        };
+        canvas.MouseLeave += (_, _) =>
+        {
+            if (hoveredNode != null || hoveredRelation != null)
+            {
+                hoveredNode = null;
+                hoveredRelation = null;
+                canvas.Cursor = Cursors.Default;
                 canvas.Invalidate();
             }
         };
@@ -147,9 +207,37 @@ internal sealed partial class Workspace
         };
     }
 
+    private bool HitFoldBadge(Box b, SKPoint worldPoint)
+    {
+        var c = Renderer.FoldBadgeCenter(Document, scene, b);
+        float dx = c.X - worldPoint.X, dy = c.Y - worldPoint.Y;
+        return dx * dx + dy * dy <= 100f;
+    }
+
+    private void UpdateHover(Point location)
+    {
+        var point = view.World(location);
+        var foldHit = scene.Boxes.Values.LastOrDefault(b => b.HasChildren &&
+            (b.Node.Folded || hoveredNode == b.Node.Id || selected.Contains(b.Node.Id)) &&
+            HitFoldBadge(b, point));
+        var box = scene.Hit(point);
+        Guid? nextNode = box?.Node.Id;
+        Relation? nextRel = box == null && foldHit == null
+            ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
+        canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
+        if (nextNode != hoveredNode || nextRel != hoveredRelation)
+        {
+            hoveredNode = nextNode;
+            hoveredRelation = nextRel;
+            canvas.Invalidate();
+        }
+    }
+
     private void ResetDrag()
     {
         dragging = pan = false;
+        dropTargetNode = null;
+        canvas.Cursor = Cursors.Default;
         if (preview != null) { preview = null; canvas.Invalidate(); }
     }
 
@@ -157,6 +245,13 @@ internal sealed partial class Workspace
     {
         menu.Items.Clear();
         void Item(string text, Action action) => menu.Items.Add(text, null, (_, _) => action());
+        if (selectedRelation != null)
+        {
+            Item("Prohodit směr vztahu", ReverseSelectedRelation);
+            Item("Odstranit vztah    Del", DeleteSelectedRelation);
+            menu.Show(canvas, p);
+            return;
+        }
         Item("Hlavní téma", () => Add(Document.RootId));
         Item("Volné téma", () => Add(null, p));
         if (selected.Count > 0)
@@ -211,7 +306,10 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.A when canvas.Focused: SelectNodes(scene.Boxes.Keys.ToArray()); break;
             case Keys.F2 when canvas.Focused: Edit(); break;
             case Keys.Space when canvas.Focused: Fold(); break;
-            case Keys.Delete when canvas.Focused: Apply(Document.Delete(selected)); break;
+            case Keys.Delete when canvas.Focused:
+                if (selectedRelation != null) DeleteSelectedRelation();
+                else Apply(Document.Delete(selected));
+                break;
             case Keys.Enter when canvas.Focused:
                 Add(Primary == Document.RootId ? Primary : scene.Boxes[Primary].Node.ParentId); break;
             case Keys.Insert when canvas.Focused:

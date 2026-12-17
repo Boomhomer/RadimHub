@@ -13,6 +13,7 @@ internal sealed partial class Workspace
 
     private bool Save(bool saveAs)
     {
+        CommitInspectorContent();
         try
         {
             string path;
@@ -52,6 +53,7 @@ internal sealed partial class Workspace
     private bool Confirm()
     {
         Finish();
+        CommitInspectorContent();
         if (!history.Dirty) return true;
         return MessageBox.Show(this, $"Uložit změny v mapě {title.Text}?", "Mastermind",
             MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
@@ -73,6 +75,7 @@ internal sealed partial class Workspace
     internal bool TryFreeze()
     {
         Finish();
+        CommitInspectorContent();
         if (history.Dirty) return false;
         frozen = true;
         Enabled = false;
@@ -164,6 +167,7 @@ internal sealed partial class Workspace
     {
         timer.Stop();
         if (frozen) return;
+        CommitInspectorContent();
         var snapshot = Document;
         if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });

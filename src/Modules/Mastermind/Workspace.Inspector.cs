@@ -1,129 +1,573 @@
 using RadimHub.Controls;
+using RadimHub.Restore;
 
 namespace RadimHub.Mastermind;
 
 internal sealed partial class Workspace
 {
-    private readonly List<Action<Style>> bindings = [];
+    private readonly Panel inspectorHeader = new() { Dock = DockStyle.Top, Height = 40 };
+    private readonly Label inspectorHeading = new()
+    {
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new(12, 0, 4, 0),
+        Font = new Font("Segoe UI", 10f, FontStyle.Bold)
+    };
+    private readonly Panel inspectorScroll = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel inspectorStack = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new(10, 8, 10, 14) };
+
+    // Four context roots inside inspectorStack
+    private readonly Panel ctxCanvas = new() { Dock = DockStyle.Top, AutoSize = true };
+    private readonly Panel ctxNodes = new() { Dock = DockStyle.Top, AutoSize = true };
+    private readonly Panel ctxRelation = new() { Dock = DockStyle.Top, AutoSize = true };
+
+    // Canvas context slots & controls
+    private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
+    private readonly Panel inspectorThemeSlot = new() { Dock = DockStyle.Top, AutoSize = true };
+    private ColorSwatchButton canvasBgSwatch = null!;
+    private FluentToggle canvasGridToggle = null!;
+    private Label canvasStatsLabel = null!;
+
+    // Node / multi-node context controls
+    private readonly List<Action<Style>> styleBindings = [];
+    private readonly List<ThemedNumberBox> themedNumbers = [];
+    private readonly List<Label> sectionHeaders = [];
+    private readonly List<Panel> sectionSeparators = [];
+    private Panel multiNodeBar = null!;
+    private FluentButton multiRelationButton = null!;
+    private Panel contentSection = null!;
+    private ToolActionButton boldButton = null!;
+    private ToolActionButton italicButton = null!;
+
+    // Direct node content editing controls (Context: 1 node)
+    private FluentComboBox contentIcon = null!;
+    private FluentComboBox contentPriority = null!;
+    private FluentComboBox contentDone = null!;
+    private TextBox contentNote = null!;
+    private Panel contentNoteFrame = null!;
+    private FluentTextBox contentLink = null!;
+    private ToolActionButton contentOpenLink = null!;
+    private PictureBox contentPreview = null!;
+    private FluentButton contentImageAdd = null!;
+    private FluentButton contentImageRemove = null!;
+    private Guid? contentBoundNodeId;
+    private bool contentTextDirty;
+
+    // Relation context controls
+    private Label relationFromLabel = null!;
+    private Label relationToLabel = null!;
+
+    private void BuildInspector()
+    {
+        inspector.Controls.Clear();
+        inspectorHeader.Paint += (_, e) =>
+        {
+            var t = ControlTokens.For(darkTheme);
+            using var pen = new Pen(t.Border);
+            e.Graphics.DrawLine(pen, 0, inspectorHeader.Height - 1, inspectorHeader.Width, inspectorHeader.Height - 1);
+        };
+        var closeBtn = new ToolActionButton(UiIcon.Close, "", "Skrýt inspektor")
+        {
+            Dock = DockStyle.Right, Width = 34, Margin = new(0, 4, 6, 4)
+        };
+        tips.SetToolTip(closeBtn, "Skrýt inspektor (Ctrl+I)");
+        closeBtn.Click += (_, _) =>
+        {
+            var activeEditor = editing;
+            ToggleInspectorPanel();
+            if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+        };
+        inspectorHeader.Controls.Add(inspectorHeading);
+        inspectorHeader.Controls.Add(closeBtn);
+
+        BuildCanvasContext();
+        BuildNodesContext();
+        BuildRelationContext();
+
+        inspectorStack.Controls.AddRange([ctxRelation, ctxNodes, ctxCanvas]);
+        inspectorScroll.Controls.Add(inspectorStack);
+        PanelScroll.Attach(inspectorScroll);
+
+        inspector.Controls.Add(inspectorScroll);
+        inspector.Controls.Add(inspectorHeader);
+        inspector.Paint += (_, e) =>
+        {
+            var t = ControlTokens.For(darkTheme);
+            using var pen = new Pen(t.Border);
+            e.Graphics.DrawLine(pen, 0, 0, 0, inspector.Height);
+        };
+    }
+
+    private TableLayoutPanel CreateSection(Panel parent, string titleText, out Panel container, bool topDivider = true)
+    {
+        container = new Panel { Dock = DockStyle.Top, AutoSize = true, Padding = new(0, 0, 0, 8) };
+        if (topDivider)
+        {
+            var sep = new Panel { Dock = DockStyle.Top, Height = 1, Margin = new(0, 4, 0, 6) };
+            sectionSeparators.Add(sep);
+            container.Controls.Add(sep);
+        }
+        var header = new Label
+        {
+            Text = titleText, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.BottomLeft,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Padding = new(0, 4, 0, 2)
+        };
+        sectionHeaders.Add(header);
+
+        var grid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new(0, 4, 0, 2)
+        };
+        grid.ColumnStyles.Add(new(SizeType.Absolute, 88));
+        grid.ColumnStyles.Add(new(SizeType.Percent, 100));
+
+        container.Controls.Add(grid);
+        container.Controls.Add(header);
+        if (topDivider) container.Controls.SetChildIndex(grid, 0);
+        parent.Controls.Add(container);
+        parent.Controls.SetChildIndex(container, 0);
+        return grid;
+    }
+
+    private void AddLabeledRow(TableLayoutPanel grid, string label, Control field)
+    {
+        field.Dock = DockStyle.Fill;
+        if (string.IsNullOrEmpty(field.AccessibleName)) field.AccessibleName = label;
+        field.Margin = new(0, 2, 0, 3);
+        var name = new Label { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
+        grid.Controls.Add(name);
+        grid.Controls.Add(field);
+    }
+
+    private void BuildCanvasContext()
+    {
+        // Structure section
+        var structGrid = CreateSection(ctxCanvas, "Struktura listu", out _, topDivider: false);
+        structGrid.Controls.Add(inspectorStructureSlot);
+        structGrid.SetColumnSpan(inspectorStructureSlot, 2);
+
+        // Theme section
+        var themeGrid = CreateSection(ctxCanvas, "Motiv", out _);
+        themeGrid.Controls.Add(inspectorThemeSlot);
+        themeGrid.SetColumnSpan(inspectorThemeSlot, 2);
+        var saveThemeBtn = new FluentButton { Text = "Uložit současný styl jako motiv…", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 6, 0, 2) };
+        saveThemeBtn.Click += (_, _) => { Finish(); SaveCustomTheme(); };
+        themeGrid.Controls.Add(saveThemeBtn);
+        themeGrid.SetColumnSpan(saveThemeBtn, 2);
+
+        // Background & grid section
+        var bgGrid = CreateSection(ctxCanvas, "Pozadí a plocha", out _);
+        canvasBgSwatch = new ColorSwatchButton { AccessibleName = "Plátno" };
+        canvasBgSwatch.Click += (_, _) =>
+        {
+            using var picker = new ColorDialog { Color = canvasBgSwatch.SwatchColor, FullOpen = true };
+            if (picker.ShowDialog(this) != DialogResult.OK) return;
+            Apply(Document with { Background = picker.Color.ToArgb() & 0xffffff });
+        };
+        AddLabeledRow(bgGrid, "Plátno", canvasBgSwatch);
+
+        canvasGridToggle = new FluentToggle { Text = "", AccessibleName = "Bodová mřížka", AutoSize = false, Height = 26 };
+        canvasGridToggle.CheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            SetGridVisible(canvasGridToggle.Checked);
+        };
+        AddLabeledRow(bgGrid, "Bodová mřížka", canvasGridToggle);
+
+        // Sheet info section
+        var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);
+        canvasStatsLabel = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4) };
+        infoGrid.Controls.Add(canvasStatsLabel);
+        infoGrid.SetColumnSpan(canvasStatsLabel, 2);
+
+        BuildFallbackInspectorGalleries();
+    }
+
+    private void BuildFallbackInspectorGalleries()
+    {
+        // Replaced by visual galleries in MM-UX-04 when BuildGalleries() runs.
+        if (inspectorStructureSlot.Controls.Count > 0) return;
+        var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+        table.ColumnStyles.Add(new(SizeType.Percent, 50));
+        table.ColumnStyles.Add(new(SizeType.Percent, 50));
+        foreach (Structure mode in Enum.GetValues<Structure>())
+        {
+            var m = mode;
+            var btn = new FluentButton { Text = ShortStructureName(m), Dock = DockStyle.Fill, Height = 30, Margin = new(2) };
+            btn.Click += (_, _) => SwitchStructure(m);
+            table.Controls.Add(btn);
+        }
+        inspectorStructureSlot.Controls.Add(table);
+    }
+
+    private void BuildNodesContext()
+    {
+        // Multi-node quick action bar (only shown for 2+ nodes)
+        multiNodeBar = new Panel { Dock = DockStyle.Top, AutoSize = true, Padding = new(0, 0, 0, 8) };
+        var multiFlow = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+        multiRelationButton = new FluentButton { Text = "Přidat / odebrat vztah", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 4) };
+        multiRelationButton.Click += (_, _) => ToggleSelectedRelation();
+        var foldBtn = new FluentButton { Text = "Sbalit / rozbalit větve", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
+        foldBtn.Click += (_, _) => Fold();
+        multiFlow.Controls.Add(multiRelationButton);
+        multiFlow.Controls.Add(foldBtn);
+        multiNodeBar.Controls.Add(multiFlow);
+        ctxNodes.Controls.Add(multiNodeBar);
+
+        void SetStyle(Func<Style, Style> change)
+        {
+            if (!syncing && selected.Count > 0) Apply(Document.Change(selected, n => n with { Style = change(n.Style) }));
+        }
+
+        void AddChoice(TableLayoutPanel grid, string label, string[] items, Func<Style, int> read, Func<Style, int, Style> write)
+        {
+            var c = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30 };
+            c.Items.AddRange(items);
+            c.SelectionChangeCommitted += (_, _) => SetStyle(s => write(s, c.SelectedIndex));
+            styleBindings.Add(s => c.SelectedIndex = Math.Clamp(read(s), 0, items.Length - 1));
+            AddLabeledRow(grid, label, c);
+        }
+
+        void AddNumber(TableLayoutPanel grid, string label, int min, int max, Func<Style, int> read, Func<Style, int, Style> write)
+        {
+            var box = new ThemedNumberBox(min, max, label);
+            themedNumbers.Add(box);
+            box.Input.ValueChanged += (_, _) => SetStyle(s => write(s, (int)box.Input.Value));
+            styleBindings.Add(s => box.Input.Value = Math.Clamp(read(s), min, max));
+            AddLabeledRow(grid, label, box);
+        }
+
+        void AddSwatch(TableLayoutPanel grid, string label, Func<Style, int> read, Func<Style, int, Style> write)
+        {
+            var sw = new ColorSwatchButton { AccessibleName = label };
+            styleBindings.Add(s => sw.Rgb = read(s));
+            sw.Click += (_, _) =>
+            {
+                using var picker = new ColorDialog { Color = sw.SwatchColor, FullOpen = true };
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                SetStyle(s => write(s, picker.Color.ToArgb() & 0xffffff));
+            };
+            AddLabeledRow(grid, label, sw);
+        }
+
+        // Section 1: Node Appearance
+        var lookGrid = CreateSection(ctxNodes, "Vzhled uzlu", out _, topDivider: false);
+        AddChoice(lookGrid, "Tvar", ["Zaoblený", "Obdélník", "Kapsle", "Elipsa"], s => (int)s.Shape, (s, i) => s with { Shape = (Shape)i });
+        AddSwatch(lookGrid, "Výplň", s => s.Fill, (s, v) => s with { Fill = v });
+        AddNumber(lookGrid, "Krytí (%)", 0, 100, s => s.Opacity, (s, v) => s with { Opacity = v });
+        AddSwatch(lookGrid, "Obrys", s => s.Border, (s, v) => s with { Border = v });
+        AddNumber(lookGrid, "Síla obrysu", 0, 12, s => s.Weight, (s, v) => s with { Weight = v });
+        AddChoice(lookGrid, "Čára", ["Plná", "Čárkovaná", "Tečkovaná"], s => (int)s.Stroke, (s, i) => s with { Stroke = (Stroke)i });
+
+        // Section 2: Typography & Text
+        var textGrid = CreateSection(ctxNodes, "Písmo a text", out _);
+        var fonts = FontFamily.Families.Select(f => f.Name).Order().ToArray();
+        AddChoice(textGrid, "Písmo", fonts, s => Math.Max(0, Array.IndexOf(fonts, s.Family)), (s, i) => s with { Family = fonts[i] });
+        AddNumber(textGrid, "Velikost", 8, 96, s => s.Size, (s, v) => s with { Size = v });
+        AddSwatch(textGrid, "Text", s => s.Ink, (s, v) => s with { Ink = v });
+
+        var formatRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 3) };
+        boldButton = new ToolActionButton(UiIcon.None, "B", "Tučně")
+        {
+            Width = 34, Height = 30, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+        };
+        tips.SetToolTip(boldButton, "Tučně");
+        boldButton.Click += (_, _) => SetStyle(s => s with { Bold = !s.Bold });
+        italicButton = new ToolActionButton(UiIcon.None, "I", "Kurzíva")
+        {
+            Width = 34, Height = 30, Font = new Font("Segoe UI", 9.5f, FontStyle.Italic)
+        };
+        tips.SetToolTip(italicButton, "Kurzíva");
+        italicButton.Click += (_, _) => SetStyle(s => s with { Italic = !s.Italic });
+        styleBindings.Add(s => { boldButton.Active = s.Bold; italicButton.Active = s.Italic; });
+        formatRow.Controls.AddRange([boldButton, italicButton]);
+        AddLabeledRow(textGrid, "Styl písma", formatRow);
+
+        AddChoice(textGrid, "Zarovnání", ["Vlevo", "Na střed", "Vpravo"], s => (int)s.Align, (s, i) => s with { Align = (Alignment)i });
+
+        var wrapToggle = new FluentToggle { Text = "", AccessibleName = "Zalamovat", AutoSize = false, Height = 26 };
+        wrapToggle.CheckedChanged += (_, _) => SetStyle(s => s with { Wrap = wrapToggle.Checked });
+        styleBindings.Add(s => wrapToggle.Checked = s.Wrap);
+        AddLabeledRow(textGrid, "Zalamovat", wrapToggle);
+        AddNumber(textGrid, "Odsazení", 0, 64, s => s.Padding, (s, v) => s with { Padding = v });
+
+        // Section 3: Connectors
+        var linkGrid = CreateSection(ctxNodes, "Spojnice", out _);
+        AddChoice(linkGrid, "Spojnice", ["Křivka", "Přímá", "Lomená"], s => (int)s.Link, (s, i) => s with { Link = (Link)i });
+        AddSwatch(linkGrid, "Barva linky", s => s.Line, (s, v) => s with { Line = v });
+        AddNumber(linkGrid, "Síla linky", 1, 12, s => s.Thickness, (s, v) => s with { Thickness = v });
+
+        // Section 4: Direct Node Content (shown only when selected.Count == 1)
+        var contentGrid = CreateSection(ctxNodes, "Obsah tématu", out contentSection);
+
+        contentIcon = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        contentIcon.Items.AddRange(["Žádná", "Hvězda", "Vlajka", "Nápad", "Srdce", "Otázka", "Varování"]);
+        contentIcon.SelectionChangeCommitted += (_, _) => ApplyNodeContent(n => n with { Icon = (Symbol)contentIcon.SelectedIndex });
+        AddLabeledRow(contentGrid, "Ikona", contentIcon);
+
+        contentPriority = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        contentPriority.Items.AddRange(["Žádná", "1", "2", "3", "4", "5"]);
+        contentPriority.SelectionChangeCommitted += (_, _) => ApplyNodeContent(n => n with { Priority = contentPriority.SelectedIndex });
+        AddLabeledRow(contentGrid, "Priorita", contentPriority);
+
+        contentDone = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        contentDone.Items.AddRange(["Žádné", "Nesplněno", "Splněno"]);
+        contentDone.SelectionChangeCommitted += (_, _) => ApplyNodeContent(n => n with
+        {
+            Done = contentDone.SelectedIndex == 0 ? null : contentDone.SelectedIndex == 2
+        });
+        AddLabeledRow(contentGrid, "Zaškrtávátko", contentDone);
+
+        contentNoteFrame = new Panel { Height = 82, Padding = new(5), Margin = new(0, 2, 0, 3) };
+        contentNoteFrame.Paint += (_, e) =>
+        {
+            var t = ControlTokens.For(darkTheme);
+            using var pen = new Pen(contentNote.Focused ? ModuleIdentityForMastermind() : t.Border);
+            e.Graphics.DrawRectangle(pen, 0, 0, contentNoteFrame.Width - 1, contentNoteFrame.Height - 1);
+        };
+        contentNote = new TextBox
+        {
+            Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill,
+            MaxLength = 32000, ScrollBars = ScrollBars.Vertical, AccessibleName = "Poznámka"
+        };
+        contentNote.GotFocus += (_, _) => contentNoteFrame.Invalidate();
+        contentNote.LostFocus += (_, _) => { contentNoteFrame.Invalidate(); CommitInspectorContent(); };
+        contentNote.TextChanged += (_, _) => { if (!syncing) contentTextDirty = true; };
+        contentNoteFrame.Controls.Add(contentNote);
+        AddLabeledRow(contentGrid, "Poznámka", contentNoteFrame);
+
+        var linkPanel = new Panel { Height = 32, Margin = new(0, 2, 0, 3) };
+        contentOpenLink = new ToolActionButton(UiIcon.OpenLink, "", "Otevřít odkaz") { Dock = DockStyle.Right, Width = 32, Height = 30 };
+        tips.SetToolTip(contentOpenLink, "Otevřít odkaz");
+        contentOpenLink.Click += (_, _) => { CommitInspectorContent(); OpenLink(); };
+        contentLink = new FluentTextBox
+        {
+            Dock = DockStyle.Fill, MaxLength = 4096, PlaceholderText = "https://… nebo soubor",
+            AccessibleName = "Odkaz", Height = 30
+        };
+        contentLink.TextChanged += (_, _) =>
+        {
+            if (!syncing) contentTextDirty = true;
+            contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(contentLink.Text);
+        };
+        contentLink.Leave += (_, _) => CommitInspectorContent();
+        contentLink.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitInspectorContent(); }
+        };
+        linkPanel.Controls.Add(contentLink);
+        linkPanel.Controls.Add(contentOpenLink);
+        AddLabeledRow(contentGrid, "Odkaz", linkPanel);
+
+        // Image row with live thumbnail preview + insert/replace/remove
+        var imgContainer = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 2) };
+        contentPreview = new PictureBox
+        {
+            Dock = DockStyle.Top, Height = 72, SizeMode = PictureBoxSizeMode.Zoom, Visible = false,
+            Margin = new(0, 0, 0, 4), AccessibleName = "Náhled obrázku"
+        };
+        var imgButtons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        contentImageAdd = new FluentButton { Text = "Vložit…", AutoSize = true, Height = 28 };
+        contentImageRemove = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
+        contentImageAdd.Click += (_, _) => PickNodeImage();
+        contentImageRemove.Click += (_, _) => RemoveNodeImage();
+        imgButtons.Controls.AddRange([contentImageAdd, contentImageRemove]);
+        imgContainer.Controls.Add(imgButtons);
+        imgContainer.Controls.Add(contentPreview);
+        AddLabeledRow(contentGrid, "Obrázek", imgContainer);
+
+        // Keep multiNodeBar at top visually
+        ctxNodes.Controls.SetChildIndex(multiNodeBar, ctxNodes.Controls.Count - 1);
+    }
+
+    private void BuildRelationContext()
+    {
+        var grid = CreateSection(ctxRelation, "Vlastnosti vztahu", out _, topDivider: false);
+        relationFromLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+        relationToLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+        AddLabeledRow(grid, "Od tématu", relationFromLabel);
+        AddLabeledRow(grid, "K tématu", relationToLabel);
+
+        var swapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
+        swapBtn.Click += (_, _) => ReverseSelectedRelation();
+        grid.Controls.Add(swapBtn);
+        grid.SetColumnSpan(swapBtn, 2);
+
+        var deleteBtn = new FluentButton { Text = "Odstranit vztah (Del)", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
+        deleteBtn.Click += (_, _) => DeleteSelectedRelation();
+        grid.Controls.Add(deleteBtn);
+        grid.SetColumnSpan(deleteBtn, 2);
+    }
+
+    private Color ModuleIdentityForMastermind() => RadimHub.VisualIdentity.ModuleIdentity.For("Mastermind").AccentFor(darkTheme);
+
+    private void ApplyNodeContent(Func<Node, Node> edit)
+    {
+        if (syncing || selected.Count != 1) return;
+        CommitInspectorContent();
+        var id = Primary;
+        if (!scene.Boxes.ContainsKey(id)) return;
+        var next = Document.Change([id], edit);
+        try
+        {
+            MapFile.CheckContentSize(next, source);
+            Apply(next);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); SyncInspector(); }
+    }
+
+    private void PickNodeImage()
+    {
+        if (selected.Count != 1) return;
+        CommitInspectorContent();
+        using var picker = new OpenFileDialog { Filter = "Obrázky PNG a JPEG|*.png;*.jpg;*.jpeg" };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            LocalStoragePath.Require(picker.FileName);
+            using var input = File.OpenRead(picker.FileName);
+            if (input.Length is <= 0 or > MapFile.Limit) throw new InvalidDataException("Obrázek překračuje limit 16 MiB.");
+            var bytes = new byte[input.Length];
+            input.ReadExactly(bytes);
+            var pic = Picture.Load(bytes);
+            ApplyNodeContent(n => n with { Picture = pic, HasPicture = true });
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
+
+    private void RemoveNodeImage()
+    {
+        if (selected.Count != 1) return;
+        ApplyNodeContent(n => n with { Picture = null, HasPicture = false });
+    }
+
+    internal void CommitInspectorContent()
+    {
+        if (syncing || !contentTextDirty || contentBoundNodeId is not Guid nodeId) return;
+        contentTextDirty = false;
+        var current = Document.Nodes.FirstOrDefault(n => n.Id == nodeId);
+        if (current == null) return;
+        string noteText = contentNote.Text;
+        string linkText = contentLink.Text.Trim();
+        if (current.Note == noteText && current.Link == linkText) return;
+        var next = Document.Change([nodeId], n => n with { Note = noteText, Link = linkText });
+        try
+        {
+            MapFile.CheckContentSize(next, source);
+            Apply(next);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
 
     private void SyncInspector()
     {
+        if (inspectorHeading == null || canvasBgSwatch == null) return;
         syncing = true;
         try
         {
-            var style = scene.Boxes[Primary].Node.Style;
-            foreach (var bind in bindings) bind(style);
+            if (selectedRelation is { } rel && Document.Relations.Contains(rel))
+            {
+                inspectorHeading.Text = "Vztah";
+                ctxCanvas.Visible = false;
+                ctxNodes.Visible = false;
+                ctxRelation.Visible = true;
+                var fromNode = Document.Nodes.FirstOrDefault(n => n.Id == rel.From);
+                var toNode = Document.Nodes.FirstOrDefault(n => n.Id == rel.To);
+                relationFromLabel.Text = SingleLine(fromNode?.Text ?? "—");
+                relationToLabel.Text = SingleLine(toNode?.Text ?? "—");
+                contentBoundNodeId = null;
+                contentTextDirty = false;
+            }
+            else if (selected.Count == 0)
+            {
+                inspectorHeading.Text = "Plátno a list";
+                ctxCanvas.Visible = true;
+                ctxNodes.Visible = false;
+                ctxRelation.Visible = false;
+                canvasBgSwatch.Rgb = Document.Background;
+                canvasGridToggle.Checked = showGrid;
+                canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů";
+                RefreshInspectorGalleries();
+                contentBoundNodeId = null;
+                contentTextDirty = false;
+            }
+            else
+            {
+                bool multi = selected.Count > 1;
+                inspectorHeading.Text = multi ? $"Výběr  ·  {selected.Count} uzlů" : "Téma";
+                ctxCanvas.Visible = false;
+                ctxNodes.Visible = true;
+                ctxRelation.Visible = false;
+                multiNodeBar.Visible = multi;
+                multiRelationButton.Visible = selected.Count == 2;
+                contentSection.Visible = !multi;
+
+                var primaryBox = scene.Boxes[Primary];
+                var style = primaryBox.Node.Style;
+                foreach (var bind in styleBindings) bind(style);
+
+                if (!multi)
+                {
+                    var node = primaryBox.Node;
+                    contentBoundNodeId = node.Id;
+                    contentTextDirty = false;
+                    contentIcon.SelectedIndex = Math.Clamp((int)node.Icon, 0, contentIcon.Items.Count - 1);
+                    contentPriority.SelectedIndex = Math.Clamp(node.Priority, 0, contentPriority.Items.Count - 1);
+                    contentDone.SelectedIndex = node.Done switch { true => 2, false => 1, null => 0 };
+                    if (contentNote.Text != node.Note) contentNote.Text = node.Note;
+                    if (contentLink.Text != node.Link) contentLink.Text = node.Link;
+                    contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(node.Link);
+                    UpdateImagePreview(node.Picture);
+                }
+                else
+                {
+                    contentBoundNodeId = null;
+                    contentTextDirty = false;
+                }
+            }
         }
         finally { syncing = false; }
     }
 
-    private void BuildInspector()
+    private void UpdateImagePreview(Picture? pic)
     {
-        var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2,
-            Padding = new(8,0,8,14) };
-        grid.ColumnStyles.Add(new(SizeType.Absolute, 94));
-        grid.ColumnStyles.Add(new(SizeType.Percent,100));
-        inspector.Controls.Add(grid);
-        var heading = new Label { Dock = DockStyle.Fill, Height = 36, TextAlign = ContentAlignment.MiddleLeft };
-        grid.Controls.Add(heading);
-        grid.SetColumnSpan(heading,2);
-        bindings.Add(_ => heading.Text = selected.Count switch
+        var old = contentPreview.Image;
+        contentPreview.Image = null;
+        old?.Dispose();
+        if (pic != null)
         {
-            0 => "Plátno", 1 => "Vlastnosti tématu", _ => $"Společné úpravy  ·  {selected.Count} uzlů"
-        });
-        void Command(string caption, Func<bool> enabled, Action action)
-        {
-            var button = new FluentButton { Text = caption, Dock = DockStyle.Fill, Height = 30 };
-            button.Click += (_, _) => action();
-            bindings.Add(_ => button.Enabled = enabled());
-            grid.Controls.Add(button);
-            grid.SetColumnSpan(button, 2);
+            using var ms = new MemoryStream(pic.Preview);
+            using var loaded = Image.FromStream(ms);
+            contentPreview.Image = new Bitmap(loaded);
+            contentPreview.Visible = true;
+            contentImageAdd.Text = "Nahradit…";
+            contentImageRemove.Enabled = true;
         }
-        Command("Obsah tématu…", () => selected.Count == 1, EditContent);
-        Command("Přidat / odstranit vztah", () => selected.Count == 2, ToggleSelectedRelation);
-
-        void Row(string label, Control field, bool global = false)
+        else
         {
-            field.Dock = DockStyle.Fill;
-            field.AccessibleName = label;
-            field.Margin = new(2,2,2,2);
-            var name = new Label { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill };
-            grid.Controls.Add(name);
-            grid.Controls.Add(field);
-            if (!global) bindings.Add(_ => field.Enabled = name.Enabled = selected.Count > 0);
+            contentPreview.Visible = false;
+            contentImageAdd.Text = "Vložit…";
+            contentImageRemove.Enabled = false;
         }
+    }
 
-        void Set(Func<Style,Style> change)
-        {
-            if (!syncing) Apply(Document.Change(selected, n => n with { Style = change(n.Style) }));
-        }
+    private static string SingleLine(string text) => text.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
-        void Choice(string name, string[] names, Func<Style,int> read, Func<Style,int,Style> write)
-        {
-            var c = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210 };
-            c.Items.AddRange(names);
-            c.SelectionChangeCommitted += (_,_) => Set(s => write(s,c.SelectedIndex));
-            bindings.Add(s => c.SelectedIndex = read(s));
-            Row(name,c);
-        }
-
-        void Number(string name, int min, int max, Func<Style,int> read, Func<Style,int,Style> write)
-        {
-            var c = new NumericUpDown { Minimum = min, Maximum = max, BorderStyle = BorderStyle.FixedSingle };
-            c.ValueChanged += (_,_) => Set(s => write(s,(int)c.Value));
-            bindings.Add(s => c.Value = read(s));
-            Row(name,c);
-        }
-
-        void Flag(string name, Func<Style,bool> read, Func<Style,bool,Style> write)
-        {
-            var c = new FluentCheckBox { Text = name, Height = 25 };
-            c.CheckedChanged += (_,_) => Set(s => write(s,c.Checked));
-            bindings.Add(s => c.Checked = read(s));
-            Row("",c);
-            c.AccessibleName = name;
-        }
-
-        void Swatch(string label, Func<Style,int> read, Func<Style,int,Style>? write)
-        {
-            var button = new Button { Height = 27, FlatStyle = FlatStyle.Flat };
-            button.FlatAppearance.BorderSize = 0;
-            bindings.Add(s =>
-            {
-                var rgb = read(s);
-                button.Text = $"#{rgb:X6}";
-                button.BackColor = Color.FromArgb(255,Color.FromArgb(rgb));
-                button.ForeColor = button.BackColor.GetBrightness() < .53 ? Color.White : Color.Black;
-            });
-            button.Click += (_,_) =>
-            {
-                using var picker = new ColorDialog { Color = button.BackColor, FullOpen = true };
-                if (picker.ShowDialog(this) != DialogResult.OK) return;
-                int rgb = picker.Color.ToArgb() & 0xffffff;
-                if (write == null) Apply(Document with { Background = rgb });
-                else Set(s => write(s,rgb));
-            };
-            Row(label,button,write == null);
-        }
-
-        Swatch("Plátno", _ => Document.Background, null);
-        Choice("Tvar", ["Zaoblený","Obdélník","Kapsle","Elipsa"], s => (int)s.Shape, (s,i) => s with { Shape = (Shape)i });
-        Swatch("Výplň", s => s.Fill, (s,v) => s with { Fill = v });
-        Number("Krytí (%)",0,100,s => s.Opacity,(s,v) => s with { Opacity = v });
-        Swatch("Obrys",s => s.Border,(s,v) => s with { Border = v });
-        Number("Síla obrysu",0,12,s => s.Weight,(s,v) => s with { Weight = v });
-        Choice("Čára",["Plná","Čárkovaná","Tečkovaná"],s => (int)s.Stroke,(s,v) => s with { Stroke = (Stroke)v });
-        var fonts = FontFamily.Families.Select(f => f.Name).Order().ToArray();
-        Choice("Písmo",fonts,s => Array.IndexOf(fonts,s.Family),(s,v) => s with { Family = fonts[v] });
-        Number("Velikost",8,96,s => s.Size,(s,v) => s with { Size = v });
-        Swatch("Text",s => s.Ink,(s,v) => s with { Ink = v });
-        Flag("Tučně",s => s.Bold,(s,v) => s with { Bold = v });
-        Flag("Kurzíva",s => s.Italic,(s,v) => s with { Italic = v });
-        Choice("Zarovnání",["Vlevo","Na střed","Vpravo"],s => (int)s.Align,(s,v) => s with { Align = (Alignment)v });
-        Flag("Zalamovat",s => s.Wrap,(s,v) => s with { Wrap = v });
-        Number("Odsazení",0,64,s => s.Padding,(s,v) => s with { Padding = v });
-        Choice("Spojnice",["Křivka","Přímá","Lomená"],s => (int)s.Link,(s,v) => s with { Link = (Link)v });
-        Swatch("Barva linky",s => s.Line,(s,v) => s with { Line = v });
-        Number("Síla linky",1,12,s => s.Thickness,(s,v) => s with { Thickness = v });
+    private void ApplyInspectorTheme(ControlTokens tokens, Color accent)
+    {
+        inspector.BackColor = tokens.Panel;
+        inspectorHeader.BackColor = tokens.Panel;
+        inspectorHeading.ForeColor = tokens.Text;
+        inspectorScroll.BackColor = tokens.Panel;
+        inspectorStack.BackColor = tokens.Panel;
+        canvasStatsLabel.ForeColor = tokens.Muted;
+        contentNoteFrame.BackColor = tokens.Raised;
+        contentNote.BackColor = tokens.Raised;
+        contentNote.ForeColor = tokens.Text;
+        foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
+        foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
+        foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);
+        PanelScroll.ApplyTheme(inspectorScroll, darkTheme);
+        inspectorHeader.Invalidate();
+        inspector.Invalidate();
+        contentNoteFrame.Invalidate();
     }
 }

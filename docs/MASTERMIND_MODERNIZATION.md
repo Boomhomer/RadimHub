@@ -442,6 +442,16 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 
 ## 4. Průběžný stav realizace
 
+### MM-UX-03 · Kontextový inspektor, boční panely a `workspace.json` (hotovo)
+
+- `WorkspaceLayout.cs` + `WorkspaceLayoutStore` ukládají lokální rozložení (`LibraryOpen`, `InspectorOpen`, `LibraryWidth`, `InspectorWidth`, `ShowGrid`) do `Modules/Mastermind/workspace.json` (schéma 1) přes `RadimHub.Storage.DocumentFile`, `LocalStoragePath.Require` a `enterWriter` mimo `managed/maps` (bez zásahu do Backup V2; poškozený či změněný soubor se nepřepíše).
+- Oba boční panely využívají vnořený `RatioSplitContainer` s pamatováním šířky, vzájemně exkluzivním dočasným režimem pod `1040` log. px (bez přepsání preferencí) a samostatným svislým posouváním `PanelScroll.Attach`/`ApplyTheme` (RH-080).
+- Levý panel Knihovny nahrazen kompaktní hlavičkou se značkou Mastermind, inline filtrem, výběrem skupiny a bezrámečkovým vlastně vykresleným seznamem map.
+- Kontextový inspektor rozdělen do 4 skutečných kontextů (*Plátno a list*, *Téma*, *Výběr · N uzlů*, *Vztah*) s přímou editací poznámky, odkazu (vč. tlačítka otevření), ikony, priority, zaškrtávátka a obrázku bez modálního dialogu, tematickými sekcemi, barevnými vzorníky s kontrastním okrajem a orámovanými `ThemedNumberBox`.
+- Přidán hit-test vztahových křivek (`Geometry.HitRelation`), zvýraznění vybraného vztahu, přímá volba klikem, obrácení směru (`Map.ReverseRelation`) a odstranění přes `Del` / inspektor (`UX-E04`).
+- `CommitInspectorContent()` se volá před změnou kontextu, přepnutím panelů, soustředěným režimem, uložením, zotavením i zavřením; přepnutí panelů nezruší rozpracovaný inline editor.
+- Ověřeno: `dotnet restore -p:RestoreLockedMode=true` a `dotnet build src/Modules/Mastermind -c Release --no-restore` prošly s 0 chybami a 0 varováními.
+
 ### MM-UX-02 · Hlavní nástrojová lišta (hotovo)
 
 - Systémový `ToolStrip` a `ToolStripComboBox` nahrazeny kompaktní 44px Fluent lištou (`Workspace.Toolbar.cs`, `UiChrome.cs`) ve 4 zónách (*Panel/Dokument*, *Historie*, *Tvorba/Struktura/Motiv*, *Hledat/Mřížka/Soustředění/Inspektor*).

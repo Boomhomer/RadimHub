@@ -84,6 +84,52 @@ internal sealed class Geometry
     public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Aggregate(SKRect.Union);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
+    public static SKPoint Anchor(Box a, Box b, bool vertical) => vertical
+        ? new(a.Center.X, a.Center.Y < b.Center.Y ? a.Bounds.Bottom : a.Bounds.Top)
+        : new(a.Center.X < b.Center.X ? a.Bounds.Right : a.Bounds.Left, a.Center.Y);
+
+    public bool TryRelationCurve(Relation edge, out SKPoint start, out SKPoint control, out SKPoint end)
+    {
+        start = control = end = default;
+        if (!Boxes.TryGetValue(edge.From, out var a) || !Boxes.TryGetValue(edge.To, out var b)) return false;
+        bool vertical = Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
+        start = Anchor(a, b, vertical);
+        end = Anchor(b, a, vertical);
+        control = new((start.X + end.X) / 2f + (vertical ? 48f : 0f), (start.Y + end.Y) / 2f - (vertical ? 0f : 48f));
+        return true;
+    }
+
+    public Relation? HitRelation(Map map, SKPoint point, float tolerance)
+    {
+        float maxDistSq = tolerance * tolerance;
+        foreach (var edge in map.Relations.Reverse())
+        {
+            if (!TryRelationCurve(edge, out var p0, out var p1, out var p2)) continue;
+            var prev = p0;
+            const int steps = 20;
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float u = 1f - t;
+                var cur = new SKPoint(
+                    u * u * p0.X + 2f * u * t * p1.X + t * t * p2.X,
+                    u * u * p0.Y + 2f * u * t * p1.Y + t * t * p2.Y);
+                if (DistanceSqToSegment(point, prev, cur) <= maxDistSq) return edge;
+                prev = cur;
+            }
+        }
+        return null;
+    }
+
+    private static float DistanceSqToSegment(SKPoint p, SKPoint a, SKPoint b)
+    {
+        float dx = b.X - a.X, dy = b.Y - a.Y;
+        float lenSq = dx * dx + dy * dy;
+        float t = lenSq < 1e-6f ? 0f : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lenSq, 0f, 1f);
+        float px = a.X + t * dx - p.X, py = a.Y + t * dy - p.Y;
+        return px * px + py * py;
+    }
+
     public static Map Switch(Map map, Structure layout)
     {
         if (layout != Structure.Free) return map with { Layout = layout };
