@@ -107,7 +107,7 @@ internal sealed partial class Workspace
         {
             var entry = results.SelectedItem as LibraryEntry;
             open.Enabled = favorite.Enabled = group.Enabled = remove.Enabled = entry != null;
-            var location = entry != null && ManagedMaps.ValidName(entry.Path) ? "Zálohovaná mapa" : "Mapa mimo zálohu";
+            var location = entry != null && ManagedMaps.ValidName(entry.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu";
             details.Text = entry == null ? "" :
                 $"{managed.Resolve(entry.Path)}\n{location}  ·  {entry.Group}  ·  {entry.Opened.LocalDateTime:g}";
             favorite.Text = entry?.Favorite == true ? "Odebrat hvězdu" : "Označit hvězdou";

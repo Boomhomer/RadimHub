@@ -1,5 +1,10 @@
 # RadimHub Shell
 
+## 0.13.0 – 2026-12-17
+
+- Mastermind v katalogu modulů a v přehledu O aplikaci.
+- Backup V2 zahrnuje spravované mapy Mastermind včetně vložených obrázků, knihovnu a vlastní motivy. Selektivní obnova chrání neuložené mapy před restartem.
+
 ## 0.12.1 – 2026-12-17
 
 - Karta Calendaru na obrazovce Domů započítává i celodenní události. U probíhajících událostí z předchozích dní ukazuje konec.

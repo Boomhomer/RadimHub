@@ -704,3 +704,23 @@ Obnova používá **Nahradit místní data** a zavedenou transakční výměnu s
 Nový průchod produkčními službami Shellu `--mastermind-backup` prošel za 14,7 sekundy. Obsahoval prázdný profil, ruční zálohu, import a selektivní obnovu do odděleného profilu. Obnovená mapa o 25 uzlech na dvou listech se otevřela přímo z knihovny s třemi obrázky PNG/JPEG, vztahem a motivem. Druhá mapa měla 200 uzlů. Oba soubory byly menší než 10 MB. Zachovaly se skupina, oblíbené, vlastní motiv a soubory Shellu a Calendaru na cíli. Ověřeno odmítnutí chybějící a poškozené spravované mapy i neplatného archivu. Obsah archivu potvrdil vyloučení samostatné mapy, cíle odkazu a technického souboru.
 
 Opakovaný editorový běh `--mastermind` prošel 4/4 na dotčených cestách včetně odmítnutí zmrazení s neuloženou mapou. Poslední běh obou sad včetně sestavení trval 47,2 sekundy. Vizuálně zkontrolovány nové popisy v knihovně a editor v obou motivech v rozsahu dotčených ovládacích prvků. Publikovaný EXE a karta záloh se ověřují v MM-03D. Plošná regrese, automatický běh podle plánu, havarijní ukončení během obnovy, fyzické DPI, čtečka obrazovky a další typy úložišť se v MM-03C nespouštěly.
+
+### MM-03D · kandidát vydání
+
+Spustit `artifacts/mm03/candidate/RadimHub.Shell.exe` a otevřít Mastermind na Domů. Kandidát používá samostatný profil `artifacts/mm03/data`. Pro zálohu otevřít **Nastavení → Zálohování a údržba → Ruční záloha**. V části **Obnova** vybrat Mastermind a **Nahradit místní data**.
+
+Připravené verze jsou **Mastermind 0.1.0** pro první vydání a **Shell 0.13.0** pro přidání modulu a jeho napojení na Backup V2. Changelogy obou verzí jsou součástí Shellu. Backup 2.1.0 a Restore 1.1.0 poskytují Mastermindu přístup ke stávajícím interním kontraktům. Jejich engine, formát a veřejné rozhraní se nemění, proto se samostatně nevydávají.
+
+Publikovaný self-contained Release Windows x64 prošel ověřením startu, aktivní karty a plátna, verze v přehledu **O aplikaci**, volby Mastermindu v ruční záloze a běžného ukončení s kódem 0. Cílené ověření finálního rozhraní trvalo 12,7 sekundy. Snímky jsou v `artifacts/mm03/evidence`. Restart po obnově se ověřil otevřením nástupnického Shellu nad cílovým profilem v testu. Automatické spuštění nového procesu po obnově se v kandidátovi neopakovalo.
+
+Na jiném počítači se lokální sestavení a testovací data znovu vytvoří. SDK 10.0.400 zde při obnově a publikaci jedním příkazem vrátilo NETSDK1047. Samostatná obnova balíčků výslovně pro win-x64 a následná publikace proběhly za 51,8 sekundy. Inkrementální publikace po poslední změně textu trvala 10,8 sekundy.
+
+```powershell
+dotnet restore src/RadimHub.Shell -r win-x64 -p:SelfContained=true -p:MastermindCandidate=true -p:RestoreLockedMode=true
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true --no-restore -p:MastermindCandidate=true -o artifacts/mm03/candidate
+New-Item -ItemType Directory -Force artifacts/mm03/evidence
+dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind-backup "$PWD\artifacts\mm03\evidence"
+dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artifacts\mm03\evidence"
+```
+
+**Autorský verdikt GO k závěrečnému schválení vydání.** Izolovaný kandidát splňuje schválenou akceptaci MM-03. Před finálním vydáním zbývá závěrečný souhlas a samostatně schválená regresní brána podle AGENTS.md.
