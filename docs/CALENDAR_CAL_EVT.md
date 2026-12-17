@@ -564,3 +564,13 @@ Výchozí c523cfe, stejná větev. Schváleny pouze RV-01 až 07 (Update, Enter,
 - EVT-RV-07 potvrzen. Agenda, týden, text, Upcoming včetně Domů a hledání s počátkem řadí podle denního výřezu, poté podle pořadí. Původní záznam beze změny.
 
 PASS 8 cílených datových testů a 2 UI scénáře. Vizuální kontrola continuationLight a continuationDark v artifacts/cal-evt/shots ukazuje pokračování od 00:00 před novou událostí 00:05. Otevřené RV-02 a RV-05, finální sestavení dosud NOT RUN.
+
+### EVT-RV-02 · focus a potvrzení
+
+FAIL před opravou a PASS po opravě pro skutečnou závadu CommitOnOutsideClick. Myš na nefokusovatelném nadpisu zařadila potvrzení do fronty. Když před jeho zpracováním vznikl další koncept, callback uložil i druhou poznámku. Doplněna kontrola generace také při odložené změně výběru dne. Leave již generaci kontroloval. Obě cesty odchodu a kliku mimo formulář vynechávají časované události, proto tím nelze vysvětlit historický výsledek LegacyEditorKeepsHidden.
+
+Testovací Key posílal Enter skutečně fokusovanému prvku po Pump, aniž kontroloval cíl. V testu obnovené události byl se zaměřenými podrobnostmi deterministicky reprodukován stejný výsledek (název zůstal v konceptu, 0 Submit a 0 Changed). To odpovídá významu Enter v detailu. Po ztrátě aktivace a návratu do názvu 1 Submit a 1 Changed. Test nyní odlišuje špatný cíl, změnu generace, počet potvrzení a zápisů, modifikátory a chybu uložení. Historický běh tyto údaje neměl, konkrétní příčina zůstává neprokázaná. Ztráta řádně doručeného Enteru v produkci nepotvrzena. PASS 7 UI scénářů včetně původního testu, R12, obou nových reprodukcí a ochrany při přechodu a obnově. Kontrola editorDark.png.
+
+### EVT-RV-05 · vydaná aplikace
+
+PASS v kompletním vydaném Shellu 0.12.0 s Calendarem 0.6.2. Vlastní testovací proces načetl vydané DLL přímo z artifacts/current, nastavil RadimHub.IsolatedDataRoot na nový syntetický profil a spustil ShellApplication.Run s vypnutou registrací jediné instance kvůli současně běžícímu ostrému procesu. Standardní vstupní EXE se směrováním do běžící instance NOT RUN. Přes Nastavení → Zálohování → Obnova a RestorePage.Open načteny tři skutečné archivy z kandidáta. Kontrola se schématem 2 povolila výběr Calendaru i náhled. Stejná data se schématem 3 a zvlášť 3 s allDay byla odmítnuta při importu s obecnou chybou. Výběr, náhled i aplikace plánu zůstaly zakázané. Po každé volbě i po ukončení bajtově shodný calendar.json, žádná obnovovací transakce ani částečný zápis. V soukromých archivech pouze kontrolní záloha a technické soubory importu. Lokální host a protokol artifacts/cal-evt/rv05/Program.cs a result.log. Další krok je závěrečná kontrola sestavení.

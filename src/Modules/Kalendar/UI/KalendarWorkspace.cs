@@ -438,7 +438,16 @@ internal sealed class KalendarWorkspace : UserControl
     private void SelectFromFocus(DateOnly day)
     {
         if (_switchingPanels || _movingEditor) return;
-        if (PanelEditorBlocks(day)) { Post(() => { if (TryCommit(continueNew: false)) SelectDay(day); }); return; }
+        if (PanelEditorBlocks(day))
+        {
+            int generation = _editor.Generation;
+            Post(() =>
+            {
+                if (_editor.Active && _editor.Generation != generation) return;
+                if (TryCommit(continueNew: false)) SelectDay(day);
+            });
+            return;
+        }
         SelectDay(day);
     }
 
@@ -1177,7 +1186,13 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void CommitOnOutsideClick()
     {
-        if (_editor.Active && !_editor.Timed) Post(() => TryCommit(continueNew: false));
+        if (!_editor.Active || _editor.Timed) return;
+        int generation = _editor.Generation;
+        Post(() =>
+        {
+            if (_editor.Active && _editor.Generation == generation && !_movingEditor)
+                TryCommit(continueNew: false);
+        });
     }
 
     // ---- obnova dat ---------------------------------------------------------------------

@@ -120,9 +120,11 @@ internal static partial class UiTests
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, int msg, nint wParam, nint lParam);
 
     /// <summary>Stisk klávesy na prvku s fokusem: stejná cesta jako smyčka zpráv WinForms.</summary>
-    private static void Key(Keys key)
+    private static void Key(Keys key, Control? expectedTarget = null)
     {
         Control target = Focused() ?? throw new InvalidOperationException("No focused control (and none remembered by the active form)");
+        if (expectedTarget != null && target != expectedTarget)
+            throw new InvalidOperationException($"Key {key}: expected focus on {expectedTarget.Name}, actual {target.Name}, modifiers {Control.ModifierKeys}");
         var message = Message.Create(target.Handle, 0x0100, (nint)key, 0);
         if (!target.PreProcessMessage(ref message)) SendMessage(target.Handle, 0x0100, (nint)key, 0);
         Pump(2);
