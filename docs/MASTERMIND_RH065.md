@@ -6,7 +6,7 @@ Střední priorita, redukovaný rozsah orientačně 6/10; závazná revize prvn�
 
 ## 0. Závazný rozsah prvního vydání – revize schválená 13. 12. 2026
 
-Po zkušenostech se Synapse a Backup V2 uživatel schválil redukci RH-065. Mastermind je osobní offline editor pro plánování a vizualizaci, nikoli náhrada celého Xmindu. Grafická flexibilita zůstává hlavním pilířem. Tato sekce nahrazuje starší požadavek na celý schválený rozsah v prvním vydání; podrobné historické části § 2–10 zůstávají zásobníkem produktových návrhů. V případě rozporu má § 0 přednost. Odložené funkce nejsou zrušené, ale nejsou podmínkou akceptace ani předmětem preventivní implementace. Zahájení vývoje není tímto schváleno.
+Po zkušenostech se Synapse a Backup V2 uživatel schválil redukci RH-065. Mastermind je osobní offline editor pro plánování a vizualizaci, nikoli náhrada celého Xmindu. Grafická flexibilita zůstává hlavním pilířem. Tato sekce nahrazuje starší požadavek na celý schválený rozsah v prvním vydání; podrobné historické části § 2–10 zůstávají zásobníkem produktových návrhů. V případě rozporu má § 0 přednost. Odložené funkce nejsou zrušené, ale nejsou podmínkou akceptace ani předmětem preventivní implementace. Samostatný souhlas ze 17. 12. 2026 se týká MM-01. Viz [stav předání](#stav-předání-mm-01).
 
 ### 0.1 Rozsah první použitelné verze
 
@@ -625,3 +625,22 @@ B hotovo. Cílený test 25 uzlů prošel pro hierarchii, změnu rodiče, odmítn
 C hotovo. 25 a 200 uzlů ve čtyřech strukturách bez překryvu, zásahy středů, český zalomený text, styly, sbalení, ruční pozice, Undo/Redo struktury a ukotvení zoomu prošly. Další je plátno a Shell.
 G – úložiště před integrací UI. 200 uzlů, zápis a načtení, zamčený cíl bez ztráty originálu, výměna, konflikt SHA-256, zotavovací kopie, neplatná cesta a porušený ZIP prošly. Zbývají dialogy, autosave a D–F/H.
 D–F a UI G integrované. Aktivní karta, kreslení a interakce, výběr a inspektor, soubory, potvrzení při zavření, zotavovací kopie po 5 s. Cílené testy MM-01 model/layout/storage, Shell s editací a inspektorem, katalog a UI plánovaných karet a SET-R11–R16 prošly. Upravena šířka názvu struktury po vizuální kontrole, snímky PrintWindow v artifacts/mm01. Test zohledňuje samostatné Undo textu a vytvoření. Zbývá kontrola značky při více měřítkách, vývojový publish a předání.
+
+### Závěrečný report MM-01H · 17. 12. 2026
+
+**Autorský verdikt** — MM-01 je použitelný v Shellu a připravený k uživatelskému vyzkoušení. Vývojová verze modulu 0.1.0 z projektu. Shell ani Controls se nevydávají, změny slouží integraci na feature větvi. Bez merge, bez zásahu do current. MM-02 a MM-03 nezačaly.
+
+**Spuštění** — z kořene otevřít `artifacts/mm01/app/RadimHub.Shell.exe`, na Domů vybrat Mastermind. Samostatné ID instance, profil v `artifacts/mm01/data`. Soubor → Otevřít umožní vyzkoušet `artifacts/mm01/Víkend v horách.mmind`. Mapa je samostatný místní soubor mimo zálohy aplikace. Na jiném PC je nutný nový publish a pro ukázku a snímky test s přepínačem --mastermind. Git tyto výstupy nepřenáší.
+
+```powershell
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:MastermindCandidate=true -o artifacts/mm01/app
+dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artifacts\mm01"
+```
+
+**Ovládání** — Tab přidá potomka, Enter sourozence, dvojklik do plochy volný uzel, F2 či dvojklik otevře text, Enter potvrdí a Esc zruší. Ctrl+klik rozšíří výběr, Ctrl+A vybere viditelné uzly. Tažení na jiný uzel změní rodiče, tažení mimo uzel posune větev. Mezerník sbalí nebo rozbalí, Del odstraní větev. Kolečko zvětšuje kolem kurzoru, tažení pozadí posune mapu, Ctrl+0 ji přizpůsobí. Ctrl+Z a Ctrl+Y vracejí a opakují změny. Ctrl+N/O/S a Ctrl+Shift+S obsluhují soubory. Vlastnosti skryjí nebo vrátí inspektor. Při vícenásobném výběru ukazuje hodnoty jednoho vybraného tématu a upravuje vždy jen zvolenou vlastnost u všech.
+
+**Rozhodnutí a hranice** — SkiaSharp na CPU, jedna geometrie měřená skutečným fontem. Historie drží 100 snímků se sdílenými nezměněnými uzly. Automatika ukládá posuny větví, volná struktura vlastní pozice. Ruční přesuny mohou vést k překryvu. ZIP obsahuje pouze map.json v UTF-8, verze 1. Limity čtení a zápisu 16 MiB pro ZIP i JSON, 10 000 uzlů, 256 úrovní pod kořenem, 4096 znaků na téma a dva miliony celkem jsou ochranné meze, nikoli kvalifikovaná kapacita. Cesty omezeny na místní pevné disky přes LocalStoragePath. Uložení používá dočasný soubor vedle cíle, flush a atomickou výměnu po kontrole SHA-256. Jedna kopie recovery.mmind ukládá zdroj a revizi. Při konfliktu se nabídne obnovení bez přidruženého cíle. Výpadek před zápisem kopie může ztratit poslední úpravy.
+
+**Nově ověřeno** — celkem sedm úspěšných cílených scénářů ve spouštěči RadimHub.Tests (MM-01 model, layout, storage, Shell, RN-01 katalog a UI zbývajících karet, SET-R11–R16). Rozsah odpovídá editoru a změně karty Domů. Použity mapy 21, 25 a 200 uzlů, dokumenty pod 10 MB, čas běhu ověřování pod 10 minut. Žádné převzaté výsledky ani plošná regrese. Shell v izolovaném testovacím hostu otevřel modul, změnil motivy, prošel minimální velikostí a zavřel se. Příkazy Tab, text, Enter, Ctrl+A, hromadná velikost písma, Undo/Redo, zápis a odstranění kopie po Undo prošly. Vizuálně zkontrolovány snímky okna s inspektorem v artifacts/mm01 (Mind.png, Tree.png, Organization.png, Free.png) a značka Identity.png ve 100/125/150/200 % v obou motivech. Release win-x64 sestaven, ověřen start a ukončení izolovaného EXE. Automatická kontrola prostředí zablokovala rekurzivní úklid pomocných adresářů testů a sondy v artifacts/mm01.
+
+**Neověřeno** — fyzický přechod mezi monitory, všechny kombinace stylů a gest myší, ruční průchod systémovými dialogy a obnova po skutečném pádu. Test konfliktu běžel nad soubory. Publikované EXE ověřeno do okna Shellu, interakce editoru přes testovací host. Bez kvalifikace síťových, cloudových a výměnných médií. Doporučuji po vyzkoušení editoru samostatně schválit MM-02 podle § 0.4 a zachovat čtení map verze 1 při doplnění listů a obrazových prostředků.

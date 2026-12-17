@@ -100,6 +100,9 @@ internal static class Program
 #if CAL_EVT_CANDIDATE
             form.Text += " · CAL-EVT · izolovaný profil";
 #endif
+#if MM01_CANDIDATE
+            form.Text += " · MM-01 · izolovaný profil";
+#endif
             MainForm = form;
         }
 

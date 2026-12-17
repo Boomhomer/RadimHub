@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Version>0.1.0</Version>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
@@ -8,7 +9,10 @@
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../RadimHub.Restore/RadimHub.Restore.csproj" />
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp" Version="[3.119.4]" GeneratePathProperty="true" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="[3.119.4]" GeneratePathProperty="true" />
+    <None Include="$(PkgSkiaSharp)/LICENSE.txt" Link="ThirdPartyNotices/SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(PkgSkiaSharp_NativeAssets_Win32)/THIRD-PARTY-NOTICES.txt" Link="ThirdPartyNotices/Skia-Win32.txt" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
   </ItemGroup>
 </Project>

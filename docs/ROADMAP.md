@@ -3,7 +3,7 @@
 ## Priority 17. 12. 2026
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
-2. Mastermind RH-065 zůstává nezahájený a vyžaduje samostatné schválení zadání.
+2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-01) má na `feature/mastermind` funkční editor MM-01 k vyzkoušení. MM-02 vyžaduje nové schválení.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -46,7 +46,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
-| Mastermind | RH-065; redukovaný rozsah schválen 13. 12. 2026, implementace nezahájena | Střední, první vydání orientačně 6/10 |
+| Mastermind | RH-065, MM-01 implementován na pracovní větvi 17. 12. 2026 | Střední, první vydání orientačně 6/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
@@ -463,7 +463,7 @@ Vlastní archivní kontejner pro celosystémové JSON zálohy s kompresí, kontr
 
 #### RH-065 – Mastermind
 
-Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli jeho úplná náhrada. **Revize rozsahu schválena 13. 12. 2026.** Střední priorita, první vydání orientačně 6/10. Implementace dosud neschválena. Autoritativní rozsah: [MASTERMIND_RH065.md § 0](MASTERMIND_RH065.md#0-závazný-rozsah-prvního-vydání--revize-schválená-13-12-2026).
+Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli jeho úplná náhrada. **Revize rozsahu schválena 13. 12. 2026.** Střední priorita, první vydání orientačně 6/10. Dne 17. 12. 2026 schválen a na pracovní větvi dokončen MM-01 včetně grafického inspektoru a zotavení. Bez produkčního vydání. Autoritativní rozsah: [MASTERMIND_RH065.md § 0](MASTERMIND_RH065.md#0-závazný-rozsah-prvního-vydání--revize-schválená-13-12-2026).
 
 - **MM-01:** funkční editor v Shellu, myšlenková mapa, logický strom, organizační diagram a volná struktura, základní grafické vlastnosti, Undo/Redo, bezpečný .mmind.
 - **MM-02:** motivy, obrázky, ikony, vztahy, více listů, jednoduchá knihovna a šablony, hledání, PNG/PDF.
@@ -471,7 +471,7 @@ Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli
 - **Testovací rozpočet:** 20–50 a 200 uzlů, dokument do 10 MB, nejvýše 10 minut cílených testů na blok bez dalšího souhlasu. Úplná regrese jen po schválení rozsahu a rozpočtu podle AGENTS.md.
 - **Odloženo, zachováno v plánu:** časová osa, rybí kost, kombinované layouty, další objekty, rozsáhlé knihovny stylů a ikon, vložené přílohy, více otevřených dokumentů, archiv/koš, pokročilé exporty, asociace Windows a spekulativní optimalizace. Úplný backlog viz § 0.3 a historická specifikace.
 
-Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. Žádné nové RH-ID, změna priority nebo souhlas se zahájením implementace.
+Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. RH-ID i priorita zůstávají. Další bloky vyžadují souhlas uživatele.
 
 #### RH-067 – Disk Explorer
 

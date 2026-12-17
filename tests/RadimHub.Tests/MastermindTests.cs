@@ -2,6 +2,7 @@ using RadimHub.Mastermind;
 using RadimHub.Core;
 using RadimHub.Contracts;
 using RadimHub.Shell;
+using RadimHub.Shell.UI;
 
 internal static class MastermindTests
 {
@@ -105,6 +106,27 @@ internal static class MastermindTests
 
     public static void Editor(string folder)
     {
+        using (var icons = new Bitmap(400,200))
+        using (var graphics = Graphics.FromImage(icons))
+        {
+            var profile = ModuleVisualProfile.For("Mastermind");
+            int y = 0;
+            foreach (var theme in new[] { HubTheme.Light, HubTheme.Dark })
+            {
+                var palette = ShellPalette.For(theme);
+                using var brush = new SolidBrush(palette.Surface);
+                graphics.FillRectangle(brush,0,y,400,100);
+                int x = 0;
+                foreach (int side in new[] { 40,50,60,80 })
+                {
+                    int pad = (100 - side) / 2;
+                    ModuleIllustration.DrawCompact(graphics, new(x+pad,y+pad,side,side),profile,palette);
+                    x += 100;
+                }
+                y += 100;
+            }
+            icons.Save(Path.Combine(folder, "Identity.png"));
+        }
         var root = Path.Combine(folder, Guid.NewGuid().ToString("N"));
         using var module = new MastermindModule();
         using var tasks = new TaskService();
@@ -120,6 +142,8 @@ internal static class MastermindTests
             "Výchozí bod", "Rozhledna", "Horská chata", "Návrat", "Batoh", "Pláštěnka", "Lékárnička", "Mapa",
             "Rezervace", "Večeře", "Snídaně", "Klíče", "Jízdenky", "Odjezd", "Přestup", "Zpáteční vlak"];
         map = map with { Nodes = map.Nodes.Select((n,i) => n with { Text = labels[i] }).ToArray() };
+        string sample = Path.Combine(folder, "Víkend v horách.mmind");
+        if (!File.Exists(sample)) MapFile.Write(sample, map, null);
         foreach (var mode in Enum.GetValues<Structure>())
         {
             form.SetTheme((int)mode % 2 == 0 ? HubTheme.Light : HubTheme.Dark);
