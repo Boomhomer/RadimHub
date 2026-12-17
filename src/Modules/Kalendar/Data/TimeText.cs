@@ -33,11 +33,13 @@ public static class TimeText
 
     public static bool Range(DateOnly from, DateOnly to, int start, int end, out TimeSlot slot)
     {
-        int duration = (to.DayNumber - from.DayNumber) * Day + end - start;
-        if (start is < 0 or >= Day || end is < 0 or > Day) { slot = default; return false; }
+        slot = default;
+        if (start is < 0 or >= Day || end is < 0 or > Day || to < from) return false;
+        long duration = ((long)to.DayNumber - from.DayNumber) * Day + end - start;
         if (to == from && end == 0 && start > 0) duration += Day;
-        slot = new(start, duration);
-        return duration > 0 && duration <= CalendarNote.MaxDays * Day - start;
+        if (duration <= 0 || duration > CalendarNote.MaxDays * Day - start) return false;
+        slot = new(start, (int)duration);
+        return true;
     }
 
     public const int DefaultDuration = 60;
@@ -50,7 +52,7 @@ public static class TimeText
     /// <summary>Formát začátku 00:00–23:59.</summary>
     public static string Format(int minute) => CalendarDocument.FormatMinute(minute);
 
-    /// <summary>Formát konce; 1 440 je „24:00“.</summary>
+    /// <summary>Čas konce modulo den, kladné násobky 1 440 jsou „24:00“.</summary>
     public static string FormatEnd(int minute) => minute > 0 && minute % Day == 0 ? "24:00" : Format(minute % Day);
 
     public static string FormatSlot(TimeSlot slot) => Format(slot.StartMinute) + "–" + FormatEnd(slot.EndMinute);
@@ -93,7 +95,7 @@ public static class TimeText
         return true;
     }
 
-    /// <summary>Délka v celých minutách, 1–1440. Nulu, záporné, necelé a extrémní hodnoty odmítne.</summary>
+    /// <summary>Délka v celých minutách do zadaného limitu (výchozí jeden den, editor až 366 dní). Nulu, záporné, necelé a extrémní hodnoty odmítne.</summary>
     public static bool TryParseDuration(string? text, out int minutes, int limit = Day)
     {
         minutes = 0;
@@ -101,7 +103,7 @@ public static class TimeText
         long total;
         if (value.EndsWith("min", StringComparison.Ordinal) && value[..^3].Contains('h'))
         {
-            // CAL-R08: kombinovaný tvar z FormatDuration, „1 h 30 min“ (i bez mezer). Hodiny 1–24, minuty 1–59.
+            // CAL-R08: kombinovaný tvar z FormatDuration, „1 h 30 min“ (i bez mezer). Hodiny podle limitu, minuty 1–59.
             string[] parts = value[..^3].Split('h');
             string h = parts[0].Trim(), m = parts.Length == 2 ? parts[1].Trim() : "";
             if (parts.Length != 2 || h.Length is < 1 or > 4 || m.Length is < 1 or > 2 || !Digits(h) || !Digits(m)) return false;

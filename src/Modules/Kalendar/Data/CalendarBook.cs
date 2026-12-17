@@ -62,18 +62,17 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
     }
 
     /// <summary>
-    /// Úprava jen textu, dat a druhu (přechodná kompatibilita RH-077 z CAL-S1). UI od CAL-S3 ukládá úplný
-    /// <see cref="NoteDraft"/>; toto přetížení zůstává pro volající, kteří čas a podrobnosti neznají. Čas a podrobnosti
-    /// záznamu se vždy zachovají. Přesun časované události na jiný den čas ponechá; rozsah více dní u ní odmítne.
+    /// Starší volající nemění čas ani podrobnosti. Bez výslovného konce se událost
+    /// přesune se zachováním délky. Zadaný konec musí odpovídat uložené časové délce.
     /// </summary>
     public BookResult Update(Guid id, string text, DateOnly from, DateOnly? to, NoteKind kind)
     {
         CalendarNote? current = Document.Find(id);
         if (current == null) return BookResult.Fail("Poznámka už neexistuje.");
-        DateOnly end = to ?? from;
-        if (current.Time is not null && end != from)
-            return BookResult.Fail("Tato poznámka má čas, a proto může trvat jen jeden den. Pole „do“ nechte prázdné; " +
-                "čas a datum událostí půjde upravit v novém editoru událostí.");
+        int span = current.IsTimed || current.AllDay ? current.DayCount - 1 : 0;
+        if (to == null && from.DayNumber + span > DateOnly.MaxValue.DayNumber)
+            return BookResult.Fail("Konec události je mimo rozsah kalendáře.");
+        DateOnly end = to ?? from.AddDays(span);
         return Update(id, new NoteDraft(text, from, end, kind, current.Time, current.Detail, current.AllDay));
     }
 
@@ -120,9 +119,13 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
 
     internal (NoteDraft Draft, bool Duplicate)[] PreviewWeek(IsoWeek source, IsoWeek target)
     {
-        int shift = target.Monday.DayNumber - source.Monday.DayNumber;
+        DateOnly start = source.Monday;
+        DateOnly destination = target.Monday;
+        if (destination.DayNumber > DateOnly.MaxValue.DayNumber - 6)
+            throw new ArgumentOutOfRangeException(nameof(target));
+        int shift = destination.DayNumber - start.DayNumber;
         var existing = Document.Notes.Select(NoteRules.Draft).ToHashSet();
-        return Document.Notes.Where(n => n.From >= source.Monday && n.From <= source.Sunday)
+        return Document.Notes.Where(n => n.From >= start && n.From.DayNumber < start.DayNumber + 7)
             .Select(n => NoteRules.Draft(n) with { From = n.From.AddDays(shift), To = n.To.AddDays(shift) })
             .Select(d => (d, existing.Contains(d))).ToArray();
     }
@@ -130,7 +133,10 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
     internal BookResult CopyWeek(IsoWeek source, IsoWeek target, bool includeDuplicates)
     {
         long sequence = Document.NextSequence;
-        var drafts = PreviewWeek(source, target).Where(p => includeDuplicates || !p.Duplicate).ToArray();
+        (NoteDraft Draft, bool Duplicate)[] plan;
+        try { plan = PreviewWeek(source, target); }
+        catch (ArgumentOutOfRangeException) { return BookResult.Fail("Cílový týden nebo konec záznamu je mimo rozsah kalendáře."); }
+        var drafts = plan.Where(p => includeDuplicates || !p.Duplicate).ToArray();
         if (drafts.Length == 0) return BookResult.Fail("Žádné nové položky ke kopírování.");
         if (sequence >= long.MaxValue - drafts.Length) return BookResult.Fail("Došlo pořadí záznamů.");
         var copies = drafts.Select(p => new CalendarNote(Guid.NewGuid(), sequence++, p.Draft.Text, p.Draft.From,

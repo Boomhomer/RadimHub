@@ -12,7 +12,7 @@ public readonly record struct TimeSlot(int StartMinute, int DurationMinutes)
 {
     public const int MinutesPerDay = 1440;
 
-    /// <summary>Konec v minutách dne; 1 440 znamená 24:00. Platný jen pro ověřený čas.</summary>
+    /// <summary>Konec od půlnoci prvního dne, může přesáhnout 1 440 minut. Platný jen pro ověřený čas.</summary>
     public int EndMinute => StartMinute + DurationMinutes;
 
     /// <summary>
@@ -46,7 +46,7 @@ public sealed record CalendarNote(Guid Id, long Sequence, string Text, DateOnly 
     public int DayCount => To.DayNumber - From.DayNumber + 1;
     public bool IsMultiDay => To != From;
     public bool IsTimed => Time is not null;
-    /// <summary>Záznam používá údaje, které vyžadují schéma 2.</summary>
+    /// <summary>Záznam používá údaje, které vyžadují alespoň schéma 2.</summary>
     public bool UsesSchema2 => Time is not null || Detail is not null;
     public bool RequiresSchema3 => AllDay || (IsTimed && IsMultiDay);
     public int ExclusiveDay => To.DayNumber + 1;

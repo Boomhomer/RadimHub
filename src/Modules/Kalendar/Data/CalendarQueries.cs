@@ -13,16 +13,18 @@ public static class CalendarQueries
     /// (dosavadní chování), pak časované události podle začátku, konce a pořadí zápisu.
     /// </summary>
     public static IReadOnlyList<CalendarNote> Agenda(CalendarDocument document, DateOnly day) =>
-        Order(document.On(day)).ToArray();
+        Order(document.On(day), day).ToArray();
 
-    /// <summary>Pořadí v rámci jednoho dne; pro záznamy bez času zůstává pořadí zápisu.</summary>
-    public static IOrderedEnumerable<CalendarNote> Order(IEnumerable<CalendarNote> notes) =>
-        notes.OrderBy(n => n.Time is null ? 0 : 1).ThenBy(n => n.Time?.StartMinute ?? 0)
-            .ThenBy(n => n.Time?.EndMinute ?? 0).ThenBy(n => n.Sequence);
+    /// <summary>V rámci dne řadí podle výřezu. Bez dne zůstává řazení podle původního času.</summary>
+    public static IOrderedEnumerable<CalendarNote> Order(IEnumerable<CalendarNote> notes, DateOnly? day = null) =>
+        ThenByTime(notes.OrderBy(n => n.IsTimed), day);
 
-    private static IOrderedEnumerable<CalendarNote> ThenByTime(IOrderedEnumerable<CalendarNote> notes) =>
-        notes.ThenBy(n => n.Time is null ? 0 : 1).ThenBy(n => n.Time?.StartMinute ?? 0)
-            .ThenBy(n => n.Time?.EndMinute ?? 0).ThenBy(n => n.Sequence);
+    private static TimeSlot? VisibleTime(CalendarNote note, DateOnly? first) =>
+        first is { } day && note.IsTimed && note.Covers(day) ? note.Slice(day) : note.Time;
+
+    private static IOrderedEnumerable<CalendarNote> ThenByTime(IOrderedEnumerable<CalendarNote> notes, DateOnly? first) =>
+        notes.ThenBy(n => VisibleTime(n, first)?.StartMinute ?? 0)
+            .ThenBy(n => VisibleTime(n, first)?.EndMinute ?? 0).ThenBy(n => n.Sequence);
 
     /// <summary>
     /// Poznámky na 14 dní včetně dneška, i ty, které už probíhají. Každá poznámka jen jednou,
@@ -32,7 +34,7 @@ public static class CalendarQueries
     {
         DateOnly last = today.AddDays(days - 1);
         return ThenByTime(document.Between(today, last)
-            .OrderBy(n => n.From < today ? today : n.From))
+            .OrderBy(n => n.From < today ? today : n.From).ThenBy(n => n.IsTimed), today)
             .ToArray();
     }
 
@@ -84,6 +86,6 @@ public static class CalendarQueries
                 if (n.Detail is { } detail) haystack += " " + Fold(detail);
                 return terms.All(t => haystack.Contains(t, StringComparison.Ordinal));
             });
-        return ThenByTime(found.OrderBy(n => n.From)).ToArray();
+        return ThenByTime(found.OrderBy(n => from is { } day && n.From < day ? day : n.From).ThenBy(n => n.IsTimed), from).ToArray();
     }
 }

@@ -448,7 +448,7 @@ internal sealed class DayHeader : Control
 }
 
 /// <summary>
-/// Hostitel formuláře časované události v panelu dne (CAL-S3). Editor je stejná instance jako inline zápis v týdnu;
+/// Hostitel společného editoru poznámek a událostí v panelu dne,
 /// oblast jen určuje okraje a posuv, když je formulář vyšší než vyhrazené místo.
 /// </summary>
 internal sealed class EditorArea : Panel

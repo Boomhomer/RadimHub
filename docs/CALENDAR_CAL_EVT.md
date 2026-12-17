@@ -550,3 +550,17 @@ Pouze sestavení s CalendarCandidate=true má ochranu. Ověření pevné cesty z
 NOT RUN fyzická vyšší DPI, čtečka, kompletní regrese, plný starý EXE, souběh s ostrou aplikací, ruční průchod kandidátem včetně řízeného restartu po obnově. Ověřeno pouze synteticky nebo cíleně podle výsledků výše. Uživatel při praktickém ověření vyzkouší Enter po návratu z jiného okna, tray s konceptem, zavření, kopii a obnovu pouze syntetických dat. Bez migrace ostrého profilu. Před případnou pozdější migrací po schválení uzavřít aplikaci, uchovat ověřenou zálohu i původní profil. Pro návrat nejprve uchovat novější změny zvlášť, při vypnutých procesech obnovit ověřený předmigrační stav včetně odpovídající verze aplikace. Nové záznamy ve starém stavu nebudou. Samotné nahrazení EXE není bezpečný návrat.
 
 Nezávislé review na větvi feature/calendar-event-modernization, `git diff be552144f74ec48e0a9426ad116cb954d1762cfe...HEAD`. Zkontrolovat zejména inkluzivní To vůči půlnoci, přechod 2 → 3, zpracování konfliktů při Merge, aktivaci a zavření Shellu, neuložené koncepty a izolaci před inicializací. Staré nesledované soubory Python cache mimo rozsah zůstaly nedotčené.
+
+## CAL-EVT-FIX · vypořádání nezávislého review
+
+Výchozí c523cfe, stejná větev. Schváleny pouze RV-01 až 07 (Update, Enter, kopie týdne, komentáře, starý Shell s Backup V2, přetečení a řazení), malé cílené testy a nový izolovaný kandidát. Beze změny verzí a vydání. Následující záznamy aktualizují stav předání výše.
+
+### Stav předání po datovém bloku
+
+- EVT-RV-01 potvrzen. Produkční UI volá Update(id, draft), starší signatura se v repozitáři používá jen v testech. Při chybějícím konci drží délku časované i celodenní události. Výslovný konec odporující časové délce odmítá společný validátor. GUID, pořadí a detail zůstávají.
+- EVT-RV-03 potvrzen. Náhled kontroluje cílový týden a materializuje všechny posuny ještě před tvorbou kopií, zápis převádí výjimku rozsahu na BookResult.Fail. Při přetečení poslední položky zůstávají dokument i bajty původní.
+- EVT-RV-04 potvrzen. Komentáře rozlišují schéma 3, limit editoru 366 dní a jednotlivý den osy (1440 minut).
+- EVT-RV-06 potvrzen. Rozdíl v long, převod až po kontrole. Test zahrnuje 2 982 617 dní (dříve přetečení na krátký interval), krajní data, obrácení rozsahu a limit 366 dní.
+- EVT-RV-07 potvrzen. Agenda, týden, text, Upcoming včetně Domů a hledání s počátkem řadí podle denního výřezu, poté podle pořadí. Původní záznam beze změny.
+
+PASS 8 cílených datových testů a 2 UI scénáře. Vizuální kontrola continuationLight a continuationDark v artifacts/cal-evt/shots ukazuje pokračování od 00:00 před novou událostí 00:05. Otevřené RV-02 a RV-05, finální sestavení dosud NOT RUN.

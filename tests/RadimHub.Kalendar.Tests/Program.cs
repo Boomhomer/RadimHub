@@ -40,7 +40,7 @@ internal static partial class Program
             // Skutečnou schránku Windows testy použijí jen s výslovným přepínačem --clipboard.
             UiTests.Register(Run, index >= 0 ? args[index + 1] : null, args.Contains("--clipboard"));
         }
-        else { Run("CAL-EVT model", Events); DataTests.Register(Run); }
+        else { Run("CAL-EVT model", Events); Run("CAL-EVT review", ReviewEvents); DataTests.Register(Run); }
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }

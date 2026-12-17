@@ -8,7 +8,7 @@ namespace RadimHub.Modules.Kalendar.Data;
 /// Neměnný obsah kalendáře. Operace vracejí nový dokument, takže při chybě uložení
 /// stačí ponechat předchozí instanci a data v paměti zůstanou beze změny.
 /// Číslo schématu je součástí stavu (RH-077): dokument zůstává ve schématu 1, dokud nepoužije čas nebo
-/// podrobnosti; po přechodu na schéma 2 už ho žádná operace nevrátí zpět (<see cref="Schema"/>).
+/// podrobnosti; celodenní událost či přesah vyžaduje 3. Schéma neklesá (<see cref="Schema"/>).
 /// </summary>
 public sealed class CalendarDocument
 {
@@ -34,7 +34,7 @@ public sealed class CalendarDocument
 
     /// <summary>
     /// Vytvoří validovaný dokument. Výsledné schéma je nejvyšší z požadovaného <paramref name="schema"/>
-    /// a schématu, které vyžaduje obsah, takže schéma 2 se nikdy tiše neztratí.
+    /// a schématu, které vyžaduje obsah, včetně již dosaženého schématu 3.
     /// </summary>
     public static CalendarDocument Create(IEnumerable<CalendarNote> notes, long nextSequence, int schema = OriginalSchema)
     {
@@ -124,7 +124,7 @@ public sealed class CalendarDocument
                 writer.WriteString("from", note.From.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("to", note.To.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("kind", KindName(note.Kind));
-                // Schéma 1 nové vlastnosti nezná; zapisují se jen ve schématu 2 a jen u záznamu, který je má.
+                // Schéma 1 nové vlastnosti nezná; čas a detail jsou od 2, allDay od 3.
                 if (note.Time is { } time)
                 {
                     writer.WriteString("start", FormatMinute(time.StartMinute));
@@ -143,7 +143,7 @@ public sealed class CalendarDocument
     /// <summary>
     /// Striktně načte schéma 1 až 3. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
     /// duplicitní nebo neúplné vlastnosti a neplatná data <see cref="InvalidDataException"/>. Schéma 1 nové
-    /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail.
+    /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail. Schéma 3 přidává allDay a přesahy.
     /// </summary>
     public static CalendarDocument FromJson(ReadOnlyMemory<byte> json)
     {

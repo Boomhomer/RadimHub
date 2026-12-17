@@ -41,7 +41,7 @@ public sealed class CalendarStore
     }
 
     public string FilePath => _file.FilePath;
-    /// <summary>Složka ochranných kopií před převodem na schéma 2.</summary>
+    /// <summary>Složka ochranných kopií před zvýšením schématu.</summary>
     public string MigrationDirectory { get; }
     /// <summary>Důvod trvalého zablokování zápisu, nebo null.</summary>
     public string? BlockReason { get { lock (_gate) return _blocked; } }

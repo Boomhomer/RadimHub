@@ -204,7 +204,7 @@ public sealed record CalendarRestorePlan(CalendarDocument Candidate, IReadOnlyLi
 /// relativním pořadí za místní posloupnost. Obsazená nebo starší čísla se přidělí z volného
 /// rozsahu a přečíslování je vidět v náhledu. Obsah zahrnuje čas a podrobnosti (RH-077), takže jejich
 /// rozdíl je konflikt a převzetí nebo kopie je přenesou. Schéma kandidáta je nejvyšší z místního a
-/// zálohovaného: obnova starší zálohy dokument schématu 2 nikdy nevrátí na schéma 1.
+/// zálohovaného: obnova starší zálohy nikdy nesníží dosažené schéma.
 /// </summary>
 public static class CalendarRestorePlanner
 {

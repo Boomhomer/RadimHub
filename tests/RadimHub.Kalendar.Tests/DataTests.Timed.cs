@@ -24,7 +24,7 @@ internal static partial class DataTests
         run("Timed: time slot validation is overflow-safe and refuses invalid intervals", SlotValidation);
         run("Timed: timed dates must match duration; multi-day notes without time stay supported", TimedSingleDay);
         run("Timed: details are cleaned, limited to 2 000 characters and searchable", Details);
-        run("Timed: legacy editor update keeps hidden time and details, refuses multi-day timed", LegacyUpdateKeepsHidden);
+        run("Timed: legacy editor update keeps hidden time and details, refuses inconsistent end dates", LegacyUpdateKeepsHidden);
         run("Timed: draft update and undo keep id, sequence, time and details", DraftUpdateAndUndo);
         run("Timed: agenda, upcoming and search order; unchanged without time", Ordering);
         run("Timed: TimeText parses times, end of day, durations and recalculates", TimeTextRules);
@@ -375,7 +375,7 @@ internal static partial class DataTests
             "Moving a timed entry must keep its time");
         CalendarDocument before = book.Document;
         BookResult multi = book.Update(timed.Id, "Porada týmu", Day.AddDays(1), Day.AddDays(2), NoteKind.Lekar);
-        Assert.True(!multi.Success && multi.Error!.Contains("má čas") && ReferenceEquals(before, book.Document), "Multi-day legacy edit not refused");
+        Assert.True(!multi.Success && multi.Error!.Contains("délce") && ReferenceEquals(before, book.Document), "Multi-day legacy edit not refused");
         CalendarNote detailed = AddedDraft(book, new("Volno", Day, Day, NoteKind.Volno, null, "Podrobnosti"));
         BookResult range = book.Update(detailed.Id, "Volno", Day, Day.AddDays(3), NoteKind.Volno);
         Assert.True(range.Success && range.Note!.Detail == "Podrobnosti" && range.Note.To == Day.AddDays(3), "Untimed detail lost on range edit");

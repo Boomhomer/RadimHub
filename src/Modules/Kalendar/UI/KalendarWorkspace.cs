@@ -377,7 +377,7 @@ internal sealed class KalendarWorkspace : UserControl
         {
             DateOnly day = Week.Monday.AddDays(i);
             _rows[i].Limit = _narrow ? 0 : CzechCalendar.IsWeekend(day) ? CompactWeekend : CompactWeekday;
-            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day))), day == Today, null, null);
+            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day)), day), day == Today, null, null);
             _rows[i].ApplyTheme(_tokens, _dark);
         }
         _days.ResumeLayout(false);
@@ -444,7 +444,7 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void BindDay()
     {
-        CalendarNote[] notes = CalendarQueries.Order(_book.Document.On(SelectedDay)).ToArray();
+        var notes = CalendarQueries.Agenda(_book.Document, SelectedDay);
         _dayPanel.Bind(SelectedDay, notes, SelectedDay == Today, _time.LocalTimeZone, NowMinute());
         _viewDay.Text = "Vybraný den: " + DateText.DayName(SelectedDay).ToLower(DateText.Czech) + " " + DateText.Short(SelectedDay);
     }
