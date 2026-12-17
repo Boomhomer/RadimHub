@@ -266,13 +266,29 @@ internal static class MastermindTests
             Capture(form, Path.Combine(folder, mode + ".png"));
         }
 
-        // Capture 200-node Organization chart for visual consistency check
+        // Capture 200-node Organization chart (compact hanging subtrees) + verify practical readability & navigation
         form.SetTheme(HubTheme.Light);
         var large200 = Geometry.Switch(Sample(200), Structure.Organization);
         large200 = large200.Change(large200.Nodes.Select(n => n.Id), n => n with { Style = n.Style with { Link = Link.Elbow } });
+        var large200Scene = new Geometry(large200);
+        Check(large200Scene.Bounds.Width <= 4200f && large200Scene.Hanging.Count > 0);
         workspace.LoadMap(large200, null, false);
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "Large200-Org.png"));
+        // Verify Home / Ctrl+1 jumps cleanly to 100 % on root and arrow keys navigate between nodes
+        var canvasCtrl = Children(workspace).Single(c => c.AccessibleName == "Plátno mapy");
+        form.Activate();
+        canvasCtrl.Focus();
+        Key(Keys.Control | Keys.D1);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "Large200-Org-100pct.png"));
+        var beforeNav = workspace.Document.RootId;
+        Key(Keys.Down);
+        var selectedField = typeof(Workspace).GetField("selected",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var currentSel = (HashSet<Guid>)selectedField.GetValue(workspace)!;
+        Check(currentSel.Count == 1 && !currentSel.Contains(beforeNav));
+        Export.Write(large200, Path.Combine(folder, "Large200-Org.pdf"), true);
 
         // Verify dot grid does not leak into PNG export even when grid is enabled in editor
         workspace.SetGridVisible(true);

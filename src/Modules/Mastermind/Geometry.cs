@@ -81,6 +81,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
 internal sealed class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
+    public HashSet<Guid> Hanging { get; } = [];
     public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Aggregate(SKRect.Union);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
@@ -143,12 +144,17 @@ internal sealed class Geometry
     public const float BranchGap = 38f;
     public const float VerticalGap = 64f;
     public const float HorizontalGap = 64f;
+    public const float HangingIndent = 26f;
+    public const float HangingRowGap = 14f;
+    private const float OrgHorizontalLimit = 2400f;
+    private const float OrgCompactLimit = 4200f;
 
     public Geometry(Map map, bool expand = false)
     {
         bool vertical = map.Layout == Structure.Organization;
         var children = map.Nodes.OrderBy(n => n.Order).ToLookup(n => n.ParentId);
         var spans = new Dictionary<Guid, float>();
+        var hangHeight = new Dictionary<Guid, float>();
         var levelHeights = new Dictionary<(Guid Root, int Depth), float>();
 
         Node[] Visible(Node n) => n.Folded && !expand ? [] : children[n.Id].ToArray();
@@ -163,32 +169,79 @@ internal sealed class Geometry
             return sum;
         }
 
-        void Measure(Node n, Guid rootId, int depth)
+        // Measure all boxes once so we can pick the optimal hanging depth for wide Organization charts.
+        void MeasureBoxes(Node n)
         {
-            var kids = Visible(n);
             var box = Box.Measure(n, children.Contains(n.Id));
             Boxes.Add(n.Id, box);
-            if (vertical)
+            foreach (var child in Visible(n)) MeasureBoxes(child);
+        }
+
+        void ComputeSpans(Node n, Guid rootId, int depth, int hangDepth)
+        {
+            var kids = Visible(n);
+            var box = Boxes[n.Id];
+            bool childrenHang = vertical && depth >= hangDepth;
+            if (vertical && depth <= hangDepth)
             {
                 var key = (rootId, depth);
                 levelHeights[key] = Math.Max(levelHeights.GetValueOrDefault(key), box.Bounds.Height);
             }
-            foreach (var child in kids) Measure(child, rootId, depth + 1);
-            spans[n.Id] = Math.Max(vertical ? box.Bounds.Width : box.Bounds.Height, Total(kids));
+            foreach (var child in kids) ComputeSpans(child, rootId, depth + 1, hangDepth);
+            if (childrenHang)
+            {
+                float maxKidWidth = kids.Length == 0 ? 0 : kids.Max(c => spans[c.Id]);
+                spans[n.Id] = Math.Max(box.Bounds.Width, kids.Length == 0 ? 0 : HangingIndent + maxKidWidth);
+                hangHeight[n.Id] = box.Bounds.Height + (kids.Length == 0 ? 0 : kids.Sum(c => HangingRowGap + hangHeight[c.Id]));
+            }
+            else
+            {
+                spans[n.Id] = Math.Max(vertical ? box.Bounds.Width : box.Bounds.Height, Total(kids));
+                hangHeight[n.Id] = box.Bounds.Height;
+            }
         }
 
-        void Place(Node n, float x, float y, Guid rootId, int depth, float[]? levelTops, int side = 1)
+        void PlaceHanging(Node n, float leftX, float topY)
         {
             var box = Boxes[n.Id];
             var r = box.Bounds;
+            var center = n.Offset.Move(leftX + r.Width / 2f, topY + r.Height / 2f);
+            r.Offset(center.X - r.Width / 2f, center.Y - r.Height / 2f);
+            Boxes[n.Id] = box with { Bounds = r };
+            float curY = r.Bottom + HangingRowGap;
+            foreach (var child in Visible(n))
+            {
+                Hanging.Add(child.Id);
+                PlaceHanging(child, r.Left + HangingIndent, curY);
+                curY += hangHeight[child.Id] + HangingRowGap;
+            }
+        }
+
+        void Place(Node n, float x, float y, Guid rootId, int depth, int hangDepth, float[]? levelTops, int side = 1)
+        {
+            var box = Boxes[n.Id];
+            var r = box.Bounds;
+            bool childrenHang = vertical && depth >= hangDepth;
+            float baseX = childrenHang ? x - spans[n.Id] / 2f + r.Width / 2f : x;
             var center = map.Layout == Structure.Free
                 ? n.Manual!.Value
                 : vertical && levelTops != null
-                    ? n.Offset.Move(x, levelTops[depth] + r.Height / 2f)
+                    ? n.Offset.Move(baseX, levelTops[depth] + r.Height / 2f)
                     : n.Offset.Move(x, y);
-            r.Offset(center.X - r.Width / 2, center.Y - r.Height / 2);
+            r.Offset(center.X - r.Width / 2f, center.Y - r.Height / 2f);
             Boxes[n.Id] = box with { Bounds = r };
             var kids = Visible(n);
+            if (childrenHang)
+            {
+                float curY = r.Bottom + HangingRowGap;
+                foreach (var child in kids)
+                {
+                    Hanging.Add(child.Id);
+                    PlaceHanging(child, r.Left + HangingIndent, curY);
+                    curY += hangHeight[child.Id] + HangingRowGap;
+                }
+                return;
+            }
             if (map.Layout == Structure.Mind && n.Id == map.RootId)
             {
                 Side(kids.Where((_, i) => i % 2 == 0).ToArray(), 1);
@@ -206,10 +259,10 @@ internal sealed class Geometry
                     var size = Boxes[child.Id].Bounds;
                     float mid = pos + spans[child.Id] / 2f;
                     if (vertical)
-                        Place(child, mid, r.Bottom + VerticalGap + size.Height / 2f, rootId, depth + 1, levelTops);
+                        Place(child, mid, r.Bottom + VerticalGap + size.Height / 2f, rootId, depth + 1, hangDepth, levelTops);
                     else
                         Place(child, center.X + direction * (r.Width / 2f + HorizontalGap + size.Width / 2f), mid,
-                            rootId, depth + 1, levelTops, direction);
+                            rootId, depth + 1, hangDepth, levelTops, direction);
                     if (i + 1 < group.Length) pos += spans[child.Id] + GapBetween(child, group[i + 1]);
                 }
             }
@@ -217,7 +270,30 @@ internal sealed class Geometry
 
         foreach (var root in children[null])
         {
-            Measure(root, root.Id, 0);
+            MeasureBoxes(root);
+            int hangDepth = int.MaxValue;
+            if (vertical)
+            {
+                // Keep classic pure-horizontal Org Chart while width stays readable; compact deeper tiers on wide charts.
+                ComputeSpans(root, root.Id, 0, int.MaxValue);
+                if (spans[root.Id] > OrgHorizontalLimit)
+                {
+                    levelHeights.Clear();
+                    ComputeSpans(root, root.Id, 0, 2);
+                    hangDepth = 2;
+                    if (spans[root.Id] > OrgCompactLimit)
+                    {
+                        levelHeights.Clear();
+                        ComputeSpans(root, root.Id, 0, 1);
+                        hangDepth = 1;
+                    }
+                }
+            }
+            else
+            {
+                ComputeSpans(root, root.Id, 0, int.MaxValue);
+            }
+
             float[]? levelTops = null;
             if (vertical)
             {
@@ -227,7 +303,7 @@ internal sealed class Geometry
                 for (int d = 0; d < maxDepth; d++)
                     levelTops[d + 1] = levelTops[d] + levelHeights[(root.Id, d)] + VerticalGap;
             }
-            Place(root, 0, 0, root.Id, 0, levelTops);
+            Place(root, 0, 0, root.Id, 0, hangDepth, levelTops);
         }
     }
 }

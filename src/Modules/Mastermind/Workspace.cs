@@ -398,7 +398,46 @@ internal sealed partial class Workspace : UserControl
     private void SetZoom(float targetScale)
     {
         if (view.Scale <= 0) return;
+        if (selected.Count > 0 && scene.Boxes.TryGetValue(Primary, out var b))
+        {
+            autoFit = false;
+            view.Zoom(Middle, targetScale / view.Scale);
+            CenterOn(b.Node.Id);
+            return;
+        }
         Zoom(Middle, targetScale / view.Scale);
+    }
+
+    private void CenterOn(Guid id)
+    {
+        if (!scene.Boxes.TryGetValue(id, out var b)) return;
+        view.Pan(Middle.X - b.Center.X * view.Scale - view.Origin.X,
+            Middle.Y - b.Center.Y * view.Scale - view.Origin.Y);
+        autoFit = false;
+        UpdateStatus();
+        canvas.Invalidate();
+    }
+
+    private void EnsureVisible(Guid id)
+    {
+        if (!scene.Boxes.TryGetValue(id, out var b) || canvas.Width < 40 || canvas.Height < 40) return;
+        float leftPx = b.Bounds.Left * view.Scale + view.Origin.X;
+        float rightPx = b.Bounds.Right * view.Scale + view.Origin.X;
+        float topPx = b.Bounds.Top * view.Scale + view.Origin.Y;
+        float bottomPx = b.Bounds.Bottom * view.Scale + view.Origin.Y;
+        float pad = LogicalToDeviceUnits(36);
+        float dx = 0, dy = 0;
+        if (leftPx < pad) dx = pad - leftPx;
+        else if (rightPx > canvas.Width - pad) dx = canvas.Width - pad - rightPx;
+        if (topPx < pad) dy = pad - topPx;
+        else if (bottomPx > canvas.Height - pad) dy = canvas.Height - pad - bottomPx;
+        if (MathF.Abs(dx) > 0.5f || MathF.Abs(dy) > 0.5f)
+        {
+            autoFit = false;
+            view.Pan(dx, dy);
+            UpdateStatus();
+            canvas.Invalidate();
+        }
     }
 
     private bool Apply(Map next, bool fit = false)

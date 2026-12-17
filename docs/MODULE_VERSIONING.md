@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**17. 12. 2026 · [Mastermind RH-081 (MM-UX)](MASTERMIND_MODERNIZATION.md)**
+Mastermind 0.1.0 → **0.2.0** (MINOR za modernizaci pracovního prostředí: kompaktní Fluent lišta, kontextový inspektor s přímou editací obsahu a vztahů, nastavitelné sbalitelné panely s `workspace.json`, vizuální galerie struktur a motivů, bodová mřížka, lišta listů, inline vyhledávání, klávesová navigace, soustředěný režim a kompaktní optimalizace organizačního diagramu). Shell (`0.13.0`) a ostatní komponenty beze změny; formát `.mmind` a Backup V2 zůstávají plně kompatibilní.
+
 **17. 12. 2026 · [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026)**
 Mastermind **0.1.0** (první vydání modulu včetně formátu `.mmind` a integrace Backup V2), Shell 0.12.1 → **0.13.0** (MINOR za přidání modulu Mastermind a jeho napojení na Backup V2). Ostatní komponenty beze změny; Backup 2.1.0 a Restore 1.1.0 přidávají pouze `InternalsVisibleTo` pro `RadimHub.Mastermind`.
 

@@ -285,6 +285,33 @@ internal sealed partial class Workspace
         }
     }
 
+    private void NavigateDirection(int dx, int dy)
+    {
+        if (!scene.Boxes.TryGetValue(Primary, out var current))
+        {
+            SelectNodes(Document.RootId);
+            EnsureVisible(Document.RootId);
+            return;
+        }
+        Box? best = null;
+        float bestScore = float.MaxValue;
+        foreach (var candidate in scene.Boxes.Values)
+        {
+            if (candidate.Node.Id == current.Node.Id) continue;
+            float vx = candidate.Center.X - current.Center.X;
+            float vy = candidate.Center.Y - current.Center.Y;
+            float along = vx * dx + vy * dy;
+            if (along <= 1f) continue;
+            float perp = MathF.Abs(vx * dy - vy * dx);
+            // Strongly prefer nodes aligned along the requested axis so stepping siblings/levels feels predictable.
+            float score = along + perp * 2.4f;
+            if (score < bestScore) { bestScore = score; best = candidate; }
+        }
+        if (best == null) return;
+        SelectNodes(best.Node.Id);
+        EnsureVisible(best.Node.Id);
+    }
+
     private void ResetDrag()
     {
         dragging = pan = false;
@@ -379,6 +406,15 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.OemMinus:
             case Keys.Control | Keys.Subtract: Zoom(Middle, .8f); break;
             case Keys.Control | Keys.A when canvas.Focused: SelectNodes(scene.Boxes.Keys.ToArray()); break;
+            case Keys.Home when canvas.Focused:
+                SelectNodes(Document.RootId);
+                if (view.Scale < Dpi * 0.75f) SetZoom(Dpi);
+                else CenterOn(Document.RootId);
+                break;
+            case Keys.Up when canvas.Focused: NavigateDirection(0, -1); break;
+            case Keys.Down when canvas.Focused: NavigateDirection(0, 1); break;
+            case Keys.Left when canvas.Focused: NavigateDirection(-1, 0); break;
+            case Keys.Right when canvas.Focused: NavigateDirection(1, 0); break;
             case Keys.F2 when canvas.Focused: Edit(); break;
             case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:

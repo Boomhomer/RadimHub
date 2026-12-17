@@ -1,6 +1,6 @@
 # RH-081 · Mastermind – modernizace pracovního prostředí (MM-UX)
 
-**Stav:** Bloky **MM-UX-01 až MM-UX-07 dokončeny** (17. 12. 2026) na větvi `feature/mastermind-modernization`. Izolovaný Windows x64 kandidát připraven v `artifacts/mm-ux/candidate`. Čeká na závěrečné schválení vydání uživatelem (bez merge do `main` a bez aktualizace `artifacts/current`).  
+**Stav:** **RH-081 uzavřen a vydán 17. 12. 2026** jako **Mastermind `0.2.0`** (Shell `0.13.0` a ostatní komponenty beze změny). Sloučeno z `feature/mastermind-modernization` do `main`.  
 **Větev:** `feature/mastermind-modernization` (založena z `main` `3bf33a0`, vydaný Mastermind `0.1.0` a Shell `0.13.0`).  
 **Předchozí etapa:** [MASTERMIND_RH065.md](MASTERMIND_RH065.md) (RH-065 uzavřen 17. 12. 2026).  
 **Závazné standardy:** [AGENTS.md](../AGENTS.md), [MODULE_DESIGN_GUIDELINES.md](MODULE_DESIGN_GUIDELINES.md), [ROADMAP.md](ROADMAP.md).
@@ -483,7 +483,20 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 - Na jiném počítači je nutné izolovaného kandidáta znovu publikovat (`artifacts/` se nepřenáší přes Git).
 - Ruční praktické vyzkoušení kandidáta v `artifacts/mm-ux/candidate/RadimHub.Shell.exe` provede uživatel.
 
-**Autorský verdikt: GO k uživatelskému převzetí kandidáta a závěrečnému schválení vydání Mastermind `0.2.0`.**
+#### Doplňující ověření před vydáním a oprava rozsáhlého organizačního diagramu (17. 12. 2026)
+
+- **Vizuální ověření PDF exportu:** vykresleny skutečné stránky `Export.pdf` (`1 644 × 769 pt`, 21 uzlů s českou diakritikou, obrázky, odznaky a vztahem) i `Large200-Org.pdf` (`3 971 × 2 003 pt`, 200 uzlů) přes `Windows.Data.Pdf` do `Export-pdf-rendered.png` a `Large200-Org-pdf-rendered.png`. Texty, diakritika, obrázky, odznaky, spojnice i vztahy jsou ostré, bez ořezu a bez bodové mřížky či prvků editoru.
+- **Příčina a oprava 4% přiblížení na 200uzlovém organizačním diagramu:** původní čistě horizontální rozložení kladlo ~150 listů 4. úrovně do jediné řady o šířce ~18 400 px při výšce ~450 px (poměr stran 41 : 1), takže `Fit()` zmenšil celou mapu na nečitelných 4 %. V `Geometry.cs` bylo doplněno automatické kompaktní svislé zavěšení hlubších podúrovní (`hangDepth = 2`, resp. `1` nad `4 200 px`), jakmile by čistě horizontální šířka organizačního diagramu překročila `2 400 px`; menší a střední diagramy (např. 21 uzlů) zůstávají v klasickém čistě horizontálním rozložení. `Renderer.cs` pro zavěšené uzly kreslí čistou levou svislou páteř se zaobleným napojením. Výsledek pro 200 uzlů: šířka klesla pod `4 000 px`, `Fit()` stoupl ze **4 % na 30 %** (`Large200-Org.png`) a PDF má čitelný poměr 2 : 1 (`Large200-Org-pdf-rendered.png`).
+- **Praktická navigace rozsáhlé mapy (`Workspace.cs`, `Workspace.Input.cs`):** `Ctrl+1` (100 %) a volby zoomu se zaměřují na aktivně vybraný uzel (`CenterOn`), klávesa `Home` skočí na kořen v čitelném měřítku (`Large200-Org-100pct.png`) a šipky na plátně umožňují plynulou směrovou navigaci mezi uzly s automatickým posunem výřezu (`EnsureVisible`).
+- **Cílené ověření opravy:** `--mastermind` po opravě prošlo **4/4** (včetně geometrických kontrol 200 uzlů, nulových překryvů, `Bounds.Width <= 4200`, `Ctrl+1`, navigace šipkou a exportu `Large200-Org.pdf`).
+
+#### Vydání Mastermind `0.2.0` (17. 12. 2026)
+
+- **Vydaná verze:** **Mastermind `0.2.0`** (`src/Modules/Mastermind/RadimHub.Mastermind.csproj` a `src/Modules/Mastermind/CHANGELOG.md`, přibaleno v Shellu jako `RadimHub.Changelog.Mastermind`). Shell (`0.13.0`) a všechny ostatní komponenty zůstávají beze změny verze.
+- **Pravidla kvality:** do `AGENTS.md` zakotvena odpovědnost agenta za praktickou kvalitu a použitelnost výsledku a samostatné opravy skutečných vad v rámci schváleného rozsahu.
+- **Plošná regrese:** vynechána dle schválení uživatele; převzaty úspěšné výsledky `--mastermind-backup` (1/1) a nově ověřené `--mastermind` (4/4) + vizuální ověření PDF exportu a 200uzlového organizačního diagramu.
+
+**Autorský verdikt: GO – vydáno jako Mastermind `0.2.0`.**
 
 ### MM-UX-06 · Organizační diagram a vizuální konzistence struktur (hotovo)
 

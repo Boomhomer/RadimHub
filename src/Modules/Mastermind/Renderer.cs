@@ -82,6 +82,35 @@ internal static class Renderer
         {
             if (b.Node.ParentId is not Guid id) continue;
             var a = scene.Boxes[id];
+            var style = b.Node.Style;
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = ColorOf(style.Line);
+            paint.StrokeWidth = style.Thickness;
+            using var path = new SKPath();
+            if (scene.Hanging.Contains(b.Node.Id))
+            {
+                // Clean left-spined vertical org-list connector from parent bottom-left into child left center.
+                float spineX = a.Bounds.Left + MathF.Min(Geometry.HangingIndent * 0.45f, a.Bounds.Width * 0.35f);
+                var fromHang = new SKPoint(spineX, a.Bounds.Bottom);
+                var toHang = new SKPoint(b.Bounds.Left, b.Center.Y);
+                path.MoveTo(fromHang);
+                float dy = toHang.Y - fromHang.Y;
+                float dx = toHang.X - fromHang.X;
+                float r = MathF.Min(7f, MathF.Min(MathF.Abs(dx), MathF.Abs(dy)));
+                if (r >= 1.5f && dy > 0 && dx > 0)
+                {
+                    path.LineTo(spineX, toHang.Y - r);
+                    path.QuadTo(spineX, toHang.Y, spineX + r, toHang.Y);
+                    path.LineTo(toHang);
+                }
+                else
+                {
+                    path.LineTo(spineX, toHang.Y);
+                    path.LineTo(toHang);
+                }
+                canvas.DrawPath(path, paint);
+                continue;
+            }
             bool vertical = map.Layout == Structure.Organization || map.Layout == Structure.Free &&
                 Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
             var from = Geometry.Anchor(a, b, vertical);
@@ -89,11 +118,6 @@ internal static class Renderer
             float busCoord = vertical
                 ? (orgBusY.TryGetValue(id, out float by) ? by : (from.Y + to.Y) / 2f)
                 : (horizBusX.TryGetValue((id, b.Center.X >= a.Center.X ? 1 : -1), out float bx) ? bx : (from.X + to.X) / 2f);
-            var style = b.Node.Style;
-            paint.Style = SKPaintStyle.Stroke;
-            paint.Color = ColorOf(style.Line);
-            paint.StrokeWidth = style.Thickness;
-            using var path = new SKPath();
             path.MoveTo(from);
             if (style.Link == Link.Curve)
             {
