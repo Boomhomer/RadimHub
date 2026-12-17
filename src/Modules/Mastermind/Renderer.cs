@@ -2,59 +2,189 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
+internal sealed record EditorOverlay(
+    HashSet<Guid> Selection,
+    Guid? PrimaryNode,
+    Guid? HoveredNode,
+    Guid? DropTargetNode,
+    Relation? SelectedRelation,
+    Relation? HoveredRelation,
+    bool ShowGrid,
+    SKRect VisibleWorldBounds);
+
 internal static class Renderer
 {
     private static SKColor ColorOf(int rgb, int opacity = 100) =>
         new((uint)rgb | ((uint)(255 * opacity / 100) << 24));
 
-    public static void Draw(SKCanvas canvas, Map map, Geometry scene, HashSet<Guid> selection, float scale)
+    private static bool IsDarkColor(int rgb)
+    {
+        int r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+    }
+
+    public static void Draw(SKCanvas canvas, Map map, Geometry scene, HashSet<Guid> selection, float scale,
+        EditorOverlay? overlay = null)
     {
         canvas.Clear(ColorOf(map.Background));
-        using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+        if (overlay is { ShowGrid: true })
+            DrawDotGrid(canvas, map.Background, overlay.VisibleWorldBounds, scale);
+
+        using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+
+        // Precompute shared bus coordinate per parent (and side in Mind/Tree) for crisp aligned connectors.
+        var childrenByParent = scene.Boxes.Values.Where(b => b.Node.ParentId.HasValue)
+            .ToLookup(b => b.Node.ParentId!.Value);
+        var orgBusY = new Dictionary<Guid, float>();
+        var horizBusX = new Dictionary<(Guid Parent, int Side), float>();
+        if (map.Layout == Structure.Organization)
+        {
+            foreach (var group in childrenByParent)
+            {
+                if (!scene.Boxes.TryGetValue(group.Key, out var parent)) continue;
+                float minChildTop = group.Min(c => c.Bounds.Top);
+                float span = minChildTop - parent.Bounds.Bottom;
+                orgBusY[group.Key] = span > 12f
+                    ? parent.Bounds.Bottom + span * 0.5f
+                    : parent.Bounds.Bottom + Geometry.VerticalGap * 0.45f;
+            }
+        }
+        else if (map.Layout is Structure.Mind or Structure.Tree)
+        {
+            foreach (var group in childrenByParent)
+            {
+                if (!scene.Boxes.TryGetValue(group.Key, out var parent)) continue;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var sideKids = group.Where(c => (c.Center.X >= parent.Center.X ? 1 : -1) == side).ToArray();
+                    if (sideKids.Length == 0) continue;
+                    if (side > 0)
+                    {
+                        float minLeft = sideKids.Min(c => c.Bounds.Left);
+                        float span = minLeft - parent.Bounds.Right;
+                        horizBusX[(group.Key, 1)] = span > 12f
+                            ? parent.Bounds.Right + span * 0.5f
+                            : parent.Bounds.Right + Geometry.HorizontalGap * 0.45f;
+                    }
+                    else
+                    {
+                        float maxRight = sideKids.Max(c => c.Bounds.Right);
+                        float span = parent.Bounds.Left - maxRight;
+                        horizBusX[(group.Key, -1)] = span > 12f
+                            ? parent.Bounds.Left - span * 0.5f
+                            : parent.Bounds.Left - Geometry.HorizontalGap * 0.45f;
+                    }
+                }
+            }
+        }
+
         foreach (var b in scene.Boxes.Values)
         {
             if (b.Node.ParentId is not Guid id) continue;
             var a = scene.Boxes[id];
-            bool vertical = map.Layout == Structure.Organization || map.Layout == Structure.Free &&
-                Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
-            var from = Anchor(a, b, vertical);
-            var to = Anchor(b, a, vertical);
-            var mid = new SKPoint((from.X + to.X) / 2, (from.Y + to.Y) / 2);
-            var first = vertical ? new SKPoint(from.X, mid.Y) : new SKPoint(mid.X, from.Y);
-            var second = vertical ? new SKPoint(to.X, mid.Y) : new SKPoint(mid.X, to.Y);
             var style = b.Node.Style;
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = ColorOf(style.Line);
             paint.StrokeWidth = style.Thickness;
             using var path = new SKPath();
+            if (scene.Hanging.Contains(b.Node.Id))
+            {
+                // Clean left-spined vertical org-list connector from parent bottom-left into child left center.
+                float spineX = a.Bounds.Left + MathF.Min(Geometry.HangingIndent * 0.45f, a.Bounds.Width * 0.35f);
+                var fromHang = new SKPoint(spineX, a.Bounds.Bottom);
+                var toHang = new SKPoint(b.Bounds.Left, b.Center.Y);
+                path.MoveTo(fromHang);
+                float dy = toHang.Y - fromHang.Y;
+                float dx = toHang.X - fromHang.X;
+                float r = MathF.Min(7f, MathF.Min(MathF.Abs(dx), MathF.Abs(dy)));
+                if (r >= 1.5f && dy > 0 && dx > 0)
+                {
+                    path.LineTo(spineX, toHang.Y - r);
+                    path.QuadTo(spineX, toHang.Y, spineX + r, toHang.Y);
+                    path.LineTo(toHang);
+                }
+                else
+                {
+                    path.LineTo(spineX, toHang.Y);
+                    path.LineTo(toHang);
+                }
+                canvas.DrawPath(path, paint);
+                continue;
+            }
+            bool vertical = map.Layout == Structure.Organization || map.Layout == Structure.Free &&
+                Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
+            var from = Geometry.Anchor(a, b, vertical);
+            var to = Geometry.Anchor(b, a, vertical);
+            float busCoord = vertical
+                ? (orgBusY.TryGetValue(id, out float by) ? by : (from.Y + to.Y) / 2f)
+                : (horizBusX.TryGetValue((id, b.Center.X >= a.Center.X ? 1 : -1), out float bx) ? bx : (from.X + to.X) / 2f);
             path.MoveTo(from);
-            if (style.Link == Link.Curve) path.CubicTo(first, second, to);
+            if (style.Link == Link.Curve)
+            {
+                if (vertical)
+                {
+                    // Vertical departure and arrival prevent wide org branches from bunching under the root.
+                    float dy = to.Y - from.Y;
+                    var c1 = new SKPoint(from.X, from.Y + dy * 0.62f);
+                    var c2 = new SKPoint(to.X, to.Y - dy * 0.62f);
+                    path.CubicTo(c1, c2, to);
+                }
+                else
+                {
+                    path.CubicTo(new SKPoint(busCoord, from.Y), new SKPoint(busCoord, to.Y), to);
+                }
+            }
+            else if (style.Link == Link.Elbow)
+            {
+                DrawRoundedElbow(path, from, to, busCoord, vertical);
+            }
             else
             {
-                if (style.Link == Link.Elbow) { path.LineTo(first); path.LineTo(second); }
                 path.LineTo(to);
             }
             canvas.DrawPath(path, paint);
         }
 
         using var relationDash = SKPathEffect.CreateDash([6, 6], 0);
-        paint.Style = SKPaintStyle.Stroke;
-        paint.Color = ColorOf(0xbb5481);
-        paint.StrokeWidth = 2;
-        paint.PathEffect = relationDash;
         foreach (var edge in map.Relations)
         {
-            if (!scene.Boxes.TryGetValue(edge.From, out var a) || !scene.Boxes.TryGetValue(edge.To, out var b)) continue;
-            bool vertical = Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
-            var p = Anchor(a,b,vertical);
-            var q = Anchor(b,a,vertical);
+            if (!scene.TryRelationCurve(edge, out var p, out var ctrl, out var q)) continue;
+            bool isSelected = overlay?.SelectedRelation == edge;
+            bool isHovered = overlay?.HoveredRelation == edge;
             using var curve = new SKPath();
             curve.MoveTo(p);
-            curve.QuadTo((p.X + q.X) / 2 + (vertical ? 48 : 0), (p.Y + q.Y) / 2 - (vertical ? 0 : 48), q.X, q.Y);
+            curve.QuadTo(ctrl.X, ctrl.Y, q.X, q.Y);
+
+            if (isSelected)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = new SKColor(0x39, 0x77, 0xf2, 80);
+                paint.StrokeWidth = 7f / Math.Max(.4f, scale);
+                canvas.DrawPath(curve, paint);
+            }
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(0xbb5481);
+            paint.StrokeWidth = isSelected ? 3f : isHovered ? 2.6f : 2f;
+            paint.PathEffect = relationDash;
             canvas.DrawPath(curve, paint);
+            paint.PathEffect = null;
+
+            // Subtle directional arrowhead at target endpoint
+            DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, isSelected ? 9f : 7f);
+
+            if (isSelected)
+            {
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(0x3977f2);
+                float dot = 4.5f / Math.Max(.5f, scale);
+                canvas.DrawCircle(p, dot, paint);
+                canvas.DrawCircle(q, dot, paint);
+            }
         }
         paint.PathEffect = null;
 
+        var activeSelection = overlay?.Selection ?? selection;
         foreach (var box in scene.Boxes.Values)
         {
             var n = box.Node;
@@ -79,13 +209,49 @@ internal static class Renderer
                 ShapeAt(r);
                 paint.PathEffect = null;
             }
-            if (selection.Contains(n.Id))
+
+            bool isSelected = activeSelection.Contains(n.Id);
+            bool isHovered = overlay?.HoveredNode == n.Id;
+            bool isDropTarget = overlay?.DropTargetNode == n.Id;
+
+            if (isDropTarget)
             {
-                float pad = 4 / Math.Max(.25f, scale) + s.Weight / 2f;
-                paint.Color = ColorOf(0x3977f2);
-                paint.StrokeWidth = 2 / scale;
+                float pad = 6f / Math.Max(.35f, scale) + s.Weight / 2f;
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = new SKColor(0x28, 0xa8, 0x8a, 46);
+                ShapeAt(SKRect.Inflate(r, pad, pad));
+                paint.Style = SKPaintStyle.Stroke;
+                using var targetDash = SKPathEffect.CreateDash([6f / Math.Max(.4f, scale), 4f / Math.Max(.4f, scale)], 0);
+                paint.PathEffect = targetDash;
+                paint.Color = ColorOf(0x16a085);
+                paint.StrokeWidth = 2.2f / Math.Max(.4f, scale);
+                ShapeAt(SKRect.Inflate(r, pad, pad));
+                paint.PathEffect = null;
+            }
+            else if (isSelected)
+            {
+                float inv = 1f / Math.Max(.3f, scale);
+                float pad = 4f * inv + s.Weight / 2f;
+                bool isPrimary = overlay?.PrimaryNode == n.Id || activeSelection.Count == 1;
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = new SKColor(0x39, 0x77, 0xf2, isPrimary ? (byte)64 : (byte)42);
+                paint.StrokeWidth = (isPrimary ? 6f : 4f) * inv;
+                ShapeAt(SKRect.Inflate(r, pad + 1.5f * inv, pad + 1.5f * inv));
+
+                paint.Color = IsDarkColor(s.Fill) ? ColorOf(0x66a3ff) : ColorOf(0x2f6feb);
+                paint.StrokeWidth = (isPrimary ? 2.2f : 1.7f) * inv;
                 ShapeAt(SKRect.Inflate(r, pad, pad));
             }
+            else if (isHovered)
+            {
+                float inv = 1f / Math.Max(.3f, scale);
+                float pad = 3f * inv + s.Weight / 2f;
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = new SKColor(0x39, 0x77, 0xf2, 130);
+                paint.StrokeWidth = 1.5f * inv;
+                ShapeAt(SKRect.Inflate(r, pad, pad));
+            }
+
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(s.Ink);
             using var font = Box.FontFor(s);
@@ -116,19 +282,106 @@ internal static class Renderer
                 canvas.DrawText(line, x, y, (SKTextAlign)s.Align, font, paint);
                 y += box.LineHeight;
             }
-            if (n.Folded && box.HasChildren)
+
+            bool showFoldAffordance = box.HasChildren && (n.Folded || (overlay != null && (isHovered || isSelected)));
+            if (showFoldAffordance)
             {
-                paint.Color = ColorOf(0x3157a9);
-                canvas.DrawCircle(r.Right, r.MidY, 9, paint);
-                paint.Color = SKColors.White;
-                paint.StrokeWidth = 2;
-                canvas.DrawLine(r.Right - 4, r.MidY, r.Right + 4, r.MidY, paint);
-                canvas.DrawLine(r.Right, r.MidY - 4, r.Right, r.MidY + 4, paint);
+                var badgeCenter = FoldBadgeCenter(map, scene, box);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = n.Folded ? ColorOf(0x3157a9) : (IsDarkColor(map.Background) ? ColorOf(0x36496b) : ColorOf(0xe4ecf8));
+                canvas.DrawCircle(badgeCenter, 9, paint);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = n.Folded ? SKColors.White : ColorOf(0x3157a9);
+                paint.StrokeWidth = 1.5f;
+                if (!n.Folded) canvas.DrawCircle(badgeCenter, 9, paint);
+                paint.StrokeWidth = 2f;
+                canvas.DrawLine(badgeCenter.X - 4, badgeCenter.Y, badgeCenter.X + 4, badgeCenter.Y, paint);
+                if (n.Folded)
+                    canvas.DrawLine(badgeCenter.X, badgeCenter.Y - 4, badgeCenter.X, badgeCenter.Y + 4, paint);
             }
         }
     }
 
-    private static SKPoint Anchor(Box a, Box b, bool vertical) => vertical
-        ? new(a.Center.X, a.Center.Y < b.Center.Y ? a.Bounds.Bottom : a.Bounds.Top)
-        : new(a.Center.X < b.Center.X ? a.Bounds.Right : a.Bounds.Left, a.Center.Y);
+    internal static SKPoint FoldBadgeCenter(Map map, Geometry scene, Box box)
+    {
+        if (map.Layout == Structure.Organization)
+            return new(box.Bounds.MidX, box.Bounds.Bottom);
+        if (map.Layout == Structure.Mind && box.Node.Id != map.RootId && scene.Boxes.TryGetValue(map.RootId, out var root)
+            && box.Center.X < root.Center.X)
+            return new(box.Bounds.Left, box.Bounds.MidY);
+        return new(box.Bounds.Right, box.Bounds.MidY);
+    }
+
+    private static void DrawDotGrid(SKCanvas canvas, int backgroundRgb, SKRect worldBounds, float scale)
+    {
+        if (worldBounds.Width <= 0 || worldBounds.Height <= 0) return;
+        float step = 24f;
+        while (step * scale < 14f) step *= 2f;
+        float radius = Math.Clamp(1.1f / Math.Max(.25f, scale), 0.8f, 3.5f);
+        byte alpha = IsDarkColor(backgroundRgb) ? (byte)42 : (byte)36;
+        using var dotPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Fill,
+            Color = IsDarkColor(backgroundRgb) ? new SKColor(0xd8, 0xe4, 0xff, alpha) : new SKColor(0x3a, 0x4c, 0x6b, alpha)
+        };
+        float startX = MathF.Floor(worldBounds.Left / step) * step;
+        float startY = MathF.Floor(worldBounds.Top / step) * step;
+        int maxCols = 220, maxRows = 160;
+        int cols = 0;
+        for (float x = startX; x <= worldBounds.Right && cols < maxCols; x += step, cols++)
+        {
+            int rows = 0;
+            for (float y = startY; y <= worldBounds.Bottom && rows < maxRows; y += step, rows++)
+                canvas.DrawCircle(x, y, radius, dotPaint);
+        }
+    }
+
+    private static void DrawRoundedElbow(SKPath path, SKPoint from, SKPoint to, float bus, bool vertical)
+    {
+        if (vertical)
+        {
+            float dx = to.X - from.X;
+            if (MathF.Abs(dx) < 2f) { path.LineTo(to); return; }
+            float dy1 = bus - from.Y, dy2 = to.Y - bus;
+            float r = MathF.Min(10f, MathF.Min(MathF.Abs(dx) / 2f, MathF.Min(MathF.Abs(dy1), MathF.Abs(dy2))));
+            if (r < 1.5f) { path.LineTo(from.X, bus); path.LineTo(to.X, bus); path.LineTo(to); return; }
+            float sx = MathF.Sign(dx), sy1 = MathF.Sign(dy1), sy2 = MathF.Sign(dy2);
+            path.LineTo(from.X, bus - sy1 * r);
+            path.QuadTo(from.X, bus, from.X + sx * r, bus);
+            path.LineTo(to.X - sx * r, bus);
+            path.QuadTo(to.X, bus, to.X, bus + sy2 * r);
+            path.LineTo(to);
+        }
+        else
+        {
+            float dy = to.Y - from.Y;
+            if (MathF.Abs(dy) < 2f) { path.LineTo(to); return; }
+            float dx1 = bus - from.X, dx2 = to.X - bus;
+            float r = MathF.Min(10f, MathF.Min(MathF.Abs(dy) / 2f, MathF.Min(MathF.Abs(dx1), MathF.Abs(dx2))));
+            if (r < 1.5f) { path.LineTo(bus, from.Y); path.LineTo(bus, to.Y); path.LineTo(to); return; }
+            float sy = MathF.Sign(dy), sx1 = MathF.Sign(dx1), sx2 = MathF.Sign(dx2);
+            path.LineTo(bus - sx1 * r, from.Y);
+            path.QuadTo(bus, from.Y, bus, from.Y + sy * r);
+            path.LineTo(bus, to.Y - sy * r);
+            path.QuadTo(bus, to.Y, bus + sx2 * r, to.Y);
+            path.LineTo(to);
+        }
+    }
+
+    private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size)
+    {
+        float dx = tip.X - ctrl.X, dy = tip.Y - ctrl.Y;
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-3f) return;
+        float ux = dx / len, uy = dy / len;
+        float px = -uy, py = ux;
+        var left = new SKPoint(tip.X - ux * size + px * size * .5f, tip.Y - uy * size + py * size * .5f);
+        var right = new SKPoint(tip.X - ux * size - px * size * .5f, tip.Y - uy * size - py * size * .5f);
+        paint.Style = SKPaintStyle.Stroke;
+        paint.Color = color;
+        paint.StrokeWidth = 2f;
+        canvas.DrawLine(left, tip, paint);
+        canvas.DrawLine(right, tip, paint);
+    }
 }

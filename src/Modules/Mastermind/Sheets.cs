@@ -45,6 +45,16 @@ internal sealed partial record Map
         return this with { Relations = old == null ? [.. Relations, new(a,b)] : Relations.Except([old]).ToArray() };
     }
 
+    public Map RemoveRelation(Relation relation) => this with
+    {
+        Relations = Relations.Where(r => r != relation).ToArray()
+    };
+
+    public Map ReverseRelation(Relation relation) => this with
+    {
+        Relations = Relations.Select(r => r == relation ? new Relation(r.To, r.From) : r).ToArray()
+    };
+
     public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>
         s.Nodes.Where(n => new[] { n.Text, n.Note, n.Link }.Any(t =>
             t.Contains(query, StringComparison.CurrentCultureIgnoreCase))).Select(n => (s.SheetId, n)));
