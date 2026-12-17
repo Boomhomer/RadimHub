@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**17. 12. 2026 · [CAL-EVT](CALENDAR_CAL_EVT.md)**
+Calendar 0.6.2 → **0.7.0** (MINOR za editor, nové druhy událostí a kopírování týdne), Shell 0.12.0 → **0.12.1** (PATCH za přehled Domů). Ostatní komponenty beze změny. Schéma 3 Calendaru nemění formát kontejneru Backup V2.
+
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
 UI konstant. Sloupec RH-066 uvádí verze v `main` od sloučení RadimNexusu 7. 12. 2026

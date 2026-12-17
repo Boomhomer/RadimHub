@@ -1,5 +1,8 @@
 # RadimHub / RadimNexus – CAL-EVT: modernizace událostí Calendaru
 
+**17. 12. 2026 · vydání CAL-EVT-R02**
+Uživatel schválil vydání z `9085afa`, merge do main, push a produkční Release win-x64 do `artifacts/current`. Praktickou kontrolu vydané verze provede sám. Stav kandidátů níže je historický.
+
 ## 1. Zadání a priority
 
 RadimHub je název projektu a repozitáře. RadimNexus je produktový název aplikace. Nejde o rebranding.
@@ -592,3 +595,12 @@ Jedna horní nabídka typu obsahuje Událost, Celodenní událost a Poznámku. +
 - Snímky skutečného WinForms okna v artifacts/cal-evt/r02-shots. event, allDay a note ve variantách Light a Dark. small zachycuje editor u užšího panelu.
 - PASS Release win-x64 s CalendarCandidate=true v artifacts/cal-evt/app-r02. Start-CAL-EVT-R02.cmd ověřil otisky a bezpečně odmítl sdílený profil při běžícím předchozím kandidátu. Přímý start s nesprávným nebo chybějícím kořenem vrátil 64. Izolovaná data zůstávají v artifacts/cal-evt/data. První spuštění celého R02 s tímto profilem čeká na zavření původního kandidáta.
 - Autorský verdikt CONDITIONAL GO pro praktické ověření. Vzhled čeká na souhlas uživatele.
+
+## Stav předání · vydání 17. 12. 2026
+
+Schválení uživatele uzavírá 01–03, R01, R02, 06 a opravy review. Calendar 0.7.0 přidává práci s událostmi a kopii týdne. Shell 0.12.1 upravuje přehled Domů. Další změny Shellu pro izolaci se zapínají jen při sestavení kandidáta. Backup, Integration, Restore a Controls zůstávají beze změny. 04 a 05 zůstávají v roadmapě, Mastermind nezahájen.
+
+- PASS při vydání v Release na syntetických datech. Calendar 13/13 (model, hranice, migrace, neznámé schéma a ochrana před přepsáním), Domů 2/2 (popisky a počty).
+- Převzato z nezměněného kódu R02 a FIX výše včetně vizuální kontroly při 96 DPI a odmítnutí schématu 3 ve verzi 0.6.2. Od `9085afa` se změnila jen čísla verzí, changelogy a dokumentace.
+- NOT RUN další kandidát, nové nezávislé review a plošná regrese podle rozhodnutí uživatele. Vyšší fyzické DPI a čtečka zůstávají neověřené. Praktický test vydání provede uživatel.
+- Produkční sestavení na dalším počítači vyžaduje novou publikaci Shellu pro Release win-x64 bez CalendarCandidate. Git adresář `artifacts/current` nepřenáší. Před prvním použitím uchovat profil a ověřenou zálohu podle [návodu](KALENDAR.md#návod). Publikace sama data nemigruje.

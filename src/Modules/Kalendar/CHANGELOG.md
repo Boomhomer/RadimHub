@@ -1,5 +1,11 @@
 # Kalendář – změny
 
+## 0.7.0 – 2026-12-17
+
+- V panelu dne můžete upravit událost, celodenní událost i poznámku v jednom editoru. Časované události mohou pokračovat přes půlnoc i několik dní.
+- Týden slouží k přehledu a výběru dne. Poznámky i události můžete zkopírovat do jiného týdne s náhledem a volbou pro shodné položky.
+- Uložení celodenní nebo vícedenní časované události vyžaduje schéma 3. Před převodem existujícího souboru vznikne ověřená kopie. Pro čtení i obnovu těchto dat aktualizujte Calendar na všech počítačích.
+
 ## 0.6.2 – 2026-12-16
 
 - Nový vektorový artwork Calendaru (SET-R17); funkce beze změny.

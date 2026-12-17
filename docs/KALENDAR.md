@@ -1,6 +1,6 @@
 # Modul Kalendář
 
-> **RH-066 RadimNexus:** v aplikaci se modul zobrazuje jako **Calendar** (verze 0.4.0, viz [CHANGELOG](../src/Modules/Kalendar/CHANGELOG.md)). ID `Kalendar`, datová složka, formát dat a zálohovací kontrakt se nemění. Domovská obrazovka čte nejbližší poznámky jen přes `CalendarTransfer.Read` a `CalendarQueries` bez otevření modulu ([přehled](RADIMNEXUS.md#přehled--zdroje-dat-a-pravidla-aktualizace)). Text níže je původní zadání a historie modulu.
+> **Calendar 0.7.0** · [Návod](#návod) · [Změny](../src/Modules/Kalendar/CHANGELOG.md) · [Vydání CAL-EVT](CALENDAR_CAL_EVT.md). Původní zadání a předání níže zachycují historii modulu.
 
 ## Stav předání
 
@@ -83,8 +83,10 @@
 - **Týden a den vedle sebe:** v širokém okně je vlevo týden a vpravo vybraný den s hodinovou osou. Den vyberete kliknutím, šipkami, malým měsícem nebo tlačítkem Dnes. Dělič mezi panely jde přetáhnout nebo posunout šipkami (dvojklik vrátí výchozí poměr) a poměr se zapamatuje. Den s mnoha poznámkami ukáže v týdnu jen prvních pět (o víkendu tři) a odkaz „+N dalších“ otevře celý den vpravo. Události, které se na ose nevejdou vedle sebe, jsou pod „+N“. F6 přepíná mezi malým měsícem, týdnem a panelem dne. V úzkém okně přepínejte mezi týdnem a dnem tlačítky Týden | Den.
 - **Hledání:** Ctrl+F nebo pole v záhlaví. Hledá v názvech i podrobnostech, výsledky jsou podle data a času. Velikost písmen ani diakritika nerozhodují. Enter otevře první výsledek, Esc hledání zruší.
 - **Kopírování týdne:** tlačítko v záhlaví nabízí zkopírování jako text a kopii do vybraného týdne s náhledem a volbou pro shodné položky. Ctrl+Shift+C zkopíruje zobrazený týden do schránky jako text.
-- **Domovská obrazovka:** karta Calendaru rozlišuje dnešní poznámky a události s časem („Dnes 1 poznámka a 2 události“) a u událostí ukazuje čas začátku.
-- **Starší verze na jiném počítači:** po prvním uložení události s časem nebo podrobností používá `calendar.json` novější formát (schéma 2). U sestavení před RH-077 (ověřeno s Calendar 0.4.0 z `a9342ab`) se otevře chybové hlášení a aplikace zablokuje zápis, obnovu přes tento soubor i export Calendaru do zálohy. Pro práci s tímto souborem aktualizujte RadimHub na všech počítačích, kde jej otevíráte nebo obnovujete. [Výsledky zkoušky kompatibility](CALENDAR_RH077.md#154-kompatibilita-se-starším-sestavením)
+- **Domovská obrazovka** rozlišuje poznámky a události včetně celodenních. U pokračující události s časem ukáže datum a čas konce.
+- **Před přechodem na 0.7.0** uchovejte ověřenou zálohu a při vypnuté aplikaci také původní profil. Aktualizujte všechny počítače, kde data používáte. Samotné otevření starého kalendáře formát nemění.
+- **Schéma 3** je potřeba při uložení celodenní nebo vícedenní časované události. Před převodem existujícího souboru Calendar ověří kopii v podsložce `migration`. Ani po smazání těchto událostí se schéma nesníží. Calendar 0.6.2 neumí nová data načíst ani obnovit ze zálohy V2.
+- **Při návratu ke starší verzi** nejdřív uložte aktuální data zvlášť. Ukončete aplikaci a vraťte odpovídající verzi programu i ověřený profil před převodem. Ten neobsahuje pozdější změny.
 - **Kde jsou data:** všechny poznámky jsou v jediném souboru `%LOCALAPPDATA%\RadimHub\Modules\Kalendar\calendar.json`.
 - **Záloha:** ukončete RadimHub (i z oznamovací oblasti) a zkopírujte `calendar.json` na bezpečné místo.
 - **Obnova:** ukončete RadimHub, nahraďte `calendar.json` zálohou a aplikaci spusťte. Pokud modul hlásí poškozený nebo změněný soubor, nic nepřepisuje. Ukončete aplikaci, obnovte soubor ze zálohy a spusťte ji znovu. Soubor neupravujte ručně za běhu aplikace, modul by to vyhodnotil jako externí změnu a zablokoval zápis.

@@ -2,8 +2,8 @@
 
 ## Priority 17. 12. 2026
 
-1. Dokončit [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) včetně rozhodnutí o 04 a 05.
-2. Teprve po uzavření Calendaru a samostatném schválení zadání zahájit Mastermind RH-065, první vydání MM-01 až MM-03.
+1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
+2. Mastermind RH-065 zůstává nezahájený a vyžaduje samostatné schválení zadání.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -614,11 +614,11 @@ Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podk
 
 ## CAL-EVT – Calendar: modernizace událostí (16. 12. 2026)
 
-**17. 12. schválena implementace 01–03 a 06. Dne 16. 12. šlo pouze o záměr.** Navazuje na vydaný RH-077 (CAL-S0–S4). Inspirace Google Calendar se týká práce s událostmi, nikoli kopírování celého UI nebo cloudové synchronizace. Zachovat stávající dělenou pracovní plochu, jmeniny, výběr týdne a růžovou linku aktuálního času.
+**Vydáno 17. 12. 2026** v rozsahu 01–03, R01, R02 a 06. [Výsledky, kompatibilita a omezení](CALENDAR_CAL_EVT.md).
 
 **Požadované chování:** časová událost s konkrétním začátkem a koncem (nebo délkou), celodenní událost, vícedenní celodenní i časová událost přes půlnoc. Jeden editor, výběr počátku a konce, přímá délka a běžné předvolby (15/30/60/90/120 minut); při posunu začátku zachovat délku, validovat rozsah. Celodenní položky bez časových polí v samostatném pásu nad osou. Vícedenní událost je jeden záznam, zobrazovaný ve všech dotčených dnech; datum konce celodenní události je v UI včetně posledního dne. Starší poznámky bez času nezaměňovat automaticky za celodenní události.
 
-**CAL-EVT-R01 – oddělení navigace a editace:** levý panel týdne slouží pouze k výběru dne, kliknutí ani dvojklik neotevírá editor a nevytváří poznámku. Zachovat zvýraznění dnešního a vybraného dne, datum a jmeniny. Stručný přehled událostí v levém panelu je návrh k upřesnění. Pravý panel slouží k vytvoření, zobrazení a editaci událostí, včetně explicitního tlačítka + Událost a časové osy. Zachovat ochranu rozpracovaného konceptu při změně dne a dostupnost stávajících poznámek.
+**CAL-EVT-R01 a R02** oddělily navigaci a editaci. Levý panel nabízí přehled, výběr dne a kopírování týdne. Jednotlivé položky se vytvářejí, upravují a mažou v pravém panelu dne. Editor přepíná mezi událostí, celodenní událostí a poznámkou.
 
 | Návrh bloku | Obsah |
 |---|---|
@@ -629,7 +629,7 @@ Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podk
 | CAL-EVT-05 | Volitelné rozšíření: opakování denní/týdenní/měsíční/roční a výjimky, rozsah samostatně schválit. |
 | CAL-EVT-06 | Ověřit dopady na hledání, kopii týdne, InfoCenter, Domů, Memoir a Backup V2 včetně kompatibility obnovy; upravovat jen dotčené cesty. |
 
-Místo konání, popis a barva jsou návrhy doplňkových polí; nepřidávat duplicitní funkce. Před zahájením přečíst CALENDAR_RH077.md a aktuální kód, určit skutečné mezery, předložit minimální rozsah, migraci, akceptaci a cílené malé scénáře (časová, celodenní, přes půlnoc, více dní, překryv, změna dne, uložení a obnova). Bez cloudové synchronizace, pozvánek, nových služeb a plošné regrese bez schválení. Historický plán 16. 12. (splněn a nahrazen výše): nejprve dokončit aktuální Nastavení/Domů; pořadí dalších etap rozhodne uživatel.
+Místo konání a barva zůstávají návrhy. Editor zachovává podrobnosti. Cloudová synchronizace, pozvánky a nové služby jsou mimo rozsah.
 
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 

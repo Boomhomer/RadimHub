@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 0.12.1 – 2026-12-17
+
+- Karta Calendaru na obrazovce Domů započítává i celodenní události. U probíhajících událostí z předchozích dní ukazuje konec.
+
 ## 0.12.0 – 2026-12-16
 
 Modernizace Nastavení a Domů (SET-A až SET-F, SET-R01 až SET-R17).
