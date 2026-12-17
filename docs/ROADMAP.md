@@ -3,14 +3,15 @@
 ## Priority 17. 12. 2026
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
-2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese). Budoucí modernizace inspirovaná Xmindem a funkční backlog zůstávají k samostatnému rozhodnutí.
+2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese).
+3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem: MM-UX-01 (audit a návrh) připraven na `feature/mastermind-modernization` ke schválení před implementací MM-UX-02 až MM-UX-07. Funkční backlog RH-065 zůstává zachován mimo tento rozsah.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
 ### Historie
 
 Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-080; další volné ID je RH-081.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-081; další volné ID je RH-082.
 
 ## Historický základ 11. 12. 2026
 
@@ -451,6 +452,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Hotovo, uzavřeno a sloučeno do `main` 17. 12. 2026 (Mastermind 0.1.0, Shell 0.13.0, MM-01 až MM-03); budoucí modernizace a backlog zachovány |
+| RH-081 | Mastermind – modernizace pracovního prostředí (MM-UX) | MM-UX-01 audit a návrh dokončen 17. 12. 2026 na `feature/mastermind-modernization`, čeká na schválení před MM-UX-02 až MM-UX-07 ([návrh](MASTERMIND_MODERNIZATION.md)) |
 | RH-066 | RadimNexus | Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 (RN-01 až RN-06); navazuje RH-072 ADX |
 
 #### RH-063 – AddressBook
@@ -471,7 +473,7 @@ Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli
 - **Testovací rozpočet:** 20–50 a 200 uzlů, dokument do 10 MB, nejvýše 10 minut cílených testů na blok bez dalšího souhlasu. Úplná regrese jen po schválení rozsahu a rozpočtu podle AGENTS.md.
 - **Odloženo, zachováno v plánu:** časová osa, rybí kost, kombinované layouty, další objekty, rozsáhlé knihovny stylů a ikon, vložené přílohy, více otevřených dokumentů, archiv/koš, pokročilé exporty, asociace Windows a spekulativní optimalizace. Úplný backlog viz § 0.3 a historická specifikace.
 
-**Budoucí modernizace Mastermindu (neschválené náměty)** — hlavní inspirací zůstává Xmind. Modernizace nástrojové lišty a kontextového inspektoru, nastavitelné a sbalitelné boční panely, soustředěný režim, vizuální galerie struktur, bodová mřížka a ergonomie ovládání plátna, vizuální optimalizace organizačního diagramu. Bez samostatné etapy MM-01R.
+**Modernizace Mastermindu (RH-081 · MM-UX, 17. 12. 2026)** — hlavní inspirací zůstává Xmind. Kompaktní nástrojová lišta, kontextový inspektor (Plátno / Téma / Více témat / Vztah), nastavitelné a sbalitelné boční panely s pamatovaným rozložením (`workspace.json`), soustředěný režim, vizuální galerie 4 struktur a motivů, volitelná bodová mřížka a ergonomie ovládání plátna, vizuální optimalizace organizačního diagramu a konzistence struktur. Audit a návrh MM-UX-01 viz [MASTERMIND_MODERNIZATION.md](MASTERMIND_MODERNIZATION.md) (čeká na schválení; bez změny formátu `.mmind`, Backup V2 a funkčního backlogu). Volitelné budoucí nápady mimo RH-081: mini-mapa, zálohování `workspace.json` v Backup V2, obdélníkový výběr `Shift+tah`, plovoucí paleta formátování a popisky/styly vztahových hran.
 
 Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. RH-ID i priorita zůstávají. Další bloky vyžadují souhlas uživatele.
 
