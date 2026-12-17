@@ -495,6 +495,7 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 - **Vydaná verze:** **Mastermind `0.2.0`** (`src/Modules/Mastermind/RadimHub.Mastermind.csproj` a `src/Modules/Mastermind/CHANGELOG.md`, přibaleno v Shellu jako `RadimHub.Changelog.Mastermind`). Shell (`0.13.0`) a všechny ostatní komponenty zůstávají beze změny verze.
 - **Pravidla kvality:** do `AGENTS.md` zakotvena odpovědnost agenta za praktickou kvalitu a použitelnost výsledku a samostatné opravy skutečných vad v rámci schváleného rozsahu.
 - **Plošná regrese:** vynechána dle schválení uživatele; převzaty úspěšné výsledky `--mastermind-backup` (1/1) a nově ověřené `--mastermind` (4/4) + vizuální ověření PDF exportu a 200uzlového organizačního diagramu.
+- **Git a publikace:** merge commit do `main` **`1aa3827`** (`Merge RH-081 / MM-UX – Mastermind 0.2.0`, nad `d8737f4` se zachováním plánu Mastermind 0.3–0.8). Produkční sestavení z `1aa3827` (Release win-x64 framework-dependent bez `.pdb` a bez příznaků kandidáta) zrcadleno přes `robocopy /MIR` do `artifacts/current` (242 souborů, 0 odchylek SHA-256, `Mastermind 0.2.0+1aa3827`, `Shell 0.13.0+1aa3827`). Závěrečný smoke test `--pathfinder-published` nad `artifacts/current/RadimHub.Shell.exe` v izolovaném profilu prošel (`1 passed, 0 failed`, návratový kód `0`, `0` zbývajících procesů). `tests/RadimHub.ImageBatch.Tests/packages.lock.json` zůstala nedotčená.
 
 **Autorský verdikt: GO – vydáno jako Mastermind `0.2.0`.**
 
