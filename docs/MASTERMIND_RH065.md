@@ -682,3 +682,11 @@ dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artif
 Čtyři regenerovatelné profily z ověření zůstaly v ignorovaném `artifacts/mm02/evidence/`. Prostředí zablokovalo příkaz k jejich rekurzivnímu odstranění.
 
 **Autorský verdikt** — MM-01-FIX a MM-02 splňují schválený rozsah pro osobní offline použití a jsou připravené k převzetí ve vývojovém sestavení. Mastermind zůstává ve verzi 0.1.0 a Shell ve verzi 0.12.1, protože šlo o vývojový kandidát. Další schvalovací branou je rozhodnutí o MM-03.
+
+## Stav předání MM-03
+
+Schváleno z commitu `026bb55` na `feature/mastermind`. MM-03 zahrnuje cílené autorské review kompatibility a dosavadního editoru, integraci spravovaných map a skutečně ukládaných nastavení do Backup V2, ověření selektivní obnovy na izolovaných datech a izolovaný kandidát Windows x64 v `artifacts/mm03/candidate`. Mapy 20–50 a přibližně 200 uzlů, testovací dokument nejvýše 10 MB a nejvýše 10 minut cíleného ověřování na blok. Odeslání logických commitů na pracovní větev je schváleno. Finální vydání, začlenění do main a výměna produkčního sestavení vyžadují závěrečný souhlas.
+
+### MM-03A · připravenost
+
+Autorské review potvrdilo opravy MM-RV-02 a MM-RV-04, čtení formátu 1 a zápis formátu 2 se změnami MM-02. Nový cílený běh `--mastermind` prošel 4/4 za 1 minutu 34,5 sekundy včetně sestavení. Obsahoval mapy 21, 25 a 200 uzlů, souběžnou výměnu souboru, zotavení, listy, motivy, hledání, knihovnu a export. Prokázaný otevřený požadavek je záloha map a nastavení. Editor dosud ukládal mapy do libovolné uživatelské složky a metadata s vlastními motivy do `library.json`. MM-03B zavede výchozí spravovanou složku a oddělí přenosné reference na spravované mapy od odkazů na samostatné soubory.
