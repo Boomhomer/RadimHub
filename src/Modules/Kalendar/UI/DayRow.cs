@@ -113,8 +113,8 @@ internal sealed class NoteLine : Control, INoteView
 }
 
 /// <summary>
-/// Řádek dne: vlevo název dne, datum a případný svátek, vpravo poznámky a editor.
-/// Klik do volného místa vyvolá <see cref="AddRequested"/>. Výška roste s počtem poznámek.
+/// Řádek dne: vlevo název dne, datum a případný svátek, vpravo náhled záznamů.
+/// Klik do volného místa vyvolá <see cref="DayRequested"/>. Výška roste s počtem poznámek.
 /// </summary>
 internal sealed class DayRow : Control
 {
@@ -199,7 +199,7 @@ internal sealed class DayRow : Control
         }
     }
     public bool Weekend => CzechCalendar.IsWeekend(Day);
-    public event EventHandler? AddRequested;
+    public event EventHandler? DayRequested;
     private bool _addEnabled = true;
     /// <summary>Při zmrazení kvůli obnově dat den nenabízí ani nevyvolá přidání poznámky.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -420,7 +420,7 @@ internal sealed class DayRow : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left && _addEnabled) AddRequested?.Invoke(this, EventArgs.Empty);
+        if (e.Button == MouseButtons.Left && _addEnabled) DayRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void ApplyTheme(ControlTokens tokens, bool dark)

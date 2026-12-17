@@ -22,7 +22,7 @@ internal static partial class DataTests
         run("Timed: external change during migration blocks writing and keeps foreign bytes", MigrationExternalChange);
         run("Timed: strict schema 1 and 2 reading refuses malformed and extreme data", StrictSchemaTwo);
         run("Timed: time slot validation is overflow-safe and refuses invalid intervals", SlotValidation);
-        run("Timed: timed entries are single-day; multi-day notes without time stay supported", TimedSingleDay);
+        run("Timed: timed dates must match duration; multi-day notes without time stay supported", TimedSingleDay);
         run("Timed: details are cleaned, limited to 2 000 characters and searchable", Details);
         run("Timed: legacy editor update keeps hidden time and details, refuses multi-day timed", LegacyUpdateKeepsHidden);
         run("Timed: draft update and undo keep id, sequence, time and details", DraftUpdateAndUndo);
@@ -317,10 +317,10 @@ internal static partial class DataTests
 
     private static void SlotValidation()
     {
-        foreach (var (start, duration) in new[] { (0, 0), (0, -1), (-1, 10), (1440, 1), (1439, 2), (0, 1441), (int.MaxValue, int.MaxValue),
+        foreach (var (start, duration) in new[] { (0, 0), (0, -1), (-1, 10), (1440, 1), (1439, 366 * 1440), (0, 366 * 1440 + 1), (int.MaxValue, int.MaxValue),
             (1, int.MaxValue), (int.MinValue, 5), (0, int.MinValue), (720, int.MaxValue - 100) })
             Assert.True(TimeSlot.Problem(start, duration) is not null, $"Accepted {start}+{duration}");
-        foreach (var (start, duration) in new[] { (0, 1440), (1439, 1), (0, 1), (23 * 60 + 59, 1), (720, 720) })
+        foreach (var (start, duration) in new[] { (0, 1440), (1439, 2), (0, 1441), (1439, 1), (0, 1), (23 * 60 + 59, 1), (720, 720) })
             Assert.True(TimeSlot.Problem(start, duration) is null, $"Refused {start}+{duration}");
         using var temp = new TempFolder();
         var (book, _, _) = Open(temp);
@@ -335,7 +335,7 @@ internal static partial class DataTests
         using var temp = new TempFolder();
         var (book, _, _) = Open(temp);
         BookResult multi = book.Add(new NoteDraft("Školení", Day, Day.AddDays(1), NoteKind.Jine, Morning));
-        Assert.True(!multi.Success && multi.Error!.Contains("jednoho dne"), "Multi-day timed entry must be refused with an explanation");
+        Assert.True(!multi.Success && multi.Error!.Contains("délce"), "Inconsistent dates must be refused with an explanation");
         CalendarNote week = Added(book, "Dovolená", Day, Day.AddDays(365), NoteKind.Volno);
         Assert.True(week.Time is null && week.DayCount == 366 && book.Document.Schema == 1, "Multi-day note changed");
         Assert.True(!book.Add("Moc dlouhá", Day, Day.AddDays(366), NoteKind.Volno).Success, "366-day limit changed");
@@ -465,11 +465,11 @@ internal static partial class DataTests
             Assert.True(!TimeText.TryParseDuration(text, out _), "Accepted duration " + text);
 
         Assert.True(TimeText.TryWithStart(Morning, 600, out TimeSlot moved, out _) && moved == new TimeSlot(600, 90), "Start keeps duration");
-        Assert.True(!TimeText.TryWithStart(Morning, 1400, out _, out _), "Moved past midnight must fail, not shorten");
+        Assert.True(TimeText.TryWithStart(Morning, 1400, out var overnight, out _) && overnight.DurationMinutes == 90, "Keep duration across midnight");
         Assert.True(TimeText.TryWithEnd(Morning, 720, out TimeSlot ended, out _) && ended == new TimeSlot(540, 180), "End recalculates duration");
         Assert.True(TimeText.TryWithDuration(Morning, 15, out TimeSlot shorter, out _) && shorter.EndMinute == 555, "Duration recalculates end");
         Assert.True(!TimeText.TryWithDuration(Morning, int.MaxValue, out _, out _) && !TimeText.TryWithDuration(Morning, 0, out _, out _));
-        Assert.True(TimeText.TryDefault(540, out TimeSlot standard, out _) && standard.DurationMinutes == 60 && !TimeText.TryDefault(1410, out _, out _),
+        Assert.True(TimeText.TryDefault(540, out TimeSlot standard, out _) && standard.DurationMinutes == 60 && TimeText.TryDefault(1410, out var late, out _) && late.EndMinute == 1470,
             "Default duration is 60 min and never shortened");
         Assert.True(TimeText.QuickDurations.SequenceEqual([15, 30, 60, 90, 120]));
         Assert.Equal("1 h 30 min", TimeText.FormatDuration(90));

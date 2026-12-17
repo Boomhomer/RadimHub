@@ -18,7 +18,7 @@ internal static partial class UiTests
         run("UI CAL-S4 R12: lost window activation restores the remembered focus without Leave or a commit", LostActivation);
         run("UI CAL-S3: day edges 00:00–24:00 and 23:59–24:00, late default never shortened, overlaps allowed", DayEdges);
         run("UI CAL-S3: click on free axis opens a snapped draft without writing; end of axis gives 23:45; block click edits", CreateFromAxis);
-        run("UI CAL-S3: the same entry edits from week, axis, +N, search and overview with one editor", EditPaths);
+        run("UI CAL-S3: the same entry selects from week and edits from axis, +N, search and overview with one editor", EditPaths);
         run("UI CAL-S3: date change moves the entry to its day and week", DateChangeMoves);
         run("UI CAL-S3: 'Přidat čas' and 'Bez času' move one draft without saving; stale Leave cannot commit", MoveEditor);
         run("UI CAL-S3: narrow window shows the editor's panel; resizing neither loses nor commits the draft", NarrowEditor);
@@ -32,7 +32,7 @@ internal static partial class UiTests
     }
 
     private static bool InPanel(Host host) => host.Editor.Parent is EditorArea && host.W.DayView.HostsEditor && host.Editor.Timed;
-    private static bool InWeek(Host host, DateOnly day) => host.Editor.Parent == host.Row(day) && !host.Editor.Timed;
+    private static bool NoteInDay(Host host) => host.Editor.Parent is EditorArea && !host.Editor.Timed;
     private static byte[]? Bytes(Host host) => File.Exists(host.Temp.File) ? File.ReadAllBytes(host.Temp.File) : null;
     private static bool SameBytes(byte[]? a, byte[]? b) => a == null ? b == null : b != null && a.AsSpan().SequenceEqual(b);
 
@@ -68,11 +68,11 @@ internal static partial class UiTests
         using var host = new Host();
         KalendarWorkspace w = host.W;
         w.OpenNew(Wednesday);
-        Assert.True(InWeek(host, Wednesday) && host.Editor.TimeButton.Visible && host.Editor.TimeButton.Text == "+ Čas" && !host.Editor.StartField.Visible,
+        Assert.True(NoteInDay(host) && host.Editor.TimeButton.Visible && host.Editor.TimeButton.Text == "+ Čas" && !host.Editor.StartField.Visible,
             "Quick entry stays inline with '+ Čas'");
         host.Type("Rychlá poznámka");
         Key(Keys.Enter);
-        Assert.True(host.Notes.Single().Time == null && host.Editor.Active && InWeek(host, Wednesday) && host.Editor.Draft == "", "Enter saves and continues");
+        Assert.True(host.Notes.Single().Time == null && host.Editor.Active && NoteInDay(host) && host.Editor.Draft == "", "Enter saves and continues");
         Assert.Equal(1, CalendarTransfer.Read(host.Temp.Root).Schema, "Quick note keeps schema 1");
         Key(Keys.Escape);
         byte[]? before = Bytes(host);
@@ -136,7 +136,7 @@ internal static partial class UiTests
         Assert.Equal("NoteText NoteKind NoteTo TimeToggle DetailsToggle NoteDetail EditorSave EditorCancel", Order(), "Quick entry with details");
         host.W.CancelEdit(); Pump();
         host.W.OpenNewTimed(Wednesday, 600); Pump();
-        Assert.Equal("NoteText NoteFrom NoteKind EventStart EventEnd EventDuration Quick15 Quick30 Quick60 Quick90 DetailsToggle EditorSave EditorCancel TimeToggle",
+        Assert.Equal("NoteText NoteFrom NoteKind NoteTo AllDayToggle EventStart EventEnd EventDuration Quick15 Quick30 Quick60 Quick90 Quick120 DetailsToggle EditorSave EditorCancel TimeToggle",
             Order(), "Event form");
         host.W.CancelEdit();
     }
@@ -190,11 +190,10 @@ internal static partial class UiTests
         KalendarWorkspace w = host.W;
         NoteEditor e = host.Editor;
         w.OpenNewTimed(Wednesday, 23 * 60 + 30); Pump();
-        Assert.True(e.DurationField.Text == "1 h" && e.EndField.Text == "" && e.EndField.InvalidInput && e.TimeProblem!.Contains("24:00") &&
-            e.Hint.Text == e.TimeProblem, "Default past midnight is not shortened, the form explains it");
+        Assert.True(e.DurationField.Text == "1 h" && e.EndField.Text == "00:30" && e.ToField.Text == DateText.Full(Thursday),
+            "Default spans midnight without truncation");
         host.Type("Pozdě večer");
-        Key(Keys.Control | Keys.Enter);
-        Assert.True(e.Active && e.StartField.Text == "23:30" && e.DurationField.Text == "1 h" && host.Notes.Count == 0, "Refused, values kept");
+        Field(e.ToField, DateText.Full(Wednesday));
         Field(e.EndField, "24:00");
         Assert.True(e.DurationField.Text == "30 min" && e.TimeProblem == null, "End 24:00 fixes it");
         e.TextField.Focus();
@@ -271,7 +270,7 @@ internal static partial class UiTests
             Assert.True(!host.Editor.Active, path + ": closed");
         }
         Click(host.Row(Wednesday).Lines.Single(l => l.Note.Id == timed.Id));
-        EditsTimed("Week line");
+        Pump(); Assert.True(!host.Editor.Active && w.SelectedDay == Wednesday, "Week selects only");
         w.DayView.FocusNote(timed.Id); Pump();
         Key(Keys.Enter);
         EditsTimed("Axis");
@@ -305,7 +304,7 @@ internal static partial class UiTests
         w.ShowWeek(w.Week, Wednesday); Pump();
         w.DayView.FocusNote(plain.Id); Pump();
         Key(Keys.Enter);
-        Assert.True(InWeek(host, Wednesday) && host.Editor.NoteId == plain.Id, "Untimed entry edits inline in the week");
+        Assert.True(NoteInDay(host) && host.Editor.NoteId == plain.Id, "Untimed entry edits in the day");
         Key(Keys.Escape);
     }
 
@@ -358,18 +357,14 @@ internal static partial class UiTests
         w.SearchBox.Focus();
         w.ToggleTime();
         Pump(10);
-        Assert.True(e.Active && InWeek(host, Wednesday) && e.Draft == "Koncept k přesunu" && e.DetailText == "Detail konceptu" &&
+        Assert.True(e.Active && NoteInDay(host) && e.Draft == "Koncept k přesunu" && e.DetailText == "Detail konceptu" &&
             SameBytes(before, Bytes(host)), "Stale Leave did not commit the moved draft");
 
         // Vícedenní koncept: rozsah se musí vyřešit výslovně.
         Field(e.ToField, "4. 12. 2026");
         e.TimeButton.PerformClick(); Pump();
-        Assert.True(InPanel(host) && e.ToField.Visible && e.ToField.InvalidInput && e.TimeProblem!.Contains("má čas"), "Range must be resolved");
-        e.TextField.Focus();
-        Key(Keys.Control | Keys.Enter);
-        Assert.True(e.Active && e.ToField.Text == "4. 12. 2026" && SameBytes(before, Bytes(host)), "Nothing dropped automatically");
-        Field(e.ToField, "");
-        Assert.True(e.ToField.Visible, "Clearing 'do' keeps the field (no focus loss)");
+        Assert.True(InPanel(host) && e.ToField.Visible && e.ToField.Text == "4. 12. 2026" && SameBytes(before, Bytes(host)), "Range preserved");
+        Field(e.ToField, DateText.Full(Wednesday));
         e.TextField.Focus();
         Key(Keys.Control | Keys.Enter);
         CalendarNote saved = Single(host, "Koncept k přesunu");
@@ -378,7 +373,7 @@ internal static partial class UiTests
         // Zrušení času zachová text, datum, druh i podrobnosti.
         w.OpenEdit(saved.Id, Wednesday); Pump();
         e.TimeButton.PerformClick(); Pump();
-        Assert.True(InWeek(host, Wednesday) && e.Draft == "Koncept k přesunu" && e.FromField.Visible, "'Bez času' moves the draft to the week");
+        Assert.True(NoteInDay(host) && e.Draft == "Koncept k přesunu" && e.FromField.Visible, "'Bez času' moves the draft to the week");
         Key(Keys.Enter);
         Assert.True(w.Book.Document.Find(saved.Id) is { Time: null, Detail: "Detail konceptu", Kind: NoteKind.Jine } back && back.From == Wednesday &&
             back.Sequence == saved.Sequence && host.Notes.Count == 2, "Time removed, the rest kept, no duplicate");
@@ -401,7 +396,7 @@ internal static partial class UiTests
         Assert.True(e.Bottom <= w.DayView.EditorArea.DisplayRectangle.Height + 2 * w.LogicalToDeviceUnits(14) || w.DayView.EditorArea.VerticalScroll.Visible,
             "Form fits or scrolls in the minimal window");
         w.ToggleTime(); Pump();
-        Assert.True(!w.NarrowShowsDay && InWeek(host, Wednesday), "Removing time shows the week");
+        Assert.True(w.NarrowShowsDay && NoteInDay(host), "Removing time keeps Day");
         w.ToggleTime(); Pump();
         host.Form.ClientSize = new Size(1180, 760); Pump(10);
         Assert.True(!w.Narrow && InPanel(host) && e.Draft == "Úzké okno" && SameBytes(before, Bytes(host)), "Widening keeps the draft uncommitted");
@@ -414,7 +409,7 @@ internal static partial class UiTests
 
         CalendarNote timed = Timed(host, "Úzká událost", Thursday, 600, 30);
         Click(host.Row(Thursday).Lines.Single(l => l.Note.Id == timed.Id));
-        Assert.True(w.NarrowShowsDay && InPanel(host) && e.NoteId == timed.Id, "Timed entry from the week opens in Day view");
+        Assert.True(w.NarrowShowsDay && !e.Active && w.SelectedDay == Thursday, "Week selects day without opening editor");
         Key(Keys.Escape);
     }
 
@@ -445,6 +440,7 @@ internal static partial class UiTests
         host.Module.Screen.Visible = false; Pump();
         host.Module.Screen.Visible = true;
         Kept("Home");
+        w.ConfirmClose = () => DialogResult.Yes;
         Assert.True(w.PrepareClose() != null, "Closing the tab refused");
         Kept("Close tab");
         Assert.True(!w.TryFreezeForRestore() && !w.Book.Frozen, "Restore freeze refused");

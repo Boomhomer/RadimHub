@@ -31,7 +31,7 @@ public sealed record CalendarPortableLayout(string State,
 }
 
 /// <summary>
-/// Přenosná podoba kalendáře, payload verze 2. <see cref="SchemaVersion"/> je schéma dokumentu (1 nebo 2),
+/// Přenosná podoba kalendáře, payload verze 2. <see cref="SchemaVersion"/> je schéma dokumentu (1 až 3),
 /// aby se při nahrazení neztratilo. <see cref="Layout"/> chybí u payloadu převedeného z verze 1.
 /// </summary>
 public sealed record CalendarPortableV2(int SchemaVersion, long NextSequence, CalendarPortableNoteV2[] Notes,

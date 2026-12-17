@@ -34,6 +34,7 @@ public static class TimeText
     public static bool Range(DateOnly from, DateOnly to, int start, int end, out TimeSlot slot)
     {
         int duration = (to.DayNumber - from.DayNumber) * Day + end - start;
+        if (start is < 0 or >= Day || end is < 0 or > Day) { slot = default; return false; }
         if (to == from && end == 0 && start > 0) duration += Day;
         slot = new(start, duration);
         return duration > 0 && duration <= CalendarNote.MaxDays * Day - start;
@@ -165,10 +166,10 @@ public static class TimeText
         return true;
     }
 
-    /// <summary>Událost s výchozí délkou (60 min). Pokud by přesáhla půlnoc, odmítne se; nic se nezkracuje.</summary>
+    /// <summary>Událost s výchozí délkou (60 min). Přesah se nezkracuje.</summary>
     public static bool TryDefault(int start, out TimeSlot slot, out string? error) => TryDuration(start, DefaultDuration, out slot, out error);
 
-    /// <summary>Změna začátku zachová délku a posune konec; přesah přes 24:00 je chyba.</summary>
+    /// <summary>Změna začátku zachová délku a posune konec; včetně přesahu do dalšího dne.</summary>
     public static bool TryWithStart(TimeSlot current, int start, out TimeSlot slot, out string? error) =>
         TryDuration(start, current.DurationMinutes, out slot, out error);
 

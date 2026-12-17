@@ -525,3 +525,9 @@ PASS 4 datové testy včetně kopie, 13 transfer/layout, 3 Domů, UI a vizuáln�
 | vyšší payload nebo schéma | mimo kontrakt | PASS odmítnutí |
 
 Zbývá izolované sestavení a závěrečné review.
+
+### Autorské review 17. 12.
+
+Opraveno při kontrole diffu a testů. Sjednocen limit pro slot a datum (366 dotčených dní), přesun celodenního začátku drží počet dnů. Změněný čas nového konceptu i bez názvu blokuje obnovu. Varování u začátku nebo konce v místním DST se zobrazuje v editoru, na ose se značkou a v nápovědě. Bez volby skutečného okamžiku. Čas 24:00 značí konec zadaného dne. Zachována zkratka 00:00 po nenulovém začátku při shodě dat. 00:00–00:00 v témže dni je neplatné. Schéma 3 nemění minuty na UTC.
+
+PASS 22 model/Timed/unknown schema, 19 cílených UI editoru a CAL-R10 včetně syntetických 100/125/150/200 %, ST-A a ST-B se syntetickými profily, testy Delete, Enter a přehledu. Dřívější FAIL testu vyžadujícího zákaz vícedenní události vyřešen kontrolou obráceného i platného intervalu. Další FAIL odhalily ztracené limity týdne a problém s fokusem po otevření poznámky z hledání. Po opravě PASS oba. Poznámku vybere denní seznam, událost otevře editor. Při dalším průchodu 18/19, Enter v LegacyEditorKeepsHidden jednou neuložil změnu, tři následné cílené běhy PASS bez změny testu. Příčina neurčena, ověřit při nezávislém review. Testy se překrývají, počty nesčítat. Další krok je ověření izolace finálního kandidáta.

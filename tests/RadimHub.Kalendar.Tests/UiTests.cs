@@ -27,7 +27,7 @@ internal static partial class UiTests
         run("UI: week change and Home keep unsaved text on save failure", SaveFailureKeepsDraft);
         run("UI: multi-day note across week and year boundary", MultiDay);
         run("UI: Delete removes note, Delete in text only edits text, undo for 10 s", DeleteAndUndo);
-        run("UI: keyboard moves between days and notes, Enter opens entry", Keyboard);
+        run("UI: keyboard selects days in week, Enter edits only in day", Keyboard);
         run("UI: today highlight follows midnight", Midnight);
         run("UI: corrupt file shows error and keeps text open", CorruptFile);
         run("UI: closing saves draft or offers copy without exception", () => Shutdown(realClipboard: false));
@@ -403,6 +403,10 @@ internal static partial class UiTests
         host.Row(Wednesday).Lines.Single(l => l.Note.Id == b.Id).Focus();
         Pump();
         Key(Keys.Delete);
+        Assert.True(host.Notes.Count == 3, "Week is read-only");
+        host.W.DayView.FocusNote(b.Id);
+        Pump();
+        Key(Keys.Delete);
         Assert.True(host.Notes.Count == 2 && host.W.UndoVisible, "Delete key or undo offer failed");
         host.Time.Advance(TimeSpan.FromSeconds(9));
         host.W.UndoButton.PerformClick();
@@ -410,7 +414,7 @@ internal static partial class UiTests
         Assert.True(host.W.Book.Document.On(Wednesday).Select(n => n.Id).SequenceEqual([a.Id, b.Id, c.Id]), "Undo order");
         Assert.True(!host.W.UndoVisible, "Undo offer must disappear");
 
-        host.Row(Wednesday).Lines.Single(l => l.Note.Id == c.Id).Focus();
+        host.W.DayView.FocusNote(c.Id);
         Pump();
         Key(Keys.Delete);
         host.Time.Advance(TimeSpan.FromSeconds(10));
@@ -420,7 +424,7 @@ internal static partial class UiTests
         Assert.Equal(2, host.Notes.Count);
 
         ToolStripItem delete = host.W.NoteMenu.Items["MenuDelete"]!;
-        Assert.True(delete.Text == "Smazat" && host.Row(Wednesday).Lines.All(l => l.ContextMenuStrip == host.W.NoteMenu), "Context menu");
+        Assert.True(delete.Text == "Smazat" && host.Row(Wednesday).Lines.All(l => l.ContextMenuStrip == null) && host.W.DayView.Lines.All(l => l.ContextMenuStrip == host.W.NoteMenu), "Context menu");
     }
 
     private static void Keyboard()
@@ -434,13 +438,16 @@ internal static partial class UiTests
         Key(Keys.Down);
         Assert.True(host.Row(Wednesday.AddDays(-1)).Lines.Single().Focused, "Down into note");
         Key(Keys.Enter);
+        Assert.True(!host.Editor.Active && host.W.SelectedDay == a.From, "Enter in week selects");
+        host.W.DayView.FocusNote(a.Id); Pump();
+        Key(Keys.Enter);
         Assert.True(host.Editor.Active && host.Editor.NoteId == a.Id && host.Editor.TextField.Focused, "Enter opens edit");
         Key(Keys.Escape);
         Assert.True(host.Row(Wednesday.AddDays(-1)).Lines.Single().Focused, "Esc returns to note");
         Key(Keys.Down);
         Assert.True(host.Row(Wednesday).Focused, "Down to Wednesday");
         Key(Keys.Enter);
-        Assert.True(host.Editor.Active && host.Editor.HostDay == Wednesday && host.Editor.Mode == EditorMode.New, "Enter on day opens new entry");
+        Assert.True(!host.Editor.Active && host.W.SelectedDay == Wednesday, "Enter on day selects only");
         Key(Keys.Escape);
         Key(Keys.PageDown);
         Assert.Equal(new IsoWeek(2026, 50), host.W.Week);

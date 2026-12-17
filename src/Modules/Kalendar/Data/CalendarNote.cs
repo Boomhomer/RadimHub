@@ -4,7 +4,7 @@ namespace RadimHub.Modules.Kalendar.Data;
 public enum NoteKind { Volno, HomeOffice, Lekar, Jine }
 
 /// <summary>
-/// Čas události v rámci jednoho dne (RH-077): nominální údaj na hodinách v místním čase, nikoli okamžik.
+/// Čas události od začátku prvního dne: nominální údaj na hodinách v místním čase, nikoli okamžik.
 /// Nepřevádí se do UTC ani při změně časového pásma. Autoritativní jsou začátek a délka v minutách,
 /// konec se jen odvozuje. Platnost hodnot ověřuje <see cref="Problem(int, int)"/>; konec počítejte až po ní.
 /// </summary>
@@ -17,14 +17,14 @@ public readonly record struct TimeSlot(int StartMinute, int DurationMinutes)
 
     /// <summary>
     /// Vrátí důvod neplatnosti nebo null. Nejdřív ověří jednotlivé hodnoty a jejich meze, teprve potom
-    /// porovná délku se zbytkem dne; součet se nepočítá, takže extrémní hodnoty nepřetečou.
+    /// porovná délku s limitem rozsahu; součet se nepočítá, takže extrémní hodnoty nepřetečou.
     /// </summary>
     public static string? Problem(int startMinute, int durationMinutes)
     {
         if (startMinute is < 0 or >= MinutesPerDay) return "Začátek události musí být mezi 00:00 a 23:59.";
         if (durationMinutes < 1) return "Délka události musí být aspoň 1 minuta.";
-        if (durationMinutes > MinutesPerDay - startMinute)
-            return "Událost musí skončit nejpozději ve 24:00 téhož dne. Události přes půlnoc zatím nejsou podporované.";
+        if (durationMinutes > CalendarNote.MaxDays * MinutesPerDay - startMinute)
+            return "Událost může zasáhnout nejvýše 366 dní.";
         return null;
     }
 
@@ -123,8 +123,7 @@ public static class NoteRules
     public static string? TimeProblem(TimeSlot? time, DateOnly from, DateOnly to)
     {
         if (time is not { } slot) return null;
-        if (slot.StartMinute is < 0 or >= 1440 || slot.DurationMinutes is < 1 or > CalendarNote.MaxDays * 1440)
-            return "Neplatný začátek nebo délka události.";
+        if (slot.Problem() is { } problem) return problem;
         return (slot.EndMinute - 1) / 1440 == to.DayNumber - from.DayNumber
             ? null : "Datum konce neodpovídá délce události.";
     }

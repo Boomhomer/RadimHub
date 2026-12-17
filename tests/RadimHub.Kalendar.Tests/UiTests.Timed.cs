@@ -9,7 +9,7 @@ internal static partial class UiTests
     private static void RegisterTimed(Action<string, Action> run, string? screenshots)
     {
         run("UI CAL-S1: legacy editor keeps hidden time and details of a restored entry", LegacyEditorKeepsHidden);
-        run("UI CAL-S1: legacy editor refuses a range for a timed entry and keeps the draft open", LegacyEditorRefusesRange);
+        run("UI CAL-S1: editor refuses a reversed range for a timed entry and keeps the draft open", EditorRange);
         if (screenshots != null) run("UI CAL-S1: refused range screenshots in both themes", () => TimedScreenshots(screenshots));
     }
 
@@ -56,7 +56,7 @@ internal static partial class UiTests
         }
     }
 
-    private static void LegacyEditorRefusesRange()
+    private static void EditorRange()
     {
         var (host, timed, _) = RestoredHost();
         using (host)
@@ -64,17 +64,17 @@ internal static partial class UiTests
             byte[] before = File.ReadAllBytes(host.Temp.File);
             host.W.OpenEdit(timed.Id, Wednesday);
             host.Type("Porada týmu – dva dny");
-            host.Editor.ToField.Text = "3. 12. 2026";
+            host.Editor.ToField.Text = "1. 12. 2026";
             host.Editor.TextField.Focus();
             Key(Keys.Enter);
-            Assert.True(host.Editor.Active && host.W.MessageIsError && host.W.NoticeText!.Contains("má čas"),
+            Assert.True(host.Editor.Active && host.W.MessageIsError && host.W.NoticeText!.Contains("Konec"),
                 "Range for a timed entry must be refused with an explanation");
             Assert.Equal("Porada týmu – dva dny", host.Editor.TextField.Text);
             Assert.SameBytes(before, host.Temp.File);
-            host.Editor.ToField.Text = "";
+            host.Editor.ToField.Text = "3. 12. 2026";
             host.Editor.TextField.Focus();
             Key(Keys.Enter);
-            Assert.Equal(timed with { Text = "Porada týmu – dva dny" }, host.W.Book.Document.Find(timed.Id));
+            Assert.Equal(timed with { Text = "Porada týmu – dva dny", To = Wednesday.AddDays(1), Time = new(Meeting.StartMinute, Meeting.DurationMinutes + 1440) }, host.W.Book.Document.Find(timed.Id));
         }
     }
 
@@ -87,7 +87,7 @@ internal static partial class UiTests
             using (host)
             {
                 host.W.OpenEdit(timed.Id, Wednesday);
-                host.Editor.ToField.Text = "3. 12. 2026";
+                host.Editor.ToField.Text = "1. 12. 2026";
                 host.Editor.TextField.Focus();
                 Key(Keys.Enter);
                 Pump(20);

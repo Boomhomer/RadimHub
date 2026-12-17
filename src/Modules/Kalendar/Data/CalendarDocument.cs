@@ -24,7 +24,7 @@ public sealed class CalendarDocument
         Schema = schema;
     }
 
-    /// <summary>Schéma dokumentu: 1 (původní), nebo 2 (čas a podrobnosti). Trvalé, nikdy neklesá.</summary>
+    /// <summary>Schéma dokumentu: 1 (původní), 2 (čas a podrobnosti), 3 (celý den a přesahy). Trvalé, nikdy neklesá.</summary>
     public int Schema { get; }
 
     /// <summary>Poznámky seřazené podle pořadí zápisu.</summary>
@@ -141,7 +141,7 @@ public sealed class CalendarDocument
     }
 
     /// <summary>
-    /// Striktně načte schéma 1 nebo 2. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
+    /// Striktně načte schéma 1 až 3. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
     /// duplicitní nebo neúplné vlastnosti a neplatná data <see cref="InvalidDataException"/>. Schéma 1 nové
     /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail.
     /// </summary>

@@ -13,6 +13,13 @@ internal static partial class UiTests
             var d = Wednesday;
             w.ShowDayOf(d);
             Assert.True(!e.Active);
+            w.OpenNewTimed(d, 540);
+            e.DurationField.Text = "120";
+            Assert.True(!w.TryFreezeForRestore());
+            w.ConfirmClose = () => DialogResult.Cancel;
+            Assert.True(w.PrepareClose() != null && e.Active);
+            w.ConfirmClose = () => DialogResult.No;
+            Assert.True(w.PrepareClose() == null && !e.Active && h.Notes.Count == 0);
             w.OpenNew(d);
             h.Type("Vyzvednout zásilku");
             Assert.True(w.TryCommit(false));
@@ -20,6 +27,9 @@ internal static partial class UiTests
             h.Type("Školení");
             ((RadimHub.Controls.FluentButton)e.Controls["AllDayToggle"]!).PerformClick();
             e.ToField.Text = "4. 12. 2026";
+            e.FromField.Text = "3. 12. 2026";
+            Assert.True(e.ToField.Text == "5. 12. 2026");
+            e.FromField.Text = "2. 12. 2026";
             Assert.True(e.AllDay && !e.StartField.Visible && w.TryCommit(false));
             w.OpenNewTimed(d, 540);
             h.Type("Porada");
@@ -60,6 +70,12 @@ internal static partial class UiTests
             timer.Start();
             w.ChooseWeek();
             Assert.True(preview && h.Notes.Count == 5);
+            w.SearchBox.Text = "2026-12-03..2026-12-03 spoj";
+            w.RunSearch();
+            Assert.True(w.Results.Single().Note.Id == n.Id);
+            w.OpenResult(n,n.To);
+            Assert.True(e.HostDay == n.To);
+            w.CancelEdit();
             w.ShowDayOf(n.To);
             Assert.True(w.DayView.Blocks.Single().Placement.EndMinute == 45);
             w.OpenEdit(n.Id,n.To);

@@ -12,7 +12,7 @@ public sealed record CalendarLoad(CalendarDocument Document, string? Error, bool
 /// Poškozený nebo neznámý soubor a zjištěná externí změna zablokují zápis.
 /// Chybové zprávy neobsahují text poznámek.
 /// <para>
-/// RH-077: první zápis, který existující soubor schématu 1 převede na schéma 2, jde přes
+/// RH-077: každý zápis, který zvýší schéma existujícího souboru, jde přes
 /// <see cref="DocumentFile.WriteMigration"/>: kandidát se nejdřív ověří, pak vznikne a ověří se přesná
 /// kopie právě převáděného originálu v podsložce <see cref="MigrationDirectoryName"/> a teprve potom se
 /// kandidát publikuje pod kontrolou revize a zámku. Po zápisu se soubor přečte zpět. Nejistý výsledek

@@ -6,11 +6,8 @@ namespace RadimHub.Modules.Kalendar.UI;
 internal enum EditorMode { New, Edit }
 
 /// <summary>
-/// Jediný autoritativní editor záznamu (RH-077 CAL-S3, O9). Poznámka bez času se zapisuje inline v řádku dne
-/// v týdnu (rychlý zápis: text, Enter, další zápis), časovaná událost ve formuláři panelu dne. Je to stále jedna
-/// instance s jedním konceptem: přesun mezi hostiteli („Přidat čas“, „Bez času“) koncept nezmění, nezdvojí ani
-/// neuloží. Pole začátku, konce a délky se přepočítávají jen z pole, které uživatel právě mění, a nikdy
-/// nepřepíší rozepsaný vstup; uložený model je jen začátek a délka (<see cref="TimeSlot"/>).
+/// Společný editor poznámek a událostí v panelu dne. Pole Timed označuje režim události
+/// včetně celodenního podrežimu. Přepnutí režimu neukládá rozpracovaný koncept.
 /// Enter uloží (ve víceřádkových podrobnostech vloží nový řádek), Ctrl+Enter uloží odkudkoli, Esc zruší,
 /// Ctrl+T přidá nebo zruší čas, Ctrl+D rozbalí podrobnosti. Ukončení a ukládání řídí pracovní plocha.
 /// </summary>
@@ -34,7 +31,10 @@ internal sealed class NoteEditor : UserControl
     private string? _problem;
     private Control? _problemField;
     private int _arrangedHeight = -1;
-    private bool _toShown = true;
+    private int _allDaySpan;
+    private (string From, string To, string Start, string End, string Duration, bool AllDay, NoteKind Kind) _initial;
+    private (string, string, string, string, string, bool, NoteKind) Schedule =>
+        (FromField.Text, ToField.Text, StartField.Text, EndField.Text, DurationField.Text, AllDay, Kind);
     private Font? _titleFont, _smallFont;
 
     public bool AllDay { get; private set; }
@@ -92,10 +92,15 @@ internal sealed class NoteEditor : UserControl
         TextField.TextChanged += (_, _) => DetectKind();
         KindField.SelectionChangeCommitted += (_, _) => KindManual = true;
         foreach (FluentTextBox box in new[] { TextField, FromField, ToField }) box.TextChanged += (_, _) => box.InvalidInput = false;
-        // Pole „do“ se u události ukáže, jakmile má text, a během úprav se neskryje (skrytí by vzalo fokus a vyvolalo uložení).
-        ToField.TextChanged += (_, _) => { if (Timed && !_toShown && ToField.Text.Trim().Length > 0) { _toShown = true; ApplyState(); } };
-        FromField.TextChanged += (_, _) => { if (Timed && !AllDay && !_syncing) UpdateEnd(); };
-        ToField.TextChanged += (_, _) => OnEndChanged();
+        FromField.TextChanged += (_, _) =>
+        {
+            if (_syncing || !Timed) return;
+            if (!AllDay) UpdateEnd();
+            else if (DateText.TryParse(FromField.Text, HostDay, out var date) &&
+                     date.DayNumber + _allDaySpan <= DateOnly.MaxValue.DayNumber)
+                ToField.Text = DateText.Full(date.AddDays(_allDaySpan));
+        };
+        ToField.TextChanged += (_, _) => { if (AllDay) RememberSpan(); else OnEndChanged(); };
         _allDay.Click += (_, _) =>
         {
             AllDay = !AllDay;
@@ -109,7 +114,7 @@ internal sealed class NoteEditor : UserControl
                 }
                 OnEndChanged();
             }
-            else SetProblem(null, null);
+            else { RememberSpan(); SetProblem(null, null); }
             ApplyState();
         };
         StartField.TextChanged += (_, _) => OnStartChanged();
@@ -183,7 +188,7 @@ internal sealed class NoteEditor : UserControl
     public string Draft => TextField.Text;
     public string DetailText => DetailField.Text;
     /// <summary>Koncept má obsah, který nesmí zmizet: text nebo podrobnosti (samotný předvyplněný čas není obsah).</summary>
-    public bool HasContent => Mode == EditorMode.Edit || NoteRules.Clean(TextField.Text).Length > 0 || NoteRules.CleanDetail(DetailField.Text) != null;
+    public bool HasContent => Mode == EditorMode.Edit || (Timed && Schedule != _initial) || NoteRules.Clean(TextField.Text).Length > 0 || NoteRules.CleanDetail(DetailField.Text) != null;
 
     // ---- otevření ------------------------------------------------------------------------------
 
@@ -207,6 +212,7 @@ internal sealed class NoteEditor : UserControl
         DetailField.Text = "";
         Timed = true;
         SetTime(start, TimeText.DefaultDuration);
+        _initial = Schedule;
         ApplyState();
     }
 
@@ -221,7 +227,7 @@ internal sealed class NoteEditor : UserControl
         DetailsOpen = note.Detail != null;
         Timed = note.IsTimed || note.AllDay;
         AllDay = note.AllDay;
-        if (AllDay) ToField.Text = DateText.Full(note.To);
+        if (AllDay) { ToField.Text = DateText.Full(note.To); RememberSpan(); }
         if (note.Time is { } slot) SetTime(slot.StartMinute, slot.DurationMinutes);
         ApplyState();
     }
@@ -230,6 +236,7 @@ internal sealed class NoteEditor : UserControl
     {
         Mode = mode; HostDay = day; NoteId = id; Active = true;
         Generation++;
+        _allDaySpan = 0;
         Timed = AllDay = false; DetailsOpen = false; _fromShown = false;
         _syncing = true;
         StartField.Text = EndField.Text = DurationField.Text = "";
@@ -255,6 +262,7 @@ internal sealed class NoteEditor : UserControl
     {
         if (Timed == timed) return;
         Timed = timed; AllDay = false;
+        if (timed && _start != null) OnEndChanged();
         _fromShown = true;
         if (timed && _start is null && !TimeText.TryParseStart(StartField.Text, out _))
         {
@@ -347,6 +355,13 @@ internal sealed class NoteEditor : UserControl
         UpdateEnd();
     }
 
+    private void RememberSpan()
+    {
+        if (DateText.TryParse(FromField.Text, HostDay, out var start) &&
+            DateText.TryParse(ToField.Text, start, out var end) && end >= start)
+            _allDaySpan = end.DayNumber - start.DayNumber;
+    }
+
     private void OnEndChanged()
     {
         if (_syncing) return;
@@ -356,7 +371,7 @@ internal sealed class NoteEditor : UserControl
             !DateText.TryParse(ToField.Text, from, out var to)) return;
         if (!TimeText.Range(from, to, start, end, out TimeSlot slot))
         {
-            SetProblem(TimeText.EndBeforeStart, EndField);
+            SetProblem(from == to && start == 0 && end == 0 ? TimeText.AmbiguousDay : TimeText.EndBeforeStart, EndField);
             return;
         }
         _duration = slot.DurationMinutes;
@@ -423,13 +438,12 @@ internal sealed class NoteEditor : UserControl
     private void ApplyState()
     {
         bool timed = Timed;
-        _toShown = true;
         _allDay.Visible = timed;
         _allDay.Text = AllDay ? "✓ Celý den" : "Celý den";
         _dateLabel.Text = "Datum od";
         _toLabel.Text = AllDay ? "Do (včetně)" : "Datum do";
-        ToField.Visible = _toShown;
-        _toLabel.Visible = timed && _toShown;
+        ToField.Visible = true;
+        _toLabel.Visible = timed;
         FromField.Visible = ShowsFrom;
         FromField.AccessibleName = timed ? "Datum" : "Datum od";
         FromField.PlaceholderText = timed ? "datum" : "od";
@@ -594,13 +608,12 @@ internal sealed class NoteEditor : UserControl
         set(TextField, 0, y + caption, width, h);
         y += caption + h + row;
 
-        bool showTo = _toShown;
         var fields = new List<(Control Field, Label? Caption, int Width)>
         {
             (FromField, _dateLabel, LogicalToDeviceUnits(132)),
             (KindField, _kindLabel, LogicalToDeviceUnits(150)),
         };
-        if (showTo) fields.Add((ToField, _toLabel, LogicalToDeviceUnits(132)));
+        fields.Add((ToField, _toLabel, LogicalToDeviceUnits(132)));
         y = Flow(fields, y, width, h, gap, row, caption, set);
         var times = new List<(Control, Label?, int)>
         {

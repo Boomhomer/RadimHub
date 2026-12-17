@@ -111,6 +111,7 @@ internal sealed class DayPanel : Panel
             line.KeyDown += (_, e) => OnItemKey(line, e);
         }, Untip);
         foreach (NoteLine line in AllDay.Lines) Tip(line, line.ToolTipText);
+        Timeline.Canvas.Zone = zone;
         Timeline.Canvas.Bind(day, notes.Where(n => n.IsTimed).ToArray(), today ? nowMinute : null);
         ResumeLayout(false);
         PerformLayout();
@@ -732,7 +733,9 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
     /// <summary>Výška skutečného intervalu v pixelech (bez prodloužení).</summary>
     public int RealHeight => RealBottom - RealTop;
 
-    public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount);
+    public string? Warning { get; init; }
+    public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount) +
+        (Warning == null ? "" : ", " + Warning);
     public override AccessibleRole Role => AccessibleRole.ListItem;
     public override string DefaultAction => "Upravit";
     public override bool Contains(Guid id) => Note.Id == id;
@@ -747,7 +750,7 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
         {
             TimeSlot slot = Note.Time!.Value;
             string text = Note.Text + (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
-                (TimeText.Warning(Note.From, slot, TimeZoneInfo.Local) is { } warning ? " · " + warning : "") + Environment.NewLine + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ") · " +
+                (Warning is { } warning ? " · " + warning : "") + Environment.NewLine + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ") · " +
                 NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")";
             if (Placement.ConcurrentCount > 0) text += Environment.NewLine + $"Souběžně s dalšími událostmi: {Placement.ConcurrentCount}";
             if (Placement.Extended) text += Environment.NewLine + "Blok je kvůli čitelnosti vyšší než skutečná délka.";
@@ -868,6 +871,8 @@ internal sealed class TimelineCanvas : Control
 
     public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; Font = font; }
 
+    internal TimeZoneInfo Zone = TimeZoneInfo.Local;
+
     public void Bind(DateOnly day, CalendarNote[] notes, int? nowMinute)
     {
         Day = day;
@@ -932,6 +937,7 @@ internal sealed class TimelineCanvas : Control
             if (p.Hidden) continue;
             var item = new EventItem(byId[p.Id], Day, p, YFor(p.StartMinute), YFor(p.EndMinute))
             {
+                Warning = TimeText.Warning(byId[p.Id].From, byId[p.Id].Time!.Value, Zone),
                 Bounds = Box(p.Column, p.ColumnSpan, p.ColumnCount, p.VisualStart, p.VisualEnd),
             };
             events.Add(item);
@@ -1126,11 +1132,12 @@ internal sealed class TimelineCanvas : Control
         int left = textLeft + marker + LogicalToDeviceUnits(6), right = r.Right - pad;
         var single = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
         TimeSlot slot = item.Note.Slice(Day);
+        string markerText = item.Warning == null ? "" : "⚠ ";
         int top = r.Y + pad / 2;
         if (r.Height < lineHeight * 2 + pad)
         {
             // Jednořádkový blok: „09:00 Název“.
-            string start = TimeText.Format(slot.StartMinute) + " ";
+            string start = markerText + TimeText.Format(slot.StartMinute) + " ";
             int width = TextRenderer.MeasureText(g, start, _small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(g, start, _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleLeft = Math.Min(right, left + width);
@@ -1138,7 +1145,7 @@ internal sealed class TimelineCanvas : Control
         }
         else
         {
-            TextRenderer.DrawText(g, TimeText.FormatSlot(slot), _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
+            TextRenderer.DrawText(g, markerText + TimeText.FormatSlot(slot), _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleTop = top + lineHeight;
             TextRenderer.DrawText(g, item.Note.Text, _font, new Rectangle(textLeft, titleTop, Math.Max(0, right - textLeft), Math.Max(0, r.Bottom - titleTop - pad / 2)), _tokens.Text,
                 TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
