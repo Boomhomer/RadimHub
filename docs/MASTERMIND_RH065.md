@@ -615,3 +615,9 @@ Nejbližší produktové téma je vyhledávání a navigace. Review již vyhodno
 
 Nerozšiřovat bez dalšího schválení funkční rozsah. Zachovat Nice to Have pro XLSX/CSV, kandidátní status rozšířených diagramů a vlastních datových polí, odklad .xmind a dosavadní produktová rozhodnutí. Specifikaci označit jako produktovou verzi 1.0 až po společném vyhodnocení zbývajících bodů a nezávislého review. Produktová verze dokumentu není verzí aplikace ani souhlasem se zahájením implementace.
 
+
+## Stav předání MM-01
+
+17. 12. 2026 schváleno MM-01A–H na feature/mastermind z main bda4b8d po vydání Calendaru. Cílem je funkční editor v Shellu pro jeden list, čtyři struktury, přímou a hromadnou editaci včetně grafiky, historii a bezpečný místní .mmind se zotavením podle § 0. Jen cílené ověření do 10 minut celkem, 20–50 a 200 uzlů, do 10 MB, oba motivy, snímky čtyř struktur a inspektoru. Průběžné commity a push schváleny. Vývojový Release win-x64 mimo current, bez vydání, merge, MM-02 a MM-03.
+
+A hotovo. SkiaSharp 3.119.4 v self-contained win-x64, Segoe UI „Příliš žluťoučký kůň úpěl“, kontrola glyfů a PNG, zaoblený tvar a spojnice, inverze transformace při 140 % a zásah uvnitř, společná kresba do PDF. Export v aplikaci zůstává MM-02. Následuje model a geometrie.
