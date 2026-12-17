@@ -8,8 +8,10 @@ internal static partial class UiTests
 
     private static void RegisterTimed(Action<string, Action> run, string? screenshots)
     {
+        run("RV-02: stale outside click must not submit the next generation", DeferredClick);
+        run("RV-02: Enter dispatch after focus change and deactivation", EnterDispatch);
         run("UI CAL-S1: legacy editor keeps hidden time and details of a restored entry", LegacyEditorKeepsHidden);
-        run("UI CAL-S1: legacy editor refuses a range for a timed entry and keeps the draft open", LegacyEditorRefusesRange);
+        run("UI CAL-S1: editor refuses a reversed range for a timed entry and keeps the draft open", EditorRange);
         if (screenshots != null) run("UI CAL-S1: refused range screenshots in both themes", () => TimedScreenshots(screenshots));
     }
 
@@ -27,6 +29,48 @@ internal static partial class UiTests
         return (new Host(temp, theme: theme), timed, detailed);
     }
 
+    private static void DeferredClick()
+    {
+        using var host = new Host();
+        host.W.OpenNew(Wednesday);
+        host.Type("first");
+        var down = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        down.Invoke(host.W.DayView.AllDay, [new MouseEventArgs(MouseButtons.Left, 1, 2, 2, 0)]);
+        int generation = host.Editor.Generation;
+        Assert.True(host.W.TryCommit(true) && host.Editor.Generation != generation);
+        host.Editor.TextField.Text = "second";
+        Pump();
+        Assert.True(host.Editor.Active && host.Editor.Draft == "second" && host.Notes.Single().Text == "first",
+            "Queued click committed the next draft");
+        host.W.CancelEdit();
+    }
+
+    private static void EnterDispatch()
+    {
+        var (host, timed, _) = RestoredHost();
+        using (host)
+        {
+            host.W.OpenEdit(timed.Id, Wednesday);
+            int generation = host.Editor.Generation, submits = 0, writes = 0;
+            host.Editor.Submit += (_, _) => submits++;
+            host.W.Book.Changed += (_, _) => writes++;
+            host.Type("new title");
+            host.Editor.DetailField.Focus();
+            Pump();
+            Assert.True(Focused() == host.Editor.DetailField);
+            Key(Keys.Enter);
+            Assert.True(submits == 0 && writes == 0 && host.Editor.Generation == generation &&
+                host.W.Book.Document.Find(timed.Id) == timed && host.Editor.Draft == "new title");
+            host.Editor.TextField.Focus();
+            SetFocus(0);
+            Application.DoEvents();
+            Assert.True(Focused() == host.Editor.TextField);
+            Key(Keys.Enter);
+            Assert.True(submits == 1 && writes == 1 && host.Editor.Generation != generation &&
+                host.W.Book.Document.Find(timed.Id) == timed with { Text = "new title" });
+        }
+    }
+
     private static void LegacyEditorKeepsHidden()
     {
         var (host, timed, detailed) = RestoredHost();
@@ -34,8 +78,15 @@ internal static partial class UiTests
         {
             host.W.OpenEdit(timed.Id, Wednesday);
             Pump();
+            int generation = host.Editor.Generation, submits = 0, writes = 0;
+            host.Editor.Submit += (_, _) => submits++;
+            host.W.Book.Changed += (_, _) => writes++;
             host.Type("Porada týmu – posunuto");
-            Key(Keys.Enter);
+            Assert.True(host.Editor.Generation == generation && host.Editor.NoteId == timed.Id);
+            var modifiers = Control.ModifierKeys;
+            Key(Keys.Enter, host.Editor.TextField);
+            Assert.True(submits == 1 && writes == 1 && !host.Editor.Active,
+                $"Enter: modifiers={modifiers}, submits={submits}, writes={writes}, generation={generation}->{host.Editor.Generation}, notice={host.W.NoticeText}");
             Assert.Equal(timed with { Text = "Porada týmu – posunuto" }, host.W.Book.Document.Find(timed.Id));
 
             host.W.OpenEdit(timed.Id, Wednesday);
@@ -56,7 +107,7 @@ internal static partial class UiTests
         }
     }
 
-    private static void LegacyEditorRefusesRange()
+    private static void EditorRange()
     {
         var (host, timed, _) = RestoredHost();
         using (host)
@@ -64,17 +115,17 @@ internal static partial class UiTests
             byte[] before = File.ReadAllBytes(host.Temp.File);
             host.W.OpenEdit(timed.Id, Wednesday);
             host.Type("Porada týmu – dva dny");
-            host.Editor.ToField.Text = "3. 12. 2026";
+            host.Editor.ToField.Text = "1. 12. 2026";
             host.Editor.TextField.Focus();
             Key(Keys.Enter);
-            Assert.True(host.Editor.Active && host.W.MessageIsError && host.W.NoticeText!.Contains("má čas"),
+            Assert.True(host.Editor.Active && host.W.MessageIsError && host.W.NoticeText!.Contains("Konec"),
                 "Range for a timed entry must be refused with an explanation");
             Assert.Equal("Porada týmu – dva dny", host.Editor.TextField.Text);
             Assert.SameBytes(before, host.Temp.File);
-            host.Editor.ToField.Text = "";
+            host.Editor.ToField.Text = "3. 12. 2026";
             host.Editor.TextField.Focus();
             Key(Keys.Enter);
-            Assert.Equal(timed with { Text = "Porada týmu – dva dny" }, host.W.Book.Document.Find(timed.Id));
+            Assert.Equal(timed with { Text = "Porada týmu – dva dny", To = Wednesday.AddDays(1), Time = new(Meeting.StartMinute, Meeting.DurationMinutes + 1440) }, host.W.Book.Document.Find(timed.Id));
         }
     }
 
@@ -87,7 +138,7 @@ internal static partial class UiTests
             using (host)
             {
                 host.W.OpenEdit(timed.Id, Wednesday);
-                host.Editor.ToField.Text = "3. 12. 2026";
+                host.Editor.ToField.Text = "1. 12. 2026";
                 host.Editor.TextField.Focus();
                 Key(Keys.Enter);
                 Pump(20);

@@ -19,7 +19,7 @@ internal sealed record ShellOverview(string State, bool Warning, int Modules, in
 }
 
 /// <summary>Položka přehledu Calendaru; <see cref="Time"/> má jen časovaná událost (RH-077 O10).</summary>
-internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind, TimeSlot? Time = null);
+internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind, TimeSlot? Time = null, bool AllDay = false);
 
 /// <summary>
 /// Upcoming notes as read on <see cref="Today"/>. <see cref="TodayCount"/> counts every note on that day, multi-day notes
@@ -150,9 +150,9 @@ internal sealed class HomeDashboardData
                 {
                     CalendarDocument document = await Task.Run(read);
                     IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(document, today);
-                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind, note.Time)).ToArray();
+                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind, note.Time, note.AllDay)).ToArray();
                     int onToday = notes.Count(note => note.From <= today && note.To >= today);
-                    int eventsToday = notes.Count(note => note.IsTimed && note.From <= today && note.To >= today);
+                    int eventsToday = notes.Count(note => (note.IsTimed || note.AllDay) && note.Covers(today));
                     next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null, onToday,
                         eventsToday);
                 }
@@ -611,9 +611,14 @@ public sealed class HomeDashboard : Control
     internal static string When(CalendarEntry entry, DateOnly? today)
     {
         // RH-077 O10: a timed event shows its start; today's events only the time ("09:00"), others "Zítra 10:00".
-        if (entry.Time is { } slot)
+        if (entry.AllDay)
+            return "Celý den · " + (entry.From == entry.To ? Day(entry.From, today) :
+                Day(entry.From, today) + " – " + entry.To.ToString("d. M.", Czech));
+        if (entry.Time is { } slot && today is { } now && entry.From < now)
+            return "do " + entry.To.ToString("d. M.", Czech) + " " + TimeText.FormatEnd(slot.EndMinute);
+        if (entry.Time is { } timedSlot)
         {
-            string start = TimeText.Format(slot.StartMinute);
+            string start = TimeText.Format(timedSlot.StartMinute);
             return today is { } current && entry.From == current ? start : Day(entry.From, today) + " " + start;
         }
         // A note that already runs ends on a date, like the Calendar's own "do 8. 12." (never "do Dnes" or "do Zítra").

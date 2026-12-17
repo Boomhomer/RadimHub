@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Stav 14. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-077 a schválenou návrhovou dokumentaci Harvesteru. Začínej zde a otevírej jen dokumenty relevantní pro aktuální úkol.
+Stav 17. 12. 2026. Aktuální vydání zahrnuje Calendar 0.7.0 a Shell 0.12.1.
 
 ## Začni zde
 
@@ -19,6 +19,7 @@ Stav 14. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 | System Tray RH-071 | Vydáno 14. 12. 2026 včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. | [Rozsah, ověření a předání](SYSTEM_TRAY_RH071.md) |
 | ADX RH-072 | Vydáno 13. 12. 2026 včetně RH-061 a RH-069. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. | [Rozsah](ADAPTIVE_DESKTOP_EXPERIENCE.md), [Domů](ADX_01.md), [InfoCenter](ADX_02.md), [vydání a ověření](ADX_03.md) |
 | Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`. | [Etapa a stav předání](MEMOIR_RH079.md) |
+| Calendar CAL-EVT | Vydáno 17. 12. 2026 včetně R02. Přímá manipulace a opakování zůstávají v roadmapě. | [Etapa](CALENDAR_CAL_EVT.md), [návod a migrace](KALENDAR.md#návod) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
@@ -37,7 +38,7 @@ Stav 14. 12. 2026. Centrální rozcestník zahrnuje vydání ADX, Calendaru RH-0
 - Při integraci aktivních etap slučovat i změny ROADMAP.md, zachovat RH-ID, požadavky jiných modulů a novější schválené informace. Nepřebírat starší celou roadmapu přes novější.
 - Zachovat existující cesty a relativní odkazy; fyzické přeuspořádání do podsložek není součástí tohoto vydání.
 - `artifacts/` zůstává lokální a ignorovaný; předávací dokumentace uvádí důkazy a omezení podle AGENTS.md.
-- Integrace zachovává 13 dokumentů Harvesteru a 27 souborů referenčního Migration Kitu. Calendar má jediný dokument etapy [CALENDAR_RH077](CALENDAR_RH077.md).
+- Integrace zachovává 13 dokumentů Harvesteru a 27 souborů referenčního Migration Kitu. Na RH-077 navazuje CAL-EVT.
 
 ## Katalog dokumentů
 
@@ -71,6 +72,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 ### Calendar
 
+- [CALENDAR_CAL_EVT](CALENDAR_CAL_EVT.md)
 - [CALENDAR_RH077](CALENDAR_RH077.md)
 - [KALENDAR](KALENDAR.md)
 - [KALENDAR_KA](KALENDAR_KA.md)

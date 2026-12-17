@@ -12,7 +12,7 @@ public sealed record CalendarLoad(CalendarDocument Document, string? Error, bool
 /// Poškozený nebo neznámý soubor a zjištěná externí změna zablokují zápis.
 /// Chybové zprávy neobsahují text poznámek.
 /// <para>
-/// RH-077: první zápis, který existující soubor schématu 1 převede na schéma 2, jde přes
+/// RH-077: každý zápis, který zvýší schéma existujícího souboru, jde přes
 /// <see cref="DocumentFile.WriteMigration"/>: kandidát se nejdřív ověří, pak vznikne a ověří se přesná
 /// kopie právě převáděného originálu v podsložce <see cref="MigrationDirectoryName"/> a teprve potom se
 /// kandidát publikuje pod kontrolou revize a zámku. Po zápisu se soubor přečte zpět. Nejistý výsledek
@@ -41,7 +41,7 @@ public sealed class CalendarStore
     }
 
     public string FilePath => _file.FilePath;
-    /// <summary>Složka ochranných kopií před převodem na schéma 2.</summary>
+    /// <summary>Složka ochranných kopií před zvýšením schématu.</summary>
     public string MigrationDirectory { get; }
     /// <summary>Důvod trvalého zablokování zápisu, nebo null.</summary>
     public string? BlockReason { get { lock (_gate) return _blocked; } }
@@ -107,7 +107,8 @@ public sealed class CalendarStore
     {
         error = null;
         if (_blocked != null) { error = _blocked; return false; }
-        bool migrate = _diskSchema == CalendarDocument.OriginalSchema && document.Schema > CalendarDocument.OriginalSchema;
+        if (_diskSchema > document.Schema) { error = "Snížení schématu Calendaru není povoleno."; return false; }
+        bool migrate = _diskSchema < document.Schema;
         byte[] candidate;
         // Dokument je validovaný už při vytvoření. Převod schématu navíc ověří, že se z bajtů načte týž dokument.
         try { candidate = migrate ? Verified(document) : document.ToJson(); }

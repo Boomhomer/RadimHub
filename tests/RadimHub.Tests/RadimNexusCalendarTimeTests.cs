@@ -25,6 +25,8 @@ internal static partial class RadimNexusTests
     private static void CalendarTimeLabels()
     {
         var today = new DateOnly(2026, 12, 6);
+        Check(HomeDashboard.When(new(today, today, "Volno", NoteKind.Volno, AllDay:true), today) == "Celý den · Dnes", "All day");
+        Check(HomeDashboard.When(new(today.AddDays(-1), today, "Spoj", NoteKind.Jine, new(1439,2)), today).EndsWith("00:01"), "Continuation");
         var nine = new CalendarEntry(today, today, "Porada", NoteKind.Jine, new TimeSlot(9 * 60, 60));
         var tomorrow = new CalendarEntry(today.AddDays(1), today.AddDays(1), "Schůzka", NoteKind.Jine, new TimeSlot(10 * 60, 30));
         var later = new CalendarEntry(today.AddDays(3), today.AddDays(3), "Servis", NoteKind.Jine, new TimeSlot(8 * 60 + 30, 15));

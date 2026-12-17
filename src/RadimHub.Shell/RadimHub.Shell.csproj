@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.12.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>0.12.1</Version></PropertyGroup>
+<PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
+</PropertyGroup>
+<ItemGroup Condition="'$(CalendarCandidate)' == 'true'">
+  <AssemblyMetadata Include="CalendarCandidateRoot" Value="$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data" />
+</ItemGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
 <PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>

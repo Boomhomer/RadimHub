@@ -150,7 +150,7 @@ internal static partial class TransferTests
         {
             (Doc(1, V1Note(With(("start", "09:00"), ("durationMinutes", 30)))), "schema 1 with time"),
             (Doc(1, V1Note(With(("detail", "x")))), "schema 1 with detail"),
-            (Doc(3, V1Note()), "schema 3"),
+            (Doc(4, V1Note()), "schema 4"),
             (Doc(2, V1Note(With(("start", "09:00")))), "start only"),
             (Doc(2, V1Note(With(("durationMinutes", 30)))), "duration only"),
             (Doc(2, V1Note(With(("start", "23:00"), ("durationMinutes", 61)))), "past midnight"),

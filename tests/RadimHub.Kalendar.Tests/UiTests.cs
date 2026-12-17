@@ -18,6 +18,7 @@ internal static partial class UiTests
 
     public static void Register(Action<string, Action> run, string? screenshots, bool realClipboard = false)
     {
+        run("CAL-EVT UI", () => Modern(screenshots));
         run("UI: Enter saves and prepares the next entry, Esc discards it", EnterAndEscape);
         run("UI: moving between text, kind and date keeps the entry open", FieldsKeepEntry);
         run("UI: click elsewhere saves non-empty text and drops empty entry", ClickElsewhere);
@@ -26,7 +27,7 @@ internal static partial class UiTests
         run("UI: week change and Home keep unsaved text on save failure", SaveFailureKeepsDraft);
         run("UI: multi-day note across week and year boundary", MultiDay);
         run("UI: Delete removes note, Delete in text only edits text, undo for 10 s", DeleteAndUndo);
-        run("UI: keyboard moves between days and notes, Enter opens entry", Keyboard);
+        run("UI: keyboard selects days in week, Enter edits only in day", Keyboard);
         run("UI: today highlight follows midnight", Midnight);
         run("UI: corrupt file shows error and keeps text open", CorruptFile);
         run("UI: closing saves draft or offers copy without exception", () => Shutdown(realClipboard: false));
@@ -119,9 +120,11 @@ internal static partial class UiTests
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, int msg, nint wParam, nint lParam);
 
     /// <summary>Stisk klávesy na prvku s fokusem: stejná cesta jako smyčka zpráv WinForms.</summary>
-    private static void Key(Keys key)
+    private static void Key(Keys key, Control? expectedTarget = null)
     {
         Control target = Focused() ?? throw new InvalidOperationException("No focused control (and none remembered by the active form)");
+        if (expectedTarget != null && target != expectedTarget)
+            throw new InvalidOperationException($"Key {key}: expected focus on {expectedTarget.Name}, actual {target.Name}, modifiers {Control.ModifierKeys}");
         var message = Message.Create(target.Handle, 0x0100, (nint)key, 0);
         if (!target.PreProcessMessage(ref message)) SendMessage(target.Handle, 0x0100, (nint)key, 0);
         Pump(2);
@@ -191,7 +194,7 @@ internal static partial class UiTests
         host.Type("Tohle zahodím");
         Key(Keys.Escape);
         Assert.True(!host.Editor.Active && host.Notes.Count == 2, "Esc must discard the entry");
-        Assert.True(host.Row(Wednesday).Focused, "Focus returns to the day after Esc");
+        Assert.True(host.W.DayView.Header.Focused, "Focus returns to the day header after Esc");
         host.W.OpenNew(Wednesday);
         Pump();
         Key(Keys.Enter);
@@ -252,7 +255,11 @@ internal static partial class UiTests
         var down = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         down.Invoke(host.W.WeekTitle, [new MouseEventArgs(MouseButtons.Left, 1, 2, 2, 0)]);
         Pump();
-        Assert.True(!host.Editor.Active && host.Notes.Count == 3, "Click on header did not save");
+        Assert.True(host.Editor.Active && host.Notes.Count == 2, "Week header must leave the draft alone");
+        Click(host.Row(host.W.SelectedDay)); Pump();
+        Assert.True(host.Editor.Active && host.Notes.Count == 2, "Selecting the current day keeps the draft");
+        host.Editor.SaveButton.PerformClick();
+        Assert.True(host.Notes.Count == 3, "Save in day panel");
     }
 
     private static void KindDetection()
@@ -402,14 +409,21 @@ internal static partial class UiTests
         host.Row(Wednesday).Lines.Single(l => l.Note.Id == b.Id).Focus();
         Pump();
         Key(Keys.Delete);
+        Assert.True(host.Notes.Count == 3, "Week is read-only");
+        host.W.DayView.FocusNote(b.Id);
+        Pump();
+        Key(Keys.Delete);
         Assert.True(host.Notes.Count == 2 && host.W.UndoVisible, "Delete key or undo offer failed");
+        host.Row(Wednesday).Focus(); Pump();
+        Key(Keys.Control | Keys.Z);
+        Assert.True(host.Notes.Count == 2, "Week shortcut cannot undo a deletion");
         host.Time.Advance(TimeSpan.FromSeconds(9));
         host.W.UndoButton.PerformClick();
         Pump();
         Assert.True(host.W.Book.Document.On(Wednesday).Select(n => n.Id).SequenceEqual([a.Id, b.Id, c.Id]), "Undo order");
         Assert.True(!host.W.UndoVisible, "Undo offer must disappear");
 
-        host.Row(Wednesday).Lines.Single(l => l.Note.Id == c.Id).Focus();
+        host.W.DayView.FocusNote(c.Id);
         Pump();
         Key(Keys.Delete);
         host.Time.Advance(TimeSpan.FromSeconds(10));
@@ -419,7 +433,7 @@ internal static partial class UiTests
         Assert.Equal(2, host.Notes.Count);
 
         ToolStripItem delete = host.W.NoteMenu.Items["MenuDelete"]!;
-        Assert.True(delete.Text == "Smazat" && host.Row(Wednesday).Lines.All(l => l.ContextMenuStrip == host.W.NoteMenu), "Context menu");
+        Assert.True(delete.Text == "Smazat" && host.Row(Wednesday).Lines.All(l => l.ContextMenuStrip == null) && host.W.DayView.Lines.All(l => l.ContextMenuStrip == host.W.NoteMenu), "Context menu");
     }
 
     private static void Keyboard()
@@ -433,13 +447,17 @@ internal static partial class UiTests
         Key(Keys.Down);
         Assert.True(host.Row(Wednesday.AddDays(-1)).Lines.Single().Focused, "Down into note");
         Key(Keys.Enter);
+        Assert.True(!host.Editor.Active && host.W.SelectedDay == a.From, "Enter in week selects");
+        host.W.DayView.FocusNote(a.Id); Pump();
+        Key(Keys.Enter);
         Assert.True(host.Editor.Active && host.Editor.NoteId == a.Id && host.Editor.TextField.Focused, "Enter opens edit");
         Key(Keys.Escape);
-        Assert.True(host.Row(Wednesday.AddDays(-1)).Lines.Single().Focused, "Esc returns to note");
+        Assert.True(host.W.DayView.Lines.Single().Focused, "Esc returns to note in day panel");
+        host.Row(Wednesday.AddDays(-1)).Lines.Single().Focus(); Pump();
         Key(Keys.Down);
         Assert.True(host.Row(Wednesday).Focused, "Down to Wednesday");
         Key(Keys.Enter);
-        Assert.True(host.Editor.Active && host.Editor.HostDay == Wednesday && host.Editor.Mode == EditorMode.New, "Enter on day opens new entry");
+        Assert.True(!host.Editor.Active && host.W.SelectedDay == Wednesday, "Enter on day selects only");
         Key(Keys.Escape);
         Key(Keys.PageDown);
         Assert.Equal(new IsoWeek(2026, 50), host.W.Week);

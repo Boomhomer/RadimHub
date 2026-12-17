@@ -104,13 +104,14 @@ internal sealed class DayPanel : Panel
         IsToday = today;
         SuspendLayout();
         Header.Bind(day, today, notes.Count, notes.Count(n => n.IsTimed), TimeText.ClockChangeOn(zone, day));
-        AllDay.Bind(day, notes.Where(n => !n.IsTimed).ToArray(), _tokens, _dark, _font, line =>
+        AllDay.Bind(day, notes.Where(n => !n.IsTimed).OrderByDescending(n => n.AllDay).ToArray(), _tokens, _dark, _font, line =>
         {
             line.ContextMenuStrip = _menu;
             line.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) EditRequested?.Invoke(this, line); };
             line.KeyDown += (_, e) => OnItemKey(line, e);
         }, Untip);
         foreach (NoteLine line in AllDay.Lines) Tip(line, line.ToolTipText);
+        Timeline.Canvas.Zone = zone;
         Timeline.Canvas.Bind(day, notes.Where(n => n.IsTimed).ToArray(), today ? nowMinute : null);
         ResumeLayout(false);
         PerformLayout();
@@ -165,11 +166,11 @@ internal sealed class DayPanel : Panel
         Header.SetBounds(0, 0, width, header);
         int available = Math.Max(0, height - header);
         // Formulář události dostane celou potřebnou výšku, pokud pod ním zůstane aspoň pruh celodenních záznamů a kus osy
-        // (160 px); v nízkém okně má aspoň 200 px a vlastní posuv. Tlačítka Uložit a Zrušit tak bývají vidět bez posouvání.
+        // (138 px); v nízkém okně má vlastní posuv.
         int editor = 0;
         if (EditorArea.Editor != null)
         {
-            editor = Math.Min(EditorArea.PreferredHeightFor(width), Math.Max(LogicalToDeviceUnits(200), available - LogicalToDeviceUnits(160)));
+            editor = Math.Min(EditorArea.PreferredHeightFor(width), Math.Max(LogicalToDeviceUnits(200), available - LogicalToDeviceUnits(138)));
             editor = Math.Min(editor, available);
         }
         EditorArea.SetBounds(0, header, width, editor);
@@ -447,7 +448,7 @@ internal sealed class DayHeader : Control
 }
 
 /// <summary>
-/// Hostitel formuláře časované události v panelu dne (CAL-S3). Editor je stejná instance jako inline zápis v týdnu;
+/// Hostitel společného editoru poznámek a událostí v panelu dne,
 /// oblast jen určuje okraje a posuv, když je formulář vyšší než vyhrazené místo.
 /// </summary>
 internal sealed class EditorArea : Panel
@@ -459,7 +460,7 @@ internal sealed class EditorArea : Panel
         AutoScroll = true;
         DoubleBuffered = true;
         AccessibleRole = AccessibleRole.Grouping;
-        AccessibleName = "Formulář události";
+        AccessibleName = "Editor záznamu";
     }
 
     public NoteEditor? Editor { get; private set; }
@@ -521,20 +522,24 @@ internal sealed class AllDayList : Panel
     private ControlTokens _tokens = ControlTokens.Dark;
     private bool _dark = true;
 
+    private int EventCount => _lines.Count(l => l.Note.AllDay);
+    internal readonly FluentButton AddNote = new() { Text = "+ Poznámka", Name = "AddNote" };
+
     public AllDayList()
     {
         AutoScroll = true;
         DoubleBuffered = true;
-        AccessibleName = "Celý den a bez času";
+        Controls.Add(AddNote);
+        AccessibleName = "Celý den a poznámky dne";
         AccessibleRole = AccessibleRole.List;
     }
 
     public IReadOnlyList<NoteLine> Lines => _lines;
-    private int Title => LogicalToDeviceUnits(26);
+    private int Title => LogicalToDeviceUnits(34);
     private int LineHeight => LogicalToDeviceUnits(30);
     private int Pad => LogicalToDeviceUnits(6);
-    public int MinimumHeight => Title + Pad + (_lines.Count > 0 ? LineHeight * Math.Min(2, _lines.Count) : 0);
-    public int PreferredHeight => Title + Pad + _lines.Count * LineHeight + (_lines.Count > 0 ? Pad : 0);
+    public int MinimumHeight => 2 * Title + Pad + (_lines.Count > 0 ? LineHeight * Math.Min(2, _lines.Count) : 0);
+    public int PreferredHeight => 2 * Title + Pad + _lines.Count * LineHeight + (_lines.Count > 0 ? Pad : 0);
 
     public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; }
 
@@ -559,7 +564,7 @@ internal sealed class AllDayList : Panel
             Controls.Remove(line);
             line.Dispose();
         }
-        AccessibleName = notes.Count == 0 ? "Celý den a bez času: žádné záznamy" : $"Celý den a bez času: {notes.Count}";
+        AccessibleName = notes.Count == 0 ? "Celý den a poznámky dne: žádné záznamy" : $"Celý den a poznámky dne: {notes.Count}";
         ResumeLayout(false);
         PerformLayout();
         Invalidate();
@@ -569,6 +574,10 @@ internal sealed class AllDayList : Panel
     {
         _tokens = tokens; _dark = dark;
         BackColor = tokens.Panel;
+        AddNote.BackColor = tokens.Panel;
+        AddNote.ForeColor = tokens.Text;
+        AddNote.Accent = KalendarPalette.Accent(dark);
+        AddNote.Font = font;
         foreach (NoteLine line in _lines) line.ApplyTheme(tokens, dark, font);
         Invalidate();
     }
@@ -579,8 +588,11 @@ internal sealed class AllDayList : Panel
         if (PreferredHeight > ClientSize.Height && !VerticalScroll.Visible) width -= SystemInformation.VerticalScrollBarWidth;
         int y = AutoScrollPosition.Y + Title;
         int left = LogicalToDeviceUnits(10);
+        AddNote.SetBounds(width - left - LogicalToDeviceUnits(116), y + EventCount * LineHeight, LogicalToDeviceUnits(116), Title - Pad);
+        bool heading = false;
         foreach (NoteLine line in _lines)
         {
+            if (!heading && !line.Note.AllDay) { heading = true; y += Title; }
             line.SetBounds(left, y, Math.Max(0, width - left - LogicalToDeviceUnits(10)), LineHeight);
             y += LineHeight;
         }
@@ -607,11 +619,13 @@ internal sealed class AllDayList : Panel
         int top = AutoScrollPosition.Y;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         int x = LogicalToDeviceUnits(18);
-        string title = "Celý den a bez času";
+        string title = "Celý den";
+        TextRenderer.DrawText(g, "Poznámky dne", _small, new Rectangle(x, top + Title + EventCount * LineHeight,
+            Math.Max(0, AddNote.Left - x), Title), _tokens.Muted, flags);
         // Měření bez zkracování a svislého zarovnání: s nimi vrací WinForms příliš malou šířku a text by se překryl.
         Size size = TextRenderer.MeasureText(g, title, _small, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         TextRenderer.DrawText(g, title, _small, new Rectangle(x, top, ClientSize.Width - x, Title), _tokens.Muted, flags);
-        if (_lines.Count == 0)
+        if (EventCount == 0)
             TextRenderer.DrawText(g, "· žádné záznamy", _small, new Rectangle(x + size.Width + LogicalToDeviceUnits(4), top, ClientSize.Width, Title), _tokens.Muted, flags);
         using var line = new Pen(_tokens.Border);
         g.DrawLine(line, 0, ClientSize.Height - 1, ClientSize.Width, ClientSize.Height - 1);
@@ -719,7 +733,9 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
     /// <summary>Výška skutečného intervalu v pixelech (bez prodloužení).</summary>
     public int RealHeight => RealBottom - RealTop;
 
-    public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount);
+    public string? Warning { get; init; }
+    public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount) +
+        (Warning == null ? "" : ", " + Warning);
     public override AccessibleRole Role => AccessibleRole.ListItem;
     public override string DefaultAction => "Upravit";
     public override bool Contains(Guid id) => Note.Id == id;
@@ -733,7 +749,8 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
         get
         {
             TimeSlot slot = Note.Time!.Value;
-            string text = Note.Text + Environment.NewLine + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ") · " +
+            string text = Note.Text + (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
+                (Warning is { } warning ? " · " + warning : "") + Environment.NewLine + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ") · " +
                 NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")";
             if (Placement.ConcurrentCount > 0) text += Environment.NewLine + $"Souběžně s dalšími událostmi: {Placement.ConcurrentCount}";
             if (Placement.Extended) text += Environment.NewLine + "Blok je kvůli čitelnosti vyšší než skutečná délka.";
@@ -784,10 +801,10 @@ internal sealed class OverflowItem(DateOnly day, IReadOnlyList<CalendarNote> not
 
     public override string AccessibleName =>
         $"{Notes.Count} {(Notes.Count is >= 2 and <= 4 ? "další souběžné události" : Notes.Count == 1 ? "další souběžná událost" : "dalších souběžných událostí")}" +
-        (Notes.Count > 0 ? $" od {TimeText.Format(Notes.Min(n => n.Time!.Value.StartMinute))}, Enter zobrazí seznam" : "");
+        (Notes.Count > 0 ? $" od {TimeText.Format(Notes.Min(n => n.Slice(Day).StartMinute))}, Enter zobrazí seznam" : "");
 
     public override string ToolTipText => "Další souběžné události:" + Environment.NewLine +
-        string.Join(Environment.NewLine, Notes.Take(12).Select(n => TimeText.FormatSlot(n.Time!.Value) + " " + n.Text)) +
+        string.Join(Environment.NewLine, Notes.Take(12).Select(n => TimeText.FormatSlot(n.Slice(Day)) + " " + n.Text)) +
         (Notes.Count > 12 ? Environment.NewLine + "…" : "");
 }
 
@@ -854,6 +871,8 @@ internal sealed class TimelineCanvas : Control
 
     public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; Font = font; }
 
+    internal TimeZoneInfo Zone = TimeZoneInfo.Local;
+
     public void Bind(DateOnly day, CalendarNote[] notes, int? nowMinute)
     {
         Day = day;
@@ -898,7 +917,11 @@ internal sealed class TimelineCanvas : Control
         _dirty = false;
         _arrangedWidth = Width;
         Guid? current = Current switch { EventItem e => e.Note.Id, OverflowItem o => o.Notes.FirstOrDefault()?.Id, _ => null };
-        TimelineResult result = TimelineLayout.Arrange(_notes.Select(TimelineInput.Of), MinimumMinutes, MaxColumns);
+        TimelineResult result = TimelineLayout.Arrange(_notes.Select(n =>
+        {
+            var part = n.Slice(Day);
+            return new TimelineInput(n.Id, n.Sequence, part.StartMinute, part.EndMinute);
+        }), MinimumMinutes, MaxColumns);
         Result = result;
         Dictionary<Guid, CalendarNote> byId = _notes.ToDictionary(n => n.Id);
         int area = Math.Max(1, AreaRight - AreaLeft), gap = LogicalToDeviceUnits(3);
@@ -914,6 +937,7 @@ internal sealed class TimelineCanvas : Control
             if (p.Hidden) continue;
             var item = new EventItem(byId[p.Id], Day, p, YFor(p.StartMinute), YFor(p.EndMinute))
             {
+                Warning = TimeText.Warning(byId[p.Id].From, byId[p.Id].Time!.Value, Zone),
                 Bounds = Box(p.Column, p.ColumnSpan, p.ColumnCount, p.VisualStart, p.VisualEnd),
             };
             events.Add(item);
@@ -1107,12 +1131,13 @@ internal sealed class TimelineCanvas : Control
         KalendarPalette.DrawMarker(g, new RectangleF(textLeft, r.Y + pad / 2f + (lineHeight - marker) / 2f + 1, marker, marker), item.Note.Kind, _dark);
         int left = textLeft + marker + LogicalToDeviceUnits(6), right = r.Right - pad;
         var single = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
-        TimeSlot slot = item.Note.Time!.Value;
+        TimeSlot slot = item.Note.Slice(Day);
+        string markerText = item.Warning == null ? "" : "⚠ ";
         int top = r.Y + pad / 2;
         if (r.Height < lineHeight * 2 + pad)
         {
             // Jednořádkový blok: „09:00 Název“.
-            string start = TimeText.Format(slot.StartMinute) + " ";
+            string start = markerText + TimeText.Format(slot.StartMinute) + " ";
             int width = TextRenderer.MeasureText(g, start, _small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(g, start, _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleLeft = Math.Min(right, left + width);
@@ -1120,7 +1145,7 @@ internal sealed class TimelineCanvas : Control
         }
         else
         {
-            TextRenderer.DrawText(g, TimeText.FormatSlot(slot), _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
+            TextRenderer.DrawText(g, markerText + TimeText.FormatSlot(slot), _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleTop = top + lineHeight;
             TextRenderer.DrawText(g, item.Note.Text, _font, new Rectangle(textLeft, titleTop, Math.Max(0, right - textLeft), Math.Max(0, r.Bottom - titleTop - pad / 2)), _tokens.Text,
                 TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);

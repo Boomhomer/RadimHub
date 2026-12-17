@@ -8,12 +8,12 @@ namespace RadimHub.Modules.Kalendar.Data;
 /// Neměnný obsah kalendáře. Operace vracejí nový dokument, takže při chybě uložení
 /// stačí ponechat předchozí instanci a data v paměti zůstanou beze změny.
 /// Číslo schématu je součástí stavu (RH-077): dokument zůstává ve schématu 1, dokud nepoužije čas nebo
-/// podrobnosti; po přechodu na schéma 2 už ho žádná operace nevrátí zpět (<see cref="Schema"/>).
+/// podrobnosti; celodenní událost či přesah vyžaduje 3. Schéma neklesá (<see cref="Schema"/>).
 /// </summary>
 public sealed class CalendarDocument
 {
     /// <summary>Nejvyšší schéma, které tato verze čte i zapisuje.</summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
     public const int OriginalSchema = 1;
     public static readonly CalendarDocument Empty = new([], 1, OriginalSchema);
 
@@ -24,7 +24,7 @@ public sealed class CalendarDocument
         Schema = schema;
     }
 
-    /// <summary>Schéma dokumentu: 1 (původní), nebo 2 (čas a podrobnosti). Trvalé, nikdy neklesá.</summary>
+    /// <summary>Schéma dokumentu: 1 (původní), 2 (čas a podrobnosti), 3 (celý den a přesahy). Trvalé, nikdy neklesá.</summary>
     public int Schema { get; }
 
     /// <summary>Poznámky seřazené podle pořadí zápisu.</summary>
@@ -34,7 +34,7 @@ public sealed class CalendarDocument
 
     /// <summary>
     /// Vytvoří validovaný dokument. Výsledné schéma je nejvyšší z požadovaného <paramref name="schema"/>
-    /// a schématu, které vyžaduje obsah, takže schéma 2 se nikdy tiše neztratí.
+    /// a schématu, které vyžaduje obsah, včetně již dosaženého schématu 3.
     /// </summary>
     public static CalendarDocument Create(IEnumerable<CalendarNote> notes, long nextSequence, int schema = OriginalSchema)
     {
@@ -52,7 +52,7 @@ public sealed class CalendarDocument
         }
         if (nextSequence < 1 || nextSequence <= previous)
             throw new InvalidDataException("Calendar má neplatné další pořadí.");
-        return new(sorted, nextSequence, sorted.Any(n => n.UsesSchema2) ? CurrentSchema : schema);
+        return new(sorted, nextSequence, Math.Max(schema, sorted.Any(n => n.RequiresSchema3) ? 3 : sorted.Any(n => n.UsesSchema2) ? 2 : 1));
     }
 
     public CalendarNote? Find(Guid id)
@@ -124,12 +124,13 @@ public sealed class CalendarDocument
                 writer.WriteString("from", note.From.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("to", note.To.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("kind", KindName(note.Kind));
-                // Schéma 1 nové vlastnosti nezná; zapisují se jen ve schématu 2 a jen u záznamu, který je má.
+                // Schéma 1 nové vlastnosti nezná; čas a detail jsou od 2, allDay od 3.
                 if (note.Time is { } time)
                 {
                     writer.WriteString("start", FormatMinute(time.StartMinute));
                     writer.WriteNumber("durationMinutes", time.DurationMinutes);
                 }
+                if (note.AllDay) writer.WriteBoolean("allDay", true);
                 if (note.Detail is { } detail) writer.WriteString(DetailName, detail);
                 writer.WriteEndObject();
             }
@@ -140,9 +141,9 @@ public sealed class CalendarDocument
     }
 
     /// <summary>
-    /// Striktně načte schéma 1 nebo 2. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
+    /// Striktně načte schéma 1 až 3. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
     /// duplicitní nebo neúplné vlastnosti a neplatná data <see cref="InvalidDataException"/>. Schéma 1 nové
-    /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail.
+    /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail. Schéma 3 přidává allDay a přesahy.
     /// </summary>
     public static CalendarDocument FromJson(ReadOnlyMemory<byte> json)
     {
@@ -163,11 +164,16 @@ public sealed class CalendarDocument
         foreach (JsonElement item in notes.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Soubor kalendáře obsahuje neplatnou poznámku.");
-            bool hasTime = false, hasDetail = false;
+            bool allDay = false, hasTime = false, hasDetail = false;
             if (version == OriginalSchema) Known(item, NoteNames, []);
             else
             {
-                HashSet<string> optional = Known(item, NoteNames, [.. TimeNames, DetailName]);
+                HashSet<string> optional = Known(item, NoteNames, version >= 3 ? [.. TimeNames, DetailName, "allDay"] : [.. TimeNames, DetailName]);
+                if (optional.Contains("allDay"))
+                {
+                    if (item.GetProperty("allDay").ValueKind != JsonValueKind.True) throw new InvalidDataException("Neplatný příznak celodenní události.");
+                    allDay = true;
+                }
                 hasTime = optional.Contains(TimeNames[0]) || optional.Contains(TimeNames[1]);
                 if (hasTime && !(optional.Contains(TimeNames[0]) && optional.Contains(TimeNames[1])))
                     throw new InvalidDataException("Časovaná událost musí mít začátek i délku.");
@@ -179,13 +185,15 @@ public sealed class CalendarDocument
             {
                 // Délka se čte jako long a omezí před převodem: extrémní hodnoty nesmí přetéct.
                 long duration = Number(item, "durationMinutes");
-                if (duration is < 1 or > TimeSlot.MinutesPerDay) throw new InvalidDataException("Událost má neplatnou délku.");
+                if (duration is < 1 or > CalendarNote.MaxDays * TimeSlot.MinutesPerDay) throw new InvalidDataException("Událost má neplatnou délku.");
                 time = new TimeSlot(Minute(Text(item, "start")), (int)duration);
             }
             list.Add(new CalendarNote(id, Number(item, "sequence"), Text(item, "text"),
-                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind")), time, hasDetail ? Text(item, DetailName) : null));
+                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind")), time, hasDetail ? Text(item, DetailName) : null, allDay));
         }
-        return Create(list, next, version);
+        var result = Create(list, next, version);
+        if (result.Schema != version) throw new InvalidDataException("Obsah vyžaduje vyšší schéma.");
+        return result;
     }
 
     /// <summary>Minuta dne ve tvaru HH:mm (00:00–23:59, jen číslice 0–9).</summary>

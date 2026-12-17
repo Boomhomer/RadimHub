@@ -40,10 +40,14 @@ internal static partial class UiTests
         host.W.SetClipboard = copied.Add;
         Seed(host, "Porada týmu Alfa", new DateOnly(2026, 11, 30));
         FluentButton button = host.W.CopyWeekButton;
-        Assert.Equal("Kopírovat týden jako text", button.AccessibleName);
+        Assert.Equal("Kopírovat týden", button.AccessibleName);
         Assert.True((host.W.Tips.GetToolTip(button) ?? "").Contains("Ctrl+Shift+C"), "Tooltip names the shortcut");
         Assert.True(button.Visible && button.Parent == host.W.WeekTitle.Parent, "Button belongs to the week header");
         button.PerformClick();
+        Pump();
+        Assert.True(host.W.CopyMenu.Visible && host.W.CopyMenu.Items.Count == 2);
+        host.W.CopyMenu.Items[0].PerformClick();
+        host.W.CopyMenu.Close();
         Pump();
         Assert.Equal(1, copied.Count);
         Assert.True(copied[0].StartsWith("Týden 49 (30. 11. – 6. 12. 2026)") && copied[0].Contains("Po 30. 11.: Jiné – Porada týmu Alfa"), copied[0]);
@@ -53,6 +57,10 @@ internal static partial class UiTests
         host.W.ShowWeek(new IsoWeek(2026, 52));
         Pump();
         button.PerformClick();
+        Pump();
+        Assert.True(host.W.CopyMenu.Visible && host.W.CopyMenu.Items.Count == 2);
+        host.W.CopyMenu.Items[0].PerformClick();
+        host.W.CopyMenu.Close();
         Pump();
         Assert.True(copied[^1].StartsWith("Týden 52 (21. 12. – 27. 12. 2026)") && copied[^1].Contains("Čt 24. 12. (Štědrý den)"), copied[^1]);
     }

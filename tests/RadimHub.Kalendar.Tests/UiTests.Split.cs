@@ -248,7 +248,7 @@ internal static partial class UiTests
         AccessibleObject? focusedChild = canvas.AccessibilityObject.GetFocused();
         Assert.True(focusedChild?.Name == canvas.Current!.AccessibleName && (focusedChild.State & AccessibleStates.Focused) != 0, "Screen reader sees the focused item");
 
-        // Úprava a smazání stávajícími cestami: editor v levém dni, čas se neztratí.
+        // Úprava a smazání stávajícími cestami: editor v panelu dne, čas se neztratí.
         w.ShowWeek(w.Week, Wednesday); Pump();
         FocusEntry(host, Item(a));
         Key(Keys.Enter); Pump();
