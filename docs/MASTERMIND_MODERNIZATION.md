@@ -442,6 +442,13 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 
 ## 4. Průběžný stav realizace
 
+### MM-UX-04 · Vizuální galerie struktur a motivů (hotovo)
+
+- `Galleries.cs` implementuje `StructureGallery` (2×2 vektorové schématické náhledy všech 4 podporovaných struktur: *Myšlenková mapa*, *Logický strom*, *Organizační diagram*, *Volné rozložení* – bez přidání nových struktur) a `ThemeGallery` (karty továrních motivů *Modrý*, *Lesní*, *Noční* i vlastních motivů z `library.Themes` vykreslené ze skutečných barev a tvarů `MapTheme`).
+- Obě galerie jsou dostupné z horní nástrojové lišty (`PopupHost`) i přímo v kontextu *Plátno a list* pravého inspektoru.
+- Vlastní motivy lze v galerii odstranit s potvrzením (`UX-E02`); odstranění odebere pouze záznam z `Library.Themes` a nijak nezmění data ani vzhled otevřených či uložených souborů `.mmind` (které nesou vlastní `Background`, styly uzlů a `Theme`).
+- Ověřeno: `dotnet build src/Modules/Mastermind -c Release --no-restore` prošlo s 0 chybami a 0 varováními.
+
 ### MM-UX-03 · Kontextový inspektor, boční panely a `workspace.json` (hotovo)
 
 - `WorkspaceLayout.cs` + `WorkspaceLayoutStore` ukládají lokální rozložení (`LibraryOpen`, `InspectorOpen`, `LibraryWidth`, `InspectorWidth`, `ShowGrid`) do `Modules/Mastermind/workspace.json` (schéma 1) přes `RadimHub.Storage.DocumentFile`, `LocalStoragePath.Require` a `enterWriter` mimo `managed/maps` (bez zásahu do Backup V2; poškozený či změněný soubor se nepřepíše).

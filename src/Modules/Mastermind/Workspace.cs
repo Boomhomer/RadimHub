@@ -42,6 +42,8 @@ internal sealed partial class Workspace : UserControl
     private bool searchBarVisible = false;
     private PopupHost? structurePopup = null;
     private PopupHost? themePopup = null;
+    private StructureGallery? popupStructureGallery, inspectorStructureGallery;
+    private ThemeGallery? popupThemeGallery, inspectorThemeGallery;
     private readonly ContextMenuStrip menu = new();
     private float Dpi => DeviceDpi / 96f;
     private Point Middle => new(canvas.Width / 2, canvas.Height / 2);
@@ -87,6 +89,7 @@ internal sealed partial class Workspace : UserControl
         BuildToolbar();
         BuildLibrary(left);
         BuildInspector();
+        BuildGalleries();
         BindSplitters();
         BindInput();
 
@@ -247,11 +250,48 @@ internal sealed partial class Workspace : UserControl
         canvas.Invalidate();
     }
 
+    private void BuildGalleries()
+    {
+        popupStructureGallery = new StructureGallery(compact: false, mode =>
+        {
+            structurePopup?.Close();
+            SwitchStructure(mode);
+        });
+        structurePopup = new PopupHost(popupStructureGallery);
+
+        popupThemeGallery = new ThemeGallery(compact: false,
+            theme => { themePopup?.Close(); Apply(theme.Apply(Document), true); canvas.Focus(); },
+            () => { themePopup?.Close(); SaveCustomTheme(); },
+            name => { themePopup?.Close(); DeleteCustomTheme(name); });
+        themePopup = new PopupHost(popupThemeGallery);
+
+        inspectorStructureSlot.Controls.Clear();
+        inspectorStructureGallery = new StructureGallery(compact: true, SwitchStructure) { Dock = DockStyle.Top };
+        inspectorStructureSlot.Controls.Add(inspectorStructureGallery);
+
+        inspectorThemeSlot.Controls.Clear();
+        inspectorThemeGallery = new ThemeGallery(compact: true,
+            theme => { Apply(theme.Apply(Document), true); canvas.Focus(); },
+            SaveCustomTheme,
+            DeleteCustomTheme) { Dock = DockStyle.Top };
+        inspectorThemeSlot.Controls.Add(inspectorThemeGallery);
+
+        RefreshInspectorGalleries();
+    }
+
     private void OpenSearch() => FindTopic();
-    private void RefreshStructurePopup() { }
-    private void RefreshThemePopup() { }
-    private void RefreshThemeGalleries() { }
-    private void RefreshInspectorGalleries() { }
+    private void RefreshStructurePopup() => popupStructureGallery?.UpdateSelection(Document.Layout);
+    private void RefreshThemePopup() => popupThemeGallery?.RefreshItems(library.Themes, Document.Theme);
+    private void RefreshThemeGalleries()
+    {
+        popupThemeGallery?.RefreshItems(library.Themes, Document.Theme);
+        inspectorThemeGallery?.RefreshItems(library.Themes, Document.Theme);
+    }
+    private void RefreshInspectorGalleries()
+    {
+        inspectorStructureGallery?.UpdateSelection(Document.Layout);
+        inspectorThemeGallery?.RefreshItems(library.Themes, Document.Theme);
+    }
 
     internal void Theme(bool dark)
     {
@@ -266,6 +306,10 @@ internal sealed partial class Workspace : UserControl
         ApplyToolbarTheme(t, accent);
         ApplyLibraryTheme(t);
         ApplyInspectorTheme(t, accent);
+        popupStructureGallery?.ApplyTheme(dark, accent);
+        inspectorStructureGallery?.ApplyTheme(dark, accent);
+        popupThemeGallery?.ApplyTheme(dark, accent);
+        inspectorThemeGallery?.ApplyTheme(dark, accent);
         SyncInspector();
         SyncToolbarState();
     }
