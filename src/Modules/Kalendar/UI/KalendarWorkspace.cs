@@ -257,9 +257,17 @@ internal sealed class KalendarWorkspace : UserControl
         Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
         Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
         Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
-        Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden jako text", 40);
+        Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden", 40);
         _copyWeek.TabIndex = 3;
-        _copyWeek.Click += (_, _) => CopyWeek();
+        _copyWeek.Click += (_, _) =>
+        {
+            var menu = new ContextMenuStrip { Renderer = _menu.Renderer, BackColor = _tokens.Raised };
+            menu.Items.Add("Kopírovat jako text", null, (_, _) => CopyWeek());
+            menu.Items.Add("Kopírovat do týdne…", null, (_, _) => Post(ChooseWeek));
+            foreach (ToolStripItem item in menu.Items) item.ForeColor = _tokens.Text;
+            menu.Closed += (_, _) => menu.Dispose();
+            menu.Show(_copyWeek, 0, _copyWeek.Height);
+        };
         _previous.Font = _next.Font = _copyWeek.Font = new Font("Segoe MDL2 Assets", 10f);
         _previous.Click += (_, _) => ShowWeek(Week.Previous);
         _next.Click += (_, _) => ShowWeek(Week.Next);
@@ -267,10 +275,11 @@ internal sealed class KalendarWorkspace : UserControl
         _tips.SetToolTip(_previous, "Předchozí týden (Page Up)");
         _tips.SetToolTip(_next, "Další týden (Page Down)");
         _tips.SetToolTip(_todayButton, "Dnešní týden (Ctrl+Home)");
-        _tips.SetToolTip(_copyWeek, "Kopírovat týden jako text (Ctrl+Shift+C)");
+        _tips.SetToolTip(_copyWeek, "Kopírovat týden (Ctrl+Shift+C)");
         _search.Name = "Search";
-        _search.AccessibleName = "Hledat v poznámkách";
-        _search.PlaceholderText = "Hledat v poznámkách";
+        _search.AccessibleName = "Hledat v kalendáři";
+        _search.PlaceholderText = "Hledat v kalendáři";
+        _tips.SetToolTip(_search, "Hledat i podle období, například 2026-12-01..2026-12-07 porada");
         _search.Width = 240;
         _search.Margin = new(16, 0, 0, 0);
         _search.Anchor = AnchorStyles.Right;
@@ -682,7 +691,7 @@ internal sealed class KalendarWorkspace : UserControl
             {
                 DateOnly day = note.From < Today ? Today : note.From;
                 Guid id = note.Id;
-                bool timed = note.IsTimed;
+                bool timed = note.IsTimed || note.AllDay;
                 Post(() =>
                 {
                     if (!ShowWeek(IsoWeek.Of(day), day)) return;
@@ -733,7 +742,8 @@ internal sealed class KalendarWorkspace : UserControl
     {
         string Day(DateOnly d) => d == Today ? "dnes" : d == Today.AddDays(1) ? "zítra"
             : DateText.Czech.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] + " " + DateText.Short(d);
-        if (!note.IsMultiDay) return Day(note.From) + (note.Time is { } slot ? " " + TimeText.FormatSlot(slot) : "");
+        if (!note.IsMultiDay) return Day(note.From) + (note.Time is { } slot ? " " + TimeText.FormatSlot(slot) : note.AllDay ? " · celý den" : "");
+        if (note.AllDay) return "Celý den · " + DateText.NoteRange(note.From, note.To);
         if (note.From <= Today) return (note.From < Today ? "probíhá, " : "") + "do " + DateText.Short(note.To);
         return DateText.NoteRange(note.From, note.To);
     }
@@ -762,23 +772,33 @@ internal sealed class KalendarWorkspace : UserControl
             return;
         }
         if (NarrowShowsDay) SetNarrowDay(false); // výsledky jsou v týdenním panelu
-        IReadOnlyList<CalendarNote> found = CalendarQueries.Search(_book.Document, query);
+        DateOnly? first = null, until = null;
+        var terms = query.Trim().Split(' ', 2);
+        var dates = terms[0].Split("..");
+        if (dates.Length == 2 && DateOnly.TryParseExact(dates[0], "yyyy-MM-dd", out var from)
+            && DateOnly.TryParseExact(dates[1], "yyyy-MM-dd", out var last) && last >= from)
+        {
+            first = from;
+            until = last == DateOnly.MaxValue ? null : last.AddDays(1);
+            query = terms.Length > 1 ? terms[1] : "";
+        }
+        IReadOnlyList<CalendarNote> found = CalendarQueries.Search(_book.Document, query, first, until);
         _results.SuspendLayout();
         _resultsTitle.Text = found.Count switch
         {
             0 => "Nic nenalezeno.",
-            1 => "Nalezena 1 poznámka",
-            < 5 => $"Nalezeny {found.Count} poznámky",
-            _ => $"Nalezeno {found.Count} poznámek",
+            1 => "Nalezen 1 záznam",
+            < 5 => $"Nalezeny {found.Count} záznamy",
+            _ => $"Nalezeno {found.Count} záznamů",
         } + (found.Count > MaxResults ? $", zobrazeno prvních {MaxResults}" : "");
         foreach (CalendarNote note in found.Take(MaxResults))
         {
             string date = (note.IsMultiDay ? DateText.Range(note.From, note.To)
                 : DateText.Czech.DateTimeFormat.AbbreviatedDayNames[(int)note.From.DayOfWeek] + " " + DateText.Full(note.From))
-                + (note.Time is { } slot ? " " + TimeText.FormatSlot(slot) : "");
+                + (note.Time is { } slot ? " " + TimeText.FormatSlot(slot) : note.AllDay ? " · celý den" : "");
             var item = NewItem(note, date, "Result_" + note.Id.ToString("N"), _resultItems);
             _resultItems.Add(item);
-            item.Activated += (_, _) => { CalendarNote target = note; Post(() => OpenResult(target)); };
+            item.Activated += (_, _) => { CalendarNote target = note; Post(() => OpenResult(target, first)); };
             _results.Controls.Add(item);
         }
         _results.ResumeLayout(true);
@@ -788,14 +808,15 @@ internal sealed class KalendarWorkspace : UserControl
     }
 
     /// <summary>Otevře týden, ve kterém poznámka začíná, a zavře výsledky hledání.</summary>
-    internal bool OpenResult(CalendarNote note)
+    internal bool OpenResult(CalendarNote note, DateOnly? first = null)
     {
         if (!TryCommit(continueNew: false)) return false;
         _search.Text = "";
         RunSearch();
-        if (!ShowWeek(IsoWeek.Of(note.From), note.From)) return false;
+        DateOnly relevant = first.HasValue ? (first.Value > note.From ? first.Value : note.From) : note.Covers(SelectedDay) ? SelectedDay : note.Covers(Today) ? Today : note.From;
+        if (!ShowWeek(IsoWeek.Of(relevant), relevant)) return false;
         // Časovaná událost se otevře ve formuláři panelu dne (O9), poznámka bez času dostane fokus v týdnu.
-        OpenEdit(note.Id, note.From);
+        OpenEdit(note.Id, relevant);
         return true;
     }
 
@@ -1212,6 +1233,53 @@ internal sealed class KalendarWorkspace : UserControl
     /// Zkopíruje zobrazený týden jako prostý text. Rozepsaný text se nejdřív uloží, aby
     /// schránka odpovídala uloženým poznámkám. Text poznámek se nikam nezapisuje ani neloguje.
     /// </summary>
+    internal void ChooseWeek()
+    {
+        if (_book.Frozen || !TryCommit(false)) return;
+        var source = Week;
+        using var dialog = new Form
+        {
+            Text = "Kopírovat týden · " + DateText.WeekRange(source), StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false, MaximizeBox = false, BackColor = _tokens.Panel, ForeColor = _tokens.Text,
+            ClientSize = new Size(540, 420), MinimumSize = new Size(500, 400), AutoScaleMode = AutoScaleMode.Font,
+            Font = _font, Padding = new Padding(16)
+        };
+        var date = new DateTimePicker { Dock = DockStyle.Top, Value = source.Next.Monday.ToDateTime(TimeOnly.MinValue) };
+        var heading = new Label { Dock = DockStyle.Top, Height = 50, TextAlign = ContentAlignment.MiddleLeft };
+        var list = new ListBox { Dock = DockStyle.Fill, BackColor = _tokens.Panel, ForeColor = _tokens.Text,
+            BorderStyle = BorderStyle.None, HorizontalScrollbar = true };
+        var duplicates = new CheckBox { Dock = DockStyle.Bottom, Height = 40, Text = "Vytvořit další kopie i pro shodné položky" };
+        var apply = new FluentButton { Dock = DockStyle.Bottom, Height = 36, Primary = true,
+            Accent = KalendarPalette.Accent(_dark), ForeColor = KalendarPalette.OnAccent(_dark), DialogResult = DialogResult.OK };
+        dialog.Controls.AddRange([list, heading, date, duplicates, apply]);
+        IsoWeek Target() => IsoWeek.Of(DateOnly.FromDateTime(date.Value));
+        void Preview()
+        {
+            list.Items.Clear();
+            apply.Enabled = false;
+            try
+            {
+                var target = Target();
+                var plan = _book.PreviewWeek(source, target);
+                heading.Text = "Cílový týden " + DateText.WeekRange(target) + " · shody " + plan.Count(p => p.Duplicate);
+                foreach (var (draft, duplicate) in plan)
+                    list.Items.Add((duplicate ? "Shoda · " : "") + DateText.NoteRange(draft.From, draft.To) + "  " +
+                        (draft.AllDay ? "Celý den" : draft.Time is { } time ? TimeText.FormatSlot(time) : "Poznámka") + "  " + draft.Text);
+                int count = plan.Count(p => !p.Duplicate || duplicates.Checked);
+                apply.Text = $"Kopírovat ({count})";
+                apply.Enabled = count > 0;
+            }
+            catch (ArgumentOutOfRangeException) { heading.Text = "Zvolte bližší týden."; }
+        }
+        date.ValueChanged += (_, _) => { duplicates.Checked = false; Preview(); };
+        duplicates.CheckedChanged += (_, _) => Preview();
+        Preview();
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var result = _book.CopyWeek(source, Target(), duplicates.Checked);
+        if (!result.Success) ShowMessage(result.Error, error: true);
+        else ShowWeek(Target());
+    }
+
     internal bool CopyWeek()
     {
         if (_book.Frozen) return false;

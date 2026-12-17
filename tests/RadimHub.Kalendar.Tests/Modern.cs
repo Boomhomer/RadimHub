@@ -47,6 +47,19 @@ internal static partial class UiTests
             }
             w.DayView.Timeline.ScrollToMinute(480);
             Shot("day");
+            using var timer = new System.Windows.Forms.Timer { Interval = 200 };
+            bool preview = false;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var dialog = Application.OpenForms.Cast<Form>().Single(f => f.Text.StartsWith("Kopírovat týden"));
+                preview = dialog.Controls.OfType<ListBox>().Single().Items.Count == 5;
+                if (shots != null) Capture(dialog, Path.Combine(shots, "copy" + theme + ".png"));
+                dialog.Close();
+            };
+            timer.Start();
+            w.ChooseWeek();
+            Assert.True(preview && h.Notes.Count == 5);
             w.ShowDayOf(n.To);
             Assert.True(w.DayView.Blocks.Single().Placement.EndMinute == 45);
             w.OpenEdit(n.Id,n.To);

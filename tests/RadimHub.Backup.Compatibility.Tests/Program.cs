@@ -55,8 +55,9 @@ internal static class Program
             """{"schemaVersion":2,"section":"Overview","group":null,"search":null,"layout":null}"""u8.ToArray());
         var day = new DateOnly(2026, 12, 11);
         File.WriteAllBytes(Path.Combine(calendar, "calendar.json"), CalendarDocument.Create(
-            [new(Guid.Parse("ddfed1ee-a67c-4c12-ae26-ac92ba076f96"), 1, "Synthetic event", day, day,
-                NoteKind.Jine, new TimeSlot(540, 30), "Detail")], 2, CalendarDocument.CurrentSchema).ToJson());
+            [new(Guid.Parse("ddfed1ee-a67c-4c12-ae26-ac92ba076f96"), 1, "Synthetic event", day, day.AddDays(1),
+                NoteKind.Jine, new TimeSlot(1439, 30), "Detail"),
+             new(Guid.NewGuid(), 2, "All day", day, day, NoteKind.Jine, AllDay: true)], 3, CalendarDocument.CurrentSchema).ToJson());
         var registry = new BackupRegistry([
             ShellTransfer.Backup(new HubPaths(root)),
             RozcestnikTransfer.Backup(Path.Combine(root, "links.json")),
@@ -90,6 +91,24 @@ internal static class Program
 
         var prism = original.Single(c => c.Id == BackupComponentIds.ImageConverter);
         var calendarState = original.Single(c => c.Id == BackupComponentIds.Kalendar);
+        if (Environment.GetEnvironmentVariable("CAL_EVT_OLD_DLL") is { } path)
+        {
+            var context = new System.Runtime.Loader.AssemblyLoadContext("calendar-062", isCollectible: true);
+            var old = context.LoadFromAssemblyPath(path);
+            Ensure(old.GetName().Version!.ToString(3) == "0.6.2");
+            var type = old.GetType(typeof(CalendarTransfer).FullName!, true)!;
+            var payload = (await engine.ReadInternalAsync(v2Path, calendarState.Id)).SelectedPayload!;
+            try
+            {
+                type.GetMethod("Decode")!.Invoke(null, [payload.PayloadVersion, payload.Payload]);
+                throw new Exception("Old Calendar accepted schema 3");
+            }
+            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is JsonException or InvalidDataException)
+            {
+                Console.WriteLine("PASS Calendar 0.6.2 rejected real V2 Calendar payload: " + error.InnerException.GetType().Name);
+            }
+            context.Unload();
+        }
         var fixtures = new BackupComponent[]
         {
             prism with { PayloadVersion = 2, Payload = LegacyPrism(prism.Payload, 2) },

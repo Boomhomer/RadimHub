@@ -25,5 +25,20 @@ internal static partial class Program
         Assert.True(doc.Schema == 3 && doc.SameAs(book.Document) && doc.Notes.Last().AllDay && !doc.Notes.First().AllDay);
         Assert.True(CalendarTransfer.ToDocument(CalendarTransfer.ToPortable(doc)).SameAs(doc));
         Assert.True(!store.Save(old, out _));
+        Assert.True(CalendarQueries.Search(doc, "overnight", d.AddDays(1), d.AddDays(2)).Single().Id == id);
+        Assert.True(CalendarQueries.Search(doc, "midnight", d.AddDays(1)).Count == 0);
+        var source = IsoWeek.Of(new DateOnly(2026,12,31));
+        var target = source.Next;
+        var sunday = source.Sunday;
+        Assert.True(book.Add(new("before", source.Monday.AddDays(-1), source.Monday, NoteKind.Jine)).Success);
+        Assert.True(book.Add(new("all", sunday, sunday.AddDays(1), NoteKind.Jine, AllDay:true)).Success);
+        Assert.True(book.Add(new("overnight", sunday, sunday.AddDays(1), NoteKind.Jine, new(1439,2))).Success);
+        Assert.True(book.Add(new("note", sunday, sunday, NoteKind.Jine)).Success);
+        var original = book.Document;
+        Assert.True(book.PreviewWeek(source,target).Length == 3 && book.CopyWeek(source,target,false).Success);
+        Assert.True(book.Document.Notes.Take(original.Notes.Length).SequenceEqual(original.Notes));
+        Assert.True(book.Document.Notes.TakeLast(3).All(c => c.From == target.Sunday && original.Find(c.Id) == null));
+        Assert.True(book.PreviewWeek(source,target).All(p => p.Duplicate) && !book.CopyWeek(source,target,false).Success);
+        Assert.True(book.CopyWeek(source,target,true).Success && book.Document.Notes.Length == original.Notes.Length + 6);
     }
 }

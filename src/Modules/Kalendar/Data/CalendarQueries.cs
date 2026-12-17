@@ -71,11 +71,13 @@ public static class CalendarQueries
     /// Všechna slova dotazu se musí vyskytnout. Výsledky jsou seřazené podle začátku poznámky a v rámci dne
     /// jako <see cref="Agenda"/>. Podrobnosti jen rozšiřují prohledávaný text; bez nich se výsledky nemění.
     /// </summary>
-    public static IReadOnlyList<CalendarNote> Search(CalendarDocument document, string query)
+    public static IReadOnlyList<CalendarNote> Search(CalendarDocument document, string query, DateOnly? from = null, DateOnly? until = null)
     {
         string[] terms = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (terms.Length == 0) return [];
+        if (terms.Length == 0 && from == null && until == null) return [];
+        if (from >= until) return [];
         IEnumerable<CalendarNote> found = document.Notes
+            .Where(n => (from == null || n.To >= from) && (until == null || n.From < until))
             .Where(n =>
             {
                 string haystack = Fold(n.Text) + " " + Fold(NoteRules.Label(n.Kind));

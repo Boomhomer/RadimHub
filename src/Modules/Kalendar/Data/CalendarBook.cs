@@ -118,6 +118,26 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
         return result;
     }
 
+    internal (NoteDraft Draft, bool Duplicate)[] PreviewWeek(IsoWeek source, IsoWeek target)
+    {
+        int shift = target.Monday.DayNumber - source.Monday.DayNumber;
+        var existing = Document.Notes.Select(NoteRules.Draft).ToHashSet();
+        return Document.Notes.Where(n => n.From >= source.Monday && n.From <= source.Sunday)
+            .Select(n => NoteRules.Draft(n) with { From = n.From.AddDays(shift), To = n.To.AddDays(shift) })
+            .Select(d => (d, existing.Contains(d))).ToArray();
+    }
+
+    internal BookResult CopyWeek(IsoWeek source, IsoWeek target, bool includeDuplicates)
+    {
+        long sequence = Document.NextSequence;
+        var drafts = PreviewWeek(source, target).Where(p => includeDuplicates || !p.Duplicate).ToArray();
+        if (drafts.Length == 0) return BookResult.Fail("Žádné nové položky ke kopírování.");
+        if (sequence >= long.MaxValue - drafts.Length) return BookResult.Fail("Došlo pořadí záznamů.");
+        var copies = drafts.Select(p => new CalendarNote(Guid.NewGuid(), sequence++, p.Draft.Text, p.Draft.From,
+            p.Draft.To, p.Draft.Kind, p.Draft.Time, p.Draft.Detail, p.Draft.AllDay)).ToArray();
+        return Commit(CalendarDocument.Create(Document.Notes.Concat(copies), sequence, Document.Schema), copies[0]);
+    }
+
     public void ForgetUndo() => _deleted = null;
 
     private BookResult Commit(CalendarDocument next, CalendarNote note)

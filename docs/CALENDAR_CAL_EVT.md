@@ -513,3 +513,15 @@ PASS kontrola main a verzí. Implementace a testy zatím NOT RUN. Dále model a 
 01 hotovo. Ukládáme poslední dotčený den To pro průnik s původními dotazy, výlučná hranice celého dne je To + 1, časová From + start + durationMinutes. Pouze příznak allDay=true nebo přesah vyžaduje 3. Před zvýšením existujícího schématu WriteMigration ověří kopii a atomickou publikaci, po nejistém výsledku blokuje zápis. Bez automatického snížení. Kontejner V2 i payload 2 zůstávají. PASS 16 model/schema/migration. Dále UI a integrace, skutečná obnova zatím NOT RUN.
 
 02/03 společný blok kvůli jedinému hostiteli formuláře. PASS build Shell, CAL-EVT UI (světlý/tmavý 1400×850 a 990×650, kontrola skutečných snímků v artifacts/cal-evt/shots), 4 UI restore, 5 model/délky/překryvy včetně DST. Vlevo pouze výběr, vpravo poznámky, celý den a čas. Při navigaci uložení nebo blokace, při skrytí zůstává formulář události živý, zavření nabízí volbu. Fyzické vyšší DPI, skutečný exit a tray zatím NOT RUN. Dále 06.
+
+06. Tlačítko kopie nabízí text (Ctrl+Shift+C) nebo cílový týden. Náhled počítá shody celého NoteDraft, ve výchozím stavu se přeskočí. Jediný zápis má nové GUID. Hledání přijímá i 2026-12-01..2026-12-07 porada (včetně obou dat), otevře první den průniku. Domů a InfoCenter sdílejí CalendarTransfer.Read, bez inicializace editoru. Memoir beze změny.
+
+PASS 4 datové testy včetně kopie, 13 transfer/layout, 3 Domů, UI a vizuální kontrola náhledu. PASS Backup.Compatibility.Tests s CAL_EVT_OLD_DLL ukazující na vydanou knihovnu 0.6.2. Skutečný archiv a jeho projekce, náhled, Merge/Replace, rollback a přerušení procesu. Kombinovaný scénář s nečitelným layoutem. Samostatný běh starého EXE NOT RUN.
+
+| Archiv V2 / Calendar | Příjemce 0.6.2 | Příjemce CAL-EVT |
+|---|---|---|
+| payload 1 / schéma 1, payload 2 / 1–2 | původní kontrakt | PASS v adaptérech, bez downgrade |
+| payload 2 / 3 | PASS odmítnutí Decode před obnovou (JsonException pro allDay), samotné 3 odmítá kontrola verze | PASS |
+| vyšší payload nebo schéma | mimo kontrakt | PASS odmítnutí |
+
+Zbývá izolované sestavení a závěrečné review.
