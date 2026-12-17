@@ -69,7 +69,13 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         using var file = File.OpenRead(path);
         source = new(path, Hash(file));
         file.Position = 0;
-        using var zip = new ZipArchive(file, ZipArchiveMode.Read);
+        return Read(file, recovery);
+    }
+
+    internal static MapFile Read(Stream file, bool recovery = false)
+    {
+        if (file.Length > Limit) throw new InvalidDataException("Soubor je příliš velký.");
+        using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
         long remaining = Limit;
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         foreach (var item in zip.Entries)
@@ -137,13 +143,14 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
 
     public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), original);
 
-    public static Source Write(string path, Map map, string? expected, Source? original = null)
+    public static Source Write(string path, Map map, string? expected, Source? original = null, string? staging = null)
     {
         Local(path);
         map.Validate();
         var images = Images(map);
         byte[] bytes = Pack(map, images, original);
-        string temp = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
+        string temp = Path.Combine(staging ?? Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
+        LocalStoragePath.Require(temp);
         bool created = false;
         try
         {

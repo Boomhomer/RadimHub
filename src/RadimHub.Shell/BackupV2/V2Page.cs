@@ -4,6 +4,7 @@ using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
+using RadimHub.Mastermind;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
 
@@ -17,6 +18,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     {
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
+        MastermindModule.Id => "Mastermind",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -24,6 +26,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
         BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
         BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
+        MastermindModule.Id => "uložené mapy ze spravované složky, knihovna a motivy. Soubory mimo ni a cíle odkazů zůstávají na svých místech",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
@@ -187,7 +190,9 @@ internal sealed class ManualPage : V2Page
         _detail.Text = Selected.Length == 0 ? "Vyberte alespoň jednu komponentu." :
             (Context.Live ? $"Název souboru  •  {Path.GetFileName(next)}" : $"Místní soubor  •  archives\\{Path.GetFileName(next)}") +
             (!Selected.Contains(BackupComponentIds.Kalendar) ? ""
-                : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.");
+                : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.") +
+            (!Selected.Contains(MastermindModule.Id) ? ""
+                : "\nMastermind zálohuje uložené mapy ze spravované složky, knihovnu a motivy. Samostatné soubory a cíle odkazů zůstávají mimo zálohu.");
         _synapse.Text = !Selected.Contains(BackupComponentIds.XmlFeedExplorer) ? ""
             : "Výběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
               "do nešifrovaného archivu.";

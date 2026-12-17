@@ -494,6 +494,12 @@ internal static class Program
             Run("Mastermind storage", MastermindTests.Storage);
             Run("Mastermind MM-02 v Shellu", () => MastermindTests.Editor(folder));
         }
+        else if (args is ["--mastermind-backup", var backupFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

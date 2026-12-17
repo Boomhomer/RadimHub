@@ -690,3 +690,17 @@ Schváleno z commitu `026bb55` na `feature/mastermind`. MM-03 zahrnuje cílené 
 ### MM-03A · připravenost
 
 Autorské review potvrdilo opravy MM-RV-02 a MM-RV-04, čtení formátu 1 a zápis formátu 2 se změnami MM-02. Nový cílený běh `--mastermind` prošel 4/4 za 1 minutu 34,5 sekundy včetně sestavení. Obsahoval mapy 21, 25 a 200 uzlů, souběžnou výměnu souboru, zotavení, listy, motivy, hledání, knihovnu a export. Prokázaný otevřený požadavek je záloha map a nastavení. Editor dosud ukládal mapy do libovolné uživatelské složky a metadata s vlastními motivy do `library.json`. MM-03B zavede výchozí spravovanou složku a oddělí přenosné reference na spravované mapy od odkazů na samostatné soubory.
+
+### MM-03B · Backup V2
+
+Uložení nové mapy nabízí složku `Modules/Mastermind/managed/maps` v datovém profilu. Ruční záloha a automatický plán s binárními daty zahrnou uložené `.mmind` v této složce včetně obrázků a soubor `library.json` s oblíbenými, skupinami, nedávnými odkazy a vlastními motivy. Další samostatné nastavení modulu se neukládá. Dřívější knihovna se při založení spravovaného úložiště převezme a původní soubor zůstane na disku. Dřívější mapu lze do spravované složky zkopírovat pomocí **Uložit jako**. Spravované odkazy se ukládají relativně k cílovému profilu.
+
+Samostatné mapy uložené mimo tuto složku, cíle odkazů, PNG/PDF výstupy, rozpracované změny, místní `recovery.mmind` a dočasné soubory zůstávají mimo zálohu. Metadata samostatných map zůstávají v knihovně a obsahují jejich původní absolutní cestu. Čistě konfigurační automatický plán vynechává binární komponenty podle stávajících pravidel Backup V2.
+
+Obnova používá **Nahradit místní data** a zavedenou transakční výměnu složky s ověřením kandidáta a bodem návratu. Pro tuto výměnu platí limit 63 map a katalog, s názvy map z ASCII písmen, číslic a pomlček o délce 1–60 znaků před příponou. Na místním NTFS zůstává možné používat samostatné soubory včetně dlouhých a českých názvů. Při chybějící spravované mapě evidované v knihovně nebo při poškozeném dokumentu se nepublikuje neúplný archiv. Před obnovou Shell chrání rozepsanou mapu i při výběru jiného modulu.
+
+### MM-03C · cílené ověření
+
+Nový průchod produkčními službami Shellu `--mastermind-backup` prošel za 14,7 sekundy. Obsahoval prázdný profil, ruční zálohu, import a selektivní obnovu do odděleného profilu. Obnovená mapa o 25 uzlech na dvou listech se otevřela přímo z knihovny s třemi obrázky PNG/JPEG, vztahem a motivem. Druhá mapa měla 200 uzlů. Oba soubory byly menší než 10 MB. Zachovaly se skupina, oblíbené, vlastní motiv a soubory Shellu a Calendaru na cíli. Ověřeno odmítnutí chybějící a poškozené spravované mapy i neplatného archivu. Obsah archivu potvrdil vyloučení samostatné mapy, cíle odkazu a technického souboru.
+
+Opakovaný editorový běh `--mastermind` prošel 4/4 na dotčených cestách včetně odmítnutí zmrazení s neuloženou mapou. Poslední běh obou sad včetně sestavení trval 47,2 sekundy. Vizuálně zkontrolovány nové popisy v knihovně a editor v obou motivech v rozsahu dotčených ovládacích prvků. Publikovaný EXE a karta záloh se ověřují v MM-03D. Plošná regrese, automatický běh podle plánu, havarijní ukončení během obnovy, fyzické DPI, čtečka obrazovky a další typy úložišť se v MM-03C nespouštěly.

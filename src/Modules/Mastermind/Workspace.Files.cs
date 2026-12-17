@@ -19,10 +19,14 @@ internal sealed partial class Workspace
             string? expected;
             if (source == null || saveAs)
             {
+                try { using (enterWriter?.Invoke()) managed.EnsureStore(); }
+                catch (Exception e) when (MapFile.Expected(e)) { notice = "Spravované úložiště je nedostupné"; }
                 using var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "mmind",
+                    InitialDirectory = managed.Folder,
+                    Title = "Uložit mapu · Backup V2 zálohuje pouze složku maps",
                     OverwritePrompt = false, FileName = source == null ? "Mapa.mmind" : Path.GetFileName(source.Path) };
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-                path = dialog.FileName;
+                path = Path.GetFullPath(dialog.FileName);
                 if (path.Equals(recovery, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Zvolte jinou cestu než zotavovací kopii.");
                 expected = MapFile.Revision(path);
@@ -31,10 +35,14 @@ internal sealed partial class Workspace
                     != DialogResult.Yes) return false;
             }
             else { path = source.Path; expected = source.Revision; }
-            source = MapFile.Write(path, Document, expected);
+            using (enterWriter?.Invoke())
+            {
+                managed.RequireSavePath(path);
+                source = MapFile.Write(path, Document, expected, staging: managed.Contains(path) ? managed.Parent : null);
+            }
             history.MarkSaved();
             ClearDraft();
-            ChangeLibrary(l => l.Remember(path), notify: false);
+            ChangeLibrary(l => l.Remember(managed.Reference(path)), notify: false);
             UpdateStatus();
             return true;
         }
@@ -62,10 +70,27 @@ internal sealed partial class Workspace
         return true;
     }
 
+    internal bool TryFreeze()
+    {
+        Finish();
+        if (history.Dirty) return false;
+        frozen = true;
+        Enabled = false;
+        timer.Stop();
+        return true;
+    }
+
+    internal void Thaw()
+    {
+        frozen = false;
+        Enabled = true;
+        if (!recoveryInitialized) ShownRecovery();
+    }
+
     private void Replace(bool open)
     {
         if (!open) { NewTemplate(Map.New, false); return; }
-        using var dialog = new OpenFileDialog { Filter = Filter };
+        using var dialog = new OpenFileDialog { Filter = Filter, InitialDirectory = managed.Folder };
         if (dialog.ShowDialog(this) == DialogResult.OK) OpenMap(dialog.FileName);
     }
 
@@ -89,7 +114,7 @@ internal sealed partial class Workspace
             var map = MapFile.Read(path, out var next).Map;
             ClearDraft();
             LoadMap(map, next, false);
-            ChangeLibrary(l => l.Remember(path), notify: false);
+            ChangeLibrary(l => l.Remember(managed.Reference(path)), notify: false);
         }
         catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
     }
@@ -106,6 +131,7 @@ internal sealed partial class Workspace
 
     private void ShownRecovery()
     {
+        recoveryInitialized = true;
         timer.Tick += (_,_) => WriteDraft();
         if (!File.Exists(recovery)) return;
         try
@@ -129,6 +155,7 @@ internal sealed partial class Workspace
 
     private void ScheduleRecovery()
     {
+        if (frozen) return;
         if (history.Dirty) timer.Start();
         else if (draft != null) ClearDraft();
     }
@@ -136,12 +163,14 @@ internal sealed partial class Workspace
     internal void WriteDraft()
     {
         timer.Stop();
+        if (frozen) return;
         var snapshot = Document;
         if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
         else if (!history.Dirty) return;
         try
         {
+            using var writes = enterWriter?.Invoke();
             Directory.CreateDirectory(Path.GetDirectoryName(recovery)!);
             draft = MapFile.Write(recovery, snapshot, draft?.Revision, source);
             notice = "Zotavovací kopie uložena";
@@ -160,6 +189,7 @@ internal sealed partial class Workspace
         if (draft == null) return;
         try
         {
+            using var writes = enterWriter?.Invoke();
             if (draft.Conflicts()) notice = "Kopie se změnila, ponechána na disku";
             else File.Delete(recovery);
             draft = null;

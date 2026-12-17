@@ -32,10 +32,17 @@ internal sealed partial class Workspace : UserControl
     private float Dpi => DeviceDpi / 96f;
     private Point Middle => new(canvas.Width / 2, canvas.Height / 2);
 
-    internal Workspace(string directory)
+    private readonly ManagedMaps managed;
+    private readonly Func<IDisposable>? enterWriter;
+    private bool frozen, recoveryInitialized;
+
+    internal Workspace(string directory, Func<IDisposable>? enterWriter = null, bool frozen = false)
     {
         recovery = Path.Combine(directory, "recovery.mmind");
-        libraryPath = Path.Combine(directory, "library.json");
+        managed = new(directory);
+        this.enterWriter = enterWriter;
+        this.frozen = frozen;
+        Enabled = !frozen;
         Dock = DockStyle.Fill;
         Font = new Font("Segoe UI", 9.5f);
         scene = new(Document);
@@ -53,7 +60,7 @@ internal sealed partial class Workspace : UserControl
         canvas.Paint += PaintMap;
         canvas.Resize += (_, _) => { if (autoFit) Fit(); else canvas.Invalidate(); };
         Resize += (_, _) => left.Visible = Width >= LogicalToDeviceUnits(1040);
-        ShownRecovery();
+        if (!frozen) ShownRecovery();
         ActiveControl = canvas;
         RefreshMap(true);
     }
@@ -199,7 +206,8 @@ internal sealed partial class Workspace : UserControl
 
     private void UpdateStatus()
     {
-        title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" : Path.GetFileName(source.Path));
+        title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" :
+            Path.GetFileName(source.Path) + (managed.Contains(source.Path) ? "\nSpravovaná mapa" : "\nMapa mimo zálohu"));
         status.Text = $"{Document.Name}  •  {Document.Nodes.Length} uzlů  •  Vybráno {selected.Count}  •  {view.Scale / Dpi:P0}  {notice}";
         back.Enabled = history.CanUndo;
         forward.Enabled = history.CanRedo;

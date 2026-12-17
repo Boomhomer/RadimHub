@@ -279,12 +279,12 @@ internal static class MastermindTests
         });
         themes.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Uložit vlastní motiv…").PerformClick();
         themes.HideDropDown();
-        var prefs = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"), "library.json");
-        var library = Library.Read(prefs);
+        var store = new ManagedMaps(new HubPaths(root).ModuleDirectory(MastermindModule.Id));
+        var library = store.ReadLibrary();
         Check(library.Themes.Single().Theme == MapTheme.Forest);
         library = library.Remember(sample);
-        library.Change(library.Maps.Single() with { Group = "Výlety", Favorite = true }).Write(prefs);
-        using (var reopened = new Workspace(Path.GetDirectoryName(prefs)!))
+        store.WriteLibrary(library.Change(library.Maps.Single() with { Group = "Výlety", Favorite = true }));
+        using (var reopened = new Workspace(new HubPaths(root).ModuleDirectory(MastermindModule.Id)))
         using (var preview = new Form { ClientSize = new(1150, 710) })
         {
             preview.Controls.Add(reopened);
@@ -344,6 +344,7 @@ internal static class MastermindTests
         var size = Children(workspace).OfType<NumericUpDown>().Single(n => n.AccessibleName == "Velikost");
         size.Value = 29;
         Check(workspace.Document.Nodes.All(n => n.Style.Size == 29));
+        Check(module.TryFreezeForRestore() == null);
         Key(Keys.Control | Keys.Z);
         Check(workspace.Document.Nodes[0].Style.Size == 24);
         Key(Keys.Control | Keys.Y);
@@ -359,6 +360,11 @@ internal static class MastermindTests
         Check(workspace.Document.Nodes.Last().Text == "Nové téma");
         Key(Keys.Control | Keys.Z);
         Check(!File.Exists(copy) && workspace.Document.Nodes.Length == 21);
+        using (var freeze = module.TryFreezeForRestore())
+        {
+            Check(freeze != null && !workspace.Enabled);
+        }
+        Check(workspace.Enabled);
         form.Size = form.MinimumSize;
         Application.DoEvents();
         form.Refresh();

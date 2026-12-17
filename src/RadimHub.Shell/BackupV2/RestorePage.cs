@@ -4,6 +4,7 @@ using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Controls;
+using RadimHub.Mastermind;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
@@ -256,8 +257,12 @@ internal sealed partial class RestorePage : V2Page
     {
         _choices.Clear();
         _canOmit = false;
-        Drop(_archive == null ? "" : "Výběr vyžaduje nový náhled.");
+        Drop(_archive == null ? "" : RequiresMastermindReplace
+            ? "Pro obnovu Mastermindu zvolte Nahradit místní data."
+            : "Výběr vyžaduje nový náhled.");
     }
+
+    private bool RequiresMastermindReplace => Mode == RestoreMode.Merge && Selection.Contains(MastermindModule.Id);
 
     private void Drop(string reason)
     {
@@ -273,7 +278,7 @@ internal sealed partial class RestorePage : V2Page
         EnableApply(false);
         _message.Text = reason;
         _details.Text = "";
-        _preview.Enabled = _archive != null && Selection.Length > 0;
+        _preview.Enabled = _archive != null && Selection.Length > 0 && !RequiresMastermindReplace;
         _omit.Visible = _canOmit && Selection.Contains(BackupComponentIds.Kalendar);
         _conflicts.Items.Clear();
         _solutions.Items.Clear();

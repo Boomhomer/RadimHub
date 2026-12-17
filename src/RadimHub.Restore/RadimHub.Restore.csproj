@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="RadimHub.Tests" />
     <!-- SPB-V2-07B-INT: the internal V2 composition of the Shell (RadimHub.Shell.BackupV2), reachable only from the test entry. -->
     <InternalsVisibleTo Include="RadimHub.Shell" />
+    <InternalsVisibleTo Include="RadimHub.Mastermind" />
     <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
     <InternalsVisibleTo Include="Rozcestnik.Module" />
     <InternalsVisibleTo Include="ImageConverter.Module" />

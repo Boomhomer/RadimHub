@@ -2,17 +2,19 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Mastermind;
 
-public sealed class MastermindModule : IModule, IModuleWorkspaceClose
+public sealed class MastermindModule(Func<IDisposable>? enterWriter = null) : IModule, IModuleWorkspaceClose
 {
+    public const string Id = "Mastermind";
     private Workspace? workspace;
     private HubTheme theme;
-    public ModuleInfo Info { get; } = new("Mastermind", "Mastermind", "Tvorba a úprava myšlenkových map.", "◇",
+    private bool frozen;
+    public ModuleInfo Info { get; } = new(Id, Id, "Tvorba a úprava myšlenkových map.", "◇",
         ComponentVersion.Of(typeof(MastermindModule)), ModuleApi.Version);
     public UserControl Screen => workspace ?? throw new InvalidOperationException();
 
     public void Initialize(ModuleContext context)
     {
-        workspace ??= new(context.DataDirectory);
+        workspace ??= new(context.DataDirectory, enterWriter, frozen);
         ApplyTheme(theme);
     }
 
@@ -29,6 +31,22 @@ public sealed class MastermindModule : IModule, IModuleWorkspaceClose
     {
         workspace?.WriteDraft();
         return Task.CompletedTask;
+    }
+
+    public IDisposable? TryFreezeForRestore()
+    {
+        if (frozen || workspace?.TryFreeze() == false) return null;
+        frozen = true;
+        return new RestoreFreeze(this);
+    }
+
+    private sealed class RestoreFreeze(MastermindModule module) : IDisposable
+    {
+        public void Dispose()
+        {
+            module.frozen = false;
+            module.workspace?.Thaw();
+        }
     }
 
     public Task CloseAsync() { Dispose(); return Task.CompletedTask; }

@@ -1,6 +1,7 @@
 using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Mastermind;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir.Data;
@@ -11,7 +12,7 @@ using RadimHub.Shell.UI;
 namespace RadimHub.Shell;
 
 /// <summary>
-/// Composes the production data providers of Shell, Rozcestník, Image Converter, XML Feed Explorer, Kalendář and Memoir from the
+/// Composes the production data providers from the
 /// adapters in their own assemblies. Construction reads nothing and creates no module UI. Production activation belongs to
 /// SPB-07E.
 /// </summary>
@@ -19,7 +20,7 @@ internal static class HubComponents
 {
     public static readonly string[] Required =
         [BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer,
-         BackupComponentIds.Kalendar, BackupComponentIds.Memoir];
+         BackupComponentIds.Kalendar, BackupComponentIds.Memoir, MastermindModule.Id];
 
     /// <param name="rozcestnikFile">Null uses the original location and mutex of Rozcestník; tests pass an isolated file.</param>
     /// <param name="xmlApproval">The local approval of the XML free text, read at every capture; null approves nothing.</param>
@@ -31,7 +32,8 @@ internal static class HubComponents
         new XmlFeedExplorerComponentProvider(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), ProtectedRoots(paths, rozcestnikFile),
             xmlApproval ?? (() => null)),
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar)),
-        new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir))
+        new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)),
+        new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id))
     ];
 
     /// <summary>
@@ -114,5 +116,16 @@ internal sealed class MemoirComponentProvider(string directory) : IComponentData
     {
         registration.AddBackup(MemoirTransfer.Backup(directory));
         registration.AddRestore(MemoirTransfer.Restore(directory));
+    }
+}
+
+internal sealed class MastermindComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => MastermindModule.Id;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(MastermindTransfer.Backup(directory));
+        registration.AddRestore(MastermindTransfer.Restore(directory));
     }
 }

@@ -4,7 +4,6 @@ namespace RadimHub.Mastermind;
 
 internal sealed partial class Workspace
 {
-    private readonly string libraryPath;
     private Library library = Library.Empty;
     private readonly ListBox recent = new() { Dock = DockStyle.Fill, AccessibleName = "Oblíbené a nedávné mapy" };
 
@@ -14,18 +13,18 @@ internal sealed partial class Workspace
         open.Click += (_, _) => ShowLibrary();
         recent.DoubleClick += (_, _) =>
         {
-            if (recent.SelectedItem is LibraryEntry entry) OpenMap(entry.Path);
+            if (recent.SelectedItem is LibraryEntry entry) OpenMap(managed.Resolve(entry.Path));
         };
         recent.KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Enter || recent.SelectedItem is not LibraryEntry entry) return;
             e.SuppressKeyPress = true;
-            OpenMap(entry.Path);
+            OpenMap(managed.Resolve(entry.Path));
         };
         body.Controls.Add(recent);
         body.Controls.Add(open);
         body.Controls.Add(title);
-        try { library = Library.Read(libraryPath); }
+        try { library = managed.ReadLibrary(); }
         catch (Exception e) when (MapFile.Expected(e)) { notice = "Knihovnu nelze načíst"; }
         RefreshRecent();
     }
@@ -34,8 +33,9 @@ internal sealed partial class Workspace
     {
         try
         {
-            var next = change(Library.Read(libraryPath));
-            next.Write(libraryPath);
+            using var writes = enterWriter?.Invoke();
+            var next = change(managed.ReadLibrary());
+            managed.WriteLibrary(next);
             library = next;
             RefreshRecent();
             return true;
@@ -107,7 +107,9 @@ internal sealed partial class Workspace
         {
             var entry = results.SelectedItem as LibraryEntry;
             open.Enabled = favorite.Enabled = group.Enabled = remove.Enabled = entry != null;
-            details.Text = entry == null ? "" : $"{entry.Path}\n{entry.Group}  ·  {entry.Opened.LocalDateTime:g}";
+            var location = entry != null && ManagedMaps.ValidName(entry.Path) ? "Zálohovaná mapa" : "Mapa mimo zálohu";
+            details.Text = entry == null ? "" :
+                $"{managed.Resolve(entry.Path)}\n{location}  ·  {entry.Group}  ·  {entry.Opened.LocalDateTime:g}";
             favorite.Text = entry?.Favorite == true ? "Odebrat hvězdu" : "Označit hvězdou";
         };
         results.DoubleClick += (_, _) => open.PerformClick();
@@ -147,7 +149,7 @@ internal sealed partial class Workspace
         dialog.AcceptButton = open;
         UpdateGroups();
         if (dialog.ShowDialog(this) == DialogResult.OK && results.SelectedItem is LibraryEntry selectedMap)
-            OpenMap(selectedMap.Path);
+            OpenMap(managed.Resolve(selectedMap.Path));
     }
 
     private void BuildThemeMenu()
