@@ -292,7 +292,7 @@ internal static partial class RadimNexusTests
             string links = Path.Combine(Temp.Root, "links.json");
             RozcestnikIntegrationTests.CreateFile(links);
             Memoir = new MemoirModule(null, (_, _) => false);
-            _modules = [new RozcestnikModule(links) { HostOwnsTray = true }, new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule(), Memoir];
+            _modules = [new RozcestnikModule(links) { HostOwnsTray = true }, new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule(), Memoir, new RadimHub.Mastermind.MastermindModule()];
             _host = new ModuleHost(_modules, new(Temp.Root), _tasks);
             Form = new MainForm(_host, _tasks, new(shell), null, null, null, new HomeNotes(Memoir, NotesDirectory));
             Form.Show(); UiEvents();

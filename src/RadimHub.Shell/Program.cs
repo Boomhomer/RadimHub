@@ -2,6 +2,10 @@ using Microsoft.VisualBasic.ApplicationServices;
 using RadimHub.Core;
 using RadimHub.Modules.Rozcestnik;
 
+#if MM01_CANDIDATE
+[assembly: System.Runtime.InteropServices.Guid("142ea890-5211-4af7-896b-21bd21da5a35")]
+#endif
+
 namespace RadimHub.Shell;
 
 internal static class Program
@@ -14,6 +18,9 @@ internal static class Program
     {
 #if CAL_EVT_CANDIDATE
         if (!CalendarCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
+#if MM01_CANDIDATE
+        AppContext.SetData(IsolatedDataRoot, new HubPaths(Path.Combine(AppContext.BaseDirectory, "..", "data")));
 #endif
         ApplicationConfiguration.Initialize();
         string[] args = Environment.GetCommandLineArgs()[1..];

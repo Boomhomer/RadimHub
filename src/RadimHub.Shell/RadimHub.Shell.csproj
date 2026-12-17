@@ -6,6 +6,9 @@
 <ItemGroup Condition="'$(CalendarCandidate)' == 'true'">
   <AssemblyMetadata Include="CalendarCandidateRoot" Value="$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data" />
 </ItemGroup>
+<PropertyGroup Condition="'$(MastermindCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);MM01_CANDIDATE</DefineConstants>
+</PropertyGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
 <PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>
@@ -30,6 +33,7 @@
 <ProjectReference Include="../../src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
 <ProjectReference Include="../Modules/XmlFeedExplorer/RadimHub.XmlFeedExplorer.csproj" />
 <ProjectReference Include="../Modules/Kalendar/RadimHub.Kalendar.csproj" />
+<ProjectReference Include="../Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />

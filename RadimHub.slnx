@@ -14,6 +14,7 @@
 <Project Path="src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
 <Project Path="src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
 <Project Path="src/Modules/XmlFeedExplorer/RadimHub.XmlFeedExplorer.csproj" />
+<Project Path="src/Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <Project Path="src/Modules/Kalendar/RadimHub.Kalendar.csproj" />
 <Project Path="src/Modules/Memoir/RadimHub.Memoir.csproj" />
 <Project Path="tests/RadimHub.Kalendar.Tests/RadimHub.Kalendar.Tests.csproj" />

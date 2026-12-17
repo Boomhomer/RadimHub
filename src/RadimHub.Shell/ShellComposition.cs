@@ -104,7 +104,8 @@ internal sealed class ShellComposition
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);
         // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir], Paths, Tasks);
+        var mastermind = new RadimHub.Mastermind.MastermindModule();
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -166,7 +167,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareCalendarClose = kalendar.PrepareCloseAsync;
+        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync();
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE

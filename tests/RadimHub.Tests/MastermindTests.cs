@@ -1,4 +1,7 @@
 using RadimHub.Mastermind;
+using RadimHub.Core;
+using RadimHub.Contracts;
+using RadimHub.Shell;
 
 internal static class MastermindTests
 {
@@ -95,6 +98,84 @@ internal static class MastermindTests
         File.Delete(copy);
         File.Delete(path);
         Directory.Delete(dir);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PrintWindow(nint window, nint dc, uint flags);
+
+    public static void Editor(string folder)
+    {
+        var root = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        using var module = new MastermindModule();
+        using var tasks = new TaskService();
+        var host = new ModuleHost([module], new HubPaths(root), tasks);
+        var form = new MainForm(host, tasks, new(Path.Combine(root,"shell")));
+        form.Show();
+        form.Size = new(1480, 960);
+        form.OpenModule("Mastermind");
+        Application.DoEvents();
+        var workspace = (Workspace)module.Screen;
+        var map = Sample(21);
+        string[] labels = ["Víkend v horách", "Trasa", "Výbava", "Ubytování", "Doprava",
+            "Výchozí bod", "Rozhledna", "Horská chata", "Návrat", "Batoh", "Pláštěnka", "Lékárnička", "Mapa",
+            "Rezervace", "Večeře", "Snídaně", "Klíče", "Jízdenky", "Odjezd", "Přestup", "Zpáteční vlak"];
+        map = map with { Nodes = map.Nodes.Select((n,i) => n with { Text = labels[i] }).ToArray() };
+        foreach (var mode in Enum.GetValues<Structure>())
+        {
+            form.SetTheme((int)mode % 2 == 0 ? HubTheme.Light : HubTheme.Dark);
+            var next = Geometry.Switch(map, mode);
+            if (mode == Structure.Free)
+                next = next.Move([next.Nodes[1].Id], 65, -65).Move([next.Nodes[4].Id], -100, 100);
+            workspace.LoadMap(next, null, false);
+            Application.DoEvents();
+            Check(workspace.Visible && form.ActiveModuleId == "Mastermind");
+            form.Refresh();
+            using var image = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+            using (var graphics = Graphics.FromImage(image))
+            {
+                var dc = graphics.GetHdc();
+                try { Check(PrintWindow(form.Handle,dc,3)); }
+                finally { graphics.ReleaseHdc(dc); }
+            }
+            image.Save(Path.Combine(folder, mode + ".png"));
+        }
+        static IEnumerable<Control> Children(Control parent) =>
+            parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+        var surface = Children(workspace).Single(c => c.AccessibleName == "Plátno mapy");
+        form.Activate();
+        Application.DoEvents();
+        Check(surface.Focus());
+        void Key(Keys key)
+        {
+            var method = typeof(Workspace).GetMethod("ProcessCmdKey",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Check((bool)method.Invoke(workspace, [new Message(), key])!);
+        }
+        Key(Keys.Tab);
+        var field = surface.Controls.OfType<TextBox>().Single();
+        field.Text = "Žďár nad Sázavou";
+        Key(Keys.Enter);
+        Check(workspace.Document.Nodes.Last().Text == "Žďár nad Sázavou");
+        Key(Keys.Control | Keys.A);
+        var size = Children(workspace).OfType<NumericUpDown>().Single(n => n.AccessibleName == "Velikost");
+        size.Value = 29;
+        Check(workspace.Document.Nodes.All(n => n.Style.Size == 29));
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Nodes[0].Style.Size == 24);
+        Key(Keys.Control | Keys.Y);
+        workspace.WriteDraft();
+        var copy = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"),"recovery.mmind");
+        Check(MapFile.Read(copy, out _, true).Map.Nodes.SequenceEqual(workspace.Document.Nodes));
+        Key(Keys.Control | Keys.Z);
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Nodes.Last().Text == "Nové téma");
+        Key(Keys.Control | Keys.Z);
+        Check(!File.Exists(copy) && workspace.Document.Nodes.Length == 21);
+        form.Size = form.MinimumSize;
+        Application.DoEvents();
+        form.Close();
+        Application.DoEvents();
+        Check(form.IsDisposed);
     }
 
     public static void Model()

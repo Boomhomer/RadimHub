@@ -1,0 +1,152 @@
+namespace RadimHub.Mastermind;
+
+internal sealed partial class Workspace
+{
+    private const string Filter = "Mapy Mastermind (*.mmind)|*.mmind";
+    private readonly string recovery;
+    private Source? source, draft;
+    private string notice = "";
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
+
+    private void Warn(string message) => MessageBox.Show(this, message, "Mastermind",
+        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    private bool Save(bool saveAs)
+    {
+        try
+        {
+            string path;
+            string? expected;
+            if (source == null || saveAs)
+            {
+                using var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "mmind",
+                    OverwritePrompt = false, FileName = source == null ? "Mapa.mmind" : Path.GetFileName(source.Path) };
+                if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+                path = dialog.FileName;
+                if (path.Equals(recovery, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Zvolte jinou cestu než zotavovací kopii.");
+                expected = MapFile.Revision(path);
+                if (expected != null && MessageBox.Show(this, $"Přepsat existující soubor?\n{path}",
+                    "Uložit jako", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+                    != DialogResult.Yes) return false;
+            }
+            else { path = source.Path; expected = source.Revision; }
+            source = MapFile.Write(path, Document, expected);
+            history.MarkSaved();
+            ClearDraft();
+            UpdateStatus();
+            return true;
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); return false; }
+    }
+
+    private bool Confirm()
+    {
+        Finish();
+        if (!history.Dirty) return true;
+        return MessageBox.Show(this, $"Uložit změny v mapě {title.Text}?", "Mastermind",
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+        {
+            DialogResult.Yes => Save(false),
+            DialogResult.No => true,
+            _ => false
+        };
+    }
+
+    internal bool PrepareClose()
+    {
+        if (!Confirm()) return false;
+        ClearDraft();
+        history.MarkSaved();
+        return true;
+    }
+
+    private void Replace(bool open)
+    {
+        using var dialog = new OpenFileDialog { Filter = Filter };
+        if (open && dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (open && dialog.FileName.Equals(recovery, StringComparison.OrdinalIgnoreCase))
+        {
+            Warn("Zotavovací kopii otevírá Mastermind při spuštění.");
+            return;
+        }
+        if (!Confirm()) return;
+        try
+        {
+            Source? next = null;
+            var map = open ? MapFile.Read(dialog.FileName, out next).Map : Map.New();
+            ClearDraft();
+            LoadMap(map, next, false);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
+
+    internal void LoadMap(Map map, Source? origin, bool recovered)
+    {
+        map.Validate();
+        source = origin;
+        history = new(map, recovered);
+        selected.Clear();
+        selected.Add(map.RootId);
+        RefreshMap(true);
+    }
+
+    private void ShownRecovery()
+    {
+        timer.Tick += (_,_) => { timer.Stop(); WriteDraft(); };
+        if (!File.Exists(recovery)) return;
+        try
+        {
+            var file = MapFile.Read(recovery, out draft, true);
+            bool conflict = file.Original?.Conflicts() == true;
+            var note = conflict ? "Originál se změnil nebo chybí. Obnovenou mapu uložte jako nový soubor."
+                : file.Original?.Path ?? "Nová mapa";
+            if (MessageBox.Show("Obnovit rozpracovanou mapu?\n" + note + "\nVolba Ne kopii odstraní.",
+                "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                LoadMap(file.Map, conflict ? null : file.Original, true);
+            else ClearDraft();
+        }
+        catch (Exception e) when (MapFile.Expected(e))
+        {
+            draft = null;
+            notice = "Zotavení nedostupné";
+            Warn($"Zotavovací kopii nelze načíst. Zůstane zachovaná.\n{e.Message}");
+        }
+    }
+
+    private void ScheduleRecovery()
+    {
+        if (history.Dirty) timer.Start();
+        else if (draft != null) ClearDraft();
+    }
+
+    internal void WriteDraft()
+    {
+        var snapshot = Document;
+        if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
+            snapshot = Document.Change([editId], n => n with { Text = field.Text });
+        else if (!history.Dirty) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(recovery)!);
+            draft = MapFile.Write(recovery, snapshot, draft?.Revision, source);
+            notice = "Zotavovací kopie uložena";
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { notice = "Zotavení selhalo – uložte mapu ručně"; }
+        UpdateStatus();
+    }
+
+    private void ClearDraft()
+    {
+        timer.Stop();
+        notice = "";
+        if (draft == null) return;
+        try
+        {
+            if (draft.Conflicts()) notice = "Kopie se změnila, ponechána na disku";
+            else File.Delete(recovery);
+            draft = null;
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { notice = "Kopii nelze odstranit"; }
+    }
+}
