@@ -1,9 +1,15 @@
 # RH-081 · Mastermind – modernizace pracovního prostředí (MM-UX)
 
-**Stav:** MM-UX-01 dokončen (17. 12. 2026) – audit a návrh předloženy uživateli ke schválení. Produkční rozhraní zatím nezměněno.  
+**Stav:** Návrh `RH-081` schválen uživatelem 17. 12. 2026 (včetně rozšíření `UX-E01` až `UX-E04`, lokálního `workspace.json` mimo Backup V2 a tří doplňujících podmínek níže). Probíhá plynulá realizace bloků MM-UX-02 až MM-UX-07 na větvi `feature/mastermind-modernization`.  
 **Větev:** `feature/mastermind-modernization` (založena z `main` `3bf33a0`, vydaný Mastermind `0.1.0` a Shell `0.13.0`).  
 **Předchozí etapa:** [MASTERMIND_RH065.md](MASTERMIND_RH065.md) (RH-065 uzavřen 17. 12. 2026).  
 **Závazné standardy:** [AGENTS.md](../AGENTS.md), [MODULE_DESIGN_GUIDELINES.md](MODULE_DESIGN_GUIDELINES.md), [ROADMAP.md](ROADMAP.md).
+
+### Schválené doplňující podmínky (17. 12. 2026)
+
+1. Odstranění vlastního motivu z knihovny nesmí poškodit vzhled existujících ani otevřených dokumentů, které jej používají.
+2. Úpravy spojnic a rozložení nesmí způsobit regresi ostatních podporovaných struktur (*Myšlenková mapa*, *Strom*, *Volné rozložení*).
+3. Přepínání panelů, soustředěného režimu a kontextů inspektoru nesmí způsobit ztrátu rozpracovaných změn (inline editace textu ani rozpracovaného obsahu v inspektoru).
 
 ---
 
@@ -434,7 +440,17 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 
 ---
 
-## 4. Stav předání MM-UX-01
+## 4. Průběžný stav realizace
+
+### MM-UX-02 · Hlavní nástrojová lišta (hotovo)
+
+- Systémový `ToolStrip` a `ToolStripComboBox` nahrazeny kompaktní 44px Fluent lištou (`Workspace.Toolbar.cs`, `UiChrome.cs`) ve 4 zónách (*Panel/Dokument*, *Historie*, *Tvorba/Struktura/Motiv*, *Hledat/Mřížka/Soustředění/Inspektor*).
+- Všechny ikony jsou vektorové (GDI+), s tooltipy včetně klávesových zkratek (`Ctrl+B/I/G/F/N/O/S/Z/Y/0/1/+/-`, `F11`), s adaptivním zkrácením popisků na ikony pod `1080` a `920` log. px (bez přetečení při `840 × 600`).
+- Přepínače panelů a zobrazení (`preserveEditing: true`) neukončují rozpracovaný inline editor textu.
+- Nativní `TextBox`/`ComboBox` v dialozích (`AskName`, `FindTopic`, `ShowLibrary`, `EditContent`) sjednoceny na `FluentTextBox`/`FluentComboBox` a nabídky používají vlastní `FluentMenuRenderer`.
+- Ověřeno: `dotnet build src/RadimHub.Shell -c Release --no-restore` prošlo s 0 chybami a 0 varováními.
+
+### Předchozí stav (MM-UX-01)
 
 - **Hotovo:** větev `feature/mastermind-modernization` založena z `main` (`3bf33a0`), dokončen audit všech 10 oblastí, připraven návrh `RH-081` včetně 5 wireframů, přechodového diagramu a plánu bloků MM-UX-02 až MM-UX-07; zapsáno do `docs/MASTERMIND_MODERNIZATION.md` a zaevidováno v `docs/ROADMAP.md`.
 - **Nezměněno:** žádný produkční kód ani testy nebyly v MM-UX-01 upraveny; `tests/RadimHub.ImageBatch.Tests/packages.lock.json` zůstává mimo commity.

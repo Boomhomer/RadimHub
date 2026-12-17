@@ -1,0 +1,315 @@
+using RadimHub.Controls;
+
+namespace RadimHub.Mastermind;
+
+internal sealed partial class Workspace
+{
+    private readonly Panel toolbar = new() { Dock = DockStyle.Top, Height = 44, AccessibleName = "Nástrojová lišta Mastermindu" };
+    private readonly FlowLayoutPanel toolbarLeft = new()
+    {
+        Dock = DockStyle.Left, AutoSize = true, WrapContents = false, Padding = new(6, 6, 4, 5), Margin = Padding.Empty
+    };
+    private readonly FlowLayoutPanel toolbarRight = new()
+    {
+        Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new(4, 6, 8, 5), Margin = Padding.Empty
+    };
+    private readonly ToolTip tips = new() { ShowAlways = true };
+    private readonly ContextMenuStrip fileMenu = new();
+    private readonly ContextMenuStrip structureMenu = new();
+    private readonly ContextMenuStrip themeMenu = new();
+    private readonly ContextMenuStrip sheetMenu = new();
+
+    private ToolActionButton libraryToggle = null!;
+    private ToolActionButton fileButton = null!;
+    private ToolActionButton saveButton = null!;
+    private ToolActionButton undoButton = null!;
+    private ToolActionButton redoButton = null!;
+    private ToolActionButton addTopicButton = null!;
+    private ToolActionButton addSubtopicButton = null!;
+    private ToolActionButton relationButton = null!;
+    private ToolActionButton structureButton = null!;
+    private ToolActionButton themeButton = null!;
+    private ToolActionButton sheetButton = null!;
+    private ToolActionButton searchButton = null!;
+    private ToolActionButton gridButton = null!;
+    private ToolActionButton focusButton = null!;
+    private ToolActionButton inspectorToggle = null!;
+    private readonly List<Panel> toolbarDividers = [];
+
+    private static string StructureName(Structure s) => s switch
+    {
+        Structure.Mind => "Myšlenková mapa",
+        Structure.Tree => "Logický strom",
+        Structure.Organization => "Organizační diagram",
+        _ => "Volné rozložení"
+    };
+
+    private static string ShortStructureName(Structure s) => s switch
+    {
+        Structure.Mind => "Mapa",
+        Structure.Tree => "Strom",
+        Structure.Organization => "Org. diagram",
+        _ => "Volné"
+    };
+
+    private void BuildToolbar()
+    {
+        toolbar.Paint += (_, e) =>
+        {
+            var t = ControlTokens.For(darkTheme);
+            using var pen = new Pen(t.Border);
+            e.Graphics.DrawLine(pen, 0, toolbar.Height - 1, toolbar.Width, toolbar.Height - 1);
+        };
+        toolbar.Controls.Add(toolbarRight);
+        toolbar.Controls.Add(toolbarLeft);
+
+        ToolActionButton AddTool(FlowLayoutPanel host, UiIcon icon, string label, string accessible, string hint,
+            Action click, bool dropDown = false, bool preserveEditing = false)
+        {
+            var button = new ToolActionButton(icon, label, accessible, dropDown);
+            tips.SetToolTip(button, hint);
+            button.Click += (_, _) =>
+            {
+                if (preserveEditing)
+                {
+                    var activeEditor = editing;
+                    click();
+                    if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+                    return;
+                }
+                Finish();
+                click();
+                if (editing == null && !searchBarVisible) canvas.Focus();
+            };
+            host.Controls.Add(button);
+            return button;
+        }
+
+        void Divider(FlowLayoutPanel host)
+        {
+            var sep = new Panel { Width = 1, Height = 20, Margin = new(5, 6, 5, 6) };
+            toolbarDividers.Add(sep);
+            host.Controls.Add(sep);
+        }
+
+        // Zone 1: Panel & Document
+        libraryToggle = AddTool(toolbarLeft, UiIcon.Sidebar, "", "Knihovna map",
+            "Zobrazit nebo skrýt panel knihovny (Ctrl+B)", ToggleLibraryPanel, preserveEditing: true);
+        fileButton = AddTool(toolbarLeft, UiIcon.File, "Soubor", "Soubor",
+            "Soubor, šablony a export", () => ShowFileMenu(), dropDown: true);
+        saveButton = AddTool(toolbarLeft, UiIcon.Save, "Uložit", "Uložit",
+            "Uložit mapu (Ctrl+S)", () => Save(false));
+
+        Divider(toolbarLeft);
+
+        // Zone 2: History
+        undoButton = AddTool(toolbarLeft, UiIcon.Undo, "", "Zpět", "Zpět (Ctrl+Z)", () => Travel(false));
+        redoButton = AddTool(toolbarLeft, UiIcon.Redo, "", "Znovu", "Znovu (Ctrl+Y)", () => Travel(true));
+
+        Divider(toolbarLeft);
+
+        // Zone 3: Authoring, Structure & Theme
+        addTopicButton = AddTool(toolbarLeft, UiIcon.AddTopic, "Téma", "Přidat hlavní téma",
+            "Přidat hlavní téma", () => Add(Document.RootId));
+        addSubtopicButton = AddTool(toolbarLeft, UiIcon.AddSubtopic, "Podtéma", "Přidat podtéma",
+            "Přidat podtéma (Tab)", () => Add(Primary));
+        relationButton = AddTool(toolbarLeft, UiIcon.Relation, "", "Přidat nebo odebrat vztah",
+            "Přidat nebo odebrat vztah mezi dvěma vybranými uzly", ToggleSelectedRelation);
+
+        Divider(toolbarLeft);
+
+        structureButton = AddTool(toolbarLeft, UiIcon.Structure, "Mapa", "Struktura mapy",
+            "Změnit strukturu aktivního listu", ShowStructurePicker, dropDown: true);
+        themeButton = AddTool(toolbarLeft, UiIcon.Theme, "Motiv", "Motivy listu",
+            "Vybrat nebo uložit motiv listu", ShowThemePicker, dropDown: true);
+        sheetButton = AddTool(toolbarLeft, UiIcon.Sheet, "List", "Listy mapy",
+            "Přepnout nebo spravovat listy mapy", ShowSheetMenu, dropDown: true);
+
+        // Zone 4: View & Panels (right-aligned)
+        searchButton = AddTool(toolbarRight, UiIcon.Search, "", "Hledat",
+            "Hledat v mapě (Ctrl+F)", OpenSearch, preserveEditing: true);
+        gridButton = AddTool(toolbarRight, UiIcon.Grid, "", "Bodová mřížka",
+            "Zobrazit nebo skrýt bodovou mřížku (Ctrl+G)", ToggleGrid, preserveEditing: true);
+        focusButton = AddTool(toolbarRight, UiIcon.Focus, "", "Soustředěný režim",
+            "Soustředěný režim (F11 / Ctrl+Shift+F)", ToggleFocusMode, preserveEditing: true);
+        inspectorToggle = AddTool(toolbarRight, UiIcon.Inspector, "", "Vlastnosti",
+            "Zobrazit nebo skrýt kontextový inspektor (Ctrl+I)", ToggleInspectorPanel, preserveEditing: true);
+
+        BuildFileMenuItems();
+        UpdateToolbarDensity();
+    }
+
+    private void BuildFileMenuItems()
+    {
+        fileMenu.Items.Clear();
+        void AddItem(string text, Action run) => fileMenu.Items.Add(text, null, (_, _) => { Finish(); run(); });
+        AddItem("Nová mapa\tCtrl+N", () => Replace(false));
+        var templates = new ToolStripMenuItem("Nová ze šablony");
+        templates.DropDownItems.Add("Plán projektu", null, (_, _) => { Finish(); NewTemplate(MapTemplates.Plan); });
+        templates.DropDownItems.Add("Porada", null, (_, _) => { Finish(); NewTemplate(MapTemplates.Meeting); });
+        fileMenu.Items.Add(templates);
+        AddItem("Otevřít…\tCtrl+O", () => Replace(true));
+        AddItem("Knihovna map…", ShowLibrary);
+        fileMenu.Items.Add(new ToolStripSeparator());
+        AddItem("Uložit\tCtrl+S", () => Save(false));
+        AddItem("Uložit jako…\tCtrl+Shift+S", () => Save(true));
+        fileMenu.Items.Add(new ToolStripSeparator());
+        AddItem("Export listu do PNG…", () => ExportSheet(false));
+        AddItem("Export listu do PDF…", () => ExportSheet(true));
+    }
+
+    private void ShowFileMenu() => fileMenu.Show(fileButton, new Point(0, fileButton.Height));
+
+    private void ShowStructurePicker()
+    {
+        if (structurePopup != null)
+        {
+            RefreshStructurePopup();
+            structurePopup.Show(structureButton, new Point(0, structureButton.Height));
+            return;
+        }
+        structureMenu.Items.Clear();
+        foreach (Structure mode in Enum.GetValues<Structure>())
+        {
+            var m = mode;
+            var item = new ToolStripMenuItem(StructureName(m)) { Checked = Document.Layout == m };
+            item.Click += (_, _) => SwitchStructure(m);
+            structureMenu.Items.Add(item);
+        }
+        structureMenu.Show(structureButton, new Point(0, structureButton.Height));
+    }
+
+    private void SwitchStructure(Structure mode)
+    {
+        Finish();
+        Apply(Geometry.Switch(Document, mode), true);
+        canvas.Focus();
+    }
+
+    private void ShowThemePicker()
+    {
+        if (themePopup != null)
+        {
+            RefreshThemePopup();
+            themePopup.Show(themeButton, new Point(0, themeButton.Height));
+            return;
+        }
+        while (themeMenu.Items.Count > 0) themeMenu.Items[0].Dispose();
+        void Add(string name, MapTheme theme) => themeMenu.Items.Add(name.Replace("&", "&&"),
+            null, (_, _) => Apply(theme.Apply(Document), true));
+        Add("Modrý", MapTheme.Blue);
+        Add("Lesní", MapTheme.Forest);
+        Add("Noční", MapTheme.Night);
+        themeMenu.Items.Add(new ToolStripSeparator());
+        foreach (var item in library.Themes) Add(item.Name, item.Theme);
+        themeMenu.Items.Add("Uložit vlastní motiv…", null, (_, _) => SaveCustomTheme());
+        themeMenu.Show(themeButton, new Point(0, themeButton.Height));
+    }
+
+    private void SaveCustomTheme()
+    {
+        if (AskName("Vlastní motiv", "Název motivu") is not { } name) return;
+        bool Same(NamedTheme t) => t.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase);
+        if (library.Themes.Any(Same) && MessageBox.Show(this, $"Nahradit motiv „{name}“?", "Mastermind",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        ChangeLibrary(l => l with { Themes = [.. l.Themes.Where(t => !Same(t)), new(name, MapTheme.From(Document))] });
+        RefreshThemeGalleries();
+    }
+
+    private void DeleteCustomTheme(string name)
+    {
+        if (MessageBox.Show(this,
+            $"Odstranit vlastní motiv „{name}“ z knihovny?\nVzhled existujících ani otevřených dokumentů se tím nezmění.",
+            "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        ChangeLibrary(l => l with
+        {
+            Themes = l.Themes.Where(t => !t.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)).ToArray()
+        });
+        RefreshThemeGalleries();
+    }
+
+    private void ShowSheetMenu()
+    {
+        while (sheetMenu.Items.Count > 0) sheetMenu.Items[0].Dispose();
+        foreach (var sheet in Document.Sheets)
+        {
+            var name = sheet.Name.Replace("&", "&&");
+            var item = new ToolStripMenuItem(name) { Checked = sheet.SheetId == Document.SheetId };
+            item.Click += (_, _) => NavigateSheet(sheet.SheetId);
+            sheetMenu.Items.Add(item);
+        }
+        sheetMenu.Items.Add(new ToolStripSeparator());
+        sheetMenu.Items.Add("Přidat list…", null, (_, _) => AddNewSheet());
+        sheetMenu.Items.Add("Přejmenovat list…", null, (_, _) => RenameActiveSheet());
+        sheetMenu.Items.Add("Odstranit list…", null, (_, _) => RemoveActiveSheet()).Enabled = Document.Others.Length > 0;
+        sheetMenu.Show(sheetButton, new Point(0, sheetButton.Height));
+    }
+
+    private void AddNewSheet()
+    {
+        if (AskName("Přidat list", "Název listu", $"List {Document.Sheets.Count() + 1}") is { } name)
+            Apply(Document.AddSheet(name), true);
+    }
+
+    private void RenameActiveSheet()
+    {
+        if (AskName("Přejmenovat list", "Název listu", Document.Name) is { } name)
+            Apply(Document with { Name = name });
+    }
+
+    private void RemoveActiveSheet()
+    {
+        if (Document.Others.Length == 0) return;
+        if (MessageBox.Show(this, $"Odstranit list „{Document.Name}“?", "Mastermind",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            Apply(Document.RemoveSheet(), true);
+    }
+
+    private void UpdateToolbarDensity()
+    {
+        if (saveButton == null) return;
+        bool compact = Width < LogicalToDeviceUnits(1080);
+        bool veryCompact = Width < LogicalToDeviceUnits(920);
+        saveButton.Compact = compact;
+        addTopicButton.Compact = veryCompact;
+        addSubtopicButton.Compact = veryCompact;
+        structureButton.Compact = veryCompact;
+        themeButton.Compact = compact;
+        sheetButton.Compact = compact;
+        fileButton.Compact = veryCompact;
+    }
+
+    private void SyncToolbarState()
+    {
+        if (undoButton == null) return;
+        undoButton.Enabled = history.CanUndo;
+        redoButton.Enabled = history.CanRedo;
+        relationButton.Enabled = selected.Count == 2;
+        addSubtopicButton.Enabled = selected.Count > 0;
+        structureButton.SetLabel(ShortStructureName(Document.Layout));
+        libraryToggle.Active = IsLibraryShown;
+        inspectorToggle.Active = IsInspectorShown;
+        gridButton.Active = showGrid;
+        focusButton.Active = focusMode;
+        searchButton.Active = searchBarVisible;
+    }
+
+    private void ApplyToolbarTheme(ControlTokens tokens, Color accent)
+    {
+        toolbar.BackColor = tokens.Panel;
+        toolbarLeft.BackColor = tokens.Panel;
+        toolbarRight.BackColor = tokens.Panel;
+        foreach (var sep in toolbarDividers) sep.BackColor = tokens.Border;
+        var renderer = new FluentMenuRenderer(darkTheme, accent);
+        foreach (var strip in new[] { fileMenu, structureMenu, themeMenu, sheetMenu, menu })
+        {
+            strip.Renderer = renderer;
+            strip.BackColor = tokens.Panel;
+            strip.ForeColor = tokens.Text;
+        }
+        structurePopup?.ApplyTheme(darkTheme, accent);
+        themePopup?.ApplyTheme(darkTheme, accent);
+        toolbar.Invalidate();
+    }
+}

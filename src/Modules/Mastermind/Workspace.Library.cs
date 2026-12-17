@@ -65,9 +65,9 @@ internal sealed partial class Workspace
         grid.RowStyles.Add(new(SizeType.Percent, 100));
         grid.RowStyles.Add(new(SizeType.AutoSize));
         grid.RowStyles.Add(new(SizeType.AutoSize));
-        var query = new TextBox { Dock = DockStyle.Top, PlaceholderText = "Hledat podle názvu mapy",
+        var query = new FluentTextBox { Dock = DockStyle.Top, PlaceholderText = "Hledat podle názvu mapy",
             AccessibleName = "Název mapy" };
-        var groups = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList,
+        var groups = new FluentComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList,
             AccessibleName = "Skupina map" };
         var results = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Mapy v knihovně" };
         var details = new Label { Dock = DockStyle.Fill, Height = 44, AutoEllipsis = true };
@@ -123,7 +123,7 @@ internal sealed partial class Workspace
             if (results.SelectedItem is not LibraryEntry entry) return;
             using var picker = Dialog("Skupina mapy", new(410, 107));
             var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new(8) };
-            var name = new ComboBox { Dock = DockStyle.Top, Text = entry.Group, MaxLength = 80, AccessibleName = "Skupina" };
+            var name = new FluentComboBox { Dock = DockStyle.Top, Text = entry.Group, MaxLength = 80, AccessibleName = "Skupina" };
             name.Items.AddRange(names);
             var ok = new FluentButton { Text = "Použít", AutoSize = true, DialogResult = DialogResult.OK };
             panel.Controls.Add(new Label { Text = "Zadejte nebo vyberte skupinu. Prázdná volba ji odebere.", AutoSize = true });
@@ -150,31 +150,5 @@ internal sealed partial class Workspace
         UpdateGroups();
         if (dialog.ShowDialog(this) == DialogResult.OK && results.SelectedItem is LibraryEntry selectedMap)
             OpenMap(managed.Resolve(selectedMap.Path));
-    }
-
-    private void BuildThemeMenu()
-    {
-        var themes = new ToolStripDropDownButton("Motiv") { AccessibleName = "Motivy listu" };
-        tools.Items.Add(themes);
-        themes.DropDownOpening += (_, _) =>
-        {
-            Finish();
-            while (themes.DropDownItems.Count > 0) themes.DropDownItems[0].Dispose();
-            void Add(string name, MapTheme theme) => themes.DropDownItems.Add(name.Replace("&", "&&"),
-                null, (_, _) => Apply(theme.Apply(Document), true));
-            Add("Modrý", MapTheme.Blue);
-            Add("Lesní", MapTheme.Forest);
-            Add("Noční", MapTheme.Night);
-            themes.DropDownItems.Add(new ToolStripSeparator());
-            foreach (var item in library.Themes) Add(item.Name, item.Theme);
-            themes.DropDownItems.Add("Uložit vlastní motiv…", null, (_, _) =>
-            {
-                if (AskName("Vlastní motiv", "Název motivu") is not { } name) return;
-                bool Same(NamedTheme t) => t.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase);
-                if (library.Themes.Any(Same) && MessageBox.Show(this, $"Nahradit motiv „{name}“?", "Mastermind",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                ChangeLibrary(l => l with { Themes = [.. l.Themes.Where(t => !Same(t)), new(name, MapTheme.From(Document))] });
-            });
-        };
     }
 }

@@ -33,53 +33,18 @@ internal sealed partial class Workspace
 
     private string? AskName(string caption, string label, string initial = "")
     {
-        using var dialog = Dialog(caption, new(390, 105));
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(8), ColumnCount = 1 };
-        var name = new TextBox { Text = initial, MaxLength = 80, Dock = DockStyle.Top, AccessibleName = label };
-        var ok = new FluentButton { Text = "Potvrdit", AutoSize = true, DialogResult = DialogResult.OK,
+        using var dialog = Dialog(caption, new(390, 118));
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(10), ColumnCount = 1 };
+        var name = new FluentTextBox { Text = initial, MaxLength = 80, Dock = DockStyle.Top, AccessibleName = label };
+        var ok = new FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true, DialogResult = DialogResult.OK,
             Enabled = !string.IsNullOrWhiteSpace(initial) };
         name.TextChanged += (_, _) => ok.Enabled = !string.IsNullOrWhiteSpace(name.Text);
-        grid.Controls.Add(new Label { Text = label, AutoSize = true });
+        grid.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new(0, 0, 0, 4) });
         grid.Controls.Add(name);
         grid.Controls.Add(Actions(dialog, ok));
         dialog.Controls.Add(grid);
         dialog.AcceptButton = ok;
         return dialog.ShowDialog(this) == DialogResult.OK ? name.Text.Trim() : null;
-    }
-
-    private void BuildSheetMenu()
-    {
-        var list = new ToolStripDropDownButton("List") { AccessibleName = "Listy mapy" };
-        tools.Items.Add(list);
-        list.DropDownOpening += (_, _) =>
-        {
-            Finish();
-            while (list.DropDownItems.Count > 0) list.DropDownItems[0].Dispose();
-            foreach (var sheet in Document.Sheets)
-            {
-                var name = sheet.Name.Replace("&", "&&");
-                var item = new ToolStripMenuItem(name) { Checked = sheet.SheetId == Document.SheetId };
-                item.Click += (_, _) => NavigateSheet(sheet.SheetId);
-                list.DropDownItems.Add(item);
-            }
-            list.DropDownItems.Add(new ToolStripSeparator());
-            list.DropDownItems.Add("Přidat list…", null, (_, _) =>
-            {
-                if (AskName("Přidat list", "Název listu", $"List {Document.Sheets.Count() + 1}") is { } name)
-                    Apply(Document.AddSheet(name), true);
-            });
-            list.DropDownItems.Add("Přejmenovat list…", null, (_, _) =>
-            {
-                if (AskName("Přejmenovat list", "Název listu", Document.Name) is { } name)
-                    Apply(Document with { Name = name });
-            });
-            list.DropDownItems.Add("Odstranit list…", null, (_, _) =>
-            {
-                if (MessageBox.Show(this, $"Odstranit list „{Document.Name}“?", "Mastermind",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                    Apply(Document.RemoveSheet(), true);
-            }).Enabled = Document.Others.Length > 0;
-        };
     }
 
     private void NavigateSheet(Guid id)
@@ -106,7 +71,7 @@ internal sealed partial class Workspace
         grid.RowStyles.Add(new(SizeType.AutoSize));
         grid.RowStyles.Add(new(SizeType.Percent, 100));
         grid.RowStyles.Add(new(SizeType.AutoSize));
-        var query = new TextBox { Dock = DockStyle.Top, PlaceholderText = "Text, poznámka nebo odkaz",
+        var query = new FluentTextBox { Dock = DockStyle.Top, PlaceholderText = "Text, poznámka nebo odkaz",
             AccessibleName = "Hledaný text" };
         var results = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Nalezená témata" };
         var go = new FluentButton { Text = "Najít na plátně", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };
@@ -180,11 +145,11 @@ internal sealed partial class Workspace
         }
         var note = new TextBox { Multiline = true, Height = 108, MaxLength = 32000,
             ScrollBars = ScrollBars.Vertical, Text = node.Note };
-        var link = new TextBox { Text = node.Link, MaxLength = 4096,
+        var link = new FluentTextBox { Text = node.Link, MaxLength = 4096,
             PlaceholderText = "https://… nebo místní cesta k souboru" };
-        ComboBox Choices(string caption, string[] labels, int index)
+        FluentComboBox Choices(string caption, string[] labels, int index)
         {
-            var field = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            var field = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
             field.Items.AddRange(labels);
             field.SelectedIndex = index;
             Row(caption, field);

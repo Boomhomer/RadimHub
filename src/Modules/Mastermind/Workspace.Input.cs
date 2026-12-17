@@ -193,11 +193,21 @@ internal sealed partial class Workspace
         {
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
-            case Keys.Control | Keys.F: FindTopic(); break;
+            case Keys.Control | Keys.F: OpenSearch(); break;
+            case Keys.Control | Keys.B: ToggleLibraryPanel(); break;
+            case Keys.Control | Keys.I: ToggleInspectorPanel(); break;
+            case Keys.Control | Keys.G: ToggleGrid(); break;
+            case Keys.F11:
+            case Keys.Control | Keys.Shift | Keys.F: ToggleFocusMode(); break;
             case Keys.Control | Keys.Z: Travel(false); break;
             case Keys.Control | Keys.Shift | Keys.Z:
             case Keys.Control | Keys.Y: Travel(true); break;
             case Keys.Control | Keys.D0: Fit(); break;
+            case Keys.Control | Keys.D1: SetZoom(Dpi); break;
+            case Keys.Control | Keys.Oemplus:
+            case Keys.Control | Keys.Add: Zoom(Middle, 1.25f); break;
+            case Keys.Control | Keys.OemMinus:
+            case Keys.Control | Keys.Subtract: Zoom(Middle, .8f); break;
             case Keys.Control | Keys.A when canvas.Focused: SelectNodes(scene.Boxes.Keys.ToArray()); break;
             case Keys.F2 when canvas.Focused: Edit(); break;
             case Keys.Space when canvas.Focused: Fold(); break;

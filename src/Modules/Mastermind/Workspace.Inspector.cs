@@ -11,7 +11,6 @@ internal sealed partial class Workspace
         syncing = true;
         try
         {
-            modes.SelectedIndex = (int)Document.Layout;
             var style = scene.Boxes[Primary].Node.Style;
             foreach (var bind in bindings) bind(style);
         }
