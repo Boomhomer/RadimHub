@@ -481,14 +481,14 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 
 | Cílová verze | Etapa a rozsah | Náročnost |
 | --- | --- | ---: |
-| 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran | 5/10 |
-| 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy | 7/10 |
+| 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah) | 6/10 |
+| 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
 | 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení | 6/10 |
-| 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony | 5/10 |
-| 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace | 6/10 |
+| 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování | 6/10 |
+| 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace; volitelné zálohování workspace.json v Backup V2 | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
 
-První doporučená etapa je 0.3.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie (minimapa, obdélníkový výběr, plovoucí paleta formátování, zálohování workspace.json) zůstává v backlogu bez pevného přiřazení k verzi. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
+První doporučená etapa je 0.3.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru); volitelné zálohování workspace.json v 0.7.0 společně se správou dokumentů (zachovat čitelnost starších záloh a možnost obnovit mapy bez preferencí). Do vydání 0.7.0 zůstává workspace.json lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
 
 
 #### RH-067 – Disk Explorer
