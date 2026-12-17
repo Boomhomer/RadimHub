@@ -169,7 +169,9 @@ internal sealed class ShellComposition
         form.PrepareCalendarClose = kalendar.PrepareCloseAsync;
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
+#if !CAL_EVT_CANDIDATE
         scheduler.Start();
+#endif
         form.FormClosed += (_, _) => scheduler.Dispose();
         return form;
     }

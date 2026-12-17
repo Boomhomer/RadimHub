@@ -531,3 +531,22 @@ Zbývá izolované sestavení a závěrečné review.
 Opraveno při kontrole diffu a testů. Sjednocen limit pro slot a datum (366 dotčených dní), přesun celodenního začátku drží počet dnů. Změněný čas nového konceptu i bez názvu blokuje obnovu. Varování u začátku nebo konce v místním DST se zobrazuje v editoru, na ose se značkou a v nápovědě. Bez volby skutečného okamžiku. Čas 24:00 značí konec zadaného dne. Zachována zkratka 00:00 po nenulovém začátku při shodě dat. 00:00–00:00 v témže dni je neplatné. Schéma 3 nemění minuty na UTC.
 
 PASS 22 model/Timed/unknown schema, 19 cílených UI editoru a CAL-R10 včetně syntetických 100/125/150/200 %, ST-A a ST-B se syntetickými profily, testy Delete, Enter a přehledu. Dřívější FAIL testu vyžadujícího zákaz vícedenní události vyřešen kontrolou obráceného i platného intervalu. Další FAIL odhalily ztracené limity týdne a problém s fokusem po otevření poznámky z hledání. Po opravě PASS oba. Poznámku vybere denní seznam, událost otevře editor. Při dalším průchodu 18/19, Enter v LegacyEditorKeepsHidden jednou neuložil změnu, tři následné cílené běhy PASS bez změny testu. Příčina neurčena, ověřit při nezávislém review. Testy se překrývají, počty nesčítat. Další krok je ověření izolace finálního kandidáta.
+
+### Závěrečné předání kandidáta
+
+**CONDITIONAL GO výhradně pro praktické ověření v izolaci.** Rozsah 01, 02, R01, 03 a 06 implementován. 04 a 05 zůstávají návrhy. Mastermind nezahájen. Autorské review není nezávislé. Před vydáním projít brány oddílu 12. Pro Calendar doporučuji při vydání posoudit MINOR s výslovným omezením dopředné kompatibility a pro Shell PATCH za lifecycle a přehled. Backup, Integration, Restore a Controls bez změny kódu. Čísla verzí beze změny.
+
+Z kořene repozitáře spusťte v PowerShellu `& .\artifacts\cal-evt\Start-CAL-EVT.cmd`. Místní spouštěč kontroluje SHA-256 EXE a DLL Shellu a Calendaru, nastaví jen pro potomka RADIMHUB_CAL_EVT_ROOT a spustí `artifacts/cal-evt/app/RadimHub.Shell.exe`. Data jsou v `artifacts/cal-evt/data`, kalendář v `Modules/Kalendar/calendar.json` pod tímto kořenem. Nepoužívat jiný profil ani přenášet data zpět. Pro jiný počítač se vyžaduje místní sestavení (.NET 10 Desktop, Windows x64). Spouštěč a snímky v ignorovaných artifacts se nepřenášejí. Reprodukce z kořene v novém PowerShellu:
+
+```powershell
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false -p:CalendarCandidate=true -o artifacts/cal-evt/app
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+$env:RADIMHUB_CAL_EVT_ROOT = Join-Path (Get-Location) 'artifacts\cal-evt\data'
+& .\artifacts\cal-evt\app\RadimHub.Shell.exe
+```
+
+Pouze sestavení s CalendarCandidate=true má ochranu. Ověření pevné cesty z metadat, umístění aplikace, proměnné a LocalStoragePath před inicializací. Specifické GUID, exkluzivní zámek, izolovaný Pathfinder a HubPaths, bez registrace autostartu a startu plánovače. PASS Release x64, chybějící a chybná cesta 64, obsazený zámek 73, vytvoření Recovery a Shell, řádné ukončení, kontrola otisků --check. Druhá instance skončila 0, IsIconic původního okna se změnilo z true na false. Vynucené spuštění WindowStyle Hidden při prvním pokusu okno nezviditelnilo, tento režim pro praktický test nepoužívat. Snímky skutečného WinForms testovacího hostitele v artifacts/cal-evt/shots (editor, day, small, copy × Light/Dark).
+
+NOT RUN fyzická vyšší DPI, čtečka, kompletní regrese, plný starý EXE, souběh s ostrou aplikací, ruční průchod kandidátem včetně řízeného restartu po obnově. Ověřeno pouze synteticky nebo cíleně podle výsledků výše. Uživatel při praktickém ověření vyzkouší Enter po návratu z jiného okna, tray s konceptem, zavření, kopii a obnovu pouze syntetických dat. Bez migrace ostrého profilu. Před případnou pozdější migrací po schválení uzavřít aplikaci, uchovat ověřenou zálohu i původní profil. Pro návrat nejprve uchovat novější změny zvlášť, při vypnutých procesech obnovit ověřený předmigrační stav včetně odpovídající verze aplikace. Nové záznamy ve starém stavu nebudou. Samotné nahrazení EXE není bezpečný návrat.
+
+Nezávislé review na větvi feature/calendar-event-modernization, `git diff be552144f74ec48e0a9426ad116cb954d1762cfe...HEAD`. Zkontrolovat zejména inkluzivní To vůči půlnoci, přechod 2 → 3, zpracování konfliktů při Merge, aktivaci a zavření Shellu, neuložené koncepty a izolaci před inicializací. Staré nesledované soubory Python cache mimo rozsah zůstaly nedotčené.

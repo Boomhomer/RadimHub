@@ -12,6 +12,9 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+#if CAL_EVT_CANDIDATE
+        if (!CalendarCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
         ApplicationConfiguration.Initialize();
         string[] args = Environment.GetCommandLineArgs()[1..];
         // SPB-07E.4: a successor started after a committed restore claims the single instance only after its predecessor ended.
@@ -23,6 +26,9 @@ internal static class Program
         }
         var application = new ShellApplication();
         application.Run(args);
+#if CAL_EVT_CANDIDATE
+        CalendarCandidate.Release();
+#endif
         // The message loop has ended and the old Shell has closed without saving; only now may the successor start.
         if (application.RestartRequested && !ShellRestart.TryStartSuccessor())
         {
@@ -45,6 +51,9 @@ internal static class Program
 
         protected override bool OnStartup(StartupEventArgs e)
         {
+#if CAL_EVT_CANDIDATE
+            if (!CalendarCandidate.Lock()) { Environment.ExitCode = 73; return false; }
+#endif
             // SPB-07E.3: the startup recovery runs before any editor, profile library or settings store exists.
             try
             {
@@ -81,6 +90,9 @@ internal static class Program
                 form.RequireVisibleStartup();
                 form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+#if CAL_EVT_CANDIDATE
+            form.Text += " · CAL-EVT · izolovaný profil";
+#endif
             MainForm = form;
         }
 
