@@ -28,6 +28,7 @@ internal sealed record Style
     public int Line { get; init; } = 0x6987c1;
     public int Thickness { get; init; } = 2;
 
+    [JsonIgnore]
     public bool Valid => Enum.IsDefined(Shape) && Enum.IsDefined(Stroke) && Enum.IsDefined(Align)
         && Enum.IsDefined(Link) && Family is { Length: > 0 and <= 128 } && !Family.Any(char.IsControl)
         && Size is >= 8 and <= 96 && Padding is >= 0 and <= 64 && Weight is >= 0 and <= 12
@@ -46,6 +47,7 @@ internal sealed record Style
 internal readonly record struct Position(float X, float Y)
 {
     public Position Move(float x, float y) => new(X + x, Y + y);
+    [JsonIgnore]
     public bool Valid => Math.Abs(X) <= 100000000 && Math.Abs(Y) <= 100000000;
 }
 

@@ -7,6 +7,7 @@
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../RadimHub.Restore/RadimHub.Restore.csproj" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
   </ItemGroup>

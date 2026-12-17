@@ -60,6 +60,43 @@ internal static class MastermindTests
         Check(anchor == view.World(p));
     }
 
+    public static void Storage()
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"))).FullName;
+        string path = Path.Combine(dir, "Žluťoučký.mmind");
+        string copy = Path.Combine(dir, "recovery.mmind");
+        var map = Sample(200);
+        var source = MapFile.Write(path, map, null);
+        Check(new FileInfo(path).Length < 10000000);
+        var doc = MapFile.Read(path, out var actual);
+        Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId
+            && doc.Map.DocumentId == map.DocumentId);
+        var edited = map with { Background = 0xff0000 };
+        MapFile.Write(copy, edited, null, source);
+        var recovered = MapFile.Read(copy, out _, true);
+        Check(!recovered.Original!.Conflicts() && recovered.Map.Background == edited.Background);
+        using (File.OpenRead(path))
+        {
+            try { MapFile.Write(path, edited, source.Revision); throw new Exception("Lock ignored"); }
+            catch (IOException) { }
+        }
+        Check(!source.Conflicts());
+        var changed = MapFile.Write(path, edited, source.Revision);
+        Check(recovered.Original.Conflicts());
+        try { MapFile.Write(path, map, source.Revision); throw new Exception("Conflict ignored"); }
+        catch (IOException) { }
+        Check(!changed.Conflicts());
+        File.Delete(copy);
+        using (var zip = System.IO.Compression.ZipFile.Open(copy, System.IO.Compression.ZipArchiveMode.Create))
+            zip.CreateEntry("../map.json").Open().Dispose();
+        Reject(() => MapFile.Read(copy, out _));
+        File.WriteAllText(copy, "broken");
+        Reject(() => MapFile.Read(copy, out _));
+        File.Delete(copy);
+        File.Delete(path);
+        Directory.Delete(dir);
+    }
+
     public static void Model()
     {
         var map = Sample(25);

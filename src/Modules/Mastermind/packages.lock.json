@@ -12,6 +12,11 @@
           "SkiaSharp.NativeAssets.macOS": "3.119.4"
         }
       },
+      "SharpZipLib": {
+        "type": "Transitive",
+        "resolved": "1.4.2",
+        "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
+      },
       "SkiaSharp.NativeAssets.macOS": {
         "type": "Transitive",
         "resolved": "3.119.4",
@@ -22,10 +27,27 @@
         "resolved": "3.119.4",
         "contentHash": "XOpbx/4CReO2wYsq2s6rbvdauc6dntG4Zv499sHGTJ87bwZaFXszFkwql3+FIZMc8kUPeaj3Mx2ezIJmo8a1Kg=="
       },
+      "radimhub.backup": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.Storage": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, 1.4.2]"
+        }
+      },
       "radimhub.contracts": {
         "type": "Project"
       },
       "radimhub.controls": {
+        "type": "Project"
+      },
+      "radimhub.restore": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.Backup": "[2.1.0, )",
+          "RadimHub.Storage": "[1.0.0, )"
+        }
+      },
+      "radimhub.storage": {
         "type": "Project"
       }
     }
