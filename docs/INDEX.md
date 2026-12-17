@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Stav 17. 12. 2026. Aktuální vydání zahrnuje Calendar 0.7.0 a Shell 0.12.1.
+Stav 17. 12. 2026. Aktuální vydání zahrnuje Mastermind 0.1.0, Calendar 0.7.0 a Shell 0.13.0.
 
 ## Začni zde
 
@@ -23,7 +23,7 @@ Stav 17. 12. 2026. Aktuální vydání zahrnuje Calendar 0.7.0 a Shell 0.12.1.
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
-| Mastermind | MM-01 funkční editor na feature/mastermind, vývojové sestavení 17. 12. 2026. MM-02 a MM-03 nezahájeny. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
+| Mastermind | RH-065 dokončen (MM-01 až MM-03); **vydáno 17. 12. 2026** jako Mastermind 0.1.0 se Shellem 0.13.0, sloučeno do `main` (se schváleným vynecháním plošné regrese). Budoucí modernizace a backlog zachovány v roadmapě. | [Specifikace a vydání](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
 | Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |

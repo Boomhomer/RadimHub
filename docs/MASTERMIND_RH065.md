@@ -724,3 +724,11 @@ dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artif
 ```
 
 **Autorský verdikt GO k závěrečnému schválení vydání.** Izolovaný kandidát splňuje schválenou akceptaci MM-03. Před finálním vydáním zbývá závěrečný souhlas a samostatně schválená regresní brána podle AGENTS.md.
+
+## Stav předání MM-RELEASE · vydání 17. 12. 2026
+
+**Schválení uživatele (17. 12. 2026):** uživatel schválil produkční vydání Mastermindu z větve `feature/mastermind` (výchozí commit `23d1f87`), výslovně souhlasil s vynecháním plošné regrese a akceptoval výsledky cílených testů MM-01 až MM-03.
+
+- **Vydané verze:** **Mastermind 0.1.0** (`src/Modules/Mastermind/RadimHub.Mastermind.csproj`) a **Shell 0.13.0** (`src/RadimHub.Shell/RadimHub.Shell.csproj`), včetně changelogů přibalených do Shellu (`RadimHub.Changelog.Mastermind`, `RadimHub.Changelog.Shell`). Ostatní komponenty zůstávají beze změny verze podle AGENTS.md (Backup 2.1.0 a Restore 1.1.0 mění pouze `InternalsVisibleTo` pro `RadimHub.Mastermind`).
+- **Rozsah testů a výjimka:** převzaty výsledky cílených testů MM-01 až MM-03 (`--mastermind`, `--mastermind-backup`, ověření kandidáta MM-03D). Plošná regrese nebyla spuštěna na základě výslovného schválení uživatele.
+- **Uzavření RH-065:** etapa prvního vydání Mastermindu (MM-01 až MM-03) je uzavřena v dokumentaci a roadmapě. Budoucí modernizace inspirovaná Xmindem a odložený funkční backlog zůstávají v [ROADMAP.md](ROADMAP.md#rh-065--mastermind) k samostatnému rozhodnutí. Další modul se nezahajuje.
