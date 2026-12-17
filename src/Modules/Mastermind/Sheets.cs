@@ -1,0 +1,90 @@
+using System.Text.Json.Serialization;
+using SkiaSharp;
+
+namespace RadimHub.Mastermind;
+
+internal enum Symbol { None, Star, Flag, Idea, Heart, Question, Warning }
+internal sealed record Relation(Guid From, Guid To);
+internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Name, int Order,
+    Structure Layout, int Background, Relation[] Relations);
+
+internal sealed partial record Map
+{
+    public string Name { get; init; } = "List 1";
+    public int Order { get; init; }
+    public Relation[] Relations { get; init; } = [];
+    public Sheet[] Others { get; init; } = [];
+
+    [JsonIgnore]
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations);
+    [JsonIgnore]
+    public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
+
+    public Map OpenSheet(Guid id)
+    {
+        if (id == SheetId) return this;
+        var sheet = Others.Single(s => s.SheetId == id);
+        return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
+            Nodes = sheet.Nodes, Relations = sheet.Relations, Layout = sheet.Layout, Background = sheet.Background,
+            Others = Sheets.Where(s => s.SheetId != id).ToArray() };
+    }
+
+    public Map AddSheet(string name) => New() with { DocumentId = DocumentId, Name = name,
+        Order = Sheets.Max(s => s.Order) + 1, Others = Sheets.ToArray() };
+
+    public Map RemoveSheet()
+    {
+        if (Others.Length == 0) return this;
+        var next = OpenSheet(Others[0].SheetId);
+        return next with { Others = next.Others.Where(s => s.SheetId != SheetId).ToArray() };
+    }
+
+    public Map ToggleRelation(Guid a, Guid b)
+    {
+        var old = Relations.FirstOrDefault(r => r.From == a && r.To == b || r.From == b && r.To == a);
+        return this with { Relations = old == null ? [.. Relations, new(a,b)] : Relations.Except([old]).ToArray() };
+    }
+
+    public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>
+        s.Nodes.Where(n => new[] { n.Text, n.Note, n.Link }.Any(t =>
+            t.Contains(query, StringComparison.CurrentCultureIgnoreCase))).Select(n => (s.SheetId, n)));
+
+    public void Validate(bool loading = false)
+    {
+        if (Others == null || Others.Any(s => s == null) || DocumentId == Guid.Empty)
+            throw new InvalidDataException("Neplatný dokument.");
+        var ids = new HashSet<Guid> { DocumentId };
+        var orders = new HashSet<int>();
+        int total = 0;
+        foreach (var sheet in Sheets)
+        {
+            if (sheet.SheetId == Guid.Empty || !ids.Add(sheet.SheetId) || !orders.Add(sheet.Order)
+                || sheet.Order is < 0 or >= int.MaxValue || string.IsNullOrWhiteSpace(sheet.Name)
+                || sheet.Name.Length > 80 || sheet.Nodes == null || (total += sheet.Nodes.Length) > 10000
+                || sheet.Relations == null)
+                throw new InvalidDataException("Chybná identita, velikost nebo název listu.");
+            ValidateSheet(sheet, loading);
+            foreach (var node in sheet.Nodes)
+                if (!ids.Add(node.Id)) throw new InvalidDataException("Duplicitní identita tématu.");
+        }
+    }
+}
+
+internal sealed record Picture(byte[] Bytes, byte[] Preview)
+{
+    public static Picture Load(byte[] bytes)
+    {
+        using var codec = SKCodec.Create(new MemoryStream(bytes));
+        if (codec == null || codec.EncodedFormat is not (SKEncodedImageFormat.Png or SKEncodedImageFormat.Jpeg)
+            || (long)codec.Info.Width * codec.Info.Height > 16000000)
+            throw new InvalidDataException("Vyberte obrázek PNG nebo JPEG do 16 megapixelů.");
+        using var full = new SKBitmap(codec.Info.Width, codec.Info.Height);
+        if (codec.GetPixels(full.Info, full.GetPixels()) != SKCodecResult.Success)
+            throw new InvalidDataException("Poškozený obrázek.");
+        float scale = Math.Min(1, Math.Min(320f / full.Width, 200f / full.Height));
+        using var thumb = full.Resize(new SKImageInfo(Math.Max(1,(int)(full.Width * scale)),
+            Math.Max(1,(int)(full.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear));
+        using var encoded = thumb.Encode(SKEncodedImageFormat.Png, 100);
+        return new(bytes, encoded.ToArray());
+    }
+}

@@ -51,6 +51,18 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         catch (FileNotFoundException) { return null; }
     }
 
+    private static byte[] ReadEntry(ZipArchiveEntry entry)
+    {
+        if (entry.Length is <= 0 or > Limit) throw new InvalidDataException("Neplatná velikost položky.");
+        using var stream = entry.Open();
+        byte[] bytes = new byte[entry.Length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new InvalidDataException("Chybná velikost položky.");
+        return bytes;
+    }
+
+    private static string ImagePath(Guid id) => $"images/{id:N}";
+
     public static MapFile Read(string path, out Source source, bool recovery = false)
     {
         Local(path);
@@ -58,18 +70,30 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         source = new(path, Hash(file));
         file.Position = 0;
         using var zip = new ZipArchive(file, ZipArchiveMode.Read);
-        if (zip.Entries.Count != 1 || zip.Entries[0] is not { FullName: "map.json", Length: > 0 and <= Limit } entry)
-            throw new InvalidDataException("Očekáván jediný soubor map.json do 16 MiB.");
-        using var stream = entry.Open();
-        byte[] bytes = new byte[entry.Length];
-        stream.ReadExactly(bytes);
-        if (stream.ReadByte() != -1) throw new InvalidDataException("Chybná velikost položky.");
+        long remaining = Limit;
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        foreach (var item in zip.Entries)
+            if (item.Length <= 0 || item.Length > remaining || (remaining -= item.Length) < 0
+                || !entries.TryAdd(item.FullName, item))
+                throw new InvalidDataException("Příliš velká nebo duplicitní položka.");
+        if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
+        byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
-        doc.Map.Validate();
-        return doc;
+        doc.Map.Validate(loading: true);
+        Node[] Hydrate(Node[] nodes) => nodes.Select(n =>
+        {
+            if (!n.HasPicture) return n;
+            if (doc.Version == 1 || !entries.Remove(ImagePath(n.Id), out var image))
+                throw new InvalidDataException("Chybí vložený obrázek.");
+            return n with { Picture = Picture.Load(ReadEntry(image)) };
+        }).ToArray();
+        var map = doc.Map with { Nodes = Hydrate(doc.Map.Nodes),
+            Others = doc.Map.Others.Select(s => s with { Nodes = Hydrate(s.Nodes) }).ToArray() };
+        if (entries.Count > 0) throw new InvalidDataException("Nepovolená položka archivu.");
+        return doc with { Map = map };
     }
 
     // FileShare.Delete permits another atomic replacement even while we hold the verified handle.
@@ -106,8 +130,9 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
     {
         Local(path);
         map.Validate();
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(1, map, original), Options);
-        if (bytes.Length > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(2, map, original), Options);
+        var images = map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
+        if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
         string temp = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
         bool created = false;
         try
@@ -117,8 +142,14 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             {
                 created = true;
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
-                using (var entry = zip.CreateEntry("map.json").Open())
-                    entry.Write(bytes);
+                {
+                    using (var entry = zip.CreateEntry("map.json").Open()) entry.Write(bytes);
+                    foreach (var n in images)
+                    {
+                        using var image = zip.CreateEntry(ImagePath(n.Id), CompressionLevel.NoCompression).Open();
+                        image.Write(n.Picture!.Bytes);
+                    }
+                }
                 output.Flush(true);
                 output.Position = 0;
                 revision = Hash(output);

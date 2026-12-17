@@ -37,6 +37,24 @@ internal static class Renderer
             canvas.DrawPath(path, paint);
         }
 
+        using var relationDash = SKPathEffect.CreateDash([6, 6], 0);
+        paint.Style = SKPaintStyle.Stroke;
+        paint.Color = ColorOf(0xbb5481);
+        paint.StrokeWidth = 2;
+        paint.PathEffect = relationDash;
+        foreach (var edge in map.Relations)
+        {
+            if (!scene.Boxes.TryGetValue(edge.From, out var a) || !scene.Boxes.TryGetValue(edge.To, out var b)) continue;
+            bool vertical = Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
+            var p = Anchor(a,b,vertical);
+            var q = Anchor(b,a,vertical);
+            using var curve = new SKPath();
+            curve.MoveTo(p);
+            curve.QuadTo((p.X + q.X) / 2 + (vertical ? 48 : 0), (p.Y + q.Y) / 2 - (vertical ? 0 : 48), q.X, q.Y);
+            canvas.DrawPath(curve, paint);
+        }
+        paint.PathEffect = null;
+
         foreach (var box in scene.Boxes.Values)
         {
             var n = box.Node;
@@ -71,7 +89,24 @@ internal static class Renderer
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(s.Ink);
             using var font = Box.FontFor(s);
-            float y = r.MidY - (box.Lines.Length - 1) * box.LineHeight / 2
+            float top = r.MidY - (box.Extra + box.Lines.Length * box.LineHeight) / 2;
+            if (n.Picture != null)
+            {
+                using var image = SKImage.FromEncodedData(n.Picture.Preview);
+                float factor = Math.Min(160f / image.Width, 100f / image.Height);
+                var rect = SKRect.Create(r.MidX - image.Width * factor / 2, top,
+                    image.Width * factor, image.Height * factor);
+                canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear));
+                top += 108;
+            }
+            var badges = Box.Badges(n);
+            if (badges.Length > 0)
+            {
+                using var face = SKTypeface.FromFamilyName("Segoe UI Symbol");
+                using var badgeFont = new SKFont(face, 16);
+                canvas.DrawText(badges, r.MidX, top + 18, SKTextAlign.Center, badgeFont, paint);
+            }
+            float y = r.MidY + box.Extra / 2 - (box.Lines.Length - 1) * box.LineHeight / 2
                 - (font.Metrics.Ascent + font.Metrics.Descent) / 2;
             float inset = s.Padding + 4 + s.Weight / 2f + (s.Shape == Shape.Capsule ? r.Height * .325f :
                 s.Shape == Shape.Ellipse ? r.Width * .1479f : 0);

@@ -118,6 +118,38 @@ internal static class MastermindTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool PrintWindow(nint window, nint dc, uint flags);
 
+    private static Map Content(string folder, Map sample)
+    {
+        var image = Picture.Load(File.ReadAllBytes(Path.Combine(folder, "Identity.png")));
+        var ids = sample.Nodes.Skip(1).Take(3).Select(n => n.Id).ToArray();
+        var decorated = sample.Change(ids, n => n with { Picture = image, HasPicture = true,
+            Icon = Symbol.Star, Note = "Sraz v pátek", Done = false, Priority = 2, Link = "https://example.org/" })
+            .ToggleRelation(ids[0], ids[2]);
+        Check(decorated.Delete([ids[0]]).Relations.Length == 0);
+        Reject(() => (decorated with { Relations = [new(ids[0], Guid.NewGuid())] }).Validate());
+        var history = new History(decorated);
+        history.Apply(decorated.AddSheet("Rozpočet"));
+        var second = history.Current;
+        Check(second.Find("pátek").Count() == 3 && second.Sheets.Count() == 2);
+        history.Undo();
+        Check(!history.Dirty);
+        history.Redo();
+        history.Navigate(sample.SheetId);
+        Check(history.Current.RemoveSheet().SheetId == second.SheetId);
+        string file = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".mmind");
+        MapFile.Write(file, second, null);
+        Check(new FileInfo(file).Length < 10000000);
+        var read = MapFile.Read(file, out _).Map.OpenSheet(sample.SheetId);
+        Check(read.Relations.SequenceEqual(decorated.Relations) && read.Nodes[1].Picture!.Bytes.SequenceEqual(image.Bytes)
+            && read.Nodes[1].Done == false && read.Nodes[1].Link == "https://example.org/");
+        File.Delete(file);
+        Export.Write(read, Path.Combine(folder, "Export.png"), false);
+        Export.Write(read, Path.Combine(folder, "Export.pdf"), true);
+        using var bitmap = new Bitmap(Path.Combine(folder, "Export.png"));
+        Check(bitmap.Width > 100 && File.ReadAllBytes(Path.Combine(folder,"Export.pdf")).AsSpan().StartsWith("%PDF"u8));
+        return read;
+    }
+
     public static void Editor(string folder)
     {
         using (var icons = new Bitmap(400,200))
@@ -158,6 +190,10 @@ internal static class MastermindTests
         map = map with { Nodes = map.Nodes.Select((n,i) => n with { Text = labels[i] }).ToArray() };
         string sample = Path.Combine(folder, "Víkend v horách.mmind");
         if (!File.Exists(sample)) MapFile.Write(sample, map, null);
+        var legacy = MapFile.Read(sample, out _);
+        Check(legacy.Map.Nodes.Length == 21);
+        Console.WriteLine($"Opened document version {legacy.Version}");
+        var content = Content(folder, legacy.Map);
         foreach (var mode in Enum.GetValues<Structure>())
         {
             form.SetTheme((int)mode % 2 == 0 ? HubTheme.Light : HubTheme.Dark);
@@ -177,6 +213,9 @@ internal static class MastermindTests
             }
             image.Save(Path.Combine(folder, mode + ".png"));
         }
+        workspace.LoadMap(content, null, false);
+        form.Refresh();
+        workspace.LoadMap(Geometry.Switch(map, Structure.Free), null, false);
         static IEnumerable<Control> Children(Control parent) =>
             parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
         var surface = Children(workspace).Single(c => c.AccessibleName == "Plátno mapy");

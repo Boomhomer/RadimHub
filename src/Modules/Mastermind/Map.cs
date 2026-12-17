@@ -53,12 +53,19 @@ internal readonly record struct Position(float X, float Y)
 
 internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Style Style)
 {
+    public string Note { get; init; } = "";
+    public string Link { get; init; } = "";
+    public Symbol Icon { get; init; }
+    public int Priority { get; init; }
+    public bool? Done { get; init; }
+    public bool HasPicture { get; init; }
+    [JsonIgnore] public Picture? Picture { get; init; }
     public bool Folded { get; init; }
     public Position Offset { get; init; }
     public Position? Manual { get; init; }
 }
 
-internal sealed record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
+internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
 {
     public Structure Layout { get; init; }
     public int Background { get; init; } = 0xf6f8fc;
@@ -70,28 +77,35 @@ internal sealed record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] No
         return new(Guid.NewGuid(), Guid.NewGuid(), root.Id, [root]);
     }
 
-    public void Validate()
+    private static void ValidateSheet(Sheet sheet, bool loading)
     {
+        var (_, rootId, nodes, _, _, layout, background, relations) = sheet;
         static void Check(bool ok)
         {
             if (!ok) throw new InvalidDataException("Neplatná struktura nebo vlastnosti mapy.");
         }
-        Check(DocumentId != Guid.Empty && SheetId != Guid.Empty && Enum.IsDefined(Layout)
-            && Background is >= 0 and <= 0xffffff && Nodes is { Length: > 0 and <= 10000 });
+        Check(Enum.IsDefined(layout)
+            && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 });
         var ids = new Dictionary<Guid, Node>();
         var order = new HashSet<(Guid?, int)>();
         long characters = 0;
-        foreach (var n in Nodes)
+        foreach (var n in nodes)
         {
             if (n is null || n.Text is null) throw new InvalidDataException("Chybí uzel nebo text.");
-            characters += n.Text.Length;
+            Check(n.Note is { Length: <= 32000 } && n.Link is { Length: <= 4096 }
+                && n.Priority is >= 0 and <= 5 && Enum.IsDefined(n.Icon) && (loading || n.HasPicture == (n.Picture != null)));
+            characters += n.Text.Length + n.Note!.Length + n.Link!.Length;
             Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
                 && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
                 && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }
-                && (Layout != Structure.Free || n.Manual.HasValue));
+                && (layout != Structure.Free || n.Manual.HasValue));
         }
-        Check(ids.TryGetValue(RootId, out var root) && root.ParentId == null);
-        foreach (var n in Nodes)
+        var pairs = new HashSet<(Guid, Guid)>();
+        foreach (var r in relations)
+            Check(r != null && r.From != r.To && ids.ContainsKey(r.From) && ids.ContainsKey(r.To)
+                && pairs.Add(r.From.CompareTo(r.To) < 0 ? (r.From,r.To) : (r.To,r.From)));
+        Check(ids.TryGetValue(rootId, out var root) && root.ParentId == null);
+        foreach (var n in nodes)
         {
             var current = n;
             int depth = 0;
@@ -172,7 +186,8 @@ internal sealed record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] No
     public Map Delete(IEnumerable<Guid> ids)
     {
         var removed = Branches(ids.Where(id => id != RootId));
-        return this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray() };
+        return this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
+            Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() };
     }
 }
 
@@ -187,10 +202,18 @@ internal sealed class History(Map initial, bool recovered = false)
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
 
+    public void Navigate(Guid sheet)
+    {
+        bool clean = !Dirty;
+        Current = Current.OpenSheet(sheet);
+        if (clean) saved = Current;
+    }
+
     public void Apply(Map next)
     {
         next.Validate();
-        if (next.Layout == Current.Layout && next.Background == Current.Background
+        if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
+            && next.Relations == Current.Relations && next.Layout == Current.Layout && next.Background == Current.Background
             && next.Nodes.SequenceEqual(Current.Nodes)) return;
         undo.Add(Current);
         if (undo.Count > 100) undo.RemoveAt(0);

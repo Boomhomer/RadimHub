@@ -656,3 +656,7 @@ Schváleno 17. 12. 2026 z c47ece5 na feature/mastermind. Nejprve ověřit MM-RV-
 - MM-RV-03 se nepotvrdil na 25 a 200 uzlech s různou velikostí písma, více řádky, odsazením a elipsami. Kontrola všech párů bez překryvu. Ruční překryvy zůstávají povolené.
 - MM-RV-04 potvrzen v kódu. Po neúspěšném zápisu se časovač opět spustí. Test zablokoval cestu adresářem a po jeho odstranění ověřil vznik kopie bez další editace.
 - Nově prošly MM-01 layout, storage včetně pozdní změny a Shell v obou motivech. Bez změny verzí. Následuje MM-02.
+
+### Dokument a kreslení MM-02
+
+Formát 2 ukládá aktivní list i ostatní listy, vztahy a obsah témat, PNG/JPEG do images podle ID uzlu. Jedna historie pro všechny listy, navigace sama neoznačí změnu. Renderer zahrnuje štítky a obrázky do měření. PNG a jednostránkové PDF používají geometrii aktuálního listu bez výběru. Nově prošel test s reálnou mapou v1 (21 uzlů), třemi obrázky, dvěma listy, vztahy, odstraněním hrany, hledáním a Undo/Redo. Ověřen zápis/čtení v2, vizuálně PNG a hlavička PDF. Následuje ovládání, motivy, šablony a knihovna.

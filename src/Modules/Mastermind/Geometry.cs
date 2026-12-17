@@ -5,6 +5,16 @@ namespace RadimHub.Mastermind;
 
 internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren)
 {
+    public static string Badges(Node node)
+    {
+        string[] symbols = ["", "★", "⚑", "☀", "♥", "?", "!"];
+        return string.Join("  ", new[] { node.Done switch { true => "☑", false => "☐", _ => "" },
+            symbols[(int)node.Icon], node.Priority > 0 ? $"P{node.Priority}" : "",
+            node.Note.Length > 0 ? "✎" : "", node.Link.Length > 0 ? "↗" : "" }.Where(x => x.Length > 0));
+    }
+
+    public float Extra => (Node.Picture == null ? 0 : 108) + (Badges(Node).Length == 0 ? 0 : 26);
+
     public Position Center => new(Bounds.MidX, Bounds.MidY);
 
     public static SKFont FontFor(Style s)
@@ -45,6 +55,8 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
         float height = font.Spacing;
         float w = Math.Max(32, lines.Max(l => font.MeasureText(l))) + 2 * s.Padding + s.Weight + 8;
         float h = height * lines.Count + 2 * s.Padding + s.Weight;
+        if (n.Picture != null) { w = Math.Max(w, 168 + 2*s.Padding); h += 108; }
+        if (Badges(n).Length > 0) { w = Math.Max(w, 166 + 2*s.Padding); h += 26; }
         if (s.Shape == Shape.Ellipse) { w *= 1.42f; h *= 1.42f; }
         if (s.Shape == Shape.Capsule) w += h * .65f;
         return new(n, lines.ToArray(), height, SKRect.Create(w, h), children);
