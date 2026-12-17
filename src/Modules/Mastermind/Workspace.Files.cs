@@ -93,7 +93,7 @@ internal sealed partial class Workspace
 
     private void ShownRecovery()
     {
-        timer.Tick += (_,_) => { timer.Stop(); WriteDraft(); };
+        timer.Tick += (_,_) => WriteDraft();
         if (!File.Exists(recovery)) return;
         try
         {
@@ -122,6 +122,7 @@ internal sealed partial class Workspace
 
     internal void WriteDraft()
     {
+        timer.Stop();
         var snapshot = Document;
         if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
@@ -132,7 +133,10 @@ internal sealed partial class Workspace
             draft = MapFile.Write(recovery, snapshot, draft?.Revision, source);
             notice = "Zotavovací kopie uložena";
         }
-        catch (Exception e) when (MapFile.Expected(e)) { notice = "Zotavení selhalo – uložte mapu ručně"; }
+        catch (Exception e) when (MapFile.Expected(e)) {
+            notice = "Zotavení selhalo – uložte mapu ručně";
+            timer.Start();
+        }
         UpdateStatus();
     }
 

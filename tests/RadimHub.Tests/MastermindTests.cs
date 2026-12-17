@@ -35,6 +35,9 @@ internal static class MastermindTests
             var ids = map.Nodes.Take(3).Select(n => n.Id).ToArray();
             map = map.Change(ids, n => n with { Text = "Příliš žluťoučký kůň úpěl ďábelské ódy",
                 Style = n.Style with { Size = 24, Italic = true, Shape = Shape.Ellipse } });
+            map = map with { Nodes = map.Nodes.Select((n,i) => i < 3 ? n : n with {
+                Text = i % 3 == 0 ? "Široký uzel\nDruhý řádek" : n.Text,
+                Style = n.Style with { Size = 9 + i % 40, Padding = i % 35 } }).ToArray() };
             var history = new History(map);
             foreach (var mode in Enum.GetValues<Structure>())
             {
@@ -53,7 +56,10 @@ internal static class MastermindTests
             Check(history.Current.Layout == Structure.Organization);
             history.Redo();
             var free = history.Current.Move(ids, 70, 20);
-            Check(Geometry.Switch(free with { Layout = Structure.Tree }, Structure.Free).Nodes.SequenceEqual(free.Nodes));
+            var roundTrip = free;
+            foreach (var mode in new[] { Structure.Tree, Structure.Organization, Structure.Mind, Structure.Free })
+                roundTrip = Geometry.Switch(roundTrip, mode);
+            Check(roundTrip.Nodes.SequenceEqual(free.Nodes));
             Check(new Geometry(free.Change([map.RootId], n => n with { Folded = true })).Boxes.Count == 1);
         }
         var view = new Viewport();
@@ -88,6 +94,14 @@ internal static class MastermindTests
         var changed = MapFile.Write(path, edited, source.Revision);
         Check(recovered.Original.Conflicts());
         try { MapFile.Write(path, map, source.Revision); throw new Exception("Conflict ignored"); }
+        catch (IOException) { }
+        Check(!changed.Conflicts());
+        var candidate = MapFile.Write(Path.Combine(dir,"candidate.mmind"), map, null);
+        try
+        {
+            MapFile.Exchange(candidate.Path, path, source.Revision, candidate.Revision);
+            throw new Exception("Late change lost");
+        }
         catch (IOException) { }
         Check(!changed.Conflicts());
         File.Delete(copy);
@@ -187,8 +201,12 @@ internal static class MastermindTests
         Key(Keys.Control | Keys.Z);
         Check(workspace.Document.Nodes[0].Style.Size == 24);
         Key(Keys.Control | Keys.Y);
-        workspace.WriteDraft();
         var copy = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"),"recovery.mmind");
+        Directory.CreateDirectory(copy);
+        workspace.WriteDraft();
+        Directory.Delete(copy);
+        var until = Environment.TickCount64 + 7500;
+        while (!File.Exists(copy) && Environment.TickCount64 < until) { Application.DoEvents(); Thread.Sleep(25); }
         Check(MapFile.Read(copy, out _, true).Map.Nodes.SequenceEqual(workspace.Document.Nodes));
         Key(Keys.Control | Keys.Z);
         Key(Keys.Control | Keys.Z);

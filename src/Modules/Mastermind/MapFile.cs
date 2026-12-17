@@ -72,6 +72,36 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         return doc;
     }
 
+    // FileShare.Delete permits another atomic replacement even while we hold the verified handle.
+    // Validate the file actually displaced and never discard an unexpected revision.
+    internal static void Exchange(string temp, string path, string expected, string revision)
+    {
+        string displaced = temp + ".mmind";
+        File.Replace(temp, path, displaced);
+        try
+        {
+            if (Revision(displaced) == expected)
+            {
+                File.Delete(displaced);
+                return;
+            }
+            if (Revision(path) == revision)
+            {
+                string rollback = temp + ".rollback.mmind";
+                File.Replace(displaced, path, rollback);
+                if (Revision(rollback) == revision) File.Delete(rollback);
+                else throw new IOException($"Další souběžná verze je v {rollback}.");
+            }
+        }
+        catch (Exception e) when (Expected(e))
+        {
+            throw new IOException($"Nelze ověřit výměnu souboru. Zkontrolujte {displaced}. {e.Message}", e);
+        }
+        throw new IOException(File.Exists(displaced)
+            ? $"Souběžná změna byla zachována v {displaced}."
+            : "Dokument se během uložení změnil. Původní změna byla vrácena. Použijte Uložit jako.");
+    }
+
     public static Source Write(string path, Map map, string? expected, Source? original = null)
     {
         Local(path);
@@ -100,7 +130,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
                 using var previous = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (Hash(previous) != expected)
                     throw new IOException("Dokument byl změněn mimo editor. Použijte Uložit jako.");
-                File.Replace(temp, path, null);
+                Exchange(temp, path, expected, revision);
             }
             created = false;
             return new(path, revision);

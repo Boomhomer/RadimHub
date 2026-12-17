@@ -3,7 +3,7 @@
 ## Priority 17. 12. 2026
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
-2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-01) má na `feature/mastermind` funkční editor MM-01 k vyzkoušení. MM-02 vyžaduje nové schválení.
+2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-01) má na `feature/mastermind` funkční editor MM-01 k vyzkoušení. Navazuje schválené MM-01-FIX a MM-02.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -470,6 +470,8 @@ Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli
 - **MM-03:** integrace existujícího Backup V2, praktické ověření, nezbytné opravy a vydání.
 - **Testovací rozpočet:** 20–50 a 200 uzlů, dokument do 10 MB, nejvýše 10 minut cílených testů na blok bez dalšího souhlasu. Úplná regrese jen po schválení rozsahu a rozpočtu podle AGENTS.md.
 - **Odloženo, zachováno v plánu:** časová osa, rybí kost, kombinované layouty, další objekty, rozsáhlé knihovny stylů a ikon, vložené přílohy, více otevřených dokumentů, archiv/koš, pokročilé exporty, asociace Windows a spekulativní optimalizace. Úplný backlog viz § 0.3 a historická specifikace.
+
+**Budoucí modernizace Mastermindu (neschválené náměty)** — hlavní inspirací zůstává Xmind. Modernizace nástrojové lišty a kontextového inspektoru, nastavitelné a sbalitelné boční panely, soustředěný režim, vizuální galerie struktur, bodová mřížka a ergonomie ovládání plátna, vizuální optimalizace organizačního diagramu. Bez samostatné etapy MM-01R.
 
 Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. RH-ID i priorita zůstávají. Další bloky vyžadují souhlas uživatele.
 

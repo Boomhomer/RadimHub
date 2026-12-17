@@ -644,3 +644,15 @@ dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artif
 **Nově ověřeno** — celkem sedm úspěšných cílených scénářů ve spouštěči RadimHub.Tests (MM-01 model, layout, storage, Shell, RN-01 katalog a UI zbývajících karet, SET-R11–R16). Rozsah odpovídá editoru a změně karty Domů. Použity mapy 21, 25 a 200 uzlů, dokumenty pod 10 MB, čas běhu ověřování pod 10 minut. Žádné převzaté výsledky ani plošná regrese. Shell v izolovaném testovacím hostu otevřel modul, změnil motivy, prošel minimální velikostí a zavřel se. Příkazy Tab, text, Enter, Ctrl+A, hromadná velikost písma, Undo/Redo, zápis a odstranění kopie po Undo prošly. Vizuálně zkontrolovány snímky okna s inspektorem v artifacts/mm01 (Mind.png, Tree.png, Organization.png, Free.png) a značka Identity.png ve 100/125/150/200 % v obou motivech. Release win-x64 sestaven, ověřen start a ukončení izolovaného EXE. Automatická kontrola prostředí zablokovala rekurzivní úklid pomocných adresářů testů a sondy v artifacts/mm01.
 
 **Neověřeno** — fyzický přechod mezi monitory, všechny kombinace stylů a gest myší, ruční průchod systémovými dialogy a obnova po skutečném pádu. Test konfliktu běžel nad soubory. Publikované EXE ověřeno do okna Shellu, interakce editoru přes testovací host. Bez kvalifikace síťových, cloudových a výměnných médií. Doporučuji po vyzkoušení editoru samostatně schválit MM-02 podle § 0.4 a zachovat čtení map verze 1 při doplnění listů a obrazových prostředků.
+
+## Stav předání MM-01-FIX a MM-02
+
+Schváleno 17. 12. 2026 z c47ece5 na feature/mastermind. Nejprve ověřit MM-RV-01 až 04 a opravit potvrzené vady. Pak dokončit v Shellu MM-02 podle § 0 včetně témat, obrázků, ikon, priorit, checkboxů, poznámek, odkazů, vztahů, více listů, knihovny, šablon, hledání a PNG/PDF. Zachovat čtení MM-01. Pouze nezbytné UI, bez modernizace a MM-03. Cílené ověření do 10 minut na blok podle § 0.4, bez plošné regrese. Logické commity a push schváleny. Vývojový publish mimo current, bez merge.
+
+### Vypořádání MM-01-FIX
+
+- MM-RV-01 se nepotvrdil. Přesun ve volné struktuře přežil strom, organizaci, mapu a návrat včetně potomků. Automatické posuny a absolutní volné pozice jsou oddělené.
+- MM-RV-02 potvrzen na Windows dvěma výměnami při otevřeném původním souboru s FileShare.Delete. Exchange nyní kontroluje skutečně nahrazený soubor. Při pozdním konfliktu vrátí cizí revizi a hlásí chybu. Při další změně ponechává konfliktní soubor vedle cíle. Není to distribuovaný zámek, souběžná verze může být krátce viditelná.
+- MM-RV-03 se nepotvrdil na 25 a 200 uzlech s různou velikostí písma, více řádky, odsazením a elipsami. Kontrola všech párů bez překryvu. Ruční překryvy zůstávají povolené.
+- MM-RV-04 potvrzen v kódu. Po neúspěšném zápisu se časovač opět spustí. Test zablokoval cestu adresářem a po jeho odstranění ověřil vznik kopie bez další editace.
+- Nově prošly MM-01 layout, storage včetně pozdní změny a Shell v obou motivech. Bez změny verzí. Následuje MM-02.
