@@ -18,6 +18,7 @@ internal static partial class UiTests
 
     public static void Register(Action<string, Action> run, string? screenshots, bool realClipboard = false)
     {
+        run("CAL-EVT UI", () => Modern(screenshots));
         run("UI: Enter saves and prepares the next entry, Esc discards it", EnterAndEscape);
         run("UI: moving between text, kind and date keeps the entry open", FieldsKeepEntry);
         run("UI: click elsewhere saves non-empty text and drops empty entry", ClickElsewhere);

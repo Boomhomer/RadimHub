@@ -19,12 +19,32 @@ public sealed record ClockChange(int AtMinute, int ToMinute)
 /// </summary>
 public static class TimeText
 {
+    public static string? Warning(DateOnly day, TimeSlot slot, TimeZoneInfo zone)
+    {
+        string? Check(int minutes)
+        {
+            if (day.DayNumber + minutes / Day > DateOnly.MaxValue.DayNumber) return null;
+            var civil = day.ToDateTime(TimeOnly.MinValue).AddMinutes(minutes);
+            return zone.IsInvalidTime(civil) ? "Neexistující místní čas" :
+                zone.IsAmbiguousTime(civil) ? "Dvojznačný místní čas" : null;
+        }
+        return Check(slot.StartMinute) ?? Check(slot.EndMinute);
+    }
+
+    public static bool Range(DateOnly from, DateOnly to, int start, int end, out TimeSlot slot)
+    {
+        int duration = (to.DayNumber - from.DayNumber) * Day + end - start;
+        if (to == from && end == 0 && start > 0) duration += Day;
+        slot = new(start, duration);
+        return duration > 0 && duration <= CalendarNote.MaxDays * Day - start;
+    }
+
     public const int DefaultDuration = 60;
-    public static readonly IReadOnlyList<int> QuickDurations = [15, 30, 60, 90];
+    public static readonly IReadOnlyList<int> QuickDurations = [15, 30, 60, 90, 120];
     private const int Day = TimeSlot.MinutesPerDay;
 
     public const string AmbiguousDay = "Interval 00:00–00:00 je nejednoznačný. Pro celý den zadejte 00:00–24:00.";
-    public const string EndBeforeStart = "Konec události musí být po začátku. Události přes půlnoc zatím nejsou podporované.";
+    public const string EndBeforeStart = "Konec události musí být po začátku. Pro přesah nastavte další datum.";
 
     /// <summary>Formát začátku 00:00–23:59.</summary>
     public static string Format(int minute) => CalendarDocument.FormatMinute(minute);
@@ -57,13 +77,13 @@ public static class TimeText
         if (separator >= 0)
         {
             string h = value[..separator], m = value[(separator + 1)..];
-            if (h.Length is < 1 or > 2 || m.Length != 2 || !Digits(h) || !Digits(m)) return false;
+            if (h.Length is < 1 or > 4 || m.Length != 2 || !Digits(h) || !Digits(m)) return false;
             hours = int.Parse(h, System.Globalization.CultureInfo.InvariantCulture);
             minutes = int.Parse(m, System.Globalization.CultureInfo.InvariantCulture);
         }
         else
         {
-            if (value.Length is < 1 or > 4 || !Digits(value)) return false;
+            if (value.Length is < 1 or > 6 || !Digits(value)) return false;
             int number = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
             (hours, minutes) = value.Length <= 2 ? (number, 0) : (number / 100, number % 100);
         }
@@ -73,7 +93,7 @@ public static class TimeText
     }
 
     /// <summary>Délka v celých minutách, 1–1440. Nulu, záporné, necelé a extrémní hodnoty odmítne.</summary>
-    public static bool TryParseDuration(string? text, out int minutes)
+    public static bool TryParseDuration(string? text, out int minutes, int limit = Day)
     {
         minutes = 0;
         string value = (text ?? "").Trim().ToLowerInvariant();
@@ -83,7 +103,7 @@ public static class TimeText
             // CAL-R08: kombinovaný tvar z FormatDuration, „1 h 30 min“ (i bez mezer). Hodiny 1–24, minuty 1–59.
             string[] parts = value[..^3].Split('h');
             string h = parts[0].Trim(), m = parts.Length == 2 ? parts[1].Trim() : "";
-            if (parts.Length != 2 || h.Length is < 1 or > 2 || m.Length is < 1 or > 2 || !Digits(h) || !Digits(m)) return false;
+            if (parts.Length != 2 || h.Length is < 1 or > 4 || m.Length is < 1 or > 2 || !Digits(h) || !Digits(m)) return false;
             int hours = int.Parse(h, System.Globalization.CultureInfo.InvariantCulture), rest = int.Parse(m, System.Globalization.CultureInfo.InvariantCulture);
             if (hours < 1 || rest is < 1 or > 59) return false;
             total = hours * 60L + rest;
@@ -91,7 +111,7 @@ public static class TimeText
         else if (value.EndsWith("min", StringComparison.Ordinal))
         {
             string number = value[..^3].TrimEnd();
-            if (number.Length is < 1 or > 4 || !Digits(number)) return false;
+            if (number.Length is < 1 or > 6 || !Digits(number)) return false;
             total = long.Parse(number, System.Globalization.CultureInfo.InvariantCulture);
         }
         else if (value.EndsWith('h'))
@@ -99,7 +119,7 @@ public static class TimeText
             string number = value[..^1].TrimEnd();
             int comma = number.IndexOfAny([',', '.']);
             string whole = comma < 0 ? number : number[..comma], fraction = comma < 0 ? "" : number[(comma + 1)..];
-            if (whole.Length is < 1 or > 2 || !Digits(whole) || fraction.Length > 2 || (comma >= 0 && (fraction.Length == 0 || !Digits(fraction))))
+            if (whole.Length is < 1 or > 4 || !Digits(whole) || fraction.Length > 2 || (comma >= 0 && (fraction.Length == 0 || !Digits(fraction))))
                 return false;
             // Desetinná část hodin musí dát celé minuty (1,5 h = 90; 1,25 h = 75), jinak se odmítne.
             long hundredths = long.Parse(whole, System.Globalization.CultureInfo.InvariantCulture) * 100 +
@@ -117,10 +137,10 @@ public static class TimeText
         }
         else
         {
-            if (value.Length is < 1 or > 4 || !Digits(value)) return false;
+            if (value.Length is < 1 or > 6 || !Digits(value)) return false;
             total = long.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         }
-        if (total is < 1 or > Day) return false;
+        if (total < 1 || total > limit) return false;
         minutes = (int)total;
         return true;
     }

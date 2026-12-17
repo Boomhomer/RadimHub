@@ -37,6 +37,8 @@ public sealed class MainForm : Form
     private bool _startHidden;
     private TraySettings _tray = new();
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<Task<string?>>? PrepareCalendarClose { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal LoginStartup? LoginStartup { get; set; }
     internal void RequireVisibleStartup() => _startHidden = false;
     private HubTheme _theme;
@@ -675,6 +677,14 @@ public sealed class MainForm : Form
             return;
         }
         if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
+        if (_closeWithoutSaving is null && !_shutdownRequested && PrepareCalendarClose is { } prepare &&
+            await prepare() is { } reason)
+        {
+            _exitRequested = false;
+            RestoreWindow();
+            _status.Text = reason;
+            return;
+        }
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         // MEM-02: notes typed on Home are saved even when the Memoir tab was never opened (the host stops opened modules only).

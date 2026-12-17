@@ -37,6 +37,10 @@ internal sealed class NoteEditor : UserControl
     private bool _toShown = true;
     private Font? _titleFont, _smallFont;
 
+    public bool AllDay { get; private set; }
+    internal TimeZoneInfo Zone = TimeZoneInfo.Local;
+    private readonly FluentButton _allDay = new() { Name = "AllDayToggle" };
+
     public NoteEditor()
     {
         Name = "NoteEditor";
@@ -83,13 +87,31 @@ internal sealed class NoteEditor : UserControl
         CancelButton = new FluentButton { Name = "EditorCancel", Text = "Zrušit", AccessibleName = "Zrušit (Esc)", TabIndex = tab++, Margin = Padding.Empty };
         _title.UseMnemonic = false;
         _title.AutoSize = false;
-        Controls.AddRange([_title, _textLabel, _dateLabel, _kindLabel, _toLabel, _startLabel, _endLabel, _durationLabel, _hint, _counter,
+        Controls.AddRange([_allDay, _title, _textLabel, _dateLabel, _kindLabel, _toLabel, _startLabel, _endLabel, _durationLabel, _hint, _counter,
             TextField, KindField, FromField, ToField, StartField, EndField, DurationField, .. quick, DetailsButton, DetailField, TimeButton, SaveButton, CancelButton]);
         TextField.TextChanged += (_, _) => DetectKind();
         KindField.SelectionChangeCommitted += (_, _) => KindManual = true;
         foreach (FluentTextBox box in new[] { TextField, FromField, ToField }) box.TextChanged += (_, _) => box.InvalidInput = false;
         // Pole „do“ se u události ukáže, jakmile má text, a během úprav se neskryje (skrytí by vzalo fokus a vyvolalo uložení).
         ToField.TextChanged += (_, _) => { if (Timed && !_toShown && ToField.Text.Trim().Length > 0) { _toShown = true; ApplyState(); } };
+        FromField.TextChanged += (_, _) => { if (Timed && !AllDay && !_syncing) UpdateEnd(); };
+        ToField.TextChanged += (_, _) => OnEndChanged();
+        _allDay.Click += (_, _) =>
+        {
+            AllDay = !AllDay;
+            if (!AllDay)
+            {
+                if (_start == null)
+                {
+                    string endDate = ToField.Text;
+                    SetTime(540, 60);
+                    ToField.Text = endDate;
+                }
+                OnEndChanged();
+            }
+            else SetProblem(null, null);
+            ApplyState();
+        };
         StartField.TextChanged += (_, _) => OnStartChanged();
         EndField.TextChanged += (_, _) => OnEndChanged();
         DurationField.TextChanged += (_, _) => OnDurationChanged();
@@ -161,7 +183,7 @@ internal sealed class NoteEditor : UserControl
     public string Draft => TextField.Text;
     public string DetailText => DetailField.Text;
     /// <summary>Koncept má obsah, který nesmí zmizet: text nebo podrobnosti (samotný předvyplněný čas není obsah).</summary>
-    public bool HasContent => NoteRules.Clean(TextField.Text).Length > 0 || NoteRules.CleanDetail(DetailField.Text) != null;
+    public bool HasContent => Mode == EditorMode.Edit || NoteRules.Clean(TextField.Text).Length > 0 || NoteRules.CleanDetail(DetailField.Text) != null;
 
     // ---- otevření ------------------------------------------------------------------------------
 
@@ -197,7 +219,9 @@ internal sealed class NoteEditor : UserControl
         ToField.Text = note.IsMultiDay ? DateText.Full(note.To) : "";
         DetailField.Text = note.Detail?.Replace("\n", Environment.NewLine) ?? "";
         DetailsOpen = note.Detail != null;
-        Timed = note.Time is not null;
+        Timed = note.IsTimed || note.AllDay;
+        AllDay = note.AllDay;
+        if (AllDay) ToField.Text = DateText.Full(note.To);
         if (note.Time is { } slot) SetTime(slot.StartMinute, slot.DurationMinutes);
         ApplyState();
     }
@@ -206,7 +230,7 @@ internal sealed class NoteEditor : UserControl
     {
         Mode = mode; HostDay = day; NoteId = id; Active = true;
         Generation++;
-        Timed = false; DetailsOpen = false; _fromShown = false;
+        Timed = AllDay = false; DetailsOpen = false; _fromShown = false;
         _syncing = true;
         StartField.Text = EndField.Text = DurationField.Text = "";
         _syncing = false;
@@ -230,10 +254,14 @@ internal sealed class NoteEditor : UserControl
     public void SetTimed(bool timed, int defaultStart)
     {
         if (Timed == timed) return;
-        Timed = timed;
+        Timed = timed; AllDay = false;
         _fromShown = true;
         if (timed && _start is null && !TimeText.TryParseStart(StartField.Text, out _))
+        {
+            string endDate = ToField.Text;
             SetTime(defaultStart, _duration ?? TimeText.DefaultDuration);
+            if (!string.IsNullOrWhiteSpace(endDate)) ToField.Text = endDate;
+        }
         ApplyState();
     }
 
@@ -272,7 +300,8 @@ internal sealed class NoteEditor : UserControl
         if (!ShowsFrom) date = DateText.Full(HostDay);
         if (ToField.Text.Trim().Length > 0) date += " – " + ToField.Text.Trim();
         lines.Add("Datum: " + date);
-        if (Timed) lines.Add($"Čas: {StartField.Text.Trim()}–{EndField.Text.Trim()} ({DurationField.Text.Trim()})");
+        if (AllDay) lines.Add("Celý den");
+        else if (Timed) lines.Add($"Čas: {StartField.Text.Trim()}–{EndField.Text.Trim()} ({DurationField.Text.Trim()})");
         lines.Add("Druh: " + NoteRules.Label(Kind));
         if (NoteRules.CleanDetail(DetailField.Text) is { } detail) lines.Add("Podrobnosti:" + Environment.NewLine + detail.Replace("\n", Environment.NewLine));
         return string.Join(Environment.NewLine, lines);
@@ -290,16 +319,22 @@ internal sealed class NoteEditor : UserControl
         UpdateEnd();
     }
 
-    /// <summary>Konec odvozený ze začátku a délky; přes půlnoc se nic nezkrátí, konec zůstane prázdný a nápověda to vysvětlí.</summary>
     private void UpdateEnd()
     {
-        if (_start is not int start || _duration is not int duration) return;
-        string? problem = TimeSlot.Problem(start, duration);
+        if (_start is not int start || _duration is not int duration || !DateText.TryParse(FromField.Text, HostDay, out var from)) return;
+        int offset = (start + duration - 1) / 1440;
+        if (offset >= CalendarNote.MaxDays || from.DayNumber + offset > DateOnly.MaxValue.DayNumber)
+        {
+            SetProblem("Rozsah překračuje povolené datum nebo 366 dní.", DurationField);
+            return;
+        }
         _syncing = true;
-        EndField.Text = problem == null ? TimeText.FormatEnd(start + duration) : "";
+        ToField.Text = DateText.Full(from.AddDays(offset));
+        EndField.Text = TimeText.FormatEnd(start + duration);
         _syncing = false;
-        EndField.InvalidInput = problem != null;
-        SetProblem(problem == null ? null : problem + " Upravte konec nebo délku.", problem == null ? null : EndField);
+        EndField.InvalidInput = false;
+        SetProblem(null, null);
+        UpdateHint();
     }
 
     private void OnStartChanged()
@@ -317,9 +352,11 @@ internal sealed class NoteEditor : UserControl
         if (_syncing) return;
         EndField.InvalidInput = false;
         if (_start is not int start || !TimeText.TryParseEnd(EndField.Text, out int end)) { ClearProblemOf(EndField); return; }
-        if (!TimeText.TryInterval(start, end, out TimeSlot slot, out string? error))
+        if (!Timed || AllDay || !DateText.TryParse(FromField.Text, HostDay, out var from) ||
+            !DateText.TryParse(ToField.Text, from, out var to)) return;
+        if (!TimeText.Range(from, to, start, end, out TimeSlot slot))
         {
-            SetProblem(error, EndField);
+            SetProblem(TimeText.EndBeforeStart, EndField);
             return;
         }
         _duration = slot.DurationMinutes;
@@ -328,13 +365,14 @@ internal sealed class NoteEditor : UserControl
         _syncing = false;
         DurationField.InvalidInput = false;
         SetProblem(null, null);
+        UpdateHint();
     }
 
     private void OnDurationChanged()
     {
         if (_syncing) return;
         DurationField.InvalidInput = false;
-        if (!TimeText.TryParseDuration(DurationField.Text, out int duration)) return;
+        if (!TimeText.TryParseDuration(DurationField.Text, out int duration, CalendarNote.MaxDays * 1440)) return;
         _duration = duration;
         UpdateEnd();
     }
@@ -355,7 +393,9 @@ internal sealed class NoteEditor : UserControl
 
     private void UpdateHint()
     {
-        string text = _problem ?? (Timed
+        string? warning = Timed && !AllDay && _start is int s && _duration is int d &&
+            DateText.TryParse(FromField.Text, HostDay, out var date) ? TimeText.Warning(date, new(s, d), Zone) : null;
+        string text = _problem ?? (warning != null ? warning + " · čas zůstane beze změny." : AllDay ? "Poslední den je zahrnut." : Timed
             ? "Konec 24:00 je konec dne. Ctrl+Enter uloží, Esc zruší."
             : "Ctrl+Enter uloží, Esc zruší. Enter v podrobnostech vloží nový řádek.");
         _hint.Text = text;
@@ -383,8 +423,11 @@ internal sealed class NoteEditor : UserControl
     private void ApplyState()
     {
         bool timed = Timed;
-        if (!timed || ToField.Text.Trim().Length > 0) _toShown = true;
-        else if (!ToField.Focused) _toShown = false;
+        _toShown = true;
+        _allDay.Visible = timed;
+        _allDay.Text = AllDay ? "✓ Celý den" : "Celý den";
+        _dateLabel.Text = "Datum od";
+        _toLabel.Text = AllDay ? "Do (včetně)" : "Datum do";
         ToField.Visible = _toShown;
         _toLabel.Visible = timed && _toShown;
         FromField.Visible = ShowsFrom;
@@ -400,7 +443,8 @@ internal sealed class NoteEditor : UserControl
         DetailField.Visible = DetailsOpen;
         foreach (Control c in new Control[] { _title, _textLabel, _dateLabel, _kindLabel, _startLabel, _endLabel, _durationLabel, StartField, EndField, DurationField, _hint })
             c.Visible = timed;
-        foreach (FluentButton b in QuickButtons) b.Visible = timed;
+        foreach (Control c in new Control[] { _startLabel, _endLabel, _durationLabel, StartField, EndField, DurationField }.Concat(QuickButtons))
+            c.Visible = timed && !AllDay;
         _counter.Visible = DetailsOpen;
         SaveButton.Visible = CancelButton.Visible = Actions;
         UpdateCounter();
@@ -413,7 +457,7 @@ internal sealed class NoteEditor : UserControl
     private void ApplyTabOrder(bool timed)
     {
         IEnumerable<Control> order = timed
-            ? [TextField, FromField, KindField, ToField, StartField, EndField, DurationField, .. QuickButtons, DetailsButton, DetailField, SaveButton, CancelButton, TimeButton]
+            ? [TextField, FromField, KindField, ToField, _allDay, StartField, EndField, DurationField, .. QuickButtons, DetailsButton, DetailField, SaveButton, CancelButton, TimeButton]
             : [TextField, KindField, FromField, ToField, TimeButton, DetailsButton, DetailField, SaveButton, CancelButton, .. QuickButtons, StartField, EndField, DurationField];
         int index = 0;
         foreach (Control control in order) control.TabIndex = index++;
@@ -564,14 +608,15 @@ internal sealed class NoteEditor : UserControl
             (EndField, _endLabel, LogicalToDeviceUnits(84)),
             (DurationField, _durationLabel, LogicalToDeviceUnits(116)),
         };
-        foreach (FluentButton quick in QuickButtons) times.Add((quick, null, LogicalToDeviceUnits(64)));
-        y = Flow(times, y, width, h, gap, row, caption, set);
+        foreach (FluentButton quick in QuickButtons) times.Add((quick, null, LogicalToDeviceUnits(76)));
+        if (!AllDay) y = Flow(times, y, width, h, gap, row, caption, set);
 
         int hintHeight = Math.Max(caption, TextRenderer.MeasureText(_hint.Text, _hint.Font, new Size(Math.Max(40, width), int.MaxValue),
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height);
         set(_hint, 0, y, width, hintHeight);
         y += hintHeight + row;
         set(DetailsButton, 0, y, LogicalToDeviceUnits(132), h);
+        set(_allDay, LogicalToDeviceUnits(140), y, LogicalToDeviceUnits(116), h);
         y += h + row;
         return y;
     }

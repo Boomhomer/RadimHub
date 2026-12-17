@@ -511,3 +511,5 @@ Audit RH-077 potvrzuje GUID a pořadí, datum From až To včetně, schéma 1 po
 PASS kontrola main a verzí. Implementace a testy zatím NOT RUN. Dále model a ochrana migrace.
 
 01 hotovo. Ukládáme poslední dotčený den To pro průnik s původními dotazy, výlučná hranice celého dne je To + 1, časová From + start + durationMinutes. Pouze příznak allDay=true nebo přesah vyžaduje 3. Před zvýšením existujícího schématu WriteMigration ověří kopii a atomickou publikaci, po nejistém výsledku blokuje zápis. Bez automatického snížení. Kontejner V2 i payload 2 zůstávají. PASS 16 model/schema/migration. Dále UI a integrace, skutečná obnova zatím NOT RUN.
+
+02/03 společný blok kvůli jedinému hostiteli formuláře. PASS build Shell, CAL-EVT UI (světlý/tmavý 1400×850 a 990×650, kontrola skutečných snímků v artifacts/cal-evt/shots), 4 UI restore, 5 model/délky/překryvy včetně DST. Vlevo pouze výběr, vpravo poznámky, celý den a čas. Při navigaci uložení nebo blokace, při skrytí zůstává formulář události živý, zavření nabízí volbu. Fyzické vyšší DPI, skutečný exit a tray zatím NOT RUN. Dále 06.

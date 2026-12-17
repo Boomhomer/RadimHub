@@ -166,6 +166,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
+        form.PrepareCalendarClose = kalendar.PrepareCloseAsync;
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
         scheduler.Start();

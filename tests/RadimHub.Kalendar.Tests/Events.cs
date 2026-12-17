@@ -5,6 +5,10 @@ internal static partial class Program
     static void Events()
     {
         using var temp = new TempFolder();
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Central Europe Standard Time");
+        Assert.True(TimeText.Warning(new(2026,3,29), new(150,10), zone)!.StartsWith("Neexistující"));
+        Assert.True(TimeText.Warning(new(2026,10,25), new(150,10), zone)!.StartsWith("Dvojznačný"));
+        Assert.True(TimeText.Warning(new(2026,10,25), new(150,10), TimeZoneInfo.Utc) == null);
         var store = new CalendarStore(Path.GetDirectoryName(temp.File)!);
         var book = new CalendarBook(store, TimeProvider.System);
         book.Open();

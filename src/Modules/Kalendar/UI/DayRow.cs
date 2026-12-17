@@ -42,7 +42,7 @@ internal sealed class NoteLine : Control, INoteView
         Day = day;
         Name = "Note_" + note.Id.ToString("N");
         string range = note.IsMultiDay ? ", " + DateText.NoteRange(note.From, note.To) : "";
-        string time = note.Time is { } slot ? TimeText.FormatSlot(slot) + ", " : "";
+        string time = note.Time is { } slot ? TimeText.FormatSlot(slot) + ", " : note.AllDay ? "Celý den, " : "";
         AccessibleName = $"{NoteRules.Label(note.Kind)}: {time}{note.Text}{range}";
         Invalidate();
     }
@@ -92,7 +92,7 @@ internal sealed class NoteLine : Control, INoteView
         int textLeft = pad + marker + LogicalToDeviceUnits(10);
         var flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         int right = Width - pad;
-        if (Note.IsMultiDay)
+        if (Note.IsMultiDay && Width >= LogicalToDeviceUnits(260))
         {
             string range = DateText.NoteRange(Note.From, Note.To);
             Size size = TextRenderer.MeasureText(g, range, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
@@ -103,12 +103,12 @@ internal sealed class NoteLine : Control, INoteView
         if (Note.Time is { } slot)
         {
             // Začátek časované položky před textem; celý interval je v tooltipu a přístupném názvu.
-            string start = TimeText.Format(slot.StartMinute);
+            string start = Note.From < Day ? "↳" : TimeText.Format(slot.StartMinute);
             int width = TextRenderer.MeasureText(g, start, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
             TextRenderer.DrawText(g, start, Font, new Rectangle(textLeft, 0, width, Height), _tokens.Muted, flags);
             textLeft += width + LogicalToDeviceUnits(4);
         }
-        TextRenderer.DrawText(g, Note.Text, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
+        TextRenderer.DrawText(g, Note.AllDay && Parent is DayRow ? "◇ " + Note.Text : Note.Text, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
     }
 }
 
@@ -194,7 +194,7 @@ internal sealed class DayRow : Control
             if (_editor != null) yield return _editor.Bounds;
             // Nápověda se ukáže až při najetí myší, proto je místo pro ni obsazené stále.
             Rectangle add = AddArea;
-            int hint = TextRenderer.MeasureText("+ Přidat poznámku", _font).Width + LogicalToDeviceUnits(10);
+            int hint = TextRenderer.MeasureText("Vybrat den", _font).Width + LogicalToDeviceUnits(10);
             yield return new Rectangle(add.Left, add.Top, hint, Math.Min(LineHeight, Math.Max(0, add.Height)));
         }
     }
@@ -306,7 +306,7 @@ internal sealed class DayRow : Control
     {
         string count = _total switch { 0 => "bez poznámek", 1 => "1 poznámka", < 5 => $"{_total} poznámky", _ => $"{_total} poznámek" };
         AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{DayInfo.Spoken(Day)}, {count}";
-        AccessibleDescription = "Enter přidá poznámku, šipky přecházejí mezi dny a poznámkami.";
+        AccessibleDescription = "Enter vybere den, šipky přecházejí mezi dny a poznámkami.";
     }
 
     public int PreferredHeightFor(int width)
@@ -477,7 +477,7 @@ internal sealed class DayRow : Control
         if ((_hover || Focused) && _addEnabled && _editor == null && add.Height >= LogicalToDeviceUnits(20))
         {
             var hint = new Rectangle(add.Left + LogicalToDeviceUnits(10), add.Top, add.Width, Math.Min(LineHeight, add.Height));
-            TextRenderer.DrawText(g, "+ Přidat poznámku", _font, hint, _tokens.Muted,
+            TextRenderer.DrawText(g, "Vybrat den", _font, hint, _tokens.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
         using (var line = new Pen(_tokens.Border))

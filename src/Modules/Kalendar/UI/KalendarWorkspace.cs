@@ -79,6 +79,7 @@ internal sealed class KalendarWorkspace : UserControl
         Func<IDisposable>? enterWriter = null)
     {
         _time = time;
+        _editor.Zone = time.LocalTimeZone;
         _offerCopy = offerCopy ?? OfferCopy;
         _book = new CalendarBook(new CalendarStore(dataDirectory, enterWriter), time);
         _layoutStore = new CalendarLayoutStore(dataDirectory, enterWriter);
@@ -98,7 +99,7 @@ internal sealed class KalendarWorkspace : UserControl
         {
             var row = new DayRow { Name = "Day" + i, TabIndex = i };
             row.SetFonts(_font, _bold, _small);
-            row.AddRequested += (_, _) => Post(() => OpenNew(row.Day));
+            row.AddRequested += (_, _) => Post(() => ShowDayOf(row.Day));
             row.NoteCreated += (_, line) => WireLine(line);
             row.NoteBound += (_, line) => UpdateTip(line);
             row.NoteRemoved += (_, line) => { _tips.SetToolTip(line, null); _lineTips.Remove(line); };
@@ -126,7 +127,7 @@ internal sealed class KalendarWorkspace : UserControl
         // nepotvrdí nově otevřený koncept ani koncept po přesunu mezi týdnem a panelem dne (CAL-S3).
         _editor.Leave += (_, _) =>
         {
-            if (_movingEditor) return;
+            if (_movingEditor || _editor.Timed) return;
             int generation = _editor.Generation;
             Post(() => { if (_editor.Active && _editor.Generation == generation && !_editor.ContainsFocus && !_movingEditor) TryCommit(continueNew: false); });
         };
@@ -333,10 +334,10 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void WireLine(NoteLine line)
     {
-        line.ContextMenuStrip = _menu;
+        line.AccessibleDescription = "Enter vybere den.";
         line.MouseDown += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
+            if (e.Button == MouseButtons.Left) { DateOnly day = line.Day; Post(() => ShowDayOf(day)); }
         };
         line.KeyDown += (_, e) => OnItemKey(line, e);
         line.GotFocus += (_, _) => SelectFromFocus(line.Day);
@@ -366,9 +367,7 @@ internal sealed class KalendarWorkspace : UserControl
         for (int i = 0; i < 7; i++)
         {
             DateOnly day = Week.Monday.AddDays(i);
-            bool host = _editor.Active && !_editor.Timed && _editor.HostDay == day;
-            _rows[i].Limit = _narrow ? 0 : CzechCalendar.IsWeekend(day) ? CompactWeekend : CompactWeekday;
-            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day))), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
+            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day))), day == Today, null, null);
             _rows[i].ApplyTheme(_tokens, _dark);
         }
         _days.ResumeLayout(false);
@@ -384,6 +383,7 @@ internal sealed class KalendarWorkspace : UserControl
     private void BuildDayPanel()
     {
         _dayPanel.SetFonts(_font, _bold, _small);
+        _dayPanel.AllDay.AddNote.Click += (_, _) => OpenNew(SelectedDay);
         _dayPanel.EditRequested += (_, view) => { Guid id = view.Note.Id; DateOnly day = view.Day; Post(() => OpenEdit(id, day)); };
         _dayPanel.DeleteRequested += (_, view) => Post(() => DeleteFrom(view));
         _dayPanel.OverflowRequested += (_, chip) => ShowOverflow(chip);
@@ -410,7 +410,7 @@ internal sealed class KalendarWorkspace : UserControl
         SetSelection(day);
     }
 
-    private bool PanelEditorBlocks(DateOnly day) => _editor.Active && _editor.Timed && day != _editor.HostDay;
+    private bool PanelEditorBlocks(DateOnly day) => _editor.Active && day != _editor.HostDay;
 
     private void SetSelection(DateOnly day)
     {
@@ -512,7 +512,7 @@ internal sealed class KalendarWorkspace : UserControl
         bool hadFocus = _dayPanel.ContainsFocus, changed = narrow != _narrow;
         _narrow = narrow;
         // Rozepsaný zápis musí v úzkém okně zůstat vidět: rychlá poznámka v týdnu, událost v panelu dne.
-        if (narrow && _editor.Active) _narrowDay = _editor.Timed;
+        if (narrow && _editor.Active) _narrowDay = true;
         ApplyPanels(hadFocus);
         // Kompaktní limit dne závisí na režimu; při otevření v rozdělené ploše je týden už vykreslený.
         if (changed) Render();
@@ -522,7 +522,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal bool SetNarrowDay(bool day)
     {
         // Panel s rozepsaným konceptem se neskryje bez uložení; při chybě se nepřepne.
-        if (_editor.Active && day != _editor.Timed && !TryCommit(continueNew: false)) return false;
+        if (_editor.Active && !day && !TryCommit(continueNew: false)) return false;
         if (_narrowDay == day) { UpdateViewButtons(); return true; }
         bool hadFocus = ContainsFocus;
         _narrowDay = day;
@@ -795,8 +795,7 @@ internal sealed class KalendarWorkspace : UserControl
         RunSearch();
         if (!ShowWeek(IsoWeek.Of(note.From), note.From)) return false;
         // Časovaná událost se otevře ve formuláři panelu dne (O9), poznámka bez času dostane fokus v týdnu.
-        if (note.IsTimed) OpenEdit(note.Id, note.From);
-        else FocusNote(note.Id, note.From);
+        OpenEdit(note.Id, note.From);
         return true;
     }
 
@@ -854,7 +853,6 @@ internal sealed class KalendarWorkspace : UserControl
         _editor.BeginNew(day);
         PlaceEditor();
         _editor.FocusText();
-        _days.EnsureVisible(_editor);
     }
 
     /// <summary>
@@ -889,13 +887,13 @@ internal sealed class KalendarWorkspace : UserControl
         CalendarNote? note = _book.Document.Find(id);
         if (note == null) return;
         // Časovaná událost má jediný den a upravuje se ve formuláři panelu dne (O9).
-        if (note.IsTimed) hostDay = note.From;
+        if (!note.Covers(hostDay)) hostDay = note.From;
         if (_rows.All(r => r.Day != hostDay)) return;
         SetSelection(hostDay);
         _editor.BeginEdit(note, hostDay);
         PlaceEditor();
         _editor.FocusText();
-        if (!note.IsTimed) _days.EnsureVisible(_editor);
+
     }
 
     /// <summary>
@@ -909,21 +907,9 @@ internal sealed class KalendarWorkspace : UserControl
         try
         {
             _editor.Moved();
-            if (_editor.Timed)
-            {
-                foreach (DayRow row in _rows) if (row.HostsEditor) row.DetachEditor();
-                _days.PerformLayout();
-                SetSelection(_editor.HostDay);
-                _dayPanel.AttachEditor(_editor);
-                if (_narrow && !_narrowDay) { _narrowDay = true; ApplyPanels(false); }
-            }
-            else
-            {
-                _dayPanel.DetachEditor();
-                _rows.FirstOrDefault(r => r.Day == _editor.HostDay)?.AttachEditor(_editor, _editor.NoteId);
-                if (_narrow && _narrowDay) { _narrowDay = false; ApplyPanels(false); }
-                _days.PerformLayout();
-            }
+            SetSelection(_editor.HostDay);
+            _dayPanel.AttachEditor(_editor);
+            if (_narrow && !_narrowDay) { _narrowDay = true; ApplyPanels(false); }
         }
         finally { _movingEditor = false; }
     }
@@ -947,19 +933,10 @@ internal sealed class KalendarWorkspace : UserControl
             _editor.ResumeLayout(true);
             _days.ResumeLayout(true);
         }
-        if (!timed) { _editor.FocusText(); _days.EnsureVisible(_editor); return; }
+        if (!timed) { _editor.FocusText(); return; }
         if (NoteRules.Clean(_editor.Draft).Length == 0) _editor.FocusText(); else _editor.FocusStart();
         if (TimeText.TryParseStart(_editor.StartField.Text, out int start)) _dayPanel.Timeline.ScrollToMinute(Math.Max(0, start - 60));
-        // Vícedenní koncept: rozsah musí vyřešit uživatel, nic se automaticky nezahodí.
-        if (_editor.ToField.Text.Trim().Length > 0)
-        {
-            _editor.ToField.InvalidInput = true;
-            _editor.SetProblem(MultiDayTimed, _editor.ToField);
-        }
     }
-
-    internal const string MultiDayTimed = "Tato událost má čas, a proto může trvat jen jeden den. Smažte datum „do“ (zůstane jen den v poli Datum), " +
-        "nebo čas zrušte tlačítkem Bez času.";
 
     /// <summary>
     /// Uloží rozepsaný zápis jako úplný <see cref="NoteDraft"/> (text, data, druh, čas a podrobnosti). Prázdný nový
@@ -996,7 +973,6 @@ internal sealed class KalendarWorkspace : UserControl
                 _editor.Continue();
                 Render();
                 _editor.FocusText();
-                _days.EnsureVisible(_editor);
                 return true;
             }
             CloseEditor();
@@ -1068,39 +1044,39 @@ internal sealed class KalendarWorkspace : UserControl
             to = parsed;
         }
         TimeSlot? time = null;
-        if (_editor.Timed)
+        if (_editor.Timed && !_editor.AllDay)
         {
-            if (to is { } end && end != from) return Reject(report, _editor.ToField, MultiDayTimed);
-            if (!ReadTime(report, out TimeSlot slot)) return false;
+            if (!ReadTime(report, from, to ?? from, out TimeSlot slot)) return false;
             time = slot;
-            to = from;
+            to = from.AddDays((slot.EndMinute - 1) / 1440);
         }
         string? detail = NoteRules.CleanDetail(_editor.DetailText);
         if (detail is { Length: > CalendarNote.MaxDetailLength })
             return Reject(report, _editor.DetailField, $"Podrobnosti mají {detail.Length.ToString("#,0", DateText.Czech)} znaků, " +
                 $"povoleno je nejvýše {CalendarNote.MaxDetailLength.ToString("#,0", DateText.Czech)}. " +
                 "Zkraťte je; nic se nezkrátilo ani neuložilo.");
-        draft = new NoteDraft(text, from, to ?? from, _editor.Kind, time, detail);
+        draft = new NoteDraft(text, from, to ?? from, _editor.Kind, time, detail, _editor.AllDay);
         return true;
     }
 
     /// <summary>Čas z polí začátku a délky; vyplněný konec musí odpovídat (bez události přes půlnoc a bez tichého zkrácení).</summary>
-    private bool ReadTime(bool report, out TimeSlot slot)
+    private bool ReadTime(bool report, DateOnly from, DateOnly to, out TimeSlot slot)
     {
         slot = default;
         if (!TimeText.TryParseStart(_editor.StartField.Text, out int start))
             return Reject(report, _editor.StartField, "Začátek zadejte jako čas 0:00–23:59, například 9, 9:30 nebo 930.");
-        if (!TimeText.TryParseDuration(_editor.DurationField.Text, out int duration))
+        if (!TimeText.TryParseDuration(_editor.DurationField.Text, out int duration, CalendarNote.MaxDays * 1440))
             return Reject(report, _editor.DurationField, "Délku zadejte v celých minutách, například 45, 1:30, 1,5 h nebo 1 h 30 min.");
         string end = _editor.EndField.Text.Trim();
+        if (end.Length == 0) return Reject(report, _editor.EndField, "Doplňte čas konce.");
         if (end.Length > 0)
         {
             if (!TimeText.TryParseEnd(end, out int endMinute))
                 return Reject(report, _editor.EndField, "Konec zadejte jako čas 0:00–24:00, například 10:30; 24:00 je konec dne.");
-            if (!TimeText.TryInterval(start, endMinute, out TimeSlot byEnd, out string? error)) return Reject(report, _editor.EndField, error!);
+            if (!TimeText.Range(from, to, start, endMinute, out TimeSlot byEnd)) return Reject(report, _editor.EndField, TimeText.EndBeforeStart);
             if (byEnd.DurationMinutes != duration) return Reject(report, _editor.EndField, "Konec a délka si neodpovídají. Upravte jeden z nich.");
         }
-        if (TimeSlot.Problem(start, duration) is { } problem) return Reject(report, _editor.DurationField, problem + " Upravte konec nebo délku.");
+
         slot = new TimeSlot(start, duration);
         return true;
     }
@@ -1173,7 +1149,7 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void CommitOnOutsideClick()
     {
-        if (_editor.Active) Post(() => TryCommit(continueNew: false));
+        if (_editor.Active && !_editor.Timed) Post(() => TryCommit(continueNew: false));
     }
 
     // ---- obnova dat ---------------------------------------------------------------------
@@ -1182,8 +1158,17 @@ internal sealed class KalendarWorkspace : UserControl
     /// Prepares closing the module tab (RH-066 RN-02.1) with the editor's own commit: a typed note is saved exactly as on
     /// Enter. When it cannot be saved the reason is returned and the editor keeps the text unchanged.
     /// </summary>
-    internal string? PrepareClose() =>
-        TryCommit(continueNew: false) ? null : NoticeText ?? "Rozepsanou poznámku se nepodařilo uložit.";
+    internal string? PrepareClose()
+    {
+        if (HasUnsavedNote && _editor.Timed)
+        {
+            var answer = MessageBox.Show(FindForm(), "Uložit rozpracovanou událost? Volbou Ne změny zahodíte.",
+                "Calendar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+            if (answer == DialogResult.Cancel) return "Zavření zrušeno.";
+            if (answer == DialogResult.No) { CloseEditor(); return null; }
+        }
+        return TryCommit(false) ? null : NoticeText ?? "Rozpracovaný záznam nelze uložit.";
+    }
 
     /// <summary>
     /// Zmrazí zápis před obnovou dat. Neprázdný rozepsaný text obnovu odmítne a zůstane
@@ -1203,7 +1188,7 @@ internal sealed class KalendarWorkspace : UserControl
         _book.Frozen = true;
         _copyWeek.Enabled = false;
         foreach (DayRow row in _rows) row.AddEnabled = false;
-        _dayPanel.Header.AddEnabled = false;
+        _dayPanel.AllDay.AddNote.Enabled = _dayPanel.Header.AddEnabled = false;
         _dayPanel.Timeline.Canvas.CreateEnabled = false;
         ShowMessage("Probíhá obnova dat. Calendar je dočasně jen pro čtení.");
         return true;
@@ -1214,7 +1199,7 @@ internal sealed class KalendarWorkspace : UserControl
         _book.Frozen = false;
         _copyWeek.Enabled = true;
         foreach (DayRow row in _rows) row.AddEnabled = true;
-        _dayPanel.Header.AddEnabled = true;
+        _dayPanel.AllDay.AddNote.Enabled = _dayPanel.Header.AddEnabled = true;
         _dayPanel.Timeline.Canvas.CreateEnabled = true;
         // Obnova mohla změnit i workspace.json: preference se načtou znovu (a s novou revizí).
         string? layoutError = LoadLayout();
@@ -1323,13 +1308,8 @@ internal sealed class KalendarWorkspace : UserControl
         // Akce mohou překreslit týden a zrušit právě zpracovávaný prvek: provedou se až po klávese.
         else if (e.KeyCode == Keys.Enter && item is DayRow or NoteLine)
         {
-            if (item is DayRow row) { DateOnly day = row.Day; Post(() => OpenNew(day)); }
-            else if (item is NoteLine line) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
-            e.Handled = true;
-        }
-        else if (e.KeyCode == Keys.Delete && item is NoteLine target)
-        {
-            Post(() => DeleteFrom(target));
+            if (item is DayRow row) { DateOnly day = row.Day; Post(() => ShowDayOf(day)); }
+            else if (item is NoteLine line) { DateOnly day = line.Day; Post(() => ShowDayOf(day)); }
             e.Handled = true;
         }
     }
@@ -1480,7 +1460,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         base.OnVisibleChanged(e);
         // Návrat Domů skryje modul: neprázdný text se uloží. Při chybě zůstane v editoru.
-        if (!Visible && _editor.Active && !_stopping) TryCommit(continueNew: false);
+        if (!Visible && _editor.Active && !_editor.Timed && !_stopping) TryCommit(continueNew: false);
         // Skrytý modul nespouští časovač hodin ani čáru času; po zobrazení se stav hned dorovná.
         if (!Visible || _stopping) _clock.Stop();
         else { _clock.Start(); CheckClock(); }

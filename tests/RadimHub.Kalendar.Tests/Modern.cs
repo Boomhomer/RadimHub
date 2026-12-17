@@ -1,0 +1,63 @@
+using RadimHub.Contracts;
+using RadimHub.Modules.Kalendar.Data;
+
+internal static partial class UiTests
+{
+    static void Modern(string? shots)
+    {
+        foreach (var theme in new[] { HubTheme.Light, HubTheme.Dark })
+        {
+            using var h = new Host(theme:theme, size:new Size(1400,850));
+            var w = h.W;
+            var e = h.Editor;
+            var d = Wednesday;
+            w.ShowDayOf(d);
+            Assert.True(!e.Active);
+            w.OpenNew(d);
+            h.Type("Vyzvednout zásilku");
+            Assert.True(w.TryCommit(false));
+            w.OpenNewTimed(d, 540);
+            h.Type("Školení");
+            ((RadimHub.Controls.FluentButton)e.Controls["AllDayToggle"]!).PerformClick();
+            e.ToField.Text = "4. 12. 2026";
+            Assert.True(e.AllDay && !e.StartField.Visible && w.TryCommit(false));
+            w.OpenNewTimed(d, 540);
+            h.Type("Porada");
+            Assert.True(w.TryCommit(false));
+            w.OpenNewTimed(d, 570);
+            h.Type("Kontrola návrhu");
+            Assert.True(w.TryCommit(false));
+            w.OpenNewTimed(d, 1410);
+            h.Type("Noční spoj");
+            Assert.True(e.EndField.Text == "00:30", e.EndField.Text);
+            e.StartField.Text = "23:15";
+            Assert.True(e.EndField.Text == "00:15");
+            e.EndField.Text = "00:45";
+            Assert.True(TimeText.TryParseDuration(e.DurationField.Text, out int mins) && mins == 90);
+            Assert.True(!w.TryFreezeForRestore());
+            Assert.True(w.TryCommit(false));
+            var n = h.Notes.Last();
+            Assert.True(n.To == d.AddDays(1));
+            void Shot(string name)
+            {
+                Pump();
+                if (shots == null) return;
+                Directory.CreateDirectory(shots);
+                Capture(h.Form,Path.Combine(shots, name + theme + ".png"));
+            }
+            w.DayView.Timeline.ScrollToMinute(480);
+            Shot("day");
+            w.ShowDayOf(n.To);
+            Assert.True(w.DayView.Blocks.Single().Placement.EndMinute == 45);
+            w.OpenEdit(n.Id,n.To);
+            Shot("editor");
+            Assert.True(e.HostDay == n.To);
+            e.EndField.Text = "xyz";
+            w.ShowDayOf(d);
+            Assert.True(e.Active && w.SelectedDay == n.To && !w.TryFreezeForRestore());
+            e.EndField.Text = "00:45";
+            h.Form.ClientSize = new Size(990,650);
+            Shot("small");
+        }
+    }
+}

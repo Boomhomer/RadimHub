@@ -471,7 +471,7 @@ internal static partial class DataTests
         Assert.True(!TimeText.TryWithDuration(Morning, int.MaxValue, out _, out _) && !TimeText.TryWithDuration(Morning, 0, out _, out _));
         Assert.True(TimeText.TryDefault(540, out TimeSlot standard, out _) && standard.DurationMinutes == 60 && !TimeText.TryDefault(1410, out _, out _),
             "Default duration is 60 min and never shortened");
-        Assert.True(TimeText.QuickDurations.SequenceEqual([15, 30, 60, 90]));
+        Assert.True(TimeText.QuickDurations.SequenceEqual([15, 30, 60, 90, 120]));
         Assert.Equal("1 h 30 min", TimeText.FormatDuration(90));
     }
 
