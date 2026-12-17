@@ -622,3 +622,4 @@ Nerozšiřovat bez dalšího schválení funkční rozsah. Zachovat Nice to Have
 
 A hotovo. SkiaSharp 3.119.4 v self-contained win-x64, Segoe UI „Příliš žluťoučký kůň úpěl“, kontrola glyfů a PNG, zaoblený tvar a spojnice, inverze transformace při 140 % a zásah uvnitř, společná kresba do PDF. Export v aplikaci zůstává MM-02. Následuje model a geometrie.
 B hotovo. Cílený test 25 uzlů prošel pro hierarchii, změnu rodiče, odmítnutí cyklu a chybějícího rodiče, mazání a Undo/Redo. Test běží zatím přes izolovaný spouštěč, zapojení do RadimHub.Tests spolu se Shellem. Následuje layout.
+C hotovo. 25 a 200 uzlů ve čtyřech strukturách bez překryvu, zásahy středů, český zalomený text, styly, sbalení, ruční pozice, Undo/Redo struktury a ukotvení zoomu prošly. Další je plátno a Shell.

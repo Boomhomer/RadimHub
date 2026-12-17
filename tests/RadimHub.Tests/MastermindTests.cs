@@ -23,6 +23,43 @@ internal static class MastermindTests
         return map;
     }
 
+    public static void Layouts()
+    {
+        foreach (var count in new[] { 25, 200 })
+        {
+            var map = Sample(count);
+            var ids = map.Nodes.Take(3).Select(n => n.Id).ToArray();
+            map = map.Change(ids, n => n with { Text = "Příliš žluťoučký kůň úpěl ďábelské ódy",
+                Style = n.Style with { Size = 24, Italic = true, Shape = Shape.Ellipse } });
+            var history = new History(map);
+            foreach (var mode in Enum.GetValues<Structure>())
+            {
+                history.Apply(Geometry.Switch(history.Current, mode));
+                var scene = new Geometry(history.Current);
+                Check(scene.Boxes.Count == count);
+                foreach (var n in map.Nodes)
+                {
+                    var b = scene.Boxes[n.Id];
+                    Check(b.Node.Style == n.Style && b.Node.Text == n.Text);
+                    Check(scene.Hit(new(b.Center.X, b.Center.Y)) == b);
+                    Check(!scene.Boxes.Values.Any(o => b != o && b.Bounds.IntersectsWith(o.Bounds)));
+                }
+            }
+            history.Undo();
+            Check(history.Current.Layout == Structure.Organization);
+            history.Redo();
+            var free = history.Current.Move(ids, 70, 20);
+            Check(Geometry.Switch(free with { Layout = Structure.Tree }, Structure.Free).Nodes.SequenceEqual(free.Nodes));
+            Check(new Geometry(free.Change([map.RootId], n => n with { Folded = true })).Boxes.Count == 1);
+        }
+        var view = new Viewport();
+        view.Pan(-35, 40);
+        var p = new Point(85, 100);
+        var anchor = view.World(p);
+        view.Zoom(p, 2);
+        Check(anchor == view.World(p));
+    }
+
     public static void Model()
     {
         var map = Sample(25);
