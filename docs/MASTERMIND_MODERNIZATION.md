@@ -442,6 +442,14 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 
 ## 4. Průběžný stav realizace
 
+### MM-UX-06 · Organizační diagram a vizuální konzistence struktur (hotovo)
+
+- `Geometry.cs` rozlišuje rozestup mezi přímými sourozenci (`SiblingGap = 20`) a sousedními podstromy (`BranchGap = 38`) ve všech automatických strukturách (*Organizační diagram*, *Logický strom*, *Myšlenková mapa*), čímž jasně vizuálně odděluje sousední větve i na 200uzlové mapě.
+- V `Structure.Organization` se počítají společné vertikální hladiny úrovní (`levelTops` podle nejvyššího uzlu každé hloubky + `VerticalGap = 64`), takže různě vysoké uzly (obrázek, víceřádkový text, odznaky) nerozbíjejí zarovnání podúrovní.
+- `Renderer.cs` počítá společnou sběrnici spojnic na rodiče (`orgBusY` pro `Organization`, `horizBusX` pro `Mind`/`Tree`) se zaoblenými rohy u `Link.Elbow` (`DrawRoundedElbow`) a s vertikálními tečnami u `Link.Curve` v organizačním diagramu bez shlukování pod kořenem.
+- Ruční pozice `Manual` ve *Volném rozložení* (`Structure.Free`) a `Offset` zůstávají beze změny.
+- Ověřeno: `dotnet build src/Modules/Mastermind -c Release --no-restore` prošlo s 0 chybami a 0 varováními.
+
 ### MM-UX-05 · Plátno, mřížka, listy, hledání a soustředěný režim (hotovo)
 
 - `Workspace.CanvasChrome.cs` nahrazuje původní pasivní dolní stavový pruh kompaktní 34px lištou s klikatelnými záložkami listů (dvojklik pro přejmenování, kontextové menu, tlačítko `+`), tlumeným přehledem a ovládáním přiblížení (`− | 100 % ▾ | + | Přizpůsobit`). Nadbytečná položka `List ▾` z horní lišty byla odstraněna.

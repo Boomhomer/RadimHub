@@ -30,7 +30,54 @@ internal static class Renderer
         if (overlay is { ShowGrid: true })
             DrawDotGrid(canvas, map.Background, overlay.VisibleWorldBounds, scale);
 
-        using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+        using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+
+        // Precompute shared bus coordinate per parent (and side in Mind/Tree) for crisp aligned connectors.
+        var childrenByParent = scene.Boxes.Values.Where(b => b.Node.ParentId.HasValue)
+            .ToLookup(b => b.Node.ParentId!.Value);
+        var orgBusY = new Dictionary<Guid, float>();
+        var horizBusX = new Dictionary<(Guid Parent, int Side), float>();
+        if (map.Layout == Structure.Organization)
+        {
+            foreach (var group in childrenByParent)
+            {
+                if (!scene.Boxes.TryGetValue(group.Key, out var parent)) continue;
+                float minChildTop = group.Min(c => c.Bounds.Top);
+                float span = minChildTop - parent.Bounds.Bottom;
+                orgBusY[group.Key] = span > 12f
+                    ? parent.Bounds.Bottom + span * 0.5f
+                    : parent.Bounds.Bottom + Geometry.VerticalGap * 0.45f;
+            }
+        }
+        else if (map.Layout is Structure.Mind or Structure.Tree)
+        {
+            foreach (var group in childrenByParent)
+            {
+                if (!scene.Boxes.TryGetValue(group.Key, out var parent)) continue;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var sideKids = group.Where(c => (c.Center.X >= parent.Center.X ? 1 : -1) == side).ToArray();
+                    if (sideKids.Length == 0) continue;
+                    if (side > 0)
+                    {
+                        float minLeft = sideKids.Min(c => c.Bounds.Left);
+                        float span = minLeft - parent.Bounds.Right;
+                        horizBusX[(group.Key, 1)] = span > 12f
+                            ? parent.Bounds.Right + span * 0.5f
+                            : parent.Bounds.Right + Geometry.HorizontalGap * 0.45f;
+                    }
+                    else
+                    {
+                        float maxRight = sideKids.Max(c => c.Bounds.Right);
+                        float span = parent.Bounds.Left - maxRight;
+                        horizBusX[(group.Key, -1)] = span > 12f
+                            ? parent.Bounds.Left - span * 0.5f
+                            : parent.Bounds.Left - Geometry.HorizontalGap * 0.45f;
+                    }
+                }
+            }
+        }
+
         foreach (var b in scene.Boxes.Values)
         {
             if (b.Node.ParentId is not Guid id) continue;
@@ -39,19 +86,36 @@ internal static class Renderer
                 Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
             var from = Geometry.Anchor(a, b, vertical);
             var to = Geometry.Anchor(b, a, vertical);
-            var mid = new SKPoint((from.X + to.X) / 2, (from.Y + to.Y) / 2);
-            var first = vertical ? new SKPoint(from.X, mid.Y) : new SKPoint(mid.X, from.Y);
-            var second = vertical ? new SKPoint(to.X, mid.Y) : new SKPoint(mid.X, to.Y);
+            float busCoord = vertical
+                ? (orgBusY.TryGetValue(id, out float by) ? by : (from.Y + to.Y) / 2f)
+                : (horizBusX.TryGetValue((id, b.Center.X >= a.Center.X ? 1 : -1), out float bx) ? bx : (from.X + to.X) / 2f);
             var style = b.Node.Style;
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = ColorOf(style.Line);
             paint.StrokeWidth = style.Thickness;
             using var path = new SKPath();
             path.MoveTo(from);
-            if (style.Link == Link.Curve) path.CubicTo(first, second, to);
+            if (style.Link == Link.Curve)
+            {
+                if (vertical)
+                {
+                    // Vertical departure and arrival prevent wide org branches from bunching under the root.
+                    float dy = to.Y - from.Y;
+                    var c1 = new SKPoint(from.X, from.Y + dy * 0.62f);
+                    var c2 = new SKPoint(to.X, to.Y - dy * 0.62f);
+                    path.CubicTo(c1, c2, to);
+                }
+                else
+                {
+                    path.CubicTo(new SKPoint(busCoord, from.Y), new SKPoint(busCoord, to.Y), to);
+                }
+            }
+            else if (style.Link == Link.Elbow)
+            {
+                DrawRoundedElbow(path, from, to, busCoord, vertical);
+            }
             else
             {
-                if (style.Link == Link.Elbow) { path.LineTo(first); path.LineTo(second); }
                 path.LineTo(to);
             }
             canvas.DrawPath(path, paint);
@@ -246,6 +310,38 @@ internal static class Renderer
             int rows = 0;
             for (float y = startY; y <= worldBounds.Bottom && rows < maxRows; y += step, rows++)
                 canvas.DrawCircle(x, y, radius, dotPaint);
+        }
+    }
+
+    private static void DrawRoundedElbow(SKPath path, SKPoint from, SKPoint to, float bus, bool vertical)
+    {
+        if (vertical)
+        {
+            float dx = to.X - from.X;
+            if (MathF.Abs(dx) < 2f) { path.LineTo(to); return; }
+            float dy1 = bus - from.Y, dy2 = to.Y - bus;
+            float r = MathF.Min(10f, MathF.Min(MathF.Abs(dx) / 2f, MathF.Min(MathF.Abs(dy1), MathF.Abs(dy2))));
+            if (r < 1.5f) { path.LineTo(from.X, bus); path.LineTo(to.X, bus); path.LineTo(to); return; }
+            float sx = MathF.Sign(dx), sy1 = MathF.Sign(dy1), sy2 = MathF.Sign(dy2);
+            path.LineTo(from.X, bus - sy1 * r);
+            path.QuadTo(from.X, bus, from.X + sx * r, bus);
+            path.LineTo(to.X - sx * r, bus);
+            path.QuadTo(to.X, bus, to.X, bus + sy2 * r);
+            path.LineTo(to);
+        }
+        else
+        {
+            float dy = to.Y - from.Y;
+            if (MathF.Abs(dy) < 2f) { path.LineTo(to); return; }
+            float dx1 = bus - from.X, dx2 = to.X - bus;
+            float r = MathF.Min(10f, MathF.Min(MathF.Abs(dy) / 2f, MathF.Min(MathF.Abs(dx1), MathF.Abs(dx2))));
+            if (r < 1.5f) { path.LineTo(bus, from.Y); path.LineTo(bus, to.Y); path.LineTo(to); return; }
+            float sy = MathF.Sign(dy), sx1 = MathF.Sign(dx1), sx2 = MathF.Sign(dx2);
+            path.LineTo(bus - sx1 * r, from.Y);
+            path.QuadTo(bus, from.Y, bus, from.Y + sy * r);
+            path.LineTo(bus, to.Y - sy * r);
+            path.QuadTo(bus, to.Y, bus + sx2 * r, to.Y);
+            path.LineTo(to);
         }
     }
 

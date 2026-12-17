@@ -139,29 +139,53 @@ internal sealed class Geometry
             n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() };
     }
 
+    public const float SiblingGap = 20f;
+    public const float BranchGap = 38f;
+    public const float VerticalGap = 64f;
+    public const float HorizontalGap = 64f;
+
     public Geometry(Map map, bool expand = false)
     {
         bool vertical = map.Layout == Structure.Organization;
         var children = map.Nodes.OrderBy(n => n.Order).ToLookup(n => n.ParentId);
         var spans = new Dictionary<Guid, float>();
-        const int gap = 18;
+        var levelHeights = new Dictionary<(Guid Root, int Depth), float>();
 
         Node[] Visible(Node n) => n.Folded && !expand ? [] : children[n.Id].ToArray();
-        float Total(Node[] nodes) => nodes.Sum(c => spans[c.Id] + gap) - gap;
-        void Measure(Node n)
+        float GapBetween(Node a, Node b) => Visible(a).Length > 0 || Visible(b).Length > 0 ? BranchGap : SiblingGap;
+
+        float Total(Node[] nodes)
+        {
+            if (nodes.Length == 0) return 0;
+            float sum = spans[nodes[0].Id];
+            for (int i = 1; i < nodes.Length; i++)
+                sum += GapBetween(nodes[i - 1], nodes[i]) + spans[nodes[i].Id];
+            return sum;
+        }
+
+        void Measure(Node n, Guid rootId, int depth)
         {
             var kids = Visible(n);
             var box = Box.Measure(n, children.Contains(n.Id));
             Boxes.Add(n.Id, box);
-            foreach (var child in kids) Measure(child);
+            if (vertical)
+            {
+                var key = (rootId, depth);
+                levelHeights[key] = Math.Max(levelHeights.GetValueOrDefault(key), box.Bounds.Height);
+            }
+            foreach (var child in kids) Measure(child, rootId, depth + 1);
             spans[n.Id] = Math.Max(vertical ? box.Bounds.Width : box.Bounds.Height, Total(kids));
         }
 
-        void Place(Node n, float x, float y, int side = 1)
+        void Place(Node n, float x, float y, Guid rootId, int depth, float[]? levelTops, int side = 1)
         {
             var box = Boxes[n.Id];
             var r = box.Bounds;
-            var center = map.Layout == Structure.Free ? n.Manual!.Value : n.Offset.Move(x, y);
+            var center = map.Layout == Structure.Free
+                ? n.Manual!.Value
+                : vertical && levelTops != null
+                    ? n.Offset.Move(x, levelTops[depth] + r.Height / 2f)
+                    : n.Offset.Move(x, y);
             r.Offset(center.X - r.Width / 2, center.Y - r.Height / 2);
             Boxes[n.Id] = box with { Bounds = r };
             var kids = Visible(n);
@@ -174,22 +198,36 @@ internal sealed class Geometry
 
             void Side(Node[] group, int direction)
             {
-                float pos = (vertical ? center.X : center.Y) - Total(group) / 2;
-                foreach (var child in group)
+                if (group.Length == 0) return;
+                float pos = (vertical ? center.X : center.Y) - Total(group) / 2f;
+                for (int i = 0; i < group.Length; i++)
                 {
+                    var child = group[i];
                     var size = Boxes[child.Id].Bounds;
-                    float mid = pos + spans[child.Id] / 2;
-                    if (vertical) Place(child, mid, r.Bottom + 54 + size.Height / 2);
-                    else Place(child, center.X + direction * (r.Width / 2 + 64 + size.Width / 2), mid, direction);
-                    pos += spans[child.Id] + gap;
+                    float mid = pos + spans[child.Id] / 2f;
+                    if (vertical)
+                        Place(child, mid, r.Bottom + VerticalGap + size.Height / 2f, rootId, depth + 1, levelTops);
+                    else
+                        Place(child, center.X + direction * (r.Width / 2f + HorizontalGap + size.Width / 2f), mid,
+                            rootId, depth + 1, levelTops, direction);
+                    if (i + 1 < group.Length) pos += spans[child.Id] + GapBetween(child, group[i + 1]);
                 }
             }
         }
 
         foreach (var root in children[null])
         {
-            Measure(root);
-            Place(root, 0, 0);
+            Measure(root, root.Id, 0);
+            float[]? levelTops = null;
+            if (vertical)
+            {
+                int maxDepth = levelHeights.Keys.Where(k => k.Root == root.Id).Select(k => k.Depth).DefaultIfEmpty(0).Max();
+                levelTops = new float[maxDepth + 1];
+                levelTops[0] = -Boxes[root.Id].Bounds.Height / 2f;
+                for (int d = 0; d < maxDepth; d++)
+                    levelTops[d + 1] = levelTops[d] + levelHeights[(root.Id, d)] + VerticalGap;
+            }
+            Place(root, 0, 0, root.Id, 0, levelTops);
         }
     }
 }
