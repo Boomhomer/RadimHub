@@ -4,7 +4,7 @@
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
 2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese).
-3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem: MM-UX-01 (audit a návrh) připraven na `feature/mastermind-modernization` ke schválení před implementací MM-UX-02 až MM-UX-07. Funkční backlog RH-065 zůstává zachován mimo tento rozsah.
+3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem: MM-UX-01 až MM-UX-07 dokončeny na `feature/mastermind-modernization`, izolovaný kandidát v `artifacts/mm-ux/candidate` čeká na převzetí a závěrečný souhlas (návrh Mastermind `0.2.0`). Funkční backlog RH-065 zůstává zachován mimo tento rozsah.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -452,7 +452,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Hotovo, uzavřeno a sloučeno do `main` 17. 12. 2026 (Mastermind 0.1.0, Shell 0.13.0, MM-01 až MM-03); budoucí modernizace a backlog zachovány |
-| RH-081 | Mastermind – modernizace pracovního prostředí (MM-UX) | MM-UX-01 audit a návrh dokončen 17. 12. 2026 na `feature/mastermind-modernization`, čeká na schválení před MM-UX-02 až MM-UX-07 ([návrh](MASTERMIND_MODERNIZATION.md)) |
+| RH-081 | Mastermind – modernizace pracovního prostředí (MM-UX) | MM-UX-01 až MM-UX-07 dokončeny 17. 12. 2026 na `feature/mastermind-modernization`, izolovaný kandidát připraven k převzetí a závěrečnému schválení vydání Mastermind 0.2.0 ([report](MASTERMIND_MODERNIZATION.md)) |
 | RH-066 | RadimNexus | Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 (RN-01 až RN-06); navazuje RH-072 ADX |
 
 #### RH-063 – AddressBook

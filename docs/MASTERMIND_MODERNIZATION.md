@@ -1,6 +1,6 @@
 # RH-081 · Mastermind – modernizace pracovního prostředí (MM-UX)
 
-**Stav:** Návrh `RH-081` schválen uživatelem 17. 12. 2026 (včetně rozšíření `UX-E01` až `UX-E04`, lokálního `workspace.json` mimo Backup V2 a tří doplňujících podmínek níže). Probíhá plynulá realizace bloků MM-UX-02 až MM-UX-07 na větvi `feature/mastermind-modernization`.  
+**Stav:** Bloky **MM-UX-01 až MM-UX-07 dokončeny** (17. 12. 2026) na větvi `feature/mastermind-modernization`. Izolovaný Windows x64 kandidát připraven v `artifacts/mm-ux/candidate`. Čeká na závěrečné schválení vydání uživatelem (bez merge do `main` a bez aktualizace `artifacts/current`).  
 **Větev:** `feature/mastermind-modernization` (založena z `main` `3bf33a0`, vydaný Mastermind `0.1.0` a Shell `0.13.0`).  
 **Předchozí etapa:** [MASTERMIND_RH065.md](MASTERMIND_RH065.md) (RH-065 uzavřen 17. 12. 2026).  
 **Závazné standardy:** [AGENTS.md](../AGENTS.md), [MODULE_DESIGN_GUIDELINES.md](MODULE_DESIGN_GUIDELINES.md), [ROADMAP.md](ROADMAP.md).
@@ -441,6 +441,49 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 ---
 
 ## 4. Průběžný stav realizace
+
+### MM-UX-07 · Ověření, izolovaný kandidát a závěrečný report (hotovo · 17. 12. 2026)
+
+#### Provedená cílená ověření (všech 11 bodů zadání + 3 doplňující podmínky)
+
+- **`--mastermind` (`tests/RadimHub.Tests`, Release):** **PASS 4/4** (`Mastermind model`, `Mastermind layout`, `Mastermind storage`, `Mastermind MM-02 v Shellu`), 0 selhání:
+  - Otevření existujícího dokumentu z Mastermind `0.1.0` (formát 1 i formát 2 se všemi prvky MM-02).
+  - Vytváření a editace uzlů (inline editor, `Tab`/`Enter`/`Ctrl+A`), `Undo`/`Redo` bez násilného resetu zoomu.
+  - Přepínání všech 4 struktur (`Mind`, `Tree`, `Organization`, `Free`) přes geometrii i galerii, zachování ručních pozic `Manual` ve `Free`, nulové překryvy na 25 i 200 uzlech.
+  - Organizační diagram: ověřeno zarovnání horní hrany sourozenců i podúrovní při různě vysokých uzlech, rozestup podstromů `BranchGap >= 38` vs. `SiblingGap = 20`, a čistá sdílená sběrnice spojnic.
+  - Motivy: aplikace motivu *Lesní* z vizuální galerie, uložení a odstranění vlastního motivu *Můj les* z knihovny s ověřením, že otevřený dokument i uložený soubor `.mmind` zachovají přesný vzhled (`Background` i `Theme`).
+  - Kontextový inspektor: ověřeny všechny 4 kontexty (*Plátno a list*, *Téma* s přímou editací poznámky/zaškrtávátka bez modálního dialogu, *Více uzlů*, *Vztah* s hit-testem křivky a akcí *Prohodit směr*).
+  - Zachování rozpracovaných změn: potvrzeno zachování rozpracované poznámky v inspektoru při přepnutí inspektoru i zachování aktivního inline editoru textu při `Ctrl+I` a přepnutí do/ze soustředěného režimu (`F11`).
+  - Persistence rozložení: ověřeno uložení a obnovení `Modules/Mastermind/workspace.json` (`LibraryOpen`, `InspectorOpen`, `ShowGrid`, šířky panelů) po novém otevření `Workspace` + ochrana proti přepsání poškozeného `workspace.json`.
+  - Více listů a inline hledání (`Ctrl+F` → přechod mezi listy bez modálního dialogu).
+  - Export PNG/PDF: ověřeno, že zapnutá bodová mřížka ani editační prvky nepronikají do exportovaného PNG (čisté pixely `Document.Background` v okrajové zóně).
+- **`--mastermind-backup` (`tests/RadimHub.Tests`, Release):** **PASS 1/1** (`Mastermind Backup V2 v Shellu`, 54,5 s): plná kompatibilita ruční zálohy, odmítnutí poškozených dat, importu a selektivní obnovy do jiného profilu při existenci `workspace.json` mimo `managed/maps`.
+- **Vizuální kontrola skutečných snímků (`artifacts/mm-ux/evidence/`):**
+  - Zkontrolovány snímky `Mind.png` (Light), `Tree.png` (Dark), `Organization.png` (Light), `Free.png` (Dark), `Large200-Org.png`, `CanvasContext.png` (Dark), `RelationContext.png` (Light), `FocusMode.png` (Dark), `Minimum.png` (`840 × 600` Dark) a `Minimum-Light.png` (`840 × 600` Light).
+  - Během vizuální kontroly odhaleny a ihned opraveny 3 drobné vady: řádkování galerie motivů v inspektoru (`TableLayoutPanel` místo `FlowLayoutPanel` – nyní viditelný i motiv *Noční*), zkrácený popisek `Mřížka` bez ořezu a spojitá spodní linka horní nástrojové lišty. Opakovaný běh `--mastermind` po opravách prošel 4/4 a nový `CanvasContext.png` potvrdil čisté vykreslení.
+- **Izolovaný vydávací kandidát Windows x64 (`artifacts/mm-ux/candidate`):**
+  - Publikováno příkazy:
+    ```powershell
+    dotnet restore src/RadimHub.Shell -r win-x64 -p:SelfContained=true -p:MastermindCandidate=true -p:RestoreLockedMode=true
+    dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true --no-restore -p:MastermindCandidate=true -o artifacts/mm-ux/candidate
+    ```
+  - Výstup: 528 souborů, 0 chyb, 0 varování; samostatný izolovaný profil v `artifacts/mm-ux/data` (bez zásahu do `artifacts/current` ani ostrých dat).
+  - Živý start a ukončení `artifacts/mm-ux/candidate/RadimHub.Shell.exe`: titulek `RadimNexus · Mastermind · izolovaný profil`, čisté ukončení přes `CloseMainWindow` s návratovým kódem `0`, izolovaný profil vytvořen.
+
+#### Návrh verzí pro vydání (po schválení)
+
+- **Mastermind:** `0.1.0` → **`0.2.0`** (`MINOR` – modernizace pracovního prostředí `RH-081`: nová Fluent lišta, kontextový inspektor s přímou editací obsahu a vztahů, nastavitelné sbalitelné panely s `workspace.json`, vizuální galerie struktur a motivů, bodová mřížka, lišta listů, inline vyhledávání, soustředěný režim a vylepšené rozložení organizačního diagramu i spojnic).
+- **Ostatní komponenty (včetně Shell `0.13.0`, Controls `0.6.0`, Backup `2.1.0`, Restore `1.1.0`):** **beze změny verze** – všechny změny jsou uzavřené uvnitř `src/Modules/Mastermind/` a testů.
+
+#### Neprovedené testy a známá omezení
+
+- Plošná regrese celého RadimNexusu, dlouhé benchmarky a zátěžové testy nebyly spuštěny podle schváleného rozsahu.
+- Fyzické DPI mimo 100 % (125/150/200 % na fyzickém monitoru) a čtečka obrazovky nebyly v tomto běhu ručně ověřeny.
+- `workspace.json` je podle schváleného návrhu lokální preference rozložení mimo Backup V2; na novém počítači se začne s výchozím rozložením.
+- Na jiném počítači je nutné izolovaného kandidáta znovu publikovat (`artifacts/` se nepřenáší přes Git).
+- Ruční praktické vyzkoušení kandidáta v `artifacts/mm-ux/candidate/RadimHub.Shell.exe` provede uživatel.
+
+**Autorský verdikt: GO k uživatelskému převzetí kandidáta a závěrečnému schválení vydání Mastermind `0.2.0`.**
 
 ### MM-UX-06 · Organizační diagram a vizuální konzistence struktur (hotovo)
 

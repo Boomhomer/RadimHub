@@ -149,7 +149,7 @@ internal static partial class BackupLab
                 Children(dialog).OfType<TextBox>().Single().Text = "Plan";
                 ((Button)dialog.AcceptButton!).PerformClick();
             });
-            Children(workspace).OfType<Button>().Single(b => b.Text == "Knihovna…").PerformClick();
+            Children(workspace).OfType<Button>().Single(b => b.Text == "Správa knihovny…").PerformClick();
             Require(workspace.Document.DocumentId == map.DocumentId && workspace.Document.Find("Obnovený obrázek").Count() == 3,
                 "obnovená mapa se otevřela z knihovny v editoru");
         }

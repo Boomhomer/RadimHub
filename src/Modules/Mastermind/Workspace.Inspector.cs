@@ -175,7 +175,7 @@ internal sealed partial class Workspace
             if (syncing) return;
             SetGridVisible(canvasGridToggle.Checked);
         };
-        AddLabeledRow(bgGrid, "Bodová mřížka", canvasGridToggle);
+        AddLabeledRow(bgGrid, "Mřížka", canvasGridToggle);
 
         // Sheet info section
         var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);

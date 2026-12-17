@@ -4,7 +4,7 @@ namespace RadimHub.Mastermind;
 
 internal sealed partial class Workspace
 {
-    private readonly Panel toolbar = new() { Dock = DockStyle.Top, Height = 44, AccessibleName = "Nástrojová lišta Mastermindu" };
+    private readonly Panel toolbar = new() { Dock = DockStyle.Top, Height = 44, Padding = new(0, 0, 0, 1), AccessibleName = "Nástrojová lišta Mastermindu" };
     private readonly FlowLayoutPanel toolbarLeft = new()
     {
         Dock = DockStyle.Left, AutoSize = true, WrapContents = false, Padding = new(6, 6, 4, 5), Margin = Padding.Empty

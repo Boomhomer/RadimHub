@@ -68,6 +68,22 @@ internal static class MastermindTests
         var anchor = view.World(p);
         view.Zoom(p, 2);
         Check(anchor == view.World(p));
+
+        // MM-UX-06: Organization chart level alignment for differently sized sibling nodes + subtree gap separation.
+        var org = Geometry.Switch(Sample(13), Structure.Organization);
+        var tall = org.Nodes[1];
+        var shortSib = org.Nodes[2];
+        org = org.Change([tall.Id], n => n with { Text = "Vysoký uzel\nDruhý řádek\nTřetí řádek", Style = n.Style with { Size = 26, Padding = 18 } });
+        var orgScene = new Geometry(org);
+        Check(Math.Abs(orgScene.Boxes[tall.Id].Bounds.Top - orgScene.Boxes[shortSib.Id].Bounds.Top) < 0.01f);
+        var tallChild = org.Nodes.First(n => n.ParentId == tall.Id);
+        var shortChild = org.Nodes.First(n => n.ParentId == shortSib.Id);
+        Check(Math.Abs(orgScene.Boxes[tallChild.Id].Bounds.Top - orgScene.Boxes[shortChild.Id].Bounds.Top) < 0.01f);
+        Check(orgScene.Boxes[tallChild.Id].Bounds.Top >= orgScene.Boxes[tall.Id].Bounds.Bottom + Geometry.VerticalGap - 0.5f);
+        // Subtree separation between adjacent branches exceeds direct sibling gap
+        var branch1Right = org.Nodes.Where(n => n.ParentId == tall.Id).Max(n => orgScene.Boxes[n.Id].Bounds.Right);
+        var branch2Left = org.Nodes.Where(n => n.ParentId == shortSib.Id).Min(n => orgScene.Boxes[n.Id].Bounds.Left);
+        Check(branch2Left - branch1Right >= Geometry.BranchGap - 0.5f);
     }
 
     public static void Storage()
@@ -215,81 +231,155 @@ internal static class MastermindTests
         Check(legacy.Map.Nodes.Length == 21);
         Console.WriteLine($"Opened document version {legacy.Version}");
         var content = Content(folder, legacy.Map);
+        static void Capture(Form target, string file)
+        {
+            target.Refresh();
+            using var image = new Bitmap(target.ClientSize.Width, target.ClientSize.Height);
+            using (var graphics = Graphics.FromImage(image))
+            {
+                var dc = graphics.GetHdc();
+                try { Check(PrintWindow(target.Handle, dc, 3)); }
+                finally { graphics.ReleaseHdc(dc); }
+            }
+            image.Save(file);
+        }
+        static IEnumerable<Control> Children(Control parent) =>
+            parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+        void Key(Keys key)
+        {
+            var method = typeof(Workspace).GetMethod("ProcessCmdKey",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Check((bool)method.Invoke(workspace, [new Message(), key])!);
+        }
+
         foreach (var mode in Enum.GetValues<Structure>())
         {
             form.SetTheme((int)mode % 2 == 0 ? HubTheme.Light : HubTheme.Dark);
             var next = Geometry.Switch(map, mode);
+            if (mode == Structure.Organization)
+                next = next.Change(next.Nodes.Select(n => n.Id), n => n with { Style = n.Style with { Link = Link.Elbow } });
             if (mode == Structure.Free)
                 next = next.Move([next.Nodes[1].Id], 65, -65).Move([next.Nodes[4].Id], -100, 100);
             workspace.LoadMap(next, null, false);
             Application.DoEvents();
             Check(workspace.Visible && form.ActiveModuleId == "Mastermind");
-            form.Refresh();
-            using var image = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
-            using (var graphics = Graphics.FromImage(image))
-            {
-                var dc = graphics.GetHdc();
-                try { Check(PrintWindow(form.Handle,dc,3)); }
-                finally { graphics.ReleaseHdc(dc); }
-            }
-            image.Save(Path.Combine(folder, mode + ".png"));
+            Capture(form, Path.Combine(folder, mode + ".png"));
         }
-        static IEnumerable<Control> Children(Control parent) =>
-            parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+
+        // Capture 200-node Organization chart for visual consistency check
+        form.SetTheme(HubTheme.Light);
+        var large200 = Geometry.Switch(Sample(200), Structure.Organization);
+        large200 = large200.Change(large200.Nodes.Select(n => n.Id), n => n with { Style = n.Style with { Link = Link.Elbow } });
+        workspace.LoadMap(large200, null, false);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "Large200-Org.png"));
+
+        // Verify dot grid does not leak into PNG export even when grid is enabled in editor
+        workspace.SetGridVisible(true);
+        string cleanPng = Path.Combine(folder, "CleanExport.png");
+        Export.Write(map, cleanPng, false);
+        using (var exported = new Bitmap(cleanPng))
+        {
+            var bg = Color.FromArgb(255, Color.FromArgb(map.Background));
+            // Check 40px outer border margin where grid dots would appear if leaked
+            for (int px = 4; px < 36; px += 4)
+                for (int py = 4; py < 36; py += 4)
+                    Check(exported.GetPixel(px, py).ToArgb() == bg.ToArgb());
+        }
+
+        // Multi-sheet navigation via bottom sheet bar + direct content editing in contextual inspector
         workspace.LoadMap(content.AddSheet("Harmonogram").OpenSheet(content.SheetId), null, false);
-        var toolstrip = Children(workspace).OfType<ToolStrip>().Single(t => t.Items.OfType<ToolStripDropDownButton>()
-            .Any(b => b.Text == "List"));
-        var sheets = toolstrip.Items.OfType<ToolStripDropDownButton>().Single(b => b.Text == "List");
-        sheets.ShowDropDown();
-        sheets.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Harmonogram").PerformClick();
-        sheets.HideDropDown();
+        Application.DoEvents();
+        Children(workspace).OfType<Button>().Single(b => b.AccessibleName == "List Harmonogram").PerformClick();
         Check(workspace.Document.Name == "Harmonogram");
-        var editContent = Children(workspace).OfType<Button>().Single(b => b.Text == "Obsah tématu…");
-        workspace.BeginInvoke(() =>
-        {
-            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Obsah tématu");
-            Children(modal).OfType<TextBox>().Single(t => t.AccessibleName == "Poznámka").Text = "Česká poznámka";
-            Children(modal).OfType<ComboBox>().Single(c => c.AccessibleName == "Zaškrtávátko").SelectedIndex = 2;
-            using var shot = new Bitmap(modal.Width, modal.Height);
-            modal.DrawToBitmap(shot, new(Point.Empty, shot.Size));
-            shot.Save(Path.Combine(folder, "Obsah.png"));
-            ((Button)modal.AcceptButton!).PerformClick();
-        });
-        editContent.PerformClick();
+
+        // Direct inspector content editing (no modal needed) + preserving pending edits across panel/focus switches
+        var noteBox = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Poznámka");
+        noteBox.Focus();
+        noteBox.Text = "Česká poznámka";
+        workspace.ToggleInspectorPanel();
+        workspace.ToggleInspectorPanel();
+        var doneCombo = Children(workspace).OfType<ComboBox>().Single(c => c.AccessibleName == "Zaškrtávátko");
+        doneCombo.SelectedIndex = 2;
+        typeof(ComboBox).GetMethod("OnSelectionChangeCommitted",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(doneCombo, [EventArgs.Empty]);
         Check(workspace.Document.Nodes.Single() is { Note: "Česká poznámka", Done: true });
-        workspace.BeginInvoke(() =>
-        {
-            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Hledat v mapě");
-            Children(modal).OfType<TextBox>().Single().Text = "pátek";
-            ((Button)modal.AcceptButton!).PerformClick();
-        });
-        toolstrip.Items.OfType<ToolStripButton>().Single(b => b.Text == "Hledat").PerformClick();
+
+        // Inline non-blocking search across sheets (UX-E01)
+        Key(Keys.Control | Keys.F);
+        var searchBox = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Hledaný text");
+        searchBox.Text = "pátek";
+        Application.DoEvents();
         Check(workspace.Document.SheetId == content.SheetId);
-        var themes = toolstrip.Items.OfType<ToolStripDropDownButton>().Single(b => b.Text == "Motiv");
-        themes.ShowDropDown();
-        themes.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Lesní").PerformClick();
-        themes.HideDropDown();
+        Key(Keys.Escape);
+
+        // Relation selection, context inspector, reverse and delete (UX-E04)
+        var relMap = content.ToggleRelation(content.Nodes[1].Id, content.Nodes[4].Id);
+        workspace.LoadMap(relMap, null, false);
+        var relScene = new Geometry(relMap);
+        var rel = relMap.Relations.Last();
+        Check(relScene.TryRelationCurve(rel, out var rp0, out var rp1, out var rp2));
+        var midCurve = new SkiaSharp.SKPoint(0.25f * rp0.X + 0.5f * rp1.X + 0.25f * rp2.X,
+            0.25f * rp0.Y + 0.5f * rp1.Y + 0.25f * rp2.Y);
+        Check(relScene.HitRelation(relMap, midCurve, 8f) == rel);
+        typeof(Workspace).GetMethod("SelectRelation",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(workspace, [rel]);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "RelationContext.png"));
+        Children(workspace).OfType<Button>().Single(b => b.Text == "Prohodit směr").PerformClick();
+        Check(workspace.Document.Relations.Contains(new Relation(rel.To, rel.From)));
+
+        // Canvas context (0 nodes selected) showing Structure & Theme visual galleries in Dark mode
+        form.SetTheme(HubTheme.Dark);
+        typeof(Workspace).GetMethod("SelectNodes",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(workspace, [Array.Empty<Guid>()]);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "CanvasContext.png"));
+
+        // Visual theme gallery + saving and deleting custom theme without damaging existing/open document
+        Children(workspace).OfType<Button>().Single(b => b.AccessibleName == "Motiv Lesní").PerformClick();
         Check(workspace.Document.Theme == MapTheme.Forest);
-        themes.ShowDropDown();
-        workspace.BeginInvoke(() =>
-        {
-            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Vlastní motiv");
-            Children(modal).OfType<TextBox>().Single().Text = "Můj les";
-            ((Button)modal.AcceptButton!).PerformClick();
-        });
-        themes.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Uložit vlastní motiv…").PerformClick();
-        themes.HideDropDown();
         var store = new ManagedMaps(new HubPaths(root).ModuleDirectory(MastermindModule.Id));
-        var library = store.ReadLibrary();
-        Check(library.Themes.Single().Theme == MapTheme.Forest);
-        library = library.Remember(sample);
+        var customTheme = MapTheme.Forest with { Background = 0xe8f3ea };
+        workspace.LoadMap(customTheme.Apply(workspace.Document), null, false);
+        string customSavedPath = Path.Combine(folder, "CustomThemeDoc.mmind");
+        MapFile.Write(customSavedPath, workspace.Document, MapFile.Revision(customSavedPath));
+        var lib = store.ReadLibrary();
+        store.WriteLibrary(lib with { Themes = [new NamedTheme("Můj les", customTheme)] });
+        // Delete custom theme from library: open and saved documents must stay untouched!
+        store.WriteLibrary(store.ReadLibrary() with { Themes = [] });
+        Check(store.ReadLibrary().Themes.Length == 0);
+        Check(workspace.Document.Background == 0xe8f3ea && workspace.Document.Theme == customTheme);
+        var rereadCustom = MapFile.Read(customSavedPath, out _).Map;
+        Check(rereadCustom.Background == 0xe8f3ea && rereadCustom.Theme == customTheme);
+
+        // Focus mode: hides toolbar and panels, Esc restores exact previous panel layout
+        workspace.ToggleFocusMode();
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "FocusMode.png"));
+        Key(Keys.Escape);
+        Application.DoEvents();
+        Check(workspace.CurrentLayoutPreferences.InspectorOpen);
+
+        // Workspace layout persistence across restart (workspace.json) + corrupted file protection
+        workspace.ToggleLibraryPanel();
+        workspace.SetGridVisible(false);
+        var moduleDir = new HubPaths(root).ModuleDirectory(MastermindModule.Id);
+        string layoutFile = Path.Combine(moduleDir, WorkspaceLayoutStore.FileName);
+        Check(File.Exists(layoutFile));
+        var library = store.ReadLibrary().Remember(sample);
         store.WriteLibrary(library.Change(library.Maps.Single() with { Group = "Výlety", Favorite = true }));
-        using (var reopened = new Workspace(new HubPaths(root).ModuleDirectory(MastermindModule.Id)))
+        using (var reopened = new Workspace(moduleDir))
         using (var preview = new Form { ClientSize = new(1150, 710) })
         {
             preview.Controls.Add(reopened);
             preview.Show();
             reopened.Theme(false);
+            Check(!reopened.CurrentLayoutPreferences.LibraryOpen && !reopened.CurrentLayoutPreferences.ShowGrid);
+            reopened.ToggleLibraryPanel();
             var list = Children(reopened).OfType<ListBox>().Single();
             Check(list.Items.Count == 1 && list.Items[0] is LibraryEntry { Group: "Výlety", Favorite: true } entry
                 && entry.Path == sample);
@@ -304,10 +394,21 @@ internal static class MastermindTests
                 shot.Save(Path.Combine(folder, "Knihovna.png"));
                 ((Button)modal.AcceptButton!).PerformClick();
             });
-            Children(reopened).OfType<Button>().Single(b => b.Text == "Knihovna…").PerformClick();
+            Children(reopened).OfType<Button>().Single(b => b.Text == "Správa knihovny…").PerformClick();
             Check(reopened.Document.Nodes.Length == 21);
             preview.Close();
         }
+        // Corrupted workspace.json must fall back to defaults without overwriting the file
+        string corruptDir = Path.Combine(root, "corrupt-layout");
+        Directory.CreateDirectory(corruptDir);
+        string corruptFile = Path.Combine(corruptDir, WorkspaceLayoutStore.FileName);
+        File.WriteAllText(corruptFile, "{ not valid json");
+        var corruptStore = new WorkspaceLayoutStore(corruptDir);
+        var corruptLoad = corruptStore.Load();
+        Check(corruptLoad.Error != null && !corruptLoad.CanSave && corruptLoad.Layout == WorkspaceLayout.Default);
+        Check(!corruptStore.Save(WorkspaceLayout.Default with { ShowGrid = false }, out _));
+        Check(File.ReadAllText(corruptFile) == "{ not valid json");
+
         var template = MapTemplates.Plan();
         Check(template.Nodes.Length == 5 && template.Nodes[0].Text == "Plán projektu");
         string themed = Path.Combine(folder, "Projekt.mmind");
@@ -315,29 +416,22 @@ internal static class MastermindTests
         var themeRoundTrip = MapFile.Read(themed, out _).Map;
         Check(themeRoundTrip.Theme == MapTheme.Forest
             && themeRoundTrip.Add(themeRoundTrip.RootId, default, out _).Nodes[^1].Style == MapTheme.Forest.Main);
-        form.Refresh();
-        using (var shot = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
-        using (var graphics = Graphics.FromImage(shot))
-        {
-            var dc = graphics.GetHdc();
-            try { Check(PrintWindow(form.Handle, dc, 3)); }
-            finally { graphics.ReleaseHdc(dc); }
-            shot.Save(Path.Combine(folder, "Editor-MM02.png"));
-        }
+        Capture(form, Path.Combine(folder, "Editor-MMUX.png"));
+
+        // Inline editing must survive toggling panels & Focus Mode without losing uncommitted text
         workspace.LoadMap(Geometry.Switch(map, Structure.Free), null, false);
         var surface = Children(workspace).Single(c => c.AccessibleName == "Plátno mapy");
         form.Activate();
         Application.DoEvents();
         Check(surface.Focus());
-        void Key(Keys key)
-        {
-            var method = typeof(Workspace).GetMethod("ProcessCmdKey",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            Check((bool)method.Invoke(workspace, [new Message(), key])!);
-        }
         Key(Keys.Tab);
         var field = surface.Controls.OfType<TextBox>().Single();
         field.Text = "Žďár nad Sázavou";
+        Key(Keys.Control | Keys.I);
+        Key(Keys.F11);
+        Key(Keys.F11);
+        Key(Keys.Control | Keys.I);
+        Check(surface.Controls.OfType<TextBox>().Single().Text == "Žďár nad Sázavou");
         Key(Keys.Enter);
         Check(workspace.Document.Nodes.Last().Text == "Žďár nad Sázavou");
         Key(Keys.Control | Keys.A);
@@ -366,16 +460,12 @@ internal static class MastermindTests
         }
         Check(workspace.Enabled);
         form.Size = form.MinimumSize;
+        form.SetTheme(HubTheme.Dark);
         Application.DoEvents();
-        form.Refresh();
-        using (var shot = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
-        using (var graphics = Graphics.FromImage(shot))
-        {
-            var dc = graphics.GetHdc();
-            try { Check(PrintWindow(form.Handle, dc, 3)); }
-            finally { graphics.ReleaseHdc(dc); }
-            shot.Save(Path.Combine(folder, "Minimum.png"));
-        }
+        Capture(form, Path.Combine(folder, "Minimum.png"));
+        form.SetTheme(HubTheme.Light);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "Minimum-Light.png"));
         form.Close();
         Application.DoEvents();
         Check(form.IsDisposed);

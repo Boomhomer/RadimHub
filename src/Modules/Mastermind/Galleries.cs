@@ -250,7 +250,7 @@ internal sealed class ThemeGallery : Panel
     private readonly Action<MapTheme> onSelect;
     private readonly Action onSaveCustom;
     private readonly Action<string> onDeleteCustom;
-    private readonly FlowLayoutPanel cards = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
+    private readonly TableLayoutPanel cards = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
     private readonly Label titleLabel;
     private readonly FluentButton? saveButton;
     private bool dark;
@@ -273,8 +273,15 @@ internal sealed class ThemeGallery : Panel
             Padding = new(4, 0, 0, 4), Visible = !compact
         };
 
+        cards.ColumnStyles.Add(new(SizeType.Percent, 50));
+        cards.ColumnStyles.Add(new(SizeType.Percent, 50));
         if (!compact)
         {
+            cards.ColumnCount = 3;
+            cards.ColumnStyles.Clear();
+            cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 33.34f));
             saveButton = new FluentButton
             {
                 Text = "+ Uložit současný vzhled jako motiv…", Dock = DockStyle.Bottom, Height = 32, Margin = new(4, 8, 4, 2)
@@ -302,6 +309,10 @@ internal sealed class ThemeGallery : Panel
                 c.Dispose();
             }
 
+            cards.RowStyles.Clear();
+            cards.RowCount = 0;
+            int cols = compact ? 2 : 3;
+            int idx = 0;
             int cardW = compact ? 120 : 106;
             int cardH = compact ? 74 : 78;
 
@@ -312,10 +323,18 @@ internal sealed class ThemeGallery : Panel
                     custom ? () => onDeleteCustom(name) : null)
                 {
                     Size = new(cardW, cardH),
+                    Dock = compact ? DockStyle.Fill : DockStyle.None,
                     Margin = new(3)
                 };
                 card.ApplyTheme(dark, accent);
-                cards.Controls.Add(card);
+                int row = idx / cols;
+                if (row >= cards.RowCount)
+                {
+                    cards.RowCount = row + 1;
+                    cards.RowStyles.Add(new(SizeType.Absolute, cardH + 6));
+                }
+                cards.Controls.Add(card, idx % cols, row);
+                idx++;
             }
 
             AddCard("Modrý", MapTheme.Blue, false);
