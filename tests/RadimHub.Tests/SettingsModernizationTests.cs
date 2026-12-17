@@ -54,7 +54,7 @@ internal static partial class RadimNexusTests
             shell.Form.ChangeSettingsLayout(HomeLayoutKind.ApplicationDock);
             Settle(home);
             PlannedModuleCard Planned(string id) => home.PlannedCards.Single(c => c.Module.Id == id);
-            var mastermind = Planned("Mastermind");
+            var mastermind = home.Cards.Single(c => c.Module.Id == "Mastermind");
             var address = Planned("AddressBook");
             var archivist = Planned("Archivist");
             var separators = home.DockBar.Separators;

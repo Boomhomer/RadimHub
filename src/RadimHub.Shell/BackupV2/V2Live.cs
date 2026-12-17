@@ -6,6 +6,7 @@ using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Mastermind;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -346,6 +347,12 @@ internal sealed class V2Live : V2Session
         lock (_verified) if (!_verified.ContainsKey(file)) throw new InvalidDataException("Neověřený zdroj.");
         Check();
         Ensure(Stage);
+        if (ids.Contains(MastermindModule.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Mastermind zvolte režim Nahradit.");
+            using var writes = _lifecycle.EnterWriter();
+            MastermindTransfer.EnsureRestoreParent(_paths.ModuleDirectory(MastermindModule.Id));
+        }
         var plan = await Planner.PreviewV2Async(file, Stage, Recovery, ids, mode,
             omit ? [CalendarTransfer.LayoutTargetId] : [], choices, token: token, clock: clock).ConfigureAwait(false);
         try

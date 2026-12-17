@@ -1,0 +1,240 @@
+using System.Text.Json.Serialization;
+
+namespace RadimHub.Mastermind;
+
+internal enum Structure { Mind, Tree, Organization, Free }
+internal enum Shape { Rounded, Rectangle, Capsule, Ellipse }
+internal enum Stroke { Solid, Dashed, Dotted }
+internal enum Link { Curve, Line, Elbow }
+internal enum Alignment { Left, Center, Right }
+
+internal sealed record Style
+{
+    public Shape Shape { get; init; }
+    public int Fill { get; init; } = 0xffffff;
+    public int Opacity { get; init; } = 100;
+    public int Border { get; init; } = 0xcdd9e7;
+    public int Weight { get; init; } = 1;
+    public Stroke Stroke { get; init; }
+    public string Family { get; init; } = "Segoe UI";
+    public int Size { get; init; } = 16;
+    public int Ink { get; init; } = 0x233555;
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    public Alignment Align { get; init; } = Alignment.Center;
+    public bool Wrap { get; init; } = true;
+    public int Padding { get; init; } = 10;
+    public Link Link { get; init; }
+    public int Line { get; init; } = 0x6987c1;
+    public int Thickness { get; init; } = 2;
+
+    [JsonIgnore]
+    public bool Valid => Enum.IsDefined(Shape) && Enum.IsDefined(Stroke) && Enum.IsDefined(Align)
+        && Enum.IsDefined(Link) && Family is { Length: > 0 and <= 128 } && !Family.Any(char.IsControl)
+        && Size is >= 8 and <= 96 && Padding is >= 0 and <= 64 && Weight is >= 0 and <= 12
+        && Thickness is >= 1 and <= 12 && Opacity is >= 0 and <= 100
+        && new[] { Fill, Border, Ink, Line }.All(c => c is >= 0 and <= 0xffffff);
+
+    public static Style Main(int index)
+    {
+        int[] colors = [0x385ac9, 0x06796f, 0x8841aa, 0xb44b29, 0x286897];
+        int color = colors[index % colors.Length];
+        return new() { Bold = true, Fill = color, Ink = 0xffffff, Line = color,
+            Weight = 0, Size = 18, Thickness = 3, Padding = 14 };
+    }
+}
+
+internal readonly record struct Position(float X, float Y)
+{
+    public Position Move(float x, float y) => new(X + x, Y + y);
+    [JsonIgnore]
+    public bool Valid => Math.Abs(X) <= 100000000 && Math.Abs(Y) <= 100000000;
+}
+
+internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Style Style)
+{
+    public string Note { get; init; } = "";
+    public string Link { get; init; } = "";
+    public Symbol Icon { get; init; }
+    public int Priority { get; init; }
+    public bool? Done { get; init; }
+    public bool HasPicture { get; init; }
+    [JsonIgnore] public Picture? Picture { get; init; }
+    public bool Folded { get; init; }
+    public Position Offset { get; init; }
+    public Position? Manual { get; init; }
+}
+
+internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
+{
+    public Structure Layout { get; init; }
+    public int Background { get; init; } = 0xf6f8fc;
+    public MapTheme? Theme { get; init; }
+
+    public static Map New()
+    {
+        var root = new Node(Guid.NewGuid(), null, 0, "Centrální téma",
+            Style.Main(0) with { Fill = 0x182e53, Size = 24, Padding = 21, Shape = Shape.Capsule });
+        return new(Guid.NewGuid(), Guid.NewGuid(), root.Id, [root]);
+    }
+
+    private static void ValidateSheet(Sheet sheet, bool loading)
+    {
+        var (_, rootId, nodes, _, _, layout, background, relations, theme) = sheet;
+        static void Check(bool ok)
+        {
+            if (!ok) throw new InvalidDataException("Neplatná struktura nebo vlastnosti mapy.");
+        }
+        Check(Enum.IsDefined(layout)
+            && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 }
+            && theme is not { Valid: false });
+        var ids = new Dictionary<Guid, Node>();
+        var order = new HashSet<(Guid?, int)>();
+        long characters = 0;
+        foreach (var n in nodes)
+        {
+            if (n is null || n.Text is null) throw new InvalidDataException("Chybí uzel nebo text.");
+            Check(n.Note is { Length: <= 32000 } && n.Link is { Length: <= 4096 }
+                && n.Priority is >= 0 and <= 5 && Enum.IsDefined(n.Icon) && (loading || n.HasPicture == (n.Picture != null)));
+            characters += n.Text.Length + n.Note!.Length + n.Link!.Length;
+            Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
+                && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
+                && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }
+                && (layout != Structure.Free || n.Manual.HasValue));
+        }
+        var pairs = new HashSet<(Guid, Guid)>();
+        foreach (var r in relations)
+            Check(r != null && r.From != r.To && ids.ContainsKey(r.From) && ids.ContainsKey(r.To)
+                && pairs.Add(r.From.CompareTo(r.To) < 0 ? (r.From,r.To) : (r.To,r.From)));
+        Check(ids.TryGetValue(rootId, out var root) && root.ParentId == null);
+        foreach (var n in nodes)
+        {
+            var current = n;
+            int depth = 0;
+            while (current.ParentId is Guid parent)
+            {
+                if (++depth > 256 || !ids.TryGetValue(parent, out current))
+                    throw new InvalidDataException("Cyklus, příliš hluboká větev nebo chybějící rodič.");
+            }
+        }
+    }
+
+    public Map Change(IEnumerable<Guid> ids, Func<Node, Node> edit)
+    {
+        var set = ids.ToHashSet();
+        return this with { Nodes = Nodes.Select(n => set.Contains(n.Id) ? edit(n) : n).ToArray() };
+    }
+
+    public int Next(Guid? parent) => Nodes.Where(n => n.ParentId == parent)
+        .Select(n => n.Order).DefaultIfEmpty(-1).Max() + 1;
+
+    public Map Add(Guid? parent, Position at, out Guid id)
+    {
+        id = Guid.NewGuid();
+        int order = Next(parent);
+        var style = parent == RootId ? Theme?.Main ?? Style.Main(order) : Theme?.Topic ??
+            (parent == null ? new Style() : new Style { Line = Nodes.First(n => n.Id == parent).Style.Line });
+        var child = new Node(id, parent, order, parent == null ? "Volné téma" : "Nové téma", style)
+        {
+            Offset = parent == null ? at : default,
+            Manual = Layout == Structure.Free ? at : null
+        };
+        return this with { Nodes = [.. Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), child] };
+    }
+
+    public HashSet<Guid> Branches(IEnumerable<Guid> ids)
+    {
+        var children = Nodes.ToLookup(n => n.ParentId);
+        var result = new HashSet<Guid>();
+        void Visit(Guid id)
+        {
+            if (result.Add(id)) foreach (var n in children[id]) Visit(n.Id);
+        }
+        foreach (var id in ids) Visit(id);
+        return result;
+    }
+
+    public Guid[] Tops(IEnumerable<Guid> selection)
+    {
+        var set = selection.ToHashSet();
+        var byId = Nodes.ToDictionary(n => n.Id);
+        return Nodes.Where(n =>
+        {
+            if (!set.Contains(n.Id)) return false;
+            while (n.ParentId is Guid p)
+            {
+                if (set.Contains(p)) return false;
+                n = byId[p];
+            }
+            return true;
+        }).OrderBy(n => n.Order).Select(n => n.Id).ToArray();
+    }
+
+    public Map Move(IEnumerable<Guid> ids, float dx, float dy) => Layout == Structure.Free
+        ? Change(Branches(ids), n => n with { Manual = n.Manual!.Value.Move(dx, dy) })
+        : Change(Tops(ids), n => n with { Offset = n.Offset.Move(dx, dy) });
+
+    public Map Attach(IEnumerable<Guid> ids, Guid target)
+    {
+        var tops = Tops(ids);
+        if (tops.Contains(RootId) || Branches(tops).Contains(target))
+            throw new InvalidDataException("Větev nelze připojit sama k sobě ani přesunout kořen.");
+        int index = Next(target);
+        var orders = tops.ToDictionary(id => id, _ => index++);
+        return Change(tops, n => n with { ParentId = target, Order = orders[n.Id], Offset = default })
+            .Change([target], n => n with { Folded = false });
+    }
+
+    public Map Delete(IEnumerable<Guid> ids)
+    {
+        var removed = Branches(ids.Where(id => id != RootId));
+        return this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
+            Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() };
+    }
+}
+
+internal sealed class History(Map initial, bool recovered = false)
+{
+    private readonly List<Map> undo = [];
+    private readonly Stack<Map> redo = [];
+    private Map? saved = recovered ? null : initial;
+    public Map Current { get; private set; } = initial;
+    public bool Dirty => saved == null || !ReferenceEquals(saved, Current)
+        && !saved.Sheets.SequenceEqual(Current.Sheets);
+    public void MarkSaved() => saved = Current;
+    public bool CanUndo => undo.Count > 0;
+    public bool CanRedo => redo.Count > 0;
+
+    public void Navigate(Guid sheet)
+    {
+        Current = Current.OpenSheet(sheet);
+    }
+
+    public void Apply(Map next)
+    {
+        next.Validate();
+        if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
+            && next.Relations == Current.Relations && next.Layout == Current.Layout && next.Background == Current.Background
+            && next.Theme == Current.Theme
+            && next.Nodes.SequenceEqual(Current.Nodes)) return;
+        undo.Add(Current);
+        if (undo.Count > 100) undo.RemoveAt(0);
+        redo.Clear();
+        Current = next;
+    }
+
+    public void Undo()
+    {
+        if (!CanUndo) return;
+        redo.Push(Current);
+        Current = undo[^1];
+        undo.RemoveAt(undo.Count - 1);
+    }
+
+    public void Redo()
+    {
+        if (!CanRedo) return;
+        undo.Add(Current);
+        Current = redo.Pop();
+    }
+}

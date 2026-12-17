@@ -37,7 +37,7 @@ public sealed class MainForm : Form
     private bool _startHidden;
     private TraySettings _tray = new();
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal Func<Task<string?>>? PrepareCalendarClose { get; set; }
+    internal Func<Task<string?>>? PrepareEditorsClose { get; set; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal LoginStartup? LoginStartup { get; set; }
     internal void RequireVisibleStartup() => _startHidden = false;
@@ -677,7 +677,7 @@ public sealed class MainForm : Form
             return;
         }
         if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
-        if (_closeWithoutSaving is null && !_shutdownRequested && PrepareCalendarClose is { } prepare &&
+        if (_closeWithoutSaving is null && !_shutdownRequested && PrepareEditorsClose is { } prepare &&
             await prepare() is { } reason)
         {
             _exitRequested = false;

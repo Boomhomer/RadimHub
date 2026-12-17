@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**17. 12. 2026 · [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026)**
+Mastermind **0.1.0** (první vydání modulu včetně formátu `.mmind` a integrace Backup V2), Shell 0.12.1 → **0.13.0** (MINOR za přidání modulu Mastermind a jeho napojení na Backup V2). Ostatní komponenty beze změny; Backup 2.1.0 a Restore 1.1.0 přidávají pouze `InternalsVisibleTo` pro `RadimHub.Mastermind`.
+
 **17. 12. 2026 · [CAL-EVT](CALENDAR_CAL_EVT.md)**
 Calendar 0.6.2 → **0.7.0** (MINOR za editor, nové druhy událostí a kopírování týdne), Shell 0.12.0 → **0.12.1** (PATCH za přehled Domů). Ostatní komponenty beze změny. Schéma 3 Calendaru nemění formát kontejneru Backup V2.
 

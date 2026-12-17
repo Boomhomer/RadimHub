@@ -1,0 +1,149 @@
+using System.Globalization;
+using SkiaSharp;
+
+namespace RadimHub.Mastermind;
+
+internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren)
+{
+    public static string Badges(Node node)
+    {
+        string[] symbols = ["", "★", "⚑", "☀", "♥", "?", "!"];
+        return string.Join("  ", new[] { node.Done switch { true => "☑", false => "☐", _ => "" },
+            symbols[(int)node.Icon], node.Priority > 0 ? $"P{node.Priority}" : "",
+            node.Note.Length > 0 ? "✎" : "", node.Link.Length > 0 ? "↗" : "" }.Where(x => x.Length > 0));
+    }
+
+    public float Extra => (Node.Picture == null ? 0 : 108) + (Badges(Node).Length == 0 ? 0 : 26);
+
+    public Position Center => new(Bounds.MidX, Bounds.MidY);
+
+    public static SKFont FontFor(Style s)
+    {
+        using var face = SKTypeface.FromFamilyName(s.Family,
+            s.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
+            s.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
+        return new(face, s.Size) { Subpixel = true, LinearMetrics = true };
+    }
+
+    public static Box Measure(Node n, bool children)
+    {
+        var s = n.Style;
+        using var font = FontFor(s);
+        var lines = new List<string>();
+        foreach (var paragraph in n.Text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = "";
+            if (!s.Wrap) line = paragraph;
+            else
+            {
+                var elements = StringInfo.GetTextElementEnumerator(paragraph);
+                while (elements.MoveNext())
+                {
+                    var next = elements.GetTextElement();
+                    if (line.Length > 0 && font.MeasureText(line + next) > Math.Max(220, s.Size * 9))
+                    {
+                        int cut = line.LastIndexOf(' ') + 1;
+                        if (cut == 0) cut = line.Length;
+                        lines.Add(line[..cut]);
+                        line = line[cut..];
+                    }
+                    line += next;
+                }
+            }
+            lines.Add(line);
+        }
+        float height = font.Spacing;
+        float w = Math.Max(32, lines.Max(l => font.MeasureText(l))) + 2 * s.Padding + s.Weight + 8;
+        float h = height * lines.Count + 2 * s.Padding + s.Weight;
+        if (n.Picture != null) { w = Math.Max(w, 168 + 2*s.Padding); h += 108; }
+        if (Badges(n).Length > 0) { w = Math.Max(w, 166 + 2*s.Padding); h += 26; }
+        if (s.Shape == Shape.Ellipse) { w *= 1.42f; h *= 1.42f; }
+        if (s.Shape == Shape.Capsule) w += h * .65f;
+        return new(n, lines.ToArray(), height, SKRect.Create(w, h), children);
+    }
+
+    public float Radius => Node.Style.Shape switch
+    {
+        Shape.Rectangle => 0, Shape.Capsule => Math.Min(Bounds.Height, Bounds.Width) / 2, _ => 12
+    };
+
+    public bool Contains(SKPoint p)
+    {
+        if (!Bounds.Contains(p)) return false;
+        float x = Math.Abs(p.X - Bounds.MidX), y = Math.Abs(p.Y - Bounds.MidY);
+        if (Node.Style.Shape == Shape.Ellipse)
+            return Math.Pow(2 * x / Bounds.Width, 2) + Math.Pow(2 * y / Bounds.Height, 2) <= 1;
+        return Math.Pow(Math.Max(0, x - Bounds.Width / 2 + Radius), 2)
+            + Math.Pow(Math.Max(0, y - Bounds.Height / 2 + Radius), 2) <= Radius * Radius;
+    }
+}
+
+internal sealed class Geometry
+{
+    public Dictionary<Guid, Box> Boxes { get; } = [];
+    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Aggregate(SKRect.Union);
+    public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
+
+    public static Map Switch(Map map, Structure layout)
+    {
+        if (layout != Structure.Free) return map with { Layout = layout };
+        // Include hidden descendants so unfolding later retains their positions.
+        var all = new Geometry(map, true);
+        return map with { Layout = layout, Nodes = map.Nodes.Select(n =>
+            n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() };
+    }
+
+    public Geometry(Map map, bool expand = false)
+    {
+        bool vertical = map.Layout == Structure.Organization;
+        var children = map.Nodes.OrderBy(n => n.Order).ToLookup(n => n.ParentId);
+        var spans = new Dictionary<Guid, float>();
+        const int gap = 18;
+
+        Node[] Visible(Node n) => n.Folded && !expand ? [] : children[n.Id].ToArray();
+        float Total(Node[] nodes) => nodes.Sum(c => spans[c.Id] + gap) - gap;
+        void Measure(Node n)
+        {
+            var kids = Visible(n);
+            var box = Box.Measure(n, children.Contains(n.Id));
+            Boxes.Add(n.Id, box);
+            foreach (var child in kids) Measure(child);
+            spans[n.Id] = Math.Max(vertical ? box.Bounds.Width : box.Bounds.Height, Total(kids));
+        }
+
+        void Place(Node n, float x, float y, int side = 1)
+        {
+            var box = Boxes[n.Id];
+            var r = box.Bounds;
+            var center = map.Layout == Structure.Free ? n.Manual!.Value : n.Offset.Move(x, y);
+            r.Offset(center.X - r.Width / 2, center.Y - r.Height / 2);
+            Boxes[n.Id] = box with { Bounds = r };
+            var kids = Visible(n);
+            if (map.Layout == Structure.Mind && n.Id == map.RootId)
+            {
+                Side(kids.Where((_, i) => i % 2 == 0).ToArray(), 1);
+                Side(kids.Where((_, i) => i % 2 == 1).ToArray(), -1);
+            }
+            else Side(kids, side);
+
+            void Side(Node[] group, int direction)
+            {
+                float pos = (vertical ? center.X : center.Y) - Total(group) / 2;
+                foreach (var child in group)
+                {
+                    var size = Boxes[child.Id].Bounds;
+                    float mid = pos + spans[child.Id] / 2;
+                    if (vertical) Place(child, mid, r.Bottom + 54 + size.Height / 2);
+                    else Place(child, center.X + direction * (r.Width / 2 + 64 + size.Width / 2), mid, direction);
+                    pos += spans[child.Id] + gap;
+                }
+            }
+        }
+
+        foreach (var root in children[null])
+        {
+            Measure(root);
+            Place(root, 0, 0);
+        }
+    }
+}

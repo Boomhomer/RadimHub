@@ -2,6 +2,7 @@ using RadimHub.Backup;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Mastermind;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
@@ -14,7 +15,7 @@ using RadimHub.Shell.UI;
 namespace RadimHub.Shell;
 
 /// <summary>
-/// The production composition of the Shell (SPB-07E.3): the registry of all components (six since MEM-02), the recovery lifecycle with
+/// The production composition of the Shell (SPB-07E.3): the registry of all components, the recovery lifecycle with
 /// restore enabled, the startup recovery before any editor exists and one writer gate for every participating writer.
 /// Construction runs the startup recovery; <see cref="Startup"/> says whether editors may open.
 /// </summary>
@@ -104,7 +105,8 @@ internal sealed class ShellComposition
         var kalendar = new KalendarModule(Lifecycle.EnterWriter);
         // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir], Paths, Tasks);
+        var mastermind = new MastermindModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -125,7 +127,10 @@ internal sealed class ShellComposition
             new(BackupComponentIds.Memoir, true,
                 "Memoir má neuložené změny poznámek, které se nepodařilo uložit. Vyřešte chybu zápisu (stav uložení v Memoiru " +
                 "nebo na Domů) a obnovu spusťte znovu.",
-                () => Hold(memoir.TryFreezeForRestore()))
+                () => Hold(memoir.TryFreezeForRestore())),
+            new(MastermindModule.Id, true,
+                "Mastermind má neuložené změny mapy. Před obnovou mapu uložte nebo zavřete.",
+                () => Hold(mastermind.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -166,7 +171,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareCalendarClose = kalendar.PrepareCloseAsync;
+        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync();
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE

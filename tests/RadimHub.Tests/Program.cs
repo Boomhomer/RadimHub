@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using RadimHub.Contracts;
@@ -485,6 +485,21 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             IntegrationReviewTests.Register(Run);
         }
+        else if (args is ["--mastermind", var folder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind model", MastermindTests.Model);
+            Run("Mastermind layout", MastermindTests.Layouts);
+            Run("Mastermind storage", MastermindTests.Storage);
+            Run("Mastermind MM-02 v Shellu", () => MastermindTests.Editor(folder));
+        }
+        else if (args is ["--mastermind-backup", var backupFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -505,6 +520,9 @@ internal static class Program
         }
         else
         {
+            Run("MM-01 model", MastermindTests.Model);
+            Run("MM-01 layout", MastermindTests.Layouts);
+            Run("MM-01 storage", MastermindTests.Storage);
             Run("Shell settings round trip: theme, geometry and schema", SettingsRoundTrip);
             Run("Corrupt/future/ambiguous/unreadable settings never overwritten", RefusedSettings);
             Run("First creation collision never overwrites another file", Collision);

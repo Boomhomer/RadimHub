@@ -1,6 +1,6 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear }
+internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear, MindMap }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
@@ -37,6 +37,8 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
         "XmlFeedExplorer" => Xml,
         "Kalendar" => Calendar,
         "Memoir" => Memoir,
+        "Mastermind" => new(ModuleMotif.MindMap, Color.FromArgb(110, 169, 255), Color.FromArgb(173, 211, 255),
+            Color.FromArgb(47, 86, 186), Color.FromArgb(28, 62, 143)),
         "ShellSettings" or "#Settings" => Settings,
         _ => Default
     };
