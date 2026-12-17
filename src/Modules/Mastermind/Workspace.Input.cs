@@ -8,7 +8,7 @@ internal sealed partial class Workspace
     private TextBox? editing;
     private Guid editId;
     private Point start, last;
-    private bool pan, dragging;
+    private bool pan, dragging, spaceDown, spacePanned;
     private Map? preview;
 
     private void SelectNodes(params Guid[] ids)
@@ -83,14 +83,39 @@ internal sealed partial class Workspace
             y = Middle.Y;
             canvas.Invalidate();
         }
-        var field = editing = new TextBox { Multiline = true, Text = b.Node.Text, MaxLength = 4096,
+        var field = editing = new TextBox
+        {
+            Multiline = true, Text = b.Node.Text, MaxLength = 4096,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Color.FromArgb(255, Color.FromArgb(b.Node.Style.Fill)),
+            ForeColor = Color.FromArgb(255, Color.FromArgb(b.Node.Style.Ink)),
+            Font = new Font(b.Node.Style.Family, Math.Clamp(b.Node.Style.Size * 0.72f, 9f, 22f),
+                (b.Node.Style.Bold ? FontStyle.Bold : FontStyle.Regular) | (b.Node.Style.Italic ? FontStyle.Italic : FontStyle.Regular)),
             ScrollBars = ScrollBars.Vertical, AccessibleName = "Text tématu",
-            Bounds = new(Math.Clamp(x - w/2, 0, canvas.Width-w), Math.Clamp(y-h/2,0,canvas.Height-h), w,h) };
+            Bounds = new(Math.Clamp(x - w/2, 0, Math.Max(0, canvas.Width - w)), Math.Clamp(y - h/2, 0, Math.Max(0, canvas.Height - h)), w, h)
+        };
         canvas.Controls.Add(field);
         field.TextChanged += (_, _) => timer.Start();
-        field.LostFocus += (_, _) => Finish();
+        field.LostFocus += (_, _) =>
+        {
+            // Keep inline edit alive if focus moved transiently to a toolbar/panel toggle
+            if (!IsDisposed && editing == field && !suppressFinishOnLostFocus) Finish();
+        };
         field.Focus();
         field.SelectAll();
+    }
+
+    private bool suppressFinishOnLostFocus;
+
+    private void RepositionInlineEditor()
+    {
+        if (editing is not { } field || !scene.Boxes.TryGetValue(editId, out var b)) return;
+        int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(b.Bounds.Width * view.Scale)));
+        int h = Math.Min(canvas.Height, Math.Clamp((int)(b.Bounds.Height * view.Scale), 56, 240));
+        int x = (int)(b.Center.X * view.Scale + view.Origin.X);
+        int y = (int)(b.Center.Y * view.Scale + view.Origin.Y);
+        field.Bounds = new(Math.Clamp(x - w / 2, 0, Math.Max(0, canvas.Width - w)),
+            Math.Clamp(y - h / 2, 0, Math.Max(0, canvas.Height - h)), w, h);
     }
 
     private void Finish(bool cancel = false)
@@ -108,11 +133,38 @@ internal sealed partial class Workspace
 
     private void BindInput()
     {
+        canvas.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Space && editing == null && !spaceDown)
+            {
+                spaceDown = true;
+                spacePanned = false;
+                canvas.Cursor = Cursors.SizeAll;
+            }
+        };
+        canvas.KeyUp += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Space)
+            {
+                bool didPan = spacePanned;
+                spaceDown = spacePanned = false;
+                canvas.Cursor = Cursors.Default;
+                if (!didPan && editing == null && canvas.Focused && selected.Count > 0) Fold();
+            }
+        };
         canvas.MouseWheel += (_, e) => { Finish(); Zoom(e.Location, e.Delta > 0 ? 1.15f : 1/1.15f); };
         canvas.MouseDown += (_, e) =>
         {
             canvas.Focus();
             Finish();
+            if (spaceDown && e.Button == MouseButtons.Left)
+            {
+                start = last = e.Location;
+                pan = true;
+                spacePanned = true;
+                canvas.Cursor = Cursors.SizeAll;
+                return;
+            }
             var point = view.World(e.Location);
             var box = scene.Hit(point);
             if (e.Button == MouseButtons.Left)
@@ -279,11 +331,34 @@ internal sealed partial class Workspace
             canvas.Focus();
             return true;
         }
+        if (key == Keys.Escape)
+        {
+            if (searchBarVisible) { CloseSearchBar(); return true; }
+            if (focusMode) { ToggleFocusMode(); return true; }
+        }
         if (key is (Keys.Control | Keys.S) or (Keys.Control | Keys.Shift | Keys.S))
         {
             Finish(); Save(key.HasFlag(Keys.Shift)); return true;
         }
-        if (editing != null) return base.ProcessCmdKey(ref msg, key);
+        if (editing != null)
+        {
+            if (key is (Keys.Control | Keys.B) or (Keys.Control | Keys.I) or (Keys.Control | Keys.G)
+                or Keys.F11 or (Keys.Control | Keys.Shift | Keys.F))
+            {
+                suppressFinishOnLostFocus = true;
+                try
+                {
+                    if (key == (Keys.Control | Keys.B)) ToggleLibraryPanel();
+                    else if (key == (Keys.Control | Keys.I)) ToggleInspectorPanel();
+                    else if (key == (Keys.Control | Keys.G)) ToggleGrid();
+                    else ToggleFocusMode();
+                    editing?.Focus();
+                }
+                finally { suppressFinishOnLostFocus = false; }
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, key);
+        }
         switch (key)
         {
             case Keys.Control | Keys.N: Replace(false); break;
@@ -305,7 +380,7 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.Subtract: Zoom(Middle, .8f); break;
             case Keys.Control | Keys.A when canvas.Focused: SelectNodes(scene.Boxes.Keys.ToArray()); break;
             case Keys.F2 when canvas.Focused: Edit(); break;
-            case Keys.Space when canvas.Focused: Fold(); break;
+            case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:
                 if (selectedRelation != null) DeleteSelectedRelation();
                 else Apply(Document.Delete(selected));

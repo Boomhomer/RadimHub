@@ -15,8 +15,8 @@ internal sealed partial class Workspace : UserControl
 
     private readonly Surface canvas = new() { Dock = DockStyle.Fill, AccessibleName = "Plátno mapy" };
     private readonly Panel centerHost = new() { Dock = DockStyle.Fill };
-    private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleCenter };
     private readonly Label title = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true };
+    private Size lastCanvasSize;
     private readonly Panel left = new() { Dock = DockStyle.Fill };
     private readonly Panel inspector = new() { Dock = DockStyle.Fill };
     private readonly RatioSplitContainer outerSplit = new()
@@ -78,7 +78,7 @@ internal sealed partial class Workspace : UserControl
         showGrid = layoutPrefs.ShowGrid;
         if (loadedLayout.Error != null) notice = "Rozložení výchozí";
 
-        centerHost.Controls.AddRange([canvas, status]);
+        centerHost.Controls.AddRange([canvas, bottomBar, searchBar]);
         outerSplit.First.Controls.Add(left);
         outerSplit.Second.Controls.Add(innerSplit);
         innerSplit.First.Controls.Add(centerHost);
@@ -87,6 +87,7 @@ internal sealed partial class Workspace : UserControl
         Controls.AddRange([outerSplit, toolbar]);
 
         BuildToolbar();
+        BuildCanvasChrome();
         BuildLibrary(left);
         BuildInspector();
         BuildGalleries();
@@ -94,12 +95,24 @@ internal sealed partial class Workspace : UserControl
         BindInput();
 
         canvas.Paint += PaintMap;
-        canvas.Resize += (_, _) => { if (autoFit) Fit(); else canvas.Invalidate(); };
+        canvas.Resize += (_, _) =>
+        {
+            if (autoFit) Fit();
+            else if (lastCanvasSize.Width > 0 && lastCanvasSize.Height > 0)
+            {
+                view.Pan((canvas.Width - lastCanvasSize.Width) / 2f, (canvas.Height - lastCanvasSize.Height) / 2f);
+                RepositionInlineEditor();
+                canvas.Invalidate();
+            }
+            lastCanvasSize = canvas.ClientSize;
+            UpdateCanvasChromeStatus();
+        };
         Resize += (_, _) =>
         {
             ApplyPanelLayout();
             UpdateToolbarDensity();
             SyncToolbarState();
+            UpdateCanvasChromeStatus();
         };
         if (!frozen) ShownRecovery();
         ApplyPanelLayout();
@@ -244,10 +257,19 @@ internal sealed partial class Workspace : UserControl
     internal void ToggleFocusMode()
     {
         CommitInspectorContent();
-        focusMode = !focusMode;
-        ApplyPanelLayout();
-        SyncToolbarState();
-        canvas.Invalidate();
+        var activeEditor = editing;
+        suppressFinishOnLostFocus = true;
+        try
+        {
+            focusMode = !focusMode;
+            ApplyPanelLayout();
+            RefreshSheetBar();
+            SyncToolbarState();
+            UpdateCanvasChromeStatus();
+            canvas.Invalidate();
+            if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+        }
+        finally { suppressFinishOnLostFocus = false; }
     }
 
     private void BuildGalleries()
@@ -279,7 +301,11 @@ internal sealed partial class Workspace : UserControl
         RefreshInspectorGalleries();
     }
 
-    private void OpenSearch() => FindTopic();
+    private void OpenSearch()
+    {
+        if (searchBarVisible) { searchInput.Focus(); searchInput.SelectAll(); }
+        else OpenSearchBar();
+    }
     private void RefreshStructurePopup() => popupStructureGallery?.UpdateSelection(Document.Layout);
     private void RefreshThemePopup() => popupThemeGallery?.RefreshItems(library.Themes, Document.Theme);
     private void RefreshThemeGalleries()
@@ -302,8 +328,8 @@ internal sealed partial class Workspace : UserControl
         outerSplit.ApplyTheme(t, accent);
         innerSplit.ApplyTheme(t, accent);
         centerHost.BackColor = t.Canvas;
-        status.ForeColor = t.Muted;
         ApplyToolbarTheme(t, accent);
+        ApplyCanvasChromeTheme(t, accent);
         ApplyLibraryTheme(t);
         ApplyInspectorTheme(t, accent);
         popupStructureGallery?.ApplyTheme(dark, accent);
@@ -401,6 +427,7 @@ internal sealed partial class Workspace : UserControl
         if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))
             hoveredRelation = null;
         if (fit || autoFit) Fit();
+        RefreshSheetBar();
         SyncInspector();
         UpdateStatus();
         canvas.Invalidate();
@@ -411,7 +438,7 @@ internal sealed partial class Workspace : UserControl
     {
         title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" : Path.GetFileName(source.Path));
         docSubtitle.Text = source == null ? "Neuložená mapa" : (managed.Contains(source.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu");
-        status.Text = $"{Document.Name}  •  {Document.Nodes.Length} uzlů  •  Vybráno {selected.Count}  •  {view.Scale / Dpi:P0}  {notice}";
+        UpdateCanvasChromeStatus();
         SyncToolbarState();
     }
 
@@ -422,6 +449,7 @@ internal sealed partial class Workspace : UserControl
             CommitInspectorContent();
             timer.Dispose(); menu.Dispose(); tips.Dispose();
             fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose();
+            zoomMenu.Dispose(); sheetTabContext.Dispose();
             structurePopup?.Dispose(); themePopup?.Dispose();
             contentPreview.Image?.Dispose();
         }

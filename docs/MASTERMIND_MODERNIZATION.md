@@ -442,6 +442,15 @@ Pravidla koexistence panelů v úzkém okně (`840 × 600`):
 
 ## 4. Průběžný stav realizace
 
+### MM-UX-05 · Plátno, mřížka, listy, hledání a soustředěný režim (hotovo)
+
+- `Workspace.CanvasChrome.cs` nahrazuje původní pasivní dolní stavový pruh kompaktní 34px lištou s klikatelnými záložkami listů (dvojklik pro přejmenování, kontextové menu, tlačítko `+`), tlumeným přehledem a ovládáním přiblížení (`− | 100 % ▾ | + | Přizpůsobit`). Nadbytečná položka `List ▾` z horní lišty byla odstraněna.
+- Volitelná jemná bodová mřížka se kreslí výhradně v `Renderer.Draw(..., overlay)` při editačním překryvu (`EditorOverlay.ShowGrid`); `Export.Write` předává `overlay = null`, takže mřížka ani prvky editoru nemohou proniknout do PNG/PDF.
+- Implementována inline neblokující vyhledávací lišta nad plátnem (`Ctrl+F`, `Enter`/`Shift+Enter`, `Esc`, počítadlo zásahů napříč listy, automatické rozbalení sbalených větví a centrování, `UX-E01`).
+- Vylepšena ergonomie plátna: `Mezerník + tah` pro posun odkudkoli (krátký stisk dál sbaluje/rozbaluje větev), stabilizace středu pohledu při změně velikosti okna bez `autoFit`, zachování pohledu při `Undo`/`Redo` bez násilného `Fit()`, dvouvrstvý výběrový obrys, hover, indikace cíle přetažení větve (`UX-E03`), tlačítko `(−)`/`(+)` pro sbalení/rozbalení a ostylovaný inline editor.
+- Implementován dočasný soustředěný režim (`F11` / `Ctrl+Shift+F` / tlačítko v liště) s plovoucí kapslí pro návrat (`Esc` / `F11`) a přesným obnovením předchozího rozložení bez ztráty výběru ani rozpracované inline editace.
+- Ověřeno: `dotnet build src/Modules/Mastermind -c Release --no-restore` prošlo s 0 chybami a 0 varováními.
+
 ### MM-UX-04 · Vizuální galerie struktur a motivů (hotovo)
 
 - `Galleries.cs` implementuje `StructureGallery` (2×2 vektorové schématické náhledy všech 4 podporovaných struktur: *Myšlenková mapa*, *Logický strom*, *Organizační diagram*, *Volné rozložení* – bez přidání nových struktur) a `ThemeGallery` (karty továrních motivů *Modrý*, *Lesní*, *Noční* i vlastních motivů z `library.Themes` vykreslené ze skutečných barev a tvarů `MapTheme`).

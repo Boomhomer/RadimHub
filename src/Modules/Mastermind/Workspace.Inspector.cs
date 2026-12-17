@@ -69,11 +69,16 @@ internal sealed partial class Workspace
             Dock = DockStyle.Right, Width = 34, Margin = new(0, 4, 6, 4)
         };
         tips.SetToolTip(closeBtn, "Skrýt inspektor (Ctrl+I)");
+        closeBtn.MouseDown += (_, _) => suppressFinishOnLostFocus = true;
         closeBtn.Click += (_, _) =>
         {
             var activeEditor = editing;
-            ToggleInspectorPanel();
-            if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+            try
+            {
+                ToggleInspectorPanel();
+                if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+            }
+            finally { suppressFinishOnLostFocus = false; }
         };
         inspectorHeader.Controls.Add(inspectorHeading);
         inspectorHeader.Controls.Add(closeBtn);

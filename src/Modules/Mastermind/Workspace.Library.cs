@@ -54,11 +54,16 @@ internal sealed partial class Workspace
         };
         var hideBtn = new ToolActionButton(UiIcon.Close, "", "Skrýt panel knihovny") { Dock = DockStyle.Right, Width = 28, Height = 28 };
         tips.SetToolTip(hideBtn, "Skrýt knihovnu (Ctrl+B)");
+        hideBtn.MouseDown += (_, _) => suppressFinishOnLostFocus = true;
         hideBtn.Click += (_, _) =>
         {
             var activeEditor = editing;
-            ToggleLibraryPanel();
-            if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+            try
+            {
+                ToggleLibraryPanel();
+                if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+            }
+            finally { suppressFinishOnLostFocus = false; }
         };
         brandRow.Controls.AddRange([brandTitle, mark, hideBtn]);
 

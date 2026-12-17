@@ -29,7 +29,6 @@ internal sealed partial class Workspace
     private ToolActionButton relationButton = null!;
     private ToolActionButton structureButton = null!;
     private ToolActionButton themeButton = null!;
-    private ToolActionButton sheetButton = null!;
     private ToolActionButton searchButton = null!;
     private ToolActionButton gridButton = null!;
     private ToolActionButton focusButton = null!;
@@ -68,19 +67,29 @@ internal sealed partial class Workspace
         {
             var button = new ToolActionButton(icon, label, accessible, dropDown);
             tips.SetToolTip(button, hint);
-            button.Click += (_, _) =>
+            if (preserveEditing)
             {
-                if (preserveEditing)
+                button.MouseDown += (_, _) => suppressFinishOnLostFocus = true;
+                button.Click += (_, _) =>
                 {
                     var activeEditor = editing;
+                    try
+                    {
+                        click();
+                        if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
+                    }
+                    finally { suppressFinishOnLostFocus = false; }
+                };
+            }
+            else
+            {
+                button.Click += (_, _) =>
+                {
+                    Finish();
                     click();
-                    if (activeEditor != null && !activeEditor.IsDisposed) activeEditor.Focus();
-                    return;
-                }
-                Finish();
-                click();
-                if (editing == null && !searchBarVisible) canvas.Focus();
-            };
+                    if (editing == null && !searchBarVisible) canvas.Focus();
+                };
+            }
             host.Controls.Add(button);
             return button;
         }
@@ -122,8 +131,6 @@ internal sealed partial class Workspace
             "Změnit strukturu aktivního listu", ShowStructurePicker, dropDown: true);
         themeButton = AddTool(toolbarLeft, UiIcon.Theme, "Motiv", "Motivy listu",
             "Vybrat nebo uložit motiv listu", ShowThemePicker, dropDown: true);
-        sheetButton = AddTool(toolbarLeft, UiIcon.Sheet, "List", "Listy mapy",
-            "Přepnout nebo spravovat listy mapy", ShowSheetMenu, dropDown: true);
 
         // Zone 4: View & Panels (right-aligned)
         searchButton = AddTool(toolbarRight, UiIcon.Search, "", "Hledat",
@@ -229,23 +236,6 @@ internal sealed partial class Workspace
         RefreshThemeGalleries();
     }
 
-    private void ShowSheetMenu()
-    {
-        while (sheetMenu.Items.Count > 0) sheetMenu.Items[0].Dispose();
-        foreach (var sheet in Document.Sheets)
-        {
-            var name = sheet.Name.Replace("&", "&&");
-            var item = new ToolStripMenuItem(name) { Checked = sheet.SheetId == Document.SheetId };
-            item.Click += (_, _) => NavigateSheet(sheet.SheetId);
-            sheetMenu.Items.Add(item);
-        }
-        sheetMenu.Items.Add(new ToolStripSeparator());
-        sheetMenu.Items.Add("Přidat list…", null, (_, _) => AddNewSheet());
-        sheetMenu.Items.Add("Přejmenovat list…", null, (_, _) => RenameActiveSheet());
-        sheetMenu.Items.Add("Odstranit list…", null, (_, _) => RemoveActiveSheet()).Enabled = Document.Others.Length > 0;
-        sheetMenu.Show(sheetButton, new Point(0, sheetButton.Height));
-    }
-
     private void AddNewSheet()
     {
         if (AskName("Přidat list", "Název listu", $"List {Document.Sheets.Count() + 1}") is { } name)
@@ -276,7 +266,6 @@ internal sealed partial class Workspace
         addSubtopicButton.Compact = veryCompact;
         structureButton.Compact = veryCompact;
         themeButton.Compact = compact;
-        sheetButton.Compact = compact;
         fileButton.Compact = veryCompact;
     }
 

@@ -47,16 +47,18 @@ internal sealed partial class Workspace
         return dialog.ShowDialog(this) == DialogResult.OK ? name.Text.Trim() : null;
     }
 
-    private void NavigateSheet(Guid id)
+    private void NavigateSheet(Guid id, bool focusCanvas = true)
     {
+        CommitInspectorContent();
         if (Document.SheetId != id)
         {
             history.Navigate(id);
+            selectedRelation = null;
             selected.Clear();
             selected.Add(Document.RootId);
             RefreshMap(true);
         }
-        canvas.Focus();
+        if (focusCanvas) canvas.Focus();
     }
 
     private sealed record SearchHit(Guid Sheet, Guid Node, string Label)
