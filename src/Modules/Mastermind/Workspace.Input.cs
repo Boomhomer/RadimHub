@@ -163,6 +163,12 @@ internal sealed partial class Workspace
         {
             Item("Podtéma    Tab", () => Add(Primary));
             if (selected.Count == 1) Item("Upravit text    F2", Edit);
+            if (selected.Count == 1)
+            {
+                Item("Obsah tématu…", EditContent);
+                if (Document.Nodes.First(n => n.Id == Primary).Link.Length > 0) Item("Otevřít odkaz…", OpenLink);
+            }
+            if (selected.Count == 2) Item("Přidat / odstranit vztah", ToggleSelectedRelation);
             Item("Sbalit / rozbalit    Mezerník", Fold);
             if (selected.Any(id => id != Document.RootId)) Item("Odstranit větev    Del", () => Apply(Document.Delete(selected)));
         }
@@ -187,6 +193,7 @@ internal sealed partial class Workspace
         {
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
+            case Keys.Control | Keys.F: FindTopic(); break;
             case Keys.Control | Keys.Z: Travel(false); break;
             case Keys.Control | Keys.Shift | Keys.Z:
             case Keys.Control | Keys.Y: Travel(true); break;

@@ -34,6 +34,7 @@ internal sealed partial class Workspace
             source = MapFile.Write(path, Document, expected);
             history.MarkSaved();
             ClearDraft();
+            ChangeLibrary(l => l.Remember(path), notify: false);
             UpdateStatus();
             return true;
         }
@@ -63,9 +64,21 @@ internal sealed partial class Workspace
 
     private void Replace(bool open)
     {
+        if (!open) { NewTemplate(Map.New, false); return; }
         using var dialog = new OpenFileDialog { Filter = Filter };
-        if (open && dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (open && dialog.FileName.Equals(recovery, StringComparison.OrdinalIgnoreCase))
+        if (dialog.ShowDialog(this) == DialogResult.OK) OpenMap(dialog.FileName);
+    }
+
+    private void NewTemplate(Func<Map> create, bool dirty = true)
+    {
+        if (!Confirm()) return;
+        ClearDraft();
+        LoadMap(create(), null, dirty);
+    }
+
+    private void OpenMap(string path)
+    {
+        if (path.Equals(recovery, StringComparison.OrdinalIgnoreCase))
         {
             Warn("Zotavovací kopii otevírá Mastermind při spuštění.");
             return;
@@ -73,10 +86,10 @@ internal sealed partial class Workspace
         if (!Confirm()) return;
         try
         {
-            Source? next = null;
-            var map = open ? MapFile.Read(dialog.FileName, out next).Map : Map.New();
+            var map = MapFile.Read(path, out var next).Map;
             ClearDraft();
             LoadMap(map, next, false);
+            ChangeLibrary(l => l.Remember(path), notify: false);
         }
         catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
     }

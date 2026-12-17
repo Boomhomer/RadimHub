@@ -136,6 +136,13 @@ internal static class MastermindTests
         history.Redo();
         history.Navigate(sample.SheetId);
         Check(history.Current.RemoveSheet().SheetId == second.SheetId);
+        history.Undo();
+        Check(!history.Dirty);
+        history.Navigate(sample.SheetId);
+        history.Apply(history.Current.AddSheet("Znovu"));
+        history.MarkSaved();
+        history.Navigate(sample.SheetId);
+        Check(!history.Dirty);
         string file = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".mmind");
         MapFile.Write(file, second, null);
         Check(new FileInfo(file).Length < 10000000);
@@ -189,7 +196,21 @@ internal static class MastermindTests
             "Rezervace", "Večeře", "Snídaně", "Klíče", "Jízdenky", "Odjezd", "Přestup", "Zpáteční vlak"];
         map = map with { Nodes = map.Nodes.Select((n,i) => n with { Text = labels[i] }).ToArray() };
         string sample = Path.Combine(folder, "Víkend v horách.mmind");
-        if (!File.Exists(sample)) MapFile.Write(sample, map, null);
+        if (!File.Exists(sample))
+        {
+            using var zip = System.IO.Compression.ZipFile.Open(sample, System.IO.Compression.ZipArchiveMode.Create);
+            using var data = zip.CreateEntry("map.json").Open();
+            System.Text.Json.JsonSerializer.Serialize(data, new
+            {
+                Version = 1,
+                Map = new { map.DocumentId, map.SheetId, map.RootId, map.Layout, map.Background,
+                    Nodes = map.Nodes.Select(n => new { n.Id, n.ParentId, n.Order, n.Text, n.Style, n.Folded, n.Offset, n.Manual }) },
+                Original = (object?)null
+            }, new System.Text.Json.JsonSerializerOptions
+            {
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            });
+        }
         var legacy = MapFile.Read(sample, out _);
         Check(legacy.Map.Nodes.Length == 21);
         Console.WriteLine($"Opened document version {legacy.Version}");
@@ -213,11 +234,97 @@ internal static class MastermindTests
             }
             image.Save(Path.Combine(folder, mode + ".png"));
         }
-        workspace.LoadMap(content, null, false);
-        form.Refresh();
-        workspace.LoadMap(Geometry.Switch(map, Structure.Free), null, false);
         static IEnumerable<Control> Children(Control parent) =>
             parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+        workspace.LoadMap(content.AddSheet("Harmonogram").OpenSheet(content.SheetId), null, false);
+        var toolstrip = Children(workspace).OfType<ToolStrip>().Single(t => t.Items.OfType<ToolStripDropDownButton>()
+            .Any(b => b.Text == "List"));
+        var sheets = toolstrip.Items.OfType<ToolStripDropDownButton>().Single(b => b.Text == "List");
+        sheets.ShowDropDown();
+        sheets.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Harmonogram").PerformClick();
+        sheets.HideDropDown();
+        Check(workspace.Document.Name == "Harmonogram");
+        var editContent = Children(workspace).OfType<Button>().Single(b => b.Text == "Obsah tématu…");
+        workspace.BeginInvoke(() =>
+        {
+            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Obsah tématu");
+            Children(modal).OfType<TextBox>().Single(t => t.AccessibleName == "Poznámka").Text = "Česká poznámka";
+            Children(modal).OfType<ComboBox>().Single(c => c.AccessibleName == "Zaškrtávátko").SelectedIndex = 2;
+            using var shot = new Bitmap(modal.Width, modal.Height);
+            modal.DrawToBitmap(shot, new(Point.Empty, shot.Size));
+            shot.Save(Path.Combine(folder, "Obsah.png"));
+            ((Button)modal.AcceptButton!).PerformClick();
+        });
+        editContent.PerformClick();
+        Check(workspace.Document.Nodes.Single() is { Note: "Česká poznámka", Done: true });
+        workspace.BeginInvoke(() =>
+        {
+            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Hledat v mapě");
+            Children(modal).OfType<TextBox>().Single().Text = "pátek";
+            ((Button)modal.AcceptButton!).PerformClick();
+        });
+        toolstrip.Items.OfType<ToolStripButton>().Single(b => b.Text == "Hledat").PerformClick();
+        Check(workspace.Document.SheetId == content.SheetId);
+        var themes = toolstrip.Items.OfType<ToolStripDropDownButton>().Single(b => b.Text == "Motiv");
+        themes.ShowDropDown();
+        themes.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Lesní").PerformClick();
+        themes.HideDropDown();
+        Check(workspace.Document.Theme == MapTheme.Forest);
+        themes.ShowDropDown();
+        workspace.BeginInvoke(() =>
+        {
+            var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Vlastní motiv");
+            Children(modal).OfType<TextBox>().Single().Text = "Můj les";
+            ((Button)modal.AcceptButton!).PerformClick();
+        });
+        themes.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text == "Uložit vlastní motiv…").PerformClick();
+        themes.HideDropDown();
+        var prefs = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"), "library.json");
+        var library = Library.Read(prefs);
+        Check(library.Themes.Single().Theme == MapTheme.Forest);
+        library = library.Remember(sample);
+        library.Change(library.Maps.Single() with { Group = "Výlety", Favorite = true }).Write(prefs);
+        using (var reopened = new Workspace(Path.GetDirectoryName(prefs)!))
+        using (var preview = new Form { ClientSize = new(1150, 710) })
+        {
+            preview.Controls.Add(reopened);
+            preview.Show();
+            reopened.Theme(false);
+            var list = Children(reopened).OfType<ListBox>().Single();
+            Check(list.Items.Count == 1 && list.Items[0] is LibraryEntry { Group: "Výlety", Favorite: true } entry
+                && entry.Path == sample);
+            reopened.BeginInvoke(() =>
+            {
+                var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Knihovna map");
+                Children(modal).OfType<TextBox>().Single().Text = "horách";
+                Children(modal).OfType<ComboBox>().Single().SelectedIndex = 2;
+                Check(Children(modal).OfType<ListBox>().Single().Items.Count == 1);
+                using var shot = new Bitmap(modal.Width, modal.Height);
+                modal.DrawToBitmap(shot, new(Point.Empty, shot.Size));
+                shot.Save(Path.Combine(folder, "Knihovna.png"));
+                ((Button)modal.AcceptButton!).PerformClick();
+            });
+            Children(reopened).OfType<Button>().Single(b => b.Text == "Knihovna…").PerformClick();
+            Check(reopened.Document.Nodes.Length == 21);
+            preview.Close();
+        }
+        var template = MapTemplates.Plan();
+        Check(template.Nodes.Length == 5 && template.Nodes[0].Text == "Plán projektu");
+        string themed = Path.Combine(folder, "Projekt.mmind");
+        MapFile.Write(themed, template, MapFile.Revision(themed));
+        var themeRoundTrip = MapFile.Read(themed, out _).Map;
+        Check(themeRoundTrip.Theme == MapTheme.Forest
+            && themeRoundTrip.Add(themeRoundTrip.RootId, default, out _).Nodes[^1].Style == MapTheme.Forest.Main);
+        form.Refresh();
+        using (var shot = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+        using (var graphics = Graphics.FromImage(shot))
+        {
+            var dc = graphics.GetHdc();
+            try { Check(PrintWindow(form.Handle, dc, 3)); }
+            finally { graphics.ReleaseHdc(dc); }
+            shot.Save(Path.Combine(folder, "Editor-MM02.png"));
+        }
+        workspace.LoadMap(Geometry.Switch(map, Structure.Free), null, false);
         var surface = Children(workspace).Single(c => c.AccessibleName == "Plátno mapy");
         form.Activate();
         Application.DoEvents();
@@ -254,6 +361,15 @@ internal static class MastermindTests
         Check(!File.Exists(copy) && workspace.Document.Nodes.Length == 21);
         form.Size = form.MinimumSize;
         Application.DoEvents();
+        form.Refresh();
+        using (var shot = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+        using (var graphics = Graphics.FromImage(shot))
+        {
+            var dc = graphics.GetHdc();
+            try { Check(PrintWindow(form.Handle, dc, 3)); }
+            finally { graphics.ReleaseHdc(dc); }
+            shot.Save(Path.Combine(folder, "Minimum.png"));
+        }
         form.Close();
         Application.DoEvents();
         Check(form.IsDisposed);

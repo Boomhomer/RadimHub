@@ -660,3 +660,25 @@ Schváleno 17. 12. 2026 z c47ece5 na feature/mastermind. Nejprve ověřit MM-RV-
 ### Dokument a kreslení MM-02
 
 Formát 2 ukládá aktivní list i ostatní listy, vztahy a obsah témat, PNG/JPEG do images podle ID uzlu. Jedna historie pro všechny listy, navigace sama neoznačí změnu. Renderer zahrnuje štítky a obrázky do měření. PNG a jednostránkové PDF používají geometrii aktuálního listu bez výběru. Nově prošel test s reálnou mapou v1 (21 uzlů), třemi obrázky, dvěma listy, vztahy, odstraněním hrany, hledáním a Undo/Redo. Ověřen zápis/čtení v2, vizuálně PNG a hlavička PDF. Následuje ovládání, motivy, šablony a knihovna.
+
+### Závěrečný report MM-02 · 17. 12. 2026
+
+V Shellu jsou dostupné všechny funkce MM-02. Nabídka **List** přidává, přejmenovává a odstraňuje listy. **Motiv** nabízí tři tovární motivy a uložení vlastního z plátna a stylů kořene, hlavního tématu a ostatních témat. Motiv působí na aktuální list včetně výchozího stylu témat přidaných po jeho použití. V **Obsahu tématu** se upravuje poznámka, odkaz, obrázek, ikona, priorita a stav zaškrtnutí. Výběrem dvou témat lze přidat nebo odstranit vztah. Hledání prochází texty, poznámky a odkazy ve všech listech.
+
+**Soubor** nabízí šablony Plán projektu a Porada, knihovnu a export aktivního listu. Knihovna eviduje cesty, oblíbené, skupiny a čas posledního otevření. Odebrání z knihovny ponechá soubor na disku. Odkazy HTTP(S) se otevřou na výslovný pokyn, místní odkaz zobrazí soubor v Průzkumníku. Otevření mapy nevyžaduje dostupné odkazované soubory.
+
+**Vývojové sestavení** je v `artifacts/mm02/app/RadimHub.Shell.exe`. Na Domů vyberte Mastermind. Izolovaný profil je v `artifacts/mm02/data`. Pro ukázku lze otevřít `artifacts/mm02/evidence/Víkend v horách.mmind` (21 uzlů, formát 1) nebo `Projekt.mmind` (formát 2 a motiv). Na jiném počítači je nutné sestavení a ukázky znovu vytvořit.
+
+```powershell
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:MastermindCandidate=true -p:RestoreLockedMode=true -o artifacts/mm02/app
+New-Item -ItemType Directory -Force artifacts/mm02/evidence
+dotnet run --project tests/RadimHub.Tests -c Release -- --mastermind "$PWD\artifacts\mm02\evidence"
+```
+
+**Nově ověřeno** — čtyři cílené scénáře prošly (model, geometrie, uložení a Shell). Reprezentativní mapy měly 21, 25 a 200 uzlů, exportní mapa měla tři vložené obrázky a testované mapové soubory byly pod 10 MB. Ověřeno otevření formátu 1, zápis a opakované otevření formátu 2, souběžná změna, opakování zotavovacího zápisu, obsah uzlu, přechod mezi listy a hledání, vlastní motiv po novém spuštění editoru a otevření mapy z filtrované knihovny. Vizuálně zkontrolovány oba motivy Shellu, minimální velikost, dialog obsahu, knihovna, PNG a jedna stránka PDF vykreslená systémovým prohlížečem PDF. Pomocný proces pro vykreslení PDF po zápisu snímku skončil chybou při ukončení. Snímek byl čitelný a vizuálně zkontrolovaný. Publikovaný Release win-x64 otevřel kartu Mastermind přes UI Automation a skončil s kódem 0. Cílené ověření pokrylo změny editace, formátu a vstupu do modulu do schváleného limitu. Výsledky MM-01H o značce při 100/125/150/200 % se přebírají pro nezměněný artwork.
+
+**Omezení a neověřené oblasti** — jedna otevřená mapa, export jednoho listu, obrázky PNG/JPEG do 16 Mpx v rámci limitu dokumentu 16 MiB. Odkazy na externí soubory zůstávají závislé na jejich cestě. Bez ověření na více fyzických DPI, ručního průchodu všemi systémovými dialogy a otevírání externích cílů. Integrace s Backup V2 a vydání patří do MM-03 po samostatném schválení. Plošná regrese nebyla součástí ověření.
+
+Čtyři regenerovatelné profily z ověření zůstaly v ignorovaném `artifacts/mm02/evidence/`. Prostředí zablokovalo příkaz k jejich rekurzivnímu odstranění.
+
+**Autorský verdikt** — MM-01-FIX a MM-02 splňují schválený rozsah pro osobní offline použití a jsou připravené k převzetí ve vývojovém sestavení. Mastermind zůstává ve verzi 0.1.0 a Shell ve verzi 0.12.1, protože šlo o vývojový kandidát. Další schvalovací branou je rozhodnutí o MM-03.

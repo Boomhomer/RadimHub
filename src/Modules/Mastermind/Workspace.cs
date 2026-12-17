@@ -35,6 +35,7 @@ internal sealed partial class Workspace : UserControl
     internal Workspace(string directory)
     {
         recovery = Path.Combine(directory, "recovery.mmind");
+        libraryPath = Path.Combine(directory, "library.json");
         Dock = DockStyle.Fill;
         Font = new Font("Segoe UI", 9.5f);
         scene = new(Document);
@@ -42,9 +43,7 @@ internal sealed partial class Workspace : UserControl
         var body = new Panel();
         sidebar = new(new ModuleBrandHeader("Mastermind", "Mastermind", "Myšlenkové mapy"), body);
         left.Controls.Add(sidebar);
-        var hints = new Label { Dock = DockStyle.Fill, Text = "Tab     Podtéma\nEnter   Sourozenec\nF2       Upravit text\nMezerník   Sbalit větev\n\nCtrl + klik   Více uzlů\nKolečko   Přiblížit\nTažení pozadí   Posun\nDvojklik na plochu\nVložit volné téma\n\nPřetažením na téma\nzměníte rodiče." };
-        body.Controls.Add(hints);
-        body.Controls.Add(title);
+        BuildLibrary(body);
         var area = new Panel { Dock = DockStyle.Fill };
         area.Controls.AddRange([canvas, inspector, status, tools]);
         Controls.AddRange([area, left]);
@@ -72,9 +71,16 @@ internal sealed partial class Workspace : UserControl
         tools.Items.Add(file);
         void FileItem(string name, Action run) => file.DropDownItems.Add(name, null, (_, _) => { Finish(); run(); });
         FileItem("Nová mapa    Ctrl+N", () => Replace(false));
+        var templates = new ToolStripMenuItem("Nová ze šablony");
+        templates.DropDownItems.Add("Plán projektu", null, (_, _) => NewTemplate(MapTemplates.Plan));
+        templates.DropDownItems.Add("Porada", null, (_, _) => NewTemplate(MapTemplates.Meeting));
+        file.DropDownItems.Add(templates);
         FileItem("Otevřít…    Ctrl+O", () => Replace(true));
+        FileItem("Knihovna map…", ShowLibrary);
         FileItem("Uložit    Ctrl+S", () => Save(false));
         FileItem("Uložit jako…    Ctrl+Shift+S", () => Save(true));
+        FileItem("Export listu do PNG…", () => ExportSheet(false));
+        FileItem("Export listu do PDF…", () => ExportSheet(true));
         Button("Uložit", "Uložit (Ctrl+S)", () => Save(false));
         tools.Items.Add(new ToolStripSeparator());
         back = Button("↶", "Zpět (Ctrl+Z)", () => Travel(false));
@@ -95,20 +101,16 @@ internal sealed partial class Workspace : UserControl
         Button("+", "Přiblížit", () => Zoom(Middle, 1.25f));
         Button("Přizpůsobit", "Celá mapa (Ctrl+0)", Fit);
         Button("Vlastnosti", "Zobrazit nebo skrýt inspektor", () => inspector.Visible = !inspector.Visible);
+        BuildSheetMenu();
+        BuildThemeMenu();
+        Button("Hledat", "Hledat v mapě (Ctrl+F)", FindTopic);
     }
 
     internal void Theme(bool dark)
     {
         var t = ControlTokens.For(dark);
         var accent = ModuleIdentity.For("Mastermind").AccentFor(dark);
-        void Colors(Control c)
-        {
-            c.BackColor = t.Panel;
-            c.ForeColor = t.Text;
-            if (c is IAccentControl a) a.Accent = accent;
-            foreach (Control child in c.Controls) Colors(child);
-        }
-        Colors(this);
+        ColorControls(this, t, accent);
         sidebar.ApplyTheme(dark);
         status.ForeColor = t.Muted;
         modes.BackColor = t.Raised;
@@ -126,6 +128,14 @@ internal sealed partial class Workspace : UserControl
         menu.BackColor = t.Panel;
         menu.ForeColor = t.Text;
         SyncInspector();
+    }
+
+    private static void ColorControls(Control control, ControlTokens tokens, Color accent)
+    {
+        control.BackColor = control is TextBoxBase or ComboBox or ListBox ? tokens.Raised : tokens.Panel;
+        control.ForeColor = tokens.Text;
+        if (control is IAccentControl styled) styled.Accent = accent;
+        foreach (Control child in control.Controls) ColorControls(child, tokens, accent);
     }
 
     private void PaintMap(object? sender, PaintEventArgs e)
@@ -162,11 +172,12 @@ internal sealed partial class Workspace : UserControl
         canvas.Invalidate();
     }
 
-    private void Apply(Map next, bool fit = false)
+    private bool Apply(Map next, bool fit = false)
     {
         try { history.Apply(next); }
-        catch (InvalidDataException ex) { Warn(ex.Message); }
+        catch (InvalidDataException ex) { Warn(ex.Message); return false; }
         RefreshMap(fit);
+        return true;
     }
 
     private void Travel(bool redo)
@@ -189,7 +200,7 @@ internal sealed partial class Workspace : UserControl
     private void UpdateStatus()
     {
         title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" : Path.GetFileName(source.Path));
-        status.Text = $"{Document.Nodes.Length} uzlů     •     Vybráno {selected.Count}     •     {view.Scale / Dpi:P0}     {notice}";
+        status.Text = $"{Document.Name}  •  {Document.Nodes.Length} uzlů  •  Vybráno {selected.Count}  •  {view.Scale / Dpi:P0}  {notice}";
         back.Enabled = history.CanUndo;
         forward.Enabled = history.CanRedo;
     }

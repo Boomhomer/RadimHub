@@ -6,7 +6,7 @@ namespace RadimHub.Mastermind;
 internal enum Symbol { None, Star, Flag, Idea, Heart, Question, Warning }
 internal sealed record Relation(Guid From, Guid To);
 internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Name, int Order,
-    Structure Layout, int Background, Relation[] Relations);
+    Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null);
 
 internal sealed partial record Map
 {
@@ -16,7 +16,7 @@ internal sealed partial record Map
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations);
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme);
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -25,7 +25,7 @@ internal sealed partial record Map
         if (id == SheetId) return this;
         var sheet = Others.Single(s => s.SheetId == id);
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
-            Nodes = sheet.Nodes, Relations = sheet.Relations, Layout = sheet.Layout, Background = sheet.Background,
+            Nodes = sheet.Nodes, Relations = sheet.Relations, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 

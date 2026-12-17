@@ -32,6 +32,16 @@ internal sealed partial class Workspace
         {
             0 => "Plátno", 1 => "Vlastnosti tématu", _ => $"Společné úpravy  ·  {selected.Count} uzlů"
         });
+        void Command(string caption, Func<bool> enabled, Action action)
+        {
+            var button = new FluentButton { Text = caption, Dock = DockStyle.Fill, Height = 30 };
+            button.Click += (_, _) => action();
+            bindings.Add(_ => button.Enabled = enabled());
+            grid.Controls.Add(button);
+            grid.SetColumnSpan(button, 2);
+        }
+        Command("Obsah tématu…", () => selected.Count == 1, EditContent);
+        Command("Přidat / odstranit vztah", () => selected.Count == 2, ToggleSelectedRelation);
 
         void Row(string label, Control field, bool global = false)
         {

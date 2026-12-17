@@ -17,7 +17,7 @@ internal sealed record Source(string Path, string Revision)
 
 internal sealed record MapFile(int Version, Map Map, Source? Original)
 {
-    private const int Limit = 16 * 1024 * 1024;
+    internal const int Limit = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -126,13 +126,23 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             : "Dokument se během uložení změnil. Původní změna byla vrácena. Použijte Uložit jako.");
     }
 
+    private static byte[] Pack(Map map, Node[] images, Source? original)
+    {
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(2, map, original), Options);
+        if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
+        return bytes;
+    }
+
+    private static Node[] Images(Map map) => map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
+
+    public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), original);
+
     public static Source Write(string path, Map map, string? expected, Source? original = null)
     {
         Local(path);
         map.Validate();
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(2, map, original), Options);
-        var images = map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
-        if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
+        var images = Images(map);
+        byte[] bytes = Pack(map, images, original);
         string temp = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
         bool created = false;
         try

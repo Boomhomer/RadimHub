@@ -69,6 +69,7 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
 {
     public Structure Layout { get; init; }
     public int Background { get; init; } = 0xf6f8fc;
+    public MapTheme? Theme { get; init; }
 
     public static Map New()
     {
@@ -79,13 +80,14 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
 
     private static void ValidateSheet(Sheet sheet, bool loading)
     {
-        var (_, rootId, nodes, _, _, layout, background, relations) = sheet;
+        var (_, rootId, nodes, _, _, layout, background, relations, theme) = sheet;
         static void Check(bool ok)
         {
             if (!ok) throw new InvalidDataException("Neplatná struktura nebo vlastnosti mapy.");
         }
         Check(Enum.IsDefined(layout)
-            && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 });
+            && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 }
+            && theme is not { Valid: false });
         var ids = new Dictionary<Guid, Node>();
         var order = new HashSet<(Guid?, int)>();
         long characters = 0;
@@ -130,8 +132,8 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
     {
         id = Guid.NewGuid();
         int order = Next(parent);
-        var style = parent == RootId ? Style.Main(order) : parent == null ? new Style()
-            : new Style { Line = Nodes.First(n => n.Id == parent).Style.Line };
+        var style = parent == RootId ? Theme?.Main ?? Style.Main(order) : Theme?.Topic ??
+            (parent == null ? new Style() : new Style { Line = Nodes.First(n => n.Id == parent).Style.Line });
         var child = new Node(id, parent, order, parent == null ? "Volné téma" : "Nové téma", style)
         {
             Offset = parent == null ? at : default,
@@ -197,16 +199,15 @@ internal sealed class History(Map initial, bool recovered = false)
     private readonly Stack<Map> redo = [];
     private Map? saved = recovered ? null : initial;
     public Map Current { get; private set; } = initial;
-    public bool Dirty => !ReferenceEquals(saved, Current);
+    public bool Dirty => saved == null || !ReferenceEquals(saved, Current)
+        && !saved.Sheets.SequenceEqual(Current.Sheets);
     public void MarkSaved() => saved = Current;
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
 
     public void Navigate(Guid sheet)
     {
-        bool clean = !Dirty;
         Current = Current.OpenSheet(sheet);
-        if (clean) saved = Current;
     }
 
     public void Apply(Map next)
@@ -214,6 +215,7 @@ internal sealed class History(Map initial, bool recovered = false)
         next.Validate();
         if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
             && next.Relations == Current.Relations && next.Layout == Current.Layout && next.Background == Current.Background
+            && next.Theme == Current.Theme
             && next.Nodes.SequenceEqual(Current.Nodes)) return;
         undo.Add(Current);
         if (undo.Count > 100) undo.RemoveAt(0);

@@ -489,7 +489,10 @@ internal static class Program
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
-            Run("MM-01 Shell", () => MastermindTests.Editor(folder));
+            Run("Mastermind model", MastermindTests.Model);
+            Run("Mastermind layout", MastermindTests.Layouts);
+            Run("Mastermind storage", MastermindTests.Storage);
+            Run("Mastermind MM-02 v Shellu", () => MastermindTests.Editor(folder));
         }
         else if (args.Contains("--ui"))
         {
