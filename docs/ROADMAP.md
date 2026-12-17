@@ -475,6 +475,22 @@ Samostatný osobní offline editor myšlenkových map inspirovaný Xmind, nikoli
 
 Původní MM-A až MM-G a požadavek na celé portfolio ve V1.0 nahrazeny; [review Claude](MASTERMIND_RH065_REVIEW.md) zůstává historickým podkladem. RH-ID i priorita zůstávají. Další bloky vyžadují souhlas uživatele.
 
+##### Mastermind – produktový plán po RH-081 (schváleno 17. 12. 2026)
+
+Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje tento doporučený sled funkčních etap. Schválen je produktový plán, nikoli zahájení implementace jednotlivých etap. Verze jsou cílové, náročnost orientační (1–10); konkrétní rozsah a RH-ID se stanoví před zahájením každé etapy.
+
+| Cílová verze | Etapa a rozsah | Náročnost |
+| --- | --- | ---: |
+| 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran | 5/10 |
+| 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy | 7/10 |
+| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení | 6/10 |
+| 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony | 5/10 |
+| 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace | 6/10 |
+| 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
+
+První doporučená etapa je 0.3.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie (minimapa, obdélníkový výběr, plovoucí paleta formátování, zálohování workspace.json) zůstává v backlogu bez pevného přiřazení k verzi. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
+
+
 #### RH-067 – Disk Explorer
 
 Připravovaný samostatný modul analýzy obsazení disků, s hlavní funkční inspirací WizTree; TreeSize jako doplňková reference. Dne 8. 12. 2026 přesunut mezi připravované moduly na základě rozhodnutí uživatele. Priorita neurčena, předběžná náročnost 6/10; konkrétní etapa a zahájení implementace vyžadují samostatné schválení.
