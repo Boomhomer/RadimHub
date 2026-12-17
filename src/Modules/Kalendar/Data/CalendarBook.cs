@@ -38,7 +38,7 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
         draft = Normalize(draft);
         string? problem = NoteRules.Problem(draft);
         if (problem != null) return BookResult.Fail(problem);
-        var note = new CalendarNote(Guid.NewGuid(), Document.NextSequence, draft.Text, draft.From, draft.To, draft.Kind, draft.Time, draft.Detail);
+        var note = new CalendarNote(Guid.NewGuid(), Document.NextSequence, draft.Text, draft.From, draft.To, draft.Kind, draft.Time, draft.Detail, draft.AllDay);
         return Commit(Document.With(note), note);
     }
 
@@ -56,7 +56,7 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
         draft = Normalize(draft);
         string? problem = NoteRules.Problem(draft);
         if (problem != null) return BookResult.Fail(problem);
-        CalendarNote changed = current with { Text = draft.Text, From = draft.From, To = draft.To, Kind = draft.Kind, Time = draft.Time, Detail = draft.Detail };
+        CalendarNote changed = current with { Text = draft.Text, From = draft.From, To = draft.To, Kind = draft.Kind, Time = draft.Time, Detail = draft.Detail, AllDay = draft.AllDay };
         if (changed == current) return new(true, null, current);
         return Commit(Document.Replace(changed), changed);
     }
@@ -74,7 +74,7 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
         if (current.Time is not null && end != from)
             return BookResult.Fail("Tato poznámka má čas, a proto může trvat jen jeden den. Pole „do“ nechte prázdné; " +
                 "čas a datum událostí půjde upravit v novém editoru událostí.");
-        return Update(id, new NoteDraft(text, from, end, kind, current.Time, current.Detail));
+        return Update(id, new NoteDraft(text, from, end, kind, current.Time, current.Detail, current.AllDay));
     }
 
     private static NoteDraft Normalize(NoteDraft draft) =>

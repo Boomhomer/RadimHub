@@ -107,7 +107,8 @@ public sealed class CalendarStore
     {
         error = null;
         if (_blocked != null) { error = _blocked; return false; }
-        bool migrate = _diskSchema == CalendarDocument.OriginalSchema && document.Schema > CalendarDocument.OriginalSchema;
+        if (_diskSchema > document.Schema) { error = "Snížení schématu Calendaru není povoleno."; return false; }
+        bool migrate = _diskSchema < document.Schema;
         byte[] candidate;
         // Dokument je validovaný už při vytvoření. Převod schématu navíc ověří, že se z bajtů načte týž dokument.
         try { candidate = migrate ? Verified(document) : document.ToJson(); }

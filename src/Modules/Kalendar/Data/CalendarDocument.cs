@@ -13,7 +13,7 @@ namespace RadimHub.Modules.Kalendar.Data;
 public sealed class CalendarDocument
 {
     /// <summary>Nejvyšší schéma, které tato verze čte i zapisuje.</summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
     public const int OriginalSchema = 1;
     public static readonly CalendarDocument Empty = new([], 1, OriginalSchema);
 
@@ -52,7 +52,7 @@ public sealed class CalendarDocument
         }
         if (nextSequence < 1 || nextSequence <= previous)
             throw new InvalidDataException("Calendar má neplatné další pořadí.");
-        return new(sorted, nextSequence, sorted.Any(n => n.UsesSchema2) ? CurrentSchema : schema);
+        return new(sorted, nextSequence, Math.Max(schema, sorted.Any(n => n.RequiresSchema3) ? 3 : sorted.Any(n => n.UsesSchema2) ? 2 : 1));
     }
 
     public CalendarNote? Find(Guid id)
@@ -130,6 +130,7 @@ public sealed class CalendarDocument
                     writer.WriteString("start", FormatMinute(time.StartMinute));
                     writer.WriteNumber("durationMinutes", time.DurationMinutes);
                 }
+                if (note.AllDay) writer.WriteBoolean("allDay", true);
                 if (note.Detail is { } detail) writer.WriteString(DetailName, detail);
                 writer.WriteEndObject();
             }
@@ -163,11 +164,16 @@ public sealed class CalendarDocument
         foreach (JsonElement item in notes.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Soubor kalendáře obsahuje neplatnou poznámku.");
-            bool hasTime = false, hasDetail = false;
+            bool allDay = false, hasTime = false, hasDetail = false;
             if (version == OriginalSchema) Known(item, NoteNames, []);
             else
             {
-                HashSet<string> optional = Known(item, NoteNames, [.. TimeNames, DetailName]);
+                HashSet<string> optional = Known(item, NoteNames, version >= 3 ? [.. TimeNames, DetailName, "allDay"] : [.. TimeNames, DetailName]);
+                if (optional.Contains("allDay"))
+                {
+                    if (item.GetProperty("allDay").ValueKind != JsonValueKind.True) throw new InvalidDataException("Neplatný příznak celodenní události.");
+                    allDay = true;
+                }
                 hasTime = optional.Contains(TimeNames[0]) || optional.Contains(TimeNames[1]);
                 if (hasTime && !(optional.Contains(TimeNames[0]) && optional.Contains(TimeNames[1])))
                     throw new InvalidDataException("Časovaná událost musí mít začátek i délku.");
@@ -179,13 +185,15 @@ public sealed class CalendarDocument
             {
                 // Délka se čte jako long a omezí před převodem: extrémní hodnoty nesmí přetéct.
                 long duration = Number(item, "durationMinutes");
-                if (duration is < 1 or > TimeSlot.MinutesPerDay) throw new InvalidDataException("Událost má neplatnou délku.");
+                if (duration is < 1 or > CalendarNote.MaxDays * TimeSlot.MinutesPerDay) throw new InvalidDataException("Událost má neplatnou délku.");
                 time = new TimeSlot(Minute(Text(item, "start")), (int)duration);
             }
             list.Add(new CalendarNote(id, Number(item, "sequence"), Text(item, "text"),
-                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind")), time, hasDetail ? Text(item, DetailName) : null));
+                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind")), time, hasDetail ? Text(item, DetailName) : null, allDay));
         }
-        return Create(list, next, version);
+        var result = Create(list, next, version);
+        if (result.Schema != version) throw new InvalidDataException("Obsah vyžaduje vyšší schéma.");
+        return result;
     }
 
     /// <summary>Minuta dne ve tvaru HH:mm (00:00–23:59, jen číslice 0–9).</summary>

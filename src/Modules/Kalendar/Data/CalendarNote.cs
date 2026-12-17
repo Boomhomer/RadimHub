@@ -37,7 +37,7 @@ public readonly record struct TimeSlot(int StartMinute, int DurationMinutes)
 /// ani vrácením smazání. <see cref="Detail"/> jsou volitelné víceřádkové podrobnosti (RH-077).
 /// </summary>
 public sealed record CalendarNote(Guid Id, long Sequence, string Text, DateOnly From, DateOnly To, NoteKind Kind,
-    TimeSlot? Time = null, string? Detail = null)
+    TimeSlot? Time = null, string? Detail = null, bool AllDay = false)
 {
     public const int MaxTextLength = 500;
     public const int MaxDays = 366;
@@ -48,12 +48,22 @@ public sealed record CalendarNote(Guid Id, long Sequence, string Text, DateOnly 
     public bool IsTimed => Time is not null;
     /// <summary>Záznam používá údaje, které vyžadují schéma 2.</summary>
     public bool UsesSchema2 => Time is not null || Detail is not null;
-    public bool Covers(DateOnly day) => day >= From && day <= To;
-    public bool Overlaps(DateOnly first, DateOnly last) => From <= last && To >= first;
+    public bool RequiresSchema3 => AllDay || (IsTimed && IsMultiDay);
+    public int ExclusiveDay => To.DayNumber + 1;
+    public bool Covers(DateOnly day) => day >= From && day.DayNumber < ExclusiveDay;
+
+    public TimeSlot Slice(DateOnly day)
+    {
+        if (!Covers(day) || Time is not { } slot) throw new ArgumentOutOfRangeException(nameof(day));
+        int offset = (day.DayNumber - From.DayNumber) * TimeSlot.MinutesPerDay;
+        int start = Math.Max(0, slot.StartMinute - offset);
+        return new(start, Math.Min(TimeSlot.MinutesPerDay, slot.EndMinute - offset) - start);
+    }
+    public bool Overlaps(DateOnly first, DateOnly last) => From <= last && ExclusiveDay > first.DayNumber;
 }
 
 /// <summary>Úplný obsah záznamu bez identity a pořadí; společný vstup přidání i úpravy.</summary>
-public sealed record NoteDraft(string Text, DateOnly From, DateOnly To, NoteKind Kind, TimeSlot? Time = null, string? Detail = null);
+public sealed record NoteDraft(string Text, DateOnly From, DateOnly To, NoteKind Kind, TimeSlot? Time = null, string? Detail = null, bool AllDay = false);
 
 public static class NoteRules
 {
@@ -108,15 +118,15 @@ public static class NoteRules
 
     /// <summary>Úplná pravidla záznamu včetně času a podrobností (RH-077).</summary>
     public static string? Problem(NoteDraft draft) =>
-        Problem(draft.Text, draft.From, draft.To, draft.Kind) ?? TimeProblem(draft.Time, draft.From, draft.To) ?? DetailProblem(draft.Detail);
+        Problem(draft.Text, draft.From, draft.To, draft.Kind) ?? (draft.AllDay && draft.Time != null ? "Celodenní událost nemůže mít čas." : null) ?? TimeProblem(draft.Time, draft.From, draft.To) ?? DetailProblem(draft.Detail);
 
     public static string? TimeProblem(TimeSlot? time, DateOnly from, DateOnly to)
     {
         if (time is not { } slot) return null;
-        if (slot.Problem() is { } problem) return problem;
-        return from != to
-            ? "Časovaná událost může zatím trvat jen v rámci jednoho dne (nejpozději do 24:00). Rozdělte ji na více záznamů, nebo zrušte čas."
-            : null;
+        if (slot.StartMinute is < 0 or >= 1440 || slot.DurationMinutes is < 1 or > CalendarNote.MaxDays * 1440)
+            return "Neplatný začátek nebo délka události.";
+        return (slot.EndMinute - 1) / 1440 == to.DayNumber - from.DayNumber
+            ? null : "Datum konce neodpovídá délce události.";
     }
 
     public static string? DetailProblem(string? detail)
@@ -134,7 +144,7 @@ public static class NoteRules
         : note.Sequence < 1 ? "Poznámka nemá platné pořadí."
         : Problem(Draft(note));
 
-    public static NoteDraft Draft(CalendarNote note) => new(note.Text, note.From, note.To, note.Kind, note.Time, note.Detail);
+    public static NoteDraft Draft(CalendarNote note) => new(note.Text, note.From, note.To, note.Kind, note.Time, note.Detail, note.AllDay);
 
     public static string Label(NoteKind kind) => kind switch
     {

@@ -17,7 +17,8 @@ public sealed record CalendarPortable(long NextSequence, CalendarPortableNote[] 
 public sealed record CalendarPortableNoteV2(Guid Id, long Sequence, string Text, string From, string To, string Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Start = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DurationMinutes = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllDay = false);
 
 /// <summary>
 /// Preference rozložení v záloze. <see cref="State"/>: „saved“ (s hodnotou), „default“ (soubor neexistoval)
@@ -113,7 +114,7 @@ public static class CalendarTransfer
             note.To.ToString(CalendarDocument.DateFormat, CultureInfo.InvariantCulture),
             CalendarDocument.KindName(note.Kind),
             note.Time is { } time ? CalendarDocument.FormatMinute(time.StartMinute) : null,
-            note.Time?.DurationMinutes, note.Detail)).ToArray(), layout);
+            note.Time?.DurationMinutes, note.Detail, note.AllDay)).ToArray(), layout);
 
     /// <summary>
     /// Převod payloadu verze 1 na verzi 2. Verze 1 se nejdřív striktně načte původním kontraktem
@@ -161,7 +162,9 @@ public static class CalendarTransfer
         CalendarNote[] notes = portable.Notes.Select(Note).ToArray();
         if (portable.SchemaVersion == CalendarDocument.OriginalSchema && notes.Any(note => note.UsesSchema2))
             throw new InvalidDataException("Záloha kalendáře schématu 1 obsahuje údaje schématu 2.");
-        return CalendarDocument.Create(notes, portable.NextSequence, portable.SchemaVersion);
+        var document = CalendarDocument.Create(notes, portable.NextSequence, portable.SchemaVersion);
+        if (document.Schema != portable.SchemaVersion) throw new InvalidDataException("Obsah vyžaduje vyšší schéma.");
+        return document;
     }
 
     /// <summary>Platná preference ze zálohy, nebo null, pokud záloha žádnou hodnotu nenese.</summary>
@@ -183,7 +186,7 @@ public static class CalendarTransfer
             time = new TimeSlot(CalendarDocument.Minute(note.Start), duration);
         }
         return new CalendarNote(note.Id, note.Sequence, note.Text, Date(note.From), Date(note.To),
-            CalendarDocument.ParseKind(note.Kind), time, note.Detail);
+            CalendarDocument.ParseKind(note.Kind), time, note.Detail, note.AllDay);
     }
 
     private static DateOnly Date(string? text) =>
@@ -233,7 +236,7 @@ public static class CalendarRestorePlanner
                     case RestoreChoice.UseIncoming:
                         // Místní pořadí zůstává, převezme se jen obsah.
                         kept[kept.FindIndex(item => item.Id == note.Id)] =
-                            existing with { Text = note.Text, From = note.From, To = note.To, Kind = note.Kind, Time = note.Time, Detail = note.Detail };
+                            existing with { Text = note.Text, From = note.From, To = note.To, Kind = note.Kind, Time = note.Time, Detail = note.Detail, AllDay = note.AllDay };
                         break;
                     case RestoreChoice.CopyIncoming when resolution.Id is Guid copy && copy != Guid.Empty && used.Add(copy):
                         appended.Add(note with { Id = copy });
@@ -281,7 +284,7 @@ public static class CalendarRestorePlanner
     internal static string Describe(CalendarNote note) =>
         note.From.ToString(CalendarDocument.DateFormat, CultureInfo.InvariantCulture) +
         (note.IsMultiDay ? "–" + note.To.ToString(CalendarDocument.DateFormat, CultureInfo.InvariantCulture) : "") +
-        (note.Time is { } time ? " " + CalendarDocument.FormatMinute(time.StartMinute) + "–" + TimeText.FormatEnd(time.EndMinute) : "") +
+        (note.Time is { } time ? " " + CalendarDocument.FormatMinute(time.StartMinute) + "–" + TimeText.FormatEnd(time.EndMinute) : note.AllDay ? " celý den" : "") +
         " · " + NoteRules.Label(note.Kind) + " · " + note.Text + (note.Detail is { } detail ? " · podrobnosti: " + Excerpt(detail) : "");
 
     private static string Excerpt(string detail)

@@ -197,7 +197,7 @@ internal static partial class DataTests
     private static void UnknownSchema()
     {
         // Schéma 2 je od RH-077 známé (poškozený soubor schématu 2 testuje DataTests.Timed); neznámé je 3 a vyšší.
-        foreach (string json in new[] { "{\"schemaVersion\":3,\"notes\":[]}", "{\"schemaVersion\":0}", "{\"schemaVersion\":99,\"future\":true}" })
+        foreach (string json in new[] { "{\"schemaVersion\":4,\"notes\":[]}", "{\"schemaVersion\":0}", "{\"schemaVersion\":99,\"future\":true}" })
         {
             using var temp = new TempFolder();
             byte[] bytes = Encoding.UTF8.GetBytes(json);

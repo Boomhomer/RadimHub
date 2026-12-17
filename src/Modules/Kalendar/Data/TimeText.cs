@@ -30,7 +30,7 @@ public static class TimeText
     public static string Format(int minute) => CalendarDocument.FormatMinute(minute);
 
     /// <summary>Formát konce; 1 440 je „24:00“.</summary>
-    public static string FormatEnd(int minute) => minute == Day ? "24:00" : Format(minute);
+    public static string FormatEnd(int minute) => minute > 0 && minute % Day == 0 ? "24:00" : Format(minute % Day);
 
     public static string FormatSlot(TimeSlot slot) => Format(slot.StartMinute) + "–" + FormatEnd(slot.EndMinute);
 
