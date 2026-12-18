@@ -866,7 +866,8 @@ Všechny vygenerované výstupy byly skutečně vizuálně prohlédnuty:
   - `RadimHub.Shell`: `0.13.0` (**beze změny verze** – žádné produkční změny mimo Mastermind).
   - Ostatní moduly a sdílené knihovny: **beze změny verze**.
 - **Plošná regrese:** výslovně vynechána dle schválení uživatele; převzaty úspěšné cílené kvalifikační testy MM-GO-07 výše bez opakování.
+- **Git a publikace:** merge commit do `main` **`675500f`** (`Merge MM-GO – Mastermind 0.3.0`, nad `ee9f890` se zachováním všech mezitím provedených dokumentačních změn v `main`: Calendar CAL-VIS a poznatky/limity Prismu). Produkční sestavení z `675500f` (Release win-x64 framework-dependent bez příznaků kandidáta) zrcadleno přes `robocopy /MIR` do `artifacts/current` (242 souborů, 0 odchylek SHA-256, `Mastermind 0.3.0+675500f`, `Shell 0.13.0+675500f`). Závěrečný smoke test `--pathfinder-published` nad `artifacts/current/RadimHub.Shell.exe` v izolovaném profilu prošel (`1 passed, 0 failed` za 3,69 s, návratový kód `0`, `0` zbývajících procesů; ostrý profil nedotčen).
 - **Další vývojová etapa:** Mastermind `0.4.0` nezahájena.
 
-**Závěrečný verdikt: GO – schváleno k produkčnímu vydání Mastermind `0.3.0`.**
+**Závěrečný verdikt: GO – vydáno jako Mastermind `0.3.0`.**
 
