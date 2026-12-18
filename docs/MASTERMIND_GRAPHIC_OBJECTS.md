@@ -787,12 +787,15 @@ Bez závěrečného souhlasu uživatele:
 | Blok | Stav |
 | --- | --- |
 | MM-GO-00 | Rozpracován: inventura a první verze modelu, atributů vztahů, validace, návaznosti na historii a schématu 3. Není kvalifikován; kompatibilita a životní cyklus vyžadují další ověření. |
-| MM-GO-00B a MM-GO-01 až MM-GO-07 | Nezahájeny. |
+| MM-GO-05 | Rozpracován: obdélníkové přidávání a odebírání viditelných uzlů, indikace na plátně a zrušení. Akce Boundary/Summary, úplné ověření vstupu a matice zoomů a struktur zbývají. |
+| MM-GO-00B, MM-GO-01 až MM-GO-04 a MM-GO-06 až MM-GO-07 | Nezahájeny. |
 
 Průběžná verze nepředstavuje funkční editor nových objektů. Kandidát, demonstrační mapa, screenshoty ani exporty etapy neexistují. Verze Mastermindu zůstává 0.2.0 a Shellu 0.13.0; před vydáním je nutné postupovat podle schválených pravidel verzování. `artifacts/current` ani ostrý profil nebyly použity.
 
 **Ověření rozpracované změny:** Release sestavení modulu a testovacího projektu prošlo bez chyb a varování. `--mastermind` prošel 4/4 za 17,66 s, včetně modelu, geometrie, uložení schématu 3 a vzorku formátu 1; předchozí spuštění mělo 3/4 kvůli chybějícímu adresáři pro testovací výstup, po jeho vytvoření testy prošly. Jde o cílený test, nikoliv kvalifikaci nových grafických funkcí. Ověření starým editorem, reprezentativní dokument 0.2.0, Backup V2 s objekty, vizuální matice a měření výkonu zůstávají neprovedeny.
 
 Poslední výchozí commit před těmito změnami je `1bbf25ab920fb45a62ea1791e9c910933b7ed92b`; navazující WIP commit obsahuje výše uvedený sestavený a cíleně ověřený rozpracovaný model.
+
+**Další rozpracování nad `8bf239b`:** výběrový obdélník vychází ze souřadnic plátna transformovaných přes `Viewport`, obsahuje jen viditelné uzly, pracuje s průnikem a Escape obnovuje předchozí výběr. Obdélník se kreslí pouze jako vrstva editoru; Space + tažení zůstává prioritní. Cílené ověření pomocí interní simulace tažení zahrnulo přidání, odebrání a zrušení; Release build úspěšný bez varování a sada `--mastermind` 4/4 za 16,31 s. Prohlédnut snímek `artifacts/mm-go/tests/Marquee.png` v tmavém motivu. Fyzické klávesové modifikátory, další zoomy, struktury a kontextové akce zatím nejsou ověřeny; blok není dokončen.
 
 Další práce: dokončit a ověřit model a migraci včetně starých skutečných serializerů a odmítnutí schématu 3 editorem 0.2.0; následně dokončit všechny schválené bloky, uživatelské ovládání, testy, Backup V2, vizuální matici, výkon a izolovaného kandidáta. Na jiném počítači je nutné sestavení znovu vytvořit, protože `artifacts/` není v Gitu.

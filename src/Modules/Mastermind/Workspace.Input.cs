@@ -10,6 +10,40 @@ internal sealed partial class Workspace
     private Point start, last;
     private bool pan, dragging, spaceDown, spacePanned;
     private Map? preview;
+    private bool marquee, marqueeSubtract;
+    private Point marqueeEnd;
+    private Guid[] marqueeOriginal = [];
+    private Relation? marqueeOriginalRelation;
+
+    private Rectangle MarqueeRectangle => Rectangle.FromLTRB(
+        Math.Min(start.X, marqueeEnd.X), Math.Min(start.Y, marqueeEnd.Y),
+        Math.Max(start.X, marqueeEnd.X), Math.Max(start.Y, marqueeEnd.Y));
+
+    private void UpdateMarquee(Point point)
+    {
+        marqueeEnd = point;
+        var rect = MarqueeRectangle;
+        var a = view.World(rect.Location);
+        var b = view.World(new Point(rect.Right, rect.Bottom));
+        var world = new SKRect(a.X, a.Y, b.X, b.Y);
+        var hits = scene.Boxes.Values.Where(box => box.Bounds.IntersectsWith(world)).Select(box => box.Node.Id);
+        var next = marqueeOriginal.ToHashSet();
+        if (marqueeSubtract) next.ExceptWith(hits); else next.UnionWith(hits);
+        SelectNodes(next.ToArray());
+    }
+
+    private void EndMarquee(bool cancel)
+    {
+        if (!marquee) return;
+        marquee = false;
+        canvas.Capture = false;
+        if (cancel)
+        {
+            if (marqueeOriginalRelation != null) SelectRelation(marqueeOriginalRelation);
+            else SelectNodes(marqueeOriginal);
+        }
+        canvas.Invalidate();
+    }
 
     private void SelectNodes(params Guid[] ids)
     {
@@ -175,6 +209,16 @@ internal sealed partial class Workspace
                 if (foldBox != null) { SelectNodes(foldBox.Node.Id); Fold(); return; }
             }
             var hitRel = box == null ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
+            if (e.Button == MouseButtons.Left && box == null && hitRel == null && ModifierKeys.HasFlag(Keys.Shift))
+            {
+                start = marqueeEnd = e.Location;
+                marqueeOriginal = selected.ToArray();
+                marqueeOriginalRelation = selectedRelation;
+                marqueeSubtract = ModifierKeys.HasFlag(Keys.Control);
+                marquee = true;
+                canvas.Capture = true;
+                return;
+            }
             if (e.Button == MouseButtons.Right)
             {
                 if (hitRel != null) { SelectRelation(hitRel); Context(e.Location); return; }
@@ -209,6 +253,7 @@ internal sealed partial class Workspace
         };
         canvas.MouseMove += (_, e) =>
         {
+            if (marquee) { UpdateMarquee(e.Location); return; }
             if (e.Button == MouseButtons.None)
             {
                 ResetDrag();
@@ -245,6 +290,7 @@ internal sealed partial class Workspace
         };
         canvas.MouseUp += (_, e) =>
         {
+            if (marquee && e.Button == MouseButtons.Left) { UpdateMarquee(e.Location); EndMarquee(false); return; }
             var move = preview;
             ResetDrag();
             if (move == null) return;
@@ -352,6 +398,8 @@ internal sealed partial class Workspace
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
+        if (key == Keys.Escape && marquee) { EndMarquee(true); return true; }
+        if (key == Keys.Escape && (dragging || pan)) { ResetDrag(); return true; }
         if (editing != null && key is Keys.Enter or Keys.Escape)
         {
             Finish(key == Keys.Escape);

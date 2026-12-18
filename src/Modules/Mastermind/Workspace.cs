@@ -377,6 +377,13 @@ internal sealed partial class Workspace : UserControl
         }
         finally { bitmap.UnlockBits(data); }
         e.Graphics.DrawImageUnscaled(bitmap, 0, 0);
+        if (marquee)
+        {
+            using var fill = new SolidBrush(Color.FromArgb(32, 57, 119, 242));
+            using var border = new Pen(Color.FromArgb(190, 57, 119, 242));
+            e.Graphics.FillRectangle(fill, MarqueeRectangle);
+            e.Graphics.DrawRectangle(border, MarqueeRectangle);
+        }
     }
 
     private void Fit()

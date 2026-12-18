@@ -270,6 +270,35 @@ internal static class MastermindTests
             Capture(form, Path.Combine(folder, mode + ".png"));
         }
 
+        // Marquee uses screen-to-world conversion, adds/removes visible nodes and cancels without changing history.
+        workspace.LoadMap(Geometry.Switch(map, Structure.Tree), null, false);
+        Application.DoEvents();
+        var fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var type = typeof(Workspace);
+        var marqueeView = (Viewport)type.GetField("view", fields)!.GetValue(workspace)!;
+        var marqueeScene = (Geometry)type.GetField("scene", fields)!.GetValue(workspace)!;
+        var targetBox = marqueeScene.Boxes[map.Nodes[1].Id].Bounds;
+        Point Screen(float x, float y) => new((int)(x * marqueeView.Scale + marqueeView.Origin.X), (int)(y * marqueeView.Scale + marqueeView.Origin.Y));
+        var originalSelection = new[] { map.RootId };
+        type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [originalSelection]);
+        type.GetField("start", fields)!.SetValue(workspace, Screen(targetBox.Left - 5, targetBox.Top - 5));
+        type.GetField("marqueeOriginal", fields)!.SetValue(workspace, originalSelection);
+        type.GetField("marquee", fields)!.SetValue(workspace, true);
+        type.GetMethod("UpdateMarquee", fields)!.Invoke(workspace, [Screen(targetBox.Right + 5, targetBox.Bottom + 5)]);
+        var marqueeSelection = (HashSet<Guid>)type.GetField("selected", fields)!.GetValue(workspace)!;
+        Check(marqueeSelection.Contains(map.RootId) && marqueeSelection.Contains(map.Nodes[1].Id));
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "Marquee.png"));
+        type.GetMethod("EndMarquee", fields)!.Invoke(workspace, [true]);
+        Check(marqueeSelection.SetEquals(originalSelection));
+        type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [new[] { map.RootId, map.Nodes[1].Id }]);
+        type.GetField("marqueeOriginal", fields)!.SetValue(workspace, new[] { map.RootId, map.Nodes[1].Id });
+        type.GetField("marqueeSubtract", fields)!.SetValue(workspace, true);
+        type.GetField("marquee", fields)!.SetValue(workspace, true);
+        type.GetMethod("UpdateMarquee", fields)!.Invoke(workspace, [Screen(targetBox.Right + 5, targetBox.Bottom + 5)]);
+        Check(marqueeSelection.SetEquals(originalSelection));
+        type.GetMethod("EndMarquee", fields)!.Invoke(workspace, [false]);
+
         // Capture 200-node Organization chart (compact hanging subtrees) + verify practical readability & navigation
         form.SetTheme(HubTheme.Light);
         var large200 = Geometry.Switch(Sample(200), Structure.Organization);
