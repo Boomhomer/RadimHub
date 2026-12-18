@@ -69,7 +69,7 @@
 | Blok | Stav | Poznámka |
 | --- | --- | --- |
 | PC-00 | **Hotovo** | Větev založena z `76e3f22`, naměřen Release baseline (`TotalOpen` 2 156,6 ms / 2 190,0 ms, `ConverterSettingsPanel` 1 549,6 ms / 335 prvků), zmapovány všechny limity i konzumenti, reprodukovány vzorky ~15 MB / 45,4 Mpx / 17 000 px. |
-| PC-01 | Čeká | Líná inicializace editorů a záložek `ConverterSettingsPanel` + odložené `WireAdvanced`. |
+| PC-01 | **Hotovo** | `ConverterSettingsPanel` přepsán na čistý doménový stav + línou stavbu rozšířených záložek a editorů kroků (`Crop`/`AutoCrop`/`Canvas`/`Border`/`Overlay` a záložka `Grafika` až při skutečném použití) + odložené `WireAdvanced()` až při `OpenAdvanced()` + `SuspendLayout` v konstruktoru `ConverterWorkspace`. Výsledek (Release, n = 5): `new ConverterSettingsPanel()` **1 549,6 ms → 32,4 ms (−97,9 %)**, `First open (0)` **2 156,6 → 669,0 ms (−69,0 %)**, `First open (200)` **2 190,0 → 644,4 ms (−70,6 %)**, `Repeated open (0/200)` **2 042,9/2 055,0 → 611,0/625,5 ms (−70 %)**, prvky **409 → 76**, handle **90 → 60** (cíl ≥ 60 % zlepšení splněn). Cílené UI testy: `--image-redesign` `7 / 7 PASS`, `--prism-pipeline` editor `1 / 1 PASS`. |
 | PC-02 | Čeká | Sjednocení kapacitních limitů (`1 GiB / 2 GiB / 250 Mpx / 32 768 px`), 64bitová aritmetika, oddělení limitů náhledu, zachování limitů Synapse. |
 | PC-03 | Čeká | Dynamický rozpočet RAM/disku, adaptivní souběh (serializace velkých operací), bezpečná cache s úklidem a rezervou. |
 | PC-04 | Čeká | Přesná česká diagnostika limitů (konkrétní hodnota vs. limit a návrh řešení). |

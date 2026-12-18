@@ -41,7 +41,7 @@ internal sealed partial class ConverterWorkspace
             _settings.Basic, _advanced) { Name = "ConverterSidebar" };
         _layout.Controls.Add(sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
         _surface.Controls.Add(_work);
-        _settings.Visible = false; WireAdvanced(); // the advanced settings panel holds the settings from the start
+        _settings.Visible = false; // PF-01: advanced settings host and tabs are wired lazily on first OpenAdvanced().
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 34, 46 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
@@ -200,9 +200,11 @@ internal sealed partial class ConverterWorkspace
         _settings.SettingsChanged += (_, _) => UpdateAdvancedState();
         _surface.Resize += (_, _) => ArrangeAdvanced();
         // Composed once: moving the settings between parents on every opening scrambles the order of the page fields.
+        _settings.EnsureAdvancedShell();
         _settings.Dock = DockStyle.Fill;
         _advancedHost.Controls.AddRange([_settings, _advancedValidation, _advancedFooter, _advancedState, _advancedTitle]);
         _surface.Controls.Add(_advancedHost);
+        EnableDrop(_advancedHost);
     }
 
     internal void OpenAdvanced()
@@ -353,7 +355,17 @@ internal sealed partial class ConverterWorkspace
         }
         ThemeProfiles(accent, colors, surface);
     }
-    private void DisposeLayout() { if (_advancedOpen) { _advancedOpen = false; _settings.EndEdit(false); } _advancedTitleFont?.Dispose(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeItemActions(); DisposeProfiles(); }
+    private void DisposeLayout()
+    {
+        if (_advancedOpen) { _advancedOpen = false; _settings.EndEdit(false); }
+        _advancedTitleFont?.Dispose();
+        if (!_advancedWired)
+        {
+            _advancedHost.Dispose(); _advancedTitle.Dispose(); _advancedState.Dispose();
+            _advancedValidation.Dispose(); _advancedFooter.Dispose(); _applySettings.Dispose(); _cancelSettings.Dispose();
+        }
+        _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeItemActions(); DisposeProfiles();
+    }
 }
 
 internal sealed class ConverterMenuColors(Color surface, Color accent) : ProfessionalColorTable

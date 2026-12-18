@@ -395,7 +395,7 @@ internal static class ImageRedesignTests
         string folder = Path.Combine(s.Root, "Zvolená složka");
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = folder;
-        Find<CheckBox>(s.View, "PreserveTree").Checked = true;
+        Edit(s, dialog => Find<CheckBox>(dialog, "PreserveTree").Checked = true, true);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
         Load(s, new ImageBatchInput(s.A));
         s.View.StartBatch(); Finish(s);
