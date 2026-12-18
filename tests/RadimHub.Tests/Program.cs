@@ -231,6 +231,11 @@ internal static class Program
             Application.Idle += BeginLifecycle;
             Application.Run(context);
         }
+        else if (args is ["--prism-pc-bench"])
+        {
+            PrismPcBench.Run();
+            return 0;
+        }
         else if (args is ["--pathfinder-published", var pathfinderExecutable, var pathfinderEvidence])
         {
             XmlRestorePlanTests.RegisterPathfinderPublished(Run, pathfinderExecutable, pathfinderEvidence);
