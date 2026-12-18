@@ -32,6 +32,7 @@ internal sealed partial class Workspace : UserControl
     private readonly Viewport view = new();
     private readonly HashSet<Guid> selected = [];
     private Relation? selectedRelation;
+    private Guid? selectedGraphic;
     private Guid? hoveredNode;
     private Guid? dropTargetNode;
     private Relation? hoveredRelation;
@@ -373,7 +374,14 @@ internal sealed partial class Workspace : UserControl
                 hoveredRelation,
                 showGrid,
                 visibleWorld);
-            Renderer.Draw(c, preview ?? Document, preview == null ? scene : new Geometry(preview), selected, view.Scale, overlay);
+            var paintScene = preview == null ? scene : new Geometry(preview);
+            Renderer.Draw(c, preview ?? Document, paintScene, selected, view.Scale, overlay);
+            if (selectedGraphic is Guid graphic && paintScene.GraphicVisuals.TryGetValue(graphic, out var visual))
+            {
+                using var selectionPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke,
+                    Color = new SKColor(57, 119, 242), StrokeWidth = 2 / Math.Max(.005f, view.Scale) };
+                c.DrawRect(SKRect.Inflate(visual.Bounds, 3 / view.Scale, 3 / view.Scale), selectionPaint);
+            }
         }
         finally { bitmap.UnlockBits(data); }
         e.Graphics.DrawImageUnscaled(bitmap, 0, 0);
@@ -468,6 +476,7 @@ internal sealed partial class Workspace : UserControl
         selected.RemoveWhere(id => !scene.Boxes.ContainsKey(id));
         if (selectedRelation != null && !Document.Relations.Contains(selectedRelation))
             selectedRelation = null;
+        if (selectedGraphic is Guid graphic && !scene.GraphicVisuals.ContainsKey(graphic)) selectedGraphic = null;
         if (hoveredNode != null && !scene.Boxes.ContainsKey(hoveredNode.Value))
             hoveredNode = null;
         if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))

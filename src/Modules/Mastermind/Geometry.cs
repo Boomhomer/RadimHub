@@ -78,12 +78,12 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     }
 }
 
-internal sealed class Geometry
+internal sealed partial class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
     private readonly Dictionary<Relation, SKRect> relationLabels = [];
-    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Aggregate(SKRect.Union);
+    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Concat(GraphicVisuals.Values.Select(v => v.Bounds)).Aggregate(SKRect.Union);
     public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
@@ -308,6 +308,7 @@ internal sealed class Geometry
             }
             Place(root, 0, 0, root.Id, 0, hangDepth, levelTops);
         }
+        BuildGraphics(map);
         using var font = Box.FontFor(new Style { Size = 14 });
         foreach (var relation in map.Relations)
         {

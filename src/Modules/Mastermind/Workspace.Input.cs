@@ -10,10 +10,12 @@ internal sealed partial class Workspace
     private Point start, last;
     private bool pan, dragging, spaceDown, spacePanned;
     private Map? preview;
+    private bool draggingCallout;
     private bool marquee, marqueeSubtract;
     private Point marqueeEnd;
     private Guid[] marqueeOriginal = [];
     private Relation? marqueeOriginalRelation;
+    private Guid? marqueeOriginalGraphic;
 
     private Rectangle MarqueeRectangle => Rectangle.FromLTRB(
         Math.Min(start.X, marqueeEnd.X), Math.Min(start.Y, marqueeEnd.Y),
@@ -39,7 +41,8 @@ internal sealed partial class Workspace
         canvas.Capture = false;
         if (cancel)
         {
-            if (marqueeOriginalRelation != null) SelectRelation(marqueeOriginalRelation);
+            if (marqueeOriginalGraphic is Guid graphic) SelectGraphic(graphic);
+            else if (marqueeOriginalRelation != null) SelectRelation(marqueeOriginalRelation);
             else SelectNodes(marqueeOriginal);
         }
         canvas.Invalidate();
@@ -49,6 +52,7 @@ internal sealed partial class Workspace
     {
         CommitInspectorContent();
         selectedRelation = null;
+        selectedGraphic = null;
         selected.Clear();
         selected.UnionWith(ids);
         SyncInspector();
@@ -60,6 +64,7 @@ internal sealed partial class Workspace
     {
         CommitInspectorContent();
         selected.Clear();
+        selectedGraphic = null;
         selectedRelation = relation;
         SyncInspector();
         UpdateStatus();
@@ -201,6 +206,21 @@ internal sealed partial class Workspace
             }
             var point = view.World(e.Location);
             var box = scene.Hit(point);
+            var topGraphic = scene.HitGraphic(point, false, 6 / Math.Max(.005f, view.Scale));
+            var borderGraphic = box == null ? scene.HitGraphic(point, true, 6 / Math.Max(.005f, view.Scale)) : null;
+            var hitGraphic = topGraphic ?? borderGraphic;
+            if (hitGraphic is Guid graphicId && e.Button is MouseButtons.Left or MouseButtons.Right)
+            {
+                SelectGraphic(graphicId);
+                if (e.Button == MouseButtons.Right) Context(e.Location);
+                else if (Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
+                {
+                    start = e.Location;
+                    draggingCallout = true;
+                    canvas.Capture = true;
+                }
+                return;
+            }
             if (e.Button == MouseButtons.Left)
             {
                 var foldBox = scene.Boxes.Values.LastOrDefault(b => b.HasChildren &&
@@ -214,6 +234,7 @@ internal sealed partial class Workspace
                 start = marqueeEnd = e.Location;
                 marqueeOriginal = selected.ToArray();
                 marqueeOriginalRelation = selectedRelation;
+                marqueeOriginalGraphic = selectedGraphic;
                 marqueeSubtract = ModifierKeys.HasFlag(Keys.Control);
                 marquee = true;
                 canvas.Capture = true;
@@ -254,6 +275,14 @@ internal sealed partial class Workspace
         canvas.MouseMove += (_, e) =>
         {
             if (marquee) { UpdateMarquee(e.Location); return; }
+            if (draggingCallout && selectedGraphic is Guid graphicId)
+            {
+                float dx = (e.X - start.X) / view.Scale, dy = (e.Y - start.Y) / view.Scale;
+                preview = Document with { Graphics = Document.Graphics.Select(g => g.Id == graphicId
+                    ? g with { Offset = g.Offset.Move(dx, dy) } : g).ToArray() };
+                canvas.Invalidate();
+                return;
+            }
             if (e.Button == MouseButtons.None)
             {
                 ResetDrag();
@@ -291,6 +320,14 @@ internal sealed partial class Workspace
         canvas.MouseUp += (_, e) =>
         {
             if (marquee && e.Button == MouseButtons.Left) { UpdateMarquee(e.Location); EndMarquee(false); return; }
+            if (draggingCallout)
+            {
+                var calloutMove = preview;
+                ResetDrag();
+                canvas.Capture = false;
+                if (calloutMove != null) Apply(calloutMove);
+                return;
+            }
             var move = preview;
             ResetDrag();
             if (move == null) return;
@@ -360,7 +397,7 @@ internal sealed partial class Workspace
 
     private void ResetDrag()
     {
-        dragging = pan = false;
+        dragging = pan = draggingCallout = false;
         dropTargetNode = null;
         canvas.Cursor = Cursors.Default;
         if (preview != null) { preview = null; canvas.Invalidate(); }
@@ -377,10 +414,20 @@ internal sealed partial class Workspace
             menu.Show(canvas, p);
             return;
         }
+        if (selectedGraphic != null)
+        {
+            Item("Odstranit grafický objekt    Del", DeleteGraphic);
+            menu.Show(canvas, p);
+            return;
+        }
         Item("Hlavní téma", () => Add(Document.RootId));
         Item("Volné téma", () => Add(null, p));
         if (selected.Count > 0)
         {
+            Item("Ohraničení z výběru", () => CreateGraphic(GraphicKind.Boundary, false));
+            if (selected.Count == 1) Item("Ohraničení větve", () => CreateGraphic(GraphicKind.Boundary, true));
+            if (GraphicMembership.ValidSummary(Document.Active, selected)) Item("Přidat souhrn", () => CreateGraphic(GraphicKind.Summary, false));
+            if (selected.Count == 1) Item("Přidat komentář", () => CreateGraphic(GraphicKind.Callout, false));
             Item("Podtéma    Tab", () => Add(Primary));
             if (selected.Count == 1) Item("Upravit text    F2", Edit);
             if (selected.Count == 1)
@@ -399,7 +446,7 @@ internal sealed partial class Workspace
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
         if (key == Keys.Escape && marquee) { EndMarquee(true); return true; }
-        if (key == Keys.Escape && (dragging || pan)) { ResetDrag(); return true; }
+        if (key == Keys.Escape && (dragging || pan || draggingCallout)) { ResetDrag(); canvas.Capture = false; return true; }
         if (editing != null && key is Keys.Enter or Keys.Escape)
         {
             Finish(key == Keys.Escape);
@@ -436,6 +483,9 @@ internal sealed partial class Workspace
         }
         switch (key)
         {
+            case Keys.Control | Keys.C when canvas.Focused: CopySelection(false); break;
+            case Keys.Control | Keys.X when canvas.Focused: CopySelection(true); break;
+            case Keys.Control | Keys.V when canvas.Focused: PasteSelection(); break;
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
             case Keys.Control | Keys.F: OpenSearch(); break;
@@ -467,6 +517,7 @@ internal sealed partial class Workspace
             case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:
                 if (selectedRelation != null) DeleteSelectedRelation();
+                else if (selectedGraphic != null) DeleteGraphic();
                 else Apply(Document.Delete(selected));
                 break;
             case Keys.Enter when canvas.Focused:

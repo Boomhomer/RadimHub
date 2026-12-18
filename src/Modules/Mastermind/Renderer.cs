@@ -12,7 +12,7 @@ internal sealed record EditorOverlay(
     bool ShowGrid,
     SKRect VisibleWorldBounds);
 
-internal static class Renderer
+internal static partial class Renderer
 {
     private static SKColor ColorOf(int rgb, int opacity = 100) =>
         new((uint)rgb | ((uint)(255 * opacity / 100) << 24));
@@ -31,6 +31,8 @@ internal static class Renderer
             DrawDotGrid(canvas, map.Background, overlay.VisibleWorldBounds, scale);
 
         using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
+            DrawGraphicFill(canvas, visual, paint);
 
         // Precompute shared bus coordinate per parent (and side in Mind/Tree) for crisp aligned connectors.
         var childrenByParent = scene.Boxes.Values.Where(b => b.Node.ParentId.HasValue)
@@ -185,6 +187,9 @@ internal static class Renderer
         }
         paint.PathEffect = null;
 
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
+            DrawGraphicOutline(canvas, visual, paint);
+
         var activeSelection = overlay?.Selection ?? selection;
         foreach (var box in scene.Boxes.Values)
         {
@@ -301,6 +306,10 @@ internal static class Renderer
                     canvas.DrawLine(badgeCenter.X, badgeCenter.Y - 4, badgeCenter.X, badgeCenter.Y + 4, paint);
             }
         }
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Summary))
+            DrawGraphic(canvas, visual, paint, map.Layout);
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Callout))
+            DrawGraphic(canvas, visual, paint, map.Layout);
         foreach (var edge in map.Relations)
         {
             if (!scene.TryRelationLabel(edge, out var label)) continue;

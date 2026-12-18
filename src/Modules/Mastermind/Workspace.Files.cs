@@ -127,6 +127,8 @@ internal sealed partial class Workspace
         map.Validate();
         source = origin;
         history = new(map, recovered);
+        selectedRelation = null;
+        selectedGraphic = null;
         selected.Clear();
         selected.Add(map.RootId);
         RefreshMap(true);

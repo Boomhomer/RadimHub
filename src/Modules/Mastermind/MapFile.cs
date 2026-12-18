@@ -141,6 +141,25 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
 
     private static Node[] Images(Map map) => map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
 
+    internal static byte[] ClipboardBytes(Map map)
+    {
+        map.Validate();
+        var images = Images(map);
+        byte[] json = Pack(map, images, null);
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+        {
+            using (var entry = zip.CreateEntry("map.json").Open()) entry.Write(json);
+            foreach (var node in images)
+            {
+                using var image = zip.CreateEntry(ImagePath(node.Id), CompressionLevel.NoCompression).Open();
+                image.Write(node.Picture!.Bytes);
+            }
+        }
+        if (buffer.Length > Limit) throw new InvalidDataException("Obsah schránky je příliš velký.");
+        return buffer.ToArray();
+    }
+
     public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), original);
 
     public static Source Write(string path, Map map, string? expected, Source? original = null, string? staging = null)

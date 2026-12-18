@@ -302,6 +302,22 @@ internal static class MastermindTests
         Check(marqueeSelection.SetEquals(originalSelection));
         type.GetMethod("EndMarquee", fields)!.Invoke(workspace, [false]);
 
+        // Graphic objects use the common geometry and editor context, without changing node hierarchy.
+        var graphicMembers = map.Nodes.Where(n => n.ParentId == map.Nodes[1].Id).Take(2).Select(n => n.Id).ToArray();
+        type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [graphicMembers]);
+        type.GetMethod("CreateGraphic", fields)!.Invoke(workspace, [GraphicKind.Boundary, false]);
+        type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [graphicMembers]);
+        type.GetMethod("CreateGraphic", fields)!.Invoke(workspace, [GraphicKind.Summary, false]);
+        type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [new[] { graphicMembers[0] }]);
+        type.GetMethod("CreateGraphic", fields)!.Invoke(workspace, [GraphicKind.Callout, false]);
+        Check(workspace.Document.Graphics.Length == 3 && workspace.Document.Nodes.Length == map.Nodes.Length);
+        var graphicsScene = new Geometry(workspace.Document);
+        Check(graphicsScene.GraphicVisuals.Count == 3);
+        Application.DoEvents();
+        Capture(form, Path.Combine(folder, "GraphicsContext.png"));
+        Export.Write(workspace.Document, Path.Combine(folder, "Graphics.png"), false);
+        Export.Write(workspace.Document, Path.Combine(folder, "Graphics.pdf"), true);
+
         // Capture 200-node Organization chart (compact hanging subtrees) + verify practical readability & navigation
         form.SetTheme(HubTheme.Light);
         var large200 = Geometry.Switch(Sample(200), Structure.Organization);
@@ -541,6 +557,17 @@ internal static class MastermindTests
         var callout = new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [siblings[0].Id]);
         var decorated = map with { Graphics = [boundary, summary, callout] };
         decorated.Validate();
+        var copySource = decorated.ToggleRelation(siblings[0].Id, siblings[1].Id);
+        var fragment = ClipboardContent.Copy(copySource, [map.Nodes[1].Id, siblings[0].Id]);
+        Check(fragment.Nodes.Length == copySource.Branches([map.Nodes[1].Id]).Count + 1);
+        var clipBytes = MapFile.ClipboardBytes(fragment);
+        using var clipStream = new MemoryStream(clipBytes, false);
+        var clipRead = MapFile.Read(clipStream).Map;
+        var destination = Map.New();
+        var pasted = ClipboardContent.Paste(destination, clipRead, destination.RootId, out var pastedTops);
+        Check(pastedTops.Length == 1 && pasted.Graphics.Length == 3 && pasted.Relations.Length == 1);
+        Check(!pasted.Nodes.Skip(1).Any(n => copySource.Nodes.Any(old => old.Id == n.Id)));
+        pasted.Validate();
         Reject(() => (decorated with { Graphics = [summary with { Members = [siblings[0].Id, siblings[2].Id] }] }).Validate());
         Reject(() => (decorated with { Graphics = [callout with { Members = [Guid.NewGuid()] }] }).Validate());
         Reject(() => (decorated with { Graphics = [boundary, boundary] }).Validate());
