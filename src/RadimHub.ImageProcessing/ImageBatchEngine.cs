@@ -47,7 +47,7 @@ public sealed class ImageBatchEngine
         var policy = settings.CollisionPolicy;
         cancellationToken.ThrowIfCancellationRequested();
         BatchPlan plan;
-        try { plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope), CancellationToken.None).ConfigureAwait(false); }
+        try { plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope, _processor.Limits), CancellationToken.None).ConfigureAwait(false); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception e) when (ImageProcessor.Handleable(e)) { return new([], 0, ImageProcessor.Map(e)) { Policy = policy }; }
         using (plan)
@@ -130,7 +130,7 @@ public sealed class ImageBatchEngine
             cancellationToken.ThrowIfCancellationRequested();
             // Enumeration, identity and locking are work too; the host's TaskService
             // operation must already be running when it invokes this method.
-            plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope), CancellationToken.None).ConfigureAwait(false);
+            plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope, _processor.Limits), CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         { return new([], 0, true, 0, 0); }

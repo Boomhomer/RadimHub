@@ -181,10 +181,10 @@ internal sealed partial class ConverterSettingsPanel
         _cropBuilt = true;
         _cropMode = Choice("CropMode", "Okraje", "Obdélník", "Poměr stran");
         _cropUnit = Choice("CropUnit", "Pixely (px)", "Procenta (%)");
-        _cropA = Decimal("CropA", 0, 16_384, 0);
-        _cropB = Decimal("CropB", 0, 16_384, 0);
-        _cropC = Decimal("CropC", 0, 16_384, 0);
-        _cropD = Decimal("CropD", 0, 16_384, 0);
+        _cropA = Decimal("CropA", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _cropB = Decimal("CropB", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _cropC = Decimal("CropC", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _cropD = Decimal("CropD", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
         _cropRatioPreset = Choice("CropRatioPreset", RatioPresets.Select(p => p.Text).ToArray());
         _cropRatioWidth = Decimal("CropRatioWidth", 0.01m, 10_000, 1);
         _cropRatioHeight = Decimal("CropRatioHeight", 0.01m, 10_000, 1);
@@ -210,7 +210,7 @@ internal sealed partial class ConverterSettingsPanel
         _autoMode = Choice("AutoCropMode", "Jednobarevné okraje (barva rohu)", "Okraje zadané barvy", "Průhledné okraje");
         _autoColor = new FillColorPicker("AutoCropColor", "Barva okraje", opaque: false);
         _autoTolerance = Number("AutoCropTolerance", 0, 255, 8);
-        _autoPadding = Number("AutoCropPadding", 0, 16_384, 0);
+        _autoPadding = Number("AutoCropPadding", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
 
         Field("Co je okraj", _autoMode); Field("Barva okraje", _autoColor);
         Field("Tolerance barvy (0–255)", _autoTolerance); Field("Ponechat okraj (px)", _autoPadding);
@@ -223,8 +223,8 @@ internal sealed partial class ConverterSettingsPanel
     {
         _canvasBuilt = true;
         _canvasMode = Choice("CanvasMode", "Přesná velikost", "Přidat nebo ubrat", "Procenta", "Poměr stran");
-        _canvasWidth = Decimal("CanvasWidth", -16_384, 16_384, 1000);
-        _canvasHeight = Decimal("CanvasHeight", -16_384, 16_384, 1000);
+        _canvasWidth = Decimal("CanvasWidth", -ImageProcessingLimits.DefaultMaxDimension, ImageProcessingLimits.DefaultMaxDimension, 1000);
+        _canvasHeight = Decimal("CanvasHeight", -ImageProcessingLimits.DefaultMaxDimension, ImageProcessingLimits.DefaultMaxDimension, 1000);
         _canvasRatioPreset = Choice("CanvasRatioPreset", RatioPresets.Select(p => p.Text).ToArray());
         _canvasRatioWidth = Decimal("CanvasRatioWidth", 0.01m, 10_000, 1);
         _canvasRatioHeight = Decimal("CanvasRatioHeight", 0.01m, 10_000, 1);
@@ -246,10 +246,10 @@ internal sealed partial class ConverterSettingsPanel
     {
         _borderBuilt = true;
         _borderUnit = Choice("BorderUnit", "Pixely (px)", "Procenta (%)");
-        _borderLeft = Decimal("BorderLeft", 0, 16_384, 10);
-        _borderTop = Decimal("BorderTop", 0, 16_384, 10);
-        _borderRight = Decimal("BorderRight", 0, 16_384, 10);
-        _borderBottom = Decimal("BorderBottom", 0, 16_384, 10);
+        _borderLeft = Decimal("BorderLeft", 0, ImageProcessingLimits.DefaultMaxDimension, 10);
+        _borderTop = Decimal("BorderTop", 0, ImageProcessingLimits.DefaultMaxDimension, 10);
+        _borderRight = Decimal("BorderRight", 0, ImageProcessingLimits.DefaultMaxDimension, 10);
+        _borderBottom = Decimal("BorderBottom", 0, ImageProcessingLimits.DefaultMaxDimension, 10);
         _borderFill = new FillColorPicker("BorderFill", "Výplň okrajů");
 
         Field("Jednotky okrajů", _borderUnit);

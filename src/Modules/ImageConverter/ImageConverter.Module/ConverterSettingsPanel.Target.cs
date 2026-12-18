@@ -22,7 +22,7 @@ internal sealed partial class ConverterSettingsPanel
     private void AddTargetFields()
     {
         _targetEnabled = Check("TargetSizeEnabled", "Omezit velikost souboru");
-        _targetValue = Decimal("TargetSizeValue", 0.001m, 134_217.728m, 250);
+        _targetValue = Decimal("TargetSizeValue", 0.001m, 2_147_483.648m, 250);
         _targetUnit = Choice("TargetSizeUnit", "kB (1 000 B)", "MB (1 000 000 B)");
         _targetMinQuality = Number("TargetMinQuality", 1, 100, 40);
         _targetCustomMax = Check("TargetMaxQualityEnabled", "Vlastní nejvyšší kvalita (jinak kvalita z posuvníku)");

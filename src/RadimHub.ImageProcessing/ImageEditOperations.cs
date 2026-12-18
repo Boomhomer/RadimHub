@@ -41,13 +41,14 @@ public sealed record CropOperation : ImageEditOperation
     public CropAnchor Anchor { get; init; }
     public override ImageEditOperationType Type => ImageEditOperationType.Crop;
 
-    internal void Validate()
+    internal void Validate(ImageProcessingLimits? limits = null)
     {
+        limits ??= new();
         Validation.Require(Enum.IsDefined(Mode) && Enum.IsDefined(Unit) && Enum.IsDefined(Anchor), ImageErrorCode.InvalidOptions, "neznámý režim, jednotka nebo kotva ořezu.");
         bool percent = Unit == GeometryUnit.Percent;
         double[] values = [.. Margins.All, X, Y, Width, Height];
-        Validation.Require(values.All(v => double.IsFinite(v) && v >= 0 && (percent ? v <= 100 : v <= 16_384 && v == Math.Floor(v))),
-            ImageErrorCode.InvalidOptions, percent ? "hodnoty ořezu v % musí být 0–100." : "hodnoty ořezu v px musí být celá čísla 0–16 384.");
+        Validation.Require(values.All(v => double.IsFinite(v) && v >= 0 && (percent ? v <= 100 : v <= limits.MaxDimension && v == Math.Floor(v))),
+            ImageErrorCode.InvalidOptions, percent ? "hodnoty ořezu v % musí být 0–100." : $"hodnoty ořezu v px musí být celá čísla 0–{limits.MaxDimension:N0}.");
         switch (Mode)
         {
             case CropMode.Margins:
@@ -130,10 +131,11 @@ public sealed record AutoCropOperation : ImageEditOperation
     public int Padding { get; init; }
     public override ImageEditOperationType Type => ImageEditOperationType.AutoCrop;
 
-    internal void Validate()
+    internal void Validate(ImageProcessingLimits? limits = null)
     {
+        limits ??= new();
         Validation.Require(Enum.IsDefined(Mode), ImageErrorCode.InvalidOptions, "neznámý režim automatického ořezu.");
-        Validation.Require(Padding is >= 0 and <= 16_384, ImageErrorCode.InvalidOptions, "odsazení automatického ořezu musí být 0–16 384 px.");
+        Validation.Require(Padding >= 0 && Padding <= limits.MaxDimension, ImageErrorCode.InvalidOptions, $"odsazení automatického ořezu musí být 0–{limits.MaxDimension:N0} px.");
         Validation.Require(Mode == AutoCropMode.ReferenceColor || Color == RgbaColor.Transparent, ImageErrorCode.InvalidOptions,
             "barvu okraje lze zadat jen v režimu Referenční barva.");
     }
@@ -170,8 +172,9 @@ public sealed record CanvasOperation : ImageEditOperation
     public CanvasShrink Shrink { get; init; }
     public override ImageEditOperationType Type => ImageEditOperationType.Canvas;
 
-    internal void Validate(ImageProcessingLimits limits)
+    internal void Validate(ImageProcessingLimits? limits = null)
     {
+        limits ??= new();
         Validation.Require(Enum.IsDefined(Mode) && Enum.IsDefined(Anchor) && Enum.IsDefined(Shrink), ImageErrorCode.InvalidOptions,
             "neznámý režim, kotva nebo chování plátna.");
         Validation.Require(double.IsFinite(Width) && double.IsFinite(Height), ImageErrorCode.InvalidOptions, "rozměr plátna musí být číslo.");
@@ -224,12 +227,13 @@ public sealed record BorderOperation : ImageEditOperation
     public RgbaColor Fill { get; init; } = RgbaColor.White;
     public override ImageEditOperationType Type => ImageEditOperationType.Border;
 
-    internal void Validate()
+    internal void Validate(ImageProcessingLimits? limits = null)
     {
+        limits ??= new();
         Validation.Require(Enum.IsDefined(Unit), ImageErrorCode.InvalidOptions, "neznámá jednotka okrajů.");
         bool percent = Unit == GeometryUnit.Percent;
-        Validation.Require(Edges.All.All(v => double.IsFinite(v) && v >= 0 && (percent ? v <= 100 : v <= 16_384 && v == Math.Floor(v))),
-            ImageErrorCode.InvalidOptions, percent ? "okraje v % musí být 0–100." : "okraje v px musí být celá čísla 0–16 384.");
+        Validation.Require(Edges.All.All(v => double.IsFinite(v) && v >= 0 && (percent ? v <= 100 : v <= limits.MaxDimension && v == Math.Floor(v))),
+            ImageErrorCode.InvalidOptions, percent ? "okraje v % musí být 0–100." : $"okraje v px musí být celá čísla 0–{limits.MaxDimension:N0}.");
     }
 
     /// <summary>Left and top offset of the content and the new size.</summary>
@@ -237,7 +241,7 @@ public sealed record BorderOperation : ImageEditOperation
     {
         long left = ImageGeometry.Pixels(Edges.Left, width, Unit), right = ImageGeometry.Pixels(Edges.Right, width, Unit);
         long top = ImageGeometry.Pixels(Edges.Top, height, Unit), bottom = ImageGeometry.Pixels(Edges.Bottom, height, Unit);
-        long w = width + left + right, h = height + top + bottom;
+        long w = checked(width + left + right), h = checked(height + top + bottom);
         Validation.Dimensions(w, h, limits);
         return ((int)left, (int)top, (int)w, (int)h);
     }
@@ -343,8 +347,9 @@ public sealed record OverlayOperation : ImageEditOperation
     public OverlayOverflow Overflow { get; init; }
     public override ImageEditOperationType Type => ImageEditOperationType.Overlay;
 
-    internal void Validate(ImageProcessingLimits limits)
+    internal void Validate(ImageProcessingLimits? limits = null)
     {
+        limits ??= new();
         Validation.Require(AssetId != Guid.Empty, ImageErrorCode.InvalidOptions, "není vybrán grafický podklad.");
         Validation.Require(Enum.IsDefined(SizeMode) && Enum.IsDefined(Reference) && Enum.IsDefined(Measured) && Enum.IsDefined(Anchor) &&
             Enum.IsDefined(OffsetUnit) && Enum.IsDefined(OffsetReference) && Enum.IsDefined(Filter) && Enum.IsDefined(Overflow),
@@ -356,15 +361,15 @@ public sealed record OverlayOperation : ImageEditOperation
         Validation.Require(SizeMode == OverlaySizeMode.PercentOfImage || Reference == OverlayReference.ImageWidth && Measured == OverlayDimension.Width,
             ImageErrorCode.InvalidOptions, "reference obrázku patří jen k režimu Procenta obrázku.");
         if (SizeMode == OverlaySizeMode.Pixels)
-            Validation.Require((Width is not null || Height is not null) && Width is null or (> 0 and <= 16_384) && Height is null or (> 0 and <= 16_384)
+            Validation.Require((Width is not null || Height is not null) && Width is null or (> 0 and <= ImageProcessingLimits.DefaultMaxDimension) && Height is null or (> 0 and <= ImageProcessingLimits.DefaultMaxDimension)
                 && (Width ?? 1) <= limits.MaxDimension && (Height ?? 1) <= limits.MaxDimension,
                 ImageErrorCode.InvalidOptions, $"velikost grafiky v px potřebuje šířku nebo výšku 1–{limits.MaxDimension} px.");
         if (percent)
             Validation.Require(double.IsFinite(Percent) && Percent is > 0 and <= MaxPercent, ImageErrorCode.InvalidOptions,
                 "velikost grafiky v % musí být větší než 0 a nejvýše 1 000 %.");
         bool pixels = OffsetUnit == GeometryUnit.Pixels;
-        Validation.Require(new[] { OffsetX, OffsetY }.All(v => double.IsFinite(v) && (pixels ? Math.Abs(v) <= 16_384 && v == Math.Floor(v) : Math.Abs(v) <= 100)),
-            ImageErrorCode.InvalidOptions, pixels ? "odsazení v px musí být celé číslo v rozsahu ±16 384." : "odsazení v % musí být v rozsahu ±100.");
+        Validation.Require(new[] { OffsetX, OffsetY }.All(v => double.IsFinite(v) && (pixels ? Math.Abs(v) <= limits.MaxDimension && v == Math.Floor(v) : Math.Abs(v) <= 100)),
+            ImageErrorCode.InvalidOptions, pixels ? $"odsazení v px musí být celé číslo v rozsahu ±{limits.MaxDimension:N0}." : "odsazení v % musí být v rozsahu ±100.");
         Validation.Require(!pixels || OffsetReference == OverlayOffsetReference.MatchingSide, ImageErrorCode.InvalidOptions,
             "reference odsazení patří jen k odsazení v %.");
         Validation.Require(Opacity is >= 0 and <= 100, ImageErrorCode.InvalidOptions, "krytí musí být 0–100 %.");

@@ -182,16 +182,16 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
                 switch (operation)
                 {
                     case WhiteBorderTrimOperation trim:
-                        Validation.Require(trim.Padding is >= 0 and <= 16_384 && trim.Threshold > 0, ImageErrorCode.InvalidOptions,
+                        Validation.Require(trim.Padding >= 0 && trim.Padding <= limits.MaxDimension && trim.Threshold > 0, ImageErrorCode.InvalidOptions,
                             "neplatný práh nebo odsazení bílého ořezu.");
                         break;
                     case ResizeOperation resize:
                         resize.Validate(limits);
                         break;
-                    case CropOperation crop: crop.Validate(); break;
-                    case AutoCropOperation autoCrop: autoCrop.Validate(); break;
+                    case CropOperation crop: crop.Validate(limits); break;
+                    case AutoCropOperation autoCrop: autoCrop.Validate(limits); break;
                     case CanvasOperation canvas: canvas.Validate(limits); break;
-                    case BorderOperation border: border.Validate(); break;
+                    case BorderOperation border: border.Validate(limits); break;
                     case OverlayOperation overlay: overlay.Validate(limits); break;
                     default:
                         problems.Add(step + "neznámý typ operace.");

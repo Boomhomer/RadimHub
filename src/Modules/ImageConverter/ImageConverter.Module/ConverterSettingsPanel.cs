@@ -256,8 +256,8 @@ internal sealed partial class ConverterSettingsPanel : Panel
 
         _resizeEnabled = Check("ResizeStepEnabled", "Použít tuto změnu rozměrů");
         _resize = Choice("ResizeMode", "Původní rozměry", "Vměstnat do rámečku", "Podle šířky", "Podle výšky", "Procenta", "Doplnit do rámečku", "Vyplnit a oříznout", "Nejkratší strana / pokrýt rámeček", "Přesně s deformací", "Poměr stran");
-        _width = Number("TargetWidth", 1, 16384, 1000);
-        _height = Number("TargetHeight", 1, 16384, 1000);
+        _width = Number("TargetWidth", 1, ImageProcessingLimits.DefaultMaxDimension, 1000);
+        _height = Number("TargetHeight", 1, ImageProcessingLimits.DefaultMaxDimension, 1000);
         _percent = Number("ResizePercent", 1, 10000, 100);
         _upscale = Check("AllowUpscale", "Povolit zvětšování");
         _fill = new FillColorPicker("PaddingColor", "Výplň");
@@ -266,7 +266,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
 
         _trim = Check("TrimWhite", "Oříznout bílé okraje");
         _threshold = Number("TrimThreshold", 1, 255, 250);
-        _padding = Number("TrimPadding", 0, 16384, 2);
+        _padding = Number("TrimPadding", 0, ImageProcessingLimits.DefaultMaxDimension, 2);
 
         Add(_preparation);
         Field("Pořadí úprav (provádí se shora dolů)", _stepList);

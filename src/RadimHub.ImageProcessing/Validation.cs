@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RadimHub.ImageProcessing;
 
 internal sealed class ProcessingFailure(ImageErrorCode code, string message, string? detail = null) : Exception(message)
@@ -7,25 +9,69 @@ internal sealed class ProcessingFailure(ImageErrorCode code, string message, str
 
 internal static class Validation
 {
-    internal static void Require([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, ImageErrorCode code, string message)
+    private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
+
+    internal static string FormatBytes(long bytes)
     {
-        if (!condition) throw new ProcessingFailure(code, message);
+        if (bytes >= 1024L * 1024 * 1024) return (bytes / (1024.0 * 1024 * 1024)).ToString("0.##", Czech) + " GiB";
+        if (bytes >= 1024L * 1024) return (bytes / (1024.0 * 1024)).ToString("0.##", Czech) + " MiB";
+        if (bytes >= 1024L) return (bytes / 1024.0).ToString("0.#", Czech) + " KiB";
+        return bytes.ToString("N0", Czech) + " B";
     }
+
+    internal static string FormatMpx(long pixels) => (pixels / 1_000_000.0).ToString("0.#", Czech) + " Mpx";
+
+    internal static void Require([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, ImageErrorCode code, string message, string? detail = null)
+    {
+        if (!condition) throw new ProcessingFailure(code, message, detail);
+    }
+
     internal static void Limits(ImageProcessingLimits limits)
     {
-        if (limits.MaxInputBytes is < 1 or > 64L * 1024 * 1024 ||
-            limits.MaxOutputBytes is < 1 or > 128L * 1024 * 1024 ||
-            limits.MaxPixels is < 1 or > 32_000_000 || limits.MaxDimension is < 1 or > 16_384 ||
-            limits.MaxProfileBytes is < 128 or > 4 * 1024 * 1024 ||
-            limits.MaxMetadataBytes < limits.MaxProfileBytes || limits.MaxMetadataBytes > 8 * 1024 * 1024 ||
-            limits.MaxContainerEntries is < 1 or > 4096)
+        if (limits.MaxInputBytes is < 1 or > ImageProcessingLimits.DefaultMaxInputBytes ||
+            limits.MaxOutputBytes is < 1 or > ImageProcessingLimits.DefaultMaxOutputBytes ||
+            limits.MaxPixels is < 1 or > ImageProcessingLimits.DefaultMaxPixels ||
+            limits.MaxDimension is < 1 or > ImageProcessingLimits.DefaultMaxDimension ||
+            limits.MaxProfileBytes is < 128 or > ImageProcessingLimits.DefaultMaxProfileBytes ||
+            limits.MaxMetadataBytes < limits.MaxProfileBytes || limits.MaxMetadataBytes > ImageProcessingLimits.DefaultMaxMetadataBytes ||
+            limits.MaxContainerEntries is < 1 or > ImageProcessingLimits.DefaultMaxContainerEntries)
             throw new ArgumentOutOfRangeException(nameof(limits), "Limity mohou pouze zpřísnit procesové maximum.");
     }
+
     internal static void Dimensions(long width, long height, ImageProcessingLimits limits)
     {
         Require(width > 0 && height > 0, ImageErrorCode.InvalidImage, "Obrázek nemá platné rozměry.");
-        Require(width <= limits.MaxDimension && height <= limits.MaxDimension && width <= limits.MaxPixels / height,
-            ImageErrorCode.ResourceLimit, "Rozměry obrázku překračují povolený limit.");
+        if (width > limits.MaxDimension || height > limits.MaxDimension)
+        {
+            throw new ProcessingFailure(ImageErrorCode.ResourceLimit,
+                $"Rozměry obrázku ({width.ToString("N0", Czech)} × {height.ToString("N0", Czech)} px) překračují limit {limits.MaxDimension.ToString("N0", Czech)} px na jednu stranu. Zmenšete obrázek nebo upravte cílové rozměry.");
+        }
+        long pixels;
+        try
+        {
+            pixels = checked(width * height);
+            _ = checked(width * 4L);
+            _ = checked(pixels * 4L);
+        }
+        catch (OverflowException)
+        {
+            throw new ProcessingFailure(ImageErrorCode.ResourceLimit,
+                $"Rozměry obrázku ({width.ToString("N0", Czech)} × {height.ToString("N0", Czech)} px) překračují povolený pixelový limit {FormatMpx(limits.MaxPixels)}.");
+        }
+        if (pixels > limits.MaxPixels)
+        {
+            throw new ProcessingFailure(ImageErrorCode.ResourceLimit,
+                $"Počet pixelů obrázku ({FormatMpx(pixels)}, {width.ToString("N0", Czech)} × {height.ToString("N0", Czech)} px) překračuje limit {FormatMpx(limits.MaxPixels)}. Zmenšete rozměry obrázku.");
+        }
+    }
+
+    internal static void CodecDimensions(long width, long height, ImageFileFormat format)
+    {
+        if (format == ImageFileFormat.WebP && (width > ImageProcessingLimits.WebPMaxDimension || height > ImageProcessingLimits.WebPMaxDimension))
+        {
+            throw new ProcessingFailure(ImageErrorCode.ResourceLimit,
+                $"Formát WebP podporuje rozměry nejvýše {ImageProcessingLimits.WebPMaxDimension.ToString("N0", Czech)} × {ImageProcessingLimits.WebPMaxDimension.ToString("N0", Czech)} px (obrázek má {width.ToString("N0", Czech)} × {height.ToString("N0", Czech)} px). Zmenšete rozměry nebo zvolte PNG, JPEG či TIFF.");
+        }
     }
     /// <summary>A pipeline replaces the fixed trim and resize of the options; both at once would be ambiguous.</summary>
     /// <param name="conversion">True before a conversion: the assets of enabled overlay steps must be resolved.</param>
@@ -51,7 +97,7 @@ internal static class Validation
         Require(o.JpegBackground.A == 255, ImageErrorCode.InvalidOptions, "Pozadí JPEG musí být neprůhledné.");
         Require(!o.PreserveGps || o.Metadata == ImageMetadataMode.Preserve, ImageErrorCode.InvalidOptions, "Zachování GPS vyžaduje zachování metadat.");
         Require(o.WhiteBorderTrim is not null && o.Resize is not null, ImageErrorCode.InvalidOptions, "Chybí nastavení rozměrů nebo ořezu.");
-        Require(o.WhiteBorderTrim!.Padding is >= 0 and <= 16_384 && o.WhiteBorderTrim.Threshold > 0,
+        Require(o.WhiteBorderTrim!.Padding >= 0 && o.WhiteBorderTrim.Padding <= limits.MaxDimension && o.WhiteBorderTrim.Threshold > 0,
             ImageErrorCode.InvalidOptions, "Neplatný práh nebo odsazení bílého ořezu.");
         Resize(o.Resize!, limits, pipeline: false);
     }

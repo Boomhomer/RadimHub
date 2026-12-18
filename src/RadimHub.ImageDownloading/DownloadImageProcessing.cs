@@ -15,7 +15,14 @@ internal static class DownloadImageProcessing
             options.Svg is { Width: < 1 or > 2048 } or { Height: < 1 or > 2048 } ||
             options.IconSize != null && (options.Conversion.Format != ImageFileFormat.Png || options.Conversion.Resize.Mode != ImageResizeMode.None))
             throw new ArgumentException("InvalidDownloadProcessingOptions");
-        if (new ImageProcessor().ValidateOptions(options.Conversion) is { } error) throw new ArgumentException(error.Message);
+        var downloadLimits = new ImageProcessingLimits
+        {
+            MaxInputBytes = 64L * 1024 * 1024,
+            MaxOutputBytes = MaximumOutputBytes,
+            MaxDimension = 16_384,
+            MaxPixels = 32_000_000,
+        };
+        if (new ImageProcessor(downloadLimits).ValidateOptions(options.Conversion) is { } error) throw new ArgumentException(error.Message);
     }
 
     internal sealed record StagedPage(int Page, long Offset, DownloadOutput Output);

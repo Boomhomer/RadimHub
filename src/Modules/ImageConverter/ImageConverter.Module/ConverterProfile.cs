@@ -466,10 +466,10 @@ internal static class ConverterRules
                 Require(Enum.IsDefined(r.Mode) && Enum.IsDefined(r.Anchor) && (r.PadAnchor is null || Enum.IsDefined(r.PadAnchor.Value)) &&
                     (r.Filter is null || Enum.IsDefined(r.Filter.Value)) && (r.Fit is null || Enum.IsDefined(r.Fit.Value)), "neznámá volba.");
                 Require(r.Consistent, "parametry kroku změny rozměrů neodpovídají režimu.");
-                Require(r.Width is null or (>= 1 and <= 16384) && r.Height is null or (>= 1 and <= 16384) &&
+                Require(r.Width is null or (>= 1 and <= ImageProcessingLimits.DefaultMaxDimension) && r.Height is null or (>= 1 and <= ImageProcessingLimits.DefaultMaxDimension) &&
                     r.Percent is null or (>= 1 and <= 10000), "rozměry mimo rozsah.");
             }
-            if (operation.Trim is { } t) Require(t.Threshold >= 1 && t.Padding is >= 0 and <= 16384, "ořez mimo rozsah.");
+            if (operation.Trim is { } t) Require(t.Threshold >= 1 && t.Padding is >= 0 and <= ImageProcessingLimits.DefaultMaxDimension, "ořez mimo rozsah.");
             // Ranges and combinations of the IC-C steps are the engine's, validated below also for disabled steps.
         }
         var settings = profile.ToSettings(ConverterBatch.Default);

@@ -7,6 +7,7 @@ namespace RadimHub.ImageProcessing;
 public sealed partial class ImageProcessor
 {
     private readonly ImageProcessingLimits _limits;
+    internal ImageProcessingLimits Limits => _limits;
     public ImageProcessor(ImageProcessingLimits? limits = null)
     {
         _limits = limits ?? new(); Validation.Limits(_limits);

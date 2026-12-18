@@ -158,7 +158,7 @@ internal static class AvifPreflight
                     aperture.Height + 2 * Math.Abs(aperture.Vertical) <= dimensions[0].Height,
                     ImageErrorCode.InvalidImage, "Výřez HEIF leží mimo kódované rozměry.");
             }
-            decodedPixels += (long)dimensions[0].Width * dimensions[0].Height;
+            decodedPixels = checked(decodedPixels + (long)dimensions[0].Width * dimensions[0].Height);
             if (item.Type == codec)
             {
                 var configs = values.Where(p => p.Type == (heif ? "hvcC" : "av1C")).ToArray();
@@ -181,7 +181,7 @@ internal static class AvifPreflight
         Validation.Require(roots.Length == 1 && roots[0].Id == primary, ImageErrorCode.UnsupportedAnimation, "Víceobrazový AVIF není podporován.");
         Validation.Require(associations.TryGetValue(primary, out var primaryProperties), ImageErrorCode.InvalidImage, "AVIF primary nemá vlastnosti.");
         var size = primaryProperties!.Select(a => properties[a.Index]).Single(p => p.Type == "ispe");
-        Validation.Require(decodedPixels <= (long)size.Width * size.Height * 4,
+        Validation.Require(decodedPixels <= checked((long)size.Width * size.Height * 4L),
             ImageErrorCode.ResourceLimit, "Souhrn pomocných nebo dlaždicových AVIF obrazů překračuje pracovní pixelový limit.");
         var display = primaryProperties.Select(a => properties[a.Index].Clean).SingleOrDefault(p => p != null);
         return new(ImageFileFormat.Avif, display?.Width ?? size.Width, display?.Height ?? size.Height, 8);

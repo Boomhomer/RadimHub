@@ -143,7 +143,7 @@ internal static class IccOperationTests
             // Limits are checked before allocation, the enlargement of a canvas needs no upscale permission.
             // A fixed over-limit size is refused by the validation of the steps, before any decoding.
             Check(await Fails(source, Canvas() with { Width = 16_000, Height = 16_000 }) is { Code: ImageErrorCode.InvalidOptions } e && e.Message.Contains("limit"), "Over-limit canvas");
-            Check(await Fails(source, Canvas() with { Mode = CanvasMode.Relative, Width = 16_384, Height = 0 }) is { Code: ImageErrorCode.ResourceLimit }, "Over-limit relative canvas");
+            Check(await Fails(source, Canvas() with { Mode = CanvasMode.Relative, Width = ImageProcessingLimits.DefaultMaxDimension, Height = 0 }) is { Code: ImageErrorCode.ResourceLimit }, "Over-limit relative canvas");
             Check(new ImageEditPipeline([Canvas() with { Width = 20_000, Height = 10, Enabled = false }]).Problems().Count == 1, "Disabled over-limit canvas accepted");
             foreach (var step in new CanvasOperation[]
             {
@@ -195,7 +195,7 @@ internal static class IccOperationTests
                 using (var image = await Converted(hole, Step(new() { Mode = ImageResizeMode.Pad, Width = 30, Height = 30, PaddingColor = RgbaColor.White }) with { PadAnchor = anchor }))
                     Check(Pixel(image, anchor == CropAnchor.Center ? 20 : 15, anchor == CropAnchor.Center ? 15 : 5) is { R: 255, G: 255, B: 255, A: 255 }, anchor + ": Pad changed its composition");
             Check(new ImageEditPipeline([new BorderOperation(Guid.NewGuid()) { Edges = new(0, 0, 101, 0), Unit = GeometryUnit.Percent }]).Problems().Count == 1);
-            Check(await Fails(source, new BorderOperation(Guid.NewGuid()) { Edges = new(16_384, 0, 0, 0) }) is { Code: ImageErrorCode.ResourceLimit }, "Border limit");
+            Check(await Fails(source, new BorderOperation(Guid.NewGuid()) { Edges = new(ImageProcessingLimits.DefaultMaxDimension, 0, 0, 0) }) is { Code: ImageErrorCode.ResourceLimit }, "Border limit");
         });
 
         await test("IC-C pipeline of geometry steps through the batch engine with repetition and prediction", async () =>

@@ -37,22 +37,23 @@ internal static class EngineRuntime
                       <policy domain="coder" rights="read" pattern="XC" />
                       <policy domain="path" rights="none" pattern="@*" />
                       <policy domain="resource" name="map" value="0" />
-                      <policy domain="resource" name="memory" value="192MiB" />
-                      <policy domain="resource" name="disk" value="512MiB" />
-                      <policy domain="resource" name="width" value="16384" />
-                      <policy domain="resource" name="height" value="16384" />
+                      <policy domain="resource" name="memory" value="1GiB" />
+                      <policy domain="resource" name="disk" value="4GiB" />
+                      <policy domain="resource" name="width" value="32768" />
+                      <policy domain="resource" name="height" value="32768" />
                       <policy domain="resource" name="list-length" value="32" />
                     </policymap>
                     """;
                 MagickNET.Initialize(files, config);
                 MagickNET.SetTempDirectory(cache);
-                ResourceLimits.Memory = 192UL * 1024 * 1024;
-                ResourceLimits.Disk = 512UL * 1024 * 1024;
-                ResourceLimits.Area = 32_000_000;
-                ResourceLimits.Width = 16_384; ResourceLimits.Height = 16_384;
-                ResourceLimits.Thread = 1; ResourceLimits.ListLength = 32;
-                ResourceLimits.MaxProfileSize = 4UL * 1024 * 1024;
-                ResourceLimits.MaxMemoryRequest = 192UL * 1024 * 1024;
+                ResourceLimits.Memory = 1024UL * 1024 * 1024;
+                ResourceLimits.Disk = 4UL * 1024 * 1024 * 1024;
+                ResourceLimits.Area = 1024UL * 1024 * 1024;
+                ResourceLimits.Width = ImageProcessingLimits.DefaultMaxDimension;
+                ResourceLimits.Height = ImageProcessingLimits.DefaultMaxDimension;
+                ResourceLimits.Thread = 1; ResourceLimits.ListLength = ImageProcessingLimits.DefaultMaxFrames;
+                ResourceLimits.MaxProfileSize = (ulong)ImageProcessingLimits.DefaultMaxProfileBytes;
+                ResourceLimits.MaxMemoryRequest = 1024UL * 1024 * 1024;
                 _root = root;
                 AppDomain.CurrentDomain.ProcessExit += (_, _) =>
                 {

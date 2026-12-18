@@ -156,8 +156,11 @@ public sealed partial class ImageProcessor
             else pipeline.Apply(image, _limits, token, warnings);
             Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
             ImageTransforms.Metadata(image, options, warnings);
-            totalPixels += (long)image.Width * image.Height;
-            Validation.Require(totalPixels <= _limits.MaxPixels, ImageErrorCode.ResourceLimit, "Výstup překračuje limit pixelů.");
+            Validation.Dimensions(image.Width, image.Height, _limits);
+            Validation.CodecDimensions(image.Width, image.Height, options.Format);
+            totalPixels = checked(totalPixels + (long)image.Width * image.Height);
+            Validation.Require(totalPixels <= _limits.MaxPixels, ImageErrorCode.ResourceLimit,
+                $"Součet pixelů výstupu ({Validation.FormatMpx(totalPixels)}) překračuje limit {Validation.FormatMpx(_limits.MaxPixels)}. Zmenšete rozměry obrázku.");
             ImageTransforms.ConfigureEncoding(image, options);
             image.Progress -= onProgress;
             image.Progress += onProgress;
