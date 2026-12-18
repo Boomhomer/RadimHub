@@ -24,7 +24,8 @@ internal sealed partial class Workspace
             Multiline = true, Text = graphic.Text, MaxLength = 4096, BorderStyle = BorderStyle.FixedSingle,
             BackColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Fill)),
             ForeColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Ink)),
-            Font = new Font(graphic.Style.Family, Math.Clamp(graphic.Style.Size * .72f, 9f, 22f)),
+            Font = new Font(graphic.Style.Family, Math.Clamp(graphic.Style.Size * .72f, 9f, 22f),
+                (graphic.Style.Bold ? FontStyle.Bold : FontStyle.Regular) | (graphic.Style.Italic ? FontStyle.Italic : FontStyle.Regular)),
             ScrollBars = ScrollBars.Vertical, AccessibleName = "Text komentáře"
         };
         canvas.Controls.Add(field);

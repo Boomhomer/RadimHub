@@ -463,6 +463,12 @@ internal sealed partial class Workspace
         menu.Show(canvas, p);
     }
 
+    private static bool HasFocusedTextInput(Control control)
+    {
+        if (control.Focused && (control is TextBoxBase || control is ComboBox { DropDownStyle: not ComboBoxStyle.DropDownList })) return true;
+        return control.Controls.Cast<Control>().Any(child => child.ContainsFocus && HasFocusedTextInput(child));
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
         if (key == Keys.F1)
@@ -482,6 +488,12 @@ internal sealed partial class Workspace
         {
             Finish(key == Keys.Escape);
             canvas.Focus();
+            return true;
+        }
+        if (key == Keys.Escape && (graphicText.ContainsFocus || relationLabel.ContainsFocus || contentNote.ContainsFocus || contentLink.ContainsFocus
+            || graphicOpacity.ContainsFocus || graphicWeight.ContainsFocus || graphicSize.ContainsFocus || graphicThickness.ContainsFocus || relationWidth.ContainsFocus))
+        {
+            SyncInspector();
             return true;
         }
         if (key == Keys.Escape)
@@ -512,6 +524,9 @@ internal sealed partial class Workspace
             }
             return base.ProcessCmdKey(ref msg, key);
         }
+        if (HasFocusedTextInput(this) && key is (Keys.Control | Keys.C) or (Keys.Control | Keys.X) or (Keys.Control | Keys.V)
+            or (Keys.Control | Keys.A) or (Keys.Control | Keys.Z) or (Keys.Control | Keys.Y) or (Keys.Control | Keys.Shift | Keys.Z))
+            return base.ProcessCmdKey(ref msg, key);
         switch (key)
         {
             case Keys.Control | Keys.C when canvas.Focused: CopySelection(false); break;

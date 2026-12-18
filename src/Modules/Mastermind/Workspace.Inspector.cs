@@ -415,6 +415,7 @@ internal sealed partial class Workspace
         AddLabeledRow(grid, "K tématu", relationToLabel);
 
         relationLabel = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        relationLabel.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
         relationLabel.Leave += (_, _) => EditRelation(r => r with { Label = relationLabel.Text });
         relationLabel.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditRelation(r => r with { Label = relationLabel.Text }); } };
         AddLabeledRow(grid, "Popisek", relationLabel);
@@ -427,7 +428,8 @@ internal sealed partial class Workspace
         AddLabeledRow(grid, "Barva", relationColor);
         relationWidth = new ThemedNumberBox(1, 12, "Síla linky");
         themedNumbers.Add(relationWidth);
-        relationWidth.Input.ValueChanged += (_, _) => EditRelation(r => r with { Thickness = (int)relationWidth.Input.Value });
+        relationWidth.Input.ValueChanged += (_, _) => { if (!syncing) timer.Start(); };
+        relationWidth.Input.Validated += (_, _) => EditRelation(r => r with { Thickness = (int)relationWidth.Input.Value });
         AddLabeledRow(grid, "Síla linky", relationWidth);
         relationStroke = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
         relationStroke.Items.AddRange(["Plná", "Čárkovaná", "Tečkovaná"]);
@@ -465,6 +467,7 @@ internal sealed partial class Workspace
     {
         var grid = CreateSection(ctxGraphic, "Vlastnosti objektu", out _, topDivider: false);
         graphicText = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        graphicText.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
         graphicText.Leave += (_, _) => EditGraphic(g => g with { Text = graphicText.Text });
         graphicText.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditGraphic(g => g with { Text = graphicText.Text }); } };
         AddLabeledRow(grid, "Text", graphicText);
@@ -483,7 +486,8 @@ internal sealed partial class Workspace
         {
             var box = new ThemedNumberBox(min, max, label + " objektu");
             themedNumbers.Add(box);
-            box.Input.ValueChanged += (_, _) => EditGraphic(g => g with { Style = set(g.Style, (int)box.Input.Value) });
+            box.Input.ValueChanged += (_, _) => { if (!syncing) timer.Start(); };
+            box.Input.Validated += (_, _) => EditGraphic(g => g with { Style = set(g.Style, (int)box.Input.Value) });
             AddLabeledRow(grid, label, box);
             return box;
         }
@@ -563,9 +567,43 @@ internal sealed partial class Workspace
         ApplyNodeContent(n => n with { Picture = null, HasPicture = false });
     }
 
-    internal void CommitInspectorContent()
+    private Map PendingGraphicInspector(Map map)
     {
-        if (syncing || !contentTextDirty || contentBoundNodeId is not Guid nodeId) return;
+        if (selectedGraphic is Guid id && map.Graphics.FirstOrDefault(g => g.Id == id) is { } graphic && graphicText != null)
+        {
+            var updated = graphic;
+            if (graphicText.ContainsFocus) updated = updated with { Text = graphicText.Text };
+            if (graphicOpacity.ContainsFocus) updated = updated with { Style = updated.Style with { Opacity = (int)graphicOpacity.Input.Value } };
+            if (graphicWeight.ContainsFocus) updated = updated with { Style = updated.Style with { Weight = (int)graphicWeight.Input.Value } };
+            if (graphicSize.ContainsFocus) updated = updated with { Style = updated.Style with { Size = (int)graphicSize.Input.Value } };
+            if (graphicThickness.ContainsFocus) updated = updated with { Style = updated.Style with { Thickness = (int)graphicThickness.Input.Value } };
+            if (updated != graphic) return map with { Graphics = map.Graphics.Select(g => g.Id == id ? updated : g).ToArray() };
+        }
+        if (selectedRelation is { } relation && map.Relations.Contains(relation) && relationLabel != null)
+        {
+            var updated = relation;
+            if (relationLabel.ContainsFocus) updated = updated with { Label = relationLabel.Text };
+            if (relationWidth.ContainsFocus) updated = updated with { Thickness = (int)relationWidth.Input.Value };
+            if (updated != relation) return map with { Relations = map.Relations.Select(r => r == relation ? updated : r).ToArray() };
+        }
+        return map;
+    }
+
+    internal void CommitInspectorContent(bool includeGraphic = true)
+    {
+        if (syncing) return;
+        if (includeGraphic)
+        {
+            var pending = PendingGraphicInspector(Document);
+            if (!ReferenceEquals(pending, Document))
+            {
+                var previousRelation = selectedRelation;
+                if (selectedRelation is { } selected && pending.Relations.FirstOrDefault(r => r.From == selected.From && r.To == selected.To) is { } updated)
+                    selectedRelation = updated;
+                if (!Apply(pending)) selectedRelation = previousRelation;
+            }
+        }
+        if (!contentTextDirty || contentBoundNodeId is not Guid nodeId) return;
         contentTextDirty = false;
         var current = Document.Nodes.FirstOrDefault(n => n.Id == nodeId);
         if (current == null) return;

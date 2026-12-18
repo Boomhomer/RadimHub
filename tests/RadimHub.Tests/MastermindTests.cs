@@ -385,7 +385,7 @@ internal static partial class MastermindTests
         Check(marqueeSelection.Contains(map.RootId) && marqueeSelection.Contains(map.Nodes[1].Id));
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "Marquee.png"));
-        type.GetMethod("EndMarquee", fields)!.Invoke(workspace, [true]);
+        Key(Keys.Escape);
         Check(marqueeSelection.SetEquals(originalSelection));
         type.GetMethod("SelectNodes", fields)!.Invoke(workspace, [new[] { map.RootId, map.Nodes[1].Id }]);
         type.GetField("marqueeOriginal", fields)!.SetValue(workspace, new[] { map.RootId, map.Nodes[1].Id });
@@ -394,6 +394,36 @@ internal static partial class MastermindTests
         type.GetMethod("UpdateMarquee", fields)!.Invoke(workspace, [Screen(targetBox.Right + 5, targetBox.Bottom + 5)]);
         Check(marqueeSelection.SetEquals(originalSelection));
         type.GetMethod("EndMarquee", fields)!.Invoke(workspace, [false]);
+
+        foreach (var mode in Enum.GetValues<Structure>())
+        {
+            workspace.LoadMap(Geometry.Switch(map, mode), null, false);
+            var modeGeometry = (Geometry)type.GetField("scene", fields)!.GetValue(workspace)!;
+            var target = modeGeometry.Boxes[map.Nodes[1].Id].Bounds;
+            var selectionCanvas = (Control)type.GetField("canvas", fields)!.GetValue(workspace)!;
+            foreach (float zoom in new[] { .3f, 1f, 2f })
+            {
+                var middle = new Point(selectionCanvas.Width / 2, selectionCanvas.Height / 2);
+                marqueeView.Zoom(middle, zoom / marqueeView.Scale);
+                marqueeView.Pan(middle.X - target.MidX * marqueeView.Scale - marqueeView.Origin.X,
+                    middle.Y - target.MidY * marqueeView.Scale - marqueeView.Origin.Y);
+                type.GetField("start", fields)!.SetValue(workspace, Screen(target.Left - 5, target.Top - 5));
+                type.GetField("marqueeOriginal", fields)!.SetValue(workspace, originalSelection);
+                type.GetField("marqueeSubtract", fields)!.SetValue(workspace, false);
+                type.GetField("marquee", fields)!.SetValue(workspace, true);
+                type.GetMethod("UpdateMarquee", fields)!.Invoke(workspace, [Screen(target.Right + 5, target.Bottom + 5)]);
+                Check(marqueeSelection.Contains(map.Nodes[1].Id) && marqueeSelection.Contains(map.RootId));
+                if (mode == Structure.Tree)
+                {
+                    Application.DoEvents();
+                    Capture(form, Path.Combine(folder, $"Marquee-{zoom:0.0}.png"));
+                }
+                Key(Keys.Escape);
+                Check(marqueeSelection.SetEquals(originalSelection));
+                Check(!((History)type.GetField("history", fields)!.GetValue(workspace)!).CanUndo);
+            }
+        }
+        workspace.LoadMap(Geometry.Switch(map, Structure.Tree), null, false);
 
         // Graphic objects use the common geometry and editor context, without changing node hierarchy.
         var graphicMembers = map.Nodes.Where(n => n.ParentId == map.Nodes[1].Id).Take(2).Select(n => n.Id).ToArray();
@@ -470,6 +500,31 @@ internal static partial class MastermindTests
         Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == "Přímá úprava");
         Key(Keys.Control | Keys.Z);
         Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == callout.Text);
+        type.GetMethod("SelectGraphic", fields)!.Invoke(workspace, [callout.Id]);
+        var graphicField = (TextBox)type.GetField("graphicText", fields)!.GetValue(workspace)!;
+        graphicField.Focus(); graphicField.Text = "Rozepsaný komentář";
+        var beforeTextShortcut = workspace.Document;
+        type.GetMethod("ProcessCmdKey", fields)!.Invoke(workspace, [new Message(), Keys.Control | Keys.Z]);
+        Check(ReferenceEquals(beforeTextShortcut, workspace.Document));
+        workspace.WriteDraft();
+        Check(MapFile.Read(calloutRecovery, out _, true).Map.Graphics.Single(g => g.Id == callout.Id).Text == "Rozepsaný komentář");
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == callout.Text);
+        workspace.CommitInspectorContent();
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == "Rozepsaný komentář");
+        dragCanvas.Focus();
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == callout.Text);
+        var graphicNumber = (ThemedNumberBox)type.GetField("graphicSize", fields)!.GetValue(workspace)!;
+        graphicNumber.Input.Focus();
+        graphicNumber.Input.Value = 17; graphicNumber.Input.Value = 18; graphicNumber.Input.Value = 19;
+        workspace.CommitInspectorContent();
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Style.Size == 19);
+        dragCanvas.Focus();
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Style.Size == callout.Style.Size);
+        graphicField.Focus(); graphicField.Text = "Zrušit editaci";
+        Key(Keys.Escape);
+        Check(graphicField.Text == callout.Text && workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == callout.Text);
 
         // Capture 200-node Organization chart (compact hanging subtrees) + verify practical readability & navigation
         form.SetTheme(HubTheme.Light);
@@ -553,9 +608,12 @@ internal static partial class MastermindTests
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "RelationContext.png"));
         var relationText = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Popisek");
+        relationText.Focus();
         relationText.Text = "Upravený vztah";
-        typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(relationText, [EventArgs.Empty]);
+        workspace.WriteDraft();
+        Check(MapFile.Read(calloutRecovery, out _, true).Map.Relations.Last().Label == "Upravený vztah");
+        Check(workspace.Document.Relations.Contains(rel));
+        workspace.CommitInspectorContent();
         rel = rel with { Label = "Upravený vztah" };
         Check(workspace.Document.Relations.Contains(rel));
         Children(workspace).OfType<Button>().Single(b => b.Text == "Prohodit směr").PerformClick();
