@@ -92,9 +92,13 @@ internal static class MastermindTests
         string path = Path.Combine(dir, "Žluťoučký.mmind");
         string copy = Path.Combine(dir, "recovery.mmind");
         var map = Sample(200);
+        var objectId = Guid.NewGuid();
+        map = map with { Graphics = [new GraphicObject(objectId, GraphicKind.Callout, [map.Nodes[1].Id]) { Text = "Test" }] };
         var source = MapFile.Write(path, map, null);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
+        Check(doc.Version == 3);
+        Check(doc.Map.Graphics.Length == 1 && doc.Map.Graphics[0].Id == objectId && doc.Map.Graphics[0].Text == "Test");
         Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId
             && doc.Map.DocumentId == map.DocumentId);
         var edited = map with { Background = 0xff0000 };
@@ -490,6 +494,26 @@ internal static class MastermindTests
     public static void Model()
     {
         var map = Sample(25);
+        var siblings = map.Nodes.Where(n => n.ParentId == map.Nodes[1].Id).OrderBy(n => n.Order).ToArray();
+        var boundary = new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [siblings[0].Id, siblings[1].Id]);
+        var summary = new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, [siblings[0].Id, siblings[1].Id]);
+        var callout = new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [siblings[0].Id]);
+        var decorated = map with { Graphics = [boundary, summary, callout] };
+        decorated.Validate();
+        Reject(() => (decorated with { Graphics = [summary with { Members = [siblings[0].Id, siblings[2].Id] }] }).Validate());
+        Reject(() => (decorated with { Graphics = [callout with { Members = [Guid.NewGuid()] }] }).Validate());
+        Reject(() => (decorated with { Graphics = [boundary, boundary] }).Validate());
+        var graphicHistory = new History(decorated);
+        graphicHistory.Apply(decorated.Delete([siblings[0].Id]));
+        Check(graphicHistory.Current.Graphics.Length == 1 && graphicHistory.Current.Graphics[0].Members.SequenceEqual([siblings[1].Id]));
+        graphicHistory.Undo();
+        Check(graphicHistory.Current.Graphics.Length == 3);
+        var otherSheet = decorated.AddSheet("Other");
+        Check(otherSheet.Graphics.Length == 0 && otherSheet.OpenSheet(decorated.SheetId).Graphics.Length == 3);
+        var rootSummary = new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, [map.Nodes[1].Id, map.Nodes[2].Id]);
+        var tree = map with { Layout = Structure.Tree, Graphics = [rootSummary] };
+        tree.Validate();
+        Check(Geometry.Switch(tree, Structure.Mind).Graphics.Length == 0);
         var a = map.Nodes[1].Id;
         var b = map.Nodes[5].Id;
         Reject(() => map.Attach([a], b));

@@ -767,31 +767,32 @@ Bez závěrečného souhlasu uživatele:
 
 **Zahaj implementaci a pokračuj samostatně až do dokončení kvalifikovaného kandidáta Mastermind 0.3.0.**
 
+
 ---
 
-## Stav p?ed?n? ? 18. 12. 2026
+## Stav předání – 18. 12. 2026
 
-**Verdikt: NO-GO.** Etapa byla zah?jena, implementace ani kvalifikace nejsou dokon?eny. ??dn? produktov? soubory nebyly zm?n?ny; verze Mastermindu z?st?v? 0.2.0, Shellu 0.13.0. Kandid?t, demonstra?n? mapa, screenshoty ani exporty t?to etapy dosud neexistuj?.
+**Verdikt: NO-GO.** Implementace a kvalifikace nejsou dokončeny. Výchozí `main` byl `77270af33d869829b5b6eed4f8b1a2d1c257d1f5`; větev byla založena z tohoto commitu a schválené zadání je uvedeno výše. Nesouvisející neversionovaný `migration/harvester/tools/__pycache__/` byl ponechán beze změny.
 
-**V?choz? stav:** v?tev `feature/mastermind-graphic-objects` zalo?ena z `main` na `77270af33d869829b5b6eed4f8b1a2d1c257d1f5`, kter? p?i zah?jen? odpov?dal `refs/heads/main` na origin. Nesouvisej?c? neversionovan? `migration/harvester/tools/__pycache__/` byl ponech?n beze zm?ny. Tento dokument zaznamen?v? ?pln? schv?len? zad?n? v??e.
+### Cílená inventura
 
-### Pr?b??n? c?len? inventura
+- `Map.cs` obsahuje uzly, čtyři struktury a historii snapshotů; `Sheets.cs` zajišťuje aktivní a ostatní listy a vztahy. Změny objektů se musí promítnout do přepínání listů, validace, mazání a historie.
+- `MapFile.cs` původně četl schémata 1 a 2 a zapisoval 2. Používá přísnou JSON validaci, ZIP s obrázky a atomickou výměnu s kontrolou revize. Zdrojový kód verze 0.2.0 přijímá pouze verze 1 a 2; praktický test odmítnutí nového dokumentu starým editorem dosud neproběhl.
+- `Geometry.cs` počítá viditelné uzly, rozsah a hit-test vztahů; `Renderer.cs` je společný renderer a `Export.cs` používá tentýž renderer i rozsah geometrie pro PNG a Skia PDF.
+- `Workspace.Input.cs` zajišťuje výběr, vstup, hit-test a zkratky; `Workspace.Inspector.cs` obsahuje kontexty uzlů a vztahů. Kolečko nad plátnem již mění zoom i bez Ctrl. Ctrl+C/X/V/D a F1 nejsou ve zpracování zkratek implementovány. Shell má vlastní Ctrl+Tab, Ctrl+W a Ctrl+1 až 9; interakci je třeba prakticky ověřit.
+- `MastermindTransfer.cs` a `tests/RadimHub.Tests/BackupV2/MastermindBackupTests.cs` představují existující integraci a testy Backup V2; záloha nových objektů a selektivní obnova dosud ověřeny nebyly.
 
-- `Map.cs` obsahuje uzly, ?ty?i struktury, operace nad v?tvemi a historii nem?nn?ch snapshot? `History`; `Sheets.cs` ukl?d? aktivn? list a ostatn? listy, vztahy a jejich validaci. P?i zaveden? objekt? je nutn? upravit p?ep?n?n? list?, validaci, maz?n? a detekci zm?n v historii spole?n?.
-- `MapFile.cs` ?te sch?mata 1 a 2, zapisuje 2, pou??v? p??snou JSON validaci, ZIP s obr?zky a atomickou v?m?nu s kontrolou revize. Zdrojov? k?d verze 0.2.0 explicitn? p?ij?m? pouze verze 1 a 2; praktick? test odm?tnut? dokumentu nov? verze star?m editorem dosud neprob?hl.
-- `Geometry.cs` po??t? viditeln? uzly, rozsah a hit-test vztah?; `Renderer.cs` je spole?n? renderer a `Export.cs` pou??v? tent?? renderer i rozsah geometrie pro PNG a Skia PDF. Nov? vrstvy a jejich rozsah proto mus? b?t sou??st? spole?n? geometrie/rendereru.
-- `Workspace.Input.cs` zaji??uje v?b?r, vstup, hit-test a zkratky; `Workspace.Inspector.cs` obsahuje kontexty uzl? a vztah?. Kole?ko nad pl?tnem ji? m?n? zoom i bez Ctrl. Ctrl+C/X/V/D a F1 nejsou v tamn?m zpracov?n? zkratek implementov?ny. Shell m? vlastn? Ctrl+Tab, Ctrl+W a Ctrl+1 a? 9; interakci se zkratkami je nutn? ov??it v b???c?m editoru.
-- `MastermindTransfer.cs` a `tests/RadimHub.Tests/BackupV2/MastermindBackupTests.cs` p?edstavuj? existuj?c? integraci a testy Backup V2; proveden? z?lohy nov?ch objekt? a selektivn? obnovy teprve ?ek?.
-
-### Stav blok? a ov??en?
+### Stav bloků
 
 | Blok | Stav |
 | --- | --- |
-| MM-GO-00 | Rozpracov?n: pouze po??te?n? inventura zdroj?; datov? model, sch?ma a testy chyb?. |
-| MM-GO-00B, MM-GO-01 a? MM-GO-07 | Nezah?jeny. |
+| MM-GO-00 | Rozpracován: inventura a první verze modelu, atributů vztahů, validace, návaznosti na historii a schématu 3. Není kvalifikován; kompatibilita a životní cyklus vyžadují další ověření. |
+| MM-GO-00B a MM-GO-01 až MM-GO-07 | Nezahájeny. |
 
-Nebyly spu?t?ny buildy, automatick? testy, star? editor, vizu?ln? ani v?konnostn? m??en?, export nebo Backup V2. Zdrojov? kontrola verz? nen? praktick?m d?kazem kompatibility. Posledn? ov??en? v?choz? commit je `77270af33d869829b5b6eed4f8b1a2d1c257d1f5`; navazuj?c? dokumenta?n? WIP commit neobsahuje implementaci.
+Průběžná verze nepředstavuje funkční editor nových objektů. Kandidát, demonstrační mapa, screenshoty ani exporty etapy neexistují. Verze Mastermindu zůstává 0.2.0 a Shellu 0.13.0; před vydáním je nutné postupovat podle schválených pravidel verzování. `artifacts/current` ani ostrý profil nebyly použity.
 
-### Doporu?en? pokra?ov?n?
+**Ověření rozpracované změny:** Release sestavení modulu a testovacího projektu prošlo bez chyb a varování. `--mastermind` prošel 4/4 za 17,66 s, včetně modelu, geometrie, uložení schématu 3 a vzorku formátu 1; předchozí spuštění mělo 3/4 kvůli chybějícímu adresáři pro testovací výstup, po jeho vytvoření testy prošly. Jde o cílený test, nikoliv kvalifikaci nových grafických funkcí. Ověření starým editorem, reprezentativní dokument 0.2.0, Backup V2 s objekty, vizuální matice a měření výkonu zůstávají neprovedeny.
 
-Doplnit c?lenou inventuru dle zad?n? a dokon?it MM-GO-00 jako konzistentn? celek: navrhnout per-listov? objekty a vztahov? atributy, validaci a migraci form?tu 3, zachovat atomick? ukl?d?n? a skute?n? ov??it odm?tnut? ve verzi 0.2.0. Pot? postupovat po schv?len?ch bloc?ch s c?len?m ov??en?m, commitem a pushem. Povinn? sc?n??e kompatibility, Backup V2, vizu?ln? matice, v?kon a izolovan? kandid?t z?st?vaj? otev?en?. `artifacts/current` ani ostr? profil nebyly pou?ity; p?i pokra?ov?n? je pro kandid?ta nutn? nov? izolovan? sestaven?.
+Poslední výchozí commit před těmito změnami je `1bbf25ab920fb45a62ea1791e9c910933b7ed92b`; navazující WIP commit obsahuje výše uvedený sestavený a cíleně ověřený rozpracovaný model.
+
+Další práce: dokončit a ověřit model a migraci včetně starých skutečných serializerů a odmítnutí schématu 3 editorem 0.2.0; následně dokončit všechny schválené bloky, uživatelské ovládání, testy, Backup V2, vizuální matici, výkon a izolovaného kandidáta. Na jiném počítači je nutné sestavení znovu vytvořit, protože `artifacts/` není v Gitu.

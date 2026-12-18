@@ -133,11 +133,11 @@ internal sealed class Geometry
 
     public static Map Switch(Map map, Structure layout)
     {
-        if (layout != Structure.Free) return map with { Layout = layout };
+        if (layout != Structure.Free) return (map with { Layout = layout }).PruneGraphics();
         // Include hidden descendants so unfolding later retains their positions.
         var all = new Geometry(map, true);
-        return map with { Layout = layout, Nodes = map.Nodes.Select(n =>
-            n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() };
+        return (map with { Layout = layout, Nodes = map.Nodes.Select(n =>
+            n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() }).PruneGraphics();
     }
 
     public const float SiblingGap = 20f;

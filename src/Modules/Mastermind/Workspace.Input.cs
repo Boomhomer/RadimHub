@@ -35,7 +35,7 @@ internal sealed partial class Workspace
     private void ReverseSelectedRelation()
     {
         if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
-        var reversed = new Relation(rel.To, rel.From);
+        var reversed = rel with { From = rel.To, To = rel.From };
         if (Apply(Document.ReverseRelation(rel)))
         {
             selectedRelation = reversed;
