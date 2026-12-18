@@ -240,6 +240,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterPathfinderPublished(Run, pathfinderExecutable, pathfinderEvidence);
         }
+        else if (args is ["--prism-published", var prismExecutable, var prismEvidence])
+        {
+            XmlRestorePlanTests.RegisterPrismPublished(Run, prismExecutable, prismEvidence);
+        }
         else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
         {
             XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);

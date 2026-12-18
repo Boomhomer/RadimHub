@@ -1,5 +1,15 @@
 # RadimHub.ImageProcessing
 
+## 0.3.0 – 2026-12-18
+
+Etapa **PRISM-PC (Performance & Capacity)**:
+
+- **Sjednocené kapacitní stropy:** výchozí limity zvýšeny na 1 GiB vstup, 2 GiB výstup, 250 Mpx a 32 768 px na stranu s kontrolovanou 64bitovou aritmetikou ve validaci, preflightu i pipeline (včetně ochrany `BMP int.MinValue` a více snímků). Formát WebP má explicitně vynucený kodekový limit 16 383 px.
+- **Oddělený náhled a spooling bez RAM kopií:** oddělené `ImageProcessingLimits.PreviewDefault` (512 MiB / 256 MiB / 100 Mpx / 32 768 px); `EncodeToTarget` a `ImagePreviewRenderer` používají dočasné soubory (`TemporaryFile`) místo držení zakódovaného souboru v `MemoryStream`.
+- **Adaptivní rozpočet prostředků (`ResourceBudget`) a nativní konfigurace:** dynamické stropy `Memory` (256 MiB–4 GiB) a `Disk` (256 MiB–8 GiB s 2 GiB rezervou volného místa) nastavené jednou při startu bez souběžných závodů; malé operace (≤ 16 Mpx a ≤ 64 MiB) běží souběžně (2–4), velké operace se serializují výlučně napříč konzumenty (Prism, náhledy, `SvgRasterizer`, Synapse). Bezpečnostní politika ImageMagicku (`map=0`, zakázané delegáty/filtry/`@*`, `Thread=1`, `ListLength=32`) zůstává zachována; přidán úklid osiřelých cache složek (`.owner.lock`).
+- **Diagnostika a zachování přísnějších konzumentů:** srozumitelné české chybové zprávy rozlišují limit vstupu/výstupu, rozměru, pixelů, kodeku WebP, RAM, diskové cache, poškozený vstup a plný disk. Přísnější limity `RadimHub.ImageDownloading` / Synapse (64 MiB / 32 MiB / 16 384 px / 32 Mpx) zůstávají beze změny.
+- **Zbývající omezení:** WebP 16 383 px (limit VP8/libwebp), skutečná proveditelnost extrémních rozměrů závisí na dostupné fyzické RAM a volném disku (rezerva 2 GiB), `Thread=1` zachováno pro stabilitu špičky paměti.
+
 ## 0.2.0 – 2026-12-09
 
 - Pipeline obrazových operací s pevnou kostrou a řaditelnými úpravami; geometrie (rozměry, ořez, automatický ořez, plátno, okraje), filtry převzorkování pro každou změnu rozměru (IC-B, IC-C).
