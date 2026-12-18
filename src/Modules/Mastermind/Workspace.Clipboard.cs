@@ -17,6 +17,7 @@ internal sealed partial class Workspace
 
     private void CopySelection(bool cut)
     {
+        CommitInspectorContent();
         if (selected.Count == 0 || cut && selected.Contains(Document.RootId)) return;
         try
         {
@@ -57,6 +58,7 @@ internal sealed partial class Workspace
 
     private void DuplicateSelection()
     {
+        CommitInspectorContent();
         if (selected.Count == 0 || selected.Contains(Document.RootId)) return;
         try
         {
