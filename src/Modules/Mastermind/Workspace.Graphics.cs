@@ -19,14 +19,21 @@ internal sealed partial class Workspace
         var graphic = visual.Object;
         editId = id;
         editingGraphic = true;
+        int bgRgb = graphic.Kind == GraphicKind.Boundary && graphic.Style.Opacity < 60 ? Document.Background : graphic.Style.Fill;
         var field = editing = new TextBox
         {
             Multiline = true, Text = graphic.Text, MaxLength = 4096, BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Fill)),
+            BackColor = Color.FromArgb(255, Color.FromArgb(bgRgb)),
             ForeColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Ink)),
             Font = new Font(graphic.Style.Family, Math.Clamp(graphic.Style.Size * .72f, 9f, 22f),
                 (graphic.Style.Bold ? FontStyle.Bold : FontStyle.Regular) | (graphic.Style.Italic ? FontStyle.Italic : FontStyle.Regular)),
-            ScrollBars = ScrollBars.Vertical, AccessibleName = "Text komentáře"
+            ScrollBars = ScrollBars.Vertical,
+            AccessibleName = graphic.Kind switch
+            {
+                GraphicKind.Callout => "Text komentáře",
+                GraphicKind.Summary => "Text souhrnu",
+                _ => "Nadpis ohraničení"
+            }
         };
         canvas.Controls.Add(field);
         RepositionInlineEditor();
@@ -41,8 +48,24 @@ internal sealed partial class Workspace
         if (selected.Count == 0 || kind == GraphicKind.Callout && selected.Count != 1) return;
         var members = branch ? Document.Branches(selected).ToArray() : selected.ToArray();
         if (kind == GraphicKind.Summary && !GraphicMembership.ValidSummary(Document.Active, members)) return;
-        var style = new Style { Fill = 0xe7efff, Border = 0x6987c1, Ink = 0x233555,
-            Opacity = kind == GraphicKind.Boundary ? 20 : 100 };
+        bool darkBg = Renderer.IsDarkColor(Document.Background);
+        var style = darkBg
+            ? new Style
+            {
+                Fill = kind == GraphicKind.Boundary ? 0x3a527a : 0x26324d,
+                Border = 0x7aa2f7,
+                Line = 0x7aa2f7,
+                Ink = 0xe7eaff,
+                Opacity = kind == GraphicKind.Boundary ? 25 : 100
+            }
+            : new Style
+            {
+                Fill = 0xe7efff,
+                Border = 0x6987c1,
+                Line = 0x6987c1,
+                Ink = 0x233555,
+                Opacity = kind == GraphicKind.Boundary ? 20 : 100
+            };
         var item = new GraphicObject(Guid.NewGuid(), kind, members) { Style = style,
             Text = kind == GraphicKind.Summary ? "Souhrn" : kind == GraphicKind.Callout ? "Komentář" : "" };
         if (kind == GraphicKind.Callout)
@@ -85,7 +108,8 @@ internal sealed partial class Workspace
                     : "Vyberte alespoň jedno téma.", "Členství objektu", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            EditGraphic(g => g with { Members = members });
+            if (members.Length != item.Members.Length || !members.ToHashSet().SetEquals(item.Members))
+                EditGraphic(g => g with { Members = members });
             dialog.Close();
         };
         dialog.Controls.Add(choices);

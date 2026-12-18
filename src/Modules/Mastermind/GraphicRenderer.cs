@@ -32,9 +32,12 @@ internal static partial class Renderer
 
     private static void DrawGraphic(SKCanvas canvas, GraphicVisual v, SKPaint paint, Structure layout)
     {
+        var s = v.Object.Style;
+        using var connectorDash = s.Stroke == Stroke.Solid ? null : SKPathEffect.CreateDash(s.Stroke == Stroke.Dashed ? [8, 6] : [1, 5], 0);
         paint.Style = SKPaintStyle.Stroke;
-        paint.Color = ColorOf(v.Object.Style.Line);
-        paint.StrokeWidth = v.Object.Style.Thickness;
+        paint.Color = ColorOf(s.Line);
+        paint.StrokeWidth = s.Thickness;
+        paint.PathEffect = connectorDash;
         if (v.Object.Kind == GraphicKind.Callout)
         {
             bool vertical = Math.Abs(v.Bounds.MidY - v.Members.MidY) > Math.Abs(v.Bounds.MidX - v.Members.MidX);
@@ -48,16 +51,23 @@ internal static partial class Renderer
         else if (layout == Structure.Organization)
         {
             float y = v.Bounds.Top - 18;
+            float tick = 10f;
+            canvas.DrawLine(v.Members.Left, y - tick, v.Members.Left, y, paint);
             canvas.DrawLine(v.Members.Left, y, v.Members.Right, y, paint);
+            canvas.DrawLine(v.Members.Right, y, v.Members.Right, y - tick, paint);
             canvas.DrawLine(v.Members.MidX, y, v.Bounds.MidX, v.Bounds.Top, paint);
         }
         else
         {
             bool left = v.Bounds.MidX < v.Members.MidX;
             float x = left ? v.Bounds.Right + 18 : v.Bounds.Left - 18;
+            float tick = left ? 10f : -10f;
+            canvas.DrawLine(x + tick, v.Members.Top, x, v.Members.Top, paint);
             canvas.DrawLine(x, v.Members.Top, x, v.Members.Bottom, paint);
+            canvas.DrawLine(x, v.Members.Bottom, x + tick, v.Members.Bottom, paint);
             canvas.DrawLine(x, v.Members.MidY, left ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
         }
+        paint.PathEffect = null;
         DrawGraphicFill(canvas, v, paint);
         DrawGraphicOutline(canvas, v, paint);
         DrawGraphicText(canvas, v, v.Bounds, paint);

@@ -234,6 +234,7 @@ internal sealed partial class Workspace
         multiBoundaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Boundary, false);
         multiFlow.Controls.Add(multiBoundaryButton);
         multiSummaryButton = new FluentButton { Text = "Přidat souhrn", Dock = DockStyle.Fill, Height = 30 };
+        tips.SetToolTip(multiSummaryButton, "Vyberte alespoň dva souvislé sourozence se stejným rodičem.");
         multiSummaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Summary, false);
         multiFlow.Controls.Add(multiSummaryButton);
         multiFlow.Controls.Add(foldBtn);
@@ -638,10 +639,12 @@ internal sealed partial class Workspace
                 graphicWeight.Input.Value = graphic.Style.Weight;
                 graphicSize.Input.Value = graphic.Style.Size;
                 graphicFont.SelectedItem = graphic.Style.Family;
+                if (graphicFont.SelectedIndex < 0 && graphicFont.Items.Count > 0) graphicFont.SelectedIndex = 0;
                 graphicBold.Checked = graphic.Style.Bold;
                 graphicItalic.Checked = graphic.Style.Italic;
                 graphicLine.Rgb = graphic.Style.Line;
                 graphicThickness.Input.Value = graphic.Style.Thickness;
+                graphicLine.Enabled = graphicThickness.Enabled = graphic.Kind != GraphicKind.Boundary;
                 graphicStroke.SelectedIndex = (int)graphic.Style.Stroke;
                 graphicShape.SelectedIndex = graphic.Style.Shape == Shape.Rectangle ? 1 : 0;
                 graphicMembers.Visible = graphic.Kind != GraphicKind.Callout;
@@ -676,7 +679,8 @@ internal sealed partial class Workspace
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
                 canvasGridToggle.Checked = showGrid;
-                canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů";
+                canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
+                    (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
                 RefreshInspectorGalleries();
                 contentBoundNodeId = null;
                 contentTextDirty = false;

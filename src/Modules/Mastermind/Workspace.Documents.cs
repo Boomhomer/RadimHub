@@ -54,6 +54,7 @@ internal sealed partial class Workspace
         {
             history.Navigate(id);
             selectedRelation = null;
+            selectedGraphic = null;
             selected.Clear();
             selected.Add(Document.RootId);
             RefreshMap(true);

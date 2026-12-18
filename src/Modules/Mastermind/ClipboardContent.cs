@@ -15,8 +15,12 @@ internal static class ClipboardContent
 
     internal static Map Copy(Map source, IEnumerable<Guid> selection)
     {
-        var tops = source.Tops(selection);
-        if (tops.Length == 0) throw new InvalidDataException("Není vybráno žádné téma.");
+        var rawTops = source.Tops(selection);
+        if (rawTops.Length == 0) throw new InvalidDataException("Není vybráno žádné téma.");
+        var byId = source.Nodes.ToDictionary(n => n.Id);
+        var tops = rawTops.GroupBy(id => byId[id].ParentId)
+            .SelectMany(group => group.OrderBy(id => byId[id].Order))
+            .ToArray();
         var ids = source.Branches(tops);
         var fragment = Map.New();
         var sourceGeometry = new Geometry(source, true);
@@ -27,9 +31,9 @@ internal static class ClipboardContent
             var positioned = n with { Manual = n.Manual ?? sourceGeometry.Boxes[n.Id].Center };
             return topOrder.TryGetValue(n.Id, out var i) ? positioned with { ParentId = root.Id, Order = i } : positioned;
         }).ToArray();
-        var result = fragment with { Layout = source.Layout == Structure.Free ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
+        var result = (fragment with { Layout = source.Layout == Structure.Free ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
             Relations = source.Relations.Where(r => ids.Contains(r.From) && ids.Contains(r.To)).ToArray(),
-            Graphics = source.Graphics.Where(g => g.Members.All(ids.Contains)).ToArray() };
+            Graphics = source.Graphics.Where(g => g.Members.All(ids.Contains)).ToArray() }).PruneGraphics();
         result.Validate();
         return result;
     }
@@ -59,8 +63,8 @@ internal static class ClipboardContent
         inserted = topNodes.Select(n => identities[n.Id]).ToArray();
         var relations = fragment.Relations.Select(r => r with { From = identities[r.From], To = identities[r.To] }).ToArray();
         var graphics = fragment.Graphics.Select(g => g with { Id = Guid.NewGuid(), Members = g.Members.Select(id => identities[id]).ToArray() }).ToArray();
-        var result = target with { Nodes = [.. target.Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), .. nodes],
-            Relations = [.. target.Relations, .. relations], Graphics = [.. target.Graphics, .. graphics] };
+        var result = (target with { Nodes = [.. target.Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), .. nodes],
+            Relations = [.. target.Relations, .. relations], Graphics = [.. target.Graphics, .. graphics] }).PruneGraphics();
         result.Validate();
         return result;
     }

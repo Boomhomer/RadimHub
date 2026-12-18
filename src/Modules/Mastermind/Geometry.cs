@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using SkiaSharp;
 
@@ -5,6 +6,8 @@ namespace RadimHub.Mastermind;
 
 internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren)
 {
+    private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Typefaces = new();
+
     public static string Badges(Node node)
     {
         string[] symbols = ["", "★", "⚑", "☀", "♥", "?", "!"];
@@ -17,13 +20,13 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
 
     public Position Center => new(Bounds.MidX, Bounds.MidY);
 
-    public static SKFont FontFor(Style s)
-    {
-        using var face = SKTypeface.FromFamilyName(s.Family,
-            s.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
-            s.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-        return new(face, s.Size) { Subpixel = true, LinearMetrics = true };
-    }
+    public static SKTypeface TypefaceFor(string family, bool bold = false, bool italic = false) =>
+        Typefaces.GetOrAdd((family, bold, italic), static key => SKTypeface.FromFamilyName(key.Family,
+            key.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
+            key.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+
+    public static SKFont FontFor(Style s) =>
+        new(TypefaceFor(s.Family, s.Bold, s.Italic), s.Size) { Subpixel = true, LinearMetrics = true };
 
     public static Box Measure(Node n, bool children)
     {
@@ -327,7 +330,9 @@ internal sealed partial class Geometry
                 {
                     var candidate = SKRect.Create(point.X - width / 2, point.Y + offset - height / 2, width, height);
                     chosen ??= candidate;
-                    if (Boxes.Values.Any(box => box.Bounds.IntersectsWith(candidate)) || relationLabels.Values.Any(r => r.IntersectsWith(candidate))) continue;
+                    if (Boxes.Values.Any(box => box.Bounds.IntersectsWith(candidate))
+                        || GraphicVisuals.Values.Any(v => v.Object.Kind != GraphicKind.Boundary && v.Bounds.IntersectsWith(candidate))
+                        || relationLabels.Values.Any(r => r.IntersectsWith(candidate))) continue;
                     chosen = candidate;
                     goto Placed;
                 }

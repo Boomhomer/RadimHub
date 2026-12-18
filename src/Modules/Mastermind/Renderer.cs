@@ -17,7 +17,7 @@ internal static partial class Renderer
     private static SKColor ColorOf(int rgb, int opacity = 100) =>
         new((uint)rgb | ((uint)(255 * opacity / 100) << 24));
 
-    private static bool IsDarkColor(int rgb)
+    internal static bool IsDarkColor(int rgb)
     {
         int r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
         return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
@@ -173,8 +173,10 @@ internal static partial class Renderer
             paint.PathEffect = null;
 
             // Subtle directional arrowhead at target endpoint
-            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, isSelected ? 9f : 7f);
-            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, p, paint.Color, isSelected ? 9f : 7f);
+            float arrowSize = Math.Max(7f, 5f + edge.Thickness * 1.5f) + (isSelected ? 2f : 0f);
+            float arrowWidth = Math.Max(2f, edge.Thickness);
+            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, arrowSize, arrowWidth);
+            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, p, paint.Color, arrowSize, arrowWidth);
 
             if (isSelected)
             {
@@ -274,8 +276,7 @@ internal static partial class Renderer
             var badges = Box.Badges(n);
             if (badges.Length > 0)
             {
-                using var face = SKTypeface.FromFamilyName("Segoe UI Symbol");
-                using var badgeFont = new SKFont(face, 16);
+                using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 16);
                 canvas.DrawText(badges, r.MidX, top + 18, SKTextAlign.Center, badgeFont, paint);
             }
             float y = r.MidY + box.Extra / 2 - (box.Lines.Length - 1) * box.LineHeight / 2
@@ -313,10 +314,16 @@ internal static partial class Renderer
         foreach (var edge in map.Relations)
         {
             if (!scene.TryRelationLabel(edge, out var label)) continue;
+            bool isSelected = overlay?.SelectedRelation == edge;
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(map.Background);
             canvas.DrawRoundRect(label, 4, 4, paint);
-            paint.Color = ColorOf(edge.Color);
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : ColorOf(edge.Color, 45);
+            paint.StrokeWidth = isSelected ? 1.8f : 1f;
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : ColorOf(edge.Color);
             using var font = Box.FontFor(new Style { Size = 14 });
             var lines = edge.Label.ReplaceLineEndings("\n").Split('\n');
             float y = label.Top + 4 - font.Metrics.Ascent;
@@ -395,7 +402,7 @@ internal static partial class Renderer
         }
     }
 
-    private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size)
+    private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size, float strokeWidth = 2f)
     {
         float dx = tip.X - ctrl.X, dy = tip.Y - ctrl.Y;
         float len = MathF.Sqrt(dx * dx + dy * dy);
@@ -406,7 +413,7 @@ internal static partial class Renderer
         var right = new SKPoint(tip.X - ux * size - px * size * .5f, tip.Y - uy * size - py * size * .5f);
         paint.Style = SKPaintStyle.Stroke;
         paint.Color = color;
-        paint.StrokeWidth = 2f;
+        paint.StrokeWidth = strokeWidth;
         canvas.DrawLine(left, tip, paint);
         canvas.DrawLine(right, tip, paint);
     }

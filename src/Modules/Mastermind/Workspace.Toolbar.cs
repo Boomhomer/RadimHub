@@ -173,16 +173,22 @@ internal sealed partial class Workspace
 
     private void ShowGraphicMenu()
     {
+        graphicMenu.ShowItemToolTips = true;
         graphicMenu.Items.Clear();
-        void Add(string label, bool enabled, Action action)
+        void Add(string label, bool enabled, Action action, string disabledReason = "")
         {
             var item = graphicMenu.Items.Add(label, null, (_, _) => action());
             item.Enabled = enabled;
+            if (!enabled && disabledReason.Length > 0) item.ToolTipText = disabledReason;
         }
-        Add("Ohraničení z výběru", selected.Count > 0, () => CreateGraphic(GraphicKind.Boundary, false));
-        Add("Ohraničení větve", selected.Count == 1, () => CreateGraphic(GraphicKind.Boundary, true));
-        Add("Souhrn", GraphicMembership.ValidSummary(Document.Active, selected), () => CreateGraphic(GraphicKind.Summary, false));
-        Add("Komentář", selected.Count == 1, () => CreateGraphic(GraphicKind.Callout, false));
+        Add("Ohraničení z výběru", selected.Count > 0, () => CreateGraphic(GraphicKind.Boundary, false),
+            "Vyberte alespoň jedno téma.");
+        Add("Ohraničení větve", selected.Count == 1, () => CreateGraphic(GraphicKind.Boundary, true),
+            "Vyberte právě jedno téma.");
+        Add("Souhrn", GraphicMembership.ValidSummary(Document.Active, selected), () => CreateGraphic(GraphicKind.Summary, false),
+            "Vyberte alespoň dva souvislé sourozence se stejným rodičem.");
+        Add("Komentář", selected.Count == 1, () => CreateGraphic(GraphicKind.Callout, false),
+            "Vyberte právě jedno téma.");
         graphicMenu.Show(graphicButton, new Point(0, graphicButton.Height));
     }
 

@@ -32,6 +32,11 @@ internal sealed partial class Workspace
         var hits = scene.Boxes.Values.Where(box => box.Bounds.IntersectsWith(world)).Select(box => box.Node.Id);
         var next = marqueeOriginal.ToHashSet();
         if (marqueeSubtract) next.ExceptWith(hits); else next.UnionWith(hits);
+        if (selected.SetEquals(next) && selectedRelation == null && selectedGraphic == null)
+        {
+            canvas.Invalidate();
+            return;
+        }
         SelectNodes(next.ToArray());
     }
 
@@ -229,7 +234,7 @@ internal sealed partial class Workspace
             {
                 SelectGraphic(graphicId);
                 if (e.Button == MouseButtons.Right) Context(e.Location);
-                else if (e.Clicks > 1 && Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
+                else if (e.Clicks > 1)
                 {
                     EditGraphicInline(graphicId);
                 }
@@ -297,6 +302,7 @@ internal sealed partial class Workspace
             if (marquee) { UpdateMarquee(e.Location); return; }
             if (draggingCallout && selectedGraphic is Guid graphicId)
             {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 4) return;
                 float dx = (e.X - start.X) / view.Scale, dy = (e.Y - start.Y) / view.Scale;
                 preview = Document with { Graphics = Document.Graphics.Select(g => g.Id == graphicId
                     ? g with { Offset = g.Offset.Move(dx, dy) } : g).ToArray() };
@@ -377,9 +383,15 @@ internal sealed partial class Workspace
             HitFoldBadge(b, point));
         var box = scene.Hit(point);
         Guid? nextNode = box?.Node.Id;
-        Relation? nextRel = box == null && foldHit == null
+        var topGraphic = scene.HitGraphic(point, false, 6 / Math.Max(.005f, view.Scale));
+        var borderGraphic = box == null && topGraphic == null ? scene.HitGraphic(point, true, 6 / Math.Max(.005f, view.Scale)) : null;
+        var hitGraphic = topGraphic ?? borderGraphic;
+        Relation? nextRel = box == null && foldHit == null && hitGraphic == null
             ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
-        canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
+        if (hitGraphic is Guid gid && scene.GraphicVisuals.TryGetValue(gid, out var graphicVisual))
+            canvas.Cursor = graphicVisual.Object.Kind == GraphicKind.Callout ? Cursors.SizeAll : Cursors.Hand;
+        else
+            canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
         if (nextNode != hoveredNode || nextRel != hoveredRelation)
         {
             hoveredNode = nextNode;
@@ -434,8 +446,11 @@ internal sealed partial class Workspace
             menu.Show(canvas, p);
             return;
         }
-        if (selectedGraphic != null)
+        if (selectedGraphic is Guid graphicId)
         {
+            Item("Upravit text    F2", () => EditGraphicInline(graphicId));
+            if (Document.Graphics.FirstOrDefault(g => g.Id == graphicId) is { Kind: not GraphicKind.Callout })
+                Item("Upravit členství…", EditGraphicMembers);
             Item("Odstranit grafický objekt    Del", DeleteGraphic);
             menu.Show(canvas, p);
             return;
@@ -456,8 +471,16 @@ internal sealed partial class Workspace
                 if (Document.Nodes.First(n => n.Id == Primary).Link.Length > 0) Item("Otevřít odkaz…", OpenLink);
             }
             if (selected.Count == 2) Item("Přidat / odstranit vztah", ToggleSelectedRelation);
+            Item("Kopírovat    Ctrl+C", () => CopySelection(false));
+            if (!selected.Contains(Document.RootId)) Item("Vyjmout    Ctrl+X", () => CopySelection(true));
+            if (selected.Count == 1) Item("Vložit    Ctrl+V", PasteSelection);
+            if (!selected.Contains(Document.RootId)) Item("Duplikovat    Ctrl+D", DuplicateSelection);
             Item("Sbalit / rozbalit    Mezerník", Fold);
             if (selected.Any(id => id != Document.RootId)) Item("Odstranit větev    Del", () => Apply(Document.Delete(selected)));
+        }
+        else
+        {
+            Item("Vložit    Ctrl+V", PasteSelection);
         }
         Item("Přizpůsobit    Ctrl+0", Fit);
         menu.Show(canvas, p);
@@ -475,10 +498,10 @@ internal sealed partial class Workspace
         {
             MessageBox.Show(this,
                 "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako.\n\n" +
-                "Témata: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit, Delete odstranit, mezerník sbalit nebo rozbalit.\n\n" +
+                "Témata a objekty: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit text, Delete odstranit, mezerník sbalit nebo rozbalit, šipky a Home navigace.\n\n" +
                 "Výběr a schránka: Ctrl+klik přepne výběr, Shift+tažení přidá, Ctrl+Shift+tažení odebere, Ctrl+A vybere vše; Ctrl+C kopíruje, Ctrl+X vyjme, Ctrl+V vloží, Ctrl+D duplikuje.\n\n" +
-                "Zobrazení: kolečko přiblíží, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, F11 přepne soustředění.\n\n" +
-                "Historie: Ctrl+Z zpět, Ctrl+Y nebo Ctrl+Shift+Z znovu. Escape zruší probíhající akci.",
+                "Zobrazení: kolečko nebo Ctrl+kolečko přiblíží, Ctrl++ / Ctrl+- přiblíží/oddálí, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, Ctrl+B knihovna, Ctrl+I inspektor, Ctrl+G mřížka, F11 nebo Ctrl+Shift+F soustředění.\n\n" +
+                "Historie a nápověda: Ctrl+Z zpět, Ctrl+Y nebo Ctrl+Shift+Z znovu, Escape zruší probíhající akci, F1 zobrazí tento přehled.",
                 "Klávesové zkratky Mastermindu", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return true;
         }
@@ -560,7 +583,10 @@ internal sealed partial class Workspace
             case Keys.Down when canvas.Focused: NavigateDirection(0, 1); break;
             case Keys.Left when canvas.Focused: NavigateDirection(-1, 0); break;
             case Keys.Right when canvas.Focused: NavigateDirection(1, 0); break;
-            case Keys.F2 when canvas.Focused: Edit(); break;
+            case Keys.F2 when canvas.Focused:
+                if (selectedGraphic is Guid editGraphicId) EditGraphicInline(editGraphicId);
+                else Edit();
+                break;
             case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:
                 if (selectedRelation != null) DeleteSelectedRelation();
