@@ -2,9 +2,10 @@
 <PropertyGroup><OutputType>WinExe</OutputType><Version>0.13.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
+  <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
 </PropertyGroup>
 <ItemGroup Condition="'$(CalendarCandidate)' == 'true'">
-  <AssemblyMetadata Include="CalendarCandidateRoot" Value="$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data" />
+  <AssemblyMetadata Include="CalendarCandidateRoot" Value="$(CalendarCandidateRoot)" />
 </ItemGroup>
 <PropertyGroup Condition="'$(MastermindCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);MM01_CANDIDATE</DefineConstants>

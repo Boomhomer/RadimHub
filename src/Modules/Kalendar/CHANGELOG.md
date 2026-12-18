@@ -1,5 +1,13 @@
 # Kalendář – změny
 
+## 0.8.0 – 2026-12-18
+
+- CAL-VIS: pokročilá vizualizace událostí se zachováním rozdělené týdenní plochy a datového formátu (schéma 1–3 i Zálohy V2 beze změny).
+- Plnohodnotný měsíční přehled (přepínač `Týden | Měsíc` v sidebaru): souvislé vodorovné pruhy vícedenních událostí (celodenních i časovaných `≥ 24 h`), jedna dráha v rámci týdne, zaoblení jen skutečných konců, nebarevné indikace pokračování (`‹`/`›`) a přístupné přetečení „+N další“.
+- Týdenní přehled: souvislé svislé pruhy vícedenních událostí podél levého seznamu dnů navázané na skutečné proměnlivé výšky řádků dnů, limit drah podle šířky a přístupné přetečení `+N`.
+- Kompaktní celodenní a vícedenní oblast nad časovou osou dne s indikací průběhu (např. „Dovolená · 3. den z 5“); krátké přesahy půlnoci (`< 24 h`) zůstávají na časové ose s indikací pokračování (`→`/`↳`).
+- Sjednocený vzhled kategorií v tmavém i světlém motivu (kontrast textu ≥ 4,5:1), bohaté tooltipy dostupné myší i klávesnicí a jedna klávesová zastávka na událost.
+
 ## 0.7.0 – 2026-12-17
 
 - V panelu dne můžete upravit událost, celodenní událost i poznámku v jednom editoru. Časované události mohou pokračovat přes půlnoc i několik dní.
