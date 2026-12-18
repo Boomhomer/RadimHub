@@ -275,6 +275,7 @@ internal static partial class MastermindTests
 
     public static void Editor(string folder)
     {
+        folder = Directory.CreateDirectory(Path.GetFullPath(folder)).FullName;
         using (var icons = new Bitmap(400,200))
         using (var graphics = Graphics.FromImage(icons))
         {
@@ -838,8 +839,14 @@ internal static partial class MastermindTests
         nestedMap.Validate();
         var nestedScene = new Geometry(nestedMap);
         var outerVisual = nestedScene.GraphicVisuals[outerBoundary.Id];
+        var innerVisual = nestedScene.GraphicVisuals[innerBoundary.Id];
+        Check(!outerVisual.TitleBounds.IntersectsWith(innerVisual.TitleBounds));
         Check(nestedScene.HitGraphic(new(outerVisual.Bounds.Left, outerVisual.Bounds.MidY), true, 6f) == outerBoundary.Id);
-        Check(nestedScene.HitGraphic(new(outerVisual.Bounds.Left + 24, outerVisual.Bounds.Top + 10), true, 6f) == outerBoundary.Id);
+        Check(nestedScene.HitGraphic(new(outerVisual.TitleBounds.MidX, outerVisual.TitleBounds.MidY), true, 6f) == outerBoundary.Id);
+        // Nested boundary titles also remain separated when Mind Map places the branch to the left
+        var nestedMindScene = new Geometry(Geometry.Switch(nestedMap, Structure.Mind));
+        Check(!nestedMindScene.GraphicVisuals[outerBoundary.Id].TitleBounds.IntersectsWith(
+            nestedMindScene.GraphicVisuals[innerBoundary.Id].TitleBounds));
         // Empty interior inside boundary (away from outline & title) must not capture hits
         var innerCenter = new SkiaSharp.SKPoint(outerVisual.Bounds.MidX, outerVisual.Bounds.MidY);
         if (!SkiaSharp.SKRect.Inflate(nestedScene.GraphicVisuals[innerBoundary.Id].Bounds, 6f, 6f).Contains(innerCenter))

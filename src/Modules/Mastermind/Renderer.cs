@@ -23,6 +23,41 @@ internal static partial class Renderer
         return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
     }
 
+    private static double RelativeLuminance(int rgb)
+    {
+        static double Channel(int c)
+        {
+            double s = c / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel((rgb >> 16) & 0xff)
+            + 0.7152 * Channel((rgb >> 8) & 0xff)
+            + 0.0722 * Channel(rgb & 0xff);
+    }
+
+    private static double ContrastRatio(int a, int b)
+    {
+        double la = RelativeLuminance(a), lb = RelativeLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    internal static int LegibleOn(int fgRgb, int bgRgb, double minRatio = 4.5)
+    {
+        if (ContrastRatio(fgRgb, bgRgb) >= minRatio) return fgRgb;
+        int target = IsDarkColor(bgRgb) ? 0xffffff : 0x111827;
+        int fr = (fgRgb >> 16) & 0xff, fg = (fgRgb >> 8) & 0xff, fb = fgRgb & 0xff;
+        int tr = (target >> 16) & 0xff, tg = (target >> 8) & 0xff, tb = target & 0xff;
+        for (int step = 1; step <= 16; step++)
+        {
+            double t = step / 16.0;
+            int mixed = ((int)Math.Round(fr + (tr - fr) * t) << 16)
+                | ((int)Math.Round(fg + (tg - fg) * t) << 8)
+                | (int)Math.Round(fb + (tb - fb) * t);
+            if (ContrastRatio(mixed, bgRgb) >= minRatio) return mixed;
+        }
+        return target;
+    }
+
     public static void Draw(SKCanvas canvas, Map map, Geometry scene, HashSet<Guid> selection, float scale,
         EditorOverlay? overlay = null)
     {
@@ -165,7 +200,7 @@ internal static partial class Renderer
                 canvas.DrawPath(curve, paint);
             }
             paint.Style = SKPaintStyle.Stroke;
-            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(edge.Color);
+            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(LegibleOn(edge.Color, map.Background, 3.0));
             paint.StrokeWidth = edge.Thickness;
             using var relationDash = edge.Stroke == Stroke.Solid ? null : SKPathEffect.CreateDash(edge.Stroke == Stroke.Dashed ? [6, 6] : [1, 5], 0);
             paint.PathEffect = relationDash;
@@ -315,15 +350,16 @@ internal static partial class Renderer
         {
             if (!scene.TryRelationLabel(edge, out var label)) continue;
             bool isSelected = overlay?.SelectedRelation == edge;
+            int labelRgb = isSelected ? LegibleOn(0x3977f2, map.Background, 4.5) : LegibleOn(edge.Color, map.Background, 4.5);
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(map.Background);
             canvas.DrawRoundRect(label, 4, 4, paint);
             paint.Style = SKPaintStyle.Stroke;
-            paint.Color = isSelected ? ColorOf(0x3977f2) : ColorOf(edge.Color, 45);
+            paint.Color = isSelected ? ColorOf(labelRgb) : ColorOf(labelRgb, 60);
             paint.StrokeWidth = isSelected ? 1.8f : 1f;
             canvas.DrawRoundRect(label, 4, 4, paint);
             paint.Style = SKPaintStyle.Fill;
-            paint.Color = isSelected ? ColorOf(0x3977f2) : ColorOf(edge.Color);
+            paint.Color = ColorOf(labelRgb);
             using var font = Box.FontFor(new Style { Size = 14 });
             var lines = edge.Label.ReplaceLineEndings("\n").Split('\n');
             float y = label.Top + 4 - font.Metrics.Ascent;

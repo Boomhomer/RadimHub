@@ -55,6 +55,7 @@ internal sealed partial class Workspace : UserControl
     private bool narrowLibraryOverride, narrowInspectorOverride, applyingLayout;
     private readonly Func<IDisposable>? enterWriter;
     private bool frozen, recoveryInitialized;
+    private Bitmap? canvasBuffer;
 
     private bool IsLibraryShown => outerSplit.Panels != RatioSplitPanels.Second;
     private bool IsInspectorShown => innerSplit.Panels != RatioSplitPanels.First;
@@ -353,7 +354,12 @@ internal sealed partial class Workspace : UserControl
     private void PaintMap(object? sender, PaintEventArgs e)
     {
         if (canvas.Width < 1 || canvas.Height < 1) return;
-        using var bitmap = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb);
+        if (canvasBuffer == null || canvasBuffer.Width != canvas.Width || canvasBuffer.Height != canvas.Height)
+        {
+            canvasBuffer?.Dispose();
+            canvasBuffer = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb);
+        }
+        var bitmap = canvasBuffer;
         var data = bitmap.LockBits(canvas.ClientRectangle, ImageLockMode.WriteOnly, bitmap.PixelFormat);
         try
         {
@@ -507,6 +513,8 @@ internal sealed partial class Workspace : UserControl
             zoomMenu.Dispose(); sheetTabContext.Dispose();
             structurePopup?.Dispose(); themePopup?.Dispose();
             contentPreview.Image?.Dispose();
+            canvasBuffer?.Dispose();
+            canvasBuffer = null;
         }
         base.Dispose(disposing);
     }

@@ -320,25 +320,50 @@ internal sealed partial class Geometry
             var lines = relation.Label.ReplaceLineEndings("\n").Split('\n');
             float width = Math.Max(1, lines.Max(line => font.MeasureText(line))) + 12;
             float height = font.Spacing * lines.Length + 8;
-            SKRect? chosen = null;
+            SKRect best = default;
+            float bestOverlap = float.PositiveInfinity;
+            var offsets = new (float dx, float dy)[]
+            {
+                (0f, -14f), (0f, 14f), (0f, -34f), (0f, 34f),
+                (-56f, 0f), (56f, 0f), (-96f, 0f), (96f, 0f),
+                (0f, -58f), (0f, 58f), (-140f, 0f), (140f, 0f),
+                (-56f, -32f), (56f, -32f), (-56f, 32f), (56f, 32f)
+            };
+            float OverlapArea(SKRect rect, SKRect obstacle)
+            {
+                var inter = SKRect.Intersect(rect, obstacle);
+                return inter.IsEmpty ? 0f : inter.Width * inter.Height;
+            }
             foreach (float t in new[] { .5f, .35f, .65f, .2f, .8f })
             {
                 float u = 1 - t;
                 var point = new SKPoint(u * u * a.X + 2 * u * t * c.X + t * t * b.X,
                     u * u * a.Y + 2 * u * t * c.Y + t * t * b.Y);
-                foreach (float offset in new[] { -12f, 12f, -32f, 32f })
+                foreach (var (dx, dy) in offsets)
                 {
-                    var candidate = SKRect.Create(point.X - width / 2, point.Y + offset - height / 2, width, height);
-                    chosen ??= candidate;
-                    if (Boxes.Values.Any(box => box.Bounds.IntersectsWith(candidate))
-                        || GraphicVisuals.Values.Any(v => v.Object.Kind != GraphicKind.Boundary && v.Bounds.IntersectsWith(candidate))
-                        || relationLabels.Values.Any(r => r.IntersectsWith(candidate))) continue;
-                    chosen = candidate;
-                    goto Placed;
+                    var candidate = SKRect.Create(point.X + dx - width / 2, point.Y + dy - height / 2, width, height);
+                    float overlap = 0f;
+                    foreach (var box in Boxes.Values)
+                        overlap += OverlapArea(candidate, SKRect.Inflate(box.Bounds, 3f, 3f));
+                    foreach (var v in GraphicVisuals.Values)
+                    {
+                        if (v.Object.Kind != GraphicKind.Boundary)
+                            overlap += OverlapArea(candidate, SKRect.Inflate(v.Bounds, 2f, 2f));
+                        else if (!v.TitleBounds.IsEmpty)
+                            overlap += OverlapArea(candidate, SKRect.Inflate(v.TitleBounds, 3f, 2f));
+                    }
+                    foreach (var r in relationLabels.Values)
+                        overlap += OverlapArea(candidate, SKRect.Inflate(r, 2f, 2f));
+                    if (overlap < bestOverlap)
+                    {
+                        bestOverlap = overlap;
+                        best = candidate;
+                        if (overlap == 0f) goto Placed;
+                    }
                 }
             }
         Placed:
-            relationLabels[relation] = chosen!.Value;
+            relationLabels[relation] = best;
         }
     }
 }

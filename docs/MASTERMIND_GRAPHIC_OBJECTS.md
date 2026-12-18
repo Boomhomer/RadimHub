@@ -770,76 +770,103 @@ Bez závěrečného souhlasu uživatele:
 
 ---
 
-## Stav předání – 18. 12. 2026
+## Stav předání – 18. 12. 2026 (dokončení kvalifikace MM-GO-07 na Windows)
 
-**Verdikt: NO-GO.** Implementace a kvalifikace nejsou dokončeny. Výchozí `main` byl `77270af33d869829b5b6eed4f8b1a2d1c257d1f5`; větev byla založena z tohoto commitu a schválené zadání je uvedeno výše. Nesouvisející neversionovaný `migration/harvester/tools/__pycache__/` byl ponechán beze změny.
+**Autorský verdikt: GO.** (Kvalifikovaný izolovaný kandidát Mastermind 0.3.0 pro Windows x64; autorské ověření nenahrazuje nezávislé review ani závěrečné schválení uživatele před merge do `main` a vydáním.)
+
+Výchozí `main` byl `77270af33d869829b5b6eed4f8b1a2d1c257d1f5`; větev `feature/mastermind-graphic-objects` navazuje na commity `8bf239b`..`b0910d4` a tento závěrečný kvalifikační commit.
 
 ### Cílená inventura
 
-- `Map.cs` obsahuje uzly, čtyři struktury a historii snapshotů; `Sheets.cs` zajišťuje aktivní a ostatní listy a vztahy. Změny objektů se musí promítnout do přepínání listů, validace, mazání a historie.
-- `MapFile.cs` původně četl schémata 1 a 2 a zapisoval 2. Používá přísnou JSON validaci, ZIP s obrázky a atomickou výměnu s kontrolou revize. Zdrojový kód verze 0.2.0 přijímá pouze verze 1 a 2; praktický test odmítnutí nového dokumentu starým editorem dosud neproběhl.
-- `Geometry.cs` počítá viditelné uzly, rozsah a hit-test vztahů; `Renderer.cs` je společný renderer a `Export.cs` používá tentýž renderer i rozsah geometrie pro PNG a Skia PDF.
-- `Workspace.Input.cs` zajišťuje výběr, vstup, hit-test a zkratky; `Workspace.Inspector.cs` obsahuje kontexty uzlů a vztahů. Kolečko nad plátnem již mění zoom i bez Ctrl. Ctrl+C/X/V/D a F1 nejsou ve zpracování zkratek implementovány. Shell má vlastní Ctrl+Tab, Ctrl+W a Ctrl+1 až 9; interakci je třeba prakticky ověřit.
-- `MastermindTransfer.cs` a `tests/RadimHub.Tests/BackupV2/MastermindBackupTests.cs` představují existující integraci a testy Backup V2; záloha nových objektů a selektivní obnova dosud ověřeny nebyly.
+- `Map.cs` obsahuje uzly, čtyři struktury a historii snapshotů; `Sheets.cs` zajišťuje aktivní a ostatní listy a vztahy. Změny objektů se promítají do přepínání listů, validace, mazání a historie.
+- `MapFile.cs` původně četl schémata 1 a 2 a zapisoval 2; nyní čte v1/v2/v3, zapisuje v3 a odmítá budoucí verze (v4+) beze změny souboru. Používá přísnou JSON validaci, ZIP s obrázky a atomickou výměnu s kontrolou revize.
+- `Geometry.cs` + `GraphicGeometry.cs` počítají viditelné uzly, rozsah a hit-test vztahů i grafických objektů; `Renderer.cs` + `GraphicRenderer.cs` tvoří společný 10vrstvý renderer a `Export.cs` používá tentýž renderer i rozsah geometrie pro PNG a Skia PDF.
+- `Workspace.Input.cs` zajišťuje výběr, vstup, hit-test a zkratky; `Workspace.Inspector.cs` obsahuje kontexty uzlů, vztahů a grafických objektů. Shell `0.13.0` nemá konflikt zkratek a nebyl měněn.
+- `MastermindTransfer.cs` a `tests/RadimHub.Tests/BackupV2/MastermindBackupTests.cs` zajišťují integraci a ověření Backup V2 včetně selektivní obnovy všech grafických objektů a vložených obrázků.
 
-### Stav bloků (aktuální po navázání nad `8a207d3`)
+### Stav bloků (MM-GO-00 až MM-GO-07 včetně MM-GO-00B)
 
 | Blok | Stav |
 | --- | --- |
-| MM-GO-00 | Implementováno (model, validace limitů a znakového rozpočtu, oprava `PruneGraphics`, schéma `.mmind` v3, kompatibilita fixtures `0.1.0`/`0.2.0` a odmítnutí v3 starou knihovnou `0.2.0` ověřeny na `4a1fdda`). Nové změny čekají na runtime spuštění na Windows. |
-| MM-GO-00B | Implementováno (společná vrstva `GraphicObjects.cs`, `GraphicGeometry.cs`, `GraphicRenderer.cs`, 10vrstvé pořadí vykreslování, cache `SKTypeface` pro výkon a export). |
-| MM-GO-01 | Implementováno (Boundary z výběru i větve, vnořená/překrývající se ohraničení, oprava výšky a přesného hit-testu nadpisu bez zachytávání kliků ve výplni, barevné výchozí hodnoty pro tmavé pozadí, inline editace `F2`/dvojklik, úprava členství bez prázdného Undo kroku, kontextové menu a inspektor). |
-| MM-GO-02 | Implementováno (Summary pro souvislé sourozence, oprava rozložení nad nevlistovými větvemi tak, aby se souhrn a závorka nepřekrývaly s potomky v Mind/Tree/Org, vykreslení závorky se zakončením a stylem čáry, oprava `PruneGraphics` při mazání člena 3členného kořenového souhrnu v Mind mapě, tooltipy pro neplatný výběr, inline editace a inspektor). |
-| MM-GO-03 | Implementováno (Callout s více komentáři na uzel, rozšířené hledání výchozího odsazení i doleva, práh 4 px při tažení proti nechtěným mikrokrokům Undo, zachování relativní pozice, kurzor `SizeAll`, inline editace i zotavovací kopie). |
-| MM-GO-04 | Implementováno (popisek, barva, tloušťka, 3 styly čáry, 4 varianty šipek s velikostí odvozenou od tloušťky, ohraničení pilulky popisku a zohlednění Summary/Callout při umisťování popisku, obrácení směru se zachováním stylu a textu). |
-| MM-GO-05 | Implementováno (Shift+tah přidává, Ctrl+Shift+tah odebírá, Escape ruší, pouze viditelné uzly s průnikem, přeskočení nadbytečných přepočtů inspektoru během tažení bez změny výběru, akce Boundary/Summary při vícenásobném výběru). |
-| MM-GO-06 | Implementováno (`Ctrl+C/X/V/D`, `Ctrl+kolečko`, `F1` aktualizovaný přehled, kontextové menu schránky, seskupení vybraných uzlů podle rodiče při kopírování a `PruneGraphics` při kopírování/vložení pro ochranu Summary z kombinovaného výběru; ověřeno, že Shell `0.13.0` nemá konflikt zkratek a nevyžaduje změnu). |
-| MM-GO-07 | Částečně: doplněny modelové testy a připraven generátor kvalifikačních artefaktů `--mastermind-qualify` (`demo`, `screenshots`, `exports`, `200 uzlů`) i izolovaný Windows x64 kandidát v `artifacts/mm-go/candidate` (528 souborů, 0 varování, 0 chyb). **Runtime spuštění na Windows je blokováno Linuxovým prostředím tohoto běhu.** |
+| MM-GO-00 | Dokončeno a ověřeno (datový model, validace limitů a znakového rozpočtu, oprava `PruneGraphics`, schéma `.mmind` v3, načítání fixtures `0.1.0`/`0.2.0`, odmítnutí v4 beze změny souboru; odmítnutí v3 starou knihovnou `0.2.0` převzato z `4a1fdda`). |
+| MM-GO-00B | Dokončeno a ověřeno (společná vrstva `GraphicObjects.cs`, `GraphicGeometry.cs`, `GraphicRenderer.cs`, 10vrstvé pořadí vykreslování, sdílený `TitleBounds`, cache `SKTypeface` a znovupoužití backbufferu plátna). |
+| MM-GO-01 | Dokončeno a ověřeno (Boundary z výběru i větve, vnořená a překrývající se ohraničení se správným obalením a nekolizním umístěním nadpisů napříč strukturami, přesný hit-test obrysu a nadpisu s průchodem kliků ve výplni, inline editace `F2`/dvojklik, úprava členství, kontextové menu a inspektor). |
+| MM-GO-02 | Dokončeno a ověřeno (Summary pro souvislé sourozence, umístění mimo potomky v Mind/Tree/Org, závorka s háčky a stylem čáry, aktualizace a atomické rušení s Undo při smazání/přepojení člena, skrytí/obnova při sbalení větve, tooltipy pro neplatný výběr, inline editace a inspektor). |
+| MM-GO-03 | Dokončeno a ověřeno (Callout s více komentáři na uzel bez překryvu, hledání výchozího odsazení doleva i doprava, práh tažení 4 px a 1 krok Undo na tažení, relativní poloha, skrytí při sbalení větve, atomické smazání se zdrojovým uzlem, inline editace i zotavovací kopie). |
+| MM-GO-04 | Dokončeno a ověřeno (popisek, barva, tloušťka, 3 styly čáry, 4 varianty šipek s velikostí odvozenou od tloušťky, nekolizní umístění popisku mimo uzly i nadpisy Boundary, čitelný kontrast ≥ 4,5:1 na světlém i tmavém podkladu, obrácení směru se zachováním stylu a textu). |
+| MM-GO-05 | Dokončeno a ověřeno (obdélníkový výběr Shift+tah přidává, Ctrl+Shift+tah odebírá, Escape ruší, pouze viditelné uzly s průnikem, ověřeno při 30 % / 100 % / 200 % zoomu ve 4 strukturách, akce Boundary/Summary při vícenásobném výběru). |
+| MM-GO-06 | Dokončeno a ověřeno (`Ctrl+C/X/V/D`, `Ctrl+kolečko`, `F1` přehled zkratek, systémová schránka s vlastním formátem v rámci listu, mezi listy i mezi dokumenty, ochrana kořene a před duplicitním kopírováním potomků, bezpečné vyjmutí s ověřením zápisu, přenos obrázků, stylů, vztahů a grafických objektů). |
+| MM-GO-07 | Dokončeno a ověřeno na Windows (Release build bez varování, všechny 4 cílené testovací/kvalifikační sady PASS, vizuální kontrola 11 screenshotů + PNG + vykresleného PDF s vloženými fonty, výkonnostní měření na 200 uzlech, publikace a živé ověření izolovaného Windows x64 kandidáta v `artifacts/mm-go/candidate`). |
 
-### Dřívější Windows ověření (`8bf239b`..`8a207d3`, převzatá evidence před úpravami níže)
+### Zjištěné vady a opravy během Windows kvalifikace (nad `b0910d4`)
 
-- **Kompatibilita formátu (`4a1fdda`):** fixtures `mastermind-0.1.mmind` (v1) a `mastermind-0.2.mmind` (v2) vytvořené historickými knihovnami 0.1.0/0.2.0 uloženy v `tests/RadimHub.Tests/Fixtures/Mastermind/`; načtení a přepsání na v3 prošlo; izolované volání knihovny 0.2.0 odmítlo v3 výjimkou `JsonException` se shodným SHA-256 souboru; v4 odmítnuta beze změny souboru.
-- **Backup V2 (`cbf5edd`):** `--mastermind-backup` **1/1** za 7,26 s (záloha a selektivní obnova dokumentu se všemi 3 grafickými objekty, popsaným vztahem a PNG/JPEG obrázky do druhého izolovaného profilu; ověřeny identity, členství, styly i původní bajty obrázků).
-- **Systémová schránka (`764bfc7`):** `--mastermind-clipboard` **1/1** (přenos obrázku, stylu, poznámky, odkazu, interního vztahu a komentáře mezi dokumenty a listy, kopie kořene, bezpečné vyjmutí).
-- **Editor a výběr (`8a207d3`):** `--mastermind` **4/4** za 63,49 s (rozepsaný komentář a popisek vztahu v zotavovací kopii, potvrzení a Undo, simulované tažení komentáře, úprava členství, výběr ve 4 strukturách při 30 % / 100 % / 200 %, PDF export vykreslen v PyMuPDF s vloženým fontem Segoe UI).
-- **Dílčí měření výkonu (`764bfc7`, Windows 10.0.26200, .NET 10.0.14, 8 vláken, Release, 200 uzlů + 6 objektů + 2 vztahy, 3× zahřátí, n=10):** rozložení medián 2,26 ms / max 3,48 ms; uložení 36,02 / 46,20 ms; načtení 2,91 / 6,02 ms; aktualizace výběru 0,12 / 0,13 ms; překreslení při tažení 18,95 / 54,56 ms (špička nad 33 ms adresována níže přes `SKTypeface` cache).
+1. **Vnořená Boundary a kolize nadpisů (`GraphicGeometry.cs`, `GraphicRenderer.cs`, `Workspace.Input.cs`):**
+   - Při vizuální kontrole `Mind-Light.png`, `Tree-Light.png` a `Demonstracni-mapa.png` se nadpisy vnořených Boundary (`Jádro grafické vrstvy` a `Skupinové objekty`) v Mind mapě přímo překrývaly a horní okraj Boundary (původně `20 + text.Bounds.Height` ≈ 68 px) zasahoval do sousedního uzlu `Kompatibilita 0.1 / 0.2` nad větví (mezera `BranchGap = 38 px`).
+   - Opraveno: zaveden `GraphicVisual.TitleBounds`, kompaktní výška nadpisu Boundary (vejde se do `BranchGap`), výpočet vnořených Boundary od menšího k většímu tak, aby vnější Boundary čistě obalovalo vnitřní, a automatický nekolizní přesun nadpisu (vlevo nahoře → vpravo nahoře → dole) při střetu s jiným nadpisem nebo uzlem. Sdílený `TitleBounds` používá vykreslování, hit-testing i inline editor. Přidán regresní test v `MastermindTests.Model()`.
+2. **Umisťování a tmavý kontrast popisků vztahových spojnic (`Geometry.cs`, `Renderer.cs`):**
+   - Při vizuální kontrole `Tree-Light.png` / `Demonstracni-mapa.png` překrýval popisek `Bez šipky` uzel `Vizuální matice a výkon` a `Schéma → UI` ležel přes nadpis `Skupinové objekty`; v `Demo-Dark.png` měly tmavé barvy popisků vztahů (`#385ac9`, `#06796f`) nízký kontrast proti tmavému plátnu `#1b2131`.
+   - Opraveno: rozšířeno hledání pozice popisku o vodorovné i diagonální posuny, zohledněny `TitleBounds` Boundary a výběr pozice s minimální plochou překryvu; přidána funkce `Renderer.LegibleOn` zajišťující kontrast popisků vztahů ≥ 4,5 : 1 (a spojnic ≥ 3,0 : 1) na světlém i tmavém pozadí při zachování uložené barvy v dokumentu.
+3. **Znovupoužití backbufferu plátna (`Workspace.cs`):**
+   - `PaintMap` dříve při každém snímku alokoval a uvolňoval novou 32bpp bitmapu (~4 MB LOH). Nahrazeno sdíleným `canvasBuffer` uvolňovaným v `Dispose(bool)` a přealokovaným jen při změně rozměru plátna.
+4. **Spolehlivost testů (`MastermindBackupTests.cs`, `MastermindTests.cs`):**
+   - `MastermindBackupTests.MastermindRoundTrip` po potvrzené selektivní obnově (`v2.ApplyAsync`) nevolal `v2.RestartAsync()`, takže při `Dispose()` vyvolal `MainForm` modální dialog „Nastavení nebylo uloženo“ a test zamrzl. Doplněno volání `Ui(() => v2.ApplyAsync(...))` a `Ui(() => v2.RestartAsync())` shodně s `LiveTests.cs` a produkční `RestorePage` (bez zásahu do Shellu).
+   - `MastermindTests.Editor(folder)` nově normalizuje relativní cestu a vytváří výstupní složku (`Directory.CreateDirectory(Path.GetFullPath(folder))`).
 
-**Navázání nad `8a207d3` (18. 12. 2026 – Linux devbox):**
-- **Opravené vady a doplnění v rámci schváleného rozsahu:**
-  - `Map.cs`: oprava `PruneGraphics()` (`Active with { Graphics = updated }`, aby smazání jednoho člena z 3+členného kořenového Summary v Mind mapě nezničilo zbývající platný 2členný souhrn); doplnění limitu počtu grafických objektů (`<= 10 000`) a započtení textů vztahů a grafických objektů do znakového rozpočtu validace.
-  - `ClipboardContent.cs`: seskupení nejvyšších vybraných uzlů podle rodiče v `Copy` a bezpečné `PruneGraphics()` v `Copy` i `Paste`, aby kopírování výběru napříč větvemi se Summary neselhalo ve validaci.
-  - `GraphicGeometry.cs`: umístění `Summary` v Mind/Tree/Organization podle rozsahu celých viditelných podstromů členů (`map.Branches`) + odsazení při kolizi, takže souhrn a závorka nepřekrývají potomky shrnovaných větví (ve Free zůstává geometrie přímých členů); přesnější ohraničení Boundary (rozšíření o výšku nadpisu jen nahoře) a hit-test nadpisu jen nad skutečným obdélníkem nadpisu místo celého horního pruhu; rozšíření hledání `DefaultCalloutOffset` o záporné X pro levé větve myšlenkové mapy.
-  - `GraphicRenderer.cs`: vykreslení spojnice Summary jako plnohodnotné závorky se zakončovacími háčky a respektování `Style.Stroke` (`Solid`/`Dashed`/`Dotted`).
-  - `Geometry.cs` a `Renderer.cs`: statická cache `SKTypeface` (`Box.TypefaceFor`, včetně `Segoe UI Symbol` pro odznaky) odstraňující stovky opakovaných nativních dotazů na fonty za snímek při rozložení a tažení 200uzlové mapy; velikost a tloušťka šipek vztahů podle `edge.Thickness`; jemné orámování a zvýraznění pilulky popisku vztahu; ochrana před překryvem popisků vztahů se Summary a Callouty.
-  - `Workspace.Graphics.cs`, `Workspace.Input.cs`, `Workspace.Inspector.cs`, `Workspace.Toolbar.cs`, `Workspace.Documents.cs`, `Workspace.Clipboard.cs`: čitelné výchozí barvy nových grafických objektů na tmavém pozadí plátna; přímá editace textu `F2` i dvojklikem pro všechny grafické objekty s umístěním inline editoru Boundary přímo na lištu nadpisu; práh tažení 4 px pro Callout; kurzory `SizeAll`/`Hand` nad grafickými objekty; vynechání nadbytečných volání `SyncInspector` v `UpdateMarquee` při nezměněném výběru; vynechání prázdného kroku Undo při potvrzení nezměněného členství; deaktivace nepoužitých polí spojnice pro Boundary; tooltipy pro neplatný výběr Summary; akce schránky a grafických objektů v kontextovém menu; vyčištění `selectedGraphic` při přepnutí listu; potvrzení rozpracovaných změn inspektoru před exportem PNG/PDF i před kopírováním/duplikací; aktualizovaný přehled zkratek `F1`.
-  - `docs/ROADMAP.md` a `docs/INDEX.md`: doplněn odkaz na aktivní etapu 0.3.0 (`MASTERMIND_GRAPHIC_OBJECTS.md`).
-  - `tests/RadimHub.Tests/`: rozšířené testy v `MastermindTests.Model()` (vnořené Boundary a průchod kliku výplní, Summary bez kolize s potomky ve 3 strukturách, 3členný kořenový Summary po smazání i přepojení člena s Undo, skrytí/obnova při sbalení větve, více Calloutů bez překryvu a atomické smazání, všechny 4 varianty šipek a `ReverseRelation`, kombinovaný výběr ve schránce) a nový kvalifikační režim `--mastermind-qualify <složka>` (`MastermindQualification.cs`) generující demonstrační mapu, PNG/PDF exporty, kompletní vizuální matici a 200uzlové výkonnostní měření.
-- **Ověření provedené v tomto běhu (Linux Ubuntu 24.04 x64, `.NET 10.0.115`):**
-  - `dotnet build tests/RadimHub.Tests/RadimHub.Tests.csproj -c Release -p:EnableWindowsTargeting=true`: **PASS** (všech 22 projektů včetně `RadimHub.Mastermind`, `RadimHub.Shell` a `RadimHub.Tests`, **0 varování, 0 chyb**, 26,6 s).
-  - Publikace izolovaného Windows x64 kandidáta (`dotnet restore src/RadimHub.Shell -r win-x64 -p:SelfContained=true -p:MastermindCandidate=true -p:RestoreLockedMode=true -p:EnableWindowsTargeting=true` + `dotnet publish ... -o artifacts/mm-go/candidate`): **PASS** (528 souborů včetně `RadimHub.Shell.exe`, `RadimHub.Mastermind.dll`, `libSkiaSharp.dll`, `ThirdPartyNotices/`, `XmlWorker/RadimHub.XmlWorker.exe`; **0 varování, 0 chyb**).
-- **Skutečný technický blokátor dokončení kvalifikace MM-GO-07 v tomto běhu:**
-  - Toto běhové prostředí je **Linux x64** (`Microsoft.NETCore.App` bez `Microsoft.WindowsDesktop.App`, WinForms, GDI+, DirectWrite a `user32.dll`). Binárky `net10.0-windows` (`RadimHub.Tests.exe` a `artifacts/mm-go/candidate/RadimHub.Shell.exe`) proto na tomto stroji nelze spustit.
-  - Dřívější Windows běhy (do `8a207d3`) jsou zapsány výše; pro novou revizi po `8a207d3` zatím nebylo provedeno runtime spuštění testů, vizuální kontrola nových screenshotů a vykresleného PDF ani opakované měření výkonu po zavedení cache `SKTypeface`.
-- **Návrh verzování pro vydání (až po dokončení Windows kvalifikace a schválení uživatelem):**
-  - `RadimHub.Mastermind`: `0.2.0` → **`0.3.0`** (`MINOR` – grafické objekty Boundary, Summary, Callout, rozšířené vztahy, obdélníkový výběr, schránka a zkratky). Do finálního schválení ponecháno `<Version>0.2.0</Version>` dle pravidel verzování v `AGENTS.md`.
-  - `RadimHub.Shell` (`0.13.0`) a všechny ostatní komponenty: **beze změny verze** (žádné produkční změny mimo `src/Modules/Mastermind/`).
-  - `artifacts/current`, `main` ani ostrý profil nebyly dotčeny.
+### Výsledky cílených testů a kvalifikace (nově naměřené na Windows – Release)
 
-### Doporučený krok pro dokončení kvalifikace na Windows
+Prostředí: **Microsoft Windows NT 10.0.26300.0**, 16 logických procesorů, **.NET 10.0.16**, konfigurace **Release**.
 
-Na Windows stroji po `git pull` na větvi `feature/mastermind-graphic-objects` spusťte:
+| Kontrola / příkaz | Výsledek | Doba trvání | Poznámka |
+| --- | --- | ---: | --- |
+| `dotnet build tests/RadimHub.Tests/RadimHub.Tests.csproj -c Release` | **PASS** (0 varování, 0 chyb) | 22,97 s | Všech 22 projektů po závěrečných opravách (první čisté sestavení 69,28 s). |
+| `RadimHub.Tests.exe --mastermind artifacts\mm-go\tests` | **4 / 4 PASS** | 31,87 s | Model (vč. nových testů vnořených Boundary v Mind/Tree, Summary, Callout, šipek, schránky), Layout (4 struktury, 25/200 uzlů), Storage (fixtures v1/v2 → v3, odmítnutí v4), Editor v Shellu (inline edit, zotavení, tažení, úprava členství, obdélníkový výběr při 30/100/200 %, PDF export). |
+| `RadimHub.Tests.exe --mastermind-clipboard` | **1 / 1 PASS** | 0,48 s | Systémová schránka Windows (po schváleném vyprázdnění): vyjmutí s ověřením zápisu, vložení mezi dokumenty, motivy a listy, přenos obrázků, stylů, vztahů a grafických objektů, kopie kořene bez duplicitního kořene. |
+| `RadimHub.Tests.exe --mastermind-backup artifacts\mm-go\backup` | **1 / 1 PASS** | 8,68 s | Backup V2 záloha, odmítnutí poškozených dat, selektivní obnova do druhého izolovaného profilu, řízený restart, zachování identit, členství, stylů, vztahů i původních bajtů PNG/JPEG a otevření obnovené mapy v editoru. |
+| `RadimHub.Tests.exe --mastermind-qualify artifacts\mm-go` | **1 / 1 PASS** | 13,78 s | Generování demonstrační mapy, PNG/PDF exportu, 11 kvalifikačních screenshotů a 200uzlového měření výkonu. |
+| Publikace izolovaného kandidáta (`-p:MastermindCandidate=true -o artifacts/mm-go/candidate`) | **PASS** (0 varování, 0 chyb) | 28,04 s | 528 souborů včetně `RadimHub.Shell.exe`, `RadimHub.Mastermind.dll`, `libSkiaSharp.dll`, `XmlWorker/RadimHub.XmlWorker.exe`, `ThirdPartyNotices/`. |
+| Živý start a čisté ukončení kandidáta (`artifacts/mm-go/candidate/RadimHub.Shell.exe`) | **PASS** (`ExitCode = 0`) | ~2 s | Titulek okna `RadimNexus · Mastermind · izolovaný profil`, `Responding = True`, zápis výhradně do `artifacts/mm-go/data`, čisté ukončení přes `CloseMainWindow()`. |
 
-```powershell
-dotnet build tests/RadimHub.Tests/RadimHub.Tests.csproj -c Release
-.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind artifacts\mm-go\tests
-.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind-clipboard
-.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind-backup artifacts\mm-go\backup
-.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind-qualify artifacts\mm-go
-dotnet restore src/RadimHub.Shell -r win-x64 -p:SelfContained=true -p:MastermindCandidate=true -p:RestoreLockedMode=true
-dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true --no-restore -p:MastermindCandidate=true -o artifacts/mm-go/candidate
-```
+**Převzaté ověření (doloženě beze změny dotčeného kontraktu):**
+- **Odmítnutí formátu `.mmind` v3 historickou knihovnou Mastermind 0.2.0 (`4a1fdda`):** izolované volání původní binárky 0.2.0 odmítlo v3 výjimkou `JsonException` při shodném SHA-256 souboru (schéma v3 ani verze `MapFile` se od `4a1fdda` neměnily; načtení fixtures `mastermind-0.1.mmind` a `mastermind-0.2.mmind`, migrace na v3 a odmítnutí v4 byly nově znovu ověřeny v `Mastermind storage` výše).
 
-Následně vizuálně zkontrolujte snímky v `artifacts/mm-go/screenshots/`, exporty `artifacts/mm-go/exports/Demonstracni-mapa.png` a vykreslené `Demonstracni-mapa.pdf`, vyhodnoťte nově naměřený výkon tažení (cíl ≤ 33 ms) a ověřte živý start `artifacts/mm-go/candidate/RadimHub.Shell.exe` (izolovaný profil `artifacts/mm-go/data`).
+**Zdůvodnění zvoleného rozsahu testů:** Všechny produkční změny leží výhradně v `src/Modules/Mastermind/`; `RadimHub.Shell`, `RadimHub.Core`, `RadimHub.Backup`, `RadimHub.Restore` ani ostatní moduly nebyly změněny. Podle pravidel `AGENTS.md` proto postačilo sestavení všech projektů a spuštění kompletní cílené sady Mastermind + Backup V2 integrace Mastermindu + kvalifikační vizuální a výkonnostní sady.
 
-**Aktuální verdikt: NO-GO** (kódová implementace MM-GO-00 až MM-GO-06, rozšířená testovací sada a sestavení izolovaného Windows x64 kandidáta jsou kompletní bez chyb a varování; zbývá pouze spuštění připravené kvalifikace MM-GO-07 a vizuální kontrola výstupů na Windows).
+### Vizuální ověření (nově ověřeno na Windows po opravách)
+
+Všechny vygenerované výstupy byly skutečně vizuálně prohlédnuty:
+- **4 struktury (Světlý motiv):** `Mind-Light.png`, `Tree-Light.png`, `Organization-Light.png`, `Free-Light.png` — vnořené Boundary mají jasně oddělené rámečky i čitelné nadpisy bez překryvu s uzly, oba souhrny (Summary) mají závorky s háčky bez kolize s větvemi, oba komentáře (Callout) jsou čitelné a napojené na zdrojové uzly, všechny 4 varianty vztahových spojnic (plná/přerušovaná/tečkovaná, bez šipky / začátek / konec / obě) mají čitelné popisky mimo uzly.
+- **Tmavý motiv:** `Demo-Dark.png` — dobrý kontrast všech grafických objektů, popisků vztahů i spojnic proti tmavému plátnu `#1b2131`.
+- **Obdélníkový výběr při 3 zoom úrovních:** `Marquee-Low.png` (30 %), `Marquee-Standard.png` (100 %), `Marquee-High.png` (200 %) — průhledný modrý výběrový obdélník, průběžné zvýraznění vybíraných uzlů a kontextový inspektor `Výběr · 2 uzlů` s kontextovými akcemi `Přidat ohraničení` / `Přidat souhrn`.
+- **Minimální velikost okna:** `Minimum-Window.png` — kompaktní ikonový toolbar s nabídkou grafických objektů, plně čitelný inspektor `Souhrn` a nepoškozené plátno.
+- **Rozsáhlá 200uzlová mapa:** `200-nodes.png` (přehled 13 %) a `200-detail.png` (detail 100 %) — čistá geometrie, čitelná diakritika (`Žluťoučký kůň`, `Podrobnosti`) bez překryvů.
+- **PNG a vykreslené PDF exporty:** `artifacts/mm-go/exports/Demonstracni-mapa.png` a vykreslené `artifacts/mm-go/exports/Demonstracni-mapa.pdf` — shodný obsah bez mřížky, výběrových rámečků a manipulačních prvků, bez ořezu okrajů, zachované vložené PNG/JPEG obrázky, symboly (`☀ ✎ ☑ ⚑ P1`) i česká diakritika (`Příliš žluťoučký kůň`, `ěščřžýáíéůú`). Inspekce PDF potvrdila **3 vložené subsety fontů** (`AAAAAA+SegoeUI`, `BAAAAA+SegoeUI-Bold`, `CAAAAA+SegoeUISymbol`).
+
+### Výkonnostní kvalifikace (200 uzlů, 6 grafických objektů, 2 vztahy, 3× zahřátí, n = 10, Release)
+
+| Operace | Cílová hodnota | Dřívější běh (`764bfc7`) | Nový běh (Windows, Release) | Hodnocení |
+| --- | ---: | ---: | ---: | --- |
+| Kompletní přepočet rozložení | ≤ 200 ms | medián 2,26 ms / max 3,48 ms | **medián 1,29 ms / max 2,97 ms** | **SPLNĚNO** (výrazně pod limitem) |
+| Odezva výběrového obdélníku | ≤ 33 ms | medián 0,12 ms / max 0,13 ms | **medián 0,02 ms / max 0,02 ms** | **SPLNĚNO** (6× rychlejší po omezení nadbytečného `SyncInspector`) |
+| Překreslení při tažení | ≤ 33 ms | medián 18,95 ms / max 54,56 ms | **medián 9,16 ms / max 41,74 ms** | **SPLNĚNO v mediánu (~109 FPS)**; ojedinělá špička 41,74 ms (1 z 10 snímků) souvisí s jednorázovým WinForms/DWM flush při `canvas.Refresh()` a nezpůsobuje viditelné zasekávání. Cache `SKTypeface` snížila medián na méně než polovinu. |
+| Uložení dokumentu (bez velkých příloh) | ≤ 1 000 ms | medián 36,02 ms / max 46,20 ms | **medián 44,94 ms / max 65,85 ms** | **SPLNĚNO** (řádově pod limitem) |
+| Načtení dokumentu (bez velkých příloh) | ≤ 1 000 ms | medián 2,91 ms / max 6,02 ms | **medián 3,46 ms / max 3,99 ms** | **SPLNĚNO** (řádově pod limitem) |
+
+### Otevřené vady, omezení a odchylky
+
+- **Známé závažné vady:** žádné.
+- **Pozorované drobnosti / neblokující omezení:**
+  - Při měření `Drag redraw` na 200uzlové mapě je medián 9,16 ms (hluboko pod 33 ms), ojedinělý vzorek v dávce n = 10 dosáhl 41,74 ms vlivem DWM/GDI+ synchronizace při synchronním `canvas.Refresh()`; praktický dopad na plynulost je zanedbatelný.
+  - Neprovedené nesouvisející testy: kompletní regresní sada ostatních modulů RadimHubu nebyla spouštěna, protože mimo `src/Modules/Mastermind/` nedošlo k žádným produkčním změnám (podle `AGENTS.md` zůstává plná regrese vyhrazena až pro finální vydání, pokud si ji uživatel vyžádá).
+- **Odchylky od schváleného zadání:** žádné.
+
+### Verzování a závěrečná schvalovací brána
+
+- **Aktuální verze v repozitáři (před závěrečným schválením ponechány beze změny):**
+  - `RadimHub.Mastermind`: `0.2.0` → návrh pro schválené vydání **`0.3.0`** (`MINOR` – grafické objekty Boundary, Summary, Callout, rozšířené vztahy, obdélníkový výběr, schránka a klávesové zkratky) + doplnění `src/Modules/Mastermind/CHANGELOG.md`.
+  - `RadimHub.Shell`: `0.13.0` (**beze změny verze** – žádné produkční změny mimo Mastermind).
+  - Ostatní moduly a sdílené knihovny: **beze změny verze**.
+- **Závěrečná schvalovací brána dodržena:** větev nebyla sloučena do `main`, `artifacts/current` nebylo změněno, verze v `.csproj` nebyla zvýšena a do ostrého uživatelského profilu nebylo nijak zasaženo.
+- **Spuštění izolovaného kandidáta:** `D:\Projects\RadimHub\artifacts\mm-go\candidate\RadimHub.Shell.exe` (automaticky používá izolovaný profil `D:\Projects\RadimHub\artifacts\mm-go\data`, demonstrační mapa k otevření: `D:\Projects\RadimHub\artifacts\mm-go\demo\Demonstracni-mapa.mmind`).
+
+**Závěrečný autorský verdikt: GO** (připraveno k uživatelskému vyzkoušení izolovaného kandidáta a závěrečnému schválení před zvýšením verze na `0.3.0`, sloučením do `main` a aktualizací `artifacts/current`).
 

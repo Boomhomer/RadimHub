@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
-internal sealed record GraphicVisual(GraphicObject Object, SKRect Bounds, SKRect Members, Box Text);
+internal sealed record GraphicVisual(GraphicObject Object, SKRect Bounds, SKRect Members, Box Text, SKRect TitleBounds = default);
 
 internal sealed partial class Geometry
 {
@@ -42,19 +42,76 @@ internal sealed partial class Geometry
             if (!boundaries) return visual.Object.Id;
             var inner = SKRect.Inflate(visual.Bounds, -tolerance, -tolerance);
             if (!inner.Contains(p)) return visual.Object.Id;
-            if (visual.Object.Text.Length > 0)
-            {
-                var titleRect = SKRect.Create(visual.Bounds.Left + 10, visual.Bounds.Top + 2, visual.Text.Bounds.Width, visual.Text.Bounds.Height);
-                if (SKRect.Inflate(titleRect, tolerance, tolerance).Contains(p)) return visual.Object.Id;
-            }
+            if (!visual.TitleBounds.IsEmpty && SKRect.Inflate(visual.TitleBounds, tolerance, tolerance).Contains(p))
+                return visual.Object.Id;
         }
         return null;
     }
 
     private void BuildGraphics(Map map)
     {
+        var boundaryDrafts = new Dictionary<Guid, (GraphicObject Object, HashSet<Guid> VisibleIds, SKRect Members, Box Text, SKRect Bounds, SKRect TitleBounds)>();
+        var boundaryEntries = new List<(GraphicObject Object, HashSet<Guid> VisibleIds, SKRect Members, Box Text)>();
+
         foreach (var graphic in map.Graphics)
         {
+            if (graphic.Kind != GraphicKind.Boundary) continue;
+            var visible = graphic.Members.Where(Boxes.ContainsKey).Select(id => Boxes[id]).ToArray();
+            if (visible.Length == 0) continue;
+            var members = visible.Select(b => b.Bounds).Aggregate(SKRect.Union);
+            var text = Box.Measure(new Node(graphic.Id, null, 0, graphic.Text, graphic.Style), false);
+            boundaryEntries.Add((graphic, visible.Select(b => b.Node.Id).ToHashSet(), members, text));
+        }
+
+        // Compute inner (fewer-member) boundaries first so strictly enclosing boundaries wrap them cleanly.
+        var placedTitles = new List<SKRect>();
+        foreach (var entry in boundaryEntries.OrderBy(e => e.VisibleIds.Count))
+        {
+            var (graphic, visibleIds, members, text) = entry;
+            bool hasText = graphic.Text.Length > 0;
+            float titleH = hasText ? text.Lines.Length * text.LineHeight + 2f : 0f;
+            float titleW = hasText ? Math.Max(20f, text.Bounds.Width - Math.Max(0, graphic.Style.Padding - 4) * 2f) : 0f;
+            float topPad = hasText ? titleH + 8f : 14f;
+            var bounds = new SKRect(members.Left - 14f, members.Top - topPad, members.Right + 14f, members.Bottom + 14f);
+
+            foreach (var inner in boundaryDrafts.Values)
+            {
+                if (!inner.VisibleIds.IsProperSubsetOf(visibleIds)) continue;
+                var wrapped = new SKRect(inner.Bounds.Left - 8f, inner.Bounds.Top - 6f, inner.Bounds.Right + 8f, inner.Bounds.Bottom + 8f);
+                bounds = SKRect.Union(bounds, wrapped);
+            }
+
+            if (hasText && bounds.Width < titleW + 20f)
+                bounds.Right = bounds.Left + titleW + 20f;
+
+            var titleBounds = SKRect.Empty;
+            if (hasText)
+            {
+                var leftCandidate = SKRect.Create(bounds.Left + 10f, bounds.Top + 3f, titleW, titleH);
+                var rightCandidate = SKRect.Create(Math.Max(bounds.Left + 10f, bounds.Right - 10f - titleW), bounds.Top + 3f, titleW, titleH);
+                var bottomCandidate = SKRect.Create(bounds.Left + 10f, bounds.Bottom - titleH - 3f, titleW, titleH);
+                bool Collides(SKRect candidate) =>
+                    placedTitles.Any(t => SKRect.Inflate(t, 4f, 2f).IntersectsWith(candidate))
+                    || Boxes.Values.Any(b => b.Bounds.IntersectsWith(candidate));
+                if (!Collides(leftCandidate)) titleBounds = leftCandidate;
+                else if (!Collides(rightCandidate)) titleBounds = rightCandidate;
+                else if (!Collides(bottomCandidate)) titleBounds = bottomCandidate;
+                else if (!placedTitles.Any(t => SKRect.Inflate(t, 4f, 2f).IntersectsWith(rightCandidate))) titleBounds = rightCandidate;
+                else titleBounds = leftCandidate;
+                placedTitles.Add(titleBounds);
+            }
+
+            boundaryDrafts[graphic.Id] = (graphic, visibleIds, members, text, bounds, titleBounds);
+        }
+
+        foreach (var graphic in map.Graphics)
+        {
+            if (graphic.Kind == GraphicKind.Boundary)
+            {
+                if (boundaryDrafts.TryGetValue(graphic.Id, out var draft))
+                    GraphicVisuals.Add(graphic.Id, new(draft.Object, draft.Bounds, draft.Members, draft.Text, draft.TitleBounds));
+                continue;
+            }
             var visible = graphic.Members.Where(Boxes.ContainsKey).Select(id => Boxes[id]).ToArray();
             if (visible.Length == 0 || graphic.Kind == GraphicKind.Summary && visible.Length < 2) continue;
             var members = visible.Select(b => b.Bounds).Aggregate(SKRect.Union);
@@ -67,8 +124,6 @@ internal sealed partial class Geometry
                 && Boxes.TryGetValue(parent, out var parentBox) && members.MidX < parentBox.Center.X;
             var bounds = graphic.Kind switch
             {
-                GraphicKind.Boundary => new SKRect(members.Left - 20, members.Top - 20 - (graphic.Text.Length > 0 ? text.Bounds.Height : 0),
-                    members.Right + 20, members.Bottom + 20),
                 GraphicKind.Callout => SKRect.Create(members.Right + 30 + graphic.Offset.X, members.Top + graphic.Offset.Y, text.Bounds.Width, text.Bounds.Height),
                 GraphicKind.Summary when map.Layout == Structure.Organization => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Bottom + 60, text.Bounds.Width, text.Bounds.Height),
                 GraphicKind.Summary when left => SKRect.Create(span.Left - 60 - text.Bounds.Width, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
@@ -85,8 +140,6 @@ internal sealed partial class Geometry
                     else bounds.Offset(left ? -36 : 36, 0);
                 }
             }
-            if (graphic.Kind == GraphicKind.Boundary && graphic.Text.Length > 0 && bounds.Width < text.Bounds.Width + 20)
-                bounds.Right = bounds.Left + text.Bounds.Width + 20;
             GraphicVisuals.Add(graphic.Id, new(graphic, bounds, span, text));
         }
     }

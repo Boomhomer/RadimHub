@@ -124,8 +124,9 @@ internal static partial class BackupLab
             var plan = Pumped(() => v2.Preview(archived, selection, RestoreMode.Replace, false, []));
             try
             {
-                var result = Pumped(() => v2.ApplyAsync(plan, plan.ConfirmationHash, CancellationToken.None));
+                var result = Ui(() => v2.ApplyAsync(plan, plan.ConfirmationHash, CancellationToken.None));
                 Require(result.Transaction.Outcome == RestoreOutcome.Committed, "selektivní obnova");
+                Require(Ui(() => v2.RestartAsync()) && targetShell.Composition.RestartRequested, "řízený restart po obnově");
             }
             finally { Pumped(async () => { await plan.DisposeAsync(); return true; }); }
         }

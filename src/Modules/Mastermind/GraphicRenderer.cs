@@ -23,11 +23,8 @@ internal static partial class Renderer
         paint.PathEffect = dash;
         if (s.Weight > 0) canvas.DrawRoundRect(v.Bounds, s.Shape == Shape.Rectangle ? 0 : 12, s.Shape == Shape.Rectangle ? 0 : 12, paint);
         paint.PathEffect = null;
-        if (v.Object.Kind == GraphicKind.Boundary && v.Object.Text.Length > 0)
-        {
-            var r = SKRect.Create(v.Bounds.Left + 10, v.Bounds.Top + 2, v.Text.Bounds.Width, v.Text.Bounds.Height);
-            DrawGraphicText(canvas, v, r, paint);
-        }
+        if (v.Object.Kind == GraphicKind.Boundary && !v.TitleBounds.IsEmpty)
+            DrawGraphicText(canvas, v, v.TitleBounds, paint);
     }
 
     private static void DrawGraphic(SKCanvas canvas, GraphicVisual v, SKPaint paint, Structure layout)

@@ -161,8 +161,10 @@ internal sealed partial class Workspace
         {
             if (!scene.GraphicVisuals.TryGetValue(editId, out var visual)) return;
             bounds = visual.Object.Kind == GraphicKind.Boundary
-                ? SKRect.Create(visual.Bounds.Left + 10, visual.Bounds.Top + 2,
-                    Math.Max(visual.Text.Bounds.Width, 180), Math.Max(visual.Text.Bounds.Height, 28))
+                ? (!visual.TitleBounds.IsEmpty
+                    ? SKRect.Create(visual.TitleBounds.Left, visual.TitleBounds.Top,
+                        Math.Max(visual.TitleBounds.Width, 180), Math.Max(visual.TitleBounds.Height, 28))
+                    : SKRect.Create(visual.Bounds.Left + 10, visual.Bounds.Top + 3, 180, 28))
                 : visual.Bounds;
         }
         else
