@@ -144,7 +144,7 @@ internal static class IccOperationTests
             // A fixed over-limit size is refused by the validation of the steps, before any decoding.
             Check(await Fails(source, Canvas() with { Width = 16_000, Height = 16_000 }) is { Code: ImageErrorCode.InvalidOptions } e && e.Message.Contains("limit"), "Over-limit canvas");
             Check(await Fails(source, Canvas() with { Mode = CanvasMode.Relative, Width = ImageProcessingLimits.DefaultMaxDimension, Height = 0 }) is { Code: ImageErrorCode.ResourceLimit }, "Over-limit relative canvas");
-            Check(new ImageEditPipeline([Canvas() with { Width = 20_000, Height = 10, Enabled = false }]).Problems().Count == 1, "Disabled over-limit canvas accepted");
+            Check(new ImageEditPipeline([Canvas() with { Width = ImageProcessingLimits.DefaultMaxDimension + 1, Height = 10, Enabled = false }]).Problems().Count == 1, "Disabled over-limit canvas accepted");
             foreach (var step in new CanvasOperation[]
             {
                 Canvas(), Canvas() with { Width = 10.5, Height = 10 }, Canvas() with { Mode = CanvasMode.Percent, Width = 0, Height = 10 },

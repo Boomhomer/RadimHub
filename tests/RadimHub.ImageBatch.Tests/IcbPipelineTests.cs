@@ -100,8 +100,8 @@ internal static class IcbPipelineTests
                 var result = await Processor.ConvertAsync(input, output, options, pipeline);
                 Check(!result.Succeeded && result.Error!.Code is ImageErrorCode.InvalidOptions or ImageErrorCode.ResourceLimit && output.Length == 0, "Converted: " + name);
             }
-            // Intermediate results are limited like the final image.
-            var grow = new ImageEditPipeline([new ResizeOperation(Guid.NewGuid(), new() { Mode = ImageResizeMode.Percentage, Percent = 4000, AllowUpscale = true }),
+            // Intermediate results are limited like the final image (300x200 * 120x = 36000x24000 > 32768 px & 250 Mpx).
+            var grow = new ImageEditPipeline([new ResizeOperation(Guid.NewGuid(), new() { Mode = ImageResizeMode.Percentage, Percent = 12000, AllowUpscale = true }),
                 new ResizeOperation(Guid.NewGuid(), new() { Mode = ImageResizeMode.Percentage, Percent = 1 })]);
             await using (var input = File.OpenRead(png))
             {

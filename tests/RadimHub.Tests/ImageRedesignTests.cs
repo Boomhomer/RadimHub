@@ -594,7 +594,7 @@ internal static class ImageRedesignTests
         Load(s, new ImageBatchInput(s.Images)); Select(s, 1); Pump(() => s.View.PreviewImage is not null);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "Hotové fotografie");
-        Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 1;
+        Edit(s, dialog => Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = 1, true);
         foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 0;

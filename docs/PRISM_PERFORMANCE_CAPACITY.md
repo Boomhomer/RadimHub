@@ -73,5 +73,54 @@
 | PC-02 | **Hotovo** | Sjednoceny konstanty `ImageProcessingLimits` (`1 GiB` vstup, `2 GiB` výstup, `250 Mpx`, `32 768 px`), `checked` 64bitová aritmetika ve validaci, preflightu i editaci, explicitní limit kodeku WebP (`16 383 px`), spooling `TemporaryFile` v `EncodeToTarget` a `ImagePreviewRenderer` (bez kopií celého souboru v RAM), oddělené limity náhledu (`ImageProcessingLimits.PreviewDefault`), zachovány přísnější limity `ImageDownloading` (Synapse). Debug `RadimHub.ImageProcessing.Tests`: **175 / 175 PASS**. |
 | PC-03 | **Hotovo** | Implementován sdílený adaptivní `ResourceBudget.cs` (čtení fyzické RAM přes `GlobalMemoryStatusEx` a volného disku přes `DriveInfo`, dynamické nativní stropy `Memory` 256 MiB–4 GiB a `Disk` 256 MiB–8 GiB s 2 GiB rezervou nastavené jednou při startu bez souběžných závodů, `map=0` a bezpečnostní politika zachovány; malé operace souběžně až 2–4×, velké operace > 16 Mpx / > 64 MiB výlučně serializovány; sdíleno napříč Prism, ImageDownloading/Synapse, náhledy i `SvgRasterizer`), bezpečný úklid osiřelých cache složek s `.owner.lock`. |
 | PC-04 | **Hotovo** | Přesná česká diagnostika rozlišuje limit vstupu (`1 GiB`), výstupu (`2 GiB`), jedné strany (`32 768 px`), pixelů (`250 Mpx`), limit kodeku (`WebP 16 383 px`), nedostatek RAM, nedostatek diskové cache (s 2 GiB rezervou), poškozený vstup, chybu kodeku a plný disk (`IOException`), vždy s konkrétní hodnotou, limitem a doporučením. Release `--prism-pc`: **9 / 9 PASS** (26,60 s, včetně reálných konverzí ~15 MB, 45,4 Mpx + náhled a 100,8 Mpx). |
-| PC-05 | Čeká | Release kvalifikace, reálné konverze (běžný, ~15 MB, 45,4 Mpx, ~100 Mpx), syntetické 2 GiB testy, srovnání startu před/po, Synapse smoke a Backup V2 kompatibilita. |
-| PC-06 | Čeká | Izolovaný Windows x64 kandidát v `artifacts/prism-pc/candidate` (`artifacts/prism-pc/data`), živý start, otevření Prismu, závěrečný report a verdikt. |
+| PC-05 | **Hotovo** | Kompletní cílená Release kvalifikace splněna (celkem ~4 min 10 s čistého času testů mimo sestavení): `ImageProcessing.Tests` **180 / 180**, `--prism-pc` **9 / 9** (běžný, ~15 MB, 45,4 Mpx + náhled, 100,8 Mpx, syntetické 2 GiB/1 GiB hranice, simulovaný nedostatek RAM/disku, souběh, úklid), `ImageDownloading.Tests` (Synapse smoke) **8 / 8**, `ImageBatch.Tests` **91 / 91**, `RadimHub.Tests --prism-pipeline` (profily v2, Backup V2) **9 / 9**, `--image-redesign` (motivy, malé okno, klávesnice, screenshoty) **9 / 9**, `--prism-pc-bench` **−61,2 % až −71,9 %** otevření Prismu. |
+| PC-06 | Probíhá | Izolovaný Windows x64 kandidát v `artifacts/prism-pc/candidate` (`artifacts/prism-pc/data`), živý start, otevření Prismu, závěrečný report a verdikt. |
+
+---
+
+## 4. PC-05 – Cílená Release kvalifikace a měření před / po
+
+### 4.1 Srovnání startu Prismu před / po (`--prism-pc-bench`, Release, n = 5)
+
+| Scénář | Před (`PC-00`, medián / max) | Po (`PC-05`, medián / max) | Změna mediánu | Prvky / Handle (před → po) |
+| --- | ---: | ---: | ---: | ---: |
+| `new ConverterSettingsPanel()` | 1 549,6 / 1 870,2 ms | **52,6** / 344,9 ms | **−96,6 %** | 335 / 32 → **10 / 2** |
+| Načtení dat (0 položek) | 2,0 / 7,4 ms | **2,1** / 5,7 ms | +5,0 % | — |
+| Načtení dat (200 položek) | 5,0 / 24,0 ms | **5,3** / 23,8 ms | +6,0 % | — |
+| **První otevření (0 položek)** | 2 156,6 / 2 252,0 ms | **649,2** / 864,1 ms | **−69,9 %** | 409 / 90 → **76 / 60** |
+| **Opakované otevření (0 položek)** | 2 042,9 / 2 337,9 ms | **793,6** / 1 022,4 ms | **−61,2 %** | 409 / 90 → **76 / 60** |
+| **První otevření (200 položek)** | 2 190,0 / 2 280,5 ms | **614,8** / 1 261,3 ms | **−71,9 %** | 409 / 90 → **76 / 60** |
+| **Opakované otevření (200 položek)** | 2 055,0 / 2 115,3 ms | **595,2** / 740,4 ms | **−71,0 %** | 409 / 90 → **76 / 60** |
+| První otevření *Rozšířených nastavení* (0 / 200) | 466,1 / 502,5 ms | **794,4 / 654,8 ms** | +152 až +328 ms | líná stavba 4 záložek |
+| První přepnutí na záložku *Úpravy obrazu* (0 / 200) | 167,6 / 157,0 ms | **120,3 / 99,2 ms** | **−28,2 % až −36,8 %** | 5 těžkých editorů + `Grafika` až při výběru |
+
+- **Vyhodnocení cíle PC-01:** Cíl *první použitelná plocha do 500 ms nebo alespoň 60% zlepšení proti výchozímu mediánu* je **splněn** ve všech 4 scénářích otevření (**−61,2 % až −71,9 %**; `Init+Theme` klesl z ~1 736–1 812 ms na ~222–310 ms, zbytek tvoří samotný WinForms první layout/paint `MainForm` + `VirtualListView` + prázdný náhled ~367–464 ms). Zpoždění se nepřesunulo do nepoužitelného editoru: první otevření *Rozšířených nastavení* přibralo pouze ~152–328 ms oproti ~1 500 ms ušetřeným při každém startu Prismu a přepnutí na záložku *Úpravy obrazu* se zrychlilo.
+
+### 4.2 Reálné konverze, špička paměti a disková cache (`--prism-pc` & `--prism-pc-bench`, Release)
+
+| Vzorek | Vstup | JPEG výstup | PNG výstup (alfa zachována) | Náhled (`PreviewDefault`) | Špička `WorkingSet` | Zbylé temp / cache soubory | Originál (SHA-256) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Běžný PNG (`800 × 600` RGBA) | 0,48 Mpx | 86 ms | 41 ms (průhlednost ověřena) | — | 52 MiB | 0 | neporušen |
+| ~15 MB PNG (`2500 × 2100`, 5,25 Mpx) | 15,03–15,04 MiB | 320–400 ms | 811–825 ms | — | 110 MiB | 0 | neporušen |
+| 45,4 Mpx PNG (`8256 × 5504` RGBA) | 74,27 MiB (bench) / alfa RGBA (`--prism-pc`) | 1 679–2 710 ms | 2 155–2 439 ms (průhlednost ověřena) | `8256×5504 → 2448×1632` (≤ 4 Mpx) za **4 142 ms** | 687 MiB | 0 | neporušen |
+| Široký PNG (`17000 × 1000`, 17,0 Mpx) | 37,98 MiB | 688 ms | 1 033 ms | — | — | 0 | neporušen |
+| Velký 100,8 Mpx PNG (`12000 × 8400`) | 100,8 Mpx | 2 849 ms | 4 608 ms | — | 1 139 MiB | 0 | neporušen |
+
+### 4.3 Přehled cílených Release testů (`PC-05`)
+
+| Sada / příkaz | Výsledek | Čas | Ověřený rozsah |
+| --- | --- | ---: | --- |
+| `RadimHub.ImageProcessing.Tests.exe` | **180 / 180 PASS** | 7,08 s | Preflight, 7×7 konverzní matice, TIFF multi-page, XMP, atomická publikace, hardlink/ACL, zrušení, PC-02/03/04 jednotkové a hraniční testy |
+| `RadimHub.ImageProcessing.Tests.exe --prism-pc` | **9 / 9 PASS** | 26,60 s | Reálné konverze (běžný, ~15 MB, 45,4 Mpx + náhled, 100,8 Mpx), syntetické 2 GiB/1 GiB hranice bez fyzických 2GiB souborů, WebP 16 383 px, BMP `int.MinValue`, adaptivní souběh/serializace, simulovaný nedostatek RAM/disku, úklid osiřelých cache složek |
+| `RadimHub.ImageDownloading.Tests.exe --checks-only` | **8 / 8 PASS** | 8,55 s | **Synapse smoke:** formáty, SVG, síťová politika a přísnější `DownloadLimits` (64 MiB / 32 MiB / 16 384 px / 32 Mpx), G6.1/G6.2 konverze |
+| `RadimHub.ImageBatch.Tests.exe` (default) | **42 / 42 PASS** | 33,82 s | C1/C2/C3 dávkový engine, NTFS piny, kolize, transakční rollback, zrušení, stress 2000 souborů |
+| `RadimHub.ImageBatch.Tests.exe --icb-pipeline` | **3 / 3 PASS** | 1,62 s | Pipeline úprav, determinismus, odmítnutí nadlimitního mezivýsledku (aktualizováno na 36 000 × 24 000 px) |
+| `RadimHub.ImageBatch.Tests.exe --icc` | **19 / 19 PASS** | 4,87 s | Geometrie, filtry, ruční/auto ořez, plátno, okraje, odmítnutí nadlimitního rozměru (aktualizováno nad 32 768 px) |
+| `RadimHub.ImageBatch.Tests.exe --icd` | **23 / 23 PASS** | 10,57 s | Grafické překryvy (overlay), cílová velikost (binary search), sdílené assety (aktualizován strop 32 768 px) |
+| `RadimHub.ImageBatch.Tests.exe --ice-preview` | **4 / 4 PASS** | 3,55 s | Přesný/rychlý náhled, shoda s dávkou, sdílený rozpočet souběžných náhledů a dávky |
+| `RadimHub.Tests.exe --prism-pc-bench` | **PASS** | 40,19 s | Finální měření startu po PC-01 (0 a 200 položek, 1. a opakované otevření) + reprodukce ~15 MB / 45,4 Mpx / 17 000 px |
+| `RadimHub.Tests.exe --prism-pipeline` | **9 / 9 PASS** | 3,14 s | Profily v2, upgrade v1→v2, **Backup V2** payload v2 + obnova v1 záloh, editor kroků, dávka s vlastním pořadím |
+| `RadimHub.Tests.exe --image-redesign` (cílená + screenshoty) | **9 / 9 PASS** | 93,42 s + 16,18 s | Základní/rozšířená nastavení, formáty, klávesnice, oba motivy při 100–200 % měřítku, malé/minimální okno, živé screenshoty |
+
+- **Vizuální kontrola UI (`artifacts/prism-pc/screenshots/`):** Zkontrolovány vygenerované snímky `basic-dark.png`, `basic-light.png`, `advanced-1-dark.png`, `advanced-2-dark.png`, `advanced-4-light.png`, `advanced-5-light.png` a `minimum.png` — oba motivy, všechny líně stavěné záložky (*Formát a kvalita*, *Úpravy obrazu*, *Výstup*, *Grafika*) i minimální okno jsou čitelné, bez ořezů a s korektním kontrastem.
+- **Úpravy stávajících testů při zvýšení limitů / líné inicializaci (4 testy v `ImageBatch.Tests`, 2 v `ImageRedesignTests`):** `IcbPipelineTests.cs` (`Percent = 4000` bylo 96 Mpx < 250 Mpx → `12000`), `IccGeometryTests.cs` (`200 × 100 = 20 000 px` < 32 768 px → `400 × 100`), `IccOperationTests.cs` (`20_000` → `DefaultMaxDimension + 1`), `IcdOverlayTests.cs` (`16_385` → `DefaultMaxDimension + 1`), `ImageRedesignTests.cs` (`OutputRestart` a `Screenshots` upravovaly skryté pokročilé prvky před otevřením *Rozšířených nastavení* → přesunuto do `Edit(s, ...)`). Žádná produkční regrese nebyla nalezena.
