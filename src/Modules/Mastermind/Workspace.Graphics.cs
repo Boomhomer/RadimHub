@@ -46,16 +46,26 @@ internal sealed partial class Workspace
             Text = kind == GraphicKind.Summary ? "Souhrn" : kind == GraphicKind.Callout ? "Komentář" : "" };
         if (kind == GraphicKind.Callout)
         {
-            var sourceBox = scene.Boxes[members[0]].Bounds;
             var measure = Box.Measure(new Node(item.Id, null, 0, item.Text, item.Style), false).Bounds;
-            foreach (var offset in new[] { new Position(0, 0), new Position(0, -60), new Position(0, 60),
-                new Position(0, 120), new Position(100, 0), new Position(100, -60), new Position(100, 60) })
+            var layouts = Enum.GetValues<Structure>().Select(layout => new Geometry(Geometry.Switch(Document, layout), true)).ToArray();
+            var offsets = new List<Position>();
+            foreach (float x in new[] { 0f, 80f, 160f, 240f })
+                foreach (float y in new[] { 0f, 60f, -60f, 120f, -120f, 180f, -180f }) offsets.Add(new(x, y));
+            int bestScore = int.MaxValue;
+            foreach (var offset in offsets)
             {
-                var candidate = SkiaSharp.SKRect.Create(sourceBox.Right + 30 + offset.X, sourceBox.Top + offset.Y, measure.Width, measure.Height);
-                if (scene.Boxes.Values.Any(b => b.Bounds.IntersectsWith(candidate)) ||
-                    scene.GraphicVisuals.Values.Any(v => v.Object.Kind != GraphicKind.Boundary && v.Bounds.IntersectsWith(candidate))) continue;
+                int score = 0;
+                foreach (var layout in layouts)
+                {
+                    var sourceBox = layout.Boxes[members[0]].Bounds;
+                    var candidate = SkiaSharp.SKRect.Create(sourceBox.Right + 30 + offset.X, sourceBox.Top + offset.Y, measure.Width, measure.Height);
+                    score += layout.Boxes.Values.Count(b => b.Bounds.IntersectsWith(candidate));
+                    score += layout.GraphicVisuals.Values.Count(v => v.Object.Kind != GraphicKind.Boundary && v.Bounds.IntersectsWith(candidate));
+                }
+                if (score >= bestScore) continue;
+                bestScore = score;
                 item = item with { Offset = offset };
-                break;
+                if (score == 0) break;
             }
         }
         if (Apply(Document with { Graphics = [.. Document.Graphics, item] })) SelectGraphic(item.Id);

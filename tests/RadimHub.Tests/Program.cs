@@ -485,6 +485,10 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             IntegrationReviewTests.Register(Run);
         }
+        else if (args is ["--mastermind-model"])
+        {
+            Run("Mastermind model", MastermindTests.Model);
+        }
         else if (args is ["--mastermind", var folder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

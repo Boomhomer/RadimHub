@@ -350,6 +350,22 @@ internal static class MastermindTests
         Check(graphicsScene.GraphicVisuals.Count == 3);
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "GraphicsContext.png"));
+        var graphicDocument = workspace.Document;
+        form.SetTheme(HubTheme.Light);
+        foreach (var mode in Enum.GetValues<Structure>())
+        {
+            workspace.LoadMap(Geometry.Switch(graphicDocument, mode), null, false);
+            Application.DoEvents();
+            var modeScene = new Geometry(workspace.Document);
+            Check(modeScene.GraphicVisuals.Count == 3);
+            var commentBounds = modeScene.GraphicVisuals.Values.Single(v => v.Object.Kind == GraphicKind.Callout).Bounds;
+            Check(!modeScene.Boxes.Values.Any(b => b.Bounds.IntersectsWith(commentBounds)));
+            Capture(form, Path.Combine(folder, "Graphics-" + mode + ".png"));
+        }
+        form.SetTheme(HubTheme.Dark);
+        workspace.LoadMap(graphicDocument, null, false);
+        type.GetMethod("SelectGraphic", fields)!.Invoke(workspace, [graphicDocument.Graphics.Single(g => g.Kind == GraphicKind.Callout).Id]);
+        Application.DoEvents();
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.png"), false);
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.pdf"), true);
         var callout = workspace.Document.Graphics.Single(g => g.Kind == GraphicKind.Callout);
@@ -626,6 +642,13 @@ internal static class MastermindTests
         Check(ReferenceEquals(cutHistory.Current, copySource) && !cutHistory.CanUndo);
         var cut = ClipboardContent.Cut(copySource, [map.Nodes[1].Id], _ => true);
         Check(!cut.Nodes.Any(n => n.Id == map.Nodes[1].Id));
+        var reordered = map.Change([map.Nodes[1].Id], n => n with { Text = "první" })
+            .Change([map.Nodes[2].Id], n => n with { Text = "druhé" });
+        reordered = reordered with { Nodes = reordered.Nodes.Reverse().ToArray() };
+        var reorderedFragment = ClipboardContent.Copy(reordered, [map.Nodes[1].Id, map.Nodes[2].Id]);
+        var orderResult = ClipboardContent.Paste(destination, reorderedFragment, destination.RootId, out _);
+        Check(orderResult.Nodes.Where(n => n.ParentId == destination.RootId).OrderBy(n => n.Order)
+            .Select(n => n.Text).SequenceEqual(["první", "druhé"]));
         Reject(() => (decorated with { Graphics = [summary with { Members = [siblings[0].Id, siblings[2].Id] }] }).Validate());
         Reject(() => (decorated with { Graphics = [callout with { Members = [Guid.NewGuid()] }] }).Validate());
         Reject(() => (decorated with { Graphics = [boundary, boundary] }).Validate());

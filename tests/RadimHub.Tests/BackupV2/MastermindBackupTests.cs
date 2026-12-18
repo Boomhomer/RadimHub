@@ -21,6 +21,8 @@ internal static partial class BackupLab
         var destinationStore = new ManagedMaps(destination.Paths.ModuleDirectory(MastermindModule.Id));
         string[] selection = [MastermindModule.Id];
         string archive;
+        GraphicObject[] expectedGraphics = [];
+        byte[] expectedPng = [], expectedJpeg = [];
         using (var sourceShell = new LiveShell(source))
         {
             var v2 = sourceShell.V2;
@@ -48,9 +50,17 @@ internal static partial class BackupLab
             }
             var pngBytes = png.ToArray();
             var jpegBytes = jpeg.ToArray();
+            expectedPng = pngBytes;
+            expectedJpeg = jpegBytes;
             var decorated = small.Change(ids, n => n with { HasPicture = true,
                 Picture = Picture.Load(n.Id == ids[2] ? jpegBytes : pngBytes), Link = localLink, Note = "Obnovený obrázek" })
                 .ToggleRelation(ids[0], ids[2]);
+            var members = small.Nodes.Where(n => n.ParentId == small.Nodes[1].Id).Take(2).Select(n => n.Id).ToArray();
+            expectedGraphics = [new(Guid.NewGuid(), GraphicKind.Boundary, members) { Text = "Hranice" },
+                new(Guid.NewGuid(), GraphicKind.Summary, members) { Text = "Souhrn" },
+                new(Guid.NewGuid(), GraphicKind.Callout, [ids[0]]) { Text = "Poznámka" }];
+            decorated = decorated with { Graphics = expectedGraphics,
+                Relations = decorated.Relations.Select(r => r with { Label = "Vztah", Stroke = Stroke.Dotted }).ToArray() };
             small = MapTheme.Forest.Apply(decorated).AddSheet("Rozpočet").OpenSheet(small.SheetId);
             var large = MastermindTests.Sample(200);
             var smallPath = Path.Combine(sourceStore.Folder, "Plan.mmind");
@@ -133,6 +143,13 @@ internal static partial class BackupLab
             Require(map.Sheets.Count() == 2 && map.Relations.Length == 1 && map.Theme == MapTheme.Forest &&
                 map.Find("Obnovený obrázek").Count() == 3 && map.Nodes.Count(n => n.Picture != null) == 3 && larger.Nodes.Length == 200,
                 "obnovené mapy mají listy, vztahy a obrázky");
+            Require(map.Relations[0].Label == "Vztah" && map.Relations[0].Stroke == Stroke.Dotted &&
+                map.Graphics.Length == expectedGraphics.Length && expectedGraphics.All(g => map.Graphics.Any(actual =>
+                    actual.Id == g.Id && actual.Kind == g.Kind && actual.Text == g.Text && actual.Style == g.Style
+                    && actual.Members.SequenceEqual(g.Members))), "obnovené grafické objekty a styl vztahu");
+            Require(map.Nodes.Count(n => n.Picture != null && n.Picture.Bytes.SequenceEqual(expectedPng)) == 2 &&
+                map.Nodes.Count(n => n.Picture != null && n.Picture.Bytes.SequenceEqual(expectedJpeg)) == 1,
+                "obnovené původní bajty obrázků");
             successor.Form.OpenModule(MastermindModule.Id);
             successor.Form.Size = new(1440, 900);
             Application.DoEvents();

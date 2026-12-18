@@ -43,7 +43,9 @@ internal static class ClipboardContent
             throw new InvalidDataException("Schránka neobsahuje platný obsah témat.");
         var identities = original.ToDictionary(n => n.Id, _ => Guid.NewGuid());
         int nextOrder = target.Next(parent);
-        var firstTop = original.First(n => n.ParentId == fragment.RootId);
+        var topNodes = original.Where(n => n.ParentId == fragment.RootId).OrderBy(n => n.Order).ToArray();
+        var topOrders = topNodes.ToDictionary(n => n.Id, _ => nextOrder++);
+        var firstTop = topNodes[0];
         var parentCenter = target.Layout == Structure.Free ? new Geometry(target, true).Boxes[parent].Center : default;
         float shiftX = target.Layout == Structure.Free ? parentCenter.X + 180 - firstTop.Manual!.Value.X : 0;
         float shiftY = target.Layout == Structure.Free ? parentCenter.Y - firstTop.Manual!.Value.Y : 0;
@@ -51,10 +53,10 @@ internal static class ClipboardContent
         {
             bool top = n.ParentId == fragment.RootId;
             return n with { Id = identities[n.Id], ParentId = top ? parent : identities[n.ParentId!.Value],
-                Order = top ? nextOrder++ : n.Order,
+                Order = top ? topOrders[n.Id] : n.Order,
                 Manual = target.Layout == Structure.Free ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual };
         }).ToArray();
-        inserted = original.Where(n => n.ParentId == fragment.RootId).Select(n => identities[n.Id]).ToArray();
+        inserted = topNodes.Select(n => identities[n.Id]).ToArray();
         var relations = fragment.Relations.Select(r => r with { From = identities[r.From], To = identities[r.To] }).ToArray();
         var graphics = fragment.Graphics.Select(g => g with { Id = Guid.NewGuid(), Members = g.Members.Select(id => identities[id]).ToArray() }).ToArray();
         var result = target with { Nodes = [.. target.Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), .. nodes],
