@@ -1,10 +1,11 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-## Priority 17. 12. 2026
+## Priority 18. 12. 2026
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
 2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese).
 3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem **dokončena, uzavřena a vydána 17. 12. 2026** jako Mastermind `0.2.0` (Shell `0.13.0` beze změny) a sloučena do `main`. Funkční backlog RH-065 a volitelné náměty zůstávají zachovány mimo tento rozsah.
+4. [Mastermind 0.3.0 – Graphic Objects (MM-GO)](MASTERMIND_GRAPHIC_OBJECTS.md) – Boundary, Summary, Callout, rozšířené vztahové spojnice, obdélníkový výběr, systémová schránka a klávesové zkratky **dokončena, uzavřena a vydána 18. 12. 2026** jako Mastermind `0.3.0` (Shell `0.13.0` beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Následující etapa `0.4.0` nezahájena.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -47,7 +48,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
-| Mastermind | RH-065 (0.1.0) i modernizace pracovního prostředí RH-081 (0.2.0) dokončeny a sloučeny do `main` (17. 12. 2026, [RH-065](MASTERMIND_RH065.md), [RH-081](MASTERMIND_MODERNIZATION.md)) | Vydáno 0.2.0; funkční backlog RH-065 a volitelné náměty k samostatnému rozhodnutí |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0) i MM-GO Graphic Objects (0.3.0) dokončeny a sloučeny do `main` (18. 12. 2026, [RH-065](MASTERMIND_RH065.md), [RH-081](MASTERMIND_MODERNIZATION.md), [MM-GO 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md)) | Vydáno 0.3.0; další etapa 0.4.0 nezahájena |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
@@ -483,7 +484,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 
 | Cílová verze | Etapa a rozsah | Náročnost |
 | --- | --- | ---: |
-| 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **implementováno na větvi `feature/mastermind-graphic-objects`, čeká na Windows kvalifikaci MM-GO-07 a schválení vydání** ([etapa a stav předání](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
+| 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **hotovo, uzavřeno a vydáno 18. 12. 2026 jako Mastermind 0.3.0, sloučeno do `main`** ([report](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
 | 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
 | 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení | 6/10 |
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování | 6/10 |

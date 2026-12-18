@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**18. 12. 2026 · [Mastermind 0.3.0 – Graphic Objects (MM-GO)](MASTERMIND_GRAPHIC_OBJECTS.md)**
+Mastermind 0.2.0 → **0.3.0** (MINOR za grafické objekty Boundary, Summary a Callout nad společnou vrstvou, rozšířené vztahové spojnice s popisky a šipkami, obdélníkový výběr více uzlů, systémovou schránku, klávesové zkratky `Ctrl+C/X/V/D` a `F1`, schéma `.mmind` v3 se zpětnou kompatibilitou v1/v2 a plnou podporu v PNG/PDF exportech i Backup V2). Shell (`0.13.0`) a všechny ostatní komponenty zůstávají beze změny verze.
+
 **17. 12. 2026 · [Mastermind RH-081 (MM-UX)](MASTERMIND_MODERNIZATION.md)**
 Mastermind 0.1.0 → **0.2.0** (MINOR za modernizaci pracovního prostředí: kompaktní Fluent lišta, kontextový inspektor s přímou editací obsahu a vztahů, nastavitelné sbalitelné panely s `workspace.json`, vizuální galerie struktur a motivů, bodová mřížka, lišta listů, inline vyhledávání, klávesová navigace, soustředěný režim a kompaktní optimalizace organizačního diagramu). Shell (`0.13.0`) a ostatní komponenty beze změny; formát `.mmind` a Backup V2 zůstávají plně kompatibilní.
 

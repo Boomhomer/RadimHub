@@ -859,14 +859,14 @@ Všechny vygenerované výstupy byly skutečně vizuálně prohlédnuty:
   - Neprovedené nesouvisející testy: kompletní regresní sada ostatních modulů RadimHubu nebyla spouštěna, protože mimo `src/Modules/Mastermind/` nedošlo k žádným produkčním změnám (podle `AGENTS.md` zůstává plná regrese vyhrazena až pro finální vydání, pokud si ji uživatel vyžádá).
 - **Odchylky od schváleného zadání:** žádné.
 
-### Verzování a závěrečná schvalovací brána
+### Verzování a produkční vydání (schváleno uživatelem 18. 12. 2026)
 
-- **Aktuální verze v repozitáři (před závěrečným schválením ponechány beze změny):**
-  - `RadimHub.Mastermind`: `0.2.0` → návrh pro schválené vydání **`0.3.0`** (`MINOR` – grafické objekty Boundary, Summary, Callout, rozšířené vztahy, obdélníkový výběr, schránka a klávesové zkratky) + doplnění `src/Modules/Mastermind/CHANGELOG.md`.
+- **Vydané verze:**
+  - `RadimHub.Mastermind`: `0.2.0` → **`0.3.0`** (`src/Modules/Mastermind/RadimHub.Mastermind.csproj` a `src/Modules/Mastermind/CHANGELOG.md`, `MINOR` – grafické objekty Boundary, Summary, Callout, rozšířené vztahy, obdélníkový výběr, schránka a klávesové zkratky, schéma `.mmind` v3).
   - `RadimHub.Shell`: `0.13.0` (**beze změny verze** – žádné produkční změny mimo Mastermind).
   - Ostatní moduly a sdílené knihovny: **beze změny verze**.
-- **Závěrečná schvalovací brána dodržena:** větev nebyla sloučena do `main`, `artifacts/current` nebylo změněno, verze v `.csproj` nebyla zvýšena a do ostrého uživatelského profilu nebylo nijak zasaženo.
-- **Spuštění izolovaného kandidáta:** `D:\Projects\RadimHub\artifacts\mm-go\candidate\RadimHub.Shell.exe` (automaticky používá izolovaný profil `D:\Projects\RadimHub\artifacts\mm-go\data`, demonstrační mapa k otevření: `D:\Projects\RadimHub\artifacts\mm-go\demo\Demonstracni-mapa.mmind`).
+- **Plošná regrese:** výslovně vynechána dle schválení uživatele; převzaty úspěšné cílené kvalifikační testy MM-GO-07 výše bez opakování.
+- **Další vývojová etapa:** Mastermind `0.4.0` nezahájena.
 
-**Závěrečný autorský verdikt: GO** (připraveno k uživatelskému vyzkoušení izolovaného kandidáta a závěrečnému schválení před zvýšením verze na `0.3.0`, sloučením do `main` a aktualizací `artifacts/current`).
+**Závěrečný verdikt: GO – schváleno k produkčnímu vydání Mastermind `0.3.0`.**
 

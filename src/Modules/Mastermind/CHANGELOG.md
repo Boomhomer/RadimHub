@@ -1,5 +1,13 @@
 # Mastermind
 
+## 0.3.0 – 2026-12-18
+
+- Grafické objekty nad společnou vrstvou (MM-GO): **Boundary** (ohraničení vybraných uzlů i celých větví včetně vnořených a překrývajících se skupin bez kolize nadpisů), **Summary** (souhrny souvislých sourozenců se závorkou a respektem ke všem čtyřem strukturám) a **Callout** (tažitelné komentáře připojené ke zdrojovému uzlu se zachováním relativní polohy).
+- Rozšířené vztahové spojnice: editovatelný textový popisek s nekolizním umístěním a čitelným kontrastem na světlém i tmavém podkladu, nastavitelná barva, tloušťka, tři styly čáry (plná, přerušovaná, tečkovaná) a čtyři varianty šipek (žádná, začátek, konec, obě) se zachováním stylu a textu při obrácení směru.
+- Obdélníkový výběr více uzlů (`Shift+tah` přidává, `Ctrl+Shift+tah` odebírá, `Esc` ruší) napříč zoom úrovněmi a strukturami s kontextovými akcemi pro vytváření Boundary a Summary.
+- Systémová schránka s vlastním formátem (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D`) pro kopírování, bezpečné vyjmutí, vkládání a duplikování uzlů i větví v rámci listu, mezi listy i mezi dokumenty se zachováním obrázků, stylů, interních vztahů a grafických objektů, `Ctrl+kolečko` pro zoom a aktualizovaný přehled klávesových zkratek (`F1`).
+- Schéma nativního formátu `.mmind` zvýšeno na verzi 3 (zpětně kompatibilní načítání v1/v2, ochrana proti přepsání starší verzí 0.2.0 i nepodporovanou budoucí verzí), plná podpora nových objektů v exportech PNG/PDF i v zálohování a selektivní obnově Backup V2.
+
 ## 0.2.0 – 2026-12-17
 
 - Modernizace pracovního prostředí inspirovaná Xmindem (RH-081): kompaktní Fluent nástrojová lišta se sjednocenými ikonami, tooltipy a adaptivním rozložením pro menší okna.
