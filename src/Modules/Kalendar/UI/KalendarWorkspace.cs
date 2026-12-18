@@ -25,6 +25,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly DayRow[] _rows = new DayRow[7];
     private readonly NoteEditor _editor = new();
     private readonly DaysPanel _days = new();
+    private readonly WeekBarStrip _weekBars;
     private readonly WorkspaceBackdrop _backdrop;
     private readonly ModuleSidebar _sidebar;
     private readonly TableLayoutPanel _header = new();
@@ -90,6 +91,7 @@ internal sealed class KalendarWorkspace : UserControl
         _layoutStore = new CalendarLayoutStore(dataDirectory, enterWriter);
         _dayPanel = new DayPanel(_tips, _menu);
         _monthGrid = new MonthCalendarView(_tips);
+        _weekBars = new WeekBarStrip(_tips);
         Name = "KalendarWorkspace";
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -121,6 +123,12 @@ internal sealed class KalendarWorkspace : UserControl
             _days.Controls.Add(row);
         }
         _days.Rows = _rows;
+        _days.BarStrip = _weekBars;
+        _weekBars.SetFont(_small);
+        _weekBars.EventActivated += (_, e) => Post(() => OpenEdit(e.Note.Id, e.Day));
+        _weekBars.OverflowRequested += (_, ov) => ShowWeekBarOverflow(ov);
+        _weekBars.DaySelected += (_, day) => Post(() => ShowDayOf(day));
+        _days.Controls.Add(_weekBars);
         // RN-05: společný motiv pracovní plochy ve volném místě pod posledními poznámkami týdne.
         _backdrop = new WorkspaceBackdrop(_days, KalendarModule.Id, () => _rows.SelectMany(row =>
             row.OccupiedAreas.Select(area => new Rectangle(area.X + row.Left, area.Y + row.Top, area.Width, area.Height))));
@@ -240,6 +248,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal Label WeekTitle => _weekTitle;
     internal Label WeekRange => _weekRange;
     internal DaysPanel DaysView => _days;
+    internal WeekBarStrip WeekBars => _weekBars;
     internal ContextMenuStrip NoteMenu => _menu;
     internal FluentButton CopyWeekButton => _copyWeek;
     /// <summary>Zápis do schránky; testy ho mohou nahradit, aby nezávisely na sdílené schránce systému.</summary>
@@ -407,12 +416,15 @@ internal sealed class KalendarWorkspace : UserControl
             FitSearch();
         }
         CalendarNote[] week = _book.Document.Between(Week.Monday, Week.Sunday).ToArray();
+        int logicalDaysWidth = Math.Max(200, (int)Math.Round(_days.ClientSize.Width / (DeviceDpi / 96f)));
         _days.SuspendLayout();
+        _weekBars.Bind(Week.Monday, week, logicalDaysWidth, _time.LocalTimeZone);
+        _weekBars.ApplyTheme(_tokens, _dark);
         for (int i = 0; i < 7; i++)
         {
             DateOnly day = Week.Monday.AddDays(i);
             _rows[i].Limit = _narrow ? 0 : CzechCalendar.IsWeekend(day) ? CompactWeekend : CompactWeekday;
-            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day)), day), day == Today);
+            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day) && !EventSpanLayout.IsMultiDayBar(n)), day), day == Today);
             _rows[i].ApplyTheme(_tokens, _dark);
         }
         _days.ResumeLayout(false);
@@ -476,6 +488,28 @@ internal sealed class KalendarWorkspace : UserControl
         Render();
         OpenEdit(id, day);
         UpdateSurfaceVisibility();
+    }
+
+    private void ShowWeekBarOverflow(WeekBarOverflowVisual ov)
+    {
+        _overflowMenu.Items.Clear();
+        foreach (BarSegment seg in ov.Hidden)
+        {
+            CalendarNote note = seg.Note;
+            string range = DateText.NoteRange(note.From, note.To);
+            string title = note.Text.Length > 56 ? note.Text[..56] + "…" : note.Text;
+            string text = $"{title}  ({range})";
+            Guid id = note.Id;
+            DateOnly day = seg.StartDay;
+            var item = new ToolStripMenuItem(text, null, (_, _) => Post(() => OpenEdit(id, day)))
+            {
+                Name = "WeekBarHidden_" + id.ToString("N"),
+                AccessibleName = $"{note.Text}, {NoteRules.Label(note.Kind)}, {range}",
+                BackColor = _tokens.Raised, ForeColor = _tokens.Text,
+            };
+            _overflowMenu.Items.Add(item);
+        }
+        _overflowMenu.Show(_weekBars, new Point(ov.Bounds.Right, ov.Bounds.Top));
     }
 
     private void ShowMonthOverflow(MonthOverflowVisual ov)
@@ -1634,6 +1668,7 @@ internal sealed class KalendarWorkspace : UserControl
         _notice.BackColor = _tokens.Panel;
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _days.BackColor = _tokens.Canvas;
+        _weekBars.ApplyTheme(_tokens, _dark);
         _backdrop.ApplyTheme(_dark);
         _split.ApplyTheme(_tokens, accent);
         _split.First.BackColor = _tokens.Canvas;
@@ -1787,19 +1822,47 @@ internal sealed class DaysPanel : Panel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public DayRow[] Rows { get; set; } = [];
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public WeekBarStrip? BarStrip { get; set; }
+
     protected override void OnLayout(LayoutEventArgs levent)
     {
         int width = ClientSize.Width;
-        int total = Rows.Sum(r => r.PreferredHeightFor(width));
-        if (total > ClientSize.Height && !VerticalScroll.Visible) width -= SystemInformation.VerticalScrollBarWidth;
-        int y = AutoScrollPosition.Y;
+        if (BarStrip != null && width > 0)
+        {
+            int logical = (int)Math.Round(width / (DeviceDpi / 96f));
+            BarStrip.UpdateLaneLimit(logical);
+        }
+        int strip = BarStrip is { Visible: true } ? BarStrip.PreferredWidth : 0;
+        int rowWidth = Math.Max(LogicalToDeviceUnits(120), width - strip);
+        int total = Rows.Sum(r => r.PreferredHeightFor(rowWidth));
+        if (total > ClientSize.Height && !VerticalScroll.Visible)
+        {
+            width = Math.Max(1, width - SystemInformation.VerticalScrollBarWidth);
+            rowWidth = Math.Max(LogicalToDeviceUnits(120), width - strip);
+        }
+        int originY = AutoScrollPosition.Y;
+        int y = originY;
         foreach (DayRow row in Rows)
         {
-            int height = row.PreferredHeightFor(width);
-            row.SetBounds(0, y, width, height);
+            int height = row.PreferredHeightFor(rowWidth);
+            row.SetBounds(strip, y, rowWidth, height);
             y += height;
         }
-        AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y);
+        int totalHeight = Math.Max(ClientSize.Height, y - originY);
+        if (BarStrip != null)
+        {
+            if (strip > 0)
+            {
+                BarStrip.SetBounds(0, originY, strip, totalHeight);
+                BarStrip.UpdateRowBounds(Rows, originY);
+            }
+            else
+            {
+                BarStrip.SetBounds(0, originY, 0, 0);
+            }
+        }
+        AutoScrollMinSize = new Size(0, y - originY);
         base.OnLayout(levent); // ScrollableControl teprve zde přepočítá posuvník podle umístěných řádků
     }
 

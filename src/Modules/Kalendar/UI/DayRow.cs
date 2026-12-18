@@ -102,13 +102,15 @@ internal sealed class NoteLine : Control, INoteView
         }
         if (Note.Time is { } slot)
         {
-            // Začátek časované položky před textem; celý interval je v tooltipu a přístupném názvu.
+            // Začátek časované položky před textem; u přesahu půlnoci (< 24 h) nebarevná indikace pokračování.
             string start = Note.From < Day ? "↳" : TimeText.Format(slot.StartMinute);
             int width = TextRenderer.MeasureText(g, start, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
             TextRenderer.DrawText(g, start, Font, new Rectangle(textLeft, 0, width, Height), _tokens.Muted, flags);
             textLeft += width + LogicalToDeviceUnits(4);
         }
-        TextRenderer.DrawText(g, Note.AllDay && Parent is DayRow ? "◇ " + Note.Text : Note.Text, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
+        string displayText = Note.AllDay && Parent is DayRow ? "◇ " + Note.Text : Note.Text;
+        if (EventSpanLayout.IsTimedOvernight(Note) && Note.To > Day) displayText += " →";
+        TextRenderer.DrawText(g, displayText, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
     }
 }
 
@@ -204,7 +206,7 @@ internal sealed class DayRow : Control
     /// <summary>Prvek se odstraní a uvolní.</summary>
     public event EventHandler<NoteLine>? NoteRemoved;
 
-    public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(640) ? 128 : 168);
+    public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(280) ? 102 : Width < LogicalToDeviceUnits(640) ? 128 : 168);
     private int LineHeight => LogicalToDeviceUnits(30);
     private int MoreHeight => LogicalToDeviceUnits(24);
     private int Pad => LogicalToDeviceUnits(10);
@@ -277,7 +279,7 @@ internal sealed class DayRow : Control
 
     public int PreferredHeightFor(int width)
     {
-        int headerWidth = LogicalToDeviceUnits(width < LogicalToDeviceUnits(640) ? 128 : 168);
+        int headerWidth = LogicalToDeviceUnits(width < LogicalToDeviceUnits(280) ? 102 : width < LogicalToDeviceUnits(640) ? 128 : 168);
         int content = Pad + _lines.Count * LineHeight + (MoreCount > 0 ? MoreHeight : 0) + AddHeight + Pad;
         int header = HeaderContentBottom(headerWidth) + Pad;
         int minimum = LogicalToDeviceUnits(Weekend ? 56 : 88);
