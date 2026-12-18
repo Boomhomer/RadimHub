@@ -6,6 +6,7 @@
 2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese).
 3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem **dokončena, uzavřena a vydána 17. 12. 2026** jako Mastermind `0.2.0` (Shell `0.13.0` beze změny) a sloučena do `main`. Funkční backlog RH-065 a volitelné náměty zůstávají zachovány mimo tento rozsah.
 4. [Mastermind 0.3.0 – Graphic Objects (MM-GO)](MASTERMIND_GRAPHIC_OBJECTS.md) – Boundary, Summary, Callout, rozšířené vztahové spojnice, obdélníkový výběr, systémová schránka a klávesové zkratky **dokončena, uzavřena a vydána 18. 12. 2026** jako Mastermind `0.3.0` (Shell `0.13.0` beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Následující etapa `0.4.0` nezahájena.
+5. [Calendar 0.8.0 – Advanced Event Visualization (CAL-VIS)](CALENDAR_CAL_VIS.md) – plnohodnotný měsíční přehled se souvislými vodorovnými pruhy, svislé vícedenní pruhy v týdenním přehledu, kompaktní celodenní/vícedenní oblast s pořadím dne, překryvy a vizuální sjednocení kategorií **dokončena, uzavřena a vydána 18. 12. 2026** jako Calendar `0.8.0` (Shell `0.13.0` i ostatní moduly beze změny, bez změny formátu dat a Backup V2) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -43,7 +44,7 @@ Při návrhu implementace sjednotit stropy všech vrstev, prověřit celočísel
 
 ## Calendar – Advanced Event Visualization (CAL-VIS)
 
-**18. 12. 2026 – produktový návrh schválen Radimem k evidenci; implementace nezahájena.** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Priorita vůči ostatním etapám zatím neurčena.
+**18. 12. 2026 – dokončeno, uzavřeno a vydáno jako Calendar `0.8.0` (Shell `0.13.0` beze změny), sloučeno do `main`; viz [kvalifikace a vydání](CALENDAR_CAL_VIS.md).** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Další etapa nezahájena.
 
 | Blok | Rozsah |
 | --- | --- |
@@ -91,7 +92,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Pathfinder | Vydáno 1.17.0 (15. 12. 2026) | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md) dokončena a vydána, další na řadě Scribe |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
-| Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
+| Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0) i MM-GO Graphic Objects (0.3.0) dokončeny a sloučeny do `main` (18. 12. 2026, [RH-065](MASTERMIND_RH065.md), [RH-081](MASTERMIND_MODERNIZATION.md), [MM-GO 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md)) | Vydáno 0.3.0; další etapa 0.4.0 nezahájena |
@@ -569,7 +570,7 @@ Dosavadní funkční rozsah, náročnost 6/10, neurčená priorita a podmínka s
 | Rozcestník | Pathfinder |
 | Image Converter | Prism |
 | XML Feed Explorer | Synapse |
-| Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
+| Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | PDF Converter | Scribe |
 | Archive Tool | Singularity |
 | Kontakty | AddressBook |
