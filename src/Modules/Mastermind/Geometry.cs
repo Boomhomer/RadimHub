@@ -85,8 +85,30 @@ internal sealed partial class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
+    public Dictionary<Guid, Structure> EffectiveLayouts { get; } = [];
+    public List<SpineGuide> Spines { get; } = [];
+    public List<RingGuide> Rings { get; } = [];
+    public Dictionary<Guid, EdgeVisual> Edges { get; } = [];
     private readonly Dictionary<Relation, SKRect> relationLabels = [];
-    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Concat(GraphicVisuals.Values.Select(v => v.Bounds)).Aggregate(SKRect.Union);
+    public SKRect Bounds
+    {
+        get
+        {
+            var rect = Boxes.Values.Select(b => b.Bounds)
+                .Concat(relationLabels.Values)
+                .Concat(GraphicVisuals.Values.Select(v => v.Bounds))
+                .Aggregate(SKRect.Union);
+            foreach (var spine in Spines)
+            {
+                rect = SKRect.Union(rect, new SKRect(
+                    MathF.Min(spine.Start.X, spine.End.X),
+                    MathF.Min(spine.Start.Y, spine.End.Y),
+                    MathF.Max(spine.Start.X, spine.End.X),
+                    MathF.Max(spine.Start.Y, spine.End.Y)));
+            }
+            return rect;
+        }
+    }
     public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
