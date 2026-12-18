@@ -44,7 +44,20 @@ internal sealed class DayPanel : Panel
         canvas.KeyDown += (_, e) => OnItemKey(canvas, e);
         canvas.ItemActivated += (_, item) => Activate(item);
         canvas.HoverChanged += (_, item) => Tip(canvas, item?.ToolTipText ?? "");
-        canvas.CurrentChanged += (_, item) => { if (item != null) Timeline.EnsureVisible(item.Bounds); };
+        canvas.CurrentChanged += (_, item) =>
+        {
+            if (item != null) Timeline.EnsureVisible(item.Bounds);
+            if (canvas.Focused && item != null && canvas.IsHandleCreated)
+                _tips.Show(item.ToolTipText, canvas, new Point(item.Bounds.Left + LogicalToDeviceUnits(8), item.Bounds.Bottom + LogicalToDeviceUnits(4)), 6000);
+            else if (item == null)
+                _tips.Hide(canvas);
+        };
+        canvas.GotFocus += (_, _) =>
+        {
+            if (canvas.Current is { } item && canvas.IsHandleCreated)
+                _tips.Show(item.ToolTipText, canvas, new Point(item.Bounds.Left + LogicalToDeviceUnits(8), item.Bounds.Bottom + LogicalToDeviceUnits(4)), 6000);
+        };
+        canvas.LostFocus += (_, _) => _tips.Hide(canvas);
         canvas.EmptyClicked += (_, minute) => CreateRequested?.Invoke(this, minute);
     }
 
@@ -103,16 +116,22 @@ internal sealed class DayPanel : Panel
         Day = day;
         IsToday = today;
         SuspendLayout();
-        Header.Bind(day, today, notes.Count, notes.Count(n => n.IsTimed), TimeText.ClockChangeOn(zone, day));
-        AllDay.Bind(day, notes.Where(n => !n.IsTimed).OrderByDescending(n => n.AllDay).ToArray(), _tokens, _dark, _font, line =>
+        CalendarNote[] allDayEvents = notes.Where(EventSpanLayout.IsAllDayStripEvent).ToArray();
+        Array.Sort(allDayEvents, EventSpanLayout.CompareForLanes);
+        CalendarNote[] undatedNotes = notes.Where(n => !n.IsTimed && !n.AllDay).ToArray();
+        CalendarNote[] timelineEvents = notes.Where(EventSpanLayout.IsTimelineEvent).ToArray();
+        Header.Bind(day, today, notes.Count, timelineEvents.Length, TimeText.ClockChangeOn(zone, day));
+        AllDay.Bind(day, [.. allDayEvents, .. undatedNotes], zone, _tokens, _dark, _font, line =>
         {
             line.ContextMenuStrip = _menu;
             line.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) EditRequested?.Invoke(this, line); };
             line.KeyDown += (_, e) => OnItemKey(line, e);
+            line.GotFocus += (_, _) => { if (line.IsHandleCreated) _tips.Show(line.ToolTipText, line, new Point(LogicalToDeviceUnits(8), line.Height + LogicalToDeviceUnits(2)), 6000); };
+            line.LostFocus += (_, _) => _tips.Hide(line);
         }, Untip);
         foreach (NoteLine line in AllDay.Lines) Tip(line, line.ToolTipText);
         Timeline.Canvas.Zone = zone;
-        Timeline.Canvas.Bind(day, notes.Where(n => n.IsTimed).ToArray(), today ? nowMinute : null);
+        Timeline.Canvas.Bind(day, timelineEvents, today ? nowMinute : null);
         ResumeLayout(false);
         PerformLayout();
         if (dayChanged) AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
@@ -522,7 +541,7 @@ internal sealed class AllDayList : Panel
     private ControlTokens _tokens = ControlTokens.Dark;
     private bool _dark = true;
 
-    private int EventCount => _lines.Count(l => l.Note.AllDay);
+    private int EventCount => _lines.Count(l => EventSpanLayout.IsAllDayStripEvent(l.Note));
     internal readonly FluentButton AddNote = new() { Text = "+ Poznámka", Name = "AddNote" };
 
     public AllDayList()
@@ -535,22 +554,32 @@ internal sealed class AllDayList : Panel
     }
 
     public IReadOnlyList<NoteLine> Lines => _lines;
-    private int Title => LogicalToDeviceUnits(34);
+    private int SectionTitle => LogicalToDeviceUnits(26);
+    private int NotesHeader => LogicalToDeviceUnits(34);
     private int LineHeight => LogicalToDeviceUnits(30);
     private int Pad => LogicalToDeviceUnits(6);
-    public int MinimumHeight => 2 * Title + Pad + (_lines.Count > 0 ? LineHeight * Math.Min(2, _lines.Count) : 0);
-    public int PreferredHeight => 2 * Title + Pad + _lines.Count * LineHeight + (_lines.Count > 0 ? Pad : 0);
+    private int AllDayHeaderHeight => EventCount > 0 ? SectionTitle : 0;
+    public int MinimumHeight => AllDayHeaderHeight + NotesHeader + Pad + (_lines.Count > 0 ? LineHeight * Math.Min(2, _lines.Count) : 0);
+    public int PreferredHeight => AllDayHeaderHeight + NotesHeader + Pad + _lines.Count * LineHeight + (_lines.Count > 0 ? Pad : 0);
 
     public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; }
 
-    public void Bind(DateOnly day, IReadOnlyList<CalendarNote> notes, ControlTokens tokens, bool dark, Font font, Action<NoteLine> created,
+    public void Bind(DateOnly day, IReadOnlyList<CalendarNote> notes, TimeZoneInfo zone, ControlTokens tokens, bool dark, Font font, Action<NoteLine> created,
         Action<NoteLine> removed)
     {
         SuspendLayout();
         for (int i = 0; i < notes.Count; i++)
         {
-            if (i < _lines.Count) { _lines[i].Assign(notes[i], day); continue; }
-            var line = new NoteLine(notes[i], day);
+            bool isAllDayStrip = EventSpanLayout.IsAllDayStripEvent(notes[i]);
+            if (i < _lines.Count)
+            {
+                _lines[i].Zone = zone;
+                _lines[i].AllDayPillStyle = isAllDayStrip;
+                _lines[i].Assign(notes[i], day);
+                continue;
+            }
+            var line = new NoteLine(notes[i], day) { Zone = zone, AllDayPillStyle = isAllDayStrip };
+            line.Assign(notes[i], day);
             line.ApplyTheme(tokens, dark, font);
             _lines.Add(line);
             Controls.Add(line);
@@ -586,13 +615,14 @@ internal sealed class AllDayList : Panel
     {
         int width = ClientSize.Width;
         if (PreferredHeight > ClientSize.Height && !VerticalScroll.Visible) width -= SystemInformation.VerticalScrollBarWidth;
-        int y = AutoScrollPosition.Y + Title;
+        int y = AutoScrollPosition.Y + AllDayHeaderHeight;
         int left = LogicalToDeviceUnits(10);
-        AddNote.SetBounds(width - left - LogicalToDeviceUnits(116), y + EventCount * LineHeight, LogicalToDeviceUnits(116), Title - Pad);
+        int notesHeaderY = y + EventCount * LineHeight;
+        AddNote.SetBounds(width - left - LogicalToDeviceUnits(116), notesHeaderY + LogicalToDeviceUnits(3), LogicalToDeviceUnits(116), NotesHeader - Pad);
         bool heading = false;
         foreach (NoteLine line in _lines)
         {
-            if (!heading && !line.Note.AllDay) { heading = true; y += Title; }
+            if (!heading && !EventSpanLayout.IsAllDayStripEvent(line.Note)) { heading = true; y = notesHeaderY + NotesHeader; }
             line.SetBounds(left, y, Math.Max(0, width - left - LogicalToDeviceUnits(10)), LineHeight);
             y += LineHeight;
         }
@@ -604,7 +634,7 @@ internal sealed class AllDayList : Panel
     {
         int margin = LogicalToDeviceUnits(4), offset = -AutoScrollPosition.Y;
         if (control.Bottom + margin > ClientSize.Height) offset += control.Bottom + margin - ClientSize.Height;
-        if (control.Top - Title < 0) offset += control.Top - Title;
+        if (control.Top - SectionTitle < 0) offset += control.Top - SectionTitle;
         if (offset != -AutoScrollPosition.Y) AutoScrollPosition = new Point(0, Math.Max(0, offset));
     }
 
@@ -619,14 +649,11 @@ internal sealed class AllDayList : Panel
         int top = AutoScrollPosition.Y;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         int x = LogicalToDeviceUnits(18);
-        string title = "Celý den";
-        TextRenderer.DrawText(g, "Poznámky dne", _small, new Rectangle(x, top + Title + EventCount * LineHeight,
-            Math.Max(0, AddNote.Left - x), Title), _tokens.Muted, flags);
-        // Měření bez zkracování a svislého zarovnání: s nimi vrací WinForms příliš malou šířku a text by se překryl.
-        Size size = TextRenderer.MeasureText(g, title, _small, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(g, title, _small, new Rectangle(x, top, ClientSize.Width - x, Title), _tokens.Muted, flags);
-        if (EventCount == 0)
-            TextRenderer.DrawText(g, "· žádné záznamy", _small, new Rectangle(x + size.Width + LogicalToDeviceUnits(4), top, ClientSize.Width, Title), _tokens.Muted, flags);
+        if (EventCount > 0)
+            TextRenderer.DrawText(g, "Celý den a vícedenní", _small, new Rectangle(x, top, ClientSize.Width - x, SectionTitle), _tokens.Muted, flags);
+        int notesHeaderY = top + AllDayHeaderHeight + EventCount * LineHeight;
+        TextRenderer.DrawText(g, "Poznámky dne", _small, new Rectangle(x, notesHeaderY,
+            Math.Max(0, AddNote.Left - x), NotesHeader), _tokens.Muted, flags);
         using var line = new Pen(_tokens.Border);
         g.DrawLine(line, 0, ClientSize.Height - 1, ClientSize.Width, ClientSize.Height - 1);
     }
@@ -734,7 +761,10 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
     public int RealHeight => RealBottom - RealTop;
 
     public string? Warning { get; init; }
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
     public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount) +
+        (Note.From < Day ? ", pokračuje z předchozího dne" : "") +
+        (Note.To > Day ? ", pokračuje do dalšího dne" : "") +
         (Warning == null ? "" : ", " + Warning);
     public override AccessibleRole Role => AccessibleRole.ListItem;
     public override string DefaultAction => "Upravit";
@@ -744,20 +774,7 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
         $"{TimeText.FormatSlot(note.Time!.Value)}, {note.Text}, {NoteRules.Label(note.Kind)}" +
         (concurrent > 0 ? $", souběžně s dalšími událostmi: {concurrent}" : "");
 
-    public override string ToolTipText
-    {
-        get
-        {
-            TimeSlot slot = Note.Time!.Value;
-            string text = Note.Text + (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
-                (Warning is { } warning ? " · " + warning : "") + Environment.NewLine + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ") · " +
-                NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")";
-            if (Placement.ConcurrentCount > 0) text += Environment.NewLine + $"Souběžně s dalšími událostmi: {Placement.ConcurrentCount}";
-            if (Placement.Extended) text += Environment.NewLine + "Blok je kvůli čitelnosti vyšší než skutečná délka.";
-            if (Note.Detail is { Length: > 0 } detail) text += Environment.NewLine + Environment.NewLine + NoteLine.Preview(detail);
-            return text;
-        }
-    }
+    public override string ToolTipText => EventSpanLayout.BuildTooltip(Note, Day, Zone, Placement.ConcurrentCount, Placement.Extended);
 }
 
 /// <summary>
@@ -938,6 +955,7 @@ internal sealed class TimelineCanvas : Control
             var item = new EventItem(byId[p.Id], Day, p, YFor(p.StartMinute), YFor(p.EndMinute))
             {
                 Warning = TimeText.Warning(byId[p.Id].From, byId[p.Id].Time!.Value, Zone),
+                Zone = Zone,
                 Bounds = Box(p.Column, p.ColumnSpan, p.ColumnCount, p.VisualStart, p.VisualEnd),
             };
             events.Add(item);
@@ -1102,14 +1120,21 @@ internal sealed class TimelineCanvas : Control
         Rectangle r = item.Bounds;
         bool focused = IsCurrent(item), hover = ReferenceEquals(item, _hover);
         Color kind = KalendarPalette.Kind(item.Note.Kind, _dark);
-        Color surface = focused ? KalendarPalette.Selected(_tokens, _dark) : hover ? KalendarPalette.Blend(_tokens.Raised, KalendarPalette.Accent(_dark), 6) : _tokens.Raised;
+        Color surface = KalendarPalette.EventFill(item.Note.Kind, _tokens, _dark, focused, hover);
+        Color edge = KalendarPalette.EventBorder(item.Note.Kind, _tokens, _dark, focused);
+        bool contBefore = item.Note.From < Day;
+        bool contAfter = item.Note.To > Day;
         GraphicsState state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int radius = LogicalToDeviceUnits(4);
         var box = new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1);
-        using (var fill = new SolidBrush(surface)) g.FillRoundedRectangle(fill, box, new Size(radius, radius));
-        using (var border = new Pen(focused ? KalendarPalette.Accent(_dark) : _tokens.Border, focused ? LogicalToDeviceUnits(ControlTokens.FocusWidth) : 1))
-            g.DrawRoundedRectangle(border, focused ? Rectangle.Inflate(box, -1, -1) : box, new Size(radius, radius));
+        using (var path = KalendarPalette.SelectiveRounded(box, radius, !contBefore, !contBefore, !contAfter, !contAfter))
+        {
+            using var fill = new SolidBrush(surface);
+            g.FillPath(fill, path);
+            using var border = new Pen(edge, focused ? LogicalToDeviceUnits(ControlTokens.FocusWidth) : 1);
+            g.DrawPath(border, path);
+        }
         g.Restore(state);
         // Pruh druhu (CAL-R10): plná část = skutečný interval, prodloužení před ním i za ním jen tečkovaný obrys.
         int bar = LogicalToDeviceUnits(4), inset = LogicalToDeviceUnits(2);
@@ -1132,20 +1157,21 @@ internal sealed class TimelineCanvas : Control
         int left = textLeft + marker + LogicalToDeviceUnits(6), right = r.Right - pad;
         var single = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
         TimeSlot slot = item.Note.Slice(Day);
-        string markerText = item.Warning == null ? "" : "⚠ ";
+        string markerText = (item.Warning == null ? "" : "⚠ ") + (contBefore ? "↳ " : "");
+        string suffixText = contAfter ? " →" : "";
         int top = r.Y + pad / 2;
         if (r.Height < lineHeight * 2 + pad)
         {
-            // Jednořádkový blok: „09:00 Název“.
+            // Jednořádkový blok: „09:00 Název“ (+ nebarevná indikace pokračování přes půlnoc).
             string start = markerText + TimeText.Format(slot.StartMinute) + " ";
             int width = TextRenderer.MeasureText(g, start, _small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(g, start, _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleLeft = Math.Min(right, left + width);
-            TextRenderer.DrawText(g, item.Note.Text, _font, new Rectangle(titleLeft, top, Math.Max(0, right - titleLeft), lineHeight), _tokens.Text, single);
+            TextRenderer.DrawText(g, item.Note.Text + suffixText, _font, new Rectangle(titleLeft, top, Math.Max(0, right - titleLeft), lineHeight), _tokens.Text, single);
         }
         else
         {
-            TextRenderer.DrawText(g, markerText + TimeText.FormatSlot(slot), _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
+            TextRenderer.DrawText(g, markerText + TimeText.FormatSlot(slot) + suffixText, _small, new Rectangle(left, top, Math.Max(0, right - left), lineHeight), _tokens.Muted, single);
             int titleTop = top + lineHeight;
             TextRenderer.DrawText(g, item.Note.Text, _font, new Rectangle(textLeft, titleTop, Math.Max(0, right - textLeft), Math.Max(0, r.Bottom - titleTop - pad / 2)), _tokens.Text,
                 TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);

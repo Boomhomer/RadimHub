@@ -41,6 +41,62 @@ internal static class KalendarPalette
     public static Color Selected(ControlTokens tokens, bool dark) => Blend(tokens.Raised, Accent(dark), dark ? 14 : 10);
     public static Color Hover(ControlTokens tokens) => tokens.Raised;
 
+    /// <summary>
+    /// CAL-VIS-05: jemné podbarvení karty nebo pruhu události podle kategorie;
+    /// pro neutrální kategorii <see cref="NoteKind.Jine"/> vrací výchozí neutrální povrch motivu.
+    /// </summary>
+    public static Color EventFill(NoteKind kind, ControlTokens tokens, bool dark, bool selected = false, bool hover = false)
+    {
+        Color baseSurface = tokens.Raised;
+        if (kind == NoteKind.Jine)
+        {
+            if (selected) return Selected(tokens, dark);
+            return hover ? Blend(baseSurface, Accent(dark), dark ? 10 : 7) : Blend(tokens.Panel, baseSurface, dark ? 75 : 85);
+        }
+        Color tint = Kind(kind, dark);
+        int amount = (dark, selected, hover) switch
+        {
+            (true, true, _) => 34,
+            (true, false, true) => 26,
+            (true, false, false) => 18,
+            (false, true, _) => 24,
+            (false, false, true) => 18,
+            _ => 13,
+        };
+        return Blend(baseSurface, tint, amount);
+    }
+
+    /// <summary>CAL-VIS-05: výraznější okraj karty/pruhu v barvě kategorie (neutrální pro <see cref="NoteKind.Jine"/>).</summary>
+    public static Color EventBorder(NoteKind kind, ControlTokens tokens, bool dark, bool selected = false)
+    {
+        if (selected) return Accent(dark);
+        if (kind == NoteKind.Jine) return Blend(tokens.Border, Kind(kind, dark), dark ? 40 : 35);
+        return Blend(tokens.Border, Kind(kind, dark), dark ? 78 : 72);
+    }
+
+    /// <summary>Zaoblený obdélník s nezávislým zaoblením jednotlivých rohů (pro skutečné konce pruhů CAL-VIS).</summary>
+    public static GraphicsPath SelectiveRounded(Rectangle r, int radius, bool topLeft, bool topRight, bool bottomRight, bool bottomLeft)
+    {
+        var path = new GraphicsPath();
+        int rad = Math.Max(0, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
+        if (rad <= 0 || (!topLeft && !topRight && !bottomRight && !bottomLeft))
+        {
+            path.AddRectangle(r);
+            return path;
+        }
+        int d = rad * 2;
+        if (topLeft) path.AddArc(r.X, r.Y, d, d, 180, 90);
+        else path.AddLine(r.X, r.Y, r.X, r.Y);
+        if (topRight) path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        else path.AddLine(r.Right, r.Y, r.Right, r.Y);
+        if (bottomRight) path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        else path.AddLine(r.Right, r.Bottom, r.Right, r.Bottom);
+        if (bottomLeft) path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        else path.AddLine(r.X, r.Bottom, r.X, r.Bottom);
+        path.CloseFigure();
+        return path;
+    }
+
     public static Color Blend(Color a, Color b, int percent) => Color.FromArgb(
         (a.R * (100 - percent) + b.R * percent) / 100,
         (a.G * (100 - percent) + b.G * percent) / 100,

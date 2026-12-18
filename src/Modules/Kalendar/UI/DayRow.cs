@@ -33,6 +33,10 @@ internal sealed class NoteLine : Control, INoteView
 
     public CalendarNote Note { get; private set; } = null!;
     public DateOnly Day { get; private set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool AllDayPillStyle { get; set; }
 
     /// <summary>Znovupoužití prvku pro jinou poznámku: vytváření oken je s tisíci poznámek drahé.</summary>
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Note))]
@@ -42,14 +46,13 @@ internal sealed class NoteLine : Control, INoteView
         Day = day;
         Name = "Note_" + note.Id.ToString("N");
         string range = note.IsMultiDay ? ", " + DateText.NoteRange(note.From, note.To) : "";
+        string progress = AllDayPillStyle && note.DayCount > 1 && note.Covers(day)
+            ? $", {EventSpanLayout.DayOrdinal(note, day).DayIndex}. den z {note.DayCount}" : "";
         string time = note.Time is { } slot ? TimeText.FormatSlot(slot) + ", " : note.AllDay ? "Celý den, " : "";
-        AccessibleName = $"{NoteRules.Label(note.Kind)}: {time}{note.Text}{range}";
+        AccessibleName = $"{NoteRules.Label(note.Kind)}: {time}{note.Text}{progress}{range}";
         Invalidate();
     }
-    public string ToolTipText => NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")" +
-        (Note.Time is { } slot ? " · " + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ")" : "") +
-        (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
-        (Note.Detail is { } detail ? Environment.NewLine + Environment.NewLine + Preview(detail) : "");
+    public string ToolTipText => EventSpanLayout.BuildTooltip(Note, Note.Covers(Day) ? Day : null, Zone);
 
     /// <summary>Začátek podrobností pro tooltip (celé jsou v editoru); kopie týdne ani kompaktní přehled je neobsahují.</summary>
     public static string Preview(string detail) => detail.Length > 400 ? detail[..400] + "…" : detail;
@@ -68,21 +71,38 @@ internal sealed class NoteLine : Control, INoteView
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
-    public Color Surface => Focused ? KalendarPalette.Selected(_tokens, _dark) : _hover ? KalendarPalette.Hover(_tokens) : Parent?.BackColor ?? _tokens.Panel;
+    public Color Surface => AllDayPillStyle
+        ? KalendarPalette.EventFill(Note.Kind, _tokens, _dark, Focused, _hover)
+        : Focused ? KalendarPalette.Selected(_tokens, _dark) : _hover ? KalendarPalette.Hover(_tokens) : Parent?.BackColor ?? _tokens.Panel;
 
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         g.Clear(Parent?.BackColor ?? _tokens.Panel);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        var box = new Rectangle(0, 0, Width - 1, Height - 1);
-        int radius = LogicalToDeviceUnits(6);
-        if (Focused || _hover)
+        int insetY = AllDayPillStyle ? LogicalToDeviceUnits(2) : 0;
+        var box = new Rectangle(0, insetY, Width - 1, Math.Max(1, Height - 1 - insetY * 2));
+        int radius = LogicalToDeviceUnits(AllDayPillStyle ? 5 : 6);
+        if (AllDayPillStyle)
+        {
+            bool contBefore = Note.IsMultiDay && Note.From < Day;
+            bool contAfter = Note.IsMultiDay && Note.To > Day;
+            using var path = KalendarPalette.SelectiveRounded(box, radius, !contBefore, !contAfter, !contAfter, !contBefore);
+            using (var fill = new SolidBrush(Surface)) g.FillPath(fill, path);
+            using (var border = new Pen(KalendarPalette.EventBorder(Note.Kind, _tokens, _dark, Focused), Focused ? LogicalToDeviceUnits(ControlTokens.FocusWidth) : 1))
+                g.DrawPath(border, path);
+            if (!contBefore)
+            {
+                using var strip = new SolidBrush(KalendarPalette.Kind(Note.Kind, _dark));
+                g.FillRectangle(strip, box.X + 1, box.Y + LogicalToDeviceUnits(2), LogicalToDeviceUnits(3), Math.Max(1, box.Height - LogicalToDeviceUnits(3)));
+            }
+        }
+        else if (Focused || _hover)
         {
             using var fill = new SolidBrush(Surface);
             g.FillRoundedRectangle(fill, box, new Size(radius, radius));
         }
-        if (Focused)
+        if (Focused && !AllDayPillStyle)
         {
             using var pen = new Pen(KalendarPalette.Accent(_dark), LogicalToDeviceUnits(ControlTokens.FocusWidth));
             g.DrawRoundedRectangle(pen, Rectangle.Inflate(box, -1, -1), new Size(radius, radius));
@@ -92,6 +112,31 @@ internal sealed class NoteLine : Control, INoteView
         int textLeft = pad + marker + LogicalToDeviceUnits(10);
         var flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         int right = Width - pad;
+        if (AllDayPillStyle)
+        {
+            // CAL-VIS-03: celodenní a vícedenní časované (>= 24 h) zobrazí pořadí dne a délku (např. „Dovolená · 3. den z 5“).
+            string rightInfo = "";
+            if (Note.Time is { } timedSlot)
+            {
+                rightInfo = Note.From == Day ? $"od {TimeText.Format(timedSlot.StartMinute)} →"
+                    : Note.To == Day ? $"↳ do {TimeText.FormatEnd(timedSlot.EndMinute)}"
+                    : "‹ pokračuje ›";
+            }
+            else if (Note.IsMultiDay)
+            {
+                rightInfo = (Note.From < Day ? "‹ " : "") + DateText.NoteRange(Note.From, Note.To) + (Note.To > Day ? " ›" : "");
+            }
+            if (rightInfo.Length > 0 && Width >= LogicalToDeviceUnits(220))
+            {
+                Size size = TextRenderer.MeasureText(g, rightInfo, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                int infoLeft = Math.Max(textLeft + LogicalToDeviceUnits(60), right - size.Width);
+                TextRenderer.DrawText(g, rightInfo, Font, Rectangle.FromLTRB(infoLeft, 0, right, Height), _tokens.Muted, flags | TextFormatFlags.Right);
+                right = infoLeft - LogicalToDeviceUnits(10);
+            }
+            string pillText = EventSpanLayout.FormatAllDayTitle(Note, Day);
+            TextRenderer.DrawText(g, pillText, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
+            return;
+        }
         if (Note.IsMultiDay && Width >= LogicalToDeviceUnits(260))
         {
             string range = DateText.NoteRange(Note.From, Note.To);
@@ -102,13 +147,16 @@ internal sealed class NoteLine : Control, INoteView
         }
         if (Note.Time is { } slot)
         {
-            // Začátek časované položky před textem; celý interval je v tooltipu a přístupném názvu.
-            string start = Note.From < Day ? "↳" : TimeText.Format(slot.StartMinute);
+            // Začátek časované položky před textem; u přesahu půlnoci (< 24 h) nebarevná indikace pokračování (nikdy neořízne elipsa).
+            string start = Note.From < Day ? "↳"
+                : EventSpanLayout.IsTimedOvernight(Note) && Note.To > Day ? TimeText.Format(slot.StartMinute) + "→"
+                : TimeText.Format(slot.StartMinute);
             int width = TextRenderer.MeasureText(g, start, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
             TextRenderer.DrawText(g, start, Font, new Rectangle(textLeft, 0, width, Height), _tokens.Muted, flags);
             textLeft += width + LogicalToDeviceUnits(4);
         }
-        TextRenderer.DrawText(g, Note.AllDay && Parent is DayRow ? "◇ " + Note.Text : Note.Text, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
+        string displayText = Note.AllDay && Parent is DayRow ? "◇ " + Note.Text : Note.Text;
+        TextRenderer.DrawText(g, displayText, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
     }
 }
 
@@ -204,7 +252,7 @@ internal sealed class DayRow : Control
     /// <summary>Prvek se odstraní a uvolní.</summary>
     public event EventHandler<NoteLine>? NoteRemoved;
 
-    public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(640) ? 128 : 168);
+    public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(280) ? 102 : Width < LogicalToDeviceUnits(640) ? 128 : 168);
     private int LineHeight => LogicalToDeviceUnits(30);
     private int MoreHeight => LogicalToDeviceUnits(24);
     private int Pad => LogicalToDeviceUnits(10);
@@ -277,7 +325,7 @@ internal sealed class DayRow : Control
 
     public int PreferredHeightFor(int width)
     {
-        int headerWidth = LogicalToDeviceUnits(width < LogicalToDeviceUnits(640) ? 128 : 168);
+        int headerWidth = LogicalToDeviceUnits(width < LogicalToDeviceUnits(280) ? 102 : width < LogicalToDeviceUnits(640) ? 128 : 168);
         int content = Pad + _lines.Count * LineHeight + (MoreCount > 0 ? MoreHeight : 0) + AddHeight + Pad;
         int header = HeaderContentBottom(headerWidth) + Pad;
         int minimum = LogicalToDeviceUnits(Weekend ? 56 : 88);
