@@ -32,6 +32,7 @@ internal sealed partial class Workspace : UserControl
     private readonly Viewport view = new();
     private readonly HashSet<Guid> selected = [];
     private Relation? selectedRelation;
+    private Guid? selectedGraphic;
     private Guid? hoveredNode;
     private Guid? dropTargetNode;
     private Relation? hoveredRelation;
@@ -54,6 +55,7 @@ internal sealed partial class Workspace : UserControl
     private bool narrowLibraryOverride, narrowInspectorOverride, applyingLayout;
     private readonly Func<IDisposable>? enterWriter;
     private bool frozen, recoveryInitialized;
+    private Bitmap? canvasBuffer;
 
     private bool IsLibraryShown => outerSplit.Panels != RatioSplitPanels.Second;
     private bool IsInspectorShown => innerSplit.Panels != RatioSplitPanels.First;
@@ -352,7 +354,12 @@ internal sealed partial class Workspace : UserControl
     private void PaintMap(object? sender, PaintEventArgs e)
     {
         if (canvas.Width < 1 || canvas.Height < 1) return;
-        using var bitmap = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb);
+        if (canvasBuffer == null || canvasBuffer.Width != canvas.Width || canvasBuffer.Height != canvas.Height)
+        {
+            canvasBuffer?.Dispose();
+            canvasBuffer = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb);
+        }
+        var bitmap = canvasBuffer;
         var data = bitmap.LockBits(canvas.ClientRectangle, ImageLockMode.WriteOnly, bitmap.PixelFormat);
         try
         {
@@ -373,10 +380,24 @@ internal sealed partial class Workspace : UserControl
                 hoveredRelation,
                 showGrid,
                 visibleWorld);
-            Renderer.Draw(c, preview ?? Document, preview == null ? scene : new Geometry(preview), selected, view.Scale, overlay);
+            var paintScene = preview == null ? scene : new Geometry(preview);
+            Renderer.Draw(c, preview ?? Document, paintScene, selected, view.Scale, overlay);
+            if (selectedGraphic is Guid graphic && paintScene.GraphicVisuals.TryGetValue(graphic, out var visual))
+            {
+                using var selectionPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke,
+                    Color = new SKColor(57, 119, 242), StrokeWidth = 2 / Math.Max(.005f, view.Scale) };
+                c.DrawRect(SKRect.Inflate(visual.Bounds, 3 / view.Scale, 3 / view.Scale), selectionPaint);
+            }
         }
         finally { bitmap.UnlockBits(data); }
         e.Graphics.DrawImageUnscaled(bitmap, 0, 0);
+        if (marquee)
+        {
+            using var fill = new SolidBrush(Color.FromArgb(32, 57, 119, 242));
+            using var border = new Pen(Color.FromArgb(190, 57, 119, 242));
+            e.Graphics.FillRectangle(fill, MarqueeRectangle);
+            e.Graphics.DrawRectangle(border, MarqueeRectangle);
+        }
     }
 
     private void Fit()
@@ -461,6 +482,7 @@ internal sealed partial class Workspace : UserControl
         selected.RemoveWhere(id => !scene.Boxes.ContainsKey(id));
         if (selectedRelation != null && !Document.Relations.Contains(selectedRelation))
             selectedRelation = null;
+        if (selectedGraphic is Guid graphic && !scene.GraphicVisuals.ContainsKey(graphic)) selectedGraphic = null;
         if (hoveredNode != null && !scene.Boxes.ContainsKey(hoveredNode.Value))
             hoveredNode = null;
         if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))
@@ -487,10 +509,12 @@ internal sealed partial class Workspace : UserControl
         {
             CommitInspectorContent();
             timer.Dispose(); menu.Dispose(); tips.Dispose();
-            fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose();
+            fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose(); graphicMenu.Dispose();
             zoomMenu.Dispose(); sheetTabContext.Dispose();
             structurePopup?.Dispose(); themePopup?.Dispose();
             contentPreview.Image?.Dispose();
+            canvasBuffer?.Dispose();
+            canvasBuffer = null;
         }
         base.Dispose(disposing);
     }

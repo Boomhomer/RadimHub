@@ -85,7 +85,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         doc.Map.Validate(loading: true);
@@ -134,12 +134,31 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
 
     private static byte[] Pack(Map map, Node[] images, Source? original)
     {
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(2, map, original), Options);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(3, map, original), Options);
         if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
         return bytes;
     }
 
     private static Node[] Images(Map map) => map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
+
+    internal static byte[] ClipboardBytes(Map map)
+    {
+        map.Validate();
+        var images = Images(map);
+        byte[] json = Pack(map, images, null);
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+        {
+            using (var entry = zip.CreateEntry("map.json").Open()) entry.Write(json);
+            foreach (var node in images)
+            {
+                using var image = zip.CreateEntry(ImagePath(node.Id), CompressionLevel.NoCompression).Open();
+                image.Write(node.Picture!.Bytes);
+            }
+        }
+        if (buffer.Length > Limit) throw new InvalidDataException("Obsah schránky je příliš velký.");
+        return buffer.ToArray();
+    }
 
     public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), original);
 

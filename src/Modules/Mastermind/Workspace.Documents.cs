@@ -54,6 +54,7 @@ internal sealed partial class Workspace
         {
             history.Navigate(id);
             selectedRelation = null;
+            selectedGraphic = null;
             selected.Clear();
             selected.Add(Document.RootId);
             RefreshMap(true);
@@ -120,6 +121,7 @@ internal sealed partial class Workspace
 
     private void ExportSheet(bool pdf)
     {
+        CommitInspectorContent();
         var extension = pdf ? "pdf" : "png";
         using var dialog = new SaveFileDialog { Filter = $"{extension.ToUpperInvariant()} (*.{extension})|*.{extension}",
             DefaultExt = extension, FileName = Path.GetFileNameWithoutExtension(source?.Path) ?? "Mapa" };

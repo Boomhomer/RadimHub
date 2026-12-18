@@ -4,19 +4,30 @@ using SkiaSharp;
 namespace RadimHub.Mastermind;
 
 internal enum Symbol { None, Star, Flag, Idea, Heart, Question, Warning }
-internal sealed record Relation(Guid From, Guid To);
+internal sealed record Relation(Guid From, Guid To)
+{
+    public string Label { get; init; } = "";
+    public int Color { get; init; } = 0xbb5481;
+    public int Thickness { get; init; } = 2;
+    public Stroke Stroke { get; init; } = Stroke.Dashed;
+    public ArrowEnds Arrows { get; init; } = ArrowEnds.End;
+}
 internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Name, int Order,
-    Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null);
+    Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null)
+{
+    public GraphicObject[] Graphics { get; init; } = [];
+}
 
 internal sealed partial record Map
 {
     public string Name { get; init; } = "List 1";
     public int Order { get; init; }
     public Relation[] Relations { get; init; } = [];
+    public GraphicObject[] Graphics { get; init; } = [];
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme);
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics };
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -25,7 +36,7 @@ internal sealed partial record Map
         if (id == SheetId) return this;
         var sheet = Others.Single(s => s.SheetId == id);
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
-            Nodes = sheet.Nodes, Relations = sheet.Relations, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
+            Nodes = sheet.Nodes, Relations = sheet.Relations, Graphics = sheet.Graphics, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 
@@ -52,7 +63,7 @@ internal sealed partial record Map
 
     public Map ReverseRelation(Relation relation) => this with
     {
-        Relations = Relations.Select(r => r == relation ? new Relation(r.To, r.From) : r).ToArray()
+        Relations = Relations.Select(r => r == relation ? r with { From = r.To, To = r.From } : r).ToArray()
     };
 
     public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>
@@ -71,11 +82,14 @@ internal sealed partial record Map
             if (sheet.SheetId == Guid.Empty || !ids.Add(sheet.SheetId) || !orders.Add(sheet.Order)
                 || sheet.Order is < 0 or >= int.MaxValue || string.IsNullOrWhiteSpace(sheet.Name)
                 || sheet.Name.Length > 80 || sheet.Nodes == null || (total += sheet.Nodes.Length) > 10000
-                || sheet.Relations == null)
+                || sheet.Relations == null || sheet.Graphics == null)
                 throw new InvalidDataException("Chybná identita, velikost nebo název listu.");
             ValidateSheet(sheet, loading);
             foreach (var node in sheet.Nodes)
                 if (!ids.Add(node.Id)) throw new InvalidDataException("Duplicitní identita tématu.");
+            foreach (var graphic in sheet.Graphics)
+                if (graphic is null || graphic.Id == Guid.Empty || !ids.Add(graphic.Id))
+                    throw new InvalidDataException("Duplicitní identita grafického objektu.");
         }
     }
 }

@@ -12,15 +12,50 @@ internal sealed record EditorOverlay(
     bool ShowGrid,
     SKRect VisibleWorldBounds);
 
-internal static class Renderer
+internal static partial class Renderer
 {
     private static SKColor ColorOf(int rgb, int opacity = 100) =>
         new((uint)rgb | ((uint)(255 * opacity / 100) << 24));
 
-    private static bool IsDarkColor(int rgb)
+    internal static bool IsDarkColor(int rgb)
     {
         int r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
         return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+    }
+
+    private static double RelativeLuminance(int rgb)
+    {
+        static double Channel(int c)
+        {
+            double s = c / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel((rgb >> 16) & 0xff)
+            + 0.7152 * Channel((rgb >> 8) & 0xff)
+            + 0.0722 * Channel(rgb & 0xff);
+    }
+
+    private static double ContrastRatio(int a, int b)
+    {
+        double la = RelativeLuminance(a), lb = RelativeLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    internal static int LegibleOn(int fgRgb, int bgRgb, double minRatio = 4.5)
+    {
+        if (ContrastRatio(fgRgb, bgRgb) >= minRatio) return fgRgb;
+        int target = IsDarkColor(bgRgb) ? 0xffffff : 0x111827;
+        int fr = (fgRgb >> 16) & 0xff, fg = (fgRgb >> 8) & 0xff, fb = fgRgb & 0xff;
+        int tr = (target >> 16) & 0xff, tg = (target >> 8) & 0xff, tb = target & 0xff;
+        for (int step = 1; step <= 16; step++)
+        {
+            double t = step / 16.0;
+            int mixed = ((int)Math.Round(fr + (tr - fr) * t) << 16)
+                | ((int)Math.Round(fg + (tg - fg) * t) << 8)
+                | (int)Math.Round(fb + (tb - fb) * t);
+            if (ContrastRatio(mixed, bgRgb) >= minRatio) return mixed;
+        }
+        return target;
     }
 
     public static void Draw(SKCanvas canvas, Map map, Geometry scene, HashSet<Guid> selection, float scale,
@@ -31,6 +66,8 @@ internal static class Renderer
             DrawDotGrid(canvas, map.Background, overlay.VisibleWorldBounds, scale);
 
         using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
+            DrawGraphicFill(canvas, visual, paint);
 
         // Precompute shared bus coordinate per parent (and side in Mind/Tree) for crisp aligned connectors.
         var childrenByParent = scene.Boxes.Values.Where(b => b.Node.ParentId.HasValue)
@@ -145,7 +182,6 @@ internal static class Renderer
             canvas.DrawPath(path, paint);
         }
 
-        using var relationDash = SKPathEffect.CreateDash([6, 6], 0);
         foreach (var edge in map.Relations)
         {
             if (!scene.TryRelationCurve(edge, out var p, out var ctrl, out var q)) continue;
@@ -164,14 +200,18 @@ internal static class Renderer
                 canvas.DrawPath(curve, paint);
             }
             paint.Style = SKPaintStyle.Stroke;
-            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(0xbb5481);
-            paint.StrokeWidth = isSelected ? 3f : isHovered ? 2.6f : 2f;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(LegibleOn(edge.Color, map.Background, 3.0));
+            paint.StrokeWidth = edge.Thickness;
+            using var relationDash = edge.Stroke == Stroke.Solid ? null : SKPathEffect.CreateDash(edge.Stroke == Stroke.Dashed ? [6, 6] : [1, 5], 0);
             paint.PathEffect = relationDash;
             canvas.DrawPath(curve, paint);
             paint.PathEffect = null;
 
             // Subtle directional arrowhead at target endpoint
-            DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, isSelected ? 9f : 7f);
+            float arrowSize = Math.Max(7f, 5f + edge.Thickness * 1.5f) + (isSelected ? 2f : 0f);
+            float arrowWidth = Math.Max(2f, edge.Thickness);
+            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, arrowSize, arrowWidth);
+            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, p, paint.Color, arrowSize, arrowWidth);
 
             if (isSelected)
             {
@@ -183,6 +223,9 @@ internal static class Renderer
             }
         }
         paint.PathEffect = null;
+
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
+            DrawGraphicOutline(canvas, visual, paint);
 
         var activeSelection = overlay?.Selection ?? selection;
         foreach (var box in scene.Boxes.Values)
@@ -268,8 +311,7 @@ internal static class Renderer
             var badges = Box.Badges(n);
             if (badges.Length > 0)
             {
-                using var face = SKTypeface.FromFamilyName("Segoe UI Symbol");
-                using var badgeFont = new SKFont(face, 16);
+                using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 16);
                 canvas.DrawText(badges, r.MidX, top + 18, SKTextAlign.Center, badgeFont, paint);
             }
             float y = r.MidY + box.Extra / 2 - (box.Lines.Length - 1) * box.LineHeight / 2
@@ -298,6 +340,33 @@ internal static class Renderer
                 canvas.DrawLine(badgeCenter.X - 4, badgeCenter.Y, badgeCenter.X + 4, badgeCenter.Y, paint);
                 if (n.Folded)
                     canvas.DrawLine(badgeCenter.X, badgeCenter.Y - 4, badgeCenter.X, badgeCenter.Y + 4, paint);
+            }
+        }
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Summary))
+            DrawGraphic(canvas, visual, paint, map.Layout);
+        foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Callout))
+            DrawGraphic(canvas, visual, paint, map.Layout);
+        foreach (var edge in map.Relations)
+        {
+            if (!scene.TryRelationLabel(edge, out var label)) continue;
+            bool isSelected = overlay?.SelectedRelation == edge;
+            int labelRgb = isSelected ? LegibleOn(0x3977f2, map.Background, 4.5) : LegibleOn(edge.Color, map.Background, 4.5);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(map.Background);
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = isSelected ? ColorOf(labelRgb) : ColorOf(labelRgb, 60);
+            paint.StrokeWidth = isSelected ? 1.8f : 1f;
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(labelRgb);
+            using var font = Box.FontFor(new Style { Size = 14 });
+            var lines = edge.Label.ReplaceLineEndings("\n").Split('\n');
+            float y = label.Top + 4 - font.Metrics.Ascent;
+            foreach (var line in lines)
+            {
+                canvas.DrawText(line, label.MidX, y, SKTextAlign.Center, font, paint);
+                y += font.Spacing;
             }
         }
     }
@@ -369,7 +438,7 @@ internal static class Renderer
         }
     }
 
-    private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size)
+    private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size, float strokeWidth = 2f)
     {
         float dx = tip.X - ctrl.X, dy = tip.Y - ctrl.Y;
         float len = MathF.Sqrt(dx * dx + dy * dy);
@@ -380,7 +449,7 @@ internal static class Renderer
         var right = new SKPoint(tip.X - ux * size - px * size * .5f, tip.Y - uy * size - py * size * .5f);
         paint.Style = SKPaintStyle.Stroke;
         paint.Color = color;
-        paint.StrokeWidth = 2f;
+        paint.StrokeWidth = strokeWidth;
         canvas.DrawLine(left, tip, paint);
         canvas.DrawLine(right, tip, paint);
     }

@@ -104,8 +104,24 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         }
         var pairs = new HashSet<(Guid, Guid)>();
         foreach (var r in relations)
+        {
             Check(r != null && r.From != r.To && ids.ContainsKey(r.From) && ids.ContainsKey(r.To)
-                && pairs.Add(r.From.CompareTo(r.To) < 0 ? (r.From,r.To) : (r.To,r.From)));
+                && pairs.Add(r.From.CompareTo(r.To) < 0 ? (r.From, r.To) : (r.To, r.From))
+                && r.Label is { Length: <= 4096 } && r.Color is >= 0 and <= 0xffffff
+                && r.Thickness is >= 1 and <= 12 && Enum.IsDefined(r.Stroke) && Enum.IsDefined(r.Arrows));
+            characters += r!.Label.Length;
+            Check(characters <= 2000000);
+        }
+        Check(sheet.Graphics.Length <= 10000);
+        foreach (var g in sheet.Graphics)
+        {
+            Check(g != null && Enum.IsDefined(g.Kind) && g.Members is { Length: > 0 } && g.Members.Distinct().Count() == g.Members.Length
+                && g.Members.All(ids.ContainsKey) && g.Text is { Length: <= 4096 } && g.Style is { Valid: true } && g.Offset.Valid
+                && (g.Kind != GraphicKind.Callout || g.Members.Length == 1)
+                && (g.Kind != GraphicKind.Summary || GraphicMembership.ValidSummary(sheet, g.Members)));
+            characters += g!.Text.Length;
+            Check(characters <= 2000000);
+        }
         Check(ids.TryGetValue(rootId, out var root) && root.ParentId == null);
         foreach (var n in nodes)
         {
@@ -182,14 +198,23 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         int index = Next(target);
         var orders = tops.ToDictionary(id => id, _ => index++);
         return Change(tops, n => n with { ParentId = target, Order = orders[n.Id], Offset = default })
-            .Change([target], n => n with { Folded = false });
+            .Change([target], n => n with { Folded = false }).PruneGraphics();
     }
 
     public Map Delete(IEnumerable<Guid> ids)
     {
         var removed = Branches(ids.Where(id => id != RootId));
-        return this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
-            Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() };
+        return (this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
+            Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() }).PruneGraphics();
+    }
+
+    internal Map PruneGraphics()
+    {
+        var ids = Nodes.Select(n => n.Id).ToHashSet();
+        var updated = Graphics.Select(g => g with { Members = g.Members.Where(ids.Contains).ToArray() })
+            .Where(g => g.Members.Length > 0).ToArray();
+        var sheet = Active with { Graphics = updated };
+        return this with { Graphics = updated.Where(g => g.Kind != GraphicKind.Summary || GraphicMembership.ValidSummary(sheet, g.Members)).ToArray() };
     }
 }
 
@@ -214,7 +239,7 @@ internal sealed class History(Map initial, bool recovered = false)
     {
         next.Validate();
         if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
-            && next.Relations == Current.Relations && next.Layout == Current.Layout && next.Background == Current.Background
+            && next.Relations == Current.Relations && next.Graphics == Current.Graphics && next.Layout == Current.Layout && next.Background == Current.Background
             && next.Theme == Current.Theme
             && next.Nodes.SequenceEqual(Current.Nodes)) return;
         undo.Add(Current);

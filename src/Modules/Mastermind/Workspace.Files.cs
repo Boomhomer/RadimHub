@@ -127,6 +127,8 @@ internal sealed partial class Workspace
         map.Validate();
         source = origin;
         history = new(map, recovered);
+        selectedRelation = null;
+        selectedGraphic = null;
         selected.Clear();
         selected.Add(map.RootId);
         RefreshMap(true);
@@ -167,11 +169,13 @@ internal sealed partial class Workspace
     {
         timer.Stop();
         if (frozen) return;
-        CommitInspectorContent();
-        var snapshot = Document;
-        if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
+        CommitInspectorContent(false);
+        var snapshot = PendingGraphicInspector(Document);
+        if (editing is { } graphicField && editingGraphic && Document.Graphics.FirstOrDefault(g => g.Id == editId) is { } graphic && graphicField.Text != graphic.Text)
+            snapshot = Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = graphicField.Text } : g).ToArray() };
+        else if (editing is { } field && !editingGraphic && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
-        else if (!history.Dirty) return;
+        else if (!history.Dirty && ReferenceEquals(snapshot, Document)) return;
         try
         {
             using var writes = enterWriter?.Invoke();

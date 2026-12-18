@@ -6,15 +6,59 @@ internal sealed partial class Workspace
 {
     private Guid Primary => selected.LastOrDefault(Document.RootId);
     private TextBox? editing;
+    private bool editingGraphic;
     private Guid editId;
     private Point start, last;
     private bool pan, dragging, spaceDown, spacePanned;
     private Map? preview;
+    private bool draggingCallout;
+    private bool marquee, marqueeSubtract;
+    private Point marqueeEnd;
+    private Guid[] marqueeOriginal = [];
+    private Relation? marqueeOriginalRelation;
+    private Guid? marqueeOriginalGraphic;
+
+    private Rectangle MarqueeRectangle => Rectangle.FromLTRB(
+        Math.Min(start.X, marqueeEnd.X), Math.Min(start.Y, marqueeEnd.Y),
+        Math.Max(start.X, marqueeEnd.X), Math.Max(start.Y, marqueeEnd.Y));
+
+    private void UpdateMarquee(Point point)
+    {
+        marqueeEnd = point;
+        var rect = MarqueeRectangle;
+        var a = view.World(rect.Location);
+        var b = view.World(new Point(rect.Right, rect.Bottom));
+        var world = new SKRect(a.X, a.Y, b.X, b.Y);
+        var hits = scene.Boxes.Values.Where(box => box.Bounds.IntersectsWith(world)).Select(box => box.Node.Id);
+        var next = marqueeOriginal.ToHashSet();
+        if (marqueeSubtract) next.ExceptWith(hits); else next.UnionWith(hits);
+        if (selected.SetEquals(next) && selectedRelation == null && selectedGraphic == null)
+        {
+            canvas.Invalidate();
+            return;
+        }
+        SelectNodes(next.ToArray());
+    }
+
+    private void EndMarquee(bool cancel)
+    {
+        if (!marquee) return;
+        marquee = false;
+        canvas.Capture = false;
+        if (cancel)
+        {
+            if (marqueeOriginalGraphic is Guid graphic) SelectGraphic(graphic);
+            else if (marqueeOriginalRelation != null) SelectRelation(marqueeOriginalRelation);
+            else SelectNodes(marqueeOriginal);
+        }
+        canvas.Invalidate();
+    }
 
     private void SelectNodes(params Guid[] ids)
     {
         CommitInspectorContent();
         selectedRelation = null;
+        selectedGraphic = null;
         selected.Clear();
         selected.UnionWith(ids);
         SyncInspector();
@@ -26,6 +70,7 @@ internal sealed partial class Workspace
     {
         CommitInspectorContent();
         selected.Clear();
+        selectedGraphic = null;
         selectedRelation = relation;
         SyncInspector();
         UpdateStatus();
@@ -35,7 +80,7 @@ internal sealed partial class Workspace
     private void ReverseSelectedRelation()
     {
         if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
-        var reversed = new Relation(rel.To, rel.From);
+        var reversed = rel with { From = rel.To, To = rel.From };
         if (Apply(Document.ReverseRelation(rel)))
         {
             selectedRelation = reversed;
@@ -69,6 +114,7 @@ internal sealed partial class Workspace
     private void Edit()
     {
         if (selected.Count != 1 || editing != null) return;
+        editingGraphic = false;
         editId = Primary;
         var b = scene.Boxes[editId];
         int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(b.Bounds.Width * view.Scale)));
@@ -109,11 +155,27 @@ internal sealed partial class Workspace
 
     private void RepositionInlineEditor()
     {
-        if (editing is not { } field || !scene.Boxes.TryGetValue(editId, out var b)) return;
-        int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(b.Bounds.Width * view.Scale)));
-        int h = Math.Min(canvas.Height, Math.Clamp((int)(b.Bounds.Height * view.Scale), 56, 240));
-        int x = (int)(b.Center.X * view.Scale + view.Origin.X);
-        int y = (int)(b.Center.Y * view.Scale + view.Origin.Y);
+        if (editing is not { } field) return;
+        SKRect bounds;
+        if (editingGraphic)
+        {
+            if (!scene.GraphicVisuals.TryGetValue(editId, out var visual)) return;
+            bounds = visual.Object.Kind == GraphicKind.Boundary
+                ? (!visual.TitleBounds.IsEmpty
+                    ? SKRect.Create(visual.TitleBounds.Left, visual.TitleBounds.Top,
+                        Math.Max(visual.TitleBounds.Width, 180), Math.Max(visual.TitleBounds.Height, 28))
+                    : SKRect.Create(visual.Bounds.Left + 10, visual.Bounds.Top + 3, 180, 28))
+                : visual.Bounds;
+        }
+        else
+        {
+            if (!scene.Boxes.TryGetValue(editId, out var box)) return;
+            bounds = box.Bounds;
+        }
+        int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(bounds.Width * view.Scale)));
+        int h = Math.Min(canvas.Height, Math.Clamp((int)(bounds.Height * view.Scale), 56, 240));
+        int x = (int)(bounds.MidX * view.Scale + view.Origin.X);
+        int y = (int)(bounds.MidY * view.Scale + view.Origin.Y);
         field.Bounds = new(Math.Clamp(x - w / 2, 0, Math.Max(0, canvas.Width - w)),
             Math.Clamp(y - h / 2, 0, Math.Max(0, canvas.Height - h)), w, h);
     }
@@ -125,7 +187,10 @@ internal sealed partial class Workspace
         string text = field.Text;
         field.Dispose();
         if (cancel) RefreshMap();
+        else if (editingGraphic)
+            Apply(Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = text } : g).ToArray() });
         else Apply(Document.Change([editId], n => n with { Text = text }));
+        editingGraphic = false;
     }
 
     private void Fold() => Apply(Document.Change(selected.Where(id => scene.Boxes[id].HasChildren),
@@ -167,6 +232,25 @@ internal sealed partial class Workspace
             }
             var point = view.World(e.Location);
             var box = scene.Hit(point);
+            var topGraphic = scene.HitGraphic(point, false, 6 / Math.Max(.005f, view.Scale));
+            var borderGraphic = box == null ? scene.HitGraphic(point, true, 6 / Math.Max(.005f, view.Scale)) : null;
+            var hitGraphic = topGraphic ?? borderGraphic;
+            if (hitGraphic is Guid graphicId && e.Button is MouseButtons.Left or MouseButtons.Right)
+            {
+                SelectGraphic(graphicId);
+                if (e.Button == MouseButtons.Right) Context(e.Location);
+                else if (e.Clicks > 1)
+                {
+                    EditGraphicInline(graphicId);
+                }
+                else if (Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
+                {
+                    start = e.Location;
+                    draggingCallout = true;
+                    canvas.Capture = true;
+                }
+                return;
+            }
             if (e.Button == MouseButtons.Left)
             {
                 var foldBox = scene.Boxes.Values.LastOrDefault(b => b.HasChildren &&
@@ -175,6 +259,17 @@ internal sealed partial class Workspace
                 if (foldBox != null) { SelectNodes(foldBox.Node.Id); Fold(); return; }
             }
             var hitRel = box == null ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
+            if (e.Button == MouseButtons.Left && box == null && hitRel == null && ModifierKeys.HasFlag(Keys.Shift))
+            {
+                start = marqueeEnd = e.Location;
+                marqueeOriginal = selected.ToArray();
+                marqueeOriginalRelation = selectedRelation;
+                marqueeOriginalGraphic = selectedGraphic;
+                marqueeSubtract = ModifierKeys.HasFlag(Keys.Control);
+                marquee = true;
+                canvas.Capture = true;
+                return;
+            }
             if (e.Button == MouseButtons.Right)
             {
                 if (hitRel != null) { SelectRelation(hitRel); Context(e.Location); return; }
@@ -209,6 +304,16 @@ internal sealed partial class Workspace
         };
         canvas.MouseMove += (_, e) =>
         {
+            if (marquee) { UpdateMarquee(e.Location); return; }
+            if (draggingCallout && selectedGraphic is Guid graphicId)
+            {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 4) return;
+                float dx = (e.X - start.X) / view.Scale, dy = (e.Y - start.Y) / view.Scale;
+                preview = Document with { Graphics = Document.Graphics.Select(g => g.Id == graphicId
+                    ? g with { Offset = g.Offset.Move(dx, dy) } : g).ToArray() };
+                canvas.Invalidate();
+                return;
+            }
             if (e.Button == MouseButtons.None)
             {
                 ResetDrag();
@@ -245,6 +350,15 @@ internal sealed partial class Workspace
         };
         canvas.MouseUp += (_, e) =>
         {
+            if (marquee && e.Button == MouseButtons.Left) { UpdateMarquee(e.Location); EndMarquee(false); return; }
+            if (draggingCallout)
+            {
+                var calloutMove = preview;
+                ResetDrag();
+                canvas.Capture = false;
+                if (calloutMove != null) Apply(calloutMove);
+                return;
+            }
             var move = preview;
             ResetDrag();
             if (move == null) return;
@@ -274,9 +388,15 @@ internal sealed partial class Workspace
             HitFoldBadge(b, point));
         var box = scene.Hit(point);
         Guid? nextNode = box?.Node.Id;
-        Relation? nextRel = box == null && foldHit == null
+        var topGraphic = scene.HitGraphic(point, false, 6 / Math.Max(.005f, view.Scale));
+        var borderGraphic = box == null && topGraphic == null ? scene.HitGraphic(point, true, 6 / Math.Max(.005f, view.Scale)) : null;
+        var hitGraphic = topGraphic ?? borderGraphic;
+        Relation? nextRel = box == null && foldHit == null && hitGraphic == null
             ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
-        canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
+        if (hitGraphic is Guid gid && scene.GraphicVisuals.TryGetValue(gid, out var graphicVisual))
+            canvas.Cursor = graphicVisual.Object.Kind == GraphicKind.Callout ? Cursors.SizeAll : Cursors.Hand;
+        else
+            canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
         if (nextNode != hoveredNode || nextRel != hoveredRelation)
         {
             hoveredNode = nextNode;
@@ -314,7 +434,7 @@ internal sealed partial class Workspace
 
     private void ResetDrag()
     {
-        dragging = pan = false;
+        dragging = pan = draggingCallout = false;
         dropTargetNode = null;
         canvas.Cursor = Cursors.Default;
         if (preview != null) { preview = null; canvas.Invalidate(); }
@@ -331,10 +451,23 @@ internal sealed partial class Workspace
             menu.Show(canvas, p);
             return;
         }
+        if (selectedGraphic is Guid graphicId)
+        {
+            Item("Upravit text    F2", () => EditGraphicInline(graphicId));
+            if (Document.Graphics.FirstOrDefault(g => g.Id == graphicId) is { Kind: not GraphicKind.Callout })
+                Item("Upravit členství…", EditGraphicMembers);
+            Item("Odstranit grafický objekt    Del", DeleteGraphic);
+            menu.Show(canvas, p);
+            return;
+        }
         Item("Hlavní téma", () => Add(Document.RootId));
         Item("Volné téma", () => Add(null, p));
         if (selected.Count > 0)
         {
+            Item("Ohraničení z výběru", () => CreateGraphic(GraphicKind.Boundary, false));
+            if (selected.Count == 1) Item("Ohraničení větve", () => CreateGraphic(GraphicKind.Boundary, true));
+            if (GraphicMembership.ValidSummary(Document.Active, selected)) Item("Přidat souhrn", () => CreateGraphic(GraphicKind.Summary, false));
+            if (selected.Count == 1) Item("Přidat komentář", () => CreateGraphic(GraphicKind.Callout, false));
             Item("Podtéma    Tab", () => Add(Primary));
             if (selected.Count == 1) Item("Upravit text    F2", Edit);
             if (selected.Count == 1)
@@ -343,19 +476,52 @@ internal sealed partial class Workspace
                 if (Document.Nodes.First(n => n.Id == Primary).Link.Length > 0) Item("Otevřít odkaz…", OpenLink);
             }
             if (selected.Count == 2) Item("Přidat / odstranit vztah", ToggleSelectedRelation);
+            Item("Kopírovat    Ctrl+C", () => CopySelection(false));
+            if (!selected.Contains(Document.RootId)) Item("Vyjmout    Ctrl+X", () => CopySelection(true));
+            if (selected.Count == 1) Item("Vložit    Ctrl+V", PasteSelection);
+            if (!selected.Contains(Document.RootId)) Item("Duplikovat    Ctrl+D", DuplicateSelection);
             Item("Sbalit / rozbalit    Mezerník", Fold);
             if (selected.Any(id => id != Document.RootId)) Item("Odstranit větev    Del", () => Apply(Document.Delete(selected)));
+        }
+        else
+        {
+            Item("Vložit    Ctrl+V", PasteSelection);
         }
         Item("Přizpůsobit    Ctrl+0", Fit);
         menu.Show(canvas, p);
     }
 
+    private static bool HasFocusedTextInput(Control control)
+    {
+        if (control.Focused && (control is TextBoxBase || control is ComboBox { DropDownStyle: not ComboBoxStyle.DropDownList })) return true;
+        return control.Controls.Cast<Control>().Any(child => child.ContainsFocus && HasFocusedTextInput(child));
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
+        if (key == Keys.F1)
+        {
+            MessageBox.Show(this,
+                "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako.\n\n" +
+                "Témata a objekty: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit text, Delete odstranit, mezerník sbalit nebo rozbalit, šipky a Home navigace.\n\n" +
+                "Výběr a schránka: Ctrl+klik přepne výběr, Shift+tažení přidá, Ctrl+Shift+tažení odebere, Ctrl+A vybere vše; Ctrl+C kopíruje, Ctrl+X vyjme, Ctrl+V vloží, Ctrl+D duplikuje.\n\n" +
+                "Zobrazení: kolečko nebo Ctrl+kolečko přiblíží, Ctrl++ / Ctrl+- přiblíží/oddálí, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, Ctrl+B knihovna, Ctrl+I inspektor, Ctrl+G mřížka, F11 nebo Ctrl+Shift+F soustředění.\n\n" +
+                "Historie a nápověda: Ctrl+Z zpět, Ctrl+Y nebo Ctrl+Shift+Z znovu, Escape zruší probíhající akci, F1 zobrazí tento přehled.",
+                "Klávesové zkratky Mastermindu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return true;
+        }
+        if (key == Keys.Escape && marquee) { EndMarquee(true); return true; }
+        if (key == Keys.Escape && (dragging || pan || draggingCallout)) { ResetDrag(); canvas.Capture = false; return true; }
         if (editing != null && key is Keys.Enter or Keys.Escape)
         {
             Finish(key == Keys.Escape);
             canvas.Focus();
+            return true;
+        }
+        if (key == Keys.Escape && (graphicText.ContainsFocus || relationLabel.ContainsFocus || contentNote.ContainsFocus || contentLink.ContainsFocus
+            || graphicOpacity.ContainsFocus || graphicWeight.ContainsFocus || graphicSize.ContainsFocus || graphicThickness.ContainsFocus || relationWidth.ContainsFocus))
+        {
+            SyncInspector();
             return true;
         }
         if (key == Keys.Escape)
@@ -386,8 +552,15 @@ internal sealed partial class Workspace
             }
             return base.ProcessCmdKey(ref msg, key);
         }
+        if (HasFocusedTextInput(this) && key is (Keys.Control | Keys.C) or (Keys.Control | Keys.X) or (Keys.Control | Keys.V)
+            or (Keys.Control | Keys.A) or (Keys.Control | Keys.Z) or (Keys.Control | Keys.Y) or (Keys.Control | Keys.Shift | Keys.Z))
+            return base.ProcessCmdKey(ref msg, key);
         switch (key)
         {
+            case Keys.Control | Keys.C when canvas.Focused: CopySelection(false); break;
+            case Keys.Control | Keys.X when canvas.Focused: CopySelection(true); break;
+            case Keys.Control | Keys.V when canvas.Focused: PasteSelection(); break;
+            case Keys.Control | Keys.D when canvas.Focused: DuplicateSelection(); break;
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
             case Keys.Control | Keys.F: OpenSearch(); break;
@@ -415,10 +588,14 @@ internal sealed partial class Workspace
             case Keys.Down when canvas.Focused: NavigateDirection(0, 1); break;
             case Keys.Left when canvas.Focused: NavigateDirection(-1, 0); break;
             case Keys.Right when canvas.Focused: NavigateDirection(1, 0); break;
-            case Keys.F2 when canvas.Focused: Edit(); break;
+            case Keys.F2 when canvas.Focused:
+                if (selectedGraphic is Guid editGraphicId) EditGraphicInline(editGraphicId);
+                else Edit();
+                break;
             case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:
                 if (selectedRelation != null) DeleteSelectedRelation();
+                else if (selectedGraphic != null) DeleteGraphic();
                 else Apply(Document.Delete(selected));
                 break;
             case Keys.Enter when canvas.Focused:

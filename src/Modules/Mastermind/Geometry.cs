@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using SkiaSharp;
 
@@ -5,6 +6,8 @@ namespace RadimHub.Mastermind;
 
 internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren)
 {
+    private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Typefaces = new();
+
     public static string Badges(Node node)
     {
         string[] symbols = ["", "★", "⚑", "☀", "♥", "?", "!"];
@@ -17,13 +20,13 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
 
     public Position Center => new(Bounds.MidX, Bounds.MidY);
 
-    public static SKFont FontFor(Style s)
-    {
-        using var face = SKTypeface.FromFamilyName(s.Family,
-            s.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
-            s.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-        return new(face, s.Size) { Subpixel = true, LinearMetrics = true };
-    }
+    public static SKTypeface TypefaceFor(string family, bool bold = false, bool italic = false) =>
+        Typefaces.GetOrAdd((family, bold, italic), static key => SKTypeface.FromFamilyName(key.Family,
+            key.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
+            key.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+
+    public static SKFont FontFor(Style s) =>
+        new(TypefaceFor(s.Family, s.Bold, s.Italic), s.Size) { Subpixel = true, LinearMetrics = true };
 
     public static Box Measure(Node n, bool children)
     {
@@ -78,11 +81,13 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     }
 }
 
-internal sealed class Geometry
+internal sealed partial class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
-    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Aggregate(SKRect.Union);
+    private readonly Dictionary<Relation, SKRect> relationLabels = [];
+    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Concat(GraphicVisuals.Values.Select(v => v.Bounds)).Aggregate(SKRect.Union);
+    public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
     public static SKPoint Anchor(Box a, Box b, bool vertical) => vertical
@@ -105,6 +110,7 @@ internal sealed class Geometry
         float maxDistSq = tolerance * tolerance;
         foreach (var edge in map.Relations.Reverse())
         {
+            if (relationLabels.TryGetValue(edge, out var label) && label.Contains(point)) return edge;
             if (!TryRelationCurve(edge, out var p0, out var p1, out var p2)) continue;
             var prev = p0;
             const int steps = 20;
@@ -133,11 +139,11 @@ internal sealed class Geometry
 
     public static Map Switch(Map map, Structure layout)
     {
-        if (layout != Structure.Free) return map with { Layout = layout };
+        if (layout != Structure.Free) return (map with { Layout = layout }).PruneGraphics();
         // Include hidden descendants so unfolding later retains their positions.
         var all = new Geometry(map, true);
-        return map with { Layout = layout, Nodes = map.Nodes.Select(n =>
-            n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() };
+        return (map with { Layout = layout, Nodes = map.Nodes.Select(n =>
+            n with { Manual = n.Manual ?? all.Boxes[n.Id].Center }).ToArray() }).PruneGraphics();
     }
 
     public const float SiblingGap = 20f;
@@ -244,8 +250,9 @@ internal sealed class Geometry
             }
             if (map.Layout == Structure.Mind && n.Id == map.RootId)
             {
-                Side(kids.Where((_, i) => i % 2 == 0).ToArray(), 1);
-                Side(kids.Where((_, i) => i % 2 == 1).ToArray(), -1);
+                var sides = GraphicMembership.RootSides(map.Active);
+                Side(kids.Where(child => sides[child.Id] == 1).ToArray(), 1);
+                Side(kids.Where(child => sides[child.Id] == -1).ToArray(), -1);
             }
             else Side(kids, side);
 
@@ -304,6 +311,59 @@ internal sealed class Geometry
                     levelTops[d + 1] = levelTops[d] + levelHeights[(root.Id, d)] + VerticalGap;
             }
             Place(root, 0, 0, root.Id, 0, hangDepth, levelTops);
+        }
+        BuildGraphics(map);
+        using var font = Box.FontFor(new Style { Size = 14 });
+        foreach (var relation in map.Relations)
+        {
+            if (string.IsNullOrEmpty(relation.Label) || !TryRelationCurve(relation, out var a, out var c, out var b)) continue;
+            var lines = relation.Label.ReplaceLineEndings("\n").Split('\n');
+            float width = Math.Max(1, lines.Max(line => font.MeasureText(line))) + 12;
+            float height = font.Spacing * lines.Length + 8;
+            SKRect best = default;
+            float bestOverlap = float.PositiveInfinity;
+            var offsets = new (float dx, float dy)[]
+            {
+                (0f, -14f), (0f, 14f), (0f, -34f), (0f, 34f),
+                (-56f, 0f), (56f, 0f), (-96f, 0f), (96f, 0f),
+                (0f, -58f), (0f, 58f), (-140f, 0f), (140f, 0f),
+                (-56f, -32f), (56f, -32f), (-56f, 32f), (56f, 32f)
+            };
+            float OverlapArea(SKRect rect, SKRect obstacle)
+            {
+                var inter = SKRect.Intersect(rect, obstacle);
+                return inter.IsEmpty ? 0f : inter.Width * inter.Height;
+            }
+            foreach (float t in new[] { .5f, .35f, .65f, .2f, .8f })
+            {
+                float u = 1 - t;
+                var point = new SKPoint(u * u * a.X + 2 * u * t * c.X + t * t * b.X,
+                    u * u * a.Y + 2 * u * t * c.Y + t * t * b.Y);
+                foreach (var (dx, dy) in offsets)
+                {
+                    var candidate = SKRect.Create(point.X + dx - width / 2, point.Y + dy - height / 2, width, height);
+                    float overlap = 0f;
+                    foreach (var box in Boxes.Values)
+                        overlap += OverlapArea(candidate, SKRect.Inflate(box.Bounds, 3f, 3f));
+                    foreach (var v in GraphicVisuals.Values)
+                    {
+                        if (v.Object.Kind != GraphicKind.Boundary)
+                            overlap += OverlapArea(candidate, SKRect.Inflate(v.Bounds, 2f, 2f));
+                        else if (!v.TitleBounds.IsEmpty)
+                            overlap += OverlapArea(candidate, SKRect.Inflate(v.TitleBounds, 3f, 2f));
+                    }
+                    foreach (var r in relationLabels.Values)
+                        overlap += OverlapArea(candidate, SKRect.Inflate(r, 2f, 2f));
+                    if (overlap < bestOverlap)
+                    {
+                        bestOverlap = overlap;
+                        best = candidate;
+                        if (overlap == 0f) goto Placed;
+                    }
+                }
+            }
+        Placed:
+            relationLabels[relation] = best;
         }
     }
 }

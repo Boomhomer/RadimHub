@@ -18,6 +18,16 @@ internal sealed partial class Workspace
     private readonly Panel ctxCanvas = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly Panel ctxNodes = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly Panel ctxRelation = new() { Dock = DockStyle.Top, AutoSize = true };
+    private readonly Panel ctxGraphic = new() { Dock = DockStyle.Top, AutoSize = true };
+    private FluentTextBox graphicText = null!;
+    private ColorSwatchButton graphicFill = null!, graphicBorder = null!, graphicInk = null!;
+    private ThemedNumberBox graphicOpacity = null!, graphicWeight = null!, graphicSize = null!;
+    private FluentComboBox graphicStroke = null!, graphicShape = null!;
+    private FluentButton graphicMembers = null!;
+    private ColorSwatchButton graphicLine = null!;
+    private ThemedNumberBox graphicThickness = null!;
+    private FluentComboBox graphicFont = null!;
+    private FluentToggle graphicBold = null!, graphicItalic = null!;
 
     // Canvas context slots & controls
     private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
@@ -33,6 +43,7 @@ internal sealed partial class Workspace
     private readonly List<Panel> sectionSeparators = [];
     private Panel multiNodeBar = null!;
     private FluentButton multiRelationButton = null!;
+    private FluentButton multiSummaryButton = null!;
     private Panel contentSection = null!;
     private ToolActionButton boldButton = null!;
     private ToolActionButton italicButton = null!;
@@ -54,6 +65,11 @@ internal sealed partial class Workspace
     // Relation context controls
     private Label relationFromLabel = null!;
     private Label relationToLabel = null!;
+    private FluentTextBox relationLabel = null!;
+    private ColorSwatchButton relationColor = null!;
+    private ThemedNumberBox relationWidth = null!;
+    private FluentComboBox relationStroke = null!;
+    private FluentComboBox relationArrows = null!;
 
     private void BuildInspector()
     {
@@ -86,8 +102,9 @@ internal sealed partial class Workspace
         BuildCanvasContext();
         BuildNodesContext();
         BuildRelationContext();
+        BuildGraphicContext();
 
-        inspectorStack.Controls.AddRange([ctxRelation, ctxNodes, ctxCanvas]);
+        inspectorStack.Controls.AddRange([ctxGraphic, ctxRelation, ctxNodes, ctxCanvas]);
         inspectorScroll.Controls.Add(inspectorStack);
         PanelScroll.Attach(inspectorScroll);
 
@@ -213,6 +230,13 @@ internal sealed partial class Workspace
         var foldBtn = new FluentButton { Text = "Sbalit / rozbalit větve", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
         foldBtn.Click += (_, _) => Fold();
         multiFlow.Controls.Add(multiRelationButton);
+        var multiBoundaryButton = new FluentButton { Text = "Přidat ohraničení", Dock = DockStyle.Fill, Height = 30 };
+        multiBoundaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Boundary, false);
+        multiFlow.Controls.Add(multiBoundaryButton);
+        multiSummaryButton = new FluentButton { Text = "Přidat souhrn", Dock = DockStyle.Fill, Height = 30 };
+        tips.SetToolTip(multiSummaryButton, "Vyberte alespoň dva souvislé sourozence se stejným rodičem.");
+        multiSummaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Summary, false);
+        multiFlow.Controls.Add(multiSummaryButton);
         multiFlow.Controls.Add(foldBtn);
         multiNodeBar.Controls.Add(multiFlow);
         ctxNodes.Controls.Add(multiNodeBar);
@@ -391,6 +415,32 @@ internal sealed partial class Workspace
         AddLabeledRow(grid, "Od tématu", relationFromLabel);
         AddLabeledRow(grid, "K tématu", relationToLabel);
 
+        relationLabel = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        relationLabel.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+        relationLabel.Leave += (_, _) => EditRelation(r => r with { Label = relationLabel.Text });
+        relationLabel.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditRelation(r => r with { Label = relationLabel.Text }); } };
+        AddLabeledRow(grid, "Popisek", relationLabel);
+        relationColor = new ColorSwatchButton();
+        relationColor.Click += (_, _) =>
+        {
+            using var picker = new ColorDialog { Color = relationColor.SwatchColor, FullOpen = true };
+            if (picker.ShowDialog(this) == DialogResult.OK) EditRelation(r => r with { Color = picker.Color.ToArgb() & 0xffffff });
+        };
+        AddLabeledRow(grid, "Barva", relationColor);
+        relationWidth = new ThemedNumberBox(1, 12, "Síla linky");
+        themedNumbers.Add(relationWidth);
+        relationWidth.Input.ValueChanged += (_, _) => { if (!syncing) timer.Start(); };
+        relationWidth.Input.Validated += (_, _) => EditRelation(r => r with { Thickness = (int)relationWidth.Input.Value });
+        AddLabeledRow(grid, "Síla linky", relationWidth);
+        relationStroke = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        relationStroke.Items.AddRange(["Plná", "Čárkovaná", "Tečkovaná"]);
+        relationStroke.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { Stroke = (Stroke)relationStroke.SelectedIndex });
+        AddLabeledRow(grid, "Čára", relationStroke);
+        relationArrows = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        relationArrows.Items.AddRange(["Bez šipky", "Na začátku", "Na konci", "Na obou koncích"]);
+        relationArrows.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { Arrows = (ArrowEnds)relationArrows.SelectedIndex });
+        AddLabeledRow(grid, "Šipky", relationArrows);
+
         var swapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
         swapBtn.Click += (_, _) => ReverseSelectedRelation();
         grid.Controls.Add(swapBtn);
@@ -402,7 +452,81 @@ internal sealed partial class Workspace
         grid.SetColumnSpan(deleteBtn, 2);
     }
 
+    private void EditRelation(Func<Relation, Relation> edit)
+    {
+        if (syncing || selectedRelation is not { } old || !Document.Relations.Contains(old)) return;
+        var updated = edit(old);
+        if (updated == old) return;
+        selectedRelation = updated;
+        if (!Apply(Document with { Relations = Document.Relations.Select(r => r == old ? updated : r).ToArray() }))
+            selectedRelation = old;
+    }
+
     private Color ModuleIdentityForMastermind() => RadimHub.VisualIdentity.ModuleIdentity.For("Mastermind").AccentFor(darkTheme);
+
+    private void BuildGraphicContext()
+    {
+        var grid = CreateSection(ctxGraphic, "Vlastnosti objektu", out _, topDivider: false);
+        graphicText = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        graphicText.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+        graphicText.Leave += (_, _) => EditGraphic(g => g with { Text = graphicText.Text });
+        graphicText.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditGraphic(g => g with { Text = graphicText.Text }); } };
+        AddLabeledRow(grid, "Text", graphicText);
+        ColorSwatchButton Swatch(string label, Func<Style, int, Style> set)
+        {
+            var sw = new ColorSwatchButton();
+            sw.Click += (_, _) =>
+            {
+                using var picker = new ColorDialog { Color = sw.SwatchColor, FullOpen = true };
+                if (picker.ShowDialog(this) == DialogResult.OK) EditGraphic(g => g with { Style = set(g.Style, picker.Color.ToArgb() & 0xffffff) });
+            };
+            AddLabeledRow(grid, label, sw);
+            return sw;
+        }
+        ThemedNumberBox Number(string label, int min, int max, Func<Style, int, Style> set)
+        {
+            var box = new ThemedNumberBox(min, max, label + " objektu");
+            themedNumbers.Add(box);
+            box.Input.ValueChanged += (_, _) => { if (!syncing) timer.Start(); };
+            box.Input.Validated += (_, _) => EditGraphic(g => g with { Style = set(g.Style, (int)box.Input.Value) });
+            AddLabeledRow(grid, label, box);
+            return box;
+        }
+        graphicFill = Swatch("Výplň", (s, v) => s with { Fill = v });
+        graphicOpacity = Number("Krytí (%)", 0, 100, (s, v) => s with { Opacity = v });
+        graphicBorder = Swatch("Obrys", (s, v) => s with { Border = v });
+        graphicWeight = Number("Síla obrysu", 0, 12, (s, v) => s with { Weight = v });
+        graphicInk = Swatch("Barva textu", (s, v) => s with { Ink = v });
+        graphicSize = Number("Velikost", 8, 96, (s, v) => s with { Size = v });
+        graphicFont = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        graphicFont.Items.AddRange(FontFamily.Families.Select(f => f.Name).Order().Cast<object>().ToArray());
+        graphicFont.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Family = graphicFont.SelectedItem?.ToString() ?? g.Style.Family } });
+        AddLabeledRow(grid, "Písmo", graphicFont);
+        graphicBold = new FluentToggle { Height = 26, AutoSize = false };
+        graphicBold.CheckedChanged += (_, _) => EditGraphic(g => g with { Style = g.Style with { Bold = graphicBold.Checked } });
+        AddLabeledRow(grid, "Tučně", graphicBold);
+        graphicItalic = new FluentToggle { Height = 26, AutoSize = false };
+        graphicItalic.CheckedChanged += (_, _) => EditGraphic(g => g with { Style = g.Style with { Italic = graphicItalic.Checked } });
+        AddLabeledRow(grid, "Kurzíva", graphicItalic);
+        graphicLine = Swatch("Spojnice", (s, v) => s with { Line = v });
+        graphicThickness = Number("Síla spojnice", 1, 12, (s, v) => s with { Thickness = v });
+        graphicStroke = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        graphicStroke.Items.AddRange(["Plná", "Čárkovaná", "Tečkovaná"]);
+        graphicStroke.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Stroke = (Stroke)graphicStroke.SelectedIndex } });
+        AddLabeledRow(grid, "Čára", graphicStroke);
+        graphicShape = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        graphicShape.Items.AddRange(["Zaoblený", "Obdélník"]);
+        graphicShape.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Shape = (Shape)graphicShape.SelectedIndex } });
+        AddLabeledRow(grid, "Tvar", graphicShape);
+        graphicMembers = new FluentButton { Text = "Upravit členství…", Dock = DockStyle.Fill, Height = 30 };
+        graphicMembers.Click += (_, _) => EditGraphicMembers();
+        grid.Controls.Add(graphicMembers);
+        grid.SetColumnSpan(graphicMembers, 2);
+        var remove = new FluentButton { Text = "Odstranit objekt (Del)", Dock = DockStyle.Fill, Height = 30 };
+        remove.Click += (_, _) => DeleteGraphic();
+        grid.Controls.Add(remove);
+        grid.SetColumnSpan(remove, 2);
+    }
 
     private void ApplyNodeContent(Func<Node, Node> edit)
     {
@@ -444,9 +568,43 @@ internal sealed partial class Workspace
         ApplyNodeContent(n => n with { Picture = null, HasPicture = false });
     }
 
-    internal void CommitInspectorContent()
+    private Map PendingGraphicInspector(Map map)
     {
-        if (syncing || !contentTextDirty || contentBoundNodeId is not Guid nodeId) return;
+        if (selectedGraphic is Guid id && map.Graphics.FirstOrDefault(g => g.Id == id) is { } graphic && graphicText != null)
+        {
+            var updated = graphic;
+            if (graphicText.ContainsFocus) updated = updated with { Text = graphicText.Text };
+            if (graphicOpacity.ContainsFocus) updated = updated with { Style = updated.Style with { Opacity = (int)graphicOpacity.Input.Value } };
+            if (graphicWeight.ContainsFocus) updated = updated with { Style = updated.Style with { Weight = (int)graphicWeight.Input.Value } };
+            if (graphicSize.ContainsFocus) updated = updated with { Style = updated.Style with { Size = (int)graphicSize.Input.Value } };
+            if (graphicThickness.ContainsFocus) updated = updated with { Style = updated.Style with { Thickness = (int)graphicThickness.Input.Value } };
+            if (updated != graphic) return map with { Graphics = map.Graphics.Select(g => g.Id == id ? updated : g).ToArray() };
+        }
+        if (selectedRelation is { } relation && map.Relations.Contains(relation) && relationLabel != null)
+        {
+            var updated = relation;
+            if (relationLabel.ContainsFocus) updated = updated with { Label = relationLabel.Text };
+            if (relationWidth.ContainsFocus) updated = updated with { Thickness = (int)relationWidth.Input.Value };
+            if (updated != relation) return map with { Relations = map.Relations.Select(r => r == relation ? updated : r).ToArray() };
+        }
+        return map;
+    }
+
+    internal void CommitInspectorContent(bool includeGraphic = true)
+    {
+        if (syncing) return;
+        if (includeGraphic)
+        {
+            var pending = PendingGraphicInspector(Document);
+            if (!ReferenceEquals(pending, Document))
+            {
+                var previousRelation = selectedRelation;
+                if (selectedRelation is { } selected && pending.Relations.FirstOrDefault(r => r.From == selected.From && r.To == selected.To) is { } updated)
+                    selectedRelation = updated;
+                if (!Apply(pending)) selectedRelation = previousRelation;
+            }
+        }
+        if (!contentTextDirty || contentBoundNodeId is not Guid nodeId) return;
         contentTextDirty = false;
         var current = Document.Nodes.FirstOrDefault(n => n.Id == nodeId);
         if (current == null) return;
@@ -468,8 +626,34 @@ internal sealed partial class Workspace
         syncing = true;
         try
         {
-            if (selectedRelation is { } rel && Document.Relations.Contains(rel))
+            if (selectedGraphic is Guid graphicId && Document.Graphics.FirstOrDefault(g => g.Id == graphicId) is { } graphic)
             {
+                inspectorHeading.Text = graphic.Kind switch { GraphicKind.Boundary => "Ohraničení", GraphicKind.Summary => "Souhrn", _ => "Komentář" };
+                ctxGraphic.Visible = true;
+                ctxCanvas.Visible = ctxNodes.Visible = ctxRelation.Visible = false;
+                graphicText.Text = graphic.Text;
+                graphicFill.Rgb = graphic.Style.Fill;
+                graphicBorder.Rgb = graphic.Style.Border;
+                graphicInk.Rgb = graphic.Style.Ink;
+                graphicOpacity.Input.Value = graphic.Style.Opacity;
+                graphicWeight.Input.Value = graphic.Style.Weight;
+                graphicSize.Input.Value = graphic.Style.Size;
+                graphicFont.SelectedItem = graphic.Style.Family;
+                if (graphicFont.SelectedIndex < 0 && graphicFont.Items.Count > 0) graphicFont.SelectedIndex = 0;
+                graphicBold.Checked = graphic.Style.Bold;
+                graphicItalic.Checked = graphic.Style.Italic;
+                graphicLine.Rgb = graphic.Style.Line;
+                graphicThickness.Input.Value = graphic.Style.Thickness;
+                graphicLine.Enabled = graphicThickness.Enabled = graphic.Kind != GraphicKind.Boundary;
+                graphicStroke.SelectedIndex = (int)graphic.Style.Stroke;
+                graphicShape.SelectedIndex = graphic.Style.Shape == Shape.Rectangle ? 1 : 0;
+                graphicMembers.Visible = graphic.Kind != GraphicKind.Callout;
+                contentBoundNodeId = null;
+                contentTextDirty = false;
+            }
+            else if (selectedRelation is { } rel && Document.Relations.Contains(rel))
+            {
+                ctxGraphic.Visible = false;
                 inspectorHeading.Text = "Vztah";
                 ctxCanvas.Visible = false;
                 ctxNodes.Visible = false;
@@ -478,24 +662,32 @@ internal sealed partial class Workspace
                 var toNode = Document.Nodes.FirstOrDefault(n => n.Id == rel.To);
                 relationFromLabel.Text = SingleLine(fromNode?.Text ?? "—");
                 relationToLabel.Text = SingleLine(toNode?.Text ?? "—");
+                relationLabel.Text = rel.Label;
+                relationColor.Rgb = rel.Color;
+                relationWidth.Input.Value = rel.Thickness;
+                relationStroke.SelectedIndex = (int)rel.Stroke;
+                relationArrows.SelectedIndex = (int)rel.Arrows;
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
             else if (selected.Count == 0)
             {
+                ctxGraphic.Visible = false;
                 inspectorHeading.Text = "Plátno a list";
                 ctxCanvas.Visible = true;
                 ctxNodes.Visible = false;
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
                 canvasGridToggle.Checked = showGrid;
-                canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů";
+                canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
+                    (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
                 RefreshInspectorGalleries();
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
             else
             {
+                ctxGraphic.Visible = false;
                 bool multi = selected.Count > 1;
                 inspectorHeading.Text = multi ? $"Výběr  ·  {selected.Count} uzlů" : "Téma";
                 ctxCanvas.Visible = false;
@@ -503,6 +695,7 @@ internal sealed partial class Workspace
                 ctxRelation.Visible = false;
                 multiNodeBar.Visible = multi;
                 multiRelationButton.Visible = selected.Count == 2;
+                multiSummaryButton.Enabled = GraphicMembership.ValidSummary(Document.Active, selected);
                 contentSection.Visible = !multi;
 
                 var primaryBox = scene.Boxes[Primary];

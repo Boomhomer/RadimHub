@@ -18,6 +18,7 @@ internal sealed partial class Workspace
     private readonly ContextMenuStrip structureMenu = new();
     private readonly ContextMenuStrip themeMenu = new();
     private readonly ContextMenuStrip sheetMenu = new();
+    private readonly ContextMenuStrip graphicMenu = new();
 
     private ToolActionButton libraryToggle = null!;
     private ToolActionButton fileButton = null!;
@@ -27,6 +28,7 @@ internal sealed partial class Workspace
     private ToolActionButton addTopicButton = null!;
     private ToolActionButton addSubtopicButton = null!;
     private ToolActionButton relationButton = null!;
+    private ToolActionButton graphicButton = null!;
     private ToolActionButton structureButton = null!;
     private ToolActionButton themeButton = null!;
     private ToolActionButton searchButton = null!;
@@ -124,6 +126,8 @@ internal sealed partial class Workspace
             "Přidat podtéma (Tab)", () => Add(Primary));
         relationButton = AddTool(toolbarLeft, UiIcon.Relation, "", "Přidat nebo odebrat vztah",
             "Přidat nebo odebrat vztah mezi dvěma vybranými uzly", ToggleSelectedRelation);
+        graphicButton = AddTool(toolbarLeft, UiIcon.Sheet, "Objekty", "Grafické objekty",
+            "Ohraničení, souhrn a komentář", ShowGraphicMenu, dropDown: true);
 
         Divider(toolbarLeft);
 
@@ -166,6 +170,27 @@ internal sealed partial class Workspace
     }
 
     private void ShowFileMenu() => fileMenu.Show(fileButton, new Point(0, fileButton.Height));
+
+    private void ShowGraphicMenu()
+    {
+        graphicMenu.ShowItemToolTips = true;
+        graphicMenu.Items.Clear();
+        void Add(string label, bool enabled, Action action, string disabledReason = "")
+        {
+            var item = graphicMenu.Items.Add(label, null, (_, _) => action());
+            item.Enabled = enabled;
+            if (!enabled && disabledReason.Length > 0) item.ToolTipText = disabledReason;
+        }
+        Add("Ohraničení z výběru", selected.Count > 0, () => CreateGraphic(GraphicKind.Boundary, false),
+            "Vyberte alespoň jedno téma.");
+        Add("Ohraničení větve", selected.Count == 1, () => CreateGraphic(GraphicKind.Boundary, true),
+            "Vyberte právě jedno téma.");
+        Add("Souhrn", GraphicMembership.ValidSummary(Document.Active, selected), () => CreateGraphic(GraphicKind.Summary, false),
+            "Vyberte alespoň dva souvislé sourozence se stejným rodičem.");
+        Add("Komentář", selected.Count == 1, () => CreateGraphic(GraphicKind.Callout, false),
+            "Vyberte právě jedno téma.");
+        graphicMenu.Show(graphicButton, new Point(0, graphicButton.Height));
+    }
 
     private void ShowStructurePicker()
     {
@@ -264,6 +289,7 @@ internal sealed partial class Workspace
         saveButton.Compact = compact;
         addTopicButton.Compact = veryCompact;
         addSubtopicButton.Compact = veryCompact;
+        graphicButton.Compact = veryCompact;
         structureButton.Compact = veryCompact;
         themeButton.Compact = compact;
         fileButton.Compact = veryCompact;
@@ -291,7 +317,7 @@ internal sealed partial class Workspace
         toolbarRight.BackColor = tokens.Panel;
         foreach (var sep in toolbarDividers) sep.BackColor = tokens.Border;
         var renderer = new FluentMenuRenderer(darkTheme, accent);
-        foreach (var strip in new[] { fileMenu, structureMenu, themeMenu, sheetMenu, menu })
+        foreach (var strip in new[] { fileMenu, structureMenu, themeMenu, sheetMenu, graphicMenu, menu })
         {
             strip.Renderer = renderer;
             strip.BackColor = tokens.Panel;
