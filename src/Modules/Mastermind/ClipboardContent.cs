@@ -18,7 +18,7 @@ internal static class ClipboardContent
             var positioned = n with { Manual = n.Manual ?? sourceGeometry.Boxes[n.Id].Center };
             return topOrder.TryGetValue(n.Id, out var i) ? positioned with { ParentId = root.Id, Order = i } : positioned;
         }).ToArray();
-        var result = fragment with { Layout = source.Layout, Nodes = [root, .. nodes],
+        var result = fragment with { Layout = source.Layout == Structure.Free ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
             Relations = source.Relations.Where(r => ids.Contains(r.From) && ids.Contains(r.To)).ToArray(),
             Graphics = source.Graphics.Where(g => g.Members.All(ids.Contains)).ToArray() };
         result.Validate();
@@ -51,6 +51,55 @@ internal static class ClipboardContent
         var result = target with { Nodes = [.. target.Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), .. nodes],
             Relations = [.. target.Relations, .. relations], Graphics = [.. target.Graphics, .. graphics] };
         result.Validate();
+        return result;
+    }
+
+    internal static Map Duplicate(Map source, IEnumerable<Guid> selection, out Guid[] inserted)
+    {
+        var tops = source.Tops(selection);
+        if (tops.Length == 0 || tops.Contains(source.RootId)) throw new InvalidDataException("Kořen nelze duplikovat.");
+        var topSet = tops.ToHashSet();
+        var ids = source.Branches(tops);
+        var identities = ids.ToDictionary(id => id, _ => Guid.NewGuid());
+        var originals = source.Nodes.Where(n => ids.Contains(n.Id)).ToArray();
+        var copies = originals.Select(n => n with
+        {
+            Id = identities[n.Id],
+            ParentId = topSet.Contains(n.Id) ? n.ParentId : identities[n.ParentId!.Value],
+            Manual = source.Layout == Structure.Free ? n.Manual!.Value.Move(40, 40) : n.Manual
+        }).ToArray();
+        var revised = source.Nodes.ToDictionary(n => n.Id);
+        var newNodes = copies.ToDictionary(n => n.Id);
+        var affectedParents = source.Nodes.Where(n => topSet.Contains(n.Id)).Select(n => n.ParentId).ToHashSet();
+        foreach (var group in source.Nodes.Where(n => affectedParents.Contains(n.ParentId))
+                     .GroupBy(n => n.ParentId))
+        {
+            int order = 0;
+            var siblings = group.OrderBy(n => n.Order).ToArray();
+            int lastSelected = Array.FindLastIndex(siblings, n => topSet.Contains(n.Id));
+            for (int i = 0; i < siblings.Length; i++)
+            {
+                var node = siblings[i];
+                revised[node.Id] = node with { Order = order++ };
+                if (i == lastSelected)
+                {
+                    foreach (var selectedNode in siblings.Where(n => topSet.Contains(n.Id)))
+                    {
+                        var copyId = identities[selectedNode.Id];
+                        newNodes[copyId] = newNodes[copyId] with { Order = order++ };
+                    }
+                }
+            }
+        }
+        var relations = source.Relations.Where(r => ids.Contains(r.From) && ids.Contains(r.To))
+            .Select(r => r with { From = identities[r.From], To = identities[r.To] }).ToArray();
+        var graphics = source.Graphics.Where(g => g.Members.All(ids.Contains))
+            .Select(g => g with { Id = Guid.NewGuid(), Members = g.Members.Select(id => identities[id]).ToArray() }).ToArray();
+        var result = source with { Nodes = [.. source.Nodes.Select(n => revised[n.Id]), .. copies.Select(n => newNodes[n.Id])],
+            Relations = [.. source.Relations, .. relations], Graphics = [.. source.Graphics, .. graphics] };
+        result = result.PruneGraphics();
+        result.Validate();
+        inserted = tops.Select(id => identities[id]).ToArray();
         return result;
     }
 }

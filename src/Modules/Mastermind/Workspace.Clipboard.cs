@@ -50,4 +50,16 @@ internal sealed partial class Workspace
             Warn(e.Message);
         }
     }
+
+    private void DuplicateSelection()
+    {
+        if (selected.Count == 0 || selected.Contains(Document.RootId)) return;
+        try
+        {
+            var next = ClipboardContent.Duplicate(Document, selected, out var ids);
+            MapFile.CheckContentSize(next, source);
+            if (Apply(next)) SelectNodes(ids);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
 }

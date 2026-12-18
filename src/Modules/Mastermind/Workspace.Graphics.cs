@@ -46,6 +46,35 @@ internal sealed partial class Workspace
         Apply(Document with { Graphics = Document.Graphics.Where(g => g.Id != id).ToArray() });
     }
 
+    private void EditGraphicMembers()
+    {
+        if (selectedGraphic is not Guid id || Document.Graphics.FirstOrDefault(g => g.Id == id) is not { } item
+            || item.Kind == GraphicKind.Callout) return;
+        using var dialog = Dialog("Členství objektu", new Size(450, 450));
+        var choices = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, AccessibleName = "Členové objektu" };
+        var nodes = Document.Nodes.OrderBy(n => n.Order).ToArray();
+        foreach (var node in nodes) choices.Items.Add(node.Text.ReplaceLineEndings(" "), item.Members.Contains(node.Id));
+        var accept = new RadimHub.Controls.FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true };
+        accept.Click += (_, _) =>
+        {
+            var members = choices.CheckedIndices.Cast<int>().Select(i => nodes[i].Id).ToArray();
+            if (members.Length == 0 || item.Kind == GraphicKind.Summary && !GraphicMembership.ValidSummary(Document.Active, members))
+            {
+                MessageBox.Show(dialog, item.Kind == GraphicKind.Summary
+                    ? "Vyberte alespoň dva souvislé sourozence ve stejné větvi."
+                    : "Vyberte alespoň jedno téma.", "Členství objektu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            EditGraphic(g => g with { Members = members });
+            dialog.Close();
+        };
+        dialog.Controls.Add(choices);
+        var actions = Actions(dialog, accept);
+        actions.Dock = DockStyle.Bottom;
+        dialog.Controls.Add(actions);
+        dialog.ShowDialog(this);
+    }
+
     private void EditGraphic(Func<GraphicObject, GraphicObject> edit)
     {
         if (syncing || selectedGraphic is not Guid id) return;

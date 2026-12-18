@@ -568,6 +568,13 @@ internal static class MastermindTests
         Check(pastedTops.Length == 1 && pasted.Graphics.Length == 3 && pasted.Relations.Length == 1);
         Check(!pasted.Nodes.Skip(1).Any(n => copySource.Nodes.Any(old => old.Id == n.Id)));
         pasted.Validate();
+        var duplicated = ClipboardContent.Duplicate(copySource, [map.Nodes[1].Id, siblings[0].Id], out var duplicatedTops);
+        Check(duplicatedTops.Length == 1 && duplicated.Graphics.Length == 6 && duplicated.Relations.Length == 2);
+        var duplicateHistory = new History(copySource);
+        duplicateHistory.Apply(duplicated);
+        duplicateHistory.Undo();
+        Check(ReferenceEquals(duplicateHistory.Current, copySource));
+        Reject(() => ClipboardContent.Duplicate(copySource, [copySource.RootId], out _));
         Reject(() => (decorated with { Graphics = [summary with { Members = [siblings[0].Id, siblings[2].Id] }] }).Validate());
         Reject(() => (decorated with { Graphics = [callout with { Members = [Guid.NewGuid()] }] }).Validate());
         Reject(() => (decorated with { Graphics = [boundary, boundary] }).Validate());

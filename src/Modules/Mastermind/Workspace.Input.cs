@@ -213,6 +213,11 @@ internal sealed partial class Workspace
             {
                 SelectGraphic(graphicId);
                 if (e.Button == MouseButtons.Right) Context(e.Location);
+                else if (e.Clicks > 1 && Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
+                {
+                    graphicText.Focus();
+                    graphicText.SelectAll();
+                }
                 else if (Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
                 {
                     start = e.Location;
@@ -445,6 +450,17 @@ internal sealed partial class Workspace
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
+        if (key == Keys.F1)
+        {
+            MessageBox.Show(this,
+                "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako.\n\n" +
+                "Témata: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit, Delete odstranit, mezerník sbalit nebo rozbalit.\n\n" +
+                "Výběr a schránka: Ctrl+klik přepne výběr, Shift+tažení přidá, Ctrl+Shift+tažení odebere, Ctrl+A vybere vše; Ctrl+C kopíruje, Ctrl+X vyjme, Ctrl+V vloží, Ctrl+D duplikuje.\n\n" +
+                "Zobrazení: kolečko přiblíží, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, F11 přepne soustředění.\n\n" +
+                "Historie: Ctrl+Z zpět, Ctrl+Y nebo Ctrl+Shift+Z znovu. Escape zruší probíhající akci.",
+                "Klávesové zkratky Mastermindu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return true;
+        }
         if (key == Keys.Escape && marquee) { EndMarquee(true); return true; }
         if (key == Keys.Escape && (dragging || pan || draggingCallout)) { ResetDrag(); canvas.Capture = false; return true; }
         if (editing != null && key is Keys.Enter or Keys.Escape)
@@ -486,6 +502,7 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.C when canvas.Focused: CopySelection(false); break;
             case Keys.Control | Keys.X when canvas.Focused: CopySelection(true); break;
             case Keys.Control | Keys.V when canvas.Focused: PasteSelection(); break;
+            case Keys.Control | Keys.D when canvas.Focused: DuplicateSelection(); break;
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
             case Keys.Control | Keys.F: OpenSearch(); break;

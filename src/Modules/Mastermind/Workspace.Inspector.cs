@@ -23,6 +23,7 @@ internal sealed partial class Workspace
     private ColorSwatchButton graphicFill = null!, graphicBorder = null!, graphicInk = null!;
     private ThemedNumberBox graphicOpacity = null!, graphicWeight = null!, graphicSize = null!;
     private FluentComboBox graphicStroke = null!, graphicShape = null!;
+    private FluentButton graphicMembers = null!;
 
     // Canvas context slots & controls
     private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
@@ -38,6 +39,7 @@ internal sealed partial class Workspace
     private readonly List<Panel> sectionSeparators = [];
     private Panel multiNodeBar = null!;
     private FluentButton multiRelationButton = null!;
+    private FluentButton multiSummaryButton = null!;
     private Panel contentSection = null!;
     private ToolActionButton boldButton = null!;
     private ToolActionButton italicButton = null!;
@@ -224,6 +226,12 @@ internal sealed partial class Workspace
         var foldBtn = new FluentButton { Text = "Sbalit / rozbalit větve", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
         foldBtn.Click += (_, _) => Fold();
         multiFlow.Controls.Add(multiRelationButton);
+        var multiBoundaryButton = new FluentButton { Text = "Přidat ohraničení", Dock = DockStyle.Fill, Height = 30 };
+        multiBoundaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Boundary, false);
+        multiFlow.Controls.Add(multiBoundaryButton);
+        multiSummaryButton = new FluentButton { Text = "Přidat souhrn", Dock = DockStyle.Fill, Height = 30 };
+        multiSummaryButton.Click += (_, _) => CreateGraphic(GraphicKind.Summary, false);
+        multiFlow.Controls.Add(multiSummaryButton);
         multiFlow.Controls.Add(foldBtn);
         multiNodeBar.Controls.Add(multiFlow);
         ctxNodes.Controls.Add(multiNodeBar);
@@ -489,6 +497,10 @@ internal sealed partial class Workspace
         graphicShape.Items.AddRange(["Zaoblený", "Obdélník"]);
         graphicShape.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Shape = (Shape)graphicShape.SelectedIndex } });
         AddLabeledRow(grid, "Tvar", graphicShape);
+        graphicMembers = new FluentButton { Text = "Upravit členství…", Dock = DockStyle.Fill, Height = 30 };
+        graphicMembers.Click += (_, _) => EditGraphicMembers();
+        grid.Controls.Add(graphicMembers);
+        grid.SetColumnSpan(graphicMembers, 2);
         var remove = new FluentButton { Text = "Odstranit objekt (Del)", Dock = DockStyle.Fill, Height = 30 };
         remove.Click += (_, _) => DeleteGraphic();
         grid.Controls.Add(remove);
@@ -573,6 +585,7 @@ internal sealed partial class Workspace
                 graphicSize.Input.Value = graphic.Style.Size;
                 graphicStroke.SelectedIndex = (int)graphic.Style.Stroke;
                 graphicShape.SelectedIndex = graphic.Style.Shape == Shape.Rectangle ? 1 : 0;
+                graphicMembers.Visible = graphic.Kind != GraphicKind.Callout;
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
@@ -619,6 +632,7 @@ internal sealed partial class Workspace
                 ctxRelation.Visible = false;
                 multiNodeBar.Visible = multi;
                 multiRelationButton.Visible = selected.Count == 2;
+                multiSummaryButton.Enabled = GraphicMembership.ValidSummary(Document.Active, selected);
                 contentSection.Visible = !multi;
 
                 var primaryBox = scene.Boxes[Primary];
