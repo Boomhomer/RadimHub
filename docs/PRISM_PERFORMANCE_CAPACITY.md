@@ -74,7 +74,7 @@
 | PC-03 | **Hotovo** | Implementován sdílený adaptivní `ResourceBudget.cs` (čtení fyzické RAM přes `GlobalMemoryStatusEx` a volného disku přes `DriveInfo`, dynamické nativní stropy `Memory` 256 MiB–4 GiB a `Disk` 256 MiB–8 GiB s 2 GiB rezervou nastavené jednou při startu bez souběžných závodů, `map=0` a bezpečnostní politika zachovány; malé operace souběžně až 2–4×, velké operace > 16 Mpx / > 64 MiB výlučně serializovány; sdíleno napříč Prism, ImageDownloading/Synapse, náhledy i `SvgRasterizer`), bezpečný úklid osiřelých cache složek s `.owner.lock`. |
 | PC-04 | **Hotovo** | Přesná česká diagnostika rozlišuje limit vstupu (`1 GiB`), výstupu (`2 GiB`), jedné strany (`32 768 px`), pixelů (`250 Mpx`), limit kodeku (`WebP 16 383 px`), nedostatek RAM, nedostatek diskové cache (s 2 GiB rezervou), poškozený vstup, chybu kodeku a plný disk (`IOException`), vždy s konkrétní hodnotou, limitem a doporučením. Release `--prism-pc`: **9 / 9 PASS** (26,60 s, včetně reálných konverzí ~15 MB, 45,4 Mpx + náhled a 100,8 Mpx). |
 | PC-05 | **Hotovo** | Kompletní cílená Release kvalifikace splněna (celkem ~4 min 10 s čistého času testů mimo sestavení): `ImageProcessing.Tests` **180 / 180**, `--prism-pc` **9 / 9** (běžný, ~15 MB, 45,4 Mpx + náhled, 100,8 Mpx, syntetické 2 GiB/1 GiB hranice, simulovaný nedostatek RAM/disku, souběh, úklid), `ImageDownloading.Tests` (Synapse smoke) **8 / 8**, `ImageBatch.Tests` **91 / 91**, `RadimHub.Tests --prism-pipeline` (profily v2, Backup V2) **9 / 9**, `--image-redesign` (motivy, malé okno, klávesnice, screenshoty) **9 / 9**, `--prism-pc-bench` **−61,2 % až −71,9 %** otevření Prismu. |
-| PC-06 | Probíhá | Izolovaný Windows x64 kandidát v `artifacts/prism-pc/candidate` (`artifacts/prism-pc/data`), živý start, otevření Prismu, závěrečný report a verdikt. |
+| PC-06 | **Hotovo** | Publikován izolovaný Windows x64 kandidát do `artifacts/prism-pc/candidate` (`-p:PrismCandidate=true`, profil `artifacts/prism-pc/data`, spouštěč `artifacts/prism-pc/run-candidate.cmd`), ověřena ochrana ostrého profilu (`exit=64` bez `RADIMHUB_PRISM_PC_ROOT`), živý start (2 739 ms), živé otevření Prismu (843 ms) a čisté ukončení (`exit=0`); ostrý profil ani `artifacts/current` nebyly dotčeny. |
 
 ---
 
@@ -124,3 +124,66 @@
 
 - **Vizuální kontrola UI (`artifacts/prism-pc/screenshots/`):** Zkontrolovány vygenerované snímky `basic-dark.png`, `basic-light.png`, `advanced-1-dark.png`, `advanced-2-dark.png`, `advanced-4-light.png`, `advanced-5-light.png` a `minimum.png` — oba motivy, všechny líně stavěné záložky (*Formát a kvalita*, *Úpravy obrazu*, *Výstup*, *Grafika*) i minimální okno jsou čitelné, bez ořezů a s korektním kontrastem.
 - **Úpravy stávajících testů při zvýšení limitů / líné inicializaci (4 testy v `ImageBatch.Tests`, 2 v `ImageRedesignTests`):** `IcbPipelineTests.cs` (`Percent = 4000` bylo 96 Mpx < 250 Mpx → `12000`), `IccGeometryTests.cs` (`200 × 100 = 20 000 px` < 32 768 px → `400 × 100`), `IccOperationTests.cs` (`20_000` → `DefaultMaxDimension + 1`), `IcdOverlayTests.cs` (`16_385` → `DefaultMaxDimension + 1`), `ImageRedesignTests.cs` (`OutputRestart` a `Screenshots` upravovaly skryté pokročilé prvky před otevřením *Rozšířených nastavení* → přesunuto do `Edit(s, ...)`). Žádná produkční regrese nebyla nalezena.
+
+---
+
+## 5. Skutečné limity, rozpočet prostředků a odchylky od zadání
+
+### 5.1 Porovnání limitů
+
+| Parametr | Dosavadní strop (`0.2.0`) | Cíl zadání | Skutečně implementováno (`PRISM-PC`) | Poznámka / omezení |
+| --- | --- | --- | --- | --- |
+| Vstup (`MaxInputBytes`) | 64 MiB | 1 GiB | **1 GiB** (`1 073 741 824 B`) | Kontrolovaná 64bitová aritmetika, streaming preflight před alokací |
+| Výstup (`MaxOutputBytes`) | 128 MiB | 2 GiB | **2 GiB** (`2 147 483 648 B`) | `TemporaryFile` spooling bez RAM kopií, `LimitedOutput` (`long`) |
+| Pixely (`MaxPixels`) | 32 000 000 | 250 000 000 | **250 000 000 px** (250 Mpx) | Platí i pro mezivýsledky pipeline a součet stránek/snímků |
+| Jedna strana (`MaxDimension`) | 16 384 px | 32 768 px | **32 768 px** (obecně) / **16 383 px** pro **WebP** | Kodekový limit VP8/libwebp (14bitový rozměr) vynucen před kódováním s explicitní českou diagnostikou |
+| Nativní paměť / alokace | 192 MiB | bezpečný dynamický rozpočet | **256 MiB – 4 GiB** (`min(50 % dostupné RAM, 40 % fyzické RAM, 4 GiB)`) | Nastaveno jednou při startu (`ResourceLimits` + XML policy), bez souběžných závodů; `map = 0` a bezpečnostní politika zachovány |
+| Disková cache | 512 MiB | až 8 GiB dle volného místa | **256 MiB – 8 GiB** s **2 GiB rezervou** volného místa | Vlastní dočasný kořen pod `%TEMP%`, `.owner.lock` + úklid osiřelých složek mrtvých PID |
+| Souběh | pevný `SemaphoreSlim(2)` | adaptivní | **Malé operace (≤ 16 Mpx a ≤ 64 MiB): `2–4`** (`Clamp(CPU/2, 2, 4)`); **Velké operace (> 16 Mpx nebo > 64 MiB): výlučně serializovány (1)** | Atomická FIFO rezervace RAM + disk napříč všemi konzumenty (Prism, náhledy, `SvgRasterizer`, Synapse) |
+| Nativní vlákna ImageMagick | 1 | měnit jen dle měření | **1** (beze změny) | Reálné konverze 45,4 Mpx (~1,7–2,4 s) a 100,8 Mpx (~2,8–4,6 s) jsou rychlé bez navyšování špičky paměti |
+| Limity náhledu (`PreviewDefault`) | shodné s plnou konverzí | oddělené | **512 MiB vstup / 256 MiB výstup / 100 Mpx / 32 768 px**, zobrazení ≤ 4 Mpx | `TemporaryFile` spooling místo `MemoryStream` |
+| Limity Synapse (`ImageDownloading`) | 64 MiB / 32 MiB / 16 384 px / 32 Mpx | zachovat přísnější | **Zachováno beze změny** (`DownloadLimits` v `DownloadImageProcessing.cs`) | Ověřeno sadou `RadimHub.ImageDownloading.Tests --checks-only` |
+
+### 5.2 Odchylky a poznámky nad rámec zadání
+- **Kandidátní izolace v `RadimHub.Shell` (`PrismCandidate.cs`):** Přidán izolovaný podmíněný guard `#if PRISM_PC_CANDIDATE` (stejný vzor jako `CalendarCandidate.cs`), který je při běžném produkčním sestavení zcela vyloučen z kompilace a nemění chování ani verzi Shellu (`0.13.0`).
+- **Strop cílové velikosti v UI Prismu:** Horní mez `NumericUpDown` pro cílovou velikost zvýšena na `2 147 483,648 kB` (2 GiB) a strop rozměrů v `ConverterProfile.cs` a editorech na `32 768 px` v souladu s `ImageProcessingLimits`.
+- **Ochrana proti dekompresním bombám, metadatům, profilům, počtu snímků a formátům:** Zachováno beze změny (`MaxProfileBytes = 4 MiB`, `MaxMetadataBytes = 8 MiB`, `MaxContainerEntries = 4096`, `ListLength = 32`, `map = 0`, zakázané delegáty/filtry/`@*`, BMP `int.MinValue` ochrana).
+
+---
+
+## 6. PC-06 – Izolovaný Windows x64 kandidát a ověření
+
+- **Cesta ke kandidátu:** `D:\Projects\RadimHub\artifacts\prism-pc\candidate\RadimHub.Shell.exe`
+- **Bezpečný spouštěč:** `D:\Projects\RadimHub\artifacts\prism-pc\run-candidate.cmd`
+- **Izolovaný datový profil:** `D:\Projects\RadimHub\artifacts\prism-pc\data`
+- **Publikace:** `dotnet publish src/RadimHub.Shell/RadimHub.Shell.csproj -c Release -r win-x64 --self-contained true -p:PrismCandidate=true -o artifacts/prism-pc/candidate` — **OK (38,29 s, 0 chyb, 0 upozornění)**.
+- **Ověření kandidáta:**
+  1. **Ochrana ostrého profilu bez proměnné `RADIMHUB_PRISM_PC_ROOT`:** Spuštění `RadimHub.Shell.exe` přímo bez proměnné prostředí okamžitě odmítnuto s **`ExitCode = 64`**.
+  2. **Živý start s izolovaným profilem:** Okno `RadimNexus · PRISM-PC · izolovaný profil` (PID `22244`) zobrazeno za **2 739 ms**.
+  3. **Živé otevření modulu Prism (UI Automation):** Kliknutí na dlaždici `Otevřít Prism` (`CardImageConverter`) zobrazilo pracovní plochu Prismu (`Spustit konverzi`) v studeném self-contained procesu za **843 ms**.
+  4. **Čisté ukončení:** `CloseMainWindow = True`, **`ExitCode = 0`**, 0 zbývajících procesů.
+  5. **Integrita izolace:** V `artifacts/prism-pc/data` zapsány výhradně soubory kandidáta (`.candidate.lock`, `Recovery\restore.lock`, `Shell\settings.json`, `Shell\settings.json.write.lock`). Ostrý profil `%LOCALAPPDATA%\RadimHub` (`count=3, maxUtc=2026-12-13T16:21:29.9760160Z`) i `artifacts/current\RadimHub.Shell.exe` (`2026-12-18T19:27:13.5767065Z`) zůstaly před i po ověření beze změny.
+
+---
+
+## 7. Rizika, verze a závěrečný verdikt
+
+### 7.1 Rizika a omezení
+1. **Původní uživatelský ~15 MB PNG soubor nebyl k dispozici:** Reprezentativní ~15 MB PNG (5,25 Mpx), 45,4 Mpx PNG (`8256 × 5504`, 74,27 MiB) i 100,8 Mpx PNG (`12000 × 8400`) byly úspěšně ověřeny na syntetických vzorcích; konkrétní příčina dřívějšího selhání původního uživatelského souboru není prohlašována za prokázanou.
+2. **Paměťová špička u extrémně velkých snímků:** Konverze 100,8 Mpx PNG dosáhla špičky ~1 139 MiB `WorkingSet`; na strojích s nižší dostupnou RAM operaci bezpečně omezí nebo odmítne dynamický `ResourceBudget` s jasnou českou diagnostikou místo pádu procesu.
+3. **Nezávislé review a plná regrese:** Veškeré testy provedl autor etapy (nejde o nezávislé review). Plná mezimodulová regrese RadimHubu nebyla v této kandidátní etapě spuštěna dle zadání; o jejím provedení či výjimce rozhodne uživatel při schválení produkčního vydání.
+
+### 7.2 Verze a stav gitu
+- **Aktuální verze na větvi `feature/prism-performance-capacity` (před schválením vydání):**
+  - `ImageConverter.Module` (Prism): `0.9.0` (cílová verze při vydání: **`0.10.0`**)
+  - `RadimHub.ImageProcessing`: `0.2.0` (sdílená komponenta — verzování na **`0.3.0`** až při schváleném vydání dle pravidel repozitáře)
+  - `RadimHub.Shell`: `0.13.0` (beze změny)
+- **Pracovní větev:** `feature/prism-performance-capacity` (založena z `main` `76e3f22`; bez merge do `main`, bez zásahu do `artifacts/current` a ostrého profilu).
+- **Kvalifikační commity na větvi:** `6751a9a` (PC-00), `09cd552` (PC-01), `5f44614` (PC-02), `437c359` (PC-03/04), `045ffea` (PC-05) + závěrečný commit PC-06 a dokumentace.
+
+### 7.3 Závěrečný verdikt
+
+> **VERDIKT: GO** *(autorské ověření – připraveno k posouzení a schválení produkčního vydání)*
+>
+> Všechny bloky **PC-00 až PC-06** jsou funkčně dokončeny a ověřeny v Release sestavení: start Prismu zrychlen o **61,2 % – 71,9 %** (medián 2 043–2 190 ms → 595–794 ms, `ConverterSettingsPanel` −96,6 %), kapacitní limity sjednoceny na **1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px** (`WebP 16 383 px`) s adaptivním sdíleným rozpočtem RAM/disku, srozumitelnou českou diagnostikou, zachovanými přísnějšími limity Synapse a úspěšnou živou verifikací izolovaného Windows x64 kandidáta v `artifacts/prism-pc/candidate`.
+
