@@ -13,6 +13,25 @@ Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i o
 Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
 Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-081; další volné ID je RH-082.
 
+## Calendar – Advanced Event Visualization (CAL-VIS)
+
+**18. 12. 2026 – produktový návrh schválen Radimem k evidenci; implementace nezahájena.** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Priorita vůči ostatním etapám zatím neurčena.
+
+| Blok | Rozsah |
+| --- | --- |
+| CAL-VIS-01 | Měsíční přehled: souvislý vodorovný pruh jedné vícedenní události přes příslušné dny, název jednou za týdenní úsek, indikace pokračování přes hranice týdne/měsíce. |
+| CAL-VIS-02 | Týdenní přehled: souvislý svislý pruh vedle seznamu dnů; zachovat pravou hodinovou osu a běžné události. |
+| CAL-VIS-03 | Samostatná celodenní oblast nad hodinovou osou vybraného dne, u vícedenní události možnost zobrazit pořadí dne a celkovou délku. |
+| CAL-VIS-04 | Souběžné vícedenní události v oddělených drahách, časované překryvy vedle sebe podle skutečných intervalů; při nedostatku místa přístupný odkaz „+N další“. |
+| CAL-VIS-05 | Jemné podbarvení a výraznější okraj podle existujících barev kategorií, zaoblení skutečných konců, indikace pokračování včetně přesahu půlnoci, tooltip s názvem, začátkem, koncem, délkou a případnou poznámkou. Oba motivy, čitelnost a stávající navigace. |
+| CAL-VIS-06 | Cílené ověření a vizuální kontrola, izolovaný kandidát. |
+
+Jedna událost zůstává jedním datovým objektem; kliknutí na libovolný viditelný úsek vybere tutéž událost a zachová stávající editor. Samostatné události se stejným názvem se automaticky neslučují. Vykreslení respektuje skutečné časové hranice a nezakrývá ostatní události; skryté položky musí zůstat dostupné. Preferovat společnou výpočetní logiku rozložení a hit-testu, bez změny formátu dat, editoru nebo Backup V2. Pokud stávající model neumožňuje požadované zobrazení, před změnou kontraktu předložit minimální návrh ke schválení.
+
+Mimo rozsah: opakování, manipulace tažením (CAL-EVT-04/05 zůstávají samostatné návrhy), synchronizace s Outlookem, plošný redesign a nová infrastruktura kategorií.
+
+Před implementací podle AGENTS.md upřesnit a schválit technický rozsah, akceptaci a rozpočet ověření. Navržené malé scénáře: jednodenní a pětidenní dovolená, přesah týdne/měsíce a půlnoci, několik souběžných událostí, přetečení kapacity, výběr/editace z každého úseku, oba motivy a malé okno. Cílené testy geometrie, identity a dotčených cest Calendaru; vizuální kontrola skutečného UI. Kandidát pouze v izolovaném profilu; bez změny verzí a vydání do samostatného souhlasu. Žádné testy ani implementace v tomto dokumentačním zápisu.
+
 ## Historický základ 11. 12. 2026
 
 | Komponenta | Verze |
