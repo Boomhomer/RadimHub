@@ -178,8 +178,17 @@ Všech **10 reprezentativních snímků** uložených v `artifacts/cal-vis/scree
     - Spuštění s `RADIMHUB_CAL_EVT_ROOT=D:\Projects\RadimHub\artifacts\cal-vis\data` otevřelo hlavní okno (`RadimNexus · CAL-EVT · izolovaný profil`), vytvořilo `.candidate.lock` a soubory výhradně v `artifacts/cal-vis/data`, ostrý profil `%LOCALAPPDATA%\RadimHub` zůstal beze změny a `CloseMainWindow()` ukončil proces čistě s `ExitCode = 0` (0 běžících procesů).
     - Ověřené binární verze v kandidátu: `RadimHub.Kalendar.dll = 0.8.0`, `RadimHub.Shell.dll = 0.13.0`.
 
-### 5.5 Verdikt
+### 5.5 Verdikt a produkční vydání (schváleno uživatelem 18. 12. 2026)
 
-**Verdikt: GO (k uživatelskému posouzení a schválení vydání Calendar 0.8.0)**
+- **Vydané verze:**
+  - `RadimHub.Kalendar`: `0.7.0` → **`0.8.0`** (`src/Modules/Kalendar/RadimHub.Kalendar.csproj`, `src/Modules/Kalendar/CHANGELOG.md`).
+  - `RadimHub.Shell`: **`0.13.0`** (beze změny); ostatní moduly (včetně `Mastermind 0.3.0`) beze změny.
+- **Ověření pracovního stavu a pushu:** Ověřeno `git status -sb` i `git ls-remote`: commit `632c1a7` byl na `origin/feature/calendar-advanced-visualization` čistě pushnut (předchozí návratový kód `1` pocházel jen z kontroly `Get-Process`, která našla `0` běžících procesů `RadimHub.Shell`).
+- **Plošná regrese:** Výslovně vynechána dle schválení uživatele; převzaty dokončené kvalifikační testy CAL-VIS bez opakování.
+- **Git a publikace:**
+  - Merge do `main`: commit **`1ec0509`** (`Merge CAL-VIS – Calendar 0.8.0`), následně aktualizace `docs/ROADMAP.md` (`1f63e68`) a závěrečný zápis vydání v `docs/CALENDAR_CAL_VIS.md`, vše pushnuto na `origin/main` s čistým pracovním stromem.
+  - Produkční publikace z `1f63e68` (`Release`, `win-x64`, framework-dependent, bez příznaků kandidáta; 37,14 s) zrcadlena přes `robocopy /MIR` do `artifacts/current` (262 souborů; `RadimHub.Kalendar.dll = 0.8.0+1f63e68`, `RadimHub.Shell.dll = 0.13.0+1f63e68`, `RadimHub.Mastermind.dll = 0.3.0+1f63e68`).
+- **Start a čisté ukončení produkční aplikace:** Ověřeno smoke testem `RadimHub.Tests.exe --pathfinder-published artifacts/current/RadimHub.Shell.exe` v izolovaném profilu — **`1 passed, 0 failed`** za **5,76 s**, `ExitCode = 0`, `0` zbývajících procesů `RadimHub.Shell`, ostrý profil `%LOCALAPPDATA%\RadimHub` zůstal beze změny.
+- **Další vývojová etapa:** Nezahájena.
 
-Všechny bloky `CAL-VIS-00` až `CAL-VIS-06` jsou funkčně kompletní, čisté v Release sestavení (0 chyb, 0 varování), ověřené cílenými datovými, UI, výkonnostními i Backup V2 smoke testy, vizuální kontrolou kompletní matice 10 snímků i živým spuštěním izolovaného Windows x64 kandidáta. Čeká se na závěrečný souhlas uživatele před případným sloučením do `main`, aktualizací `artifacts/current` a vydáním.
+**Závěrečný verdikt: GO – vydáno jako Calendar `0.8.0`.**
