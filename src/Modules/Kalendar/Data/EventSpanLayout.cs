@@ -303,11 +303,18 @@ public static class EventSpanLayout
 
         if (note.Time is { } slot)
         {
-            string start = $"{DateText.Full(note.From)} {TimeText.Format(slot.StartMinute)}";
-            string end = $"{DateText.Full(note.To)} {TimeText.FormatEnd(slot.EndMinute)}";
             string duration = FormatTotalDuration(slot.DurationMinutes);
-            lines.Add($"Začátek: {start}");
-            lines.Add($"Konec: {end} · Délka: {duration}");
+            if (!note.IsMultiDay)
+            {
+                lines.Add($"{DateText.Full(note.From)} · {TimeText.Format(slot.StartMinute)}–{TimeText.FormatEnd(slot.EndMinute)} ({duration})");
+            }
+            else
+            {
+                string start = $"{DateText.Full(note.From)} {TimeText.Format(slot.StartMinute)}";
+                string end = $"{DateText.Full(note.To)} {TimeText.FormatEnd(slot.EndMinute)}";
+                lines.Add($"Začátek: {start}");
+                lines.Add($"Konec: {end} · Délka: {duration}");
+            }
             if (zone != null && TimeText.Warning(note.From, slot, zone) is { } warning)
                 lines.Add($"Upozornění: {warning}");
         }

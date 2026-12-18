@@ -34,6 +34,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly FluentButton _previous = new();
     private readonly FluentButton _todayButton = new();
     private readonly FluentButton _next = new();
+    private readonly TableLayoutPanel _modeSwitch = new();
     private readonly FluentButton _modeWeek = new();
     private readonly FluentButton _modeMonth = new();
     private readonly FluentButton _copyWeek = new();
@@ -267,25 +268,20 @@ internal sealed class KalendarWorkspace : UserControl
         _header.AutoSize = true;
         _header.Margin = Padding.Empty;
         _header.Padding = new(22, 14, 18, 12);
-        _header.ColumnCount = 8;
+        _header.ColumnCount = 6;
         _header.RowCount = 2;
         _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 6; i++) _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 4; i++) _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _weekTitle.Name = "WeekTitle"; _weekTitle.AutoSize = true; _weekTitle.Font = _titleFont; _weekTitle.Margin = Padding.Empty; _weekTitle.UseMnemonic = false;
         _weekRange.Name = "WeekRange"; _weekRange.AutoSize = true; _weekRange.Font = _subFont; _weekRange.Margin = new(1, 2, 0, 0); _weekRange.UseMnemonic = false;
-        Setup(_modeWeek, "ModeWeek", "Týden", "Týdenní přehled", 68);
-        Setup(_modeMonth, "ModeMonth", "Měsíc", "Měsíční přehled", 68);
-        _modeMonth.Margin = new(4, 0, 10, 0);
-        _modeWeek.Click += (_, _) => SetMonthMode(false);
-        _modeMonth.Click += (_, _) => SetMonthMode(true);
         Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
         Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
         Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
         Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden", 40);
-        _copyWeek.TabIndex = 5;
+        _copyWeek.TabIndex = 3;
         CopyMenu.Items.Add(new ToolStripMenuItem("Kopírovat jako text", null, (_, _) => CopyWeek())
         {
             ShortcutKeyDisplayString = "Ctrl+Shift+C",
@@ -296,8 +292,6 @@ internal sealed class KalendarWorkspace : UserControl
         _previous.Click += (_, _) => { if (_monthMode) ShiftMonth(-1); else ShowWeek(Week.Previous); };
         _next.Click += (_, _) => { if (_monthMode) ShiftMonth(1); else ShowWeek(Week.Next); };
         _todayButton.Click += (_, _) => ShowToday();
-        _tips.SetToolTip(_modeWeek, "Týdenní přehled s panelem dne");
-        _tips.SetToolTip(_modeMonth, "Měsíční přehled s vícedenními pruhy");
         _tips.SetToolTip(_previous, "Předchozí období (Page Up)");
         _tips.SetToolTip(_next, "Další období (Page Down)");
         _tips.SetToolTip(_todayButton, "Dnešní den (Ctrl+Home)");
@@ -309,17 +303,15 @@ internal sealed class KalendarWorkspace : UserControl
         _search.Width = 240;
         _search.Margin = new(16, 0, 0, 0);
         _search.Anchor = AnchorStyles.Right;
-        _search.TabIndex = 6;
+        _search.TabIndex = 4;
         _header.Controls.Add(_weekTitle, 0, 0);
         _header.Controls.Add(_weekRange, 0, 1);
-        _header.Controls.Add(_modeWeek, 1, 0);
-        _header.Controls.Add(_modeMonth, 2, 0);
-        _header.Controls.Add(_previous, 3, 0);
-        _header.Controls.Add(_todayButton, 4, 0);
-        _header.Controls.Add(_next, 5, 0);
-        _header.Controls.Add(_copyWeek, 6, 0);
-        _header.Controls.Add(_search, 7, 0);
-        foreach (Control c in new Control[] { _modeWeek, _modeMonth, _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
+        _header.Controls.Add(_previous, 1, 0);
+        _header.Controls.Add(_todayButton, 2, 0);
+        _header.Controls.Add(_next, 3, 0);
+        _header.Controls.Add(_copyWeek, 4, 0);
+        _header.Controls.Add(_search, 5, 0);
+        foreach (Control c in new Control[] { _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
         _header.SizeChanged += (_, _) => FitSearch();
     }
 
@@ -328,7 +320,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         int title = Math.Max(TextRenderer.MeasureText(_weekRange.Text, _subFont).Width, TextRenderer.MeasureText(_weekTitle.Text, _titleFont).Width)
             + LogicalToDeviceUnits(12);
-        int buttons = _modeWeek.Width + _modeMonth.Width + _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(6 * 6 + 26);
+        int buttons = _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(4 * 6 + 16);
         // Šířka záhlaví podle rodiče: při zmenšení okna se tak hledání zúží dřív, než rodič změří
         // výšku záhlaví. Jinak by se název a rozsah týdne měřily zalomené a záhlaví by zůstalo vysoké.
         int header = _header.Parent is { } parent ? parent.DisplayRectangle.Width - _header.Margin.Horizontal : _header.ClientSize.Width;
@@ -539,9 +531,14 @@ internal sealed class KalendarWorkspace : UserControl
     private void UpdateSurfaceVisibility()
     {
         bool showMonth = _monthMode && !_editor.Active && !_results.Visible;
-        _monthGrid.Visible = showMonth;
-        _split.Visible = !showMonth;
-        _viewSwitch.Visible = !showMonth && _narrow;
+        _switchingPanels = true;
+        try
+        {
+            _monthGrid.Visible = showMonth;
+            _split.Visible = !showMonth;
+            _viewSwitch.Visible = !showMonth && _narrow;
+        }
+        finally { _switchingPanels = false; }
     }
 
     private void UpdateModeButtons()
@@ -792,6 +789,31 @@ internal sealed class KalendarWorkspace : UserControl
     {
         _sidebarBody.AccessibleName = "Přehled kalendáře";
         _sidebarBody.Name = "SidebarBody";
+        _modeSwitch.Name = "ModeSwitch";
+        _modeSwitch.ColumnCount = 2;
+        _modeSwitch.RowCount = 1;
+        _modeSwitch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        _modeSwitch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        _modeSwitch.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        _modeSwitch.Height = 32;
+        _modeSwitch.Margin = new(0, 0, 0, 10);
+        _modeSwitch.Padding = Padding.Empty;
+        _modeWeek.Name = "ModeWeek";
+        _modeWeek.Text = "Týden";
+        _modeWeek.AccessibleName = "Týdenní přehled";
+        _modeWeek.Dock = DockStyle.Fill;
+        _modeWeek.Margin = new(0, 0, 3, 0);
+        _modeWeek.Click += (_, _) => SetMonthMode(false);
+        _modeMonth.Name = "ModeMonth";
+        _modeMonth.Text = "Měsíc";
+        _modeMonth.AccessibleName = "Měsíční přehled";
+        _modeMonth.Dock = DockStyle.Fill;
+        _modeMonth.Margin = new(3, 0, 0, 0);
+        _modeMonth.Click += (_, _) => SetMonthMode(true);
+        _tips.SetToolTip(_modeWeek, "Týdenní přehled s panelem dne");
+        _tips.SetToolTip(_modeMonth, "Měsíční přehled s vícedenními pruhy");
+        _modeSwitch.Controls.Add(_modeWeek, 0, 0);
+        _modeSwitch.Controls.Add(_modeMonth, 1, 0);
         _month.SetFonts(_font, _bold, _small);
         _month.TabIndex = 0;
         _month.DayChosen += (_, day) => Post(() =>
@@ -822,6 +844,7 @@ internal sealed class KalendarWorkspace : UserControl
         _upcomingEmpty.Font = _small;
         _upcomingEmpty.AutoSize = true;
         _upcomingEmpty.Margin = new(0, 0, 0, 6);
+        _sidebarBody.Controls.Add(_modeSwitch);
         _sidebarBody.Controls.Add(_nameDay);
         _sidebarBody.Controls.Add(_month);
         _sidebarBody.Controls.Add(_upcomingTitle);
@@ -1582,6 +1605,7 @@ internal sealed class KalendarWorkspace : UserControl
             case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
             case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
             case Keys.Control | Keys.Shift | Keys.C: CopyWeek(); return true;
+            case Keys.Escape when _overflowMenu.Visible: _overflowMenu.Close(); return true;
             case Keys.Escape when _search.Focused && _search.TextLength > 0: _search.Text = ""; RunSearch(); return true;
             case Keys.Enter or Keys.Down when _search.Focused && _search.TextLength > 0:
                 if (_searchDelay.Enabled) RunSearch();
@@ -1595,20 +1619,27 @@ internal sealed class KalendarWorkspace : UserControl
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    /// <summary>F6 / Shift+F6: malý měsíc v sidebaru, týden (vybraný den) a panel dne; skryté panely se přeskočí.</summary>
+    /// <summary>F6 / Shift+F6: malý měsíc v sidebaru, měsíc nebo týden (vč. pruhů) a panel dne; skryté panely se přeskočí.</summary>
     internal void CycleRegion(int step)
     {
         var regions = new List<(Control Scope, Action Focus)> { (_sidebar, () => _month.Focus()) };
-        if (_split.Panels != RatioSplitPanels.Second)
-            regions.Add((_split.First, () =>
-            {
-                if (_results.Visible) { if (_resultItems.Count > 0) _resultItems[0].Focus(); else _search.Focus(); return; }
-                DayRow? row = _rows.FirstOrDefault(r => r.Day == SelectedDay);
-                if (row == null) return;
-                _days.EnsureVisible(row);
-                row.Focus();
-            }));
-        if (_split.Panels != RatioSplitPanels.First) regions.Add((_dayPanel, _dayPanel.FocusHeader));
+        if (_monthGrid.Visible)
+        {
+            regions.Add((_monthGrid, () => _monthGrid.Focus()));
+        }
+        else
+        {
+            if (_split.Panels != RatioSplitPanels.Second)
+                regions.Add((_split.First, () =>
+                {
+                    if (_results.Visible) { if (_resultItems.Count > 0) _resultItems[0].Focus(); else _search.Focus(); return; }
+                    DayRow? row = _rows.FirstOrDefault(r => r.Day == SelectedDay);
+                    if (row == null) return;
+                    _days.EnsureVisible(row);
+                    row.Focus();
+                }));
+            if (_split.Panels != RatioSplitPanels.First) regions.Add((_dayPanel, _dayPanel.FocusHeader));
+        }
         int current = regions.FindIndex(r => r.Scope.ContainsFocus);
         int next = current < 0 ? (step > 0 ? 1 : regions.Count - 1) : (current + step + regions.Count) % regions.Count;
         regions[Math.Clamp(next, 0, regions.Count - 1)].Focus();
@@ -1700,6 +1731,7 @@ internal sealed class KalendarWorkspace : UserControl
         _month.ApplyTheme(_tokens, _dark);
         _legend.ApplyTheme(_tokens, _dark, _small);
         _sidebarBody.BackColor = _tokens.Panel;
+        _modeSwitch.BackColor = _tokens.Panel;
         _nameDay.ForeColor = _tokens.Muted;
         _upcomingTitle.ForeColor = _tokens.Text;
         _upcomingEmpty.ForeColor = _tokens.Muted;

@@ -32,6 +32,13 @@ internal static partial class Program
             ApplicationConfiguration.Initialize();
             UiTests.RegisterDpi(Run, args[Array.IndexOf(args, "--dpi") + 1]);
         }
+        else if (args.Contains("--cal-vis"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shots = Array.IndexOf(args, "--screenshots");
+            UiTests.RegisterCalVis(Run, shots >= 0 ? args[shots + 1] : null);
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
