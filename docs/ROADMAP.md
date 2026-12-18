@@ -13,6 +13,10 @@ Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i o
 Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
 Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-081; další volné ID je RH-082.
 
+## Praktický poznatek – pomalý start Prismu (18. 12. 2026)
+
+Radim při běžném používání hlásí pomalé otevření modulu Prism. Navazuje na již evidovaný technický dluh inicializace `ConverterSettingsPanel` (líná inicializace editorů kroků a odložené vytváření ovládacích prvků). Aktuální dobu ani příčinu zatím znovu neměříme; při budoucí cílené opravě ověřit skutečný bottleneck a porovnat dobu otevření před a po změně. Bez zahájení implementace a bez změny priorit.
+
 ## Calendar – Advanced Event Visualization (CAL-VIS)
 
 **18. 12. 2026 – produktový návrh schválen Radimem k evidenci; implementace nezahájena.** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Priorita vůči ostatním etapám zatím neurčena.
