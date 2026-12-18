@@ -17,6 +17,10 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID 
 
 Radim při běžném používání hlásí pomalé otevření modulu Prism. Navazuje na již evidovaný technický dluh inicializace `ConverterSettingsPanel` (líná inicializace editorů kroků a odložené vytváření ovládacích prvků). Aktuální dobu ani příčinu zatím znovu neměříme; při budoucí cílené opravě ověřit skutečný bottleneck a porovnat dobu otevření před a po změně. Bez zahájení implementace a bez změny priorit.
 
+## Praktický poznatek – limity konverze Prismu (18. 12. 2026)
+
+Radim hlásí problém při konverzi PNG, největší vstup měl nejvýše přibližně 15 MB. Přesná chyba, rozlišení, nastavení konverze a příčina nejsou zatím známé. Požadavek: výrazně navýšit prakticky použitelné limity konverze velkých obrázků. Před implementací cíleně prověřit limity velikosti souboru, rozměrů, pixelů, dekódované paměti, nativních knihoven, časových limitů a souběžnosti; reprodukovat problém a odlišit limity náhledu od skutečné konverze. Navrhnout vyšší bezpečné hodnoty podle dostupné paměti a případně adaptivní omezení souběžnosti namísto předčasného odmítnutí. Zachovat ochrany proti vyčerpání paměti a srozumitelné chyby. Ověřit reprezentativní PNG kolem 15 MB a větší vstupy s různým rozlišením, bez plošných zátěžových testů. Konkrétní limity a rozsah implementace budou schváleny po diagnostice. Implementace nezahájena.
+
 ## Calendar – Advanced Event Visualization (CAL-VIS)
 
 **18. 12. 2026 – produktový návrh schválen Radimem k evidenci; implementace nezahájena.** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Priorita vůči ostatním etapám zatím neurčena.
