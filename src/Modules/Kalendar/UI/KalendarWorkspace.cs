@@ -33,7 +33,11 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly FluentButton _previous = new();
     private readonly FluentButton _todayButton = new();
     private readonly FluentButton _next = new();
+    private readonly FluentButton _modeWeek = new();
+    private readonly FluentButton _modeMonth = new();
     private readonly FluentButton _copyWeek = new();
+    private readonly MonthCalendarView _monthGrid;
+    private bool _monthMode;
     private readonly FluentTextBox _search = new();
     private readonly TableLayoutPanel _notice = new();
     private readonly Label _message = new();
@@ -85,6 +89,7 @@ internal sealed class KalendarWorkspace : UserControl
         _book = new CalendarBook(new CalendarStore(dataDirectory, enterWriter), time);
         _layoutStore = new CalendarLayoutStore(dataDirectory, enterWriter);
         _dayPanel = new DayPanel(_tips, _menu);
+        _monthGrid = new MonthCalendarView(_tips);
         Name = "KalendarWorkspace";
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -155,6 +160,15 @@ internal sealed class KalendarWorkspace : UserControl
         work.Controls.Add(_viewSwitch, 0, 2);
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
         content.Controls.Add(_split);
+        content.Controls.Add(_monthGrid);
+        _monthGrid.Dock = DockStyle.Fill;
+        _monthGrid.Visible = false;
+        _monthGrid.SetFonts(_font, _bold, _small);
+        _monthGrid.DaySelected += (_, day) => SelectMonthDay(day);
+        _monthGrid.DayOpened += (_, day) => Post(() => { if (SetMonthMode(false)) ShowWeek(IsoWeek.Of(day), day); });
+        _monthGrid.EventActivated += (_, e) => Post(() => OpenEditFromMonth(e.Note.Id, e.Day));
+        _monthGrid.OverflowRequested += (_, ov) => ShowMonthOverflow(ov);
+        _monthGrid.MonthShiftRequested += (_, delta) => ShiftMonth(delta);
         _split.Dock = DockStyle.Fill;
         _split.First.Controls.Add(_days);
         _split.First.Controls.Add(_results);
@@ -244,20 +258,25 @@ internal sealed class KalendarWorkspace : UserControl
         _header.AutoSize = true;
         _header.Margin = Padding.Empty;
         _header.Padding = new(22, 14, 18, 12);
-        _header.ColumnCount = 6;
+        _header.ColumnCount = 8;
         _header.RowCount = 2;
         _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 4; i++) _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 6; i++) _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _weekTitle.Name = "WeekTitle"; _weekTitle.AutoSize = true; _weekTitle.Font = _titleFont; _weekTitle.Margin = Padding.Empty; _weekTitle.UseMnemonic = false;
         _weekRange.Name = "WeekRange"; _weekRange.AutoSize = true; _weekRange.Font = _subFont; _weekRange.Margin = new(1, 2, 0, 0); _weekRange.UseMnemonic = false;
+        Setup(_modeWeek, "ModeWeek", "Týden", "Týdenní přehled", 68);
+        Setup(_modeMonth, "ModeMonth", "Měsíc", "Měsíční přehled", 68);
+        _modeMonth.Margin = new(4, 0, 10, 0);
+        _modeWeek.Click += (_, _) => SetMonthMode(false);
+        _modeMonth.Click += (_, _) => SetMonthMode(true);
         Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
         Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
         Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
         Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden", 40);
-        _copyWeek.TabIndex = 3;
+        _copyWeek.TabIndex = 5;
         CopyMenu.Items.Add(new ToolStripMenuItem("Kopírovat jako text", null, (_, _) => CopyWeek())
         {
             ShortcutKeyDisplayString = "Ctrl+Shift+C",
@@ -265,12 +284,14 @@ internal sealed class KalendarWorkspace : UserControl
         CopyMenu.Items.Add("Kopírovat do týdne…", null, (_, _) => Post(ChooseWeek));
         _copyWeek.Click += (_, _) => CopyMenu.Show(_copyWeek, 0, _copyWeek.Height);
         _previous.Font = _next.Font = _copyWeek.Font = new Font("Segoe MDL2 Assets", 10f);
-        _previous.Click += (_, _) => ShowWeek(Week.Previous);
-        _next.Click += (_, _) => ShowWeek(Week.Next);
+        _previous.Click += (_, _) => { if (_monthMode) ShiftMonth(-1); else ShowWeek(Week.Previous); };
+        _next.Click += (_, _) => { if (_monthMode) ShiftMonth(1); else ShowWeek(Week.Next); };
         _todayButton.Click += (_, _) => ShowToday();
-        _tips.SetToolTip(_previous, "Předchozí týden (Page Up)");
-        _tips.SetToolTip(_next, "Další týden (Page Down)");
-        _tips.SetToolTip(_todayButton, "Dnešní týden (Ctrl+Home)");
+        _tips.SetToolTip(_modeWeek, "Týdenní přehled s panelem dne");
+        _tips.SetToolTip(_modeMonth, "Měsíční přehled s vícedenními pruhy");
+        _tips.SetToolTip(_previous, "Předchozí období (Page Up)");
+        _tips.SetToolTip(_next, "Další období (Page Down)");
+        _tips.SetToolTip(_todayButton, "Dnešní den (Ctrl+Home)");
         _tips.SetToolTip(_copyWeek, "Kopírovat týden (Ctrl+Shift+C)");
         _search.Name = "Search";
         _search.AccessibleName = "Hledat v kalendáři";
@@ -279,15 +300,17 @@ internal sealed class KalendarWorkspace : UserControl
         _search.Width = 240;
         _search.Margin = new(16, 0, 0, 0);
         _search.Anchor = AnchorStyles.Right;
-        _search.TabIndex = 4;
+        _search.TabIndex = 6;
         _header.Controls.Add(_weekTitle, 0, 0);
         _header.Controls.Add(_weekRange, 0, 1);
-        _header.Controls.Add(_previous, 1, 0);
-        _header.Controls.Add(_todayButton, 2, 0);
-        _header.Controls.Add(_next, 3, 0);
-        _header.Controls.Add(_copyWeek, 4, 0);
-        _header.Controls.Add(_search, 5, 0);
-        foreach (Control c in new Control[] { _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
+        _header.Controls.Add(_modeWeek, 1, 0);
+        _header.Controls.Add(_modeMonth, 2, 0);
+        _header.Controls.Add(_previous, 3, 0);
+        _header.Controls.Add(_todayButton, 4, 0);
+        _header.Controls.Add(_next, 5, 0);
+        _header.Controls.Add(_copyWeek, 6, 0);
+        _header.Controls.Add(_search, 7, 0);
+        foreach (Control c in new Control[] { _modeWeek, _modeMonth, _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
         _header.SizeChanged += (_, _) => FitSearch();
     }
 
@@ -296,7 +319,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         int title = Math.Max(TextRenderer.MeasureText(_weekRange.Text, _subFont).Width, TextRenderer.MeasureText(_weekTitle.Text, _titleFont).Width)
             + LogicalToDeviceUnits(12);
-        int buttons = _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(4 * 6 + 16);
+        int buttons = _modeWeek.Width + _modeMonth.Width + _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(6 * 6 + 26);
         // Šířka záhlaví podle rodiče: při zmenšení okna se tak hledání zúží dřív, než rodič změří
         // výšku záhlaví. Jinak by se název a rozsah týdne měřily zalomené a záhlaví by zůstalo vysoké.
         int header = _header.Parent is { } parent ? parent.DisplayRectangle.Width - _header.Margin.Horizontal : _header.ClientSize.Width;
@@ -363,10 +386,26 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void Render()
     {
-        _weekTitle.Text = DateText.WeekTitle(Week);
-        _weekRange.Text = DateText.WeekRange(Week);
-        _weekTitle.AccessibleName = $"{DateText.WeekTitle(Week)}, {DateText.WeekRange(Week)}";
-        FitSearch();
+        if (_monthMode)
+        {
+            DateOnly month = new(SelectedDay.Year, SelectedDay.Month, 1);
+            DateOnly lastDay = month.AddMonths(1).AddDays(-1);
+            _weekTitle.Text = MonthCalendarView.MonthTitle(month);
+            _weekRange.Text = DateText.Range(month, lastDay);
+            _weekTitle.AccessibleName = $"{_weekTitle.Text}, {_weekRange.Text}";
+            FitSearch();
+            DateOnly gridStart = month.AddDays(-(((int)month.DayOfWeek + 6) % 7));
+            DateOnly gridEnd = gridStart.AddDays(41);
+            _monthGrid.Bind(month, SelectedDay, Today, _book.Document.Between(gridStart, gridEnd), _time.LocalTimeZone);
+            _monthGrid.ApplyTheme(_tokens, _dark);
+        }
+        else
+        {
+            _weekTitle.Text = DateText.WeekTitle(Week);
+            _weekRange.Text = DateText.WeekRange(Week);
+            _weekTitle.AccessibleName = $"{DateText.WeekTitle(Week)}, {DateText.WeekRange(Week)}";
+            FitSearch();
+        }
         CalendarNote[] week = _book.Document.Between(Week.Monday, Week.Sunday).ToArray();
         _days.SuspendLayout();
         for (int i = 0; i < 7; i++)
@@ -382,6 +421,109 @@ internal sealed class KalendarWorkspace : UserControl
         BindDay();
         UpdateUndo();
         RefreshSidebar();
+    }
+
+    internal bool SetMonthMode(bool month)
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        if (_monthMode == month) { UpdateModeButtons(); return true; }
+        _monthMode = month;
+        if (month && _results.Visible) { _search.Text = ""; RunSearch(); }
+        UpdateSurfaceVisibility();
+        UpdateModeButtons();
+        Render();
+        if (month) _monthGrid.Focus();
+        else _rows.FirstOrDefault(r => r.Day == SelectedDay)?.Focus();
+        return true;
+    }
+
+    internal bool ShowMonth(DateOnly monthAnyDay, DateOnly? selectDay = null)
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        DateOnly month = new(monthAnyDay.Year, monthAnyDay.Month, 1);
+        DateOnly target = selectDay ?? (Today.Year == month.Year && Today.Month == month.Month ? Today : month);
+        SelectedDay = target;
+        Week = IsoWeek.Of(target);
+        _month.ShowMonth(target, target);
+        if (!_monthMode) { _monthMode = true; UpdateSurfaceVisibility(); UpdateModeButtons(); }
+        Render();
+        return true;
+    }
+
+    internal void ShiftMonth(int deltaMonths)
+    {
+        DateOnly next = new DateOnly(SelectedDay.Year, SelectedDay.Month, 1).AddMonths(deltaMonths);
+        int day = Math.Min(SelectedDay.Day, DateTime.DaysInMonth(next.Year, next.Month));
+        ShowMonth(next, new DateOnly(next.Year, next.Month, day));
+    }
+
+    private void SelectMonthDay(DateOnly day)
+    {
+        if (!TryCommit(continueNew: false)) return;
+        SelectedDay = day;
+        Week = IsoWeek.Of(day);
+        _month.ShowMonth(day, day);
+        BindDay();
+    }
+
+    private void OpenEditFromMonth(Guid id, DateOnly day)
+    {
+        if (_stopping || _book.Frozen) return;
+        if (!TryCommit(continueNew: false)) return;
+        SelectedDay = day;
+        Week = IsoWeek.Of(day);
+        _month.ShowMonth(day, day);
+        Render();
+        OpenEdit(id, day);
+        UpdateSurfaceVisibility();
+    }
+
+    private void ShowMonthOverflow(MonthOverflowVisual ov)
+    {
+        _overflowMenu.Items.Clear();
+        foreach (CalendarNote note in ov.Hidden)
+        {
+            string prefix = EventSpanLayout.IsMultiDayBar(note) && note.Covers(ov.Day)
+                ? EventSpanLayout.FormatAllDayTitle(note, ov.Day)
+                : note.Time is { } slot
+                    ? $"{(note.From < ov.Day ? "↳ " : "")}{TimeText.FormatSlot(note.Covers(ov.Day) ? note.Slice(ov.Day) : slot)}{(note.To > ov.Day ? " →" : "")}  {note.Text}"
+                    : note.AllDay ? $"Celý den · {note.Text}" : note.Text;
+            string text = prefix.Length > 72 ? prefix[..72] + "…" : prefix;
+            Guid id = note.Id;
+            DateOnly day = ov.Day;
+            var item = new ToolStripMenuItem(text, null, (_, _) => Post(() => OpenEditFromMonth(id, day)))
+            {
+                Name = "MonthHidden_" + id.ToString("N"),
+                AccessibleName = $"{note.Text}, {NoteRules.Label(note.Kind)}",
+                BackColor = _tokens.Raised, ForeColor = _tokens.Text,
+            };
+            _overflowMenu.Items.Add(item);
+        }
+        _overflowMenu.Show(_monthGrid, new Point(ov.Bounds.Left, ov.Bounds.Bottom));
+    }
+
+    private void UpdateSurfaceVisibility()
+    {
+        bool showMonth = _monthMode && !_editor.Active && !_results.Visible;
+        _monthGrid.Visible = showMonth;
+        _split.Visible = !showMonth;
+        _viewSwitch.Visible = !showMonth && _narrow;
+    }
+
+    private void UpdateModeButtons()
+    {
+        _modeWeek.Primary = !_monthMode;
+        _modeMonth.Primary = _monthMode;
+        _modeWeek.AccessibleName = "Týdenní přehled" + (!_monthMode ? " (zobrazeno)" : "");
+        _modeMonth.AccessibleName = "Měsíční přehled" + (_monthMode ? " (zobrazeno)" : "");
+        Color accent = KalendarPalette.Accent(_dark);
+        foreach (FluentButton button in new[] { _modeWeek, _modeMonth })
+        {
+            button.Accent = accent;
+            button.BackColor = _tokens.Panel;
+            button.ForeColor = button.Primary ? KalendarPalette.OnAccent(_dark) : _tokens.Text;
+            button.Invalidate();
+        }
     }
 
     // ---- vybraný den a pravý panel (RH-077 CAL-S2) -------------------------------------------------
@@ -560,7 +702,7 @@ internal sealed class KalendarWorkspace : UserControl
             _dayPanel.Timeline.PerformLayout();
             _dayPanel.Timeline.AutoScrollPosition = new Point(0, dayScroll);
         }
-        _viewSwitch.Visible = _narrow;
+        _viewSwitch.Visible = _narrow && !(_monthMode && !_editor.Active && !_results.Visible);
         UpdateViewButtons();
         // Rozepsaný editor zůstává ve zobrazeném panelu; přesun fokusu by vyvolal Leave a nechtěné uložení konceptu.
         if (!moveFocus || _editor.Active && _editor.ContainsFocus) return;
@@ -620,7 +762,8 @@ internal sealed class KalendarWorkspace : UserControl
         _month.TabIndex = 0;
         _month.DayChosen += (_, day) => Post(() =>
         {
-            if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
+            if (_monthMode) { if (ShowMonth(day, day)) _month.Focus(); }
+            else if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
         });
         _month.MonthChanged += (_, _) => RefreshMonthMarks();
         _month.HoverChanged += (_, _) => _tips.SetToolTip(_month, _month.HoverToolTip);
@@ -761,6 +904,10 @@ internal sealed class KalendarWorkspace : UserControl
     internal IReadOnlyList<NoteItem> Results => _resultItems;
     internal IReadOnlyList<NoteItem> Upcoming => _upcoming;
     internal MiniMonth MonthView => _month;
+    internal MonthCalendarView MonthGrid => _monthGrid;
+    internal bool MonthMode => _monthMode;
+    internal FluentButton ModeWeekButton => _modeWeek;
+    internal FluentButton ModeMonthButton => _modeMonth;
     internal Label TodayNameDay => _nameDay;
     internal ToolTip Tips => _tips;
     internal KindLegend Legend => _legend;
@@ -777,8 +924,10 @@ internal sealed class KalendarWorkspace : UserControl
         {
             _results.Visible = false;
             _days.Visible = true;
+            UpdateSurfaceVisibility();
             return;
         }
+        if (_monthMode) UpdateSurfaceVisibility();
         if (NarrowShowsDay) SetNarrowDay(false); // výsledky jsou v týdenním panelu
         DateOnly? first = null, until = null;
         var terms = query.Trim().Split(' ', 2);
@@ -813,6 +962,7 @@ internal sealed class KalendarWorkspace : UserControl
         _results.ResumeLayout(true);
         _results.Visible = true;
         _days.Visible = false;
+        UpdateSurfaceVisibility();
         _results.AutoScrollPosition = Point.Empty;
     }
 
@@ -854,6 +1004,12 @@ internal sealed class KalendarWorkspace : UserControl
     internal bool ShowToday()
     {
         Today = CurrentDay();
+        if (_monthMode)
+        {
+            if (!ShowMonth(Today, Today)) return false;
+            _monthGrid.Focus();
+            return true;
+        }
         if (!ShowWeek(IsoWeek.Of(Today), Today)) return false;
         DayRow row = _rows.First(r => r.Day == Today);
         _dayPanel.Timeline.ScrollToNow();
@@ -943,6 +1099,7 @@ internal sealed class KalendarWorkspace : UserControl
             _editor.Moved();
             SetSelection(_editor.HostDay);
             _dayPanel.AttachEditor(_editor);
+            if (_monthMode) UpdateSurfaceVisibility();
             if (_narrow && !_narrowDay) { _narrowDay = true; ApplyPanels(false); }
         }
         finally { _movingEditor = false; }
@@ -1146,9 +1303,17 @@ internal sealed class KalendarWorkspace : UserControl
 
     private void CloseEditor()
     {
+        Guid? editedId = _editor.NoteId;
         _editor.End();
         _dayPanel.DetachEditor();
         _days.PerformLayout();
+        if (_monthMode)
+        {
+            UpdateSurfaceVisibility();
+            Render();
+            if (editedId is Guid id) _monthGrid.FocusEvent(id);
+            else _monthGrid.Focus();
+        }
     }
 
     private void CommitOnOutsideClick()
@@ -1376,10 +1541,10 @@ internal sealed class KalendarWorkspace : UserControl
         switch (keyData)
         {
             // V malém měsíci mění Page Up a Page Down měsíc, ne týden.
-            case Keys.PageUp when !_month.Focused: ShowWeek(Week.Previous); return true;
-            case Keys.PageDown when !_month.Focused: ShowWeek(Week.Next); return true;
-            case Keys.Alt | Keys.Left: ShowWeek(Week.Previous); return true;
-            case Keys.Alt | Keys.Right: ShowWeek(Week.Next); return true;
+            case Keys.PageUp when !_month.Focused: if (_monthMode) ShiftMonth(-1); else ShowWeek(Week.Previous); return true;
+            case Keys.PageDown when !_month.Focused: if (_monthMode) ShiftMonth(1); else ShowWeek(Week.Next); return true;
+            case Keys.Alt | Keys.Left: if (_monthMode) ShiftMonth(-1); else ShowWeek(Week.Previous); return true;
+            case Keys.Alt | Keys.Right: if (_monthMode) ShiftMonth(1); else ShowWeek(Week.Next); return true;
             case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
             case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
             case Keys.Control | Keys.Shift | Keys.C: CopyWeek(); return true;
@@ -1474,9 +1639,11 @@ internal sealed class KalendarWorkspace : UserControl
         _split.First.BackColor = _tokens.Canvas;
         _split.Second.BackColor = _tokens.Canvas;
         _dayPanel.ApplyTheme(_tokens, _dark);
+        _monthGrid.ApplyTheme(_tokens, _dark);
         _viewSwitch.BackColor = _tokens.Canvas;
         _viewDay.ForeColor = _tokens.Muted;
         UpdateViewButtons();
+        UpdateModeButtons();
         _overflowMenu.BackColor = _tokens.Raised;
         _overflowMenu.ForeColor = _tokens.Text;
         _overflowMenu.Renderer = new MenuRenderer(_tokens, accent);

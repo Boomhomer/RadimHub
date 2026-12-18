@@ -34,6 +34,7 @@ internal static partial class DataTests
         RegisterDateWords(run);
         RegisterTimed(run);
         RegisterTimeline(run);
+        RegisterCalVis(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

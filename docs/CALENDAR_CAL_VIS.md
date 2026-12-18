@@ -97,7 +97,7 @@ Ověřeno přímo ve zdrojovém kódu `src/Modules/Kalendar/Data/` a `UI/`:
 | Blok | Stav | Poznámka |
 | --- | --- | --- |
 | CAL-VIS-00 | **Hotovo** | Audit dokončen, větev `feature/calendar-advanced-visualization` založena z `2fb54d2`, baseline datové testy `79 / 79 PASS` (25,68 s), pravidla a návrh zapsány výše. |
-| CAL-VIS-01 | Čeká | Měsíční přehled + společná výpočetní vrstva `EventSpanLayout`. |
+| CAL-VIS-01 | **Hotovo** | Implementována společná vrstva `Data/EventSpanLayout.cs`, pomocníky `KalendarPalette` (`EventFill`, `EventBorder`, `SelectiveRounded`) a měsíční přehled `UI/MonthCalendarView.cs` s přepínačem `Týden | Měsíc` v `KalendarWorkspace.cs`. Debug build 0 varování, `CAL-VIS` + `Timeline` testy `15 / 15 PASS` (7,19 s). |
 | CAL-VIS-02 | Čeká | Svislé pruhy v týdenním přehledu. |
 | CAL-VIS-03 | Čeká | Kompaktní celodenní a vícedenní oblast nad osou. |
 | CAL-VIS-04 | Čeká | Časové překryvy, přesah půlnoci a sdílený hit-test. |
