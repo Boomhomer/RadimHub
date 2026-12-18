@@ -788,7 +788,8 @@ Bez závěrečného souhlasu uživatele:
 | --- | --- |
 | MM-GO-00 | Rozpracován: inventura a první verze modelu, atributů vztahů, validace, návaznosti na historii a schématu 3. Není kvalifikován; kompatibilita a životní cyklus vyžadují další ověření. |
 | MM-GO-05 | Rozpracován: obdélníkové přidávání a odebírání viditelných uzlů, indikace na plátně a zrušení. Akce Boundary/Summary, úplné ověření vstupu a matice zoomů a struktur zbývají. |
-| MM-GO-00B, MM-GO-01 až MM-GO-04 a MM-GO-06 až MM-GO-07 | Nezahájeny. |
+| MM-GO-04 | Rozpracován: inspektor popisku a stylu vztahu, vykreslení stylů a šipek, umístění a rozsah popisku. Kompletní kvalifikace všech variant, exportu a Undo/Redo zbývá. |
+| MM-GO-00B, MM-GO-01 až MM-GO-03 a MM-GO-06 až MM-GO-07 | Nezahájeny. |
 
 Průběžná verze nepředstavuje funkční editor nových objektů. Kandidát, demonstrační mapa, screenshoty ani exporty etapy neexistují. Verze Mastermindu zůstává 0.2.0 a Shellu 0.13.0; před vydáním je nutné postupovat podle schválených pravidel verzování. `artifacts/current` ani ostrý profil nebyly použity.
 
@@ -797,5 +798,7 @@ Průběžná verze nepředstavuje funkční editor nových objektů. Kandidát, 
 Poslední výchozí commit před těmito změnami je `1bbf25ab920fb45a62ea1791e9c910933b7ed92b`; navazující WIP commit obsahuje výše uvedený sestavený a cíleně ověřený rozpracovaný model.
 
 **Další rozpracování nad `8bf239b`:** výběrový obdélník vychází ze souřadnic plátna transformovaných přes `Viewport`, obsahuje jen viditelné uzly, pracuje s průnikem a Escape obnovuje předchozí výběr. Obdélník se kreslí pouze jako vrstva editoru; Space + tažení zůstává prioritní. Cílené ověření pomocí interní simulace tažení zahrnulo přidání, odebrání a zrušení; Release build úspěšný bez varování a sada `--mastermind` 4/4 za 16,31 s. Prohlédnut snímek `artifacts/mm-go/tests/Marquee.png` v tmavém motivu. Fyzické klávesové modifikátory, další zoomy, struktury a kontextové akce zatím nejsou ověřeny; blok není dokončen.
+
+**Další rozpracování nad `c3606d0`:** vztah lze přes kontextový inspektor opatřit popiskem, barvou, tloušťkou, stylem čáry a čtyřmi variantami šipek. Společný renderer vykresluje tyto atributy i při exportu; geometrie zahrnuje popisky do rozsahu a zkouší umístění bez překryvu uzlů. Obrácení zachovává styl a text. Release build prošel bez chyb a varování; `--mastermind` 4/4 za 24,20 s ověřil serializaci atributů, editaci popisku, obrácení vztahu a rozsah. Snímek `artifacts/mm-go/tests/RelationContext.png` byl vizuálně zkontrolován, překrytí uzlu nalezené při první kontrole bylo opraveno. Kompletní ověření variant šipek, exportu a Undo/Redo je stále otevřené; blok není dokončen.
 
 Další práce: dokončit a ověřit model a migraci včetně starých skutečných serializerů a odmítnutí schématu 3 editorem 0.2.0; následně dokončit všechny schválené bloky, uživatelské ovládání, testy, Backup V2, vizuální matici, výkon a izolovaného kandidáta. Na jiném počítači je nutné sestavení znovu vytvořit, protože `artifacts/` není v Gitu.

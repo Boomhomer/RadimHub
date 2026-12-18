@@ -54,6 +54,11 @@ internal sealed partial class Workspace
     // Relation context controls
     private Label relationFromLabel = null!;
     private Label relationToLabel = null!;
+    private FluentTextBox relationLabel = null!;
+    private ColorSwatchButton relationColor = null!;
+    private ThemedNumberBox relationWidth = null!;
+    private FluentComboBox relationStroke = null!;
+    private FluentComboBox relationArrows = null!;
 
     private void BuildInspector()
     {
@@ -391,6 +396,30 @@ internal sealed partial class Workspace
         AddLabeledRow(grid, "Od tématu", relationFromLabel);
         AddLabeledRow(grid, "K tématu", relationToLabel);
 
+        relationLabel = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        relationLabel.Leave += (_, _) => EditRelation(r => r with { Label = relationLabel.Text });
+        relationLabel.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditRelation(r => r with { Label = relationLabel.Text }); } };
+        AddLabeledRow(grid, "Popisek", relationLabel);
+        relationColor = new ColorSwatchButton();
+        relationColor.Click += (_, _) =>
+        {
+            using var picker = new ColorDialog { Color = relationColor.SwatchColor, FullOpen = true };
+            if (picker.ShowDialog(this) == DialogResult.OK) EditRelation(r => r with { Color = picker.Color.ToArgb() & 0xffffff });
+        };
+        AddLabeledRow(grid, "Barva", relationColor);
+        relationWidth = new ThemedNumberBox(1, 12, "Síla linky");
+        themedNumbers.Add(relationWidth);
+        relationWidth.Input.ValueChanged += (_, _) => EditRelation(r => r with { Thickness = (int)relationWidth.Input.Value });
+        AddLabeledRow(grid, "Síla linky", relationWidth);
+        relationStroke = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        relationStroke.Items.AddRange(["Plná", "Čárkovaná", "Tečkovaná"]);
+        relationStroke.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { Stroke = (Stroke)relationStroke.SelectedIndex });
+        AddLabeledRow(grid, "Čára", relationStroke);
+        relationArrows = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        relationArrows.Items.AddRange(["Bez šipky", "Na začátku", "Na konci", "Na obou koncích"]);
+        relationArrows.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { Arrows = (ArrowEnds)relationArrows.SelectedIndex });
+        AddLabeledRow(grid, "Šipky", relationArrows);
+
         var swapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
         swapBtn.Click += (_, _) => ReverseSelectedRelation();
         grid.Controls.Add(swapBtn);
@@ -400,6 +429,16 @@ internal sealed partial class Workspace
         deleteBtn.Click += (_, _) => DeleteSelectedRelation();
         grid.Controls.Add(deleteBtn);
         grid.SetColumnSpan(deleteBtn, 2);
+    }
+
+    private void EditRelation(Func<Relation, Relation> edit)
+    {
+        if (syncing || selectedRelation is not { } old || !Document.Relations.Contains(old)) return;
+        var updated = edit(old);
+        if (updated == old) return;
+        selectedRelation = updated;
+        if (!Apply(Document with { Relations = Document.Relations.Select(r => r == old ? updated : r).ToArray() }))
+            selectedRelation = old;
     }
 
     private Color ModuleIdentityForMastermind() => RadimHub.VisualIdentity.ModuleIdentity.For("Mastermind").AccentFor(darkTheme);
@@ -478,6 +517,11 @@ internal sealed partial class Workspace
                 var toNode = Document.Nodes.FirstOrDefault(n => n.Id == rel.To);
                 relationFromLabel.Text = SingleLine(fromNode?.Text ?? "—");
                 relationToLabel.Text = SingleLine(toNode?.Text ?? "—");
+                relationLabel.Text = rel.Label;
+                relationColor.Rgb = rel.Color;
+                relationWidth.Input.Value = rel.Thickness;
+                relationStroke.SelectedIndex = (int)rel.Stroke;
+                relationArrows.SelectedIndex = (int)rel.Arrows;
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }

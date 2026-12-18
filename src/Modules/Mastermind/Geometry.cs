@@ -82,7 +82,9 @@ internal sealed class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
-    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Aggregate(SKRect.Union);
+    private readonly Dictionary<Relation, SKRect> relationLabels = [];
+    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Aggregate(SKRect.Union);
+    public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
     public static SKPoint Anchor(Box a, Box b, bool vertical) => vertical
@@ -105,6 +107,7 @@ internal sealed class Geometry
         float maxDistSq = tolerance * tolerance;
         foreach (var edge in map.Relations.Reverse())
         {
+            if (relationLabels.TryGetValue(edge, out var label) && label.Contains(point)) return edge;
             if (!TryRelationCurve(edge, out var p0, out var p1, out var p2)) continue;
             var prev = p0;
             const int steps = 20;
@@ -304,6 +307,31 @@ internal sealed class Geometry
                     levelTops[d + 1] = levelTops[d] + levelHeights[(root.Id, d)] + VerticalGap;
             }
             Place(root, 0, 0, root.Id, 0, hangDepth, levelTops);
+        }
+        using var font = Box.FontFor(new Style { Size = 14 });
+        foreach (var relation in map.Relations)
+        {
+            if (string.IsNullOrEmpty(relation.Label) || !TryRelationCurve(relation, out var a, out var c, out var b)) continue;
+            var lines = relation.Label.ReplaceLineEndings("\n").Split('\n');
+            float width = Math.Max(1, lines.Max(line => font.MeasureText(line))) + 12;
+            float height = font.Spacing * lines.Length + 8;
+            SKRect? chosen = null;
+            foreach (float t in new[] { .5f, .35f, .65f, .2f, .8f })
+            {
+                float u = 1 - t;
+                var point = new SKPoint(u * u * a.X + 2 * u * t * c.X + t * t * b.X,
+                    u * u * a.Y + 2 * u * t * c.Y + t * t * b.Y);
+                foreach (float offset in new[] { -12f, 12f, -32f, 32f })
+                {
+                    var candidate = SKRect.Create(point.X - width / 2, point.Y + offset - height / 2, width, height);
+                    chosen ??= candidate;
+                    if (Boxes.Values.Any(box => box.Bounds.IntersectsWith(candidate)) || relationLabels.Values.Any(r => r.IntersectsWith(candidate))) continue;
+                    chosen = candidate;
+                    goto Placed;
+                }
+            }
+        Placed:
+            relationLabels[relation] = chosen!.Value;
         }
     }
 }

@@ -145,7 +145,6 @@ internal static class Renderer
             canvas.DrawPath(path, paint);
         }
 
-        using var relationDash = SKPathEffect.CreateDash([6, 6], 0);
         foreach (var edge in map.Relations)
         {
             if (!scene.TryRelationCurve(edge, out var p, out var ctrl, out var q)) continue;
@@ -164,14 +163,16 @@ internal static class Renderer
                 canvas.DrawPath(curve, paint);
             }
             paint.Style = SKPaintStyle.Stroke;
-            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(0xbb5481);
-            paint.StrokeWidth = isSelected ? 3f : isHovered ? 2.6f : 2f;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0xd64b8a) : ColorOf(edge.Color);
+            paint.StrokeWidth = edge.Thickness;
+            using var relationDash = edge.Stroke == Stroke.Solid ? null : SKPathEffect.CreateDash(edge.Stroke == Stroke.Dashed ? [6, 6] : [1, 5], 0);
             paint.PathEffect = relationDash;
             canvas.DrawPath(curve, paint);
             paint.PathEffect = null;
 
             // Subtle directional arrowhead at target endpoint
-            DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, isSelected ? 9f : 7f);
+            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, isSelected ? 9f : 7f);
+            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, p, paint.Color, isSelected ? 9f : 7f);
 
             if (isSelected)
             {
@@ -298,6 +299,22 @@ internal static class Renderer
                 canvas.DrawLine(badgeCenter.X - 4, badgeCenter.Y, badgeCenter.X + 4, badgeCenter.Y, paint);
                 if (n.Folded)
                     canvas.DrawLine(badgeCenter.X, badgeCenter.Y - 4, badgeCenter.X, badgeCenter.Y + 4, paint);
+            }
+        }
+        foreach (var edge in map.Relations)
+        {
+            if (!scene.TryRelationLabel(edge, out var label)) continue;
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(map.Background);
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Color = ColorOf(edge.Color);
+            using var font = Box.FontFor(new Style { Size = 14 });
+            var lines = edge.Label.ReplaceLineEndings("\n").Split('\n');
+            float y = label.Top + 4 - font.Metrics.Ascent;
+            foreach (var line in lines)
+            {
+                canvas.DrawText(line, label.MidX, y, SKTextAlign.Center, font, paint);
+                y += font.Spacing;
             }
         }
     }

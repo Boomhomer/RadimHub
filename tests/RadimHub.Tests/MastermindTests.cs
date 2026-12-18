@@ -94,11 +94,14 @@ internal static class MastermindTests
         var map = Sample(200);
         var objectId = Guid.NewGuid();
         map = map with { Graphics = [new GraphicObject(objectId, GraphicKind.Callout, [map.Nodes[1].Id]) { Text = "Test" }] };
+        map = map.ToggleRelation(map.Nodes[1].Id, map.Nodes[2].Id);
+        map = map with { Relations = [map.Relations[0] with { Label = "Vztah", Stroke = Stroke.Dotted, Arrows = ArrowEnds.Start, Thickness = 4 }] };
         var source = MapFile.Write(path, map, null);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
         Check(doc.Version == 3);
         Check(doc.Map.Graphics.Length == 1 && doc.Map.Graphics[0].Id == objectId && doc.Map.Graphics[0].Text == "Test");
+        Check(doc.Map.Relations.SequenceEqual(map.Relations));
         Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId
             && doc.Map.DocumentId == map.DocumentId);
         var edited = map with { Background = 0xff0000 };
@@ -365,10 +368,13 @@ internal static class MastermindTests
 
         // Relation selection, context inspector, reverse and delete (UX-E04)
         var relMap = content.ToggleRelation(content.Nodes[1].Id, content.Nodes[4].Id);
+        relMap = relMap with { Relations = relMap.Relations.Select((r, i) => i == relMap.Relations.Length - 1
+            ? r with { Label = "Důležitý vztah", Color = 0x286897, Thickness = 4, Stroke = Stroke.Dotted, Arrows = ArrowEnds.Both } : r).ToArray() };
         workspace.LoadMap(relMap, null, false);
         var relScene = new Geometry(relMap);
         var rel = relMap.Relations.Last();
         Check(relScene.TryRelationCurve(rel, out var rp0, out var rp1, out var rp2));
+        Check(relScene.TryRelationLabel(rel, out var relationLabelBounds) && relScene.Bounds.Contains(relationLabelBounds));
         var midCurve = new SkiaSharp.SKPoint(0.25f * rp0.X + 0.5f * rp1.X + 0.25f * rp2.X,
             0.25f * rp0.Y + 0.5f * rp1.Y + 0.25f * rp2.Y);
         Check(relScene.HitRelation(relMap, midCurve, 8f) == rel);
@@ -377,8 +383,14 @@ internal static class MastermindTests
             .Invoke(workspace, [rel]);
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "RelationContext.png"));
+        var relationText = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Popisek");
+        relationText.Text = "Upravený vztah";
+        typeof(Control).GetMethod("OnLeave", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(relationText, [EventArgs.Empty]);
+        rel = rel with { Label = "Upravený vztah" };
+        Check(workspace.Document.Relations.Contains(rel));
         Children(workspace).OfType<Button>().Single(b => b.Text == "Prohodit směr").PerformClick();
-        Check(workspace.Document.Relations.Contains(new Relation(rel.To, rel.From)));
+        Check(workspace.Document.Relations.Contains(rel with { From = rel.To, To = rel.From }));
 
         // Canvas context (0 nodes selected) showing Structure & Theme visual galleries in Dark mode
         form.SetTheme(HubTheme.Dark);
