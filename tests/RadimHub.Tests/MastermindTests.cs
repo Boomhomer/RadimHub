@@ -822,6 +822,102 @@ internal static partial class MastermindTests
         var pastedRootGroup = ClipboardContent.Paste(mindTarget, copiedRootGroup, mindTarget.RootId, out _);
         Check(pastedRootGroup.Graphics.Length == 1);
         pastedRootGroup.Validate();
+
+        // MM-GO-01: Nested & overlapping boundaries + fill pass-through vs border/title hit-testing
+        var outerBoundary = new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [map.Nodes[1].Id, siblings[0].Id, siblings[1].Id])
+        {
+            Text = "Nadřazená oblast",
+            Style = new Style { Opacity = 20, Stroke = Stroke.Dashed, Shape = Shape.Rectangle }
+        };
+        var innerBoundary = new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [siblings[0].Id, siblings[1].Id])
+        {
+            Text = "Vnořená oblast",
+            Style = new Style { Opacity = 25, Stroke = Stroke.Dotted, Shape = Shape.Rounded }
+        };
+        var nestedMap = map with { Layout = Structure.Tree, Graphics = [outerBoundary, innerBoundary] };
+        nestedMap.Validate();
+        var nestedScene = new Geometry(nestedMap);
+        var outerVisual = nestedScene.GraphicVisuals[outerBoundary.Id];
+        Check(nestedScene.HitGraphic(new(outerVisual.Bounds.Left, outerVisual.Bounds.MidY), true, 6f) == outerBoundary.Id);
+        Check(nestedScene.HitGraphic(new(outerVisual.Bounds.Left + 24, outerVisual.Bounds.Top + 10), true, 6f) == outerBoundary.Id);
+        // Empty interior inside boundary (away from outline & title) must not capture hits
+        var innerCenter = new SkiaSharp.SKPoint(outerVisual.Bounds.MidX, outerVisual.Bounds.MidY);
+        if (!SkiaSharp.SKRect.Inflate(nestedScene.GraphicVisuals[innerBoundary.Id].Bounds, 6f, 6f).Contains(innerCenter))
+            Check(nestedScene.HitGraphic(innerCenter, true, 6f) == null);
+
+        // MM-GO-02: Summary over non-leaf siblings clears visible descendants across Mind, Tree, and Organization
+        var parentSiblings = map.Nodes.Where(n => n.ParentId == map.RootId).OrderBy(n => n.Order).Take(2).ToArray();
+        var branchSummary = new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, parentSiblings.Select(n => n.Id).ToArray()) { Text = "Souhrn větví" };
+        foreach (var layoutMode in new[] { Structure.Tree, Structure.Organization, Structure.Mind })
+        {
+            var layoutMap = Geometry.Switch(map with { Layout = Structure.Tree, Graphics = [branchSummary] }, layoutMode);
+            layoutMap.Validate();
+            var layoutScene = new Geometry(layoutMap);
+            var sumBounds = layoutScene.GraphicVisuals[branchSummary.Id].Bounds;
+            Check(!layoutScene.Boxes.Values.Any(b => b.Bounds.IntersectsWith(sumBounds)));
+        }
+
+        // Deleting 1 member from a 3-member root Summary in Mind Map preserves the 2-member Summary on one side
+        var threeRoot = map.Nodes.Where(n => n.ParentId == map.RootId).OrderBy(n => n.Order).Take(3).Select(n => n.Id).ToArray();
+        var threeSummary = new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, threeRoot) { Text = "Tři větve" };
+        var mindThree = Geometry.Switch(map with { Layout = Structure.Tree, Graphics = [threeSummary] }, Structure.Mind);
+        var afterOneDeleted = mindThree.Delete([threeRoot[1]]);
+        Check(afterOneDeleted.Graphics.Length == 1 && afterOneDeleted.Graphics[0].Members.SequenceEqual([threeRoot[0], threeRoot[2]]));
+        afterOneDeleted.Validate();
+        // Reparenting one of the remaining members invalidates and removes Summary in one Undo step
+        var reparentHistory = new History(afterOneDeleted);
+        var fourthRoot = map.Nodes.Where(n => n.ParentId == map.RootId).OrderBy(n => n.Order).ElementAt(3).Id;
+        reparentHistory.Apply(afterOneDeleted.Attach([threeRoot[0]], fourthRoot));
+        Check(reparentHistory.Current.Graphics.Length == 0);
+        reparentHistory.Undo();
+        Check(reparentHistory.Current.Graphics.Length == 1);
+
+        // Folding hides Boundary (0 visible), Summary (<2 visible), and Callout while preserving membership
+        var folded = decorated.Change([map.Nodes[1].Id], n => n with { Folded = true });
+        Check(folded.Graphics.Length == 3);
+        var foldedScene = new Geometry(folded);
+        Check(foldedScene.GraphicVisuals.Count == 0);
+        var unfoldedScene = new Geometry(folded.Change([map.Nodes[1].Id], n => n with { Folded = false }));
+        Check(unfoldedScene.GraphicVisuals.Count == 3);
+
+        // MM-GO-03: Multiple callouts on the same node avoid overlap and delete atomically with source node
+        var c1 = new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [siblings[0].Id]) { Text = "První komentář" };
+        c1 = c1 with { Offset = Geometry.DefaultCalloutOffset(map, siblings[0].Id, c1) };
+        var withC1 = map with { Graphics = [c1] };
+        var c2 = new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [siblings[0].Id]) { Text = "Druhý komentář" };
+        c2 = c2 with { Offset = Geometry.DefaultCalloutOffset(withC1, siblings[0].Id, c2) };
+        var withTwoCallouts = withC1 with { Graphics = [c1, c2] };
+        var twoCalloutsScene = new Geometry(withTwoCallouts);
+        Check(!twoCalloutsScene.GraphicVisuals[c1.Id].Bounds.IntersectsWith(twoCalloutsScene.GraphicVisuals[c2.Id].Bounds));
+        var calloutDelHistory = new History(withTwoCallouts);
+        calloutDelHistory.Apply(withTwoCallouts.Delete([siblings[0].Id]));
+        Check(calloutDelHistory.Current.Graphics.Length == 0);
+        calloutDelHistory.Undo();
+        Check(calloutDelHistory.Current.Graphics.Length == 2);
+
+        // MM-GO-04: All 4 ArrowEnds variants + ReverseRelation preserves style & label
+        foreach (var arrow in Enum.GetValues<ArrowEnds>())
+        {
+            var rMap = map.ToggleRelation(siblings[0].Id, siblings[1].Id);
+            var styledRel = rMap.Relations[0] with { Label = "Vazba", Color = 0x1155aa, Thickness = 5, Stroke = Stroke.Dotted, Arrows = arrow };
+            rMap = rMap with { Relations = [styledRel] };
+            rMap.Validate();
+            var reversedMap = rMap.ReverseRelation(styledRel);
+            var rev = reversedMap.Relations[0];
+            Check(rev.From == styledRel.To && rev.To == styledRel.From && rev.Label == "Vazba"
+                && rev.Color == 0x1155aa && rev.Thickness == 5 && rev.Stroke == Stroke.Dotted && rev.Arrows == arrow);
+        }
+
+        // MM-GO-06: Mixed-branch selection containing a Summary + unrelated branch copies and pastes without error
+        var otherBranchChild = map.Nodes.First(n => n.ParentId == map.Nodes[2].Id).Id;
+        var mixedCopy = ClipboardContent.Copy(decorated, [siblings[0].Id, otherBranchChild, siblings[1].Id]);
+        Check(mixedCopy.Graphics.Any(g => g.Kind == GraphicKind.Summary));
+        var mixedPasted = ClipboardContent.Paste(destination, mixedCopy, destination.RootId, out var mixedTops);
+        Check(mixedTops.Length == 3 && mixedPasted.Graphics.Any(g => g.Kind == GraphicKind.Summary));
+        // Partial selection of boundary members excludes the boundary (no dangling references)
+        var partialCopy = ClipboardContent.Copy(decorated, [siblings[0].Id]);
+        Check(partialCopy.Graphics.All(g => g.Kind == GraphicKind.Callout));
+
         var a = map.Nodes[1].Id;
         var b = map.Nodes[5].Id;
         Reject(() => map.Attach([a], b));

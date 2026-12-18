@@ -495,6 +495,12 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind výkon 200 uzlů", () => MastermindTests.Performance(perfFolder));
         }
+        else if (args is ["--mastermind-qualify", var qualifyFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-GO-07 kvalifikace a artefakty", () => MastermindTests.Qualify(qualifyFolder));
+        }
         else if (args is ["--mastermind-model"])
         {
             Run("Mastermind model", MastermindTests.Model);
