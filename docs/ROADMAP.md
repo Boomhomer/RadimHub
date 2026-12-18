@@ -21,6 +21,25 @@ Radim při běžném používání hlásí pomalé otevření modulu Prism. Nava
 
 Radim hlásí problém při konverzi PNG, největší vstup měl nejvýše přibližně 15 MB. Přesná chyba, rozlišení, nastavení konverze a příčina nejsou zatím známé. Požadavek: výrazně navýšit prakticky použitelné limity konverze velkých obrázků. Před implementací cíleně prověřit limity velikosti souboru, rozměrů, pixelů, dekódované paměti, nativních knihoven, časových limitů a souběžnosti; reprodukovat problém a odlišit limity náhledu od skutečné konverze. Navrhnout vyšší bezpečné hodnoty podle dostupné paměti a případně adaptivní omezení souběžnosti namísto předčasného odmítnutí. Zachovat ochrany proti vyčerpání paměti a srozumitelné chyby. Ověřit reprezentativní PNG kolem 15 MB a větší vstupy s různým rozlišením, bez plošných zátěžových testů. Konkrétní limity a rozsah implementace budou schváleny po diagnostice. Implementace nezahájena.
 
+### Prism – Performance & Capacity: statické ověření limitů (18. 12. 2026)
+
+Ověřeno v main, zdroje [Models.cs](../src/RadimHub.ImageProcessing/Models.cs), [Validation.cs](../src/RadimHub.ImageProcessing/Validation.cs), [EngineRuntime.cs](../src/RadimHub.ImageProcessing/EngineRuntime.cs), [Preflight.cs](../src/RadimHub.ImageProcessing/Preflight.cs), [OwnedStreams.cs](../src/RadimHub.ImageProcessing/OwnedStreams.cs) a ImageProcessor.Conversion.cs. Navazuje na PF-01 (pomalé otevření) a hlášení problému s PNG do 15 MB. Produktový návrh evidován na žádost Radima, implementace nezahájena.
+
+| Parametr | Ověřený současný strop | Navržený cílový strop (nekvalifikovaný) |
+| --- | --- | --- |
+| Vstup | 64 MiB | 1 GiB |
+| Výstup | 128 MiB | 2 GiB |
+| Pixely | 32 000 000 | 250 000 000 |
+| Rozměr jedné strany | 16 384 px | 32 768 px |
+| Nativní paměť / jednotlivá alokace | 192 MiB / 192 MiB | Dynamický bezpečný rozpočet podle dostupné RAM |
+| Disková cache | 512 MiB | Až 8 GiB podle volného místa |
+| Souběžné nativní operace | 2 (globální Admission) | Adaptivní podle náročnosti |
+| Nativní vlákna | 1 | Prověřit, změna zatím neurčena |
+
+Limity jsou v modelu, pevné validaci a nativní konfiguraci; nestačí změnit výchozí hodnoty. PNG preflight kontroluje rozměry již z hlavičky, výstup je také omezen počtem pixelů a velikostí streamu. Např. 8256 × 5504 (45,4 Mpx) neprojde stávající pixelovou kontrolou bez ohledu na komprimovanou velikost. Přesná příčina konkrétního selhání PNG není potvrzena. Nativní mapování cache je nyní zakázáno (map=0); neměnit bezpečnostní politiku bez odůvodnění. Zachovat omezení metadat, profilů, formátů a ostatní bezpečnostní ochrany, pokud se neprokáže potřeba změny.
+
+Při návrhu implementace sjednotit stropy všech vrstev, prověřit celočíselnou aritmetiku, paměťové kopie a sdílené konzumenty enginu. Velké operace přednostně serializovat podle rozpočtu, zajistit bezpečné dočasné soubory, úklid, rezervu RAM a disku, srozumitelné chyby a zachování originálů. Navržená maxima nejsou garancí konverze libovolného obrazu či kombinace úprav. Cílené ověření: PNG kolem 15 MB, 45,4 Mpx, reprezentativní větší obraz, hranice limitů, nedostatek prostředků a souběh; konkrétní velikosti a časový rozpočet schválit před implementací dle AGENTS.md. PF-01 řešit v téže navrhované etapě, ale samostatně měřit start před/po. Žádné konverzní testy, změny kódu ani verzí v tomto zápisu.
+
 ## Calendar – Advanced Event Visualization (CAL-VIS)
 
 **18. 12. 2026 – produktový návrh schválen Radimem k evidenci; implementace nezahájena.** Navazuje na Calendar 0.7.0 / CAL-EVT. Inspirace Outlookem, vlastní Fluent design a zachování rozdělené týdenní pracovní plochy. Priorita vůči ostatním etapám zatím neurčena.
