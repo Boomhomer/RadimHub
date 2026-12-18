@@ -171,18 +171,16 @@ public sealed class ImagePreviewRenderer
     internal async Task<(byte[] Png, int Width, int Height)> DecodeAsync(Stream encoded, ImageFileFormat format, long maxPixels, CancellationToken token)
     {
         EngineRuntime.EnsureInitialized();
-        await EngineRuntime.Admission.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() => DecodeCore(encoded, format, maxPixels, token), CancellationToken.None).ConfigureAwait(false);
-        }
-        finally { EngineRuntime.Admission.Release(); }
+        var header = await Task.Run(() => Preflight.Inspect(encoded, _limits, token), CancellationToken.None).ConfigureAwait(false);
+        OperationCost cost = OperationCost.ForImage(checked((long)header.Width * header.Height), encoded.Length,
+            EngineRuntime.Budget.NativeMemoryCeiling, hasOutputSpool: false, hasTargetSearch: false, label: "náhled");
+        using var budget = await EngineRuntime.Budget.AcquireAsync(cost, token).ConfigureAwait(false);
+        return await Task.Run(() => DecodeCore(encoded, header, maxPixels, token), CancellationToken.None).ConfigureAwait(false);
     }
 
-    private (byte[] Png, int Width, int Height) DecodeCore(Stream encoded, ImageFileFormat format, long maxPixels, CancellationToken token)
+    private (byte[] Png, int Width, int Height) DecodeCore(Stream encoded, ContainerInfo header, long maxPixels, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var header = Preflight.Inspect(encoded, _limits, token);
         int warnings = 0;
         using var image = new MagickImage();
         image.Warning += (_, warning) => { if (NativeWarnings.Counts(warning)) Interlocked.Increment(ref warnings); };

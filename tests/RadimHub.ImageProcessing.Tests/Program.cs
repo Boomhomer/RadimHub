@@ -24,15 +24,23 @@ internal static class Program
                 image.Settings.SetDefine(MagickFormat.Heic, "speed", "8");
                 image.Write(FilePath("input." + format), ImageProcessor.NativeFormat(format));
             }
-            await PreflightTests.Run(suite);
-            await RasterFormatTests.Run(suite);
-            if (!args.Contains("--b1"))
+            if (args.Contains("--prism-pc"))
             {
-                await ConversionTests.Run(suite);
-                await ImageDataTests.Run(suite);
-                await BoundaryTests.Run(suite);
-                await StreamAndFileTests.Run(suite);
-                await XmpWarningTests.Run(suite);
+                await PrismCapacityTests.Run(suite, includeHeavyRealConversions: !args.Contains("--fast"));
+            }
+            else
+            {
+                await PreflightTests.Run(suite);
+                await RasterFormatTests.Run(suite);
+                if (!args.Contains("--b1"))
+                {
+                    await ConversionTests.Run(suite);
+                    await ImageDataTests.Run(suite);
+                    await BoundaryTests.Run(suite);
+                    await StreamAndFileTests.Run(suite);
+                    await XmpWarningTests.Run(suite);
+                    await PrismCapacityTests.Run(suite, includeHeavyRealConversions: false);
+                }
             }
         }
         catch (Exception e) { await suite.Run("runner setup", () => Task.FromException(e)); }

@@ -58,10 +58,10 @@ internal static partial class SvgRasterizer
             (height - box[3] * sy) / 2 - box[1] * sy));
 
         EngineRuntime.EnsureInitialized();
-        await EngineRuntime.Admission.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() =>
+        var cost = OperationCost.ForImage(checked((long)width * height), verified.Length, EngineRuntime.Budget.NativeMemoryCeiling,
+            hasOutputSpool: true, hasTargetSearch: false, label: "rasterizace SVG");
+        using var budget = await EngineRuntime.Budget.AcquireAsync(cost, token).ConfigureAwait(false);
+        return await Task.Run(() =>
             {
                 var scratch = new TemporaryFile();
                 try
@@ -157,8 +157,6 @@ internal static partial class SvgRasterizer
                 }
                 catch { scratch.Dispose(); throw; }
             }, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally { EngineRuntime.Admission.Release(); }
     }
 
     private static Matrix Transforms(string? value)

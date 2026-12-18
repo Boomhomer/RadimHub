@@ -455,7 +455,7 @@ internal static class BatchTests
             foreach (string path in Directory.EnumerateFiles(t.PathOf("out"))) { using var decoded = new MagickImage(path); Check(decoded.Width == 32 && decoded.Height == 24); }
             Check(Directory.GetFiles(t.PathOf("out")).Length == 2000); t.CleanTemps();
             Directory.Move(t.PathOf("src"), t.PathOf("sources-released"));
-            Check(EngineRuntime.Admission.CurrentCount == 2 && !Directory.EnumerateFiles(EngineRuntime.Root, "work-*").Any() && !Directory.EnumerateFiles(Path.Combine(EngineRuntime.Root, "cache")).Any());
+            Check(EngineRuntime.Budget.ActiveCount == 0 && EngineRuntime.Budget.ReservedRam == 0 && EngineRuntime.Budget.ReservedDisk == 0 && !Directory.EnumerateFiles(EngineRuntime.Root, "work-*").Any() && !Directory.EnumerateFiles(Path.Combine(EngineRuntime.Root, "cache")).Any());
             p.Refresh();
             Evidence.Add(new { test = "stress", sources = 2000, outputsDecoded = 2000, sourceSha256 = hash, allSourceHashesUnchanged = true,
                 result.PeakActive, result.PeakQueued, observedActive, observedQueued, elapsedMilliseconds = watch.Elapsed.TotalMilliseconds, handlesBefore, handlesAfter = p.HandleCount,

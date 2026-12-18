@@ -74,7 +74,6 @@ public sealed class ImageAsset
         cancellationToken.ThrowIfCancellationRequested();
         limits ??= new();
         limits.Validate();
-        bool admitted = false;
         try
         {
             Validation.Require(content.Length > 0, ImageErrorCode.InvalidImage, "Soubor podkladu je prázdný.");
@@ -83,7 +82,7 @@ public sealed class ImageAsset
             // An own copy: the caller's buffer may change after the call returns or while the decoder runs.
             byte[] bytes = content.ToArray();
             EngineRuntime.EnsureInitialized();
-            await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
+            using var budget = await EngineRuntime.Budget.AcquireAsync(OperationCost.Lightweight("grafický podklad"), cancellationToken).ConfigureAwait(false);
             return new(await Task.Run(() => Decode(bytes, limits, cancellationToken), CancellationToken.None).ConfigureAwait(false), null);
         }
         catch (Exception exception) when (ImageProcessor.Handleable(exception))
@@ -91,7 +90,6 @@ public sealed class ImageAsset
             cancellationToken.ThrowIfCancellationRequested();
             return new(null, ImageProcessor.Map(exception));
         }
-        finally { if (admitted) EngineRuntime.Admission.Release(); }
     }
 
     private static ImageAsset Decode(byte[] bytes, ImageAssetLimits assetLimits, CancellationToken token)

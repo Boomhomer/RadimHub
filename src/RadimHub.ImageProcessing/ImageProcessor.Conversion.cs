@@ -38,7 +38,7 @@ public sealed partial class ImageProcessor
         int? page, CancellationToken cancellationToken, ImageTargetSize? targetSize = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool admitted = false; var watch = Stopwatch.StartNew();
+        var watch = Stopwatch.StartNew();
         try
         {
             Validation.Options(options, _limits);
@@ -47,10 +47,18 @@ public sealed partial class ImageProcessor
             Validation.Require(input is not null && output is not null && !ReferenceEquals(input, output) && output.CanWrite,
                 ImageErrorCode.InvalidStream, "Vstup a výstup musí být různé platné streamy; výstup musí umožnit zápis.");
             EngineRuntime.EnsureInitialized();
-            await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
             using var lease = await InputLease.OpenAsync(input, _limits, cancellationToken).ConfigureAwait(false);
+            // Stream-only preflight before native decode: estimates exact pixel/memory/disk budget without allocating pixels.
+            ContainerInfo header = await Task.Run(() => Preflight.Inspect(lease.Stream, _limits, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+            Validation.Require(header.Pages == 1 || page.HasValue || options.Format == ImageFileFormat.Tiff,
+                ImageErrorCode.UnsupportedFeature, "Vícestránkový TIFF vyžaduje pro jednotlivé soubory dávkový export.");
+            int count = page.HasValue ? 1 : header.Pages;
+            long estimatedPixels = checked((long)header.Width * header.Height * count);
+            OperationCost cost = OperationCost.ForImage(estimatedPixels, lease.Stream.Length, EngineRuntime.Budget.NativeMemoryCeiling,
+                hasOutputSpool: true, hasTargetSearch: targetSize is not null, label: "konverze");
+            using var budget = await EngineRuntime.Budget.AcquireAsync(cost, cancellationToken).ConfigureAwait(false);
             using var encoded = new TemporaryFile();
-            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, pipeline, page, cancellationToken, targetSize),
+            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, header, options, pipeline, page, cancellationToken, targetSize),
                 CancellationToken.None).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             encoded.Stream.Position = 0;
@@ -62,7 +70,6 @@ public sealed partial class ImageProcessor
         {
             cancellationToken.ThrowIfCancellationRequested(); return new(null, Map(exception));
         }
-        finally { if (admitted) EngineRuntime.Admission.Release(); }
     }
 
     /// <summary>Create a new destination atomically. Existing destinations and
@@ -109,12 +116,9 @@ public sealed partial class ImageProcessor
         }
     }
 
-    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline, int? page, CancellationToken token,
+    private ConvertedImage ConvertCore(Stream input, Stream output, ContainerInfo header, ImageConversionOptions options, ImageEditPipeline? pipeline, int? page, CancellationToken token,
         ImageTargetSize? targetSize = null)
     {
-        ContainerInfo header = Preflight.Inspect(input, _limits, token);
-        Validation.Require(header.Pages == 1 || page.HasValue || options.Format == ImageFileFormat.Tiff,
-            ImageErrorCode.UnsupportedFeature, "Vícestránkový TIFF vyžaduje pro jednotlivé soubory dávkový export.");
         var warnings = new List<string>();
         using var pages = new MagickImageCollection();
         using var limited = new LimitedOutput(output, _limits.MaxOutputBytes, token);
