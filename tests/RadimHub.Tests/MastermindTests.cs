@@ -89,6 +89,19 @@ internal static class MastermindTests
     public static void Storage()
     {
         string dir = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"))).FullName;
+        foreach (var (fixture, expectedVersion) in new[] { ("mastermind-0.1.mmind", 1), ("mastermind-0.2.mmind", 2) })
+        {
+            var oldPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mastermind", fixture);
+            var old = MapFile.Read(oldPath, out _);
+            Check(old.Version == expectedVersion && old.Map.Nodes.Length == 4);
+            if (expectedVersion == 2) Check(old.Map.Relations.Length == 1 && old.Map.Relations[0].Stroke == Stroke.Dashed);
+            string migrated = Path.Combine(dir, fixture);
+            MapFile.Write(migrated, old.Map, null);
+            var reread = MapFile.Read(migrated, out _);
+            Check(reread.Version == 3 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
+                && reread.Map.Relations.SequenceEqual(old.Map.Relations));
+            File.Delete(migrated);
+        }
         string path = Path.Combine(dir, "Žluťoučký.mmind");
         string copy = Path.Combine(dir, "recovery.mmind");
         var map = Sample(200);
@@ -97,6 +110,28 @@ internal static class MastermindTests
         map = map.ToggleRelation(map.Nodes[1].Id, map.Nodes[2].Id);
         map = map with { Relations = [map.Relations[0] with { Label = "Vztah", Stroke = Stroke.Dotted, Arrows = ArrowEnds.Start, Thickness = 4 }] };
         var source = MapFile.Write(path, map, null);
+        string future = Path.Combine(dir, "future.mmind");
+        using (var inputZip = System.IO.Compression.ZipFile.OpenRead(path))
+        using (var outputZip = System.IO.Compression.ZipFile.Open(future, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var entry in inputZip.Entries)
+            {
+                using var input = entry.Open();
+                using var output = outputZip.CreateEntry(entry.FullName).Open();
+                if (entry.FullName == "map.json")
+                {
+                    using var reader = new StreamReader(input);
+                    var json = reader.ReadToEnd().Replace("\"version\":3", "\"version\":4");
+                    using var writer = new StreamWriter(output);
+                    writer.Write(json);
+                }
+                else input.CopyTo(output);
+            }
+        }
+        var futureHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(future));
+        Reject(() => MapFile.Read(future, out _));
+        Check(futureHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(future))));
+        File.Delete(future);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
         Check(doc.Version == 3);
@@ -317,6 +352,17 @@ internal static class MastermindTests
         Capture(form, Path.Combine(folder, "GraphicsContext.png"));
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.png"), false);
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.pdf"), true);
+        var callout = workspace.Document.Graphics.Single(g => g.Kind == GraphicKind.Callout);
+        type.GetMethod("EditGraphicInline", fields)!.Invoke(workspace, [callout.Id]);
+        var calloutText = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Text komentáře");
+        calloutText.Text = "Přímá úprava";
+        workspace.WriteDraft();
+        var calloutRecovery = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"), "recovery.mmind");
+        Check(MapFile.Read(calloutRecovery, out _, true).Map.Graphics.Single(g => g.Id == callout.Id).Text == "Přímá úprava");
+        Key(Keys.Enter);
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == "Přímá úprava");
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Graphics.Single(g => g.Id == callout.Id).Text == callout.Text);
 
         // Capture 200-node Organization chart (compact hanging subtrees) + verify practical readability & navigation
         form.SetTheme(HubTheme.Light);
@@ -575,6 +621,11 @@ internal static class MastermindTests
         duplicateHistory.Undo();
         Check(ReferenceEquals(duplicateHistory.Current, copySource));
         Reject(() => ClipboardContent.Duplicate(copySource, [copySource.RootId], out _));
+        var cutHistory = new History(copySource);
+        Reject(() => cutHistory.Apply(ClipboardContent.Cut(copySource, [map.Nodes[1].Id], _ => false)));
+        Check(ReferenceEquals(cutHistory.Current, copySource) && !cutHistory.CanUndo);
+        var cut = ClipboardContent.Cut(copySource, [map.Nodes[1].Id], _ => true);
+        Check(!cut.Nodes.Any(n => n.Id == map.Nodes[1].Id));
         Reject(() => (decorated with { Graphics = [summary with { Members = [siblings[0].Id, siblings[2].Id] }] }).Validate());
         Reject(() => (decorated with { Graphics = [callout with { Members = [Guid.NewGuid()] }] }).Validate());
         Reject(() => (decorated with { Graphics = [boundary, boundary] }).Validate());

@@ -6,6 +6,7 @@ internal sealed partial class Workspace
 {
     private Guid Primary => selected.LastOrDefault(Document.RootId);
     private TextBox? editing;
+    private bool editingGraphic;
     private Guid editId;
     private Point start, last;
     private bool pan, dragging, spaceDown, spacePanned;
@@ -108,6 +109,7 @@ internal sealed partial class Workspace
     private void Edit()
     {
         if (selected.Count != 1 || editing != null) return;
+        editingGraphic = false;
         editId = Primary;
         var b = scene.Boxes[editId];
         int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(b.Bounds.Width * view.Scale)));
@@ -148,11 +150,22 @@ internal sealed partial class Workspace
 
     private void RepositionInlineEditor()
     {
-        if (editing is not { } field || !scene.Boxes.TryGetValue(editId, out var b)) return;
-        int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(b.Bounds.Width * view.Scale)));
-        int h = Math.Min(canvas.Height, Math.Clamp((int)(b.Bounds.Height * view.Scale), 56, 240));
-        int x = (int)(b.Center.X * view.Scale + view.Origin.X);
-        int y = (int)(b.Center.Y * view.Scale + view.Origin.Y);
+        if (editing is not { } field) return;
+        SKRect bounds;
+        if (editingGraphic)
+        {
+            if (!scene.GraphicVisuals.TryGetValue(editId, out var visual)) return;
+            bounds = visual.Bounds;
+        }
+        else
+        {
+            if (!scene.Boxes.TryGetValue(editId, out var box)) return;
+            bounds = box.Bounds;
+        }
+        int w = Math.Min(canvas.Width, Math.Max(LogicalToDeviceUnits(200), (int)(bounds.Width * view.Scale)));
+        int h = Math.Min(canvas.Height, Math.Clamp((int)(bounds.Height * view.Scale), 56, 240));
+        int x = (int)(bounds.MidX * view.Scale + view.Origin.X);
+        int y = (int)(bounds.MidY * view.Scale + view.Origin.Y);
         field.Bounds = new(Math.Clamp(x - w / 2, 0, Math.Max(0, canvas.Width - w)),
             Math.Clamp(y - h / 2, 0, Math.Max(0, canvas.Height - h)), w, h);
     }
@@ -164,7 +177,10 @@ internal sealed partial class Workspace
         string text = field.Text;
         field.Dispose();
         if (cancel) RefreshMap();
+        else if (editingGraphic)
+            Apply(Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = text } : g).ToArray() });
         else Apply(Document.Change([editId], n => n with { Text = text }));
+        editingGraphic = false;
     }
 
     private void Fold() => Apply(Document.Change(selected.Where(id => scene.Boxes[id].HasChildren),
@@ -215,8 +231,7 @@ internal sealed partial class Workspace
                 if (e.Button == MouseButtons.Right) Context(e.Location);
                 else if (e.Clicks > 1 && Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
                 {
-                    graphicText.Focus();
-                    graphicText.SelectAll();
+                    EditGraphicInline(graphicId);
                 }
                 else if (Document.Graphics.First(g => g.Id == graphicId).Kind == GraphicKind.Callout)
                 {

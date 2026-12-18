@@ -47,7 +47,7 @@ internal static partial class Renderer
         }
         else if (layout == Structure.Organization)
         {
-            float y = v.Members.Bottom + 18;
+            float y = v.Bounds.Top - 18;
             canvas.DrawLine(v.Members.Left, y, v.Members.Right, y, paint);
             canvas.DrawLine(v.Members.MidX, y, v.Bounds.MidX, v.Bounds.Top, paint);
         }

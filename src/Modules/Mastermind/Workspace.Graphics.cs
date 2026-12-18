@@ -13,6 +13,28 @@ internal sealed partial class Workspace
         canvas.Invalidate();
     }
 
+    private void EditGraphicInline(Guid id)
+    {
+        if (editing != null || !scene.GraphicVisuals.TryGetValue(id, out var visual)) return;
+        var graphic = visual.Object;
+        editId = id;
+        editingGraphic = true;
+        var field = editing = new TextBox
+        {
+            Multiline = true, Text = graphic.Text, MaxLength = 4096, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Fill)),
+            ForeColor = Color.FromArgb(255, Color.FromArgb(graphic.Style.Ink)),
+            Font = new Font(graphic.Style.Family, Math.Clamp(graphic.Style.Size * .72f, 9f, 22f)),
+            ScrollBars = ScrollBars.Vertical, AccessibleName = "Text komentáře"
+        };
+        canvas.Controls.Add(field);
+        RepositionInlineEditor();
+        field.TextChanged += (_, _) => timer.Start();
+        field.LostFocus += (_, _) => { if (!IsDisposed && editing == field && !suppressFinishOnLostFocus) Finish(); };
+        field.Focus();
+        field.SelectAll();
+    }
+
     private void CreateGraphic(GraphicKind kind, bool branch)
     {
         if (selected.Count == 0 || kind == GraphicKind.Callout && selected.Count != 1) return;

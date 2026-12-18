@@ -4,6 +4,15 @@ internal static class ClipboardContent
 {
     internal const string Format = "RadimHub.Mastermind.Branches.v1";
 
+    internal static Map Cut(Map source, IEnumerable<Guid> selection, Func<byte[], bool> writeAndVerify)
+    {
+        var ids = selection.ToArray();
+        if (ids.Contains(source.RootId)) throw new InvalidDataException("Kořen nelze vyjmout.");
+        var bytes = MapFile.ClipboardBytes(Copy(source, ids));
+        if (!writeAndVerify(bytes)) throw new InvalidDataException("Zápis do schránky se nepodařilo ověřit.");
+        return source.Delete(ids);
+    }
+
     internal static Map Copy(Map source, IEnumerable<Guid> selection)
     {
         var tops = source.Tops(selection);

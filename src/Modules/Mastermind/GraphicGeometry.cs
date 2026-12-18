@@ -36,9 +36,9 @@ internal sealed partial class Geometry
             {
                 GraphicKind.Boundary => SKRect.Inflate(members, 20, 20 + (graphic.Text.Length > 0 ? text.Bounds.Height : 0)),
                 GraphicKind.Callout => SKRect.Create(members.Right + 30 + graphic.Offset.X, members.Top + graphic.Offset.Y, text.Bounds.Width, text.Bounds.Height),
-                GraphicKind.Summary when map.Layout == Structure.Organization => SKRect.Create(members.MidX - text.Bounds.Width / 2, members.Bottom + 36, text.Bounds.Width, text.Bounds.Height),
-                GraphicKind.Summary when left => SKRect.Create(members.Left - 36 - text.Bounds.Width, members.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
-                _ => SKRect.Create(members.Right + 36, members.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
+                GraphicKind.Summary when map.Layout == Structure.Organization => SKRect.Create(members.MidX - text.Bounds.Width / 2, members.Bottom + 60, text.Bounds.Width, text.Bounds.Height),
+                GraphicKind.Summary when left => SKRect.Create(members.Left - 60 - text.Bounds.Width, members.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
+                _ => SKRect.Create(members.Right + 60, members.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
             };
             if (graphic.Kind == GraphicKind.Boundary && graphic.Text.Length > 0 && bounds.Width < text.Bounds.Width + 20)
                 bounds.Right = bounds.Left + text.Bounds.Width + 20;

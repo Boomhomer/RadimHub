@@ -20,12 +20,16 @@ internal sealed partial class Workspace
         if (selected.Count == 0 || cut && selected.Contains(Document.RootId)) return;
         try
         {
-            var bytes = MapFile.ClipboardBytes(ClipboardContent.Copy(Document, selected));
-            var data = new DataObject();
-            data.SetData(ClipboardContent.Format, false, bytes);
-            Clipboard.SetDataObject(data, true);
-            if (!ClipboardData().AsSpan().SequenceEqual(bytes)) throw new InvalidDataException("Zápis do schránky se nepodařilo ověřit.");
-            if (cut) Apply(Document.Delete(selected));
+            bool WriteAndVerify(byte[] bytes)
+            {
+                var data = new DataObject();
+                data.SetData(ClipboardContent.Format, false, bytes);
+                Clipboard.SetDataObject(data, true);
+                return ClipboardData().AsSpan().SequenceEqual(bytes);
+            }
+            if (cut) Apply(ClipboardContent.Cut(Document, selected, WriteAndVerify));
+            else if (!WriteAndVerify(MapFile.ClipboardBytes(ClipboardContent.Copy(Document, selected))))
+                throw new InvalidDataException("Zápis do schránky se nepodařilo ověřit.");
         }
         catch (Exception e) when (MapFile.Expected(e) || e is ExternalException or InvalidOperationException)
         {

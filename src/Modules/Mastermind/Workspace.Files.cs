@@ -171,7 +171,9 @@ internal sealed partial class Workspace
         if (frozen) return;
         CommitInspectorContent();
         var snapshot = Document;
-        if (editing is { } field && field.Text != scene.Boxes[editId].Node.Text)
+        if (editing is { } graphicField && editingGraphic && Document.Graphics.FirstOrDefault(g => g.Id == editId) is { } graphic && graphicField.Text != graphic.Text)
+            snapshot = Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = graphicField.Text } : g).ToArray() };
+        else if (editing is { } field && !editingGraphic && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
         else if (!history.Dirty) return;
         try

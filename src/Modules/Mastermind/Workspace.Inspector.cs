@@ -24,6 +24,10 @@ internal sealed partial class Workspace
     private ThemedNumberBox graphicOpacity = null!, graphicWeight = null!, graphicSize = null!;
     private FluentComboBox graphicStroke = null!, graphicShape = null!;
     private FluentButton graphicMembers = null!;
+    private ColorSwatchButton graphicLine = null!;
+    private ThemedNumberBox graphicThickness = null!;
+    private FluentComboBox graphicFont = null!;
+    private FluentToggle graphicBold = null!, graphicItalic = null!;
 
     // Canvas context slots & controls
     private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
@@ -489,6 +493,18 @@ internal sealed partial class Workspace
         graphicWeight = Number("Síla obrysu", 0, 12, (s, v) => s with { Weight = v });
         graphicInk = Swatch("Barva textu", (s, v) => s with { Ink = v });
         graphicSize = Number("Velikost", 8, 96, (s, v) => s with { Size = v });
+        graphicFont = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
+        graphicFont.Items.AddRange(FontFamily.Families.Select(f => f.Name).Order().Cast<object>().ToArray());
+        graphicFont.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Family = graphicFont.SelectedItem?.ToString() ?? g.Style.Family } });
+        AddLabeledRow(grid, "Písmo", graphicFont);
+        graphicBold = new FluentToggle { Height = 26, AutoSize = false };
+        graphicBold.CheckedChanged += (_, _) => EditGraphic(g => g with { Style = g.Style with { Bold = graphicBold.Checked } });
+        AddLabeledRow(grid, "Tučně", graphicBold);
+        graphicItalic = new FluentToggle { Height = 26, AutoSize = false };
+        graphicItalic.CheckedChanged += (_, _) => EditGraphic(g => g with { Style = g.Style with { Italic = graphicItalic.Checked } });
+        AddLabeledRow(grid, "Kurzíva", graphicItalic);
+        graphicLine = Swatch("Spojnice", (s, v) => s with { Line = v });
+        graphicThickness = Number("Síla spojnice", 1, 12, (s, v) => s with { Thickness = v });
         graphicStroke = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
         graphicStroke.Items.AddRange(["Plná", "Čárkovaná", "Tečkovaná"]);
         graphicStroke.SelectionChangeCommitted += (_, _) => EditGraphic(g => g with { Style = g.Style with { Stroke = (Stroke)graphicStroke.SelectedIndex } });
@@ -583,6 +599,11 @@ internal sealed partial class Workspace
                 graphicOpacity.Input.Value = graphic.Style.Opacity;
                 graphicWeight.Input.Value = graphic.Style.Weight;
                 graphicSize.Input.Value = graphic.Style.Size;
+                graphicFont.SelectedItem = graphic.Style.Family;
+                graphicBold.Checked = graphic.Style.Bold;
+                graphicItalic.Checked = graphic.Style.Italic;
+                graphicLine.Rgb = graphic.Style.Line;
+                graphicThickness.Input.Value = graphic.Style.Thickness;
                 graphicStroke.SelectedIndex = (int)graphic.Style.Stroke;
                 graphicShape.SelectedIndex = graphic.Style.Shape == Shape.Rectangle ? 1 : 0;
                 graphicMembers.Visible = graphic.Kind != GraphicKind.Callout;
