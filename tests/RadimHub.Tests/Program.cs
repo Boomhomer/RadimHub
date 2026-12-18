@@ -485,6 +485,16 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             IntegrationReviewTests.Register(Run);
         }
+        else if (args is ["--mastermind-clipboard"])
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind systémová schránka", MastermindTests.SystemClipboard);
+        }
+        else if (args is ["--mastermind-performance", var perfFolder])
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind výkon 200 uzlů", () => MastermindTests.Performance(perfFolder));
+        }
         else if (args is ["--mastermind-model"])
         {
             Run("Mastermind model", MastermindTests.Model);

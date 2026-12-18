@@ -503,7 +503,7 @@ internal sealed partial class Workspace : UserControl
         {
             CommitInspectorContent();
             timer.Dispose(); menu.Dispose(); tips.Dispose();
-            fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose();
+            fileMenu.Dispose(); structureMenu.Dispose(); themeMenu.Dispose(); sheetMenu.Dispose(); graphicMenu.Dispose();
             zoomMenu.Dispose(); sheetTabContext.Dispose();
             structurePopup?.Dispose(); themePopup?.Dispose();
             contentPreview.Image?.Dispose();

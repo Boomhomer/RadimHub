@@ -247,8 +247,9 @@ internal sealed partial class Geometry
             }
             if (map.Layout == Structure.Mind && n.Id == map.RootId)
             {
-                Side(kids.Where((_, i) => i % 2 == 0).ToArray(), 1);
-                Side(kids.Where((_, i) => i % 2 == 1).ToArray(), -1);
+                var sides = GraphicMembership.RootSides(map.Active);
+                Side(kids.Where(child => sides[child.Id] == 1).ToArray(), 1);
+                Side(kids.Where(child => sides[child.Id] == -1).ToArray(), -1);
             }
             else Side(kids, side);
 

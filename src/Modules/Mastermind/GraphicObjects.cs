@@ -13,6 +13,43 @@ internal sealed record GraphicObject(Guid Id, GraphicKind Kind, Guid[] Members)
 
 internal static class GraphicMembership
 {
+    // Keep an existing root-level summary on one side when switching to a mind map
+    // or pasting from another layout. With no summaries, sides alternate as before.
+    public static Dictionary<Guid, int> RootSides(Sheet sheet)
+    {
+        var siblings = sheet.Nodes.Where(n => n.ParentId == sheet.RootId).OrderBy(n => n.Order).ToArray();
+        var positions = siblings.Select((node, i) => (node.Id, Index: i)).ToDictionary(x => x.Id, x => x.Index);
+        var ranges = new List<(int Start, int End)>();
+        foreach (var graphic in sheet.Graphics.Where(g => g != null && g.Kind == GraphicKind.Summary && g.Members is { Length: >= 2 }))
+        {
+            if (graphic.Members.Any(id => !positions.ContainsKey(id))) continue;
+            var indexes = graphic.Members.Select(id => positions[id]).Distinct().Order().ToArray();
+            if (indexes.Length == graphic.Members.Length && indexes[^1] - indexes[0] + 1 == indexes.Length)
+                ranges.Add((indexes[0], indexes[^1]));
+        }
+        var sides = new Dictionary<Guid, int>();
+        int group = 0;
+        for (int start = 0; start < siblings.Length;)
+        {
+            int end = start;
+            bool expanded;
+            do
+            {
+                expanded = false;
+                foreach (var range in ranges)
+                    if (range.Start <= end && range.End >= start && range.End > end)
+                    {
+                        end = range.End;
+                        expanded = true;
+                    }
+            } while (expanded);
+            for (int i = start; i <= end; i++) sides[siblings[i].Id] = group % 2 == 0 ? 1 : -1;
+            start = end + 1;
+            group++;
+        }
+        return sides;
+    }
+
     public static bool ValidSummary(Sheet sheet, IReadOnlyCollection<Guid> members)
     {
         if (members.Count < 2) return false;
@@ -24,6 +61,8 @@ internal static class GraphicMembership
         var siblings = sheet.Nodes.Where(n => n.ParentId == parent).OrderBy(n => n.Order).ToArray();
         var indexes = siblings.Select((n, i) => (n, i)).Where(x => set.Contains(x.n.Id)).Select(x => x.i).ToArray();
         if (indexes[^1] - indexes[0] + 1 != indexes.Length) return false;
-        return sheet.Layout != Structure.Mind || parent != sheet.RootId || indexes.All(i => i % 2 == indexes[0] % 2);
+        if (sheet.Layout != Structure.Mind || parent != sheet.RootId) return true;
+        var sides = RootSides(sheet);
+        return nodes.All(n => sides[n.Id] == sides[nodes[0].Id]);
     }
 }

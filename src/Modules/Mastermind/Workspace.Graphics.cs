@@ -45,29 +45,7 @@ internal sealed partial class Workspace
         var item = new GraphicObject(Guid.NewGuid(), kind, members) { Style = style,
             Text = kind == GraphicKind.Summary ? "Souhrn" : kind == GraphicKind.Callout ? "Komentář" : "" };
         if (kind == GraphicKind.Callout)
-        {
-            var measure = Box.Measure(new Node(item.Id, null, 0, item.Text, item.Style), false).Bounds;
-            var layouts = Enum.GetValues<Structure>().Select(layout => new Geometry(Geometry.Switch(Document, layout), true)).ToArray();
-            var offsets = new List<Position>();
-            foreach (float x in new[] { 0f, 80f, 160f, 240f })
-                foreach (float y in new[] { 0f, 60f, -60f, 120f, -120f, 180f, -180f }) offsets.Add(new(x, y));
-            int bestScore = int.MaxValue;
-            foreach (var offset in offsets)
-            {
-                int score = 0;
-                foreach (var layout in layouts)
-                {
-                    var sourceBox = layout.Boxes[members[0]].Bounds;
-                    var candidate = SkiaSharp.SKRect.Create(sourceBox.Right + 30 + offset.X, sourceBox.Top + offset.Y, measure.Width, measure.Height);
-                    score += layout.Boxes.Values.Count(b => b.Bounds.IntersectsWith(candidate));
-                    score += layout.GraphicVisuals.Values.Count(v => v.Object.Kind != GraphicKind.Boundary && v.Bounds.IntersectsWith(candidate));
-                }
-                if (score >= bestScore) continue;
-                bestScore = score;
-                item = item with { Offset = offset };
-                if (score == 0) break;
-            }
-        }
+            item = item with { Offset = Geometry.DefaultCalloutOffset(Document, members[0], item) };
         if (Apply(Document with { Graphics = [.. Document.Graphics, item] })) SelectGraphic(item.Id);
     }
 
@@ -84,8 +62,17 @@ internal sealed partial class Workspace
             || item.Kind == GraphicKind.Callout) return;
         using var dialog = Dialog("Členství objektu", new Size(450, 450));
         var choices = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, AccessibleName = "Členové objektu" };
-        var nodes = Document.Nodes.OrderBy(n => n.Order).ToArray();
-        foreach (var node in nodes) choices.Items.Add(node.Text.ReplaceLineEndings(" "), item.Members.Contains(node.Id));
+        var children = Document.Nodes.OrderBy(n => n.Order).ToLookup(n => n.ParentId);
+        var ordered = new List<(Node Node, int Depth)>();
+        void Visit(Node node, int depth)
+        {
+            ordered.Add((node, depth));
+            foreach (var child in children[node.Id]) Visit(child, depth + 1);
+        }
+        foreach (var root in children[null]) Visit(root, 0);
+        var nodes = ordered.Select(entry => entry.Node).ToArray();
+        foreach (var (node, depth) in ordered)
+            choices.Items.Add(new string(' ', Math.Min(depth, 16) * 2) + node.Text.ReplaceLineEndings(" "), item.Members.Contains(node.Id));
         var accept = new RadimHub.Controls.FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true };
         accept.Click += (_, _) =>
         {

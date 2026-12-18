@@ -4,7 +4,7 @@ using RadimHub.Contracts;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
 
-internal static class MastermindTests
+internal static partial class MastermindTests
 {
     static void Check(bool condition)
     {
@@ -16,6 +16,64 @@ internal static class MastermindTests
         try { action(); }
         catch (InvalidDataException) { return; }
         throw new Exception("Invalid map accepted.");
+    }
+
+    public static void SystemClipboard()
+    {
+        if (Clipboard.GetDataObject()?.GetFormats().Length > 0)
+            throw new InvalidOperationException("Systémová schránka není prázdná; test ji nesmí přepsat.");
+        byte[]? owned = null;
+        try
+        {
+            var source = Sample(9);
+            var first = source.Nodes[1].Id;
+            var child = source.Nodes.First(n => n.ParentId == first).Id;
+            using var png = new MemoryStream();
+            using (var bitmap = new Bitmap(4, 4)) { bitmap.SetPixel(0, 0, Color.Blue); bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png); }
+            var bytes = png.ToArray();
+            source = source.Change([first], n => n with { Picture = Picture.Load(bytes), HasPicture = true,
+                Note = "Poznámka", Link = "https://example.org", Icon = Symbol.Star, Priority = 2 });
+            source = source.ToggleRelation(first, child);
+            source = source with { Graphics = [new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [first]) { Text = "Žluťoučký" }] };
+            bool WriteAndVerify(byte[] value)
+            {
+                var data = new DataObject();
+                data.SetData(ClipboardContent.Format, false, value);
+                Clipboard.SetDataObject(data, true);
+                owned = value;
+                var actual = Clipboard.GetDataObject()?.GetData(ClipboardContent.Format, false);
+                var result = actual switch { byte[] b => b, MemoryStream s => s.ToArray(), _ => [] };
+                return result.AsSpan().SequenceEqual(value);
+            }
+            var cut = ClipboardContent.Cut(source, [first], WriteAndVerify);
+            Check(!cut.Nodes.Any(n => n.Id == first));
+            var actualData = Clipboard.GetDataObject()?.GetData(ClipboardContent.Format, false);
+            var payload = actualData switch { byte[] b => b, MemoryStream s => s.ToArray(), _ => throw new Exception("Schránka nevrátila data") };
+            using var stream = new MemoryStream(payload, false);
+            var fragment = MapFile.Read(stream).Map;
+            foreach (var destination in new[] { Map.New(), MapTheme.Night.Apply(Map.New()) })
+            {
+                var result = ClipboardContent.Paste(destination, fragment, destination.RootId, out var tops);
+                Check(tops.Length == 1 && result.Relations.Length == 1 && result.Graphics.Length == 1);
+                Check(result.Nodes.Single(n => n.Id == tops[0]).Picture!.Bytes.SequenceEqual(bytes));
+                Check(result.Nodes.Single(n => n.Id == tops[0]).Style == source.Nodes.Single(n => n.Id == first).Style);
+                Check(result.Nodes.Single(n => n.Id == tops[0]) is { Note: "Poznámka", Link: "https://example.org", Icon: Symbol.Star, Priority: 2 });
+            }
+            var sheetSource = Map.New();
+            var secondSheet = sheetSource.AddSheet("Druhý list");
+            var acrossSheets = ClipboardContent.Paste(secondSheet, fragment, secondSheet.RootId, out _);
+            Check(acrossSheets.Graphics.Length == 1 && acrossSheets.OpenSheet(sheetSource.SheetId).Graphics.Length == 0);
+            var rootFragment = ClipboardContent.Copy(source, [source.RootId]);
+            var rootTarget = Map.New();
+            var rootCopy = ClipboardContent.Paste(rootTarget, rootFragment, rootTarget.RootId, out _);
+            Check(rootCopy.Nodes.Count(n => n.ParentId == null) == 1);
+        }
+        finally
+        {
+            var current = Clipboard.GetDataObject()?.GetData(ClipboardContent.Format, false);
+            var bytes = current switch { byte[] b => b, MemoryStream s => s.ToArray(), _ => null };
+            if (owned != null && bytes != null && bytes.AsSpan().SequenceEqual(owned)) Clipboard.Clear();
+        }
     }
 
     internal static Map Sample(int count)
@@ -366,6 +424,39 @@ internal static class MastermindTests
         workspace.LoadMap(graphicDocument, null, false);
         type.GetMethod("SelectGraphic", fields)!.Invoke(workspace, [graphicDocument.Graphics.Single(g => g.Kind == GraphicKind.Callout).Id]);
         Application.DoEvents();
+        var calloutBeforeDrag = workspace.Document.Graphics.Single(g => g.Kind == GraphicKind.Callout);
+        var dragScene = (Geometry)type.GetField("scene", fields)!.GetValue(workspace)!;
+        var dragView = (Viewport)type.GetField("view", fields)!.GetValue(workspace)!;
+        var calloutBounds = dragScene.GraphicVisuals[calloutBeforeDrag.Id].Bounds;
+        var dragStart = new Point((int)(calloutBounds.MidX * dragView.Scale + dragView.Origin.X), (int)(calloutBounds.MidY * dragView.Scale + dragView.Origin.Y));
+        var dragCanvas = (Control)type.GetField("canvas", fields)!.GetValue(workspace)!;
+        void Mouse(string eventName, Point point) => typeof(Control).GetMethod(eventName, fields)!.Invoke(dragCanvas,
+            [new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)]);
+        Mouse("OnMouseDown", dragStart);
+        var dragEnd = new Point(dragStart.X + 40, dragStart.Y + 20);
+        Mouse("OnMouseMove", dragEnd);
+        Mouse("OnMouseUp", dragEnd);
+        Check(workspace.Document.Graphics.Single(g => g.Id == calloutBeforeDrag.Id).Offset != calloutBeforeDrag.Offset);
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Graphics.Single(g => g.Id == calloutBeforeDrag.Id).Offset == calloutBeforeDrag.Offset);
+        var boundaryBefore = workspace.Document.Graphics.Single(g => g.Kind == GraphicKind.Boundary);
+        type.GetMethod("SelectGraphic", fields)!.Invoke(workspace, [boundaryBefore.Id]);
+        workspace.BeginInvoke(() =>
+        {
+            var dialog = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Členství objektu");
+            var list = Children(dialog).OfType<CheckedListBox>().Single();
+            list.Refresh(); Application.DoEvents();
+            Capture(dialog, Path.Combine(folder, "GraphicMembers.png"));
+            string name = map.Nodes.Single(n => n.Id == boundaryBefore.Members[0]).Text;
+            int index = list.Items.Cast<string>().ToList().FindIndex(text => text.Trim() == name);
+            list.SetItemChecked(index, false);
+            Children(dialog).OfType<Button>().Single(b => b.Text == "Potvrdit").PerformClick();
+        });
+        type.GetMethod("EditGraphicMembers", fields)!.Invoke(workspace, null);
+        Check(workspace.Document.Graphics.Single(g => g.Id == boundaryBefore.Id).Members.Length == 1);
+        Key(Keys.Control | Keys.Z);
+        Check(workspace.Document.Graphics.Single(g => g.Id == boundaryBefore.Id).Members.Length == 2);
+        type.GetMethod("SelectGraphic", fields)!.Invoke(workspace, [calloutBeforeDrag.Id]);
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.png"), false);
         Export.Write(workspace.Document, Path.Combine(folder, "Graphics.pdf"), true);
         var callout = workspace.Document.Graphics.Single(g => g.Kind == GraphicKind.Callout);
@@ -662,7 +753,17 @@ internal static class MastermindTests
         var rootSummary = new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, [map.Nodes[1].Id, map.Nodes[2].Id]);
         var tree = map with { Layout = Structure.Tree, Graphics = [rootSummary] };
         tree.Validate();
-        Check(Geometry.Switch(tree, Structure.Mind).Graphics.Length == 0);
+        var mindWithSummary = Geometry.Switch(tree, Structure.Mind);
+        Check(mindWithSummary.Graphics.Length == 1);
+        mindWithSummary.Validate();
+        var mindScene = new Geometry(mindWithSummary);
+        Check((mindScene.Boxes[rootSummary.Members[0]].Center.X > mindScene.Boxes[map.RootId].Center.X) ==
+            (mindScene.Boxes[rootSummary.Members[1]].Center.X > mindScene.Boxes[map.RootId].Center.X));
+        var copiedRootGroup = ClipboardContent.Copy(tree, rootSummary.Members);
+        var mindTarget = Map.New();
+        var pastedRootGroup = ClipboardContent.Paste(mindTarget, copiedRootGroup, mindTarget.RootId, out _);
+        Check(pastedRootGroup.Graphics.Length == 1);
+        pastedRootGroup.Validate();
         var a = map.Nodes[1].Id;
         var b = map.Nodes[5].Id;
         Reject(() => map.Attach([a], b));
