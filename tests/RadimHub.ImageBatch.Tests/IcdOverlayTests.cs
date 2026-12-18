@@ -420,7 +420,7 @@ internal static class IcdOverlayTests
                 ("empty asset", new OverlayOperation(Guid.NewGuid(), Guid.Empty)),
                 ("pixels without size", step with { SizeMode = OverlaySizeMode.Pixels }),
                 ("pixels zero", step with { SizeMode = OverlaySizeMode.Pixels, Width = 0 }),
-                ("pixels too large", step with { SizeMode = OverlaySizeMode.Pixels, Width = 16_385 }),
+                ("pixels too large", step with { SizeMode = OverlaySizeMode.Pixels, Width = ImageProcessingLimits.DefaultMaxDimension + 1 }),
                 ("size outside pixel mode", step with { Width = 10 }),
                 ("percent zero", step with { SizeMode = OverlaySizeMode.PercentOfImage }),
                 ("percent too large", step with { SizeMode = OverlaySizeMode.PercentOfAsset, Percent = 1001 }),

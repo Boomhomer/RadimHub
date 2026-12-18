@@ -15,7 +15,9 @@ internal static class RasterPreflight
         uint pixels = r.L32(), header = r.L32();
         Supported(header is 40 or 52 or 56 or 108 or 124, "Nepodporovaná hlavička BMP.");
         Require(pixels >= 14 + header && pixels < r.Length, "Neplatný začátek pixelů BMP.");
-        int width = checked((int)r.L32()), height = Math.Abs(unchecked((int)r.L32()));
+        int rawWidth = unchecked((int)r.L32()), rawHeight = unchecked((int)r.L32());
+        Require(rawWidth > 0 && rawHeight != 0 && rawHeight != int.MinValue, "Neplatné rozměry BMP.");
+        int width = rawWidth, height = Math.Abs(rawHeight);
         var planesAndDepth = r.L32();
         Supported((planesAndDepth & 65535) == 1 && (planesAndDepth >> 16) is 1 or 4 or 8 or 16 or 24 or 32, "Nepodporovaný BMP pixel.");
         Supported(r.L32() is 0 or 1 or 2 or 3 or 6, "Nepodporovaná komprese BMP.");
@@ -43,8 +45,11 @@ internal static class RasterPreflight
             {
                 images++;
                 Validation.Require(preserveAnimation || images == 1, ImageErrorCode.UnsupportedAnimation, "Animovaný GIF není podporován.");
-                Validation.Require(images <= 32 && (long)images * width * height <= r.Limits.MaxPixels,
-                    ImageErrorCode.ResourceLimit, "Snímky GIF překračují pracovní rozpočet.");
+                Validation.Require(images <= ImageProcessingLimits.DefaultMaxFrames, ImageErrorCode.ResourceLimit,
+                    $"GIF překračuje limit {ImageProcessingLimits.DefaultMaxFrames} snímků.");
+                long framePixels = checked((long)images * width * height);
+                Validation.Require(framePixels <= r.Limits.MaxPixels, ImageErrorCode.ResourceLimit,
+                    $"Snímky GIF ({Validation.FormatMpx(framePixels)}) překračují pixelový limit {Validation.FormatMpx(r.Limits.MaxPixels)}.");
                 int left = Short(), top = Short(), w = Short(), h = Short();
                 Require(w > 0 && h > 0 && left + w <= width && top + h <= height, "Neplatné rozměry snímku GIF.");
                 Palette(r.U8()); Require(r.U8() is >= 2 and <= 8, "Neplatná velikost GIF LZW kódu.");
@@ -76,7 +81,8 @@ internal static class RasterPreflight
         for (uint pointer = Long(); pointer != 0; pointer = Long())
         {
             Require(visited.Add(pointer), "Opakovaný adresář TIFF.");
-            Validation.Require(visited.Count <= 32, ImageErrorCode.ResourceLimit, "TIFF překračuje limit 32 stránek.");
+            Validation.Require(visited.Count <= ImageProcessingLimits.DefaultMaxFrames, ImageErrorCode.ResourceLimit,
+                $"TIFF překračuje limit {ImageProcessingLimits.DefaultMaxFrames} stránek.");
             r.Seek(pointer);
             int entries = Short(), width = 0, height = 0, depth = 1;
             for (int i = 0; i < entries; i++)
@@ -103,8 +109,9 @@ internal static class RasterPreflight
             }
             Validation.Dimensions(width, height, r.Limits);
             Validation.Require(depth <= 8, ImageErrorCode.UnsupportedBitDepth, "TIFF nad 8 bitů na kanál nelze v enginu Q8 převést bez ztráty přesnosti.");
-            totalPixels += (long)width * height;
-            Validation.Require(totalPixels <= r.Limits.MaxPixels, ImageErrorCode.ResourceLimit, "Součet pixelů stránek TIFF překračuje limit.");
+            totalPixels = checked(totalPixels + (long)width * height);
+            Validation.Require(totalPixels <= r.Limits.MaxPixels, ImageErrorCode.ResourceLimit,
+                $"Součet pixelů stránek TIFF ({Validation.FormatMpx(totalPixels)}) překračuje limit {Validation.FormatMpx(r.Limits.MaxPixels)}.");
             first ??= new(ImageFileFormat.Tiff, width, height, depth);
         }
         Require(first is not null, "TIFF neobsahuje žádnou stránku.");

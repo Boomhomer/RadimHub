@@ -40,13 +40,14 @@ internal sealed class BatchPlan : IDisposable
     internal DateOnly NamingDate;
     private static bool Candidate(string path) => ImageFormats.IsImagePath(path);
 
-    internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
+    internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null, ImageProcessingLimits? limits = null)
     {
         Validation.Require(OperatingSystem.IsWindows() && Environment.Is64BitProcess, ImageErrorCode.UnsupportedPlatform, "Dávka vyžaduje Windows x64.");
         var settings = request.Settings;
-        Validation.Options(settings.Conversion, new ImageProcessingLimits());
-        if (settings.Pipeline is not null) Validation.Pipeline(settings.Conversion, settings.Pipeline, new ImageProcessingLimits(), conversion: true);
-        settings.TargetSize?.Validate(settings.Conversion, new ImageProcessingLimits());
+        var effectiveLimits = limits ?? new ImageProcessingLimits();
+        Validation.Options(settings.Conversion, effectiveLimits);
+        if (settings.Pipeline is not null) Validation.Pipeline(settings.Conversion, settings.Pipeline, effectiveLimits, conversion: true);
+        settings.TargetSize?.Validate(settings.Conversion, effectiveLimits);
         Validation.Require(!request.Inputs.IsDefaultOrEmpty && request.Inputs.Length <= settings.MaxSources && request.ProtectedSources.Length <= settings.MaxSources &&
             Enum.IsDefined(settings.OutputMode) && Enum.IsDefined(settings.CollisionPolicy) && settings.Workers is >= 1 and <= 8 &&
             settings.QueueCapacity is >= 1 and <= 256 && settings.MaxSources is >= 1 and <= 100_000,

@@ -48,6 +48,10 @@ internal static partial class XmlRestorePlanTests
     internal static void RegisterPathfinderPublished(Action<string, Action> run, string executable, string evidence) =>
         run("PF-D published Shell: Pathfinder start and clean exit", () => PublishedAcceptance(executable, evidence, "pathfinder-smoke"));
 
+    /// <summary>PRISM-PC: start the published Shell on isolated data, open Prism and exit cleanly.</summary>
+    internal static void RegisterPrismPublished(Action<string, Action> run, string executable, string evidence) =>
+        run("PRISM-PC published Shell: Prism start, open and clean exit", () => PublishedAcceptance(executable, evidence, "prism-smoke"));
+
     private static void PublishedAcceptance(string executable, string evidence, string scenario)
     {
         executable = Path.GetFullPath(executable);
@@ -63,7 +67,7 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         string backup = Path.Combine(root, "restore.json");
         SeedPublished(live, E7Local);
-        if (scenario == "pathfinder-smoke")
+        if (scenario is "pathfinder-smoke" or "prism-smoke")
         {
             if (!File.Exists(PublishedLinks(live))) RozcestnikIntegrationTests.CreateFile(PublishedLinks(live));
         }
@@ -119,10 +123,10 @@ internal static partial class XmlRestorePlanTests
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The published Shell did not launch.");
             try
             {
-                if (scenario == "pathfinder-smoke")
+                if (scenario is "pathfinder-smoke" or "prism-smoke")
                 {
                     Assert(process.WaitForExit(TimeSpan.FromSeconds(30)) && process.ExitCode == 0 && File.Exists(Path.Combine(root, "opened")) &&
-                        !File.Exists(Path.Combine(root, "error.txt")), "The published Pathfinder did not open and exit cleanly: " + PublishedError(root));
+                        !File.Exists(Path.Combine(root, "error.txt")), $"The published {scenario} did not open and exit cleanly: " + PublishedError(root));
                     return;
                 }
                 if (scenario.StartsWith("startup-", StringComparison.Ordinal))
@@ -311,6 +315,15 @@ internal static partial class XmlRestorePlanTests
                 var store = Member<ShellSettingsStore>(shell, "_settingsStore");
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
+                if (scenario == "prism-smoke")
+                {
+                    shell.OpenModule("ImageConverter");
+                    Application.DoEvents();
+                    Assert(shell.ActiveModuleId == "ImageConverter", "The published Prism module did not become active.");
+                    File.WriteAllText(Path.Combine(root, "opened"), shell.ActiveModuleId ?? "");
+                    shell.TrayIcon.ContextMenuStrip!.Items[4].PerformClick();
+                    return;
+                }
                 if (scenario == "pathfinder-smoke")
                 {
                     ShellUiTests.Capture(shell, Path.Combine(root, "home.png"));

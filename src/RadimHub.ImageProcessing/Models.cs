@@ -65,13 +65,33 @@ public sealed record ImageConversionOptions
 /// They do not reconfigure the native engine or other processors.</summary>
 public sealed record ImageProcessingLimits
 {
-    public long MaxInputBytes { get; init; } = 64L * 1024 * 1024;
-    public long MaxOutputBytes { get; init; } = 128L * 1024 * 1024;
-    public long MaxPixels { get; init; } = 32_000_000;
-    public int MaxDimension { get; init; } = 16_384;
-    public int MaxProfileBytes { get; init; } = 4 * 1024 * 1024;
-    public int MaxMetadataBytes { get; init; } = 8 * 1024 * 1024;
-    public int MaxContainerEntries { get; init; } = 4096;
+    public const long DefaultMaxInputBytes = 1L * 1024 * 1024 * 1024;
+    public const long DefaultMaxOutputBytes = 2L * 1024 * 1024 * 1024;
+    public const long DefaultMaxPixels = 250_000_000;
+    public const int DefaultMaxDimension = 32_768;
+    public const int DefaultMaxProfileBytes = 4 * 1024 * 1024;
+    public const int DefaultMaxMetadataBytes = 8 * 1024 * 1024;
+    public const int DefaultMaxContainerEntries = 4096;
+    public const int DefaultMaxFrames = 32;
+    /// <summary>Native VP8/VP8L 14-bit bitstream dimension ceiling of WebP.</summary>
+    public const int WebPMaxDimension = 16_383;
+
+    /// <summary>Separated preview limits: handles large photos (up to 100 Mpx / 512 MiB) while staying tighter than full conversion.</summary>
+    public static ImageProcessingLimits PreviewDefault { get; } = new()
+    {
+        MaxInputBytes = 512L * 1024 * 1024,
+        MaxOutputBytes = 256L * 1024 * 1024,
+        MaxPixels = 100_000_000,
+        MaxDimension = DefaultMaxDimension,
+    };
+
+    public long MaxInputBytes { get; init; } = DefaultMaxInputBytes;
+    public long MaxOutputBytes { get; init; } = DefaultMaxOutputBytes;
+    public long MaxPixels { get; init; } = DefaultMaxPixels;
+    public int MaxDimension { get; init; } = DefaultMaxDimension;
+    public int MaxProfileBytes { get; init; } = DefaultMaxProfileBytes;
+    public int MaxMetadataBytes { get; init; } = DefaultMaxMetadataBytes;
+    public int MaxContainerEntries { get; init; } = DefaultMaxContainerEntries;
 }
 
 public sealed record ImageProcessingError(ImageErrorCode Code, string Message, string? Detail = null);

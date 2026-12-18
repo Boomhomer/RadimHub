@@ -3,45 +3,59 @@ using RadimHub.ImageProcessing;
 
 namespace RadimHub.Modules.ImageConverter;
 
-// IC-D (RH-026): the editor of the "Insert graphic" step and the library page. The editor always shows the selected
-// instance; two graphic steps are two independent editors. Library changes are saved at once and are not part of the
-// working draft (Cancel does not undo an import); the steps only reference assets by their ID.
+// IC-D (RH-026) + PF-01: lazy editor of the "Insert graphic" step and lazy library page (Tab 4).
 internal sealed partial class ConverterSettingsPanel
 {
-    private readonly Button _addOverlay = StepButton("AddOverlayStep", "+ Vložit grafiku", "Přidat vložení grafiky z knihovny za vybraný krok");
-    private readonly Button _openLibrary = StepButton("OpenAssetLibrary", "Knihovna grafiky…", "Otevřít knihovnu grafických podkladů Prismu");
-    private readonly ComboBox _overlayAsset = Choice("OverlayAsset", "(knihovna je prázdná)");
-    private readonly Label _overlayAssetInfo = new ConverterLabel { Name = "OverlayAssetInfo", AutoSize = true, MaximumSize = new(320, 0) };
-    private readonly ComboBox _overlaySize = Choice("OverlaySizeMode", "Původní velikost podkladu", "Pixely", "Procenta obrázku", "Procenta podkladu");
-    private readonly NumericUpDown _overlayWidth = Number("OverlayWidth", 0, 16_384, 200);
-    private readonly NumericUpDown _overlayHeight = Number("OverlayHeight", 0, 16_384, 0);
-    private readonly NumericUpDown _overlayPercent = Decimal("OverlayPercent", 0.01m, (decimal)OverlayOperation.MaxPercent, 20);
-    private readonly ComboBox _overlayReference = Choice("OverlayReference", "Šířky obrázku", "Výšky obrázku", "Kratší strany obrázku", "Delší strany obrázku");
-    private readonly ComboBox _overlayMeasured = Choice("OverlayMeasured", "Šířka grafiky", "Výška grafiky");
-    private readonly AnchorPicker _overlayAnchor = new("OverlayAnchor");
-    private readonly ComboBox _overlayOffsetUnit = Choice("OverlayOffsetUnit", "Pixely (px)", "Procenta (%)");
-    private readonly NumericUpDown _overlayOffsetX = Decimal("OverlayOffsetX", -16_384, 16_384, 0);
-    private readonly NumericUpDown _overlayOffsetY = Decimal("OverlayOffsetY", -16_384, 16_384, 0);
-    private readonly ComboBox _overlayOffsetReference = Choice("OverlayOffsetReference", "Příslušné strany (X ze šířky, Y z výšky)", "Kratší strany obrázku");
-    private readonly NumericUpDown _overlayOpacity = Number("OverlayOpacity", 0, 100, 100);
-    private readonly ComboBox _overlayFilter = Choice("OverlayFilter", "Lanczos (výchozí)", "Mitchell", "Bikubický (Catmull-Rom)", "Bilineární", "Nejbližší soused");
-    private readonly CheckBox _overlayClip = Check("OverlayClip", "Přesah přes okraj oříznout (jinak se konverze odmítne)");
-    private readonly Label _overlayHelp = new ConverterLabel
-    {
-        Name = "OverlayHelp", AutoSize = true, MaximumSize = new(320, 0),
-        Text = "Grafika se vloží v pořadí kroků a zachová svůj poměr stran. Odsazení míří od zvoleného okraje dovnitř obrázku."
-    };
-    private readonly PrismAssetPanel _library = new();
+    private Button? _addOverlay, _openLibrary;
+    private bool _overlayBuilt;
+    private ComboBox? _overlayAsset, _overlaySize, _overlayReference, _overlayMeasured, _overlayOffsetUnit, _overlayOffsetReference, _overlayFilter;
+    private Label? _overlayAssetInfo, _overlayHelp;
+    private NumericUpDown? _overlayWidth, _overlayHeight, _overlayPercent, _overlayOffsetX, _overlayOffsetY, _overlayOpacity;
+    private AnchorPicker? _overlayAnchor;
+    private CheckBox? _overlayClip;
+    private PrismAssetPanel? _library;
     private readonly List<Guid> _assetIds = [];
     private PrismAssetLibrary? _assets;
     private TabPage? _libraryPage;
+    private bool _assetsLoaded;
 
-    private Control[] OverlayEditors => [_overlayAsset, _overlaySize, _overlayWidth, _overlayHeight, _overlayPercent, _overlayReference,
-        _overlayMeasured, _overlayOffsetUnit, _overlayOffsetX, _overlayOffsetY, _overlayOffsetReference, _overlayOpacity, _overlayFilter, _overlayClip];
-
-    /// <summary>Adds the editor of the graphic step to the editing page, below the IC-C editors.</summary>
-    private void AddOverlayFields()
+    private void CreateOverlayActionButtons()
     {
+        _addOverlay = StepButton("AddOverlayStep", "+ Vložit grafiku", "Přidat vložení grafiky z knihovny za vybraný krok");
+        _openLibrary = StepButton("OpenAssetLibrary", "Knihovna grafiky…", "Otevřít knihovnu grafických podkladů Prismu");
+    }
+
+    private void WireOverlayActionButtons()
+    {
+        _addOverlay!.Click += (_, _) => AddOverlay();
+        _openLibrary!.Click += (_, _) => OpenLibrary();
+    }
+
+    private void BuildOverlayEditor()
+    {
+        _overlayBuilt = true;
+        _overlayAsset = Choice("OverlayAsset", "(knihovna je prázdná)");
+        _overlayAssetInfo = new ConverterLabel { Name = "OverlayAssetInfo", AutoSize = true, MaximumSize = new(320, 0) };
+        _overlaySize = Choice("OverlaySizeMode", "Původní velikost podkladu", "Pixely", "Procenta obrázku", "Procenta podkladu");
+        _overlayWidth = Number("OverlayWidth", 0, ImageProcessingLimits.DefaultMaxDimension, 200);
+        _overlayHeight = Number("OverlayHeight", 0, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _overlayPercent = Decimal("OverlayPercent", 0.01m, (decimal)OverlayOperation.MaxPercent, 20);
+        _overlayReference = Choice("OverlayReference", "Šířky obrázku", "Výšky obrázku", "Kratší strany obrázku", "Delší strany obrázku");
+        _overlayMeasured = Choice("OverlayMeasured", "Šířka grafiky", "Výška grafiky");
+        _overlayAnchor = new AnchorPicker("OverlayAnchor");
+        _overlayOffsetUnit = Choice("OverlayOffsetUnit", "Pixely (px)", "Procenta (%)");
+        _overlayOffsetX = Decimal("OverlayOffsetX", -ImageProcessingLimits.DefaultMaxDimension, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _overlayOffsetY = Decimal("OverlayOffsetY", -ImageProcessingLimits.DefaultMaxDimension, ImageProcessingLimits.DefaultMaxDimension, 0);
+        _overlayOffsetReference = Choice("OverlayOffsetReference", "Příslušné strany (X ze šířky, Y z výšky)", "Kratší strany obrázku");
+        _overlayOpacity = Number("OverlayOpacity", 0, 100, 100);
+        _overlayFilter = Choice("OverlayFilter", "Lanczos (výchozí)", "Mitchell", "Bikubický (Catmull-Rom)", "Bilineární", "Nejbližší soused");
+        _overlayClip = Check("OverlayClip", "Přesah přes okraj oříznout (jinak se konverze odmítne)");
+        _overlayHelp = new ConverterLabel
+        {
+            Name = "OverlayHelp", AutoSize = true, MaximumSize = new(320, 0),
+            Text = "Grafika se vloží v pořadí kroků a zachová svůj poměr stran. Odsazení míří od zvoleného okraje dovnitř obrázku."
+        };
+
         Field("Grafika z knihovny", _overlayAsset); Add(_overlayAssetInfo);
         Field("Velikost grafiky", _overlaySize);
         Field("Šířka grafiky (px, 0 = podle poměru)", _overlayWidth); Field("Výška grafiky (px, 0 = podle poměru)", _overlayHeight);
@@ -51,48 +65,66 @@ internal sealed partial class ConverterSettingsPanel
         Field("Procenta odsazení z", _overlayOffsetReference);
         Field("Krytí (0–100 %)", _overlayOpacity); Field("Algoritmus převzorkování grafiky", _overlayFilter); Add(_overlayClip);
         Add(_overlayHelp);
-    }
 
-    /// <summary>The library page: management of the assets, saved immediately.</summary>
-    private void AddLibraryPage()
-    {
-        Group("Grafika");
-        _libraryPage = _tabs.TabPages[^1];
-        Add(_library);
-    }
-
-    private void WireOverlay()
-    {
+        WireAction(EditGeometry, _overlayAsset, _overlaySize, _overlayWidth, _overlayHeight, _overlayPercent, _overlayReference,
+            _overlayMeasured, _overlayOffsetUnit, _overlayOffsetX, _overlayOffsetY, _overlayOffsetReference, _overlayOpacity, _overlayFilter, _overlayClip);
         _overlayAnchor.ValueChanged += (_, _) => EditGeometry();
         _overlayAsset.SelectedIndexChanged += (_, _) => ShowAssetInfo();
-        _addOverlay.Click += (_, _) => AddOverlay();
-        _openLibrary.Click += (_, _) => OpenLibrary();
-        _library.Changed += (_, _) => AssetsChanged();
+
+        EnsureAssetsLoaded();
+        FillAssets(SelectedStep is OverlayOperation overlay ? overlay.AssetId : null);
     }
 
-    /// <summary>Connects the library of the module; the editor lists its assets and the library page manages them.</summary>
+    /// <summary>The library page (Tab 4): management of the assets, built lazily on first open.</summary>
+    private void BuildLibraryTab()
+    {
+        _library = new PrismAssetPanel();
+        Add(_library);
+        _library.Changed += (_, _) => AssetsChanged();
+        if (_assets is not null) _library.Attach(_assets);
+    }
+
+    /// <summary>Connects the library of the module without eagerly creating UI controls or reading disk at startup.</summary>
     internal void UseAssets(PrismAssetLibrary library)
     {
         _assets = library;
-        _library.Attach(library);
-        AssetsChanged();
+        _assetsLoaded = false;
+        if (_tabBuilt[4] && _library is not null) _library.Attach(library);
+        if (_overlayBuilt || _tabBuilt[1]) AssetsChanged();
     }
 
-    internal PrismAssetPanel Library => _library;
+    internal PrismAssetPanel Library
+    {
+        get
+        {
+            EnsureAdvancedShell();
+            EnsureTabBuilt(4);
+            return _library!;
+        }
+    }
 
     internal void OpenLibrary()
     {
-        if (_libraryPage is not null) _tabs.SelectedTab = _libraryPage;
-        _library.Reload();
+        EnsureAdvancedShell();
+        EnsureTabBuilt(4);
+        if (_libraryPage is not null && _tabs is not null) _tabs.SelectedTab = _libraryPage;
+        _library!.Reload();
     }
 
     private IReadOnlyList<PrismAsset> _assetList = [];
 
+    private void EnsureAssetsLoaded()
+    {
+        if (_assetsLoaded) return;
+        ReloadAssets();
+    }
+
     /// <summary>The assets read at the last library change; the editor does not read the library on every edit.</summary>
-    private IReadOnlyList<PrismAsset> ListAssets() => _assetList;
+    private IReadOnlyList<PrismAsset> ListAssets() { EnsureAssetsLoaded(); return _assetList; }
 
     private void ReloadAssets()
     {
+        _assetsLoaded = true;
         if (_assets is null) { _assetList = []; return; }
         try { _assetList = _assets.List(); }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException) { _assetList = []; }
@@ -102,15 +134,19 @@ internal sealed partial class ConverterSettingsPanel
     private void AssetsChanged()
     {
         ReloadAssets();
-        bool ready = _ready; _ready = false;
-        try { FillAssets(SelectedStep is OverlayOperation overlay ? overlay.AssetId : null); }
-        finally { _ready = ready; }
+        if (_overlayBuilt)
+        {
+            bool ready = _ready; _ready = false;
+            try { FillAssets(SelectedStep is OverlayOperation overlay ? overlay.AssetId : null); }
+            finally { _ready = ready; }
+        }
         RefreshSteps();
         UpdateSettings();
     }
 
     private void FillAssets(Guid? selected)
     {
+        if (!_overlayBuilt || _overlayAsset is null) return;
         var assets = ListAssets();
         _assetIds.Clear();
         _overlayAsset.BeginUpdate();
@@ -125,10 +161,11 @@ internal sealed partial class ConverterSettingsPanel
         ShowAssetInfo();
     }
 
-    private Guid SelectedAssetId => _overlayAsset.SelectedIndex >= 0 && _overlayAsset.SelectedIndex < _assetIds.Count ? _assetIds[_overlayAsset.SelectedIndex] : Guid.Empty;
+    private Guid SelectedAssetId => _overlayAsset is not null && _overlayAsset.SelectedIndex >= 0 && _overlayAsset.SelectedIndex < _assetIds.Count ? _assetIds[_overlayAsset.SelectedIndex] : Guid.Empty;
 
     private void ShowAssetInfo()
     {
+        if (!_overlayBuilt || _overlayAssetInfo is null) return;
         var id = SelectedAssetId;
         var asset = id == Guid.Empty ? null : ListAssets().FirstOrDefault(a => a.Id == id);
         _overlayAssetInfo.Text = asset is null
@@ -144,7 +181,7 @@ internal sealed partial class ConverterSettingsPanel
         if (assets.Count == 0)
         {
             OpenLibrary();
-            _library.ShowMessage("Knihovna je prázdná. Importujte grafiku (PNG s průhledností, JPEG, WebP…) a pak krok přidejte znovu.");
+            _library!.ShowMessage("Knihovna je prázdná. Importujte grafiku (PNG s průhledností, JPEG, WebP…) a pak krok přidejte znovu.");
             return;
         }
         // A common start: a logo in the bottom right corner, a fifth of the shorter side, 3 % from the edges.
@@ -158,66 +195,69 @@ internal sealed partial class ConverterSettingsPanel
 
     private void ShowOverlay(Action<Control, bool> show)
     {
+        if (!_overlayBuilt) return;
         bool overlay = SelectedStep is OverlayOperation;
-        var mode = (OverlaySizeMode)Math.Max(0, _overlaySize.SelectedIndex);
-        bool percentOffset = _overlayOffsetUnit.SelectedIndex == 1;
-        show(_overlayAsset, overlay); _overlayAssetInfo.Visible = overlay;
+        var mode = (OverlaySizeMode)Math.Max(0, _overlaySize!.SelectedIndex);
+        bool percentOffset = _overlayOffsetUnit!.SelectedIndex == 1;
+        show(_overlayAsset!, overlay); _overlayAssetInfo!.Visible = overlay;
         show(_overlaySize, overlay);
-        show(_overlayWidth, overlay && mode == OverlaySizeMode.Pixels); show(_overlayHeight, overlay && mode == OverlaySizeMode.Pixels);
-        show(_overlayPercent, overlay && mode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset);
-        show(_overlayReference, overlay && mode == OverlaySizeMode.PercentOfImage);
-        show(_overlayMeasured, overlay && mode == OverlaySizeMode.PercentOfImage);
-        _captions[_overlayPercent].Text = mode == OverlaySizeMode.PercentOfAsset ? "Velikost (% původní velikosti podkladu)" : "Velikost (%)";
-        show(_overlayAnchor, overlay); show(_overlayOffsetUnit, overlay);
-        show(_overlayOffsetX, overlay); show(_overlayOffsetY, overlay);
-        show(_overlayOffsetReference, overlay && percentOffset);
+        show(_overlayWidth!, overlay && mode == OverlaySizeMode.Pixels); show(_overlayHeight!, overlay && mode == OverlaySizeMode.Pixels);
+        show(_overlayPercent!, overlay && mode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset);
+        show(_overlayReference!, overlay && mode == OverlaySizeMode.PercentOfImage);
+        show(_overlayMeasured!, overlay && mode == OverlaySizeMode.PercentOfImage);
+        _captions[_overlayPercent!].Text = mode == OverlaySizeMode.PercentOfAsset ? "Velikost (% původní velikosti podkladu)" : "Velikost (%)";
+        show(_overlayAnchor!, overlay); show(_overlayOffsetUnit, overlay);
+        show(_overlayOffsetX!, overlay); show(_overlayOffsetY!, overlay);
+        show(_overlayOffsetReference!, overlay && percentOffset);
         string unit = percentOffset ? " (%)" : " (px)";
-        _captions[_overlayOffsetX].Text = "Odsazení vodorovně" + unit; _captions[_overlayOffsetY].Text = "Odsazení svisle" + unit;
-        foreach (var control in new[] { _overlayOffsetX, _overlayOffsetY }) control.DecimalPlaces = percentOffset ? 2 : 0;
-        show(_overlayOpacity, overlay); show(_overlayFilter, overlay && mode != OverlaySizeMode.Original); show(_overlayClip, overlay);
-        _overlayHelp.Visible = overlay;
+        _captions[_overlayOffsetX!].Text = "Odsazení vodorovně" + unit; _captions[_overlayOffsetY!].Text = "Odsazení svisle" + unit;
+        foreach (var control in new[] { _overlayOffsetX!, _overlayOffsetY! }) control.DecimalPlaces = percentOffset ? 2 : 0;
+        show(_overlayOpacity!, overlay); show(_overlayFilter!, overlay && mode != OverlaySizeMode.Original); show(_overlayClip!, overlay);
+        _overlayHelp!.Visible = overlay;
     }
 
     private void LoadOverlay(OverlayOperation o)
     {
-        _stepEnabled.Checked = o.Enabled;
+        if (!_overlayBuilt) return;
+        _stepEnabled!.Checked = o.Enabled;
         FillAssets(o.AssetId);
-        _overlaySize.SelectedIndex = (int)o.SizeMode;
-        _overlayWidth.Value = Math.Clamp(o.Width ?? 0, 0, 16_384); _overlayHeight.Value = Math.Clamp(o.Height ?? 0, 0, 16_384);
-        if (o.SizeMode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset) Set(_overlayPercent, o.Percent);
-        _overlayReference.SelectedIndex = (int)o.Reference; _overlayMeasured.SelectedIndex = (int)o.Measured;
-        _overlayAnchor.Value = o.Anchor;
-        _overlayOffsetUnit.SelectedIndex = (int)o.OffsetUnit;
-        _overlayOffsetX.DecimalPlaces = _overlayOffsetY.DecimalPlaces = o.OffsetUnit == GeometryUnit.Percent ? 2 : 0;
+        _overlaySize!.SelectedIndex = (int)o.SizeMode;
+        _overlayWidth!.Value = Math.Clamp(o.Width ?? 0, (int)_overlayWidth.Minimum, (int)_overlayWidth.Maximum);
+        _overlayHeight!.Value = Math.Clamp(o.Height ?? 0, (int)_overlayHeight.Minimum, (int)_overlayHeight.Maximum);
+        if (o.SizeMode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset) Set(_overlayPercent!, o.Percent);
+        _overlayReference!.SelectedIndex = (int)o.Reference; _overlayMeasured!.SelectedIndex = (int)o.Measured;
+        _overlayAnchor!.Value = o.Anchor;
+        _overlayOffsetUnit!.SelectedIndex = (int)o.OffsetUnit;
+        _overlayOffsetX!.DecimalPlaces = _overlayOffsetY!.DecimalPlaces = o.OffsetUnit == GeometryUnit.Percent ? 2 : 0;
         Set(_overlayOffsetX, o.OffsetX); Set(_overlayOffsetY, o.OffsetY);
-        _overlayOffsetReference.SelectedIndex = (int)o.OffsetReference;
-        _overlayOpacity.Value = Math.Clamp(o.Opacity, 0, 100);
-        _overlayFilter.SelectedIndex = (int)o.Filter;
-        _overlayClip.Checked = o.Overflow == OverlayOverflow.Clip;
+        _overlayOffsetReference!.SelectedIndex = (int)o.OffsetReference;
+        _overlayOpacity!.Value = Math.Clamp(o.Opacity, 0, 100);
+        _overlayFilter!.SelectedIndex = (int)o.Filter;
+        _overlayClip!.Checked = o.Overflow == OverlayOverflow.Clip;
     }
 
     /// <summary>The selected graphic step with the values of its editor: only the fields of the chosen mode are set.</summary>
     private OverlayOperation ReadOverlay(OverlayOperation o)
     {
-        var mode = (OverlaySizeMode)Math.Max(0, _overlaySize.SelectedIndex);
+        var mode = (OverlaySizeMode)Math.Max(0, _overlaySize!.SelectedIndex);
         bool pixels = mode == OverlaySizeMode.Pixels, percent = mode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset;
-        bool ofImage = mode == OverlaySizeMode.PercentOfImage, percentOffset = _overlayOffsetUnit.SelectedIndex == 1;
+        bool ofImage = mode == OverlaySizeMode.PercentOfImage, percentOffset = _overlayOffsetUnit!.SelectedIndex == 1;
         var asset = SelectedAssetId;
-        return new OverlayOperation(o.Id, asset == Guid.Empty ? o.AssetId : asset, _stepEnabled.Checked)
+        return new OverlayOperation(o.Id, asset == Guid.Empty ? o.AssetId : asset, _stepEnabled!.Checked)
         {
             SizeMode = mode,
-            Width = pixels && _overlayWidth.Value > 0 ? (int)_overlayWidth.Value : null,
-            Height = pixels && _overlayHeight.Value > 0 ? (int)_overlayHeight.Value : null,
-            Percent = percent ? (double)_overlayPercent.Value : 0,
-            Reference = ofImage ? (OverlayReference)Math.Max(0, _overlayReference.SelectedIndex) : OverlayReference.ImageWidth,
-            Measured = ofImage ? (OverlayDimension)Math.Max(0, _overlayMeasured.SelectedIndex) : OverlayDimension.Width,
-            Anchor = _overlayAnchor.Value,
+            Width = pixels && _overlayWidth!.Value > 0 ? (int)_overlayWidth.Value : null,
+            Height = pixels && _overlayHeight!.Value > 0 ? (int)_overlayHeight.Value : null,
+            Percent = percent ? (double)_overlayPercent!.Value : 0,
+            Reference = ofImage ? (OverlayReference)Math.Max(0, _overlayReference!.SelectedIndex) : OverlayReference.ImageWidth,
+            Measured = ofImage ? (OverlayDimension)Math.Max(0, _overlayMeasured!.SelectedIndex) : OverlayDimension.Width,
+            Anchor = _overlayAnchor!.Value,
             OffsetUnit = percentOffset ? GeometryUnit.Percent : GeometryUnit.Pixels,
-            OffsetX = Value(_overlayOffsetX, !percentOffset), OffsetY = Value(_overlayOffsetY, !percentOffset),
-            OffsetReference = percentOffset ? (OverlayOffsetReference)Math.Max(0, _overlayOffsetReference.SelectedIndex) : OverlayOffsetReference.MatchingSide,
-            Opacity = (int)_overlayOpacity.Value,
-            Filter = (ResampleFilter)Math.Max(0, _overlayFilter.SelectedIndex),
-            Overflow = _overlayClip.Checked ? OverlayOverflow.Clip : OverlayOverflow.Reject,
+            OffsetX = Value(_overlayOffsetX!, !percentOffset), OffsetY = Value(_overlayOffsetY!, !percentOffset),
+            OffsetReference = percentOffset ? (OverlayOffsetReference)Math.Max(0, _overlayOffsetReference!.SelectedIndex) : OverlayOffsetReference.MatchingSide,
+            Opacity = (int)_overlayOpacity!.Value,
+            Filter = (ResampleFilter)Math.Max(0, _overlayFilter!.SelectedIndex),
+            Overflow = _overlayClip!.Checked ? OverlayOverflow.Clip : OverlayOverflow.Reject,
         };
     }
 

@@ -10,7 +10,13 @@ internal sealed class TemporaryFile : IDisposable
         Stream = new FileStream(Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
             65536, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
     }
-    public void Dispose() => Stream.Dispose();
+    public void Dispose()
+    {
+        Stream.Dispose();
+        try { if (File.Exists(Path)) File.Delete(Path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 }
 
 internal sealed class DestinationTemporary : IDisposable
@@ -35,7 +41,8 @@ internal sealed class InputLease : IDisposable
         {
             long start = source.Position, remaining = source.Length - start;
             Validation.Require(start >= 0 && remaining >= 0, ImageErrorCode.InvalidStream, "Neplatná pozice vstupního streamu.");
-            Validation.Require(remaining <= limits.MaxInputBytes, ImageErrorCode.ResourceLimit, "Vstupní soubor překračuje velikostní limit.");
+            Validation.Require(remaining <= limits.MaxInputBytes, ImageErrorCode.ResourceLimit,
+                $"Vstupní soubor má {Validation.FormatBytes(remaining)}, což překračuje limit {Validation.FormatBytes(limits.MaxInputBytes)}. Zmenšete soubor nebo zvolte menší zdroj.");
             return new(new WindowStream(source, start, remaining, token), null);
         }
         var temp = new TemporaryFile();
@@ -45,7 +52,8 @@ internal sealed class InputLease : IDisposable
             while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
             {
                 token.ThrowIfCancellationRequested(); total += read;
-                Validation.Require(total <= limits.MaxInputBytes, ImageErrorCode.ResourceLimit, "Vstupní stream překračuje velikostní limit.");
+                Validation.Require(total <= limits.MaxInputBytes, ImageErrorCode.ResourceLimit,
+                    $"Vstupní stream překročil velikostní limit {Validation.FormatBytes(limits.MaxInputBytes)}. Zmenšete soubor nebo zvolte menší zdroj.");
                 await temp.Stream.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
             }
             temp.Stream.Position = 0;
@@ -98,7 +106,8 @@ internal sealed class LimitedOutput(Stream inner, long limit, CancellationToken 
     private void Range(bool valid)
     {
         if (valid) return;
-        Failure ??= new(ImageErrorCode.ResourceLimit, "Výstup překračuje velikostní limit.");
+        Failure ??= new(ImageErrorCode.ResourceLimit,
+            $"Výstupní soubor překročil velikostní limit {Validation.FormatBytes(limit)}. Snižte kvalitu, zvolte ztrátovou kompresi nebo zmenšete rozměry.");
         throw new ProcessingFailure(Failure.Code, Failure.Message);
     }
     public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));

@@ -62,7 +62,8 @@ public sealed record ImageRenderedPreview(ImagePreviewKind Kind, byte[]? Png, in
 public sealed class ImagePreviewRenderer
 {
     private readonly ImageProcessingLimits _limits;
-    public ImagePreviewRenderer(ImageProcessingLimits? limits = null) => _limits = limits ?? new();
+    /// <summary>Uses separated preview limits (<see cref="ImageProcessingLimits.PreviewDefault"/>) unless custom limits are supplied.</summary>
+    public ImagePreviewRenderer(ImageProcessingLimits? limits = null) => _limits = limits ?? ImageProcessingLimits.PreviewDefault;
 
     public Task<ImageRenderedPreview> RenderAsync(string path, ImagePreviewRequest request, CancellationToken cancellationToken = default)
     {
@@ -129,17 +130,18 @@ public sealed class ImagePreviewRenderer
         Validation.Require(pipeline is not null && pipeline.Operations.Any(o => o?.Id == request.StepId), ImageErrorCode.InvalidOptions,
             "Upravovaný krok v nastavení úprav neexistuje.");
         var before = new ImageEditPipeline(pipeline!.Operations.TakeWhile(o => o.Id != request.StepId)).WithAssets(pipeline.Assets);
-        using var encoded = new MemoryStream();
+        EngineRuntime.EnsureInitialized();
+        using var encoded = new TemporaryFile();
         var options = new ImageConversionOptions { Format = ImageFileFormat.Png, PngCompression = 1 };
-        var result = await processor.ConvertPageAsync(source, encoded, options, before, 0, token).ConfigureAwait(false);
+        var result = await processor.ConvertPageAsync(source, encoded.Stream, options, before, 0, token).ConfigureAwait(false);
         if (!result.Succeeded) return new(request.Kind, null, 0, 0, 0, 0, sourceBytes, [], result.Error) { Pages = info.FrameCount };
-        encoded.Position = 0;
-        var display = await DecodeAsync(encoded, ImageFileFormat.Png, request.MaxDisplayPixels, token).ConfigureAwait(false);
+        encoded.Stream.Position = 0;
+        var display = await DecodeAsync(encoded.Stream, ImageFileFormat.Png, request.MaxDisplayPixels, token).ConfigureAwait(false);
         return new(request.Kind, display.Png, display.Width, display.Height, result.Image!.Width, result.Image.Height, sourceBytes, result.Image.Warnings, null)
         { Format = ImageFileFormat.Png, Pages = info.FrameCount };
     }
 
-    /// <summary>The conversion of the batch to memory, then the encoded bytes decoded for display.</summary>
+    /// <summary>The conversion of the batch spooled to a temporary file (no full-size RAM copy), then decoded for display.</summary>
     private async Task<ImageRenderedPreview> ResultAsync(ImageProcessor processor, FileStream source, ImageInformation info,
         ImagePreviewRequest request, long sourceBytes, CancellationToken token)
     {
@@ -148,12 +150,13 @@ public sealed class ImagePreviewRenderer
         bool estimated = target is not null && !request.ExactTargetSize;
         // The estimate encodes once at the highest quality the target size may use; it never claims to meet the target.
         if (estimated) { options = options with { Quality = target!.MaxQuality ?? options.Quality }; target = null; }
-        using var encoded = new MemoryStream();
-        var result = await processor.ConvertPageAsync(source, encoded, options, request.Pipeline, 0, token, target).ConfigureAwait(false);
+        EngineRuntime.EnsureInitialized();
+        using var encoded = new TemporaryFile();
+        var result = await processor.ConvertPageAsync(source, encoded.Stream, options, request.Pipeline, 0, token, target).ConfigureAwait(false);
         if (!result.Succeeded) return new(request.Kind, null, 0, 0, 0, 0, sourceBytes, [], result.Error) { Pages = info.FrameCount, Format = options.Format };
         var image = result.Image!;
-        encoded.Position = 0;
-        var display = await DecodeAsync(encoded, options.Format, request.MaxDisplayPixels, token).ConfigureAwait(false);
+        encoded.Stream.Position = 0;
+        var display = await DecodeAsync(encoded.Stream, options.Format, request.MaxDisplayPixels, token).ConfigureAwait(false);
         return new(request.Kind, display.Png, display.Width, display.Height, image.Width, image.Height, sourceBytes, image.Warnings, null)
         {
             Format = options.Format, EncodedBytes = image.BytesWritten, TargetSize = image.TargetSize, Estimated = estimated, Pages = info.FrameCount,
@@ -168,18 +171,16 @@ public sealed class ImagePreviewRenderer
     internal async Task<(byte[] Png, int Width, int Height)> DecodeAsync(Stream encoded, ImageFileFormat format, long maxPixels, CancellationToken token)
     {
         EngineRuntime.EnsureInitialized();
-        await EngineRuntime.Admission.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() => DecodeCore(encoded, format, maxPixels, token), CancellationToken.None).ConfigureAwait(false);
-        }
-        finally { EngineRuntime.Admission.Release(); }
+        var header = await Task.Run(() => Preflight.Inspect(encoded, _limits, token), CancellationToken.None).ConfigureAwait(false);
+        OperationCost cost = OperationCost.ForImage(checked((long)header.Width * header.Height), encoded.Length,
+            EngineRuntime.Budget.NativeMemoryCeiling, hasOutputSpool: false, hasTargetSearch: false, label: "náhled");
+        using var budget = await EngineRuntime.Budget.AcquireAsync(cost, token).ConfigureAwait(false);
+        return await Task.Run(() => DecodeCore(encoded, header, maxPixels, token), CancellationToken.None).ConfigureAwait(false);
     }
 
-    private (byte[] Png, int Width, int Height) DecodeCore(Stream encoded, ImageFileFormat format, long maxPixels, CancellationToken token)
+    private (byte[] Png, int Width, int Height) DecodeCore(Stream encoded, ContainerInfo header, long maxPixels, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var header = Preflight.Inspect(encoded, _limits, token);
         int warnings = 0;
         using var image = new MagickImage();
         image.Warning += (_, warning) => { if (NativeWarnings.Counts(warning)) Interlocked.Increment(ref warnings); };

@@ -189,7 +189,7 @@ internal static class IccGeometryTests
         await test("IC-C RH-005: invalid ratio, Contain without a size and limits are refused before allocation, also when disabled", async () =>
         {
             using var t = new TestDirectory();
-            string source = Solid(t, "square.png", 200, 200, "#ff0000");
+            string source = Solid(t, "square.png", 400, 400, "#ff0000");
             ResizeOperation Aspect(AspectRatio? ratio, AspectFit fit, bool enabled = true) =>
                 Step(new() { Mode = ImageResizeMode.AspectRatio }) with { Ratio = ratio, Fit = fit, Enabled = enabled };
             foreach (var step in new[]
@@ -204,10 +204,10 @@ internal static class IccGeometryTests
                 Step(new() { Mode = ImageResizeMode.Pad, Width = 10, Height = 10 }) with { PadAnchor = (CropAnchor)42, Enabled = false },
             })
                 Check(new ImageEditPipeline([step]).Problems().Count == 1, "Accepted: " + step);
-            // 100 : 1 padding of a 200 × 200 image needs 20 000 px: refused as a resource limit, nothing allocated.
+            // 100 : 1 padding of a 400 × 400 image needs 40 000 px (> 32 768 px): refused as a resource limit, nothing allocated.
             var (result, _) = await Execute(source, new([Aspect(new(100, 1), AspectFit.Pad)]));
             Check(result.Error is { Code: ImageErrorCode.ResourceLimit }, "Limit: " + result.Error);
-            var info = new ImageInformation(ImageFileFormat.Png, 200, 200, 8, false, 1, "sRGB", false);
+            var info = new ImageInformation(ImageFileFormat.Png, 400, 400, 8, false, 1, "sRGB", false);
             Check(Processor.PredictSize(info, Png, new([Aspect(new(100, 1), AspectFit.Pad)])) is null, "Prediction of an over-limit box");
         });
 

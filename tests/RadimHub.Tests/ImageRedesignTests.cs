@@ -395,7 +395,7 @@ internal static class ImageRedesignTests
         string folder = Path.Combine(s.Root, "Zvolená složka");
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = folder;
-        Find<CheckBox>(s.View, "PreserveTree").Checked = true;
+        Edit(s, dialog => Find<CheckBox>(dialog, "PreserveTree").Checked = true, true);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
         Load(s, new ImageBatchInput(s.A));
         s.View.StartBatch(); Finish(s);
@@ -594,7 +594,7 @@ internal static class ImageRedesignTests
         Load(s, new ImageBatchInput(s.Images)); Select(s, 1); Pump(() => s.View.PreviewImage is not null);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "Hotové fotografie");
-        Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 1;
+        Edit(s, dialog => Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = 1, true);
         foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 0;

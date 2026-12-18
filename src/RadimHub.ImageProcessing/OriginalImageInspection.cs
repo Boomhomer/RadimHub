@@ -17,14 +17,14 @@ public sealed partial class ImageProcessor
     /// <summary>Validates an original raster without encoding or modifying the input.</summary>
     public async Task<OriginalImageInspection> ValidateRasterOriginalAsync(Stream input, CancellationToken cancellation = default)
     {
-        bool admitted = false;
         try
         {
             cancellation.ThrowIfCancellationRequested();
             EngineRuntime.EnsureInitialized();
-            await EngineRuntime.Admission.WaitAsync(cancellation).ConfigureAwait(false);
-            admitted = true;
             using var lease = await InputLease.OpenAsync(input, _limits, cancellation).ConfigureAwait(false);
+            OperationCost cost = OperationCost.ForImage(Math.Min(_limits.MaxPixels, 16_000_000), lease.Stream.Length,
+                EngineRuntime.Budget.NativeMemoryCeiling, hasOutputSpool: false, hasTargetSearch: false, label: "validace originálu");
+            using var budget = await EngineRuntime.Budget.AcquireAsync(cost, cancellation).ConfigureAwait(false);
             var result = await Task.Run(() => ValidateOriginalCore(lease.Stream, cancellation), CancellationToken.None).ConfigureAwait(false);
             return new(result, null);
         }
@@ -33,7 +33,6 @@ public sealed partial class ImageProcessor
             cancellation.ThrowIfCancellationRequested();
             return new(null, Map(error));
         }
-        finally { if (admitted) EngineRuntime.Admission.Release(); }
     }
 
     private OriginalImageInformation ValidateOriginalCore(Stream stream, CancellationToken token)

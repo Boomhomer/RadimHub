@@ -1,5 +1,13 @@
 # Image Converter
 
+## 0.10.0 – 2026-12-18
+
+Etapa **PRISM-PC (Performance & Capacity)**:
+
+- **Rychlý start (PF-01):** líná inicializace rozšířených záložek a editorů kroků v `ConverterSettingsPanel` (odložené `WireAdvanced()` a čistý doménový stav nastavení). Otevření Prismu v Release sestavení zrychleno o **61,2 % – 71,9 %** (medián 2 043–2 190 ms → 595–794 ms; samotný `ConverterSettingsPanel` −96,6 %, počet prvků při startu 409 → 76).
+- **Vyšší kapacita konverzí (`RadimHub.ImageProcessing` 0.3.0):** sjednocené limity až do 1 GiB vstupu, 2 GiB výstupu, 250 Mpx a 32 768 px na stranu (`WebP` 16 383 px), zvýšené rozmezí rozměrů a cílové velikosti v profilech i editorech, oddělené limity náhledu (`PreviewDefault`) a přesnější česká diagnostika limitů a prostředků.
+- **Zbývající kapacitní omezení:** maxima jsou horními stropy, nikoli zárukou zpracování libovolné kombinace na omezeném hardwaru; formát WebP zůstává omezen kodekem na 16 383 × 16 383 px; operace podléhají dostupné RAM a volnému místu na disku s 2 GiB rezervou (při nedostatku jsou bezpečně odmítnuty); původní uživatelský ~15 MB PNG soubor nebyl k dispozici.
+
 ## 0.9.0 – 2026-12-16
 
 - Správa profilů přímo v Prismu (SET-B): Přejmenovat, Duplikovat, Nastavit jako výchozí / Zrušit výchozí, Odstranit, Exportovat a Importovat s řešením konfliktů; formát profilů beze změny. Centrální stránka Profily v Nastavení odpadla.

@@ -73,7 +73,7 @@ internal static class E1Tests
                 foreach (var pair in sourceHashes) Check(Hash(pair.Key) == pair.Value, "Source changed: " + pair.Key);
                 foreach (var pair in publishedHashes) Check(Hash(pair.Key) == pair.Value, "Earlier result changed: " + pair.Key);
                 t.CleanTemps();
-                Check(EngineRuntime.Admission.CurrentCount == 2 &&
+                Check(EngineRuntime.Budget.ActiveCount == 0 && EngineRuntime.Budget.ReservedRam == 0 && EngineRuntime.Budget.ReservedDisk == 0 &&
                     !Directory.EnumerateFiles(EngineRuntime.Root, "work-*").Any() &&
                     !Directory.EnumerateFiles(Path.Combine(EngineRuntime.Root, "cache")).Any());
                 rounds.Add(new { round, cancel, milliseconds = watch.Elapsed.TotalMilliseconds,

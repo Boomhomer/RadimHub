@@ -92,6 +92,9 @@ internal sealed partial class ConverterWorkspace : UserControl
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
         AccessibleName = "Pracovní plocha Prismu"; AllowDrop = true;
+        SuspendLayout();
+        try
+        {
         InitializeLayout();
         InitializePreview();
         _list.Columns.AddRange([new() { Text = "Název", Width = 200 }, new() { Text = "Cesta", Width = 240 },
@@ -161,6 +164,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         // The restored selection is applied once the list exists (a list without a window reports nothing selected).
         if (_items.Count > 0) { _restoredSelection = true; if (_list.IsHandleCreated) Rebuild(); else _list.HandleCreated += RestoredRebuild; }
         UpdateSummary(); UpdateActions();
+        }
+        finally { ResumeLayout(false); }
         // The central profile management may have renamed, removed or added profiles while the module was hidden.
         VisibleChanged += (_, _) => { if (Visible && !_stopping && !_restoreFrozen && !_advancedOpen) RefreshProfiles(); };
     }
@@ -494,6 +499,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }
+        _settings.SetThemeApplier(Paint);
         Paint(this);
         _list.ApplyPalette(tokens, accent, dark);
         _preview.Accent = accent;

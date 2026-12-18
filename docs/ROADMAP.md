@@ -7,6 +7,7 @@
 3. [Mastermind MM-UX (RH-081)](MASTERMIND_MODERNIZATION.md) – modernizace pracovního prostředí inspirovaná Xmindem **dokončena, uzavřena a vydána 17. 12. 2026** jako Mastermind `0.2.0` (Shell `0.13.0` beze změny) a sloučena do `main`. Funkční backlog RH-065 a volitelné náměty zůstávají zachovány mimo tento rozsah.
 4. [Mastermind 0.3.0 – Graphic Objects (MM-GO)](MASTERMIND_GRAPHIC_OBJECTS.md) – Boundary, Summary, Callout, rozšířené vztahové spojnice, obdélníkový výběr, systémová schránka a klávesové zkratky **dokončena, uzavřena a vydána 18. 12. 2026** jako Mastermind `0.3.0` (Shell `0.13.0` beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Následující etapa `0.4.0` nezahájena.
 5. [Calendar 0.8.0 – Advanced Event Visualization (CAL-VIS)](CALENDAR_CAL_VIS.md) – plnohodnotný měsíční přehled se souvislými vodorovnými pruhy, svislé vícedenní pruhy v týdenním přehledu, kompaktní celodenní/vícedenní oblast s pořadím dne, překryvy a vizuální sjednocení kategorií **dokončena, uzavřena a vydána 18. 12. 2026** jako Calendar `0.8.0` (Shell `0.13.0` i ostatní moduly beze změny, bez změny formátu dat a Backup V2) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
+6. [Prism 0.10.0 – Performance & Capacity (PRISM-PC)](PRISM_PERFORMANCE_CAPACITY.md) – optimalizace startu Prismu (PF-01, zrychlení otevření o 61,2 % – 71,9 %), sjednocení kapacitních stropů (1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px; WebP 16 383 px), adaptivní rozpočet RAM/disku s 2 GiB rezervou, oddělený náhled a česká diagnostika **dokončena, uzavřena a vydána 18. 12. 2026** jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` i ostatní moduly a přísnější limity Synapse beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -17,11 +18,11 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID 
 
 ## Praktický poznatek – pomalý start Prismu (18. 12. 2026)
 
-Radim při běžném používání hlásí pomalé otevření modulu Prism. Navazuje na již evidovaný technický dluh inicializace `ConverterSettingsPanel` (líná inicializace editorů kroků a odložené vytváření ovládacích prvků). Aktuální dobu ani příčinu zatím znovu neměříme; při budoucí cílené opravě ověřit skutečný bottleneck a porovnat dobu otevření před a po změně. Bez zahájení implementace a bez změny priorit.
+**Vyřešeno a vydáno 18. 12. 2026 v etapě [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md) (Prism `0.10.0`):** líná inicializace `ConverterSettingsPanel` a odložené `WireAdvanced()` zkrátily otevření Prismu v Release o 61,2 % – 71,9 % (medián 2 043–2 190 ms → 595–794 ms; samotný `ConverterSettingsPanel` 1 549,6 ms → 52,6 ms).
 
 ## Praktický poznatek – limity konverze Prismu (18. 12. 2026)
 
-Radim hlásí problém při konverzi PNG, největší vstup měl nejvýše přibližně 15 MB. Přesná chyba, rozlišení, nastavení konverze a příčina nejsou zatím známé. Požadavek: výrazně navýšit prakticky použitelné limity konverze velkých obrázků. Před implementací cíleně prověřit limity velikosti souboru, rozměrů, pixelů, dekódované paměti, nativních knihoven, časových limitů a souběžnosti; reprodukovat problém a odlišit limity náhledu od skutečné konverze. Navrhnout vyšší bezpečné hodnoty podle dostupné paměti a případně adaptivní omezení souběžnosti namísto předčasného odmítnutí. Zachovat ochrany proti vyčerpání paměti a srozumitelné chyby. Ověřit reprezentativní PNG kolem 15 MB a větší vstupy s různým rozlišením, bez plošných zátěžových testů. Konkrétní limity a rozsah implementace budou schváleny po diagnostice. Implementace nezahájena.
+**Vyřešeno a vydáno 18. 12. 2026 v etapě [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md) (Prism `0.10.0`, `RadimHub.ImageProcessing` `0.3.0`):** stropy sjednoceny na 1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px (WebP 16 383 px) s dynamickým rozpočtem RAM (256 MiB–4 GiB), diskovou cache až 8 GiB (s 2 GiB rezervou), adaptivním souběhem a přesnou českou diagnostikou. Zbývající omezení (kodekový limit WebP 16 383 px, dostupná RAM/disk hostitele, zachované `Thread=1`, neověřená konkrétní příčina nedodaného uživatelského souboru) jsou evidována v [dokumentaci etapy](PRISM_PERFORMANCE_CAPACITY.md).
 
 ### Prism – Performance & Capacity: statické ověření limitů (18. 12. 2026)
 
@@ -90,7 +91,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Modul | Stav | Priorita / orientační náročnost |
 | --- | --- | --- |
 | Pathfinder | Vydáno 1.17.0 (15. 12. 2026) | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md) dokončena a vydána, další na řadě Scribe |
-| Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
+| Prism | Vydáno 0.10.0 + ImageProcessing 0.3.0 (18. 12. 2026, [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01 a kapacitní limity uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
