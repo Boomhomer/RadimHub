@@ -173,17 +173,27 @@
 2. **Paměťová špička u extrémně velkých snímků:** Konverze 100,8 Mpx PNG dosáhla špičky ~1 139 MiB `WorkingSet`; na strojích s nižší dostupnou RAM operaci bezpečně omezí nebo odmítne dynamický `ResourceBudget` s jasnou českou diagnostikou místo pádu procesu.
 3. **Nezávislé review a plná regrese:** Veškeré testy provedl autor etapy (nejde o nezávislé review). Plná mezimodulová regrese RadimHubu nebyla v této kandidátní etapě spuštěna dle zadání; o jejím provedení či výjimce rozhodne uživatel při schválení produkčního vydání.
 
-### 7.2 Verze a stav gitu
-- **Aktuální verze na větvi `feature/prism-performance-capacity` (před schválením vydání):**
-  - `ImageConverter.Module` (Prism): `0.9.0` (cílová verze při vydání: **`0.10.0`**)
-  - `RadimHub.ImageProcessing`: `0.2.0` (sdílená komponenta — verzování na **`0.3.0`** až při schváleném vydání dle pravidel repozitáře)
-  - `RadimHub.Shell`: `0.13.0` (beze změny)
-- **Pracovní větev:** `feature/prism-performance-capacity` (založena z `main` `76e3f22`; bez merge do `main`, bez zásahu do `artifacts/current` a ostrého profilu).
-- **Kvalifikační commity na větvi:** `6751a9a` (PC-00), `09cd552` (PC-01), `5f44614` (PC-02), `437c359` (PC-03/04), `045ffea` (PC-05) + závěrečný commit PC-06 a dokumentace.
+### 7.2 Verze a stav gitu (produkční vydání 18. 12. 2026)
+- **Vydané verze na `main`:**
+  - `ImageConverter.Module` (Prism): `0.9.0` → **`0.10.0`** (`ImageConverter.Module.csproj`, `ImageConverter.Module/CHANGELOG.md`)
+  - `RadimHub.ImageProcessing`: `0.2.0` → **`0.3.0`** (`RadimHub.ImageProcessing.csproj`, `RadimHub.ImageProcessing/CHANGELOG.md`)
+  - `RadimHub.Shell`: **`0.13.0`** (beze změny); ostatní moduly (`Calendar 0.8.0`, `Mastermind 0.3.0`, Synapse atd.) beze změny.
+- **Git a publikace:**
+  - Ověřen kvalifikační commit `b994c42` i čistota pracovní větve `feature/prism-performance-capacity`.
+  - Zvýšení verzí, changelogů a `docs/ROADMAP.md` v commitu **`53bbd75`**, sloučeno do `main` v merge commitu **`7754dfd`** (`Merge PRISM-PC – Prism 0.10.0 & ImageProcessing 0.3.0`), pushnuto na `origin/main`.
+  - Produkční publikace z `7754dfd` (`Release`, `win-x64`, framework-dependent, bez příznaků kandidáta; 35,26 s) zrcadlena přes `robocopy /MIR` do `artifacts/current` (262 souborů; `ImageConverter.Module.dll = 0.10.0+7754dfd`, `RadimHub.ImageProcessing.dll = 0.3.0+7754dfd`, `RadimHub.Shell.dll = 0.13.0+7754dfd`).
+- **Ověření produkční aplikace v izolovaném profilu:**
+  - `RadimHub.Tests.exe --prism-published artifacts/current/RadimHub.Shell.exe` (spuštění produkčního `RadimHub.Shell.exe` v izolovaném profilu přes `DOTNET_STARTUP_HOOKS`, otevření modulu Prism a čisté ukončení přes tray): **`1 passed, 0 failed`** za **6,87 s**, `ExitCode = 0`, `0` zbývajících procesů `RadimHub.Shell`.
+  - Ostrý profil `%LOCALAPPDATA%\RadimHub` zůstal beze změny (`count=3, maxUtc=2026-12-13T16:21:29.9760160Z`).
+- **Plošná regrese:** Výslovně vynechána dle schválení uživatele; převzaty úspěšně dokončené cílené kvalifikační testy PRISM-PC bez opakování.
+- **Evidovaná zbývající kapacitní omezení:**
+  - Horní limity (`1 GiB / 2 GiB / 250 Mpx / 32 768 px`) jsou maxima, nikoli garance úspěchu každé kombinace na hardwaru s omezenou RAM či volným diskem (platí dynamický `ResourceBudget` a 2 GiB rezerva volného disku).
+  - Formát **WebP** má pevný kodekový strop **16 383 × 16 383 px** (VP8/libwebp).
+  - Nativní vlákna ImageMagicku zůstávají na `Thread = 1` a mapování cache na `map = 0` se zachovanou bezpečnostní politikou.
+  - Původní uživatelský ~15 MB PNG soubor nebyl k dispozici; konkrétní příčina jeho dřívějšího selhání zůstává neprokázána.
+- **Další vývojová etapa:** Nezahájena.
 
 ### 7.3 Závěrečný verdikt
 
-> **VERDIKT: GO** *(autorské ověření – připraveno k posouzení a schválení produkčního vydání)*
->
-> Všechny bloky **PC-00 až PC-06** jsou funkčně dokončeny a ověřeny v Release sestavení: start Prismu zrychlen o **61,2 % – 71,9 %** (medián 2 043–2 190 ms → 595–794 ms, `ConverterSettingsPanel` −96,6 %), kapacitní limity sjednoceny na **1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px** (`WebP 16 383 px`) s adaptivním sdíleným rozpočtem RAM/disku, srozumitelnou českou diagnostikou, zachovanými přísnějšími limity Synapse a úspěšnou živou verifikací izolovaného Windows x64 kandidáta v `artifacts/prism-pc/candidate`.
+> **VERDIKT: GO – vydáno jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` beze změny).**
 
