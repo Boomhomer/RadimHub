@@ -64,6 +64,28 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public Position Offset { get; init; }
     public Position? Manual { get; init; }
     public Structure? BranchLayout { get; init; }
+    public string Subtitle { get; init; } = "";
+    public NodeTag[] Tags { get; init; } = [];
+    public string Status { get; init; } = "";
+    public int? Progress { get; init; }
+    public CustomField[] Fields { get; init; } = [];
+
+    public bool Equals(Node? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        return Id == other.Id && ParentId == other.ParentId && Order == other.Order
+            && Text == other.Text && Equals(Style, other.Style)
+            && Note == other.Note && Link == other.Link && Icon == other.Icon
+            && Priority == other.Priority && Done == other.Done
+            && HasPicture == other.HasPicture && Equals(Picture, other.Picture)
+            && Folded == other.Folded && Offset == other.Offset && Manual == other.Manual
+            && BranchLayout == other.BranchLayout
+            && Subtitle == other.Subtitle && Status == other.Status && Progress == other.Progress
+            && Tags.SequenceEqual(other.Tags) && Fields.SequenceEqual(other.Fields);
+    }
+
+    public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
 }
 
 internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
@@ -97,7 +119,24 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             if (n is null || n.Text is null) throw new InvalidDataException("Chybí uzel nebo text.");
             Check(n.Note is { Length: <= 32000 } && n.Link is { Length: <= 4096 }
                 && n.Priority is >= 0 and <= 5 && Enum.IsDefined(n.Icon) && (loading || n.HasPicture == (n.Picture != null)));
-            characters += n.Text.Length + n.Note!.Length + n.Link!.Length;
+            Check(n.Subtitle is { Length: <= NodeContentRules.MaxSubtitleLength } && !n.Subtitle.Any(char.IsControl)
+                && n.Status is { Length: <= NodeContentRules.MaxStatusLength } && !n.Status.Any(char.IsControl)
+                && (n.Progress is null || n.Progress.Value is >= 0 and <= 100)
+                && n.Tags is { Length: <= NodeTag.MaxPerNode }
+                && n.Fields is { Length: <= CustomField.MaxPerNode });
+            var tagNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tag in n.Tags)
+            {
+                Check(tag is { Valid: true } && tagNames.Add(tag.Name));
+                characters += tag.Name.Length;
+            }
+            var fieldNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in n.Fields)
+            {
+                Check(field is { Valid: true } && fieldNames.Add(field.Name));
+                characters += field.Name.Length + field.Value.Length;
+            }
+            characters += n.Text.Length + n.Note!.Length + n.Link!.Length + n.Subtitle.Length + n.Status.Length;
             Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
                 && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
                 && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }

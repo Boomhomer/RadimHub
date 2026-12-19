@@ -17,6 +17,7 @@ internal sealed record Source(string Path, string Revision)
 
 internal sealed record MapFile(int Version, Map Map, Source? Original)
 {
+    internal const int CurrentVersion = 5;
     internal const int Limit = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -85,9 +86,11 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2 or 3 or 4, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3 or 4 or 5, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
+        if (doc.Version < 5 && doc.Map.Sheets.SelectMany(s => s.Nodes).Any(NodeContentRules.HasV5NodeContent))
+            throw new InvalidDataException("Starší verze schématu nesmí obsahovat pole v5.");
         doc.Map.Validate(loading: true);
         Node[] Hydrate(Node[] nodes) => nodes.Select(n =>
         {
@@ -134,7 +137,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
 
     private static byte[] Pack(Map map, Node[] images, Source? original)
     {
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(4, map, original), Options);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(CurrentVersion, map, original), Options);
         if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
         return bytes;
     }

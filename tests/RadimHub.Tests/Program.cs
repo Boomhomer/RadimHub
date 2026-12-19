@@ -518,6 +518,12 @@ internal static class Program
         {
             Run("Mastermind model", MastermindTests.Model);
         }
+        else if (args is ["--mastermind-nc"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-NC-01 podtitulek, štítky, stav, průběh a vlastní pole", MastermindNodeContentTests.RunBlock01);
+        }
         else if (args is ["--mastermind-ds"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

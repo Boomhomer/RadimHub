@@ -620,6 +620,7 @@ internal sealed partial class Workspace
             return true;
         }
         if (key == Keys.Escape && (graphicText.ContainsFocus || relationLabel.ContainsFocus || contentNote.ContainsFocus || contentLink.ContainsFocus
+            || metaSubtitle.ContainsFocus || metaStatus.ContainsFocus || metaProgressValue.ContainsFocus
             || graphicOpacity.ContainsFocus || graphicWeight.ContainsFocus || graphicSize.ContainsFocus || graphicThickness.ContainsFocus || relationWidth.ContainsFocus))
         {
             SyncInspector();

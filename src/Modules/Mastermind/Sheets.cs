@@ -67,8 +67,25 @@ internal sealed partial record Map
     };
 
     public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>
-        s.Nodes.Where(n => new[] { n.Text, n.Note, n.Link }.Any(t =>
-            t.Contains(query, StringComparison.CurrentCultureIgnoreCase))).Select(n => (s.SheetId, n)));
+        s.Nodes.Where(n => NodeMatchesQuery(n, query)).Select(n => (s.SheetId, n)));
+
+    private static bool NodeMatchesQuery(Node n, string query)
+    {
+        if (n.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Subtitle.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Note.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Link.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Status.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            return true;
+        foreach (var tag in n.Tags)
+            if (tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)) return true;
+        foreach (var field in n.Fields)
+            if (field.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || field.Value.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || field.FormatDisplay().Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                return true;
+        return false;
+    }
 
     public void Validate(bool loading = false)
     {

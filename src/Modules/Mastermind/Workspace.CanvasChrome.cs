@@ -32,7 +32,7 @@ internal sealed partial class Workspace
     private readonly Panel searchBar = new() { Dock = DockStyle.Top, Height = 40, Visible = false, Padding = new(10, 5, 10, 5) };
     private readonly FluentTextBox searchInput = new()
     {
-        Dock = DockStyle.Fill, PlaceholderText = "Hledat text, poznámku nebo odkaz…", AccessibleName = "Hledaný text", Height = 28
+        Dock = DockStyle.Fill, PlaceholderText = "Hledat text, podtitulek, štítky, stav, pole…", AccessibleName = "Hledaný text", Height = 28
     };
     private readonly Label searchCountLabel = new()
     {

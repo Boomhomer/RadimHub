@@ -1,0 +1,566 @@
+using RadimHub.Controls;
+
+namespace RadimHub.Mastermind;
+
+internal sealed partial class Workspace
+{
+    // MM-NC-01: Subtitle, Status, Progress (single & multi-node bulk edit)
+    private Panel nodeMetaSection = null!;
+    private FluentTextBox metaSubtitle = null!;
+    private ToolActionButton metaSubtitleClear = null!;
+    private ComboBox metaStatus = null!;
+    private ToolActionButton metaStatusClear = null!;
+    private FluentToggle metaProgressEnabled = null!;
+    private ThemedNumberBox metaProgressValue = null!;
+    private Label metaProgressHint = null!;
+    private bool metaTextDirty;
+    private bool metaSubtitleMixed, metaStatusMixed, metaProgressMixed;
+    private Guid[] metaBoundNodeIds = [];
+
+    // MM-NC-01: Tags & Custom Fields (single node)
+    private Panel tagsSection = null!;
+    private ListBox contentTagsList = null!;
+    private FluentButton tagAddBtn = null!, tagEditBtn = null!, tagRemoveBtn = null!;
+    private Panel fieldsSection = null!;
+    private ListBox contentFieldsList = null!;
+    private FluentButton fieldAddBtn = null!, fieldEditBtn = null!, fieldRemoveBtn = null!;
+
+    private void BuildNodeContentSections()
+    {
+        // Section: Subtitle, Status & Progress (supports multi-node bulk edit)
+        var metaGrid = CreateSection(ctxNodes, "Podtitulek, stav a průběh", out nodeMetaSection);
+
+        var subPanel = new Panel { Height = 32, Margin = new(0, 2, 0, 3) };
+        metaSubtitleClear = new ToolActionButton(UiIcon.Close, "", "Vymazat podtitulek") { Dock = DockStyle.Right, Width = 30, Height = 30 };
+        tips.SetToolTip(metaSubtitleClear, "Odstranit podtitulek");
+        metaSubtitleClear.Click += (_, _) =>
+        {
+            if (syncing || selected.Count == 0) return;
+            metaSubtitleMixed = false;
+            metaTextDirty = false;
+            Apply(Document.Change(selected, n => n with { Subtitle = "" }));
+        };
+        metaSubtitle = new FluentTextBox
+        {
+            Dock = DockStyle.Fill, MaxLength = NodeContentRules.MaxSubtitleLength,
+            PlaceholderText = "Volitelný podtitulek", AccessibleName = "Podtitulek", Height = 30
+        };
+        metaSubtitle.TextChanged += (_, _) =>
+        {
+            if (syncing) return;
+            metaSubtitleMixed = false;
+            metaTextDirty = true;
+            timer.Start();
+        };
+        metaSubtitle.Leave += (_, _) => CommitMetaContent();
+        metaSubtitle.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(); }
+        };
+        subPanel.Controls.Add(metaSubtitle);
+        subPanel.Controls.Add(metaSubtitleClear);
+        AddLabeledRow(metaGrid, "Podtitulek", subPanel);
+
+        var statusPanel = new Panel { Height = 32, Margin = new(0, 2, 0, 3) };
+        metaStatusClear = new ToolActionButton(UiIcon.Close, "", "Vymazat stav") { Dock = DockStyle.Right, Width = 30, Height = 30 };
+        tips.SetToolTip(metaStatusClear, "Odstranit stav");
+        metaStatusClear.Click += (_, _) =>
+        {
+            if (syncing || selected.Count == 0) return;
+            metaStatusMixed = false;
+            metaTextDirty = false;
+            Apply(Document.Change(selected, n => n with { Status = "" }));
+        };
+        metaStatus = new ComboBox
+        {
+            Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown,
+            MaxLength = NodeContentRules.MaxStatusLength, AccessibleName = "Stav", Height = 30
+        };
+        metaStatus.Items.Add("");
+        metaStatus.Items.AddRange(NodeContentRules.StatusPresets);
+        metaStatus.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing || selected.Count == 0) return;
+            metaStatusMixed = false;
+            metaTextDirty = false;
+            string chosen = (metaStatus.SelectedItem?.ToString() ?? "").Trim();
+            Apply(Document.Change(selected, n => n with { Status = chosen }));
+        };
+        metaStatus.TextChanged += (_, _) =>
+        {
+            if (syncing) return;
+            metaStatusMixed = false;
+            metaTextDirty = true;
+            timer.Start();
+        };
+        metaStatus.Leave += (_, _) => CommitMetaContent();
+        metaStatus.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(); }
+        };
+        statusPanel.Controls.Add(metaStatus);
+        statusPanel.Controls.Add(metaStatusClear);
+        AddLabeledRow(metaGrid, "Stav", statusPanel);
+
+        var progPanel = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 3) };
+        var progRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        metaProgressEnabled = new FluentToggle { Text = "", AccessibleName = "Vyplnit průběh", AutoSize = false, Width = 44, Height = 26 };
+        metaProgressValue = new ThemedNumberBox(0, 100, "Průběh (%)") { Width = 78 };
+        themedNumbers.Add(metaProgressValue);
+        metaProgressHint = new Label { AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new(4, 5, 0, 0), Font = new Font("Segoe UI", 8.5f) };
+        metaProgressEnabled.CheckedChanged += (_, _) =>
+        {
+            if (syncing || selected.Count == 0) return;
+            metaProgressMixed = false;
+            int? nextVal = metaProgressEnabled.Checked ? (int)metaProgressValue.Input.Value : null;
+            metaProgressValue.Enabled = metaProgressEnabled.Checked;
+            Apply(Document.Change(selected, n => n with { Progress = nextVal }));
+        };
+        metaProgressValue.Input.ValueChanged += (_, _) =>
+        {
+            if (syncing || selected.Count == 0 || !metaProgressEnabled.Checked) return;
+            metaProgressMixed = false;
+            int nextVal = (int)metaProgressValue.Input.Value;
+            Apply(Document.Change(selected, n => n with { Progress = nextVal }));
+        };
+        progRow.Controls.AddRange([metaProgressEnabled, metaProgressValue, metaProgressHint]);
+        progPanel.Controls.Add(progRow);
+        AddLabeledRow(metaGrid, "Průběh (%)", progPanel);
+
+        // Section: Node Tags (single node)
+        var tagsGrid = CreateSection(ctxNodes, "Štítky uzlu", out tagsSection);
+        contentTagsList = new ListBox
+        {
+            Dock = DockStyle.Fill, Height = 68, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22,
+            BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false, AccessibleName = "Štítky uzlu"
+        };
+        contentTagsList.DrawItem += DrawTagListItem;
+        contentTagsList.SelectedIndexChanged += (_, _) => SyncTagButtons();
+        contentTagsList.DoubleClick += (_, _) => EditSelectedTag();
+        tagsGrid.Controls.Add(contentTagsList);
+        tagsGrid.SetColumnSpan(contentTagsList, 2);
+
+        var tagButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        tagAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
+        tagEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
+        tagRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
+        tagAddBtn.Click += (_, _) => AddTag();
+        tagEditBtn.Click += (_, _) => EditSelectedTag();
+        tagRemoveBtn.Click += (_, _) => RemoveSelectedTag();
+        tagButtons.Controls.AddRange([tagAddBtn, tagEditBtn, tagRemoveBtn]);
+        tagsGrid.Controls.Add(tagButtons);
+        tagsGrid.SetColumnSpan(tagButtons, 2);
+
+        // Section: Custom Data Fields (single node)
+        var fieldsGrid = CreateSection(ctxNodes, "Vlastní pole", out fieldsSection);
+        contentFieldsList = new ListBox
+        {
+            Dock = DockStyle.Fill, Height = 84, BorderStyle = BorderStyle.FixedSingle,
+            IntegralHeight = false, AccessibleName = "Vlastní datová pole"
+        };
+        contentFieldsList.SelectedIndexChanged += (_, _) => SyncFieldButtons();
+        contentFieldsList.DoubleClick += (_, _) => EditSelectedField();
+        fieldsGrid.Controls.Add(contentFieldsList);
+        fieldsGrid.SetColumnSpan(contentFieldsList, 2);
+
+        var fieldButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        fieldAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
+        fieldEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
+        fieldRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
+        fieldAddBtn.Click += (_, _) => AddField();
+        fieldEditBtn.Click += (_, _) => EditSelectedField();
+        fieldRemoveBtn.Click += (_, _) => RemoveSelectedField();
+        fieldButtons.Controls.AddRange([fieldAddBtn, fieldEditBtn, fieldRemoveBtn]);
+        fieldsGrid.Controls.Add(fieldButtons);
+        fieldsGrid.SetColumnSpan(fieldButtons, 2);
+    }
+
+    private void DrawTagListItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= contentTagsList.Items.Count) return;
+        var t = ControlTokens.For(darkTheme);
+        bool sel = (e.State & DrawItemState.Selected) != 0;
+        using var bg = new SolidBrush(sel ? ModuleIdentityForMastermind() : t.Raised);
+        e.Graphics.FillRectangle(bg, e.Bounds);
+        if (contentTagsList.Items[e.Index] is NodeTag tag)
+        {
+            var dotColor = tag.Color is int rgb ? Color.FromArgb(255, Color.FromArgb(rgb)) : ModuleIdentityForMastermind();
+            using var dotBrush = new SolidBrush(dotColor);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.FillEllipse(dotBrush, e.Bounds.Left + 6, e.Bounds.Top + (e.Bounds.Height - 10) / 2, 10, 10);
+            TextRenderer.DrawText(e.Graphics, tag.Name, e.Font,
+                new Rectangle(e.Bounds.Left + 22, e.Bounds.Top, e.Bounds.Width - 24, e.Bounds.Height),
+                sel ? Color.White : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+        e.DrawFocusRectangle();
+    }
+
+    private void SyncNodeContentSections(bool multi)
+    {
+        if (nodeMetaSection == null) return;
+        var nodes = selected.Where(scene.Boxes.ContainsKey).Select(id => scene.Boxes[id].Node).ToArray();
+        metaBoundNodeIds = nodes.Select(n => n.Id).ToArray();
+        metaTextDirty = false;
+
+        // Subtitle
+        var distinctSub = nodes.Select(n => n.Subtitle).Distinct(StringComparer.Ordinal).ToArray();
+        metaSubtitleMixed = distinctSub.Length > 1;
+        metaSubtitle.PlaceholderText = metaSubtitleMixed ? "Různé hodnoty" : "Volitelný podtitulek";
+        string targetSub = metaSubtitleMixed ? "" : (distinctSub.Length == 1 ? distinctSub[0] : "");
+        if (metaSubtitle.Text != targetSub) metaSubtitle.Text = targetSub;
+        metaSubtitleClear.Enabled = nodes.Any(n => n.Subtitle.Length > 0);
+
+        // Status
+        var distinctStatus = nodes.Select(n => n.Status).Distinct(StringComparer.Ordinal).ToArray();
+        metaStatusMixed = distinctStatus.Length > 1;
+        string targetStatus = metaStatusMixed ? "" : (distinctStatus.Length == 1 ? distinctStatus[0] : "");
+        if (metaStatus.Text != targetStatus) metaStatus.Text = targetStatus;
+        metaStatusClear.Enabled = nodes.Any(n => n.Status.Length > 0);
+
+        // Progress
+        var distinctProg = nodes.Select(n => n.Progress).Distinct().ToArray();
+        metaProgressMixed = distinctProg.Length > 1;
+        if (metaProgressMixed)
+        {
+            metaProgressEnabled.Checked = false;
+            metaProgressValue.Enabled = false;
+            metaProgressHint.Text = "Různé";
+        }
+        else if (distinctProg.Length == 1 && distinctProg[0] is int val)
+        {
+            metaProgressEnabled.Checked = true;
+            metaProgressValue.Enabled = true;
+            metaProgressValue.Input.Value = Math.Clamp(val, 0, 100);
+            metaProgressHint.Text = $"{val} %";
+        }
+        else
+        {
+            metaProgressEnabled.Checked = false;
+            metaProgressValue.Enabled = false;
+            metaProgressValue.Input.Value = 0;
+            metaProgressHint.Text = "Nevyplněno";
+        }
+
+        tagsSection.Visible = !multi;
+        fieldsSection.Visible = !multi;
+        if (!multi && nodes.Length == 1)
+        {
+            var node = nodes[0];
+            contentTagsList.BeginUpdate();
+            contentTagsList.Items.Clear();
+            foreach (var tag in node.Tags) contentTagsList.Items.Add(tag);
+            contentTagsList.EndUpdate();
+            SyncTagButtons();
+
+            contentFieldsList.BeginUpdate();
+            contentFieldsList.Items.Clear();
+            foreach (var field in node.Fields)
+                contentFieldsList.Items.Add(new FieldListEntry(field));
+            contentFieldsList.EndUpdate();
+            SyncFieldButtons();
+        }
+    }
+
+    private sealed record FieldListEntry(CustomField Field)
+    {
+        public override string ToString() => $"{Field.Name}: {Field.FormatDisplay()} ({CustomField.TypeDisplayName(Field.Type)})";
+    }
+
+    private void SyncTagButtons()
+    {
+        bool hasSel = contentTagsList.SelectedIndex >= 0;
+        tagAddBtn.Enabled = contentTagsList.Items.Count < NodeTag.MaxPerNode;
+        tagEditBtn.Enabled = hasSel;
+        tagRemoveBtn.Enabled = hasSel;
+    }
+
+    private void SyncFieldButtons()
+    {
+        bool hasSel = contentFieldsList.SelectedIndex >= 0;
+        fieldAddBtn.Enabled = contentFieldsList.Items.Count < CustomField.MaxPerNode;
+        fieldEditBtn.Enabled = hasSel;
+        fieldRemoveBtn.Enabled = hasSel;
+    }
+
+    internal void CommitMetaContent()
+    {
+        if (syncing || !metaTextDirty || metaBoundNodeIds.Length == 0) return;
+        metaTextDirty = false;
+        var ids = metaBoundNodeIds.Where(id => Document.Nodes.Any(n => n.Id == id)).ToArray();
+        if (ids.Length == 0) return;
+        string cleanSub = SanitizeSingleLine(metaSubtitle.Text, NodeContentRules.MaxSubtitleLength);
+        string cleanStatus = SanitizeSingleLine(metaStatus.Text, NodeContentRules.MaxStatusLength);
+        bool applySub = !metaSubtitleMixed;
+        bool applyStatus = !metaStatusMixed;
+        if (!applySub && !applyStatus) return;
+
+        bool changed = ids.Any(id =>
+        {
+            var n = Document.Nodes.First(x => x.Id == id);
+            return (applySub && n.Subtitle != cleanSub) || (applyStatus && n.Status != cleanStatus);
+        });
+        if (!changed) return;
+
+        var next = Document.Change(ids, n => n with
+        {
+            Subtitle = applySub ? cleanSub : n.Subtitle,
+            Status = applyStatus ? cleanStatus : n.Status
+        });
+        try
+        {
+            MapFile.CheckContentSize(next, source);
+            Apply(next);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); SyncInspector(); }
+    }
+
+    private static string SanitizeSingleLine(string raw, int maxLen)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        var chars = raw.Replace('\r', ' ').Replace('\n', ' ').Where(c => !char.IsControl(c)).ToArray();
+        string s = new string(chars).Trim();
+        return s.Length > maxLen ? s[..maxLen].TrimEnd() : s;
+    }
+
+    private void AddTag()
+    {
+        if (selected.Count != 1) return;
+        CommitInspectorContent();
+        var node = scene.Boxes[Primary].Node;
+        if (node.Tags.Length >= NodeTag.MaxPerNode) { Warn($"Uzel může mít nejvýše {NodeTag.MaxPerNode} štítků."); return; }
+        var created = EditTagDialog(null, node.Tags);
+        if (created == null) return;
+        ApplyNodeContent(n => n with { Tags = [.. n.Tags, created] });
+    }
+
+    private void EditSelectedTag()
+    {
+        if (selected.Count != 1 || contentTagsList.SelectedIndex < 0) return;
+        CommitInspectorContent();
+        int idx = contentTagsList.SelectedIndex;
+        var node = scene.Boxes[Primary].Node;
+        if (idx >= node.Tags.Length) return;
+        var existing = node.Tags[idx];
+        var others = node.Tags.Where((_, i) => i != idx).ToArray();
+        var updated = EditTagDialog(existing, others);
+        if (updated == null || updated == existing) return;
+        ApplyNodeContent(n => n with { Tags = n.Tags.Select((t, i) => i == idx ? updated : t).ToArray() });
+    }
+
+    private void RemoveSelectedTag()
+    {
+        if (selected.Count != 1 || contentTagsList.SelectedIndex < 0) return;
+        int idx = contentTagsList.SelectedIndex;
+        ApplyNodeContent(n => n with { Tags = n.Tags.Where((_, i) => i != idx).ToArray() });
+    }
+
+    private NodeTag? EditTagDialog(NodeTag? existing, NodeTag[] others)
+    {
+        using var dialog = Dialog(existing == null ? "Přidat štítek" : "Upravit štítek", new(380, 175));
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(10), ColumnCount = 2 };
+        grid.ColumnStyles.Add(new(SizeType.Absolute, 100));
+        grid.ColumnStyles.Add(new(SizeType.Percent, 100));
+
+        var nameBox = new FluentTextBox { Text = existing?.Name ?? "", MaxLength = NodeTag.MaxLength, Dock = DockStyle.Fill, AccessibleName = "Název štítku" };
+        var useColor = new FluentToggle { Checked = existing?.Color != null, Text = "", AutoSize = false, Height = 26, AccessibleName = "Vlastní barva" };
+        var colorSwatch = new ColorSwatchButton { Rgb = existing?.Color ?? 0x385ac9, Enabled = existing?.Color != null, AccessibleName = "Barva štítku" };
+        useColor.CheckedChanged += (_, _) => colorSwatch.Enabled = useColor.Checked;
+        colorSwatch.Click += (_, _) =>
+        {
+            using var picker = new ColorDialog { Color = colorSwatch.SwatchColor, FullOpen = true };
+            if (picker.ShowDialog(dialog) == DialogResult.OK) colorSwatch.Rgb = picker.Color.ToArgb() & 0xffffff;
+        };
+
+        var colorRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
+        colorRow.Controls.AddRange([useColor, colorSwatch]);
+
+        grid.Controls.Add(new Label { Text = "Název", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill });
+        grid.Controls.Add(nameBox);
+        grid.Controls.Add(new Label { Text = "Vlastní barva", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill });
+        grid.Controls.Add(colorRow);
+
+        var ok = new FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true };
+        NodeTag? result = null;
+        ok.Click += (_, _) =>
+        {
+            string trimmed = SanitizeSingleLine(nameBox.Text, NodeTag.MaxLength);
+            if (trimmed.Length == 0) { Warn("Zadejte název štítku."); return; }
+            if (others.Any(t => t.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)))
+            {
+                Warn("Štítek s tímto názvem už na uzlu existuje.");
+                return;
+            }
+            result = new NodeTag(trimmed, useColor.Checked ? colorSwatch.Rgb : null);
+            dialog.DialogResult = DialogResult.OK;
+        };
+        var actions = Actions(dialog, ok);
+        grid.Controls.Add(actions);
+        grid.SetColumnSpan(actions, 2);
+        dialog.Controls.Add(grid);
+        dialog.AcceptButton = ok;
+        return dialog.ShowDialog(this) == DialogResult.OK ? result : null;
+    }
+
+    private void AddField()
+    {
+        if (selected.Count != 1) return;
+        CommitInspectorContent();
+        var node = scene.Boxes[Primary].Node;
+        if (node.Fields.Length >= CustomField.MaxPerNode) { Warn($"Uzel může mít nejvýše {CustomField.MaxPerNode} vlastních polí."); return; }
+        var created = EditCustomFieldDialog(null, node.Fields);
+        if (created == null) return;
+        ApplyNodeContent(n => n with { Fields = [.. n.Fields, created] });
+    }
+
+    private void EditSelectedField()
+    {
+        if (selected.Count != 1 || contentFieldsList.SelectedIndex < 0) return;
+        CommitInspectorContent();
+        int idx = contentFieldsList.SelectedIndex;
+        var node = scene.Boxes[Primary].Node;
+        if (idx >= node.Fields.Length) return;
+        var existing = node.Fields[idx];
+        var others = node.Fields.Where((_, i) => i != idx).ToArray();
+        var updated = EditCustomFieldDialog(existing, others);
+        if (updated == null || updated == existing) return;
+        ApplyNodeContent(n => n with { Fields = n.Fields.Select((f, i) => i == idx ? updated : f).ToArray() });
+    }
+
+    private void RemoveSelectedField()
+    {
+        if (selected.Count != 1 || contentFieldsList.SelectedIndex < 0) return;
+        int idx = contentFieldsList.SelectedIndex;
+        ApplyNodeContent(n => n with { Fields = n.Fields.Where((_, i) => i != idx).ToArray() });
+    }
+
+    private CustomField? EditCustomFieldDialog(CustomField? existing, CustomField[] others)
+    {
+        using var dialog = Dialog(existing == null ? "Přidat vlastní pole" : "Upravit vlastní pole", new(430, 235));
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(10), ColumnCount = 2 };
+        grid.ColumnStyles.Add(new(SizeType.Absolute, 86));
+        grid.ColumnStyles.Add(new(SizeType.Percent, 100));
+
+        var nameBox = new FluentTextBox { Text = existing?.Name ?? "", MaxLength = CustomField.MaxNameLength, Dock = DockStyle.Fill, AccessibleName = "Název pole" };
+        var typeCombo = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = "Typ pole" };
+        typeCombo.Items.AddRange(["Text", "Číslo", "Datum", "Ano / Ne"]);
+        var currentType = existing?.Type ?? CustomFieldType.Text;
+        typeCombo.SelectedIndex = (int)currentType;
+
+        var valueHost = new Panel { Dock = DockStyle.Fill, Height = 32 };
+        var textValue = new FluentTextBox
+        {
+            Dock = DockStyle.Fill, MaxLength = CustomField.MaxValueLength, AccessibleName = "Hodnota pole",
+            Text = existing is { Type: not CustomFieldType.Boolean } ? (existing.Value.Length == 0 ? "" : existing.FormatDisplay()) : ""
+        };
+        var boolValue = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = "Hodnota Ano/Ne" };
+        boolValue.Items.AddRange(["Nevyplněno", "Ano", "Ne"]);
+        boolValue.SelectedIndex = existing?.Value switch { "true" => 1, "false" => 2, _ => 0 };
+        valueHost.Controls.Add(textValue);
+        valueHost.Controls.Add(boolValue);
+
+        var typeNote = new Label { Dock = DockStyle.Fill, AutoSize = true, Font = new Font("Segoe UI", 8.5f), ForeColor = Color.DarkOrange, Visible = false };
+
+        void UpdateValueEditor(CustomFieldType newType, bool fromSwitch)
+        {
+            if (fromSwitch && newType != currentType)
+            {
+                string rawCurrent = currentType == CustomFieldType.Boolean
+                    ? (boolValue.SelectedIndex == 1 ? "true" : boolValue.SelectedIndex == 2 ? "false" : "")
+                    : textValue.Text.Trim();
+                if (rawCurrent.Length > 0)
+                {
+                    if (CustomField.TryParseUserValue(currentType, rawCurrent, out var parsedOld, out _)
+                        && CustomField.TryConvertStoredValue(currentType, newType, parsedOld, out var conv))
+                    {
+                        if (newType == CustomFieldType.Boolean)
+                            boolValue.SelectedIndex = conv == "true" ? 1 : conv == "false" ? 2 : 0;
+                        else
+                            textValue.Text = conv.Length == 0 ? "" : new CustomField("x", newType, conv).FormatDisplay();
+                        typeNote.Visible = false;
+                    }
+                    else
+                    {
+                        // Never silently lose original value when switching type
+                        typeNote.Text = $"Původní hodnota „{rawCurrent}“ neodpovídá novému typu – upravte ji nebo vraťte původní typ.";
+                        typeNote.Visible = true;
+                        if (newType != CustomFieldType.Boolean) textValue.Text = rawCurrent;
+                    }
+                }
+                else typeNote.Visible = false;
+            }
+            currentType = newType;
+            bool isBool = newType == CustomFieldType.Boolean;
+            boolValue.Visible = isBool;
+            textValue.Visible = !isBool;
+            textValue.PlaceholderText = newType switch
+            {
+                CustomFieldType.Number => "např. 42 nebo 12,5",
+                CustomFieldType.Date => "např. 19. 12. 2026 nebo 2026-12-19",
+                _ => "Volitelná hodnota"
+            };
+        }
+
+        UpdateValueEditor(currentType, false);
+        typeCombo.SelectionChangeCommitted += (_, _) => UpdateValueEditor((CustomFieldType)typeCombo.SelectedIndex, true);
+
+        grid.Controls.Add(new Label { Text = "Název", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill });
+        grid.Controls.Add(nameBox);
+        grid.Controls.Add(new Label { Text = "Typ", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill });
+        grid.Controls.Add(typeCombo);
+        grid.Controls.Add(new Label { Text = "Hodnota", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill });
+        grid.Controls.Add(valueHost);
+        grid.Controls.Add(typeNote);
+        grid.SetColumnSpan(typeNote, 2);
+
+        var ok = new FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true };
+        CustomField? result = null;
+        ok.Click += (_, _) =>
+        {
+            string trimmedName = SanitizeSingleLine(nameBox.Text, CustomField.MaxNameLength);
+            if (trimmedName.Length == 0) { Warn("Zadejte název pole."); return; }
+            if (others.Any(f => f.Name.Equals(trimmedName, StringComparison.OrdinalIgnoreCase)))
+            {
+                Warn("Pole s tímto názvem už na uzlu existuje.");
+                return;
+            }
+            string rawVal = currentType == CustomFieldType.Boolean
+                ? (boolValue.SelectedIndex == 1 ? "true" : boolValue.SelectedIndex == 2 ? "false" : "")
+                : textValue.Text;
+            if (!CustomField.TryParseUserValue(currentType, rawVal, out var stored, out var err))
+            {
+                Warn(err);
+                return;
+            }
+            result = new CustomField(trimmedName, currentType, stored);
+            dialog.DialogResult = DialogResult.OK;
+        };
+
+        var actions = Actions(dialog, ok);
+        grid.Controls.Add(actions);
+        grid.SetColumnSpan(actions, 2);
+        dialog.Controls.Add(grid);
+        dialog.AcceptButton = ok;
+        return dialog.ShowDialog(this) == DialogResult.OK ? result : null;
+    }
+
+    private void ApplyNodeContentTheme(ControlTokens tokens, Color accent)
+    {
+        if (metaStatus != null)
+        {
+            metaStatus.BackColor = tokens.Raised;
+            metaStatus.ForeColor = tokens.Text;
+        }
+        if (metaProgressHint != null) metaProgressHint.ForeColor = tokens.Muted;
+        if (contentTagsList != null)
+        {
+            contentTagsList.BackColor = tokens.Raised;
+            contentTagsList.ForeColor = tokens.Text;
+            contentTagsList.Invalidate();
+        }
+        if (contentFieldsList != null)
+        {
+            contentFieldsList.BackColor = tokens.Raised;
+            contentFieldsList.ForeColor = tokens.Text;
+        }
+    }
+}

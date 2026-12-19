@@ -1,0 +1,178 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
+namespace RadimHub.Mastermind;
+
+internal sealed record NodeTag(string Name, int? Color = null)
+{
+    internal const int MaxLength = 48;
+    internal const int MaxPerNode = 16;
+
+    [JsonIgnore]
+    public bool Valid => !string.IsNullOrWhiteSpace(Name) && Name.Length <= MaxLength
+        && Name == Name.Trim()
+        && !Name.Any(char.IsControl)
+        && (Color is null || Color.Value is >= 0 and <= 0xffffff);
+}
+
+internal enum CustomFieldType { Text, Number, Date, Boolean }
+
+internal sealed record CustomField(string Name, CustomFieldType Type, string Value)
+{
+    internal const int MaxNameLength = 64;
+    internal const int MaxValueLength = 512;
+    internal const int MaxPerNode = 24;
+    private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
+
+    [JsonIgnore]
+    public bool Valid => !string.IsNullOrWhiteSpace(Name) && Name.Length <= MaxNameLength
+        && Name == Name.Trim()
+        && !Name.Any(char.IsControl)
+        && Enum.IsDefined(Type)
+        && Value != null && Value.Length <= MaxValueLength
+        && IsValidValue(Type, Value);
+
+    public static bool IsValidValue(CustomFieldType type, string value)
+    {
+        if (value == null || value.Length > MaxValueLength) return false;
+        return type switch
+        {
+            CustomFieldType.Text => !value.Any(c => char.IsControl(c) && c != '\t'),
+            CustomFieldType.Number => value.Length == 0 || decimal.TryParse(
+                value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out _),
+            CustomFieldType.Date => value.Length == 0 || DateOnly.TryParseExact(
+                value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            CustomFieldType.Boolean => value is "" or "true" or "false",
+            _ => false
+        };
+    }
+
+    public static string TypeDisplayName(CustomFieldType type) => type switch
+    {
+        CustomFieldType.Text => "Text",
+        CustomFieldType.Number => "Číslo",
+        CustomFieldType.Date => "Datum",
+        CustomFieldType.Boolean => "Ano / Ne",
+        _ => "Text"
+    };
+
+    public string FormatDisplay(CultureInfo? culture = null)
+    {
+        var c = culture ?? Czech;
+        if (Value.Length == 0) return "—";
+        return Type switch
+        {
+            CustomFieldType.Text => Value,
+            CustomFieldType.Number => decimal.TryParse(
+                Value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var num)
+                ? num.ToString("G29", c)
+                : Value,
+            CustomFieldType.Date => DateOnly.TryParseExact(
+                Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date.ToString("d. M. yyyy", c)
+                : Value,
+            CustomFieldType.Boolean => Value == "true" ? "Ano" : Value == "false" ? "Ne" : "—",
+            _ => Value
+        };
+    }
+
+    public static bool TryParseUserValue(CustomFieldType type, string input, out string stored, out string error)
+    {
+        error = "";
+        string trimmed = (input ?? "").Trim();
+        if (trimmed.Length == 0)
+        {
+            stored = "";
+            return true;
+        }
+        switch (type)
+        {
+            case CustomFieldType.Text:
+                if (trimmed.Length > MaxValueLength || trimmed.Any(c => char.IsControl(c) && c != '\t'))
+                {
+                    stored = "";
+                    error = $"Text může mít nejvýše {MaxValueLength} znaků bez řídicích znaků.";
+                    return false;
+                }
+                stored = trimmed;
+                return true;
+
+            case CustomFieldType.Number:
+                // Accept Czech (comma) or invariant (dot) decimal separator without thousands ambiguity
+                string normalized = trimmed.Replace(" ", "").Replace("\u00A0", "").Replace(',', '.');
+                if (!decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var number))
+                {
+                    stored = "";
+                    error = "Zadejte platné číslo (např. 42 nebo 12,5).";
+                    return false;
+                }
+                stored = number.ToString(CultureInfo.InvariantCulture);
+                return true;
+
+            case CustomFieldType.Date:
+                string[] formats = ["yyyy-MM-dd", "d. M. yyyy", "d.M.yyyy", "dd.MM.yyyy", "dd. MM. yyyy"];
+                if (!DateOnly.TryParseExact(trimmed, formats, Czech, DateTimeStyles.None, out var date)
+                    && !DateOnly.TryParseExact(trimmed, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                {
+                    stored = "";
+                    error = "Zadejte platné datum bez času (např. 19. 12. 2026 nebo 2026-12-19).";
+                    return false;
+                }
+                stored = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                return true;
+
+            case CustomFieldType.Boolean:
+                string lower = trimmed.ToLowerInvariant();
+                if (lower is "true" or "ano" or "1" or "yes") { stored = "true"; return true; }
+                if (lower is "false" or "ne" or "0" or "no") { stored = "false"; return true; }
+                stored = "";
+                error = "Zvolte Ano, Ne nebo ponechte prázdné.";
+                return false;
+
+            default:
+                stored = "";
+                error = "Nepodporovaný typ pole.";
+                return false;
+        }
+    }
+
+    public static bool TryConvertStoredValue(CustomFieldType from, CustomFieldType to, string stored, out string converted)
+    {
+        if (from == to || string.IsNullOrEmpty(stored))
+        {
+            converted = stored ?? "";
+            return true;
+        }
+        if (to == CustomFieldType.Text)
+        {
+            converted = new CustomField("x", from, stored).FormatDisplay();
+            if (converted == "—") converted = "";
+            return true;
+        }
+        return TryParseUserValue(to, stored, out converted, out _);
+    }
+}
+
+internal static class NodeContentRules
+{
+    internal const int MaxSubtitleLength = 512;
+    internal const int MaxStatusLength = 64;
+
+    internal static readonly string[] StatusPresets =
+    [
+        "Nezahájeno",
+        "Probíhá",
+        "Hotovo",
+        "Pozastaveno"
+    ];
+
+    internal static bool HasV5NodeContent(Node n) =>
+        n.Subtitle.Length > 0
+        || n.Tags.Length > 0
+        || n.Status.Length > 0
+        || n.Progress.HasValue
+        || n.Fields.Length > 0;
+}

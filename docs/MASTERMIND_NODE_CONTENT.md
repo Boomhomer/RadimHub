@@ -86,10 +86,10 @@ Všechny struktury (`Mind`, `Tree`, `Organization`, `Free`, `Timeline`, `Ishikaw
 ## 3. Přehled bloků a stav předání
 
 ### Dokončené bloky
-- **MM-NC-00** (audit, baseline 0.4.0, návrh schématu v5 a dokumentace): **HOTOVO**.
+- **MM-NC-00** (`c4439ed`): audit 0.4.0, baseline sestava, architektura v5 — **HOTOVO**.
+- **MM-NC-01** (tento commit): podtitulek, štítky, stav, průběh `0–100 %` (odlišen od `null`), vlastní datová pole (`Text`/`Number`/`Date`/`Boolean`), hromadná editace, rozšíření hledání, schéma v5 + ověření odmítnutí v5 autentickým 0.4.0 (SHA-256 před/po shodný). Testy v Release: `--mastermind-nc` PASS (1/1), `--only "MM-01"` PASS (3/3), `--mastermind-ds` PASS (6/6) — **HOTOVO**.
 
 ### Rozpracované a zbývající bloky
-- **MM-NC-01:** Podtitulek, štítky, stav, průběh a vlastní datová pole (model, validace, v5, inspektor, hromadná editace, hledání, testy).
 - **MM-NC-02:** Formátované poznámky.
 - **MM-NC-03:** Interní odkazy.
 - **MM-NC-04:** Vložené přenosné přílohy + Backup V2 ověření.

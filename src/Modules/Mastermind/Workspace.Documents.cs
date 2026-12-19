@@ -74,7 +74,7 @@ internal sealed partial class Workspace
         grid.RowStyles.Add(new(SizeType.AutoSize));
         grid.RowStyles.Add(new(SizeType.Percent, 100));
         grid.RowStyles.Add(new(SizeType.AutoSize));
-        var query = new FluentTextBox { Dock = DockStyle.Top, PlaceholderText = "Text, poznámka nebo odkaz",
+        var query = new FluentTextBox { Dock = DockStyle.Top, PlaceholderText = "Text, podtitulek, štítky, stav, pole nebo poznámka",
             AccessibleName = "Hledaný text" };
         var results = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Nalezená témata" };
         var go = new FluentButton { Text = "Najít na plátně", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };

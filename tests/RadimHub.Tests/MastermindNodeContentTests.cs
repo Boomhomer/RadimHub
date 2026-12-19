@@ -1,0 +1,218 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using RadimHub.Mastermind;
+
+internal static class MastermindNodeContentTests
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("MM-NC: " + message);
+    }
+
+    private static void CheckThrows<TException>(Action action, string message) where TException : Exception
+    {
+        try { action(); }
+        catch (TException) { return; }
+        throw new InvalidOperationException("MM-NC: Expected " + typeof(TException).Name + " – " + message);
+    }
+
+    private static string Sha256File(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(fs));
+    }
+
+    public static void RunBlock01()
+    {
+        // 1. Model, validation, Czech formatting & type conversion
+        var map = Map.New();
+        map = map.Add(map.RootId, default, out var childId);
+        map = map.Add(map.RootId, default, out var targetParentId);
+
+        NodeTag[] tags = [new("Priorita", 0xd9383a), new("Výzkum", null), new("Čeština ěščřžýáíé", 0x06796f)];
+        CustomField[] fields =
+        [
+            new("Vlastník", CustomFieldType.Text, "Radim Novák"),
+            new("Rozpočet", CustomFieldType.Number, "12500.5"),
+            new("Termín", CustomFieldType.Date, "2026-12-19"),
+            new("Schváleno", CustomFieldType.Boolean, "true"),
+            new("Prázdné číslo", CustomFieldType.Number, "")
+        ];
+
+        map = map.Change([childId], n => n with
+        {
+            Text = "Hlavní úkol",
+            Subtitle = "Podrobný podtitulek projektu",
+            Tags = tags,
+            Status = "Probíhá",
+            Done = false, // Separate from Status
+            Progress = 0, // 0% must be distinct from null
+            Fields = fields
+        });
+        map.Validate();
+
+        var child = map.Nodes.Single(n => n.Id == childId);
+        Check(child.Progress == 0 && child.Progress.HasValue, "0% must be distinct from null");
+        Check(child.Done == false && child.Status == "Probíhá", "Status and checkbox Done must remain independent");
+        Check(fields[1].FormatDisplay(CultureInfo.GetCultureInfo("cs-CZ")) == "12500,5", "Czech number formatting failed");
+        Check(fields[2].FormatDisplay(CultureInfo.GetCultureInfo("cs-CZ")) == "19. 12. 2026", "Czech date formatting failed");
+        Check(fields[3].FormatDisplay(CultureInfo.GetCultureInfo("cs-CZ")) == "Ano", "Czech boolean formatting failed");
+        Check(fields[4].FormatDisplay(CultureInfo.GetCultureInfo("cs-CZ")) == "—", "Empty custom field display failed");
+
+        // Type conversion safety (no silent data loss)
+        Check(CustomField.TryConvertStoredValue(CustomFieldType.Number, CustomFieldType.Text, "42.5", out var asText) && asText == "42,5",
+            "Number->Text conversion failed");
+        Check(!CustomField.TryConvertStoredValue(CustomFieldType.Text, CustomFieldType.Date, "Není datum", out _),
+            "Invalid Text->Date conversion must fail instead of silently clearing");
+
+        // Validation rejections (no silent normalization on load/validate)
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Progress = -1 }).Validate(), "Negative progress");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Progress = 101 }).Validate(), "Progress > 100");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Subtitle = "Řádek1\nŘádek2" }).Validate(), "Control char in subtitle");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Tags = [new("A"), new("a")] }).Validate(), "Duplicate tags");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Tags = [new("  ")] }).Validate(), "Blank tag");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Tags = [new("A", 0x1000000)] }).Validate(), "Out-of-range tag color");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Fields = [new("D", CustomFieldType.Date, "2026-12-19T10:00:00Z")] }).Validate(), "Date with time/tz");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Fields = [new("N", CustomFieldType.Number, "12,5")] }).Validate(), "Non-invariant comma in stored number");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Fields = [new("B", CustomFieldType.Boolean, "ano")] }).Validate(), "Non-canonical boolean");
+        CheckThrows<InvalidDataException>(() => map.Change([childId], n => n with { Fields = [new("X", CustomFieldType.Text, "1"), new("x", CustomFieldType.Text, "2")] }).Validate(), "Duplicate field names");
+
+        // 2. Search across subtitle, tags, status and custom fields
+        Check(map.Find("Podrobný podtitulek").Any(h => h.Node.Id == childId), "Find by subtitle failed");
+        Check(map.Find("Výzkum").Any(h => h.Node.Id == childId), "Find by tag failed");
+        Check(map.Find("Probíhá").Any(h => h.Node.Id == childId), "Find by status failed");
+        Check(map.Find("Radim Novák").Any(h => h.Node.Id == childId), "Find by text field failed");
+        Check(map.Find("19. 12. 2026").Any(h => h.Node.Id == childId), "Find by Czech formatted date failed");
+        Check(map.Find("12500,5").Any(h => h.Node.Id == childId), "Find by Czech formatted number failed");
+
+        // 3. Survival across Attach, Structure switch, Undo/Redo, Copy/Paste/Duplicate
+        var history = new History(map);
+        history.Apply(history.Current.Attach([childId], targetParentId));
+        var moved = history.Current.Nodes.Single(n => n.Id == childId);
+        Check(moved.ParentId == targetParentId && moved.Subtitle == "Podrobný podtitulek projektu"
+            && moved.Tags.Length == 3 && moved.Progress == 0 && moved.Fields.Length == 5, "Attach lost node content");
+
+        foreach (var layout in Enum.GetValues<Structure>())
+        {
+            var switched = Geometry.Switch(history.Current, layout);
+            var n = switched.Nodes.Single(x => x.Id == childId);
+            Check(n.Subtitle == "Podrobný podtitulek projektu" && n.Fields.Length == 5 && n.Progress == 0,
+                $"Switch to {layout} lost node content");
+        }
+
+        history.Apply(history.Current.Change([childId], n => n with { Progress = 100, Status = "Hotovo" }));
+        Check(history.Current.Nodes.Single(n => n.Id == childId).Progress == 100, "Progress update failed");
+        history.Undo();
+        Check(history.Current.Nodes.Single(n => n.Id == childId).Progress == 0, "Undo progress failed");
+        history.Redo();
+        Check(history.Current.Nodes.Single(n => n.Id == childId).Progress == 100, "Redo progress failed");
+
+        var copied = ClipboardContent.Copy(history.Current, [childId]);
+        var pasted = ClipboardContent.Paste(history.Current, copied, map.RootId, out var pastedIds);
+        var pNode = pasted.Nodes.Single(n => n.Id == pastedIds[0]);
+        Check(pNode.Subtitle == "Podrobný podtitulek projektu" && pNode.Tags.Length == 3 && pNode.Progress == 100 && pNode.Fields.Length == 5,
+            "Copy/Paste lost node content");
+
+        var duplicated = ClipboardContent.Duplicate(history.Current, [childId], out var dupIds);
+        var dNode = duplicated.Nodes.Single(n => n.Id == dupIds[0]);
+        Check(dNode.Subtitle == "Podrobný podtitulek projektu" && dNode.Tags.Length == 3 && dNode.Status == "Hotovo" && dNode.Fields.Length == 5,
+            "Duplicate lost node content");
+
+        // 4. Save/load v5 round-trip + v99 rejection without touching file + authentic 0.4.0 rejects v5
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-01-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string v5Path = Path.Combine(tempDir, "sample-v5.mmind");
+            MapFile.Write(v5Path, history.Current, null);
+            var loaded = MapFile.Read(v5Path, out _);
+            Check(loaded.Version == 5, "Saved version must be 5");
+            var ln = loaded.Map.Nodes.Single(n => n.Id == childId);
+            Check(ln.Subtitle == "Podrobný podtitulek projektu" && ln.Tags.SequenceEqual(tags)
+                && ln.Status == "Hotovo" && ln.Progress == 100 && ln.Fields.SequenceEqual(fields),
+                "v5 round-trip mismatch");
+
+            // Future schema v99 rejected without changing file SHA-256
+            string v99Path = Path.Combine(tempDir, "future-v99.mmind");
+            using (var srcZip = ZipFile.OpenRead(v5Path))
+            using (var dstZip = ZipFile.Open(v99Path, ZipArchiveMode.Create))
+            {
+                foreach (var entry in srcZip.Entries)
+                {
+                    using var inp = entry.Open();
+                    using var outp = dstZip.CreateEntry(entry.FullName).Open();
+                    if (entry.FullName == "map.json")
+                    {
+                        using var r = new StreamReader(inp);
+                        using var w = new StreamWriter(outp, new UTF8Encoding(false));
+                        w.Write(r.ReadToEnd().Replace("\"version\":5", "\"version\":99"));
+                    }
+                    else inp.CopyTo(outp);
+                }
+            }
+            string hashBefore = Sha256File(v99Path);
+            CheckThrows<InvalidDataException>(() => MapFile.Read(v99Path, out _), "v99 must be rejected");
+            Check(Sha256File(v99Path) == hashBefore, "Rejected v99 file was modified");
+
+            // Authentic 0.4.0 baseline rejects v5 without changing file SHA-256
+            VerifyAuthentic040RejectsV5(v5Path);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-01 subtitle, tags, status, progress, custom fields, search, v5 round-trip and 0.4.0 rejection");
+    }
+
+    private static void VerifyAuthentic040RejectsV5(string v5Path)
+    {
+        // Locate archived baseline 0.4.0 DLL inside current worktree artifacts
+        string? dir = AppContext.BaseDirectory;
+        string? baselineDll = null;
+        for (int i = 0; i < 8 && dir != null; i++)
+        {
+            string candidate = Path.Combine(dir, "artifacts", "mm-nc", "baseline-0.4.0", "RadimHub.Mastermind.dll");
+            if (File.Exists(candidate)) { baselineDll = candidate; break; }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Check(baselineDll != null, "Archived baseline 0.4.0 DLL not found in artifacts/mm-nc/baseline-0.4.0/");
+
+        string shaBefore = Sha256File(v5Path);
+        var alc = new BaselineLoadContext(Path.GetDirectoryName(baselineDll!)!);
+        try
+        {
+            var asm = alc.LoadFromAssemblyPath(baselineDll!);
+            var version = asm.GetName().Version;
+            Check(version is { Major: 0, Minor: 4, Build: 0 }, $"Expected authentic 0.4.0 assembly, got {version}");
+            var mapFileType = asm.GetType("RadimHub.Mastermind.MapFile", throwOnError: true)!;
+            var readStream = mapFileType.GetMethod("Read", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
+                [typeof(Stream), typeof(bool)])!;
+            using var fs = File.OpenRead(v5Path);
+            bool rejected = false;
+            try { readStream.Invoke(null, [fs, false]); }
+            catch (TargetInvocationException tie) when (tie.InnerException is InvalidDataException or JsonException) { rejected = true; }
+            Check(rejected, "Authentic 0.4.0 assembly did not reject v5 .mmind file");
+        }
+        finally
+        {
+            alc.Unload();
+        }
+        string shaAfter = Sha256File(v5Path);
+        Check(shaBefore == shaAfter, "v5 file SHA-256 changed after 0.4.0 rejection");
+    }
+
+    private sealed class BaselineLoadContext(string folder) : AssemblyLoadContext(isCollectible: true)
+    {
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            string path = Path.Combine(folder, assemblyName.Name + ".dll");
+            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+        }
+    }
+}

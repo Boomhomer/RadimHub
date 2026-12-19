@@ -463,6 +463,9 @@ internal sealed partial class Workspace
         imgContainer.Controls.Add(contentPreview);
         AddLabeledRow(contentGrid, "Obrázek", imgContainer);
 
+        // MM-NC-01: Subtitle, status, progress, tags & custom fields
+        BuildNodeContentSections();
+
         // Keep multiNodeBar at top visually
         ctxNodes.Controls.SetChildIndex(multiNodeBar, ctxNodes.Controls.Count - 1);
     }
@@ -653,6 +656,7 @@ internal sealed partial class Workspace
     internal void CommitInspectorContent(bool includeGraphic = true)
     {
         if (syncing) return;
+        CommitMetaContent();
         if (includeGraphic)
         {
             var pending = PendingGraphicInspector(Document);
@@ -809,6 +813,7 @@ internal sealed partial class Workspace
                     contentBoundNodeId = null;
                     contentTextDirty = false;
                 }
+                SyncNodeContentSections(multi);
             }
         }
         finally { syncing = false; }
@@ -852,6 +857,7 @@ internal sealed partial class Workspace
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
         foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
         foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);
+        ApplyNodeContentTheme(tokens, accent);
         PanelScroll.ApplyTheme(inspectorScroll, darkTheme);
         inspectorHeader.Invalidate();
         inspector.Invalidate();
