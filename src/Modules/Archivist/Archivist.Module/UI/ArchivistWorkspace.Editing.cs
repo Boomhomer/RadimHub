@@ -36,7 +36,7 @@ internal sealed partial class ArchivistWorkspace
 
     private bool EditingKey(Keys key)
     {
-        if (_catalog == null || _showDiagnostics) return false;
+        if (_catalog == null || _place != Place.Catalog) return false;
         switch (key)
         {
             case Keys.Control | Keys.N: _ = StartNew(); return true;
@@ -57,7 +57,7 @@ internal sealed partial class ArchivistWorkspace
     internal async Task StartNew()
     {
         if (_index == null || Blocked || !await LeaveDraft()) return;
-        if (_showDiagnostics) Navigate(false);
+        if (_place != Place.Catalog) Navigate(Place.Catalog);
         ShowEditor(RecordDraft.New(), null);
     }
 
@@ -65,7 +65,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _editing = true;
         if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null);
-        _editor.Begin(draft, item, _index!.Search.AllTags);
+        _editor.Begin(draft, item, _index!.Search.AllTags, _index.Places, _index.Search.Cities);
         _editor.Visible = true;
         _pane.Visible = false;
         ShowState();

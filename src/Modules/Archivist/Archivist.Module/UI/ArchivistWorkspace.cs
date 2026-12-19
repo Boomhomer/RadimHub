@@ -53,7 +53,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private Form? _window;
     private OpenCatalog? _catalog;
     private CatalogIndex? _index;
-    private bool _showDiagnostics, _dialog, _checking, _started, _cancelable, _frozen;
+    private bool _dialog, _checking, _started, _cancelable, _frozen;
 
     public ArchivistWorkspace(CatalogStore store, ITaskService tasks)
     {
@@ -67,7 +67,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         Font = new Font("Segoe UI", 10f);
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 400, 420);
 
-        _navigation.Controls.AddRange([_catalogItem, _diagnosticsItem]);
+        _navigation.Controls.AddRange([_catalogItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _diagnosticsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
 
         _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -78,9 +78,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
         BuildGallery();
         BuildEditing();
+        BuildManaging();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
-        _body.Controls.AddRange([_split, _diagnostics, _empty]);
+        _body.Controls.AddRange([_split, _collections, _tagPage, _placePage, _diagnostics, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
@@ -222,11 +223,13 @@ internal sealed partial class ArchivistWorkspace : UserControl
         return menu;
     }
 
-    private void ShowMenu()
+    private void ShowMenu() => OpenMenu(BuildMenu(), _menu, new(_menu.Width, _menu.Height), ToolStripDropDownDirection.BelowLeft);
+
+    private void OpenMenu(ModuleMenu menu, Control at, Point point, ToolStripDropDownDirection direction)
     {
         _openMenu?.Dispose();
-        _openMenu = BuildMenu();
-        _openMenu.Show(_menu, new Point(_menu.Width, _menu.Height), ToolStripDropDownDirection.BelowLeft);
+        _openMenu = menu;
+        menu.Show(at, point, direction);
     }
 
     /// <summary>One version of a catalogue with everything that the screen asks it for, prepared outside the UI thread.</summary>
@@ -416,24 +419,19 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
-        if (!same) { _showDiagnostics = _paneOpen = false; _query = done.Query; _selection.Reset(); }
+        if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); }
         ShowDiagnostics();
         ShowMedia();
+        ShowManager();
         _filters.Fill(done.Index.Search);
         ShowQuery();
         ShowResults(done.Results, page: null, goTo);
         ShowState();
         if (changed) _ = Answer(); // the user typed while the catalogue was being read
-        if (!same && !_showDiagnostics && done.Index.Records > 0 && ContainsFocus) _gallery.Focus();
+        if (!same && _place == Place.Catalog && done.Index.Records > 0 && ContainsFocus) _gallery.Focus();
     }
 
-    internal void Navigate(bool diagnostics)
-    {
-        if (_catalog == null) return;
-        _showDiagnostics = diagnostics;
-        ShowState();
-        if (diagnostics) ShowMedia();
-    }
+    internal void Navigate(bool diagnostics) => Navigate(diagnostics ? Place.Diagnostics : Place.Catalog);
 
     private void ShowState()
     {
@@ -456,13 +454,14 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _empty.Visible = !open;
         _welcome.Visible = true; // after its page, so that it does not appear for a moment
         _header.Visible = open;
-        _menu.Visible = _create.Visible = open;
-        _split.Visible = open && !_showDiagnostics && !FiltersOnly;
-        _diagnostics.Visible = open && _showDiagnostics;
+        _menu.Visible = open;
+        _create.Visible = open && Manager == null; // a page with its own new things would offer two of them
+        _split.Visible = open && _place == Place.Catalog && !FiltersOnly;
+        _diagnostics.Visible = open && _place == Place.Diagnostics;
+        foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
         ArrangePanes();
         ShowTools();
-        _catalogItem.IsSelected = !(open && _showDiagnostics);
-        _diagnosticsItem.IsSelected = open && _showDiagnostics;
+        ShowNavigation();
         UpdateCommands();
         _backdrop.Update();
     }
@@ -477,7 +476,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
         }
         _edit.Enabled = _delete.Enabled = ready && ShownEntry != null;
         _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas);
-        _diagnosticsItem.Enabled = _catalog != null;
+        foreach (var item in (ModuleNavigationItem[])[_collectionsItem, _wishlistItem, _tagsItem, _placesItem, _diagnosticsItem]) item.Enabled = _catalog != null;
+        foreach (var button in (FluentButton[])[_batch, _acquired]) { button.Enabled = ready; _look.Apply(button, _look.Tokens.Canvas); }
+        foreach (var page in (ManagerView[])[_collections, _tagPage, _placePage]) page.Allow(ready);
     }
 
     private void ShowNotice(string? text, bool error = true, bool reload = false)
@@ -536,6 +537,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _look.Apply(_stop, tokens.Canvas);
         _look.Apply(_dismiss, tokens.Panel);
         ThemeGallery();
+        ThemeManaging();
         _editor.ApplyTheme(_look);
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);

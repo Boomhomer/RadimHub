@@ -137,7 +137,7 @@ internal static class Program
             form.Text += " · MM-DS · izolovaný profil";
 #endif
 #if ARCHIVIST_CANDIDATE
-            form.Text += " · Archivist AR-05a · izolovaný profil";
+            form.Text += " · Archivist AR-05b · izolovaný profil";
 #endif
             MainForm = form;
         }

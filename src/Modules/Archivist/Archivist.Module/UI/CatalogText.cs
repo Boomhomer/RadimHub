@@ -9,7 +9,7 @@ namespace RadimHub.Modules.Archivist.UI;
 /// The catalogue in words. Only existing values are shown: an empty field is left out, an unknown type, field or shape is
 /// named as it is and nothing is guessed or corrected.
 /// </summary>
-internal static class CatalogText
+internal static partial class CatalogText
 {
     internal const string NoTitle = "(bez názvu)";
     internal const int Listed = 100, OtherFields = 40, LongValue = 4000, ShortValue = 200;
@@ -17,7 +17,7 @@ internal static class CatalogText
     private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis");
     private static readonly Dictionary<string, string> Categories = Names("pre1945=Do roku 1945|communist=1945–1989|post1989=Po roce 1989|other=Ostatní");
     private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan");
-    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Wishlist|wishlistNote=Poznámka k wishlistu|wishlistSourceUrl=Zdroj wishlistu");
+    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Ve Wishlistu|wishlistNote=Poznámka k Wishlistu|wishlistSourceUrl=Zdroj (webová adresa)");
     private static readonly Dictionary<string, string> Post = Names("isPosted=Odesláno|sentDate=Datum odeslání|hasStamp=Známka|isPostmarked=Razítko|isFilled=Popsáno");
     private static readonly Dictionary<string, string> Place = Names("label=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
     private static readonly Dictionary<string, string> Details = Names("sender=Odesílatel|recipient=Příjemce|sentFrom=Odesláno z|sentDate=Datum odeslání|messageText=Text|pageCount=Počet stran|envelopeIncluded=Obálka přiložena|backNote=Poznámka k rubu|" +
@@ -79,9 +79,7 @@ internal static class CatalogText
         var parts = new List<string>();
         if (item.Position is { } at) parts.Add(string.Create(CultureInfo.InvariantCulture, $"poloha {at.Latitude}, {at.Longitude}"));
         if (item.ViewHeading is { } heading) parts.Add($"směr pohledu {GalleryView.Wind(heading)}");
-        if (item.IsWishlist) parts.Add("wishlist");
         if (MediaSlot.Declared(item).Count() is > 0 and var images) parts.Add("obrázky: " + images);
-        if (item.Components.Count() is > 0 and var components) parts.Add($"{Count(components, "část", "části", "částí")} dokumentu, {Count(item.Components.Sum(c => CatalogItem.Pages(c).Count()), "strana", "strany", "stran")}");
         return "Beze změny zůstává i vše, co formulář neukazuje" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : "") + ". Údaje jiných typů dokumentu se při změně typu neztratí.";
     }
 
@@ -118,6 +116,12 @@ internal static class CatalogText
         if (report.Lines.Count == at + 1) report.Lines.RemoveAt(at);
     }
 
+    public static (string Type, string Text) Part(JsonObject part)
+    {
+        string type = OneLine(Name(Parts, Value(part["componentType"], 60)), 60), label = OneLine(Value(part["label"], 120));
+        return (type.Length > 0 ? type : "Neznámá součást", (label.Length > 0 && label != type ? label + " · " : "") + Count(CatalogItem.Pages(part).Count(), "strana", "strany", "stran"));
+    }
+
     public static ReportText Item(CatalogItem item, CatalogIndex index)
     {
         var report = new ReportText();
@@ -136,6 +140,12 @@ internal static class CatalogText
                 else if (field == "wishlist" && StrictJson.Kind(item.Raw[field]) == JsonValueKind.False) continue;
                 else Pair(report, label, item.Raw[field], field == "category" ? Categories : null);
         });
+        Section(report, "Kolekce", () =>
+        {
+            if (index.Search.Find(item.Id) is not { } entry) return;
+            foreach (var collection in index.Collections.Where(c => entry.Collections.Contains(c.Id)).Take(OtherFields)) report.Pair(OneLine(collection.Code, 30) is { Length: > 0 } code ? code : "Kolekce", CollectionTitle(collection) + (collection.Cover == item.Id ? " · titulní záznam" : ""));
+            foreach (var collection in index.Collections.Where(c => entry.UncertainCollections.Contains(c.Id)).Take(OtherFields)) report.Pair("Nerozhodnuto", $"{CollectionTitle(collection)} – vazba z importu čeká na rozhodnutí");
+        });
         Section(report, "Údaje dokumentu", () =>
         {
             if (item.Details is { } details)
@@ -150,14 +160,12 @@ internal static class CatalogText
             else Pair(report, "Obsah", item.Raw["location"]);
             Pair(report, "Směr pohledu", item.Raw["viewHeading"]); Pair(report, "Úhel záběru", item.Raw["viewFov"]); Pair(report, "Dosah záběru", item.Raw["viewRange"]);
         });
-        Section(report, "Části dokumentu", () =>
+        Section(report, "Součásti dokumentu", () =>
         {
             foreach (var part in item.Components.Take(OtherFields))
             {
-                int pages = CatalogItem.Pages(part).Count();
-                string label = OneLine(Value(part["label"], 120));
-                report.Pair(OneLine(Name(Parts, Value(part["componentType"], 60)), 60) is { Length: > 0 } type ? type : "Neznámá část",
-                    (label.Length > 0 ? label + " · " : "") + Count(pages, "strana", "strany", "stran"));
+                var (type, text) = Part(part);
+                report.Pair(type, text);
             }
         });
         Section(report, "Obrázky", () =>
@@ -296,7 +304,25 @@ internal sealed class CatalogIndex
         foreach (var entry in catalog.Identities.OfType<JsonObject>())
             if (StrictJson.Text(entry["section"]) == "postcards" && StrictJson.Text(entry["id"]) is { } id) Assigned[id] = entry;
         Search = new(catalog, token);
+        Collections = catalog.DescribeCollections(); // every detail asks for them
+        _tags = new(catalog.DescribeTags);
+        _places = new(() => catalog.Places);
+        _warnings = new(catalog.PlaceWarnings);
+        _catalog = catalog;
     }
+
+    // Asked for only by their pages, so opening a catalogue does not wait for them.
+    private readonly Lazy<IReadOnlyList<TagInfo>> _tags;
+    private readonly Lazy<IReadOnlyList<PlaceEntry>> _places;
+    private readonly Lazy<IReadOnlyList<PlaceWarning>> _warnings;
+    private readonly NativeCatalog _catalog;
+    public IReadOnlyList<CollectionInfo> Collections { get; }
+    public IReadOnlyList<TagInfo> Tags => _tags.Value;
+    public IReadOnlyList<PlaceEntry> Places => _places.Value;
+    public IReadOnlyList<PlaceWarning> PlaceWarnings => _warnings.Value;
+    public int UnusualPlaces => _catalog.UnusualPlaces;
+    /// <summary>The stored collection, only to be read.</summary>
+    public JsonObject? CollectionSource(string id) => _catalog.Collections.OfType<JsonObject>().FirstOrDefault(c => StrictJson.Text(c["id"]) == id);
 
     public int OpenConflicts { get; }
     public Dictionary<string, int> Conflicts { get; } = new(StringComparer.Ordinal);

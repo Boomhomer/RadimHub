@@ -58,6 +58,7 @@ internal sealed class GallerySelection
 
     /// <summary>Makes a record current and leaves the selection alone.</summary>
     public void Go(string? id) { if (IndexOf(id) >= 0) Current = id; }
+    public void Select(IEnumerable<string> ids) { foreach (string id in ids) if (IndexOf(id) >= 0) _selected.Add(id); }
     public void SelectAll() { foreach (var entry in Results) _selected.Add(entry.Id); }
     public void Clear() { _selected.Clear(); _anchor = null; }
     public void Reset() { Clear(); Current = null; Results = []; _at.Clear(); }

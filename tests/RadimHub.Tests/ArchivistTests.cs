@@ -55,6 +55,15 @@ internal static partial class ArchivistTests
         Ui("AR-05A-FIX RV-02: a failure before, after and at the replacement is told apart; no record is created twice", SaveOutcomes);
         Ui("AR-05A-FIX RV-03: tags of an unusual shape survive every other edit; an old text becomes a list only on request", StrangeTags);
         Ui("AR-05A-FIX RV-04: an image not found by the import is history; another media folder neither confirms nor changes it", HistoricalMedia);
+        Ui("AR-05B: collections are made, edited, filled, given a cover and deleted; a failure and a refusal change nothing", CollectionsWork);
+        Ui("AR-05B: undecided links are named, never rewritten; an undecided cover needs an explicit decision", CollectionsUndecided);
+        Ui("AR-05B: the Wishlist with its fields, source, acquiring and several records at once", WishlistWork);
+        Ui("AR-05B: bulk changes over pages: scope, preview, cancel, failures, an outside change, filters and a restart", BulkWork);
+        Ui("AR-05B: every change first decides an unfinished draft", BulkOverDraft);
+        Ui("AR-05B: tags are renamed, merged only on request and given a look", TagsWork);
+        Ui("AR-05B: the dictionary of places: edits, warnings, files and suggestions in the form", PlacesWork);
+        Ui("AR-05B: parts and pages of documents are added without touching the stored ones", PartsWork);
+        Ui("AR-05B: the pages and dialogs fit at 840×600 and 1280×860 in scales 1 to 2 and both themes", WorkflowLayout);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)
@@ -622,6 +631,8 @@ internal static partial class ArchivistTests
                             .. diagnostics ? Array.Empty<string>() : ["ArchivistSearch", "ArchivistFilterToggle", "ArchivistSort", "ArchivistCardSize", "ArchivistAsList", "ArchivistFound", "ArchivistSelectAll"]])
                         {
                             var control = Find<Control>(view, name);
+                            // Six items do not fit the smallest window, there the panel scrolls (RH-080); each one has to be reachable.
+                            if (control is ModuleNavigationItem) ((ScrollableControl)control.Parent!).ScrollControlIntoView(control);
                             var bounds = view.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
                             Check(control.Visible && control.Parent!.ClientRectangle.Contains(control.Bounds) && view.ClientRectangle.Contains(bounds), $"{name} is clipped at {state}: {bounds} in {view.ClientSize}");
                             if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} does not fit its text at {state}: {TextRenderer.MeasureText(button.Text, button.Font).Width} in {button.Width}, font {button.Font.SizeInPoints} of {view.Font.SizeInPoints}, DPI {button.DeviceDpi}");
@@ -767,7 +778,7 @@ internal static partial class ArchivistTests
     /// imports synthetic data, ends, and shows the same catalogue after the next start. The data folder has to be empty before
     /// and is emptied after, so the user gets a fresh profile.
     /// </summary>
-    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-05A-06: published candidate", () =>
+    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-05B: published candidate", () =>
     {
         launcher = Path.GetFullPath(launcher);
         evidence = Path.GetFullPath(evidence);
@@ -778,8 +789,8 @@ internal static partial class ArchivistTests
         foreach (string? root in new[] { null, Path.Combine(home, "elsewhere"), "data" })
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = home };
-            start.Environment.Remove("RADIMHUB_AR05A_ROOT");
-            if (root != null) start.Environment["RADIMHUB_AR05A_ROOT"] = root;
+            start.Environment.Remove("RADIMHUB_AR05B_ROOT");
+            if (root != null) start.Environment["RADIMHUB_AR05B_ROOT"] = root;
             using var process = Process.Start(start)!;
             Check(process.WaitForExit(30_000) && process.ExitCode == 64, $"started with the root {root ?? "missing"}");
         }
@@ -790,10 +801,10 @@ internal static partial class ArchivistTests
             string result = Path.Combine(evidence, "result.txt");
             File.Delete(result);
             var start = new ProcessStartInfo("cmd.exe", ["/d", "/c", launcher]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
-            start.Environment.Remove("RADIMHUB_AR05A_ROOT"); // the launcher sets it itself
+            start.Environment.Remove("RADIMHUB_AR05B_ROOT"); // the launcher sets it itself
             start.Environment["DOTNET_STARTUP_HOOKS"] = typeof(ArchivistTests).Assembly.Location;
-            start.Environment["RADIMHUB_AR05A_TEST"] = evidence;
-            start.Environment["RADIMHUB_AR05A_TURN"] = turn.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            start.Environment["RADIMHUB_AR05B_TEST"] = evidence;
+            start.Environment["RADIMHUB_AR05B_TURN"] = turn.ToString(System.Globalization.CultureInfo.InvariantCulture);
             using (var process = Process.Start(start)!) Check(process.WaitForExit(30_000), "the launcher does not end");
             var watch = Stopwatch.StartNew();
             while (!File.Exists(result)) { Check(watch.Elapsed < TimeSpan.FromMinutes(2), "the candidate did not answer"); Thread.Sleep(100); }
@@ -815,7 +826,7 @@ internal static partial class ArchivistTests
     /// <summary>Runs inside the published EXE, after its own guard and start.</summary>
     internal static void AttachPublished(string evidence)
     {
-        bool first = Environment.GetEnvironmentVariable("RADIMHUB_AR05A_TURN") == "1";
+        bool first = Environment.GetEnvironmentVariable("RADIMHUB_AR05B_TURN") == "1";
         for (var folder = new DirectoryInfo(Path.GetDirectoryName(typeof(ArchivistTests).Assembly.Location)!); folder != null; folder = folder.Parent)
             if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
         Application.Idle += Idle;
@@ -827,15 +838,15 @@ internal static partial class ArchivistTests
             try
             {
                 var paths = (HubPaths)AppContext.GetData(RadimHub.Shell.Program.IsolatedDataRoot)!;
-                Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable("RADIMHUB_AR05A_ROOT"), StringComparison.OrdinalIgnoreCase), "another root " + paths.Root);
-                Check(shell.Text.Contains("Archivist AR-05a · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
+                Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable("RADIMHUB_AR05B_ROOT"), StringComparison.OrdinalIgnoreCase), "another root " + paths.Root);
+                Check(shell.Text.Contains("Archivist AR-05b · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
                 All(shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
                 var view = All(shell).OfType<ArchivistWorkspace>().Single();
                 while (view.Busy) await Task.Delay(10);
                 if (first)
                 {
                     Check(view.Catalog == null, "the first start is not empty");
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05a-candidate-first.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05b-candidate-first.png"));
                     // Only the system window for choosing a file is skipped; the dialog of the import is the real modal one.
                     view.PickFile = _ => Path.Combine(_fixtures, "typical.json");
                     var drive = DriveImport();
@@ -847,16 +858,26 @@ internal static partial class ArchivistTests
                     view.Pick("P000003");
                     Find<FluentButton>(view, "ArchivistEditRecord").PerformClick();
                     Find<TextBox>(view.Editor, "ArchivistEdit.title").Text = "Portrét z kandidáta";
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05a-candidate-edit.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05b-candidate-edit.png"));
                     Find<FluentButton>(view, "ArchivistSave").PerformClick();
                     while (view.Busy || view.Editing) { Check(view.NoticeText == null, "save " + view.NoticeText); await Task.Delay(10); }
+                    // One change of AR-05B through its real modal dialog.
+                    Find<ModuleNavigationItem>(view, "ArchivistNavCollections").PerformClick();
+                    var naming = DriveCollection();
+                    Find<FluentButton>(view, "ArchivistCollectionNew").PerformClick();
+                    await naming;
+                    while (view.Busy) await Task.Delay(10);
+                    Check(view.CollectionPage.Selected?.First == "Kolekce z kandidáta", "collection " + view.NoticeText);
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05b-candidate-collections.png"));
+                    view.Navigate(false);
                 }
                 while (view.Busy) await Task.Delay(10);
                 Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.Edited } && view.Selection.Results.Count == 6, "catalogue " + view.NoticeText);
                 CheckTypes(view);
                 view.Pick("P000003");
                 Check(view.Detail.Report.ToString().StartsWith("Portrét z kandidáta", StringComparison.Ordinal), "the edited record");
-                if (!first) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05a-candidate-restarted.png"));
+                Check(view.Catalog!.Catalog.DescribeCollections().Any(c => c is { Name: "Kolekce z kandidáta", Code: "S0004" }), "the new collection");
+                if (!first) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar05b-candidate-restarted.png"));
                 result.Add(StrictJson.Sha256(File.ReadAllBytes(Path.Combine(view.Catalog!.Folder, "catalog.json"))));
                 result.Insert(1, "PASS"); result.Add(shell.Text);
             }
@@ -879,6 +900,15 @@ internal static partial class ArchivistTests
         Find<TextBox>(dialog, "ArchivistImportName").Text = "Sbírka";
         confirm.Checked = true;
         Find<FluentButton>(dialog, "ArchivistImportRun").PerformClick();
+        while (dialog.Visible) await Task.Delay(10);
+    }
+
+    private static async Task DriveCollection()
+    {
+        CollectionDialog? dialog;
+        while ((dialog = Application.OpenForms.OfType<CollectionDialog>().FirstOrDefault()) is not { Visible: true }) await Task.Delay(10);
+        Find<TextBox>(dialog, "ArchivistCollectionName").Text = "Kolekce z kandidáta";
+        Find<FluentButton>(dialog, "ArchivistCollectionOk").PerformClick();
         while (dialog.Visible) await Task.Delay(10);
     }
 

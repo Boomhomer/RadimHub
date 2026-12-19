@@ -25,7 +25,7 @@ internal sealed class RecordEditor : Panel
     }
 
     private const int Gap = 12, TwoColumns = 470;
-    private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo")];
+    private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo"), ("wishlist", "Wishlist")];
 
     private readonly Label _title = new() { Name = "ArchivistEditorTitle", Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _subtitle = new() { Name = "ArchivistEditorId", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
@@ -40,6 +40,17 @@ internal sealed class RecordEditor : Panel
     private readonly Dictionary<string, Label> _headings = new(StringComparer.Ordinal);
     private readonly Label _tagsLabel = new() { Text = "Štítky", AutoSize = false, UseMnemonic = false };
     private readonly TagEditor _tags = new();
+    private readonly FlowLayoutPanel _hints = new() { Name = "ArchivistPlaceHints", AccessibleName = "Návrhy míst", Margin = Padding.Empty, Visible = false };
+    private readonly FluentButton _makeTitle = new() { Name = "ArchivistMakeTitle", Text = "Vytvořit" , AccessibleName = "Vytvořit název z ID, města, země, typu a období" };
+    private readonly Label _partsHeading = new() { Text = "Součásti dokumentu", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
+    private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
+    private readonly FluentButton _undoParts = new() { Name = "ArchivistUndoParts", Text = "Vrátit přidané" };
+    private ModuleMenu? _partMenu;
+    private IReadOnlyList<PlaceEntry> _places = [];
+    private IReadOnlyList<Facet> _cities = [];
+    private string _hintsFor = "";
+    private bool _partsAdded, _picking;
     private readonly Label _kept = new() { Name = "ArchivistEditorKept", AutoSize = false, UseMnemonic = false };
     private readonly ToolTip _tips = new();
     private DialogTheme _look = new(true);
@@ -60,7 +71,7 @@ internal sealed class RecordEditor : Panel
             foreach (var spec in RecordSchema.All.Where(f => f.Group == group)) _fields.Add(Create(spec));
             if (group == "basic") { _content.Controls.Add(_tagsLabel); _content.Controls.Add(_tags); }
         }
-        _content.Controls.Add(_kept);
+        _content.Controls.AddRange([_hints, _makeTitle, _partsHeading, _parts, _addPart, _undoParts, _kept]);
         _scroll.Controls.Add(_content);
         Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
         PanelScroll.Attach(_scroll);
@@ -69,6 +80,12 @@ internal sealed class RecordEditor : Panel
         _tags.Resized += Arrange;
         _save.Click += (_, _) => SaveAsked?.Invoke();
         _cancel.Click += (_, _) => CancelAsked?.Invoke();
+        foreach (string path in (string[])["city", "germanName"])
+            _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
+        _makeTitle.Click += (_, _) => { if (BulkPlan.TitleOf(Draft!) is { Length: > 0 } title) _fields.First(f => f.Spec.Path == "title").Input.Text = title; };
+        _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
+        _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
+        _tips.SetToolTip(_makeTitle, "Název z ID, města, země, typu a období, jako v PostcardCollectoru");
         _tips.SetToolTip(_save, "Uložit záznam (Ctrl+S nebo Ctrl+Enter)"); _tips.SetToolTip(_cancel, "Ukončit úpravu bez uložení (Esc)");
         _scroll.SizeChanged += (_, _) => Arrange();
         _scroll.HorizontalScroll.Enabled = false;
@@ -131,15 +148,18 @@ internal sealed class RecordEditor : Panel
         _content.Controls.Add(note);
         return new(spec, label, control, input, note);
 
-        void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); } }
+        void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); if (spec.Path is "city" or "germanName" && !_picking) ShowHints(spec.Path, text); } }
     }
 
     // ---- The draft ------------------------------------------------------------------------------------------------------
 
     /// <param name="known">Tags of the catalogue, the most used first.</param>
-    public void Begin(RecordDraft draft, CatalogItem? item, IReadOnlyList<string> known)
+    /// <param name="places">The dictionary of places and the cities of the catalogue, offered while a city is typed.</param>
+    public void Begin(RecordDraft draft, CatalogItem? item, IReadOnlyList<string> known, IReadOnlyList<PlaceEntry> places, IReadOnlyList<Facet> cities)
     {
         Draft = draft;
+        (_places, _cities, _partsAdded) = (places, cities, false);
+        ClearHints();
         _loading = true;
         SuspendLayout();
         try
@@ -155,7 +175,7 @@ internal sealed class RecordEditor : Panel
             _type.Enabled = draft.CanEdit("documentType");
             foreach (var field in _fields) Fill(field);
             _tags.Begin(draft, known);
-            _kept.Text = item == null ? "Polohu, obrázky, součásti a sbírky doplní další etapy. Nic z toho nový záznam nepředstírá." : CatalogText.Kept(item);
+            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Polohu a obrázky doplní další etapy, nový záznam je nepředstírá." : CatalogText.Kept(item);
         }
         finally { _loading = false; ResumeLayout(); }
         ShowType();
@@ -163,7 +183,72 @@ internal sealed class RecordEditor : Panel
         ShowStatus(null);
     }
 
-    public void End() { Draft = null; _tags.End(); }
+    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); }
+
+    // ---- Places and parts -----------------------------------------------------------------------------------------------
+
+    internal IEnumerable<string> Hints => _hints.Controls.Cast<Control>().Select(c => c.Text);
+    internal string PartsText => _parts.Text;
+
+    private void ClearHints()
+    {
+        foreach (Control old in _hints.Controls.Cast<Control>().ToArray()) { _hints.Controls.Remove(old); old.Dispose(); }
+        _hintsFor = "";
+    }
+
+    /// <summary>Pairs of the dictionary and cities of the catalogue for the typed text. Nothing is filled in by itself.</summary>
+    private void ShowHints(string path, string text)
+    {
+        bool had = _hints.Controls.Count > 0;
+        ClearHints();
+        _hintsFor = path;
+        foreach (var place in PlaceDictionary.Suggest(text, _places, _cities).Where(p => p.City != Draft!.Text("city") || p.German != null && p.German != Draft.Text("germanName")))
+        {
+            string name = CatalogText.OneLine(place.City, 60) + (place.German is { Length: > 0 } german ? " – " + CatalogText.OneLine(german, 60) : "");
+            var chip = new FluentButton { Text = name, AccessibleName = "Doplnit " + name, UseMnemonic = false, Height = Px(30), Margin = new(0, 0, Px(6), Px(6)) };
+            chip.Width = TextRenderer.MeasureText(name, Font).Width + Px(22);
+            _look.Apply(chip, _look.Tokens.Canvas);
+            chip.Click += (_, _) => BeginInvoke(() => Fill(place));
+            _hints.Controls.Add(chip);
+        }
+        if (had || _hints.Controls.Count > 0) Arrange();
+
+        void Fill(PlaceSuggestion place)
+        {
+            if (Draft == null) return;
+            _picking = true;
+            try
+            {
+                foreach (var (target, value) in new[] { ("city", place.City), ("germanName", place.German) })
+                    if (value != null && _fields.First(f => f.Spec.Path == target) is { Fixed: false } field) field.Input.Text = value;
+            }
+            finally { _picking = false; }
+            _fields.First(f => f.Spec.Path == path).Input.Focus();
+            ClearHints();
+            Arrange();
+        }
+    }
+
+    internal ModuleMenu BuildPartMenu()
+    {
+        var menu = new ModuleMenu(_look);
+        foreach (string component in RecordSchema.ExtraComponents(Draft!.Type)) menu.Add("ArchivistAddPart." + component, RecordSchema.ComponentName(component), () => Add(() => Draft.AddComponent(component)));
+        if (Draft.CanAddPage) { menu.Items.Add(new ToolStripSeparator()); menu.Add("ArchivistAddPage", "Strana hlavního dokumentu", () => Add(Draft.AddPage)); }
+        return menu;
+
+        void Add(Action change) { if (Draft == null) return; change(); _partsAdded = true; ShowParts(); Arrange(); ShowStatus(null); }
+    }
+
+    private void ShowParts()
+    {
+        var draft = Draft!;
+        _parts.Text = draft.IsNew ? "Hlavní dokument se stranami podle typu vznikne při uložení. Další součásti přidáte potom."
+            : draft.ComponentsUnusual ? "Součásti mají neobvyklou podobu a zůstanou beze změny."
+            : draft.Components.Count == 0 ? "Záznam zatím nemá uložené žádné součásti."
+            : string.Join("\n", draft.Components.Take(CatalogText.OtherFields).Select(CatalogText.Part).Select(p => $"{p.Type}: {p.Text}")) + (draft.Components.Count > CatalogText.OtherFields ? $"\n… a dalších {draft.Components.Count - CatalogText.OtherFields}" : "");
+        _addPart.Visible = draft.CanAddComponents;
+        _undoParts.Visible = _partsAdded;
+    }
 
     public void FocusFirst() => _fields[0].Input.Focus();
 
@@ -218,6 +303,7 @@ internal sealed class RecordEditor : Panel
     {
         var shown = RecordSchema.For(Draft!.Type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         foreach (var field in _fields) field.Shown = shown.Contains(field.Spec.Path);
+        ShowParts();
         Arrange();
     }
 
@@ -310,6 +396,20 @@ internal sealed class RecordEditor : Panel
             int line = TextRenderer.MeasureText("Ágj", Font).Height, strong = TextRenderer.MeasureText("Ágj", _headings["basic"].Font).Height;
             int Text(Label label, int x, int at, int width, int height) { label.SetBounds(x, at, width, height); return at + height; }
             int Wrapped(Label label, int width) => TextRenderer.MeasureText(label.Text, label.Font, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height + Px(2);
+            int Hints(int at)
+            {
+                int x = 0, height = Px(36);
+                foreach (Control chip in _hints.Controls)
+                {
+                    chip.Width = Math.Min(chip.Width, full);
+                    if (x > 0 && x + chip.Width > full) { x = 0; height += Px(36); }
+                    x += chip.Width + Px(6);
+                }
+                _hints.Visible = true;
+                _hints.SetBounds(edge, at - Px(4), full + Px(6), height);
+                _hints.TabIndex = tab++;
+                return at - Px(4) + height + Px(2);
+            }
             bool two = full >= Px(TwoColumns);
             int half = (full - Px(Gap)) / 2;
             y = Text(_typeLabel, edge, y, full, line) + Px(2);
@@ -331,15 +431,19 @@ internal sealed class RecordEditor : Panel
                     bool wide = !two || field.Spec.Kind == FieldKind.LongText || field.Spec.Path == "title";
                     if (wide && column == 1) { column = 0; y = rowBottom; }
                     int x = edge + (column == 1 ? half + Px(Gap) : 0), width = wide ? full : half, at = y;
+                    bool make = field.Spec.Path == "title" && !Draft.IsNew && !field.Fixed;
                     if (field.Label is { } label) at = Text(label, x, at, width, line) + Px(2);
                     int height = field.Spec.Kind switch { FieldKind.LongText => Px(96), FieldKind.Flag => Px(30), _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height) };
-                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : width, height);
+                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : make ? width - Px(102) : width, height);
                     field.Control.TabIndex = tab++;
+                    if (field.Spec.Path == "title") { _makeTitle.Visible = make; _makeTitle.SetBounds(x + width - Px(94), at, Px(94), height); _makeTitle.TabIndex = tab++; }
                     at = field.Control.Bottom;
                     if (field.Note.Text.Length > 0) at = Text(field.Note, x, at + Px(2), width, Wrapped(field.Note, width));
                     at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 10);
                     rowBottom = column == 1 ? Math.Max(rowBottom, at) : at;
                     if (wide || column == 1) { column = 0; y = rowBottom; } else column = 1;
+                    // Below the row with the city and its German name, or right below the typed one of them.
+                    if (_hints.Controls.Count > 0 && column == 0 && (two ? field.Spec.Path == "germanName" : field.Spec.Path == _hintsFor)) y = rowBottom = Hints(y);
                 }
                 if (column == 1) y = rowBottom;
                 if (group != "basic") continue;
@@ -349,10 +453,17 @@ internal sealed class RecordEditor : Panel
                 _tags.Fit(full);
                 y = _tags.Bottom + Px(10);
             }
+            if (_hints.Controls.Count == 0) _hints.Visible = false;
+            y = Text(_partsHeading, edge, y + Px(4), full, strong) + Px(6);
+            y = Text(_parts, edge, y, full, Wrapped(_parts, full)) + Px(6);
+            _addPart.SetBounds(edge, y, Px(148), Px(34)); _addPart.TabIndex = tab++;
+            _undoParts.SetBounds(_addPart.Right + Px(8), y, Px(122), Px(34)); _undoParts.TabIndex = tab++;
+            if (Draft.CanAddComponents) y = _addPart.Bottom + Px(6);
             y = Text(_kept, edge, y + Px(8), full, Wrapped(_kept, full)) + Px(12);
             _content.Bounds = new(_scroll.AutoScrollPosition.X, _scroll.AutoScrollPosition.Y, room, y);
         }
         finally { _content.ResumeLayout(false); _arranging = false; }
+        _hints.PerformLayout();
         _scroll.PerformLayout();
     }
 
@@ -365,6 +476,10 @@ internal sealed class RecordEditor : Panel
         _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
         foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
         _typeLabel.ForeColor = _tagsLabel.ForeColor = tokens.Muted;
+        _partsHeading.ForeColor = look.Ink;
+        _parts.ForeColor = tokens.Text;
+        _hints.BackColor = tokens.Canvas;
+        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_addPart).Append(_undoParts)) look.Apply(button, tokens.Canvas);
         Paint(_type);
         foreach (var field in _fields)
         {
@@ -388,8 +503,8 @@ internal sealed class RecordEditor : Panel
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [_title.Font, .. _headings.Values.Select(h => h.Font)];
-        if (disposing) _tips.Dispose();
+        Font[] fonts = [_title.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
+        if (disposing) { _tips.Dispose(); _partMenu?.Dispose(); }
         base.Dispose(disposing);
         if (disposing) foreach (var font in fonts) font.Dispose();
     }

@@ -45,7 +45,7 @@ internal sealed partial class ArchivistWorkspace
     internal string FoundText => _found.Text;
 
     /// <summary>What the screen should show, also while the whole module is hidden.</summary>
-    private bool GalleryShown => _index is { Records: > 0 } && !_showDiagnostics;
+    private bool GalleryShown => _index is { Records: > 0 } && _place == Place.Catalog;
 
     /// <summary>In a narrow window the form needs the place of the search, which has nothing to show next to it anyway.</summary>
     private bool ToolsShown => GalleryShown && !(_narrow && _editing);
@@ -54,7 +54,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _tools.Visible = ToolsShown;
         _filters.Visible = ToolsShown && _showFilters;
-        _split.Visible = _catalog != null && !_showDiagnostics && !FiltersOnly;
+        _split.Visible = _catalog != null && _place == Place.Catalog && !FiltersOnly;
         ShowQuery();
     }
 
@@ -73,14 +73,14 @@ internal sealed partial class ArchivistWorkspace
         _tools.ColumnStyles.Add(new(SizeType.AutoSize));
         _options.Controls.AddRange([_filterToggle, _sort, _size, _asList]);
         _tools.Controls.Add(_search, 0, 0); _tools.Controls.Add(_options, 1, 0);
-        _foot.Controls.AddRange([_found, _previous, _page, _next, _selectAll, _chosen, _clear]);
+        _foot.Controls.AddRange(FootOrder);
         _left.ColumnStyles.Add(new(SizeType.Percent, 100));
         _left.RowStyles.Add(new(SizeType.Percent, 100)); _left.RowStyles.Add(new(SizeType.AutoSize));
         _gallery.Dock = DockStyle.Fill;
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.AddRange([_back, _edit, _delete]);
+        _paneTools.Controls.AddRange([_back, _edit, _delete, _acquired, _source]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
         _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
         _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_detail, 0, 1);
@@ -88,7 +88,6 @@ internal sealed partial class ArchivistWorkspace
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
         _tips.SetToolTip(_size, "Velikost karet");
-        _tips.SetToolTip(_selectAll, "Vybrat všechny záznamy, které odpovídají hledání a filtrům, na všech stránkách (Ctrl+A)");
 
         _search.TextChanged += (_, _) => { if (!_settling) { _typing.Stop(); _typing.Start(); } };
         _search.KeyDown += (_, e) =>
@@ -168,6 +167,7 @@ internal sealed partial class ArchivistWorkspace
         if (!_typing.Enabled && _search.Text.Trim() != _query.Search) _search.Text = _query.Search;
         _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == _query.Sort);
         _settling = false;
+        ShowNavigation();
         _filters.Show(_query);
         _chips.Show(_index?.Search, _query, ToolsShown);
         ShowToggle();
@@ -229,6 +229,7 @@ internal sealed partial class ArchivistWorkspace
     {
         if (_index == null) return;
         UpdateRecordCommands();
+        ShowWishlistCommands();
         if (ShownEntry is { } entry)
         {
             if (ReferenceEquals(_shown, entry.Item)) return;
@@ -244,6 +245,8 @@ internal sealed partial class ArchivistWorkspace
         _detail.Show(report);
     }
 
+    private Control[] FootOrder => [_found, _previous, _page, _next, _selectPage, _selectAll, _chosen, _batch, _clear];
+
     private void ShowFoot()
     {
         if (_index == null) return;
@@ -255,9 +258,14 @@ internal sealed partial class ArchivistWorkspace
         _previous.Enabled = _gallery.Page > 0;
         _next.Enabled = _gallery.Page < _gallery.Pages - 1;
         _selectAll.Visible = count > 1 && _selection.Count < count;
+        _selectAll.Text = $"Vybrat vše ({count:N0})";
+        _selectAll.Width = TextRenderer.MeasureText(_selectAll.Text, Font).Width + LogicalToDeviceUnits(20);
+        _selectPage.Visible = pages && PageIds().Any(id => !_selection.Contains(id));
+        _batch.Visible = _selection.Count > 0;
         _chosen.Visible = _clear.Visible = _selection.Count > 0;
-        _chosen.Text = $"Vybráno: {_selection.Count:N0}";
+        _chosen.Text = Scope();
         foreach (var button in (FluentButton[])[_previous, _next]) _look.Apply(button, _look.Tokens.Canvas);
+        BarOrder.Keep(_foot, FootOrder);
     }
 
     /// <summary>A narrow window shows either the gallery or the detail, so that both stay readable.</summary>

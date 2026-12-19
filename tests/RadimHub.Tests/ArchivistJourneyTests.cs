@@ -248,11 +248,41 @@ internal static partial class ArchivistTests
         heart.Repeat("open the editor and save", 20, i => { Open(i); Save(100 + i); }, 700);
         session.Dialog<DeleteDialog>(d => Find<FluentButton>(d, "ArchivistDeleteOk").PerformClick());
         heart.Repeat("delete", 3, _ => session.Await(view.DeleteShown()), 700);
+        // The pages of AR-05B and changes of the whole result.
+        view.Ask(plain); Answered(session);
+        foreach (var (place, name) in new[] { (ArchivistWorkspace.Place.Collections, "collections"), (ArchivistWorkspace.Place.Tags, "tags"), (ArchivistWorkspace.Place.Places, "places") })
+        {
+            var (first, silent) = heart.Measure(() => { view.Navigate(place); view.Update(); });
+            Console.WriteLine($"  open the page of {name} for the first time {first:0} ms");
+            Check(silent < 1000, $"{name}: the window did not answer for {silent} ms");
+            heart.Repeat("open the page of " + name, 5, _ => { view.Navigate(false); view.Navigate(place); view.Update(); }, 500);
+        }
+        view.Navigate(false); view.Gallery.Focus(); Key(view.Gallery, Keys.Control | Keys.A);
+        int chosen = view.Selection.Count;
+        Check(chosen == view.Selection.Results.Count && chosen >= 2900, "everything is selected");
+        Check(Private() - warm < 80, "memory grows with the everyday work");
+        var planning = new List<double>();
+        void Change(int i)
+        {
+            var asked = Answers(session, On<BulkDialog>(d => { Bulk(d, "country", "Země " + i); Bulk(d, "+", "dávka " + i); long start = System.Diagnostics.Stopwatch.GetTimestamp(); Preview(d); planning.Add(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds); Press(d, "ArchivistBulkNext"); }));
+            session.Await(view.EditSelected()); asked();
+            Check(view.Selection.Count == chosen && view.Catalog!.Catalog.Items.All(item => item.Text("country") == "Země " + i), "the bulk change " + view.NoticeText);
+        }
+        // A change of every record unfolds the whole catalogue in the memory once. It must not happen again with the next one.
+        Change(9);
+        long whole = Private();
+        Console.WriteLine($"  memory after the first change of all records {whole} MiB");
+        planning.Clear();
+        heart.Repeat($"bulk change of {chosen} records with its preview", 5, Change, 1000);
+        Console.WriteLine($"  of it the preview: median {planning.Order().ElementAt(2):0} ms");
+        heart.Repeat($"add {chosen} records to a new collection", 3, i => { var asked = Answers(session, Pick(null), Named("Vše " + i)); session.Await(view.CollectSelected()); asked(); Check(Named(view, "Vše " + i).Members.Count == chosen, "members"); }, 1000);
+        heart.Repeat("rename a tag of all records", 3, i => { view.Navigate(ArchivistWorkspace.Place.Tags); Row(view.TagPage, i == 0 ? "dávka 4" : "přejmenováno " + (i - 1)); var asked = Answers(session, On<RenameTagDialog>(d => { Find<TextBox>(d, "ArchivistRenameTagName").Text = "přejmenováno " + i; Press(d, "ArchivistRenameTagOk"); })); Press(view, "ArchivistTagRename"); session.Settle(); asked(); }, 1000);
+        view.Navigate(false); Find<FluentButton>(view, "ArchivistClearSelection").PerformClick();
         for (int i = 0; i < 100; i++) Questions(i);
         long late = Private();
         Console.WriteLine($"  memory after the repeated work {late} MiB, peak of the whole work {Peak()} MiB");
         Check(view.Selection.Results.Count == count - 3 || view.Query != plain, "records");
-        Check(late - warm < 80, $"memory grows {warm} → {late} MiB");
+        Check(late - whole < 80, $"memory grows {whole} → {late} MiB");
         (spent, blocked) = heart.Measure(() => session.Await(view.Reload()));
         Console.WriteLine($"  reload {spent:0} ms, window silent {blocked} ms");
         view.PickFolder = _ => env.Root;

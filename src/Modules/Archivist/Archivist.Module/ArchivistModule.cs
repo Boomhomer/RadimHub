@@ -6,7 +6,7 @@ namespace RadimHub.Modules.Archivist;
 
 /// <summary>
 /// Archivist: opens a native catalogue, shows, searches and edits its records and imports an export of PostcardCollector
-/// 1.7.0 (AR-04, AR-05a). All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. Development
+/// 1.7.0 (AR-04, AR-05). All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. Development
 /// state: the catalogues are not part of the RadimNexus backup yet (AR-07).
 /// </summary>
 public sealed class ArchivistModule : IModule, IModuleWorkspaceClose

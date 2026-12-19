@@ -61,7 +61,7 @@ internal static partial class ArchivistTests
         var gallery = view.Gallery;
         Check(view.Selection.Results.Count == 650 && gallery.Pages == 3 && gallery.Count == 300 && view.FoundText == "650 záznamů" && Find<Label>(view, "ArchivistPage").Text == "1–300", $"first page {gallery.Count} {view.FoundText} {Find<Label>(view, "ArchivistPage").Text}");
         int controls = All(view).Count();
-        Check(controls < 260, $"{controls} controls");
+        Check(controls < 320, $"{controls} controls");
         Check(!Find<FluentButton>(view, "ArchivistPreviousPage").Enabled, "a page before the first one");
         // A range over the pages, one record out of it, the whole result.
         Choose(view, 9);
@@ -69,7 +69,7 @@ internal static partial class ArchivistTests
         Find<FluentButton>(view, "ArchivistNextPage").PerformClick();
         Check(gallery.Page == 2 && gallery.Count == 50 && !Find<FluentButton>(view, "ArchivistNextPage").Enabled && view.Selection.Current == "P000010" && view.Selection.Count == 1, "turning pages changed the selection");
         view.Pick("P000640", range: true);
-        Check(view.Selection.Count == 631 && view.Selection.Contains("P000010") && view.Selection.Contains("P000333") && !view.Selection.Contains("P000641") && Find<Label>(view, "ArchivistSelected").Text == "Vybráno: 631", "range over three pages");
+        Check(view.Selection.Count == 631 && view.Selection.Contains("P000010") && view.Selection.Contains("P000333") && !view.Selection.Contains("P000641") && Find<Label>(view, "ArchivistSelected").Text == "Vybráno: 631, z toho mimo tuto stránku 591", "range over three pages " + Find<Label>(view, "ArchivistSelected").Text);
         view.Pick("P000333", toggle: true);
         Check(view.Selection.Count == 630 && !view.Selection.Contains("P000333") && gallery.Page == 1 && view.Detail.Report.ToString().StartsWith("Záznam číslo 333", StringComparison.Ordinal), "one record out");
         // Another order and page keep the selection, a filter drops what it hides, and taking it off brings nothing back.

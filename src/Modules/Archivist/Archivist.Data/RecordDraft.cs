@@ -258,6 +258,9 @@ public sealed class RecordDraft
     /// <summary>The stored parts together with the ones added here.</summary>
     public IReadOnlyList<JsonObject> Components => [.. (Value("components") as JsonArray ?? []).OfType<JsonObject>()];
 
+    /// <summary>Something else than a list is stored, so it is only kept.</summary>
+    public bool ComponentsUnusual => Value("components") is not (null or JsonArray);
+
     /// <summary>A new record gets the parts of its type by the first save. An unusual list is only kept.</summary>
     public bool CanAddComponents => !IsNew && _original["components"] is null or JsonArray && Components.Count == ((Value("components") as JsonArray)?.Count ?? 0) && RecordSchema.ExtraComponents(Type).Count > 0;
     public bool CanAddPage => CanAddComponents && RecordSchema.HasNumberedPages(Type) && (Components.Count == 0 || MainDocument(Components)?["pages"] is JsonArray);
