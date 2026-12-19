@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- AR-03: catalogue, migration and media checks of the future Archivist module. Not referenced by the Shell. -->
+  <!-- AR-03: catalogue, migration and media checks of the Archivist module, shared with the command line tool. -->
   <PropertyGroup>
     <RootNamespace>RadimHub.Archivist</RootNamespace>
     <Version>0.0.0</Version>

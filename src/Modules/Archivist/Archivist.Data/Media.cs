@@ -12,23 +12,22 @@ public sealed record MediaSlot(string RecordId, string Role, string Key, string 
     public bool IsPage => Role.StartsWith("components/", StringComparison.Ordinal);
 
     /// <summary>All slots that declare anything. A page that only points to the front or back of its record is not another image.</summary>
-    public static IEnumerable<MediaSlot> Declared(NativeCatalog catalog)
+    public static IEnumerable<MediaSlot> Declared(NativeCatalog catalog) => catalog.Items.SelectMany(Declared);
+
+    public static IEnumerable<MediaSlot> Declared(CatalogItem item)
     {
-        foreach (var item in catalog.Items)
+        foreach (string side in (string[])["Front", "Back"])
         {
-            foreach (string side in (string[])["Front", "Back"])
-            {
-                string prefix = "image" + side;
-                if (Slot(item.Id, side.ToLowerInvariant(), item.Raw, prefix, prefix + "Key", prefix + "ThumbKey", prefix + "RelativePath", prefix + "FileName", prefix + "OriginalName", null) is { } slot) yield return slot;
-            }
-            if (item.Raw["components"] is not JsonArray components) continue;
-            for (int i = 0; i < components.Count; i++)
-            {
-                if (components[i] is not JsonObject component || component["pages"] is not JsonArray pages) continue;
-                for (int j = 0; j < pages.Count; j++)
-                    if (pages[j] is JsonObject page && Slot(item.Id, $"components/{i}/pages/{j}", page, "image", "imageKey", "imageThumbKey", "relativePath", "fileName", "originalName",
-                        new JsonArray(component["id"]?.DeepClone(), page["id"]?.DeepClone())) is { } slot) yield return slot;
-            }
+            string prefix = "image" + side;
+            if (Slot(item.Id, side.ToLowerInvariant(), item.Raw, prefix, prefix + "Key", prefix + "ThumbKey", prefix + "RelativePath", prefix + "FileName", prefix + "OriginalName", null) is { } slot) yield return slot;
+        }
+        if (item.Raw["components"] is not JsonArray components) yield break;
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (components[i] is not JsonObject component || component["pages"] is not JsonArray pages) continue;
+            for (int j = 0; j < pages.Count; j++)
+                if (pages[j] is JsonObject page && Slot(item.Id, $"components/{i}/pages/{j}", page, "image", "imageKey", "imageThumbKey", "relativePath", "fileName", "originalName",
+                    new JsonArray(component["id"]?.DeepClone(), page["id"]?.DeepClone())) is { } slot) yield return slot;
         }
     }
 

@@ -105,7 +105,7 @@ public static class CatalogFolder
         return new(files, catalog, importedSha == StrictJson.Sha256(files[CatalogName]) ? CatalogOrigin.AsImported : CatalogOrigin.Edited);
     }
 
-    private static void Publish(IReadOnlyList<(string Name, byte[] Bytes)> files, string target, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
+    internal static void Publish(IReadOnlyList<(string Name, byte[] Bytes)> files, string target, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
     {
         NewFolder.Run(target, files.Sum(f => (long)f.Bytes.Length), hooks, folder =>
         {

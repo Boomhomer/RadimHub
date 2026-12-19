@@ -43,20 +43,28 @@ public sealed class ImportPlan
     internal byte[] ReportBytes { get; }
 
     /// <param name="media">Optional reconciliation made for this very source, see <see cref="Concordance"/>.</param>
-    public static ImportPlan Create(byte[] source, JsonObject? media = null)
+    /// <param name="token">Checked between the phases; nothing is written in any of them.</param>
+    public static ImportPlan Create(byte[] source, JsonObject? media = null, CancellationToken token = default, IProgress<double>? progress = null)
     {
+        void Step(double done) { token.ThrowIfCancellationRequested(); progress?.Report(done); }
+        Step(.05);
         source = [.. source];
         string sha = StrictJson.Sha256(source);
         media = media?.DeepClone().AsObject();
         if (media != null && StrictJson.Text(media["sourceSha256"]) != sha) throw new MigrationException("foreignMedia", "Porovnání obrázků patří k jinému exportu.");
-        var build = new Builder(StrictJson.Parse(source));
+        var root = StrictJson.Parse(source);
+        Step(.2);
+        var build = new Builder(root);
+        Step(.45);
         var origin = new JsonObject { ["application"] = LegacyContract.Application, ["contract"] = "1.7.0", ["shape"] = build.Shape, ["sha256"] = sha, ["bytes"] = source.Length };
         var catalog = NativeCatalog.Create(origin, build.Catalog, build.Identities, build.Conflicts, build.SetAside, media);
         if (media != null && !Concordance.Describes(media, catalog)) throw new MigrationException("invalidMedia", "Porovnání obrázků je poškozené nebo neodpovídá katalogu.");
         var plan = new ImportPlan(source, sha, catalog, build.Sections, build.Findings);
+        Step(.7);
         // The proof runs over the bytes that would be written, not over the objects that produced them.
         if (plan.Sections.Any(s => !s.Balanced) || !StrictJson.Identical(NativeCatalog.Load(plan.CatalogBytes).ReconstructSource(), StrictJson.Parse(source)))
             throw new MigrationException("notLossless", "Převod by nezachoval celý zdroj. Nic nebylo zapsáno.");
+        Step(1);
         return plan;
     }
 
