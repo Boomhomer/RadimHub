@@ -64,16 +64,52 @@ internal sealed partial class Geometry
                 return leaf;
             }
 
+            float minX = -r.Width * 0.5f, maxX = r.Width * 0.5f;
+            float minY = -r.Height * 0.5f, maxY = r.Height * 0.5f;
+
+            void UnionChild(float childLeft, float childTop, Node child, SubtreeMetrics cm)
+            {
+                float l = childLeft + child.Offset.X;
+                float t = childTop + child.Offset.Y;
+                if (l < minX) minX = l;
+                if (t < minY) minY = t;
+                if (l + cm.Width > maxX) maxX = l + cm.Width;
+                if (t + cm.Height > maxY) maxY = t + cm.Height;
+            }
+
             if (eff == Structure.Organization)
             {
                 foreach (var c in kids) MeasureSubtree(c, eff, 1);
                 float kidsW = RowWidth(kids);
-                float maxKidH = kids.Max(c => metrics[c.Id].Height);
-                float w = MathF.Max(r.Width, kidsW);
-                float h = r.Height + VerticalGap + maxKidH;
-                var m = new SubtreeMetrics(w, h, w * 0.5f, r.Height * 0.5f, eff, 0);
+                float cursorX = -kidsW * 0.5f;
+                float childTop = r.Height * 0.5f + VerticalGap;
+                for (int i = 0; i < kids.Length; i++)
+                {
+                    var c = kids[i];
+                    var cm = metrics[c.Id];
+                    UnionChild(cursorX, childTop, c, cm);
+                    if (i + 1 < kids.Length) cursorX += cm.Width + GapBetween(c, kids[i + 1]);
+                }
+                var m = new SubtreeMetrics(maxX - minX, maxY - minY, -minX, -minY, eff, 0);
                 metrics[n.Id] = m;
                 return m;
+            }
+
+            void UnionHorizontalGroup(Node[] group, int direction)
+            {
+                if (group.Length == 0) return;
+                float groupH = StackHeight(group);
+                float cursorY = -groupH * 0.5f;
+                for (int i = 0; i < group.Length; i++)
+                {
+                    var c = group[i];
+                    var cm = metrics[c.Id];
+                    float childLeft = direction > 0
+                        ? r.Width * 0.5f + HorizontalGap
+                        : -r.Width * 0.5f - HorizontalGap - cm.Width;
+                    UnionChild(childLeft, cursorY, c, cm);
+                    if (i + 1 < group.Length) cursorY += cm.Height + GapBetween(c, group[i + 1]);
+                }
             }
 
             bool twoSidedMind = eff == Structure.Mind && (n.Id == map.RootId || n.BranchLayout == Structure.Mind);
@@ -82,13 +118,9 @@ internal sealed partial class Geometry
                 var (leftKids, rightKids) = SplitMindChildren(n, kids);
                 foreach (var c in leftKids) MeasureSubtree(c, eff, -1);
                 foreach (var c in rightKids) MeasureSubtree(c, eff, 1);
-                float leftW = leftKids.Length == 0 ? 0f : leftKids.Max(c => metrics[c.Id].Width) + HorizontalGap;
-                float rightW = rightKids.Length == 0 ? 0f : rightKids.Max(c => metrics[c.Id].Width) + HorizontalGap;
-                float leftH = StackHeight(leftKids);
-                float rightH = StackHeight(rightKids);
-                float w = leftW + r.Width + rightW;
-                float h = MathF.Max(r.Height, MathF.Max(leftH, rightH));
-                var m = new SubtreeMetrics(w, h, leftW + r.Width * 0.5f, h * 0.5f, eff, 0);
+                UnionHorizontalGroup(rightKids, 1);
+                UnionHorizontalGroup(leftKids, -1);
+                var m = new SubtreeMetrics(maxX - minX, maxY - minY, -minX, -minY, eff, 0);
                 metrics[n.Id] = m;
                 return m;
             }
@@ -96,12 +128,8 @@ internal sealed partial class Geometry
             // Directional horizontal tree (Tree or single-side branch inside Mind)
             int branchDir = dir == 0 ? 1 : dir;
             foreach (var c in kids) MeasureSubtree(c, eff, branchDir);
-            float maxKidW = kids.Max(c => metrics[c.Id].Width);
-            float kidsH = StackHeight(kids);
-            float totalW = r.Width + HorizontalGap + maxKidW;
-            float totalH = MathF.Max(r.Height, kidsH);
-            float rootCx = branchDir > 0 ? r.Width * 0.5f : totalW - r.Width * 0.5f;
-            var res = new SubtreeMetrics(totalW, totalH, rootCx, totalH * 0.5f, eff, branchDir);
+            UnionHorizontalGroup(kids, branchDir);
+            var res = new SubtreeMetrics(maxX - minX, maxY - minY, -minX, -minY, eff, branchDir);
             metrics[n.Id] = res;
             return res;
         }

@@ -305,4 +305,158 @@ internal static class MastermindDiagramTests
 
         Console.WriteLine("PASS: MM-DS-03 3x3 matrix, nested overrides, Free/unsupported roundtrip, clipboard and undo/redo");
     }
+
+    public static void RunReviewRegressions()
+    {
+        // DS-RV-01: Radial ring with > 24 nodes (32 nodes on ring 1) and drastically different sizes
+        var radBig = Map.New();
+        for (int i = 0; i < 32; i++)
+        {
+            radBig = radBig.Add(radBig.RootId, default, out var cid);
+            bool huge = i % 10 == 0;
+            radBig = radBig.Change([cid], n => huge
+                ? n with
+                {
+                    Text = $"Velmi široký uzel č. {i}\nDruhý dlouhý řádek s textem\nTřetí řádek",
+                    Style = n.Style with { Size = 26, Padding = 18 }
+                }
+                : n with { Text = $"{i}" });
+        }
+        radBig = Geometry.Switch(radBig, Structure.Radial);
+        var radScene1 = new Geometry(radBig);
+        var radScene2 = new Geometry(radBig);
+        Check(radScene1.Boxes.Count == 33, "DS-RV-01: expected 33 boxes");
+        AssertNoNodeOverlap(radScene1, "DS-RV-01 Radial 32-node single ring");
+        foreach (var kv in radScene1.Boxes)
+        {
+            Check(radScene2.Boxes[kv.Key].Bounds == kv.Value.Bounds, "DS-RV-01: non-deterministic");
+            Check(radScene1.Hit(new(kv.Value.Center.X, kv.Value.Center.Y)) == kv.Value, "DS-RV-01: hit-test failed");
+        }
+
+        // DS-RV-02: Mixed subtree Offset consistency (descendant manual Offset reserved by parent, user drag preserved)
+        var mixedBase = Geometry.Switch(MastermindTests.Sample(28), Structure.Mind);
+        var rk = mixedBase.Nodes.Where(n => n.ParentId == mixedBase.RootId).OrderBy(n => n.Order).ToArray();
+        var b0Kids = mixedBase.Nodes.Where(n => n.ParentId == rk[0].Id).OrderBy(n => n.Order).ToArray();
+        mixedBase = mixedBase
+            .Change([rk[0].Id], n => n with { BranchLayout = Structure.Organization })
+            .Change([rk[1].Id], n => n with { BranchLayout = Structure.Tree });
+        var beforeOffset = new Geometry(mixedBase);
+        var shifted = mixedBase.Change([b0Kids[0].Id], n => n with { Offset = new Position(140, 110) });
+        var afterOffset = new Geometry(shifted);
+        AssertNoNodeOverlap(afterOffset, "DS-RV-02 Mixed with descendant Offset(140,110)");
+        // Verify manual Offset actually moved the node relative to its parent (not swallowed!)
+        var relBefore = new SKPoint(
+            beforeOffset.Boxes[b0Kids[0].Id].Center.X - beforeOffset.Boxes[rk[0].Id].Center.X,
+            beforeOffset.Boxes[b0Kids[0].Id].Center.Y - beforeOffset.Boxes[rk[0].Id].Center.Y);
+        var relAfter = new SKPoint(
+            afterOffset.Boxes[b0Kids[0].Id].Center.X - afterOffset.Boxes[rk[0].Id].Center.X,
+            afterOffset.Boxes[b0Kids[0].Id].Center.Y - afterOffset.Boxes[rk[0].Id].Center.Y);
+        Check(MathF.Abs((relAfter.X - relBefore.X) - 140f) < 1f && MathF.Abs((relAfter.Y - relBefore.Y) - 110f) < 1f,
+            "DS-RV-02: descendant manual Offset was not preserved");
+        // Also verify switching to Free and back keeps exact Manual positions
+        var asFree = Geometry.Switch(shifted, Structure.Free).Move([rk[1].Id], 35, -25);
+        var savedManual = asFree.Nodes.Single(n => n.Id == rk[1].Id).Manual!.Value;
+        var backToFree = Geometry.Switch(Geometry.Switch(asFree, Structure.Mind), Structure.Free);
+        Check(backToFree.Nodes.Single(n => n.Id == rk[1].Id).Manual == savedManual, "DS-RV-02: Free Manual lost");
+
+        // DS-RV-03: BranchLayout validation, serialization (v4) and lossless fallback
+        string tmpDir = Path.Combine(Path.GetTempPath(), "RadimHub-dsrv03-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            // 1. Defined non-subtree BranchLayout round-trips losslessly through v4 and falls back to inheritance
+            var fallbackMap = mixedBase.Change([rk[0].Id], n => n with { BranchLayout = Structure.Timeline });
+            string fbPath = Path.Combine(tmpDir, "fallback.mmind");
+            MapFile.Write(fbPath, fallbackMap, null);
+            var fbRead = MapFile.Read(fbPath, out _);
+            Check(fbRead.Version == 4 && fbRead.Map.Nodes.Single(n => n.Id == rk[0].Id).BranchLayout == Structure.Timeline,
+                "DS-RV-03: non-subtree BranchLayout did not round-trip losslessly");
+            var fbScene = new Geometry(fbRead.Map);
+            AssertNoNodeOverlap(fbScene, "DS-RV-03 fallback scene");
+
+            // 2. Undefined numeric branchLayout (99) is strictly rejected without modifying file
+            string badEnumPath = Path.Combine(tmpDir, "bad-enum.mmind");
+            RewriteMapJson(fbPath, badEnumPath, json => json.Replace("\"branchLayout\":4", "\"branchLayout\":99"));
+            var badEnumHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(badEnumPath));
+            bool rejectedEnum = false;
+            try { _ = MapFile.Read(badEnumPath, out _); }
+            catch (InvalidDataException) { rejectedEnum = true; }
+            Check(rejectedEnum, "DS-RV-03: undefined branchLayout=99 was accepted");
+            Check(badEnumHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(badEnumPath))),
+                "DS-RV-03: rejected bad-enum file was modified");
+
+            // 3. Unknown JSON field is strictly rejected without modifying file
+            string badPropPath = Path.Combine(tmpDir, "bad-prop.mmind");
+            RewriteMapJson(fbPath, badPropPath, json => json.Replace("\"version\":4", "\"version\":4,\"futureField\":true"));
+            var badPropHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(badPropPath));
+            bool rejectedProp = false;
+            try { _ = MapFile.Read(badPropPath, out _); }
+            catch (System.Text.Json.JsonException) { rejectedProp = true; }
+            Check(rejectedProp, "DS-RV-03: unknown JSON property was accepted");
+            Check(badPropHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(badPropPath))),
+                "DS-RV-03: rejected bad-prop file was modified");
+
+            // 4. Valid BranchLayout on unsupported sheet round-trips through v4 and reactivates on Mind
+            var onTimeline = Geometry.Switch(mixedBase, Structure.Timeline);
+            string tlPath = Path.Combine(tmpDir, "on-timeline.mmind");
+            MapFile.Write(tlPath, onTimeline, null);
+            var tlRead = MapFile.Read(tlPath, out _).Map;
+            Check(tlRead.Nodes.Single(n => n.Id == rk[0].Id).BranchLayout == Structure.Organization,
+                "DS-RV-03: BranchLayout lost on Timeline save/load");
+            var reactivated = new Geometry(Geometry.Switch(tlRead, Structure.Mind));
+            Check(reactivated.EffectiveLayouts[rk[0].Id] == Structure.Organization,
+                "DS-RV-03: BranchLayout did not reactivate after v4 reload");
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+
+        // DS-RV-04 (safe DataObject round-trip without overwriting user's Windows clipboard):
+        // preserves BranchLayout + Boundary + Summary + Callout + Relation
+        var clipSrc = mixedBase with
+        {
+            Graphics =
+            [
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [rk[0].Id, b0Kids[0].Id]) { Text = "Hranice" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, b0Kids.Take(2).Select(n => n.Id).ToArray()) { Text = "Souhrn" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [rk[0].Id]) { Text = "Komentář" }
+            ]
+        };
+        clipSrc = clipSrc.ToggleRelation(rk[0].Id, b0Kids[0].Id);
+        var fragBytes = MapFile.ClipboardBytes(ClipboardContent.Copy(clipSrc, [rk[0].Id]));
+        var dataObj = new DataObject();
+        dataObj.SetData(ClipboardContent.Format, false, fragBytes);
+        Check(dataObj.TryGetData<byte[]>(ClipboardContent.Format, out var payload) && payload != null, "DS-RV-04: DataObject TryGetData failed");
+        Check(payload!.AsSpan().SequenceEqual(fragBytes), "DS-RV-04: DataObject round-trip mismatch");
+        using var ms = new MemoryStream(payload!, false);
+        var decodedFrag = MapFile.Read(ms).Map;
+        var targetMap = Map.New();
+        var pastedReal = ClipboardContent.Paste(targetMap, decodedFrag, targetMap.RootId, out var pastedTops);
+        Check(pastedTops.Length == 1
+            && pastedReal.Nodes.Single(n => n.Id == pastedTops[0]).BranchLayout == Structure.Organization
+            && pastedReal.Graphics.Length == 3
+            && pastedReal.Relations.Length == 1,
+            "DS-RV-04: DataObject paste did not preserve BranchLayout and all 3 graphic objects");
+
+        Console.WriteLine("PASS: MM-DS-REVIEW DS-RV-01 (32-node ring), DS-RV-02 (Offset), DS-RV-03 (v4 validation/fallback), DS-RV-04 (DataObject)");
+    }
+
+    private static void RewriteMapJson(string sourceZip, string destZip, Func<string, string> transform)
+    {
+        using var inputZip = System.IO.Compression.ZipFile.OpenRead(sourceZip);
+        using var outputZip = System.IO.Compression.ZipFile.Open(destZip, System.IO.Compression.ZipArchiveMode.Create);
+        foreach (var entry in inputZip.Entries)
+        {
+            using var input = entry.Open();
+            using var output = outputZip.CreateEntry(entry.FullName).Open();
+            if (entry.FullName == "map.json")
+            {
+                using var reader = new StreamReader(input);
+                using var writer = new StreamWriter(output);
+                writer.Write(transform(reader.ReadToEnd()));
+            }
+            else input.CopyTo(output);
+        }
+    }
 }

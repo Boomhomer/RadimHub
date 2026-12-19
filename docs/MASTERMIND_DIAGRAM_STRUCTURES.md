@@ -174,7 +174,38 @@ Zkontrolovány vygenerované snímky živého okna (`screenshots/`) a exporty (`
 - **Aktuální verze na větvi `feature/mastermind-diagram-structures` (před schválením vydání):** Mastermind `0.3.0` (cílová při vydání **`0.4.0`**), Shell `0.13.0` i ostatní moduly beze změny.
 - **Kvalifikační commity:** `2f1bdda` (MM-DS-00), `669434c` (MM-DS-05), `dff2afb` (MM-DS-01), `f587050` (MM-DS-02), `2074dbf` (MM-DS-04), `8f924d6` (MM-DS-03) + závěrečný commit MM-DS-06 (kvalifikace, oprava ořezu radiálního oblouku, kandidátní guard a závěrečný report). Bez merge do `main` a bez zásahu do `artifacts/current`.
 
-> **VERDIKT: GO** *(autorské ověření – připraveno k posouzení a schválení produkčního vydání Mastermind 0.4.0)*
+> **VERDIKT (MM-DS-06):** GO *(autorské ověření)*
+
+---
+
+## 5. MM-DS-REVIEW – Opravy po nezávislém review (navazuje na `d3df4e2`)
+
+### 5.1 Výsledky nálezů DS-RV-01 až DS-RV-04
+
+| Nález | Stav | Provedená změna / ověření |
+| --- | --- | --- |
+| **DS-RV-01 – Radiální layout** | **Opraveno a ověřeno** | V `Geometry.Radial.cs` odstraněno omezení kontroly kolizí na 8 sousedů pro prstence nad 24 uzlů; nyní se kontrolují **všechny dvojice `(i, j)`** na každém prstenci s předpočítanými poli `cos/sin/hw/hh`. Doplněn regresní test v `MastermindDiagramTests.RunReviewRegressions` (32 uzlů v jednom prstenci s kombinací obřích 3řádkových uzlů vel. 26 a jednoznakových uzlů — 0 překryvů, determinismus, hit-test). |
+| **DS-RV-02 – Kombinované layouty (`Offset`)** | **Opraveno a ověřeno** | V `Geometry.Mixed.cs` sjednoceno měření `MeasureSubtree` s umisťováním `PlaceSubtree`: `MeasureSubtree` nyní počítá přesnou lokální obálku `(minX..maxX, minY..maxY)` včetně ručních posunů `child.Offset` potomků (`UnionChild`) a vrací odpovídající `RootCenterX = -minX`, `RootCenterY = -minY`. Uživatelský posun větve zůstává plně zachován, okolní větve rezervují skutečnou posunutou obálku bez překryvů a chování `Free` (`Manual`) zůstává beze změny. Ověřeno regresním testem (`Offset(140, 110)` v `Organization` větvi uvnitř `Mind` listu + round-trip do `Free`). |
+| **DS-RV-03 – Validace `BranchLayout`** | **Ověřeno a doloženo testem** | Prověřena konzistence `Map.ValidateSheet`, `MapFile` (v4, `UnmappedMemberHandling.Disallow`), `StructureRules.ResolveBranchLayout`, `History.Apply` a `Workspace.Inspector`. Současný fallback je záměrný, konzistentní a bezeztrátový: nedefinovaná hodnota enumu (`branchLayout = 99`) i neznámé JSON pole jsou přísně odmítnuty bez úpravy souboru; definované celolistové hodnoty (`Timeline`/`Ishikawa`/`Radial`/`Free`) uložené v `BranchLayout` i platné `BranchLayout` na celolistovém listu přežijí v4 uložení/načtení beze ztráty a bezpečně se uplatní dědění. Doloženo 4dílným regresním testem v `RunReviewRegressions`. |
+| **DS-RV-04 – Systémová schránka Windows** | **Částečně ověřeno (uživatelská schránka nebyla prázdná)** | Před testem zjištěna neprázdná uživatelská schránka Windows (9 formátů: `HTML Format`, `UnicodeText`, Chromium data) — dle zadání **nebyla přepsána ani smazána**. Test `MastermindTests.SystemClipboard()` byl rozšířen o `BranchLayout = Structure.Organization`, `Boundary` a `Summary` (připraveno ke spuštění při prázdné schránce). V `RunReviewRegressions` ověřen přesný WinForms `DataObject` round-trip (`SetData`/`TryGetData<byte[]>` → `MapFile.Read` → `ClipboardContent.Paste`) se zachováním `BranchLayout`, `Boundary`, `Summary`, `Callout` i `Relation` bez zásahu do schránky OS. **Zbývající ověření:** spustit `--mastermind-clipboard` při prázdné systémové schránce Windows. |
+
+### 5.2 Cílená Release kvalifikace a výkon po opravách
+
+- **`RadimHub.Tests.exe --mastermind-ds` (Release):** **6 / 6 PASS** (1,59 s) — včetně `Mastermind MM-DS-REVIEW regrese`.
+- **`RadimHub.Tests.exe --mastermind-ds-qualify artifacts\mm-ds` (Release):** **1 / 1 PASS** (15,15 s) — včetně odmítnutí v4 autentickou `0.3.0`.
+- **Výkon po opravách (200 uzlů, 5 zahřívacích + 20 měřených běhů, Release):**
+  - **Radial (všechny dvojice na prstenci):** Layout medián **1,10 ms** / max **2,15 ms** (před opravou 1,15 / 2,28 ms — bez zhoršení, mírně rychlejší), Pan+Draw **10,01** / 12,50 ms, Minimapa **1,01** / 1,05 ms.
+  - **Mixed (`Mind + Org + Tree`, `Offset`-konzistentní obálka):** Layout medián **1,63 ms** / max **2,92 ms** (cíl ≤ 200 ms, >120× pod limitem), Pan+Draw **8,70** / 10,57 ms, Minimapa **0,83** / 0,89 ms.
+  - Ostatní struktury: Layout medián **1,02 – 1,70 ms**, Pan+Draw **7,04 – 9,78 ms**, Minimapa **0,82 – 1,36 ms**.
+
+### 5.3 Aktualizovaný izolovaný kandidát (`artifacts/mm-ds/candidate`)
+- Publikováno (`Release`, `win-x64`, self-contained, `-p:MastermindDsCandidate=true`): **OK (18,05 s, 0 chyb, 0 upozornění)**.
+- Ověření: guard bez `RADIMHUB_MM_DS_ROOT` odmítnut (**`ExitCode = 64`**), živý start `RadimNexus · MM-DS · izolovaný profil` (PID `28436`, **2 691 ms**), otevření Mastermindu přes UIA (**2 101 ms**), čisté ukončení (**`ExitCode = 0`**, 0 zbývajících procesů). Ostrý profil `%LOCALAPPDATA%\RadimHub` i `artifacts/current` zůstaly beze změny.
+
+### 5.4 Závěrečný verdikt po MM-DS-REVIEW
+
+> **VERDIKT: CONDITIONAL GO** *(autorské ověření – funkčně kompletní kandidát, bez merge a bez změny verzí)*
 >
-> Všechny bloky **MM-DS-00 až MM-DS-06** jsou funkčně dokončeny a ověřeny v Release sestavení na Windows x64: minimapa plátna, Timeline, Ishikawa, Radiální diagram i kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 s ověřeným bezpečným odmítnutím skutečným editorem `0.3.0`, Backup V2 kompatibilita, čisté PNG/PDF exporty s českou diakritikou, 200uzlový výkon hluboko pod cíli (Layout 1,0–1,5 ms, Pan+Draw 7–11 ms, Minimapa 0,9–1,8 ms) a živě ověřený izolovaný kandidát.
+> Všechny technické nálezy **DS-RV-01, DS-RV-02 a DS-RV-03** jsou opraveny/doloženy v Release sestavení bez zhoršení výkonu a aktualizovaný izolovaný kandidát prošel živým startem. Jediným omezeným zbývajícím ověřením je spuštění `--mastermind-clipboard` nad živou systémovou schránkou Windows při jejím vyprázdnění (během tohoto běhu nesměla být přepsána neprázdná uživatelská schránka; `DataObject` round-trip se stejným formátem i `BranchLayout` + grafickými objekty prošel).
+
 

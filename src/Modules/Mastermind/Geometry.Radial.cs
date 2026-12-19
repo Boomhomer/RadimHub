@@ -103,24 +103,30 @@ internal sealed partial class Geometry
                 // 1. Minimum radius for clean radial separation from previous ring
                 float minR = ringRadii[d - 1] + maxHalfDiag[d - 1] + maxHalfDiag[d] + RadialRingGap;
 
-                // 2. Exact AABB non-overlap across all pairs on ring d
-                for (int i = 0; i < ring.Count; i++)
+                // 2. Exact AABB non-overlap across ALL pairs on ring d (no neighbor window cap)
+                int ringCount = ring.Count;
+                var cosArr = new float[ringCount];
+                var sinArr = new float[ringCount];
+                var hwArr = new float[ringCount];
+                var hhArr = new float[ringCount];
+                for (int i = 0; i < ringCount; i++)
                 {
                     var (ni, ai) = ring[i];
                     var bi = Boxes[ni.Id].Bounds;
-                    float ci = MathF.Cos(ai), si = MathF.Sin(ai);
-                    // Check nearby neighbors (wrapping around); for small rings check all pairs
-                    int span = ring.Count <= 24 ? ring.Count - 1 : Math.Min(ring.Count - 1, 8);
-                    for (int step = 1; step <= span; step++)
+                    cosArr[i] = MathF.Cos(ai);
+                    sinArr[i] = MathF.Sin(ai);
+                    hwArr[i] = bi.Width * 0.5f;
+                    hhArr[i] = bi.Height * 0.5f;
+                }
+                for (int i = 0; i < ringCount; i++)
+                {
+                    float ci = cosArr[i], si = sinArr[i], hwi = hwArr[i], hhi = hhArr[i];
+                    for (int j = i + 1; j < ringCount; j++)
                     {
-                        int j = (i + step) % ring.Count;
-                        if (j <= i && ring.Count <= 24) continue;
-                        var (nj, aj) = ring[j];
-                        var bj = Boxes[nj.Id].Bounds;
-                        float dx = MathF.Abs(MathF.Cos(aj) - ci);
-                        float dy = MathF.Abs(MathF.Sin(aj) - si);
-                        float reqX = (bi.Width + bj.Width) * 0.5f + RadialSiblingGap;
-                        float reqY = (bi.Height + bj.Height) * 0.5f + RadialSiblingGap;
+                        float dx = MathF.Abs(cosArr[j] - ci);
+                        float dy = MathF.Abs(sinArr[j] - si);
+                        float reqX = hwi + hwArr[j] + RadialSiblingGap;
+                        float reqY = hhi + hhArr[j] + RadialSiblingGap;
                         float rx = dx > 1e-4f ? reqX / dx : float.PositiveInfinity;
                         float ry = dy > 1e-4f ? reqY / dy : float.PositiveInfinity;
                         float pairR = MathF.Min(rx, ry);

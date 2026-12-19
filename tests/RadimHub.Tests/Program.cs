@@ -523,6 +523,7 @@ internal static class Program
             Run("Mastermind MM-DS Ishikawa", MastermindDiagramTests.RunIshikawa);
             Run("Mastermind MM-DS Radial", MastermindDiagramTests.RunRadial);
             Run("Mastermind MM-DS kombinované větve", MastermindDiagramTests.RunMixedBranches);
+            Run("Mastermind MM-DS-REVIEW regrese", MastermindDiagramTests.RunReviewRegressions);
         }
         else if (args is ["--mastermind-ds-qualify", var dsQualifyFolder])
         {

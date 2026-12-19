@@ -32,9 +32,15 @@ internal static partial class MastermindTests
             using (var bitmap = new Bitmap(4, 4)) { bitmap.SetPixel(0, 0, Color.Blue); bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png); }
             var bytes = png.ToArray();
             source = source.Change([first], n => n with { Picture = Picture.Load(bytes), HasPicture = true,
-                Note = "Poznámka", Link = "https://example.org", Icon = Symbol.Star, Priority = 2 });
+                Note = "Poznámka", Link = "https://example.org", Icon = Symbol.Star, Priority = 2,
+                BranchLayout = Structure.Organization });
+            var firstKids = source.Nodes.Where(n => n.ParentId == first).OrderBy(n => n.Order).ToArray();
             source = source.ToggleRelation(first, child);
-            source = source with { Graphics = [new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [first]) { Text = "Žluťoučký" }] };
+            source = source with { Graphics = [
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [first]) { Text = "Žluťoučký" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [first, child]) { Text = "Ohraničení" },
+                .. (firstKids.Length >= 2 ? [new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, firstKids.Take(2).Select(n => n.Id).ToArray()) { Text = "Souhrn" }] : Array.Empty<GraphicObject>())
+            ] };
             bool WriteAndVerify(byte[] value)
             {
                 var data = new DataObject();
@@ -54,7 +60,8 @@ internal static partial class MastermindTests
             foreach (var destination in new[] { Map.New(), MapTheme.Night.Apply(Map.New()) })
             {
                 var result = ClipboardContent.Paste(destination, fragment, destination.RootId, out var tops);
-                Check(tops.Length == 1 && result.Relations.Length == 1 && result.Graphics.Length == 1);
+                Check(tops.Length == 1 && result.Relations.Length == 1 && result.Graphics.Length == source.Graphics.Length);
+                Check(result.Nodes.Single(n => n.Id == tops[0]).BranchLayout == Structure.Organization);
                 Check(result.Nodes.Single(n => n.Id == tops[0]).Picture!.Bytes.SequenceEqual(bytes));
                 Check(result.Nodes.Single(n => n.Id == tops[0]).Style == source.Nodes.Single(n => n.Id == first).Style);
                 Check(result.Nodes.Single(n => n.Id == tops[0]) is { Note: "Poznámka", Link: "https://example.org", Icon: Symbol.Star, Priority: 2 });
@@ -62,7 +69,7 @@ internal static partial class MastermindTests
             var sheetSource = Map.New();
             var secondSheet = sheetSource.AddSheet("Druhý list");
             var acrossSheets = ClipboardContent.Paste(secondSheet, fragment, secondSheet.RootId, out _);
-            Check(acrossSheets.Graphics.Length == 1 && acrossSheets.OpenSheet(sheetSource.SheetId).Graphics.Length == 0);
+            Check(acrossSheets.Graphics.Length == source.Graphics.Length && acrossSheets.OpenSheet(sheetSource.SheetId).Graphics.Length == 0);
             var rootFragment = ClipboardContent.Copy(source, [source.RootId]);
             var rootTarget = Map.New();
             var rootCopy = ClipboardContent.Paste(rootTarget, rootFragment, rootTarget.RootId, out _);
