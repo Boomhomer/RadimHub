@@ -10,6 +10,8 @@
 6. [Prism 0.10.0 – Performance & Capacity (PRISM-PC)](PRISM_PERFORMANCE_CAPACITY.md) – optimalizace startu Prismu (PF-01, zrychlení otevření o 61,2 % – 71,9 %), sjednocení kapacitních stropů (1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px; WebP 16 383 px), adaptivní rozpočet RAM/disku s 2 GiB rezervou, oddělený náhled a česká diagnostika **dokončena, uzavřena a vydána 18. 12. 2026** jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` i ostatní moduly a přísnější limity Synapse beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 7. [Mastermind 0.4.0 – Diagram Structures (MM-DS)](MASTERMIND_DIAGRAM_STRUCTURES.md) – sbalitelná minimapa plátna, struktury Timeline, Ishikawa a Radiální diagram, kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 a opravy `MM-DS-REVIEW` (`DS-RV-01` až `DS-RV-04`) **dokončena, uzavřena a vydána 19. 12. 2026** jako Mastermind `0.4.0` (Shell `0.13.0` i ostatní moduly beze změny) a sloučena do `main` (plošná regrese dle schválení uživatele naplánována před vydáním `0.5.0`). Následující etapa `0.5.0` nezahájena.
 
+**Pořadí schválené 19. 12. 2026:** 1. [Archivist](ARCHIVIST_ROADMAP.md) má nejvyšší prioritu až do vydání 1.0.0; jeho etapy se schvalují postupně. 2. Mastermind `0.5.0` včetně úplné regrese. 3. Etapa 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) (S-A až S-D, RH-010): audit S-A1/S-A2, implementační bloky podle výsledků auditu, kvalifikace a vydání Shellu `1.0.0` při splnění čtyř kritérií, jinak `0.14.0`. Etapa 3 není zahájena.
+
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
 ### Historie
@@ -102,7 +104,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
-| Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
+| Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md); stav vývoje je na pracovní větvi `feature/archivist-audit` | Nejvyšší priorita až do vydání 1.0.0 (19. 12. 2026), etapy se schvalují postupně; náročnost neurčena |
 | MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
 
 ## Pořadí realizace a předávací bloky
@@ -118,7 +120,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
 | 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
 | 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Následuje modernizace Pathfinderu a potom Scribe. |
-| 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
+| 3 | S-A až S-D | [Modernizace platformy](PLATFORM_MODERNIZATION.md) (RH-010, pracovně PLAT; revize 0.2 schválena 19. 12. 2026, nezahájeno). S-A1 statická inventura a S-A2 výchozí měření (samostatný souhlas); S-B Shell, životní cyklus, úlohy a diagnostika; S-C sdílené obrázky, stahování a pojmenování (výchozí DEFER); S-D1 data a obnovitelnost; S-D2 kvalifikace a vydání. Nejvýše 3–4 implementační bloky podle výsledků auditu. Zahájení až po vydání Archivistu 1.0.0 a Mastermindu 0.5.0 s úplnou regresí. Shell 1.0.0 jen při splnění čtyř kritérií, jinak 0.14.0; obojí podle standardních podmínek bezpečného vydání |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
@@ -278,7 +280,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis | Zúženo |
+| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis; zastřešuje etapu 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) | Zúženo; revize 0.2 schválena 19. 12. 2026, nezahájeno (po Archivistu 1.0.0 a Mastermindu 0.5.0) |
 | RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService. Zdroj úloh pro InfoCenter (RH-069), tray (RH-071) a sledované složky (RH-041) | Částečně |
 | RH-012 | Centrum oznámení; eviduje události a upozornění (InfoCenter ukazuje jen aktuální stav). Cíl oznámení z RH-071 a RH-041 | Plán |
 | RH-013 | Centrální zálohování | Hotovo v RH-050 |
