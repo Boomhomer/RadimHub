@@ -244,6 +244,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterPrismPublished(Run, prismExecutable, prismEvidence);
         }
+        else if (args is ["--mastermind-published", var mmExecutable, var mmEvidence])
+        {
+            XmlRestorePlanTests.RegisterMastermindPublished(Run, mmExecutable, mmEvidence);
+        }
         else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
         {
             XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);
