@@ -201,6 +201,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
+- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, nerealizováno
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
 - [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
 

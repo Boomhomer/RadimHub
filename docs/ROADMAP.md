@@ -537,7 +537,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | --- | --- | ---: |
 | 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **hotovo, uzavřeno a vydáno 18. 12. 2026 jako Mastermind 0.3.0, sloučeno do `main`** ([report](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
 | 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
-| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení | 6/10 |
+| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení. Ke zvážení při stanovení rozsahu: nový artwork modulu „mozek s obvody“ a vektorové značky uzlů ([schválený vizuální návrh 19. 12. 2026](MASTERMIND_ARTWORK.md), realizace samostatně ke schválení) | 6/10 |
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace; volitelné zálohování workspace.json v Backup V2 | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
