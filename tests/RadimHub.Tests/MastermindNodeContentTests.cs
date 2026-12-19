@@ -695,6 +695,192 @@ internal static class MastermindNodeContentTests
         Console.WriteLine("PASS: MM-NC-05 view modes (Compact/Standard/Expanded), unified geometry across all structures, zero overlaps, PNG/PDF export");
     }
 
+    public static void RunReviewRegressions()
+    {
+        // --- NC-R01: Validation order & explicit null resilience in v1-v4 and v5 documents ---
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-rv-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var baseMap = Map.New();
+            string v5Base = Path.Combine(tempDir, "base-v5.mmind");
+            MapFile.Write(v5Base, baseMap, null);
+
+            void AssertCorruptRejected(string name, Func<string, string> mutateJson)
+            {
+                string badPath = Path.Combine(tempDir, name + ".mmind");
+                using (var srcZip = ZipFile.OpenRead(v5Base))
+                using (var dstZip = ZipFile.Open(badPath, ZipArchiveMode.Create))
+                {
+                    foreach (var entry in srcZip.Entries)
+                    {
+                        using var inp = entry.Open();
+                        using var outp = dstZip.CreateEntry(entry.FullName).Open();
+                        if (entry.FullName == "map.json")
+                        {
+                            using var r = new StreamReader(inp);
+                            using var w = new StreamWriter(outp, new UTF8Encoding(false));
+                            w.Write(mutateJson(r.ReadToEnd()));
+                        }
+                        else inp.CopyTo(outp);
+                    }
+                }
+                string shaBefore = Sha256File(badPath);
+                CheckThrows<InvalidDataException>(() => MapFile.Read(badPath, out _), $"Corrupt document '{name}' must fail with InvalidDataException (never NRE)");
+                Check(Sha256File(badPath) == shaBefore, $"Rejected corrupt file '{name}' was modified");
+            }
+
+            // Explicit nulls in v4 (would previously trigger NRE before Validate!)
+            AssertCorruptRejected("v4-null-others", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"others\":[]", "\"others\":null"));
+            AssertCorruptRejected("v4-null-subtitle", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":null"));
+            AssertCorruptRejected("v4-null-tags", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"tags\":[]", "\"tags\":null"));
+            AssertCorruptRejected("v4-null-fields", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"fields\":[]", "\"fields\":null"));
+            AssertCorruptRejected("v4-null-attachments", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"attachments\":[]", "\"attachments\":null"));
+            AssertCorruptRejected("v4-with-v5-subtitle", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":\"Zakázáno ve v4\""));
+
+            // Explicit nulls in v5
+            AssertCorruptRejected("v5-null-others", j => j.Replace("\"others\":[]", "\"others\":null"));
+            AssertCorruptRejected("v5-null-subtitle", j => j.Replace("\"subtitle\":\"\"", "\"subtitle\":null"));
+            AssertCorruptRejected("v5-null-status", j => j.Replace("\"status\":\"\"", "\"status\":null"));
+            AssertCorruptRejected("v5-null-tags", j => j.Replace("\"tags\":[]", "\"tags\":null"));
+            AssertCorruptRejected("v5-null-fields", j => j.Replace("\"fields\":[]", "\"fields\":null"));
+            AssertCorruptRejected("v5-null-attachments", j => j.Replace("\"attachments\":[]", "\"attachments\":null"));
+            AssertCorruptRejected("v5-null-node-element", j => j.Replace("\"nodes\":[", "\"nodes\":[null,"));
+
+            // Null-safe direct call
+            Check(!NodeContentRules.HasV5NodeContent(null), "HasV5NodeContent(null) must return false safely");
+
+            // --- NC-R02: Numeric custom field parsing (no silent space stripping) ---
+            void AssertNumOk(string input, string expectedStored)
+            {
+                Check(CustomField.TryParseUserValue(CustomFieldType.Number, input, out var stored, out var err) && stored == expectedStored,
+                    $"Expected '{input}' -> '{expectedStored}', got '{stored}' (err='{err}')");
+            }
+            void AssertNumFail(string input)
+            {
+                Check(!CustomField.TryParseUserValue(CustomFieldType.Number, input, out var stored, out _),
+                    $"Invalid number '{input}' must be rejected (got '{stored}')");
+            }
+
+            AssertNumOk("42", "42");
+            AssertNumOk("-12,5", "-12.5");
+            AssertNumOk("12.50", "12.50");
+            AssertNumOk("1 000", "1000");
+            AssertNumOk("12\u00A0500,75", "12500.75");
+            AssertNumOk("-1 234 567.89", "-1234567.89");
+            AssertNumOk("", "");
+
+            AssertNumFail("1 2");
+            AssertNumFail("12 34");
+            AssertNumFail("1 23");
+            AssertNumFail("1  000");
+            AssertNumFail("1 234 5");
+            AssertNumFail("1234 567");
+            AssertNumFail("12, 5");
+            AssertNumFail("1,234.56");
+            AssertNumFail("1.234,56");
+            AssertNumFail("12.");
+            AssertNumFail(".5");
+            AssertNumFail("+ 5");
+
+            // --- NC-R03: Windows reserved attachment names (multi-extension, trailing space before dot, superscripts) ---
+            string[] unsafeNames =
+            [
+                "CON", "con.txt", "CON.test.txt", "nul.a.b.c", "PRN .txt", "AUX.tar.gz",
+                "COM1.log.bak", "LPT9.data.bin", "COM0.txt", "LPT0.txt", "COM¹.txt", "LPT².pdf", "CLOCK$.txt",
+                "../secret.txt", "foo:ads.txt", "trailingdot.", " leading.txt", "bad/slash.txt"
+            ];
+            foreach (var bad in unsafeNames)
+            {
+                Check(!AttachmentRules.IsSafeDisplayName(bad), $"Unsafe attachment name '{bad}' must be rejected by IsSafeDisplayName");
+                string sanitized = AttachmentRules.SanitizeExportFileName(bad);
+                Check(AttachmentRules.IsSafeDisplayName(sanitized), $"Sanitized name '{sanitized}' from '{bad}' must be safe");
+            }
+            Check(AttachmentRules.SanitizeExportFileName("CON.test.txt") == "file_CON.test.txt", "CON.test.txt sanitization mismatch");
+            Check(AttachmentRules.IsSafeDisplayName("console.test.txt"), "Valid non-reserved name 'console.test.txt' must be allowed");
+            Check(AttachmentRules.IsSafeDisplayName("dokument-2026.final.pdf"), "Valid multi-extension name must be allowed");
+
+            // --- NC-R04: Inspector dirty flags & pending edits (Subtitle, Status, Progress, Bulk, Clear, Timer, Escape, Undo/Redo) ---
+            var map = Map.New();
+            map = map.Add(map.RootId, default, out var n1);
+            map = map.Add(map.RootId, default, out var n2);
+            map = map.Change([n1], n => n with { Text = "Uzel 1", Subtitle = "Sub 1", Status = "Probíhá", Progress = 20 })
+                .Change([n2], n => n with { Text = "Uzel 2", Subtitle = "Sub 2", Status = "Probíhá", Progress = 80 });
+
+            using var ws = new Workspace(Path.Combine(tempDir, "ws"));
+            ws.CreateControl();
+            ws.LoadMap(map, null, false);
+
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var selectNodes = typeof(Workspace).GetMethod("SelectNodes", flags)!;
+            var syncInspector = typeof(Workspace).GetMethod("SyncInspector", flags)!;
+            var metaSubtitle = (Control)typeof(Workspace).GetField("metaSubtitle", flags)!.GetValue(ws)!;
+            var metaStatus = (ComboBox)typeof(Workspace).GetField("metaStatus", flags)!.GetValue(ws)!;
+            var metaSubtitleClear = (Control)typeof(Workspace).GetField("metaSubtitleClear", flags)!.GetValue(ws)!;
+            var metaStatusClear = (Control)typeof(Workspace).GetField("metaStatusClear", flags)!.GetValue(ws)!;
+            var metaProgressEnabled = (CheckBox)typeof(Workspace).GetField("metaProgressEnabled", flags)!.GetValue(ws)!;
+            var travel = typeof(Workspace).GetMethod("Travel", flags)!;
+
+            // Case A: Edit subtitle (uncommitted), then click Clear Status -> subtitle MUST be preserved, status cleared!
+            selectNodes.Invoke(ws, [new[] { n1 }]);
+            metaSubtitle.Text = "Rozpracovaný podtitulek";
+            metaStatusClear.GetType().GetMethod("OnClick", flags)!.Invoke(metaStatusClear, [EventArgs.Empty]);
+            var afterClearStatus = ws.Document.Nodes.Single(n => n.Id == n1);
+            Check(afterClearStatus.Subtitle == "Rozpracovaný podtitulek" && afterClearStatus.Status == "",
+                "Clearing status lost uncommitted subtitle edit");
+
+            // Case B: Edit status (uncommitted), then click Clear Subtitle -> status MUST be preserved, subtitle cleared!
+            metaStatus.Text = "Vlastní stav";
+            metaSubtitleClear.GetType().GetMethod("OnClick", flags)!.Invoke(metaSubtitleClear, [EventArgs.Empty]);
+            var afterClearSub = ws.Document.Nodes.Single(n => n.Id == n1);
+            Check(afterClearSub.Status == "Vlastní stav" && afterClearSub.Subtitle == "",
+                "Clearing subtitle lost uncommitted status edit");
+
+            // Case C: Edit subtitle (uncommitted), then toggle progress off -> subtitle MUST be preserved!
+            metaSubtitle.Text = "Zachovaný před průběhem";
+            metaProgressEnabled.Checked = false;
+            var afterProg = ws.Document.Nodes.Single(n => n.Id == n1);
+            Check(afterProg.Subtitle == "Zachovaný před průběhem" && afterProg.Progress == null,
+                "Toggling progress lost uncommitted subtitle edit");
+
+            // Case D: Bulk edit with mixed subtitles & shared status -> editing status must NOT overwrite mixed subtitles!
+            ws.LoadMap(map, null, false);
+            selectNodes.Invoke(ws, [new[] { n1, n2 }]);
+            metaStatus.Text = "Hotovo";
+            ws.CommitMetaContent(commitSubtitle: false, commitStatus: true);
+            Check(ws.Document.Nodes.Single(n => n.Id == n1).Subtitle == "Sub 1"
+                && ws.Document.Nodes.Single(n => n.Id == n2).Subtitle == "Sub 2"
+                && ws.Document.Nodes.Single(n => n.Id == n1).Status == "Hotovo"
+                && ws.Document.Nodes.Single(n => n.Id == n2).Status == "Hotovo",
+                "Bulk status edit corrupted mixed subtitles");
+
+            // Case E: Autosave PendingMetaInspector captures in-progress text into recovery draft without mutating History
+            selectNodes.Invoke(ws, [new[] { n1 }]);
+            metaSubtitle.Text = "Rozepsáno při autosave";
+            var pendingSnap = ws.PendingMetaInspector(ws.Document);
+            Check(pendingSnap.Nodes.Single(n => n.Id == n1).Subtitle == "Rozepsáno při autosave",
+                "PendingMetaInspector did not capture uncommitted subtitle for recovery draft");
+            Check(ws.Document.Nodes.Single(n => n.Id == n1).Subtitle == "Sub 1",
+                "PendingMetaInspector must not mutate live Document/History");
+
+            // Case F: Escape (SyncInspector) discards uncommitted text; selection switch commits uncommitted text; Undo reverts it
+            syncInspector.Invoke(ws, null);
+            Check(metaSubtitle.Text == "Sub 1", "Escape/SyncInspector did not revert uncommitted subtitle");
+            metaSubtitle.Text = "Uloženo při přepnutí výběru";
+            selectNodes.Invoke(ws, [new[] { n2 }]);
+            Check(ws.Document.Nodes.Single(n => n.Id == n1).Subtitle == "Uloženo při přepnutí výběru",
+                "Switching selection did not commit uncommitted subtitle");
+            travel.Invoke(ws, [false]); // Undo
+            Check(ws.Document.Nodes.Single(n => n.Id == n1).Subtitle == "Sub 1", "Undo did not revert committed subtitle");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-REVIEW-FIX regressions (NC-R01 null/v4-v5 resilience, NC-R02 strict number parsing, NC-R03 Windows reserved names, NC-R04 inspector dirty state)");
+    }
+
     private static void VerifyAuthentic040RejectsV5(string v5Path)
     {
         // Locate archived baseline 0.4.0 DLL inside current worktree artifacts

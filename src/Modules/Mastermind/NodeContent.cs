@@ -102,13 +102,13 @@ internal sealed record CustomField(string Name, CustomFieldType Type, string Val
                 return true;
 
             case CustomFieldType.Number:
-                // Accept Czech (comma) or invariant (dot) decimal separator without thousands ambiguity
-                string normalized = trimmed.Replace(" ", "").Replace("\u00A0", "").Replace(',', '.');
-                if (!decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                    CultureInfo.InvariantCulture, out var number))
+                // Accept Czech decimal comma or dot, and optional properly-grouped thousands separators (space / NBSP)
+                if (!TryNormalizeNumberInput(trimmed, out var normalized)
+                    || !decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out var number))
                 {
                     stored = "";
-                    error = "Zadejte platné číslo (např. 42 nebo 12,5).";
+                    error = "Zadejte platné číslo (např. 42, 12,5 nebo 1 250,5).";
                     return false;
                 }
                 stored = number.ToString(CultureInfo.InvariantCulture);
@@ -156,6 +156,51 @@ internal sealed record CustomField(string Name, CustomFieldType Type, string Val
         }
         return TryParseUserValue(to, stored, out converted, out _);
     }
+
+    private static bool TryNormalizeNumberInput(string trimmed, out string normalized)
+    {
+        normalized = "";
+        if (trimmed.Length == 0) return false;
+        int pos = 0;
+        string sign = "";
+        if (trimmed[0] is '+' or '-')
+        {
+            sign = trimmed[0] == '-' ? "-" : "";
+            pos = 1;
+            if (pos >= trimmed.Length) return false;
+        }
+        string body = trimmed[pos..];
+        int commaCount = body.Count(c => c == ',');
+        int dotCount = body.Count(c => c == '.');
+        if (commaCount + dotCount > 1) return false;
+
+        int decIdx = commaCount == 1 ? body.IndexOf(',') : dotCount == 1 ? body.IndexOf('.') : -1;
+        string intPart = decIdx >= 0 ? body[..decIdx] : body;
+        string fracPart = decIdx >= 0 ? body[(decIdx + 1)..] : "";
+
+        if (decIdx >= 0 && (fracPart.Length == 0 || !fracPart.All(char.IsAsciiDigit)))
+            return false;
+        if (intPart.Length == 0) return false;
+
+        string cleanInt;
+        if (intPart.Contains(' ') || intPart.Contains('\u00A0'))
+        {
+            var groups = intPart.Split([' ', '\u00A0'], StringSplitOptions.None);
+            if (groups.Length < 2) return false;
+            if (groups[0].Length is < 1 or > 3 || !groups[0].All(char.IsAsciiDigit)) return false;
+            for (int i = 1; i < groups.Length; i++)
+                if (groups[i].Length != 3 || !groups[i].All(char.IsAsciiDigit)) return false;
+            cleanInt = string.Concat(groups);
+        }
+        else
+        {
+            if (!intPart.All(char.IsAsciiDigit)) return false;
+            cleanInt = intPart;
+        }
+
+        normalized = decIdx >= 0 ? $"{sign}{cleanInt}.{fracPart}" : $"{sign}{cleanInt}";
+        return true;
+    }
 }
 
 internal sealed record NoteRun(string Text, bool Bold = false, bool Italic = false, bool Underline = false)
@@ -167,9 +212,9 @@ internal sealed record NoteRun(string Text, bool Bold = false, bool Italic = fal
 internal sealed record NoteParagraph(NoteRun[] Runs, bool Bullet = false)
 {
     public bool Equals(NoteParagraph? other) =>
-        other is not null && Bullet == other.Bullet && Runs.SequenceEqual(other.Runs);
+        other is not null && Bullet == other.Bullet && (Runs ?? []).SequenceEqual(other.Runs ?? []);
 
-    public override int GetHashCode() => HashCode.Combine(Bullet, Runs.Length);
+    public override int GetHashCode() => HashCode.Combine(Bullet, Runs?.Length ?? 0);
 }
 
 internal sealed record RichNote(NoteParagraph[] Paragraphs)
@@ -222,9 +267,9 @@ internal sealed record RichNote(NoteParagraph[] Paragraphs)
     }
 
     public bool Equals(RichNote? other) =>
-        other is not null && Paragraphs.SequenceEqual(other.Paragraphs);
+        other is not null && (Paragraphs ?? []).SequenceEqual(other.Paragraphs ?? []);
 
-    public override int GetHashCode() => Paragraphs.Length;
+    public override int GetHashCode() => Paragraphs?.Length ?? 0;
 }
 
 internal enum InternalLinkKind { Node, Sheet, Document }
@@ -318,10 +363,18 @@ internal static class AttachmentRules
 {
     private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        "CON", "PRN", "AUX", "NUL", "CLOCK$",
+        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
+        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³"
     };
+
+    public static bool IsReservedWindowsName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        int dot = name.IndexOf('.');
+        string head = (dot >= 0 ? name[..dot] : name).TrimEnd(' ');
+        return head.Length > 0 && ReservedDeviceNames.Contains(head);
+    }
 
     public static bool IsValidSha256(string? hex)
     {
@@ -341,29 +394,32 @@ internal static class AttachmentRules
         if (name.Contains("..", StringComparison.Ordinal) || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
             return false;
         if (name.Any(char.IsControl)) return false;
-        string stem = Path.GetFileNameWithoutExtension(name);
-        if (ReservedDeviceNames.Contains(stem) || ReservedDeviceNames.Contains(name)) return false;
+        if (IsReservedWindowsName(name)) return false;
         return true;
     }
 
     public static string SanitizeExportFileName(string? raw)
     {
-        string baseName = Path.GetFileName((raw ?? "").Replace('\\', '/'));
+        string normalizedInput = (raw ?? "").Replace('\\', '/');
+        // Strip Windows ADS suffix if present in the last segment before taking filename
+        string baseName = Path.GetFileName(normalizedInput);
         var chars = baseName.Select(c =>
             char.IsControl(c) || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : c).ToArray();
         string cleaned = new string(chars).Trim().TrimEnd('.');
         while (cleaned.Contains("..", StringComparison.Ordinal)) cleaned = cleaned.Replace("..", "_", StringComparison.Ordinal);
+        cleaned = cleaned.Trim().TrimEnd('.');
         if (cleaned.Length == 0) cleaned = "priloha.bin";
+        if (IsReservedWindowsName(cleaned))
+            cleaned = "file_" + cleaned;
         if (cleaned.Length > AttachmentRef.MaxNameLength)
         {
             string ext = Path.GetExtension(cleaned);
             if (ext.Length > 16) ext = "";
-            cleaned = cleaned[..Math.Max(1, AttachmentRef.MaxNameLength - ext.Length)].TrimEnd('.') + ext;
+            cleaned = cleaned[..Math.Max(1, AttachmentRef.MaxNameLength - ext.Length)].TrimEnd(' ', '.') + ext;
+            if (IsReservedWindowsName(cleaned))
+                cleaned = "file_" + cleaned[..Math.Min(cleaned.Length, AttachmentRef.MaxNameLength - 5)];
         }
-        string stem = Path.GetFileNameWithoutExtension(cleaned);
-        if (ReservedDeviceNames.Contains(stem) || ReservedDeviceNames.Contains(cleaned))
-            cleaned = "file_" + cleaned;
-        return cleaned;
+        return IsSafeDisplayName(cleaned) ? cleaned : "priloha.bin";
     }
 
     public static string DetectMediaType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
@@ -463,13 +519,14 @@ internal static class NodeContentRules
         "Pozastaveno"
     ];
 
-    internal static bool HasV5NodeContent(Node n) =>
-        n.Subtitle.Length > 0
-        || n.Tags.Length > 0
-        || n.Status.Length > 0
-        || n.Progress.HasValue
-        || n.Fields.Length > 0
-        || n.RichNote != null
-        || n.InternalLink != null
-        || n.Attachments.Length > 0;
+    internal static bool HasV5NodeContent(Node? n) =>
+        n is not null && (
+            n.Subtitle is { Length: > 0 }
+            || n.Tags is { Length: > 0 }
+            || n.Status is { Length: > 0 }
+            || n.Progress.HasValue
+            || n.Fields is { Length: > 0 }
+            || n.RichNote != null
+            || n.InternalLink != null
+            || n.Attachments is { Length: > 0 });
 }

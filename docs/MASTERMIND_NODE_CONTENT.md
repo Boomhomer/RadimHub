@@ -94,7 +94,8 @@ Všechny struktury (`Mind`, `Tree`, `Organization`, `Free`, `Timeline`, `Ishikaw
 | **MM-NC-03** | `dfb62c6` | Interní odkazy (`Node`/`Sheet`/`Document`) se stabilními GUID, rozbalení skryté větve při navigaci, zachování cílových ID při smazání cíle, přemapování při kopii/duplikaci/paste | **HOTOVO** |
 | **MM-NC-04** | `15cc7f0` | Vložené přenosné přílohy `attachments/{sha256}` s deduplikací bez sdílení metadat, limity (4 MiB / 8 MiB / 16 MiB), bezpečnostní validace, sanitizace exportu, plný Backup V2 capture/restore v čistém profilu s ověřením SHA-256 | **HOTOVO** |
 | **MM-NC-05** | `91c982c` | Režimy zobrazení listu (`Kompaktní`, `Standardní`, `Rozšířený`), jednotný výpočet `NodeCardLayout` + `Box.Measure` a `Renderer.Draw` pro všechny struktury i PNG/PDF export, ovládání v inspektoru plátna i v toolbaru | **HOTOVO** |
-| **MM-NC-06** | tento commit | Cílené Release ověření, výkonnostní srovnání 200 uzlů vs autentická 0.4.0, vizuální kontrola screenshotů (+ oprava 2 drobných vizuálních nálezů), izolovaný Windows x64 Release kandidát | **HOTOVO** |
+| **MM-NC-06** | `6ac1283` | Cílené Release ověření, výkonnostní srovnání 200 uzlů vs autentická 0.4.0, vizuální kontrola screenshotů (+ oprava 2 drobných vizuálních nálezů), izolovaný Windows x64 Release kandidát | **HOTOVO** |
+| **MM-NC-REVIEW-FIX** | tento commit | Opravy nálezů nezávislého review (`NC-R01` až `NC-R04`), regresní testy, cílená kontrola MM-NC-00..06 a aktualizace izolovaného kandidáta | **HOTOVO** |
 
 ---
 
@@ -162,4 +163,32 @@ Prohlédnuty všechny vygenerované snímky (`light-standard.png`, `dark-expande
 3. `tests/RadimHub.Tests/MastermindTests.cs`, `MastermindDiagramTests.cs`, `MastermindDiagramQualify.cs`: 5 řádků očekávajících `MapFile.CurrentVersion` místo hardcoded `4`.
 
 ### Verdikt
-**GO pro nezávislé review izolovaného kandidáta MM-NC (cílová verze 0.5.0).** (Nikoli produkční vydání; před merge/vydáním čeká integrace po Archivistu `1.0.0`, systémová schránka/UIA v exkluzivním okně, úplná regrese a samostatné schválení bumpu verze na `0.5.0`.)
+**GO pro opakované nezávislé review izolovaného kandidáta MM-NC (cílová verze 0.5.0).** (Nikoli produkční vydání; před merge/vydáním čeká integrace po Archivistu `1.0.0`, systémová schránka/UIA v exkluzivním okně, úplná regrese a samostatné schválení bumpu verze na `0.5.0`.)
+
+---
+
+## 7. MM-NC-REVIEW-FIX – opravy po nezávislém review (19. 12. 2026)
+
+Navazuje na commit `6ac1283` na větvi `feature/mastermind-node-content` v izolovaném worktree `D:\Projects\RadimHub-MM05`.
+
+### 7.1 Přehled nálezů NC-R01 až NC-R04
+
+| Nález | Stav | Příčina | Oprava | Důkaz ověření |
+| --- | --- | --- | --- | --- |
+| **NC-R01** Odolnost validace dokumentů | **POTVRZENO A OPRAVENO** | `MapFile.Read` volal `doc.Map.Sheets` a `NodeContentRules.HasV5NodeContent` před `doc.Map.Validate(loading: true)`. Explicitní `null` v `others`, `nodes`, `subtitle`, `tags`, `status`, `fields` či `attachments` v poškozeném JSON vyvolal neošetřenou `NullReferenceException`/`ArgumentNullException` místo `InvalidDataException`. | V `MapFile.Read` přesunuto `doc.Map.Validate(loading: true)` před kontrolu `doc.Version < 5`. `NodeContentRules.HasV5NodeContent`, `Node.Equals`, `NoteParagraph.Equals` a `RichNote.Equals` zajištěny jako null-safe bez tiché normalizace. | `Mastermind MM-NC-REVIEW regrese`: 13 testů poškozených v4/v5 dokumentů s explicitními `null` (vč. ověření nezměněného SHA-256 originálu) + `MM-01` v1/v2 migrace **PASS**. |
+| **NC-R02** Validace číselných vlastních polí | **POTVRZENO A OPRAVENO** | `CustomField.TryParseUserValue` bezpodmínečně odstraňoval všechny mezery (`Replace(" ", "")`), takže neplatný vstup `1 2` nebo `12 34` byl tiše přijat jako `12` / `1234`. | Přidána striktní metoda `TryNormalizeNumberInput`: povoluje nejvýše jeden desetinný oddělovač (`,` nebo `.`) a volitelné oddělovače tisíců (mezera/NBSP) výhradně při korektním trojicovém seskupení (`^\d{1,3}([ \u00A0]\d{3})+$`); invariantní uložení zachováno. | `Mastermind MM-NC-REVIEW regrese`: 7 pozitivních (`42`, `-12,5`, `12.50`, `1 000`, `12\u00A0500,75`, `-1 234 567.89`, `""`) a 12 negativních (`1 2`, `12 34`, `1  000`, `1 234 5`, `1234 567`, `12, 5`, `1,234.56`, `12.`, `.5`, `+ 5`, …) případů **PASS**. |
+| **NC-R03** Bezpečnost názvů příloh | **POTVRZENO A OPRAVENO** | `Path.GetFileNameWithoutExtension("CON.test.txt")` vrací `"CON.test"`, takže kontrola rezervovaných jmen Windows propustila vícenásobné přípony (`CON.test.txt`, `nul.a.b`, `LPT1.tar.gz`) a mezery před tečkou (`PRN .txt`). | Přidána `AttachmentRules.IsReservedWindowsName` kontrolující první segment před první tečkou (po `TrimEnd(' ')`) proti `CON`, `PRN`, `AUX`, `NUL`, `CLOCK$`, `COM0`–`COM9`, `LPT0`–`LPT9` a `COM¹⁻³`/`LPT¹⁻³`. Sjednoceno v `IsSafeDisplayName` i `SanitizeExportFileName` (vč. kontroly po zkrácení délky, ADS a traversal). | `Mastermind MM-NC-REVIEW regrese`: 18 nebezpečných názvů odmítnuto v `IsSafeDisplayName` a bezpečně sanitizováno v `SanitizeExportFileName`; platné názvy (`console.test.txt`, `dokument-2026.final.pdf`) povoleny **PASS**. |
+| **NC-R04** Rozpracované změny inspektoru | **POTVRZENO A OPRAVENO** | Sdílený příznak `metaTextDirty` způsoboval ztrátu rozpracovaného podtitulku při vymazání stavu (`×`) nebo výběru předvolby stavu (a obráceně), přepis rozpracovaného textu při přepnutí průběhu (`SyncInspector` přepsal nový stav přepínače před jeho přečtením), a předčasný `Apply` při autosave časovači. | Sdílený `metaTextDirty` rozdělen na nezávislé `metaSubtitleDirty` a `metaStatusDirty`; `CommitMetaContent(commitSubtitle, commitStatus)` aplikuje výhradně skutečně změněné (ne-mixed) pole. Obsluhy vymazání, předvoleb a průběhu čtou cílovou hodnotu před commitem druhého pole. Přidán `PendingMetaInspector` pro bezpečný autosave `recovery.mmind` bez mutace `History` a bez ztráty kurzoru. | `Mastermind MM-NC-REVIEW regrese`: 6 živých scénářů na `Workspace` (Case A–F: clear druhého pole, přepnutí průběhu, hromadná editace se smíšenými podtitulky, autosave `PendingMetaInspector`, `Escape`/`SyncInspector`, přepnutí výběru a `Undo`) **PASS**. |
+
+### 7.2 Cílená kontrola zbývajících změn MM-NC-00 až MM-NC-06
+Zkontrolováno `ClipboardContent.cs` (kopie/duplikace/paste, přemapování `InternalLink`, čerstvá `AttachmentRef.Id`), `MapFile.cs` (deduplikace `attachments/{sha256}`, konsistence velikostí sdílených blobů, atomicita zápisu a `recovery.mmind`), `NodeCardLayout.cs` / `Geometry*.cs` / `Renderer.cs` / `Export.cs` (jediný zdroj `Box.Card` pro všechny struktury a export). Další blokující vady nenalezeny; doplněna null-safe ochrana `NoteParagraph.Equals` a `RichNote.Equals`.
+
+### 7.3 Nově provedené cílené testy (Release win-x64)
+| Sada / ověření | Stav | Doba | Poznámka |
+| --- | --- | ---: | --- |
+| `--only "MM-NC-01\|02\|03\|05\|MM-NC-REVIEW" --mastermind-nc` | **PASS** (5/5) | 7,28 s | Nově spuštěno po opravách NC-R01 až NC-R04 |
+| `--only "MM-01"` | **PASS** (3/3) | 1,56 s | Nově spuštěno (model, layout, storage v1/v2/v5) |
+| `--mastermind-ds` | **PASS** (6/6) | 0,90 s | Nově spuštěno (všechny struktury, kombinované větve, DS-REVIEW) |
+| Aktualizovaný izolovaný kandidát `MM_NC_CANDIDATE` | **PASS** | ~4 s | Guard bez `RADIMHUB_MM_NC_ROOT`: `ExitCode = 64`; živý start v `artifacts/mm-nc/data`: okno `RadimNexus · MM-NC · izolovaný profil`, `.candidate.lock`, čistý exit `0` |
+| `MM-NC-04` Backup V2 capture/restore (`15cc7f0`) a 200-uzlový benchmark (`6ac1283`) | **PŘEVZATO** | — | Kód Backup V2, binární formát příloh a výpočet geometrie nebyly touto opravou dotčeny |
+| `--mastermind-clipboard`, fyzické UIA/myš/klávesnice a úplná regrese RadimHubu | **NOT RUN** | — | Ochrana sdílené Windows relace dle § 0; úplná regrese po sloučení Archivistu `1.0.0` |

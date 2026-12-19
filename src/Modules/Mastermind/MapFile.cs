@@ -105,11 +105,11 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (doc is not { Version: 1 or 2 or 3 or 4 or 5, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
+        doc.Map.Validate(loading: true);
         if (doc.Version < 5 && (doc.Map.Sheets.SelectMany(s => s.Nodes).Any(NodeContentRules.HasV5NodeContent)
             || doc.Map.Sheets.Any(s => s.ViewMode != ViewMode.Standard)
             || entries.Keys.Any(k => k.StartsWith("attachments/", StringComparison.Ordinal))))
             throw new InvalidDataException("Starší verze schématu nesmí obsahovat pole nebo přílohy v5.");
-        doc.Map.Validate(loading: true);
         var attachmentBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         long totalUniqueAttachmentBytes = 0;
         Node[] Hydrate(Node[] nodes) => nodes.Select(n =>

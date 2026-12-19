@@ -85,9 +85,9 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && Folded == other.Folded && Offset == other.Offset && Manual == other.Manual
             && BranchLayout == other.BranchLayout
             && Subtitle == other.Subtitle && Status == other.Status && Progress == other.Progress
-            && Tags.SequenceEqual(other.Tags) && Fields.SequenceEqual(other.Fields)
+            && (Tags ?? []).SequenceEqual(other.Tags ?? []) && (Fields ?? []).SequenceEqual(other.Fields ?? [])
             && Equals(RichNote, other.RichNote) && Equals(InternalLink, other.InternalLink)
-            && Attachments.SequenceEqual(other.Attachments);
+            && (Attachments ?? []).SequenceEqual(other.Attachments ?? []);
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);

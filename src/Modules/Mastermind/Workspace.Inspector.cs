@@ -656,15 +656,15 @@ internal sealed partial class Workspace
             if (relationWidth.ContainsFocus) updated = updated with { Thickness = (int)relationWidth.Input.Value };
             if (updated != relation) return map with { Relations = map.Relations.Select(r => r == relation ? updated : r).ToArray() };
         }
-        return map;
+        return PendingMetaInspector(map);
     }
 
     internal void CommitInspectorContent(bool includeGraphic = true)
     {
         if (syncing) return;
-        CommitMetaContent();
         if (includeGraphic)
         {
+            CommitMetaContent(true, true);
             var pending = PendingGraphicInspector(Document);
             if (!ReferenceEquals(pending, Document))
             {

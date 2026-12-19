@@ -527,6 +527,7 @@ internal static class Program
             Run("Mastermind MM-NC-03 interní odkazy", MastermindNodeContentTests.RunBlock03);
             Run("Mastermind MM-NC-04 vložené přílohy a Backup V2", MastermindNodeContentTests.RunBlock04);
             Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
+            Run("Mastermind MM-NC-REVIEW regrese (NC-R01 až NC-R04)", MastermindNodeContentTests.RunReviewRegressions);
         }
         else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
         {

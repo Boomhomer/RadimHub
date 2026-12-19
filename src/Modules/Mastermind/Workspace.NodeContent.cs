@@ -13,7 +13,7 @@ internal sealed partial class Workspace
     private FluentToggle metaProgressEnabled = null!;
     private ThemedNumberBox metaProgressValue = null!;
     private Label metaProgressHint = null!;
-    private bool metaTextDirty;
+    private bool metaSubtitleDirty, metaStatusDirty;
     private bool metaSubtitleMixed, metaStatusMixed, metaProgressMixed;
     private Guid[] metaBoundNodeIds = [];
 
@@ -46,8 +46,9 @@ internal sealed partial class Workspace
         metaSubtitleClear.Click += (_, _) =>
         {
             if (syncing || selected.Count == 0) return;
+            CommitMetaContent(commitSubtitle: false, commitStatus: true);
+            metaSubtitleDirty = false;
             metaSubtitleMixed = false;
-            metaTextDirty = false;
             Apply(Document.Change(selected, n => n with { Subtitle = "" }));
         };
         metaSubtitle = new FluentTextBox
@@ -59,13 +60,13 @@ internal sealed partial class Workspace
         {
             if (syncing) return;
             metaSubtitleMixed = false;
-            metaTextDirty = true;
+            metaSubtitleDirty = true;
             timer.Start();
         };
-        metaSubtitle.Leave += (_, _) => CommitMetaContent();
+        metaSubtitle.Leave += (_, _) => CommitMetaContent(commitSubtitle: true, commitStatus: false);
         metaSubtitle.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(); }
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(commitSubtitle: true, commitStatus: false); }
         };
         subPanel.Controls.Add(metaSubtitle);
         subPanel.Controls.Add(metaSubtitleClear);
@@ -77,8 +78,9 @@ internal sealed partial class Workspace
         metaStatusClear.Click += (_, _) =>
         {
             if (syncing || selected.Count == 0) return;
+            CommitMetaContent(commitSubtitle: true, commitStatus: false);
+            metaStatusDirty = false;
             metaStatusMixed = false;
-            metaTextDirty = false;
             Apply(Document.Change(selected, n => n with { Status = "" }));
         };
         metaStatus = new ComboBox
@@ -91,22 +93,23 @@ internal sealed partial class Workspace
         metaStatus.SelectionChangeCommitted += (_, _) =>
         {
             if (syncing || selected.Count == 0) return;
-            metaStatusMixed = false;
-            metaTextDirty = false;
             string chosen = (metaStatus.SelectedItem?.ToString() ?? "").Trim();
+            CommitMetaContent(commitSubtitle: true, commitStatus: false);
+            metaStatusDirty = false;
+            metaStatusMixed = false;
             Apply(Document.Change(selected, n => n with { Status = chosen }));
         };
         metaStatus.TextChanged += (_, _) =>
         {
             if (syncing) return;
             metaStatusMixed = false;
-            metaTextDirty = true;
+            metaStatusDirty = true;
             timer.Start();
         };
-        metaStatus.Leave += (_, _) => CommitMetaContent();
+        metaStatus.Leave += (_, _) => CommitMetaContent(commitSubtitle: false, commitStatus: true);
         metaStatus.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(); }
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMetaContent(commitSubtitle: false, commitStatus: true); }
         };
         statusPanel.Controls.Add(metaStatus);
         statusPanel.Controls.Add(metaStatusClear);
@@ -121,16 +124,19 @@ internal sealed partial class Workspace
         metaProgressEnabled.CheckedChanged += (_, _) =>
         {
             if (syncing || selected.Count == 0) return;
+            bool enabled = metaProgressEnabled.Checked;
+            int? nextVal = enabled ? (int)metaProgressValue.Input.Value : null;
+            CommitMetaContent(commitSubtitle: true, commitStatus: true);
             metaProgressMixed = false;
-            int? nextVal = metaProgressEnabled.Checked ? (int)metaProgressValue.Input.Value : null;
-            metaProgressValue.Enabled = metaProgressEnabled.Checked;
+            metaProgressValue.Enabled = enabled;
             Apply(Document.Change(selected, n => n with { Progress = nextVal }));
         };
         metaProgressValue.Input.ValueChanged += (_, _) =>
         {
             if (syncing || selected.Count == 0 || !metaProgressEnabled.Checked) return;
-            metaProgressMixed = false;
             int nextVal = (int)metaProgressValue.Input.Value;
+            CommitMetaContent(commitSubtitle: true, commitStatus: true);
+            metaProgressMixed = false;
             Apply(Document.Change(selected, n => n with { Progress = nextVal }));
         };
         progRow.Controls.AddRange([metaProgressEnabled, metaProgressValue, metaProgressHint]);
@@ -258,7 +264,8 @@ internal sealed partial class Workspace
         if (nodeMetaSection == null) return;
         var nodes = selected.Where(scene.Boxes.ContainsKey).Select(id => scene.Boxes[id].Node).ToArray();
         metaBoundNodeIds = nodes.Select(n => n.Id).ToArray();
-        metaTextDirty = false;
+        metaSubtitleDirty = false;
+        metaStatusDirty = false;
 
         // Subtitle
         var distinctSub = nodes.Select(n => n.Subtitle).Distinct(StringComparer.Ordinal).ToArray();
@@ -351,17 +358,43 @@ internal sealed partial class Workspace
         fieldRemoveBtn.Enabled = hasSel;
     }
 
-    internal void CommitMetaContent()
+    internal Map PendingMetaInspector(Map map)
     {
-        if (syncing || !metaTextDirty || metaBoundNodeIds.Length == 0) return;
-        metaTextDirty = false;
+        if (metaBoundNodeIds.Length == 0) return map;
+        bool applySub = metaSubtitleDirty && !metaSubtitleMixed;
+        bool applyStatus = metaStatusDirty && !metaStatusMixed;
+        if (!applySub && !applyStatus) return map;
+        var ids = metaBoundNodeIds.Where(id => map.Nodes.Any(n => n.Id == id)).ToArray();
+        if (ids.Length == 0) return map;
+        string cleanSub = SanitizeSingleLine(metaSubtitle.Text, NodeContentRules.MaxSubtitleLength);
+        string cleanStatus = SanitizeSingleLine(metaStatus.Text, NodeContentRules.MaxStatusLength);
+        bool changed = ids.Any(id =>
+        {
+            var n = map.Nodes.First(x => x.Id == id);
+            return (applySub && n.Subtitle != cleanSub) || (applyStatus && n.Status != cleanStatus);
+        });
+        if (!changed) return map;
+        return map.Change(ids, n => n with
+        {
+            Subtitle = applySub ? cleanSub : n.Subtitle,
+            Status = applyStatus ? cleanStatus : n.Status
+        });
+    }
+
+    internal void CommitMetaContent(bool commitSubtitle = true, bool commitStatus = true)
+    {
+        if (syncing || metaBoundNodeIds.Length == 0) return;
+        bool applySub = commitSubtitle && metaSubtitleDirty && !metaSubtitleMixed;
+        bool applyStatus = commitStatus && metaStatusDirty && !metaStatusMixed;
+        if (!applySub && !applyStatus) return;
+
+        if (applySub) metaSubtitleDirty = false;
+        if (applyStatus) metaStatusDirty = false;
+
         var ids = metaBoundNodeIds.Where(id => Document.Nodes.Any(n => n.Id == id)).ToArray();
         if (ids.Length == 0) return;
         string cleanSub = SanitizeSingleLine(metaSubtitle.Text, NodeContentRules.MaxSubtitleLength);
         string cleanStatus = SanitizeSingleLine(metaStatus.Text, NodeContentRules.MaxStatusLength);
-        bool applySub = !metaSubtitleMixed;
-        bool applyStatus = !metaStatusMixed;
-        if (!applySub && !applyStatus) return;
 
         bool changed = ids.Any(id =>
         {
