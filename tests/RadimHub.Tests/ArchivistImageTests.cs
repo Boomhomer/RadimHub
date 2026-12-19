@@ -303,4 +303,67 @@ internal static partial class ArchivistTests
             Check(wsMb < 900, $"working set must stay bounded below collection size ({wsMb}MB vs {totalDiskMb}MB)");
         }
     }
+
+    private static void ThumbnailInvalidationAndCorruptCache()
+    {
+        using var env = new Env();
+        string media = Path.Combine(env.Root, "media");
+        string imgPath = Path.Combine(media, "card.jpg");
+        MakeTestImage(imgPath, MagickColors.Blue, 320, 200);
+
+        using var host = new Form { Size = new(200, 200), ShowInTaskbar = false };
+        _ = host.Handle;
+        using var svc = new ArchivistImageService();
+        var cache = new ThumbnailCache(Path.Combine(env.Root, "profile"), svc);
+        using var mgr = new ThumbnailManager(host, cache, svc, revalidateIntervalMs: 0);
+
+        // 1. Initial load -> Blue bitmap
+        mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Pump(() => mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge).Bitmap != null);
+        var first = mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Check(first.Bitmap != null && first.Bitmap.GetPixel(10, 10).B > 180, "initial thumbnail is blue");
+
+        // 2. Replace file under SAME name with Red image (different dimensions + write time) -> in-memory cache must invalidate & reload!
+        MakeTestImage(imgPath, MagickColors.Red, 400, 240);
+        File.SetLastWriteTimeUtc(imgPath, DateTime.UtcNow.AddSeconds(10));
+        mgr.InvalidateStamps();
+        mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Pump(() =>
+        {
+            var cur = mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+            return cur.Bitmap != null && cur.Bitmap.GetPixel(10, 10).R > 180;
+        });
+
+        // 3. Delete file externally -> status transitions to Missing and stale Bitmap is released
+        File.Delete(imgPath);
+        mgr.InvalidateStamps();
+        mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Pump(() =>
+        {
+            var cur = mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+            return cur.Bitmap == null && cur.Status == ImageLoadStatus.Missing;
+        });
+
+        // 4. Restore file externally -> thumbnail reappears
+        MakeTestImage(imgPath, MagickColors.Green, 360, 220);
+        mgr.InvalidateStamps();
+        mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Pump(() =>
+        {
+            var cur = mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+            return cur.Bitmap != null && cur.Status == ImageLoadStatus.Ready && cur.Bitmap.GetPixel(10, 10).G > 100;
+        });
+
+        // 5. Corrupt disk cache file with a VALID JPEG magic header (FF D8 FF E0) followed by invalid payload -> must self-heal!
+        foreach (string thumbFile in Directory.EnumerateFiles(cache.Root, "*.thumb", SearchOption.AllDirectories))
+            File.WriteAllBytes(thumbFile, [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x00, 0xFF, 0x00]);
+
+        mgr.ClearMemory();
+        mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+        Pump(() =>
+        {
+            var cur = mgr.GetOrRequest("Kat", media, "card.jpg", null, ThumbnailCache.GalleryEdge);
+            return cur.Bitmap != null && cur.Status == ImageLoadStatus.Ready && cur.Bitmap.GetPixel(10, 10).G > 100;
+        });
+    }
 }

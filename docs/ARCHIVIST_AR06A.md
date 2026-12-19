@@ -85,3 +85,57 @@ Z reálného Release sestavení byly pořízeny a prohlédnuty snímky galerie s
 - Mapy (`AR-06B`), tisk (`AR-06C`) a Backup V2 (`AR-07`) nejsou součástí této etapy.
 
 **Autorský verdikt pro nezávislé review AR-06A:** **GO**.
+
+## 8. AR-06A-REVIEW-FIX – opravy nálezů nezávislého review
+
+Navazuje na commit `5292e1e58f80890f668d98b5881a1cd7f4582c59` (nezávislé review: **NO-GO**, 4 nálezy).
+
+### AR06A-RV-01 – Žurnál a zotavení po pádu (kritická)
+
+- **Stav:** Potvrzeno a opraveno.
+- **Příčina:** `ImageRenameEngine.Execute` zapisoval `rename-journal.json` až po fyzickém přejmenování a neevidoval dočasnou cestu case-only přejmenování ani mezistavy operace.
+- **Oprava (`ImageRenameEngine.cs`):**
+  - Zaveden trvalý write-ahead žurnál (`version = 2`) s atomickým zápisem a `Flush(flushToDisk: true)` **před první změnou souboru**. Při selhání zápisu žurnálu se přejmenování vůbec neprovede.
+  - Každá položka žurnálu eviduje `recordId`, `role`, `componentId`/`pageId`, `oldRelativePath`, `newRelativePath`, předem přidělenou `tempRelativePath` (pro case-only), `sourceSha256` a stav (`planned`, `movingToTemp`, `movedToTemp`, `movingToTarget`, `renamed`, `rollingBack`, `rolledBack`, `failed`).
+  - Žurnál je aktualizován před každým fyzickým přesunem i během rollbacku a je smazán teprve po potvrzené konzistenci katalogu a souborů. Při nejednoznačném stavu zůstávají zachovány soubory i žurnál s konkrétním konfliktem; žádný soubor se nikdy nepřepisuje.
+- **Ověření:** `AR06A-RV-01` v `ImageLayerTests.cs` – simulované přerušení v bodech `afterPlanJournal`, `afterMoveToTemp` (mezi kroky case-only rename), `beforeCommit`, `afterCommitBeforeJournalDelete` i během rollbacku (`beforeRollbackMove`), ověření SHA-256 originálů a konzistence po restartu.
+
+### AR06A-RV-02 – Bezpečnost zotavení (vysoká)
+
+- **Stav:** Potvrzeno a opraveno.
+- **Příčina:** `RecoverPendingJournal` neověřoval shodu katalogu, složky médií, identity záznamu/součásti/strany, aktuální katalogové vazby ani obsahu cílového souboru.
+- **Oprava (`ImageRenameEngine.cs`, `ArchivistWorkspace.Media.cs`):**
+  - Zotavení ověřuje `catalogName` a kanonickou cestu `mediaFolder` proti žurnálu; při neshodě bezpečně odmítne zotavení a ponechá soubory i žurnál nedotčené.
+  - Ověřuje existenci záznamu, slotu, stabilních `componentId`/`pageId` a že aktuální katalogová vazba odpovídá `oldRelativePath` nebo `newRelativePath` (změněnou vazbu nikdy nepřepíše).
+  - Ověřuje fyzické soubory výhradně přes `MediaRoot.OpenRead` (ochrana proti traversal, symlinkům a junctions) a porovnává jejich **SHA-256** proti `sourceSha256` v žurnálu (cizí soubor stejného názvu je odmítnut jako konflikt).
+  - Při částečném zotavení UI (`OpenRenameImagesAsync`) obnoví katalog a vyčistí paměťovou cache náhledů, aby zobrazení odpovídalo sladěným vazbám, a současně zobrazí hlášení o zbývajících konfliktech.
+- **Ověření:** `AR06A-RV-02` v `ImageLayerTests.cs` – změněná složka médií, cizí cílový soubor s jiným SHA-256, změněná vazba v katalogu, smazaný záznam.
+
+### AR06A-RV-03 – Sdílené obrázky (vysoká)
+
+- **Stav:** Potvrzeno a opraveno.
+- **Příčina:** `ImageRenamePlan.Build` považoval každou stranu libovolné součásti téhož záznamu se stejnou cestou jako líc/rub za zrcadlenou vazbu.
+- **Oprava (`Media.cs`, `ImageRenameEngine.cs`):**
+  - `MediaSlot` nově nese `IsMainDocumentMirror`, který je `true` **výhradně** pro stranu součásti s `componentType == "mainDocument"` a odpovídajícím `legacyImageField` (`imageFront` / `imageBack`) se shodnou cestou.
+  - `ImageRenamePlan.Build` v lineární složitosti $O(N)$ napříč celým katalogem (bez ohledu na zvolený rozsah) započítává všechny nezrcadlené vazby; samostatné součásti téhož záznamu i vazby z jiných záznamů sdílející stejný soubor jsou bezpečně označeny jako `SharedFileConflict` a přeskočeny.
+- **Ověření:** `AR06A-RV-03` v `ImageLayerTests.cs` – skutečné zrcadlení `mainDocument`, nezávislá součást `envelope-1` téhož záznamu i sdílení mezi různými záznamy (včetně jednozáznamového rozsahu).
+
+### AR06A-RV-04 – Invalidace náhledů (střední)
+
+- **Stav:** Potvrzeno a opraveno.
+- **Příčina:** Paměťová LRU cache v `ThumbnailManager.cs` nekontrolovala změnu zdrojového souboru pod stejným názvem a disková cache mohla vrátit poškozený `.thumb` soubor s platnou obrazovou hlavičkou bez regenerace.
+- **Oprava (`ThumbnailCache.cs`, `ThumbnailManager.cs`, `ArchivistWorkspace.cs`):**
+  - Každá položka paměťové cache si pamatuje `(SourceLength, SourceWriteTicks, Status, CheckedTickCount)`. `OnPaint` nadále neprovádí žádné blokující diskové I/O; po uplynutí intervalu (`1 500 ms`) nebo po návratu do okna (`WindowActivated` → `InvalidateStamps()`) proběhne lehká asynchronní kontrola razítka (`TryGetFileStamp`). Při změně, nahrazení, smazání či opětovném objevení souboru se náhled automaticky aktualizuje a stará bitmapa se uvolní.
+  - Pokud dekódování souboru z diskové cache selže (včetně poškozeného souboru s platnou JPEG hlavičkou), `ThumbnailManager` automaticky zavolá `ThumbnailCache.GetOrCreateWithStampAsync(..., forceRegenerate: true)` a cache bezpečně regeneruje z originálu.
+- **Ověření:** `AR06A-RV-04` v `ArchivistImageTests.cs` – nahrazení souboru pod stejným názvem (modrá → červená), smazání (`Missing`), obnovení (zelená) a samooprava poškozené diskové cache s platnou JPEG hlavičkou.
+
+### Cílené ověření AR-06A-REVIEW-FIX (Release)
+
+- `RadimHub.Archivist.Tests --only=AR-06A`: **5 PASS, 0 FAIL, 0 SKIP**.
+- `RadimHub.Archivist.Tests --only=AR06A-RV`: **3 PASS, 0 FAIL, 0 SKIP** (`RV-01`, `RV-02`, `RV-03`).
+- `RadimHub.Tests --archivist --only=AR06A-RV-04`: **1 PASS, 0 FAIL** (`RV-04`).
+- `RadimHub.Tests --archivist --only="gallery thumbnails"`: **1 PASS, 0 FAIL** (plný UI průchod AR-06A).
+- **Převzaté výsledky:** Dřívější velkoobjemová výkonnostní měření (3 000, 10 000 záznamů a 1+ GB sbírka) a vizuální kontrola Light/Dark ze sekce 5 zůstávají v platnosti – `ImageRenamePlan.Build` zůstává $O(N)$ a `ThumbnailManager.GetOrRequest` neprovádí synchronní I/O při překreslení UI.
+- **Aktualizovaný izolovaný kandidát (`artifacts/ar06a/run-candidate.cmd`):** znovu publikován v Release win-x64; guard bez `RADIMHUB_AR06A_ROOT` odmítnut (`ExitCode = 64`), start i čisté ukončení ověřeny (`ExitCode = 0`).
+
+**Autorský verdikt pro opakované nezávislé review AR-06A:** **GO**.

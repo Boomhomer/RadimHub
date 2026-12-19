@@ -190,7 +190,12 @@ internal sealed partial class ArchivistWorkspace : UserControl
     }
     private bool _rememberLater;
 
-    private void WindowActivated(object? sender, EventArgs e) => CheckOutside();
+    private void WindowActivated(object? sender, EventArgs e)
+    {
+        _thumbs?.InvalidateStamps();
+        if (_catalog != null && _place == Place.Catalog) { _gallery.Invalidate(); _imageStrip.Invalidate(); }
+        CheckOutside();
+    }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {

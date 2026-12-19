@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace RadimHub.Archivist;
@@ -31,7 +31,9 @@ public sealed record ImageRenameItem(
     string DirectoryRelative,
     RenameItemStatus Status,
     string Reason,
-    bool IsCaseOnly);
+    bool IsCaseOnly,
+    string? ComponentId = null,
+    string? PageId = null);
 
 /// <summary>Read-only R3 rename preview plan. Creating a plan never modifies files or the catalogue.</summary>
 public sealed class ImageRenamePlan
@@ -60,59 +62,43 @@ public sealed class ImageRenamePlan
         using var root = MediaRoot.Open(mediaFolder);
         string fullRoot = root.FullPath;
 
-        // Inspect ALL declared slots across the entire catalogue so shared-file conflicts are always detected,
-        // even when the user previews only a single record or selection.
+        // Inspect ALL declared slots across the entire catalogue so shared-file conflicts are always detected
+        // in O(N), regardless of user-selected scope (AR06A-RV-03).
+        // Only genuine mainDocument legacyImageField mirrors (IsMainDocumentMirror) are excluded from independent counts.
         var allDeclared = MediaSlot.Declared(catalog).ToArray();
-        // Precompute distinct logical uses per normalized path in O(N) across the entire catalogue
-        // (front/back mirrored in mainDocument page on the same record counts as one logical use).
         var distinctUsesByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var byPathAndRecord = new Dictionary<string, Dictionary<string, (int NonPage, int Page)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in allDeclared)
         {
-            if (s.Path.Length == 0 || RelativePath.Refusal(s.Path, out var segs) != null) continue;
+            if (s.IsMainDocumentMirror || s.Path.Length == 0 || RelativePath.Refusal(s.Path, out var segs) != null) continue;
             string norm = string.Join('/', segs);
-            if (!byPathAndRecord.TryGetValue(norm, out var recMap))
-                byPathAndRecord[norm] = recMap = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
-            var cur = recMap.GetValueOrDefault(s.RecordId);
-            recMap[s.RecordId] = s.IsPage ? (cur.NonPage, cur.Page + 1) : (cur.NonPage + 1, cur.Page);
-        }
-        foreach (var (norm, recMap) in byPathAndRecord)
-        {
-            int total = 0;
-            foreach (var (nonPage, page) in recMap.Values)
-                total += nonPage > 0 ? nonPage : page;
-            distinctUsesByPath[norm] = total;
+            distinctUsesByPath[norm] = distinctUsesByPath.GetValueOrDefault(norm) + 1;
         }
 
-        // Map mainDocument legacy front/back pages so we don't duplicate front/back slots when components mirror them.
         var scoped = scopeRecordIds == null
             ? allDeclared
             : [.. allDeclared.Where(s => scopeRecordIds.Contains(s.RecordId))];
 
-        // Deduplicate component pages that merely mirror imageFront/imageBack on the same record+path.
-        var frontBackPaths = scoped.Where(s => !s.IsPage && s.Path.Length > 0)
-            .Select(s => (s.RecordId, Norm: s.Path.Replace('\\', '/').Trim().ToLowerInvariant()))
-            .ToHashSet();
-
         var preliminary = new List<ImageRenameItem>();
         foreach (var slot in scoped)
         {
-            if (slot.IsPage && slot.Path.Length > 0 && frontBackPaths.Contains((slot.RecordId, slot.Path.Replace('\\', '/').Trim().ToLowerInvariant())))
-                continue;
+            // Skip only genuine mainDocument front/back mirror pages (they are synced automatically with front/back).
+            if (slot.IsMainDocumentMirror) continue;
 
             string sideLabel = StableImageNaming.DescribeRole(slot);
+            string? compId = slot.PartId is JsonArray { Count: 2 } ids ? StrictJson.Text(ids[0]) : null;
+            string? pageId = slot.PartId is JsonArray { Count: 2 } ids2 ? StrictJson.Text(ids2[1]) : null;
 
             if (slot.Path.Length == 0)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, "", slot.FileName, "", "", "", RenameItemStatus.EmbeddedOrNoPath,
-                    slot.Embedded ? "Obrázek je vložený přímo v katalogu, není to soubor na disku." : "Vazba nemá relativní cestu k souboru.", false));
+                    slot.Embedded ? "Obrázek je vložený přímo v katalogu, není to soubor na disku." : "Vazba nemá relativní cestu k souboru.", false, compId, pageId));
                 continue;
             }
 
             if (RelativePath.Refusal(slot.Path, out var segs) is { } srcRefusal)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, slot.Path, slot.FileName, "", "", "", RenameItemStatus.InvalidSourcePath,
-                    $"Neplatná zdrojová cesta ({srcRefusal}).", false));
+                    $"Neplatná zdrojová cesta ({srcRefusal}).", false, compId, pageId));
                 continue;
             }
 
@@ -126,7 +112,7 @@ public sealed class ImageRenamePlan
                 string msg = nameError == "unstablePartId"
                     ? "Součást nebo strana nemá stabilní textové ID."
                     : $"Nelze vytvořit platný cílový název ({nameError}).";
-                preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, "", "", dirRel, status, msg, false));
+                preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, "", "", dirRel, status, msg, false, compId, pageId));
                 continue;
             }
 
@@ -134,17 +120,16 @@ public sealed class ImageRenamePlan
             if (RelativePath.Refusal(targetRel, out _) is { } targetPathRefusal)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.InvalidTargetName,
-                    $"Cílová cesta porušuje pravidla Windows ({targetPathRefusal}).", false));
+                    $"Cílová cesta porušuje pravidla Windows ({targetPathRefusal}).", false, compId, pageId));
                 continue;
             }
 
-            // Check shared file conflict (same physical file referenced by multiple distinct slots).
-            // Exclude the known mainDocument mirror pair (same record, front/back + its mirrored page).
+            // Shared file conflict: any physical file referenced by 2+ independent slots anywhere in the catalogue.
             int distinctUses = distinctUsesByPath.GetValueOrDefault(normSrcRel);
             if (distinctUses > 1)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.SharedFileConflict,
-                    $"Stejný soubor používá více katalogových vazeb ({distinctUses}). Nejprve vyřešte sdílené vazby.", false));
+                    $"Stejný soubor používá více nezávislých katalogových vazeb ({distinctUses}). Nejprve vyřešte sdílené vazby.", false, compId, pageId));
                 continue;
             }
 
@@ -154,7 +139,7 @@ public sealed class ImageRenamePlan
             catch (PathRefusedException)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.InvalidSourcePath,
-                    "Zdrojový soubor nebo nadřazená složka je symbolický odkaz / junction.", false));
+                    "Zdrojový soubor nebo nadřazená složka je symbolický odkaz / junction.", false, compId, pageId));
                 continue;
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { exists = false; }
@@ -163,15 +148,15 @@ public sealed class ImageRenamePlan
             if (!exists)
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.MissingFile,
-                    "Zdrojový soubor ve složce médií chybí.", false));
+                    "Zdrojový soubor ve složce médií chybí.", false, compId, pageId));
                 continue;
             }
 
-            // Exact ordinal match -> already canonical!
+            // Exact ordinal match -> already canonical.
             if (string.Equals(curName, targetName, StringComparison.Ordinal))
             {
                 preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.AlreadyCanonical,
-                    "Soubor už má stabilní název podle R3.", false));
+                    "Soubor už má stabilní název podle R3.", false, compId, pageId));
                 continue;
             }
 
@@ -183,13 +168,13 @@ public sealed class ImageRenamePlan
                 if (Path.Exists(fullTarget))
                 {
                     preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.TargetExistsCollision,
-                        "Cílový soubor ve složce už existuje – originály se nepřepisují.", false));
+                        "Cílový soubor ve složce už existuje – originály se nepřepisují.", false, compId, pageId));
                     continue;
                 }
             }
 
             preliminary.Add(new(slot.RecordId, slot.Role, sideLabel, normSrcRel, curName, targetRel, targetName, dirRel, RenameItemStatus.Ready,
-                caseOnly ? "Změna velikosti písmen (např. přípony)." : "Připraveno k přejmenování.", caseOnly));
+                caseOnly ? "Změna velikosti písmen (např. přípony)." : "Připraveno k přejmenování.", caseOnly, compId, pageId));
         }
 
         // Check batch-internal collisions (case-insensitive target path shared by 2+ Ready items).
@@ -289,21 +274,34 @@ public sealed record ImageRenameResult(
 
 public sealed record RenameRecoveryResult(bool HadJournal, bool Resolved, OpenCatalog Catalog, int ReconciledCount, int ConflictCount, string Message);
 
+/// <summary>Optional test seams to simulate interruption/failure at every step of R3 rename execution.</summary>
+internal sealed record RenameTestHooks(
+    Action<string, int>? OnStep = null);
+
 /// <summary>
-/// Executes R3 physical renames in-place inside the media folder with a minimal per-catalogue crash-recovery journal
-/// (<c>rename-journal.json</c>) and atomic <see cref="CatalogStore.Commit"/>. Never overwrites an existing file,
-/// even during rollback or recovery.
+/// Executes R3 physical renames in-place inside the media folder using a write-ahead crash-recovery journal
+/// (<c>rename-journal.json</c>) and atomic <see cref="CatalogStore.Commit"/>.
+/// Every planned rename (including source SHA-256 and case-only temporary path) is persisted to disk BEFORE
+/// touching any file, and recovery verifies catalogue identity, media folder identity, slot identity,
+/// current binding, and file SHA-256 without ever overwriting an existing file.
 /// </summary>
 public static class ImageRenameEngine
 {
     public const string JournalFileName = "rename-journal.json";
+
+    private sealed class JournalEntry
+    {
+        public required ImageRenameItem Item;
+        public required string SourceSha256;
+        public string? TempRelativePath;
+        public string State = "planned"; // planned | movingToTemp | movedToTemp | movingToTarget | renamed | rollingBack | rolledBack | failed
+    }
 
     public static bool HasPendingJournal(OpenCatalog open) => File.Exists(Path.Combine(open.Folder, JournalFileName));
 
     /// <summary>
     /// Executes all <see cref="RenameItemStatus.Ready"/> items in <paramref name="plan"/>.
     /// </summary>
-    /// <param name="beforeCommitHook">Internal test seam invoked after physical renames and before catalog commit (e.g. to simulate failure/crash).</param>
     public static ImageRenameResult Execute(
         CatalogStore store,
         OpenCatalog open,
@@ -311,7 +309,18 @@ public static class ImageRenameEngine
         ImageRenamePlan plan,
         IProgress<double>? progress = null,
         CancellationToken token = default,
-        Action? beforeCommitHook = null)
+        Action? beforeCommitHook = null) =>
+        ExecuteCore(store, open, mediaFolder, plan, progress, token, beforeCommitHook, null);
+
+    internal static ImageRenameResult ExecuteCore(
+        CatalogStore store,
+        OpenCatalog open,
+        string mediaFolder,
+        ImageRenamePlan plan,
+        IProgress<double>? progress,
+        CancellationToken token,
+        Action? beforeCommitHook,
+        RenameTestHooks? hooks)
     {
         if (HasPendingJournal(open))
             throw new MigrationException("pendingJournal", "Z předchozího přerušeného přejmenování zůstal nedokončený záznam. Nejprve proveďte zotavení.");
@@ -321,8 +330,6 @@ public static class ImageRenameEngine
         string journalPath = Path.Combine(open.Folder, JournalFileName);
 
         var outcomes = new List<ImageRenameOutcome>(plan.Items.Count);
-        var physicallyRenamed = new List<ImageRenameItem>();
-
         foreach (var item in plan.Items.Where(i => i.Status != RenameItemStatus.Ready))
             outcomes.Add(new(item, RenameExecutionStatus.Skipped, item.Reason));
 
@@ -330,22 +337,52 @@ public static class ImageRenameEngine
         if (ready.Length == 0)
             return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nevyžaduje přejmenování.");
 
-        // Write initial journal before touching any file on disk.
-        WriteJournal(journalPath, mediaFolder, physicallyRenamed);
-
-        for (int i = 0; i < ready.Length; i++)
+        // 1. Pre-compute source SHA-256 and case-only temporary paths BEFORE writing the WAL journal or touching any file.
+        var entries = new List<JournalEntry>(ready.Length);
+        foreach (var item in ready)
         {
             if (token.IsCancellationRequested)
             {
-                for (int k = i; k < ready.Length; k++)
-                    outcomes.Add(new(ready[k], RenameExecutionStatus.Skipped, "Zrušeno uživatelem."));
-                break;
+                outcomes.Add(new(item, RenameExecutionStatus.Skipped, "Zrušeno uživatelem."));
+                continue;
             }
-
-            var item = ready[i];
             try
             {
-                // Re-verify source via MediaRoot right before physical rename (guards against concurrent changes / symlinks).
+                string sha = HashThroughRoot(root, item.CurrentRelativePath);
+                string? tempRel = item.IsCaseOnly
+                    ? (item.DirectoryRelative.Length > 0 ? item.DirectoryRelative + "/" : "") + $".ar06a-case-{Guid.NewGuid():N}.tmp"
+                    : null;
+                entries.Add(new JournalEntry { Item = item, SourceSha256 = sha, TempRelativePath = tempRel, State = "planned" });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PathRefusedException)
+            {
+                outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Zdrojový soubor se nepodařilo ověřit: {ex.Message}"));
+            }
+        }
+
+        if (entries.Count == 0)
+            return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+
+        // 2. Write-Ahead Log: persist all planned operations BEFORE any filesystem mutation.
+        // If journal write fails, abort immediately without modifying any file (AR06A-RV-01).
+        WriteJournal(journalPath, open, fullRoot, entries);
+        hooks?.OnStep?.Invoke("afterPlanJournal", 0);
+
+        var physicallyRenamed = new List<JournalEntry>();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var item = entry.Item;
+            if (token.IsCancellationRequested)
+            {
+                entry.State = "skipped";
+                outcomes.Add(new(item, RenameExecutionStatus.Skipped, "Zrušeno uživatelem."));
+                continue;
+            }
+
+            try
+            {
+                // Re-verify source handle right before moving (guards against concurrent swap/symlink).
                 using (var check = root.OpenRead(item.CurrentRelativePath)) { }
 
                 string srcFull = Path.Combine([fullRoot, .. item.CurrentRelativePath.Split('/')]);
@@ -353,21 +390,51 @@ public static class ImageRenameEngine
 
                 if (!item.IsCaseOnly && Path.Exists(dstFull))
                 {
+                    entry.State = "failed";
+                    WriteJournal(journalPath, open, fullRoot, entries);
                     outcomes.Add(new(item, RenameExecutionStatus.Failed, "Cílový soubor vznikl před provedením – přeskočeno bez přepsání."));
                     continue;
                 }
 
-                RenamePhysical(srcFull, dstFull, item.IsCaseOnly);
-                physicallyRenamed.Add(item);
-                WriteJournal(journalPath, mediaFolder, physicallyRenamed);
+                if (item.IsCaseOnly)
+                {
+                    string tmpFull = Path.Combine([fullRoot, .. entry.TempRelativePath!.Split('/')]);
+                    entry.State = "movingToTemp";
+                    WriteJournal(journalPath, open, fullRoot, entries);
+                    hooks?.OnStep?.Invoke("beforeMoveToTemp", i);
+
+                    File.Move(srcFull, tmpFull, overwrite: false);
+
+                    entry.State = "movedToTemp";
+                    WriteJournal(journalPath, open, fullRoot, entries);
+                    hooks?.OnStep?.Invoke("afterMoveToTemp", i);
+
+                    File.Move(tmpFull, dstFull, overwrite: false);
+                }
+                else
+                {
+                    entry.State = "movingToTarget";
+                    WriteJournal(journalPath, open, fullRoot, entries);
+                    hooks?.OnStep?.Invoke("beforeMoveToTarget", i);
+
+                    File.Move(srcFull, dstFull, overwrite: false);
+                }
+
+                entry.State = "renamed";
+                WriteJournal(journalPath, open, fullRoot, entries);
+                hooks?.OnStep?.Invoke("afterRename", i);
+
+                physicallyRenamed.Add(entry);
                 outcomes.Add(new(item, RenameExecutionStatus.Renamed, "Přejmenováno."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PathRefusedException)
             {
+                entry.State = "failed";
+                try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { }
                 outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Soubor se nepodařilo přejmenovat: {ex.Message}"));
             }
 
-            progress?.Report((double)(i + 1) / ready.Length);
+            progress?.Report((double)(i + 1) / entries.Count);
         }
 
         if (physicallyRenamed.Count == 0)
@@ -376,32 +443,27 @@ public static class ImageRenameEngine
             return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
         }
 
-        // Atomically commit all physically renamed paths to catalog.json.
+        // 3. Atomically commit all physically renamed paths to catalog.json.
+        hooks?.OnStep?.Invoke("beforeCommit", physicallyRenamed.Count);
+        OpenCatalog updated;
         try
         {
             beforeCommitHook?.Invoke();
-            var updated = store.Commit(open, cat =>
+            updated = store.Commit(open, cat =>
             {
                 var now = DateTimeOffset.UtcNow;
-                foreach (var item in physicallyRenamed)
-                    cat.UpdateSlotPathAfterRename(item.RecordId, item.Role, item.ProposedRelativePath, item.ProposedFileName, now);
+                foreach (var entry in physicallyRenamed)
+                    cat.UpdateSlotPathAfterRename(entry.Item.RecordId, entry.Item.Role, entry.Item.ProposedRelativePath, entry.Item.ProposedFileName, now);
             }, CancellationToken.None);
-
-            TryDeleteFile(journalPath);
-            int renamed = outcomes.Count(o => o.Status == RenameExecutionStatus.Renamed);
-            int skipped = outcomes.Count(o => o.Status == RenameExecutionStatus.Skipped);
-            int failed = outcomes.Count(o => o.Status == RenameExecutionStatus.Failed);
-            return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false,
-                $"Dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Vazby v katalogu jsou konzistentní.");
         }
         catch (Exception commitError)
         {
-            // Catalog commit failed after physical renames -> attempt safe rollback (NEVER overwrite any file).
+            // 4. Catalog commit failed -> safe rollback with journal updates (NEVER overwrite any file).
             bool allRolledBack = true;
-            var remaining = new List<ImageRenameItem>();
             for (int i = physicallyRenamed.Count - 1; i >= 0; i--)
             {
-                var item = physicallyRenamed[i];
+                var entry = physicallyRenamed[i];
+                var item = entry.Item;
                 string srcFull = Path.Combine([fullRoot, .. item.CurrentRelativePath.Split('/')]);
                 string dstFull = Path.Combine([fullRoot, .. item.ProposedRelativePath.Split('/')]);
                 try
@@ -409,11 +471,28 @@ public static class ImageRenameEngine
                     if (!item.IsCaseOnly && Path.Exists(srcFull))
                     {
                         allRolledBack = false;
-                        remaining.Add(item);
                         continue;
                     }
+                    entry.State = "rollingBack";
+                    WriteJournal(journalPath, open, fullRoot, entries);
+                    hooks?.OnStep?.Invoke("beforeRollbackMove", i);
+
                     if (Path.Exists(dstFull))
-                        RenamePhysical(dstFull, srcFull, item.IsCaseOnly);
+                    {
+                        if (item.IsCaseOnly)
+                        {
+                            string tmpFull = Path.Combine([fullRoot, .. entry.TempRelativePath!.Split('/')]);
+                            File.Move(dstFull, tmpFull, overwrite: false);
+                            File.Move(tmpFull, srcFull, overwrite: false);
+                        }
+                        else
+                        {
+                            File.Move(dstFull, srcFull, overwrite: false);
+                        }
+                    }
+
+                    entry.State = "rolledBack";
+                    WriteJournal(journalPath, open, fullRoot, entries);
 
                     int idx = outcomes.FindIndex(o => o.Item == item);
                     if (idx >= 0) outcomes[idx] = new(item, RenameExecutionStatus.RolledBack, "Vráceno na původní název po selhání uložení katalogu.");
@@ -421,7 +500,6 @@ public static class ImageRenameEngine
                 catch (Exception)
                 {
                     allRolledBack = false;
-                    remaining.Add(item);
                 }
             }
 
@@ -433,17 +511,26 @@ public static class ImageRenameEngine
             }
             else
             {
-                remaining.Reverse();
-                WriteJournal(journalPath, mediaFolder, remaining);
+                try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { }
+                int pendingCount = physicallyRenamed.Count(e => e.State != "rolledBack");
                 return new(open, outcomes, CatalogCommitted: false, RolledBack: false, RecoveryPending: true,
-                    $"Uložení katalogu selhalo ({commitError.Message}) a nepodařilo se vrátit všechny soubory ({remaining.Count}). Záznam pro zotavení byl zachován.");
+                    $"Uložení katalogu selhalo ({commitError.Message}) a nepodařilo se vrátit všechny soubory ({pendingCount}). Záznam pro zotavení byl zachován.");
             }
         }
+
+        hooks?.OnStep?.Invoke("afterCommitBeforeJournalDelete", physicallyRenamed.Count);
+        TryDeleteFile(journalPath);
+        int renamed = outcomes.Count(o => o.Status == RenameExecutionStatus.Renamed);
+        int skipped = outcomes.Count(o => o.Status == RenameExecutionStatus.Skipped);
+        int failed = outcomes.Count(o => o.Status == RenameExecutionStatus.Failed);
+        return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false,
+            $"Dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Vazby v katalogu jsou konzistentní.");
     }
 
     /// <summary>
-    /// Safely reconciles a pending <c>rename-journal.json</c> left by an interrupted or failed rename operation.
-    /// Never overwrites any file on disk.
+    /// Safely reconciles a pending <c>rename-journal.json</c> left by an interrupted or failed rename operation (AR06A-RV-01 / RV-02).
+    /// Verifies catalogue identity, media folder identity, slot identity, current catalogue binding, and source file SHA-256.
+    /// Never overwrites any file or modified catalogue binding; retains the journal whenever any ambiguity or conflict remains.
     /// </summary>
     public static RenameRecoveryResult RecoverPendingJournal(CatalogStore store, OpenCatalog open, string mediaFolder)
     {
@@ -456,36 +543,158 @@ public static class ImageRenameEngine
         catch (Exception) { return new(true, false, open, 0, 1, "Záznam zotavení přejmenování je poškozený."); }
 
         using var root = MediaRoot.Open(mediaFolder);
-        string fullRoot = root.FullPath;
-        var entries = (doc["renamed"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
+        string fullRoot = Path.TrimEndingDirectorySeparator(root.FullPath);
 
+        // 1. Verify catalogue identity and media folder identity (AR06A-RV-02).
+        string journalCatalog = StrictJson.Text(doc["catalogName"]) ?? "";
+        string journalMedia = StrictJson.Text(doc["mediaFolder"]) ?? "";
+        if (journalCatalog.Length > 0 && !string.Equals(journalCatalog, open.Name, StringComparison.OrdinalIgnoreCase))
+            return new(true, false, open, 0, 1, $"Záznam zotavení patří jinému katalogu („{journalCatalog}“ místo „{open.Name}“). Žádné soubory ani vazby nebyly změněny.");
+
+        if (string.IsNullOrWhiteSpace(journalMedia))
+            return new(true, false, open, 0, 1, "Záznam zotavení neobsahuje ověřitelnou cestu ke složce médií. Zotavení bylo bezpečně odmítnuto.");
+
+        string normJournalMedia = Path.TrimEndingDirectorySeparator(Path.GetFullPath(journalMedia));
+        if (!string.Equals(normJournalMedia, fullRoot, StringComparison.OrdinalIgnoreCase))
+            return new(true, false, open, 0, 1, "Aktuální složka médií neodpovídá složce zaznamenané v žurnálu přejmenování. Připojte původní složku médií.");
+
+        var rawEntries = (doc["entries"] as JsonArray ?? doc["renamed"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
         var toCommit = new List<(string RecordId, string Role, string NewRel, string NewName)>();
+        var unresolvedJson = new JsonArray();
         int conflicts = 0;
 
-        foreach (var e in entries)
+        foreach (var e in rawEntries)
         {
+            string state = StrictJson.Text(e["state"]) ?? "renamed";
+            if (state is "skipped" or "rolledBack") continue;
+
             string recordId = StrictJson.Text(e["recordId"]) ?? "";
             string role = StrictJson.Text(e["role"]) ?? "";
             string oldRel = StrictJson.Text(e["oldRelativePath"]) ?? "";
             string newRel = StrictJson.Text(e["newRelativePath"]) ?? "";
             string newName = StrictJson.Text(e["newFileName"]) ?? "";
+            string? tempRel = StrictJson.Text(e["tempRelativePath"]);
+            string? expectedSha = StrictJson.Text(e["sourceSha256"]);
+            string? expectedCompId = StrictJson.Text(e["componentId"]);
+            string? expectedPageId = StrictJson.Text(e["pageId"]);
             bool caseOnly = string.Equals(oldRel, newRel, StringComparison.OrdinalIgnoreCase);
 
-            if (RelativePath.Refusal(oldRel, out _) != null || RelativePath.Refusal(newRel, out _) != null) { conflicts++; continue; }
-            string oldFull = Path.Combine([fullRoot, .. oldRel.Split('/')]);
-            string newFull = Path.Combine([fullRoot, .. newRel.Split('/')]);
+            // Validate paths against traversal/reserved names.
+            if (RelativePath.Refusal(oldRel, out _) != null || RelativePath.Refusal(newRel, out _) != null ||
+                (!string.IsNullOrEmpty(tempRel) && RelativePath.Refusal(tempRel, out _) != null))
+            {
+                conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+            }
+
+            // 2. Verify record, slot, and component/page identity + current binding in catalogue (AR06A-RV-02).
+            var recordItem = open.Catalog.Items.FirstOrDefault(i => i.Id == recordId);
+            if (recordItem == null)
+            {
+                conflicts++; unresolvedJson.Add(e.DeepClone()); continue; // Record was deleted!
+            }
+            var currentSlot = MediaSlot.Declared(recordItem).FirstOrDefault(s => s.Role == role);
+            if (currentSlot == null)
+            {
+                conflicts++; unresolvedJson.Add(e.DeepClone()); continue; // Slot missing!
+            }
+            if (role.StartsWith("components/", StringComparison.Ordinal))
+            {
+                string? curCompId = currentSlot.PartId is JsonArray { Count: 2 } p ? StrictJson.Text(p[0]) : null;
+                string? curPageId = currentSlot.PartId is JsonArray { Count: 2 } p2 ? StrictJson.Text(p2[1]) : null;
+                if (!string.Equals(curCompId, expectedCompId, StringComparison.Ordinal) || !string.Equals(curPageId, expectedPageId, StringComparison.Ordinal))
+                {
+                    conflicts++; unresolvedJson.Add(e.DeepClone()); continue; // Component/page identity changed!
+                }
+            }
+
+            string curNormPath = currentSlot.Path.Replace('\\', '/').Trim();
+            bool bindingAtOld = string.Equals(curNormPath, oldRel, StringComparison.Ordinal);
+            bool bindingAtNew = string.Equals(curNormPath, newRel, StringComparison.Ordinal);
+            if (!bindingAtOld && !bindingAtNew)
+            {
+                // Catalogue binding was modified to a different file -> NEVER overwrite!
+                conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+            }
+
+            // 3. Verify physical files through MediaRoot + SHA-256 identity (never infer identity from filename alone!).
+            bool hasTemp = !string.IsNullOrEmpty(tempRel) && TryHashThroughRoot(root, tempRel, out string? tempSha);
+            string? tempHash = hasTemp ? (TryHashThroughRoot(root, tempRel!, out var th) ? th : null) : null;
+
+            bool hasOld = TryHashThroughRoot(root, oldRel, out string? oldHash);
+            bool hasNew = TryHashThroughRoot(root, newRel, out string? newHash);
+            bool oldMatches = hasOld && (string.IsNullOrEmpty(expectedSha) || string.Equals(oldHash, expectedSha, StringComparison.OrdinalIgnoreCase));
+            bool newMatches = hasNew && (string.IsNullOrEmpty(expectedSha) || string.Equals(newHash, expectedSha, StringComparison.OrdinalIgnoreCase));
+            bool tempMatches = hasTemp && (string.IsNullOrEmpty(expectedSha) || string.Equals(tempHash, expectedSha, StringComparison.OrdinalIgnoreCase));
+
+            if (hasTemp)
+            {
+                // Interrupted mid case-only rename: file is sitting at tempRelativePath.
+                if (tempMatches && !hasNew)
+                {
+                    string tmpFull = Path.Combine([fullRoot, .. tempRel!.Split('/')]);
+                    string dstFull = Path.Combine([fullRoot, .. newRel.Split('/')]);
+                    try
+                    {
+                        File.Move(tmpFull, dstFull, overwrite: false);
+                        if (bindingAtOld) toCommit.Add((recordId, role, newRel, newName));
+                    }
+                    catch (Exception) { conflicts++; unresolvedJson.Add(e.DeepClone()); }
+                }
+                else
+                {
+                    conflicts++; unresolvedJson.Add(e.DeepClone());
+                }
+                continue;
+            }
 
             if (caseOnly)
             {
-                if (Path.Exists(newFull)) toCommit.Add((recordId, role, newRel, newName));
-                else conflicts++;
+                // On Windows case-insensitive FS, oldRel and newRel resolve to the same file; inspect actual on-disk casing!
+                if (!hasNew || !newMatches)
+                {
+                    conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+                }
+                string actualName = GetActualOnDiskFileName(fullRoot, newRel);
+                bool onDiskNewCase = string.Equals(actualName, newName, StringComparison.Ordinal);
+                bool onDiskOldCase = string.Equals(actualName, Path.GetFileName(oldRel.Replace('/', Path.DirectorySeparatorChar)), StringComparison.Ordinal);
+
+                if (onDiskNewCase)
+                {
+                    if (bindingAtOld) toCommit.Add((recordId, role, newRel, newName));
+                }
+                else if (onDiskOldCase)
+                {
+                    if (bindingAtNew) { conflicts++; unresolvedJson.Add(e.DeepClone()); } // Catalog says new case but disk still has old case
+                }
+                else
+                {
+                    conflicts++; unresolvedJson.Add(e.DeepClone());
+                }
+                continue;
+            }
+
+            // Standard (non-case-only) rename recovery:
+            if (hasNew && !hasOld)
+            {
+                if (!newMatches)
+                {
+                    // Target filename exists, but it is a DIFFERENT file (SHA-256 mismatch) -> conflict!
+                    conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+                }
+                if (bindingAtOld) toCommit.Add((recordId, role, newRel, newName));
+            }
+            else if (hasOld && !hasNew)
+            {
+                if (!oldMatches || bindingAtNew)
+                {
+                    conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+                }
+                // File never moved (or already rolled back) and catalogue still points to oldRel -> already consistent.
             }
             else
             {
-                bool hasOld = Path.Exists(oldFull), hasNew = Path.Exists(newFull);
-                if (hasNew && !hasOld) toCommit.Add((recordId, role, newRel, newName));
-                else if (hasOld && !hasNew) { /* Already at old name, catalog still points to old name. */ }
-                else conflicts++;
+                // Both old and new exist, or neither exists -> ambiguous, never overwrite!
+                conflicts++; unresolvedJson.Add(e.DeepClone());
             }
         }
 
@@ -505,52 +714,95 @@ public static class ImageRenameEngine
             TryDeleteFile(journalPath);
             return new(true, true, resultCatalog, toCommit.Count, 0, $"Zotavení dokončeno: sladěno {toCommit.Count} vazeb v katalogu.");
         }
-        return new(true, false, resultCatalog, toCommit.Count, conflicts, $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts}.");
+
+        // Retain journal with only the unresolved conflicts so user can resolve them without losing evidence.
+        var keptDoc = new JsonObject
+        {
+            ["version"] = 2,
+            ["updatedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            ["catalogName"] = open.Name,
+            ["mediaFolder"] = normJournalMedia,
+            ["entries"] = unresolvedJson
+        };
+        WriteJsonAtomicFlush(journalPath, keptDoc);
+        return new(true, false, resultCatalog, toCommit.Count, conflicts,
+            $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts}. Žurnál byl zachován pro bezpečné dořešení.");
     }
 
-    private static void RenamePhysical(string srcFull, string dstFull, bool isCaseOnly)
+    private static string HashThroughRoot(MediaRoot root, string relativePath)
     {
-        if (!isCaseOnly)
+        using var stream = root.OpenRead(relativePath);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    private static bool TryHashThroughRoot(MediaRoot root, string relativePath, out string? sha256)
+    {
+        sha256 = null;
+        try
         {
-            File.Move(srcFull, dstFull, overwrite: false);
-            return;
+            using var stream = root.OpenRead(relativePath);
+            sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+            return true;
         }
-        // Safe 2-step case-only rename on Windows case-insensitive filesystem (never overwrites).
-        string dir = Path.GetDirectoryName(srcFull)!;
-        string temp = Path.Combine(dir, $".ar06a-case-{Guid.NewGuid():N}.tmp");
-        File.Move(srcFull, temp, overwrite: false);
-        try { File.Move(temp, dstFull, overwrite: false); }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or IOException or UnauthorizedAccessException or PathRefusedException)
         {
-            try { if (File.Exists(temp) && !File.Exists(srcFull)) File.Move(temp, srcFull, overwrite: false); } catch (IOException) { }
-            throw;
+            return false;
         }
     }
 
-    private static void WriteJournal(string journalPath, string mediaFolder, List<ImageRenameItem> renamed)
+    private static string GetActualOnDiskFileName(string fullRoot, string relativePath)
+    {
+        string full = Path.Combine([fullRoot, .. relativePath.Split('/')]);
+        string? dir = Path.GetDirectoryName(full);
+        string name = Path.GetFileName(full);
+        if (dir == null || !Directory.Exists(dir)) return name;
+        foreach (string entry in Directory.EnumerateFiles(dir, name))
+            return Path.GetFileName(entry);
+        return name;
+    }
+
+    private static void WriteJournal(string journalPath, OpenCatalog open, string fullMediaRoot, List<JournalEntry> entries)
     {
         var arr = new JsonArray();
-        foreach (var item in renamed)
+        foreach (var e in entries)
         {
-            arr.Add((JsonNode)new JsonObject
+            var obj = new JsonObject
             {
-                ["recordId"] = item.RecordId,
-                ["role"] = item.Role,
-                ["oldRelativePath"] = item.CurrentRelativePath,
-                ["newRelativePath"] = item.ProposedRelativePath,
-                ["newFileName"] = item.ProposedFileName
-            });
+                ["recordId"] = e.Item.RecordId,
+                ["role"] = e.Item.Role,
+                ["oldRelativePath"] = e.Item.CurrentRelativePath,
+                ["newRelativePath"] = e.Item.ProposedRelativePath,
+                ["newFileName"] = e.Item.ProposedFileName,
+                ["sourceSha256"] = e.SourceSha256,
+                ["isCaseOnly"] = e.Item.IsCaseOnly,
+                ["state"] = e.State
+            };
+            if (!string.IsNullOrEmpty(e.TempRelativePath)) obj["tempRelativePath"] = e.TempRelativePath;
+            if (!string.IsNullOrEmpty(e.Item.ComponentId)) obj["componentId"] = e.Item.ComponentId;
+            if (!string.IsNullOrEmpty(e.Item.PageId)) obj["pageId"] = e.Item.PageId;
+            arr.Add((JsonNode)obj);
         }
         var root = new JsonObject
         {
-            ["version"] = 1,
+            ["version"] = 2,
             ["updatedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-            ["mediaFolder"] = mediaFolder,
-            ["renamed"] = arr
+            ["catalogName"] = open.Name,
+            ["mediaFolder"] = fullMediaRoot,
+            ["entries"] = arr
         };
-        string tmp = journalPath + ".tmp";
-        File.WriteAllBytes(tmp, StrictJson.Write(root));
-        File.Move(tmp, journalPath, overwrite: true);
+        WriteJsonAtomicFlush(journalPath, root);
+    }
+
+    private static void WriteJsonAtomicFlush(string path, JsonObject doc)
+    {
+        byte[] bytes = StrictJson.Write(doc);
+        string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            fs.Write(bytes);
+            fs.Flush(flushToDisk: true);
+        }
+        File.Move(tmp, path, overwrite: true);
     }
 
     private static void TryDeleteFile(string path)

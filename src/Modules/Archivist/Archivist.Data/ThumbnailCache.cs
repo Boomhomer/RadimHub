@@ -33,31 +33,44 @@ public sealed class ThumbnailCache
 
     public string Root => _root;
 
-    /// <summary>Returns cached thumbnail bytes or generates and persists them on demand.</summary>
-    public async Task<DecodedImage> GetOrCreateAsync(string catalogName, string? mediaFolder, string relativePath, int maxEdge, CancellationToken token = default)
+    /// <summary>Returns cached thumbnail bytes or generates and persists them on demand, along with the current source file stamp.</summary>
+    public async Task<(DecodedImage Image, long SourceLength, long SourceWriteTicks, bool FromDiskCache)> GetOrCreateWithStampAsync(
+        string catalogName, string? mediaFolder, string relativePath, int maxEdge, bool forceRegenerate = false, CancellationToken token = default)
     {
-        if (string.IsNullOrWhiteSpace(relativePath)) return DecodedImage.Failed(ImageLoadStatus.NoImage);
-        if (string.IsNullOrWhiteSpace(mediaFolder)) return DecodedImage.Failed(ImageLoadStatus.NoMediaFolder, "Složka médií není nastavená.");
+        if (string.IsNullOrWhiteSpace(relativePath)) return (DecodedImage.Failed(ImageLoadStatus.NoImage), 0, 0, false);
+        if (string.IsNullOrWhiteSpace(mediaFolder)) return (DecodedImage.Failed(ImageLoadStatus.NoMediaFolder, "Složka médií není nastavená."), 0, 0, false);
 
         if (!ArchivistImageService.TryGetFileStamp(mediaFolder, relativePath, out long length, out long writeTicks, out var failure))
-            return DecodedImage.Failed(failure);
+            return (DecodedImage.Failed(failure), 0, 0, false);
 
         string key = ComputeKey(catalogName, mediaFolder, relativePath, length, writeTicks, maxEdge);
         string cacheFile = PathFor(key);
 
-        // Fast path: read valid cached thumbnail.
-        if (TryReadValidCache(cacheFile, out byte[]? cached))
-            return new DecodedImage(ImageLoadStatus.Ready, cached, 0, 0, 0, 0, length);
+        if (forceRegenerate)
+        {
+            try { if (File.Exists(cacheFile)) File.Delete(cacheFile); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        else if (TryReadValidCache(cacheFile, out byte[]? cached))
+        {
+            return (new DecodedImage(ImageLoadStatus.Ready, cached, 0, 0, 0, 0, length), length, writeTicks, true);
+        }
 
         // Slow path: decode & resize from original (read-only), then atomically persist to cache.
         var decoded = await _images.DecodeFileAsync(mediaFolder, relativePath, maxEdge, preferPng: false, token).ConfigureAwait(false);
-        if (!decoded.Succeeded || decoded.Bytes == null) return decoded;
+        if (!decoded.Succeeded || decoded.Bytes == null) return (decoded, length, writeTicks, false);
 
         TryWriteCache(cacheFile, decoded.Bytes);
         if (Interlocked.Increment(ref _writesSincePrune) % 64 == 0)
             _ = Task.Run(PruneIfNeeded, CancellationToken.None);
 
-        return decoded;
+        return (decoded, length, writeTicks, false);
+    }
+
+    /// <summary>Returns cached thumbnail bytes or generates and persists them on demand.</summary>
+    public async Task<DecodedImage> GetOrCreateAsync(string catalogName, string? mediaFolder, string relativePath, int maxEdge, CancellationToken token = default)
+    {
+        var (image, _, _, _) = await GetOrCreateWithStampAsync(catalogName, mediaFolder, relativePath, maxEdge, forceRegenerate: false, token).ConfigureAwait(false);
+        return image;
     }
 
     /// <summary>Current total size of the disk cache in bytes.</summary>

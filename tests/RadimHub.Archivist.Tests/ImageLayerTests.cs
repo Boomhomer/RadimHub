@@ -11,6 +11,9 @@ internal static partial class Program
         ("AR-06A-06/08B: attach preserves existing in-folder file, copies external with R3 name, remove keeps file", ImageAttachAndRemove),
         ("AR-06A-08: R3 stable naming, case-only rename, collisions, shared files, metadata stability, SHA-256", ImageRenameR3),
         ("AR-06A-08E: R3 commit failure auto-rollback and crash-recovery journal reconciliation", ImageRenameRecovery),
+        ("AR06A-RV-01: WAL journal recovers cleanly from interruption at every rename/case-only/commit/rollback step", ImageRenameWalAllInterruptionPoints),
+        ("AR06A-RV-02: recovery refuses mismatched media folder, deleted record, changed binding and foreign target file", ImageRenameRecoverySafety),
+        ("AR06A-RV-03: distinguishes genuine mainDocument mirror from independent same-record and cross-record shared files", ImageRenameSharedVsMirror),
     ];
 
     private static void WriteSyntheticImage(string path, MagickFormat format, uint width = 320, uint height = 200, ushort exifOrientation = 1)
@@ -244,12 +247,13 @@ internal static partial class Program
 
         // 2. Simulate crash leaving rename-journal.json on disk after physical rename (before catalog commit)
         File.Move(orig, Path.Combine(media, "P000020_front.jpg"), overwrite: false);
-        File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), """
+        File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
         {
-          "version": 1,
-          "mediaFolder": "unused",
-          "renamed": [
-            { "recordId": "P000020", "role": "front", "oldRelativePath": "old_name.jpg", "newRelativePath": "P000020_front.jpg", "newFileName": "P000020_front.jpg" }
+          "version": 2,
+          "catalogName": "RecTest",
+          "mediaFolder": {{System.Text.Json.JsonSerializer.Serialize(Path.GetFullPath(media))}},
+          "entries": [
+            { "recordId": "P000020", "role": "front", "oldRelativePath": "old_name.jpg", "newRelativePath": "P000020_front.jpg", "newFileName": "P000020_front.jpg", "sourceSha256": "{{sha}}", "state": "renamed" }
           ]
         }
         """);
@@ -262,5 +266,188 @@ internal static partial class Program
         var afterRestart = store.Open("RecTest");
         Equal("P000020_front.jpg", MediaSlot.Declared(afterRestart.Catalog).Single(s => s.RecordId == "P000020" && s.Role == "front").Path, "catalog binding consistent after crash recovery & restart");
         Equal(sha, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000020_front.jpg"))), "file SHA-256 intact after recovery");
+    }
+
+    private sealed class SimulatedCrashException() : Exception("simulated process crash");
+
+    private static void ImageRenameWalAllInterruptionPoints()
+    {
+        foreach (string crashAt in (string[])["afterPlanJournal", "afterMoveToTemp", "beforeCommit", "afterCommitBeforeJournalDelete"])
+        {
+            string sub = At("wal-" + crashAt);
+            string media = Path.Combine(sub, "media");
+            bool isCaseTest = crashAt == "afterMoveToTemp";
+            string origName = isCaseTest ? "P000030_front.JPG" : "legacy_scan.jpg";
+            string origPath = Path.Combine(media, origName);
+            WriteSyntheticImage(origPath, MagickFormat.Jpeg, 220, 140);
+            string sha = StrictJson.Sha256(File.ReadAllBytes(origPath));
+
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = $$"""{"version":"1.7.0","postcards":[{"id":"P000030","title":"WAL","imageFrontRelativePath":"{{origName}}","imageFrontFileName":"{{origName}}"}]}""";
+            var p = Plan(json);
+            var open = store.Import(Save($"wal-{crashAt}.json", Utf8(json)), p, p.Id, "WalTest");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+            Equal(1, plan.ReadyCount, $"{crashAt}: 1 ready");
+
+            bool crashed = false;
+            try
+            {
+                ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None, null,
+                    new RenameTestHooks((step, _) => { if (step == crashAt) throw new SimulatedCrashException(); }));
+            }
+            catch (SimulatedCrashException) { crashed = true; }
+            Check(crashed, $"{crashAt}: simulated crash triggered");
+            Check(ImageRenameEngine.HasPendingJournal(open), $"{crashAt}: WAL journal persisted before crash");
+
+            // Reopen after simulated restart and run recovery
+            var reopened = store.Open("WalTest");
+            var rec = ImageRenameEngine.RecoverPendingJournal(store, reopened, media);
+            Check(rec.HadJournal && rec.Resolved && rec.ConflictCount == 0, $"{crashAt}: recovery resolved cleanly ({rec.Message})");
+            Check(!ImageRenameEngine.HasPendingJournal(rec.Catalog), $"{crashAt}: journal removed after verified consistency");
+
+            var after = store.Open("WalTest");
+            string storedPath = MediaSlot.Declared(after.Catalog).Single(s => s.RecordId == "P000030" && s.Role == "front").Path;
+            string expectedPath = crashAt == "afterPlanJournal" ? origName : "P000030_front.jpg";
+            Equal(expectedPath, storedPath, $"{crashAt}: consistent path after restart");
+            Equal(sha, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, storedPath))), $"{crashAt}: SHA-256 identical");
+        }
+
+        // Also verify interruption during rollback (commit fails AND rollback move fails -> journal kept, then recovery resolves cleanly!)
+        {
+            string sub = At("wal-rollback");
+            string media = Path.Combine(sub, "media");
+            string origPath = Path.Combine(media, "rb_scan.jpg");
+            WriteSyntheticImage(origPath, MagickFormat.Jpeg, 220, 140);
+            string sha = StrictJson.Sha256(File.ReadAllBytes(origPath));
+
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = """{"version":"1.7.0","postcards":[{"id":"P000031","title":"RollbackFail","imageFrontRelativePath":"rb_scan.jpg","imageFrontFileName":"rb_scan.jpg"}]}""";
+            var p = Plan(json);
+            var open = store.Import(Save("wal-rb.json", Utf8(json)), p, p.Id, "WalRbTest");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+
+            var res = ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None,
+                beforeCommitHook: () => throw new IOException("commit failed"),
+                hooks: new RenameTestHooks((step, _) => { if (step == "beforeRollbackMove") throw new IOException("rollback interrupted"); }));
+            Check(!res.CatalogCommitted && !res.RolledBack && res.RecoveryPending, "interrupted rollback leaves RecoveryPending=true");
+            Check(ImageRenameEngine.HasPendingJournal(open), "journal preserved on interrupted rollback");
+
+            var rec = ImageRenameEngine.RecoverPendingJournal(store, store.Open("WalRbTest"), media);
+            Check(rec.HadJournal && rec.Resolved && rec.ReconciledCount == 1 && rec.ConflictCount == 0, "interrupted rollback recovered cleanly");
+            Equal("P000031_front.jpg", MediaSlot.Declared(store.Open("WalRbTest").Catalog).Single(s => s.RecordId == "P000031").Path, "consistent after rollback recovery");
+            Equal(sha, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000031_front.jpg"))), "SHA-256 intact after rollback recovery");
+        }
+    }
+
+    private static void ImageRenameRecoverySafety()
+    {
+        string media = At("rv02-media");
+        string otherMedia = At("rv02-other-media");
+        Directory.CreateDirectory(otherMedia);
+        string orig = Path.Combine(media, "orig_a.jpg");
+        WriteSyntheticImage(orig, MagickFormat.Jpeg, 200, 150);
+        string origSha = StrictJson.Sha256(File.ReadAllBytes(orig));
+
+        var store = new CatalogStore(At("rv02-profile"));
+        string json = """{"version":"1.7.0","postcards":[{"id":"P000040","title":"Safety","imageFrontRelativePath":"orig_a.jpg","imageFrontFileName":"orig_a.jpg"}]}""";
+        var p = Plan(json);
+        var open = store.Import(Save("rv02.json", Utf8(json)), p, p.Id, "Rv02Test");
+
+        void WriteManualJournal(string mediaDir, string sha) =>
+            File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
+            {
+              "version": 2,
+              "catalogName": "Rv02Test",
+              "mediaFolder": {{System.Text.Json.JsonSerializer.Serialize(Path.GetFullPath(mediaDir))}},
+              "entries": [
+                { "recordId": "P000040", "role": "front", "oldRelativePath": "orig_a.jpg", "newRelativePath": "P000040_front.jpg", "newFileName": "P000040_front.jpg", "sourceSha256": "{{sha}}", "state": "renamed" }
+              ]
+            }
+            """);
+
+        // 1. Mismatched media folder -> refused, journal kept
+        WriteManualJournal(media, origSha);
+        var recWrongDir = ImageRenameEngine.RecoverPendingJournal(store, open, otherMedia);
+        Check(recWrongDir.HadJournal && !recWrongDir.Resolved && recWrongDir.ConflictCount == 1, "mismatched media folder refused");
+        Check(ImageRenameEngine.HasPendingJournal(open), "journal kept on media folder mismatch");
+
+        // 2. Foreign file at target name (SHA-256 mismatch) -> conflict, binding NOT changed!
+        File.Delete(orig);
+        WriteSyntheticImage(Path.Combine(media, "P000040_front.jpg"), MagickFormat.Jpeg, 400, 300); // different dimensions => different SHA-256!
+        var recForeign = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(recForeign.HadJournal && !recForeign.Resolved && recForeign.ConflictCount == 1, "foreign target file rejected via SHA-256");
+        Equal("orig_a.jpg", MediaSlot.Declared(store.Open("Rv02Test").Catalog).Single(s => s.RecordId == "P000040").Path, "binding not linked to foreign file");
+
+        // 3. Binding changed in catalogue to another file -> conflict, NOT overwritten!
+        File.Delete(Path.Combine(media, "P000040_front.jpg"));
+        WriteSyntheticImage(Path.Combine(media, "other.jpg"), MagickFormat.Jpeg, 200, 150);
+        open = store.Commit(open, c => c.SetSlotImage("P000040", "front", "other.jpg", "other.jpg", "other.jpg", DateTimeOffset.UtcNow));
+        WriteManualJournal(media, origSha);
+        var recChanged = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(!recChanged.Resolved && recChanged.ConflictCount == 1, "changed binding not overwritten");
+        Equal("other.jpg", MediaSlot.Declared(store.Open("Rv02Test").Catalog).Single(s => s.RecordId == "P000040").Path, "changed binding preserved");
+
+        // 4. Record deleted -> conflict, journal kept
+        open = store.Commit(open, c => c.Delete("P000040", DateTimeOffset.UtcNow));
+        WriteManualJournal(media, origSha);
+        var recDeleted = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(!recDeleted.Resolved && recDeleted.ConflictCount == 1, "deleted record rejected cleanly");
+    }
+
+    private static void ImageRenameSharedVsMirror()
+    {
+        string media = At("rv03-media");
+        WriteSyntheticImage(Path.Combine(media, "mirror_src.jpg"), MagickFormat.Jpeg, 200, 150);
+        WriteSyntheticImage(Path.Combine(media, "same_rec_shared.jpg"), MagickFormat.Jpeg, 200, 150);
+        WriteSyntheticImage(Path.Combine(media, "cross_rec_shared.jpg"), MagickFormat.Jpeg, 200, 150);
+
+        var store = new CatalogStore(At("rv03-profile"));
+        string json = """
+        {
+          "version": "1.7.0",
+          "postcards": [
+            {
+              "id": "P000050", "title": "GenuineMirror",
+              "imageFrontRelativePath": "mirror_src.jpg", "imageFrontFileName": "mirror_src.jpg",
+              "components": [
+                { "id": "main-document", "componentType": "mainDocument", "pages": [
+                  { "id": "image-front", "legacyImageField": "imageFront", "relativePath": "mirror_src.jpg", "fileName": "mirror_src.jpg" }
+                ]}
+              ]
+            },
+            {
+              "id": "P000051", "title": "IndependentSameRecord",
+              "imageFrontRelativePath": "same_rec_shared.jpg", "imageFrontFileName": "same_rec_shared.jpg",
+              "components": [
+                { "id": "envelope-1", "componentType": "envelope", "pages": [
+                  { "id": "page-1", "relativePath": "same_rec_shared.jpg", "fileName": "same_rec_shared.jpg" }
+                ]}
+              ]
+            },
+            { "id": "P000052", "title": "CrossA", "imageFrontRelativePath": "cross_rec_shared.jpg", "imageFrontFileName": "cross_rec_shared.jpg" },
+            { "id": "P000053", "title": "CrossB", "imageFrontRelativePath": "cross_rec_shared.jpg", "imageFrontFileName": "cross_rec_shared.jpg" }
+          ]
+        }
+        """;
+        var p = Plan(json);
+        var open = store.Import(Save("rv03.json", Utf8(json)), p, p.Id, "Rv03Test");
+
+        // 1. Whole catalog preview
+        var planAll = ImageRenamePlan.Build(open.Catalog, media);
+        Equal(1, planAll.ReadyCount, "only genuine mirror P000050 is Ready");
+        Equal("P000050", planAll.Items.Single(i => i.Status == RenameItemStatus.Ready).RecordId, "P000050 ready");
+        Equal(2, planAll.Items.Count(i => i.RecordId == "P000051" && i.Status == RenameItemStatus.SharedFileConflict), "P000051 front & independent envelope page BOTH flagged SharedFileConflict");
+        Equal(2, planAll.Items.Count(i => i.RecordId is "P000052" or "P000053" && i.Status == RenameItemStatus.SharedFileConflict), "cross-record shared files flagged");
+
+        // 2. Single-record scope on P000052 STILL detects cross-record sharing!
+        var planSingle = ImageRenamePlan.Build(open.Catalog, media, new HashSet<string> { "P000052" });
+        Equal(0, planSingle.ReadyCount, "single-record scope must not rename cross-record shared file");
+        Equal(RenameItemStatus.SharedFileConflict, planSingle.Items.Single().Status, "cross-record sharing detected in single scope");
+
+        // 3. Executing P000050 updates BOTH front and mainDocument mirror page!
+        var res = ImageRenameEngine.Execute(store, open, media, planAll);
+        Check(res.CatalogCommitted && res.RenamedCount == 1, "genuine mirror renamed");
+        var slots50 = MediaSlot.Declared(res.Catalog.Catalog.Items.Single(i => i.Id == "P000050")).ToArray();
+        Check(slots50.All(s => s.Path == "P000050_front.jpg"), "both front and mainDocument mirror updated");
     }
 }

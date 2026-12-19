@@ -71,6 +71,7 @@ internal static partial class ArchivistTests
         Ui("AR-06A: gallery thumbnails, front/back flip, image viewer, create from images, diagnostics, R3 rename and draft guard", ImageGalleryViewerAndWorkflow);
         Ui("AR-06A: gallery and detail image strip layout and screenshots in light and dark themes", ImageLayoutAndScreenshots);
         Ui("AR-06A: image gallery performance on 3 000, 10 000 records and 1+ GB synthetic collection", ImagePerformance3k10kAndGb);
+        Ui("AR06A-RV-04: thumbnail memory cache invalidates on replace/delete/restore and self-heals valid-header corrupt disk cache", ThumbnailInvalidationAndCorruptCache);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

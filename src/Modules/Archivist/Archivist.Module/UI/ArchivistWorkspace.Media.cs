@@ -306,16 +306,13 @@ internal sealed partial class ArchivistWorkspace
         if (ImageRenameEngine.HasPendingJournal(open))
         {
             var rec = ImageRenameEngine.RecoverPendingJournal(_store, open, mediaFolder);
-            if (rec.Resolved)
+            if (rec.ReconciledCount > 0 || rec.Resolved)
             {
+                _thumbs?.ClearMemory();
                 await Reload();
-                ShowNotice(rec.Message, error: false);
             }
-            else
-            {
-                ShowNotice(rec.Message, error: true);
-                return;
-            }
+            ShowNotice(rec.Message, error: !rec.Resolved);
+            if (!rec.Resolved) return;
             if (_catalog == null) return;
             open = _catalog;
         }

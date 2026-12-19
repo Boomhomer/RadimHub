@@ -5,7 +5,7 @@ namespace RadimHub.Archivist;
 
 /// <summary>One logical image of a record: a side, or a page of a component. What it declares proves nothing yet.</summary>
 /// <param name="Role">front, back, or components/i/pages/j with the positions in the record.</param>
-public sealed record MediaSlot(string RecordId, string Role, string Key, string ThumbKey, string Path, string FileName, string OriginalName, string? EmbeddedFormat, JsonNode? PartId)
+public sealed record MediaSlot(string RecordId, string Role, string Key, string ThumbKey, string Path, string FileName, string OriginalName, string? EmbeddedFormat, JsonNode? PartId, bool IsMainDocumentMirror = false)
 {
     /// <summary>A data: text is in the catalogue. Only its first bytes were looked at, see <see cref="EmbeddedFormat"/>.</summary>
     public bool Embedded => EmbeddedFormat != null;
@@ -16,27 +16,42 @@ public sealed record MediaSlot(string RecordId, string Role, string Key, string 
 
     public static IEnumerable<MediaSlot> Declared(CatalogItem item)
     {
+        string frontPath = "", backPath = "";
         foreach (string side in (string[])["Front", "Back"])
         {
             string prefix = "image" + side;
-            if (Slot(item.Id, side.ToLowerInvariant(), item.Raw, prefix, prefix + "Key", prefix + "ThumbKey", prefix + "RelativePath", prefix + "FileName", prefix + "OriginalName", null) is { } slot) yield return slot;
+            if (Slot(item.Id, side.ToLowerInvariant(), item.Raw, prefix, prefix + "Key", prefix + "ThumbKey", prefix + "RelativePath", prefix + "FileName", prefix + "OriginalName", null, false) is { } slot)
+            {
+                if (side == "Front") frontPath = slot.Path;
+                else backPath = slot.Path;
+                yield return slot;
+            }
         }
         if (item.Raw["components"] is not JsonArray components) yield break;
         for (int i = 0; i < components.Count; i++)
         {
             if (components[i] is not JsonObject component || component["pages"] is not JsonArray pages) continue;
+            bool isMainDoc = StrictJson.Text(component["componentType"]) == "mainDocument";
             for (int j = 0; j < pages.Count; j++)
-                if (pages[j] is JsonObject page && Slot(item.Id, $"components/{i}/pages/{j}", page, "image", "imageKey", "imageThumbKey", "relativePath", "fileName", "originalName",
-                    new JsonArray(component["id"]?.DeepClone(), page["id"]?.DeepClone())) is { } slot) yield return slot;
+            {
+                if (pages[j] is not JsonObject page) continue;
+                string? legacyField = StrictJson.Text(page["legacyImageField"]);
+                string pagePath = LegacyContract.Trim(StrictJson.Text(page["relativePath"]) ?? "");
+                bool isMirror = isMainDoc && (
+                    (legacyField == "imageFront" && frontPath.Length > 0 && string.Equals(pagePath, frontPath, StringComparison.OrdinalIgnoreCase)) ||
+                    (legacyField == "imageBack" && backPath.Length > 0 && string.Equals(pagePath, backPath, StringComparison.OrdinalIgnoreCase)));
+                if (Slot(item.Id, $"components/{i}/pages/{j}", page, "image", "imageKey", "imageThumbKey", "relativePath", "fileName", "originalName",
+                    new JsonArray(component["id"]?.DeepClone(), page["id"]?.DeepClone()), isMirror) is { } slot) yield return slot;
+            }
         }
     }
 
-    private static MediaSlot? Slot(string record, string role, JsonObject from, string direct, string key, string thumb, string path, string name, string original, JsonNode? part)
+    private static MediaSlot? Slot(string record, string role, JsonObject from, string direct, string key, string thumb, string path, string name, string original, JsonNode? part, bool isMainDocumentMirror)
     {
         string Text(string field) => StrictJson.Text(from[field]) ?? "";
         string? embedded = Text(direct) is var data && data.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? ImageFormat.OfDataUrl(data) : null;
         // 1.7.0 trims a path and nothing else; keys are used exactly.
-        var slot = new MediaSlot(record, role, Text(key), Text(thumb), LegacyContract.Trim(Text(path)), Text(name), Text(original), embedded, part);
+        var slot = new MediaSlot(record, role, Text(key), Text(thumb), LegacyContract.Trim(Text(path)), Text(name), Text(original), embedded, part, isMainDocumentMirror);
         return slot is { Key: "", ThumbKey: "", Path: "", FileName: "", OriginalName: "", EmbeddedFormat: null } ? null : slot;
     }
 }
