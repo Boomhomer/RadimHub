@@ -202,10 +202,19 @@ Zkontrolovány vygenerované snímky živého okna (`screenshots/`) a exporty (`
 - Publikováno (`Release`, `win-x64`, self-contained, `-p:MastermindDsCandidate=true`): **OK (18,05 s, 0 chyb, 0 upozornění)**.
 - Ověření: guard bez `RADIMHUB_MM_DS_ROOT` odmítnut (**`ExitCode = 64`**), živý start `RadimNexus · MM-DS · izolovaný profil` (PID `28436`, **2 691 ms**), otevření Mastermindu přes UIA (**2 101 ms**), čisté ukončení (**`ExitCode = 0`**, 0 zbývajících procesů). Ostrý profil `%LOCALAPPDATA%\RadimHub` i `artifacts/current` zůstaly beze změny.
 
-### 5.4 Závěrečný verdikt po MM-DS-REVIEW
+### 5.4 Produkční vydání Mastermind 0.4.0 (schváleno uživatelem 19. 12. 2026)
 
-> **VERDIKT: GO** *(autorské ověření – všechny nálezy DS-RV-01 až DS-RV-04 uzavřeny, bez merge a bez změny verzí; připraveno ke schválení produkčního vydání Mastermind 0.4.0)*
->
-> Všechny čtyři nálezy nezávislého review (**DS-RV-01, DS-RV-02, DS-RV-03 i DS-RV-04** včetně živého testu `--mastermind-clipboard` `1 / 1 PASS` za 0,73 s) jsou opraveny a ověřeny v Release sestavení bez zhoršení výkonu, a aktualizovaný izolovaný kandidát `artifacts/mm-ds/candidate` prošel živým startem. Plošná regrese RadimHubu je dle rozhodnutí uživatele naplánována až před vydáním Mastermind `0.5.0`.
+- **Vydané verze na `main`:**
+  - `RadimHub.Mastermind`: `0.3.0` → **`0.4.0`** (`src/Modules/Mastermind/RadimHub.Mastermind.csproj`, `src/Modules/Mastermind/CHANGELOG.md`).
+  - `RadimHub.Shell`: **`0.13.0`** (beze změny); ostatní moduly (`ImageConverter.Module 0.10.0`, `RadimHub.ImageProcessing 0.3.0`, `RadimHub.Kalendar 0.8.0` atd.) beze změny.
+- **Git a publikace:**
+  - Ověřen kvalifikační commit `837a267` na `feature/mastermind-diagram-structures`, zvýšení verze/changelogu/roadmapy v commitu **`ea7c8d2`**, sloučeno do `main` v merge commitu **`90a4524`** (`Merge MM-DS – Mastermind 0.4.0 (Diagram Structures)`), pushnuto na `origin/main`.
+  - Produkční publikace z `90a4524` (`Release`, `win-x64`, framework-dependent, bez příznaků kandidáta; 41,01 s) zrcadlena přes `robocopy /MIR` do `artifacts/current` (262 souborů; `RadimHub.Mastermind.dll = 0.4.0+90a4524`, `RadimHub.Shell.dll = 0.13.0+90a4524`, `ImageConverter.Module.dll = 0.10.0+90a4524`, `RadimHub.ImageProcessing.dll = 0.3.0+90a4524`, `RadimHub.Kalendar.dll = 0.8.0+90a4524`).
+- **Ověření produkční aplikace v izolovaném profilu:**
+  - `RadimHub.Tests.exe --mastermind-published artifacts/current/RadimHub.Shell.exe`: **`1 passed, 0 failed`** za **12,69 s** (start produkčního `RadimHub.Shell.exe` v izolovaném profilu přes `DOTNET_STARTUP_HOOKS`, otevření Mastermindu, čisté ukončení `ExitCode = 0`, 0 zbývajících procesů). Ostrý profil `%LOCALAPPDATA%\RadimHub` zůstal netknutý.
+- **Plošná regrese:** Dle rozhodnutí uživatele vynechána pro vydání `0.4.0` a naplánována před vydáním Mastermind `0.5.0`. Kvalifikační testy nebyly opakovány.
+- **Další vývojová etapa (`0.5.0`):** Nezahájena.
+
+> **Závěrečný verdikt: GO – vydáno jako Mastermind `0.4.0` (Shell `0.13.0` beze změny).**
 
 
