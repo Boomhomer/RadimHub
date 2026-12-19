@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AR-03: catalogue, migration and media checks of the future Archivist module. Not referenced by the Shell. -->
+  <PropertyGroup>
+    <RootNamespace>RadimHub.Archivist</RootNamespace>
+    <Version>0.0.0</Version>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="browser-export.html" LogicalName="browser-export.html" />
+    <InternalsVisibleTo Include="RadimHub.Archivist.Tests" />
+    <ProjectReference Include="../../../RadimHub.Restore/RadimHub.Restore.csproj" />
+    <ProjectReference Include="../../../RadimHub.Storage/RadimHub.Storage.csproj" />
+  </ItemGroup>
+</Project>

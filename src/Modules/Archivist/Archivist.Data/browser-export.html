@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<title>Archivist – záchrana obrázků z prohlížeče</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #1d2430; background: #fff }
+  button { font: inherit; padding: .6rem 1.2rem } progress { width: 100% } #state { font-weight: 600 }
+</style>
+<h1>Záchrana obrázků z prohlížeče</h1>
+<p>Stránka jen čte databázi obrázků původní aplikace v tomto prohlížeči a ukládá přesné kopie do nové složky na tomto počítači. Nic nemaže, nemění ani neposílá na internet.</p>
+<p id="state">Připraveno.</p>
+<progress id="progress" value="0" max="1" hidden></progress>
+<p><button id="start">Spustit kopírování</button></p>
+<script>
+"use strict";
+const NAME = "postcard-images", STORE = "images", BASE = location.pathname;
+const state = document.getElementById("state"), bar = document.getElementById("progress"), button = document.getElementById("start");
+const say = (text) => { state.textContent = text; };
+const done = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+const send = async (path, value) => { const r = await fetch(BASE + path, { method: "POST", body: value instanceof Blob ? value : JSON.stringify(value), headers: { "Content-Type": "application/octet-stream" } }); if (!r.ok) throw new Error("server"); return r.json(); };
+const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+// Opens only what already exists. A missing database is reported as unknown; opening it would create an empty one.
+async function openExisting() {
+  if (!indexedDB.databases) throw "databaseListNotSupported";
+  const known = await indexedDB.databases();
+  if (!known.some((d) => d.name === NAME)) throw "databaseNotFound";
+  const request = indexedDB.open(NAME);
+  let created = false;
+  request.onupgradeneeded = () => { created = true; request.transaction.abort(); };
+  let db;
+  try { db = await done(request); } catch (error) { throw created ? "databaseNotFound" : "databaseNotReadable"; }
+  db.onversionchange = () => db.close();
+  if (!db.objectStoreNames.contains(STORE)) { db.close(); throw "storeNotFound"; }
+  return db;
+}
+const read = (db, action) => done(action(db.transaction(STORE, "readonly").objectStore(STORE)));
+const sameKeys = (a, b) => a.length === b.length && a.every((k, i) => indexedDB.cmp(k, b[i]) === 0);
+
+async function run() {
+  let db;
+  try { db = await openExisting(); }
+  catch (reason) {
+    const code = typeof reason === "string" ? reason : "databaseNotReadable";
+    await send("/unavailable", { reason: code });
+    say("Databázi obrázků se nepodařilo najít nebo otevřít (" + code + "). Stav obrázků zůstává NEZNÁMÝ. Zkontrolujte, že jde o stejný prohlížeč a profil jako u původní aplikace.");
+    document.body.dataset.result = "unknown";
+    return;
+  }
+  const keys = await read(db, (s) => s.getAllKeys());
+  const problems = [];
+  await send("/begin", { version: db.version, stores: [...db.objectStoreNames], keyCount: keys.length });
+  bar.hidden = false; bar.max = Math.max(1, keys.length);
+  for (let i = 0; i < keys.length; i++) {
+    say("Kopíruji " + (i + 1) + " z " + keys.length);
+    bar.value = i;
+    const key = keys[i];
+    if (typeof key !== "string" || !key.isWellFormed()) { problems.push({ ordinal: i, reason: "keyNotText" }); continue; }
+    let blob, sha;
+    try {
+      blob = await read(db, (s) => s.get(key));
+      if (!(blob instanceof Blob)) { problems.push({ ordinal: i, reason: "valueNotABlob" }); continue; }
+      sha = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+    } catch (error) { problems.push({ ordinal: i, reason: "blobNotReadable" }); continue; }
+    const about = new URLSearchParams({ key, type: blob.type, name: blob instanceof File ? blob.name : "", modified: blob instanceof File ? blob.lastModified : "", bytes: blob.size, sha256: sha });
+    await send("/blob?" + about, new Blob([blob]));
+  }
+  if (!sameKeys(keys, await read(db, (s) => s.getAllKeys()))) problems.push({ ordinal: -1, reason: "databaseChangedMeanwhile" });
+  db.close();
+  bar.value = bar.max;
+  const result = await send("/finish", { problems });
+  say(result.complete ? "Hotovo. Zkopírováno " + result.blobs + " obrázků a náhledů. Stránku můžete zavřít." : "Dokončeno s chybami: " + problems.length + ". Export je označený jako neúplný.");
+  document.body.dataset.result = result.complete ? "complete" : "incomplete";
+}
+button.onclick = () => { button.disabled = true; run().catch(() => { say("Kopírování se přerušilo. Nic nebylo označeno za hotové, v prohlížeči se nic nezměnilo. Spusťte nástroj znovu."); document.body.dataset.result = "failed"; send("/abort", {}).catch(() => {}); }); };
+</script>
+</html>

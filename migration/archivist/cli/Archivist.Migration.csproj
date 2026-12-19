@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AR-03: command line over RadimHub.Archivist.Data. Never published with RadimNexus. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>archivist-migration</AssemblyName>
+    <RootNamespace>RadimHub.Archivist.Migration</RootNamespace>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Archivist.Tests" />
+    <ProjectReference Include="../../../src/Modules/Archivist/Archivist.Data/RadimHub.Archivist.Data.csproj" />
+  </ItemGroup>
+</Project>
