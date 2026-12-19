@@ -623,7 +623,7 @@ internal static partial class ArchivistTests
                     foreach (bool diagnostics in new[] { false, true })
                     {
                         session.Shell.SetTheme(theme);
-                        session.Shell.Size = new((int)(size.Width * scale), (int)(size.Height * scale));
+                        session.Shell.Size = Scaled(session, size, scale);
                         view.Navigate(diagnostics);
                         Application.DoEvents();
                         string state = $"{size} ×{scale} {theme} {(diagnostics ? "diagnostics" : "catalogue")}";
@@ -646,7 +646,7 @@ internal static partial class ArchivistTests
             foreach (Size size in new[] { new Size(1280, 860), session.Shell.MinimumSize, new Size(1700, 860) })
                 for (int type = 0; type < 5; type++)
                 {
-                    session.Shell.Size = new((int)(size.Width * scale), (int)(size.Height * scale));
+                    session.Shell.Size = Scaled(session, size, scale);
                     if (!view.Editing) { view.Pick(view.Selection.Results[2].Id); view.StartEdit(); CheckForm(view, $"{size} ×{scale}, just opened", scale); }
                     Find<FluentComboBox>(view, "ArchivistEditType").SelectedIndex = type;
                     Application.DoEvents();
@@ -668,6 +668,9 @@ internal static partial class ArchivistTests
         }
     }
 
+    /// <summary>The smallest size comes from the Shell in real pixels already; scaled once more it would not be the smallest one.</summary>
+    private static Size Scaled(Session session, Size size, float scale) => size == session.Shell.MinimumSize ? size : new((int)(size.Width * scale), (int)(size.Height * scale));
+
     private static void CheckForm(ArchivistWorkspace view, string state, float scale)
     {
         var editor = view.Editor;
@@ -686,6 +689,7 @@ internal static partial class ArchivistTests
 
     private static void CheckDialog(Form dialog, float scale)
     {
+        foreach (var box in All(dialog).OfType<FluentCheckBox>()) Check(TextRenderer.MeasureText(box.Text, box.Font).Width + 32 * scale <= box.Width, $"{box.Text} does not fit ×{scale}: {box.Width}");
         foreach (var control in All(dialog).Where(c => c is Label or FluentButton && c.Visible))
         {
             var bounds = dialog.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));

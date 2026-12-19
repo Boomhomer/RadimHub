@@ -472,7 +472,7 @@ internal static partial class ArchivistTests
                 foreach (HubTheme theme in Enum.GetValues<HubTheme>())
                 {
                     session.Shell.SetTheme(theme);
-                    session.Shell.Size = new((int)(size.Width * scale), (int)(size.Height * scale));
+                    session.Shell.Size = Scaled(session, size, scale);
                     string suffix = $"{size.Width}-{scale * 100:0}-{theme.ToString().ToLowerInvariant()}";
                     foreach (var (place, page) in pages)
                     {

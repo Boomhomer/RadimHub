@@ -121,6 +121,8 @@ internal sealed partial class ArchivistWorkspace
         _tagsItem.IsSelected = open && _place == Place.Tags;
         _placesItem.IsSelected = open && _place == Place.Places;
         _diagnosticsItem.IsSelected = open && _place == Place.Diagnostics;
+        // In a low window the items scroll; the chosen one must be seen also when it was not chosen by a click.
+        if (_navigation.Controls.OfType<ModuleNavigationItem>().FirstOrDefault(i => i.IsSelected) is { } chosen) _navigation.ScrollControlIntoView(chosen);
     }
 
     /// <summary>

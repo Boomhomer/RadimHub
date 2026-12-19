@@ -65,7 +65,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10f);
-        MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 400, 420);
+        MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 520, 460); // the list and the description of the managers side by side
 
         _navigation.Controls.AddRange([_catalogItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _diagnosticsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);

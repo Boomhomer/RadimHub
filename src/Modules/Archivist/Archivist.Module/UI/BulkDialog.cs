@@ -88,10 +88,11 @@ internal sealed class BulkDialog : ArchivistDialog
 
     private FluentCheckBox Switch(string name, string text)
     {
-        var box = new FluentCheckBox { Name = name, Text = text, AutoSize = true, UseMnemonic = false, Margin = new(0, 0, 0, 10), Accent = Look.Accent, BackColor = Look.Tokens.Canvas, ForeColor = Look.Tokens.Text };
+        var box = new FluentCheckBox { Name = name, Text = text, Height = 30, Dock = DockStyle.Top, UseMnemonic = false, Margin = new(0, 0, 0, 10), Accent = Look.Accent, BackColor = Look.Tokens.Canvas, ForeColor = Look.Tokens.Text };
         box.CheckedChanged += (_, _) => Touched();
         _fields.RowStyles.Add(new(SizeType.AutoSize));
-        _fields.Controls.Add(box, 1, _fields.RowCount++);
+        _fields.Controls.Add(box, 0, _fields.RowCount++);
+        _fields.SetColumnSpan(box, 2); // the sentence needs the whole width
         return box;
     }
 
