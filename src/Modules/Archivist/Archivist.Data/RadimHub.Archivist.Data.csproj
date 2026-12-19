@@ -8,6 +8,7 @@
   <ItemGroup>
     <EmbeddedResource Include="browser-export.html" LogicalName="browser-export.html" />
     <InternalsVisibleTo Include="RadimHub.Archivist.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
     <ProjectReference Include="../../../RadimHub.Restore/RadimHub.Restore.csproj" />
     <ProjectReference Include="../../../RadimHub.Storage/RadimHub.Storage.csproj" />
   </ItemGroup>

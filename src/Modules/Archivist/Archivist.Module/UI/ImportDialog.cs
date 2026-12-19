@@ -130,8 +130,14 @@ internal sealed class ImportDialog : ArchivistDialog
             T result = await running;
             if (!IsDisposed) done(result);
         }
-        catch (OperationCanceledException) { if (!IsDisposed) Say("Zrušeno. Nic nebylo zapsáno."); }
-        catch (Exception error) { if (!IsDisposed) Say(ModuleWork.Describe(error), problem: true); }
+        // The work obeys a cancellation only before its commit point, so the new catalogue does not exist.
+        catch (OperationCanceledException error) { if (!IsDisposed) Say("Zrušeno. Nový katalog nevznikl." + ModuleWork.Remainder(error)); }
+        catch (Exception error)
+        {
+            if (!IsDisposed) Say(ModuleWork.Describe(error), problem: true);
+            // The catalogue exists, only its check failed. That must be read, so a requested closing has to wait.
+            if (error is MigrationException { Published: true }) _closing = false;
+        }
         if (IsDisposed) return;
         UpdateCommands();
         if (_closing && DialogResult != DialogResult.OK) Close();

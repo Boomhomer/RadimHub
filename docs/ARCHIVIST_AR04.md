@@ -65,13 +65,15 @@ Verze modulu je 0.0.0. Verze Shellu a ostatních modulů se nezměnily. Changelo
 
 ## 6. Ukládání
 
+> Zápis katalogu po nezávislém review nahradila přísnější verze, viz [kapitola 10](#10-ar-04-fix--nálezy-nezávislého-review). Tabulka chování platí dál.
+
 Základem je stávající `DocumentFile` (dočasný soubor, zápis na disk, atomická náhrada, kontrola revize). Specializace přidává kontrolu původu katalogu, vnější změny a volného místa.
 
 | Situace | Chování |
 | --- | --- |
 | Novější verze, poškozený, neúplný nebo chybějící katalog | Srozumitelné odmítnutí. Soubor zůstane beze změny, prázdný katalog místo něj nevznikne |
 | Soubor drží jiný program | Odmítnutí, po uvolnění jde otevřít |
-| Změna souboru mimo modul | Upozornění při návratu do okna a nabídka „Načíst znovu“. Uložení i export se odmítnou |
+| Změna souborů katalogu mimo modul | Upozornění při návratu do okna a nabídka „Načíst znovu“. Uložení i export se odmítnou |
 | Dva zápisy stejné revize | Vyhraje právě jeden, druhý dostane `changedOutside` |
 | Plný disk, chyba zápisu, zrušení, probíhající obnova | Původní soubor zůstane, rozpracovaný stav jde uložit znovu |
 | Přesměrovaná složka nebo soubor | `pathRefused` |
@@ -93,7 +95,7 @@ Release, 19. 12. 2026, vše nově spuštěné. Plošná regrese neproběhla podl
 
 Nástroje pro prohlížeč a inspektor z AR-03 se nezměnily, jejich testy se neopakovaly.
 
-**Známá selhání mimo tuto změnu.** Pět testů Shellu očekává stav před Mastermindem. Posouzeno rozborem kódu a diffu, na `main` znovu nespuštěno:
+**Známá selhání mimo tuto změnu** (stav AR-04, uzavřeno v kapitole 10). Pět testů Shellu očekává stav před Mastermindem. Posouzeno rozborem kódu a diffu, na `main` znovu nespuštěno:
 
 | Test | Zastaralé očekávání |
 | --- | --- |
@@ -143,12 +145,64 @@ Složka `artifacts/` není v Gitu, na jiném počítači je potřeba kandidáta 
 - **Konflikty** UI jen ukazuje, rozhodnout je umí zatím jen CLI.
 - **Přejmenování a smazání katalogu** v UI není.
 
+## 10. AR-04-FIX – nálezy nezávislého review
+
+Všechny čtyři nálezy se potvrdily a jsou uzavřené. Regrese nese číslo nálezu v názvu testu (`AR04-RV-…`).
+
+### RV-01 – pět testů Shellu
+
+Baseline je `main` ve stavu `cb4ef95`, předek této větve, sestavený odděleně. **Všech pět testů selhává už tam**, chyby tedy nezavinil Archivist. Výjimkou je SET-D: ten na `main` našel 6 dlaždic a na větvi 7, jeho očekávání proto Archivist mění také.
+
+| Test | Baseline | Větev před opravou | Příčina | Oprava očekávání |
+| --- | --- | --- | --- | --- |
+| RN-01 | 7 komponent místo 6 | stejně | Test plánovaných karet hlídal i cizí kontrakt, počet zálohovaných komponent | Ověřuje jen, že žádná plánovaná karta v záloze není. Přesný seznam hlídá SPB-07E.3 |
+| SPB-07E.3 | 7 místo 6, 5 modulů | stejně, navíc by chyběl Archivist | Mastermind je zálohovaný i aktivní | Vyjmenovaný seznam 7 zálohovaných komponent a zvlášť 7 aktivních modulů. Nově hlídá, že Archivist v Backup V2 **není** |
+| SET-11 | 20 místo 19 | stejně | Přibyl changelog Mastermindu | Vyjmenovaný seznam, Archivist v něm do prvního vydání není |
+| SET-D | 6 místo 5 | 7 | Mastermind, na větvi i Archivist | Vyjmenovaný seznam dlaždic |
+| UI: sidebar | verze není v horní liště | stejně | RN-06 ji přesunul do stavové lišty | Kontroluje stavovou lištu a přístupný název horní lišty |
+
+Počty nahradily vyjmenované seznamy, takže příští změna řekne, co přesně přibylo. Produkční kód se kvůli těmto testům neměnil.
+
+### RV-02 – bezpečnost uložení
+
+**Reprodukce na kódu AR-04:** připravený soubor šlo přepsat mezi zápisem a náhradou. Původní katalog tím zanikl a zůstal porušený obsah, chyba přišla až po nahrazení. Založení katalogu v přesměrované datové složce vytvořilo `catalogs` za odkazem dřív, než ho kontrola odmítla. Zdroj a zpráva importu se po kontrole zavřely, před náhradou je tedy šlo změnit.
+
+**Oprava:** [GuardedReplace.cs](../src/Modules/Archivist/Archivist.Data/GuardedReplace.cs) jen pro Archivist, `DocumentFile` ostatních modulů se nezměnil. Od první kontroly po náhradu drží otevřenou složku, zámek (stejný soubor jako `DocumentFile`), zdroj, zprávu i připravený soubor, vše bez následování odkazů. Původní katalog je držený proti zápisu a jeho totožnost se porovnává těsně před náhradou. Náhrada běží přes tentýž otevřený soubor. Chybějící složky se zakládají po jedné pod drženým rodičem. Nové `Commit` mění vlastní kopii, takže do úspěchu zůstává otevřený katalog beze změny.
+
+**Zbytkové okno:** program, který nerespektuje zámek, může v okamžiku jediného systémového volání vyměnit *jméno* `catalog.json` za jiný soubor. Archivist pak nahradí tento cizí soubor. Nezapíše mimo složku katalogu, pozná to a ohlásí chybu místo úspěchu. Nechráněný je také zápis přes paměť namapovanou ještě před uložením. Na souborovém systému bez potřebného přejmenování (FAT, exFAT) se uložení odmítne a nic se nezmění.
+
+**Testy:** 9 nových. Každý útok běží ve třech okamžicích uložení, mimo složku leží kontrolní soubor. Pokrývají i osm souběžných zápisů, nedostatek místa, zrušení, zavřenou bránu obnovy a selhání po náhradě.
+
+### RV-03 – změna mimo aplikaci
+
+**Reprodukce:** změna se stejnou délkou a vráceným časem, stejně jako změna samotného zdroje nebo zprávy, nebyla nalezena.
+
+**Oprava:** `CheckOutside` porovnává otisk všech tří souborů, jejich zmizení, přibytí i přesměrování. Velikost ani čas nerozhodují. Stejný obsah v jiném běžném souboru je stále tentýž katalog. Kontrola běží na pozadí při návratu do okna, nejvýš jedna najednou, a výsledek pro už zavřený katalog se zahodí. Uložení a export ověřují totéž znovu samy.
+
+### RV-04 – zrušení po dokončení zápisu
+
+**Příčina:** `ITaskService.Start` označí úlohu jako zrušenou vždy, když zrušení přišlo, i když cíl už vznikl.
+
+**Oprava:** `StartTracked` a `WorkResult`, které už měl `TaskService`, jsou nově v kontraktu `ITaskService`. Má výchozí implementaci, stávající implementace se tedy nemění a `ModuleApi.Version` zůstává. Vrátí-li práce výsledek, je úloha dokončená. Chyba po vzniku cíle je `Failed` s textem, že katalog existuje, a dialog se kvůli ní sám nezavře. Zrušený import říká „Nový katalog nevznikl“.
+
+### Výsledky po opravě
+
+| Sada | Výsledek |
+| --- | --- |
+| `RadimHub.Archivist.Tests` | **73 / 73**, opakovaně třikrát |
+| `--archivist` | **10 / 10** (8 + 2 nové) |
+| `--settings-modernization`, `--module-design`, `--settings-composition` | **9 / 9, 15 / 15, 14 / 14** |
+| `--radimnexus` | **50 / 51** |
+| `--settings-shell`, `--memoir` (uživatelé kontraktu úloh) | 7 / 7, 17 / 17 |
+
+Zbylé selhání v `--radimnexus` je `UI RN-02.1` (klik myší na záložku). Při AR-04 i při prvním běhu baseline prošlo. Později spadlo stejně na **nezměněném sestavení baseline**, závisí tedy na prostředí, pravděpodobně na poloze skutečného kurzoru. Kód záložek se nezměnil.
+
 ## Stav předání
 
-**Hotovo:** AR-03-FIX a AR-04A až AR-04D na syntetických datech. Projekt jde sestavit.
+**Hotovo:** AR-03-FIX, AR-04A až AR-04D a AR-04-FIX na syntetických datech. Projekt jde sestavit.
 
-**Otevřené:** nezávislé review AR-04, formální R1 a R2, R4 před AR-07, R5 před skutečnou migrací, případné RH-ID.
+**Otevřené:** formální R1 a R2, R4 před AR-07, R5 před skutečnou migrací, případné RH-ID.
 
-**Známé chyby:** v Archivistu žádné. Pět zastaralých testů Shellu je v kapitole 7.
+**Známé chyby:** v Archivistu žádné. Jeden test myši v Shellu závisí na prostředí, viz kapitola 10.
 
-**Další krok:** nezávislé review AR-04. AR-05 ani skutečnou migraci bez schválení nezahajovat.
+**Další krok:** AR-05a, viz [ARCHIVIST_AR05A.md](ARCHIVIST_AR05A.md). Skutečnou migraci bez schválení nezahajovat.

@@ -22,7 +22,7 @@ public sealed class MediaRoot : IDisposable
     public static MediaRoot Open(string path)
     {
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        LocalStoragePath.Require(Path.Combine(full, "x"));
+        try { LocalStoragePath.Require(Path.Combine(full, "x")); } catch (IOException) { throw new PathRefusedException("root"); }
         return new(full, FileHandle.Folder(full));
     }
 

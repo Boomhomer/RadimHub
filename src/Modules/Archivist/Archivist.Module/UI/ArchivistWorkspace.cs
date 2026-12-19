@@ -52,12 +52,13 @@ internal sealed class ArchivistWorkspace : UserControl
     private readonly FluentButton _welcomeOpen = new() { Name = "ArchivistWelcomeOpen", Text = "Otevřít existující katalog…", Size = new(310, 38) };
     private readonly WorkspaceBackdrop _backdrop;
     private readonly System.Windows.Forms.Timer _slow = new() { Interval = 400 };
+    private readonly CancellationTokenSource _closing = new();
     private DialogTheme _look = new(true);
     private Font? _bold;
     private Form? _window;
     private OpenCatalog? _catalog;
     private CatalogIndex? _index;
-    private bool _showDiagnostics, _dialog, _filling, _started, _cancelable;
+    private bool _showDiagnostics, _dialog, _checking, _filling, _started, _cancelable;
 
     public ArchivistWorkspace(CatalogStore store, ITaskService tasks)
     {
@@ -132,6 +133,7 @@ internal sealed class ArchivistWorkspace : UserControl
     internal OpenCatalog? Catalog => _catalog;
     internal CatalogStore Store => _store;
     internal bool Busy => _work.Busy;
+    internal bool Checking => _checking;
     internal ListBox List => _list;
     internal ReportView Detail => _detail;
     internal ReportView Diagnostics => _diagnostics;
@@ -250,7 +252,7 @@ internal sealed class ArchivistWorkspace : UserControl
             done(result); // first the result: restoring the state before it would show the page for no catalogue for a moment
             Finish();
         }
-        catch (OperationCanceledException) { if (!IsDisposed) { Finish(); ShowNotice("Operace byla zrušena.", error: false); } }
+        catch (OperationCanceledException) { if (!IsDisposed) { Finish(); ShowNotice("Operace byla zrušena, nic se nezměnilo.", error: false); } }
         catch (Exception error) { if (!IsDisposed) { Finish(); ShowNotice(ModuleWork.Describe(error), reload: _catalog != null && error is MigrationException { Code: "changedOutside" }); } }
 
         void Finish() { _slow.Stop(); _stop.Visible = _cancelable = false; ShowState(); }
@@ -370,11 +372,22 @@ internal sealed class ArchivistWorkspace : UserControl
         if (text != null) _noticeText.AccessibilityObject.RaiseAutomationNotification(System.Windows.Forms.Automation.AutomationNotificationKind.Other, System.Windows.Forms.Automation.AutomationNotificationProcessing.ImportantMostRecent, text);
     }
 
-    /// <summary>When the user returns to the screen: a catalogue changed by somebody else must not look current.</summary>
-    private void CheckOutside()
+    /// <summary>
+    /// When the user returns to the screen: a catalogue changed by somebody else must not look current. The files are read in
+    /// the background, one check at a time. A result for a catalogue that is no longer the shown one is thrown away.
+    /// </summary>
+    internal async void CheckOutside()
     {
-        if (_catalog is not { } open || !Visible || _dialog || _work.Busy || IsDisposed || _reload.Visible && _notice.Visible) return;
-        if (_store.HasChangedOutside(open)) ShowNotice("Soubor katalogu se změnil mimo Archivist. Zobrazený obsah už nemusí být platný.", reload: true);
+        if (_catalog is not { } open || !Visible || _dialog || _work.Busy || _checking || IsDisposed || _reload.Visible && _notice.Visible) return;
+        _checking = true;
+        try
+        {
+            var state = await Task.Run(() => _store.CheckOutside(open, _closing.Token));
+            if (IsDisposed || _work.Busy || !ReferenceEquals(open, _catalog)) return;
+            if (state == OutsideState.Changed) ShowNotice("Soubory katalogu se změnily mimo Archivist. Zobrazený obsah už nemusí být platný.", reload: true);
+        }
+        catch (OperationCanceledException) { }
+        finally { _checking = false; }
     }
 
     private void UpdateMetrics()
@@ -421,6 +434,7 @@ internal sealed class ArchivistWorkspace : UserControl
         if (disposing)
         {
             if (_window != null) _window.Activated -= WindowActivated;
+            _closing.Cancel(); // not disposed: a running check may still look at it
             _slow.Dispose();
             _backdrop.Dispose();
             _tips.Dispose();

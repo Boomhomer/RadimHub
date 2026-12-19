@@ -23,7 +23,7 @@ internal static class FileHandle
     /// <param name="owned">The folder was created here: the handle may also rename and delete it.</param>
     internal static SafeFileHandle Folder(string path, bool owned = false)
     {
-        var handle = Open(path, ListFolder | (owned ? Delete : 0), FileShare.ReadWrite, FileMode.Open, BackupSemantics);
+        var handle = Open(path, ListFolder | (owned ? Delete : 0), FileShare.ReadWrite, FileMode.Open, 0);
         try { RequireFolder(handle, path); return handle; }
         catch { handle.Dispose(); throw; }
     }
@@ -52,6 +52,42 @@ internal static class FileHandle
         catch { MarkDeleted(handle); handle.Dispose(); throw; }
     }
 
+    /// <summary>For reading against writers; others may still rename or replace the file, which the reader then finds out by its identity.</summary>
+    internal static SafeFileHandle ReadReplaceable(string path)
+    {
+        var handle = Open(path, GenericRead, FileShare.Read | FileShare.Delete, FileMode.Open, Sequential);
+        try { RequireFile(handle, path); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>Opens or creates a lock file that nobody else can open at the same time. Its content is never touched.</summary>
+    internal static SafeFileHandle Lock(string path)
+    {
+        var handle = Open(path, GenericRead | GenericWrite, FileShare.None, FileMode.OpenOrCreate, 0);
+        try { RequireFile(handle, path); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>The identity of what stands under the name now. Only attributes are asked for, so a reader does not obstruct it.</summary>
+    internal static (uint, ulong) IdentityOf(string path)
+    {
+        using var handle = Open(path, 0x80, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
+        RequireFile(handle, path);
+        return Identity(handle);
+    }
+
+    /// <summary>Number of names. A file that was replaced while it is held open has one less, usually none.</summary>
+    internal static uint Links(SafeFileHandle handle) => Information(handle).LinkCount;
+
+    internal static string Sha256(SafeFileHandle handle)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[1 << 17];
+        long offset = 0;
+        for (int read; (read = RandomAccess.Read(handle, buffer, offset)) > 0; offset += read) hash.AppendData(buffer, 0, read);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
     /// <summary>Deletes the very object with this identity. False when the name now belongs to something else.</summary>
     internal static bool Remove(string path, (uint, ulong) identity)
     {
@@ -69,13 +105,22 @@ internal static class FileHandle
     }
 
     /// <summary>Renames the opened object itself. An existing target is never replaced.</summary>
-    internal static void Rename(SafeFileHandle handle, string target)
+    internal static void Rename(SafeFileHandle handle, string target) => Rename(handle, target, 3, 0);
+
+    /// <summary>
+    /// Renames the opened object over an existing file in one step. POSIX semantics let the caller keep the replaced file open;
+    /// a file system that does not know them refuses and nothing changes. A read-only target is refused as well.
+    /// </summary>
+    internal static void Replace(SafeFileHandle handle, string target) => Rename(handle, target, 22, 3);
+
+    private static void Rename(SafeFileHandle handle, string target, int kind, uint flags)
     {
-        // FILE_RENAME_INFO: no replacement, no root folder, length in bytes, name.
+        // FILE_RENAME_INFO: flags, no root folder, length in bytes, name.
         byte[] name = Encoding.Unicode.GetBytes(@"\\?\" + target), info = new byte[24 + name.Length];
+        BitConverter.GetBytes(flags).CopyTo(info, 0);
         BitConverter.GetBytes(name.Length).CopyTo(info, 16);
         name.CopyTo(info, 20);
-        if (!SetFileInformationByHandle(handle, 3, ref info[0], info.Length)) throw Failure(Marshal.GetLastWin32Error());
+        if (!SetFileInformationByHandle(handle, kind, ref info[0], info.Length)) throw Failure(Marshal.GetLastWin32Error());
     }
 
     internal static (uint Volume, ulong File) Identity(SafeFileHandle handle)
@@ -86,7 +131,8 @@ internal static class FileHandle
 
     private static SafeFileHandle Open(string path, uint access, FileShare share, FileMode mode, uint flags)
     {
-        var handle = CreateFileW(@"\\?\" + path, access, share, 0, mode, OpenReparsePoint | flags, 0);
+        // A folder or a folder link is opened as well, so that it is refused for what it is and not as a missing permission.
+        var handle = CreateFileW(@"\\?\" + path, access, share, 0, mode, OpenReparsePoint | BackupSemantics | flags, 0);
         if (!handle.IsInvalid) return handle;
         int error = Marshal.GetLastWin32Error();
         handle.Dispose();

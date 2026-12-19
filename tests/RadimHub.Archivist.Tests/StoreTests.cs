@@ -134,17 +134,17 @@ internal static partial class Program
     {
         var mine = StoreImport();
         var theirs = Store().Open("Katalog");
-        Check(!Store().HasChangedOutside(mine), "unchanged");
+        Check(!(Store().CheckOutside(mine) == OutsideState.Changed), "unchanged");
         theirs.Catalog.Items.First().Set("title", "oni");
         Store().Save(theirs);
         byte[] saved = CatalogBytes();
-        Check(Store().HasChangedOutside(mine) && !Store().HasChangedOutside(theirs), "the change is seen");
+        Check((Store().CheckOutside(mine) == OutsideState.Changed) && !(Store().CheckOutside(theirs) == OutsideState.Changed), "the change is seen");
         mine.Catalog.Items.First().Set("title", "my");
         Refused("changedOutside", () => Store().Save(mine));
         Check(saved.AsSpan().SequenceEqual(CatalogBytes()) && mine.Catalog.Items.First().Title == "my", "their change or my work was lost");
         // Touched, but with the same content: not a conflict.
         File.SetLastWriteTimeUtc(StorePath("catalog.json"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        Check(!Store().HasChangedOutside(theirs), "only the time changed");
+        Check(!(Store().CheckOutside(theirs) == OutsideState.Changed), "only the time changed");
         // Evidence on the disk and in the memory.
         foreach (string name in (string[])["source.json", "import-report.json"])
         {
@@ -165,7 +165,7 @@ internal static partial class Program
         }
         Check(saved.AsSpan().SequenceEqual(CatalogBytes()), "changed evidence was saved");
         File.Delete(StorePath("catalog.json"));
-        Check(Store().HasChangedOutside(theirs), "deleted");
+        Check((Store().CheckOutside(theirs) == OutsideState.Changed), "deleted");
         Refused("catalogMissing", () => Store().Save(theirs));
         Check(!File.Exists(StorePath("catalog.json")), "a deleted catalogue came back by itself");
     }

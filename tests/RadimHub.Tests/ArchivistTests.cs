@@ -34,6 +34,8 @@ internal static class ArchivistTests
         Ui("AR-04B: a refused, cancelled or unconfirmed import writes nothing", RefusedImports);
         Ui("AR-04C: newer, damaged and missing catalogues are explained and stay untouched", RefusedCatalogs);
         Ui("AR-04C: an outside change is announced, blocks the export and is loaded on request; native export verifies", OutsideChange);
+        Ui("AR04-RV-03: a change with the same length and time, or of the evidence only, is found in the background and never for another catalogue", HiddenChange);
+        Ui("AR04-RV-04: a cancellation before the commit point creates nothing, after it the import is completed; a failed check says the target exists", CommitPoint);
         Ui("AR-04A: closing the tab and the Shell, keyboard, list and navigation", Lifecycle);
         Ui("AR-04B: nothing is clipped at 840×600 and 1280×860 in scales 1 to 2 and both themes", Layout);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
@@ -399,7 +401,8 @@ internal static class ArchivistTests
         session.Shell.ShowHome();
         session.Shell.OpenModule("Archivist");
         session.Settle();
-        Check(view.NoticeText?.Contains("změnil mimo", StringComparison.Ordinal) == true, "the change is not announced: " + view.NoticeText);
+        Pump(() => !view.Checking);
+        Check(view.NoticeText?.Contains("změnily mimo", StringComparison.Ordinal) == true, "the change is not announced: " + view.NoticeText);
         Find<FluentButton>(view, "ArchivistReload").PerformClick();
         session.Settle();
         Check(view.Catalog!.Origin == CatalogOrigin.Edited && view.List.SelectedIndex == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
@@ -408,6 +411,101 @@ internal static class ArchivistTests
         File.WriteAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), "{");
         session.Await(view.Reload());
         Check(view.Catalog.Name == "Sbírka" && view.List.Items.Count == 6 && view.NoticeText != null, "a failed reload");
+    }
+
+    private static void HiddenChange()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        session.Import(env.Copy("typical.json"), "První");
+        session.Import(env.Copy("edge-cases.json"), "Druhá");
+        void Return() { session.Shell.ShowHome(); session.Shell.OpenModule("Archivist"); Pump(() => !view.Checking); session.Settle(); }
+        Find<FluentButton>(view, "ArchivistDismiss").PerformClick();
+        Return();
+        Check(view.NoticeText == null, "unchanged: " + view.NoticeText);
+        foreach (string name in (string[])["catalog.json", "source.json", "import-report.json"])
+        {
+            string file = Path.Combine(env.Module, "catalogs", "Druhá", name);
+            byte[] original = File.ReadAllBytes(file), other = [.. original];
+            var time = File.GetLastWriteTimeUtc(file);
+            other[^3] ^= 1;
+            File.WriteAllBytes(file, other); File.SetLastWriteTimeUtc(file, time);
+            Return();
+            Check(view.NoticeText?.Contains("změnily mimo", StringComparison.Ordinal) == true && Find<Control>(view, "ArchivistReload").Visible, name + " is not announced");
+            view.PickFolder = _ => env.Root;
+            session.Await(view.ExportCopy());
+            Check(Directory.GetDirectories(env.Root, "* – export *").Length == 0, name + ": the changed catalogue was exported");
+            File.WriteAllBytes(file, original);
+            session.Await(view.Reload());
+            Check(view.NoticeText == null && view.Catalog?.Name == "Druhá", "reload");
+        }
+        // The check of the first catalogue ends after the second one was opened: its result must not be shown.
+        session.Await(view.Open("První"));
+        File.AppendAllText(Path.Combine(env.Module, "catalogs", "První", "source.json"), " ");
+        view.CheckOutside();
+        Check(view.Checking, "the check is not in the background");
+        session.Await(view.Open("Druhá"));
+        Pump(() => !view.Checking);
+        session.Settle();
+        Check(view.Catalog?.Name == "Druhá" && view.NoticeText == null, "a result of another catalogue: " + view.NoticeText);
+    }
+
+    private static void CommitPoint()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        string file = env.Copy("typical.json");
+        WorkInfo Task(string name) => session.Tasks.Snapshot.Last(t => t.ModuleId == "Archivist" && t.Name == name);
+        bool Exists(string name) => Directory.Exists(Path.Combine(env.Module, "catalogs", name));
+        // The user presses the button exactly at the given step of the running import.
+        void Import(string name, string at, Action<ImportDialog> cancel, Action<ImportDialog> check, Exception? failure = null)
+        {
+            using var reached = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+            bool once = false;
+            view.Store.Hooks = new(Step: (step, _) => { if (step != at || once) return; once = true; reached.Set(); go.Wait(TimeSpan.FromSeconds(30)); if (failure != null) throw failure; });
+            view.PickFile = _ => file;
+            session.Dialog<ImportDialog>(dialog =>
+            {
+                Find<FluentButton>(dialog, "ArchivistImportBrowse").PerformClick();
+                Pump(() => dialog.Plan != null && Find<CheckBox>(dialog, "ArchivistImportConfirm").Enabled);
+                Find<TextBox>(dialog, "ArchivistImportName").Text = name;
+                Find<CheckBox>(dialog, "ArchivistImportConfirm").Checked = true;
+                Find<FluentButton>(dialog, "ArchivistImportRun").PerformClick();
+                Pump(() => reached.IsSet);
+                cancel(dialog);
+                go.Set();
+                Pump(() => !view.Busy);
+                check(dialog);
+            });
+            view.ImportFile();
+            view.Store.Hooks = null;
+            session.Settle();
+            Pump(() => session.Tasks.IsQuiescent);
+        }
+        void Stop(ImportDialog dialog) => Find<FluentButton>(dialog, "ArchivistImportCancel").PerformClick();
+
+        foreach (string at in (string[])["verify", "commit"])
+        {
+            Import("Před", at, dialog => session.Tasks.Cancel(Task("Import katalogu").Id), dialog => Check(dialog.Result == null && dialog.StatusText.StartsWith("Zrušeno. Nový katalog nevznikl.", StringComparison.Ordinal), at + ": " + dialog.StatusText));
+            Check(!Exists("Před") && view.Catalog == null && view.Store.Unfinished == 0, at + ": something was created");
+            Check(Task("Import katalogu").State == WorkState.Canceled, at + ": " + Task("Import katalogu"));
+        }
+        // From the panel of tasks and by closing the dialog, always after the folder got its final name.
+        Import("Po A", "published", _ => session.Tasks.Cancel(Task("Import katalogu").Id), dialog => Check(dialog.Result != null, "published: " + dialog.StatusText));
+        Check(Exists("Po A") && view.Catalog?.Name == "Po A" && Task("Import katalogu") is { State: WorkState.Completed, Error: null }, "cancelled after the commit: " + Task("Import katalogu"));
+        Import("Po B", "open", Stop, dialog => Check(dialog.Result != null && dialog.DialogResult == DialogResult.OK, "open: " + dialog.StatusText));
+        Check(Exists("Po B") && view.Catalog?.Name == "Po B" && Task("Import katalogu").State == WorkState.Completed, "the dialog closed after the commit: " + Task("Import katalogu"));
+        // The check after the commit fails: the target exists and nobody may say otherwise, even when the window was to close.
+        foreach (string at in (string[])["open"])
+        {
+            Import("Po C", at, Stop, dialog => Check(dialog.Visible && dialog.Result == null && dialog.StatusText.StartsWith("Katalog je zapsaný", StringComparison.Ordinal), at + ": " + dialog.StatusText), new IOException("simulated"));
+            var work = Task("Import katalogu");
+            Check(Exists("Po C") && view.Catalog?.Name == "Po B" && work.State == WorkState.Failed && work.Error?.StartsWith("Katalog je zapsaný", StringComparison.Ordinal) == true, "failed after the commit: " + work);
+        }
+        session.Await(view.Open("Po C"));
+        Check(view.Catalog?.Name == "Po C" && view.CloseRefusal == null && view.Store.Names().Count == 3, "the written catalogue opens");
     }
 
     private static void Lifecycle()
@@ -590,7 +688,7 @@ internal static class ArchivistTests
                             x += (int)(mode.Item2 == 0 ? 72 * scale : 50 * scale) + 6;
                         }
                     }
-                bitmap.Save(Path.Combine(_screenshots!, $"ar04-mark-{mode.Item1}.png"), ImageFormat.Png);
+                bitmap.Save(Path.Combine(_screenshots!, $"ar04-mark-{mode.Item1}.png"), System.Drawing.Imaging.ImageFormat.Png);
             }
     }
 

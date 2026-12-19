@@ -202,8 +202,8 @@ internal static partial class RadimNexusTests
         var real = new ModuleInfo("pdfconverter", "Scribe", "Skutečný modul.", "", "1.0.0", ModuleApi.Version);
         IReadOnlyList<PlannedModule> remaining = PlannedModules.Except([real]);
         Check(remaining.Count == 3 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
-        // No registry, backup or profile contract knows the planned modules.
-        Check(HubComponents.Required.Length == 6 && !PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id)),
+        // No registry, backup or profile contract knows the planned modules. The exact backed-up set is the claim of SPB-07E.3.
+        Check(!PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id, StringComparer.OrdinalIgnoreCase)),
             "Placeholders reached the backup registry");
     }
 
