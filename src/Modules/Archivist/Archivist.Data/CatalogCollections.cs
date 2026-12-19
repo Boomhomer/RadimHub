@@ -58,17 +58,28 @@ public sealed partial class NativeCatalog
         return id;
     }
 
-    // The counter survives deletions, so a code is not given twice. An unusual counter stays what it is.
+    // The counter survives deletions, so a code is not given twice. A lagging counter cannot move the series backwards,
+    // and an unusual non-integer counter stays what it is.
     private string NextCode()
     {
         static string Code(long number) => "S" + number.ToString("D4", CultureInfo.InvariantCulture);
+        static long? WholeLong(JsonNode? value) => StrictJson.Kind(value) == JsonValueKind.Number && long.TryParse(value!.ToJsonString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long number) ? number : null;
+        static MigrationException Overflow() => new("codeLimit", "Číselná řada kódů kolekcí dosáhla svého stropu. Nic nebylo uloženo.");
         var used = Collections.OfType<JsonObject>().Select(c => StrictJson.Text(c["code"])).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        long highest = used.Select(c => c.Length is > 1 and <= 10 && c[0] is 'S' or 's' && long.TryParse(c.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out long n) ? n : 0).DefaultIfEmpty().Max();
+        long highest = used.Select(c => c.Length > 1 && c[0] is 'S' or 's' && long.TryParse(c.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n > 0 ? n : 0).DefaultIfEmpty().Max();
+        if (highest == long.MaxValue) throw Overflow();
         var meta = Catalog["meta"];
-        long next = Whole((meta as JsonObject)?[CodeCounter]) is { } stored and > 0 ? stored : highest + 1;
-        while (used.Contains(Code(next))) next++;
+        long? stored = WholeLong((meta as JsonObject)?[CodeCounter]);
+        if (stored == long.MaxValue) throw Overflow();
+        long next = Math.Max(stored is > 0 ? stored.Value : 0, highest + 1);
+        while (used.Contains(Code(next)))
+        {
+            if (next == long.MaxValue) throw Overflow();
+            next++;
+        }
+        if (next == long.MaxValue) throw Overflow();
         if (meta is null) Catalog["meta"] = meta = new JsonObject();
-        if (meta is JsonObject notes && StrictJson.Kind(notes[CodeCounter]) is JsonValueKind.Null or JsonValueKind.Number) notes[CodeCounter] = next + 1;
+        if (meta is JsonObject notes && (StrictJson.Kind(notes[CodeCounter]) == JsonValueKind.Null || WholeLong(notes[CodeCounter]) is not null)) notes[CodeCounter] = next + 1;
         return Code(next);
     }
 

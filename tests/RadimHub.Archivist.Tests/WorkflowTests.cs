@@ -22,7 +22,10 @@ internal static partial class Program
         ("Places: import adds and completes, twice adds nothing; the export can be read again", PlaceFiles),
         ("Places: suggestions offer pairs first, then cities of the records", PlaceSuggestions),
         ("Parts: an envelope, a receipt and a page are added without touching the stored ones", PartsAdded),
-        ("Parts: what 1.7.0 does not allow is refused; an unusual list and a new record are left alone", PartsRefused)
+        ("Parts: what 1.7.0 does not allow is refused; an unusual list and a new record are left alone", PartsRefused),
+        ("Review RV-01: collection codes stay monotonic with lagging counters, long codes, unusual floats and overflow", CollectionCodeReviewFixes),
+        ("Review RV-02: tag rename preserves unmergeable unusual styles, unknown members and matches preview", TagStyleMergeReviewFixes),
+        ("Review RV-03: bulk plan collects distinct validation problems across records without unbounded duplication", BulkProblemsReviewFixes)
     ];
 
     private static string Told(CollectionInfo c) => $"{c.Code}|{c.Name}|{c.Description}|{string.Join(',', c.Members)}|{c.Undecided}|{c.Cover}|{c.CoverUndecided}";
@@ -398,5 +401,91 @@ internal static partial class Program
             Check(DraftOf(json) is { CanAddComponents: false, CanAddPage: false }, json);
         Check(DraftOf("""{"id":"a","documentType":"letter","components":[{"id":"e","componentType":"envelope"}]}""") is { CanAddComponents: true, CanAddPage: false }, "no main document");
         Check(!RecordDraft.New().CanAddComponents, "a new record");
+    }
+
+    private static void CollectionCodeReviewFixes()
+    {
+        string Code(NativeCatalog c) { string id = c.AddCollection("", "", Noon); return c.DescribeCollections().Single(i => i.Id == id).Code; }
+
+        // Lagging counter behind existing highest code must not reuse a lower deleted code (S0002)
+        var lagging = FromJson("""{"postcards":[],"collections":[{"id":"a","code":"S0005"}],"meta":{"nextCollectionCodeNumber":2}}""");
+        Equal("S0006", Code(lagging), "lagging counter must advance above highest existing code");
+        Equal(7L, (long)lagging.Catalog["meta"]!["nextCollectionCodeNumber"]!, "updated counter after lagging");
+
+        // Long numeric code (> 10 chars total) must be recognized in highest
+        var longCode = FromJson("""{"postcards":[],"collections":[{"id":"a","code":"S1000000000"}]}""");
+        Equal("S1000000001", Code(longCode), "code longer than 10 chars");
+
+        // Non-integer float counter is preserved as unusual metadata while code stays monotonic
+        var floatCounter = FromJson("""{"postcards":[],"collections":[{"id":"a","code":"S0005"}],"meta":{"nextCollectionCodeNumber":1.5}}""");
+        Equal("S0006", Code(floatCounter), "monotonic code with float counter");
+        Equal("1.5", floatCounter.Catalog["meta"]!["nextCollectionCodeNumber"]!.ToJsonString(), "unusual float counter preserved");
+
+        // Boundary overflow refused cleanly without mutating collections
+        var atLimitCounter = FromJson("""{"postcards":[],"collections":[{"id":"a","code":"S0001"}],"meta":{"nextCollectionCodeNumber":9223372036854775807}}""");
+        Refused("codeLimit", () => atLimitCounter.AddCollection("X", "", Noon));
+        Equal(1, atLimitCounter.Collections.Count, "counter overflow must not add collection");
+
+        var atLimitCode = FromJson("""{"postcards":[],"collections":[{"id":"a","code":"S9223372036854775807"}]}""");
+        Refused("codeLimit", () => atLimitCode.AddCollection("X", "", Noon));
+        Equal(1, atLimitCode.Collections.Count, "highest code overflow must not add collection");
+    }
+
+    private static void TagStyleMergeReviewFixes()
+    {
+        // Case 1: Unusual source style + standard target style -> target keeps precedence, unusual source preserved, preview matches
+        var c1 = FromJson("""{"postcards":[{"id":"1","tags":["Old"]},{"id":"2","tags":["New"]}],"tagStyles":{"Old":"#ff0000","New":{"color":"#00ff00","extra":1}}}""");
+        var p1 = c1.PreviewRename("Old", "New");
+        Check(p1.StyleKept && p1.Records == 1 && p1.Existing == 1, "preview must report StyleKept for unusual source");
+        var r1 = c1.RenameTag("Old", "New", Noon);
+        Equal(p1, r1, "actual rename impact must match preview");
+        Equal("\"#ff0000\"", c1.Catalog["tagStyles"]!["Old"]!.ToJsonString(), "unusual source style must not be silently dropped");
+        Equal("""{"color":"#00ff00","extra":1}""", Plain(c1.Catalog["tagStyles"]!["New"]), "target style must remain intact");
+
+        // Case 2: Standard source style with unknown member + unusual target style -> both preserved, preview matches
+        var c2 = FromJson("""{"postcards":[{"id":"1","tags":["Old"]},{"id":"2","tags":["New"]}],"tagStyles":{"Old":{"color":"#112233","custom":42},"New":[1,2]}}""");
+        var p2 = c2.PreviewRename("Old", "New");
+        Check(p2.StyleKept, "preview must report StyleKept for unusual target");
+        Equal(p2, c2.RenameTag("Old", "New", Noon), "rename impact must match preview");
+        Equal("""{"color":"#112233","custom":42}""", Plain(c2.Catalog["tagStyles"]!["Old"]), "source object style must not be dropped when target is unusual");
+        Equal("[1,2]", Plain(c2.Catalog["tagStyles"]!["New"]), "unusual target style must stay intact");
+
+        // Case 3: Unusual source style + no target style -> moved cleanly without loss
+        var c3 = FromJson("""{"postcards":[{"id":"1","tags":["Old"]}],"tagStyles":{"Old":"#ff0000"}}""");
+        var p3 = c3.PreviewRename("Old", "Fresh");
+        Check(!p3.StyleKept, "unusual style moved to empty target is not StyleKept");
+        c3.RenameTag("Old", "Fresh", Noon);
+        Check(c3.Catalog["tagStyles"]!["Old"] == null && c3.Catalog["tagStyles"]!["Fresh"]!.ToJsonString() == "\"#ff0000\"", "unusual style moved to Fresh");
+
+        // Case 4: Both standard objects -> target wins on conflicts, missing fields & unknown members copied from source, source removed
+        var c4 = FromJson("""{"postcards":[{"id":"1","tags":["Old"]},{"id":"2","tags":["New"]}],"tagStyles":{"Old":{"color":"#111111","borderColor":"#222222","icon":"★","fromExtra":"kept"},"New":{"color":"#00ff00","icon":"","toExtra":"stays"}}}""");
+        var p4 = c4.PreviewRename("Old", "New");
+        Check(!p4.StyleKept, "standard merge is not StyleKept");
+        c4.RenameTag("Old", "New", Noon);
+        Check(c4.Catalog["tagStyles"]!["Old"] == null, "merged source style removed");
+        var target = c4.Catalog["tagStyles"]!["New"]!.AsObject();
+        Equal("#00ff00", (string?)target["color"], "target color wins");
+        Equal("#222222", (string?)target["borderColor"], "missing borderColor copied from source");
+        Equal("★", (string?)target["icon"], "empty target icon completed from source");
+        Equal("kept", (string?)target["fromExtra"], "unknown source member preserved");
+        Equal("stays", (string?)target["toExtra"], "unknown target member preserved");
+    }
+
+    private static void BulkProblemsReviewFixes()
+    {
+        // Two records hit different invalid fields under OnlyEmpty -> both distinct problems reported
+        var cat = FromJson("""{"postcards":[{"id":"1","city":"Praha","year":""},{"id":"2","city":"","year":"1920"}]}""");
+        string bad = "\uD800"; // lone high surrogate
+        var plan = BulkPlan.Create(cat.Items, new BulkEdit { City = bad, Year = bad, OnlyEmpty = true });
+        Equal(2, plan.Problems.Count, "distinct problems across records must both be reported");
+        Check(plan.Problems.Any(p => p.Path == "year") && plan.Problems.Any(p => p.Path == "city"), "both year and city problems present");
+        Refused("bulkValue", () => cat.Apply(plan, Noon));
+
+        // 50 records with identical problem -> deduplicated to 1 problem (bounded)
+        var manyJson = "{\"postcards\":[" + string.Join(',', Enumerable.Range(1, 50).Select(i => $"{{\"id\":\"P{i}\"}}")) + "]}";
+        var many = FromJson(manyJson);
+        var dupPlan = BulkPlan.Create(many.Items, new BulkEdit { City = bad });
+        Equal(1, dupPlan.Problems.Count, "identical problems across 50 records must be deduplicated");
+        Refused("bulkValue", () => many.Apply(dupPlan, Noon));
     }
 }

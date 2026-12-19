@@ -56,11 +56,12 @@ public sealed class BulkPlan
 
     public static BulkPlan Create(IEnumerable<CatalogItem> items, BulkEdit edit, CancellationToken token = default)
     {
-        const int Shown = 20;
+        const int Shown = 20, MaxProblems = 20;
         var drafts = new List<RecordDraft>();
         var counts = new Dictionary<string, (int Records, int Overwritten)>(StringComparer.Ordinal);
         var samples = new List<(string, string, string, string)>();
-        IReadOnlyList<DraftProblem> problems = [];
+        var problems = new List<DraftProblem>();
+        var seenProblems = new HashSet<(string Path, string Message)>();
         int selected = 0, kept = 0;
         foreach (var item in items)
         {
@@ -83,7 +84,13 @@ public sealed class BulkPlan
             if (unusual) kept++;
             if (!draft.IsDirty) continue;
             drafts.Add(draft);
-            if (problems.Count == 0) problems = draft.Problems();
+            if (problems.Count < MaxProblems)
+                foreach (var problem in draft.Problems())
+                    if (seenProblems.Add((problem.Path, problem.Message)))
+                    {
+                        problems.Add(problem);
+                        if (problems.Count >= MaxProblems) break;
+                    }
             foreach (string path in draft.Changed)
             {
                 string before = Before(item, path);

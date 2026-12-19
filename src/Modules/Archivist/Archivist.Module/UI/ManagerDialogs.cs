@@ -159,7 +159,8 @@ internal sealed class RenameTagDialog : ArchivistDialog
                 $"Změní se {CatalogText.Records(change.Records)}.",
                 change.Existing > 0 ? $"Štítek „{CatalogText.OneLine(NewName, 60)}“ už {CatalogText.Records(change.Existing)} má, oba štítky se sloučí. Rozdělit je zpět nepůjde." : "",
                 change.Both > 0 ? $"Oba štítky najednou: {CatalogText.Records(change.Both)}, zůstane jeden." : "",
-                change.Kept > 0 ? $"Beze změny zůstane {CatalogText.Records(change.Kept)} se štítky uloženými postaru." : ""
+                change.Kept > 0 ? $"Beze změny zůstane {CatalogText.Records(change.Kept)} se štítky uloženými postaru." : "",
+                change.StyleKept ? "Vzhled jednoho ze štítků má neobvyklou podobu, nelze ho sloučit – původní vzhled zůstane zachován." : ""
             }.Where(t => t.Length > 0)));
         }
     }

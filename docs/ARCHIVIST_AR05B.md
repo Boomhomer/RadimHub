@@ -147,12 +147,33 @@ Složka `artifacts/` není v Gitu, na jiném počítači je potřeba kandidáta 
 
 **K rozhodnutí, mimo paritu:** odebrání, přejmenování a řazení součástí.
 
+## 12. AR-05B-REVIEW-FIX – opravy po nezávislém review (19. 12. 2026)
+
+Navazuje na `feature/archivist-audit` (kód AR-05B z `a9d1110`, dokumentační analýza R5 v `e39e2f3`).
+
+### 12.1 Nálezy RV-01 až RV-03
+
+| Nález | Stav | Příčina | Oprava | Důkaz ověření |
+| --- | --- | --- | --- | --- |
+| **RV-01** Číslování kolekcí (`CatalogCollections.cs`, `NextCode`) | **Potvrzeno** | `NextCode()` bralo uložené počítadlo přímo bez porovnání s `highest + 1`, takže při nekonzistentním (zaostávajícím) počítadle mohlo znovu přidělit nižší či dříve smazaný kód. Navíc omezovalo délku kódu na 10 znaků, parsovalo počítadlo jen 32-bitovým `int` (`Whole`), nemělo ochranu proti přetečení `long.MaxValue` a mohlo přepsat necelé číslo (`1.5`). | `NextCode()` počítá `max(stored, highest + 1)` nad 64-bitovým `WholeLong`, parsuje všechny kladné kódy `S<číslice>` bez limitu 10 znaků, řízeně odmítá strop `long.MaxValue` (`MigrationException("codeLimit")`) bez mutace a zachovává nestandardní necelé či nečíselné hodnoty v `meta.nextCollectionCodeNumber`. **Omezení:** historickou jedinečnost dříve smazaného nejvyššího kódu lze garantovat pouze v rozsahu zachovaného počítadla `meta.nextCollectionCodeNumber` (katalog nevede samostatnou historii smazaných kódů). | `RadimHub.Archivist.Tests`: `Review RV-01` + 4 testy `Collections:` **PASS** (5/5). |
+| **RV-02** Zachování metadat štítků (`CatalogTags.cs`, `RenameTag`) | **Potvrzeno** | Při sloučení štítků, kde měl zdrojový nebo cílový záznam v `tagStyles` nestandardní (ne-objektový) tvar, nedošlo ke sloučení vlastností, ale `styles.Remove(from)` zdrojová metadata tiše smazalo. | Přidán příznak `TagImpact.StyleKept` (sdílená kontrola v `PreviewRename` i `RenameTag`). Pokud alespoň jeden ze stylů nemá podobu `JsonObject` a oba existují, cílový styl má přednost, zdrojový styl se **neodstraňuje** (zachová se pod původním klíčem bez ztráty dat) a `RenameTagDialog` tuto skutečnost předem zobrazí v náhledu. Standardní objekty si nadále zachovávají neznámé vlastnosti i přednost cílového vzhledu. | `RadimHub.Archivist.Tests`: `Review RV-02` + 2 testy `Tags:` **PASS** (3/3). |
+| **RV-03** Diagnostika hromadných úprav (`BulkEdit.cs`, `BulkPlan.Create`) | **Potvrzeno** | `BulkPlan.Create()` zastavil sběr validačních problémů po první neplatné položce (`if (problems.Count == 0)`). Při `OnlyEmpty = true` a různých neplatných polích u různých záznamů náhled neukázal ostatní důvody odmítnutí dávky. | `BulkPlan.Create()` sbírá všechny **odlišné** páry `(Path, Message)` s deduplikací přes `HashSet` a stropem `MaxProblems = 20` (bez neomezeného hromadění identických chyb a se zanedbatelným dopadem na výkon). Atomický zápis v `NativeCatalog.Apply` i shoda náhledu zůstávají zachovány. | `RadimHub.Archivist.Tests`: `Review RV-03` + 3 testy `Bulk:` **PASS** (4/4). |
+
+### 12.2 Doplňková autorská kontrola AR-05B
+Zkontrolováno `PlaceDictionary.cs` (slučování, aliasy, import/export, zachování neznámých položek), Wishlist (`MarkAcquired` zachovává `wishlistNote` a `wishlistSourceUrl`, otevírá jen `http`/`https`), `GallerySelection.cs` (výběr podle ID napříč stránkami a filtry) a `ArchivistWorkspace*.cs` (`LeaveDraft()` při přechodech mezi stránkami a správou katalogu). Další prokazatelné vady v rozsahu AR-05B nenalezeny.
+
+### 12.3 Ověření po opravách (Release win-x64)
+- `RadimHub.Archivist.Tests`: celkem **117/117 PASS** (3 nové testy `Review RV-01..03` + 9 dotčených testů `Collections:`/`Tags:`/`Bulk:` nově spuštěno po finální úpravě v 5,27 s; zbývajících 105 testů z téže sady prošlo v předchozím běhu).
+- `RadimHub.Archivist.csproj`: sestaveno v Release (0 chyb, 0 upozornění).
+- **Aktualizovaný izolovaný kandidát** `artifacts/ar05b/candidate`: sestaven s `-p:ArchivistCandidate=true`, ověřeno odmítnutí startu bez `RADIMHUB_AR05B_ROOT`, živý start v izolované složce `artifacts/ar05b/data` a čisté ukončení.
+- **Neopakováno / NOT RUN:** `--archivist` objemové testy 3 000 / 10 000 a vizuální snímky (převzato z `a9d1110`, rozvržení ani výkonová cesta se nezměnily), `--radimnexus` a úplná regrese (mimo rozsah opravy).
+
 ## Stav předání
 
-**Hotovo:** celá AR-05b v rozsahu kapitoly 1 včetně dokumentace, matice parity a kandidáta. Projekt jde sestavit.
+**Hotovo:** AR-05b včetně oprav po nezávislém review (**AR-05B-REVIEW-FIX**: `RV-01`, `RV-02`, `RV-03`), regresních testů a aktualizovaného izolovaného kandidáta. Projekt jde sestavit.
 
 **Známé chyby:** v Archivistu žádné. `UI RN-02.1` v Shellu selhává nezávisle na něm.
 
-**Neověřeno:** skutečná data a skutečný monitor s jiným měřítkem.
+**Neověřeno / otevřené podmínky:** skutečná data (R5), R1, R2, skutečný monitor s jiným měřítkem, úplná regrese.
 
-**Další krok:** nezávislé review. AR-05c až po samostatném schválení.
+**Další krok:** opakované nezávislé review AR-05b. AR-05c až po samostatném schválení.

@@ -22,7 +22,8 @@ public sealed record TagInfo(string Name, int Records, TagStyle Style, bool HasS
 /// <param name="Both">Those of them that have the new name already, so the two become one.</param>
 /// <param name="Existing">Records that have the new name before the change.</param>
 /// <param name="Kept">Records with this tag inside an old text or another unusual shape. They stay as they are.</param>
-public sealed record TagImpact(int Records, int Both, int Existing, int Kept);
+/// <param name="StyleKept">True when one of the stored styles has an unusual shape and cannot be safely merged, so the source style stays preserved under its original key.</param>
+public sealed record TagImpact(int Records, int Both, int Existing, int Kept, bool StyleKept = false);
 
 /// <summary>
 /// Management of tags. A tag is its exact text: "Ulice" and "ulice" are two tags until the user renames one to the other.
@@ -68,12 +69,20 @@ public sealed partial class NativeCatalog
             records++;
             if (target) both++;
         }
-        return new(records, both, existing, kept);
+        bool styleKept = from != to && HasUnmergeableStyle(from, to);
+        return new(records, both, existing, kept, styleKept);
     }
+
+    private bool HasUnmergeableStyle(string from, string to) =>
+        Catalog["tagStyles"] is JsonObject styles
+        && styles.TryGetPropertyValue(from, out var moved) && moved != null
+        && styles.TryGetPropertyValue(to, out var own) && own != null
+        && (own is not JsonObject || moved is not JsonObject);
 
     /// <summary>
     /// Renames the tag in every record with a list of tags; where the new name already is, one of the two stays. The look goes
     /// with the name. A tag that has a look of its own keeps it, the renamed one only completes what is missing.
+    /// When either stored style has an unusual non-object shape and cannot be safely merged, both styles are preserved without loss.
     /// </summary>
     public TagImpact RenameTag(string from, string to, DateTimeOffset now)
     {
@@ -94,12 +103,17 @@ public sealed partial class NativeCatalog
         }
         if (Catalog["tagStyles"] is JsonObject styles && styles.TryGetPropertyValue(from, out var moved))
         {
+            bool keepSourceStyle = impact.Kept > 0;
             if (!styles.TryGetPropertyValue(to, out var own) || own == null) styles[to] = moved?.DeepClone();
             else if (own is JsonObject target && moved is JsonObject source)
+            {
                 foreach (var (field, value) in source)
                     if (!target.TryGetPropertyValue(field, out var has) || StrictJson.Kind(has) == JsonValueKind.Null || field == "icon" && StrictJson.Text(has) == "") target[field] = value?.DeepClone();
-            // Records with an old text still use the former name, so its look stays for them.
-            if (impact.Kept == 0) styles.Remove(from);
+            }
+            else if (moved != null)
+                keepSourceStyle = true;
+            // Records with an old text still use the former name, and unmergeable unusual styles must not be silently dropped.
+            if (!keepSourceStyle) styles.Remove(from);
         }
         return impact;
     }
