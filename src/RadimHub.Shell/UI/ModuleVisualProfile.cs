@@ -2,7 +2,7 @@ using RadimHub.VisualIdentity;
 
 namespace RadimHub.Shell.UI;
 
-public enum ModuleArtwork { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear, MindMap }
+public enum ModuleArtwork { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear, MindMap, Postcard }
 
 // Shell-specific adapter over the shared presentation source. Module metadata/API
 // and the module implementations have no dependency on this Shell type.
@@ -21,6 +21,7 @@ public sealed record ModuleVisualProfile(HubIcon Icon, ModuleArtwork Artwork,
             ModuleMotif.DeskCalendar => (HubIcon.Hub, ModuleArtwork.DeskCalendar),
             ModuleMotif.Notebook => (HubIcon.Document, ModuleArtwork.Notebook),
             ModuleMotif.MindMap => (HubIcon.MindMap, ModuleArtwork.MindMap),
+            ModuleMotif.Postcard => (HubIcon.Postcard, ModuleArtwork.Postcard),
             ModuleMotif.Gear => (HubIcon.Settings, ModuleArtwork.Gear),
             _ => (HubIcon.Hub, ModuleArtwork.Workspace)
         };

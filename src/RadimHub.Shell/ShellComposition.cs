@@ -3,6 +3,7 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
@@ -106,7 +107,9 @@ internal sealed class ShellComposition
         // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
         var mastermind = new MastermindModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind], Paths, Tasks);
+        // AR-04: development branch only. Its catalogues are not part of the global backup yet (AR-07).
+        var archivist = new ArchivistModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archivist], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(

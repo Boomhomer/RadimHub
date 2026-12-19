@@ -25,6 +25,7 @@ public static class StartupHook
     {
         if (Environment.GetEnvironmentVariable("RADIMHUB_E7_ROOT") is { } root)
             XmlRestorePlanTests.AttachPublishedAcceptance(root);
+        else if (Environment.GetEnvironmentVariable("RADIMHUB_AR04_TEST") is { } evidence) ArchivistTests.AttachPublished(evidence);
     }
 }
 

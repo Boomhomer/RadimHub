@@ -1,0 +1,64 @@
+using RadimHub.Archivist;
+using RadimHub.Contracts;
+using RadimHub.Modules.Archivist.UI;
+
+namespace RadimHub.Modules.Archivist;
+
+/// <summary>
+/// Archivist (AR-04): opens a native catalogue, shows its records read-only and imports an export of PostcardCollector
+/// 1.7.0. All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. Development
+/// state: the catalogues are not part of the RadimNexus backup yet (AR-07).
+/// </summary>
+public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
+{
+    internal const string Id = "Archivist";
+    private readonly Func<IDisposable>? _enterWriter;
+    private ArchivistWorkspace? _screen;
+    private HubTheme _theme;
+    private bool _disposed;
+
+    public ArchivistModule() { }
+
+    /// <summary>Module whose writes pass the shared restore gate.</summary>
+    public ArchivistModule(Func<IDisposable> enterWriter) => _enterWriter = enterWriter;
+
+    public ModuleInfo Info { get; } = new(Id, "Archivist", "Katalogizace historických pohlednic a dokumentů.", "✉",
+        ComponentVersion.Of(typeof(ArchivistModule)), ModuleApi.Version);
+
+    public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
+    internal ArchivistWorkspace? Workspace => _screen;
+
+    public void Initialize(ModuleContext context)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_screen is not null) return;
+        _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks);
+        _screen.ApplyTheme(_theme == HubTheme.Dark);
+    }
+
+    public void ApplyTheme(HubTheme theme)
+    {
+        if (_disposed) return;
+        _theme = theme;
+        _screen?.ApplyTheme(theme == HubTheme.Dark);
+    }
+
+    public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen?.CloseRefusal);
+
+    /// <summary>Every change is on the disk before it is shown, so the screen can go at any time without a dialog.</summary>
+    public Task CloseAsync()
+    {
+        _screen?.Dispose();
+        _screen = null;
+        return Task.CompletedTask;
+    }
+
+    public Task ShutdownAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _screen?.Dispose();
+    }
+}

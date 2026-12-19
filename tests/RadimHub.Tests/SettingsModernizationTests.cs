@@ -56,7 +56,7 @@ internal static partial class RadimNexusTests
             PlannedModuleCard Planned(string id) => home.PlannedCards.Single(c => c.Module.Id == id);
             var mastermind = home.Cards.Single(c => c.Module.Id == "Mastermind");
             var address = Planned("AddressBook");
-            var archivist = Planned("Archivist");
+            var archivist = home.Cards.Single(c => c.Module.Id == "Archivist");
             var separators = home.DockBar.Separators;
             Check(!home.DockBar.HorizontalScroll.Visible, "R12 the larger labels still fit the dock at 1280 px");
             Check(!separators.Any(x => x > mastermind.Right && x < archivist.Left) && separators.Any(x => x > address.Right && x < mastermind.Left),

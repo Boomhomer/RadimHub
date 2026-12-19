@@ -63,6 +63,7 @@ internal static class ModuleIllustration
         ModuleArtwork.DeskCalendar => ModuleMotif.DeskCalendar,
         ModuleArtwork.MindMap => ModuleMotif.MindMap,
         ModuleArtwork.Notebook => ModuleMotif.Notebook,
+        ModuleArtwork.Postcard => ModuleMotif.Postcard,
         ModuleArtwork.Gear => ModuleMotif.Gear,
         _ => ModuleMotif.Workspace
     };

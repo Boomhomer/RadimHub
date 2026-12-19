@@ -24,6 +24,13 @@
 <ItemGroup Condition="'$(MastermindDsCandidate)' == 'true'">
   <AssemblyMetadata Include="MastermindDsCandidateRoot" Value="$(MastermindDsCandidateRoot)" />
 </ItemGroup>
+<PropertyGroup Condition="'$(ArchivistCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);AR04_CANDIDATE</DefineConstants>
+  <ArchivistCandidateRoot Condition="'$(ArchivistCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\ar04\data</ArchivistCandidateRoot>
+</PropertyGroup>
+<ItemGroup Condition="'$(ArchivistCandidate)' == 'true'">
+  <AssemblyMetadata Include="ArchivistCandidateRoot" Value="$(ArchivistCandidateRoot)" />
+</ItemGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
 <PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>
@@ -50,6 +57,7 @@
 <ProjectReference Include="../Modules/Kalendar/RadimHub.Kalendar.csproj" />
 <ProjectReference Include="../Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
+<ProjectReference Include="../Modules/Archivist/Archivist.Module/RadimHub.Archivist.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>

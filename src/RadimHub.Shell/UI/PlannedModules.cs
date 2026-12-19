@@ -19,7 +19,6 @@ internal static class PlannedModules
         new("PdfConverter", "Scribe", "Konverze a zpracování PDF dokumentů.", HubIcon.Document),
         new("ArchiveTool", "Singularity", "Vytváření, prohlížení a rozbalování archivů.", HubIcon.Archive),
         new("AddressBook", "AddressBook", "Správa kontaktů, osob a organizací.", HubIcon.Contacts),
-        new("Archivist", "Archivist", "Katalogizace historických pohlednic a dokumentů.", HubIcon.Postcard),
         new("MyCookbook", "MyCookbook", "Správa receptů a plánování vaření.", HubIcon.Cookbook)
     ];
 

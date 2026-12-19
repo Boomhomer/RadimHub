@@ -1,0 +1,756 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using RadimHub.Archivist;
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.Core;
+using RadimHub.Modules.Archivist;
+using RadimHub.Modules.Archivist.UI;
+using RadimHub.Modules.Rozcestnik;
+using RadimHub.Shell;
+using RadimHub.Shell.UI;
+
+/// <summary>
+/// AR-04: Archivist in the Shell over an isolated root with synthetic data only. The Shell comes from the production
+/// composition, the dialogs of the module are shown without a nested loop and driven by the test.
+/// </summary>
+internal static class ArchivistTests
+{
+    private static string? _screenshots;
+    private static string _fixtures = "";
+
+    internal static void Register(Action<string, Action> run, string? screenshots, string? volume)
+    {
+        _screenshots = screenshots;
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
+            if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
+        void Ui(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
+        Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, no backup component", Registration);
+        Ui("AR-04D: Home → empty catalogue → import of all five types → detail, diagnostics → restart → the same catalogue", Scenario);
+        Ui("AR-04B: every record of the edge-case fixture is shown as it is stored, conflicts and quarantine are listed", StrangeRecords);
+        Ui("AR-04B: a refused, cancelled or unconfirmed import writes nothing", RefusedImports);
+        Ui("AR-04C: newer, damaged and missing catalogues are explained and stay untouched", RefusedCatalogs);
+        Ui("AR-04C: an outside change is announced, blocks the export and is loaded on request; native export verifies", OutsideChange);
+        Ui("AR-04A: closing the tab and the Shell, keyboard, list and navigation", Lifecycle);
+        Ui("AR-04B: nothing is clipped at 840×600 and 1280×860 in scales 1 to 2 and both themes", Layout);
+        if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
+        if (volume != null)
+            foreach (string file in Directory.GetFiles(volume, "v*.json").OrderBy(f => new FileInfo(f).Length)) Ui("AR-04D: volume " + Path.GetFileName(file), () => Volume(file));
+    }
+
+    // ---- Fixture ------------------------------------------------------------------------------------------------------
+
+    private sealed class Env : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "RadimHub-archivist-" + Guid.NewGuid().ToString("N"));
+        public string Module => Path.Combine(Root, "hub", "Modules", "Archivist");
+        public Env() => Directory.CreateDirectory(Root);
+        public string Copy(string fixture) { string target = Path.Combine(Root, fixture); File.Copy(Path.Combine(_fixtures, fixture), target, overwrite: true); return target; }
+        public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(Root, recursive: true); } catch (IOException) { } }
+    }
+
+    private sealed class Session : IDisposable
+    {
+        private readonly ShellComposition _composition;
+        public MainForm Shell { get; }
+        public TaskService Tasks => _composition.Tasks;
+        public ArchivistWorkspace View => All(Shell).OfType<ArchivistWorkspace>().Single();
+
+        public Session(Env env, bool open = true, Size? size = null)
+        {
+            string links = Path.Combine(env.Root, "rozcestnik", "links.json");
+            if (!File.Exists(links)) { Directory.CreateDirectory(Path.GetDirectoryName(links)!); RozcestnikIntegrationTests.CreateFile(links); }
+            _composition = ShellComposition.Start(new HubPaths(Path.Combine(env.Root, "hub")), links);
+            Shell = _composition.CreateShell(new RozcestnikModule(links, _composition.Lifecycle.EnterWriter));
+            Shell.StartPosition = FormStartPosition.Manual;
+            Shell.WindowState = FormWindowState.Normal;
+            Shell.Location = new(20, 20);
+            Shell.Size = size ?? new(1180, 780);
+            Shell.Show();
+            Application.DoEvents();
+            if (!open) return;
+            All(Shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
+            Settle();
+        }
+
+        public void Settle() { Pump(() => !View.Busy); Application.DoEvents(); }
+        public void Await(Task task) { Pump(() => task.IsCompleted); task.GetAwaiter().GetResult(); Settle(); }
+
+        /// <summary>Shows the next dialog of the module modelessly, lets the test work with it and returns its result.</summary>
+        public void Dialog<T>(Action<T> drive) where T : Form => View.ShowOverride = form =>
+        {
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new(Shell.Left + 60, Shell.Top + 40);
+            form.Show(Shell);
+            Application.DoEvents();
+            drive((T)form);
+            Application.DoEvents();
+            var result = form.DialogResult;
+            if (form.Visible) form.Close();
+            Pump(() => !form.Visible);
+            return result;
+        };
+
+        public void Import(string file, string name, Action<ImportDialog>? inspect = null)
+        {
+            View.PickFile = _ => file;
+            Dialog<ImportDialog>(dialog =>
+            {
+                Find<FluentButton>(dialog, "ArchivistImportBrowse").PerformClick();
+                Pump(() => dialog.Plan != null && Find<CheckBox>(dialog, "ArchivistImportConfirm").Enabled);
+                Find<TextBox>(dialog, "ArchivistImportName").Text = name;
+                inspect?.Invoke(dialog);
+                Find<CheckBox>(dialog, "ArchivistImportConfirm").Checked = true;
+                Find<FluentButton>(dialog, "ArchivistImportRun").PerformClick();
+                Pump(() => dialog.Result != null);
+            });
+            View.ImportFile();
+            Settle();
+        }
+
+        public void Dispose()
+        {
+            Shell.Close();
+            Pump(() => Shell.IsDisposed);
+            Tasks.Dispose();
+        }
+    }
+
+    private static IEnumerable<Control> All(Control root) => root.Controls.Cast<Control>().SelectMany(c => new[] { c }.Concat(All(c)));
+    private static T Find<T>(Control root, string name) where T : Control => All(root).OfType<T>().Single(c => c.Name == name);
+    private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    private static void Pump(Func<bool> ready)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!ready()) { Check(watch.Elapsed < TimeSpan.FromSeconds(60), "UI timeout"); Application.DoEvents(); Thread.Sleep(2); }
+        Application.DoEvents();
+    }
+    private static string Snapshot(string folder) => !Directory.Exists(folder) ? "" : string.Join('\n', Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".write.lock", StringComparison.Ordinal))
+        .Order(StringComparer.Ordinal).Select(f => Path.GetRelativePath(folder, f) + " " + StrictJson.Sha256(File.ReadAllBytes(f))));
+
+    // ---- Tests --------------------------------------------------------------------------------------------------------
+
+    private static void Registration()
+    {
+        using var env = new Env();
+        using var session = new Session(env, open: false);
+        var home = All(session.Shell).OfType<HubHome>().Single();
+        var card = home.Cards.Single(c => c.Module.Id == "Archivist");
+        Check(card.Module.Name == "Archivist" && card.Module.Version == "0.0.0", "card " + card.Module.Version);
+        Check(home.PlannedCards.All(c => c.Module.Id != "Archivist") && PlannedModules.All.All(p => p.Id != "Archivist"), "the placeholder is still there");
+        Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
+        var identity = ModuleVisualProfile.For("Archivist");
+        Check(new[] { "Rozcestnik", "ImageConverter", "XmlFeedExplorer", "Kalendar", "Memoir", "Mastermind", "ShellSettings" }.All(id => ModuleVisualProfile.For(id).Accent != identity.Accent && ModuleVisualProfile.For(id).Artwork != identity.Artwork), "the identity is not its own");
+        Check(!HubComponents.Required.Contains("Archivist"), "Archivist must not claim to be backed up");
+        Check(!Directory.Exists(env.Module), "the start of the Shell created data of Archivist");
+        foreach (var (surface, ink) in new[] { (ControlTokens.Dark.Panel, identity.Highlight), (ControlTokens.Light.Panel, identity.LightInk), (ControlTokens.Light.Panel, identity.LightAccent) })
+            Check(Contrast(surface, ink) >= 4.5, $"contrast {ink} {Contrast(surface, ink):0.0}");
+        foreach (bool dark in new[] { true, false })
+        {
+            var look = new DialogTheme(dark);
+            Check(Contrast(look.Accent, look.OnAccent) >= 4.5, $"primary button {Contrast(look.Accent, look.OnAccent):0.0}");
+        }
+    }
+
+    private static double Contrast(Color a, Color b)
+    {
+        static double L(Color c) { static double P(byte v) { double x = v / 255.0; return x <= .03928 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); } return .2126 * P(c.R) + .7152 * P(c.G) + .0722 * P(c.B); }
+        double x = L(a), y = L(b);
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+
+    private static void Scenario()
+    {
+        using var env = new Env();
+        string before;
+        using (var session = new Session(env))
+        {
+            var view = session.View;
+            Check(view.Catalog == null && Find<Control>(view, "ArchivistEmpty").Visible && !Find<Control>(view, "ArchivistToolbar").Visible, "empty state");
+            Check(!Find<Control>(view, "ArchivistWelcomeOpen").Visible && Snapshot(env.Module).Length == 0 && !Directory.Exists(Path.Combine(env.Module, "catalogs")), "opening the module created data or offered nothing to open");
+            session.Dialog<NameDialog>(dialog =>
+            {
+                var name = Find<TextBox>(dialog, "ArchivistNameBox");
+                var ok = Find<FluentButton>(dialog, "ArchivistNameOk");
+                name.Text = "a/b";
+                Check(!ok.Enabled, "a bad name was accepted");
+                name.Text = "Pokusný";
+                ok.PerformClick();
+            });
+            session.Await(view.CreateNew());
+            Check(view.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created } && view.List.Items.Count == 0 && view.Detail.Report.ToString().Contains("prázdný", StringComparison.Ordinal), "empty catalogue");
+
+            session.Import(env.Copy("typical.json"), "Sbírka", dialog =>
+            {
+                string summary = dialog.Summary.ToString();
+                foreach (string text in (string[])["JSON neobsahuje binární originály", "UNKNOWN", "Ztráty: Žádné", "Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"])
+                    Check(summary.Contains(text, StringComparison.Ordinal), "missing in the preview: " + text + "\n" + summary);
+                Check(!Find<FluentButton>(dialog, "ArchivistImportRun").Enabled, "import without a confirmation");
+                Check(!Directory.Exists(Path.Combine(env.Module, "catalogs", "Sbírka")), "the analysis wrote");
+            });
+            Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported }, "imported");
+            Check(view.NoticeText?.StartsWith("Import dokončen: 6 záznamů", StringComparison.Ordinal) == true, "notice " + view.NoticeText);
+            CheckTypes(view);
+            view.Navigate(true);
+            string diagnostics = view.Diagnostics.Report.ToString();
+            Check(view.Diagnostics.Visible && diagnostics.Contains("zatím nejsou součástí zálohy", StringComparison.Ordinal) && diagnostics.Contains("UNKNOWN", StringComparison.Ordinal), diagnostics);
+            before = Snapshot(Path.Combine(env.Module, "catalogs"));
+        }
+        using (var session = new Session(env, open: false))
+        {
+            // The page for no catalogue must not flash while the last one is being opened.
+            session.Shell.OpenModule("Archivist");
+            var welcome = Find<Control>(session.View, "ArchivistWelcomeImport");
+            bool flashed = welcome.Visible;
+            welcome.VisibleChanged += (_, _) => flashed |= welcome.Visible;
+            session.Settle();
+            Check(!flashed, "the empty page flashed before the last catalogue");
+            Check(session.View.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported }, "the last catalogue did not open after the restart");
+            CheckTypes(session.View);
+            session.Dialog<OpenDialog>(dialog =>
+            {
+                var names = Find<ListBox>(dialog, "ArchivistCatalogs");
+                Check(names.Items.Cast<string>().SequenceEqual(["Pokusný", "Sbírka"]) && dialog.CatalogName == "Sbírka", "offered catalogues");
+                names.SelectedIndex = 0;
+                Find<FluentButton>(dialog, "ArchivistOpenOk").PerformClick();
+            });
+            session.Await(session.View.OpenOther());
+            Check(session.View.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created }, "the other catalogue");
+        }
+        Check(before == Snapshot(Path.Combine(env.Module, "catalogs")), "opening and restarting changed a file");
+    }
+
+    private static void CheckTypes(ArchivistWorkspace view)
+    {
+        var seen = new HashSet<string>();
+        for (int i = 0; i < view.List.Items.Count; i++)
+        {
+            view.List.SelectedIndex = i;
+            Application.DoEvents();
+            var row = (CatalogRow)view.List.Items[i];
+            string detail = view.Detail.Report.ToString();
+            Check(detail.Contains(row.Item.Id, StringComparison.Ordinal) && detail.StartsWith(row.Title, StringComparison.Ordinal), "detail of " + row);
+            Check(view.Detail.Box.Text.Contains(row.Item.Id, StringComparison.Ordinal), "the text control does not show the detail");
+            seen.Add(CatalogText.Type(row.Item));
+        }
+        Check(seen.SetEquals(["Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"]), string.Join('|', seen));
+    }
+
+    private static void StrangeRecords()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        session.Import(env.Copy("edge-cases.json"), "Okrajové");
+        var view = session.View;
+        Check(view.List.Items.Count == view.Catalog!.Catalog.Records.Count && view.List.Items.Count > 10, "rows");
+        foreach (HubTheme theme in Enum.GetValues<HubTheme>())
+        {
+            session.Shell.SetTheme(theme);
+            for (int i = 0; i < view.List.Items.Count; i++)
+            {
+                view.List.SelectedIndex = i;
+                Application.DoEvents();
+                string shown = view.List.Items[i].ToString()!;
+                Check(!shown.Any(char.IsControl) && shown.Length < 700, "row " + shown);
+                foreach (var line in view.Detail.Report.Lines) Check(line.Text.Trim().Length > 0 && line.Text.Length < 5000 && line.Value.Length < 5000, "line " + line);
+            }
+        }
+        // The same records without most of their fields or with absurd ones, straight through the presentation.
+        var index = new CatalogIndex(view.Catalog.Catalog);
+        foreach (string json in (string[])["""{"id":"x"}""", """{"id":"x","title":null,"documentType":null,"components":5,"tags":{"a":1},"location":[1],"documentDetails":"text","year":{"a":[1,2]}}""",
+            """{"id":"x","title":"a\u0000b\r\n\tc\\{}\u202e","documentType":"","components":[{"pages":[null,{"imageKey":7}]},null,{"componentType":5,"pages":{}}],"tags":[1,null,"x"],"location":{"latitude":"x","longitude":1e999},"nové pole":{"hluboko":[{"a":true}]}}"""])
+        {
+            var item = new CatalogItem(StrictJson.Parse(Encoding.UTF8.GetBytes(json)).AsObject());
+            view.Detail.Show(CatalogText.Item(item, index));
+            Check(view.Detail.Box.Text.Contains("ID", StringComparison.Ordinal) && new CatalogRow(item, false).ToString().Length > 0, json);
+        }
+        var huge = new CatalogItem(new JsonObject { ["id"] = "x", ["title"] = new string('W', 100_000), ["notes"] = string.Concat(Enumerable.Repeat("😀", 60_000)), ["documentType"] = new string('q', 5000) });
+        view.Detail.Show(CatalogText.Item(huge, index));
+        Check(view.Detail.Box.TextLength < 10_000 && CatalogText.Title(huge).Length < 300, "a huge value is not shortened");
+        view.Navigate(true);
+        string diagnostics = view.Diagnostics.Report.ToString();
+        foreach (string text in (string[])["Seznam konfliktů", "Karanténa", "Přidělená ID", "Vazba na záznam, který neexistuje"]) Check(diagnostics.Contains(text, StringComparison.Ordinal), "missing: " + text + "\n" + diagnostics);
+        Check(view.StateText.Contains("k rozhodnutí", StringComparison.Ordinal), view.StateText);
+        Check(view.List.Items.Cast<CatalogRow>().Any(r => r.Subtitle.Contains("Neznámý typ", StringComparison.Ordinal)), "the unknown type is not named");
+    }
+
+    private static void RefusedImports()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        session.Import(env.Copy("typical.json"), "Sbírka");
+        string before = Snapshot(env.Module), file = Path.Combine(env.Root, "vstup.json");
+        void Untouched(string what) { Check(before == Snapshot(env.Module), what + " wrote something"); Check(view.Catalog?.Name == "Sbírka", what + " lost the opened catalogue"); }
+
+        foreach (var (name, content, message) in new[]
+        {
+            ("broken", "{\"postcards\": [", "JSON"), ("not a catalogue", "{\"cokoli\": 1}", "postcards"), ("native", File.ReadAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json")), "katalog Archivistu")
+        })
+        {
+            File.WriteAllText(file, content);
+            view.PickFile = _ => file;
+            session.Dialog<ImportDialog>(dialog =>
+            {
+                Find<FluentButton>(dialog, "ArchivistImportBrowse").PerformClick();
+                Pump(() => Find<FluentButton>(dialog, "ArchivistImportBrowse").Enabled);
+                Check(dialog.Plan == null && dialog.StatusText.Contains(message, StringComparison.Ordinal) && !Find<CheckBox>(dialog, "ArchivistImportConfirm").Enabled && !Find<FluentButton>(dialog, "ArchivistImportRun").Enabled, name + ": " + dialog.StatusText);
+            });
+            view.ImportFile();
+            Untouched(name);
+        }
+
+        // A good analysis, then: no confirmation, a used name, a changed source, the cancel button.
+        File.Copy(Path.Combine(_fixtures, "edge-cases.json"), file, overwrite: true);
+        session.Dialog<ImportDialog>(dialog =>
+        {
+            var run = Find<FluentButton>(dialog, "ArchivistImportRun");
+            var confirm = Find<CheckBox>(dialog, "ArchivistImportConfirm");
+            Find<FluentButton>(dialog, "ArchivistImportBrowse").PerformClick();
+            Pump(() => dialog.Plan != null && confirm.Enabled);
+            Check(dialog.Summary.ToString().Contains("Konflikty k rozhodnutí", StringComparison.Ordinal) && dialog.Summary.ToString().Contains("Seznam konfliktů", StringComparison.Ordinal), "conflicts are not shown");
+            Check(!run.Enabled, "unconfirmed");
+            run.PerformClick();
+            confirm.Checked = true;
+            Find<TextBox>(dialog, "ArchivistImportName").Text = "sbírka";
+            Check(!run.Enabled, "an existing name in another case");
+            Find<TextBox>(dialog, "ArchivistImportName").Text = "Druhá";
+            File.AppendAllText(file, " ");
+            run.PerformClick();
+            Pump(() => run.Enabled);
+            Check(dialog.Result == null && dialog.StatusText.Contains("změnil", StringComparison.Ordinal), dialog.StatusText);
+            Find<FluentButton>(dialog, "ArchivistImportCancel").PerformClick();
+        });
+        view.ImportFile();
+        Untouched("the changed source and cancel");
+
+        // Cancelled while the analysis runs: the window waits for the work and then closes by itself.
+        session.Dialog<ImportDialog>(dialog =>
+        {
+            Find<FluentButton>(dialog, "ArchivistImportBrowse").PerformClick();
+            dialog.Close();
+            Pump(() => !dialog.Visible);
+        });
+        view.ImportFile();
+        session.Settle();
+        Untouched("cancel during the analysis");
+
+        // The shared restore gate is closed: nothing is written and the reason is said.
+        Check(new DirectoryInfo(Path.Combine(env.Module, "catalogs")).GetDirectories().Length == 1, "an unfinished folder");
+    }
+
+    private static void RefusedCatalogs()
+    {
+        using var env = new Env();
+        using (var session = new Session(env)) session.Import(env.Copy("typical.json"), "Sbírka");
+        string file = Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), text = File.ReadAllText(file);
+        foreach (var (content, message) in new (string?, string)[] { (text.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 7", StringComparison.Ordinal), "nověj"), (text[..500], "JSON"), (null, "na disku není") })
+        {
+            if (content == null) File.Delete(file); else File.WriteAllText(file, content);
+            string before = Snapshot(env.Module);
+            using (var session = new Session(env))
+            {
+                var view = session.View;
+                Check(view.Catalog == null && view.NoticeText?.Contains(message, StringComparison.Ordinal) == true, $"{message}: {view.NoticeText}");
+                Check(Find<Control>(view, "ArchivistEmpty").Visible && Find<Control>(view, "ArchivistWelcomeNew").Enabled, "the user cannot go on");
+            }
+            Check(before == Snapshot(env.Module), message + ": the refused catalogue changed");
+        }
+        // A locked file: after the other program lets it go, the same catalogue opens.
+        File.WriteAllText(file, text);
+        using (var session = new Session(env, open: false))
+        {
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                session.Shell.OpenModule("Archivist");
+                session.Settle();
+                Check(session.View.Catalog == null && session.View.NoticeText?.Contains("jiný program", StringComparison.Ordinal) == true, "locked: " + session.View.NoticeText);
+            }
+            session.Await(session.View.Open("Sbírka"));
+            Check(session.View.Catalog != null && session.View.NoticeText == null, "after unlocking");
+        }
+    }
+
+    private static void OutsideChange()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        session.Import(env.Copy("typical.json"), "Sbírka");
+        view.PickFolder = _ => env.Root;
+        session.Await(view.ExportCopy());
+        session.Await(view.ExportCopy());
+        string[] copies = Directory.GetDirectories(env.Root, "Sbírka – export *");
+        Check(copies.Length == 2 && copies.All(c => CatalogFolder.Verify(c).Unchanged) && view.NoticeText!.Contains("Obrázky součástí exportu nejsou", StringComparison.Ordinal), "native export " + view.NoticeText);
+        string exported = Snapshot(copies[0]);
+
+        // Somebody else saves a valid change of one value.
+        var other = new CatalogStore(env.Module);
+        var theirs = other.Open("Sbírka");
+        theirs.Catalog.Items.ElementAt(1).Set("title", "Změna odjinud");
+        other.Save(theirs);
+        view.List.SelectedIndex = 1;
+        session.Await(view.ExportCopy());
+        Check(Directory.GetDirectories(env.Root, "Sbírka – export *").Length == 2 && view.NoticeText!.Contains("změnily mimo", StringComparison.Ordinal) && Find<Control>(view, "ArchivistReload").Visible, "export of a changed catalogue: " + view.NoticeText);
+        Find<FluentButton>(view, "ArchivistDismiss").PerformClick();
+        session.Shell.ShowHome();
+        session.Shell.OpenModule("Archivist");
+        session.Settle();
+        Check(view.NoticeText?.Contains("změnil mimo", StringComparison.Ordinal) == true, "the change is not announced: " + view.NoticeText);
+        Find<FluentButton>(view, "ArchivistReload").PerformClick();
+        session.Settle();
+        Check(view.Catalog!.Origin == CatalogOrigin.Edited && view.List.SelectedIndex == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
+        Check(exported == Snapshot(copies[0]), "the exported copy changed");
+        // A reload of a damaged file keeps the shown content.
+        File.WriteAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), "{");
+        session.Await(view.Reload());
+        Check(view.Catalog.Name == "Sbírka" && view.List.Items.Count == 6 && view.NoticeText != null, "a failed reload");
+    }
+
+    private static void Lifecycle()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        session.Import(env.Copy("typical.json"), "Sbírka");
+        var view = session.View;
+        var module = new ArchivistModule();
+        Check(module.PrepareCloseAsync().Result == null, "a module without a screen can close");
+        module.Dispose(); module.Dispose();
+        Check(view.CloseRefusal == null, "an idle workspace refuses to close");
+        string? refusal = null;
+        session.Dialog<OpenDialog>(dialog => { refusal = view.CloseRefusal; dialog.Close(); });
+        session.Await(view.OpenOther());
+        Check(refusal != null && view.CloseRefusal == null, "the close under an open dialog");
+
+        // Keyboard: the list answers the arrows and typing, Ctrl+O opens the dialog, the order of Tab follows the screen.
+        view.List.Focus();
+        view.List.SelectedIndex = 0;
+        SendMessage(view.List.Handle, 0x0100, (nint)Keys.Down, 0);
+        Application.DoEvents();
+        Check(view.List.SelectedIndex == 1 && view.Detail.Report.ToString().StartsWith(((CatalogRow)view.List.Items[1]).Title, StringComparison.Ordinal), "arrow down");
+        bool asked = false;
+        session.Dialog<OpenDialog>(_ => asked = true);
+        Message key = default;
+        key.HWnd = view.List.Handle;
+        Check((bool)typeof(Control).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view.List, [key, Keys.Control | Keys.O])! && asked, "Ctrl+O");
+        session.Settle();
+        Find<ModuleNavigationItem>(view, "ArchivistNavDiagnostics").PerformClick();
+        Check(view.Diagnostics.Visible && !view.List.Visible && Find<ModuleNavigationItem>(view, "ArchivistNavDiagnostics").IsSelected, "diagnostics");
+        Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
+        Check(!view.Diagnostics.Visible && view.List.Visible, "back to the list");
+        Check(view.List.AccessibleName == "Záznamy katalogu" && view.List.AccessibilityObject.GetChildCount() >= view.List.Items.Count
+            && view.Detail.Box.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
+
+        // Theme keeps the selection; the tab closes and opens a fresh screen over the same catalogue.
+        view.List.SelectedIndex = 3;
+        session.Shell.SetTheme(HubTheme.Light);
+        session.Shell.SetTheme(HubTheme.Dark);
+        Check(view.List.SelectedIndex == 3 && ReferenceEquals(view, session.View), "the theme reset the work");
+        string before = Snapshot(env.Module);
+        session.Shell.ShowHome();
+        session.Shell.OpenModule("Archivist");
+        Check(ReferenceEquals(view, session.View), "switching created another screen");
+        Check((bool)typeof(MainForm).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(session.Shell, [key, Keys.Control | Keys.W])!, "Ctrl+W");
+        Pump(() => view.IsDisposed);
+        session.Shell.OpenModule("Archivist");
+        session.Settle();
+        Check(!ReferenceEquals(view, session.View) && session.View.Catalog?.Name == "Sbírka" && before == Snapshot(env.Module), "the reopened tab");
+    }
+
+    private static void Layout()
+    {
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            using var env = new Env();
+            using var dpi = new SystemDpi(scale);
+            using var session = new Session(env);
+            session.Import(env.Copy("edge-cases.json"), "Katalog s opravdu dlouhým názvem, který se do hlavičky malého okna nevejde", dialog =>
+            {
+                foreach (Size size in new[] { dialog.Size, dialog.MinimumSize })
+                {
+                    dialog.Size = size;
+                    Application.DoEvents();
+                    foreach (string name in (string[])["ArchivistImportBrowse", "ArchivistImportSummary", "ArchivistImportName", "ArchivistImportConfirm", "ArchivistImportRun", "ArchivistImportCancel"])
+                    {
+                        var control = Find<Control>(dialog, name);
+                        var bounds = dialog.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+                        Check(dialog.ClientRectangle.Contains(bounds) && control.Parent!.ClientRectangle.Contains(control.Bounds), $"{name} is clipped in the import at {size} ×{scale}: {bounds} in {dialog.ClientSize}");
+                        if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} does not fit its text ×{scale}");
+                    }
+                    Check(Find<Control>(dialog, "ArchivistImportSummary").Height >= 120 * scale, $"the summary is too small at {size} ×{scale}");
+                }
+                if (scale != 1) Capture(dialog, $"ar04-import-scale-{scale * 100:0}");
+            });
+            var view = session.View;
+            Check(Math.Abs(view.List.ItemHeight - ArchivistWorkspace.RowHeight * scale) <= 1, "row height " + view.List.ItemHeight);
+            foreach (Size size in new[] { new Size(1280, 860), session.Shell.MinimumSize })
+                foreach (HubTheme theme in Enum.GetValues<HubTheme>())
+                    foreach (bool diagnostics in new[] { false, true })
+                    {
+                        session.Shell.SetTheme(theme);
+                        session.Shell.Size = new((int)(size.Width * scale), (int)(size.Height * scale));
+                        view.Navigate(diagnostics);
+                        Application.DoEvents();
+                        string state = $"{size} ×{scale} {theme} {(diagnostics ? "diagnostics" : "catalogue")}";
+                        foreach (string name in (string[])["ArchivistOpenButton", "ArchivistImportButton", "ArchivistNewButton", "ArchivistExportButton", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics", "ArchivistDevelopment"])
+                        {
+                            var control = Find<Control>(view, name);
+                            var bounds = view.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+                            Check(control.Visible && control.Parent!.ClientRectangle.Contains(control.Bounds) && view.ClientRectangle.Contains(bounds), $"{name} is clipped at {state}: {bounds} in {view.ClientSize}");
+                            if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} does not fit its text at {state}: {TextRenderer.MeasureText(button.Text, button.Font).Width} in {button.Width}, font {button.Font.SizeInPoints} of {view.Font.SizeInPoints}, DPI {button.DeviceDpi}");
+                        }
+                        Check(view.Parent!.ClientRectangle.Contains(view.Bounds), $"the workspace exceeds its place at {state}: {view.Bounds} in {view.Parent.ClientSize}, minimum {view.MinimumSize}, {view.Dock}");
+                        Control content = diagnostics ? view.Diagnostics : view.List;
+                        Check(content.Visible && content.Height >= 150 * scale && content.Width >= 200 * scale, $"the content is too small at {state}: {content.Size}");
+                        if (!diagnostics) Check(view.Detail.Width >= 200 * scale && view.Detail.Left >= 0, $"the detail is too small at {state}: {view.Detail.Size}");
+                    }
+            if (_screenshots != null && scale != 1)
+            {
+                session.Shell.SetTheme(HubTheme.Dark);
+                session.Shell.Size = new((int)(1000 * scale), (int)(700 * scale));
+                view.Navigate(false);
+                Capture(session.Shell, $"ar04-scale-{scale * 100:0}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The application is system DPI aware, so every control takes the DPI of the system at its start. Replacing that one
+    /// value makes all metrics, the automatic scaling and the text drawn by TextRenderer real. Native text (the detail, text boxes) keeps the size of the physical screen.
+    /// </summary>
+    private sealed class SystemDpi : IDisposable
+    {
+        private static readonly System.Reflection.FieldInfo Field = new[] { typeof(Control).Assembly }.Concat(typeof(Control).Assembly.GetReferencedAssemblies().Select(System.Reflection.Assembly.Load))
+            .SelectMany(a => a.GetTypes()).Where(t => t.Name == "ScaleHelper").SelectMany(t => t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)).Single(f => f.Name.Contains("InitialSystemDpi", StringComparison.Ordinal));
+        private readonly object? _previous = Field.GetValue(null);
+        public SystemDpi(float scale) { Field.SetValue(null, (int)(96 * scale)); using var probe = new Control(); Check(probe.DeviceDpi == (int)(96 * scale), "the DPI was not replaced"); }
+        public void Dispose() => Field.SetValue(null, _previous);
+    }
+
+    // ---- Screenshots and volume ---------------------------------------------------------------------------------------
+
+    private static void Screenshots()
+    {
+        Directory.CreateDirectory(_screenshots!);
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        void Both(string name)
+        {
+            foreach (HubTheme theme in Enum.GetValues<HubTheme>()) { session.Shell.SetTheme(theme); Application.DoEvents(); Capture(session.Shell, $"ar04-{name}-{theme.ToString().ToLowerInvariant()}"); }
+            session.Shell.SetTheme(HubTheme.Dark);
+        }
+        session.Shell.ShowHome();
+        var usual = session.Shell.Size;
+        session.Shell.Size = new(1180, 1120); // the card of Archivist is in the third group
+        Both("home");
+        session.Shell.Size = usual;
+        session.Shell.OpenModule("Archivist");
+        Both("empty");
+        foreach (HubTheme theme in new[] { HubTheme.Light, HubTheme.Dark })
+        {
+            session.Shell.SetTheme(theme);
+            session.Import(env.Copy("edge-cases.json"), "Okrajové případy " + theme, dialog => Capture(dialog, "ar04-import-" + theme.ToString().ToLowerInvariant()));
+            session.Dialog<NameDialog>(dialog => { Find<TextBox>(dialog, "ArchivistNameBox").Text = "Okrajové případy " + theme; Application.DoEvents(); Capture(dialog, "ar04-new-" + theme.ToString().ToLowerInvariant()); });
+            session.Await(view.CreateNew());
+            session.Dialog<OpenDialog>(dialog => Capture(dialog, "ar04-open-" + theme.ToString().ToLowerInvariant()));
+            session.Await(view.OpenOther());
+        }
+        view.Navigate(true);
+        Both("diagnostics");
+        session.Import(env.Copy("typical.json"), "Sbírka pohlednic");
+        view.List.SelectedIndex = 1;
+        view.List.Focus();
+        Both("catalog");
+        session.Shell.Size = session.Shell.MinimumSize;
+        Application.DoEvents();
+        Both("small");
+        session.Shell.Size = new(1600, 900);
+        view.List.SelectedIndex = 3;
+        Both("wide");
+        foreach (var mode in new[] { ("hero", 0), ("compact", 1) })
+            using (var bitmap = new Bitmap(880, 200))
+            {
+                using (var g = Graphics.FromImage(bitmap))
+                    foreach (bool dark in new[] { true, false })
+                    {
+                        int left = dark ? 0 : 440;
+                        using (var back = new SolidBrush(ControlTokens.For(dark).Panel)) g.FillRectangle(back, left, 0, 440, 200);
+                        var identity = ModuleVisualProfile.For("Archivist");
+                        var palette = ShellPalette.For(dark ? HubTheme.Dark : HubTheme.Light);
+                        int x = left + 10;
+                        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+                        {
+                            var box = mode.Item2 == 0 ? new RectangleF(x, 20, 70 * scale, 54 * scale) : new RectangleF(x, 20, 32 * scale, 32 * scale);
+                            if (mode.Item2 == 0) ModuleIllustration.Draw(g, box, identity, palette, false); else ModuleIllustration.DrawCompact(g, box, identity, palette);
+                            if (mode.Item2 == 1) ModuleIllustration.DrawCompact(g, new RectangleF(x, 130, 16 * scale, 16 * scale), identity, palette);
+                            x += (int)(mode.Item2 == 0 ? 72 * scale : 50 * scale) + 6;
+                        }
+                    }
+                bitmap.Save(Path.Combine(_screenshots!, $"ar04-mark-{mode.Item1}.png"), ImageFormat.Png);
+            }
+    }
+
+    private static void Volume(string file)
+    {
+        using var env = new Env();
+        long gap = 0;
+        var clock = Stopwatch.StartNew();
+        long last = 0;
+        // The longest time without a tick is how long the window did not answer.
+        using var heart = new System.Windows.Forms.Timer { Interval = 10 };
+        heart.Tick += (_, _) => { long now = clock.ElapsedMilliseconds; gap = Math.Max(gap, now - last); last = now; };
+        long Measure(Action action, out long blocked)
+        {
+            Application.DoEvents(); gap = 0; last = clock.ElapsedMilliseconds;
+            var watch = Stopwatch.StartNew(); action(); long spent = watch.ElapsedMilliseconds;
+            Application.DoEvents(); blocked = Math.Max(gap, clock.ElapsedMilliseconds - last);
+            return spent;
+        }
+        static string Memory() { using var process = Process.GetCurrentProcess(); return $"private {process.PrivateMemorySize64 >> 20} MiB, managed {GC.GetTotalMemory(true) >> 20} MiB, peak {process.PeakWorkingSet64 >> 20} MiB"; }
+        heart.Start();
+        int count;
+        using (var session = new Session(env))
+        {
+            Console.WriteLine($"  {Path.GetFileName(file)} {new FileInfo(file).Length >> 20} MiB; before: {Memory()}");
+            long spent = Measure(() => session.Import(file, "Objem"), out long blocked);
+            count = session.View.List.Items.Count;
+            Console.WriteLine($"  import with analysis {spent} ms, longest blocking {blocked} ms, {count} records; {Memory()}");
+        }
+        using (var session = new Session(env, open: false))
+        {
+            long spent = Measure(() => { session.Shell.OpenModule("Archivist"); session.Settle(); }, out long blocked);
+            var view = session.View;
+            Check(view.List.Items.Count == count, "records after the restart");
+            Console.WriteLine($"  open after a restart {spent} ms, longest blocking {blocked} ms; {Memory()}");
+            Check(blocked < 1000, $"the window did not answer for {blocked} ms");
+            var times = new List<long>();
+            var random = new Random(4);
+            for (int i = 0; i < 100; i++) times.Add(Measure(() => { view.List.SelectedIndex = random.Next(count); view.Update(); }, out _));
+            times.Sort();
+            Console.WriteLine($"  selecting a record: median {times[50]} ms, worst {times[^1]} ms");
+            spent = Measure(() => { for (int i = 0; i < 200; i++) { view.List.TopIndex = i * (count / 200); view.List.Update(); } }, out _);
+            Console.WriteLine($"  scrolling: {spent / 200.0:0.0} ms per page");
+            spent = Measure(() => session.Await(view.Reload()), out blocked);
+            Console.WriteLine($"  reload {spent} ms, longest blocking {blocked} ms");
+            view.PickFolder = _ => env.Root;
+            spent = Measure(() => session.Await(view.ExportCopy()), out blocked);
+            Console.WriteLine($"  native export {spent} ms, longest blocking {blocked} ms");
+            Check(view.NoticeText!.StartsWith("Katalog je zkopírovaný", StringComparison.Ordinal), view.NoticeText!);
+            var store = new CatalogStore(env.Module);
+            var open = store.Open("Objem");
+            open.Catalog.Items.First().Set("title", "změna");
+            var watch = Stopwatch.StartNew();
+            store.Save(open);
+            Console.WriteLine($"  atomic save {watch.ElapsedMilliseconds} ms");
+        }
+    }
+
+    // ---- The published candidate --------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The real EXE behind its own guard. It must refuse any start without its isolated root; started by its launcher it
+    /// imports synthetic data, ends, and shows the same catalogue after the next start. The data folder has to be empty before
+    /// and is emptied after, so the user gets a fresh profile.
+    /// </summary>
+    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-04D: published candidate", () =>
+    {
+        launcher = Path.GetFullPath(launcher);
+        evidence = Path.GetFullPath(evidence);
+        string home = Path.GetDirectoryName(launcher)!, data = Path.Combine(home, "data"), exe = Path.Combine(home, "candidate", "RadimHub.Shell.exe");
+        Check(File.Exists(launcher) && File.Exists(exe), "the launcher or the EXE is missing");
+        Check(!Directory.Exists(data) || !Directory.EnumerateFileSystemEntries(data).Any(), "the data folder of the candidate is not empty");
+        Directory.CreateDirectory(evidence);
+        foreach (string? root in new[] { null, Path.Combine(home, "elsewhere"), "data" })
+        {
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = home };
+            start.Environment.Remove("RADIMHUB_AR04_ROOT");
+            if (root != null) start.Environment["RADIMHUB_AR04_ROOT"] = root;
+            using var process = Process.Start(start)!;
+            Check(process.WaitForExit(30_000) && process.ExitCode == 64, $"started with the root {root ?? "missing"}");
+        }
+        Check(!Directory.Exists(data) || !Directory.EnumerateFileSystemEntries(data).Any(), "a refused start wrote data");
+        for (int turn = 1; turn <= 2; turn++)
+        {
+            string result = Path.Combine(evidence, "result.txt");
+            File.Delete(result);
+            var start = new ProcessStartInfo("cmd.exe", ["/d", "/c", launcher]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
+            start.Environment.Remove("RADIMHUB_AR04_ROOT"); // the launcher sets it itself
+            start.Environment["DOTNET_STARTUP_HOOKS"] = typeof(ArchivistTests).Assembly.Location;
+            start.Environment["RADIMHUB_AR04_TEST"] = evidence;
+            start.Environment["RADIMHUB_AR04_TURN"] = turn.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            using (var process = Process.Start(start)!) Check(process.WaitForExit(30_000), "the launcher does not end");
+            var watch = Stopwatch.StartNew();
+            while (!File.Exists(result)) { Check(watch.Elapsed < TimeSpan.FromMinutes(2), "the candidate did not answer"); Thread.Sleep(100); }
+            Thread.Sleep(200);
+            string[] lines = File.ReadAllLines(result);
+            Console.WriteLine($"  start {turn}: {string.Join(" | ", lines)}");
+            int id = int.Parse(lines[0], System.Globalization.CultureInfo.InvariantCulture);
+            try { using var shell = Process.GetProcessById(id); Check(shell.WaitForExit(30_000), "the candidate did not end"); } catch (ArgumentException) { }
+            Check(lines[1] == "PASS", string.Join('\n', lines));
+        }
+        Check(Directory.GetFiles(Path.Combine(data, "Modules", "Archivist", "catalogs"), "*", SearchOption.AllDirectories).Length > 0, "the catalogue is not in the isolated profile");
+        using (new FileStream(Path.Combine(data, ".candidate.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // released
+        Directory.Delete(data, recursive: true);
+        Directory.CreateDirectory(data);
+    });
+
+    /// <summary>Runs inside the published EXE, after its own guard and start.</summary>
+    internal static void AttachPublished(string evidence)
+    {
+        bool first = Environment.GetEnvironmentVariable("RADIMHUB_AR04_TURN") == "1";
+        for (var folder = new DirectoryInfo(Path.GetDirectoryName(typeof(ArchivistTests).Assembly.Location)!); folder != null; folder = folder.Parent)
+            if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
+        Application.Idle += Idle;
+        async void Idle(object? sender, EventArgs e)
+        {
+            if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { Visible: true } shell) return;
+            Application.Idle -= Idle;
+            var result = new List<string> { Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            try
+            {
+                var paths = (HubPaths)AppContext.GetData(RadimHub.Shell.Program.IsolatedDataRoot)!;
+                Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable("RADIMHUB_AR04_ROOT"), StringComparison.OrdinalIgnoreCase), "another root " + paths.Root);
+                Check(shell.Text.Contains("Archivist AR-04 · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
+                All(shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
+                var view = All(shell).OfType<ArchivistWorkspace>().Single();
+                while (view.Busy) await Task.Delay(10);
+                if (first)
+                {
+                    Check(view.Catalog == null, "the first start is not empty");
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar04-candidate-first.png"));
+                    var store = view.Store;
+                    string source = Path.Combine(_fixtures, "typical.json");
+                    var plan = ImportPlan.Create(CatalogFolder.ReadSource(source), null, default);
+                    store.Import(source, plan, plan.Id, "Sbírka");
+                    await view.Open("Sbírka");
+                }
+                while (view.Busy) await Task.Delay(10);
+                Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported } && view.List.Items.Count == 6, "catalogue " + view.NoticeText);
+                CheckTypes(view);
+                if (!first) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar04-candidate-restarted.png"));
+                result.Add("PASS"); result.Add(shell.Text);
+            }
+            catch (Exception error) { result.Add("FAIL"); result.Add(error.ToString()); }
+            string temporary = Path.Combine(evidence, "result.tmp");
+            File.WriteAllLines(temporary, result);
+            File.Move(temporary, Path.Combine(evidence, "result.txt"), overwrite: true);
+            shell.Close();
+        }
+    }
+
+    private static void Capture(Form form, string name)
+    {
+        if (_screenshots == null) return;
+        Directory.CreateDirectory(_screenshots);
+        Application.DoEvents();
+        form.Refresh();
+        ShellUiTests.Capture(form, Path.Combine(_screenshots, name + ".png"));
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+}

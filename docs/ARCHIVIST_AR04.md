@@ -22,6 +22,6 @@ Všech šest nálezů se potvrdilo a je uzavřeno. Důkazy, opravy a zbytková o
 
 ## Stav předání
 
-**Hotovo:** AR-03-FIX, AR-04C (ukládání v datové vrstvě, 63 / 63 testů).
+**Hotovo:** AR-03-FIX, AR-04A až AR-04C.
 
-**Rozpracováno:** AR-04A a AR-04B.
+**Rozpracováno:** AR-04D (izolovaný kandidát a report).

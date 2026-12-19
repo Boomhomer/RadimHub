@@ -1,0 +1,285 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RadimHub.Archivist;
+
+namespace RadimHub.Modules.Archivist.UI;
+
+/// <summary>
+/// The catalogue in words. Only existing values are shown: an empty field is left out, an unknown type, field or shape is
+/// named as it is and nothing is guessed or corrected.
+/// </summary>
+internal static class CatalogText
+{
+    internal const string NoTitle = "(bez názvu)";
+    internal const int Listed = 100, OtherFields = 40, LongValue = 4000, ShortValue = 200;
+
+    private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis");
+    private static readonly Dictionary<string, string> Categories = Names("pre1945=Do roku 1945|communist=1945–1989|post1989=Po roce 1989|other=Ostatní");
+    private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan");
+    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Wishlist|wishlistNote=Poznámka k wishlistu|wishlistSourceUrl=Zdroj wishlistu");
+    private static readonly Dictionary<string, string> Post = Names("isPosted=Odesláno|sentDate=Datum odeslání|hasStamp=Známka|isPostmarked=Razítko|isFilled=Popsáno");
+    private static readonly Dictionary<string, string> Place = Names("label=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
+    private static readonly Dictionary<string, string> Details = Names("sender=Odesílatel|recipient=Příjemce|sentFrom=Odesláno z|sentDate=Datum odeslání|messageText=Text|pageCount=Počet stran|envelopeIncluded=Obálka přiložena|backNote=Poznámka k rubu|" +
+        "photographerOrStudio=Fotograf / ateliér|photoPlace=Místo fotografie|technique=Technika|originality=Původnost|sceneDescription=Popis scény|depictedPeople=Zobrazené osoby|" +
+        "issuerCompany=Vystavující společnost|invoiceNumber=Číslo faktury|issueDate=Datum vystavení|dueDate=Datum splatnosti|currency=Měna|amountText=Částka|subject=Předmět|paymentStatus=Stav platby|companyStamp=Firemní razítko|companySignature=Podpis");
+    private static readonly Dictionary<string, string> Sections = Names("(root)=Oddíly souboru|postcards=Záznamy|collections=Kolekce|placeDictionary=Slovník míst");
+    private static readonly Dictionary<string, string> Reasons = Names("missing=ID chybělo|notText=ID nebylo text|blank=ID bylo prázdné|duplicate=ID se opakovalo");
+    private static readonly Dictionary<string, string> Codes = Names("identityDuplicate=Stejné ID u více záznamů|identitySimilar=Snadno zaměnitelná ID|linkInvalid=Neplatná vazba kolekce|linkDangling=Vazba na záznam, který neexistuje|linkUnconfirmed=Vazba s jinak zapsaným ID|linkAmbiguous=Vazba odpovídá více záznamům|" +
+        "identity.missing=Chybějící ID|identity.notText=ID není text|identity.blank=Prázdné ID|identity.duplicate=Opakované ID|wrongSectionType=Oddíl má jiný typ, než čte 1.7.0|notAnObject=Položka není záznam|unknownSection=Neznámý oddíl|" +
+        "linkRepeated=Opakovaná vazba v kolekci|coverNotMember=Titulní záznam není v kolekci|unexpectedType=Hodnota má nečekaný typ|unknownRecordField=Neznámé pole záznamu|unknownCollectionField=Neznámé pole kolekce|unknownPlaceField=Neznámé pole místa|" +
+        "unknownLocationField=Neznámé pole lokality|unknownComponentField=Neznámé pole části|unknownPageField=Neznámé pole strany|unknownDocumentType=Neznámý typ dokumentu|missingDocumentType=Chybějící typ dokumentu|unknownComponentType=Neznámý typ části|" +
+        "positionOutOfRange=Souřadnice mimo rozsah|unsafePath=Nepoužitelná cesta k obrázku|unsafeLink=Odkaz, který není web|componentNotAnObject=Část dokumentu nemá platný tvar|pageNotAnObject=Strana nemá platný tvar|componentIdNotUnique=Část bez jedinečného ID|pageIdNotUnique=Strana bez jedinečného ID");
+    // Shown elsewhere in the detail: identity, pictures, parts and times.
+    private static readonly HashSet<string> Elsewhere = new([.. Basic.Keys, .. Post.Keys, "id", "documentType", "documentDetails", "components", "location", "viewHeading", "viewFov", "viewRange", "createdAt", "updatedAt",
+        .. new[] { "Front", "Back" }.SelectMany(s => new[] { "", "Key", "FileName", "OriginalName", "RelativePath", "ThumbKey" }.Select(p => "image" + s + p))], StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> Choices = Names("paymentStatus.paid=Zaplaceno|paymentStatus.unpaid=Nezaplaceno|paymentStatus.unknown=Neznámé|originality.original=Originál|originality.reproduction=Reprodukce|originality.unknown=Neznámé");
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static Dictionary<string, string> Names(string text) => text.Split('|').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal);
+    private static string Name(Dictionary<string, string> names, string code) => names.GetValueOrDefault(code) ?? code;
+
+    public static string Count(long count, string one, string few, string many) => $"{count.ToString("N0", CultureInfo.GetCultureInfo("cs-CZ"))} {(count == 1 ? one : count is >= 2 and <= 4 ? few : many)}";
+    public static string Records(long count) => Count(count, "záznam", "záznamy", "záznamů");
+
+    /// <summary>One line for a list: no control characters and a sane length, whatever the value contains.</summary>
+    public static string OneLine(string text, int limit = ShortValue)
+    {
+        if (text.Length > limit) text = Cut(text, limit);
+        return text.AsSpan().ContainsAnyInRange('\0', '\x1F') || text.Contains('\x7F') ? string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c)).Trim() : text.Trim();
+    }
+
+    private static string Cut(string text, int limit) => text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)] + "…";
+
+    public static string Type(CatalogItem item) => item.Raw.ContainsKey("documentType")
+        ? Types.GetValueOrDefault(item.DocumentType) ?? $"Neznámý typ „{OneLine(Value(item.Raw["documentType"]), 60)}“" : "Typ neuveden";
+
+    public static string Title(CatalogItem item) => OneLine(item.Title) is { Length: > 0 } title ? title : NoTitle;
+
+    public static string Subtitle(CatalogItem item, bool conflicted)
+    {
+        var parts = new[] { Type(item), OneLine(item.Text("year"), 40), OneLine(item.Text("city"), 60), item.IsWishlist ? "wishlist" : "", conflicted ? "k rozhodnutí" : "" };
+        return string.Join(" · ", parts.Where(p => p.Length > 0));
+    }
+
+    /// <summary>The stored value. Numbers as written, anything unexpected as JSON, an empty value as an empty text.</summary>
+    internal static string Value(JsonNode? value, int limit = LongValue)
+    {
+        string text = StrictJson.Kind(value) switch
+        {
+            JsonValueKind.Null => "",
+            JsonValueKind.String => StrictJson.Text(value)!.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'),
+            JsonValueKind.True => "ano",
+            JsonValueKind.False => "ne",
+            JsonValueKind.Number => value!.ToJsonString(),
+            _ => value is JsonObject { Count: 0 } or JsonArray { Count: 0 } ? "" : value!.ToJsonString(Compact)
+        };
+        return text.Length > limit ? Cut(text, limit) + " (zkráceno)" : text;
+    }
+
+    private static void Pair(ReportText report, string label, JsonNode? value, Dictionary<string, string>? codes = null, int limit = LongValue)
+    {
+        string text = Value(value, limit);
+        if (text.Trim().Length > 0) report.Pair(label, codes?.GetValueOrDefault(text) ?? text);
+    }
+
+    /// <summary>A section with its heading, or nothing when no line was added.</summary>
+    private static void Section(ReportText report, string heading, Action fill)
+    {
+        int at = report.Lines.Count;
+        report.Section(heading);
+        fill();
+        if (report.Lines.Count == at + 1) report.Lines.RemoveAt(at);
+    }
+
+    public static ReportText Item(CatalogItem item, CatalogIndex index)
+    {
+        var report = new ReportText();
+        report.Title(Title(item));
+        report.Pair("Typ dokumentu", Type(item));
+        report.Pair("ID", OneLine(item.Id));
+        if (index.Assigned.TryGetValue(item.Id, out var assigned))
+            report.Pair("Původ ID", $"Přiděleno při importu: {Name(Reasons, StrictJson.Text(assigned["reason"]) ?? "")}" + (Value(assigned["originalId"], 60) is { Length: > 0 } original ? $", původně „{OneLine(original)}“." : "."));
+        if (index.Conflicts.TryGetValue(item.Id, out int conflicts))
+            report.Warning($"Záznam se týká {Count(conflicts, "nerozhodnutého konfliktu", "nerozhodnutých konfliktů", "nerozhodnutých konfliktů")}. Podrobnosti jsou v Diagnostice.");
+        Section(report, "Základní údaje", () =>
+        {
+            foreach (var (field, label) in Basic)
+                if (field == "title" && Title(item) == item.Title) continue; // already the heading
+                else if (field == "tags" && item.Raw["tags"] is JsonArray) { if (string.Join(", ", item.Tags) is { Length: > 0 } tags) report.Pair(label, OneLine(tags, LongValue)); }
+                else if (field == "wishlist" && StrictJson.Kind(item.Raw[field]) == JsonValueKind.False) continue;
+                else Pair(report, label, item.Raw[field], field == "category" ? Categories : null);
+        });
+        Section(report, "Údaje dokumentu", () =>
+        {
+            if (item.Details is { } details)
+                foreach (var (field, value) in details.Take(OtherFields))
+                    if (Choices.TryGetValue($"{field}.{StrictJson.Text(value)}", out string? choice)) report.Pair(Name(Details, field), choice); else Pair(report, OneLine(Name(Details, field), 60), value);
+            else Pair(report, "Obsah", item.Raw["documentDetails"]);
+        });
+        Section(report, "Pošta", () => { foreach (var (field, label) in Post) Pair(report, label, item.Raw[field]); });
+        Section(report, "Lokalita", () =>
+        {
+            if (item.Raw["location"] is JsonObject place) foreach (var (field, label) in Place) Pair(report, label, place[field]);
+            else Pair(report, "Obsah", item.Raw["location"]);
+            Pair(report, "Směr pohledu", item.Raw["viewHeading"]); Pair(report, "Úhel záběru", item.Raw["viewFov"]); Pair(report, "Dosah záběru", item.Raw["viewRange"]);
+        });
+        Section(report, "Části dokumentu", () =>
+        {
+            foreach (var part in item.Components.Take(OtherFields))
+            {
+                int pages = CatalogItem.Pages(part).Count();
+                string label = OneLine(Value(part["label"], 120));
+                report.Pair(OneLine(Name(Parts, Value(part["componentType"], 60)), 60) is { Length: > 0 } type ? type : "Neznámá část",
+                    (label.Length > 0 ? label + " · " : "") + Count(pages, "strana", "strany", "stran"));
+            }
+        });
+        Section(report, "Obrázky", () =>
+        {
+            int count = 0;
+            foreach (var slot in MediaSlot.Declared(item).Take(OtherFields))
+            {
+                count++;
+                string role = slot.Role switch { "front" => "Přední strana", "back" => "Zadní strana", _ => "Další strana" };
+                report.Pair(role, slot.Path.Length > 0 ? OneLine(slot.Path) : slot.Embedded ? "vložený přímo v katalogu" : slot.Key.Length + slot.ThumbKey.Length > 0 ? "jen klíč z prohlížeče"
+                    : "jen název souboru " + OneLine(slot.FileName.Length > 0 ? slot.FileName : slot.OriginalName));
+            }
+            if (count > 0) report.Muted("Stav originálů: UNKNOWN. Archivist zatím neověřuje, zda soubory existují.");
+        });
+        Section(report, "Záznam", () => { Pair(report, "Vytvořeno", item.Raw["createdAt"]); Pair(report, "Změněno", item.Raw["updatedAt"]); });
+        Section(report, "Další zachovaná pole", () =>
+        {
+            var others = item.Raw.Where(p => !Elsewhere.Contains(p.Key) && Value(p.Value, 1).Length > 0).ToArray();
+            foreach (var (field, value) in others.Take(OtherFields)) Pair(report, OneLine(field, 60), value, limit: 500);
+            if (others.Length > OtherFields) report.Muted($"… a dalších {others.Length - OtherFields}.");
+        });
+        return report;
+    }
+
+    // ---- Import -------------------------------------------------------------------------------------------------------
+
+    /// <summary>The same description before the import (from the plan) and afterwards (from the stored report).</summary>
+    public static void Import(ReportText report, JsonObject facts)
+    {
+        report.Section("Import z PostcardCollectoru 1.7.0");
+        report.Pair("Zdroj", $"{Number(facts["sourceBytes"]) / 1024.0:N0} kB, otisk {(StrictJson.Text(facts["sourceSha256"]) ?? "")[..12]}");
+        report.Pair("Ztráty", "Žádné. Z katalogu jde zpětně sestavit celý zdroj; porovnáno hodnotu po hodnotě.");
+        foreach (var section in Objects(facts["sections"]))
+            report.Pair(Name(Sections, StrictJson.Text(section["section"]) ?? ""), $"{Number(section["input"]):N0} ve zdroji, {Number(section["active"]):N0} převedeno"
+                + (Number(section["conflicted"]) is > 0 and var conflicted ? $" (z toho {conflicted:N0} s konfliktem)" : "") + (Number(section["quarantined"]) is > 0 and var aside ? $", {aside:N0} v karanténě" : ""));
+        report.Section("Typy dokumentů");
+        foreach (var (type, count) in Counts(facts["types"])) report.Pair(type == "(other)" ? "Jiný nebo neuvedený" : Name(Types, type), count);
+
+        var media = facts["declaredMedia"]!;
+        report.Section("Obrázky");
+        report.Warning("JSON neobsahuje binární originály obrázků. Katalog přebírá jen jejich názvy a cesty; samotné soubory uchovejte zvlášť.");
+        report.Pair("Uvedeno v katalogu", $"{Number(media["slots"]):N0}: {Number(media["withRelativePath"]):N0} s cestou, {Number(media["withBrowserKeyOnly"]):N0} jen s klíčem prohlížeče, {Number(media["nameOnly"]):N0} jen s názvem, {Number(media["embedded"]):N0} vložených v JSONu");
+        report.Pair("Stav médií", media["evidenceAttached"]!.GetValue<bool>() ? "Porovnání je součástí katalogu, dnešní stav souborů UNKNOWN." : "UNKNOWN – existence ani čitelnost souborů nebyla ověřena.");
+
+        var conflicts = Counts(facts["openConflicts"]);
+        report.Section("Konflikty k rozhodnutí");
+        foreach (var (kind, count) in conflicts) report.Pair(Name(Codes, kind), count);
+        if (conflicts.Count == 0) report.Text("Žádné.");
+        else report.Muted("Nic se nerozhoduje automaticky. Konflikty zůstanou v katalogu otevřené.");
+        Section(report, "Přidělená ID", () =>
+        {
+            foreach (var (reason, count) in Counts(facts["identitiesAssigned"])) report.Pair(Name(Reasons, reason), count);
+        });
+        Section(report, "Karanténa", () =>
+        {
+            var aside = Objects(facts["setAside"]).ToArray();
+            foreach (var entry in aside.Take(Listed)) report.Pair(OneLine(StrictJson.Text(entry["source"]) ?? "", 60), Name(Codes, StrictJson.Text(entry["reason"]) ?? ""));
+            More(report, aside.Length);
+            if (aside.Length > 0) report.Muted("Položky nejdou zobrazit jako záznamy. Jejich obsah je v katalogu uložený beze změny.");
+        });
+        Section(report, "Upozornění", () =>
+        {
+            foreach (string severity in (string[])["warning", "info"])
+                foreach (var (code, count) in Counts(facts["findings"]?[severity])) report.Pair(Name(Codes, code), count);
+        });
+    }
+
+    public static ReportText Preview(string file, JsonObject details)
+    {
+        var report = new ReportText();
+        report.Title("Souhrn importu");
+        report.Muted($"{OneLine(file)} · zatím nebylo nic zapsáno");
+        Import(report, details);
+        ConflictList(report, details["conflicts"]);
+        return report;
+    }
+
+    public static string Origin(CatalogOrigin origin) => origin switch
+    {
+        CatalogOrigin.Created => "založený v Archivistu", CatalogOrigin.AsImported => "importovaný, beze změn", _ => "importovaný, od importu změněný"
+    };
+
+    public static ReportText Diagnostics(OpenCatalog open, CatalogIndex index, int unfinished)
+    {
+        var catalog = open.Catalog;
+        var report = new ReportText();
+        report.Title("Stav katalogu");
+        report.Pair("Původ", char.ToUpper(Origin(open.Origin)[0], CultureInfo.CurrentCulture) + Origin(open.Origin)[1..]);
+        report.Pair("Kontrola", open.Origin == CatalogOrigin.Created ? "Soubor katalogu je úplný a platný." : "Katalog, uložený zdroj i zpráva o importu jsou úplné a patří k sobě.");
+        report.Pair("Obsah", $"{Records(catalog.Records.Count)}, {Count(catalog.Collections?.Count ?? 0, "kolekce", "kolekce", "kolekcí")}");
+        report.Pair("K rozhodnutí", index.OpenConflicts == 0 ? "Nic" : Count(index.OpenConflicts, "konflikt", "konflikty", "konfliktů"));
+        report.Pair("Složka", open.Folder);
+        report.Warning("Katalogy Archivistu zatím nejsou součástí zálohy RadimNexusu a obrázky se nezálohují vůbec.");
+        if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstala 1 nedokončená složka" : $"zůstalo nedokončených složek: {unfinished}")} (.staging-…) po přerušené operaci. Archivist je nepoužívá.");
+        if (open.Report is { } facts) Import(report, facts);
+        ConflictList(report, catalog.Conflicts);
+        return report;
+    }
+
+    private static void ConflictList(ReportText report, JsonNode? conflicts)
+    {
+        var open = Objects(conflicts).Where(c => StrictJson.Text(c["state"]) == "open").ToArray();
+        if (open.Length == 0) return;
+        report.Section("Seznam konfliktů");
+        foreach (var conflict in open.Take(Listed))
+        {
+            string value = OneLine(Value(conflict["value"], 60)), owner = OneLine(Value(conflict["owner"], 60));
+            string candidates = string.Join(", ", (conflict["candidates"] as JsonArray ?? []).Take(5).Select(c => OneLine(Value(c, 60)))) + (conflict["candidates"] is JsonArray { Count: > 5 } ? " …" : "");
+            report.Pair(StrictJson.Text(conflict["id"]) ?? "", Name(Codes, StrictJson.Text(conflict["kind"]) ?? "") + (owner.Length > 0 ? $" · kolekce {owner}" : "") + (value.Length > 0 ? $" · hodnota „{value}“" : "")
+                + (candidates.Length > 0 ? $" · možné záznamy: {candidates}" : ""));
+        }
+        More(report, open.Length);
+    }
+
+    private static void More(ReportText report, int count) { if (count > Listed) report.Muted($"… a dalších {count - Listed:N0}."); }
+    private static IEnumerable<JsonObject> Objects(JsonNode? list) => (list as JsonArray ?? []).OfType<JsonObject>();
+    private static long Number(JsonNode? node) => StrictJson.Kind(node) == JsonValueKind.Number && long.TryParse(node!.ToJsonString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) ? value : 0;
+    private static List<(string Name, string Count)> Counts(JsonNode? counts) => [.. (counts as JsonObject ?? []).Select(p => (p.Key, Number(p.Value).ToString("N0", CultureInfo.CurrentCulture)))];
+}
+
+/// <summary>What the list and the detail need to know about the whole catalogue, computed once when it opens.</summary>
+internal sealed class CatalogIndex
+{
+    public CatalogIndex(NativeCatalog catalog)
+    {
+        foreach (var conflict in catalog.Conflicts.OfType<JsonObject>().Where(c => StrictJson.Text(c["state"]) == "open"))
+        {
+            OpenConflicts++;
+            foreach (string id in (conflict["candidates"] as JsonArray ?? []).Select(StrictJson.Text).OfType<string>().Distinct(StringComparer.Ordinal))
+                if (StrictJson.Text(conflict["section"]) == "postcards" || conflict.ContainsKey("field")) Conflicts[id] = Conflicts.GetValueOrDefault(id) + 1;
+        }
+        foreach (var entry in catalog.Identities.OfType<JsonObject>())
+            if (StrictJson.Text(entry["section"]) == "postcards" && StrictJson.Text(entry["id"]) is { } id) Assigned[id] = entry;
+        Rows = [.. catalog.Items.Select(i => new CatalogRow(i, Conflicts.ContainsKey(i.Id)))];
+    }
+
+    public int OpenConflicts { get; }
+    public Dictionary<string, int> Conflicts { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, JsonObject> Assigned { get; } = new(StringComparer.Ordinal);
+    public CatalogRow[] Rows { get; }
+}
+
+/// <summary>One row of the list. Its text is what a screen reader says and what typing in the list searches.</summary>
+internal sealed class CatalogRow(CatalogItem item, bool conflicted)
+{
+    public CatalogItem Item { get; } = item;
+    public string Title { get; } = CatalogText.Title(item);
+    public string Subtitle { get; } = CatalogText.Subtitle(item, conflicted);
+    public override string ToString() => $"{Title}, {Subtitle}";
+}

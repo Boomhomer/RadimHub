@@ -244,6 +244,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterPrismPublished(Run, prismExecutable, prismEvidence);
         }
+        else if (args is ["--archivist-published", var arLauncher, var arEvidence])
+        {
+            ArchivistTests.RegisterPublished(Run, arLauncher, arEvidence);
+        }
         else if (args is ["--mastermind-published", var mmExecutable, var mmEvidence])
         {
             XmlRestorePlanTests.RegisterMastermindPublished(Run, mmExecutable, mmEvidence);
@@ -315,6 +319,13 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             BrandingTests.Register(Run, ui: false);
             BrandingTests.Register(Run, ui: true, index >= 0 ? args[index + 1] : null);
+        }
+        else if (args.Contains("--archivist"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots"), volume = Array.IndexOf(args, "--volume");
+            ArchivistTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null, volume >= 0 ? Path.GetFullPath(args[volume + 1]) : null);
         }
         else if (args.Contains("--memoir"))
         {

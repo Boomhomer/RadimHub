@@ -134,6 +134,7 @@ její promítnutí do všech tří režimů a shodu každého rámce ICO s model
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
+| Archivist (pracovní větev) | Pohlednice se známkou a razítkem | `#E9795D` / `#FFC2AE` | `#B0452A` / `#8F3520` |
 | Nastavení (`ShellSettings`, `#Settings`) | Ozubené kolo s nábojem | `#38A6D0` / `#8FDDF5` | `#17739A` / `#125C7C` |
 | Neznámý modul | Neutrální pracovní plocha | `#6EA5C3` / `#B3D1E2` | `#365E77` |
 
@@ -261,6 +262,7 @@ Komponenta řídí umístění i vykreslení; modul jí určí plochu a případ
 | Prism | seznam obrázků (prázdné místo pod řádky) | záhlaví a řádky |
 | Synapse | sekce bez roztaženého obsahu (Přehled) | obsah sekce |
 | Calendar | seznam dnů; řádky dnů kreslí svůj výřez | záhlaví dnů, poznámky, editor, nápověda přidání |
+| Archivist (pracovní větev) | prázdný stav bez katalogu, detail a diagnostika | text a tlačítka |
 
 Nový modul použije tutéž komponentu na hlavní ploše a skutečným screenshotem doloží
 umístění v obou motivech, v malém okně i při plném obsahu.
