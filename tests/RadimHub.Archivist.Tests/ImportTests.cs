@@ -50,7 +50,7 @@ internal static partial class Program
         // Changed while the result was being prepared.
         var late = ImportPlan.Create(CatalogFolder.ReadSource(source));
         Refused("sourceChanged", () => CatalogFolder.Apply(source, late, late.Id, At("other"), new(Step: (s, _) => { if (s == "commit") File.AppendAllText(source, " "); }), default));
-        Check(Directory.Exists(At("other")) && CatalogFolder.Verify(At("other")).Unchanged, "the published copy belongs to the confirmed source");
+        Check(!Path.Exists(At("other")), "published although the source changed before the commit");
     }
 
     private static void NoOverwrite()

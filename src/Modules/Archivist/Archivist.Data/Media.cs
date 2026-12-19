@@ -5,8 +5,10 @@ namespace RadimHub.Archivist;
 
 /// <summary>One logical image of a record: a side, or a page of a component. What it declares proves nothing yet.</summary>
 /// <param name="Role">front, back, or components/i/pages/j with the positions in the record.</param>
-public sealed record MediaSlot(string RecordId, string Role, string Key, string ThumbKey, string Path, string FileName, string OriginalName, bool Embedded, JsonNode? PartId)
+public sealed record MediaSlot(string RecordId, string Role, string Key, string ThumbKey, string Path, string FileName, string OriginalName, string? EmbeddedFormat, JsonNode? PartId)
 {
+    /// <summary>A data: text is in the catalogue. Only its first bytes were looked at, see <see cref="EmbeddedFormat"/>.</summary>
+    public bool Embedded => EmbeddedFormat != null;
     public bool IsPage => Role.StartsWith("components/", StringComparison.Ordinal);
 
     /// <summary>All slots that declare anything. A page that only points to the front or back of its record is not another image.</summary>
@@ -33,16 +35,31 @@ public sealed record MediaSlot(string RecordId, string Role, string Key, string 
     private static MediaSlot? Slot(string record, string role, JsonObject from, string direct, string key, string thumb, string path, string name, string original, JsonNode? part)
     {
         string Text(string field) => StrictJson.Text(from[field]) ?? "";
-        bool embedded = Text(direct).StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+        string? embedded = Text(direct) is var data && data.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? ImageFormat.OfDataUrl(data) : null;
         // 1.7.0 trims a path and nothing else; keys are used exactly.
         var slot = new MediaSlot(record, role, Text(key), Text(thumb), LegacyContract.Trim(Text(path)), Text(name), Text(original), embedded, part);
-        return slot is { Key: "", ThumbKey: "", Path: "", FileName: "", OriginalName: "", Embedded: false } ? null : slot;
+        return slot is { Key: "", ThumbKey: "", Path: "", FileName: "", OriginalName: "", EmbeddedFormat: null } ? null : slot;
     }
 }
 
-/// <summary>The format of an image by its first bytes. A name or a declared type is never trusted.</summary>
+/// <summary>
+/// The format of an image by its first bytes. A name or a declared type is never trusted. A recognized format is no proof that
+/// the rest can be decoded; nothing in this library decodes an image, so every output says <see cref="NotVerified"/>.
+/// </summary>
 internal static class ImageFormat
 {
+    internal const string NotVerified = "notVerified", Unknown = "bin";
+
+    internal static string OfDataUrl(string url)
+    {
+        int comma = url.IndexOf(',');
+        if (comma < 0 || !url[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase)) return Unknown;
+        // 64 characters are 48 bytes, enough for every known header.
+        string head = url.Substring(comma + 1, Math.Min(64, url.Length - comma - 1));
+        byte[] bytes = new byte[48];
+        return Convert.TryFromBase64String(head[..(head.Length / 4 * 4)], bytes, out int count) ? Of(bytes.AsSpan(0, count)) : Unknown;
+    }
+
     internal const int HeaderBytes = 32;
 
     internal static string Of(ReadOnlySpan<byte> b) => b switch
@@ -55,6 +72,6 @@ internal static class ImageFormat
         [_, _, _, _, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'a', (byte)'v', (byte)'i', ..] => "avif",
         [_, _, _, _, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', ..] or [_, _, _, _, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'i', (byte)'f', ..] => "heic",
         [(byte)'B', (byte)'M', _, _, _, _, 0, 0, 0, 0, ..] => "bmp",
-        _ => "bin"
+        _ => Unknown
     };
 }

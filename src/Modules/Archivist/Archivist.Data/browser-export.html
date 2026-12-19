@@ -8,6 +8,7 @@
 </style>
 <h1>Záchrana obrázků z prohlížeče</h1>
 <p>Stránka jen čte databázi obrázků původní aplikace v tomto prohlížeči a ukládá přesné kopie do nové složky na tomto počítači. Nic nemaže, nemění ani neposílá na internet.</p>
+<p><strong>Než začnete:</strong> původní aplikace musí být ukončená a všechny její ostatní záložky a okna v tomto prohlížeči zavřené. Otevřená záložka může databázi dál měnit, i když je server aplikace zastavený. Takový export se označí jako neúplný.</p>
 <p id="state">Připraveno.</p>
 <progress id="progress" value="0" max="1" hidden></progress>
 <p><button id="start">Spustit kopírování</button></p>
@@ -34,8 +35,37 @@ async function openExisting() {
   if (!db.objectStoreNames.contains(STORE)) { db.close(); throw "storeNotFound"; }
   return db;
 }
-const read = (db, action) => done(action(db.transaction(STORE, "readonly").objectStore(STORE)));
-const sameKeys = (a, b) => a.length === b.length && a.every((k, i) => indexedDB.cmp(k, b[i]) === 0);
+// One read-only transaction sees all keys and values of one moment. A Blob is only a reference to immutable data that the
+// browser keeps for us, so the contents are not loaded here and the transaction does not wait for the transfer.
+const snapshot = (db) => new Promise((resolve, reject) => {
+  const items = [], transaction = db.transaction(STORE, "readonly"), request = transaction.objectStore(STORE).openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    items.push({ key: cursor.key, blob: cursor.value instanceof Blob ? cursor.value : null });
+    cursor.continue();
+  };
+  transaction.oncomplete = () => resolve(items);
+  transaction.onabort = transaction.onerror = () => reject(transaction.error);
+});
+const digest = async (blob) => hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+
+// The second reading of everything. It returns how many images were still the same, and names every difference.
+async function recheck(db, items, problems) {
+  const now = await snapshot(db);
+  if (now.length !== items.length || now.some((n, i) => indexedDB.cmp(n.key, items[i].key) !== 0)) { problems.push({ ordinal: -1, reason: "keysChangedMeanwhile" }); return -1; }
+  let same = 0;
+  for (let i = 0; i < now.length; i++) {
+    say("Kontroluji " + (i + 1) + " z " + now.length);
+    bar.value = items.length + i;
+    const before = items[i], after = now[i].blob;
+    let sha;
+    try { sha = after && await digest(after); } catch (error) { sha = "unreadable"; }
+    if (before.sha && sha === before.sha && after.type === before.blob.type) same++;
+    else if (before.sha) problems.push({ ordinal: i, reason: "valueChangedMeanwhile" });
+  }
+  return same;
+}
 
 async function run() {
   let db;
@@ -47,28 +77,25 @@ async function run() {
     document.body.dataset.result = "unknown";
     return;
   }
-  const keys = await read(db, (s) => s.getAllKeys());
+  const items = await snapshot(db);
   const problems = [];
-  await send("/begin", { version: db.version, stores: [...db.objectStoreNames], keyCount: keys.length });
-  bar.hidden = false; bar.max = Math.max(1, keys.length);
-  for (let i = 0; i < keys.length; i++) {
-    say("Kopíruji " + (i + 1) + " z " + keys.length);
+  await send("/begin", { version: db.version, stores: [...db.objectStoreNames], keyCount: items.length });
+  bar.hidden = false; bar.max = Math.max(1, 2 * items.length);
+  for (let i = 0; i < items.length; i++) {
+    say("Kopíruji " + (i + 1) + " z " + items.length);
     bar.value = i;
-    const key = keys[i];
+    const { key, blob } = items[i];
     if (typeof key !== "string" || !key.isWellFormed()) { problems.push({ ordinal: i, reason: "keyNotText" }); continue; }
-    let blob, sha;
-    try {
-      blob = await read(db, (s) => s.get(key));
-      if (!(blob instanceof Blob)) { problems.push({ ordinal: i, reason: "valueNotABlob" }); continue; }
-      sha = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
-    } catch (error) { problems.push({ ordinal: i, reason: "blobNotReadable" }); continue; }
+    if (!blob) { problems.push({ ordinal: i, reason: "valueNotABlob" }); continue; }
+    let sha;
+    try { sha = items[i].sha = await digest(blob); } catch (error) { problems.push({ ordinal: i, reason: "blobNotReadable" }); continue; }
     const about = new URLSearchParams({ key, type: blob.type, name: blob instanceof File ? blob.name : "", modified: blob instanceof File ? blob.lastModified : "", bytes: blob.size, sha256: sha });
     await send("/blob?" + about, new Blob([blob]));
   }
-  if (!sameKeys(keys, await read(db, (s) => s.getAllKeys()))) problems.push({ ordinal: -1, reason: "databaseChangedMeanwhile" });
+  const recheckedKeys = await recheck(db, items, problems);
   db.close();
   bar.value = bar.max;
-  const result = await send("/finish", { problems });
+  const result = await send("/finish", { problems, recheckedKeys });
   say(result.complete ? "Hotovo. Zkopírováno " + result.blobs + " obrázků a náhledů. Stránku můžete zavřít." : "Dokončeno s chybami: " + problems.length + ". Export je označený jako neúplný.");
   document.body.dataset.result = result.complete ? "complete" : "incomplete";
 }

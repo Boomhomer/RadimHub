@@ -14,7 +14,9 @@ public sealed record BrowserExportResult(bool Exported, bool Complete, int Blobs
 /// Copies the image database of PostcardCollector out of the user's own browser. A browser shows the database only to pages
 /// of its origin, so a small server takes the address of the stopped application and offers one page under a secret path.
 /// The user opens it in the right browser; nothing is launched, attached or written into a profile. The page opens the
-/// existing database in a read-only transaction and sends the bytes here, where they go to a new folder.
+/// existing database in one read-only transaction, which is a snapshot of all keys and images at one moment, and sends the
+/// bytes here, where they go to a new folder. At the end it reads everything once more: a database that changed meanwhile was
+/// still in use, so the copy is marked incomplete. Only the count of the rechecked images makes the copy a proven one.
 /// </summary>
 public sealed class BrowserExportServer : IDisposable
 {
@@ -79,13 +81,15 @@ public sealed class BrowserExportServer : IDisposable
                             await Reply(context, new()).ConfigureAwait(false);
                             break;
                         case "/finish" when folder != null:
-                            var problems = (await Body(request, token).ConfigureAwait(false))["problems"]!.AsArray();
-                            int keys = database!["keyCount"]!.GetValue<int>();
+                            var finish = await Body(request, token).ConfigureAwait(false);
+                            var problems = finish["problems"]!.DeepClone().AsArray();
+                            int keys = database!["keyCount"]!.GetValue<int>(), rechecked = finish["recheckedKeys"]?.GetValue<int>() ?? -1;
+                            if (rechecked != keys) problems.Add((JsonNode)new JsonObject { ["ordinal"] = -1, ["reason"] = BrowserExport.NotProven });
                             bool complete = problems.Count == 0 && keys == _entries.Count;
                             folder.Write(BrowserExport.ManifestName, StrictJson.Write(new JsonObject
                             {
                                 ["format"] = BrowserExport.Format, ["version"] = 1, ["origin"] = _origin, ["database"] = BrowserExport.Database, ["databaseVersion"] = database["version"]?.DeepClone(),
-                                ["stores"] = database["stores"]?.DeepClone(), ["store"] = BrowserExport.Store, ["complete"] = complete, ["keyCount"] = keys, ["entries"] = _entries, ["problems"] = problems.DeepClone()
+                                ["stores"] = database["stores"]?.DeepClone(), ["store"] = BrowserExport.Store, ["complete"] = complete, ["keyCount"] = keys, ["recheckedKeys"] = rechecked, ["entries"] = _entries, ["problems"] = problems
                             }));
                             folder.Publish(token);
                             await Reply(context, new() { ["complete"] = complete, ["blobs"] = _entries.Count }).ConfigureAwait(false);
@@ -97,6 +101,7 @@ public sealed class BrowserExportServer : IDisposable
                 catch (Exception error) when (error is not MigrationException { Code: "exportInterrupted" }) { Refuse(context, 500); throw; }
             }
         }
+        catch (Exception error) { folder?.Abandon(error); throw; }
         finally { folder?.Dispose(); }
     }
 

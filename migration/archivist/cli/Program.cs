@@ -10,7 +10,7 @@ namespace RadimHub.Archivist.Migration;
 internal static class Program
 {
     private const string Usage = """
-        analyze <export.json> [--details <nový soubor>]
+        analyze <export.json> [--concordance <soubor>] [--details <nový soubor>]
         apply <export.json> --plan <číslo> --target <nová složka> [--concordance <soubor>]
         verify <složka katalogu>
         export-native <složka katalogu> --target <nová složka>
@@ -40,7 +40,7 @@ internal static class Program
             {
                 case "analyze":
                 {
-                    var plan = ImportPlan.Create(CatalogFolder.ReadSource(options.Input()));
+                    var plan = ImportPlan.Create(CatalogFolder.ReadSource(options.Input()), Evidence(options));
                     if (options.Take("--details") is { } file) { options.Done(); NewFile.Write(file, StrictJson.Write(plan.Details())); }
                     options.Done();
                     Print(plan.Summary());
@@ -49,13 +49,13 @@ internal static class Program
                 case "apply":
                 {
                     string source = options.Input(), confirmed = options.Need("--plan"), target = options.Need("--target");
-                    var media = options.Take("--concordance") is { } file ? StrictJson.Parse(CatalogFolder.ReadSource(file)) as JsonObject : null;
+                    var media = Evidence(options);
                     options.Done();
                     var plan = ImportPlan.Create(CatalogFolder.ReadSource(source), media);
-                    // The confirmed number covers the catalogue without media; the attached evidence is bound by the source digest.
-                    if (media != null && ImportPlan.Create(CatalogFolder.ReadSource(source)).Id == confirmed) confirmed = plan.Id;
+                    // The number covers the attached evidence. A consent to a plan without it is refused, never converted.
                     CatalogFolder.Apply(source, plan, confirmed, target, token);
-                    Print(new JsonObject { ["applied"] = true, ["verified"] = true, ["records"] = plan.Catalog.Records.Count, ["openConflicts"] = plan.Catalog.Conflicts.Count });
+                    var written = plan.Catalog;
+                    Print(new JsonObject { ["applied"] = true, ["verified"] = true, ["records"] = written.Records.Count, ["openConflicts"] = written.Conflicts.Count });
                     return 0;
                 }
                 case "verify":
@@ -63,7 +63,7 @@ internal static class Program
                     string folder = options.Input();
                     options.Done();
                     var result = CatalogFolder.Verify(folder);
-                    Print(new JsonObject { ["valid"] = true, ["asImported"] = result.Unchanged, ["records"] = result.Catalog.Records.Count });
+                    Print(new JsonObject { ["valid"] = true, ["asImported"] = result.Unchanged, ["origin"] = result.Origin.ToString(), ["records"] = result.Catalog.Records.Count });
                     return 0;
                 }
                 case "export-native":
@@ -132,17 +132,23 @@ internal static class Program
         catch (MigrationException refused)
         {
             error.WriteLine($"{refused.Code}: {refused.Message}");
+            if (refused.Published) error.WriteLine("targetCreated: Cíl už vznikl.");
+            Leftover(refused);
             return refused.Code switch
             {
-                "newerSchema" or "invalidNative" or "notNative" => 4, "targetExists" or "badTarget" => 5, "planMismatch" or "sourceChanged" or "foreignMedia" => 6,
-                "lossesNotAccepted" => 7, "noSpace" or "portInUse" => 8, "stagingDamaged" or "verifyFailed" or "sourceDamaged" or "targetChanged" or "transferDamaged" or "exportInterrupted" or "notLossless" => 9, _ => 3
+                "newerSchema" or "invalidNative" or "notNative" => 4, "targetExists" or "badTarget" => 5, "planMismatch" or "sourceChanged" or "foreignMedia" or "invalidMedia" => 6,
+                "lossesNotAccepted" => 7, "noSpace" or "portInUse" => 8, "stagingDamaged" or "verifyFailed" or "sourceDamaged" or "reportDamaged" or "foreignCatalog" or "targetChanged" or "transferDamaged" or "exportInterrupted" or "notLossless" => 9, _ => 3
             };
         }
-        catch (OperationCanceledException) { error.WriteLine("cancelled: Zrušeno. Nedokončený výsledek byl odstraněn."); return 130; }
+        catch (OperationCanceledException cancelled) { error.WriteLine("cancelled: Zrušeno. Cíl nevznikl."); Leftover(cancelled); return 130; }
         // The messages of the file system name private paths, so only the kind of the failure is printed.
-        catch (PathRefusedException refused) { error.WriteLine("path." + refused.Reason); return 10; }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) { error.WriteLine("io: Soubor nebo složku nelze použít (" + failure.GetType().Name + ")."); return 10; }
+        catch (PathRefusedException refused) { error.WriteLine("path." + refused.Reason); Leftover(refused); return 10; }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) { error.WriteLine("io: Soubor nebo složku nelze použít (" + failure.GetType().Name + ")."); Leftover(failure); return 10; }
 
+        static JsonObject? Evidence(Options options) => options.Take("--concordance") is not { } file ? null
+            : StrictJson.Parse(CatalogFolder.ReadSource(file)) as JsonObject ?? throw new MigrationException("invalidMedia", "Porovnání obrázků je poškozené nebo neodpovídá katalogu.");
+        // The name would show the private target, so only the fact is printed.
+        void Leftover(Exception failure) { if (MigrationException.Leftover(failure) != null) error.WriteLine("leftover: Vedle cíle zůstala nedokončená položka s příponou .staging. Není platným výsledkem; obsahuje něco, co nástroj nevytvořil, proto ji nesmazal."); }
         void Print(JsonObject value) => output.Write(Encoding.UTF8.GetString(StrictJson.Write(value)));
     }
 

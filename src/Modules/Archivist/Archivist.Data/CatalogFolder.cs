@@ -1,9 +1,21 @@
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace RadimHub.Archivist;
 
-/// <summary>A catalogue folder: catalog.json, the byte copy source.json it came from and the private import-report.json.</summary>
+public enum CatalogOrigin
+{
+    /// <summary>Started empty in this application; there is no imported source.</summary>
+    Created,
+    /// <summary>Byte for byte as it was imported.</summary>
+    AsImported,
+    /// <summary>A valid catalogue that was changed since the import.</summary>
+    Edited
+}
+
+/// <summary>
+/// A catalogue folder: catalog.json and, after an import, the byte copy source.json it came from and the private
+/// import-report.json. The source and the report are evidence of the import and never change.
+/// </summary>
 public static class CatalogFolder
 {
     public const string CatalogName = "catalog.json", SourceName = "source.json", ReportName = "import-report.json";
@@ -14,10 +26,7 @@ public static class CatalogFolder
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (file.Length > StrictJson.MaxBytes) throw new MigrationException("tooLarge", "Soubor překračuje limit velikosti.");
-            byte[] bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
-            return bytes;
+            return ReadAll(file);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new MigrationException("sourceUnavailable", "Zdrojový soubor nelze přečíst.", error); }
     }
@@ -29,54 +38,96 @@ public static class CatalogFolder
     {
         if (confirmedPlanId != plan.Id) throw new MigrationException("planMismatch", "Potvrzené číslo plánu nesouhlasí. Spusťte analýzu znovu.");
         RequireSource();
-        byte[] report = StrictJson.Write(plan.Details());
-        using (var folder = new NewFolder(target, plan.CatalogBytes.Length + (long)plan.SourceBytes.Length + report.Length, hooks))
-        {
-            token.ThrowIfCancellationRequested();
-            folder.Write(CatalogName, plan.CatalogBytes);
-            folder.Write(SourceName, plan.SourceBytes);
-            folder.Write(ReportName, report);
-            RequireSource();
-            folder.Publish(token);
-        }
-        RequireSource();
-        if (Verify(target) is { Unchanged: false }) throw new MigrationException("verifyFailed", "Zapsaný katalog neodpovídá potvrzenému plánu.");
+        Publish([(CatalogName, plan.CatalogBytes), (SourceName, plan.SourceBytes), (ReportName, plan.ReportBytes)], target, hooks, token, RequireSource);
 
         void RequireSource()
         {
-            if (StrictJson.Sha256(ReadSource(sourcePath)) != plan.SourceSha256) throw new MigrationException("sourceChanged", "Zdrojový soubor se od analýzy změnil.");
+            if (StrictJson.Sha256(ReadSource(sourcePath)) != plan.SourceSha256) throw new MigrationException("sourceChanged", "Zdrojový soubor se od analýzy změnil. Nic nebylo zapsáno.");
         }
     }
 
     /// <param name="Unchanged">The active data still rebuild the stored source completely. False after a user edit.</param>
-    public sealed record Verification(NativeCatalog Catalog, bool Unchanged);
+    public sealed record Verification(NativeCatalog Catalog, CatalogOrigin Origin, bool Unchanged);
 
     public static Verification Verify(string folder)
     {
-        var catalog = NativeCatalog.Load(Read(folder, CatalogName));
-        byte[] source = Read(folder, SourceName);
-        if (StrictJson.Sha256(source) != StrictJson.Text(catalog.Source["sha256"])) throw new MigrationException("sourceDamaged", "Uložená kopie původního exportu je poškozená.");
-        bool same;
-        try { same = StrictJson.Identical(catalog.ReconstructSource(), StrictJson.Parse(source)); }
-        // A removed record or list makes the positions of the import meaningless; that is an edit, not damage.
-        catch (Exception error) when (error is KeyNotFoundException or ArgumentOutOfRangeException or NullReferenceException or InvalidOperationException) { same = false; }
-        return new(catalog, same);
+        var content = Read(folder);
+        return new(content.Catalog, content.Origin, content.Origin == CatalogOrigin.AsImported && StrictJson.Identical(content.Catalog.ReconstructSource(), StrictJson.Parse(content.Files[SourceName])));
     }
 
-    /// <summary>Copies a verified catalogue folder to a new place, byte by byte.</summary>
-    public static void Export(string folder, string target, CancellationToken token = default)
+    /// <summary>Copies a verified catalogue folder to a new place, byte by byte. The written bytes are the verified ones.</summary>
+    public static void Export(string folder, string target, CancellationToken token = default) => Export(folder, target, null, token);
+
+    internal static void Export(string folder, string target, OutputHooks? hooks, CancellationToken token)
     {
-        Verify(folder);
-        var files = ((string[])[CatalogName, SourceName, ReportName]).Select(n => (Name: n, Bytes: Read(folder, n))).ToArray();
-        using var output = new NewFolder(target, files.Sum(f => (long)f.Bytes.Length));
-        foreach (var (name, bytes) in files) output.Write(name, bytes);
-        output.Publish(token);
+        var content = Read(folder, hooks);
+        Publish([.. content.Files.Select(f => (f.Key, f.Value))], target, hooks, token, null);
     }
 
-    private static byte[] Read(string folder, string name)
+    /// <summary>The bytes of one moment together with the catalogue that was read from exactly these bytes.</summary>
+    internal sealed record Content(IReadOnlyDictionary<string, byte[]> Files, NativeCatalog Catalog, CatalogOrigin Origin);
+
+    /// <summary>Reads all files while none of them can be written, and only then checks them and their relations.</summary>
+    internal static Content Read(string folder, OutputHooks? hooks = null)
     {
-        using var root = MediaRoot.Open(folder);
-        using var file = root.OpenRead(name);
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        using (var root = MediaRoot.Open(folder))
+        {
+            var held = new List<(string Name, FileStream File)>();
+            try
+            {
+                held.Add((CatalogName, root.OpenRead(CatalogName)));
+                foreach (string name in (string[])[SourceName, ReportName])
+                    try { held.Add((name, root.OpenRead(name))); }
+                    catch (FileNotFoundException) { } // decided below by what the catalogue says about its origin
+                hooks?.Step?.Invoke("read", folder);
+                foreach (var (name, file) in held) files[name] = ReadAll(file);
+            }
+            finally { foreach (var (_, file) in held) file.Dispose(); }
+        }
+        return Check(files);
+    }
+
+    /// <summary>The same rules for the command line, the module and every new output.</summary>
+    internal static Content Check(IReadOnlyDictionary<string, byte[]> files)
+    {
+        var catalog = NativeCatalog.Load(files[CatalogName]);
+        byte[]? source = files.GetValueOrDefault(SourceName), report = files.GetValueOrDefault(ReportName);
+        if (catalog.IsCreated)
+            return source == null && report == null ? new(files, catalog, CatalogOrigin.Created)
+                : throw new MigrationException("foreignCatalog", "Katalog nepatří k uloženému zdroji importu.");
+        string sha = source == null ? "" : StrictJson.Sha256(source);
+        string? importedSha = report == null ? null : ImportPlan.ReportedCatalog(report, sha);
+        if (StrictJson.Text(catalog.Source["sha256"]) != sha)
+            throw importedSha != null ? new MigrationException("foreignCatalog", "Katalog nepatří k uloženému zdroji importu.")
+                : new MigrationException("sourceDamaged", "Uložená kopie původního exportu chybí nebo je poškozená.");
+        if (importedSha == null) throw new MigrationException("reportDamaged", "Zpráva o importu chybí nebo je poškozená.");
+        return new(files, catalog, importedSha == StrictJson.Sha256(files[CatalogName]) ? CatalogOrigin.AsImported : CatalogOrigin.Edited);
+    }
+
+    private static void Publish(IReadOnlyList<(string Name, byte[] Bytes)> files, string target, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
+    {
+        NewFolder.Run(target, files.Sum(f => (long)f.Bytes.Length), hooks, folder =>
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var (name, bytes) in files) folder.Write(name, bytes);
+            folder.Publish(token, lastCheck);
+        });
+        hooks?.Step?.Invoke("published", target);
+        try
+        {
+            var written = Read(target);
+            if (written.Files.Count != files.Count || files.Any(f => !written.Files[f.Name].AsSpan().SequenceEqual(f.Bytes))) throw new MigrationException("verifyFailed", "");
+        }
+        // The target exists from here on, so the refusal must not sound as if nothing had been written.
+        catch (Exception error) when (error is MigrationException or IOException or UnauthorizedAccessException or KeyNotFoundException)
+        {
+            throw new MigrationException("verifyFailed", "Cílová složka vznikla, ale její závěrečná kontrola selhala. Nepoužívejte ji; původní data jsou beze změny a složku lze smazat.", error) { Published = true };
+        }
+    }
+
+    private static byte[] ReadAll(FileStream file)
+    {
         if (file.Length > StrictJson.MaxBytes) throw new MigrationException("tooLarge", "Soubor překračuje limit velikosti.");
         byte[] bytes = new byte[file.Length];
         file.ReadExactly(bytes);

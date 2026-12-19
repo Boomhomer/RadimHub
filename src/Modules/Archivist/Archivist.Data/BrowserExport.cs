@@ -3,7 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace RadimHub.Archivist;
 
-/// <summary>One record of the browser database. Damaged means that the saved bytes no longer match the manifest.</summary>
+/// <summary>One record of the browser database. Damaged means that the saved bytes no longer match the manifest. Matching bytes
+/// are exactly what the browser held, which is no proof of a usable picture; <paramref name="Format"/> is the first bytes only.</summary>
 public sealed record BrowserBlob(string Key, string File, long Length, string Sha256, string DeclaredType, string Format, bool Damaged);
 
 /// <summary>
@@ -41,7 +42,7 @@ public sealed record BrowserExport(string ManifestSha256, bool Complete, IReadOn
                 long length = entry["bytes"]!.GetValue<long>();
                 if (!IsBlobName(name) || !names.Add(name) || !keys.Add(key)) throw new InvalidOperationException();
                 bool damaged = true;
-                string format = "bin";
+                string format = ImageFormat.Unknown;
                 try
                 {
                     using var file = root.OpenRead($"{BlobFolder}/{name}");
@@ -52,18 +53,23 @@ public sealed record BrowserExport(string ManifestSha256, bool Complete, IReadOn
                 if (damaged) problems.Add("damagedBlob");
                 blobs.Add(new(key, name, length, sha, entry["type"]!.GetValue<string>(), format, damaged));
             }
+            // Equal lists of keys do not prove equal contents. Without the second reading of all values the copy is only a copy.
+            if (manifest["recheckedKeys"]?.GetValue<int>() != manifest["keyCount"]!.GetValue<int>() && !problems.Contains(NotProven)) problems.Add(NotProven);
             if (complete && manifest["keyCount"]!.GetValue<int>() != blobs.Count) problems.Add("keyCountMismatch");
             return new(StrictJson.Sha256(bytes), complete && problems.Count == 0, blobs, problems);
         }
         catch (Exception error) when (error is InvalidOperationException or NullReferenceException or FormatException) { throw new MigrationException("invalidExport", "Složka neobsahuje platný export z prohlížeče.", error); }
     }
 
+    internal const string NotProven = "consistencyNotProven";
+
     internal static bool IsBlobName(string name) => name.Length is >= 10 and <= 11 && name[6] == '.' && name.Take(6).All(char.IsAsciiDigit) && name[7..].All(char.IsAsciiLetterLower);
 
     /// <summary>Counts only.</summary>
     public JsonObject Summary() => new()
     {
-        ["complete"] = Complete, ["blobs"] = Blobs.Count, ["originals"] = Blobs.Count(b => !IsThumb(b.Key)), ["thumbnails"] = Blobs.Count(b => IsThumb(b.Key)),
+        ["complete"] = Complete, ["blobs"] = Blobs.Count, ["originalKeys"] = Blobs.Count(b => !IsThumb(b.Key)), ["thumbnailKeys"] = Blobs.Count(b => IsThumb(b.Key)),
+        ["recognizedFormat"] = Blobs.Count(b => b.Format != ImageFormat.Unknown), ["notRecognized"] = Blobs.Count(b => b.Format == ImageFormat.Unknown), ["empty"] = Blobs.Count(b => b.Length == 0), ["decoding"] = ImageFormat.NotVerified,
         ["bytes"] = Blobs.Sum(b => b.Length), ["types"] = ImportPlan.Counts(Blobs.Select(b => b.Format)), ["problems"] = ImportPlan.Counts(Problems)
     };
 

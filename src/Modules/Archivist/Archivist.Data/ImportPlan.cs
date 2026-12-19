@@ -7,40 +7,53 @@ namespace RadimHub.Archivist;
 
 /// <summary>
 /// The whole result of an import, computed in memory. Creating it writes nothing. The same source always gives the same
-/// bytes and the same <see cref="Id"/>, which the caller repeats to confirm that this very result may be written.
+/// bytes and the same <see cref="Id"/>, which the caller repeats to confirm that this very result may be written. The number
+/// covers all three files: the source, the catalogue with the media evidence and the report. The plan keeps only its own
+/// copies, so nothing that the caller does with the inputs or with the returned objects changes what will be written.
 /// </summary>
 public sealed class ImportPlan
 {
-    private ImportPlan(byte[] source, NativeCatalog catalog, IReadOnlyList<SectionCount> sections, IReadOnlyList<Finding> findings)
+    private ImportPlan(byte[] source, string sourceSha, NativeCatalog catalog, IEnumerable<SectionCount> sections, IEnumerable<Finding> findings)
     {
         SourceBytes = source;
-        SourceSha256 = StrictJson.Sha256(source);
-        Catalog = catalog;
+        SourceSha256 = sourceSha;
         CatalogBytes = catalog.ToBytes();
         CatalogSha256 = StrictJson.Sha256(CatalogBytes);
-        Sections = sections;
-        Findings = findings;
-        Id = StrictJson.Sha256(Encoding.ASCII.GetBytes(SourceSha256 + CatalogSha256))[..16];
+        Sections = Array.AsReadOnly(sections.ToArray());
+        Findings = Array.AsReadOnly(findings.ToArray());
+        _summary = Describe(catalog);
+        var report = Report(catalog);
+        Id = Number(SourceSha256, CatalogSha256, report);
+        report.Insert(0, "planId", Id);
+        _summary.Insert(0, "planId", Id);
+        ReportBytes = StrictJson.Write(report);
     }
+
+    private readonly JsonObject _summary;
 
     public string Id { get; }
     public string SourceSha256 { get; }
     public string CatalogSha256 { get; }
-    public NativeCatalog Catalog { get; }
+    /// <summary>A new copy each time, read from the planned bytes. Changing it does not change the plan; keep it in a variable.</summary>
+    public NativeCatalog Catalog => NativeCatalog.Load(CatalogBytes);
     public IReadOnlyList<SectionCount> Sections { get; }
     public IReadOnlyList<Finding> Findings { get; }
     internal byte[] SourceBytes { get; }
     internal byte[] CatalogBytes { get; }
+    internal byte[] ReportBytes { get; }
 
     /// <param name="media">Optional reconciliation made for this very source, see <see cref="Concordance"/>.</param>
     public static ImportPlan Create(byte[] source, JsonObject? media = null)
     {
+        source = [.. source];
         string sha = StrictJson.Sha256(source);
+        media = media?.DeepClone().AsObject();
         if (media != null && StrictJson.Text(media["sourceSha256"]) != sha) throw new MigrationException("foreignMedia", "Porovnání obrázků patří k jinému exportu.");
         var build = new Builder(StrictJson.Parse(source));
         var origin = new JsonObject { ["application"] = LegacyContract.Application, ["contract"] = "1.7.0", ["shape"] = build.Shape, ["sha256"] = sha, ["bytes"] = source.Length };
-        var catalog = NativeCatalog.Create(origin, build.Catalog, build.Identities, build.Conflicts, build.SetAside, media?.DeepClone().AsObject());
-        var plan = new ImportPlan(source, catalog, build.Sections, build.Findings);
+        var catalog = NativeCatalog.Create(origin, build.Catalog, build.Identities, build.Conflicts, build.SetAside, media);
+        if (media != null && !Concordance.Describes(media, catalog)) throw new MigrationException("invalidMedia", "Porovnání obrázků je poškozené nebo neodpovídá katalogu.");
+        var plan = new ImportPlan(source, sha, catalog, build.Sections, build.Findings);
         // The proof runs over the bytes that would be written, not over the objects that produced them.
         if (plan.Sections.Any(s => !s.Balanced) || !StrictJson.Identical(NativeCatalog.Load(plan.CatalogBytes).ReconstructSource(), StrictJson.Parse(source)))
             throw new MigrationException("notLossless", "Převod by nezachoval celý zdroj. Nic nebylo zapsáno.");
@@ -48,38 +61,58 @@ public sealed class ImportPlan
     }
 
     /// <summary>Counts and codes only. Safe to share: no value, ID, name or path.</summary>
-    public JsonObject Summary()
+    public JsonObject Summary() => _summary.DeepClone().AsObject();
+
+    /// <summary>The complete local report as it will be written. Private: it contains positions, IDs and original values.</summary>
+    public JsonObject Details() => StrictJson.Parse(ReportBytes, NativeCatalog.MaxDepth).AsObject();
+
+    private JsonObject Describe(NativeCatalog catalog)
     {
-        var media = MediaSlot.Declared(Catalog).ToArray();
+        var media = MediaSlot.Declared(catalog).ToArray();
         return new()
         {
-            ["planId"] = Id, ["sourceBytes"] = SourceBytes.Length, ["lossless"] = true,
+            ["sourceBytes"] = SourceBytes.Length, ["lossless"] = true,
             ["sections"] = new JsonArray([.. Sections.Select(s => (JsonNode)new JsonObject
                 { ["section"] = s.Section, ["input"] = s.Input, ["active"] = s.Active, ["quarantined"] = s.Quarantined, ["rejected"] = s.Rejected, ["conflicted"] = s.Conflicted })]),
-            ["types"] = Counts(Catalog.Items.Select(i => i.IsKnownType ? i.DocumentType : "(other)")),
-            ["identitiesAssigned"] = Counts(Catalog.Identities.Select(i => StrictJson.Text(i!["reason"])!)),
-            ["openConflicts"] = Counts(Catalog.Conflicts.Select(c => StrictJson.Text(c!["kind"])!)),
+            ["types"] = Counts(catalog.Items.Select(i => i.IsKnownType ? i.DocumentType : "(other)")),
+            ["identitiesAssigned"] = Counts(catalog.Identities.Select(i => StrictJson.Text(i!["reason"])!)),
+            ["openConflicts"] = Counts(catalog.Conflicts.Select(c => StrictJson.Text(c!["kind"])!)),
             ["findings"] = new JsonObject(Findings.GroupBy(f => f.Severity).OrderBy(g => g.Key).Select(g => KeyValuePair.Create(g.Key.ToString().ToLowerInvariant(), (JsonNode?)Counts(g.Select(f => f.Code))))),
             // Declarations only. Whether a file or a blob exists is decided by the media inventories, never by this document.
             ["declaredMedia"] = new JsonObject
             {
-                ["verified"] = false, ["slots"] = media.Length, ["withRelativePath"] = media.Count(m => m.Path.Length > 0), ["withBrowserKeyOnly"] = media.Count(m => m.Path.Length == 0 && m.Key.Length > 0),
+                ["verified"] = false, ["evidenceAttached"] = catalog.Media != null, ["slots"] = media.Length, ["withRelativePath"] = media.Count(m => m.Path.Length > 0), ["withBrowserKeyOnly"] = media.Count(m => m.Path.Length == 0 && m.Key.Length > 0),
                 ["componentPages"] = media.Count(m => m.IsPage), ["embedded"] = media.Count(m => m.Embedded), ["nameOnly"] = media.Count(m => m.Path.Length == 0 && m.Key.Length == 0 && !m.Embedded)
             }
         };
     }
 
-    /// <summary>The complete local report. Private: it contains positions, IDs and original values.</summary>
-    public JsonObject Details()
+    private JsonObject Report(NativeCatalog catalog)
     {
-        var result = Summary();
+        var result = _summary.DeepClone().AsObject();
         result["sourceSha256"] = SourceSha256;
         result["catalogSha256"] = CatalogSha256;
         result["findingList"] = new JsonArray([.. Findings.Select(f => (JsonNode)new JsonObject { ["severity"] = f.Severity.ToString().ToLowerInvariant(), ["code"] = f.Code, ["source"] = f.Pointer })]);
-        result["identities"] = Catalog.Identities.DeepClone();
-        result["conflicts"] = Catalog.Conflicts.DeepClone();
-        result["setAside"] = Catalog.SetAside.DeepClone();
+        result["identities"] = catalog.Identities.DeepClone();
+        result["conflicts"] = catalog.Conflicts.DeepClone();
+        result["setAside"] = catalog.SetAside.DeepClone();
         return result;
+    }
+
+    private static string Number(string sourceSha, string catalogSha, JsonObject reportWithoutNumber) =>
+        StrictJson.Sha256(Encoding.ASCII.GetBytes(sourceSha + catalogSha + StrictJson.Sha256(StrictJson.Write(reportWithoutNumber))))[..16];
+
+    /// <summary>The digest of the catalogue as imported. Null when the report is damaged or belongs to another source.</summary>
+    internal static string? ReportedCatalog(byte[] report, string sourceSha)
+    {
+        try
+        {
+            if (StrictJson.Parse(report, NativeCatalog.MaxDepth) is not JsonObject root || StrictJson.Text(root["planId"]) is not { } id || StrictJson.Text(root["catalogSha256"]) is not { } catalog ||
+                !StrictJson.Write(root).AsSpan().SequenceEqual(report)) return null;
+            root.Remove("planId");
+            return StrictJson.Text(root["sourceSha256"]) == sourceSha && Number(sourceSha, catalog, root) == id ? catalog : null;
+        }
+        catch (MigrationException) { return null; }
     }
 
     internal static JsonObject Counts(IEnumerable<string> values) =>
@@ -252,7 +285,7 @@ public sealed class ImportPlan
                 string owner = StrictJson.Text(collection["id"])!;
                 Conflicts.Add(new JsonObject
                 {
-                    ["id"] = NextConflict(), ["kind"] = kind, ["section"] = "collections", ["owner"] = owner, ["field"] = field, ["occurrence"] = occurrence, ["source"] = source,
+                    ["id"] = NextConflict(), ["kind"] = kind, ["section"] = "collections", ["owner"] = owner, ["field"] = field, ["occurrence"] = occurrence, ["repetitions"] = field == "postcardIds" ? links.Count(l => StrictJson.Identical(l, value)) : 1, ["source"] = source,
                     ["value"] = value?.DeepClone(), ["candidates"] = new JsonArray([.. candidates.Select(c => (JsonNode)c)]), ["state"] = "open"
                 });
                 Note(Severity.Conflict, kind, source);

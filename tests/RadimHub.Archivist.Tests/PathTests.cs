@@ -111,7 +111,7 @@ internal static partial class Program
         Directory.Delete(At("root", "sub"));
         Directory.Move(At("root", "old"), At("root", "sub"));
         // While a checked folder is open, Windows refuses to exchange it; this closes the gap between check and use.
-        using (MediaRoot.Directory(At("root", "sub")))
+        using (FileHandle.Folder(At("root", "sub")))
             try { Directory.Move(At("root", "sub"), At("root", "old")); throw new InvalidOperationException("a held folder was replaced"); } catch (IOException) { }
         try { Directory.Move(At("root"), At("moved")); throw new InvalidOperationException("the open root was replaced"); } catch (IOException) { }
         // An open image cannot be changed or removed until it is read.

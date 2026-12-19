@@ -21,8 +21,10 @@ internal static partial class Program
             if (File.Exists(Path.Combine(folder.FullName, "RadimHub.slnx"))) { _kit = Path.Combine(folder.FullName, "migration", "archivist"); break; }
         if (args.Contains("--bench")) { Bench(work); return 0; }
 
-        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests];
+        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests];
         int failed = 0, skipped = 0;
+        string? only = args.FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
+        if (only != null) tests = [.. tests.Where(t => t.Name.Contains(only, StringComparison.Ordinal))];
         foreach (var (name, run) in tests)
         {
             _root = Path.Combine(Path.GetFullPath(work), "archivist-" + Guid.NewGuid().ToString("N"));

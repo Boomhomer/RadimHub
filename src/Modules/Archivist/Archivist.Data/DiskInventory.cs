@@ -4,6 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RadimHub.Archivist;
 
+/// <param name="Format">By the first bytes only, "bin" for anything that is no known image.</param>
 public sealed record DiskFile(string Path, long Length, string Sha256, string Format);
 
 /// <summary>Evidence of the files below one chosen folder. Reads only; links are reported, never followed.</summary>
@@ -25,7 +26,7 @@ public sealed record DiskInventory(IReadOnlyList<DiskFile> Files, IReadOnlyList<
         void Walk(string folder, string relative)
         {
             SafeFileHandle held;
-            try { held = MediaRoot.Directory(folder); }
+            try { held = FileHandle.Folder(folder); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problems.Add((relative, Reason(error))); return; }
             // Held while it is listed and entered, so it cannot become a link to another place.
             using (held)
@@ -62,7 +63,7 @@ public sealed record DiskInventory(IReadOnlyList<DiskFile> Files, IReadOnlyList<
             format ??= ImageFormat.Of(buffer.AsSpan(0, Math.Min(read, ImageFormat.HeaderBytes)));
             hash.AppendData(buffer, 0, read);
         }
-        return (length, Convert.ToHexStringLower(hash.GetHashAndReset()), format ?? "bin");
+        return (length, Convert.ToHexStringLower(hash.GetHashAndReset()), format ?? ImageFormat.Unknown);
     }
 
     private static string Reason(Exception error) => error switch { PathRefusedException refused => refused.Reason, FileNotFoundException => "changed", UnauthorizedAccessException => "accessDenied", _ => "unreadable" };
@@ -89,6 +90,7 @@ public sealed record DiskInventory(IReadOnlyList<DiskFile> Files, IReadOnlyList<
     /// <summary>Counts only.</summary>
     public JsonObject Summary() => new()
     {
+        ["recognizedFormat"] = Files.Count(f => f.Format != ImageFormat.Unknown), ["notRecognized"] = Files.Count(f => f.Format == ImageFormat.Unknown), ["empty"] = Files.Count(f => f.Length == 0), ["decoding"] = ImageFormat.NotVerified,
         ["complete"] = Complete, ["files"] = Files.Count, ["bytes"] = Files.Sum(f => f.Length), ["types"] = ImportPlan.Counts(Files.Select(f => f.Format)),
         ["distinctContents"] = Files.Select(f => f.Sha256).Distinct().Count(), ["problems"] = ImportPlan.Counts(Problems.Select(p => p.Reason))
     };

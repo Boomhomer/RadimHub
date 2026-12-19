@@ -6,7 +6,7 @@ Stav 19. 12. 2026, větev `feature/archivist-audit`. Určeno nezávislému revie
 
 | Část | Verdikt autora |
 | --- | --- |
-| **Migrační vrstva** | **GO k nezávislému review.** Všechny povinné syntetické testy prošly, kritický nález implementace nezůstal otevřený |
+| **Migrační vrstva** | **GO k nezávislému review.** Povinné syntetické testy prošly a nálezy AR03-RV-01 až 06 jsou uzavřené |
 | **Skutečná migrace** | **CONDITIONAL GO.** Skutečný katalog, prohlížeč ani složka sbírky nebyly otevřeny. Podmínky jsou v kapitole 12 |
 
 - Import je bezeztrátový vůči zdrojovému JSON. Důkaz se počítá při každém importu, ne jen v testech.
@@ -14,7 +14,7 @@ Stav 19. 12. 2026, větev `feature/archivist-audit`. Určeno nezávislému revie
 - Obrázky uložené jen v prohlížeči lze zachránit. Ověřeno na databázi, kterou vytvořila skutečná aplikace 1.7.0 v odděleném profilu.
 - Modul není v Shellu, nemá UI a žádná produkční verze se nezměnila.
 
-Jde o autorské ověření, nikoli o nezávislé review.
+Jde o autorské ověření, nikoli o nezávislé review. Nezávislé statické review vrátilo **CONDITIONAL GO** se šesti nálezy. Jejich ověření a opravy jsou v [kapitole 13](#13-ar-03-fix--nálezy-nezávislého-review). Kapitoly 4 až 9 popisují stav po opravách, není-li uvedeno jinak.
 
 ## 2. Schválené zadání
 
@@ -65,8 +65,10 @@ catalog.json
   source          aplikace, kontrakt 1.7.0, tvar (objekt/pole), SHA-256, velikost
   catalog         kořen 1.7.0 beze změny, včetně neznámých sekcí a polí
   identities[]    přidělené ID, sekce, důvod, původní pozice a původní hodnota
-  conflicts[]     druh, vlastník, pole, původní hodnota, kandidáti, stav, volba
+  conflicts[]     druh, vlastník, pole, původní hodnota, pořadí mezi shodnými vazbami a jejich počet,
+                  kandidáti, stav, volba
   setAside[]      sekce, pozice, druh, důvod, nezměněná hodnota
+                  katalog založený v Archivistu má kontrakt "created" a žádný otisk zdroje
   media           nepovinně výsledek konkordance vázaný na SHA-256 zdroje
 ```
 
@@ -112,9 +114,9 @@ Novější `schemaVersion` se odmítne a soubor se nezmění. Budoucí převod p
 
 ## 5. AR-03B – tok importu
 
-**Čtení → analýza a plán → výslovné provedení → ověření.** Analýza nic nezapisuje. Provedení vyžaduje číslo plánu, které je otiskem zdroje i výsledku.
+**Čtení → analýza a plán → výslovné provedení → ověření.** Analýza nic nezapisuje. Provedení vyžaduje číslo plánu, které je otiskem zdroje, katalogu včetně porovnání obrázků a zprávy o importu. Plán drží vlastní neměnné bajty.
 
-Zápis: ověření volného místa, dočasná složka vedle cíle, zápis s vynuceným uložením na disk, opětovné přečtení a kontrola, kontrola SHA-256 zdroje, přejmenování v rámci téhož disku, závěrečné ověření. Po selhání se smaže jen vlastní dočasná složka a jen soubory, které v ní nástroj vytvořil. Po náhlém vypnutí počítače může vedle cíle zůstat složka `.staging-…`. Nikdy nevypadá jako hotový výsledek a lze ji smazat.
+Zápis: ověření volného místa, dočasná složka vedle cíle, zápis s vynuceným uložením na disk, opětovné přečtení a kontrola, kontrola SHA-256 zdroje, přejmenování v rámci téhož disku, závěrečné ověření. Po selhání se smaže jen vlastní dočasná složka a jen soubory, které v ní nástroj vytvořil. Když to nelze prokázat, zbytek zůstane a nástroj to ohlásí. Po náhlém vypnutí počítače může vedle cíle zůstat složka `.staging-…`. Nikdy nevypadá jako hotový výsledek a lze ji smazat.
 
 Výsledek obsahuje `catalog.json`, `source.json` (bajtová kopie zdroje) a `import-report.json`. Konzole vypisuje jen počty a kódy. Podrobnosti s obsahem jdou pouze do souboru, který uživatel určí.
 
@@ -125,7 +127,7 @@ Výsledek obsahuje `catalog.json`, `source.json` (bajtová kopie zdroje) a `impo
 | 3 | Zdroj odmítnut (`syntax`, `encoding`, `duplicateName`, `tooDeep`, `tooLarge`, `notACatalogue`, `alreadyNative`…) |
 | 4 | Není nativní katalog, je novější nebo neplatný |
 | 5 | Cíl existuje nebo je nevhodný |
-| 6 | Jiné číslo plánu, změněný zdroj, média z jiného katalogu |
+| 6 | Jiné číslo plánu, změněný zdroj, porovnání obrázků z jiného katalogu nebo poškozené |
 | 7 | Ztráty exportu nebyly potvrzeny |
 | 8 | Málo místa nebo obsazený port |
 | 9 | Neúplný výsledek, stav UNKNOWN nebo neúspěšná kontrola |
@@ -139,12 +141,12 @@ Tři nezávislé zdroje. Nedostupný zdroj je **neznámý, ne prázdný**.
 | Zdroj | Co dokazuje | Postup |
 | --- | --- | --- |
 | Katalog | Jen deklarace | Strany záznamu i součástí, klíče, cesty, názvy |
-| Disk | Existence, formát podle obsahu, velikost, SHA-256 | Pouze čtení pod jednou zvolenou složkou |
-| Prohlížeč | Přesné bajty a klíče | Místní stránka na původní adrese, kterou uživatel otevře ve svém prohlížeči |
+| Disk | Existence, velikost, SHA-256 a formát podle prvních bajtů. Ne čitelnost obrázku | Pouze čtení pod jednou zvolenou složkou |
+| Prohlížeč | Přesné bajty a klíče z jednoho okamžiku. Ne čitelnost obrázku | Místní stránka na původní adrese, kterou uživatel otevře ve svém prohlížeči |
 
-**Export z prohlížeče.** Databáze je přístupná jen z adresy `http://localhost:8000`. Nástroj proto na ní po ukončení původní aplikace spustí malý server s jedinou stránkou pod náhodnou adresou. Stránka nejdřív zjistí, zda databáze existuje, otevře ji bez čísla verze a čte jen v transakcích `readonly`. Bajty posílá na tento počítač, kde se jejich otisk porovná s otiskem spočteným v prohlížeči. Názvy souborů jsou pořadová čísla, přípona se určuje z obsahu. Nástroj žádný prohlížeč nespouští ani se nepřipojuje k profilu.
+**Export z prohlížeče.** Databáze je přístupná jen z adresy `http://localhost:8000`. Nástroj proto na ní po ukončení původní aplikace spustí malý server s jedinou stránkou pod náhodnou adresou. Stránka nejdřív zjistí, zda databáze existuje, otevře ji bez čísla verze a čte jen v transakcích `readonly`. Klíče i odkazy na obrázky získá jednou transakcí, tedy z jednoho okamžiku, a po zkopírování všechny hodnoty přečte a porovná znovu. Bajty posílá na tento počítač, kde se jejich otisk porovná s otiskem spočteným v prohlížeči. Názvy souborů jsou pořadová čísla, přípona se určuje z obsahu. Nástroj žádný prohlížeč nespouští ani se nepřipojuje k profilu.
 
-Stavy konkordance: `bothMatch`, `bothConflict`, `browserOnly`, `diskOnly`, `browserDiskUnknown`, `diskBrowserUnknown`, `embedded`, `missing` (jen po prověření všech zdrojů), `invalidReference`, `unresolved`. Zvlášť se vypisují osiřelé obrázky, náhledy a soubory. Příznaky označí sdílený a konceptový klíč, klíč cizího záznamu, náhled místo originálu, poškozený obrázek nebo rozdílnou velikost písmen. Shoda názvu či obsahu je jen nápověda, vazbu nevytvoří. Originál v konfliktu vybírá uživatel.
+Stavy konkordance: `bothMatch`, `bothConflict`, `browserOnly`, `diskOnly`, `browserDiskUnknown`, `diskBrowserUnknown`, `embedded` (jen deklarováno v katalogu), `doubtful` (bajty existují, ale nejsou známým obrázkem, jsou prázdné nebo jde o náhled), `missing` (jen po prověření všech zdrojů), `invalidReference`, `unresolved`. Zvlášť se vypisují osiřelé obrázky, náhledy a soubory. Příznaky označí sdílený a konceptový klíč, klíč cizího záznamu, náhled místo originálu, poškozený obrázek nebo rozdílnou velikost písmen. Shoda názvu či obsahu je jen nápověda, vazbu nevytvoří. Originál v konfliktu vybírá uživatel.
 
 **Ověřeno skutečným prohlížečem.** Původní aplikace 1.7.0 v novém prázdném profilu Edge uložila obrázky přes vlastní formulář, včetně třetí strany dopisu a obálky. Nástroj je zkopíroval bajtově přesně a databáze byla před exportem i po něm shodná. Přerušený přenos nezanechal žádný výsledek. Prázdný profil dal `UNKNOWN` a databáze v něm nevznikla.
 
@@ -171,7 +173,7 @@ Původní cesta je jen údaj. Použije se teprve cesta, která projde textovou k
 
 - **Pevný odkaz (hard link)** nelze odlišit od běžného souboru. Čtení je neškodné, nástroj do médií nikdy nezapisuje.
 - **Mezi inventurou a pozdějším použitím** se soubor může změnit. Proto má každý záznam SHA-256 a další etapa ho musí před použitím znovu ověřit.
-- **Při zápisu** se vytvářejí soubory podle cesty v dočasné složce s náhodným názvem. Program se stejnými právy by ji mohl vyměnit mezi vytvořením a přejmenováním. Rodič je po celou dobu držený a výsledek se ověřuje identitou složky i otisky, takže by se záměna odhalila, ne vždy předešla.
+- **Při zápisu** jsou rodič, dočasná složka i podsložky otevřené a nelze je přejmenovat ani smazat. Zbytková okna jsou popsaná v [kapitole 13](#zbytková-omezení-zápisu).
 - **Přejmenování a výpadek proudu.** Obsah souborů je vynuceně uložený, okamžik zápisu přejmenování na disk řídí Windows. Po výpadku může zůstat jen dočasná složka, nikdy neúplný cíl pod konečným názvem.
 
 ## 9. AR-03F – testy
@@ -180,9 +182,9 @@ Windows 11, .NET SDK 10.0.405, runtime 10.0.16, Node 24.23.0, Edge, Release x64,
 
 | Sada | Příkaz | Výsledek |
 | --- | --- | --- |
-| Migrační testy | `RadimHub.Archivist.Tests.exe <složka>` | **40 PASS, 0 FAIL, 0 SKIP** |
+| Migrační testy | `RadimHub.Archivist.Tests.exe <složka>` | Původně 40 PASS. Po opravách **55 PASS, 0 FAIL, 0 SKIP** |
 | Inspektor | `node --test inspect.test.js` | **6 PASS** |
-| Záchrana ze skutečné databáze prohlížeče | `node --test browser.test.js` | **5 scénářů PASS** |
+| Záchrana ze skutečné databáze prohlížeče | `node --test browser.test.js` | Původně 5 scénářů. Po opravách **11 scénářů PASS** |
 | Původní kód 1.7.0 nad fixtures a nad naším exportem | `baseline.js` | Všechny výstupy shodné s `expected/` |
 | Živé UI 1.7.0 | `ui-baseline.js` | Zaznamenáno, žádná neošetřená chyba |
 
@@ -266,9 +268,48 @@ Prosté zrcadlo bez mazání z auditu **není rovnocenné verzované záloze**: 
 
 Do té doby **nemazat data prohlížeče pro `http://localhost:8000`** ani nepoužívat v původní aplikaci založení nové sbírky, které databázi obrázků maže. Kontrakt byl odvozen ze zdrojů, skutečný soubor může obsahovat tvar, který syntetická data neznají. Takový případ skončí karanténou, konfliktem nebo odmítnutím, ne tichou ztrátou.
 
+## 13. AR-03-FIX – nálezy nezávislého review
+
+Všech šest nálezů se proti commitu `7d6977a` **potvrdilo**. Nové testy byly nejdřív spuštěny na nezměněném kódu a teprve potom se opravovalo. Testy jsou v [ReviewTests.cs](../tests/RadimHub.Archivist.Tests/ReviewTests.cs), prohlížeč v [browser.test.js](../migration/archivist/tools/browser.test.js).
+
+| Nález | Doloženo na původním kódu | Oprava | Stav |
+| --- | --- | --- | --- |
+| **AR03-RV-01** zápis a úklid | Soubor se zapsal za odkaz, úklid za odkazem mazal a smazal i cizí soubor stejného jména. Cizí obsah vyměněný těsně před přejmenováním se publikoval | Držené handly složek, kontrola před každým zápisem, přejmenování i mazání přes handle, mazání jen podle identity souboru, úplná kontrola po přejmenování | **Uzavřeno**, 6 testů |
+| **AR03-RV-02** opakované vazby | Volba shodná s původní hodnotou posunula další konflikt na cizí vazbu. Změněný seznam i titulní položka se přepsaly bez varování | Adresa je pořadí mezi shodnými hodnotami a jejich počet. Po každé volbě se přepočítá ze skutečných pozic, při neshodě `linkChanged` | **Uzavřeno**, 2 testy, 3 840 kombinací pořadí a voleb |
+| **AR03-RV-03** snímek databáze | Změna hodnoty pod stejným klíčem dala `complete`. Přidání a smazání klíče původní kód poznal | Klíče i obrázky z jediné transakce, na konci druhé čtení všech hodnot. Bez něj je export neúplný (`consistencyNotProven`) | **Uzavřeno**, 6 scénářů v prohlížeči a 1 test |
+| **AR03-RV-04** platnost obrázku | Textový soubor s příponou JPG byl `bothMatch` a byl ve sloupci `verifiedSources` | Stav `doubtful`, důvod v příznaku, všude `decoding: notVerified`, sloupec přejmenován na `sources` | **Uzavřeno**, 1 test |
+| **AR03-RV-05** jeden snímek exportu | Export zapsal jiné bajty, než ověřil. Poškozená zpráva o importu prošla | Všechny soubory se čtou najednou při zákazu zápisu, kontrolují se a zapisují tytéž bajty. Společná kontrola pro CLI i modul | **Uzavřeno**, 3 testy |
+| **AR03-RV-06** neměnný plán | Změna vstupního pole a vráceného katalogu změnila zapisovaná data. `apply` převedl souhlas s plánem bez obrázků na plán s nimi | Vlastní kopie, číslo plánu zahrnuje všechny tři soubory, `analyze --concordance`, převod souhlasu odstraněn | **Uzavřeno**, 2 testy |
+
+**Upřesnění.** U RV-02 byla příčina širší, než nález popisuje: zvolené ID se může shodovat s původní hodnotou *jiného* konfliktu ve stejném seznamu a jeho pořadí se musí zvýšit. U RV-03 není potřeba držet transakci během přenosu. Objekt `Blob` získaný z databáze je neměnný odkaz na data, takže jediná krátká transakce dá snímek jednoho okamžiku a obrázky se přitom nenačítají do paměti.
+
+**Rozlišení stavu složky katalogu:** `AsImported`, `Edited` (platný model, zdroj i zpráva v pořádku), `Created` (bez importu). Vady mají kódy `sourceDamaged`, `reportDamaged`, `foreignCatalog` a `invalidNative`. Selhání po vzniku cíle má kód `verifyFailed` a konzole připojí `targetCreated`. Zrušení po přejmenování už výsledek nemění.
+
+**Změny výstupů.** Číslo plánu a `import-report.json` se proti AR-03 změnily, katalogy vytvořené původním nástrojem (jen syntetické) je potřeba importovat znovu. Verze formátu zůstává 1, protože formát nebyl vydán.
+
+### Zbytková omezení zápisu
+
+- **Přejmenování složky.** Windows nedovolí přejmenovat složku s otevřenými podsložkami. Na okamžik přejmenování se proto uvolní. Po něm se znovu porovná identita a otisk každého souboru i úplnost obsahu. Při neshodě se složka přes stále držený handle vrátí pod dočasný název a cíl nevznikne.
+- **Prázdná složka** se dá změnit na odkaz i při otevřeném handlu. Kontroluje se těsně před vytvořením souboru a znovu na vytvořeném souboru, ještě než se do něj cokoli zapíše. V nejhorším případě vznikne za odkazem prázdný soubor, který se hned smaže přes vlastní handle.
+- **Poškozený obsah obrázku** za správnou hlavičkou se nepozná. Dekódování patří do AR-06, proto žádný výstup netvrdí, že je obrázek použitelný.
+- **Administrátor nebo ovladač** může tato pravidla obejít. Nástroj se proti nim nebrání.
+
+### Výkon po opravách
+
+10 000 záznamů, disk D, medián z 5 běhů. Počítač byl v tomto měření celkově pomalejší (prosté čtení 321 ms proti 282 ms).
+
+| Operace | AR-03 | Po opravách |
+| --- | ---: | ---: |
+| Otevření nativního katalogu | 356 ms | 424 ms |
+| Analýza s důkazem | 2,9 s | 3,4 s |
+| Provedení importu | 3,3 s | 1,9 s |
+| Otevřený katalog v paměti | 142 MiB | 110 MiB |
+
+Provedení je rychlejší, protože se důkaz bezeztrátovosti neopakuje nad stejnými bajty. Export z prohlížeče čte každý obrázek dvakrát.
+
 ## Stav předání
 
-**Hotovo:** AR-REVIEW a AR-03A až AR-03F na syntetických datech.
+**Hotovo:** AR-REVIEW, AR-03A až AR-03F a AR-03-FIX na syntetických datech. Všech šest nálezů review je uzavřeno.
 
 **Otevřené:** formální R1 a R2, R4 před AR-07, R5 před skutečnou migrací, případné RH-ID.
 
@@ -276,4 +317,4 @@ Do té doby **nemazat data prohlížeče pro `http://localhost:8000`** ani nepou
 
 **Na jiném počítači** je potřeba sestavit `migration/archivist/cli` a testy. Testy s původní aplikací potřebují kopii referenčního commitu. Postup je v README.
 
-**Další krok:** nezávislé review AR-03. AR-04 nezahajovat bez schválení.
+**Další krok:** AR-04 podle [jejího dokumentu](ARCHIVIST_AR04.md).

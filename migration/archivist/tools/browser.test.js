@@ -134,6 +134,50 @@ test("rescue from the real database of 1.7.0", { skip: missing, timeout: 180000 
     assert.equal(fs.existsSync(at("interrupted")), false);
   });
 
+  // RV-03: the old application left open in another tab. Every change happens after the first image was already copied.
+  const changes = {
+    "a value replaced under the same key": { change: `s.put(new Blob([new Uint8Array([9, 9, 9])], { type: "image/jpeg" }), "P000001_front")`, reason: "valueChangedMeanwhile" },
+    "a value replaced by one of the same size": { change: `s.put(new Blob([new Uint8Array([3, 2, 1])], { type: "image/jpeg" }), "P000099_front")`, reason: "valueChangedMeanwhile" },
+    "a key added": { change: `s.put(new Blob(["x"]), "P000777_front")`, reason: "keysChangedMeanwhile" },
+    "a key deleted": { change: `s.delete("P000099_front")`, reason: "keysChangedMeanwhile" },
+    "one key exchanged for another": { change: `(s.delete("P000099_front"), s.put(new Blob(["x"]), "P000098_front"))`, reason: "keysChangedMeanwhile" },
+  };
+  const original = `new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" })`;
+  const write = (action) => `new Promise((ok, no) => { const r = indexedDB.open("postcard-images"); r.onerror = no; r.onsuccess = () => { const db = r.result, tx = db.transaction("images", "readwrite"), s = tx.objectStore("images"); ${action}; tx.oncomplete = () => { db.close(); ok(true); }; tx.onabort = no; }; })`;
+  let n = 0;
+  for (const [name, { change, reason }] of Object.entries(changes)) await t.test("a database in use is never a complete export: " + name, async () => {
+    const target = "changed-" + ++n, saved = `window.__front`;
+    const run = await exporter(target, async (page, r) => {
+      await page.run(`new Promise((ok) => { const q = indexedDB.open("postcard-images"); q.onsuccess = () => { const g = q.result.transaction("images", "readonly").objectStore("images").get("P000001_front"); g.onsuccess = () => { ${saved} = g.result; q.result.close(); ok(true); }; }; })`);
+      await page.run(`(() => { const real = window.fetch; let blobs = 0; window.fetch = async (url, o) => { if (String(url).includes("/blob") && ++blobs === images_total) await ${write(change)}; return real(url, o); }; var images_total = ${images.length}; document.getElementById("start").click(); })()`);
+      await page.until(`document.body.dataset.result`);
+      const result = await page.run(`document.body.dataset.result`);
+      await page.run(write(`s.put(${saved}, "P000001_front"); s.put(${original}, "P000099_front"); s.delete("P000777_front"); s.delete("P000098_front")`));
+      assert.equal(result, "incomplete");
+      await r.done;
+      await browser.closePage(page);
+    });
+    assert.equal(run.code, 9, run.err);
+    const manifest = JSON.parse(fs.readFileSync(at(target, "manifest.json")));
+    assert.equal(manifest.complete, false);
+    assert.ok(manifest.problems.some((p) => p.reason === reason), JSON.stringify(manifest.problems));
+    // What was copied is still the one moment at the start, not a mixture.
+    for (const e of manifest.entries) assert.equal(e.sha256, images.find((i) => i.key === e.key).sha256, e.key);
+    assert.equal((await cli("browser-verify", at(target))).code, 9);
+  });
+
+  await t.test("an aborted reading transaction publishes nothing", async () => {
+    await exporter("aborted", async (page, r) => {
+      await page.run(`(() => { const real = IDBDatabase.prototype.transaction; let n = 0; IDBDatabase.prototype.transaction = function (...a) { const tx = real.apply(this, a); if (++n === 2) tx.abort(); return tx; }; document.getElementById("start").click(); })()`);
+      await page.until(`document.body.dataset.result`);
+      assert.equal(await page.run(`document.body.dataset.result`), "failed");
+      await r.done;
+      assert.notEqual(r.code, 0);
+      await browser.closePage(page);
+    });
+    assert.equal(fs.existsSync(at("aborted")), false);
+  });
+
   await t.test("the database is the same before and after", async () => {
     reference = await serveReference(REF, port);
     const probe = await browser.page(address + "style.css"); // the origin without starting the application

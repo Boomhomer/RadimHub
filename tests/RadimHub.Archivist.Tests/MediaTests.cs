@@ -81,7 +81,7 @@ internal static partial class Program
     }
 
     private static JsonObject Begin(int keys) => new() { ["version"] = 1, ["stores"] = new JsonArray("images"), ["keyCount"] = keys };
-    private static JsonObject Finish(params string[] problems) => new() { ["problems"] = new JsonArray([.. problems.Select(p => (JsonNode)new JsonObject { ["ordinal"] = 0, ["reason"] = p })]) };
+    private static JsonObject Finish(int rechecked, params string[] problems) => new() { ["problems"] = new JsonArray([.. problems.Select(p => (JsonNode)new JsonObject { ["ordinal"] = 0, ["reason"] = p })]), ["recheckedKeys"] = rechecked };
 
     /// <summary>Plays the part of the page. The real page in a real browser is covered by tools/browser.test.js.</summary>
     private static BrowserExport Exported(string target, (string Key, byte[] Bytes)[] blobs, params string[] problems)
@@ -92,7 +92,7 @@ internal static partial class Program
         Equal(HttpStatusCode.OK, page.Post("/begin", Begin(blobs.Length + problems.Length)).Result, "begin");
         foreach (var (key, bytes) in blobs) Equal(HttpStatusCode.OK, page.Blob(key, bytes).Result, key);
         Check(!Directory.Exists(target), "published before the end");
-        Equal(HttpStatusCode.OK, page.Post("/finish", Finish(problems)).Result, "finish");
+        Equal(HttpStatusCode.OK, page.Post("/finish", Finish(blobs.Length + problems.Length, problems)).Result, "finish");
         Equal(new BrowserExportResult(true, problems.Length == 0, blobs.Length, null), run.Result, "result");
         return BrowserExport.Load(target);
     }
@@ -106,7 +106,7 @@ internal static partial class Program
         // The file names are generated; a key is data and never becomes a path.
         Equal("000001.jpg 000002.png 000003.webp 000004.tif 000005.bin 000006.jpg", string.Join(' ', Directory.GetFiles(At("export", "blobs")).Select(Path.GetFileName).Order(StringComparer.Ordinal)), "names");
         for (int i = 0; i < blobs.Length; i++) Check(File.ReadAllBytes(At("export", "blobs", export.Blobs[i].File)).AsSpan().SequenceEqual(blobs[i].Item2), "bytes of " + blobs[i].Item1);
-        Equal((5, 1), ((int)export.Summary()["originals"]!, (int)export.Summary()["thumbnails"]!), "summary");
+        Equal((5, 1), ((int)export.Summary()["originalKeys"]!, (int)export.Summary()["thumbnailKeys"]!), "summary");
         Equal(1, Directory.GetFileSystemEntries(_root).Length, "staging left behind");
         var partial = Exported(At("partial"), blobs[..2], "blobNotReadable");
         Check(!partial.Complete && partial.Problems.SequenceEqual(["blobNotReadable"]), "a database with an unreadable blob is incomplete");
@@ -183,7 +183,7 @@ internal static partial class Program
         var catalog = Catalog(
             Record("both", Front("both_front", "d/both.jpg")), Record("conflict", Front("conflict_front", "d/conflict.jpg")), Record("browser", Front("browser_front")), Record("browserPath", Front("browserPath_front", "d/gone.jpg")),
             Record("disk", Front("disk_front", "d/disk.jpg")), Record("diskOnlyPath", Front("", "d/plain.jpg")), Record("missing", Front("missing_front", "d/missing.jpg")), Record("unsafe", Front("", "../x.jpg")),
-            Record("unsafeKey", Front("unsafeKey_front", "C:/x.jpg")), Record("name", Front(name: "sken.jpg")), Record("embedded", "\"imageFront\":\"data:image/png;base64,AA==\""), Record("damaged", Front("damaged_front")), Record("none", Front()));
+            Record("unsafeKey", Front("unsafeKey_front", "C:/x.jpg")), Record("name", Front(name: "sken.jpg")), Record("embedded", "\"imageFront\":\"data:image/png;base64,iVBORw0KGgo=\""), Record("damaged", Front("damaged_front")), Record("none", Front()));
         var disk = Disk(("d/both.jpg", a), ("d/conflict.jpg", a), ("d/disk.jpg", b), ("d/plain.jpg", b), ("sken/SKEN.jpg", b));
         var browser = Browser(("both_front", a), ("conflict_front", b), ("browser_front", a), ("browserPath_front", Image("jpg", 3)), ("unsafeKey_front", a), ("damaged_front", a));
         browser = browser with { Blobs = [.. browser.Blobs.Select(x => x.Key == "damaged_front" ? x with { Damaged = true } : x)] };
@@ -219,7 +219,7 @@ internal static partial class Program
         var catalog = Catalog(Record("A", Front("-imageFront")), Record("B", Front("-imageFront")), Record("C", Front("OLD_front")), Record("D", Front("D_front-thumb")), Record("E", Front("E_front", "e.jpg")), Record("F", Front("", "E.JPG")),
             Record("G", "\"imageFrontKey\":\"G_front\",\"imageFrontThumbKey\":\"G_front-thumb\""), Record("H", Front("", "D:\\\\Sbirka\\\\h\\\\h.jpg")), Record("L", pages));
         var browser = Browser(("-imageFront", a), ("OLD_front", a), ("D_front-thumb", b), ("E_front", a), ("img:e.jpg", b), ("G_front-thumb", c), ("L_envelope-1_front", a), ("L_envelope-1_back", a), ("ztraceny_front", b), ("ztraceny_front-thumb", c));
-        var disk = Disk(("e.jpg", a), ("h/h.jpg", c), ("navic.jpg", b), ("poznamka.txt", Utf8("abcd")), ("X.jpg", a), ("x.jpg", b));
+        var disk = Disk(("e.jpg", a), ("h/h.jpg", Image("jpg", 4)), ("navic.jpg", b), ("poznamka.txt", Utf8("abcd")), ("X.jpg", a), ("x.jpg", b));
         var result = Concordance.Build(catalog, disk, browser);
         var slots = result.Slots.ToDictionary(s => $"{s.Slot.RecordId}{(s.Slot.IsPage ? s.Slot.Role : "")}");
         Check(slots["A"].Flags.SequenceEqual(["sharedKey", "draftKey"]) && slots["B"].Flags.SequenceEqual(["sharedKey", "draftKey"]) && slots["A"].Status == SlotStatus.BrowserOnly, "one draft key for two records");
@@ -251,7 +251,7 @@ internal static partial class Program
         var concordance = Concordance.Build(plan.Catalog, Disk(("foto/Žluťoučký kůň – 📷.webp", Image("webp", 1))), Browser(("P000001_front", Image("jpg", 1))));
         Equal(1, concordance.Slots.Count(s => s.Status == SlotStatus.DiskOnly), "Unicode path");
         Save("media.json", StrictJson.Write(concordance.Details()));
-        Equal(0, Run("apply", path, "--plan", plan.Id, "--target", At("out"), "--concordance", At("media.json")).Code, "apply with media");
+        Equal(0, Run("apply", path, "--plan", ImportPlan.Create(source, concordance.Details()).Id, "--target", At("out"), "--concordance", At("media.json")).Code, "apply with media");
         var loaded = CatalogFolder.Verify(At("out"));
         Check(loaded.Unchanged && loaded.Catalog.Media!["media"]!.AsArray().Count == 8, "media in the catalogue");
         CatalogFolder.Export(At("out"), At("copy"));

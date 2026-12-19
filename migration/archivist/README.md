@@ -82,7 +82,7 @@ node migration/archivist/tools/inspect.js "C:\cesta\k\exportu.json"
 Spustit až po výslovném souhlasu uživatele (R5). Nic se nemaže ani nemění v původní aplikaci, prohlížeči ani složce obrázků. `$safe` musí být složka na místním disku **mimo Git repozitář** a s dostatkem místa pro celou sbírku.
 
 1. V původní aplikaci uložte aktuální katalog tlačítkem **Export vše**. Data prohlížeče nemažte a nezakládejte novou sbírku.
-2. Ukončete server původní aplikace (Ctrl+C v jeho okně), aby se uvolnil port 8000.
+2. Ukončete server původní aplikace (Ctrl+C v jeho okně), aby se uvolnil port 8000, a **zavřete všechny její záložky a okna**. Otevřená záložka pracuje dál i bez serveru a může databázi měnit. Nástroj takovou změnu pozná a export označí jako neúplný (`valueChangedMeanwhile`, `keysChangedMeanwhile`), stačí ho pak zopakovat do nové složky.
 3. Spusťte export. Vypíše adresu začínající `http://localhost:8000/`.
 
    ```powershell
@@ -97,10 +97,12 @@ Spustit až po výslovném souhlasu uživatele (R5). Nic se nemaže ani nemění
    $export = "$safe\export.json"                                                   # kopie souboru z kroku 1
    & $tool browser-verify "$safe\prohlizec"
    & $tool disk "D:\cesta\ke\slozce\obrazku" --out "$safe\disk.json"
-   & $tool analyze $export --details "$safe\analyza.json"
    & $tool concordance $export --disk "$safe\disk.json" --browser "$safe\prohlizec" --out "$safe\konkordance.json"
+   & $tool analyze $export --concordance "$safe\konkordance.json" --details "$safe\analyza.json"   # vypíše planId včetně obrázků
    & $tool apply $export --plan <planId> --target "$safe\katalog" --concordance "$safe\konkordance.json"
    ```
+
+   Číslo plánu zahrnuje i připojené porovnání obrázků. Číslo z analýzy bez něj neplatí a `apply` ho odmítne.
 
    Pokud katalog obsahuje staré absolutní cesty, přidejte ke `concordance` volbu `--remap "C:\stara\slozka"`.
 

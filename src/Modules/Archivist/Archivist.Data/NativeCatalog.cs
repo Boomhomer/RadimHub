@@ -13,7 +13,7 @@ public sealed class NativeCatalog
     public const string Format = "radimnexus.archivist.catalog";
     public const int SchemaVersion = 1;
     /// <summary>The envelope wraps the source a few levels deeper than the source itself may be.</summary>
-    private const int MaxDepth = StrictJson.MaxDepth + 8;
+    internal const int MaxDepth = StrictJson.MaxDepth + 8;
 
     private NativeCatalog(JsonObject root) => Root = root;
 
@@ -28,6 +28,13 @@ public sealed class NativeCatalog
     public JsonArray Records => Catalog["postcards"]!.AsArray();
     public JsonArray Collections => Catalog["collections"] as JsonArray ?? [];
     public IEnumerable<CatalogItem> Items => Records.Select(r => new CatalogItem(r!.AsObject()));
+
+    private const string CreatedHere = "created";
+    /// <summary>Started empty in this application, so there is no source and no report of an import.</summary>
+    public bool IsCreated => StrictJson.Text(Source["contract"]) == CreatedHere;
+
+    public static NativeCatalog CreateEmpty() => Create(new() { ["application"] = "RadimNexus", ["contract"] = CreatedHere, ["shape"] = "object" },
+        new() { ["postcards"] = new JsonArray(), ["collections"] = new JsonArray() }, [], [], [], null);
 
     internal static NativeCatalog Create(JsonObject source, JsonObject catalog, JsonArray identities, JsonArray conflicts, JsonArray setAside, JsonObject? media)
     {
@@ -103,29 +110,46 @@ public sealed class NativeCatalog
         return bare;
     }
 
-    /// <summary>Applies the user's decision about one link. The original value stays in the conflict entry.</summary>
+    /// <summary>
+    /// Applies the user's decision about one link. The original value stays in the conflict entry. A conflict addresses its link
+    /// as the n-th of the links with the same original value and remembers how many there were. When that count differs, the
+    /// address is no longer certain and the decision is refused; the collection must be analysed again.
+    /// </summary>
     public void ResolveLink(string conflictId, string recordId)
     {
         var conflict = Conflicts.Select(c => c!.AsObject()).FirstOrDefault(c => StrictJson.Text(c["id"]) == conflictId && StrictJson.Text(c["state"]) == "open" && c.ContainsKey("field"))
             ?? throw new MigrationException("unknownConflict", "Otevřený konflikt vazby s tímto ID neexistuje.");
-        if (!conflict["candidates"]!.AsArray().Any(c => StrictJson.Text(c) == recordId) || !Records.Any(r => StrictJson.Text(r!["id"]) == recordId))
+        if (conflict["candidates"] is not JsonArray candidates || !candidates.Any(c => StrictJson.Text(c) == recordId) || !Records.Any(r => StrictJson.Text(r!["id"]) == recordId))
             throw new MigrationException("notACandidate", "Zvolený záznam není mezi kandidáty konfliktu.");
-        var owner = Collections.Select(c => c!.AsObject()).First(c => StrictJson.Text(c["id"]) == StrictJson.Text(conflict["owner"]));
-        string field = conflict["field"]!.GetValue<string>();
-        if (field == "coverPostcardId") owner[field] = recordId;
+        var owner = Collections.Select(c => c!.AsObject()).FirstOrDefault(c => StrictJson.Text(c["id"]) == StrictJson.Text(conflict["owner"])) ?? throw Changed();
+        if (StrictJson.Text(conflict["field"]) == "coverPostcardId")
+        {
+            if (!owner.TryGetPropertyValue("coverPostcardId", out var cover) || !StrictJson.Identical(cover, conflict["value"])) throw Changed();
+            owner["coverPostcardId"] = recordId;
+        }
         else
         {
-            var links = owner[field]!.AsArray();
-            // The same raw value can repeat; the conflict keeps its own position among the repetitions.
-            int skip = conflict["occurrence"]!.GetValue<int>(), at = -1;
-            for (int i = 0; i < links.Count && at < 0; i++) if (StrictJson.Identical(links[i], conflict["value"]) && skip-- == 0) at = i;
-            if (at < 0) throw new MigrationException("linkChanged", "Vazba se od importu změnila.");
+            if (owner["postcardIds"] is not JsonArray links || Position(links, conflict) is not { } at) throw Changed();
+            // The change can remove or add a repetition for the other open conflicts of this list, so all of them get their
+            // address again from the position that they had before. One that was already lost stays lost.
+            var others = Conflicts.Select(c => c!.AsObject()).Where(c => c != conflict && StrictJson.Text(c["state"]) == "open" && StrictJson.Text(c["field"]) == "postcardIds" &&
+                StrictJson.Text(c["owner"]) == StrictJson.Text(conflict["owner"])).Select(c => (Conflict: c, At: Position(links, c))).ToArray();
             links[at] = recordId;
-            foreach (var other in Conflicts.Select(c => c!.AsObject()).Where(c => c != conflict && StrictJson.Text(c["state"]) == "open" && StrictJson.Text(c["field"]) == field &&
-                StrictJson.Text(c["owner"]) == StrictJson.Text(conflict["owner"]) && StrictJson.Identical(c["value"], conflict["value"]) && c["occurrence"]!.GetValue<int>() > conflict["occurrence"]!.GetValue<int>()))
-                other["occurrence"] = other["occurrence"]!.GetValue<int>() - 1;
+            foreach (var (other, position) in others)
+            {
+                other["occurrence"] = position is { } p ? links.Take(p).Count(l => StrictJson.Identical(l, other["value"])) : 0;
+                other["repetitions"] = position == null ? 0 : links.Count(l => StrictJson.Identical(l, other["value"]));
+            }
         }
         conflict["state"] = "resolved";
         conflict["chosen"] = recordId;
+
+        static MigrationException Changed() => new("linkChanged", "Vazba se od rozboru změnila. Nic nebylo upraveno, sbírku je potřeba rozebrat znovu.");
+        static int? Position(JsonArray links, JsonObject conflict)
+        {
+            var same = Enumerable.Range(0, links.Count).Where(i => StrictJson.Identical(links[i], conflict["value"])).ToArray();
+            return Whole(conflict["repetitions"]) == same.Length && Whole(conflict["occurrence"]) is { } n && n >= 0 && n < same.Length ? same[n] : null;
+        }
+        static int? Whole(JsonNode? value) => StrictJson.Kind(value) == JsonValueKind.Number && int.TryParse(value!.ToJsonString(), out int number) ? number : null;
     }
 }
