@@ -435,10 +435,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
         if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
         ShowDiagnostics();
         ShowMedia();
-        ShowManager();
         _filters.Fill(done.Index.Search);
         ShowQuery();
         ShowResults(done.Results, page: null, goTo);
+        ShowManager();
         ShowState();
         CheckPendingRenameJournal();
         if (changed) _ = Answer(); // the user typed while the catalogue was being read

@@ -78,6 +78,10 @@ internal static partial class ArchivistTests
         Ui("AR-06B: map performance on 3 000 records with 1 000 GPS markers", MapPerformance3kWith1kMarkers);
         Ui("AR-06B: map and location picker layout and screenshots in light and dark themes at 1280x860 and 840x600", MapLayoutAndScreenshots);
         Ui("AR-06B: small online OSM tile smoke check (1 tile, compliant User-Agent, no Referer)", MapOnlineSingleTileSmoke);
+        Ui("AR06B-RV-01: LocationPickerDialog no-op confirm does not dirty draft; separate GPS/heading edits preserve precision and missing optional fields", MapRv01LocationPickerNoOpAndSeparateEdits);
+        Ui("AR06B-RV-02: MapCanvas offline -> online automatic recovery without restart, bounded failure cache and no repaint request storm", MapRv02OfflineToOnlineRecovery);
+        Ui("AR06B-RV-04: antimeridian FitToMarkers, repeated-world ScreenToLatLon, LatLonToScreen and wedge across +-180", MapRv04AntimeridianUi);
+        Ui("AR06B-RV-05: MapView resets selection on catalog switch, updates co-located group on filter/GPS change and closes stale card", MapRv05StaleSelectionAndCatalogSwitch);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

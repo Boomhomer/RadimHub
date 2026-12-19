@@ -193,8 +193,46 @@ public sealed class RecordDraft
     public double? ViewFov => CatalogItem.Number(Value("viewFov"));
     public double? ViewRange => CatalogItem.Number(Value("viewRange"));
     public bool CanEditLocation => CanEdit("location.latitude") && CanEdit("location.longitude");
+    public bool CanEditHeading => CanEdit("viewHeading") && CanEdit("viewFov") && CanEdit("viewRange");
 
-    /// <summary>Sets or clears GPS coordinates in the draft without touching other location fields or the catalogue on disk.</summary>
+    /// <summary>Applies only the explicitly changed fields of <see cref="GeoEdit"/> without rounding or touching unchanged fields.</summary>
+    public void ApplyGeo(GeoEdit edit)
+    {
+        if (!edit.AnyChanged) return;
+        if (edit.LocationChanged && CanEditLocation)
+            SetLocation(edit.Latitude, edit.Longitude);
+        if (CanEditHeading)
+        {
+            if (edit.HeadingChanged)
+            {
+                if (edit.ViewHeading is { } h)
+                {
+                    if (!double.IsFinite(h)) throw new ArgumentOutOfRangeException(nameof(edit));
+                    SetNumber("viewHeading", GeoMath.NormalizeHeading(h));
+                }
+                else
+                {
+                    SetNumber("viewHeading", null);
+                    if (edit.FovChanged || edit.ViewFov == null) SetNumber("viewFov", null);
+                    if (edit.RangeChanged || edit.ViewRange == null) SetNumber("viewRange", null);
+                }
+            }
+            if (edit.FovChanged && (!edit.HeadingChanged || edit.ViewHeading != null))
+            {
+                if (edit.ViewFov is { } f && (!double.IsFinite(f) || f < GeoMath.MinFovDegrees || f > GeoMath.MaxFovDegrees))
+                    throw new ArgumentOutOfRangeException(nameof(edit));
+                SetNumber("viewFov", edit.ViewFov);
+            }
+            if (edit.RangeChanged && (!edit.HeadingChanged || edit.ViewHeading != null))
+            {
+                if (edit.ViewRange is { } r && (!double.IsFinite(r) || r < GeoMath.MinRangeMeters || r > GeoMath.MaxRangeMeters))
+                    throw new ArgumentOutOfRangeException(nameof(edit));
+                SetNumber("viewRange", edit.ViewRange);
+            }
+        }
+    }
+
+    /// <summary>Sets or clears GPS coordinates in the draft without touching other location fields or rounding precision.</summary>
     public void SetLocation(double? latitude, double? longitude)
     {
         if (latitude.HasValue != longitude.HasValue)
@@ -204,22 +242,29 @@ public sealed class RecordDraft
         if (longitude is { } lon && (!double.IsFinite(lon) || lon < -180.0 || lon > 180.0))
             throw new ArgumentOutOfRangeException(nameof(longitude));
 
-        SetNumber("location.latitude", latitude is { } la ? Math.Round(la, 6) : null);
-        SetNumber("location.longitude", longitude is { } lo ? Math.Round(lo, 6) : null);
+        SetNumber("location.latitude", latitude);
+        SetNumber("location.longitude", longitude);
     }
 
-    /// <summary>Sets or clears directional view cone parameters in the draft without touching the catalogue on disk.</summary>
+    /// <summary>Sets or clears directional view cone parameters in the draft without inventing missing optional values.</summary>
     public void SetViewHeading(double? heading, double? fov, double? range)
     {
         if (heading is { } h)
         {
             if (!double.IsFinite(h)) throw new ArgumentOutOfRangeException(nameof(heading));
-            double normH = Math.Round(GeoMath.NormalizeHeading(h), 1);
-            double normFov = Math.Round(Math.Clamp(fov ?? GeoMath.DefaultFovDegrees, GeoMath.MinFovDegrees, GeoMath.MaxFovDegrees), 1);
-            double normRange = Math.Round(Math.Clamp(range ?? GeoMath.DefaultRangeMeters, GeoMath.MinRangeMeters, GeoMath.MaxRangeMeters), 0);
-            SetNumber("viewHeading", normH);
-            SetNumber("viewFov", normFov);
-            SetNumber("viewRange", normRange);
+            SetNumber("viewHeading", GeoMath.NormalizeHeading(h));
+            if (fov is { } f)
+            {
+                if (!double.IsFinite(f) || f < GeoMath.MinFovDegrees || f > GeoMath.MaxFovDegrees) throw new ArgumentOutOfRangeException(nameof(fov));
+                SetNumber("viewFov", f);
+            }
+            else SetNumber("viewFov", null);
+            if (range is { } r)
+            {
+                if (!double.IsFinite(r) || r < GeoMath.MinRangeMeters || r > GeoMath.MaxRangeMeters) throw new ArgumentOutOfRangeException(nameof(range));
+                SetNumber("viewRange", r);
+            }
+            else SetNumber("viewRange", null);
         }
         else
         {

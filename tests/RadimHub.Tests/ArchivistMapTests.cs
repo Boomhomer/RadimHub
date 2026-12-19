@@ -405,4 +405,191 @@ internal static partial class ArchivistTests
         Check(cached != null && cached.Length == tile.Length, "disk cache returned identical tile bytes");
         Console.WriteLine($"  [ONLINE OSM] 1-tile fetch OK ({tile.Length:N0} bytes PNG, disk cache hit in {sw.ElapsedMilliseconds} ms)");
     }
+
+    private sealed class SwitchableTileProvider : IMapTileProvider
+    {
+        private readonly SyntheticTileProvider _inner = new();
+        public bool Online;
+        public int Calls;
+
+        public Task<byte[]?> GetTileAsync(int z, int x, int y, CancellationToken token = default)
+        {
+            Interlocked.Increment(ref Calls);
+            return Online ? _inner.GetTileAsync(z, x, y, token) : Task.FromResult<byte[]?>(null);
+        }
+
+        public void Dispose() => _inner.Dispose();
+    }
+
+    private static void MapRv01LocationPickerNoOpAndSeparateEdits()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        var view = session.View;
+        view.SetTileProvider(new SyntheticTileProvider());
+
+        string jsonFile = Path.Combine(env.Root, "rv01-ui.json");
+        File.WriteAllText(jsonFile, """
+        {
+          "version": "1.7.0",
+          "postcards": [
+            { "id": "P000001", "documentType": "postcard", "title": "Přesné GPS", "location": { "latitude": 50.0875123456, "longitude": 14.4213987654 }, "viewHeading": 95.5 }
+          ]
+        }
+        """, Encoding.UTF8);
+        session.Import(jsonFile, "Rv01Ui");
+
+        // 1. Open LocationPickerDialog from RecordEditor and click OK without changing anything -> draft MUST remain clean!
+        view.StartEdit();
+        Pump(() => view.Editing);
+        var confirmNoOp = Answers(session, On<LocationPickerDialog>(d => Press(d, "ArchivistGeoOk")));
+        Press(view.Editor, "ArchivistEditLocation");
+        confirmNoOp();
+        Check(!view.Editor.IsDirty, "confirming LocationPickerDialog without changes must NOT dirty RecordEditor");
+
+        // 2. Flip heading 180° only -> GPS stays exact, missing FOV/range stay null!
+        var flipOnly = Answers(session, On<LocationPickerDialog>(d =>
+        {
+            Press(d, "ArchivistGeoFlip180");
+            Press(d, "ArchivistGeoOk");
+        }));
+        Press(view.Editor, "ArchivistEditHeading");
+        flipOnly();
+        Check(view.Editor.IsDirty, "flipping heading marks draft dirty");
+        session.Await(view.SaveDraft());
+
+        var after = view.Store.Open("Rv01Ui").Catalog.Items.First();
+        Check(Math.Abs(after.Position!.Value.Latitude - 50.0875123456) < 1e-10, "latitude precision preserved after heading-only edit");
+        Check(Math.Abs(after.Position!.Value.Longitude - 14.4213987654) < 1e-10, "longitude precision preserved after heading-only edit");
+        Check(after.ViewHeading == 275.5, $"expected heading 275.5, got {after.ViewHeading}");
+        Check(after.Raw["viewFov"] == null && after.Raw["viewRange"] == null, "missing FOV/range not invented on heading-only edit");
+    }
+
+    private static void MapRv02OfflineToOnlineRecovery()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(900, 640));
+        var view = session.View;
+
+        var asked = Answers(session, On<NameDialog>(d => { Find<TextBox>(d, "ArchivistNameBox").Text = "Rv02Offline"; Press(d, "ArchivistNameOk"); }));
+        session.Await(view.CreateNew()); asked();
+
+        var tileProvider = new SwitchableTileProvider { Online = false };
+        var fakeClock = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        view.SetTileProvider(tileProvider);
+        view.MapPage.Canvas.RetryInterval = TimeSpan.FromSeconds(5);
+        view.MapPage.Canvas.UtcNow = () => fakeClock;
+
+        Find<ModuleNavigationItem>(view, "ArchivistNavMap").PerformClick();
+        Pump(() => view.Shown == ArchivistWorkspace.Place.Map);
+        view.MapPage.Canvas.Refresh();
+        Pump(() => view.MapPage.Canvas.FailedTileCount > 0);
+        Check(view.MapPage.Canvas.OfflineFallbackActive, "offline notice active while offline");
+        Check(view.MapPage.Canvas.CachedTileCount == 0, "failed tiles are NOT stored in bitmap cache");
+
+        // Repainting repeatedly before retry interval must NOT trigger a request storm
+        int callsBeforeRepaint = tileProvider.Calls;
+        for (int i = 0; i < 5; i++) { view.MapPage.Canvas.Refresh(); Application.DoEvents(); }
+        Check(tileProvider.Calls == callsBeforeRepaint, $"repaint storm detected: {callsBeforeRepaint} -> {tileProvider.Calls}");
+
+        // Restore connectivity + advance clock past retry interval -> tiles load automatically without restart!
+        tileProvider.Online = true;
+        fakeClock = fakeClock.AddSeconds(6);
+        view.MapPage.Canvas.Refresh();
+        Pump(() => view.MapPage.Canvas.CachedTileCount > 0 && view.MapPage.Canvas.FailedTileCount == 0);
+        view.MapPage.Canvas.Refresh();
+        Check(!view.MapPage.Canvas.OfflineFallbackActive, "offline notice cleared after automatic recovery");
+    }
+
+    private static void MapRv04AntimeridianUi()
+    {
+        using var provider = new SyntheticTileProvider();
+        using var form = new Form { Size = new(800, 600), StartPosition = FormStartPosition.Manual, Location = new(20, 20) };
+        using var canvas = new MapCanvas(provider) { Dock = DockStyle.Fill };
+        form.Controls.Add(canvas);
+        form.Show();
+        Application.DoEvents();
+
+        // Two close markers straddling +-180° (Fiji / Taveuni: 0.4° apart)
+        var mWest = new MapMarker("W", -16.8, 179.8, 90, 60, 1200, "West of 180");
+        var mEast = new MapMarker("E", -16.8, -179.8, 270, 60, 1200, "East of 180");
+        canvas.SetMarkers([mWest, mEast], "W");
+        canvas.FitToMarkers();
+        Application.DoEvents();
+
+        // Must zoom closely into Fiji instead of zooming out to the whole world!
+        Check(canvas.ZoomLevel >= 8, $"antimeridian FitToMarkers zoomed out too far: zoom={canvas.ZoomLevel}");
+        var pWest = canvas.LatLonToScreen(mWest.Latitude, mWest.Longitude);
+        var pEast = canvas.LatLonToScreen(mEast.Latitude, mEast.Longitude);
+        Check(pWest.X > 0 && pWest.X < canvas.Width && pEast.X > 0 && pEast.X < canvas.Width, $"both antimeridian markers must be on screen: pWest={pWest}, pEast={pEast}");
+        Check(pWest.X < pEast.X, $"179.8° must appear west (left) of -179.8° across 180°: pWest.X={pWest.X}, pEast.X={pEast.X}");
+
+        // Clicking east of 180° must return normalized negative longitude near -179.8°
+        var (latClicked, lonClicked) = canvas.ScreenToLatLon(pEast);
+        Check(Math.Abs(latClicked - (-16.8)) < 0.05 && Math.Abs(lonClicked - (-179.8)) < 0.05, $"ScreenToLatLon across 180°: got ({latClicked}, {lonClicked})");
+        canvas.Refresh(); // Verifies wedge painting across +-180° without exceptions
+    }
+
+    private static void MapRv05StaleSelectionAndCatalogSwitch()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        var view = session.View;
+        view.SetTileProvider(new SyntheticTileProvider());
+
+        string catA = Path.Combine(env.Root, "cat-a.json");
+        File.WriteAllText(catA, """
+        {
+          "version": "1.7.0",
+          "postcards": [
+            { "id": "P000001", "documentType": "postcard", "title": "A1 Praha", "city": "Praha", "location": { "latitude": 50.0870, "longitude": 14.4208 } },
+            { "id": "P000002", "documentType": "postcard", "title": "A2 Brno (stejné GPS)", "city": "Brno", "location": { "latitude": 50.0870, "longitude": 14.4208 } }
+          ]
+        }
+        """, Encoding.UTF8);
+
+        string catB = Path.Combine(env.Root, "cat-b.json");
+        File.WriteAllText(catB, """
+        {
+          "version": "1.7.0",
+          "postcards": [
+            { "id": "P000001", "documentType": "postcard", "title": "B1 Jiný katalog stejné ID", "city": "Ostrava", "location": { "latitude": 49.8209, "longitude": 18.2625 } }
+          ]
+        }
+        """, Encoding.UTF8);
+
+        session.Import(catA, "CatA");
+        Find<ModuleNavigationItem>(view, "ArchivistNavMap").PerformClick();
+        Pump(() => view.Shown == ArchivistWorkspace.Place.Map);
+
+        // Select co-located pair in CatA
+        var m1 = new MapMarker("P000001", 50.0870, 14.4208, null, null, null, "A1 Praha");
+        var m2 = new MapMarker("P000002", 50.0870, 14.4208, null, null, null, "A2 Brno (stejné GPS)");
+        view.MapPage.OnMarkersSelected([m1, m2]);
+        Check(view.MapPage.CardVisible && view.MapPage.CoLocatedCount == 2, "co-located pair selected");
+
+        // Switch to filtered scope with city=Praha -> group must shrink to 1 (P000002 filtered out), card stays on P000001
+        view.Navigate(ArchivistWorkspace.Place.Catalog);
+        var search = Find<FluentTextBox>(view, "ArchivistSearch");
+        search.Text = "Praha";
+        Pump(() => !view.Searching && view.Selection.Results.Count == 1);
+        view.Navigate(ArchivistWorkspace.Place.Map);
+        Press(view.MapPage, "ArchivistMapScope"); // switch to "Jen filtrované"
+        Application.DoEvents();
+        Check(view.MapPage.CardVisible && view.MapPage.SelectedRecordId == "P000001" && view.MapPage.CoLocatedCount == 1, $"filtered group must shrink to 1, got {view.MapPage.CoLocatedCount}");
+
+        // Clear GPS on P000001 -> stale card must close automatically
+        var clearGps = Answers(session, On<LocationPickerDialog>(d => { Press(d, "ArchivistGeoClearGps"); Press(d, "ArchivistGeoOk"); }));
+        session.Await(view.EditGeoForRecordAsync("P000001", headingMode: false));
+        clearGps();
+        Check(!view.MapPage.CardVisible && view.MapPage.SelectedRecordId == null, "card closed after removing GPS of selected record");
+
+        // Re-select P000002 in whole-catalog mode, then import CatB (which also has P000001) -> switching catalog resets selection completely!
+        Press(view.MapPage, "ArchivistMapScope"); // back to "Celý katalog"
+        view.MapPage.OnMarkersSelected([m2]);
+        Check(view.MapPage.CardVisible, "P000002 selected before catalog switch");
+        session.Import(catB, "CatB");
+        view.Navigate(ArchivistWorkspace.Place.Map);
+        Check(!view.MapPage.CardVisible && view.MapPage.SelectedRecordId == null && view.MapPage.CoLocatedCount == 0, "switching catalog must reset selection and co-located group");
+    }
 }

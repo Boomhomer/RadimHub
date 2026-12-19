@@ -98,26 +98,35 @@ internal sealed partial class ArchivistWorkspace
     {
         if (await Ready() is not { } open || _index?.Search.Find(recordId) is not { } entry) return false;
         var item = entry.Item;
+        var check = RecordDraft.Edit(item);
+        if (!check.CanEditLocation && !check.CanEditHeading)
+        {
+            ShowNotice("Uložená poloha i směr pohledu mají neobvyklou podobu a nelze je zde bezpečně upravit.", error: false);
+            return false;
+        }
         using var dialog = new LocationPickerDialog(
             _look, _tileProvider, CatalogText.Title(item),
             item.Position?.Latitude, item.Position?.Longitude, item.ViewHeading, item.ViewFov, item.ViewRange,
-            startInHeadingMode: headingMode);
-        if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } edit) return false;
+            startInHeadingMode: headingMode,
+            canEditLocation: check.CanEditLocation,
+            canEditHeading: check.CanEditHeading);
+        if (Ask(dialog) != DialogResult.OK || dialog.Result is not { AnyChanged: true } edit) return false;
         return await Change(open, "Uložení polohy", "Ukládám polohu záznamu", "poloha uložena",
             c => c.SetLocationAndHeading(recordId, edit, DateTimeOffset.UtcNow));
     }
 
     internal void OpenLocationPickerForDraft(bool headingMode)
     {
-        if (!_editing || Blocked || _editor.Draft is not { } draft || !draft.CanEditLocation) return;
+        if (!_editing || Blocked || _editor.Draft is not { } draft || (!draft.CanEditLocation && !draft.CanEditHeading)) return;
         string title = draft.Text("title") is { Length: > 0 } t ? t : (draft.IsNew ? "Nový záznam" : draft.Id ?? "Záznam");
         using var dialog = new LocationPickerDialog(
             _look, _tileProvider, title,
             draft.Latitude, draft.Longitude, draft.ViewHeading, draft.ViewFov, draft.ViewRange,
-            startInHeadingMode: headingMode);
-        if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } edit) return;
-        draft.SetLocation(edit.Latitude, edit.Longitude);
-        draft.SetViewHeading(edit.ViewHeading, edit.ViewFov, edit.ViewRange);
+            startInHeadingMode: headingMode,
+            canEditLocation: draft.CanEditLocation,
+            canEditHeading: draft.CanEditHeading);
+        if (Ask(dialog) != DialogResult.OK || dialog.Result is not { AnyChanged: true } edit) return;
+        draft.ApplyGeo(edit);
         _editor.RefreshGeo();
     }
 }

@@ -19,11 +19,15 @@ internal enum MapInteractionMode { Browse, PickLocation, EditHeading }
 internal sealed class MapCanvas : Control
 {
     private const int MaxTileBitmaps = 128;
+    private const int MaxFailedTiles = 256;
 
     private IMapTileProvider _tiles;
-    private readonly Dictionary<(int Z, int X, int Y), Bitmap?> _tileCache = new();
+    private readonly Dictionary<(int Z, int X, int Y), Bitmap> _tileCache = new();
     private readonly LinkedList<(int Z, int X, int Y)> _tileLru = new();
+    private readonly Dictionary<(int Z, int X, int Y), DateTime> _failedUntil = new();
+    private readonly Queue<(int Z, int X, int Y)> _failedOrder = new();
     private readonly HashSet<(int Z, int X, int Y)> _inFlight = new();
+    private readonly System.Windows.Forms.Timer _retryTimer = new() { Interval = 2500 };
     private CancellationTokenSource _tileCts = new();
 
     private DialogTheme _look = new(true);
@@ -49,7 +53,24 @@ internal sealed class MapCanvas : Control
         AccessibleName = "Mapa záznamů";
         TabStop = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        _retryTimer.Tick += (_, _) =>
+        {
+            if (_disposed || !Visible) { _retryTimer.Stop(); return; }
+            var now = UtcNow();
+            bool anyExpired = false;
+            foreach (var kv in _failedUntil)
+                if (now >= kv.Value) { anyExpired = true; break; }
+            if (_failedUntil.Count == 0) _retryTimer.Stop();
+            else if (anyExpired) Invalidate();
+        };
     }
+
+    /// <summary>Cooldown before retrying a failed tile (configurable in tests).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal TimeSpan RetryInterval { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>Clock seam for deterministic retry/backoff testing.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     public event Action<IReadOnlyList<MapMarker>>? MarkersSelected;
     public event Action<double, double>? LocationPicked;
@@ -60,14 +81,18 @@ internal sealed class MapCanvas : Control
     public double CenterLon => _centerLon;
     public bool OfflineFallbackActive => _offlineNotice;
     public int CachedTileCount => _tileLru.Count;
+    public int FailedTileCount => _failedUntil.Count;
 
     public void SetTileProvider(IMapTileProvider tiles)
     {
         CancelTileRequests();
         _tiles = tiles;
-        foreach (var bmp in _tileCache.Values) bmp?.Dispose();
+        foreach (var bmp in _tileCache.Values) bmp.Dispose();
         _tileCache.Clear();
         _tileLru.Clear();
+        _failedUntil.Clear();
+        _failedOrder.Clear();
+        _retryTimer.Stop();
         _inFlight.Clear();
         _offlineNotice = false;
         Invalidate();
@@ -113,7 +138,7 @@ internal sealed class MapCanvas : Control
     public void CenterOn(double lat, double lon, int? zoom = null)
     {
         _centerLat = Math.Clamp(lat, -GeoMath.MaxMercatorLat, GeoMath.MaxMercatorLat);
-        _centerLon = Math.Clamp(lon, -180.0, 180.0);
+        _centerLon = GeoMath.NormalizeLongitude(lon);
         if (zoom is { } z) _zoom = Math.Clamp(z, GeoMath.MinZoom, GeoMath.MaxZoom);
         CancelTileRequests();
         Invalidate();
@@ -137,18 +162,30 @@ internal sealed class MapCanvas : Control
         if (_markers.Count == 1) { CenterOn(_markers[0].Latitude, _markers[0].Longitude, 14); return; }
 
         double minLat = _markers.Min(m => m.Latitude), maxLat = _markers.Max(m => m.Latitude);
-        double minLon = _markers.Min(m => m.Longitude), maxLon = _markers.Max(m => m.Longitude);
         double midLat = (minLat + maxLat) / 2.0;
-        double midLon = (minLon + maxLon) / 2.0;
+
+        // Shortest bounding arc on the longitude circle so points straddling +-180° stay zoomed in
+        var lons = _markers.Select(m => GeoMath.NormalizeLongitude(m.Longitude)).OrderBy(x => x).ToArray();
+        double maxGap = (lons[0] + 360.0) - lons[^1];
+        double gapEnd = lons[0];
+        for (int i = 1; i < lons.Length; i++)
+        {
+            double gap = lons[i] - lons[i - 1];
+            if (gap > maxGap) { maxGap = gap; gapEnd = lons[i]; }
+        }
+        double lonSpan = Math.Max(0.0, 360.0 - maxGap);
+        double midLon = GeoMath.NormalizeLongitude(gapEnd + lonSpan / 2.0);
 
         int w = Math.Max(200, ClientSize.Width - 60);
         int h = Math.Max(200, ClientSize.Height - 60);
         int bestZoom = GeoMath.MinZoom;
         for (int z = GeoMath.MaxZoom - 2; z >= GeoMath.MinZoom; z--)
         {
-            var p1 = GeoMath.LatLonToWorldPixel(maxLat, minLon, z);
-            var p2 = GeoMath.LatLonToWorldPixel(minLat, maxLon, z);
-            if (Math.Abs(p2.X - p1.X) <= w && Math.Abs(p2.Y - p1.Y) <= h)
+            double mapSize = (double)GeoMath.TileSize * (1 << z);
+            double spanPxX = (lonSpan / 360.0) * mapSize;
+            var p1 = GeoMath.LatLonToWorldPixel(maxLat, midLon, z);
+            var p2 = GeoMath.LatLonToWorldPixel(minLat, midLon, z);
+            if (spanPxX <= w && Math.Abs(p2.Y - p1.Y) <= h)
             {
                 bestZoom = z;
                 break;
@@ -159,9 +196,23 @@ internal sealed class MapCanvas : Control
 
     public PointF LatLonToScreen(double lat, double lon)
     {
+        double mapSize = (double)GeoMath.TileSize * (1 << _zoom);
         var (cx, cy) = GeoMath.LatLonToWorldPixel(_centerLat, _centerLon, _zoom);
         var (px, py) = GeoMath.LatLonToWorldPixel(lat, lon, _zoom);
-        return new PointF((float)(px - cx + ClientSize.Width / 2.0), (float)(py - cy + ClientSize.Height / 2.0));
+        double dx = px - cx;
+        while (dx > mapSize / 2.0) dx -= mapSize;
+        while (dx < -mapSize / 2.0) dx += mapSize;
+        return new PointF((float)(dx + ClientSize.Width / 2.0), (float)(py - cy + ClientSize.Height / 2.0));
+    }
+
+    private PointF LatLonToScreenNear(double lat, double lon, PointF anchor)
+    {
+        var pt = LatLonToScreen(lat, lon);
+        float mapSize = (float)GeoMath.TileSize * (1 << _zoom);
+        float dx = pt.X - anchor.X;
+        while (dx > mapSize / 2f) { pt.X -= mapSize; dx -= mapSize; }
+        while (dx < -mapSize / 2f) { pt.X += mapSize; dx += mapSize; }
+        return pt;
     }
 
     public (double Lat, double Lon) ScreenToLatLon(PointF pt)
@@ -354,6 +405,7 @@ internal sealed class MapCanvas : Control
         Color gridLine = _look.Dark ? Color.FromArgb(40, 52, 70) : Color.FromArgb(204, 214, 226);
         using var gridPen = new Pen(gridLine);
         bool anyMissing = false;
+        DateTime now = UtcNow();
 
         for (int ty = minTy; ty <= maxTy; ty++)
         {
@@ -367,22 +419,37 @@ internal sealed class MapCanvas : Control
 
                 if (_tileCache.TryGetValue(key, out var bmp))
                 {
-                    if (bmp != null)
-                        g.DrawImageUnscaled(bmp, screenX, screenY);
-                    else
-                    {
-                        anyMissing = true;
-                        g.DrawRectangle(gridPen, screenX, screenY, GeoMath.TileSize, GeoMath.TileSize);
-                    }
+                    g.DrawImageUnscaled(bmp, screenX, screenY);
+                }
+                else if (_failedUntil.TryGetValue(key, out var retryAt) && now < retryAt)
+                {
+                    anyMissing = true;
+                    g.DrawRectangle(gridPen, screenX, screenY, GeoMath.TileSize, GeoMath.TileSize);
                 }
                 else
                 {
+                    _failedUntil.Remove(key);
                     g.DrawRectangle(gridPen, screenX, screenY, GeoMath.TileSize, GeoMath.TileSize);
                     RequestTile(key);
                 }
             }
         }
         _offlineNotice = anyMissing;
+    }
+
+    private void RecordTileFailure((int Z, int X, int Y) key)
+    {
+        if (!_failedUntil.ContainsKey(key))
+            _failedOrder.Enqueue(key);
+        _failedUntil[key] = UtcNow() + RetryInterval;
+        while (_failedUntil.Count > MaxFailedTiles && _failedOrder.Count > 0)
+        {
+            var oldest = _failedOrder.Dequeue();
+            _failedUntil.Remove(oldest);
+        }
+        int intervalMs = Math.Clamp((int)(RetryInterval.TotalMilliseconds / 2), 50, 2500);
+        if (_retryTimer.Interval != intervalMs) _retryTimer.Interval = intervalMs;
+        if (!_retryTimer.Enabled && Visible && !_disposed) _retryTimer.Start();
     }
 
     private void RequestTile((int Z, int X, int Y) key)
@@ -411,17 +478,27 @@ internal sealed class MapCanvas : Control
                     {
                         if (_disposed || token.IsCancellationRequested) { bmp?.Dispose(); return; }
                         _inFlight.Remove(key);
-                        if (_tileCache.TryGetValue(key, out var old)) old?.Dispose();
-                        _tileCache[key] = bmp;
                         if (bmp != null)
                         {
+                            _failedUntil.Remove(key);
+                            if (_failedUntil.Count == 0) _retryTimer.Stop();
+                            if (_tileCache.TryGetValue(key, out var old))
+                            {
+                                old.Dispose();
+                                _tileLru.Remove(key);
+                            }
+                            _tileCache[key] = bmp;
                             _tileLru.AddFirst(key);
                             while (_tileLru.Count > MaxTileBitmaps && _tileLru.Last is { } tail)
                             {
                                 var victim = tail.Value;
                                 _tileLru.RemoveLast();
-                                if (_tileCache.Remove(victim, out var vb)) vb?.Dispose();
+                                if (_tileCache.Remove(victim, out var vb)) vb.Dispose();
                             }
+                        }
+                        else
+                        {
+                            RecordTileFailure(key);
                         }
                         Invalidate();
                     });
@@ -480,7 +557,7 @@ internal sealed class MapCanvas : Control
         {
             double bearing = GeoMath.NormalizeHeading(headingDeg - half + (fovDeg * i / segments));
             var (dLat, dLon) = GeoMath.DestinationPoint(lat, lon, bearing, rangeMeters);
-            pts[i + 1] = LatLonToScreen(dLat, dLon);
+            pts[i + 1] = LatLonToScreenNear(dLat, dLon, pts[0]);
         }
 
         using var fill = new SolidBrush(Color.FromArgb(72, _look.Accent));
@@ -506,8 +583,9 @@ internal sealed class MapCanvas : Control
     private PointF HeadingHandleScreenPoint(double lat, double lon, double headingDeg, double rangeMeters)
     {
         double dist = Math.Max(80, rangeMeters);
+        var origin = LatLonToScreen(lat, lon);
         var (dLat, dLon) = GeoMath.DestinationPoint(lat, lon, headingDeg, dist);
-        return LatLonToScreen(dLat, dLon);
+        return LatLonToScreenNear(dLat, dLon, origin);
     }
 
     private void DrawAttribution(Graphics g, ControlTokens t)
@@ -530,11 +608,15 @@ internal sealed class MapCanvas : Control
         if (disposing && !_disposed)
         {
             _disposed = true;
+            _retryTimer.Stop();
+            _retryTimer.Dispose();
             _tileCts.Cancel();
             _tileCts.Dispose();
-            foreach (var bmp in _tileCache.Values) bmp?.Dispose();
+            foreach (var bmp in _tileCache.Values) bmp.Dispose();
             _tileCache.Clear();
             _tileLru.Clear();
+            _failedUntil.Clear();
+            _failedOrder.Clear();
             _inFlight.Clear();
         }
         base.Dispose(disposing);

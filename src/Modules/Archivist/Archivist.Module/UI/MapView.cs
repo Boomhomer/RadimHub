@@ -39,7 +39,7 @@ internal sealed class MapView : UserControl
     private IReadOnlyList<CatalogEntry> _filtered = [];
     private string _catalogName = "";
     private string? _mediaFolder;
-    private bool _filteredOnly;
+    private bool _filteredOnly, _syncingGroup;
     private List<MapMarker> _currentGroup = [];
     private CatalogEntry? _selectedEntry;
 
@@ -70,7 +70,7 @@ internal sealed class MapView : UserControl
         _zoomIn.Click += (_, _) => _canvas.ZoomIn();
         _zoomOut.Click += (_, _) => _canvas.ZoomOut();
         _scopeBtn.Click += (_, _) => { _filteredOnly = !_filteredOnly; RebuildMarkers(fit: true); };
-        _closeCard.Click += (_, _) => { _card.Visible = false; _selectedEntry = null; _canvas.SelectMarker(null); };
+        _closeCard.Click += (_, _) => ClearSelection();
         _openDetail.Click += (_, _) => { if (_selectedEntry != null) OpenRecordRequested?.Invoke(_selectedEntry.Id); };
         _openImage.Click += (_, _) => { if (_selectedEntry != null) OpenImageRequested?.Invoke(_selectedEntry.Id); };
         _editGeo.Click += (_, _) => { if (_selectedEntry != null) EditGeoRequested?.Invoke(_selectedEntry.Id); };
@@ -78,7 +78,7 @@ internal sealed class MapView : UserControl
         _canvas.MarkersSelected += OnMarkersSelected;
         _groupList.SelectedIndexChanged += (_, _) =>
         {
-            if (_groupList.SelectedIndex >= 0 && _groupList.SelectedIndex < _currentGroup.Count)
+            if (!_syncingGroup && _groupList.SelectedIndex >= 0 && _groupList.SelectedIndex < _currentGroup.Count)
                 ShowEntry(_currentGroup[_groupList.SelectedIndex].RecordId);
         };
         _thumbBox.Paint += PaintThumb;
@@ -124,14 +124,27 @@ internal sealed class MapView : UserControl
 
     public void ShowCatalog(CatalogIndex? index, IReadOnlyList<CatalogEntry> filtered, string catalogName, string? mediaFolder, bool fit)
     {
+        bool catalogChanged = !string.Equals(_catalogName, catalogName, StringComparison.Ordinal);
         _index = index;
         _filtered = filtered;
         _catalogName = catalogName;
         _mediaFolder = mediaFolder;
+        if (catalogChanged || index == null)
+            ClearSelection();
         RebuildMarkers(fit);
     }
 
     public void CancelPendingWork() => _canvas.CancelTileRequests();
+
+    private void ClearSelection()
+    {
+        _selectedEntry = null;
+        _currentGroup.Clear();
+        _groupList.Items.Clear();
+        _groupLabel.Visible = _groupList.Visible = false;
+        _card.Visible = false;
+        _canvas.SelectMarker(null);
+    }
 
     private void RebuildMarkers(bool fit)
     {
@@ -140,16 +153,19 @@ internal sealed class MapView : UserControl
         {
             _status.Text = "Žádný otevřený katalog.";
             _canvas.SetMarkers([]);
-            _card.Visible = false;
+            ClearSelection();
             return;
         }
 
         var source = _filteredOnly ? _filtered : _index.Search.Entries;
         var markers = new List<MapMarker>();
+        var markersById = new Dictionary<string, MapMarker>(StringComparer.Ordinal);
         foreach (var e in source)
         {
             if (!e.HasGps || e.Item.Position is not { } pos) continue;
-            markers.Add(new MapMarker(e.Id, pos.Latitude, pos.Longitude, e.Item.ViewHeading, e.Item.ViewFov, e.Item.ViewRange, CatalogText.Title(e.Item)));
+            var marker = new MapMarker(e.Id, pos.Latitude, pos.Longitude, e.Item.ViewHeading, e.Item.ViewFov, e.Item.ViewRange, CatalogText.Title(e.Item));
+            markers.Add(marker);
+            markersById[e.Id] = marker;
         }
 
         _status.Text = source.Count == 0
@@ -158,30 +174,57 @@ internal sealed class MapView : UserControl
                 ? $"Žádný z {source.Count:N0} záznamů nemá platné GPS souřadnice."
                 : $"Na mapě: {markers.Count:N0} z {source.Count:N0} záznamů s platnou polohou GPS";
 
-        _canvas.SetMarkers(markers, _selectedEntry?.Id);
+        string? keepId = _selectedEntry != null && markersById.ContainsKey(_selectedEntry.Id) ? _selectedEntry.Id : null;
+        _canvas.SetMarkers(markers, keepId);
         if (fit) _canvas.FitToMarkers();
 
-        if (_selectedEntry != null)
+        if (keepId != null)
         {
-            var refreshed = _index.Search.Find(_selectedEntry.Id);
-            if (refreshed is { HasGps: true }) ShowEntry(refreshed.Id);
-            else { _card.Visible = false; _selectedEntry = null; }
+            var selectedMarker = markersById[keepId];
+            // Recompute the co-located group from the currently visible marker set (respecting active filter & updated GPS)
+            var refreshedGroup = markers
+                .Where(m => Math.Abs(m.Latitude - selectedMarker.Latitude) < 1e-6 && Math.Abs(GeoMath.NormalizeLongitude(m.Longitude - selectedMarker.Longitude)) < 1e-6)
+                .ToList();
+            if (refreshedGroup.Count == 0) refreshedGroup.Add(selectedMarker);
+            SyncGroupSelection(refreshedGroup, keepId);
+            ShowEntry(keepId);
+        }
+        else
+        {
+            ClearSelection();
         }
     }
 
     internal void OnMarkersSelected(IReadOnlyList<MapMarker> hit)
     {
+        if (hit.Count == 0) { ClearSelection(); return; }
+        SyncGroupSelection(hit, hit[0].RecordId);
+        ShowEntry(hit[0].RecordId);
+    }
+
+    private void SyncGroupSelection(IReadOnlyList<MapMarker> hit, string activeId)
+    {
         _currentGroup = [.. hit];
         bool multi = hit.Count > 1;
         _groupLabel.Visible = _groupList.Visible = multi;
-        if (multi)
+        _syncingGroup = true;
+        _groupList.BeginUpdate();
+        try
         {
-            _groupLabel.Text = $"Záznamy na tomto místě ({hit.Count:N0}):";
             _groupList.Items.Clear();
-            foreach (var m in hit) _groupList.Items.Add($"{m.RecordId} · {CatalogText.OneLine(m.Label, 32)}");
-            _groupList.SelectedIndex = 0;
+            if (multi)
+            {
+                _groupLabel.Text = $"Záznamy na tomto místě ({hit.Count:N0}):";
+                int activeIndex = 0;
+                for (int i = 0; i < hit.Count; i++)
+                {
+                    _groupList.Items.Add($"{hit[i].RecordId} · {CatalogText.OneLine(hit[i].Label, 32)}");
+                    if (hit[i].RecordId == activeId) activeIndex = i;
+                }
+                _groupList.SelectedIndex = activeIndex;
+            }
         }
-        ShowEntry(hit[0].RecordId);
+        finally { _groupList.EndUpdate(); _syncingGroup = false; }
     }
 
     private void ShowEntry(string recordId)

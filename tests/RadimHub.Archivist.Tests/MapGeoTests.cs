@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using RadimHub.Archivist;
 
@@ -11,6 +13,9 @@ internal static partial class Program
         ("AR-06B: NativeCatalog SetLocationAndHeading preserves other metadata, location.label and unknown fields; restart persistence", GeoCatalogPersistenceTests),
         ("AR-06B: RecordDraft geo edit, clear, cancel leaves catalog untouched, save persists", GeoDraftTests),
         ("AR-06B: OsmMapTileService disk cache path hygiene and graceful offline fallback", GeoTileServiceCacheTests),
+        ("AR06B-RV-01: no-op edit, separate GPS/heading edits, missing FOV/range, full precision, polar coords and unusual location shape", GeoRv01IntegrityTests),
+        ("AR06B-RV-03: OsmMapTileService Cache-Control, Expires, ETag/Last-Modified 304 revalidation, no-store and corrupt cache regeneration", GeoRv03HttpCacheTests),
+        ("AR06B-RV-04: antimeridian longitude normalization and WorldPixelToLatLon across repeated worlds", GeoRv04AntimeridianDataTests),
     ];
 
     private static void GeoParsingTests()
@@ -204,5 +209,166 @@ internal static partial class Program
         File.WriteAllBytes(tileFile, sample);
         var cached = svc.GetTileAsync(7, 69, 43, CancellationToken.None).GetAwaiter().GetResult();
         Check(cached != null && cached.SequenceEqual(sample), "fresh disk cache hit returned exact bytes");
+    }
+
+    private static void GeoRv01IntegrityTests()
+    {
+        var store = new CatalogStore(At("rv01"));
+        var open = store.CreateEmpty("Rv01");
+        string id = "", unusualId = "";
+        const double highPrecLat = 50.087512345678;
+        const double highPrecLon = 14.421398765432;
+        open = store.Commit(open, c =>
+        {
+            var d = RecordDraft.New();
+            d.SetText("title", "Precise");
+            id = c.Add(d, DateTimeOffset.UtcNow);
+            var item = c.Items.Single(i => i.Id == id);
+            item.Raw["location"] = new JsonObject { ["latitude"] = highPrecLat, ["longitude"] = highPrecLon, ["label"] = "Orloj" };
+            item.Raw["viewHeading"] = 123.45;
+            // Intentionally leave viewFov and viewRange missing!
+
+            var d2 = RecordDraft.New();
+            d2.SetText("title", "UnusualLocation");
+            unusualId = c.Add(d2, DateTimeOffset.UtcNow);
+            c.Items.Single(i => i.Id == unusualId).Raw["location"] = "legacy-string-location";
+        });
+
+        // 1. No-op GeoEdit does not touch catalog or dirty RecordDraft
+        var recBefore = open.Catalog.Items.Single(i => i.Id == id);
+        var draftNoOp = RecordDraft.Edit(recBefore);
+        draftNoOp.ApplyGeo(new GeoEdit(highPrecLat, highPrecLon, 123.45, null, null, false, false, false, false));
+        Check(!draftNoOp.IsDirty, "no-op ApplyGeo must not mark draft dirty");
+
+        // 2. Changing ONLY heading must NOT round GPS or invent missing FOV/range
+        open = store.Commit(open, c => c.SetLocationAndHeading(id,
+            new GeoEdit(highPrecLat, highPrecLon, 200.25, null, null, LocationChanged: false, HeadingChanged: true, FovChanged: false, RangeChanged: false),
+            DateTimeOffset.UtcNow));
+        var afterHead = store.Open("Rv01").Catalog.Items.Single(i => i.Id == id);
+        Equal(highPrecLat, afterHead.Position!.Value.Latitude, "GPS latitude precision preserved when only heading changed");
+        Equal(highPrecLon, afterHead.Position!.Value.Longitude, "GPS longitude precision preserved when only heading changed");
+        Equal(200.25, afterHead.ViewHeading, "heading updated without rounding");
+        Check(afterHead.Raw["viewFov"] == null, "missing viewFov not invented");
+        Check(afterHead.Raw["viewRange"] == null, "missing viewRange not invented");
+
+        // 3. Changing ONLY GPS must NOT touch heading/FOV/range
+        open = store.Commit(open, c => c.SetLocationAndHeading(id,
+            new GeoEdit(-89.123456789, 179.987654321, null, null, null, LocationChanged: true, HeadingChanged: false, FovChanged: false, RangeChanged: false),
+            DateTimeOffset.UtcNow));
+        var afterGps = store.Open("Rv01").Catalog.Items.Single(i => i.Id == id);
+        Equal(-89.123456789, afterGps.Position!.Value.Latitude, "polar latitude precision preserved");
+        Equal(179.987654321, afterGps.Position!.Value.Longitude, "antimeridian longitude precision preserved");
+        Equal(200.25, afterGps.ViewHeading, "heading preserved when only GPS changed");
+
+        // 4. Unusual location shape is refused by NativeCatalog and marked non-editable in RecordDraft
+        var unusualRec = store.Open("Rv01").Catalog.Items.Single(i => i.Id == unusualId);
+        Check(!RecordDraft.Edit(unusualRec).CanEditLocation, "string location must have CanEditLocation == false");
+        Refused("unusualLocation", () => store.Commit(open, c => c.SetLocationAndHeading(unusualId,
+            new GeoEdit(50, 14, null, null, null, LocationChanged: true, HeadingChanged: false, FovChanged: false, RangeChanged: false),
+            DateTimeOffset.UtcNow)));
+        Equal("legacy-string-location", StrictJson.Text(store.Open("Rv01").Catalog.Items.Single(i => i.Id == unusualId).Raw["location"]), "unusual location remained untouched");
+    }
+
+    private sealed class MockHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+
+    private static void GeoRv03HttpCacheTests()
+    {
+        byte[] png1 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1];
+        byte[] png2 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2];
+        var now = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+        int requests = 0;
+        bool sawIfNoneMatch = false, sawIfModSince = false;
+        Func<HttpRequestMessage, HttpResponseMessage> responder = _ => throw new InvalidOperationException();
+
+        string root = At("rv03-http");
+        using var handler = new MockHttpHandler(req => { requests++; return responder(req); });
+        using var svc = new OsmMapTileService(root, handler: handler, clock: () => now);
+
+        // 1. max-age=60 + ETag + Last-Modified -> fresh for 60s, then conditional 304 refreshes cache
+        var lastMod = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        responder = _ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png1) };
+            r.Headers.CacheControl = new CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(60) };
+            r.Headers.ETag = new EntityTagHeaderValue("\"v1\"");
+            r.Content.Headers.LastModified = lastMod;
+            return r;
+        };
+        var t1 = svc.GetTileAsync(7, 69, 43).GetAwaiter().GetResult();
+        Check(t1 != null && t1.SequenceEqual(png1), "initial 200 fetch");
+        Equal(1, requests, "1 HTTP request");
+
+        // Within max-age (t + 30s) -> served from disk without HTTP
+        now = now.AddSeconds(30);
+        var t2 = svc.GetTileAsync(7, 69, 43).GetAwaiter().GetResult();
+        Check(t2 != null && t2.SequenceEqual(png1), "served fresh from disk");
+        Equal(1, requests, "no HTTP request while fresh");
+
+        // Past max-age (t + 90s) -> sends If-None-Match + If-Modified-Since -> 304 Not Modified extends cache
+        now = now.AddSeconds(60);
+        responder = req =>
+        {
+            sawIfNoneMatch = req.Headers.IfNoneMatch.Any(e => e.Tag == "\"v1\"");
+            sawIfModSince = req.Headers.IfModifiedSince == lastMod;
+            var r = new HttpResponseMessage(HttpStatusCode.NotModified);
+            r.Headers.CacheControl = new CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(120) };
+            return r;
+        };
+        var t3 = svc.GetTileAsync(7, 69, 43).GetAwaiter().GetResult();
+        Check(t3 != null && t3.SequenceEqual(png1), "304 returned cached bytes");
+        Check(sawIfNoneMatch && sawIfModSince, "conditional headers sent on revalidation");
+        Equal(2, requests, "2nd HTTP request for 304 revalidation");
+
+        // Fresh again for 120s after 304 -> no HTTP
+        now = now.AddSeconds(60);
+        var t4 = svc.GetTileAsync(7, 69, 43).GetAwaiter().GetResult();
+        Check(t4 != null && t4.SequenceEqual(png1), "still fresh after 304 extension");
+        Equal(2, requests, "no HTTP request after 304 refresh");
+
+        // 2. Corrupt cached tile is purged and regenerated from server
+        string tileFile = Path.Combine(root, "cache", "tiles", "7", "69", "43.png");
+        File.WriteAllBytes(tileFile, [1, 2, 3, 4, 5, 6, 7, 8]); // corrupt bytes
+        responder = _ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png2) };
+            r.Content.Headers.Expires = now.AddHours(2);
+            return r;
+        };
+        var t5 = svc.GetTileAsync(7, 69, 43).GetAwaiter().GetResult();
+        Check(t5 != null && t5.SequenceEqual(png2), "corrupt tile regenerated from server");
+        Equal(3, requests, "3rd HTTP request regenerated corrupt tile");
+
+        // 3. Cache-Control: no-store must not persist tile on disk
+        responder = _ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png1) };
+            r.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
+            return r;
+        };
+        var t6 = svc.GetTileAsync(7, 70, 43).GetAwaiter().GetResult();
+        Check(t6 != null && t6.SequenceEqual(png1), "no-store tile returned");
+        Check(!File.Exists(Path.Combine(root, "cache", "tiles", "7", "70", "43.png")), "no-store tile not written to disk");
+    }
+
+    private static void GeoRv04AntimeridianDataTests()
+    {
+        Equal(-179.5, Math.Round(GeoMath.NormalizeLongitude(180.5), 6), "+180.5 wraps to -179.5");
+        Equal(179.5, Math.Round(GeoMath.NormalizeLongitude(-180.5), 6), "-180.5 wraps to +179.5");
+        Equal(180.0, GeoMath.NormalizeLongitude(180.0), "+180 stays +180");
+        Equal(-180.0, GeoMath.NormalizeLongitude(-180.0), "-180 stays -180");
+
+        // WorldPixelToLatLon on horizontally repeated world (+mapSize and -mapSize) must wrap cleanly instead of clamping
+        int z = 5;
+        double mapSize = GeoMath.TileSize * (1 << z);
+        var (wx, wy) = GeoMath.LatLonToWorldPixel(10.0, 179.0, z);
+        var (latRight, lonRight) = GeoMath.WorldPixelToLatLon(wx + (2.0 / 360.0) * mapSize, wy, z);
+        Check(Math.Abs(latRight - 10.0) < 1e-4 && Math.Abs(lonRight - (-179.0)) < 1e-4, $"wrapping east across +180 expected -179, got {lonRight}");
+        var (wxW, wyW) = GeoMath.LatLonToWorldPixel(-16.5, -179.0, z);
+        var (latLeft, lonLeft) = GeoMath.WorldPixelToLatLon(wxW - (2.0 / 360.0) * mapSize, wyW, z);
+        Check(Math.Abs(latLeft - (-16.5)) < 1e-4 && Math.Abs(lonLeft - 179.0) < 1e-4, $"wrapping west across -180 expected +179, got {lonLeft}");
     }
 }

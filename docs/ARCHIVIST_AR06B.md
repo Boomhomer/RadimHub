@@ -64,6 +64,26 @@ Všechny automatizované mapové testy používají lokální in-memory syntetic
 - Otevřená projektová rozhodnutí R1, R2, R4 a R5 zůstávají beze změny; R3 z AR-06A zůstává zachováno.
 - V titulku okna kandidáta Shellu se dosud zobrazuje obecný vývojový popisek kandidáta Archivistu (kosmetická položka společného `MainForm`, nezasahováno mimo AR-06B).
 
-## 6. Autorský verdikt
+## 6. AR-06B-REVIEW-FIX (opravy po nezávislém review)
 
-**GO** pro nezávislé review AR-06B. Etapa AR-06C nebyla zahájena.
+Navazuje na commit `1e90413cef6f21e9ebd229adfcf7255735bf194f` (původní verdikt nezávislého review: **NO-GO**). Všech pět nálezů bylo potvrzeno, opraveno v příčině a regresně ověřeno v Release `win-x64`:
+
+| Nález | Závažnost | Stav | Příčina a provedená oprava | Důkaz ověření |
+| --- | --- | --- | --- | --- |
+| **RV-01** – Integrita GPS a směrových metadat | vysoká | **Opraveno** | `LocationPickerDialog` a `RecordDraft`/`NativeCatalog.SetLocationAndHeading` bezpodmínečně zaokrouhlovaly a zapisovaly všechna pole včetně výchozích FOV/dosahu a nehlídaly nestandardní `location`. `GeoEdit` nyní nese per-field příznaky (`LocationChanged`, `HeadingChanged`, `FovChanged`, `RangeChanged`), dialog sleduje jen skutečně upravená pole (výchozí 60°/800 m slouží pouze jako placeholder a pro vizuální náhled), ukládání nezaokrouhluje původní přesnost, respektuje `CanEditLocation`/`CanEditHeading` a přímé ukládání i `RecordDraft.ApplyGeo` mají jednotné chování. | `AR06B-RV-01` (datový + UI test): no-op potvrzení neoznačí koncept jako dirty, samostatná úprava směru zachová 10+ desetinných míst GPS i chybějící FOV/dosah, polární souřadnice i `unusualLocation` ověřeny. |
+| **RV-02** – Zotavení mapy po výpadku internetu | střední | **Opraveno** | `MapCanvas` ukládal neúspěšné dlaždice jako `null` mimo LRU limit. `_tileCache` nyní drží výhradně platné `Bitmap` v LRU limitu 128; neúspěšné požadavky jsou v samostatné omezené evidenci `_failedUntil` (limit 256) s časovým cooldownem (`RetryInterval`, výchozí 5 s) a časovačem `_retryTimer`, takže po obnovení sítě se dlaždice načtou automaticky bez restartu a bez smyčky požadavků při překreslování. | `AR06B-RV-02` (UI test): offline → opakované `Refresh()` bez nárůstu požadavků → online + posun času → automatické načtení a zmizení offline banneru. |
+| **RV-03** – HTTP cache mapových dlaždic | střední | **Opraveno** | `OsmMapTileService` používal pevnou 7denní platnost bez čtení HTTP hlaviček. Doplněna atomicky ukládaná metadata `.meta.json` (`ExpiresUtc`, `ETag`, `LastModifiedUtc`), vyhodnocení `Cache-Control` (`max-age`, `no-cache`, `no-store`) a `Expires` s výchozím 7denním fallbackem dle OSM podmínek, podmíněné požadavky `If-None-Match`/`If-Modified-Since` včetně zpracování HTTP `304 Not Modified` a automatická regenerace poškozené dlaždice. | `AR06B-RV-03` (datový test nad `MockHttpHandler`, bez veřejné sítě): `max-age`, `304`, `Expires`, `no-store` i regenerace poškozeného souboru. |
+| **RV-04** – Překročení 180. poledníku | střední | **Opraveno** | `WorldPixelToLatLon` ořezával délku na `[-180, 180]` místo periodické normalizace a `LatLonToScreen`/`FitToMarkers`/`DrawViewWedge` nepočítaly nejkratší horizontální oblouk. Přidáno `GeoMath.NormalizeLongitude`, periodický převod v `WorldPixelToLatLon`, nejkratší `dx` v `LatLonToScreen`/`LatLonToScreenNear` a výpočet minimálního oblouku v `FitToMarkers`. | `AR06B-RV-04` (datový + UI test): body `+179,8°` a `-179,8°` (Fidži) se přiblíží na `zoom >= 8`, klik do opakované mapy vrací normalizované délky, výseč přes ±180° se vykreslí souvisle. |
+| **RV-05** – Neaktuální výběr značek | střední | **Opraveno** | `MapView` neresetoval výběr při změně katalogu a nepřepočítával skupinu kolokovaných záznamů při změně filtru/GPS; současně `ArchivistWorkspace.ShowCatalog` volal `ShowManager()` před `ShowResults()`. Opraveno pořadí v `ShowCatalog`, reset výběru při změně katalogu (`ClearSelection`) a dynamický přepočet kolokované skupiny jen nad aktuálně zobrazenou množinou markerů. | `AR06B-RV-05` (UI test): přepnutí filtru zúží skupinu z 2 na 1, smazání GPS zavře detailní kartu, přepnutí na jiný katalog se shodným ID `P000001` výběr čistě resetuje. |
+
+### Souhrn cílených Release testů po opravách
+- `RadimHub.Archivist.Tests.exe --only=AR-06B`: **6 passed, 0 failed**
+- `RadimHub.Archivist.Tests.exe --only=AR06B-RV-`: **3 passed, 0 failed**
+- `RadimHub.Tests.exe --archivist --only=AR06B-RV-`: **4 passed, 0 failed**
+- `RadimHub.Tests.exe --archivist --only=AR-06B`: **6 passed, 0 failed** (výkon 3 000 / 1 000 značek: otevření **137 ms**, 10× pan+zoom+paint **153 ms** = **15,3 ms/snímek**; vizuální kontrola aktualizovaného `LocationPickerDialog` bez vad).
+- `RadimHub.Tests.exe --archivist --only=AR-05A-03`: **5 passed, 0 failed**.
+- Převzaté výsledky: benchmarky obrazové vrstvy AR-06A a nedotčené sady RadimHubu nebyly opakovány (nebyly dotčeny).
+
+## 7. Autorský verdikt
+
+**GO** pro opakované nezávislé review AR-06B. Etapa AR-06C nebyla zahájena.

@@ -15,12 +15,20 @@ public static class GeoMath
     public const double MinFovDegrees = 30.0, MaxFovDegrees = 120.0;
     public const double MinRangeMeters = 0.0, MaxRangeMeters = 5_000.0;
 
+    /// <summary>Normalizes longitude to [-180, 180], wrapping cleanly across the antimeridian.</summary>
+    public static double NormalizeLongitude(double lon)
+    {
+        double wrapped = ((lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+        return wrapped == -180.0 && lon > 0 ? 180.0 : wrapped;
+    }
+
     public static (double X, double Y) LatLonToWorldPixel(double lat, double lon, int zoom)
     {
         double clampedLat = Math.Clamp(lat, -MaxMercatorLat, MaxMercatorLat);
+        double normLon = NormalizeLongitude(lon);
         double sinLat = Math.Sin(clampedLat * Math.PI / 180.0);
         double mapSize = (double)TileSize * (1 << Math.Clamp(zoom, MinZoom, MaxZoom));
-        double x = (lon + 180.0) / 360.0 * mapSize;
+        double x = (normLon + 180.0) / 360.0 * mapSize;
         double y = (0.5 - Math.Log((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * Math.PI)) * mapSize;
         return (x, y);
     }
@@ -28,7 +36,7 @@ public static class GeoMath
     public static (double Lat, double Lon) WorldPixelToLatLon(double wx, double wy, int zoom)
     {
         double mapSize = (double)TileSize * (1 << Math.Clamp(zoom, MinZoom, MaxZoom));
-        double lon = Math.Clamp((wx / mapSize) * 360.0 - 180.0, -180.0, 180.0);
+        double lon = NormalizeLongitude((wx / mapSize) * 360.0 - 180.0);
         double n = Math.PI - 2.0 * Math.PI * (wy / mapSize);
         double lat = Math.Clamp(180.0 / Math.PI * Math.Atan(0.5 * (Math.Exp(n) - Math.Exp(-n))), -MaxMercatorLat, MaxMercatorLat);
         return (lat, lon);
@@ -108,54 +116,110 @@ public static class GeoMath
     }
 }
 
-/// <summary>Location and directional view cone edit payload.</summary>
-public sealed record GeoEdit(double? Latitude, double? Longitude, double? ViewHeading, double? ViewFov, double? ViewRange);
+/// <summary>Location and directional view cone edit payload with explicit per-field change tracking.</summary>
+public sealed record GeoEdit(
+    double? Latitude,
+    double? Longitude,
+    double? ViewHeading,
+    double? ViewFov,
+    double? ViewRange,
+    bool LocationChanged = true,
+    bool HeadingChanged = true,
+    bool FovChanged = true,
+    bool RangeChanged = true)
+{
+    public bool AnyChanged => LocationChanged || HeadingChanged || FovChanged || RangeChanged;
+}
 
 public sealed partial class NativeCatalog
 {
     /// <summary>
-    /// Updates GPS coordinates and/or view heading/FOV/range for one record without touching any other fields
-    /// (including location.label, city, region, countryCode, or unknown properties).
+    /// Updates only the explicitly changed GPS coordinates and/or view heading/FOV/range fields for one record,
+    /// preserving original precision, missing optional fields, location.label, unknown properties, and refusing
+    /// to overwrite unusual JSON shapes.
     /// </summary>
     public void SetLocationAndHeading(string recordId, GeoEdit edit, DateTimeOffset now)
     {
-        if (edit.Latitude.HasValue != edit.Longitude.HasValue)
-            throw new MigrationException("invalidGps", "Zeměpisná šířka i délka musejí být buď obě vyplněné, nebo obě prázdné.");
-        if (edit.Latitude is { } lat && (!double.IsFinite(lat) || lat < -90.0 || lat > 90.0))
-            throw new MigrationException("invalidGps", "Zeměpisná šířka musí být v rozsahu -90 až 90.");
-        if (edit.Longitude is { } lon && (!double.IsFinite(lon) || lon < -180.0 || lon > 180.0))
-            throw new MigrationException("invalidGps", "Zeměpisná délka musí být v rozsahu -180 až 180.");
-        if (edit.ViewFov is { } fov && (!double.IsFinite(fov) || fov < GeoMath.MinFovDegrees || fov > GeoMath.MaxFovDegrees))
-            throw new MigrationException("invalidHeading", "Úhel záběru musí být v rozsahu 30 až 120 stupňů.");
-        if (edit.ViewRange is { } range && (!double.IsFinite(range) || range < GeoMath.MinRangeMeters || range > GeoMath.MaxRangeMeters))
-            throw new MigrationException("invalidHeading", "Dosah směru musí být v rozsahu 0 až 5 000 metrů.");
+        if (!edit.AnyChanged) return;
 
         var record = Record(recordId);
 
-        if (edit.Latitude is { } newLat && edit.Longitude is { } newLon)
+        if (edit.LocationChanged)
         {
-            if (record["location"] is not JsonObject loc)
-                record["location"] = loc = new JsonObject();
-            loc["latitude"] = Math.Round(newLat, 6);
-            loc["longitude"] = Math.Round(newLon, 6);
-        }
-        else if (record["location"] is JsonObject existingLoc)
-        {
-            existingLoc.Remove("latitude");
-            existingLoc.Remove("longitude");
+            if (edit.Latitude.HasValue != edit.Longitude.HasValue)
+                throw new MigrationException("invalidGps", "Zeměpisná šířka i délka musejí být buď obě vyplněné, nebo obě prázdné.");
+            if (edit.Latitude is { } lat && (!double.IsFinite(lat) || lat < -90.0 || lat > 90.0))
+                throw new MigrationException("invalidGps", "Zeměpisná šířka musí být v rozsahu -90 až 90.");
+            if (edit.Longitude is { } lon && (!double.IsFinite(lon) || lon < -180.0 || lon > 180.0))
+                throw new MigrationException("invalidGps", "Zeměpisná délka musí být v rozsahu -180 až 180.");
+            if (StrictJson.Kind(record["location"]) is not (System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Object))
+                throw new MigrationException("unusualLocation", "Uložená poloha má neobvyklou podobu a nelze ji bezpečně přepsat.");
+            if (record["location"] is JsonObject checkLoc
+                && (StrictJson.Kind(checkLoc["latitude"]) is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array
+                    || StrictJson.Kind(checkLoc["longitude"]) is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array))
+                throw new MigrationException("unusualLocation", "Uložené souřadnice mají neobvyklou podobu a nelze je bezpečně přepsat.");
         }
 
-        if (edit.ViewHeading is { } h && double.IsFinite(h))
+        if (edit.HeadingChanged)
         {
-            record["viewHeading"] = Math.Round(GeoMath.NormalizeHeading(h), 1);
-            if (edit.ViewFov is { } f) record["viewFov"] = Math.Round(f, 1);
-            if (edit.ViewRange is { } r) record["viewRange"] = Math.Round(r, 0);
+            if (edit.ViewHeading is { } h && !double.IsFinite(h))
+                throw new MigrationException("invalidHeading", "Azimut musí být platné číslo.");
+            if (StrictJson.Kind(record["viewHeading"]) is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array)
+                throw new MigrationException("unusualHeading", "Uložený směr pohledu má neobvyklou podobu a nelze jej bezpečně přepsat.");
         }
-        else
+        if (edit.FovChanged)
         {
-            record.Remove("viewHeading");
-            record.Remove("viewFov");
-            record.Remove("viewRange");
+            if (edit.ViewFov is { } fov && (!double.IsFinite(fov) || fov < GeoMath.MinFovDegrees || fov > GeoMath.MaxFovDegrees))
+                throw new MigrationException("invalidHeading", "Úhel záběru musí být v rozsahu 30 až 120 stupňů.");
+            if (StrictJson.Kind(record["viewFov"]) is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array)
+                throw new MigrationException("unusualHeading", "Uložený úhel záběru má neobvyklou podobu a nelze jej bezpečně přepsat.");
+        }
+        if (edit.RangeChanged)
+        {
+            if (edit.ViewRange is { } range && (!double.IsFinite(range) || range < GeoMath.MinRangeMeters || range > GeoMath.MaxRangeMeters))
+                throw new MigrationException("invalidHeading", "Dosah směru musí být v rozsahu 0 až 5 000 metrů.");
+            if (StrictJson.Kind(record["viewRange"]) is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array)
+                throw new MigrationException("unusualHeading", "Uložený dosah směru má neobvyklou podobu a nelze jej bezpečně přepsat.");
+        }
+
+        if (edit.LocationChanged)
+        {
+            if (edit.Latitude is { } newLat && edit.Longitude is { } newLon)
+            {
+                if (record["location"] is not JsonObject loc)
+                    record["location"] = loc = new JsonObject();
+                loc["latitude"] = newLat;
+                loc["longitude"] = newLon;
+            }
+            else if (record["location"] is JsonObject existingLoc)
+            {
+                existingLoc.Remove("latitude");
+                existingLoc.Remove("longitude");
+            }
+        }
+
+        if (edit.HeadingChanged)
+        {
+            if (edit.ViewHeading is { } h)
+                record["viewHeading"] = GeoMath.NormalizeHeading(h);
+            else
+            {
+                record.Remove("viewHeading");
+                if (edit.FovChanged || edit.ViewFov == null) record.Remove("viewFov");
+                if (edit.RangeChanged || edit.ViewRange == null) record.Remove("viewRange");
+            }
+        }
+
+        if (edit.FovChanged && (!edit.HeadingChanged || edit.ViewHeading != null))
+        {
+            if (edit.ViewFov is { } f) record["viewFov"] = f;
+            else record.Remove("viewFov");
+        }
+
+        if (edit.RangeChanged && (!edit.HeadingChanged || edit.ViewHeading != null))
+        {
+            if (edit.ViewRange is { } r) record["viewRange"] = r;
+            else record.Remove("viewRange");
         }
 
         Touch(record, now);

@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 
 namespace RadimHub.Archivist;
 
@@ -10,11 +12,13 @@ public interface IMapTileProvider : IDisposable
 }
 
 /// <summary>
-/// OpenStreetMap tile client compliant with the OSM Tile Usage Policy:
+/// OpenStreetMap tile client compliant with the OSM Tile Usage Policy (AR-06B-02, RV-03):
 /// - Fixed application User-Agent, no Referer header.
 /// - Bounded concurrency (max 2 simultaneous downloads).
-/// - Profile-isolated bounded LRU disk cache (64 MiB) honoring HTTP Cache-Control / Expires (no bulk/offline prefetching).
-/// - Graceful offline degradation (returns null when unreachable).
+/// - Profile-isolated bounded LRU disk cache (64 MiB) respecting HTTP Cache-Control / Expires,
+///   supporting ETag / Last-Modified conditional requests (HTTP 304 Not Modified), and falling back
+///   to 7-day default retention when the server omits expiry headers.
+/// - Corrupt cached tiles are purged and regenerated; offline degradation returns valid stale tiles or null.
 /// </summary>
 public sealed class OsmMapTileService : IMapTileProvider
 {
@@ -22,19 +26,25 @@ public sealed class OsmMapTileService : IMapTileProvider
     public const string UserAgentVersion = "0.0.0";
     public const string AttributionText = "© OpenStreetMap contributors";
     public const long DefaultMaxCacheBytes = 64L * 1024 * 1024;
-    private static readonly TimeSpan MinCacheDuration = TimeSpan.FromDays(7);
+    private static readonly TimeSpan DefaultFallbackDuration = TimeSpan.FromDays(7);
+    private static readonly TimeSpan MaxCacheDuration = TimeSpan.FromDays(30);
+
+    private sealed record TileMeta(DateTimeOffset ExpiresUtc, string? ETag, DateTimeOffset? LastModifiedUtc);
 
     private readonly string _cacheRoot;
     private readonly long _maxCacheBytes;
     private readonly HttpClient _http;
+    private readonly Func<DateTimeOffset> _clock;
     private readonly SemaphoreSlim _gate = new(2, 2);
     private int _writes;
 
-    public OsmMapTileService(string moduleDirectory, long maxCacheBytes = DefaultMaxCacheBytes)
+    public OsmMapTileService(string moduleDirectory, long maxCacheBytes = DefaultMaxCacheBytes, HttpMessageHandler? handler = null, Func<DateTimeOffset>? clock = null)
     {
         _cacheRoot = Path.Combine(Path.GetFullPath(moduleDirectory), "cache", "tiles");
         _maxCacheBytes = Math.Max(4 * 1024 * 1024, maxCacheBytes);
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
+        _http.Timeout = TimeSpan.FromSeconds(10);
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(UserAgentProduct, UserAgentVersion));
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/Boomhomer/RadimHub)"));
         _http.DefaultRequestHeaders.Referrer = null; // Explicitly send no Referer per OSM policy.
@@ -48,66 +58,147 @@ public sealed class OsmMapTileService : IMapTileProvider
         x = ((x % maxIndex) + maxIndex) % maxIndex;
 
         string file = Path.Combine(_cacheRoot, z.ToString(CultureInfo.InvariantCulture), x.ToString(CultureInfo.InvariantCulture), $"{y}.png");
+        string metaFile = file + ".meta.json";
+        DateTimeOffset now = _clock();
 
-        // 1. Fresh disk cache hit (respects at least 7 days retention per OSM policy).
-        if (TryReadFreshTile(file, out byte[]? cached))
+        // 1. Fresh disk cache hit (respects stored HTTP expiry; purges corrupt tiles).
+        var cached = ReadCached(file, metaFile, now, out bool fresh, out TileMeta? meta);
+        if (cached != null && fresh)
             return cached;
 
-        // 2. Fetch single visible tile from OSM tile server with bounded concurrency.
+        // 2. Fetch or conditionally revalidate single visible tile with bounded concurrency.
         try { await _gate.WaitAsync(token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return null; }
 
         try
         {
-            if (TryReadFreshTile(file, out cached)) return cached;
+            now = _clock();
+            cached = ReadCached(file, metaFile, now, out fresh, out meta);
+            if (cached != null && fresh) return cached;
+
             string url = string.Create(CultureInfo.InvariantCulture, $"https://tile.openstreetmap.org/{z}/{x}/{y}.png");
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            if (cached != null && meta != null)
+            {
+                if (!string.IsNullOrWhiteSpace(meta.ETag) && EntityTagHeaderValue.TryParse(meta.ETag, out var etag))
+                    req.Headers.IfNoneMatch.Add(etag);
+                if (meta.LastModifiedUtc is { } lm)
+                    req.Headers.IfModifiedSince = lm;
+            }
+
             using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return TryReadStaleTile(file);
+
+            if (resp.StatusCode == HttpStatusCode.NotModified && cached != null)
+            {
+                var updated = BuildMeta(resp, now, meta, out bool noStore);
+                if (!noStore) TryWriteMeta(metaFile, updated);
+                return cached;
+            }
+
+            if (!resp.IsSuccessStatusCode)
+                return cached; // Stale valid tile fallback if available, else null
 
             byte[] bytes = await resp.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-            if (bytes.Length < 16 || ImageFormat.Of(bytes.AsSpan(0, Math.Min(bytes.Length, ImageFormat.HeaderBytes))) == ImageFormat.Unknown)
-                return TryReadStaleTile(file);
+            if (!IsValidTileImage(bytes))
+                return cached;
 
-            TryWriteTile(file, bytes);
-            if (Interlocked.Increment(ref _writes) % 48 == 0)
-                _ = Task.Run(PruneIfNeeded, CancellationToken.None);
+            var newMeta = BuildMeta(resp, now, null, out bool skipStore);
+            if (!skipStore)
+            {
+                TryWriteAtomic(file, bytes);
+                TryWriteMeta(metaFile, newMeta);
+                if (Interlocked.Increment(ref _writes) % 48 == 0)
+                    _ = Task.Run(PruneIfNeeded, CancellationToken.None);
+            }
             return bytes;
         }
         catch (OperationCanceledException) { return null; }
-        catch (Exception) { return TryReadStaleTile(file); }
+        catch (Exception) { return cached; }
         finally { _gate.Release(); }
     }
 
-    private static bool TryReadFreshTile(string file, out byte[]? bytes)
-    {
-        bytes = null;
-        if (!File.Exists(file)) return false;
-        try
-        {
-            var info = new FileInfo(file);
-            if (DateTime.UtcNow - info.LastWriteTimeUtc > MinCacheDuration) return false;
-            byte[] data = File.ReadAllBytes(file);
-            if (data.Length < 16 || ImageFormat.Of(data.AsSpan(0, Math.Min(data.Length, ImageFormat.HeaderBytes))) == ImageFormat.Unknown) return false;
-            bytes = data;
-            return true;
-        }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
-    }
+    private static bool IsValidTileImage(byte[]? data) =>
+        data is { Length: >= 16 } && ImageFormat.Of(data.AsSpan(0, Math.Min(data.Length, ImageFormat.HeaderBytes))) != ImageFormat.Unknown;
 
-    private static byte[]? TryReadStaleTile(string file)
+    private static byte[]? ReadCached(string file, string metaFile, DateTimeOffset now, out bool fresh, out TileMeta? meta)
     {
+        fresh = false;
+        meta = null;
         if (!File.Exists(file)) return null;
         try
         {
             byte[] data = File.ReadAllBytes(file);
-            return data.Length >= 16 ? data : null;
+            if (!IsValidTileImage(data))
+            {
+                // Corrupt cached tile: purge so it can be cleanly regenerated.
+                TryDelete(file);
+                TryDelete(metaFile);
+                return null;
+            }
+
+            meta = TryReadMeta(metaFile);
+            if (meta != null)
+            {
+                fresh = now < meta.ExpiresUtc;
+            }
+            else
+            {
+                // Legacy/meta-less valid file: fallback to 7-day retention from file write time.
+                var mtime = new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero);
+                fresh = now < mtime + DefaultFallbackDuration;
+            }
+            return data;
         }
-        catch { return null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
-    private static void TryWriteTile(string file, byte[] bytes)
+    private static TileMeta BuildMeta(HttpResponseMessage resp, DateTimeOffset now, TileMeta? previous, out bool noStore)
+    {
+        var cc = resp.Headers.CacheControl;
+        noStore = cc?.NoStore == true;
+        DateTimeOffset expires;
+
+        if (cc?.NoCache == true || (cc?.MaxAge is { } ma && ma <= TimeSpan.Zero))
+        {
+            expires = now; // Force conditional revalidation on next access
+        }
+        else if (cc?.MaxAge is { } maxAge && maxAge > TimeSpan.Zero)
+        {
+            var clamped = maxAge > MaxCacheDuration ? MaxCacheDuration : maxAge;
+            expires = now + clamped;
+        }
+        else if (resp.Content?.Headers?.Expires is { } exp)
+        {
+            var span = exp - now;
+            if (span <= TimeSpan.Zero) expires = now;
+            else if (span > MaxCacheDuration) expires = now + MaxCacheDuration;
+            else expires = exp;
+        }
+        else
+        {
+            expires = now + DefaultFallbackDuration;
+        }
+
+        string? etag = resp.Headers.ETag?.ToString() ?? previous?.ETag;
+        DateTimeOffset? lastMod = resp.Content?.Headers?.LastModified ?? previous?.LastModifiedUtc;
+        return new TileMeta(expires, etag, lastMod);
+    }
+
+    private static TileMeta? TryReadMeta(string metaFile)
+    {
+        if (!File.Exists(metaFile)) return null;
+        try { return JsonSerializer.Deserialize<TileMeta>(File.ReadAllBytes(metaFile)); }
+        catch { TryDelete(metaFile); return null; }
+    }
+
+    private static void TryWriteMeta(string metaFile, TileMeta meta)
+    {
+        try { TryWriteAtomic(metaFile, JsonSerializer.SerializeToUtf8Bytes(meta)); }
+        catch { }
+    }
+
+    private static void TryWriteAtomic(string file, byte[] bytes)
     {
         try
         {
@@ -119,20 +210,26 @@ public sealed class OsmMapTileService : IMapTileProvider
         catch { }
     }
 
+    private static void TryDelete(string file)
+    {
+        try { if (File.Exists(file)) File.Delete(file); } catch { }
+    }
+
     private void PruneIfNeeded()
     {
-        if (!Directory.Exists(_cacheRoot)) return;
         try
         {
-            var files = new DirectoryInfo(_cacheRoot).EnumerateFiles("*.png", SearchOption.AllDirectories).ToList();
+            if (!Directory.Exists(_cacheRoot)) return;
+            var files = new DirectoryInfo(_cacheRoot).EnumerateFiles("*", SearchOption.AllDirectories)
+                .Select(f => (f.FullName, f.Length, f.LastWriteTimeUtc))
+                .ToList();
             long total = files.Sum(f => f.Length);
             if (total <= _maxCacheBytes) return;
-            long target = (long)(_maxCacheBytes * 0.80);
-            foreach (var f in files.OrderBy(f => f.LastWriteTimeUtc))
+            long target = (long)(_maxCacheBytes * 0.8);
+            foreach (var f in files.OrderBy(x => x.LastWriteTimeUtc))
             {
                 if (total <= target) break;
-                long len = f.Length;
-                try { f.Delete(); total -= len; } catch { }
+                try { File.Delete(f.FullName); total -= f.Length; } catch { }
             }
         }
         catch { }
