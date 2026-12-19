@@ -225,6 +225,68 @@ internal sealed record RichNote(NoteParagraph[] Paragraphs)
     public override int GetHashCode() => Paragraphs.Length;
 }
 
+internal enum InternalLinkKind { Node, Sheet, Document }
+
+internal sealed record InternalLink(
+    InternalLinkKind Kind,
+    Guid? TargetDocumentId = null,
+    Guid? TargetSheetId = null,
+    Guid? TargetNodeId = null,
+    string? DocumentLocator = null,
+    string Label = "")
+{
+    internal const int MaxLocatorLength = 4096;
+    internal const int MaxLabelLength = 256;
+
+    [JsonIgnore]
+    public bool Valid => Enum.IsDefined(Kind)
+        && Label != null && Label.Length <= MaxLabelLength && !Label.Any(char.IsControl)
+        && Kind switch
+        {
+            InternalLinkKind.Node => TargetDocumentId == null && DocumentLocator == null
+                && TargetNodeId is Guid nid && nid != Guid.Empty
+                && (TargetSheetId == null || TargetSheetId.Value != Guid.Empty),
+            InternalLinkKind.Sheet => TargetDocumentId == null && DocumentLocator == null
+                && TargetNodeId == null
+                && TargetSheetId is Guid sid && sid != Guid.Empty,
+            InternalLinkKind.Document => TargetDocumentId is Guid did && did != Guid.Empty
+                && DocumentLocator is { Length: > 0 and <= MaxLocatorLength }
+                && !DocumentLocator.Any(char.IsControl)
+                && DocumentLocator.EndsWith(".mmind", StringComparison.OrdinalIgnoreCase)
+                && (TargetSheetId == null || TargetSheetId.Value != Guid.Empty)
+                && (TargetNodeId == null || TargetNodeId.Value != Guid.Empty),
+            _ => false
+        };
+}
+
+internal static class InternalLinkResolver
+{
+    public static (Guid SheetId, Node Node)? FindNode(Map map, InternalLink link)
+    {
+        if (link.Kind != InternalLinkKind.Node || link.TargetNodeId is not Guid targetId) return null;
+        foreach (var sheet in map.Sheets)
+        {
+            var found = sheet.Nodes.FirstOrDefault(n => n.Id == targetId);
+            if (found != null) return (sheet.SheetId, found);
+        }
+        return null;
+    }
+
+    public static Sheet? FindSheet(Map map, InternalLink link)
+    {
+        if (link.Kind != InternalLinkKind.Sheet || link.TargetSheetId is not Guid sheetId) return null;
+        return map.Sheets.FirstOrDefault(s => s.SheetId == sheetId);
+    }
+
+    public static InternalLink? Remap(InternalLink? link, Dictionary<Guid, Guid> copiedNodeIds, Guid targetSheetId)
+    {
+        if (link == null) return null;
+        if (link.Kind == InternalLinkKind.Node && link.TargetNodeId is Guid tid && copiedNodeIds.TryGetValue(tid, out var mapped))
+            return link with { TargetSheetId = targetSheetId, TargetNodeId = mapped };
+        return link;
+    }
+}
+
 internal static class NodeContentRules
 {
     internal const int MaxSubtitleLength = 512;
@@ -244,5 +306,6 @@ internal static class NodeContentRules
         || n.Status.Length > 0
         || n.Progress.HasValue
         || n.Fields.Length > 0
-        || n.RichNote != null;
+        || n.RichNote != null
+        || n.InternalLink != null;
 }

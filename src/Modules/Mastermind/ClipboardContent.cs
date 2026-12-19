@@ -22,7 +22,7 @@ internal static class ClipboardContent
             .SelectMany(group => group.OrderBy(id => byId[id].Order))
             .ToArray();
         var ids = source.Branches(tops);
-        var fragment = Map.New();
+        var fragment = Map.New() with { DocumentId = source.DocumentId };
         var sourceGeometry = new Geometry(source, true);
         var root = fragment.Nodes[0] with { Manual = source.Layout == Structure.Free ? new Position(0, 0) : null };
         var topOrder = tops.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
@@ -58,7 +58,8 @@ internal static class ClipboardContent
             bool top = n.ParentId == fragment.RootId;
             return n with { Id = identities[n.Id], ParentId = top ? parent : identities[n.ParentId!.Value],
                 Order = top ? topOrders[n.Id] : n.Order,
-                Manual = target.Layout == Structure.Free ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual };
+                Manual = target.Layout == Structure.Free ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual,
+                InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, target.SheetId) };
         }).ToArray();
         inserted = topNodes.Select(n => identities[n.Id]).ToArray();
         var relations = fragment.Relations.Select(r => r with { From = identities[r.From], To = identities[r.To] }).ToArray();
@@ -81,7 +82,8 @@ internal static class ClipboardContent
         {
             Id = identities[n.Id],
             ParentId = topSet.Contains(n.Id) ? n.ParentId : identities[n.ParentId!.Value],
-            Manual = source.Layout == Structure.Free ? n.Manual!.Value.Move(40, 40) : n.Manual
+            Manual = source.Layout == Structure.Free ? n.Manual!.Value.Move(40, 40) : n.Manual,
+            InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, source.SheetId)
         }).ToArray();
         var revised = source.Nodes.ToDictionary(n => n.Id);
         var newNodes = copies.ToDictionary(n => n.Id);

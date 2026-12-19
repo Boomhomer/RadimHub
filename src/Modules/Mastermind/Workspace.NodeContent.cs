@@ -25,6 +25,11 @@ internal sealed partial class Workspace
     private ListBox contentFieldsList = null!;
     private FluentButton fieldAddBtn = null!, fieldEditBtn = null!, fieldRemoveBtn = null!;
 
+    // MM-NC-03: Internal Links (single node)
+    private Panel internalLinkSection = null!;
+    private Label internalLinkStatus = null!;
+    private FluentButton internalLinkGoBtn = null!, internalLinkPickBtn = null!, internalLinkRemoveBtn = null!;
+
     private void BuildNodeContentSections()
     {
         // Section: Subtitle, Status & Progress (supports multi-node bulk edit)
@@ -173,6 +178,32 @@ internal sealed partial class Workspace
         fieldButtons.Controls.AddRange([fieldAddBtn, fieldEditBtn, fieldRemoveBtn]);
         fieldsGrid.Controls.Add(fieldButtons);
         fieldsGrid.SetColumnSpan(fieldButtons, 2);
+
+        // Section: Internal Link (single node)
+        var ilGrid = CreateSection(ctxNodes, "Interní odkaz", out internalLinkSection);
+        internalLinkStatus = new Label
+        {
+            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            AccessibleName = "Stav interního odkazu"
+        };
+        ilGrid.Controls.Add(internalLinkStatus);
+        ilGrid.SetColumnSpan(internalLinkStatus, 2);
+
+        var ilButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 0) };
+        internalLinkGoBtn = new FluentButton { Text = "Přejít", AutoSize = true, Height = 28 };
+        internalLinkPickBtn = new FluentButton { Text = "Nastavit…", AutoSize = true, Height = 28 };
+        internalLinkRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
+        internalLinkGoBtn.Click += (_, _) =>
+        {
+            if (selected.Count != 1) return;
+            CommitInspectorContent();
+            if (scene.Boxes[Primary].Node.InternalLink is { } link) NavigateInternalLink(link);
+        };
+        internalLinkPickBtn.Click += (_, _) => PickInternalLink();
+        internalLinkRemoveBtn.Click += (_, _) => ApplyNodeContent(n => n with { InternalLink = null });
+        ilButtons.Controls.AddRange([internalLinkGoBtn, internalLinkPickBtn, internalLinkRemoveBtn]);
+        ilGrid.Controls.Add(ilButtons);
+        ilGrid.SetColumnSpan(ilButtons, 2);
     }
 
     private void DrawTagListItem(object? sender, DrawItemEventArgs e)
@@ -243,6 +274,7 @@ internal sealed partial class Workspace
 
         tagsSection.Visible = !multi;
         fieldsSection.Visible = !multi;
+        internalLinkSection.Visible = !multi;
         if (!multi && nodes.Length == 1)
         {
             var node = nodes[0];
@@ -258,6 +290,8 @@ internal sealed partial class Workspace
                 contentFieldsList.Items.Add(new FieldListEntry(field));
             contentFieldsList.EndUpdate();
             SyncFieldButtons();
+
+            SyncInternalLinkUi(node.InternalLink);
         }
     }
 
@@ -562,5 +596,276 @@ internal sealed partial class Workspace
             contentFieldsList.BackColor = tokens.Raised;
             contentFieldsList.ForeColor = tokens.Text;
         }
+        if (internalLinkStatus != null) internalLinkStatus.ForeColor = tokens.Text;
+    }
+
+    private void SyncInternalLinkUi(InternalLink? link)
+    {
+        if (link == null)
+        {
+            internalLinkStatus.Text = "Žádný interní odkaz";
+            internalLinkGoBtn.Enabled = false;
+            internalLinkRemoveBtn.Enabled = false;
+            internalLinkPickBtn.Text = "Nastavit…";
+            return;
+        }
+        internalLinkRemoveBtn.Enabled = true;
+        internalLinkPickBtn.Text = "Upravit…";
+        switch (link.Kind)
+        {
+            case InternalLinkKind.Node:
+                var foundNode = InternalLinkResolver.FindNode(Document, link);
+                if (foundNode is { } fn)
+                {
+                    string sheetName = Document.Sheets.First(s => s.SheetId == fn.SheetId).Name;
+                    internalLinkStatus.Text = $"Téma: {sheetName} · {SingleLine(fn.Node.Text)}";
+                    internalLinkGoBtn.Enabled = true;
+                }
+                else
+                {
+                    internalLinkStatus.Text = $"⚠ Chybějící cíl: {(link.Label.Length > 0 ? link.Label : link.TargetNodeId?.ToString("N")[..8])}";
+                    internalLinkGoBtn.Enabled = true; // Clicking explains missing target & keeps ID
+                }
+                break;
+
+            case InternalLinkKind.Sheet:
+                var foundSheet = InternalLinkResolver.FindSheet(Document, link);
+                if (foundSheet != null)
+                {
+                    internalLinkStatus.Text = $"List: {foundSheet.Name}";
+                    internalLinkGoBtn.Enabled = true;
+                }
+                else
+                {
+                    internalLinkStatus.Text = $"⚠ Chybějící list: {(link.Label.Length > 0 ? link.Label : link.TargetSheetId?.ToString("N")[..8])}";
+                    internalLinkGoBtn.Enabled = true;
+                }
+                break;
+
+            case InternalLinkKind.Document:
+                string fileName = Path.GetFileNameWithoutExtension(link.DocumentLocator ?? "");
+                internalLinkStatus.Text = link.Label.Length > 0
+                    ? $"Dokument: {fileName} · {link.Label}"
+                    : $"Dokument: {fileName}";
+                internalLinkGoBtn.Enabled = true;
+                break;
+        }
+    }
+
+    internal bool NavigateInternalLink(InternalLink link, bool silent = false)
+    {
+        switch (link.Kind)
+        {
+            case InternalLinkKind.Sheet:
+                var sheet = InternalLinkResolver.FindSheet(Document, link);
+                if (sheet == null)
+                {
+                    if (!silent) Warn("Cílový list v tomto dokumentu již neexistuje. Původní ID odkazu zůstává zachováno; můžete jej opravit nebo odstranit.");
+                    return false;
+                }
+                NavigateSheet(sheet.SheetId);
+                return true;
+
+            case InternalLinkKind.Node:
+                var found = InternalLinkResolver.FindNode(Document, link);
+                if (found is not { } target)
+                {
+                    if (!silent) Warn("Cílové téma v tomto dokumentu již neexistuje. Původní ID odkazu zůstává zachováno; můžete jej opravit nebo odstranit.");
+                    return false;
+                }
+                FocusTargetNode(target.SheetId, target.Node.Id);
+                return true;
+
+            case InternalLinkKind.Document:
+                return NavigateExternalDocumentLink(link, silent);
+
+            default:
+                return false;
+        }
+    }
+
+    private void FocusTargetNode(Guid sheetId, Guid nodeId)
+    {
+        NavigateSheet(sheetId);
+        if (!scene.Boxes.ContainsKey(nodeId))
+        {
+            var byId = Document.Nodes.ToDictionary(n => n.Id);
+            if (byId.ContainsKey(nodeId))
+            {
+                var ancestors = new List<Guid>();
+                for (var node = byId[nodeId]; node.ParentId is Guid parent; node = byId[parent])
+                    if (byId[parent].Folded) ancestors.Add(parent);
+                if (ancestors.Count > 0) Apply(Document.Change(ancestors, n => n with { Folded = false }), true);
+            }
+        }
+        if (!scene.Boxes.ContainsKey(nodeId)) return;
+        SelectNodes(nodeId);
+        var b = scene.Boxes[nodeId];
+        view.Pan(Middle.X - b.Center.X * view.Scale - view.Origin.X,
+            Middle.Y - b.Center.Y * view.Scale - view.Origin.Y);
+        autoFit = false;
+        canvas.Invalidate();
+    }
+
+    private bool NavigateExternalDocumentLink(InternalLink link, bool silent)
+    {
+        if (string.IsNullOrWhiteSpace(link.DocumentLocator) || link.TargetDocumentId is not Guid expectedDocId)
+        {
+            if (!silent) Warn("Odkaz na jiný dokument neobsahuje platný lokátor nebo identitu.");
+            return false;
+        }
+        string resolved = managed.Resolve(link.DocumentLocator);
+        try
+        {
+            RadimHub.Restore.LocalStoragePath.Require(resolved);
+            if (!File.Exists(resolved))
+            {
+                if (!silent) Warn($"Odkazovaný dokument není dostupný:\n{resolved}");
+                return false;
+            }
+            var targetFile = MapFile.Read(resolved, out var nextSource);
+            if (targetFile.Map.DocumentId != expectedDocId)
+            {
+                if (!silent) Warn("Soubor na odkazované cestě má jinou identitu dokumentu než původní cíl. Otevření bylo zamítnuto.");
+                return false;
+            }
+            if (!Confirm()) return false;
+            ClearDraft();
+            LoadMap(targetFile.Map, nextSource, false);
+            ChangeLibrary(l => l.Remember(managed.Reference(resolved)), notify: false);
+
+            if (link.TargetNodeId is Guid tid)
+            {
+                var sub = InternalLinkResolver.FindNode(Document, new InternalLink(InternalLinkKind.Node, TargetSheetId: link.TargetSheetId, TargetNodeId: tid));
+                if (sub is { } hit) FocusTargetNode(hit.SheetId, hit.Node.Id);
+                else if (!silent) Warn("Cílový dokument byl otevřen, ale odkazované téma v něm již neexistuje.");
+            }
+            else if (link.TargetSheetId is Guid sid)
+            {
+                if (Document.Sheets.Any(s => s.SheetId == sid)) NavigateSheet(sid);
+                else if (!silent) Warn("Cílový dokument byl otevřen, ale odkazovaný list v něm již neexistuje.");
+            }
+            return true;
+        }
+        catch (Exception e) when (MapFile.Expected(e))
+        {
+            if (!silent) Warn($"Nelze otevřít odkazovaný dokument.\n{e.Message}");
+            return false;
+        }
+    }
+
+    private sealed record InternalLinkCandidate(string Display, InternalLink Link)
+    {
+        public override string ToString() => Display;
+    }
+
+    private void PickInternalLink()
+    {
+        if (selected.Count != 1) return;
+        CommitInspectorContent();
+        var currentNode = scene.Boxes[Primary].Node;
+
+        using var dialog = Dialog("Nastavit interní odkaz", new(520, 410));
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(10), ColumnCount = 1 };
+        grid.RowStyles.Add(new(SizeType.AutoSize));
+        grid.RowStyles.Add(new(SizeType.AutoSize));
+        grid.RowStyles.Add(new(SizeType.Percent, 100));
+        grid.RowStyles.Add(new(SizeType.AutoSize));
+
+        var modeCombo = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = "Typ cíle" };
+        modeCombo.Items.AddRange(["Téma nebo list v tomto dokumentu", "Jiný dokument Mastermind (.mmind)"]);
+        modeCombo.SelectedIndex = currentNode.InternalLink?.Kind == InternalLinkKind.Document ? 1 : 0;
+
+        var searchRow = new Panel { Dock = DockStyle.Top, Height = 32, Margin = new(0, 4, 0, 4) };
+        var filterBox = new FluentTextBox { Dock = DockStyle.Fill, PlaceholderText = "Hledat list nebo téma…", AccessibleName = "Filtr cílů" };
+        var browseDocBtn = new FluentButton { Text = "Vybrat soubor…", Dock = DockStyle.Right, Width = 128, Visible = false };
+        searchRow.Controls.Add(filterBox);
+        searchRow.Controls.Add(browseDocBtn);
+
+        var list = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Dostupné cíle" };
+        var ok = new FluentButton { Text = "Použít odkaz", AutoSize = true, Primary = true, Enabled = false, DialogResult = DialogResult.OK };
+
+        var localCandidates = new List<InternalLinkCandidate>();
+        foreach (var sheet in Document.Sheets)
+        {
+            localCandidates.Add(new($"[List] {sheet.Name}", new(InternalLinkKind.Sheet, TargetSheetId: sheet.SheetId, Label: sheet.Name)));
+            foreach (var n in sheet.Nodes)
+            {
+                if (n.Id == currentNode.Id) continue;
+                string label = $"{sheet.Name} · {SingleLine(n.Text)}";
+                localCandidates.Add(new(label, new(InternalLinkKind.Node, TargetSheetId: sheet.SheetId, TargetNodeId: n.Id,
+                    Label: label.Length > InternalLink.MaxLabelLength ? label[..InternalLink.MaxLabelLength] : label)));
+            }
+        }
+
+        var externalCandidates = new List<InternalLinkCandidate>();
+        void LoadExternalMap(string path)
+        {
+            try
+            {
+                var f = MapFile.Read(path, out _);
+                string locator = managed.Reference(path);
+                string docName = Path.GetFileNameWithoutExtension(path);
+                externalCandidates.Clear();
+                externalCandidates.Add(new($"[Dokument] {docName}", new(InternalLinkKind.Document, TargetDocumentId: f.Map.DocumentId, DocumentLocator: locator, Label: docName)));
+                foreach (var s in f.Map.Sheets)
+                {
+                    externalCandidates.Add(new($"[List] {docName} · {s.Name}", new(InternalLinkKind.Document, TargetDocumentId: f.Map.DocumentId, TargetSheetId: s.SheetId, DocumentLocator: locator, Label: s.Name)));
+                    foreach (var n in s.Nodes)
+                    {
+                        string lbl = $"{s.Name} · {SingleLine(n.Text)}";
+                        if (lbl.Length > InternalLink.MaxLabelLength) lbl = lbl[..InternalLink.MaxLabelLength];
+                        externalCandidates.Add(new($"{docName} · {lbl}", new(InternalLinkKind.Document, TargetDocumentId: f.Map.DocumentId, TargetSheetId: s.SheetId, TargetNodeId: n.Id, DocumentLocator: locator, Label: lbl)));
+                    }
+                }
+                RefreshList();
+            }
+            catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+        }
+
+        void RefreshList()
+        {
+            string q = filterBox.Text.Trim();
+            bool external = modeCombo.SelectedIndex == 1;
+            browseDocBtn.Visible = external;
+            var sourceItems = external ? externalCandidates : localCandidates;
+            list.BeginUpdate();
+            list.Items.Clear();
+            foreach (var item in sourceItems)
+                if (q.Length == 0 || item.Display.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                    list.Items.Add(item);
+            list.EndUpdate();
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            ok.Enabled = list.SelectedItem != null;
+        }
+
+        modeCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (modeCombo.SelectedIndex == 1 && externalCandidates.Count == 0 && library.Maps.Length > 0)
+            {
+                string first = managed.Resolve(library.Maps[0].Path);
+                if (File.Exists(first)) LoadExternalMap(first);
+            }
+            RefreshList();
+        };
+        filterBox.TextChanged += (_, _) => RefreshList();
+        browseDocBtn.Click += (_, _) =>
+        {
+            using var picker = new OpenFileDialog { Filter = Filter, InitialDirectory = managed.Folder };
+            if (picker.ShowDialog(dialog) == DialogResult.OK) LoadExternalMap(picker.FileName);
+        };
+        list.SelectedIndexChanged += (_, _) => ok.Enabled = list.SelectedItem != null;
+        list.DoubleClick += (_, _) => { if (ok.Enabled) ok.PerformClick(); };
+
+        grid.Controls.Add(modeCombo);
+        grid.Controls.Add(searchRow);
+        grid.Controls.Add(list);
+        grid.Controls.Add(Actions(dialog, ok));
+        dialog.Controls.Add(grid);
+        dialog.AcceptButton = ok;
+        RefreshList();
+
+        if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedItem is InternalLinkCandidate chosen)
+            ApplyNodeContent(n => n with { InternalLink = chosen.Link });
     }
 }

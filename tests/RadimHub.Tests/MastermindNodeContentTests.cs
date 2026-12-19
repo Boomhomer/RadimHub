@@ -256,6 +256,139 @@ internal static class MastermindNodeContentTests
         Console.WriteLine("PASS: MM-NC-02 formatted notes, RichNoteEditor round-trip, legacy literal safety, recovery and cross-map copy");
     }
 
+    public static void RunBlock03()
+    {
+        // 1. Links between nodes, sheets, rename survival, delete + undo recovery, no silent name swap
+        var map = Map.New();
+        map = map.Add(map.RootId, default, out var branchId);
+        map = map.Add(branchId, default, out var hiddenTargetId);
+        map = map.Add(map.RootId, default, out var sourceNodeId);
+        map = map.Change([branchId], n => n with { Text = "Větev", Folded = true })
+            .Change([hiddenTargetId], n => n with { Text = "Cíl A" })
+            .Change([sourceNodeId], n => n with
+            {
+                Text = "Zdroj",
+                Link = "https://example.com", // Existing web link stays separate
+                InternalLink = new InternalLink(InternalLinkKind.Node, TargetSheetId: map.SheetId, TargetNodeId: hiddenTargetId, Label: "Cíl A")
+            });
+
+        // Add second sheet with target node
+        var sheet1Id = map.SheetId;
+        map = map.AddSheet("List 2");
+        var sheet2Id = map.SheetId;
+        map = map.Add(map.RootId, default, out var sheet2NodeId);
+        map = map.Change([sheet2NodeId], n => n with { Text = "Téma na listu 2" });
+        map = map.OpenSheet(sheet1Id);
+        map = map.Add(map.RootId, default, out var crossSheetSrcId);
+        map = map.Change([crossSheetSrcId], n => n with
+        {
+            Text = "Odkaz na list 2",
+            InternalLink = new InternalLink(InternalLinkKind.Node, TargetSheetId: sheet2Id, TargetNodeId: sheet2NodeId, Label: "Téma na listu 2")
+        });
+
+        // Rename target node -> link still resolves by stable GUID
+        map = map.Change([hiddenTargetId], n => n with { Text = "Přejmenovaný cíl" });
+        var resolved = InternalLinkResolver.FindNode(map, map.Nodes.Single(n => n.Id == sourceNodeId).InternalLink!);
+        Check(resolved is { } r1 && r1.Node.Id == hiddenTargetId && r1.Node.Text == "Přejmenovaný cíl",
+            "Rename broke internal link resolution");
+
+        // Delete target & add decoy with same original name -> must NOT silently resolve to decoy; Undo restores link
+        var history = new History(map);
+        history.Apply(history.Current.Delete([hiddenTargetId]));
+        history.Apply(history.Current.Add(map.RootId, default, out var decoyId));
+        history.Apply(history.Current.Change([decoyId], n => n with { Text = "Cíl A" }));
+        var missingLink = history.Current.Nodes.Single(n => n.Id == sourceNodeId).InternalLink!;
+        Check(missingLink.TargetNodeId == hiddenTargetId, "Original TargetNodeId must be preserved when target is deleted");
+        Check(InternalLinkResolver.FindNode(history.Current, missingLink) == null,
+            "Deleted target must not silently bind to same-named decoy node");
+        history.Undo();
+        history.Undo();
+        history.Undo();
+        Check(InternalLinkResolver.FindNode(history.Current, history.Current.Nodes.Single(n => n.Id == sourceNodeId).InternalLink!)?.Node.Id == hiddenTargetId,
+            "Undo did not restore internal link target");
+
+        // 2. Copy/Paste & Duplicate remapping
+        // Copy subtree [branchId, hiddenTargetId] + add internal link from branchId -> hiddenTargetId AND from branchId -> sourceNodeId (outside)
+        var remapMap = history.Current.Change([branchId], n => n with
+        {
+            InternalLink = new InternalLink(InternalLinkKind.Node, TargetSheetId: sheet1Id, TargetNodeId: hiddenTargetId, Label: "Dovnitř")
+        }).Change([hiddenTargetId], n => n with
+        {
+            InternalLink = new InternalLink(InternalLinkKind.Node, TargetSheetId: sheet1Id, TargetNodeId: sourceNodeId, Label: "Ven")
+        });
+
+        var dup = ClipboardContent.Duplicate(remapMap, [branchId], out var dupTops);
+        var dupBranch = dup.Nodes.Single(n => n.Id == dupTops[0]);
+        var dupChild = dup.Nodes.Single(n => n.ParentId == dupBranch.Id);
+        Check(dupBranch.InternalLink?.TargetNodeId == dupChild.Id, "Duplicate did not remap internal link inside copied subtree");
+        Check(dupChild.InternalLink?.TargetNodeId == sourceNodeId, "Duplicate did not preserve external in-document link");
+
+        var otherDoc = Map.New();
+        var frag = ClipboardContent.Copy(remapMap, [branchId]);
+        var pastedOther = ClipboardContent.Paste(otherDoc, frag, otherDoc.RootId, out var pastedTops);
+        var pastedBranch = pastedOther.Nodes.Single(n => n.Id == pastedTops[0]);
+        var pastedChild = pastedOther.Nodes.Single(n => n.ParentId == pastedBranch.Id);
+        Check(pastedBranch.InternalLink?.TargetNodeId == pastedChild.Id && pastedBranch.InternalLink.TargetSheetId == otherDoc.SheetId,
+            "Cross-doc paste did not remap intra-subtree internal link");
+        Check(pastedChild.InternalLink?.TargetNodeId == sourceNodeId
+            && InternalLinkResolver.FindNode(pastedOther, pastedChild.InternalLink!) == null,
+            "Out-of-scope link in another doc must remain unresolved rather than binding to wrong node");
+
+        // 3. Live Workspace navigation: intra-sheet unfold, cross-sheet, cross-document & DocumentId mismatch rejection
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-03-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string docBPath = Path.Combine(tempDir, "doc-b.mmind");
+            var docB = Map.New();
+            docB = docB.Add(docB.RootId, default, out var docBNodeId);
+            docB = docB.Change([docBNodeId], n => n with { Text = "Cíl v dokumentu B" });
+            MapFile.Write(docBPath, docB, null);
+
+            var docA = history.Current;
+            docA = docA.Add(docA.RootId, default, out var extLinkNodeId);
+            var extLink = new InternalLink(InternalLinkKind.Document,
+                TargetDocumentId: docB.DocumentId, TargetSheetId: docB.SheetId, TargetNodeId: docBNodeId,
+                DocumentLocator: docBPath, Label: "Dokument B");
+            docA = docA.Change([extLinkNodeId], n => n with { Text = "Odkaz na Doc B", InternalLink = extLink });
+            string docAPath = Path.Combine(tempDir, "doc-a.mmind");
+            MapFile.Write(docAPath, docA, null);
+
+            using var ws = new Workspace(tempDir);
+            ws.CreateControl();
+            ws.LoadMap(docA, null, false);
+
+            // Navigate to folded node -> unfolds ancestor and selects target
+            Check(ws.NavigateInternalLink(ws.Document.Nodes.Single(n => n.Id == sourceNodeId).InternalLink!, silent: true),
+                "Intra-sheet navigation failed");
+            Check(!ws.Document.Nodes.Single(n => n.Id == branchId).Folded, "Folded ancestor was not unfolded on navigation");
+
+            // Navigate across sheets
+            Check(ws.NavigateInternalLink(ws.Document.Nodes.Single(n => n.Id == crossSheetSrcId).InternalLink!, silent: true),
+                "Cross-sheet navigation failed");
+            Check(ws.Document.SheetId == sheet2Id, "Did not switch to target sheet 2");
+
+            // Navigate to Document B (clean state -> no save prompt)
+            ws.LoadMap(docA, null, false);
+            Check(ws.NavigateInternalLink(extLink, silent: true), "Cross-document navigation failed");
+            Check(ws.Document.DocumentId == docB.DocumentId, "Did not load target Document B");
+
+            // Overwrite docBPath with a DIFFERENT DocumentId -> navigation must reject without silent swap
+            var impostor = Map.New();
+            File.Delete(docBPath);
+            MapFile.Write(docBPath, impostor, null);
+            ws.LoadMap(docA, null, false);
+            Check(!ws.NavigateInternalLink(extLink, silent: true), "Mismatched DocumentId must be rejected");
+            Check(ws.Document.DocumentId == docA.DocumentId, "Original document context must remain intact after rejected navigation");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-03 internal links (node, sheet, document, unfold, rename, delete/undo, remap, identity check)");
+    }
+
     private static void VerifyAuthentic040RejectsV5(string v5Path)
     {
         // Locate archived baseline 0.4.0 DLL inside current worktree artifacts
