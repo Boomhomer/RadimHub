@@ -67,7 +67,8 @@ internal static partial class Renderer
             var midPt = new SKPoint(arc.Center.X + MathF.Cos(midAng) * arc.Radius, arc.Center.Y + MathF.Sin(midAng) * arc.Radius);
             canvas.DrawLine(midPt, new SKPoint(v.Bounds.MidX, v.Bounds.MidY), paint);
         }
-        else if (layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa)
+        else if (layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa
+            || v.Bounds.Top >= v.Members.Bottom || v.Bounds.Bottom <= v.Members.Top)
         {
             bool above = v.Bounds.MidY < v.Members.MidY;
             float y = above ? v.Bounds.Bottom + 18 : v.Bounds.Top - 18;

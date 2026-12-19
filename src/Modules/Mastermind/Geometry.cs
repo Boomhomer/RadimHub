@@ -309,6 +309,11 @@ internal sealed partial class Geometry
         {
             LayoutRadial(map, children, expand);
         }
+        else if (StructureRules.SupportsBranchLayout(map.Layout)
+            && map.Nodes.Any(n => n.BranchLayout is { } b && StructureRules.IsValidBranchLayout(b)))
+        {
+            LayoutMixed(map, children, expand);
+        }
         else
         foreach (var root in children[null])
         {

@@ -225,4 +225,84 @@ internal static class MastermindDiagramTests
 
         Console.WriteLine("PASS: MM-DS-04 Radial concentric rings, asymmetric sectors, summary arc, fold and 200-node overlap");
     }
+
+    public static void RunMixedBranches()
+    {
+        // Full 3x3 matrix: sheet in {Mind, Tree, Organization} x branch in {Mind, Tree, Organization}
+        foreach (var sheetLayout in StructureRules.BranchSupported)
+        {
+            foreach (var branchLayout in StructureRules.BranchSupported)
+            {
+                var map = Geometry.Switch(MastermindTests.Sample(32), sheetLayout);
+                var kids = map.Nodes.Where(n => n.ParentId == map.RootId).OrderBy(n => n.Order).ToArray();
+                var target = kids[0];
+                var mixed = map.Change([target.Id], n => n with { BranchLayout = branchLayout });
+                var scene = new Geometry(mixed);
+                var scene2 = new Geometry(mixed);
+                Check(scene.Boxes.Count == mixed.Nodes.Length, $"Mixed {sheetLayout}/{branchLayout}: missing nodes");
+                Check(scene.EffectiveLayouts[target.Id] == branchLayout, $"Mixed {sheetLayout}/{branchLayout}: effective layout mismatch");
+                AssertNoNodeOverlap(scene, $"Mixed {sheetLayout}/{branchLayout}");
+                foreach (var kv in scene.Boxes)
+                    Check(scene2.Boxes[kv.Key].Bounds == kv.Value.Bounds, $"Mixed {sheetLayout}/{branchLayout}: non-deterministic");
+            }
+        }
+
+        // Multi-branch nested overrides (Mind sheet -> Org branch -> Tree sub-branch + Mind sub-branch)
+        var baseMap = Geometry.Switch(MastermindTests.Sample(45), Structure.Mind);
+        var rootKids = baseMap.Nodes.Where(n => n.ParentId == baseMap.RootId).OrderBy(n => n.Order).ToArray();
+        var subKid = baseMap.Nodes.First(n => n.ParentId == rootKids[0].Id);
+        var nested = baseMap
+            .Change([rootKids[0].Id], n => n with { BranchLayout = Structure.Organization })
+            .Change([rootKids[1].Id], n => n with { BranchLayout = Structure.Tree })
+            .Change([subKid.Id], n => n with { BranchLayout = Structure.Tree });
+        var nestedScene = new Geometry(nested);
+        AssertNoNodeOverlap(nestedScene, "Nested mixed 45");
+
+        // Switching to unsupported sheet (Timeline, Ishikawa, Radial, Free) preserves BranchLayout and Manual positions
+        var history = new History(nested);
+        history.Apply(Geometry.Switch(history.Current, Structure.Free));
+        var freeSaved = history.Current.Move([rootKids[0].Id], 45, -30);
+        history.Apply(freeSaved);
+        var savedManual = freeSaved.Nodes.Single(n => n.Id == rootKids[0].Id).Manual!.Value;
+
+        foreach (var unsupported in new[] { Structure.Timeline, Structure.Ishikawa, Structure.Radial, Structure.Free })
+        {
+            history.Apply(Geometry.Switch(history.Current, unsupported));
+            Check(history.Current.Nodes.Single(n => n.Id == rootKids[0].Id).BranchLayout == Structure.Organization,
+                $"BranchLayout lost when switching to {unsupported}");
+            AssertNoNodeOverlap(new Geometry(history.Current), $"Roundtrip {unsupported}");
+        }
+        // Return to Free: exact Manual position preserved (not recomputed)
+        Check(history.Current.Nodes.Single(n => n.Id == rootKids[0].Id).Manual == savedManual, "Free Manual position not preserved across switch");
+
+        // Return to Mind: BranchLayout reactivates cleanly
+        history.Apply(Geometry.Switch(history.Current, Structure.Mind));
+        var backScene = new Geometry(history.Current);
+        Check(backScene.EffectiveLayouts[rootKids[0].Id] == Structure.Organization, "BranchLayout did not reactivate on return to Mind");
+        AssertNoNodeOverlap(backScene, "Returned to Mind");
+
+        // Clipboard Copy/Paste/Duplicate preserves BranchLayout, and invalid BranchLayout falls back to inheritance
+        var frag = ClipboardContent.Copy(nested, [rootKids[0].Id]);
+        var pasted = ClipboardContent.Paste(nested, frag, rootKids[2].Id, out var inserted);
+        Check(pasted.Nodes.Single(n => n.Id == inserted[0]).BranchLayout == Structure.Organization, "Paste lost BranchLayout");
+        var dup = ClipboardContent.Duplicate(nested, [rootKids[0].Id], out var dupIds);
+        Check(dup.Nodes.Single(n => n.Id == dupIds[0]).BranchLayout == Structure.Organization, "Duplicate lost BranchLayout");
+
+        var invalidBranch = baseMap.Change([rootKids[0].Id], n => n with { BranchLayout = Structure.Free });
+        invalidBranch.Validate();
+        var invScene = new Geometry(invalidBranch);
+        AssertNoNodeOverlap(invScene, "Invalid BranchLayout fallback");
+        Check(invalidBranch.Nodes.Single(n => n.Id == rootKids[0].Id).BranchLayout == Structure.Free, "Stored invalid BranchLayout should remain preserved");
+
+        // Undo/Redo of BranchLayout change is 1 step
+        var h2 = new History(baseMap);
+        h2.Apply(baseMap.Change([rootKids[0].Id], n => n with { BranchLayout = Structure.Organization }));
+        Check(h2.Current.Nodes.Single(n => n.Id == rootKids[0].Id).BranchLayout == Structure.Organization);
+        h2.Undo();
+        Check(h2.Current.Nodes.Single(n => n.Id == rootKids[0].Id).BranchLayout == null);
+        h2.Redo();
+        Check(h2.Current.Nodes.Single(n => n.Id == rootKids[0].Id).BranchLayout == Structure.Organization);
+
+        Console.WriteLine("PASS: MM-DS-03 3x3 matrix, nested overrides, Free/unsupported roundtrip, clipboard and undo/redo");
+    }
 }

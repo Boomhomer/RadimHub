@@ -120,12 +120,13 @@ internal sealed partial class Geometry
                 : members;
             var node = new Node(graphic.Id, null, 0, graphic.Text, graphic.Style);
             var text = Box.Measure(node, false);
-            bool left = map.Layout == Structure.Mind && visible[0].Node.ParentId is Guid parent
+            var parentEffLayout = visible[0].Node.ParentId is Guid pId && EffectiveLayouts.TryGetValue(pId, out var pEff) ? pEff : map.Layout;
+            bool left = parentEffLayout == Structure.Mind && visible[0].Node.ParentId is Guid parent
                 && Boxes.TryGetValue(parent, out var parentBox) && members.MidX < parentBox.Center.X;
             bool timelineAbove = map.Layout == Structure.Timeline && TimelineSides.TryGetValue(visible[0].Node.Id, out int tSide) && tSide < 0;
             bool ishikawaAbove = map.Layout == Structure.Ishikawa && IshikawaSides.TryGetValue(visible[0].Node.Id, out int iSide) && iSide < 0;
             bool summaryAbove = timelineAbove || ishikawaAbove;
-            bool horizontalSummary = map.Layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa;
+            bool horizontalSummary = parentEffLayout == Structure.Organization || map.Layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa;
             RadialArc? radialArc = null;
             SKRect bounds;
             if (graphic.Kind == GraphicKind.Summary && map.Layout == Structure.Radial)
