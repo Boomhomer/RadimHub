@@ -1,0 +1,600 @@
+using System.ComponentModel;
+using RadimHub.Archivist;
+using RadimHub.Controls;
+
+namespace RadimHub.Modules.Archivist.UI;
+
+/// <summary>
+/// The form over one <see cref="RecordDraft"/>. All fields exist once, the type decides which of them are shown; a hidden
+/// field stays in the draft as it is. A value that the form could not show faithfully is only described and cannot be edited.
+/// </summary>
+internal sealed class RecordEditor : Panel
+{
+    private sealed record Item(string Text, string Value) { public override string ToString() => Text; }
+
+    private sealed class Field(FieldSpec spec, Label? label, Control control, Control input, Label note)
+    {
+        public FieldSpec Spec { get; } = spec;
+        /// <summary>Null when the control says its name itself.</summary>
+        public Label? Label { get; } = label;
+        public Control Control { get; } = control;
+        public Control Input { get; } = input;
+        /// <summary>A problem of the value, or why it cannot be edited.</summary>
+        public Label Note { get; } = note;
+        public bool Shown, Fixed;
+    }
+
+    private const int Gap = 12, TwoColumns = 470;
+    private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo")];
+
+    private readonly Label _title = new() { Name = "ArchivistEditorTitle", Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
+    private readonly Label _subtitle = new() { Name = "ArchivistEditorId", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
+    private readonly Panel _scroll = new() { Name = "ArchivistEditorFields", Margin = Padding.Empty };
+    private readonly Panel _content = new() { Margin = Padding.Empty };
+    private readonly Label _status = new() { Name = "ArchivistEditorStatus", AutoSize = false, UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly FluentButton _save = new() { Name = "ArchivistSave", Text = "Uložit", Primary = true, Size = new(92, 34) };
+    private readonly FluentButton _cancel = new() { Name = "ArchivistCancelEdit", Text = "Zrušit", Size = new(88, 34) };
+    private readonly Label _typeLabel = new() { Text = "Typ dokumentu", AutoSize = false, UseMnemonic = false };
+    private readonly FluentComboBox _type = new() { Name = "ArchivistEditType", AccessibleName = "Typ dokumentu", DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly List<Field> _fields = [];
+    private readonly Dictionary<string, Label> _headings = new(StringComparer.Ordinal);
+    private readonly Label _tagsLabel = new() { Text = "Štítky", AutoSize = false, UseMnemonic = false };
+    private readonly TagEditor _tags = new();
+    private readonly Label _kept = new() { Name = "ArchivistEditorKept", AutoSize = false, UseMnemonic = false };
+    private readonly ToolTip _tips = new();
+    private DialogTheme _look = new(true);
+    private bool _loading, _arranging, _ready;
+
+    public RecordEditor()
+    {
+        Name = "ArchivistEditor";
+        AccessibleName = "Úprava záznamu";
+        Margin = Padding.Empty;
+        Visible = false;
+        _content.Controls.Add(_typeLabel); _content.Controls.Add(_type);
+        foreach (var (group, title) in Groups)
+        {
+            var heading = new Label { Text = title, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+            _headings.Add(group, heading);
+            _content.Controls.Add(heading);
+            foreach (var spec in RecordSchema.All.Where(f => f.Group == group)) _fields.Add(Create(spec));
+            if (group == "basic") { _content.Controls.Add(_tagsLabel); _content.Controls.Add(_tags); }
+        }
+        _content.Controls.Add(_kept);
+        _scroll.Controls.Add(_content);
+        Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
+        PanelScroll.Attach(_scroll);
+        _type.SelectedIndexChanged += (_, _) => ChangeType();
+        _tags.Changed += () => { if (!_loading) Touched("tags"); };
+        _tags.Resized += Arrange;
+        _save.Click += (_, _) => SaveAsked?.Invoke();
+        _cancel.Click += (_, _) => CancelAsked?.Invoke();
+        _tips.SetToolTip(_save, "Uložit záznam (Ctrl+S nebo Ctrl+Enter)"); _tips.SetToolTip(_cancel, "Ukončit úpravu bez uložení (Esc)");
+        _scroll.SizeChanged += (_, _) => Arrange();
+        _scroll.HorizontalScroll.Enabled = false;
+        _ready = true;
+    }
+
+    public event Action? SaveAsked;
+    public event Action? CancelAsked;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public RecordDraft? Draft { get; private set; }
+    /// <summary>Also a tag that is typed but not added yet is unfinished work.</summary>
+    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending);
+    public string StatusText => _status.Text;
+    public bool ListOpen => _type.DroppedDown || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
+
+    private Field Create(FieldSpec spec)
+    {
+        string name = CatalogText.FieldName(spec.Path), id = "ArchivistEdit." + spec.Path;
+        var note = new Label { AutoSize = false, UseMnemonic = false, Visible = false, Name = id + ".note" };
+        var label = new Label { Text = name, AutoSize = false, UseMnemonic = false };
+        Control input, control;
+        switch (spec.Kind)
+        {
+            case FieldKind.Flag:
+                // The first click on a value that is not known says yes; the system one would say no.
+                var check = new FluentCheckBox { Text = name, AutoSize = true, UseMnemonic = false, AutoCheck = false };
+                check.Click += (_, _) => check.CheckState = check.CheckState == CheckState.Checked ? CheckState.Unchecked : CheckState.Checked;
+                check.CheckStateChanged += (_, _) => { if (!_loading && check.CheckState != CheckState.Indeterminate) { Draft!.SetFlag(spec.Path, check.Checked); Touched(spec.Path); } };
+                input = control = check;
+                label = null;
+                break;
+            case FieldKind.TriState or FieldKind.Choice:
+                var combo = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+                combo.SelectedIndexChanged += (_, _) =>
+                {
+                    if (_loading || combo.SelectedItem is not Item item) return;
+                    if (spec.Kind == FieldKind.TriState && item.Value is "yes" or "no" or "unknown") Draft!.SetFlag(spec.Path, item.Value switch { "yes" => true, "no" => false, _ => null });
+                    else Draft!.SetText(spec.Path, item.Value);
+                    Touched(spec.Path);
+                };
+                input = control = combo;
+                break;
+            case FieldKind.LongText:
+                var area = new TextBox { Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, MaxLength = 100_000 };
+                area.TextChanged += (_, _) => Typed(area.Text);
+                input = area;
+                control = new FramedBox(area);
+                break;
+            default:
+                var box = new FluentTextBox { MaxLength = 100_000, PlaceholderText = spec.Kind == FieldKind.Date ? "RRRR-MM-DD nebo volný údaj" : "" };
+                box.TextChanged += (_, _) => Typed(box.Text);
+                input = control = box;
+                break;
+        }
+        input.Name = id;
+        input.AccessibleName = name;
+        if (label != null) _content.Controls.Add(label);
+        _content.Controls.Add(control);
+        _content.Controls.Add(note);
+        return new(spec, label, control, input, note);
+
+        void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); } }
+    }
+
+    // ---- The draft ------------------------------------------------------------------------------------------------------
+
+    /// <param name="known">Tags of the catalogue, the most used first.</param>
+    public void Begin(RecordDraft draft, CatalogItem? item, IReadOnlyList<string> known)
+    {
+        Draft = draft;
+        _loading = true;
+        SuspendLayout();
+        try
+        {
+            _title.Text = item == null ? "Nový záznam" : "Úprava: " + CatalogText.Title(item);
+            _subtitle.Text = item == null ? "ID dostane až při uložení." : "ID " + CatalogText.OneLine(item.Id);
+            _type.Items.Clear();
+            string type = draft.Type;
+            foreach (string known170 in RecordSchema.Types) _type.Items.Add(new Item(CatalogText.TypeName(known170), known170));
+            bool usual = RecordSchema.Types.Contains(type);
+            if (!usual) _type.Items.Add(new Item(type.Length == 0 ? "Neuveden" : $"Neznámý typ „{CatalogText.OneLine(type, 60)}“", type));
+            _type.SelectedIndex = usual ? RecordSchema.Types.ToList().IndexOf(type) : _type.Items.Count - 1;
+            _type.Enabled = draft.CanEdit("documentType");
+            foreach (var field in _fields) Fill(field);
+            _tags.Begin(draft, known);
+            _kept.Text = item == null ? "Polohu, obrázky, součásti a sbírky doplní další etapy. Nic z toho nový záznam nepředstírá." : CatalogText.Kept(item);
+        }
+        finally { _loading = false; ResumeLayout(); }
+        ShowType();
+        _scroll.AutoScrollPosition = Point.Empty;
+        ShowStatus(null);
+    }
+
+    public void End() { Draft = null; _tags.End(); }
+
+    public void FocusFirst() => _fields[0].Input.Focus();
+
+    private void Fill(Field field)
+    {
+        var spec = field.Spec;
+        var draft = Draft!;
+        string text = draft.Text(spec.Path), shown = text;
+        field.Fixed = !draft.CanEdit(spec.Path);
+        string? note = null;
+        switch (field.Input)
+        {
+            case TextBox box:
+                shown = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
+                box.Text = field.Fixed ? "" : shown;
+                // A control that cannot hold the value exactly would cut it at the first edit.
+                if (box.Text != shown || !box.Multiline && shown.Contains('\n')) { field.Fixed = true; box.Text = ""; }
+                break;
+            case CheckBox check:
+                bool? flag = draft.Flag(spec.Path);
+                check.CheckState = flag switch { true => CheckState.Checked, false => CheckState.Unchecked, _ => CheckState.Indeterminate };
+                if (flag == null && text.Length > 0 && !field.Fixed) note = $"Uloženo jako „{CatalogText.OneLine(text, 60)}“.";
+                break;
+            case ComboBox combo:
+                combo.Items.Clear();
+                if (spec.Kind == FieldKind.TriState) combo.Items.AddRange([new Item("Není známo", "unknown"), new Item("Ano", "yes"), new Item("Ne", "no")]);
+                else combo.Items.AddRange([.. spec.Choices.Select(c => new Item(CatalogText.Choice(spec.Path, c), c))]);
+                int at = spec.Kind == FieldKind.TriState ? draft.Flag(spec.Path) switch { true => 1, false => 2, _ => text.Length == 0 ? 0 : -1 } : Array.IndexOf(spec.Choices, text);
+                if (at < 0)
+                {
+                    // The stored value has no place among the known ones, so it stays offered as it is.
+                    combo.Items.Add(new Item(text.Length == 0 ? "Neuvedeno" : $"Uloženo: {CatalogText.OneLine(text, 60)}", text));
+                    at = combo.Items.Count - 1;
+                }
+                combo.SelectedIndex = at;
+                break;
+        }
+        if (field.Fixed) note = $"Uložená hodnota je neobvyklá a zde se nedá upravit, zachová se beze změny: {CatalogText.OneLine(text, 200)}";
+        SetNote(field, note, error: false);
+        field.Control.Enabled = !field.Fixed;
+    }
+
+    private void ChangeType()
+    {
+        if (_loading || _type.SelectedItem is not Item item || Draft == null || Draft.Type == item.Value) return;
+        Draft.SetType(item.Value);
+        Touched("documentType");
+        ShowType();
+    }
+
+    private void ShowType()
+    {
+        var shown = RecordSchema.For(Draft!.Type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var field in _fields) field.Shown = shown.Contains(field.Spec.Path);
+        Arrange();
+    }
+
+    private void Touched(string path)
+    {
+        if (_fields.FirstOrDefault(f => f.Spec.Path == path) is { Fixed: false, Note.Text.Length: > 0 } field) { SetNote(field, null, error: false); Arrange(); }
+        ShowStatus(null);
+    }
+
+    /// <summary>Says what is wrong right at the fields and goes to the first of them.</summary>
+    public bool Check()
+    {
+        _tags.Flush();
+        var problems = Draft!.Problems();
+        foreach (var field in _fields.Where(f => !f.Fixed))
+            if (problems.FirstOrDefault(p => p.Path == field.Spec.Path) is { } problem) SetNote(field, problem.Message, error: true);
+            else if (field.Note.Tag is true) SetNote(field, null, error: false);
+        Arrange();
+        if (problems.Count == 0) return true;
+        if (_fields.FirstOrDefault(f => f.Spec.Path == problems[0].Path) is { } first)
+        {
+            // A problem in a field of another type can only be repaired when the field is seen.
+            if (!first.Shown) { first.Shown = true; Arrange(); }
+            first.Input.Focus();
+            _scroll.ScrollControlIntoView(first.Control);
+            _scroll.ScrollControlIntoView(first.Note);
+        }
+        ShowStatus(problems.Count == 1 ? "Neuloženo, opravte označené pole." : $"Neuloženo, polí k opravě: {problems.Count}.", error: true);
+        return false;
+    }
+
+    private void SetNote(Field field, string? text, bool error)
+    {
+        field.Note.Text = text ?? "";
+        field.Note.Visible = text != null;
+        field.Note.Tag = error;
+        field.Note.ForeColor = error ? _look.Tokens.Error : _look.Tokens.Muted;
+        if (field.Input is FluentTextBox box) box.InvalidInput = error;
+        field.Input.AccessibleDescription = text;
+    }
+
+    /// <summary>Null shows the plain state of the draft.</summary>
+    public void ShowStatus(string? text, bool error = false)
+    {
+        _status.Text = text ?? (IsDirty ? "Neuložené změny" : Draft?.IsNew == true ? "Zatím prázdný" : "Beze změn");
+        _status.ForeColor = error ? _look.Tokens.Error : IsDirty ? _look.Tokens.Text : _look.Tokens.Muted;
+        _tips.SetToolTip(_status, _status.Text);
+        if (text != null) _status.AccessibilityObject.RaiseAutomationNotification(System.Windows.Forms.Automation.AutomationNotificationKind.Other, System.Windows.Forms.Automation.AutomationNotificationProcessing.ImportantMostRecent, text);
+        UpdateButtons();
+    }
+
+    /// <summary>While the draft is being saved nothing can change under the save.</summary>
+    public void Lock(bool locked) { _content.Enabled = !locked; _cancel.Enabled = !locked; _locked = locked; UpdateButtons(); }
+    private bool _locked;
+
+    private void UpdateButtons()
+    {
+        _save.Enabled = !_locked && IsDirty;
+        _look.Apply(_save, _look.Tokens.Canvas); _look.Apply(_cancel, _look.Tokens.Canvas);
+    }
+
+    // ---- Layout ---------------------------------------------------------------------------------------------------------
+
+    private int Px(int logical) => LogicalToDeviceUnits(logical);
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (!_ready || ClientSize.Width == 0) return;
+        int edge = Px(16), width = Math.Max(1, ClientSize.Width - edge - Px(8)), foot = Px(34), line = TextRenderer.MeasureText("Ág", Font).Height;
+        _title.SetBounds(edge, Px(8), width, Px(28));
+        _subtitle.SetBounds(edge, Px(36), width, line + Px(2));
+        int top = Px(36) + line + Px(8), bottom = ClientSize.Height - foot - Px(16);
+        _scroll.SetBounds(0, top, ClientSize.Width, Math.Max(1, bottom - top));
+        _save.SetBounds(ClientSize.Width - Px(12) - Px(92), bottom + Px(8), Px(92), foot);
+        _cancel.SetBounds(_save.Left - Px(8) - Px(88), bottom + Px(8), Px(88), foot);
+        _status.SetBounds(edge, bottom + Px(2), Math.Max(1, _cancel.Left - edge - Px(6)), Math.Max(foot, 2 * line + Px(2)));
+    }
+
+    /// <summary>Places the fields below each other, short ones in two columns when there is room. The order of Tab is the order of reading.</summary>
+    private void Arrange()
+    {
+        if (!_ready || _arranging || Draft == null || _scroll.ClientSize.Width == 0) return;
+        _arranging = true;
+        _content.SuspendLayout();
+        try
+        {
+            // The place of the scroll bar is always left free, so the fields do not move when it appears.
+            int edge = Px(16), room = Math.Max(1, _scroll.Width - SystemInformation.VerticalScrollBarWidth), full = Math.Max(Px(120), room - edge - Px(6)), y = Px(2), tab = 0;
+            int line = TextRenderer.MeasureText("Ágj", Font).Height, strong = TextRenderer.MeasureText("Ágj", _headings["basic"].Font).Height;
+            int Text(Label label, int x, int at, int width, int height) { label.SetBounds(x, at, width, height); return at + height; }
+            int Wrapped(Label label, int width) => TextRenderer.MeasureText(label.Text, label.Font, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height + Px(2);
+            bool two = full >= Px(TwoColumns);
+            int half = (full - Px(Gap)) / 2;
+            y = Text(_typeLabel, edge, y, full, line) + Px(2);
+            _type.SetBounds(edge, y, two ? half : full, _type.Height); _type.TabIndex = tab++; y = _type.Bottom + Px(Gap);
+            foreach (var (group, _) in Groups)
+            {
+                var fields = _fields.Where(f => f.Spec.Group == group).ToArray();
+                var heading = _headings[group];
+                // The form is arranged also before it is seen, when no control says that it is visible.
+                bool any = heading.Visible = fields.Any(f => f.Shown);
+                if (any) y = Text(heading, edge, y + Px(4), full, strong) + Px(6);
+                int column = 0, rowBottom = y;
+                foreach (var field in fields)
+                {
+                    field.Control.Visible = field.Shown;
+                    if (field.Label != null) field.Label.Visible = field.Shown;
+                    field.Note.Visible = field.Shown && field.Note.Text.Length > 0;
+                    if (!field.Shown) continue;
+                    bool wide = !two || field.Spec.Kind == FieldKind.LongText || field.Spec.Path == "title";
+                    if (wide && column == 1) { column = 0; y = rowBottom; }
+                    int x = edge + (column == 1 ? half + Px(Gap) : 0), width = wide ? full : half, at = y;
+                    if (field.Label is { } label) at = Text(label, x, at, width, line) + Px(2);
+                    int height = field.Spec.Kind switch { FieldKind.LongText => Px(96), FieldKind.Flag => Px(30), _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height) };
+                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : width, height);
+                    field.Control.TabIndex = tab++;
+                    at = field.Control.Bottom;
+                    if (field.Note.Text.Length > 0) at = Text(field.Note, x, at + Px(2), width, Wrapped(field.Note, width));
+                    at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 10);
+                    rowBottom = column == 1 ? Math.Max(rowBottom, at) : at;
+                    if (wide || column == 1) { column = 0; y = rowBottom; } else column = 1;
+                }
+                if (column == 1) y = rowBottom;
+                if (group != "basic") continue;
+                y = Text(_tagsLabel, edge, y, full, line) + Px(2);
+                _tags.TabIndex = tab++;
+                _tags.Location = new(edge, y);
+                _tags.Fit(full);
+                y = _tags.Bottom + Px(10);
+            }
+            y = Text(_kept, edge, y + Px(8), full, Wrapped(_kept, full)) + Px(12);
+            _content.Bounds = new(_scroll.AutoScrollPosition.X, _scroll.AutoScrollPosition.Y, room, y);
+        }
+        finally { _content.ResumeLayout(false); _arranging = false; }
+        _scroll.PerformLayout();
+    }
+
+    public void ApplyTheme(DialogTheme look)
+    {
+        _look = look;
+        var tokens = look.Tokens;
+        BackColor = _scroll.BackColor = _content.BackColor = tokens.Canvas;
+        _title.ForeColor = tokens.Text;
+        _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
+        foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
+        _typeLabel.ForeColor = _tagsLabel.ForeColor = tokens.Muted;
+        Paint(_type);
+        foreach (var field in _fields)
+        {
+            if (field.Label != null) field.Label.ForeColor = tokens.Muted;
+            field.Note.ForeColor = field.Note.Tag is true ? tokens.Error : tokens.Muted;
+            Paint(field.Control);
+        }
+        _tags.ApplyTheme(look);
+        PanelScroll.ApplyTheme(_scroll, look.Dark);
+        if (Draft != null) ShowStatus(null); else UpdateButtons();
+
+        void Paint(Control control)
+        {
+            control.BackColor = control is CheckBox ? tokens.Canvas : tokens.Raised;
+            control.ForeColor = tokens.Text;
+            if (control is IAccentControl accent) accent.Accent = look.Accent;
+            if (control is FramedBox framed) framed.ApplyTheme(look);
+            control.Invalidate();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Font[] fonts = [_title.Font, .. _headings.Values.Select(h => h.Font)];
+        if (disposing) _tips.Dispose();
+        base.Dispose(disposing);
+        if (disposing) foreach (var font in fonts) font.Dispose();
+    }
+}
+
+/// <summary>A multi-line text in the same frame as the single-line boxes.</summary>
+internal sealed class FramedBox : Panel
+{
+    private readonly TextBox _box;
+    private DialogTheme _look = new(true);
+
+    public FramedBox(TextBox box)
+    {
+        _box = box;
+        SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+        Controls.Add(box);
+        box.GotFocus += (_, _) => Invalidate(); box.LostFocus += (_, _) => Invalidate();
+        box.HandleCreated += (_, _) => ReportView.Scrollbars(box, _look.Dark);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        int x = LogicalToDeviceUnits(10), y = LogicalToDeviceUnits(7);
+        _box?.SetBounds(x, y, Math.Max(1, ClientSize.Width - x - LogicalToDeviceUnits(5)), Math.Max(1, ClientSize.Height - 2 * y));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? BackColor);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        bool contrast = SystemInformation.HighContrast;
+        using var shape = GalleryView.Round(new(1, 1, Width - 3, Height - 3), ControlTokens.CornerDiameter / 2);
+        using (var fill = new SolidBrush(BackColor)) e.Graphics.FillPath(fill, shape);
+        using var edge = new Pen(contrast ? SystemColors.WindowText : _box.Focused ? _look.Accent : _look.Tokens.Border, _box.Focused ? LogicalToDeviceUnits(2) : 1);
+        e.Graphics.DrawPath(edge, shape);
+    }
+
+    public void ApplyTheme(DialogTheme look)
+    {
+        _look = look;
+        _box.BackColor = look.Tokens.Raised;
+        _box.ForeColor = look.Tokens.Text;
+        if (_box.IsHandleCreated) ReportView.Scrollbars(_box, look.Dark);
+    }
+}
+
+/// <summary>
+/// Tags of one draft: each one with its removal, a box for new ones with suggestions from the catalogue, and the whole list
+/// as a text where that loses nothing.
+/// </summary>
+internal sealed class TagEditor : Panel
+{
+    private const int Suggested = 6;
+    private readonly FlowLayoutPanel _chips = new() { Name = "ArchivistTags", AccessibleName = "Štítky záznamu", Margin = Padding.Empty };
+    private readonly FluentTextBox _add = new() { Name = "ArchivistTagAdd", AccessibleName = "Přidat štítek", PlaceholderText = "Přidat štítek…" };
+    private readonly FluentButton _addButton = new() { Name = "ArchivistTagAddButton", Text = "Přidat" };
+    private readonly FlowLayoutPanel _suggestions = new() { Name = "ArchivistTagSuggestions", AccessibleName = "Návrhy štítků", Margin = Padding.Empty };
+    private readonly FluentTextBox _text = new() { Name = "ArchivistTagText", AccessibleName = "Štítky oddělené čárkou", Visible = false, MaxLength = 100_000 };
+    private readonly FluentButton _mode = new() { Name = "ArchivistTagMode", Text = "Jako text" };
+    private RecordDraft? _draft;
+    private IReadOnlyList<string> _known = [];
+    private DialogTheme _look = new(true);
+    private bool _asText, _loading;
+    private int _width = 1;
+
+    public TagEditor()
+    {
+        Name = "ArchivistTagEditor";
+        Margin = Padding.Empty;
+        Controls.AddRange([_chips, _add, _addButton, _suggestions, _text, _mode]);
+        for (int i = 0; i < Controls.Count; i++) Controls[i].TabIndex = i;
+        _add.TextChanged += (_, _) => { if (!_loading) { BuildSuggestions(); Changed?.Invoke(); } };
+        _add.KeyDown += (_, e) => { if (e.KeyData == Keys.Enter) { Flush(); e.Handled = e.SuppressKeyPress = true; } };
+        _add.Leave += (_, _) => BeginInvokeFlush();
+        _addButton.Click += (_, _) => { Flush(); _add.Focus(); };
+        _text.TextChanged += (_, _) => { if (!_loading && _draft != null) { _draft.SetTagsText(_text.Text); Changed?.Invoke(); } };
+        _mode.Click += (_, _) => { Flush(); _asText = !_asText; Build(); (_asText ? _text : _add).Focus(); };
+    }
+
+    public event Action? Changed;
+    public event Action? Resized;
+    public bool Pending => !_asText && _draft != null && RecordDraft.SplitTags(_add.Text).Count > 0;
+    internal IEnumerable<string> Shown => _chips.Controls.OfType<FluentButton>().Select(b => (string)b.Tag!);
+    internal IEnumerable<string> Offered => _suggestions.Controls.OfType<FluentButton>().Select(b => (string)b.Tag!);
+
+    public void Begin(RecordDraft draft, IReadOnlyList<string> known)
+    {
+        (_draft, _known, _asText) = (draft, known, false);
+        _loading = true; _add.Clear(); _loading = false;
+        Build();
+    }
+
+    public void End() { _draft = null; _loading = true; _add.Clear(); _loading = false; }
+
+    // The focus may go to a suggestion, which takes the place of the typed beginning.
+    private void BeginInvokeFlush() { if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed && !_suggestions.ContainsFocus && !_add.Focused) Flush(); }); }
+
+    /// <summary>Adds the typed text to the draft.</summary>
+    public void Flush()
+    {
+        if (!Pending) return;
+        Add(_add.Text);
+    }
+
+    private void Add(string text)
+    {
+        _draft!.AddTags(text);
+        _loading = true; _add.Clear(); _loading = false;
+        Build();
+        Changed?.Invoke();
+    }
+
+    private void Build()
+    {
+        if (_draft == null) return;
+        Clear(_chips);
+        var tags = _draft.Tags;
+        for (int i = 0; i < tags.Count; i++)
+        {
+            int index = i;
+            string tag = tags[i];
+            Chip(_chips, CatalogText.OneLine(tag, 60) + "  ✕", "Odebrat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
+            {
+                _draft.RemoveTag(index);
+                Build();
+                if (_chips.Controls.Count > 0) _chips.Controls[Math.Min(index, _chips.Controls.Count - 1)].Focus(); else _add.Focus();
+                Changed?.Invoke();
+            });
+        }
+        bool fits = _draft.TagsFitText;
+        if (!fits) _asText = false;
+        _mode.Text = _asText ? "Jednotlivě" : "Jako text";
+        _mode.AccessibleName = _asText ? "Upravovat štítky jednotlivě" : "Upravovat štítky jako text oddělený čárkami";
+        _mode.Enabled = fits;
+        _loading = true; _text.Text = string.Join(", ", tags); _loading = false;
+        _chips.Visible = !_asText && tags.Count > 0;
+        _add.Visible = _addButton.Visible = !_asText;
+        _text.Visible = _asText;
+        BuildSuggestions();
+    }
+
+    private void BuildSuggestions()
+    {
+        Clear(_suggestions);
+        string typed = _add.Text.Split(',', ';')[^1];
+        if (!_asText && _draft != null)
+            foreach (string tag in _draft.SuggestTags(typed, _known, Suggested))
+                Chip(_suggestions, "+ " + CatalogText.OneLine(tag, 60), "Přidat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
+                {
+                    int last = _add.Text.LastIndexOfAny([',', ';']);
+                    Add((last < 0 ? "" : _add.Text[..(last + 1)]) + tag);
+                    _add.Focus();
+                });
+        _suggestions.Visible = _suggestions.Controls.Count > 0;
+        Theme();
+        Fit(_width);
+        Resized?.Invoke();
+    }
+
+    private static void Clear(Control panel) { foreach (Control old in panel.Controls.Cast<Control>().ToArray()) { panel.Controls.Remove(old); old.Dispose(); } }
+
+    private void Chip(FlowLayoutPanel panel, string text, string spoken, string tag, Action click)
+    {
+        var chip = new FluentButton { Text = text, AccessibleName = spoken, Tag = tag, UseMnemonic = false, Height = LogicalToDeviceUnits(30), Margin = new(0, 0, LogicalToDeviceUnits(6), LogicalToDeviceUnits(6)) };
+        chip.Width = TextRenderer.MeasureText(text, Font).Width + LogicalToDeviceUnits(22);
+        chip.Click += (_, _) => BeginInvoke(click);
+        panel.Controls.Add(chip);
+    }
+
+    /// <summary>Takes the given width and as much height as the rows need.</summary>
+    public void Fit(int width)
+    {
+        _width = width;
+        int y = 0, row = LogicalToDeviceUnits(ControlTokens.Height), gap = LogicalToDeviceUnits(6), side = LogicalToDeviceUnits(76), mode = LogicalToDeviceUnits(96);
+        void Flow(FlowLayoutPanel panel)
+        {
+            if (panel.Controls.Count == 0 || panel == _chips && _asText) return;
+            int x = 0, height = 0;
+            foreach (Control chip in panel.Controls)
+            {
+                chip.Width = Math.Min(chip.Width, width);
+                if (x > 0 && x + chip.Width > width) { x = 0; height += chip.Height + gap; }
+                x += chip.Width + gap;
+            }
+            panel.SetBounds(0, y, width + gap, height + panel.Controls[0].Height + gap);
+            y = panel.Bottom;
+        }
+        Flow(_chips);
+        _mode.SetBounds(width - mode, y, mode, row);
+        _text.SetBounds(0, y, width - mode - gap, row);
+        _addButton.SetBounds(width - mode - gap - side, y, side, row);
+        _add.SetBounds(0, y, Math.Max(1, _addButton.Left - gap), row);
+        y += row + gap;
+        Flow(_suggestions);
+        Size = new(width, y);
+    }
+
+    public void ApplyTheme(DialogTheme look) { _look = look; Theme(); }
+
+    private void Theme()
+    {
+        var tokens = _look.Tokens;
+        BackColor = _chips.BackColor = _suggestions.BackColor = tokens.Canvas;
+        foreach (var box in (FluentTextBox[])[_add, _text]) { box.BackColor = tokens.Raised; box.ForeColor = tokens.Text; box.Accent = _look.Accent; }
+        foreach (var button in _chips.Controls.OfType<FluentButton>().Concat(_suggestions.Controls.OfType<FluentButton>()).Append(_addButton).Append(_mode)) _look.Apply(button, tokens.Canvas);
+    }
+}

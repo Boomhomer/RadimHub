@@ -5,8 +5,8 @@ using RadimHub.Modules.Archivist.UI;
 namespace RadimHub.Modules.Archivist;
 
 /// <summary>
-/// Archivist (AR-04): opens a native catalogue, shows its records read-only and imports an export of PostcardCollector
-/// 1.7.0. All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. Development
+/// Archivist: opens a native catalogue, shows, searches and edits its records and imports an export of PostcardCollector
+/// 1.7.0 (AR-04, AR-05a). All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. Development
 /// state: the catalogues are not part of the RadimNexus backup yet (AR-07).
 /// </summary>
 public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
@@ -43,9 +43,10 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
         _screen?.ApplyTheme(theme == HubTheme.Dark);
     }
 
-    public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen?.CloseRefusal);
+    /// <summary>An unfinished draft is asked about, both before the tab and before the whole application closes.</summary>
+    public Task<string?> PrepareCloseAsync() => _screen?.PrepareCloseAsync() ?? Task.FromResult<string?>(null);
 
-    /// <summary>Every change is on the disk before it is shown, so the screen can go at any time without a dialog.</summary>
+    /// <summary>A draft was decided in <see cref="PrepareCloseAsync"/> and everything saved is on the disk, so the screen can go.</summary>
     public Task CloseAsync()
     {
         _screen?.Dispose();

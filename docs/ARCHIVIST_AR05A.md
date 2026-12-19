@@ -19,4 +19,4 @@ R1 a R2 zůstávají pracovním předpokladem, R3 vypnuté, R4 před AR-07, R5 n
 
 ## Stav předání
 
-Hotovo AR-05A-01/02 (galerie, výběr, hledání, filtry, místní vzhled) a celá datová vrstva etapy. Datové testy 93/93, UI testy Archivistu 14/14 včetně snímků. Zbývá editor, nový záznam a mazání v UI (03/04), volba složky médií a kvalifikace (05/06). Projekt jde sestavit.
+Hotovo AR-05A-01 až 04: galerie, výběr, hledání, filtry, editor pěti typů, nový záznam, mazání a ochrana neuloženého konceptu. Datové testy 93/93, UI testy Archivistu 20/20 včetně snímků. Zbývá volba složky médií a kvalifikace (05/06). Projekt jde sestavit.

@@ -1,0 +1,173 @@
+using RadimHub.Archivist;
+using RadimHub.Controls;
+
+namespace RadimHub.Modules.Archivist.UI;
+
+/// <summary>
+/// Editing: one draft at a time next to the gallery. The shown catalogue changes only after the changed one is written and
+/// read back; a failure, a conflict or a cancellation leaves the screen and the draft as they were.
+/// </summary>
+internal sealed partial class ArchivistWorkspace
+{
+    private readonly Panel _paneHost = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly RecordEditor _editor = new() { Dock = DockStyle.Fill };
+    private readonly FluentButton _edit = new() { Name = "ArchivistEditRecord", Text = "Upravit", Size = new(90, 34) };
+    private readonly FluentButton _delete = new() { Name = "ArchivistDeleteRecordButton", Text = "Smazat…", Size = new(90, 34) };
+    private bool _editing;
+    /// <summary>What the last save did, shown in the line under the name of the catalogue.</summary>
+    private string _last = "";
+
+    internal RecordEditor Editor => _editor;
+    internal bool Editing => _editing;
+    private bool DraftDirty => _editing && _editor.IsDirty;
+
+    private void BuildEditing()
+    {
+        _tips.SetToolTip(_create, "Nový záznam (Ctrl+N)"); _tips.SetToolTip(_edit, "Upravit záznam (Ctrl+E)"); _tips.SetToolTip(_delete, "Smazat záznam po potvrzení (Delete v galerii)");
+        _create.Click += (_, _) => _ = StartNew();
+        _edit.Click += (_, _) => StartEdit();
+        _delete.Click += (_, _) => _ = DeleteShown();
+        _editor.SaveAsked += () => _ = SaveDraft();
+        _editor.CancelAsked += () => _ = CancelEdit();
+        _gallery.KeyDown += (_, e) => { if (e.KeyData == Keys.Delete && !_editing) { e.Handled = e.SuppressKeyPress = true; _ = DeleteShown(); } };
+    }
+
+    private bool EditingKey(Keys key)
+    {
+        if (_catalog == null || _showDiagnostics) return false;
+        switch (key)
+        {
+            case Keys.Control | Keys.N: _ = StartNew(); return true;
+            case Keys.Control | Keys.E when !_editing: StartEdit(); return true;
+            case Keys.Control | Keys.S or Keys.Control | Keys.Enter when _editing: _ = SaveDraft(); return true;
+            case Keys.Escape when _editing && _editor.ContainsFocus && !_editor.ListOpen: _ = CancelEdit(); return true;
+            default: return false;
+        }
+    }
+
+    internal void StartEdit()
+    {
+        if (_editing || _work.Busy || _dialog || ShownEntry is not { } entry) return;
+        ShowEditor(RecordDraft.Edit(entry.Item), entry.Item);
+    }
+
+    /// <summary>A new draft. Nothing of it exists in the catalogue until it is saved, so leaving it uses up no ID.</summary>
+    internal async Task StartNew()
+    {
+        if (_index == null || _work.Busy || _dialog || !await LeaveDraft()) return;
+        if (_showDiagnostics) Navigate(false);
+        ShowEditor(RecordDraft.New(), null);
+    }
+
+    private void ShowEditor(RecordDraft draft, CatalogItem? item)
+    {
+        _editing = true;
+        if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null);
+        _editor.Begin(draft, item, _index!.Search.AllTags);
+        _editor.Visible = true;
+        _pane.Visible = false;
+        ShowState();
+        _editor.FocusFirst();
+    }
+
+    private void CloseEditor()
+    {
+        if (!_editing) return;
+        bool focused = _editor.ContainsFocus;
+        string? id = _editor.Draft?.Id;
+        _editing = false;
+        _pane.Visible = true;
+        _editor.Visible = false;
+        _editor.End();
+        // Back to the detail of what was edited, even if the filters have hidden it meanwhile.
+        if (id != null && _index?.Search.Find(id) != null) { _selection.Go(id); _aside = _selection.IndexOf(id) < 0 ? id : null; _gallery.SelectionMoved(); }
+        ShowDetail();
+        ShowState();
+        if (focused) { if (_split.Panels == RatioSplitPanels.Second) _detail.Box.Focus(); else _gallery.Focus(); }
+    }
+
+    private async Task CancelEdit() { if (!_work.Busy && !_dialog) await LeaveDraft(); }
+
+    /// <summary>Ends the edit. With unsaved changes the user decides; false means that the draft stays and nothing else may happen.</summary>
+    internal async Task<bool> LeaveDraft()
+    {
+        if (!_editing) return true;
+        if (_work.Busy || _dialog) return false;
+        if (_editor.IsDirty)
+        {
+            string name = CatalogText.OneLine(_editor.Draft!.Text("title"), 80);
+            using var dialog = new UnsavedDialog(_look, _editor.Draft.IsNew ? name.Length > 0 ? $"Nový záznam „{name}“" : "Nový záznam" : $"Záznam „{(name.Length > 0 ? name : CatalogText.NoTitle)}“");
+            switch (Ask(dialog))
+            {
+                case DialogResult.Yes: return await SaveDraft();
+                case DialogResult.No: break;
+                default: return false;
+            }
+        }
+        CloseEditor();
+        return true;
+    }
+
+    private async Task PickAfterDraft(string id) { if (!_work.Busy && await LeaveDraft()) Pick(id); }
+
+    /// <returns>True when the draft is on the disk.</returns>
+    internal async Task<bool> SaveDraft()
+    {
+        if (!_editing || _work.Busy || _dialog || _catalog is not { } open || !_editor.IsDirty || !_editor.Check()) return false;
+        var draft = _editor.Draft!;
+        if (!draft.IsDirty) { _editor.ShowStatus(null); return false; } // an added tag that was already there
+        var query = _query;
+        _editor.Lock(true);
+        _editor.ShowStatus("Ukládám…");
+        bool saved = await Run("Uložení záznamu", "Ukládám záznam", (token, _) =>
+        {
+            string id = draft.Id ?? "";
+            var written = _store.Commit(open, c => { if (draft.IsNew) id = c.Add(draft, DateTimeOffset.UtcNow); else c.Edit(draft, DateTimeOffset.UtcNow); }, token);
+            return (Loaded: Prepare(written, query, CancellationToken.None), Id: id);
+        }, done =>
+        {
+            _last = (draft.IsNew ? "nový záznam uložen, ID " : "uloženo, ID ") + CatalogText.OneLine(done.Id, 60);
+            _editor.Lock(false);
+            CloseEditor();
+            ShowCatalog(done.Loaded, done.Id);
+            if (_aside != null) ShowNotice("Záznam je uložený, ale neodpovídá hledání nebo filtrům. V galerii se ukáže po jejich zrušení.", error: false);
+        });
+        if (saved || IsDisposed) return saved;
+        _editor.Lock(false);
+        _editor.ShowStatus("Neuloženo, koncept zůstává.", error: true);
+        return false;
+    }
+
+    /// <summary>Deletes the shown record after a question that names it and everything that changes with it.</summary>
+    internal async Task DeleteShown()
+    {
+        if (_editing || _work.Busy || _dialog || _catalog is not { } open || ShownEntry is not { } entry) return;
+        using (var dialog = new DeleteDialog(_look, CatalogText.Title(entry.Item), entry.Id, open.Catalog.Impact(entry.Id)))
+            if (Ask(dialog) != DialogResult.OK) return;
+        var query = _query;
+        string id = entry.Id;
+        bool focused = _gallery.Focused;
+        if (await Run("Smazání záznamu", "Mažu záznam", (token, _) => Prepare(_store.Commit(open, c => c.Delete(id, DateTimeOffset.UtcNow), token), query, CancellationToken.None), done =>
+        {
+            _last = "smazán záznam " + CatalogText.OneLine(id, 60);
+            _aside = null;
+            ShowCatalog(done);
+        }) && focused) _gallery.Focus();
+    }
+
+    /// <summary>Before the tab or the application closes. Returns why it has to wait, or null.</summary>
+    internal async Task<string?> PrepareCloseAsync()
+    {
+        if (CloseRefusal is { } refusal) return refusal;
+        if (!DraftDirty) return null;
+        return await LeaveDraft() ? null : "Archivist má rozepsaný záznam.";
+    }
+
+    private void UpdateRecordCommands()
+    {
+        bool possible = !_work.Busy && ShownEntry != null;
+        if (_edit.Enabled == possible && _delete.Enabled == possible) return;
+        _edit.Enabled = _delete.Enabled = possible;
+        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas);
+    }
+}

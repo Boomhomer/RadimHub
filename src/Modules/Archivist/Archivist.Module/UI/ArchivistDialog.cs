@@ -1,3 +1,4 @@
+using RadimHub.Archivist;
 using RadimHub.Controls;
 using RadimHub.VisualIdentity;
 
@@ -157,6 +158,52 @@ internal sealed class OpenDialog : ArchivistDialog
     }
 
     public string? CatalogName { get; private set; }
+}
+
+/// <summary>An unfinished draft is in the way of something else: Yes saves it, No throws it away, Cancel stays with it.</summary>
+internal sealed class UnsavedDialog : ArchivistDialog
+{
+    public UnsavedDialog(DialogTheme look, string record) : base("ArchivistUnsaved", "Neuložené změny", look, new(470, 168), sizable: false)
+    {
+        var text = Note($"{record} má neuložené změny. Co s nimi?", muted: false);
+        text.MaximumSize = new(430, 0);
+        text.Name = "ArchivistUnsavedText";
+        var save = new FluentButton { Name = "ArchivistUnsavedSave", Text = "Uložit", DialogResult = DialogResult.Yes, Primary = true };
+        var discard = new FluentButton { Name = "ArchivistUnsavedDiscard", Text = "Zahodit", DialogResult = DialogResult.No };
+        var stay = new FluentButton { Name = "ArchivistUnsavedStay", Text = "Zůstat", DialogResult = DialogResult.Cancel };
+        Row(text, fill: true);
+        Buttons(save, discard, stay);
+        AcceptButton = save; CancelButton = stay;
+        Shown += (_, _) => save.Focus();
+        Ready();
+    }
+}
+
+/// <summary>Names the one record and everything that its deletion changes. The safe answer is the default one.</summary>
+internal sealed class DeleteDialog : ArchivistDialog
+{
+    public DeleteDialog(DialogTheme look, string title, string id, DeletionImpact impact) : base("ArchivistDelete", "Smazat záznam", look, new(520, 330), sizable: false)
+    {
+        Label Line(string name, string text, bool muted = false) { var line = Note(text, muted); line.Name = name; line.MaximumSize = new(480, 0); return line; }
+        static string Names(IReadOnlyList<string> names) => string.Join(", ", names.Take(5).Select(n => $"„{CatalogText.OneLine(n, 60)}“")) + (names.Count > 5 ? $" a dalších {names.Count - 5}" : "");
+        var heading = Line("ArchivistDeleteRecord", $"{CatalogText.OneLine(title, 120)}\nID {CatalogText.OneLine(id, 60)}");
+        heading.Font = _bold;
+        heading.Margin = new(0, 0, 0, 10);
+        Row(heading);
+        Row(Line("ArchivistDeleteCollections", impact.Collections.Count == 0 ? "V žádné sbírce není potvrzeným členem." : $"Zmizí z {CatalogText.Count(impact.Collections.Count, "kolekce", "kolekcí", "kolekcí")}: {Names(impact.Collections)}."));
+        if (impact.Covers.Count > 0) Row(Line("ArchivistDeleteCovers", $"Bez titulního záznamu zůstane: {Names(impact.Covers)}."));
+        if (impact.Undecided > 0) Row(Line("ArchivistDeleteConflicts", $"Týká se ho {CatalogText.Count(impact.Undecided, "nerozhodnutý konflikt", "nerozhodnuté konflikty", "nerozhodnutých konfliktů")} z importu. Nejisté vazby se nezmění, konflikt si jen poznamená, že tento záznam už není."));
+        Row(Line("ArchivistDeleteFiles", "Soubory obrázků ani uložený zdroj importu se nemažou. Smazání záznamu nejde vzít zpět.", muted: true), fill: true);
+        var delete = new FluentButton { Name = "ArchivistDeleteOk", Text = "Smazat záznam", Width = 130, DialogResult = DialogResult.OK };
+        var cancel = new FluentButton { Name = "ArchivistDeleteCancel", Text = "Zrušit", DialogResult = DialogResult.Cancel };
+        Buttons(cancel, delete);
+        AcceptButton = CancelButton = cancel;
+        Shown += (_, _) => cancel.Focus();
+        Ready();
+    }
+
+    private readonly Font _bold = new("Segoe UI", 11f, FontStyle.Bold);
+    protected override void Dispose(bool disposing) { base.Dispose(disposing); if (disposing) _bold.Dispose(); }
 }
 
 /// <summary>Rows of the module's lists: the selection is a raised surface with a mark, never a colour alone.</summary>

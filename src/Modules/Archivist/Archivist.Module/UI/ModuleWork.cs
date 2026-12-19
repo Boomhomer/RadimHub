@@ -26,8 +26,8 @@ internal sealed class ModuleWork(ITaskService tasks)
             _current = tasks.StartTracked(ArchivistModule.Id, name, (token, shell) =>
             {
                 WorkResult result;
-                try { done.SetResult(work(token, new Both(shell, progress))); result = new(WorkState.Completed, ""); }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { done.SetCanceled(token); result = new(WorkState.Canceled, ""); }
+                try { done.SetResult(work(token, new Both(shell, progress))); result = new(WorkState.Completed, "Dokončeno"); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { done.SetCanceled(token); result = new(WorkState.Canceled, "Zrušeno"); }
                 catch (Exception error) { done.SetException(error); result = new(WorkState.Failed, Describe(error)); }
                 return Task.FromResult(result);
             });

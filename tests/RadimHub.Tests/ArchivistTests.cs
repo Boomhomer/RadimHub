@@ -27,7 +27,9 @@ internal static partial class ArchivistTests
         _screenshots = screenshots;
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
             if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
-        void Ui(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
+        string? only = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
+        void Ui(string name, Action test) { if (only == null || name.Contains(only, StringComparison.Ordinal)) Run(name, test); }
+        void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
         Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, no backup component", Registration);
         Ui("AR-04D: Home → empty catalogue → import of all five types → detail, diagnostics → restart → the same catalogue", Scenario);
         Ui("AR-04B: every record of the edge-case fixture is shown as it is stored, conflicts and quarantine are listed", StrangeRecords);
@@ -41,6 +43,12 @@ internal static partial class ArchivistTests
         Ui("AR-05A-01: pages of 300, the selection by ID over pages, orders and filters, no heap of controls or handles", GalleryPages);
         Ui("AR-05A-02: search and every filter alone and combined, chips, reset, nothing found, uncertain membership", GalleryFilters);
         Ui("AR-05A-01: keyboard, mouse, screen reader, narrow window, the look after a restart", GalleryKeyboard);
+        Ui("AR-05A-03: the form of all five types saves one changed field, keys, problems, tags", EditTypes);
+        Ui("AR-05A-03: every unusual record can be edited and nothing else of it changes; unknown type and shapes", EditStrange);
+        Ui("AR-05A-03: a new record of every type, leaving it creates nothing, filters that hide it, restart", EditNew);
+        Ui("AR-05A-03: unsaved changes are asked about before another record, catalogue, tab and the end of the application", EditUnsaved);
+        Ui("AR-05A-03: no space, a failing disk, a cancellation and an outside change keep the catalogue and the draft", EditFailures);
+        Ui("AR-05A-04: deletion names its impact, can be refused, moves to the neighbour and leaves undecided links", DeleteRecords);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (volume != null)
             foreach (string file in Directory.GetFiles(volume, "v*.json").OrderBy(f => new FileInfo(f).Length)) Ui("AR-04D: volume " + Path.GetFileName(file), () => Volume(file));
@@ -118,7 +126,9 @@ internal static partial class ArchivistTests
 
         public void Dispose()
         {
-            Shell.Close();
+            // A failed test may leave a draft; its question must not wait for a person.
+            foreach (var view in All(Shell).OfType<ArchivistWorkspace>()) view.ShowOverride = _ => DialogResult.No;
+            if (!Shell.IsDisposed) Shell.Close();
             Pump(() => Shell.IsDisposed);
             Tasks.Dispose();
         }
@@ -611,6 +621,21 @@ internal static partial class ArchivistTests
                         Check(content.Visible && content.Height >= 150 * scale && content.Width >= 200 * scale, $"the content is too small at {state}: {content.Size}");
                         if (!diagnostics && view.Detail.Visible) Check(view.Detail.Width >= 200 * scale && view.Detail.Left >= 0, $"the detail is too small at {state}: {view.Detail.Size}");
                     }
+            view.Navigate(false);
+            foreach (Size size in new[] { new Size(1280, 860), session.Shell.MinimumSize, new Size(1700, 860) })
+                for (int type = 0; type < 5; type++)
+                {
+                    session.Shell.Size = new((int)(size.Width * scale), (int)(size.Height * scale));
+                    if (!view.Editing) { view.Pick(view.Selection.Results[2].Id); view.StartEdit(); CheckForm(view, $"{size} ×{scale}, just opened", scale); }
+                    Find<FluentComboBox>(view, "ArchivistEditType").SelectedIndex = type;
+                    Application.DoEvents();
+                    CheckForm(view, $"{size} ×{scale}, type {type}", scale);
+                    if (_screenshots != null && type == 1 && (scale == 1 || scale == 1.5f)) Capture(session.Shell, $"ar05a-form-{size.Width}-{scale * 100:0}");
+                }
+            session.Dialog<UnsavedDialog>(dialog => { CheckDialog(dialog, scale); Find<FluentButton>(dialog, "ArchivistUnsavedDiscard").PerformClick(); });
+            session.Await(view.LeaveDraft());
+            session.Dialog<DeleteDialog>(dialog => CheckDialog(dialog, scale));
+            view.Pick(view.Selection.Results.First(r => r.UncertainCollections.Count > 0).Id); session.Await(view.DeleteShown());
             if (_screenshots != null && scale != 1)
             {
                 session.Shell.SetTheme(HubTheme.Dark);
@@ -618,6 +643,32 @@ internal static partial class ArchivistTests
                 view.Navigate(false);
                 Capture(session.Shell, $"ar04-scale-{scale * 100:0}");
             }
+        }
+    }
+
+    private static void CheckForm(ArchivistWorkspace view, string state, float scale)
+    {
+        var editor = view.Editor;
+        var fields = Find<Panel>(editor, "ArchivistEditorFields");
+        Check(editor.Visible && fields.Height >= 180 * scale && !fields.HorizontalScroll.Visible, $"the form at {state}: {fields.Size}, horizontal bar {fields.HorizontalScroll.Visible}");
+        var shown = fields.Controls[0].Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+        Check(shown.Length > 15, "fields at " + state);
+        foreach (var control in shown)
+        {
+            Check(control.Left >= 0 && control.Right <= fields.ClientSize.Width && control.Height > 10, $"{control.Name}{control.Text} is out at {state}: {control.Bounds} in {fields.ClientSize}");
+            foreach (var other in shown) Check(control == other || !control.Bounds.IntersectsWith(other.Bounds), $"{control.Name}{control.Text} {control.Bounds} overlaps {other.Name}{other.Text} {other.Bounds} at {state}");
+            if (control is Label { Text.Length: > 0 } label) Check(TextRenderer.MeasureText(label.Text, label.Font, new(label.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height <= label.Height + 2, $"{label.Text} is cut at {state}");
+        }
+        foreach (string name in (string[])["ArchivistSave", "ArchivistCancelEdit", "ArchivistEditorStatus"]) Check(editor.ClientRectangle.Contains(Find<Control>(editor, name).Bounds), name + " is clipped at " + state);
+    }
+
+    private static void CheckDialog(Form dialog, float scale)
+    {
+        foreach (var control in All(dialog).Where(c => c is Label or FluentButton && c.Visible))
+        {
+            var bounds = dialog.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+            Check(dialog.ClientRectangle.Contains(bounds) && control.Parent!.ClientRectangle.Contains(control.Bounds), $"{control.Text} is clipped in {dialog.Name} ×{scale}: {bounds} in {dialog.ClientSize}");
+            if (control is FluentButton) Check(TextRenderer.MeasureText(control.Text, control.Font).Width <= control.Width, $"{control.Text} does not fit ×{scale}");
         }
     }
 

@@ -61,7 +61,7 @@ internal static partial class ArchivistTests
         var gallery = view.Gallery;
         Check(view.Selection.Results.Count == 650 && gallery.Pages == 3 && gallery.Count == 300 && view.FoundText == "650 záznamů" && Find<Label>(view, "ArchivistPage").Text == "1–300", $"first page {gallery.Count} {view.FoundText} {Find<Label>(view, "ArchivistPage").Text}");
         int controls = All(view).Count();
-        Check(controls < 120, $"{controls} controls");
+        Check(controls < 260, $"{controls} controls");
         Check(!Find<FluentButton>(view, "ArchivistPreviousPage").Enabled, "a page before the first one");
         // A range over the pages, one record out of it, the whole result.
         Choose(view, 9);
@@ -97,6 +97,7 @@ internal static partial class ArchivistTests
         Filter(session, "Type", "Dopis");
         session.Import(env.Copy("typical.json"), "Jiný");
         Check(view.Selection is { Count: 0, Current: "P000001" } && view.Query.Active.Count == 0 && Chips(view) == "" && view.Selection.Results.Count == 6 && view.Query.Sort == CatalogSort.NewestFirst, "the other catalogue");
+        Check(Math.Abs(All(view).Count() - controls) < 10, $"the number of controls follows the number of records: {controls} and {All(view).Count()}");
     }
 
     private static void GalleryFilters()

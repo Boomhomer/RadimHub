@@ -67,6 +67,24 @@ internal static class CatalogText
     public static string Category(string code) => code.Length == 0 ? "Neuvedeno" : OneLine(Name(Categories, code), 60);
     public static string TypeName(string code) => code == CatalogSearch.OtherType ? "Jiný nebo neuvedený" : Name(Types, code);
 
+    /// <summary>The label of a field in the form; the same date exists twice, so the one of the document says so.</summary>
+    public static string FieldName(string path) => path == "documentDetails.sentDate" ? "Datum odeslání podle dokumentu"
+        : path.Split('.') is [var parent, var field] ? Name(parent == "location" ? new(StringComparer.Ordinal) { ["label"] = "Popis místa" } : Details, field) : Name(Basic, path) is var name && name != path ? name : Name(Post, path);
+
+    public static string Choice(string path, string code) => path == "category" ? Category(code) : Choices.GetValueOrDefault($"{path.Split('.')[^1]}.{code}") ?? code;
+
+    /// <summary>What the form leaves alone, so that nobody looks for it or fears for it.</summary>
+    public static string Kept(CatalogItem item)
+    {
+        var parts = new List<string>();
+        if (item.Position is { } at) parts.Add(string.Create(CultureInfo.InvariantCulture, $"poloha {at.Latitude}, {at.Longitude}"));
+        if (item.ViewHeading is { } heading) parts.Add($"směr pohledu {GalleryView.Wind(heading)}");
+        if (item.IsWishlist) parts.Add("wishlist");
+        if (MediaSlot.Declared(item).Count() is > 0 and var images) parts.Add("obrázky: " + images);
+        if (item.Components.Count() is > 0 and var components) parts.Add($"{Count(components, "část", "části", "částí")} dokumentu, {Count(item.Components.Sum(c => CatalogItem.Pages(c).Count()), "strana", "strany", "stran")}");
+        return "Beze změny zůstává i vše, co formulář neukazuje" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : "") + ". Údaje jiných typů dokumentu se při změně typu neztratí.";
+    }
+
     /// <summary>What is known about the images. Pictures themselves come in AR-06a.</summary>
     public static string Images(ImageEvidence images) => images switch { ImageEvidence.Undeclared => "bez obrázku", ImageEvidence.Missing => "obrázek chybí", _ => "obrázek neověřen" };
 
@@ -231,6 +249,7 @@ internal static class CatalogText
         report.Pair("Kontrola", open.Origin == CatalogOrigin.Created ? "Soubor katalogu je úplný a platný." : "Katalog, uložený zdroj i zpráva o importu jsou úplné a patří k sobě.");
         report.Pair("Obsah", $"{Records(catalog.Records.Count)}, {Count(catalog.Collections?.Count ?? 0, "kolekce", "kolekce", "kolekcí")}");
         report.Pair("K rozhodnutí", index.OpenConflicts == 0 ? "Nic" : Count(index.OpenConflicts, "konflikt", "konflikty", "konfliktů"));
+        if (catalog.Root["removed"] is JsonArray { Count: > 0 } removed) report.Pair("Smazáno zde", Records(removed.Count));
         report.Pair("Složka", open.Folder);
         report.Warning("Katalogy Archivistu zatím nejsou součástí zálohy RadimNexusu a obrázky se nezálohují vůbec.");
         if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstala 1 nedokončená složka" : $"zůstalo nedokončených složek: {unfinished}")} (.staging-…) po přerušené operaci. Archivist je nepoužívá.");
@@ -247,7 +266,8 @@ internal static class CatalogText
         foreach (var conflict in open.Take(Listed))
         {
             string value = OneLine(Value(conflict["value"], 60)), owner = OneLine(Value(conflict["owner"], 60));
-            string candidates = string.Join(", ", (conflict["candidates"] as JsonArray ?? []).Take(5).Select(c => OneLine(Value(c, 60)))) + (conflict["candidates"] is JsonArray { Count: > 5 } ? " …" : "");
+            var gone = (conflict["removedCandidates"] as JsonArray ?? []).Select(StrictJson.Text).ToHashSet();
+            string candidates = string.Join(", ", (conflict["candidates"] as JsonArray ?? []).Take(5).Select(c => OneLine(Value(c, 60)) + (gone.Contains(StrictJson.Text(c)) ? " (smazaný)" : ""))) + (conflict["candidates"] is JsonArray { Count: > 5 } ? " …" : "");
             report.Pair(StrictJson.Text(conflict["id"]) ?? "", Name(Codes, StrictJson.Text(conflict["kind"]) ?? "") + (owner.Length > 0 ? $" · kolekce {owner}" : "") + (value.Length > 0 ? $" · hodnota „{value}“" : "")
                 + (candidates.Length > 0 ? $" · možné záznamy: {candidates}" : ""));
         }

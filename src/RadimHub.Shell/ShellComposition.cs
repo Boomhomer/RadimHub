@@ -174,7 +174,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync();
+        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync() ?? await archivist.PrepareCloseAsync();
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE

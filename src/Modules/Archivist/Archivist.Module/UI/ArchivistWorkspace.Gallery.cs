@@ -47,6 +47,17 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>What the screen should show, also while the whole module is hidden.</summary>
     private bool GalleryShown => _index is { Records: > 0 } && !_showDiagnostics;
 
+    /// <summary>In a narrow window the form needs the place of the search, which has nothing to show next to it anyway.</summary>
+    private bool ToolsShown => GalleryShown && !(_narrow && _editing);
+
+    private void ShowTools()
+    {
+        _tools.Visible = ToolsShown;
+        _filters.Visible = ToolsShown && _showFilters;
+        _split.Visible = _catalog != null && !_showDiagnostics && !FiltersOnly;
+        ShowQuery();
+    }
+
     private void BuildGallery()
     {
         var look = _store.Gallery;
@@ -69,11 +80,12 @@ internal sealed partial class ArchivistWorkspace
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.Add(_back);
+        _paneTools.Controls.AddRange([_back, _edit, _delete]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
         _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
         _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_detail, 0, 1);
-        _split.Second.Controls.Add(_pane);
+        _paneHost.Controls.Add(_editor); _paneHost.Controls.Add(_pane);
+        _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
         _tips.SetToolTip(_size, "Velikost karet");
         _tips.SetToolTip(_selectAll, "Vybrat všechny záznamy, které odpovídají hledání a filtrům, na všech stránkách (Ctrl+A)");
@@ -126,6 +138,7 @@ internal sealed partial class ArchivistWorkspace
         // A filter chosen before the typed text was asked takes the text along; taking everything off does not.
         if (_typing.Enabled && query.Search == _query.Search && query.Active.Count > 0) query = query with { Search = _search.Text.Trim() };
         _typing.Stop();
+        _aside = null;
         if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null); // what was said about the last operation is read by now
         _query = query;
         ShowQuery();
@@ -156,12 +169,12 @@ internal sealed partial class ArchivistWorkspace
         _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == _query.Sort);
         _settling = false;
         _filters.Show(_query);
-        _chips.Show(_index?.Search, _query, GalleryShown);
+        _chips.Show(_index?.Search, _query, ToolsShown);
         ShowToggle();
     }
 
     /// <summary>In a narrow window the filters take the place of the gallery, so the button that leads back says how much is there.</summary>
-    private bool FiltersOnly => _narrow && _showFilters && GalleryShown;
+    private bool FiltersOnly => _narrow && _showFilters && GalleryShown && !_editing;
 
     private void ShowToggle()
     {
@@ -172,9 +185,11 @@ internal sealed partial class ArchivistWorkspace
         _filterToggle.AccessibleName = $"{(_showFilters ? "Skrýt" : "Zobrazit")} filtry, aktivní: {filters}";
     }
 
-    private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page)
+    private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page, string? goTo = null)
     {
         _selection.Show(results);
+        _selection.Go(goTo);
+        _aside = goTo != null && _selection.IndexOf(goTo) < 0 ? goTo : null;
         _gallery.Show(_index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
         ShowFoot();
         ShowToggle();
@@ -183,8 +198,16 @@ internal sealed partial class ArchivistWorkspace
 
     // ---- The selection and the detail -----------------------------------------------------------------------------------
 
+    /// <summary>The record of the detail. Right after a save it may be one that the filters hide from the gallery.</summary>
+    private CatalogEntry? ShownEntry => _index?.Search.Find(_aside ?? _selection.Current);
+    private string? _aside;
+
     internal void Pick(string id, bool toggle = false, bool range = false)
     {
+        // Ctrl and Shift only select. A plain pick goes to another record, so an unfinished draft has to be decided first.
+        if (_editing && (toggle || range)) { string? current = _selection.Current; _selection.Pick(id, toggle, range); _selection.Go(current); _gallery.Invalidate(); ShowFoot(); return; }
+        if (_editing && _editor.Draft?.Id != id) { if (DraftDirty) BeginInvoke(() => _ = PickAfterDraft(id)); else _ = PickAfterDraft(id); return; }
+        _aside = null;
         _selection.Pick(id, toggle, range);
         _gallery.SelectionMoved();
         ShowFoot();
@@ -196,7 +219,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void OpenPane()
     {
-        if (_selection.Current == null) return;
+        if (_editing || ShownEntry == null) return;
         _paneOpen = _narrow; // a wide window shows both anyway
         ArrangePanes();
         _detail.Box.Focus();
@@ -205,7 +228,8 @@ internal sealed partial class ArchivistWorkspace
     private void ShowDetail()
     {
         if (_index == null) return;
-        if (_index.Search.Find(_selection.Current) is { } entry)
+        UpdateRecordCommands();
+        if (ShownEntry is { } entry)
         {
             if (ReferenceEquals(_shown, entry.Item)) return;
             _shown = entry.Item;
@@ -215,7 +239,7 @@ internal sealed partial class ArchivistWorkspace
         _shown = null;
         var report = new ReportText();
         report.Title(_index.Records == 0 ? "Katalog je prázdný" : "Nic nenalezeno");
-        report.Text(_index.Records == 0 ? "Sbírku z PostcardCollectoru 1.7.0 převede Importovat v nabídce Katalog, vždy do nového katalogu."
+        report.Text(_index.Records == 0 ? "První záznam založí tlačítko Nový záznam. Sbírku z PostcardCollectoru 1.7.0 převede Importovat v nabídce Katalog, vždy do nového katalogu."
             : $"Katalog má {CatalogText.Records(_index.Records)}, hledání a filtrům neodpovídá žádný.");
         _detail.Show(report);
     }
@@ -240,15 +264,14 @@ internal sealed partial class ArchivistWorkspace
     private void ArrangePanes()
     {
         bool narrow = _main.ClientSize.Width < LogicalToDeviceUnits(SinglePane), empty = _index is { Records: 0 };
-        _split.Panels = empty ? RatioSplitPanels.Second : !narrow ? RatioSplitPanels.Both : _paneOpen ? RatioSplitPanels.Second : RatioSplitPanels.First;
+        _split.Panels = empty ? RatioSplitPanels.Second : !narrow ? RatioSplitPanels.Both : _paneOpen || _editing ? RatioSplitPanels.Second : RatioSplitPanels.First;
         _back.Visible = narrow && !empty;
         if (narrow == _narrow) return;
         _narrow = narrow;
         _tools.SuspendLayout();
         _tools.SetCellPosition(_options, narrow ? new(0, 1) : new(1, 0));
         _tools.ResumeLayout(true);
-        _split.Visible = _catalog != null && !_showDiagnostics && !FiltersOnly;
-        ShowToggle();
+        ShowTools();
     }
 
     // ---- The look -------------------------------------------------------------------------------------------------------
@@ -279,7 +302,7 @@ internal sealed partial class ArchivistWorkspace
     private void ThemeGallery()
     {
         var tokens = _look.Tokens;
-        foreach (Control surface in (Control[])[_tools, _options, _left, _foot, _pane, _paneTools, _size]) surface.BackColor = tokens.Canvas;
+        foreach (Control surface in (Control[])[_tools, _options, _left, _foot, _pane, _paneTools, _paneHost, _size]) surface.BackColor = tokens.Canvas;
         _found.ForeColor = _page.ForeColor = tokens.Muted;
         _chosen.ForeColor = tokens.Text;
         _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
