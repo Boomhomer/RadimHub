@@ -1,6 +1,6 @@
 # Archivist – migrační plán (návrh)
 
-Stav 11. 12. 2026: neaktivní karta v Shellu je dokončena. Port ani technický audit dosud nezahájeny; plán níže je návrh etap, nikoli schválení implementace. Priorita neurčena, SPB-V2-02 zůstává nejbližší prioritou.
+Stav 19. 12. 2026: AR-00, AR-01 a návrh AR-02 dokončeny na větvi `feature/archivist-audit`, viz [audit a návrh architektury](ARCHIVIST_AUDIT.md). Čekají na nezávislé review a rozhodnutí uživatele. Implementace (AR-03 a dále) není schválena ani zahájena, v Shellu je jen neaktivní karta. Priorita neurčena.
 
 ## Referenční aplikace
 
@@ -22,19 +22,23 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 
 ## Návrh etap
 
-| Blok | Obsah |
-| --- | --- |
-| AR-00 | Referenční repo připraveno; připnout ověřený commit a inventář zdrojů. |
-| AR-01 | Audit JS, persistence, datového kontraktu, obrazových vazeb, map a tisku; baseline funkční parity. |
-| AR-02 | Cílová architektura, reuse, storage, licence a rizika. |
-| AR-03 | Datový model, import/export 1.7.0, nedestruktivní migrace a round-trip fixtures. |
-| AR-04 | Nativní modul a registrace Shellu na pracovní větvi. |
-| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. |
-| AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. |
-| AR-07 | Nastavení, profily, Backup V2 a bezpečná obnova dat i médií. |
-| AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. |
-| AR-09 | Integrace a vydání po samostatném schválení. |
+| Blok | Obsah | Stav 19. 12. 2026 |
+| --- | --- | --- |
+| AR-00 | Referenční repo připraveno; připnout ověřený commit a inventář zdrojů. | Hotovo |
+| AR-01 | Audit JS, persistence, datového kontraktu, obrazových vazeb, map a tisku; baseline funkční parity. | Hotovo, čeká na review |
+| AR-02 | Cílová architektura, reuse, storage, licence a rizika. | Návrh hotov, čeká na schválení |
+| AR-03 | Datový model, import/export 1.7.0, nedestruktivní migrace a round-trip fixtures. | Neschváleno |
+| AR-04 | Nativní modul a registrace Shellu na pracovní větvi. | Neschváleno |
+| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | Neschváleno |
+| AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. | Neschváleno |
+| AR-07 | Nastavení, profily, Backup V2 a bezpečná obnova dat i médií. | Neschváleno |
+| AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. | Neschváleno |
+| AR-09 | Integrace a vydání po samostatném schválení. | Neschváleno |
+
+Upřesněné členění AR-03 až AR-09 s akceptací, závislostmi a náročností je [návrhem v auditu](ARCHIVIST_AUDIT.md#11-upravený-plán-ar-03-až-ar-09). Platí až po schválení.
 
 ## Stav předání
 
-Dokončena pouze neaktivní karta v main (commit `0c0da6aa54f53890c6178f519fd42f8d13123015`) a tento plán. Podrobné zdrojové a datové audity, importní testy, výběr storage a implementace neprovedeny. Další krok AR-01 až po schválení; nepřeskakovat ověření dat. Viz [záznam karet](RADIMNEXUS.md#rozšíření-sekce-připravujeme--11-12-2026).
+Hotova je neaktivní karta v `main` (commit `0c0da6aa54f53890c6178f519fd42f8d13123015`, [záznam karet](RADIMNEXUS.md#rozšíření-sekce-připravujeme--11-12-2026)), audit AR-01 a návrh AR-02 na `feature/archivist-audit`. Podrobnosti, testy, omezení a otevřená rozhodnutí R1 až R5 jsou v [předání auditu](ARCHIVIST_AUDIT.md#stav-předání).
+
+Skutečný katalog ověřen nebyl. Další krok je nezávislé review a rozhodnutí uživatele, AR-03 nezahajovat bez schválení.

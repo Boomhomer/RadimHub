@@ -83,7 +83,7 @@ Mimo export zůstávají nastavení prohlížeče: motiv, velikost karet, řazen
 Ověřeno během na `edge-cases.json`, výstup v [expected](expected/edge-cases.1.7.0.json):
 
 1. Druhý záznam se stejným ID zmizí, uživatel dostane jen zprávu v konzoli.
-2. Záznam bez ID nebo s číselným ID dostane nové ID podle **dosud otevřené** sbírky. Pokud ho v souboru už má jiný záznam, vyřadí se ten pravý. Ve fixture tak zmizel „Kolize s generovaným ID“ a kolekce, která na něj odkazovala, od té chvíle ukazuje na jiný záznam.
+2. Záznam bez ID nebo s číselným ID dostane nové ID podle **dosud otevřené** sbírky. Pokud ho v souboru už má jiný záznam, vyřadí se ten pravý. Ve fixture tak zmizely „Číselné ID“ a „Kolize s generovaným ID“. Kolekce, která na druhý z nich odkazovala, od té chvíle ukazuje na jiný záznam.
 3. Číselný rok nebo číselná poznámka se změní na prázdný text.
 4. Položka, která není objektem, se změní na prázdný záznam.
 5. Neznámá pole záznamu, místa, kolekce, tisku a slovníku zmizí.
