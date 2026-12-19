@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
+using RadimHub.Restore;
 
 namespace RadimHub.Mastermind;
 
@@ -287,6 +289,155 @@ internal static class InternalLinkResolver
     }
 }
 
+internal sealed record AttachmentRef(Guid Id, string Name, long Size, string MediaType, string Sha256)
+{
+    internal const int MaxNameLength = 128;
+    internal const int MaxMediaTypeLength = 128;
+    internal const int MaxPerNode = 16;
+    internal const int MaxPerDocument = 128;
+    internal const int MaxSingleBytes = 4 * 1024 * 1024;
+    internal const long MaxTotalUniqueBytes = 8L * 1024 * 1024;
+
+    [JsonIgnore] public byte[]? Bytes { get; init; }
+
+    [JsonIgnore]
+    public bool Valid => Id != Guid.Empty
+        && AttachmentRules.IsSafeDisplayName(Name)
+        && Size is > 0 and <= MaxSingleBytes
+        && MediaType is { Length: > 0 and <= MaxMediaTypeLength } && !MediaType.Any(char.IsControl)
+        && AttachmentRules.IsValidSha256(Sha256);
+
+    public bool Equals(AttachmentRef? other) =>
+        other is not null && Id == other.Id && Name == other.Name && Size == other.Size
+        && MediaType == other.MediaType && Sha256 == other.Sha256;
+
+    public override int GetHashCode() => HashCode.Combine(Id, Name, Size, MediaType, Sha256);
+}
+
+internal static class AttachmentRules
+{
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    public static bool IsValidSha256(string? hex)
+    {
+        if (hex is not { Length: 64 }) return false;
+        foreach (char c in hex)
+            if (c is not ((>= '0' and <= '9') or (>= 'a' and <= 'f'))) return false;
+        return true;
+    }
+
+    public static string ComputeSha256(byte[] bytes) =>
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    public static bool IsSafeDisplayName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > AttachmentRef.MaxNameLength) return false;
+        if (name != name.Trim() || name.EndsWith('.')) return false;
+        if (name.Contains("..", StringComparison.Ordinal) || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+            return false;
+        if (name.Any(char.IsControl)) return false;
+        string stem = Path.GetFileNameWithoutExtension(name);
+        if (ReservedDeviceNames.Contains(stem) || ReservedDeviceNames.Contains(name)) return false;
+        return true;
+    }
+
+    public static string SanitizeExportFileName(string? raw)
+    {
+        string baseName = Path.GetFileName((raw ?? "").Replace('\\', '/'));
+        var chars = baseName.Select(c =>
+            char.IsControl(c) || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : c).ToArray();
+        string cleaned = new string(chars).Trim().TrimEnd('.');
+        while (cleaned.Contains("..", StringComparison.Ordinal)) cleaned = cleaned.Replace("..", "_", StringComparison.Ordinal);
+        if (cleaned.Length == 0) cleaned = "priloha.bin";
+        if (cleaned.Length > AttachmentRef.MaxNameLength)
+        {
+            string ext = Path.GetExtension(cleaned);
+            if (ext.Length > 16) ext = "";
+            cleaned = cleaned[..Math.Max(1, AttachmentRef.MaxNameLength - ext.Length)].TrimEnd('.') + ext;
+        }
+        string stem = Path.GetFileNameWithoutExtension(cleaned);
+        if (ReservedDeviceNames.Contains(stem) || ReservedDeviceNames.Contains(cleaned))
+            cleaned = "file_" + cleaned;
+        return cleaned;
+    }
+
+    public static string DetectMediaType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".txt" => "text/plain",
+        ".md" => "text/markdown",
+        ".csv" => "text/csv",
+        ".json" => "application/json",
+        ".xml" => "application/xml",
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".zip" => "application/zip",
+        _ => "application/octet-stream"
+    };
+
+    public static string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.#} KiB";
+        return $"{bytes / (1024.0 * 1024.0):0.##} MiB";
+    }
+
+    public static AttachmentRef FromFile(string path)
+    {
+        LocalStoragePath.Require(path);
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (fs.Length is <= 0 or > AttachmentRef.MaxSingleBytes)
+            throw new InvalidDataException($"Příloha musí být neprázdná a nejvýše {AttachmentRef.MaxSingleBytes / (1024 * 1024)} MiB.");
+        byte[] bytes = new byte[fs.Length];
+        fs.ReadExactly(bytes);
+        if (fs.ReadByte() != -1) throw new InvalidDataException("Velikost souboru se během načítání změnila.");
+        return FromBytes(Path.GetFileName(path), bytes);
+    }
+
+    public static AttachmentRef FromBytes(string originalFileName, byte[] bytes)
+    {
+        if (bytes is null || bytes.Length is <= 0 or > AttachmentRef.MaxSingleBytes)
+            throw new InvalidDataException($"Příloha musí být neprázdná a nejvýše {AttachmentRef.MaxSingleBytes / (1024 * 1024)} MiB.");
+        byte[] copy = (byte[])bytes.Clone();
+        string safeName = SanitizeExportFileName(originalFileName);
+        string sha = ComputeSha256(copy);
+        return new AttachmentRef(Guid.NewGuid(), safeName, copy.Length, DetectMediaType(safeName), sha) { Bytes = copy };
+    }
+
+    public static void ExportToFile(AttachmentRef attachment, string destinationPath, bool overwrite = false)
+    {
+        LocalStoragePath.Require(destinationPath);
+        if (attachment.Bytes == null || attachment.Bytes.Length != attachment.Size
+            || ComputeSha256(attachment.Bytes) != attachment.Sha256)
+            throw new InvalidDataException("Integrita dat přílohy neodpovídá kontrolnímu součtu SHA-256.");
+        string dir = Path.GetDirectoryName(destinationPath) ?? throw new InvalidDataException("Neplatná cílová cesta.");
+        Directory.CreateDirectory(dir);
+        if (!overwrite && File.Exists(destinationPath))
+            throw new IOException("Cílový soubor již existuje.");
+        string temp = Path.Combine(dir, $"{Guid.NewGuid():N}.tmp");
+        LocalStoragePath.Require(temp);
+        using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            output.Write(attachment.Bytes);
+            output.Flush(true);
+            output.Dispose();
+            File.Move(temp, destinationPath, overwrite);
+        }
+        finally
+        {
+            output.Dispose();
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+}
+
 internal static class NodeContentRules
 {
     internal const int MaxSubtitleLength = 512;
@@ -307,5 +458,6 @@ internal static class NodeContentRules
         || n.Progress.HasValue
         || n.Fields.Length > 0
         || n.RichNote != null
-        || n.InternalLink != null;
+        || n.InternalLink != null
+        || n.Attachments.Length > 0;
 }

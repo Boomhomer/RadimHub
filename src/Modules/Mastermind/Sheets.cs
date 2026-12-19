@@ -94,6 +94,8 @@ internal sealed partial record Map
         var ids = new HashSet<Guid> { DocumentId };
         var orders = new HashSet<int>();
         int total = 0;
+        int totalAttachments = 0;
+        var uniqueAttachmentSizes = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var sheet in Sheets)
         {
             if (sheet.SheetId == Guid.Empty || !ids.Add(sheet.SheetId) || !orders.Add(sheet.Order)
@@ -103,11 +105,29 @@ internal sealed partial record Map
                 throw new InvalidDataException("Chybná identita, velikost nebo název listu.");
             ValidateSheet(sheet, loading);
             foreach (var node in sheet.Nodes)
+            {
                 if (!ids.Add(node.Id)) throw new InvalidDataException("Duplicitní identita tématu.");
+                foreach (var att in node.Attachments)
+                {
+                    if (++totalAttachments > AttachmentRef.MaxPerDocument || !ids.Add(att.Id))
+                        throw new InvalidDataException("Překročen limit příloh nebo duplicitní identita přílohy.");
+                    if (uniqueAttachmentSizes.TryGetValue(att.Sha256, out var existingSize))
+                    {
+                        if (existingSize != att.Size)
+                            throw new InvalidDataException("Nekonzistentní velikost sdílené přílohy.");
+                    }
+                    else
+                    {
+                        uniqueAttachmentSizes[att.Sha256] = att.Size;
+                    }
+                }
+            }
             foreach (var graphic in sheet.Graphics)
                 if (graphic is null || graphic.Id == Guid.Empty || !ids.Add(graphic.Id))
                     throw new InvalidDataException("Duplicitní identita grafického objektu.");
         }
+        if (uniqueAttachmentSizes.Values.Sum() > AttachmentRef.MaxTotalUniqueBytes)
+            throw new InvalidDataException($"Součet příloh v dokumentu překračuje limit {AttachmentRef.MaxTotalUniqueBytes / (1024 * 1024)} MiB.");
     }
 }
 

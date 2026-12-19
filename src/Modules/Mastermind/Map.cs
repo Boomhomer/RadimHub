@@ -71,6 +71,7 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public CustomField[] Fields { get; init; } = [];
     public RichNote? RichNote { get; init; }
     public InternalLink? InternalLink { get; init; }
+    public AttachmentRef[] Attachments { get; init; } = [];
 
     public bool Equals(Node? other)
     {
@@ -85,7 +86,8 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && BranchLayout == other.BranchLayout
             && Subtitle == other.Subtitle && Status == other.Status && Progress == other.Progress
             && Tags.SequenceEqual(other.Tags) && Fields.SequenceEqual(other.Fields)
-            && Equals(RichNote, other.RichNote) && Equals(InternalLink, other.InternalLink);
+            && Equals(RichNote, other.RichNote) && Equals(InternalLink, other.InternalLink)
+            && Attachments.SequenceEqual(other.Attachments);
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
@@ -125,6 +127,14 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             Check(n.RichNote is null || (n.RichNote.Valid && n.Note == n.RichNote.ToPlainText()));
             Check(n.InternalLink is null || n.InternalLink.Valid);
             if (n.InternalLink != null) characters += n.InternalLink.Label.Length + (n.InternalLink.DocumentLocator?.Length ?? 0);
+            Check(n.Attachments is { Length: <= AttachmentRef.MaxPerNode });
+            foreach (var att in n.Attachments)
+            {
+                Check(att is { Valid: true });
+                if (!loading)
+                    Check(att.Bytes != null && att.Bytes.Length == att.Size && AttachmentRules.ComputeSha256(att.Bytes) == att.Sha256);
+                characters += att.Name.Length + att.MediaType.Length;
+            }
             Check(n.Subtitle is { Length: <= NodeContentRules.MaxSubtitleLength } && !n.Subtitle.Any(char.IsControl)
                 && n.Status is { Length: <= NodeContentRules.MaxStatusLength } && !n.Status.Any(char.IsControl)
                 && (n.Progress is null || n.Progress.Value is >= 0 and <= 100)

@@ -30,6 +30,11 @@ internal sealed partial class Workspace
     private Label internalLinkStatus = null!;
     private FluentButton internalLinkGoBtn = null!, internalLinkPickBtn = null!, internalLinkRemoveBtn = null!;
 
+    // MM-NC-04: Embedded Portable Attachments (single node)
+    private Panel attachmentsSection = null!;
+    private ListBox contentAttachmentsList = null!;
+    private FluentButton attAddBtn = null!, attSaveBtn = null!, attRemoveBtn = null!;
+
     private void BuildNodeContentSections()
     {
         // Section: Subtitle, Status & Progress (supports multi-node bulk edit)
@@ -204,6 +209,28 @@ internal sealed partial class Workspace
         ilButtons.Controls.AddRange([internalLinkGoBtn, internalLinkPickBtn, internalLinkRemoveBtn]);
         ilGrid.Controls.Add(ilButtons);
         ilGrid.SetColumnSpan(ilButtons, 2);
+
+        // Section: Embedded Portable Attachments (single node)
+        var attGrid = CreateSection(ctxNodes, "Přílohy (vložené)", out attachmentsSection);
+        contentAttachmentsList = new ListBox
+        {
+            Dock = DockStyle.Fill, Height = 76, BorderStyle = BorderStyle.FixedSingle,
+            IntegralHeight = false, AccessibleName = "Vložené přílohy uzlu"
+        };
+        contentAttachmentsList.SelectedIndexChanged += (_, _) => SyncAttachmentButtons();
+        attGrid.Controls.Add(contentAttachmentsList);
+        attGrid.SetColumnSpan(contentAttachmentsList, 2);
+
+        var attButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        attAddBtn = new FluentButton { Text = "Připojit…", AutoSize = true, Height = 28 };
+        attSaveBtn = new FluentButton { Text = "Uložit kopii…", AutoSize = true, Height = 28 };
+        attRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
+        attAddBtn.Click += (_, _) => AddAttachment();
+        attSaveBtn.Click += (_, _) => ExportSelectedAttachment();
+        attRemoveBtn.Click += (_, _) => RemoveSelectedAttachment();
+        attButtons.Controls.AddRange([attAddBtn, attSaveBtn, attRemoveBtn]);
+        attGrid.Controls.Add(attButtons);
+        attGrid.SetColumnSpan(attButtons, 2);
     }
 
     private void DrawTagListItem(object? sender, DrawItemEventArgs e)
@@ -275,6 +302,7 @@ internal sealed partial class Workspace
         tagsSection.Visible = !multi;
         fieldsSection.Visible = !multi;
         internalLinkSection.Visible = !multi;
+        attachmentsSection.Visible = !multi;
         if (!multi && nodes.Length == 1)
         {
             var node = nodes[0];
@@ -292,6 +320,13 @@ internal sealed partial class Workspace
             SyncFieldButtons();
 
             SyncInternalLinkUi(node.InternalLink);
+
+            contentAttachmentsList.BeginUpdate();
+            contentAttachmentsList.Items.Clear();
+            foreach (var att in node.Attachments)
+                contentAttachmentsList.Items.Add(new AttachmentListEntry(att));
+            contentAttachmentsList.EndUpdate();
+            SyncAttachmentButtons();
         }
     }
 
@@ -597,6 +632,74 @@ internal sealed partial class Workspace
             contentFieldsList.ForeColor = tokens.Text;
         }
         if (internalLinkStatus != null) internalLinkStatus.ForeColor = tokens.Text;
+        if (contentAttachmentsList != null)
+        {
+            contentAttachmentsList.BackColor = tokens.Raised;
+            contentAttachmentsList.ForeColor = tokens.Text;
+        }
+    }
+
+    private sealed record AttachmentListEntry(AttachmentRef Attachment)
+    {
+        public override string ToString() => $"{Attachment.Name} ({AttachmentRules.FormatSize(Attachment.Size)} · {Attachment.MediaType})";
+    }
+
+    private void SyncAttachmentButtons()
+    {
+        bool hasSel = contentAttachmentsList.SelectedIndex >= 0;
+        attAddBtn.Enabled = contentAttachmentsList.Items.Count < AttachmentRef.MaxPerNode;
+        attSaveBtn.Enabled = hasSel;
+        attRemoveBtn.Enabled = hasSel;
+    }
+
+    private void AddAttachment()
+    {
+        if (selected.Count != 1) return;
+        CommitInspectorContent();
+        var node = scene.Boxes[Primary].Node;
+        if (node.Attachments.Length >= AttachmentRef.MaxPerNode)
+        {
+            Warn($"Uzel může obsahovat nejvýše {AttachmentRef.MaxPerNode} příloh.");
+            return;
+        }
+        using var picker = new OpenFileDialog
+        {
+            Title = "Připojit přenosnou přílohu (do 4 MiB)",
+            Filter = "Všechny soubory (*.*)|*.*"
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            var att = AttachmentRules.FromFile(picker.FileName);
+            ApplyNodeContent(n => n with { Attachments = [.. n.Attachments, att] });
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
+
+    private void ExportSelectedAttachment()
+    {
+        if (selected.Count != 1 || contentAttachmentsList.SelectedItem is not AttachmentListEntry entry) return;
+        string safeName = AttachmentRules.SanitizeExportFileName(entry.Attachment.Name);
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Uložit kopii přílohy",
+            FileName = safeName,
+            OverwritePrompt = true,
+            Filter = "Všechny soubory (*.*)|*.*"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            AttachmentRules.ExportToFile(entry.Attachment, dialog.FileName, overwrite: true);
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+    }
+
+    private void RemoveSelectedAttachment()
+    {
+        if (selected.Count != 1 || contentAttachmentsList.SelectedIndex < 0) return;
+        int idx = contentAttachmentsList.SelectedIndex;
+        ApplyNodeContent(n => n with { Attachments = n.Attachments.Where((_, i) => i != idx).ToArray() });
     }
 
     private void SyncInternalLinkUi(InternalLink? link)

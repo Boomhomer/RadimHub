@@ -52,9 +52,9 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         catch (FileNotFoundException) { return null; }
     }
 
-    private static byte[] ReadEntry(ZipArchiveEntry entry)
+    private static byte[] ReadEntry(ZipArchiveEntry entry, long maxBytes = Limit)
     {
-        if (entry.Length is <= 0 or > Limit) throw new InvalidDataException("Neplatná velikost položky.");
+        if (entry.Length is <= 0 || entry.Length > maxBytes) throw new InvalidDataException("Neplatná velikost položky.");
         using var stream = entry.Open();
         byte[] bytes = new byte[entry.Length];
         stream.ReadExactly(bytes);
@@ -63,6 +63,19 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
     }
 
     private static string ImagePath(Guid id) => $"images/{id:N}";
+    private static string AttachmentPath(string sha256) => $"attachments/{sha256}";
+
+    private static bool IsSafeArchiveEntryName(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name.StartsWith('/') || name.Contains('\\') || name.Contains("..", StringComparison.Ordinal) || name.Contains(':'))
+            return false;
+        if (name == "map.json") return true;
+        if (name.StartsWith("images/", StringComparison.Ordinal))
+            return name.Length == 7 + 32 && Guid.TryParseExact(name.AsSpan(7), "N", out _);
+        if (name.StartsWith("attachments/", StringComparison.Ordinal))
+            return name.Length == 12 + 64 && AttachmentRules.IsValidSha256(name[12..]);
+        return false;
+    }
 
     public static MapFile Read(string path, out Source source, bool recovery = false)
     {
@@ -80,24 +93,61 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         long remaining = Limit;
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
         foreach (var item in zip.Entries)
-            if (item.Length <= 0 || item.Length > remaining || (remaining -= item.Length) < 0
+        {
+            if (!IsSafeArchiveEntryName(item.FullName)
+                || item.Length <= 0 || item.Length > remaining || (remaining -= item.Length) < 0
                 || !entries.TryAdd(item.FullName, item))
-                throw new InvalidDataException("Příliš velká nebo duplicitní položka.");
+                throw new InvalidDataException("Nepovolená, příliš velká nebo duplicitní položka.");
+        }
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
         if (doc is not { Version: 1 or 2 or 3 or 4 or 5, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
-        if (doc.Version < 5 && doc.Map.Sheets.SelectMany(s => s.Nodes).Any(NodeContentRules.HasV5NodeContent))
-            throw new InvalidDataException("Starší verze schématu nesmí obsahovat pole v5.");
+        if (doc.Version < 5 && (doc.Map.Sheets.SelectMany(s => s.Nodes).Any(NodeContentRules.HasV5NodeContent)
+            || entries.Keys.Any(k => k.StartsWith("attachments/", StringComparison.Ordinal))))
+            throw new InvalidDataException("Starší verze schématu nesmí obsahovat pole nebo přílohy v5.");
         doc.Map.Validate(loading: true);
+        var attachmentBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        long totalUniqueAttachmentBytes = 0;
         Node[] Hydrate(Node[] nodes) => nodes.Select(n =>
         {
-            if (!n.HasPicture) return n;
-            if (doc.Version == 1 || !entries.Remove(ImagePath(n.Id), out var image))
-                throw new InvalidDataException("Chybí vložený obrázek.");
-            return n with { Picture = Picture.Load(ReadEntry(image)) };
+            var current = n;
+            if (current.HasPicture)
+            {
+                if (doc.Version == 1 || !entries.Remove(ImagePath(current.Id), out var image))
+                    throw new InvalidDataException("Chybí vložený obrázek.");
+                current = current with { Picture = Picture.Load(ReadEntry(image)) };
+            }
+            if (current.Attachments.Length > 0)
+            {
+                var hydratedAtts = new AttachmentRef[current.Attachments.Length];
+                for (int i = 0; i < current.Attachments.Length; i++)
+                {
+                    var att = current.Attachments[i];
+                    if (!attachmentBlobs.TryGetValue(att.Sha256, out var blob))
+                    {
+                        if (!entries.Remove(AttachmentPath(att.Sha256), out var attEntry))
+                            throw new InvalidDataException("Chybí vložená příloha.");
+                        if (attEntry.Length != att.Size || attEntry.Length > AttachmentRef.MaxSingleBytes)
+                            throw new InvalidDataException("Neplatná velikost vložené přílohy.");
+                        if ((totalUniqueAttachmentBytes += attEntry.Length) > AttachmentRef.MaxTotalUniqueBytes)
+                            throw new InvalidDataException("Součet příloh překračuje povolený limit.");
+                        blob = ReadEntry(attEntry, AttachmentRef.MaxSingleBytes);
+                        if (AttachmentRules.ComputeSha256(blob) != att.Sha256)
+                            throw new InvalidDataException("Poškozená vložená příloha (nesouhlasí SHA-256).");
+                        attachmentBlobs[att.Sha256] = blob;
+                    }
+                    else if (blob.Length != att.Size)
+                    {
+                        throw new InvalidDataException("Nekonzistentní velikost sdílené přílohy.");
+                    }
+                    hydratedAtts[i] = att with { Bytes = blob };
+                }
+                current = current with { Attachments = hydratedAtts };
+            }
+            return current;
         }).ToArray();
         var map = doc.Map with { Nodes = Hydrate(doc.Map.Nodes),
             Others = doc.Map.Others.Select(s => s with { Nodes = Hydrate(s.Nodes) }).ToArray() };
@@ -135,20 +185,33 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             : "Dokument se během uložení změnil. Původní změna byla vrácena. Použijte Uložit jako.");
     }
 
-    private static byte[] Pack(Map map, Node[] images, Source? original)
+    private static byte[] Pack(Map map, Node[] images, (string Sha256, byte[] Bytes)[] attachments, Source? original)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(CurrentVersion, map, original), Options);
-        if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
+        long total = bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) + attachments.Sum(a => (long)a.Bytes.Length);
+        if (total > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
         return bytes;
     }
 
     private static Node[] Images(Map map) => map.Sheets.SelectMany(s => s.Nodes).Where(n => n.HasPicture).ToArray();
 
+    private static (string Sha256, byte[] Bytes)[] UniqueAttachments(Map map)
+    {
+        var seen = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var att in map.Sheets.SelectMany(s => s.Nodes).SelectMany(n => n.Attachments))
+        {
+            if (att.Bytes == null) throw new InvalidDataException("Chybí binární data přílohy.");
+            seen.TryAdd(att.Sha256, att.Bytes);
+        }
+        return seen.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)).ToArray();
+    }
+
     internal static byte[] ClipboardBytes(Map map)
     {
         map.Validate();
         var images = Images(map);
-        byte[] json = Pack(map, images, null);
+        var attachments = UniqueAttachments(map);
+        byte[] json = Pack(map, images, attachments, null);
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true))
         {
@@ -158,19 +221,25 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
                 using var image = zip.CreateEntry(ImagePath(node.Id), CompressionLevel.NoCompression).Open();
                 image.Write(node.Picture!.Bytes);
             }
+            foreach (var (sha, data) in attachments)
+            {
+                using var att = zip.CreateEntry(AttachmentPath(sha), CompressionLevel.NoCompression).Open();
+                att.Write(data);
+            }
         }
         if (buffer.Length > Limit) throw new InvalidDataException("Obsah schránky je příliš velký.");
         return buffer.ToArray();
     }
 
-    public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), original);
+    public static void CheckContentSize(Map map, Source? original) => Pack(map, Images(map), UniqueAttachments(map), original);
 
     public static Source Write(string path, Map map, string? expected, Source? original = null, string? staging = null)
     {
         Local(path);
         map.Validate();
         var images = Images(map);
-        byte[] bytes = Pack(map, images, original);
+        var attachments = UniqueAttachments(map);
+        byte[] bytes = Pack(map, images, attachments, original);
         string temp = Path.Combine(staging ?? Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
         LocalStoragePath.Require(temp);
         bool created = false;
@@ -187,6 +256,11 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
                     {
                         using var image = zip.CreateEntry(ImagePath(n.Id), CompressionLevel.NoCompression).Open();
                         image.Write(n.Picture!.Bytes);
+                    }
+                    foreach (var (sha, data) in attachments)
+                    {
+                        using var att = zip.CreateEntry(AttachmentPath(sha), CompressionLevel.NoCompression).Open();
+                        att.Write(data);
                     }
                 }
                 output.Flush(true);

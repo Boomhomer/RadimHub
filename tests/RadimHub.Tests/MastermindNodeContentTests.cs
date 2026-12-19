@@ -389,6 +389,171 @@ internal static class MastermindNodeContentTests
         Console.WriteLine("PASS: MM-NC-03 internal links (node, sheet, document, unfold, rename, delete/undo, remap, identity check)");
     }
 
+    public static void RunBlock04()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-04-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. Create fixtures on disk, attach, then modify/delete originals -> map stays intact
+            string txtSrc = Path.Combine(tempDir, "zprava.txt");
+            string pdfSrc = Path.Combine(tempDir, "smlouva.pdf");
+            string binSrc = Path.Combine(tempDir, "payload-1mib.bin");
+            byte[] txtBytes = Encoding.UTF8.GetBytes("Český dokument přílohy – ěščřžýáíé.\n");
+            byte[] pdfBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
+            byte[] binBytes = new byte[1024 * 1024];
+            new Random(42).NextBytes(binBytes);
+            File.WriteAllBytes(txtSrc, txtBytes);
+            File.WriteAllBytes(pdfSrc, pdfBytes);
+            File.WriteAllBytes(binSrc, binBytes);
+
+            var attTxt = AttachmentRules.FromFile(txtSrc);
+            var attPdf = AttachmentRules.FromFile(pdfSrc);
+            var attBin = AttachmentRules.FromFile(binSrc);
+            // Deduplicated reference to the same bytes on a second node with a different display name
+            var attBinDup = AttachmentRules.FromBytes("kopie-payload.bin", binBytes);
+            Check(attBin.Sha256 == attBinDup.Sha256 && attBin.Id != attBinDup.Id && attBin.Name != attBinDup.Name,
+                "Deduplicated attachments must share SHA-256 while keeping distinct Id and Name");
+
+            // Mutate and delete original disk fixtures AFTER embedding
+            File.WriteAllText(txtSrc, "ZMĚNĚNO NA DISKU");
+            File.Delete(pdfSrc);
+            File.Delete(binSrc);
+
+            var map = Map.New();
+            map = map.Add(map.RootId, default, out var nodeA);
+            map = map.Add(map.RootId, default, out var nodeB);
+            map = map.Change([nodeA], n => n with { Text = "Uzel A", Attachments = [attTxt, attPdf, attBin] })
+                .Change([nodeB], n => n with { Text = "Uzel B", Attachments = [attBinDup] });
+            map.Validate();
+
+            string mapPath = Path.Combine(tempDir, "with-attachments.mmind");
+            var src = MapFile.Write(mapPath, map, null);
+            Check(new FileInfo(mapPath).Length < 10_000_000, "Map with attachments must stay well below 10 MB");
+
+            // Verify ZIP contains only 3 unique attachment blobs (deduplicated)
+            using (var zip = ZipFile.OpenRead(mapPath))
+            {
+                var attEntries = zip.Entries.Where(e => e.FullName.StartsWith("attachments/", StringComparison.Ordinal)).ToArray();
+                Check(attEntries.Length == 3, $"Expected 3 deduplicated attachment entries, got {attEntries.Length}");
+            }
+
+            // Reopen map, extract attachments and verify SHA-256 byte-for-byte
+            var reloaded = MapFile.Read(mapPath, out _);
+            var loadedA = reloaded.Map.Nodes.Single(n => n.Id == nodeA);
+            string extractDir = Path.Combine(tempDir, "extracted");
+            Directory.CreateDirectory(extractDir);
+            foreach (var att in loadedA.Attachments)
+            {
+                string outFile = Path.Combine(extractDir, att.Name);
+                AttachmentRules.ExportToFile(att, outFile, overwrite: false);
+                Check(Sha256File(outFile).ToLowerInvariant() == att.Sha256, $"Extracted SHA-256 mismatch for {att.Name}");
+                // Collision protection when overwrite=false
+                CheckThrows<IOException>(() => AttachmentRules.ExportToFile(att, outFile, overwrite: false),
+                    "Export without overwrite must refuse colliding file");
+            }
+            Check(File.ReadAllBytes(Path.Combine(extractDir, "zprava.txt")).SequenceEqual(txtBytes),
+                "Mutating original disk file must not affect embedded attachment bytes");
+
+            // 2. Delete nodeA -> shared blob on nodeB stays intact; Undo restores nodeA + attachments
+            var history = new History(reloaded.Map);
+            history.Apply(history.Current.Delete([nodeA]));
+            string afterDelPath = Path.Combine(tempDir, "after-del.mmind");
+            MapFile.Write(afterDelPath, history.Current, null);
+            var afterDel = MapFile.Read(afterDelPath, out _);
+            var remainingB = afterDel.Map.Nodes.Single(n => n.Id == nodeB);
+            Check(remainingB.Attachments.Length == 1 && remainingB.Attachments[0].Bytes!.SequenceEqual(binBytes),
+                "Deleting nodeA broke shared attachment blob on nodeB");
+            history.Undo();
+            Check(history.Current.Nodes.Single(n => n.Id == nodeA).Attachments.Length == 3,
+                "Undo did not restore nodeA attachments");
+
+            // 3. Cross-map ClipboardBytes Copy/Paste + Recovery draft preserve attachments
+            var frag = ClipboardContent.Copy(reloaded.Map, [nodeA]);
+            byte[] clipBytes = MapFile.ClipboardBytes(frag);
+            using var clipMs = new MemoryStream(clipBytes);
+            var clipMap = MapFile.Read(clipMs).Map;
+            var otherMap = Map.New();
+            var pasted = ClipboardContent.Paste(otherMap, clipMap, otherMap.RootId, out var pastedIds);
+            var pastedNode = pasted.Nodes.Single(n => n.Id == pastedIds[0]);
+            Check(pastedNode.Attachments.Length == 3 && pastedNode.Attachments[2].Bytes!.SequenceEqual(binBytes),
+                "Cross-map clipboard transfer lost attachment bytes");
+
+            string draftPath = Path.Combine(tempDir, "recovery.mmind");
+            MapFile.Write(draftPath, reloaded.Map, null, original: src);
+            var recovered = MapFile.Read(draftPath, out _, recovery: true);
+            Check(recovered.Map.Nodes.Single(n => n.Id == nodeA).Attachments[2].Bytes!.SequenceEqual(binBytes),
+                "Recovery draft lost attachment bytes");
+
+            // 4. Security & limit rejections
+            // Over 4 MiB single attachment rejected
+            CheckThrows<InvalidDataException>(() => AttachmentRules.FromBytes("too-big.bin", new byte[AttachmentRef.MaxSingleBytes + 1]),
+                "Single attachment > 4 MiB must be rejected");
+            // Over 8 MiB unique total rejected
+            byte[] b3a = new byte[3 * 1024 * 1024]; b3a[0] = 1;
+            byte[] b3b = new byte[3 * 1024 * 1024]; b3b[0] = 2;
+            byte[] b3c = new byte[3 * 1024 * 1024]; b3c[0] = 3;
+            var overTotal = Map.New();
+            overTotal = overTotal.Change([overTotal.RootId], n => n with
+            {
+                Attachments = [AttachmentRules.FromBytes("a.bin", b3a), AttachmentRules.FromBytes("b.bin", b3b), AttachmentRules.FromBytes("c.bin", b3c)]
+            });
+            CheckThrows<InvalidDataException>(() => overTotal.Validate(), "Unique attachments > 8 MiB must be rejected");
+
+            // Export filename sanitization (reserved Windows names, path traversal, ADS)
+            Check(AttachmentRules.SanitizeExportFileName("CON.txt") == "file_CON.txt", "Reserved name not sanitized");
+            Check(!AttachmentRules.SanitizeExportFileName("../../evil:ads.txt").Contains(".."), "Traversal not sanitized");
+            Check(!AttachmentRules.SanitizeExportFileName("a:b.bin").Contains(':'), "ADS colon not sanitized");
+
+            // Corrupt attachment byte (SHA-256 mismatch) rejected without modifying original
+            string corruptPath = Path.Combine(tempDir, "corrupt-att.mmind");
+            using (var srcZip = ZipFile.OpenRead(mapPath))
+            using (var dstZip = ZipFile.Open(corruptPath, ZipArchiveMode.Create))
+            {
+                foreach (var entry in srcZip.Entries)
+                {
+                    using var inp = entry.Open();
+                    using var outp = dstZip.CreateEntry(entry.FullName, CompressionLevel.NoCompression).Open();
+                    if (entry.FullName == $"attachments/{attTxt.Sha256}")
+                    {
+                        byte[] tampered = (byte[])txtBytes.Clone();
+                        tampered[0] ^= 0xff;
+                        outp.Write(tampered);
+                    }
+                    else inp.CopyTo(outp);
+                }
+            }
+            string corruptShaBefore = Sha256File(corruptPath);
+            CheckThrows<InvalidDataException>(() => MapFile.Read(corruptPath, out _), "Tampered attachment must fail SHA-256 check");
+            Check(Sha256File(corruptPath) == corruptShaBefore, "Rejected corrupt file was modified");
+
+            // Zip-slip / path traversal entry rejected
+            string slipPath = Path.Combine(tempDir, "zip-slip.mmind");
+            using (var srcZip = ZipFile.OpenRead(mapPath))
+            using (var dstZip = ZipFile.Open(slipPath, ZipArchiveMode.Create))
+            {
+                foreach (var entry in srcZip.Entries)
+                {
+                    using var inp = entry.Open();
+                    using var outp = dstZip.CreateEntry(entry.FullName).Open();
+                    inp.CopyTo(outp);
+                }
+                using var evil = dstZip.CreateEntry("attachments/../../evil.txt").Open();
+                evil.Write("evil"u8);
+            }
+            CheckThrows<InvalidDataException>(() => MapFile.Read(slipPath, out _), "Zip-slip entry must be rejected");
+
+            // 5. Real Backup V2 capture & clean-profile restore with SHA-256 verification
+            BackupLab.MastermindAttachmentsRoundTrip(Path.Combine(tempDir, "backup-v2"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-04 embedded attachments (1 MiB, dedup, undo, clipboard, recovery, security, Backup V2 SHA-256)");
+    }
+
     private static void VerifyAuthentic040RejectsV5(string v5Path)
     {
         // Locate archived baseline 0.4.0 DLL inside current worktree artifacts

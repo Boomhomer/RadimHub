@@ -89,10 +89,10 @@ Všechny struktury (`Mind`, `Tree`, `Organization`, `Free`, `Timeline`, `Ishikaw
 - **MM-NC-00** (`c4439ed`): audit 0.4.0, baseline sestava, architektura v5 — **HOTOVO**.
 - **MM-NC-01** (`e54fda7`): podtitulek, štítky, stav, průběh `0–100 %` (odlišen od `null`), vlastní datová pole (`Text`/`Number`/`Date`/`Boolean`), hromadná editace, rozšíření hledání, schéma v5 + ověření odmítnutí v5 autentickým 0.4.0 (SHA-256 před/po shodný). Testy v Release: `--mastermind-nc` PASS (1/1), `--only "MM-01"` PASS (3/3), `--mastermind-ds` PASS (6/6) — **HOTOVO**.
 - **MM-NC-02** (`c015ef7`): strukturované `RichNote` (odstavce, tučné, kurzíva, podtržení, odrážky) + bezpečný `RichNoteEditor` bez WebView/HTML/RTF-OLE, zachování starších prostých poznámek doslovně, plain-text projekce pro hledání, ochrana zkratek editoru. Testy v Release: `--mastermind-nc` PASS (2/2) — **HOTOVO**.
-- **MM-NC-03** (tento commit): interní odkazy (`Node`/`Sheet`/`Document`) se stabilními GUID, rozlišení bez tiché záměny podle názvu, rozbalení sbalené větve při navigaci, zachování cílových ID při smazání cíle, přemapování při kopii/duplikaci/paste, dialog s hledáním v inspektoru. Testy v Release: `--mastermind-nc` PASS (3/3) — **HOTOVO**.
+- **MM-NC-03** (`dfb62c6`): interní odkazy (`Node`/`Sheet`/`Document`) se stabilními GUID, rozlišení bez tiché záměny podle názvu, rozbalení sbalené větve při navigaci, zachování cílových ID při smazání cíle, přemapování při kopii/duplikaci/paste, dialog s hledáním v inspektoru. Testy v Release: `--mastermind-nc` PASS (3/3) — **HOTOVO**.
+- **MM-NC-04** (tento commit): vložené přenosné přílohy `attachments/{sha256}` s deduplikací bez sdílení metadat, limity (4 MiB / příloha, 8 MiB unikátních příloh, 16 MiB celý `.mmind`), bezpečnostní validace (zip-slip, ADS, SHA-256, sanitizace názvu, kolize exportu), UI v inspektoru, plný Backup V2 capture + restore v čistém profilu s ověřením SHA-256 (vč. 1 MiB binární přílohy). Testy v Release: `--mastermind-nc` PASS (4/4) — **HOTOVO**.
 
 ### Rozpracované a zbývající bloky
-- **MM-NC-04:** Vložené přenosné přílohy + Backup V2 ověření.
 - **MM-NC-05:** Režimy zobrazení a společná geometrie.
 - **MM-NC-06:** Cílené Release ověření, výkon 200 uzlů, vizuální kontrola, izolovaný kandidát.
 

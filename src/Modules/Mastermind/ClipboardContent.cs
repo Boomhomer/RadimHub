@@ -59,7 +59,8 @@ internal static class ClipboardContent
             return n with { Id = identities[n.Id], ParentId = top ? parent : identities[n.ParentId!.Value],
                 Order = top ? topOrders[n.Id] : n.Order,
                 Manual = target.Layout == Structure.Free ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual,
-                InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, target.SheetId) };
+                InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, target.SheetId),
+                Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray() };
         }).ToArray();
         inserted = topNodes.Select(n => identities[n.Id]).ToArray();
         var relations = fragment.Relations.Select(r => r with { From = identities[r.From], To = identities[r.To] }).ToArray();
@@ -83,7 +84,8 @@ internal static class ClipboardContent
             Id = identities[n.Id],
             ParentId = topSet.Contains(n.Id) ? n.ParentId : identities[n.ParentId!.Value],
             Manual = source.Layout == Structure.Free ? n.Manual!.Value.Move(40, 40) : n.Manual,
-            InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, source.SheetId)
+            InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, source.SheetId),
+            Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray()
         }).ToArray();
         var revised = source.Nodes.ToDictionary(n => n.Id);
         var newNodes = copies.ToDictionary(n => n.Id);
