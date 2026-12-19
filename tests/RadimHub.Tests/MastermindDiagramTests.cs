@@ -170,4 +170,59 @@ internal static class MastermindDiagramTests
 
         Console.WriteLine("PASS: MM-DS-02 Ishikawa geometry, spine, slanted ribs, 2-rib and 200-node overlap");
     }
+
+    public static void RunRadial()
+    {
+        // Asymmetric map: one heavy branch with 6 leaves, two light branches with 1 leaf each, plus long title
+        var map = Map.New();
+        map = map.Add(map.RootId, default, out var b1)
+                 .Add(map.RootId, default, out var b2)
+                 .Add(map.RootId, default, out var b3);
+        map = map.Change([b1], n => n with { Text = "Hlavní rozsáhlá větev s delším názvem" });
+        for (int i = 0; i < 3; i++)
+        {
+            map = map.Add(b1, default, out var c);
+            map = map.Add(c, default, out _).Add(c, default, out _);
+        }
+        map = map with
+        {
+            Graphics =
+            [
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [b1, b2]) { Text = "Ohraničení" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, [b1, b2]) { Text = "Radiální souhrn" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [b3]) { Text = "Poznámka" }
+            ]
+        };
+        var rad = Geometry.Switch(map, Structure.Radial);
+        var scene = new Geometry(rad);
+        var scene2 = new Geometry(rad);
+        Check(scene.Boxes.Count == rad.Nodes.Length, "Not all nodes placed in Radial");
+        Check(scene.Rings.Count >= 3, "Expected >= 3 concentric rings");
+        AssertNoNodeOverlap(scene, "Radial asymmetric");
+
+        // Determinism
+        foreach (var kv in scene.Boxes)
+            Check(scene2.Boxes[kv.Key].Bounds == kv.Value.Bounds, "Radial layout not deterministic");
+
+        // Ring radii strictly increase
+        for (int i = 1; i < scene.Rings.Count; i++)
+            Check(scene.Rings[i].Radius > scene.Rings[i - 1].Radius, "Concentric ring radii must strictly increase");
+
+        // Radial summary has radial arc
+        var sumVis = scene.GraphicVisuals.Values.Single(v => v.Object.Kind == GraphicKind.Summary);
+        Check(sumVis.Arc.HasValue && sumVis.Arc.Value.Radius > 0, "Radial summary must render radial arc");
+
+        // Folding shrinks visible set & stays overlap-free
+        var folded = rad.Change([b1], n => n with { Folded = true });
+        var foldedScene = new Geometry(folded);
+        Check(foldedScene.Boxes.Count < scene.Boxes.Count, "Radial fold did not hide descendants");
+        AssertNoNodeOverlap(foldedScene, "Radial folded");
+
+        // 200-node zero overlap check
+        var big = Geometry.Switch(MastermindTests.Sample(200), Structure.Radial);
+        var bigScene = new Geometry(big);
+        AssertNoNodeOverlap(bigScene, "Radial 200");
+
+        Console.WriteLine("PASS: MM-DS-04 Radial concentric rings, asymmetric sectors, summary arc, fold and 200-node overlap");
+    }
 }

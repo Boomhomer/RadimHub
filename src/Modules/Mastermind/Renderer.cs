@@ -69,6 +69,18 @@ internal static partial class Renderer
         foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
             DrawGraphicFill(canvas, visual, paint);
 
+        if (scene.Rings.Count > 0)
+        {
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = IsDarkColor(map.Background) ? new SKColor(0xd0, 0xde, 0xf5, 34) : new SKColor(0x4b, 0x5f, 0x80, 32);
+            paint.StrokeWidth = 1.2f;
+            using var ringDash = SKPathEffect.CreateDash([4, 6], 0);
+            paint.PathEffect = ringDash;
+            foreach (var ring in scene.Rings)
+                canvas.DrawCircle(ring.Center, ring.Radius, paint);
+            paint.PathEffect = null;
+        }
+
         foreach (var spine in scene.Spines)
         {
             paint.Style = SKPaintStyle.Stroke;
@@ -445,6 +457,15 @@ internal static partial class Renderer
         if (map.Layout == Structure.Ishikawa)
         {
             return new(box.Bounds.Left, box.Bounds.MidY);
+        }
+        if (map.Layout == Structure.Radial && box.Node.Id != map.RootId && scene.RadialAngles.TryGetValue(box.Node.Id, out float ang))
+        {
+            float cos = MathF.Cos(ang), sin = MathF.Sin(ang);
+            float hw = box.Bounds.Width * 0.5f, hh = box.Bounds.Height * 0.5f;
+            float tx = MathF.Abs(cos) > 1e-4f ? hw / MathF.Abs(cos) : float.PositiveInfinity;
+            float ty = MathF.Abs(sin) > 1e-4f ? hh / MathF.Abs(sin) : float.PositiveInfinity;
+            float t = MathF.Min(tx, ty);
+            return new(box.Bounds.MidX + cos * t, box.Bounds.MidY + sin * t);
         }
         var effective = scene.EffectiveLayouts.TryGetValue(box.Node.Id, out var eff) ? eff : map.Layout;
         if (effective == Structure.Organization)

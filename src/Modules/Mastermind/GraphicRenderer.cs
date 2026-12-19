@@ -45,6 +45,28 @@ internal static partial class Renderer
                 canvas.DrawLine(v.Bounds.MidX < v.Members.MidX ? v.Members.Left : v.Members.Right, v.Members.MidY,
                     v.Bounds.MidX < v.Members.MidX ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
         }
+        else if (v.Arc is RadialArc arc)
+        {
+            float startDeg = arc.StartAngle * 180f / MathF.PI;
+            float sweepDeg = (arc.EndAngle - arc.StartAngle) * 180f / MathF.PI;
+            var oval = new SKRect(arc.Center.X - arc.Radius, arc.Center.Y - arc.Radius,
+                arc.Center.X + arc.Radius, arc.Center.Y + arc.Radius);
+            using var arcPath = new SKPath();
+            arcPath.AddArc(oval, startDeg, sweepDeg);
+            canvas.DrawPath(arcPath, paint);
+
+            // Radial end ticks pointing slightly inward
+            foreach (float ang in new[] { arc.StartAngle, arc.EndAngle })
+            {
+                var outer = new SKPoint(arc.Center.X + MathF.Cos(ang) * arc.Radius, arc.Center.Y + MathF.Sin(ang) * arc.Radius);
+                var inner = new SKPoint(arc.Center.X + MathF.Cos(ang) * (arc.Radius - 10f), arc.Center.Y + MathF.Sin(ang) * (arc.Radius - 10f));
+                canvas.DrawLine(inner, outer, paint);
+            }
+            // Radial stem from arc midpoint out to summary box center
+            float midAng = (arc.StartAngle + arc.EndAngle) * 0.5f;
+            var midPt = new SKPoint(arc.Center.X + MathF.Cos(midAng) * arc.Radius, arc.Center.Y + MathF.Sin(midAng) * arc.Radius);
+            canvas.DrawLine(midPt, new SKPoint(v.Bounds.MidX, v.Bounds.MidY), paint);
+        }
         else if (layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa)
         {
             bool above = v.Bounds.MidY < v.Members.MidY;

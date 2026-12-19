@@ -305,6 +305,10 @@ internal sealed partial class Geometry
         {
             LayoutIshikawa(map, children, expand);
         }
+        else if (map.Layout == Structure.Radial)
+        {
+            LayoutRadial(map, children, expand);
+        }
         else
         foreach (var root in children[null])
         {

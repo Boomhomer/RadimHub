@@ -518,6 +518,18 @@ internal sealed partial class Workspace
             if (dx > 0 && current.ParentId is Guid p) { targetId = p; return true; }
             return false;
         }
+        if (Document.Layout == Structure.Radial)
+        {
+            if (current.Id == Document.RootId)
+            {
+                if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            if (dy != 0) return StepSibling(dy > 0 ? 1 : -1, out targetId);
+            if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+            if (dx < 0 && current.ParentId is Guid p) { targetId = p; return true; }
+            return false;
+        }
         return false;
     }
 
