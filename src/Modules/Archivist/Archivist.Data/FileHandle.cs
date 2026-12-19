@@ -155,6 +155,15 @@ internal static class FileHandle
         RequirePath(handle, path);
     }
 
+    /// <summary>Whether the opened object has this name now; null when the system does not say.</summary>
+    internal static bool? IsAt(SafeFileHandle handle, string path)
+    {
+        var buffer = new StringBuilder(path.Length + 64);
+        uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+        if (length == 0) return null;
+        return length < buffer.Capacity && buffer.ToString().Equals(@"\\?\" + path, StringComparison.OrdinalIgnoreCase);
+    }
+
     // A short 8.3 name or any other alias ends elsewhere than the text says and is refused as well.
     private static void RequirePath(SafeFileHandle handle, string expected)
     {

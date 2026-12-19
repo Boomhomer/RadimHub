@@ -50,7 +50,17 @@ public sealed partial class NativeCatalog
     public static NativeCatalog Load(ReadOnlyMemory<byte> bytes) =>
         Validated(StrictJson.Parse(bytes, MaxDepth) as JsonObject ?? throw new MigrationException("notNative", "Soubor není katalog Archivistu."));
 
-    public byte[] ToBytes() => StrictJson.Write(Validated(Root).Root);
+    /// <summary>
+    /// A fresh copy of a document that was already loaded and validated. Only for bytes whose SHA-256 is the one of that
+    /// document; everything that <see cref="Load"/> would find out about them is known.
+    /// </summary>
+    internal static NativeCatalog LoadKnown(ReadOnlyMemory<byte> bytes)
+    {
+        if (bytes.Span is [0xEF, 0xBB, 0xBF, ..]) bytes = bytes[3..];
+        return new(JsonNode.Parse(bytes.Span, documentOptions: new() { MaxDepth = MaxDepth })!.AsObject());
+    }
+
+    public byte[] ToBytes(int expected = 0) => StrictJson.Write(Validated(Root).Root, expected);
 
     private static NativeCatalog Validated(JsonObject root)
     {

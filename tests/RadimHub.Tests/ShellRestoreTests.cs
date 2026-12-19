@@ -31,6 +31,8 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E.4 an unsaved draft of an unaffected module refuses the restore, keeps the draft and allows a retry",
             DraftRefusesRestore);
         run("SPB-07E.4 a rolled back restore releases every module, which writes again at once", RolledBackRestore);
+        run("AR-05A-FIX RV-01 an unsaved draft of Archivist refuses the restore, a rollback releases it and a commit keeps its catalogue",
+            ArchivistDraftRestore);
         run("RN-02.1 a module whose release failed refuses every restore before anything freezes and asks for a restart",
             FaultedModuleRefusesRestore);
         run("SPB-07E.4 a blocked restore keeps every writer closed and the next start recovers before editors",

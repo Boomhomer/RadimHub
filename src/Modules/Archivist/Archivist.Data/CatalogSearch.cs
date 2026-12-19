@@ -7,13 +7,17 @@ namespace RadimHub.Archivist;
 
 public enum CatalogSort { Id, NewestFirst, OldestFirst }
 
-/// <summary>What is certain about the images of a record. Unknown is the usual state: something is declared and nobody looked.</summary>
+/// <summary>
+/// What the catalogue knows about the images of a record. None of it speaks about the files as they are today: nobody looks
+/// for them yet, and neither does a change of the media folder say anything about them.
+/// </summary>
 public enum ImageEvidence
 {
     /// <summary>The catalogue names no image at all.</summary>
     Undeclared,
-    /// <summary>The reconciliation attached to the import examined every place and found none of the declared images.</summary>
-    Missing,
+    /// <summary>History: the reconciliation attached to the import examined every place of that time and found none of the declared images.</summary>
+    MissingAtImport,
+    /// <summary>Something is declared and nobody looked, or at least one image was found then.</summary>
     Unknown
 }
 
@@ -156,7 +160,7 @@ public sealed class CatalogSearch
         {
             token.ThrowIfCancellationRequested();
             bool declared = MediaSlot.Declared(item).Any() || StrictJson.Kind(item.Raw["hasFrontImage"]) == JsonValueKind.True || StrictJson.Kind(item.Raw["hasBackImage"]) == JsonValueKind.True;
-            entries.Add(new(item, entries.Count, !declared ? ImageEvidence.Undeclared : missing.Contains(item.Id) ? ImageEvidence.Missing : ImageEvidence.Unknown));
+            entries.Add(new(item, entries.Count, !declared ? ImageEvidence.Undeclared : missing.Contains(item.Id) ? ImageEvidence.MissingAtImport : ImageEvidence.Unknown));
         }
         Entries = entries;
         foreach (var entry in entries) _byId.Add(entry.Id, entry);

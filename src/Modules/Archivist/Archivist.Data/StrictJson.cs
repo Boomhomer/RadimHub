@@ -40,7 +40,10 @@ public static class StrictJson
     private static void Check(ReadOnlySpan<byte> bytes, int maxDepth)
     {
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = maxDepth + 1 });
-        var names = new Stack<HashSet<string>>();
+        // One set per level, used again by every object of that level, and one text for each name that repeats.
+        var names = new List<HashSet<string>>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        int level = -1;
         try
         {
             while (reader.Read())
@@ -49,16 +52,28 @@ public static class StrictJson
                     throw Refuse("tooDeep", "Soubor je příliš hluboko vnořený", bytes, reader.TokenStartIndex);
                 switch (reader.TokenType)
                 {
-                    case JsonTokenType.StartObject: names.Push(new(StringComparer.Ordinal)); break;
-                    case JsonTokenType.EndObject: names.Pop(); break;
+                    case JsonTokenType.StartObject: if (++level == names.Count) names.Add(new(StringComparer.Ordinal)); else names[level].Clear(); break;
+                    case JsonTokenType.EndObject: level--; break;
                     case JsonTokenType.PropertyName:
-                        if (!names.Peek().Add(Text(ref reader, bytes))) throw Refuse("duplicateName", "Objekt obsahuje dvakrát stejný název pole", bytes, reader.TokenStartIndex);
+                        if (!names[level].Add(Name(ref reader, bytes, known))) throw Refuse("duplicateName", "Objekt obsahuje dvakrát stejný název pole", bytes, reader.TokenStartIndex);
                         break;
                     case JsonTokenType.String when reader.ValueIsEscaped: Text(ref reader, bytes); break;
                 }
             }
         }
         catch (JsonException) { throw Refuse("syntax", "Soubor není platný JSON", bytes, reader.BytesConsumed); }
+    }
+
+    private static string Name(ref Utf8JsonReader reader, ReadOnlySpan<byte> bytes, HashSet<string> known)
+    {
+        const int Short = 64;
+        if (reader.ValueSpan.Length > Short || reader.ValueIsEscaped) return Text(ref reader, bytes);
+        Span<char> name = stackalloc char[Short];
+        name = name[..reader.CopyString(name)];
+        var lookup = known.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (lookup.TryGetValue(name, out string? text)) return text;
+        known.Add(text = name.ToString());
+        return text;
     }
 
     private static string Text(ref Utf8JsonReader reader, ReadOnlySpan<byte> bytes)
@@ -73,9 +88,10 @@ public static class StrictJson
         return new(code, $"{message} (řádek {before.Count((byte)'\n') + 1}, bajt {before.Length - before.LastIndexOf((byte)'\n')}).");
     }
 
-    public static byte[] Write(JsonNode node)
+    /// <param name="expected">About how long the result will be, so that a large document does not grow by copying.</param>
+    public static byte[] Write(JsonNode node, int expected = 0)
     {
-        var buffer = new ArrayBufferWriter<byte>();
+        var buffer = expected > 0 ? new ArrayBufferWriter<byte>(expected) : new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer, Writing)) node.WriteTo(writer);
         buffer.Write("\n"u8);
         return buffer.WrittenSpan.ToArray();

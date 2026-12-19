@@ -74,7 +74,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
             YesNo("Směr", "Se směrem", "Bez směru", e => e.HasHeading, (q, v) => q with { Heading = v }, q => q.Heading),
             YesNo("Rub", "S rubem", "Bez rubu", e => e.HasBack, (q, v) => q with { Back = v }, q => q.Back),
             YesNo("Wishlist", "Jen wishlist", "Bez wishlistu", e => e.Item.IsWishlist, (q, v) => q with { Wanted = v }, q => q.Wanted),
-            [None("Obrázky: vše", q => q with { Images = null }), .. new[] { (ImageEvidence.Undeclared, "Bez obrázku"), (ImageEvidence.Missing, "Prokazatelně chybí"), (ImageEvidence.Unknown, "Neověřené") }
+            [None("Obrázky: vše", q => q with { Images = null }), .. new[] { (ImageEvidence.Undeclared, "Bez obrázku"), (ImageEvidence.MissingAtImport, "Nenalezené při importu"), (ImageEvidence.Unknown, "Neověřené") }
                 .Select(i => new Option(With(i.Item2, search.Entries.Count(e => e.Images == i.Item1)), q => q with { Images = i.Item1 }, q => q.Images == i.Item1))],
             [None("Údaje: vše", q => q with { Incomplete = false }), new(With("Bez města nebo země", search.Incomplete), q => q with { Incomplete = true }, q => q.Incomplete)]
         ];
@@ -135,7 +135,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
             ("heading", "yes") => "Se směrem pohledu", ("heading", _) => "Bez směru pohledu",
             ("back", "yes") => "Se zadní stranou", ("back", _) => "Bez zadní strany",
             ("wanted", "yes") => "Jen wishlist", ("wanted", _) => "Bez wishlistu",
-            ("images", nameof(ImageEvidence.Undeclared)) => "Bez obrázku", ("images", nameof(ImageEvidence.Missing)) => "Obrázek prokazatelně chybí", ("images", _) => "Obrázek neověřen",
+            ("images", nameof(ImageEvidence.Undeclared)) => "Bez obrázku", ("images", nameof(ImageEvidence.MissingAtImport)) => "Obrázek při importu nenalezen", ("images", _) => "Obrázek neověřen",
             ("incomplete", _) => "Bez města nebo země",
             _ => value
         }, 60);

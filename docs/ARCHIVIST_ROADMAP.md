@@ -1,6 +1,6 @@
 # Archivist – migrační plán (návrh)
 
-Stav 19. 12. 2026: AR-00 až AR-02 a opravy po review dokončeny, viz [audit](ARCHIVIST_AUDIT.md). [AR-03](ARCHIVIST_AR03.md) (izolovaná migrační vrstva), [AR-04](ARCHIVIST_AR04.md) (první nativní modul) a [AR-05a](ARCHIVIST_AR05A.md) (galerie, hledání a editor) jsou hotové na syntetických datech na větvi `feature/archivist-audit`. AR-05a čeká na nezávislé review. Skutečná data ověřena nejsou. AR-05b a další etapy nejsou schválené, v `main` je jen neaktivní karta. Priorita neurčena.
+Stav 19. 12. 2026: AR-00 až AR-02 a opravy po review dokončeny, viz [audit](ARCHIVIST_AUDIT.md). [AR-03](ARCHIVIST_AR03.md) (izolovaná migrační vrstva), [AR-04](ARCHIVIST_AR04.md) (první nativní modul) a [AR-05a](ARCHIVIST_AR05A.md) (galerie, hledání a editor) jsou hotové na syntetických datech na větvi `feature/archivist-audit`. Nálezy review AR-05a uzavírá [AR-05A-FIX](ARCHIVIST_AR05A.md#11-ar-05a-fix--nálezy-nezávislého-review). Skutečná data ověřena nejsou. [AR-05b](ARCHIVIST_AR05B.md) je schválená a probíhá, AR-05c a další etapy schválené nejsou, v `main` je jen neaktivní karta. Priorita neurčena.
 
 ## Referenční aplikace
 
@@ -29,7 +29,7 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 | AR-02 | Cílová architektura, reuse, storage, licence a rizika. | Návrh hotov. R1 a R2 jsou pracovní předpoklad, formálně nepotvrzeno |
 | AR-03 | Datový model, import/export 1.7.0, nedestruktivní migrace a round-trip fixtures. | Hotovo na syntetických datech, nálezy review uzavřeny |
 | AR-04 | Nativní modul a registrace Shellu na pracovní větvi. | Hotovo na syntetických datech, nálezy review uzavřeny |
-| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | AR-05a (galerie, hledání, editor, mazání) hotovo na syntetických datech, čeká na review. AR-05b a AR-05c neschváleno |
+| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | AR-05a (galerie, hledání, editor, mazání) hotovo na syntetických datech, nálezy review uzavřeny. AR-05b schváleno, probíhá. AR-05c neschváleno |
 | AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. | Neschváleno |
 | AR-07 | Nastavení, profily, Backup V2 a bezpečná obnova dat i médií. | Neschváleno |
 | AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. | Neschváleno |
@@ -43,4 +43,4 @@ Hotova je neaktivní karta v `main` (commit `0c0da6aa54f53890c6178f519fd42f8d131
 
 AR-03 je předaná v [samostatném reportu](ARCHIVIST_AR03.md#stav-předání), AR-04 [ve svém](ARCHIVIST_AR04.md#stav-předání) a AR-05a [také](ARCHIVIST_AR05A.md#stav-předání).
 
-Skutečný katalog ověřen nebyl. Další krok je nezávislé review AR-05a a rozhodnutí uživatele, AR-05b nezahajovat bez schválení.
+Skutečný katalog ověřen nebyl. Probíhá schválená [AR-05b](ARCHIVIST_AR05B.md), AR-05c nezahajovat bez schválení.

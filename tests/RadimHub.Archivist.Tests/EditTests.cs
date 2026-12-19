@@ -173,7 +173,19 @@ internal static partial class Program
         Check(!mixed.TagsFitText, "a number would be lost in a text");
         mixed.RemoveTag(1); mixed.AddTags("z"); Equal("""["x",5,"z"]""", Plain(mixed.Value("tags")), "mixed");
         var old = DraftOf("""{"id":"a","tags":"náměstí, kostel"}""");
-        Equal("náměstí|kostel", string.Join('|', old.Tags), "old text"); Check(!old.IsDirty, "old text"); old.AddTags("most"); Equal("""["náměstí","kostel","most"]""", Plain(old.Value("tags")), "list");
+        Equal("náměstí|kostel", string.Join('|', old.Tags), "old text"); Check(!old.IsDirty && old.TagsStored == TagsShape.OldText && !old.TagsFitText, "old text");
+        foreach (var edit in (Action[])[() => old.AddTags("most"), () => old.RemoveTag(0), () => old.SetTagsText("náměstí")]) Check(CaughtAny(edit) is InvalidOperationException && !old.IsDirty, "an old text changed without the decision");
+        old.ConvertTags(); Equal("""["náměstí","kostel"]""", Plain(old.Value("tags")), "converted"); Check(old.IsDirty, "the conversion is a change"); old.AddTags("most"); Equal("""["náměstí","kostel","most"]""", Plain(old.Value("tags")), "list");
+        // What is no list and no text cannot be edited, and an edit of another field leaves it as it is.
+        foreach (string unusual in (string[])["5", "true", """{"a":["x"],"b":null}""", "\"a; b,, c \"", """["x",null,7,{"n":1.50}," x ","x"]"""])
+        {
+            var item = new CatalogItem(JsonNode.Parse($$"""{"id":"a","tags":{{unusual}},"notes":"" }""")!.AsObject());
+            var edited = RecordDraft.Edit(item);
+            if (edited.TagsStored != TagsShape.List) { Check(CaughtAny(() => edited.AddTags("z")) is InvalidOperationException, unusual); if (edited.TagsStored == TagsShape.Unusual) edited.ConvertTags(); }
+            edited.SetText("notes", "x"); edited.Apply(item.Raw, DateTimeOffset.UnixEpoch);
+            Equal(Plain(JsonNode.Parse(unusual)), Plain(item.Raw["tags"]), "kept");
+        }
+        var nothing = DraftOf("""{"id":"a","tags":""}"""); nothing.AddTags("x"); nothing.RemoveTag(0); Check(!nothing.IsDirty && nothing.TagsStored == TagsShape.List, "an empty text");
         var empty = DraftOf("""{"id":"a"}"""); empty.AddTags("x"); empty.RemoveTag(0); Check(!empty.IsDirty, "still without tags");
         string[] known = ["náměstí", "kostel", "Námořní"];
         Equal("náměstí|Námořní", string.Join('|', empty.SuggestTags("NAM", known)), "suggestions");

@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 
 namespace RadimHub.Archivist;
 
+/// <summary>How the tags of a record are stored: a list (or nothing), one old text with commas, or something that nobody knows.</summary>
+public enum TagsShape { List, OldText, Unusual }
+
 public enum FieldKind { Text, LongText, Date, Number, Flag, TriState, Choice }
 
 /// <param name="Path">A field of the record, or one level deeper such as documentDetails.sender.</param>
@@ -104,6 +107,8 @@ public sealed class RecordDraft
     public string? Id { get; }
     public bool IsNew => Id == null;
     public bool IsDirty => _changes.Count > 0;
+    /// <summary>Grows with every change of the content, so the same number means the same content.</summary>
+    public int Revision { get; private set; }
     public IReadOnlyCollection<string> Changed => _changes.Keys;
     /// <summary>The type as stored or chosen, also an unknown one.</summary>
     public string Type => StrictJson.Kind(Value("documentType")) == JsonValueKind.Null ? "" : Text("documentType");
@@ -126,7 +131,7 @@ public sealed class RecordDraft
         string before = Find(_original, path, out var original) && original != null ? StrictJson.Text(original) ?? original.ToJsonString() : "";
         // The form shows every line break as the system one; a text that differs in nothing else is not a change.
         text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (text == before.Replace("\r\n", "\n", StringComparison.Ordinal)) _changes.Remove(path);
+        if (text == before.Replace("\r\n", "\n", StringComparison.Ordinal)) Restore(path);
         else Change(path, text.Length == 0 && (path == "sentDate" || path.StartsWith(RecordSchema.Place, StringComparison.Ordinal)) ? null : JsonValue.Create(text));
     }
 
@@ -134,7 +139,7 @@ public sealed class RecordDraft
     public void SetFlag(string path, bool? value)
     {
         var original = Find(_original, path, out var found) ? found : null;
-        if (Flag(original) == value && (value != null || StrictJson.Kind(original) is JsonValueKind.Null)) _changes.Remove(path);
+        if (Flag(original) == value && (value != null || StrictJson.Kind(original) is JsonValueKind.Null)) Restore(path);
         else Change(path, value is { } yes ? JsonValue.Create(yes) : null);
     }
 
@@ -146,11 +151,20 @@ public sealed class RecordDraft
     // ---- Tags ---------------------------------------------------------------------------------------------------------
 
     /// <summary>The tags as stored, with anything that is no text left out.</summary>
-    public IReadOnlyList<string> Tags => Value("tags") switch
+    public IReadOnlyList<string> Tags => [.. CatalogItem.TagsOf(Value("tags"))];
+
+    /// <summary>Only a list can be edited. An old text first has to be converted, an unusual value stays what it is.</summary>
+    public TagsShape TagsStored => Value("tags") switch
     {
-        JsonArray list => [.. list.Select(StrictJson.Text).OfType<string>()],
-        var other => StrictJson.Text(other) is { } text ? SplitTags(text) : []
+        null or JsonArray => TagsShape.List,
+        var other => StrictJson.Text(other) is { } text ? text.Length == 0 ? TagsShape.List : TagsShape.OldText : TagsShape.Unusual
     };
+
+    /// <summary>True when the list has members that are no text. They are not shown as tags and keep their places.</summary>
+    public bool TagsMixed => Value("tags") is JsonArray list && list.Any(t => StrictJson.Text(t) == null);
+
+    /// <summary>The decision of the user to turn the old text into the list of the same tags. Nothing is merged or sorted.</summary>
+    public void ConvertTags() { if (TagsStored == TagsShape.OldText) Change("tags", new JsonArray([.. Tags.Select(t => (JsonNode)t)])); }
 
     /// <summary>Adds what is new. The same tag in another case is already there; nothing that exists is rewritten.</summary>
     public void AddTags(string text)
@@ -171,11 +185,12 @@ public sealed class RecordDraft
     }
 
     /// <summary>False when a stored tag would not survive being written as a text with commas.</summary>
-    public bool TagsFitText => (Value("tags") as JsonArray)?.All(t => StrictJson.Text(t) is { } text && SplitTags(text) is [var only] && only == text) ?? true;
+    public bool TagsFitText => TagsStored == TagsShape.List && ((Value("tags") as JsonArray)?.All(t => StrictJson.Text(t) is { } text && SplitTags(text) is [var only] && only == text) ?? true);
 
     /// <summary>Replaces the tags by the text. Stored repetitions that are still written stay, new ones are not added.</summary>
     public void SetTagsText(string text)
     {
+        Editable();
         var before = Tags.ToList();
         var result = new JsonArray();
         foreach (string tag in SplitTags(text))
@@ -194,11 +209,11 @@ public sealed class RecordDraft
     }
 
     private static bool SameTag(string a, string b) => string.Compare(a.Trim(), b.Trim(), CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase) == 0;
-    private JsonArray Editable() => Value("tags") is JsonArray list ? list.DeepClone().AsArray() : [.. Tags.Select(t => (JsonNode)t)];
+    private JsonArray Editable() => TagsStored != TagsShape.List ? throw new InvalidOperationException("Štítky nejsou uložené jako seznam, takže se tu nedají upravit.") : Value("tags") is JsonArray list ? list.DeepClone().AsArray() : [];
     private void ChangeTags(JsonArray tags)
     {
         var original = _original["tags"];
-        if (StrictJson.Identical(original, tags) || tags.Count == 0 && original is null) _changes.Remove("tags"); else Change("tags", tags);
+        if (StrictJson.Identical(original, tags) || tags.Count == 0 && original is not JsonArray) Restore("tags"); else Change("tags", tags);
     }
 
     // ---- Result -------------------------------------------------------------------------------------------------------
@@ -265,7 +280,10 @@ public sealed class RecordDraft
     {
         if (!CanEdit(path) && path != "tags") throw new InvalidOperationException("Toto pole má neobvyklou hodnotu a nedá se zde upravit.");
         _changes[path] = value;
+        Revision++;
     }
+
+    private void Restore(string path) { if (_changes.Remove(path)) Revision++; }
 
     private static bool Find(JsonObject record, string path, out JsonNode? value)
     {

@@ -86,7 +86,7 @@ internal static class CatalogText
     }
 
     /// <summary>What is known about the images. Pictures themselves come in AR-06a.</summary>
-    public static string Images(ImageEvidence images) => images switch { ImageEvidence.Undeclared => "bez obrázku", ImageEvidence.Missing => "obrázek chybí", _ => "obrázek neověřen" };
+    public static string Images(ImageEvidence images) => images switch { ImageEvidence.Undeclared => "bez obrázku", ImageEvidence.MissingAtImport => "při importu nenalezen", _ => "obrázek neověřen" };
 
     /// <summary>The stored value. Numbers as written, anything unexpected as JSON, an empty value as an empty text.</summary>
     internal static string Value(JsonNode? value, int limit = LongValue)
@@ -170,7 +170,8 @@ internal static class CatalogText
                 report.Pair(role, slot.Path.Length > 0 ? OneLine(slot.Path) : slot.Embedded ? "vložený přímo v katalogu" : slot.Key.Length + slot.ThumbKey.Length > 0 ? "jen klíč z prohlížeče"
                     : "jen název souboru " + OneLine(slot.FileName.Length > 0 ? slot.FileName : slot.OriginalName));
             }
-            if (count > 0) report.Muted("Stav originálů: UNKNOWN. Náhledy a ověření souborů přijdou v další etapě.");
+            if (index.Search.Find(item.Id)?.Images == ImageEvidence.MissingAtImport) report.Text("Kontrola při importu originály nenašla. Je to stav z té doby, ne dnešní.");
+            if (count > 0) report.Muted("Dnešní stav originálů: UNKNOWN. Náhledy a ověření souborů přijdou v další etapě.");
         });
         Section(report, "Záznam", () => { Pair(report, "Vytvořeno", item.Raw["createdAt"]); Pair(report, "Změněno", item.Raw["updatedAt"]); });
         Section(report, "Další zachovaná pole", () =>
@@ -200,7 +201,7 @@ internal static class CatalogText
         report.Section("Obrázky");
         report.Warning("JSON neobsahuje binární originály obrázků. Katalog přebírá jen jejich názvy a cesty; samotné soubory uchovejte zvlášť.");
         report.Pair("Uvedeno v katalogu", $"{Number(media["slots"]):N0}: {Number(media["withRelativePath"]):N0} s cestou, {Number(media["withBrowserKeyOnly"]):N0} jen s klíčem prohlížeče, {Number(media["nameOnly"]):N0} jen s názvem, {Number(media["embedded"]):N0} vložených v JSONu");
-        report.Pair("Stav médií", media["evidenceAttached"]!.GetValue<bool>() ? "Porovnání je součástí katalogu, dnešní stav souborů UNKNOWN." : "UNKNOWN – existence ani čitelnost souborů nebyla ověřena.");
+        report.Pair("Stav médií", media["evidenceAttached"]!.GetValue<bool>() ? "Výsledek porovnání při importu je součástí katalogu. Dnešní stav souborů UNKNOWN." : "UNKNOWN – existence ani čitelnost souborů nebyla ověřena.");
 
         var conflicts = Counts(facts["openConflicts"]);
         report.Section("Konflikty k rozhodnutí");

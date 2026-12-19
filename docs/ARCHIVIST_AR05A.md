@@ -1,6 +1,6 @@
 # Archivist – AR-05a: galerie, hledání a editor
 
-Větev `feature/archivist-audit`. Určeno nezávislému review, uživateli k rozhodnutí a autorovi dalších etap. Navazuje na [AR-04](ARCHIVIST_AR04.md) a [matici parity](../migration/archivist/PARITY.md).
+Větev `feature/archivist-audit`. Určeno nezávislému review, uživateli k rozhodnutí a autorovi dalších etap. Navazuje na [AR-04](ARCHIVIST_AR04.md) a [matici parity](../migration/archivist/PARITY.md). Nálezy review této etapy uzavírá [kapitola 11](#11-ar-05a-fix--nálezy-nezávislého-review), na AR-05b navazuje [vlastní dokument](ARCHIVIST_AR05B.md).
 
 ## 1. Schválené zadání
 
@@ -48,7 +48,7 @@ R1 a R2 zůstávají pracovním předpokladem, R3 vypnuté, R4 před AR-07, R5 n
 - **P-09:** „neúplné“ je další podmínka, nevypíná ostatní filtry.
 - **P-12:** ID smazaného záznamu se už nepoužije znovu.
 - **P-14:** poštovní údaje se ukládají s celým konceptem, ne hned po kliknutí.
-- **P-07, obrázky:** chybějící obrázek se tvrdí jen s dokladem z importu. Jinak je stav „neověřen“.
+- **P-07, obrázky:** chybějící obrázek se tvrdí jen s dokladem z importu a vždy jako stav při importu, ne dnešní. Jinak je stav „neověřen“.
 - **P-07, kolekce:** nerozhodnutá vazba není členství, má vlastní filtr.
 - **P-18:** nerozhodnuté vazby se při mazání nemění.
 - **P-49:** místo automatického zápisu se ukládá výslovně.
@@ -113,18 +113,73 @@ Složka `artifacts/` není v Gitu, na jiném počítači je potřeba kandidáta 
 ## 10. Omezení
 
 - **Skutečná data ověřena nejsou.** Vše běželo na syntetických datech.
-- **Uložení velkého katalogu** trvá při 10 000 záznamech přes 2 s a krátce potřebuje asi 1,6 GiB paměti. Je to cena za dvojí úplnou kontrolu. Okno přitom odpovídá.
-- **Obnova celé aplikace** s rozepsaným záznamem: Archivist není součástí zálohy, obnova se tedy na koncept neptá a následný restart ho může zahodit. Uložení během obnovy je zablokované, uložený katalog se nezmění. Řeší AR-07.
+- **Uložení velkého katalogu** trvá při 10 000 záznamech kolem 2 s a krátce potřebuje přes 1 GiB paměti. Je to cena za dvojí úplnou kontrolu. Okno přitom odpovídá. Rozbor a snížení jsou v [kapitole 11](#rv-05-paměť-a-čas-uložení).
+- **Obnova celé aplikace** s rozepsaným záznamem: po AR-05A-FIX se odmítne, dokud uživatel koncept neuloží nebo nezahodí (RV-01). Data Archivistu součástí zálohy nejsou, to řeší AR-07.
 - **Smazání nejde vzít zpět.** Obsah původně importovaného záznamu zůstává v `source.json`.
 - **Součásti, poloha, směr a Wishlist** se v detailu ukazují a zachovávají, upravovat je zatím nejde.
 - Složka médií se zatím k ničemu nepoužívá, párování a náhledy jsou AR-06a.
 
+## 11. AR-05A-FIX – nálezy nezávislého review
+
+Zadání uživatele z 19. 12. 2026. Riziko ztráty dat nezůstalo otevřené žádné, které by bránilo AR-05b.
+
+| Nález | Stav | Výsledek |
+| --- | --- | --- |
+| RV-01 Koncept při obnově | opraveno | Obnova se s rozepsaným záznamem nespustí |
+| RV-02 Stav po zápisu | opraveno | Tři rozlišené výsledky, druhý záznam při opakování nevznikne |
+| RV-03 Nestandardní štítky | zčásti vyvráceno testem, zčásti opraveno | Úprava jiných polí byla bezpečná, přidání štítku přepisovalo původní hodnotu |
+| RV-04 Evidence médií | opraveno | Údaj z importu se už neukazuje jako dnešní stav |
+| RV-05 Paměť a čas | opraveno v bezpečném rozsahu | Alokace −35 %, kontroly beze změny |
+
+**RV-01.** Archivist se zapojil do stávající koordinace obnovy Shellu vedle ostatních editorů. S rozepsaným záznamem, otevřeným dialogem nebo běžícím uložením se obnova odmítne ještě před prvním zápisem a řekne proč. S čistou plochou Archivist po dobu obnovy zamrzne. Zrušení nebo selhání obnovy ho uvolní i s obsahem. Obnova na uložení nečeká, takže se vzájemně zablokovat nemohou.
+
+**RV-02.** Byla to skutečná vada. Chyba ohlášená až po výměně souboru mohla vést ke smazání nového katalogu a chyba indexu po zápisu hlásila „Neuloženo“. Nyní platí:
+
+| Výsledek | Význam | Co udělá editor |
+| --- | --- | --- |
+| Chyba před zápisem | Katalog je beze změny | Koncept zůstává |
+| Zapsáno, pozdější chyba | Změna je na disku | Editor se zavře, nabídne se opětovné načtení |
+| Nejisté | Nejde zjistit, zda výměna proběhla | Koncept zůstává, nový soubor se nikdy nemaže |
+
+Opakované uložení po nejistém výsledku nejprve pozná, zda už je změna na disku. Pokud ano, druhý záznam nevytvoří. Pokud se koncept mezitím změnil, zůstane otevřený a hlášení řekne, že uložené je předchozí znění. Zrušení po zápisu výsledek nemění.
+
+**RV-03.** Úprava jiných polí štítky nikdy neměnila, testy to nyní dokládají pro text s čárkami, číslo, objekt i smíšený seznam. Přidání štítku k hodnotě, která není seznam, ji ale bez varování nahradilo. Starý text s čárkami se teď převádí jen tlačítkem s popsaným dopadem, ostatní neobvyklé tvary se nemění vůbec.
+
+**RV-04.** Filtr, karta i detail říkají „při importu nenalezen“ a dnešní stav uvádějí jako neznámý, i po změně složky médií. Původní evidence zůstává. Skutečné ověření je AR-06.
+
+### RV-05: paměť a čas uložení
+
+Stejná metoda před změnou i po ní, medián, samostatný proces (`--save-profile`).
+
+| Měření | 3 000 před → po | 10 000 před → po |
+| --- | ---: | ---: |
+| Celé uložení | 582 → 528 ms | 1 703 → 1 538 ms |
+| Alokováno | 230 → 145 MiB | 678 → 438 MiB |
+| Špička soukromé paměti | 252 → 220 MiB | 733 → 695 MiB |
+| Doba do provedení změny | 117 → 41 ms | 429 → 141 ms |
+
+Dílčí náklady při 10 000 záznamech po úpravě: přísné čtení 220 ms a 82 MiB (dříve 254 ms a 181 MiB), kontrola a sestavení modelu 80 MiB, zápis do paměti 98 MiB, index 220 až 250 ms a 93 MiB, úplná kontrola složky 378 ms a 163 MiB (dříve 262 MiB). Vynechalo se druhé čtení téhož obsahu a opakované kopie názvů a bufferů. Zůstala druhá úplná kontrola výsledku, vynucený zápis na disk, atomická výměna i hlídání cizí změny. Právě ty tvoří většinu zbylého času.
+
+**Zbylé okno souběhu.** Mezi posledním porovnáním totožnosti souboru a jeho přejmenováním je jediné volání systému. Když v tom okamžiku cizí program katalog vymění, Archivist to pozná až potom a ohlásí chybu ověření, ale cizí verze z toho okamžiku je ztracená. Windows takovou podmíněnou výměnu nenabízejí. Pro jednoho uživatele a místní disk je riziko přijatelné, dvě spuštěné instance aplikace hlídá zámek.
+
+### Testy po opravě
+
+| Sada, Release, 19. 12. 2026 | PASS | FAIL |
+| --- | ---: | ---: |
+| `RadimHub.Archivist.Tests` (93 původních, 4 nové) | 97 | 0 |
+| `--archivist` se snímky a oběma objemy | 28 | 0 |
+| `--settings-composition` včetně obnovy s konceptem | 15 | 0 |
+
+Vložené chyby pokrývají selhání před zápisem, po výměně i po indexaci, nejistý výsledek a zrušení po zápisu. Ostatní sady Shellu se neopakovaly: v Shellu přibyl jen účastník obnovy. `UI RN-02.1` znovu neběžel, platí záznam z AR-05a.
+
+V okně aplikace jsou časy při rozptylu měření stejné jako dřív: úprava s uložením 1,0 s a 2,5 s, opětovné načtení 0,4 s a 1,2 s. Zrychlení samotného uložení o 10 % se zde ztratí v ostatní práci. Špička celé práce klesla z 1,6 na 1,5 GiB u 10 000 záznamů.
+
 ## Stav předání
 
-**Hotovo:** AR-04-FIX a celá AR-05a, bloky 01 až 06. Projekt jde sestavit.
+**Hotovo:** AR-04-FIX, celá AR-05a, bloky 01 až 06, a AR-05A-FIX. Projekt jde sestavit.
 
-**Otevřené:** nezávislé review AR-05a, formální R1 a R2, R4 před AR-07, R5 před skutečnou migrací, případné RH-ID.
+**Otevřené:** formální R1 a R2, R4 před AR-07, R5 před skutečnou migrací, případné RH-ID.
 
 **Známé chyby:** v Archivistu žádné. Test myši v Shellu `UI RN-02.1` selhává nezávisle na Archivistu.
 
-**Další krok:** nezávislé review a vyzkoušení kandidáta. AR-05b nezahajovat bez schválení.
+**Další krok:** [AR-05b](ARCHIVIST_AR05B.md), schválená stejným zadáním.

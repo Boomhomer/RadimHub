@@ -133,7 +133,12 @@ internal sealed class ShellComposition
                 () => Hold(memoir.TryFreezeForRestore())),
             new(MastermindModule.Id, true,
                 "Mastermind má neuložené změny mapy. Před obnovou mapu uložte nebo zavřete.",
-                () => Hold(mastermind.TryFreezeForRestore()))
+                () => Hold(mastermind.TryFreezeForRestore())),
+            // AR-05A-FIX: its catalogues are not restored yet (AR-07), but the restart would discard a draft being written.
+            new(ArchivistModule.Id, true,
+                "Archivist má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
+                "nechte dokončit a obnovu spusťte znovu.",
+                () => Hold(archivist.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.

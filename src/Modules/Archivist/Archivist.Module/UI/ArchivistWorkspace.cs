@@ -53,7 +53,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private Form? _window;
     private OpenCatalog? _catalog;
     private CatalogIndex? _index;
-    private bool _showDiagnostics, _dialog, _checking, _started, _cancelable;
+    private bool _showDiagnostics, _dialog, _checking, _started, _cancelable, _frozen;
 
     public ArchivistWorkspace(CatalogStore store, ITaskService tasks)
     {
@@ -131,6 +131,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     /// <summary>Test seam: what the disk says about the media folder, for one that does not answer.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<string?, MediaFolderState> CheckMedia { get; set; } = CatalogStore.CheckMediaFolder;
+    /// <summary>Test seam: called between a finished write and the preparation of its display.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action? AfterWrite { get; set; }
     /// <summary>Test seam: shows a dialog of the module instead of <see cref="Form.ShowDialog(IWin32Window)"/>.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<Form, DialogResult>? ShowOverride { get; set; }
@@ -139,21 +142,57 @@ internal sealed partial class ArchivistWorkspace : UserControl
     public string? CloseRefusal => _dialog ? "Archivist má otevřené dialogové okno. Dokončete ho nebo zavřete."
         : _work.Busy ? "Archivist ještě dokončuje operaci s katalogem." : null;
 
-    protected override async void OnLoad(EventArgs e)
+    /// <summary>Nothing new may start: an operation runs, a dialog waits for its answer, or data are being restored.</summary>
+    private bool Blocked => _work.Busy || _dialog || _frozen;
+
+    protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        if (_started) return;
+        _window ??= FindForm();
+        if (_window != null) { _window.Activated -= WindowActivated; _window.Activated += WindowActivated; }
+        OpenLast();
+    }
+
+    private async void OpenLast()
+    {
+        if (_started || _frozen || !IsHandleCreated) return;
         _started = true;
-        _window = FindForm();
-        if (_window != null) _window.Activated += WindowActivated;
         if (_store.Last is { } last) await Open(last);
     }
+
+    /// <summary>
+    /// Before a restore of the application, which ends by a restart without saving. False refuses the restore and changes
+    /// nothing: a draft with changes belongs to the user, and a running operation or an open dialog first has to finish.
+    /// Waiting for a running save here would stop the thread that the save needs for its end.
+    /// </summary>
+    internal bool TryFreeze()
+    {
+        if (Blocked || DraftDirty) return false;
+        _frozen = true;
+        _openMenu?.Close();
+        _rememberLater = _remember.Enabled;
+        _remember.Stop();
+        Enabled = false;
+        return true;
+    }
+
+    /// <summary>The restore did not happen: the screen goes on where it was.</summary>
+    internal void Thaw()
+    {
+        if (!_frozen || IsDisposed) return;
+        _frozen = false;
+        Enabled = true;
+        if (_rememberLater) Remember();
+        OpenLast();
+        CheckOutside();
+    }
+    private bool _rememberLater;
 
     private void WindowActivated(object? sender, EventArgs e) => CheckOutside();
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (_work.Busy || _dialog) return base.ProcessCmdKey(ref msg, keyData);
+        if (Blocked) return base.ProcessCmdKey(ref msg, keyData);
         if (EditingKey(keyData)) return true;
         switch (keyData)
         {
@@ -171,7 +210,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal ModuleMenu BuildMenu()
     {
-        bool ready = !_work.Busy && !_dialog, open = _catalog != null;
+        bool ready = !Blocked, open = _catalog != null;
         var menu = new ModuleMenu(_look);
         menu.Add("ArchivistMenuOpen", "Otevřít katalog…", () => _ = OpenOther(), "Ctrl+O", ready);
         menu.Add("ArchivistMenuImport", "Importovat z PostcardCollectoru 1.7.0…", ImportFile, "Ctrl+I", ready);
@@ -199,6 +238,17 @@ internal sealed partial class ArchivistWorkspace : UserControl
         return new(open, index, query, index.Search.Run(query, token));
     }
 
+    /// <summary>
+    /// After a write, only showing its result can still fail. Such a failure must not sound as if nothing had been saved, or
+    /// the user would do the same again.
+    /// </summary>
+    private Loaded PrepareWritten(OpenCatalog written, CatalogQuery query)
+    {
+        try { AfterWrite?.Invoke(); return Prepare(written, query, CancellationToken.None); }
+        catch (Exception error) { throw new MigrationException("notShown", NotShown, error) { Published = true }; }
+    }
+    private const string NotShown = "Změna je uložená, ale její zobrazení selhalo. Načtěte katalog znovu.";
+
     /// <summary>The same catalogue keeps its filters; another one starts with everything, only the order stays.</summary>
     private CatalogQuery QueryFor(string name) => _catalog?.Name == name ? _query : _query.Reset();
 
@@ -219,7 +269,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async Task OpenOther()
     {
-        if (_work.Busy || _dialog || !await LeaveDraft()) return;
+        if (Blocked || !await LeaveDraft()) return;
         var names = _store.Names();
         if (names.Count == 0) { ShowNotice("V tomto profilu zatím není žádný katalog.", error: false); return; }
         using var dialog = new OpenDialog(_look, names, _catalog?.Name);
@@ -228,18 +278,18 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async Task CreateNew()
     {
-        if (_work.Busy || _dialog || !await LeaveDraft()) return;
+        if (Blocked || !await LeaveDraft()) return;
         using var dialog = new NameDialog(_look, _store.SuggestName(), _store.NameProblem);
         if (Ask(dialog) != DialogResult.OK) return;
         string name = dialog.CatalogName;
         var query = QueryFor(name);
         // Once the catalogue is on the disk, only a failure can stop it from being shown.
-        await Run("Založení katalogu", "Zakládám prázdný katalog", (token, _) => Prepare(_store.CreateEmpty(name, token), query, CancellationToken.None), ShowCatalog);
+        await Run("Založení katalogu", "Zakládám prázdný katalog", (token, _) => PrepareWritten(_store.CreateEmpty(name, token), query), ShowCatalog);
     }
 
     internal async void ImportFile()
     {
-        if (_work.Busy || _dialog || !await LeaveDraft()) return;
+        if (Blocked || !await LeaveDraft()) return;
         using var dialog = new ImportDialog(_look, _store, _work, PickFile ?? AskFile);
         if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } open || dialog.ResultIndex is not { } index) { CheckOutside(); return; }
         var query = QueryFor(open.Name);
@@ -249,7 +299,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async Task ExportCopy()
     {
-        if (_catalog is not { } open || _work.Busy || _dialog) return;
+        if (_catalog is not { } open || Blocked) return;
         string? parent;
         _dialog = true;
         try { parent = (PickFolder ?? AskFolder)(this); } finally { _dialog = false; }
@@ -263,7 +313,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     /// <summary>The folder with the originals belongs to this computer, not to the catalogue, so it can change also during an edit.</summary>
     internal void ChooseMedia()
     {
-        if (_catalog is not { } open || _work.Busy || _dialog) return;
+        if (_catalog is not { } open || Blocked) return;
         using (var dialog = new MediaDialog(_look, _store, open.Name, PickFolder ?? AskMedia, CheckMedia)) Ask(dialog);
         ShowMedia();
     }
@@ -286,12 +336,18 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     private void ShowDiagnostics() { if (_catalog != null) _diagnostics.Show(CatalogText.Diagnostics(_catalog, _index!, _store.Unfinished, _mediaText)); }
 
+    /// <summary>How the last operation that writes ended. Saved also when only a later step failed, see <see cref="MigrationException.Published"/>.</summary>
+    private enum Outcome { NotSaved, Uncertain, SavedBefore, Saved }
+    private Outcome _outcome;
+
     /// <returns>True when the work succeeded and its result is shown.</returns>
     private async Task<bool> Run<T>(string task, string text, Func<CancellationToken, IProgress<double>, T> work, Action<T> done)
     {
-        if (_work.Busy || IsDisposed) return false;
+        if (_work.Busy || _frozen || IsDisposed) return false;
         ShowNotice(null);
         _last = "";
+        _outcome = Outcome.NotSaved;
+        bool worked = false;
         try
         {
             var running = _work.Run(task, work);
@@ -302,13 +358,25 @@ internal sealed partial class ArchivistWorkspace : UserControl
             _slow.Start();
             UpdateCommands();
             T result = await running;
+            worked = true;
+            _outcome = Outcome.Saved;
             if (IsDisposed) return true;
             done(result); // first the result: restoring the state before it would show the page for no catalogue for a moment
             Finish();
             return true;
         }
         catch (OperationCanceledException) { if (!IsDisposed) { Finish(); ShowNotice("Operace byla zrušena, nic se nezměnilo.", error: false); } }
-        catch (Exception error) { if (!IsDisposed) { Finish(); ShowNotice(ModuleWork.Describe(error), reload: _catalog != null && error is MigrationException { Code: "changedOutside" or "openFailed" or "recordMissing" }); } }
+        catch (Exception error)
+        {
+            var refusal = error as MigrationException;
+            if (!worked) _outcome = refusal is { Published: true } ? Outcome.Saved : refusal?.Code is "saveUncertain" ? Outcome.Uncertain : refusal?.Code is "alreadySaved" ? Outcome.SavedBefore : Outcome.NotSaved;
+            if (!IsDisposed)
+            {
+                Finish();
+                ShowNotice(worked ? "Operace se dokončila, ale její výsledek se nepodařilo zobrazit. Načtěte katalog znovu." : ModuleWork.Describe(error),
+                    reload: _catalog != null && (worked || refusal is { Published: true } or { Code: "saveUncertain" or "alreadySaved" or "changedOutside" or "recordMissing" }));
+            }
+        }
         return false;
 
         void Finish() { _slow.Stop(); _stop.Visible = _cancelable = false; ShowState(); }
@@ -429,7 +497,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     /// </summary>
     internal async void CheckOutside()
     {
-        if (_catalog is not { } open || !Visible || _dialog || _work.Busy || _checking || IsDisposed || _reload.Visible && _notice.Visible) return;
+        if (_catalog is not { } open || !Visible || Blocked || _checking || IsDisposed || _reload.Visible && _notice.Visible) return;
         _checking = true;
         try
         {

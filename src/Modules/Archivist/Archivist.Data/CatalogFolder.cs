@@ -68,7 +68,9 @@ public static class CatalogFolder
     internal sealed record Content(IReadOnlyDictionary<string, byte[]> Files, NativeCatalog Catalog, CatalogOrigin Origin);
 
     /// <summary>Reads all files while none of them can be written, and only then checks them and their relations.</summary>
-    internal static Content Read(string folder, OutputHooks? hooks = null)
+    internal static Content Read(string folder, OutputHooks? hooks = null) => Check(ReadFiles(folder, hooks));
+
+    internal static Dictionary<string, byte[]> ReadFiles(string folder, OutputHooks? hooks)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         using (var root = MediaRoot.Open(folder))
@@ -85,7 +87,7 @@ public static class CatalogFolder
             }
             finally { foreach (var (_, file) in held) file.Dispose(); }
         }
-        return Check(files);
+        return files;
     }
 
     /// <summary>The same rules for the command line, the module and every new output.</summary>

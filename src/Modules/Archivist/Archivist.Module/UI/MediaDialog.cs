@@ -33,7 +33,7 @@ internal sealed class MediaDialog : ArchivistDialog
         Row(Line($"Složka s originály obrázků pro katalog „{CatalogText.OneLine(catalog, 60)}“", muted: false));
         Row(_path);
         Row(_state);
-        Row(Line("Archivist si pamatuje jen umístění, a to pouze na tomto počítači. Ve složce nic nemění, nekopíruje ani nehledá a do exportu katalogu se nastavení nepřenáší. Obrázky z ní zatím nezobrazuje."), fill: true);
+        Row(Line("Archivist si pamatuje jen umístění, a to pouze na tomto počítači. Ve složce nic nemění, nekopíruje ani nehledá a do exportu katalogu se nastavení nepřenáší. Obrázky z ní zatím nezobrazuje ani neověřuje: údaj „při importu nenalezen“ se změnou složky nezmění."), fill: true);
         Buttons(close, _browse, _forget);
         CancelButton = close;
         _browse.Click += (_, _) => { if (pick(this) is { } folder) _ = Store(folder); };

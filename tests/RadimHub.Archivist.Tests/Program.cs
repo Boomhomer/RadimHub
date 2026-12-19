@@ -16,10 +16,11 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         string? work = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
-        if (work == null || !Directory.Exists(work)) { Console.Error.WriteLine("Provide an existing test work directory on a local fixed drive. Options: --bench"); return 2; }
+        if (work == null || !Directory.Exists(work)) { Console.Error.WriteLine("Provide an existing test work directory on a local fixed drive. Options: --bench, --save-profile=<export>"); return 2; }
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
             if (File.Exists(Path.Combine(folder.FullName, "RadimHub.slnx"))) { _kit = Path.Combine(folder.FullName, "migration", "archivist"); break; }
         if (args.Contains("--bench")) { Bench(work); return 0; }
+        if (args.FirstOrDefault(a => a.StartsWith("--save-profile=", StringComparison.Ordinal)) is { } profile) { SaveProfile(work, profile[15..]); return 0; }
 
         (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests];
         int failed = 0, skipped = 0;

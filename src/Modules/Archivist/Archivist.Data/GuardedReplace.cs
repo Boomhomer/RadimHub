@@ -11,11 +11,15 @@ namespace RadimHub.Archivist;
 /// held against writing; only its name can still be given to another file, and that is compared right before the replacement.
 /// What remains is the time of that one system call: a program that does not respect the lock can exchange the name just
 /// then. The replacement never leaves the folder even in that case, and the result is reported as a failure, not a success.
+/// Every failure says which of three things happened: nothing was replaced, the new catalogue is in place and only a later
+/// check failed (<see cref="MigrationException.Published"/>), or the system does not tell ("saveUncertain").
 /// </summary>
 internal static class GuardedReplace
 {
     private const long Reserve = 16L << 20;
     internal const string LockSuffix = ".write.lock";
+
+    internal const string Uncertain = "Není jisté, zda se změna uložila. Načtěte katalog znovu a zkontrolujte ji.";
 
     /// <param name="expected">SHA-256 of every file of the opened catalogue, see <see cref="OpenCatalog.Hashes"/>.</param>
     internal static void Run(string folder, IReadOnlyDictionary<string, string> expected, ReadOnlySpan<byte> bytes, OutputHooks? hooks, CancellationToken token)
@@ -58,7 +62,19 @@ internal static class GuardedReplace
                 throw new MigrationException("stagingDamaged", "Připravený soubor se po zápisu změnil. Původní katalog zůstal beze změny.");
             hooks?.Step?.Invoke("save", path);
 
-            TransientFileSystem.Run(() => { hooks?.Step?.Invoke("replace", path); FileHandle.Replace(file.SafeFileHandle, path); }, () =>
+            TransientFileSystem.Run(() =>
+            {
+                hooks?.Step?.Invoke("replace", path);
+                try { FileHandle.Replace(file.SafeFileHandle, path); hooks?.Step?.Invoke("replaced", path); }
+                // The system can report a failure of a replacement that took place. The file itself knows its name.
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    bool? there;
+                    try { hooks?.Step?.Invoke("where", path); there = FileHandle.IsAt(file.SafeFileHandle, path); } catch (IOException) { there = null; }
+                    if (there == false) throw;
+                    if (there == null) throw new MigrationException("saveUncertain", Uncertain, error);
+                }
+            }, () =>
             {
                 token.ThrowIfCancellationRequested(); // the last moment when a cancellation can still prevent the change
                 FileHandle.RequireFolder(owner, folder);
@@ -80,8 +96,8 @@ internal static class GuardedReplace
         }
         catch (Exception error)
         {
-            // The handle belongs to our file, whatever stands under its name now.
-            if (file != null && !FileHandle.MarkDeleted(file.SafeFileHandle)) error.Data[MigrationException.LeftoverKey] = Path.GetFileName(staging);
+            // The handle belongs to our file, whatever stands under its name now. Unless it may already be the catalogue.
+            if (error is not MigrationException { Code: "saveUncertain" } && file != null && !FileHandle.MarkDeleted(file.SafeFileHandle)) error.Data[MigrationException.LeftoverKey] = Path.GetFileName(staging);
             throw;
         }
         finally

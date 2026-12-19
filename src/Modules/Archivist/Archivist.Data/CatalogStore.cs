@@ -27,6 +27,8 @@ public sealed class OpenCatalog
     internal string Evidence { get; }
     /// <summary>The revision of the whole catalogue: SHA-256 of catalog.json and of the evidence, if there is any.</summary>
     internal Dictionary<string, string> Hashes { get; }
+    /// <summary>SHA-256 of a catalogue whose save ended without a certain result, so that the next attempt recognises it.</summary>
+    internal string? Attempted { get; set; }
 
     /// <summary>What the import proved. Ordinary work adds to the catalogue, it never rewrites this.</summary>
     internal static string EvidenceOf(NativeCatalog catalog) => StrictJson.Sha256(StrictJson.Write(new JsonArray(
@@ -213,22 +215,47 @@ public sealed class CatalogStore
     /// Saves one change and returns the catalogue as it now is on the disk. The change is made on a private copy read from the
     /// disk, so until the new catalogue is returned the opened one stays what it was, whatever fails or is cancelled.
     /// </summary>
+    /// <exception cref="MigrationException">
+    /// Nothing was written, unless <see cref="MigrationException.Published"/> is set: then the change is on the disk and must
+    /// not be made again. With "saveUncertain" nobody knows; another attempt is safe, it finds out what the first one did ("alreadySaved").
+    /// </exception>
     public OpenCatalog Commit(OpenCatalog open, Action<NativeCatalog> change, CancellationToken token = default)
     {
-        CatalogFolder.Content content;
-        try { content = CatalogFolder.Read(open.Folder, Hooks); }
+        Dictionary<string, byte[]> files;
+        try { files = CatalogFolder.ReadFiles(open.Folder, Hooks); }
         catch (Exception error) when (error is not MigrationException && Refusal(error) is { } refusal) { throw refusal; }
-        if (!IsSame(open, content.Files)) throw ChangedOutside();
+        if (!IsSame(open, files))
+            throw open.Attempted != null && StrictJson.Sha256(files[CatalogFolder.CatalogName]) == open.Attempted
+                ? new MigrationException("alreadySaved", "Předchozí uložení se povedlo, změna už je na disku. Teď se nic dalšího nezapsalo, načtěte katalog znovu.") : ChangedOutside();
         token.ThrowIfCancellationRequested();
-        change(content.Catalog);
-        byte[] bytes = content.Catalog.ToBytes();
+        // These very files were validated when they were opened. The result is validated below, completely and from its bytes.
+        byte[] bytes = Changed(files[CatalogFolder.CatalogName], change);
         token.ThrowIfCancellationRequested();
         // Read as any other catalogue before it can replace one: what is returned here is what the next start will open.
-        var files = new Dictionary<string, byte[]>(content.Files, StringComparer.Ordinal) { [CatalogFolder.CatalogName] = bytes };
+        files[CatalogFolder.CatalogName] = bytes;
         var saved = new OpenCatalog(open.Name, open.Folder, CatalogFolder.Check(files));
         if (saved.Evidence != open.Evidence) throw EvidenceChanged();
-        Replace(open, bytes, token);
+        try { Replace(open, bytes, token); }
+        catch (MigrationException error) when (error.Published || error.Code == "saveUncertain")
+        {
+            // All handles are closed now, so the disk can be asked by the ordinary way. What is there is the result.
+            Hooks?.Step?.Invoke("ask", open.Folder);
+            bool there = CheckOutside(saved) == OutsideState.Same;
+            if (there && error.Code == "saveUncertain") return saved;
+            if (there) throw;
+            open.Attempted = saved.Hashes[CatalogFolder.CatalogName];
+            throw new MigrationException("saveUncertain", GuardedReplace.Uncertain, error);
+        }
         return saved;
+    }
+
+    // A method of its own, so that nothing holds the working copy while the result is being read back.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static byte[] Changed(byte[] known, Action<NativeCatalog> change)
+    {
+        var catalog = NativeCatalog.LoadKnown(known);
+        change(catalog);
+        return catalog.ToBytes(known.Length + (1 << 16));
     }
 
     /// <summary>

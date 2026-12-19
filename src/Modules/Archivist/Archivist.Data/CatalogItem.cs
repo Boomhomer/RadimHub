@@ -14,7 +14,10 @@ public sealed class CatalogItem(JsonObject raw)
     public bool IsKnownType => LegacyContract.Types.Contains(DocumentType);
     public bool IsWishlist => StrictJson.Kind(Raw["wishlist"]) == JsonValueKind.True;
     public JsonObject? Details => Raw["documentDetails"] as JsonObject;
-    public IEnumerable<string> Tags => (Raw["tags"] as JsonArray ?? []).Select(StrictJson.Text).OfType<string>();
+    public IEnumerable<string> Tags => TagsOf(Raw["tags"]);
+    /// <summary>The tags as stored, anything that is no text left out. The oldest records have one text with commas.</summary>
+    internal static IEnumerable<string> TagsOf(JsonNode? tags) => tags is JsonArray list ? list.Select(StrictJson.Text).OfType<string>()
+        : (StrictJson.Text(tags) ?? "").Split(',').Select(LegacyContract.Trim).Where(t => t.Length > 0);
     public IEnumerable<JsonObject> Components => (Raw["components"] as JsonArray ?? []).OfType<JsonObject>();
     public static IEnumerable<JsonObject> Pages(JsonObject component) => (component["pages"] as JsonArray ?? []).OfType<JsonObject>();
     public (double Latitude, double Longitude)? Position =>

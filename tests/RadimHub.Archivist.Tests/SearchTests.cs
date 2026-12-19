@@ -49,7 +49,7 @@ internal static partial class Program
         Equal("1", Found(new() { Heading = true }), "heading"); Equal("2 3 4 5 7", Found(new() { Heading = false }), "no heading");
         Equal("1 2", Found(new() { Back = true }), "back"); Equal("3 4 5 7", Found(new() { Back = false }), "no back");
         Equal("7", Found(new() { Wanted = true }), "wanted"); Equal("1 2 3 4 5", Found(new() { Wanted = false }), "owned");
-        Equal("5 7", Found(new() { Images = ImageEvidence.Undeclared }), "no image"); Equal("1 2 3 4", Found(new() { Images = ImageEvidence.Unknown }), "unknown"); Equal("", Found(new() { Images = ImageEvidence.Missing }), "missing");
+        Equal("5 7", Found(new() { Images = ImageEvidence.Undeclared }), "no image"); Equal("1 2 3 4", Found(new() { Images = ImageEvidence.Unknown }), "unknown"); Equal("", Found(new() { Images = ImageEvidence.MissingAtImport }), "missing");
         Equal("3 4", Found(new() { Incomplete = true }), "incomplete");
         string first = search.Collections[0].Key, second = search.Collections[1].Key;
         Equal("1 7", Found(new() { Collections = CollectionMode.Any }), "any"); Equal("2 3 4 5", Found(new() { Collections = CollectionMode.None }), "none");
@@ -125,11 +125,11 @@ internal static partial class Program
         var evidence = Concordance.Build(catalog, disk, null).Details();
         var search = new CatalogSearch(NativeCatalog.Load(ImportPlan.Create(source, evidence).CatalogBytes));
         // Without the browser a file that is not in the folder may still be there, so nothing is proved missing.
-        Equal("", Ids(search, new() { Images = ImageEvidence.Missing }), "only the disk was examined");
+        Equal("", Ids(search, new() { Images = ImageEvidence.MissingAtImport }), "only the disk was examined");
         Equal("1 2 3 4", Ids(search, new() { Images = ImageEvidence.Unknown }), "unknown");
         foreach (var slot in evidence["media"]!.AsArray()) slot!["status"] = (string?)slot["record"] == "P000002" && (string?)slot["role"] == "front" ? "diskOnly" : "missing";
         search = new(NativeCatalog.Load(ImportPlan.Create(source, evidence).CatalogBytes));
-        Equal("1 3 4", Ids(search, new() { Images = ImageEvidence.Missing }), "all images of the record missing"); Equal("2", Ids(search, new() { Images = ImageEvidence.Unknown }), "one was found"); Equal("5 7", Ids(search, new() { Images = ImageEvidence.Undeclared }), "undeclared");
+        Equal("1 3 4", Ids(search, new() { Images = ImageEvidence.MissingAtImport }), "all images of the record missing"); Equal("2", Ids(search, new() { Images = ImageEvidence.Unknown }), "one was found"); Equal("5 7", Ids(search, new() { Images = ImageEvidence.Undeclared }), "undeclared");
     }
 
     private static void SearchUnusual()

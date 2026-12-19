@@ -16,6 +16,8 @@ internal sealed partial class ArchivistWorkspace
     private bool _editing;
     /// <summary>What the last save did, shown in the line under the name of the catalogue.</summary>
     private string _last = "";
+    /// <summary>The draft whose last save has no certain result, and what exactly was sent.</summary>
+    private (RecordDraft Draft, int Revision)? _unsure;
 
     internal RecordEditor Editor => _editor;
     internal bool Editing => _editing;
@@ -47,14 +49,14 @@ internal sealed partial class ArchivistWorkspace
 
     internal void StartEdit()
     {
-        if (_editing || _work.Busy || _dialog || ShownEntry is not { } entry) return;
+        if (_editing || Blocked || ShownEntry is not { } entry) return;
         ShowEditor(RecordDraft.Edit(entry.Item), entry.Item);
     }
 
     /// <summary>A new draft. Nothing of it exists in the catalogue until it is saved, so leaving it uses up no ID.</summary>
     internal async Task StartNew()
     {
-        if (_index == null || _work.Busy || _dialog || !await LeaveDraft()) return;
+        if (_index == null || Blocked || !await LeaveDraft()) return;
         if (_showDiagnostics) Navigate(false);
         ShowEditor(RecordDraft.New(), null);
     }
@@ -86,13 +88,13 @@ internal sealed partial class ArchivistWorkspace
         if (focused) { if (_split.Panels == RatioSplitPanels.Second) _detail.Box.Focus(); else _gallery.Focus(); }
     }
 
-    private async Task CancelEdit() { if (!_work.Busy && !_dialog) await LeaveDraft(); }
+    private async Task CancelEdit() { if (!Blocked) await LeaveDraft(); }
 
     /// <summary>Ends the edit. With unsaved changes the user decides; false means that the draft stays and nothing else may happen.</summary>
     internal async Task<bool> LeaveDraft()
     {
         if (!_editing) return true;
-        if (_work.Busy || _dialog) return false;
+        if (Blocked) return false;
         if (_editor.IsDirty)
         {
             string name = CatalogText.OneLine(_editor.Draft!.Text("title"), 80);
@@ -113,7 +115,7 @@ internal sealed partial class ArchivistWorkspace
     /// <returns>True when the draft is on the disk.</returns>
     internal async Task<bool> SaveDraft()
     {
-        if (!_editing || _work.Busy || _dialog || _catalog is not { } open || !_editor.IsDirty || !_editor.Check()) return false;
+        if (!_editing || Blocked || _catalog is not { } open || !_editor.IsDirty || !_editor.Check()) return false;
         var draft = _editor.Draft!;
         if (!draft.IsDirty) { _editor.ShowStatus(null); return false; } // an added tag that was already there
         var query = _query;
@@ -123,7 +125,7 @@ internal sealed partial class ArchivistWorkspace
         {
             string id = draft.Id ?? "";
             var written = _store.Commit(open, c => { if (draft.IsNew) id = c.Add(draft, DateTimeOffset.UtcNow); else c.Edit(draft, DateTimeOffset.UtcNow); }, token);
-            return (Loaded: Prepare(written, query, CancellationToken.None), Id: id);
+            return (Loaded: PrepareWritten(written, query), Id: id);
         }, done =>
         {
             _last = (draft.IsNew ? "nový záznam uložen, ID " : "uloženo, ID ") + CatalogText.OneLine(done.Id, 60);
@@ -134,20 +136,28 @@ internal sealed partial class ArchivistWorkspace
         });
         if (saved || IsDisposed) return saved;
         _editor.Lock(false);
-        _editor.ShowStatus("Neuloženo, koncept zůstává.", error: true);
+        // The draft is on the disk and only its display failed. Kept open it would offer to be saved once more.
+        if (_outcome == Outcome.Saved || _outcome == Outcome.SavedBefore && _unsure == (draft, draft.Revision)) { CloseEditor(); return true; }
+        if (_outcome == Outcome.Uncertain) _unsure = (draft, draft.Revision);
+        _editor.ShowStatus(_outcome switch
+        {
+            Outcome.Uncertain => "Není jisté, zda se uložilo. Koncept zůstává.",
+            Outcome.SavedBefore => "Uložené je předchozí znění, poslední změny ne.",
+            _ => "Neuloženo, koncept zůstává."
+        }, error: true);
         return false;
     }
 
     /// <summary>Deletes the shown record after a question that names it and everything that changes with it.</summary>
     internal async Task DeleteShown()
     {
-        if (_editing || _work.Busy || _dialog || _catalog is not { } open || ShownEntry is not { } entry) return;
+        if (_editing || Blocked || _catalog is not { } open || ShownEntry is not { } entry) return;
         using (var dialog = new DeleteDialog(_look, CatalogText.Title(entry.Item), entry.Id, open.Catalog.Impact(entry.Id)))
             if (Ask(dialog) != DialogResult.OK) return;
         var query = _query;
         string id = entry.Id;
         bool focused = _gallery.Focused;
-        if (await Run("Smazání záznamu", "Mažu záznam", (token, _) => Prepare(_store.Commit(open, c => c.Delete(id, DateTimeOffset.UtcNow), token), query, CancellationToken.None), done =>
+        if (await Run("Smazání záznamu", "Mažu záznam", (token, _) => PrepareWritten(_store.Commit(open, c => c.Delete(id, DateTimeOffset.UtcNow), token), query), done =>
         {
             _last = "smazán záznam " + CatalogText.OneLine(id, 60);
             _aside = null;

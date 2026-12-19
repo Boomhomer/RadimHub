@@ -11,11 +11,11 @@ namespace RadimHub.Modules.Archivist;
 /// </summary>
 public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
 {
-    internal const string Id = "Archivist";
+    public const string Id = "Archivist";
     private readonly Func<IDisposable>? _enterWriter;
     private ArchivistWorkspace? _screen;
     private HubTheme _theme;
-    private bool _disposed;
+    private bool _disposed, _frozen;
 
     public ArchivistModule() { }
 
@@ -34,6 +34,31 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
         if (_screen is not null) return;
         _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks);
         _screen.ApplyTheme(_theme == HubTheme.Dark);
+        if (_frozen) _screen.TryFreeze();
+    }
+
+    /// <summary>
+    /// Called on the UI thread before data of the application are restored. Null refuses the restore: an unsaved draft, a
+    /// running operation or an open dialog needs the user first. Disposing the result after a restore that did not happen
+    /// lets the module work again; after a restore that did, the module closes without saving anything.
+    /// </summary>
+    public IDisposable? TryFreezeForRestore()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_frozen || _screen is { } screen && !screen.TryFreeze()) return null;
+        _frozen = true;
+        return new RestoreFreeze(this);
+    }
+
+    private sealed class RestoreFreeze(ArchivistModule owner) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            if (owner._screen is { IsDisposed: false, InvokeRequired: true } screen) screen.BeginInvoke(Release); else Release();
+        }
+        private void Release() { owner._frozen = false; owner._screen?.Thaw(); }
     }
 
     public void ApplyTheme(HubTheme theme)

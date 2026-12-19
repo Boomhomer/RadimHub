@@ -450,6 +450,8 @@ internal sealed class TagEditor : Panel
     private readonly FlowLayoutPanel _suggestions = new() { Name = "ArchivistTagSuggestions", AccessibleName = "Návrhy štítků", Margin = Padding.Empty };
     private readonly FluentTextBox _text = new() { Name = "ArchivistTagText", AccessibleName = "Štítky oddělené čárkou", Visible = false, MaxLength = 100_000 };
     private readonly FluentButton _mode = new() { Name = "ArchivistTagMode", Text = "Jako text" };
+    private readonly Label _note = new() { Name = "ArchivistTagNote", AutoSize = false, UseMnemonic = false, Visible = false };
+    private readonly FluentButton _convert = new() { Name = "ArchivistTagConvert", Text = "Převést na seznam", Visible = false };
     private RecordDraft? _draft;
     private IReadOnlyList<string> _known = [];
     private DialogTheme _look = new(true);
@@ -460,13 +462,14 @@ internal sealed class TagEditor : Panel
     {
         Name = "ArchivistTagEditor";
         Margin = Padding.Empty;
-        Controls.AddRange([_chips, _add, _addButton, _suggestions, _text, _mode]);
+        Controls.AddRange([_note, _convert, _chips, _add, _addButton, _suggestions, _text, _mode]);
         for (int i = 0; i < Controls.Count; i++) Controls[i].TabIndex = i;
         _add.TextChanged += (_, _) => { if (!_loading) { BuildSuggestions(); Changed?.Invoke(); } };
         _add.KeyDown += (_, e) => { if (e.KeyData == Keys.Enter) { Flush(); e.Handled = e.SuppressKeyPress = true; } };
         _add.Leave += (_, _) => BeginInvokeFlush();
         _addButton.Click += (_, _) => { Flush(); _add.Focus(); };
         _text.TextChanged += (_, _) => { if (!_loading && _draft != null) { _draft.SetTagsText(_text.Text); Changed?.Invoke(); } };
+        _convert.Click += (_, _) => { _draft!.ConvertTags(); Build(); _add.Focus(); Changed?.Invoke(); };
         _mode.Click += (_, _) => { Flush(); _asText = !_asText; Build(); (_asText ? _text : _add).Focus(); };
     }
 
@@ -508,6 +511,7 @@ internal sealed class TagEditor : Panel
         if (_draft == null) return;
         Clear(_chips);
         var tags = _draft.Tags;
+        bool list = _draft.TagsStored == TagsShape.List;
         for (int i = 0; i < tags.Count; i++)
         {
             int index = i;
@@ -520,6 +524,15 @@ internal sealed class TagEditor : Panel
                 Changed?.Invoke();
             });
         }
+        if (!list) foreach (Control chip in _chips.Controls) chip.Enabled = false;
+        _note.Text = _draft.TagsStored switch
+        {
+            TagsShape.OldText => "Štítky jsou uložené postaru jako jeden text. Upravit je půjde po převodu na seznam; jednotlivé štítky se přitom nezmění ani nesloučí.",
+            TagsShape.Unusual => $"Štítky mají neobvyklou podobu {CatalogText.OneLine(_draft.Text("tags"), 60)}. Zachová se beze změny.",
+            _ => _draft.TagsMixed ? "Seznam obsahuje i hodnoty, které nejsou text. Zůstanou, kde jsou." : ""
+        };
+        _note.Visible = _note.Text.Length > 0;
+        _convert.Visible = _draft.TagsStored == TagsShape.OldText;
         bool fits = _draft.TagsFitText;
         if (!fits) _asText = false;
         _mode.Text = _asText ? "Jednotlivě" : "Jako text";
@@ -527,7 +540,8 @@ internal sealed class TagEditor : Panel
         _mode.Enabled = fits;
         _loading = true; _text.Text = string.Join(", ", tags); _loading = false;
         _chips.Visible = !_asText && tags.Count > 0;
-        _add.Visible = _addButton.Visible = !_asText;
+        _add.Visible = _addButton.Visible = list && !_asText;
+        _mode.Visible = list;
         _text.Visible = _asText;
         BuildSuggestions();
     }
@@ -564,6 +578,7 @@ internal sealed class TagEditor : Panel
     public void Fit(int width)
     {
         _width = width;
+        bool list = _draft is not { TagsStored: not TagsShape.List };
         int y = 0, row = LogicalToDeviceUnits(ControlTokens.Height), gap = LogicalToDeviceUnits(6), side = LogicalToDeviceUnits(76), mode = LogicalToDeviceUnits(96);
         void Flow(FlowLayoutPanel panel)
         {
@@ -578,7 +593,18 @@ internal sealed class TagEditor : Panel
             panel.SetBounds(0, y, width + gap, height + panel.Controls[0].Height + gap);
             y = panel.Bottom;
         }
+        if (_note.Text.Length > 0)
+        {
+            _note.SetBounds(0, y, width, TextRenderer.MeasureText(_note.Text, _note.Font, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height);
+            y = _note.Bottom + gap;
+        }
         Flow(_chips);
+        if (!list)
+        {
+            if (_draft!.TagsStored == TagsShape.OldText) { _convert.SetBounds(0, y, Math.Min(width, LogicalToDeviceUnits(160)), row); y += row + gap; }
+            Size = new(width, y);
+            return;
+        }
         _mode.SetBounds(width - mode, y, mode, row);
         _text.SetBounds(0, y, width - mode - gap, row);
         _addButton.SetBounds(width - mode - gap - side, y, side, row);
@@ -593,8 +619,9 @@ internal sealed class TagEditor : Panel
     private void Theme()
     {
         var tokens = _look.Tokens;
-        BackColor = _chips.BackColor = _suggestions.BackColor = tokens.Canvas;
+        BackColor = _chips.BackColor = _suggestions.BackColor = _note.BackColor = tokens.Canvas;
+        _note.ForeColor = tokens.Muted;
         foreach (var box in (FluentTextBox[])[_add, _text]) { box.BackColor = tokens.Raised; box.ForeColor = tokens.Text; box.Accent = _look.Accent; }
-        foreach (var button in _chips.Controls.OfType<FluentButton>().Concat(_suggestions.Controls.OfType<FluentButton>()).Append(_addButton).Append(_mode)) _look.Apply(button, tokens.Canvas);
+        foreach (var button in _chips.Controls.OfType<FluentButton>().Concat(_suggestions.Controls.OfType<FluentButton>()).Append(_addButton).Append(_mode).Append(_convert)) _look.Apply(button, tokens.Canvas);
     }
 }

@@ -272,7 +272,7 @@ internal sealed class GalleryView : ScrollableControl
             int caption = SmallLine + Px(4);
             DocumentMark.Draw(g, new(band.X, band.Y + Px(4), band.Width, Math.Max(1, band.Height - caption - Px(6))), CatalogSearch.TypeOf(item), muted);
             g.SmoothingMode = SmoothingMode.Default;
-            TextRenderer.DrawText(g, state, Small, new Rectangle(band.X + Px(4), band.Bottom - caption, band.Width - Px(8), SmallLine), entry.Images == ImageEvidence.Missing && !contrast ? tokens.Error : muted, Line | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, state, Small, new Rectangle(band.X + Px(4), band.Bottom - caption, band.Width - Px(8), SmallLine), muted, Line | TextFormatFlags.HorizontalCenter);
             if (selected)
             {
                 int size = Px(20);

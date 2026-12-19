@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using RadimHub.Archivist;
 
 /// <summary>Regressions of the independent review of AR-04: RV-02 the safety of a save, RV-03 the recognition of an outside change.</summary>
@@ -12,6 +13,10 @@ internal static partial class Program
         ("AR04-RV-02 a new catalogue creates nothing behind a redirected data folder", RootBehindLink),
         ("AR04-RV-02 the last moment: a name exchanged right before the replacement is reported, not called a success", LastMoment),
         ("AR04-RV-02 after the replacement a cancellation is too late and a failure says that the file exists", AfterReplacement),
+        ("AR05A-RV-02 a replacement reported as failed although it took place is a save; the new catalogue is never removed", ReportedFailure),
+        ("AR05A-RV-02 an uncertain result is not a success and another attempt never adds the record twice", UncertainResult),
+        ("AR05A-RV-05 repeated names are found at every level and in every spelling, equal names of different objects are not", RepeatedNames),
+        ("AR05A-RV-05 the copy for a save is read without a second validation only for the very bytes that were opened", KnownBytes),
         ("AR04-RV-02 a commit changes only its own copy; every failure keeps the opened catalogue usable", CommitKeepsState),
         ("AR04-RV-02 eight commits at once: one wins, after reopening every change gets in", ConcurrentCommits),
         ("AR04-RV-03 a change with the same length and time, in the evidence alone or through a link is found", OutsideContent)
@@ -188,6 +193,76 @@ internal static partial class Program
         Equal("bez kontroly", Titled(Store().Open("Katalog")), "the file exists");
         Refused("changedOutside", () => Store().Commit(open, _ => { }));
     }
+
+    private static void ReportedFailure()
+    {
+        // Access denied is also what a retry waits for; a second attempt would meet the new file and call it a foreign one.
+        foreach (Exception late in (Exception[])[new IOException("simulated"), new UnauthorizedAccessException(), new IOException("simulated", unchecked((int)0x80070020))])
+        {
+            StoreImport(fixture: "typical.json", name: "K" + late.GetHashCode());
+            var open = Store().Open("K" + late.GetHashCode());
+            int records = open.Catalog.Records.Count, attempts = 0;
+            var saved = Store(new(Step: (step, _) => { if (step == "replaced") { attempts++; throw late; } })).Commit(open, Added);
+            var disk = Store().Open(open.Name);
+            Check(attempts == 1 && saved.Catalog.Records.Count == records + 1 && disk.Catalog.ToBytes().AsSpan().SequenceEqual(saved.Catalog.ToBytes()) && Leftovers(open.Name).Length == 0, $"{late.GetType().Name}: attempts {attempts}");
+            Equal(records + 2, Store().Commit(saved, Added).Catalog.Records.Count, "work goes on");
+        }
+    }
+
+    private static void Added(NativeCatalog catalog) { var draft = RecordDraft.New(); draft.SetText("title", "jednou"); catalog.Add(draft, DateTimeOffset.UnixEpoch); }
+
+    private static void UncertainResult()
+    {
+        StoreImport(fixture: "typical.json");
+        var open = Store().Open("Katalog");
+        int records = open.Catalog.Records.Count;
+        int Titled() => Store().Open("Katalog").Catalog.Items.Count(i => i.Title == "jednou");
+        // Neither the system nor the file says what happened, but the disk does: it is a save.
+        OutputHooks lost(Action? then = null) => new(Step: (step, _) => { if (step == "replaced") throw new IOException("simulated"); if (step == "where") { then?.Invoke(); throw new IOException("simulated"); } });
+        open = Store(lost()).Commit(open, Added);
+        Check(open.Catalog.Records.Count == records + 1 && Titled() == 1 && Leftovers().Length == 0, "found on the disk");
+        // The disk does not answer either. The draft may be sent again: the first attempt is recognised, nothing is added twice.
+        FileStream? foreign = null;
+        var busy = new CatalogStore(At("modul"), () => new Release(() => foreign = new(StorePath("catalog.json"), FileMode.Open, FileAccess.Read, FileShare.None)), lost());
+        var error = Caught(() => busy.Commit(open, Added));
+        foreign!.Dispose();
+        Check(error is MigrationException { Code: "saveUncertain", Published: false } && Titled() == 2, "uncertain: " + error);
+        error = Caught(() => Store().Commit(open, Added));
+        Check(error is MigrationException { Code: "alreadySaved" } && Titled() == 2, "the second attempt: " + error);
+        // Nothing was replaced: the same attempt succeeds.
+        open = Store().Open("Katalog");
+        Refused("saveUncertain", () => Store(new(Step: (step, _) => { if (step is "replace") { } if (step == "replaced") throw new IOException("x"); if (step == "where") throw new IOException("x"); }), gate: () => new Release(() => File.WriteAllBytes(StorePath("catalog.json"), [.. CatalogBytes(), (byte)'\n']))).Commit(open, Added));
+        Refused("changedOutside", () => Store().Commit(open, Added)); // someone else wrote after the uncertain save
+        Equal(3, Titled(), "nothing more");
+    }
+
+    private static void RepeatedNames()
+    {
+        string name = new('d', 80), escaped = "\\u0078";
+        foreach (string valid in (string[])["""[{"x":1},{"x":2},{"x":{"x":{"x":1}},"y":[{"x":1,"y":2},{"x":3}]}]""", "{\"" + name + "\":{\"" + name + "\":1}}", """{"a":{"b":1},"b":{"a":1},"c":[],"d":{}}"""]) StrictJson.Parse(Utf8(valid));
+        foreach (string invalid in (string[])["""{"x":1,"x":2}""", """{"a":{"x":1},"b":{"x":1,"y":{"x":1},"x":2}}""", """[{"x":1},{"y":1,"y":2}]""", "{\"x\":1,\"" + escaped + "\":2}", "{\"" + escaped + "\":1,\"x\":2}", "{\"" + name + "\":1,\"" + name + "\":2}", """{"a":{"b":{}},"a":1}"""])
+            Refused("duplicateName", () => StrictJson.Parse(Utf8(invalid)));
+        Refused("unpairedSurrogate", () => StrictJson.Parse(Utf8("{\"\\ud800\":1}")));
+    }
+
+    private static void KnownBytes()
+    {
+        var open = StoreImport();
+        byte[] original = CatalogBytes();
+        Check(StrictJson.Identical(NativeCatalog.Load(original).Root, NativeCatalog.LoadKnown(original).Root) && original.AsSpan().SequenceEqual(NativeCatalog.LoadKnown(original).ToBytes(1)), "the same document");
+        // A damaged or repeated content is another content, so it is refused before anything reads it.
+        foreach (byte[] other in (byte[][])[[.. original, (byte)'x'], Utf8("""{"format":1,"format":2}"""), []]) { File.WriteAllBytes(StorePath("catalog.json"), other); Refused("changedOutside", () => Store().Commit(open, _ => throw new InvalidOperationException("the change was asked for"))); }
+        File.WriteAllBytes(StorePath("catalog.json"), original);
+        // The result is still read completely: what the change breaks never gets to the disk.
+        Refused("invalidNative", () => Store().Commit(open, c => c.Records.Add((JsonNode)c.Records[0]!.DeepClone())));
+        Refused("tooDeep", () => Store().Commit(open, c => { JsonNode deep = new JsonArray(); for (int i = 0; i < 80; i++) deep = new JsonArray(deep); c.Items.First().Set("hloubka", deep); }));
+        Check(original.AsSpan().SequenceEqual(CatalogBytes()) && Leftovers().Length == 0, "something was written");
+        // A catalogue saved by another editor with the mark of the encoding can be worked with as well.
+        File.WriteAllBytes(StorePath("catalog.json"), [0xEF, 0xBB, 0xBF, .. original]);
+        Equal("značka", Titled(Store().Commit(Store().Open("Katalog"), c => c.Items.First().Set("title", "značka"))), "with a mark");
+    }
+
+    private sealed class Release(Action action) : IDisposable { public void Dispose() => action(); }
 
     private static void CommitKeepsState()
     {

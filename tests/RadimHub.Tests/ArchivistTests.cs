@@ -51,6 +51,10 @@ internal static partial class ArchivistTests
         Ui("AR-05A-04: deletion names its impact, can be refused, moves to the neighbour and leaves undecided links", DeleteRecords);
         Ui("AR-05A-05: the media folder of a catalogue is chosen, refused, unavailable, forgotten and survives a restart; a silent disk holds nothing", MediaFolder);
         Ui("AR-05A-06: the whole journey from a clean profile to a restart changes exactly what was asked", Journey);
+        Ui("AR-05A-FIX RV-01: a restore is refused over an unsaved draft, a running save and an open dialog; a clean module freezes and thaws", RestoreKeepsDraft);
+        Ui("AR-05A-FIX RV-02: a failure before, after and at the replacement is told apart; no record is created twice", SaveOutcomes);
+        Ui("AR-05A-FIX RV-03: tags of an unusual shape survive every other edit; an old text becomes a list only on request", StrangeTags);
+        Ui("AR-05A-FIX RV-04: an image not found by the import is history; another media folder neither confirms nor changes it", HistoricalMedia);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)
@@ -75,6 +79,7 @@ internal static partial class ArchivistTests
         private readonly ShellComposition _composition;
         public MainForm Shell { get; }
         public TaskService Tasks => _composition.Tasks;
+        public ShellComposition Composition => _composition;
         public ArchivistWorkspace View => All(Shell).OfType<ArchivistWorkspace>().Single();
 
         public Session(Env env, bool open = true, Size? size = null)
@@ -132,20 +137,20 @@ internal static partial class ArchivistTests
         public void Dispose()
         {
             // A failed test may leave a draft; its question must not wait for a person.
-            foreach (var view in All(Shell).OfType<ArchivistWorkspace>()) view.ShowOverride = _ => DialogResult.No;
+            foreach (var view in All(Shell).OfType<ArchivistWorkspace>()) { view.ShowOverride = _ => DialogResult.No; Pump(() => !view.Busy); }
             if (!Shell.IsDisposed) Shell.Close();
-            Pump(() => Shell.IsDisposed);
+            Pump(() => Shell.IsDisposed, "the Shell did not close: " + (typeof(MainForm).GetField("_status", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(Shell) as Control)?.Text);
             Tasks.Dispose();
         }
     }
 
     private static IEnumerable<Control> All(Control root) => root.Controls.Cast<Control>().SelectMany(c => new[] { c }.Concat(All(c)));
     private static T Find<T>(Control root, string name) where T : Control => All(root).OfType<T>().Single(c => c.Name == name);
-    private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
-    private static void Pump(Func<bool> ready)
+    private static void Check(bool condition, string message) { if (!condition) Console.Error.WriteLine("  ✗ " + message); if (!condition) throw new InvalidOperationException(message); }
+    private static void Pump(Func<bool> ready, string message = "UI timeout")
     {
         var watch = Stopwatch.StartNew();
-        while (!ready()) { Check(watch.Elapsed < TimeSpan.FromSeconds(60), "UI timeout"); Application.DoEvents(); Thread.Sleep(2); }
+        while (!ready()) { Check(watch.Elapsed < TimeSpan.FromSeconds(60), message); Application.DoEvents(); Thread.Sleep(2); }
         Application.DoEvents();
     }
     private static string Snapshot(string folder) => !Directory.Exists(folder) ? "" : string.Join('\n', Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".write.lock", StringComparison.Ordinal))

@@ -153,7 +153,7 @@ internal static partial class ArchivistTests
             view.Ask(view.Query.Reset()); Answered(session);
         }
         // Nothing found: said in the gallery and in the detail, and one button leads back.
-        Filter(session, "Images", "Prokazatelně");
+        Filter(session, "Images", "Nenalezené");
         Check(view.Selection.Results.Count == 0 && view.Detail.Report.ToString().StartsWith("Nic nenalezeno", StringComparison.Ordinal) && view.FoundText == "Odpovídá 0 z 650" && view.Selection.Current == null, "nothing found");
         if (_screenshots != null) Capture(session.Shell, "ar05a-nothing-dark");
         Find<FluentButton>(view, "ArchivistResetFilters").PerformClick(); Application.DoEvents(); Answered(session);
