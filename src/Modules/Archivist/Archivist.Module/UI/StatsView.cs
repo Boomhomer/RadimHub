@@ -418,7 +418,8 @@ internal sealed class StatsView : Panel
 
             y += LogicalToDeviceUnits(6);
             AddSubheading(card, "TOP kombinace štítků (2+)", pad, ref y, innerW);
-            if (s.TopTagPairs.Count == 0) AddMutedLine(card, "Žádná kombinace dvou štítků se neopakuje alespoň dvakrát.", pad, ref y, innerW);
+            if (s.TagPairsUnavailable) AddMutedLine(card, "Kombinace štítků nebyly vyhodnoceny kvůli mimořádně velkému počtu štítků na záznamech.", pad, ref y, innerW);
+            else if (s.TopTagPairs.Count == 0) AddMutedLine(card, "Žádná kombinace dvou štítků se neopakuje alespoň dvakrát.", pad, ref y, innerW);
             else
             {
                 int max = s.TopTagPairs[0].Count;

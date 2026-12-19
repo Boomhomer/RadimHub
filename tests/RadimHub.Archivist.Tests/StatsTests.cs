@@ -10,6 +10,8 @@ internal static partial class Program
         ("AR-05C-02: unusual values, no double-counting, and read-only catalog invariant", StatsUnusualAndReadOnly),
         ("AR-05C-02: statistics update after add, edit, delete and bulk changes", StatsUpdates),
         ("AR-05C-02: new drill-down filter chips active/without/reset", StatsQueryChips),
+        ("AR-05C-RV-01: exact tag pairs across 63/64/65+ tags, mixed records, duplicates, order independence and TOP 5", StatsTagPairsExact),
+        ("AR-05C-RV-01: dense high-tag bitset branch-and-bound matches exact gallery counts and honors cancellation", StatsTagPairsDenseBitset),
     ];
 
     private static void StatsEmpty()
@@ -224,5 +226,125 @@ internal static partial class Program
         Check(q.Without("year", "1918..1945") is { YearMin: null, YearMax: null }, "remove year range");
         Check(!q.Without("singleCity", "yes").SingleCityOnly, "remove singleCity");
         Equal(0, q.Reset().Active.Count, "reset clears all");
+    }
+
+    private static void StatsTagPairsExact()
+    {
+        // Build records with 63, 64, 65, and 80 unique tags, plus normal 2-tag records sharing tags beyond index 64.
+        static string JsonTags(IEnumerable<string> tags) => "[" + string.Join(',', tags.Select(t => $"\"{t}\"")) + "]";
+
+        var t63 = Enumerable.Range(1, 63).Select(i => $"T{i:D3}").ToList();
+        var t64 = Enumerable.Range(1, 64).Select(i => $"T{i:D3}").ToList();
+        var t65 = Enumerable.Range(1, 65).Select(i => $"T{i:D3}").ToList();
+        // Record with 80 unique tags + duplicate normalized variants of late tags ("  z_late1 ", "Z_LATE1", "z_late2")
+        var t80a = Enumerable.Range(1, 78).Select(i => $"U{i:D3}").Concat(["z_late1", "  Z_LATE1 ", "z_late2", "Z_Late2"]).ToList();
+        var t80b = Enumerable.Range(1, 78).Select(i => $"V{i:D3}").Concat(["z_late1", "z_late2"]).ToList();
+        // Reversed order version of t80a/t80b for order-independence test
+        var t80aRev = Enumerable.Reverse(t80a).ToList();
+        var t80bRev = Enumerable.Reverse(t80b).ToList();
+
+        // Late pair (z_late1 + z_late2) appears in 2 large (80-tag) records AND 3 normal records = 5 total (should be #1!)
+        // Mixed pair (T064 + T065) appears in t65 + 2 normal records = 3 total
+        // Pair (T001 + T063) appears in t63, t64, t65 = 3 total
+        // Pair (T001 + T002) appears in t63, t64, t65, plus 1 normal = 4 total (should be #2!)
+        string BuildJson(List<string> r4, List<string> r5) => $$"""
+        {
+          "version": "1.7.0",
+          "postcards": [
+            { "id": "R01", "tags": {{JsonTags(t63)}} },
+            { "id": "R02", "tags": {{JsonTags(t64)}} },
+            { "id": "R03", "tags": {{JsonTags(t65)}} },
+            { "id": "R04", "tags": {{JsonTags(r4)}} },
+            { "id": "R05", "tags": {{JsonTags(r5)}} },
+            { "id": "R06", "tags": ["z_late1", "z_late2"] },
+            { "id": "R07", "tags": ["Z_LATE1", "z_late2", "z_late1"] },
+            { "id": "R08", "tags": ["z_late2", "z_late1"] },
+            { "id": "R09", "tags": ["T001", "T002"] },
+            { "id": "R10", "tags": ["T064", "T065"] },
+            { "id": "R11", "tags": ["T064", "T065"] },
+            { "id": "R12", "tags": ["Alpha", "Beta"] },
+            { "id": "R13", "tags": ["Alpha", "Beta"] },
+            { "id": "R14", "tags": ["Alpha", "Beta"] },
+            { "id": "R15", "tags": ["Alpha", "Beta"] }
+          ]
+        }
+        """;
+
+        var cat1 = FromJson(BuildJson(t80a, t80b));
+        var search1 = new CatalogSearch(cat1);
+        var stats1 = new CatalogStats(cat1, search1);
+
+        Check(!stats1.TagPairsUnavailable, "exact computation must not mark unavailable");
+        Equal(5, stats1.TopTagPairs.Count, "TOP 5 pairs returned");
+
+        // #1 must be z_late1 + z_late2 with exact count 5 (2 from 80-tag records + 3 from normal records, no double-count from duplicates)
+        Equal("z_late1", stats1.TopTagPairs[0].FirstKey, "top1 first");
+        Equal("z_late2", stats1.TopTagPairs[0].SecondKey, "top1 second");
+        Equal(5, stats1.TopTagPairs[0].Count, "top1 count (beyond old 64-tag limit + mixed records)");
+
+        // #2 and #3: Alpha+Beta (4) and T001+T002 (4), ordered by Czech label ("Alpha" < "T001")
+        Equal("alpha", stats1.TopTagPairs[1].FirstKey, "top2 alpha");
+        Equal("beta", stats1.TopTagPairs[1].SecondKey, "top2 beta");
+        Equal(4, stats1.TopTagPairs[1].Count, "top2 count");
+        Equal("t001", stats1.TopTagPairs[2].FirstKey, "top3 t001");
+        Equal("t002", stats1.TopTagPairs[2].SecondKey, "top3 t002");
+        Equal(4, stats1.TopTagPairs[2].Count, "top3 count");
+
+        // Exact 1:1 gallery parity for every displayed pair
+        foreach (var p in stats1.TopTagPairs)
+            Equal(p.Count, search1.Run(new() { Tags = [p.FirstKey, p.SecondKey] }).Count, $"1:1 gallery parity for {p.FirstKey}+{p.SecondKey}");
+
+        // Order independence: reversed tag arrays yield identical TOP 5
+        var cat2 = FromJson(BuildJson(t80aRev, t80bRev));
+        var stats2 = new CatalogStats(cat2, new CatalogSearch(cat2));
+        Equal(stats1.TopTagPairs.Count, stats2.TopTagPairs.Count, "order independence count");
+        for (int i = 0; i < stats1.TopTagPairs.Count; i++)
+            Equal(stats1.TopTagPairs[i], stats2.TopTagPairs[i], $"order independence item {i}");
+    }
+
+    private static void StatsTagPairsDenseBitset()
+    {
+        // 450 records * 100 frequent tags/record => directOps = 450 * 4950 = 2,227,500 (> DirectPairThreshold 2,000,000),
+        // exercising Strategy B (ulong[] bitset + frequency-sorted branch-and-bound).
+        // Add 2 extra tags ("lateA", "lateB") at positions 99 and 100 on all 450 records + 5 normal records = 455 total.
+        var sb = new System.Text.StringBuilder("{\"version\":\"1.7.0\",\"postcards\":[");
+        var common98 = Enumerable.Range(1, 98).Select(i => $"F{i:D3}").ToArray();
+        for (int r = 0; r < 450; r++)
+        {
+            if (r > 0) sb.Append(',');
+            sb.Append($"{{\"id\":\"D{r + 1:D4}\",\"tags\":[");
+            for (int t = 0; t < 98; t++)
+            {
+                if (t > 0) sb.Append(',');
+                // Slightly stagger frequency so F001..F098 have < 450
+                string tag = (r < 440 || t < 50) ? common98[t] : $"Alt{t:D3}";
+                sb.Append('"').Append(tag).Append('"');
+            }
+            sb.Append(",\"lateA\",\"lateB\"]}");
+        }
+        for (int r = 0; r < 5; r++)
+            sb.Append($",{{\"id\":\"N{r + 1:D4}\",\"tags\":[\"lateA\",\"lateB\"]}}");
+        sb.Append("]}");
+
+        var catalog = FromJson(sb.ToString());
+        var search = new CatalogSearch(catalog);
+        var stats = new CatalogStats(catalog, search);
+
+        Check(!stats.TagPairsUnavailable, "dense bitset must succeed within budget");
+        Equal(5, stats.TopTagPairs.Count, "dense bitset TOP 5");
+        Equal("latea", stats.TopTagPairs[0].FirstKey, "dense top1 latea");
+        Equal("lateb", stats.TopTagPairs[0].SecondKey, "dense top1 lateb");
+        Equal(455, stats.TopTagPairs[0].Count, "dense top1 exact count 455");
+
+        foreach (var p in stats.TopTagPairs)
+            Equal(p.Count, search.Run(new() { Tags = [p.FirstKey, p.SecondKey] }).Count, $"dense 1:1 gallery parity for {p.FirstKey}+{p.SecondKey}");
+
+        // Verify CancellationToken is respected
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        bool cancelled = false;
+        try { _ = new CatalogStats(catalog, search, token: cts.Token); }
+        catch (OperationCanceledException) { cancelled = true; }
+        Check(cancelled, "CatalogStats must respect CancellationToken");
     }
 }

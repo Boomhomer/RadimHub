@@ -39,7 +39,7 @@ Rozsah funkční parity (`P-31`, `P-32`):
 
 1. **Jednotná normalizace měst a štítků (1:1 shoda):** 1.7.0 v některých případech porovnával text města při seskupování jinak než ve filtru galerie. Nativní `CatalogStats` sdílí přesné normalizované klíče s `CatalogSearch`, takže proklik vždy vrátí stejný počet záznamů jako statistika.
 2. **Proklik období (`category`):** Kromě typů dokumentů jsou v záložce *Období* klikatelné i řádky období, protože filtr období už v nativní galerii existuje a je viditelně odstranitelný.
-3. **Omezení dvojic štítků na jeden extrémní záznam:** Při výpočtu dvojic na jednom záznamu je pro ochranu proti kvadratické explozi u synteticky patologických dat uvažováno nejvýše prvních 64 unikátních štítků jednoho záznamu. Běžných záznamů se omezení nedotýká.
+3. **Ochrana proti extrémní kombinatorice štítků:** Viz [AR-05C-REVIEW-FIX (RV-01)](#8-ar-05c-review-fix--nálezy-nezávislého-review) níže – původní tiché omezení na 64 štítků bylo odstraněno a nahrazeno přesným adaptivním výpočtem bez tiché ztráty dat.
 4. **Nativní desktopové UI:** Místo webového layoutu použit nativní Fluent design RadimNexusu (KPI dlaždice, karty s pruhovými grafy a přepínače záložek).
 
 ## 5. Kvalifikace, výkon a vizuální kontrola (AR-05C-05)
@@ -81,3 +81,37 @@ Z reálného Release sestavení byly pořízeny a prohlédnuty snímky ve světl
 - Obrázkové náhledy, mapy, tisk a Backup V2 patří do následujících neschválených etap (`AR-06A` a další).
 
 **Autorský verdikt pro nezávislé review AR-05C:** **GO** (na syntetických datech v izolovaném kandidátu; ostrá migrace a vydání zůstávají mimo rozsah etapy).
+
+## 8. AR-05C-REVIEW-FIX – nálezy nezávislého review
+
+Navazuje na commit `c3c7d78ee45a9ea2f6eef687491b93798853df4c`.
+
+### RV-01 – Nepřesné počty kombinací štítků
+
+- **Stav:** Potvrzeno a opraveno.
+- **Příčina:** Původní implementace v `CatalogStats.cs` zkracovala seznam unikátních štítků jednoho záznamu na prvních 64 položek (`Math.Min(recordTags.Count, 64)`). U záznamů s 65+ štítky mohla tiše vynechat platné dvojice za limitem, čímž mohla vzniknout odchylka od skutečného počtu výsledků galerie a zkreslení pořadí TOP 5.
+- **Zvolený algoritmus (`CatalogStats.ComputeTopTagPairs`):**
+  1. **Přesné prořezání frekvencí 1:** Do výpočtu dvojic vstupují pouze štítky s celkovým výskytem `>= 2` (osamělé štítky nemohou tvořit dvojici s počtem `>= 2`). Každý záznam má `TagKeys` již deduplikované podle stejné normalizace jako `CatalogSearch` (`Trim().ToLowerInvariant()`), takže každá dvojice je započítána nejvýše jednou za záznam a výsledek je nezávislý na pořadí štítků.
+  2. **Strategie A (přímá akumulace s `long` klíčem):** Pro běžné a řídké katalogy (`directOps <= 2 000 000`) sčítá dvojice celočíselných ID (`((long)idA << 32) | (uint)idB`) přes `CollectionsMarshal.GetValueRefOrAddDefault`, bez alokací řetězcových n-tic.
+  3. **Strategie B (bitové vektory `ulong[]` + přesný branch-and-bound):** Pro husté katalogy s vysokým počtem štítků na záznamech (`directOps > 2 000 000`) sestaví kompaktní bitsety pro aktivní záznamy, seřadí štítky sestupně podle frekvence a počítá průniky přes `BitOperations.PopCount`. Horní mez `activeFreqs[i] < minTop5` a `activeFreqs[j] < minTop5` (ostré `<`, takže všechny shody na hraně TOP 5 jsou vyhodnoceny pro deterministické české řazení) zaručuje 100% matematickou přesnost.
+  4. **Omezení a bezpečnostní pojistka:** Výpočet respektuje `CancellationToken` v každém kroku. Pouze při extrémně patologickém rozdělení překračujícím rozpočet `MaxExactPairWork = 50 000 000` slovních operací nastaví `TagPairsUnavailable = true` a vrátí prázdný seznam (`TopTagPairs = []`) místo neúplných čísel; `StatsView` v takovém případě zobrazí jasné upozornění.
+- **Regresní testy (Release):**
+  - `RadimHub.Archivist.Tests --only=AR-05C`: **7 PASS, 0 FAIL, 0 SKIP** – včetně nových sad `AR-05C-RV-01` (záznamy s 63, 64, 65 a 80 štítky, dvojice za původním limitem 64, kombinace v běžných i rozsáhlých záznamech, duplicitní/normalizované varianty, nezávislost na pořadí štítků, TOP 5 řazení, 1:1 shoda s galerií, strategie B nad 450 × 100 štítky a `CancellationToken`).
+  - `RadimHub.Tests --archivist --only=AR-05C`: **4 PASS, 0 FAIL**.
+
+### Srovnání výkonu po opravě RV-01 (Release, UI end-to-end)
+
+| Scénář | První otevření (před → po) | Aktualizace (před → po) | Proklik do galerie (před → po) | Paměť (managedDelta / WS) |
+| --- | --- | --- | --- | --- |
+| **3 000 záznamů** | 239 ms → **282 ms** | 292 ms → **337 ms** | 114 ms → **245 ms** | ~32 MB / 165 MB |
+| **10 000 záznamů** | 208 ms → **318 ms** | 263 ms → **259 ms** | 134 ms → **225 ms** | ~83 MB / 302 MB |
+| **Zátěž 500 záznamů × 100 štítků** *(nový, Strategie B)* | **189 ms** | – | **143 ms** *(proklik TOP dvojice 500/500)* | – |
+
+### Doplňková autorská kontrola AR-05C
+
+Prověřena shoda všech kliknutelných statistik s `CatalogSearch.Run`, normalizace měst/zemí/štítků, hraniční roky (`1917`/`1918`, `1945`/`1946`) a neplatné formáty let, GPS, úplnost údajů, stavy `isPosted`, použité/nepoužité definice štítků, živá aktualizace po změnách katalogu, viditelnost a odstranitelnost čipů filtrů i ochrana rozpracovaných konceptů (`LeaveDraft`). Nebyla nalezena žádná další vada.
+
+### Aktualizovaný kandidát a verdikt pro opakované review
+
+- Izolovaný kandidát `artifacts/ar05c/run-candidate.cmd` znovu publikován v Release win-x64, ověřen guard bez `RADIMHUB_AR05C_ROOT` (`ExitCode = 64`), start i čisté ukončení (`ExitCode = 0`).
+- **Autorský verdikt pro opakované nezávislé review AR-05C:** **GO**.

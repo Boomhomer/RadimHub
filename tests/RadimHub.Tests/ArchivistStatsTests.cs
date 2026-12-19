@@ -270,6 +270,56 @@ internal static partial class ArchivistTests
             Check(swRefresh.ElapsedMilliseconds < 2500, $"refresh too slow for {count}: {swRefresh.ElapsedMilliseconds}ms");
             Check(swDrill.ElapsedMilliseconds < 2500, $"drill-down too slow for {count}: {swDrill.ElapsedMilliseconds}ms");
         }
+
+        // High-tag stress scenario (RV-01): 500 records with 100 tags each (exercises Strategy B bitset branch-and-bound in UI)
+        {
+            using var env = new Env();
+            string file = Path.Combine(env.Root, "synth-tagstress.json");
+            WriteHighTagStressCatalog(file, 500, 100);
+
+            using var session = new Session(env, size: new(1280, 860));
+            session.Import(file, "PerfTagStress");
+            var view = session.View;
+
+            var swOpen = Stopwatch.StartNew();
+            Find<ModuleNavigationItem>(view, "ArchivistNavStats").PerformClick();
+            Pump(() => view.Shown == ArchivistWorkspace.Place.Stats && view.StatsPage.CurrentStats?.TotalRecords == 500);
+            swOpen.Stop();
+
+            var stats = view.StatsPage.CurrentStats!;
+            Check(!stats.TagPairsUnavailable && stats.TopTagPairs.Count == 5, "tag stress produced exact TOP 5");
+            var top = stats.TopTagPairs[0];
+
+            var swDrill = Stopwatch.StartNew();
+            ClickStat(view.StatsPage, $"StatRow_TagPair_{top.FirstKey}_{top.SecondKey}");
+            Pump(() => view.Shown == ArchivistWorkspace.Place.Catalog && !view.Searching);
+            swDrill.Stop();
+            Check(view.Selection.Results.Count == top.Count, $"tag stress 1:1 pair drill-down mismatch: expected {top.Count}, got {view.Selection.Results.Count}");
+
+            Console.WriteLine($"  PERF AR-05C (500 records x 100 tags): firstOpen={swOpen.ElapsedMilliseconds}ms, pairDrillDown={swDrill.ElapsedMilliseconds}ms, topPair={top.FirstLabel}+{top.SecondLabel} ({top.Count})");
+            Check(swOpen.ElapsedMilliseconds < 2500, $"tag stress first open too slow: {swOpen.ElapsedMilliseconds}ms");
+        }
+    }
+
+    private static void WriteHighTagStressCatalog(string path, int records, int tagsPerRecord)
+    {
+        using var sw = new StreamWriter(path, false, new UTF8Encoding(false));
+        sw.Write("{\"version\":\"1.7.0\",\"postcards\":[");
+        for (int i = 0; i < records; i++)
+        {
+            if (i > 0) sw.Write(',');
+            sw.Write($"{{\"id\":\"T{i + 1:D5}\",\"documentType\":\"postcard\",\"title\":\"Stres {i + 1}\",\"city\":\"Brno\",\"country\":\"Česko\",\"year\":\"1920\",\"tags\":[");
+            for (int t = 0; t < tagsPerRecord - 2; t++)
+            {
+                if (t > 0) sw.Write(',');
+                // Mix of frequent tags and record-varying tags
+                int tagId = (t < 70) ? t : (t + (i % 40));
+                sw.Write($"\"Tag{tagId:D3}\"");
+            }
+            // Two late tags beyond index 64 present on all records
+            sw.Write(",\"ZaverA\",\"ZaverB\"]}");
+        }
+        sw.Write("]}");
     }
 
     private static void WriteSyntheticCatalog(string path, int count)

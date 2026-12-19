@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -24,6 +26,8 @@ public sealed record UnusedTagDefinition(string Name, TagStyle Style, bool Unusu
 public sealed class CatalogStats
 {
     private static readonly StringComparer Czech = StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), ignoreCase: true);
+    private const long DirectPairThreshold = 2_000_000;
+    private const long MaxExactPairWork = 50_000_000;
 
     public int TotalRecords { get; }
     public int TotalCountries { get; }
@@ -76,6 +80,8 @@ public sealed class CatalogStats
     public IReadOnlyList<StatBucket> LonelyTags { get; }
     public IReadOnlyList<StatBucket> TopTags { get; }
     public IReadOnlyList<TagPairStat> TopTagPairs { get; }
+    /// <summary>True only when an adversarial tag distribution exceeded the exact-work budget; in that case <see cref="TopTagPairs"/> is empty rather than incomplete.</summary>
+    public bool TagPairsUnavailable { get; }
     public IReadOnlyList<UnusedTagDefinition> UnusedDefinitions { get; }
 
     public CatalogStats(NativeCatalog catalog, CatalogSearch search, IReadOnlyList<TagInfo>? tags = null, CancellationToken token = default)
@@ -91,7 +97,6 @@ public sealed class CatalogStats
         var years = new Dictionary<int, int>();
         var sentYears = new Dictionary<int, int>();
         var tagCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        var pairCounts = new Dictionary<(string A, string B), int>();
 
         int wishlist = 0, incomplete = 0, posted = 0, notPosted = 0, unknownPosted = 0;
         int withGps = 0, withDe = 0, withoutTags = 0, withoutCity = 0, withoutLocLabel = 0, withoutCat = 0;
@@ -155,19 +160,6 @@ public sealed class CatalogStats
             var recordTags = entry.TagKeys;
             for (int i = 0; i < recordTags.Count; i++)
                 tagCounts[recordTags[i]] = tagCounts.GetValueOrDefault(recordTags[i]) + 1;
-
-            if (recordTags.Count >= 2)
-            {
-                int limit = Math.Min(recordTags.Count, 64);
-                var sorted = recordTags.Count <= 64 ? recordTags.OrderBy(t => t, StringComparer.Ordinal).ToArray()
-                    : recordTags.Take(limit).OrderBy(t => t, StringComparer.Ordinal).ToArray();
-                for (int i = 0; i < sorted.Length; i++)
-                    for (int j = i + 1; j < sorted.Length; j++)
-                    {
-                        var pair = (sorted[i], sorted[j]);
-                        pairCounts[pair] = pairCounts.GetValueOrDefault(pair) + 1;
-                    }
-            }
         }
 
         WishlistCount = wishlist;
@@ -256,18 +248,159 @@ public sealed class CatalogStats
             .OrderByDescending(b => b.Count).ThenBy(b => b.Label, Czech).ThenBy(b => b.Key, StringComparer.Ordinal)
             .Take(10)];
 
-        TopTagPairs = [.. pairCounts
-            .Where(kv => kv.Value >= 2)
-            .Select(kv =>
+        (TopTagPairs, TagPairsUnavailable) = ComputeTopTagPairs(entries, tagCounts, TagLabel, token);
+    }
+
+    /// <summary>
+    /// Computes the exact TOP 5 co-occurring tag pairs (count &gt;= 2) without truncating tags per record.
+    /// Tags appearing on only 1 record are pruned first (they can never form a pair with count &gt;= 2).
+    /// Sparse workloads use integer-packed direct accumulation; dense high-tag workloads use ulong[] bitsets
+    /// with frequency-sorted branch-and-bound (PopCount), preserving exact counts and Czech tie-breaking.
+    /// </summary>
+    private static (IReadOnlyList<TagPairStat> Pairs, bool Unavailable) ComputeTopTagPairs(
+        IReadOnlyList<CatalogEntry> entries,
+        Dictionary<string, int> tagCounts,
+        Func<string, string> tagLabel,
+        CancellationToken token)
+    {
+        // Only tags appearing on >= 2 records can ever belong to a pair with count >= 2.
+        var frequent = tagCounts.Where(kv => kv.Value >= 2)
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => kv.Key)
+            .ToArray();
+        if (frequent.Length < 2) return ([], false);
+
+        var idByKey = new Dictionary<string, int>(frequent.Length, StringComparer.Ordinal);
+        for (int i = 0; i < frequent.Length; i++) idByKey[frequent[i]] = i;
+
+        var activeRecords = new List<int[]>();
+        long directOps = 0;
+        var scratch = new List<int>();
+        foreach (var entry in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            var tags = entry.TagKeys;
+            if (tags.Count < 2) continue;
+            scratch.Clear();
+            for (int i = 0; i < tags.Count; i++)
+                if (idByKey.TryGetValue(tags[i], out int id)) scratch.Add(id);
+            if (scratch.Count < 2) continue;
+            scratch.Sort();
+            int[] arr = scratch.ToArray();
+            activeRecords.Add(arr);
+            directOps += (long)arr.Length * (arr.Length - 1) / 2;
+        }
+
+        if (activeRecords.Count < 2) return ([], false);
+
+        TagPairStat MakeStat(int idA, int idB, int count)
+        {
+            string k1 = frequent[idA], k2 = frequent[idB];
+            string l1 = tagLabel(k1), l2 = tagLabel(k2);
+            int cmp = Czech.Compare(l1, l2);
+            if (cmp > 0 || (cmp == 0 && StringComparer.Ordinal.Compare(k1, k2) > 0))
+                return new TagPairStat(k2, k1, l2, l1, count);
+            return new TagPairStat(k1, k2, l1, l2, count);
+        }
+
+        static IReadOnlyList<TagPairStat> Top5(IEnumerable<TagPairStat> items) =>
+            [.. items
+                .OrderByDescending(p => p.Count)
+                .ThenBy(p => p.FirstLabel, Czech)
+                .ThenBy(p => p.SecondLabel, Czech)
+                .ThenBy(p => p.FirstKey, StringComparer.Ordinal)
+                .ThenBy(p => p.SecondKey, StringComparer.Ordinal)
+                .Take(5)];
+
+        // Strategy A: Direct integer-packed accumulation for typical/sparse catalogues.
+        if (directOps <= DirectPairThreshold)
+        {
+            var counts = new Dictionary<long, int>();
+            foreach (var ids in activeRecords)
             {
-                string l1 = TagLabel(kv.Key.A), l2 = TagLabel(kv.Key.B);
-                bool swap = Czech.Compare(l1, l2) > 0;
-                return swap
-                    ? new TagPairStat(kv.Key.B, kv.Key.A, l2, l1, kv.Value)
-                    : new TagPairStat(kv.Key.A, kv.Key.B, l1, l2, kv.Value);
-            })
-            .OrderByDescending(p => p.Count).ThenBy(p => p.FirstLabel, Czech).ThenBy(p => p.SecondLabel, Czech)
-            .Take(5)];
+                token.ThrowIfCancellationRequested();
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    long hi = (long)ids[i] << 32;
+                    for (int j = i + 1; j < ids.Length; j++)
+                        CollectionsMarshal.GetValueRefOrAddDefault(counts, hi | (uint)ids[j], out _)++;
+                }
+            }
+            var pairs = new List<TagPairStat>();
+            foreach (var kv in counts)
+                if (kv.Value >= 2)
+                    pairs.Add(MakeStat((int)(kv.Key >> 32), (int)(uint)kv.Key, kv.Value));
+            return (Top5(pairs), false);
+        }
+
+        // Strategy B: Bitset intersection (PopCount) with exact frequency-sorted branch-and-bound for dense high-tag workloads.
+        int fCount = frequent.Length;
+        int words = (activeRecords.Count + 63) >> 6;
+        var activeFreqs = new int[fCount];
+        var bitsets = new ulong[fCount][];
+        for (int i = 0; i < fCount; i++) bitsets[i] = new ulong[words];
+
+        for (int r = 0; r < activeRecords.Count; r++)
+        {
+            token.ThrowIfCancellationRequested();
+            int w = r >> 6;
+            ulong mask = 1UL << (r & 63);
+            var ids = activeRecords[r];
+            for (int k = 0; k < ids.Length; k++)
+            {
+                int id = ids[k];
+                bitsets[id][w] |= mask;
+                activeFreqs[id]++;
+            }
+        }
+
+        // Order tags by activeFreqs descending so branch-and-bound upper bounds are tightest.
+        var order = Enumerable.Range(0, fCount)
+            .Where(i => activeFreqs[i] >= 2)
+            .OrderByDescending(i => activeFreqs[i])
+            .ThenBy(i => i)
+            .ToArray();
+
+        int minTop5 = 2;
+        var top5Counts = new int[5];
+        var candidates = new List<TagPairStat>();
+        long workDone = 0;
+
+        for (int oi = 0; oi < order.Length; oi++)
+        {
+            token.ThrowIfCancellationRequested();
+            int idI = order[oi];
+            if (activeFreqs[idI] < minTop5) break; // Exact upper bound: no remaining pair can reach minTop5.
+            var bi = bitsets[idI];
+
+            for (int oj = oi + 1; oj < order.Length; oj++)
+            {
+                int idJ = order[oj];
+                if (activeFreqs[idJ] < minTop5) break; // Exact upper bound for all subsequent j.
+                workDone += words;
+                if (workDone > MaxExactPairWork) return ([], true); // Never present incomplete counts as exact.
+
+                var bj = bitsets[idJ];
+                int c = 0;
+                for (int w = 0; w < words; w++)
+                    c += BitOperations.PopCount(bi[w] & bj[w]);
+
+                if (c >= minTop5)
+                {
+                    candidates.Add(MakeStat(idI, idJ, c));
+                    if (c > top5Counts[4])
+                    {
+                        int pos = 4;
+                        while (pos > 0 && c > top5Counts[pos - 1]) { top5Counts[pos] = top5Counts[pos - 1]; pos--; }
+                        top5Counts[pos] = c;
+                        if (top5Counts[4] > minTop5) minTop5 = top5Counts[4];
+                    }
+                }
+            }
+        }
+
+        return (Top5(candidates), false);
     }
 
     public static int Percent(int count, int total) => total > 0 ? (int)Math.Round(count * 100.0 / total, MidpointRounding.AwayFromZero) : 0;
