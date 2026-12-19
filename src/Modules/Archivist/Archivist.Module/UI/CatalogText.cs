@@ -57,11 +57,18 @@ internal static class CatalogText
 
     public static string Title(CatalogItem item) => OneLine(item.Title) is { Length: > 0 } title ? title : NoTitle;
 
-    public static string Subtitle(CatalogItem item, bool conflicted)
+    /// <summary>The line under the title of a card: the place and the year, or the period when there is no year.</summary>
+    public static string PlaceAndTime(CatalogItem item)
     {
-        var parts = new[] { Type(item), OneLine(item.Text("year"), 40), OneLine(item.Text("city"), 60), item.IsWishlist ? "wishlist" : "", conflicted ? "k rozhodnutí" : "" };
-        return string.Join(" · ", parts.Where(p => p.Length > 0));
+        string year = OneLine(item.Text("year"), 40);
+        return string.Join(" · ", new[] { OneLine(item.Text("city"), 60), year.Length > 0 ? year : item.Text("category").Length > 0 ? Category(item.Text("category")) : "" }.Where(p => p.Length > 0));
     }
+
+    public static string Category(string code) => code.Length == 0 ? "Neuvedeno" : OneLine(Name(Categories, code), 60);
+    public static string TypeName(string code) => code == CatalogSearch.OtherType ? "Jiný nebo neuvedený" : Name(Types, code);
+
+    /// <summary>What is known about the images. Pictures themselves come in AR-06a.</summary>
+    public static string Images(ImageEvidence images) => images switch { ImageEvidence.Undeclared => "bez obrázku", ImageEvidence.Missing => "obrázek chybí", _ => "obrázek neověřen" };
 
     /// <summary>The stored value. Numbers as written, anything unexpected as JSON, an empty value as an empty text.</summary>
     internal static string Value(JsonNode? value, int limit = LongValue)
@@ -145,7 +152,7 @@ internal static class CatalogText
                 report.Pair(role, slot.Path.Length > 0 ? OneLine(slot.Path) : slot.Embedded ? "vložený přímo v katalogu" : slot.Key.Length + slot.ThumbKey.Length > 0 ? "jen klíč z prohlížeče"
                     : "jen název souboru " + OneLine(slot.FileName.Length > 0 ? slot.FileName : slot.OriginalName));
             }
-            if (count > 0) report.Muted("Stav originálů: UNKNOWN. Archivist zatím neověřuje, zda soubory existují.");
+            if (count > 0) report.Muted("Stav originálů: UNKNOWN. Náhledy a ověření souborů přijdou v další etapě.");
         });
         Section(report, "Záznam", () => { Pair(report, "Vytvořeno", item.Raw["createdAt"]); Pair(report, "Změněno", item.Raw["updatedAt"]); });
         Section(report, "Další zachovaná pole", () =>
@@ -253,10 +260,10 @@ internal static class CatalogText
     private static List<(string Name, string Count)> Counts(JsonNode? counts) => [.. (counts as JsonObject ?? []).Select(p => (p.Key, Number(p.Value).ToString("N0", CultureInfo.CurrentCulture)))];
 }
 
-/// <summary>What the list and the detail need to know about the whole catalogue, computed once when it opens.</summary>
+/// <summary>What the gallery and the detail need to know about the whole catalogue, computed once when it opens.</summary>
 internal sealed class CatalogIndex
 {
-    public CatalogIndex(NativeCatalog catalog)
+    public CatalogIndex(NativeCatalog catalog, CancellationToken token = default)
     {
         foreach (var conflict in catalog.Conflicts.OfType<JsonObject>().Where(c => StrictJson.Text(c["state"]) == "open"))
         {
@@ -266,20 +273,12 @@ internal sealed class CatalogIndex
         }
         foreach (var entry in catalog.Identities.OfType<JsonObject>())
             if (StrictJson.Text(entry["section"]) == "postcards" && StrictJson.Text(entry["id"]) is { } id) Assigned[id] = entry;
-        Rows = [.. catalog.Items.Select(i => new CatalogRow(i, Conflicts.ContainsKey(i.Id)))];
+        Search = new(catalog, token);
     }
 
     public int OpenConflicts { get; }
     public Dictionary<string, int> Conflicts { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, JsonObject> Assigned { get; } = new(StringComparer.Ordinal);
-    public CatalogRow[] Rows { get; }
-}
-
-/// <summary>One row of the list. Its text is what a screen reader says and what typing in the list searches.</summary>
-internal sealed class CatalogRow(CatalogItem item, bool conflicted)
-{
-    public CatalogItem Item { get; } = item;
-    public string Title { get; } = CatalogText.Title(item);
-    public string Subtitle { get; } = CatalogText.Subtitle(item, conflicted);
-    public override string ToString() => $"{Title}, {Subtitle}";
+    public CatalogSearch Search { get; }
+    public int Records => Search.Entries.Count;
 }

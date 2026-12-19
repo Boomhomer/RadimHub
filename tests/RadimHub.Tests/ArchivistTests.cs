@@ -17,7 +17,7 @@ using RadimHub.Shell.UI;
 /// AR-04: Archivist in the Shell over an isolated root with synthetic data only. The Shell comes from the production
 /// composition, the dialogs of the module are shown without a nested loop and driven by the test.
 /// </summary>
-internal static class ArchivistTests
+internal static partial class ArchivistTests
 {
     private static string? _screenshots;
     private static string _fixtures = "";
@@ -38,6 +38,9 @@ internal static class ArchivistTests
         Ui("AR04-RV-04: a cancellation before the commit point creates nothing, after it the import is completed; a failed check says the target exists", CommitPoint);
         Ui("AR-04A: closing the tab and the Shell, keyboard, list and navigation", Lifecycle);
         Ui("AR-04B: nothing is clipped at 840×600 and 1280×860 in scales 1 to 2 and both themes", Layout);
+        Ui("AR-05A-01: pages of 300, the selection by ID over pages, orders and filters, no heap of controls or handles", GalleryPages);
+        Ui("AR-05A-02: search and every filter alone and combined, chips, reset, nothing found, uncertain membership", GalleryFilters);
+        Ui("AR-05A-01: keyboard, mouse, screen reader, narrow window, the look after a restart", GalleryKeyboard);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (volume != null)
             foreach (string file in Directory.GetFiles(volume, "v*.json").OrderBy(f => new FileInfo(f).Length)) Ui("AR-04D: volume " + Path.GetFileName(file), () => Volume(file));
@@ -133,6 +136,9 @@ internal static class ArchivistTests
     private static string Snapshot(string folder) => !Directory.Exists(folder) ? "" : string.Join('\n', Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".write.lock", StringComparison.Ordinal))
         .Order(StringComparer.Ordinal).Select(f => Path.GetRelativePath(folder, f) + " " + StrictJson.Sha256(File.ReadAllBytes(f))));
 
+    private static int Current(ArchivistWorkspace view) => view.Selection.IndexOf(view.Selection.Current);
+    private static void Choose(ArchivistWorkspace view, int index) => view.Pick(view.Selection.Results[index].Id);
+
     // ---- Tests --------------------------------------------------------------------------------------------------------
 
     private static void Registration()
@@ -171,7 +177,7 @@ internal static class ArchivistTests
         using (var session = new Session(env))
         {
             var view = session.View;
-            Check(view.Catalog == null && Find<Control>(view, "ArchivistEmpty").Visible && !Find<Control>(view, "ArchivistToolbar").Visible, "empty state");
+            Check(view.Catalog == null && Find<Control>(view, "ArchivistEmpty").Visible && !Find<Control>(view, "ArchivistTools").Visible, "empty state");
             Check(!Find<Control>(view, "ArchivistWelcomeOpen").Visible && Snapshot(env.Module).Length == 0 && !Directory.Exists(Path.Combine(env.Module, "catalogs")), "opening the module created data or offered nothing to open");
             session.Dialog<NameDialog>(dialog =>
             {
@@ -183,7 +189,7 @@ internal static class ArchivistTests
                 ok.PerformClick();
             });
             session.Await(view.CreateNew());
-            Check(view.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created } && view.List.Items.Count == 0 && view.Detail.Report.ToString().Contains("prázdný", StringComparison.Ordinal), "empty catalogue");
+            Check(view.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created } && view.Selection.Results.Count == 0 && view.Detail.Report.ToString().Contains("prázdný", StringComparison.Ordinal), "empty catalogue");
 
             session.Import(env.Copy("typical.json"), "Sbírka", dialog =>
             {
@@ -228,14 +234,14 @@ internal static class ArchivistTests
     private static void CheckTypes(ArchivistWorkspace view)
     {
         var seen = new HashSet<string>();
-        for (int i = 0; i < view.List.Items.Count; i++)
+        for (int i = 0; i < view.Selection.Results.Count; i++)
         {
-            view.List.SelectedIndex = i;
+            Choose(view, i);
             Application.DoEvents();
-            var row = (CatalogRow)view.List.Items[i];
+            var row = view.Selection.Results[i];
             string detail = view.Detail.Report.ToString();
-            Check(detail.Contains(row.Item.Id, StringComparison.Ordinal) && detail.StartsWith(row.Title, StringComparison.Ordinal), "detail of " + row);
-            Check(view.Detail.Box.Text.Contains(row.Item.Id, StringComparison.Ordinal), "the text control does not show the detail");
+            Check(detail.Contains(row.Id, StringComparison.Ordinal) && detail.StartsWith(CatalogText.Title(row.Item), StringComparison.Ordinal), "detail of " + row.Id);
+            Check(view.Detail.Box.Text.Contains(row.Id, StringComparison.Ordinal), "the text control does not show the detail");
             seen.Add(CatalogText.Type(row.Item));
         }
         Check(seen.SetEquals(["Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"]), string.Join('|', seen));
@@ -247,15 +253,15 @@ internal static class ArchivistTests
         using var session = new Session(env);
         session.Import(env.Copy("edge-cases.json"), "Okrajové");
         var view = session.View;
-        Check(view.List.Items.Count == view.Catalog!.Catalog.Records.Count && view.List.Items.Count > 10, "rows");
+        Check(view.Selection.Results.Count == view.Catalog!.Catalog.Records.Count && view.Selection.Results.Count > 10, "rows");
         foreach (HubTheme theme in Enum.GetValues<HubTheme>())
         {
             session.Shell.SetTheme(theme);
-            for (int i = 0; i < view.List.Items.Count; i++)
+            for (int i = 0; i < view.Selection.Results.Count; i++)
             {
-                view.List.SelectedIndex = i;
+                Choose(view, i);
                 Application.DoEvents();
-                string shown = view.List.Items[i].ToString()!;
+                string shown = view.Gallery.Describe(i);
                 Check(!shown.Any(char.IsControl) && shown.Length < 700, "row " + shown);
                 foreach (var line in view.Detail.Report.Lines) Check(line.Text.Trim().Length > 0 && line.Text.Length < 5000 && line.Value.Length < 5000, "line " + line);
             }
@@ -267,7 +273,7 @@ internal static class ArchivistTests
         {
             var item = new CatalogItem(StrictJson.Parse(Encoding.UTF8.GetBytes(json)).AsObject());
             view.Detail.Show(CatalogText.Item(item, index));
-            Check(view.Detail.Box.Text.Contains("ID", StringComparison.Ordinal) && new CatalogRow(item, false).ToString().Length > 0, json);
+            Check(view.Detail.Box.Text.Contains("ID", StringComparison.Ordinal) && CatalogText.Title(item).Length > 0 && !CatalogText.PlaceAndTime(item).Any(char.IsControl), json);
         }
         var huge = new CatalogItem(new JsonObject { ["id"] = "x", ["title"] = new string('W', 100_000), ["notes"] = string.Concat(Enumerable.Repeat("😀", 60_000)), ["documentType"] = new string('q', 5000) });
         view.Detail.Show(CatalogText.Item(huge, index));
@@ -276,7 +282,7 @@ internal static class ArchivistTests
         string diagnostics = view.Diagnostics.Report.ToString();
         foreach (string text in (string[])["Seznam konfliktů", "Karanténa", "Přidělená ID", "Vazba na záznam, který neexistuje"]) Check(diagnostics.Contains(text, StringComparison.Ordinal), "missing: " + text + "\n" + diagnostics);
         Check(view.StateText.Contains("k rozhodnutí", StringComparison.Ordinal), view.StateText);
-        Check(view.List.Items.Cast<CatalogRow>().Any(r => r.Subtitle.Contains("Neznámý typ", StringComparison.Ordinal)), "the unknown type is not named");
+        Check(view.Selection.Results.Any(r => CatalogText.Type(r.Item).Contains("Neznámý typ", StringComparison.Ordinal)), "the unknown type is not named");
     }
 
     private static void RefusedImports()
@@ -394,7 +400,7 @@ internal static class ArchivistTests
         var theirs = other.Open("Sbírka");
         theirs.Catalog.Items.ElementAt(1).Set("title", "Změna odjinud");
         other.Save(theirs);
-        view.List.SelectedIndex = 1;
+        Choose(view, 1);
         session.Await(view.ExportCopy());
         Check(Directory.GetDirectories(env.Root, "Sbírka – export *").Length == 2 && view.NoticeText!.Contains("změnily mimo", StringComparison.Ordinal) && Find<Control>(view, "ArchivistReload").Visible, "export of a changed catalogue: " + view.NoticeText);
         Find<FluentButton>(view, "ArchivistDismiss").PerformClick();
@@ -405,12 +411,12 @@ internal static class ArchivistTests
         Check(view.NoticeText?.Contains("změnily mimo", StringComparison.Ordinal) == true, "the change is not announced: " + view.NoticeText);
         Find<FluentButton>(view, "ArchivistReload").PerformClick();
         session.Settle();
-        Check(view.Catalog!.Origin == CatalogOrigin.Edited && view.List.SelectedIndex == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
+        Check(view.Catalog!.Origin == CatalogOrigin.Edited && Current(view) == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
         Check(exported == Snapshot(copies[0]), "the exported copy changed");
         // A reload of a damaged file keeps the shown content.
         File.WriteAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), "{");
         session.Await(view.Reload());
-        Check(view.Catalog.Name == "Sbírka" && view.List.Items.Count == 6 && view.NoticeText != null, "a failed reload");
+        Check(view.Catalog.Name == "Sbírka" && view.Selection.Results.Count == 6 && view.NoticeText != null, "a failed reload");
     }
 
     private static void HiddenChange()
@@ -524,29 +530,29 @@ internal static class ArchivistTests
         Check(refusal != null && view.CloseRefusal == null, "the close under an open dialog");
 
         // Keyboard: the list answers the arrows and typing, Ctrl+O opens the dialog, the order of Tab follows the screen.
-        view.List.Focus();
-        view.List.SelectedIndex = 0;
-        SendMessage(view.List.Handle, 0x0100, (nint)Keys.Down, 0);
+        view.Gallery.Focus();
+        Choose(view, 0);
+        SendMessage(view.Gallery.Handle, 0x0100, (nint)Keys.Right, 0);
         Application.DoEvents();
-        Check(view.List.SelectedIndex == 1 && view.Detail.Report.ToString().StartsWith(((CatalogRow)view.List.Items[1]).Title, StringComparison.Ordinal), "arrow down");
+        Check(Current(view) == 1 && view.Detail.Report.ToString().StartsWith(CatalogText.Title(view.Selection.Results[1].Item), StringComparison.Ordinal), "arrow right");
         bool asked = false;
         session.Dialog<OpenDialog>(_ => asked = true);
         Message key = default;
-        key.HWnd = view.List.Handle;
-        Check((bool)typeof(Control).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view.List, [key, Keys.Control | Keys.O])! && asked, "Ctrl+O");
+        key.HWnd = view.Gallery.Handle;
+        Check((bool)typeof(Control).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view.Gallery, [key, Keys.Control | Keys.O])! && asked, "Ctrl+O");
         session.Settle();
         Find<ModuleNavigationItem>(view, "ArchivistNavDiagnostics").PerformClick();
-        Check(view.Diagnostics.Visible && !view.List.Visible && Find<ModuleNavigationItem>(view, "ArchivistNavDiagnostics").IsSelected, "diagnostics");
+        Check(view.Diagnostics.Visible && !view.Gallery.Visible && Find<ModuleNavigationItem>(view, "ArchivistNavDiagnostics").IsSelected, "diagnostics");
         Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
-        Check(!view.Diagnostics.Visible && view.List.Visible, "back to the list");
-        Check(view.List.AccessibleName == "Záznamy katalogu" && view.List.AccessibilityObject.GetChildCount() >= view.List.Items.Count
+        Check(!view.Diagnostics.Visible && view.Gallery.Visible, "back to the list");
+        Check(view.Gallery.AccessibleName == "Záznamy katalogu" && view.Gallery.AccessibilityObject.GetChildCount() == view.Selection.Results.Count
             && view.Detail.Box.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
 
         // Theme keeps the selection; the tab closes and opens a fresh screen over the same catalogue.
-        view.List.SelectedIndex = 3;
+        Choose(view, 3);
         session.Shell.SetTheme(HubTheme.Light);
         session.Shell.SetTheme(HubTheme.Dark);
-        Check(view.List.SelectedIndex == 3 && ReferenceEquals(view, session.View), "the theme reset the work");
+        Check(Current(view) == 3 && ReferenceEquals(view, session.View), "the theme reset the work");
         string before = Snapshot(env.Module);
         session.Shell.ShowHome();
         session.Shell.OpenModule("Archivist");
@@ -583,7 +589,6 @@ internal static class ArchivistTests
                 if (scale != 1) Capture(dialog, $"ar04-import-scale-{scale * 100:0}");
             });
             var view = session.View;
-            Check(Math.Abs(view.List.ItemHeight - ArchivistWorkspace.RowHeight * scale) <= 1, "row height " + view.List.ItemHeight);
             foreach (Size size in new[] { new Size(1280, 860), session.Shell.MinimumSize })
                 foreach (HubTheme theme in Enum.GetValues<HubTheme>())
                     foreach (bool diagnostics in new[] { false, true })
@@ -593,7 +598,8 @@ internal static class ArchivistTests
                         view.Navigate(diagnostics);
                         Application.DoEvents();
                         string state = $"{size} ×{scale} {theme} {(diagnostics ? "diagnostics" : "catalogue")}";
-                        foreach (string name in (string[])["ArchivistOpenButton", "ArchivistImportButton", "ArchivistNewButton", "ArchivistExportButton", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics", "ArchivistDevelopment"])
+                        foreach (string name in (string[])["ArchivistMenu", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics", "ArchivistDevelopment",
+                            .. diagnostics ? Array.Empty<string>() : ["ArchivistSearch", "ArchivistFilterToggle", "ArchivistSort", "ArchivistCardSize", "ArchivistAsList", "ArchivistFound", "ArchivistSelectAll"]])
                         {
                             var control = Find<Control>(view, name);
                             var bounds = view.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
@@ -601,9 +607,9 @@ internal static class ArchivistTests
                             if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} does not fit its text at {state}: {TextRenderer.MeasureText(button.Text, button.Font).Width} in {button.Width}, font {button.Font.SizeInPoints} of {view.Font.SizeInPoints}, DPI {button.DeviceDpi}");
                         }
                         Check(view.Parent!.ClientRectangle.Contains(view.Bounds), $"the workspace exceeds its place at {state}: {view.Bounds} in {view.Parent.ClientSize}, minimum {view.MinimumSize}, {view.Dock}");
-                        Control content = diagnostics ? view.Diagnostics : view.List;
+                        Control content = diagnostics ? view.Diagnostics : view.Gallery;
                         Check(content.Visible && content.Height >= 150 * scale && content.Width >= 200 * scale, $"the content is too small at {state}: {content.Size}");
-                        if (!diagnostics) Check(view.Detail.Width >= 200 * scale && view.Detail.Left >= 0, $"the detail is too small at {state}: {view.Detail.Size}");
+                        if (!diagnostics && view.Detail.Visible) Check(view.Detail.Width >= 200 * scale && view.Detail.Left >= 0, $"the detail is too small at {state}: {view.Detail.Size}");
                     }
             if (_screenshots != null && scale != 1)
             {
@@ -660,14 +666,14 @@ internal static class ArchivistTests
         view.Navigate(true);
         Both("diagnostics");
         session.Import(env.Copy("typical.json"), "Sbírka pohlednic");
-        view.List.SelectedIndex = 1;
-        view.List.Focus();
+        Choose(view, 1);
+        view.Gallery.Focus();
         Both("catalog");
         session.Shell.Size = session.Shell.MinimumSize;
         Application.DoEvents();
         Both("small");
         session.Shell.Size = new(1600, 900);
-        view.List.SelectedIndex = 3;
+        Choose(view, 3);
         Both("wide");
         foreach (var mode in new[] { ("hero", 0), ("compact", 1) })
             using (var bitmap = new Bitmap(880, 200))
@@ -715,22 +721,22 @@ internal static class ArchivistTests
         {
             Console.WriteLine($"  {Path.GetFileName(file)} {new FileInfo(file).Length >> 20} MiB; before: {Memory()}");
             long spent = Measure(() => session.Import(file, "Objem"), out long blocked);
-            count = session.View.List.Items.Count;
+            count = session.View.Selection.Results.Count;
             Console.WriteLine($"  import with analysis {spent} ms, longest blocking {blocked} ms, {count} records; {Memory()}");
         }
         using (var session = new Session(env, open: false))
         {
             long spent = Measure(() => { session.Shell.OpenModule("Archivist"); session.Settle(); }, out long blocked);
             var view = session.View;
-            Check(view.List.Items.Count == count, "records after the restart");
+            Check(view.Selection.Results.Count == count, "records after the restart");
             Console.WriteLine($"  open after a restart {spent} ms, longest blocking {blocked} ms; {Memory()}");
             Check(blocked < 1000, $"the window did not answer for {blocked} ms");
             var times = new List<long>();
             var random = new Random(4);
-            for (int i = 0; i < 100; i++) times.Add(Measure(() => { view.List.SelectedIndex = random.Next(count); view.Update(); }, out _));
+            for (int i = 0; i < 100; i++) times.Add(Measure(() => { Choose(view, random.Next(count)); view.Update(); }, out _));
             times.Sort();
             Console.WriteLine($"  selecting a record: median {times[50]} ms, worst {times[^1]} ms");
-            spent = Measure(() => { for (int i = 0; i < 200; i++) { view.List.TopIndex = i * (count / 200); view.List.Update(); } }, out _);
+            spent = Measure(() => { for (int i = 0; i < 200; i++) { view.Gallery.GoToPage(i / 10); view.Gallery.AutoScrollPosition = new(0, i % 10 * 1500); view.Gallery.Update(); } }, out _);
             Console.WriteLine($"  scrolling: {spent / 200.0:0.0} ms per page");
             spent = Measure(() => session.Await(view.Reload()), out blocked);
             Console.WriteLine($"  reload {spent} ms, longest blocking {blocked} ms");
@@ -827,7 +833,7 @@ internal static class ArchivistTests
                     await view.Open("Sbírka");
                 }
                 while (view.Busy) await Task.Delay(10);
-                Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported } && view.List.Items.Count == 6, "catalogue " + view.NoticeText);
+                Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported } && view.Selection.Results.Count == 6, "catalogue " + view.NoticeText);
                 CheckTypes(view);
                 if (!first) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar04-candidate-restarted.png"));
                 result.Add("PASS"); result.Add(shell.Text);

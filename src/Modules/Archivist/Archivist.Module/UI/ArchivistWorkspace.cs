@@ -7,13 +7,13 @@ using RadimHub.Controls;
 namespace RadimHub.Modules.Archivist.UI;
 
 /// <summary>
-/// The first working screen of Archivist (AR-04): the records of one catalogue with a read-only detail, and the diagnostics
-/// of the catalogue and its import. Reading, importing and exporting run in the background; every refusal of the data layer
-/// is shown as it is and leaves the files alone.
+/// The screen of Archivist: the gallery of one catalogue with search, filters and the detail of the current record, and the
+/// diagnostics of the catalogue and its import. Reading, importing and exporting run in the background; every refusal of the
+/// data layer is shown as it is and leaves the files alone. This part holds the catalogue, the gallery has its own one.
 /// </summary>
-internal sealed class ArchivistWorkspace : UserControl
+internal sealed partial class ArchivistWorkspace : UserControl
 {
-    internal const int RowHeight = 46, ListMinimum = 230, DetailMinimum = 280;
+    internal const int ListMinimum = 240, DetailMinimum = 300, SinglePane = 700;
 
     private readonly CatalogStore _store;
     private readonly ModuleWork _work;
@@ -24,23 +24,18 @@ internal sealed class ArchivistWorkspace : UserControl
     private readonly ModuleNavigationItem _catalogItem = new("Katalog", "\uE8A9") { Name = "ArchivistNavCatalog" };
     private readonly ModuleNavigationItem _diagnosticsItem = new("Diagnostika", "\uE9D9") { Name = "ArchivistNavDiagnostics" };
     private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze. Katalogy zatím nejsou součástí zálohy.", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _header = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 12, 16, 8) };
+    private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
+    private readonly TableLayoutPanel _header = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 12, 16, 8) };
     private readonly Label _title = new() { Name = "ArchivistTitle", Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = true, AutoEllipsis = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Label _state = new() { Name = "ArchivistState", AutoSize = true, AutoEllipsis = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = new(0, 2, 0, 0) };
     private readonly FluentButton _stop = new() { Name = "ArchivistStop", Text = "Přerušit", Size = new(96, 34), Visible = false, Margin = new(8, 0, 0, 0) };
-    private readonly FlowLayoutPanel _toolbar = new() { Name = "ArchivistToolbar", AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(13, 0, 13, 8) };
-    private readonly FluentButton _open = new() { Name = "ArchivistOpenButton", Text = "Otevřít…", Size = new(100, 34) };
-    private readonly FluentButton _import = new() { Name = "ArchivistImportButton", Text = "Importovat…", Size = new(116, 34) };
-    private readonly FluentButton _new = new() { Name = "ArchivistNewButton", Text = "Nový katalog…", Size = new(128, 34) };
-    private readonly FluentButton _export = new() { Name = "ArchivistExportButton", Text = "Exportovat…", Size = new(116, 34) };
+    private readonly FluentButton _menu = new() { Name = "ArchivistMenu", Text = "Katalog  ▾", AccessibleName = "Katalog, nabídka", Size = new(110, 34), Margin = new(8, 0, 0, 0) };
     private readonly TableLayoutPanel _notice = new() { Name = "ArchivistNotice", AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Visible = false, Margin = new(16, 0, 16, 8), Padding = new(10, 4, 6, 4) };
     private readonly Label _noticeText = new() { Name = "ArchivistNoticeText", AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left, Margin = new(0, 6, 6, 6) };
     private readonly FluentButton _reload = new() { Name = "ArchivistReload", Text = "Načíst znovu", Size = new(116, 32), Margin = new(4, 2, 0, 2) };
     private readonly FluentButton _dismiss = new() { Name = "ArchivistDismiss", Text = "✕", AccessibleName = "Zavřít hlášení", Size = new(34, 32), Margin = new(4, 2, 0, 2) };
     private readonly Panel _body = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
-    private readonly RatioSplitContainer _split = new() { Dock = DockStyle.Fill, DefaultRatio = .4, Ratio = .4, FirstMinimum = ListMinimum, SecondMinimum = DetailMinimum, SplitterName = "Dělič seznamu a detailu" };
-    private readonly ListBox _list = new() { Name = "ArchivistList", AccessibleName = "Záznamy katalogu", Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Margin = Padding.Empty };
+    private readonly RatioSplitContainer _split = new() { Dock = DockStyle.Fill, DefaultRatio = .6, Ratio = .6, FirstMinimum = ListMinimum, SecondMinimum = DetailMinimum, SplitterName = "Dělič galerie a detailu" };
     private readonly ReportView _detail = new("ArchivistDetail", "Detail záznamu") { Dock = DockStyle.Fill };
     private readonly ReportView _diagnostics = new("ArchivistDiagnostics", "Diagnostika katalogu") { Dock = DockStyle.Fill, Visible = false };
     private readonly Panel _empty = new() { Name = "ArchivistEmpty", Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Visible = false };
@@ -54,44 +49,41 @@ internal sealed class ArchivistWorkspace : UserControl
     private readonly System.Windows.Forms.Timer _slow = new() { Interval = 400 };
     private readonly CancellationTokenSource _closing = new();
     private DialogTheme _look = new(true);
-    private Font? _bold;
     private Form? _window;
     private OpenCatalog? _catalog;
     private CatalogIndex? _index;
-    private bool _showDiagnostics, _dialog, _checking, _filling, _started, _cancelable;
+    private bool _showDiagnostics, _dialog, _checking, _started, _cancelable;
 
     public ArchivistWorkspace(CatalogStore store, ITaskService tasks)
     {
         _store = store;
         _work = new(tasks);
+        _gallery = new(_selection);
         Name = "ArchivistWorkspace";
         SuspendLayout(); // a layout before the controls are in place would use up the automatic scaling
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10f);
-        MinimumSize = new(ModuleLayoutTokens.SidebarWidth + ListMinimum + DetailMinimum + 10, 420);
+        MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 400, 420);
 
         _navigation.Controls.AddRange([_catalogItem, _diagnosticsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
 
-        _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
-        _header.Controls.Add(_title, 0, 0); _header.Controls.Add(_state, 0, 1); _header.Controls.Add(_stop, 1, 0);
-        _header.SetRowSpan(_stop, 2);
-        _toolbar.Controls.AddRange([_open, _import, _new, _export]);
+        _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
+        _header.Controls.Add(_title, 0, 0); _header.Controls.Add(_state, 0, 1); _header.Controls.Add(_stop, 1, 0); _header.Controls.Add(_menu, 2, 0);
+        _header.SetRowSpan(_stop, 2); _header.SetRowSpan(_menu, 2);
         _notice.ColumnStyles.Add(new(SizeType.Percent, 100)); _notice.ColumnStyles.Add(new(SizeType.AutoSize)); _notice.ColumnStyles.Add(new(SizeType.AutoSize));
         _notice.Controls.Add(_noticeText, 0, 0); _notice.Controls.Add(_reload, 1, 0); _notice.Controls.Add(_dismiss, 2, 0);
 
-        _split.First.Padding = new(16, 0, 0, 12);
-        _split.First.Controls.Add(_list);
-        _split.Second.Controls.Add(_detail);
+        BuildGallery();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
         _body.Controls.AddRange([_split, _diagnostics, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
+        for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
         _main.RowStyles.Add(new(SizeType.Percent, 100));
-        _main.Controls.Add(_header, 0, 0); _main.Controls.Add(_toolbar, 0, 1); _main.Controls.Add(_notice, 0, 2); _main.Controls.Add(_body, 0, 3);
+        _main.Controls.Add(_header, 0, 0); _main.Controls.Add(_tools, 0, 1); _main.Controls.Add(_filters, 0, 2); _main.Controls.Add(_chips, 0, 3); _main.Controls.Add(_notice, 0, 4); _main.Controls.Add(_body, 0, 5);
         _layout.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth)); // scaled with the screen
         _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
         _layout.RowStyles.Add(new(SizeType.Percent, 100));
@@ -99,31 +91,21 @@ internal sealed class ArchivistWorkspace : UserControl
         Controls.Add(_layout);
 
         _backdrop = new WorkspaceBackdrop(_empty, ArchivistModule.Id);
-        foreach (var (control, tip) in new (Control, string)[]
-        {
-            (_open, "Otevřít jiný katalog tohoto profilu (Ctrl+O)"), (_import, "Převést export PostcardCollectoru 1.7.0 do nového katalogu (Ctrl+I)"),
-            (_new, "Založit prázdný katalog (Ctrl+N)"), (_export, "Zkopírovat soubory katalogu do nové složky, bez obrázků"), (_reload, "Otevřít katalog znovu z disku (F5)")
-        }) _tips.SetToolTip(control, tip);
+        _tips.SetToolTip(_menu, "Otevřít, importovat, založit nebo exportovat katalog");
+        _tips.SetToolTip(_reload, "Otevřít katalog znovu z disku (F5)");
 
         _catalogItem.Click += (_, _) => Navigate(false);
         _diagnosticsItem.Click += (_, _) => Navigate(true);
-        _open.Click += async (_, _) => await OpenOther();
+        _menu.Click += (_, _) => ShowMenu();
         _welcomeOpen.Click += async (_, _) => await OpenOther();
-        _import.Click += (_, _) => ImportFile();
         _welcomeImport.Click += (_, _) => ImportFile();
-        _new.Click += async (_, _) => await CreateNew();
         _welcomeNew.Click += async (_, _) => await CreateNew();
-        _export.Click += async (_, _) => await ExportCopy();
         _reload.Click += async (_, _) => await Reload();
         _dismiss.Click += (_, _) => ShowNotice(null);
         _stop.Click += (_, _) => _work.Cancel();
         _slow.Tick += (_, _) => { _slow.Stop(); _stop.Visible = _work.Busy && _cancelable; };
-        _list.DrawItem += (_, e) => { if (e.Index >= 0 && _list.Items[e.Index] is CatalogRow row) RowPaint.Draw(e, _list, _look, row.Title, row.Subtitle, _bold ??= new Font(_list.Font, FontStyle.Bold)); };
-        _list.SelectedIndexChanged += (_, _) => { if (!_filling) ShowDetail(); };
-        _list.HandleCreated += (_, _) => { ReportView.Scrollbars(_list, _look.Dark); UpdateMetrics(); };
-        _list.FontChanged += (_, _) => { _bold?.Dispose(); _bold = null; };
         _main.SizeChanged += (_, _) => UpdateMetrics();
-        DpiChangedAfterParent += (_, _) => { _bold?.Dispose(); _bold = null; UpdateMetrics(); };
+        DpiChangedAfterParent += (_, _) => UpdateMetrics();
         VisibleChanged += (_, _) => CheckOutside();
         ApplyTheme(dark: true);
         ShowState();
@@ -134,7 +116,6 @@ internal sealed class ArchivistWorkspace : UserControl
     internal CatalogStore Store => _store;
     internal bool Busy => _work.Busy;
     internal bool Checking => _checking;
-    internal ListBox List => _list;
     internal ReportView Detail => _detail;
     internal ReportView Diagnostics => _diagnostics;
     internal string StateText => _state.Text;
@@ -171,8 +152,8 @@ internal sealed class ArchivistWorkspace : UserControl
         switch (keyData)
         {
             case Keys.Control | Keys.O: _ = OpenOther(); return true;
-            case Keys.Control | Keys.N: _ = CreateNew(); return true;
             case Keys.Control | Keys.I: ImportFile(); return true;
+            case Keys.Control | Keys.F when _tools.Visible: _search.Focus(); _search.SelectAll(); return true;
             case Keys.F5: _ = Reload(); return true;
             default: return base.ProcessCmdKey(ref msg, keyData);
         }
@@ -180,12 +161,50 @@ internal sealed class ArchivistWorkspace : UserControl
 
     // ---- Operations ---------------------------------------------------------------------------------------------------
 
-    internal async Task Open(string name) => await Run("Otevření katalogu", $"Otevírám katalog {name}", (token, _) =>
+    private ModuleMenu? _openMenu;
+
+    internal ModuleMenu BuildMenu()
     {
-        var open = _store.Open(name);
-        token.ThrowIfCancellationRequested();
-        return (open, new CatalogIndex(open.Catalog));
-    }, done => ShowCatalog(done.open, done.Item2));
+        bool ready = !_work.Busy && !_dialog, open = _catalog != null;
+        var menu = new ModuleMenu(_look);
+        menu.Add("ArchivistMenuOpen", "Otevřít katalog…", () => _ = OpenOther(), "Ctrl+O", ready);
+        menu.Add("ArchivistMenuImport", "Importovat z PostcardCollectoru 1.7.0…", ImportFile, "Ctrl+I", ready);
+        menu.Add("ArchivistMenuNew", "Nový katalog…", () => _ = CreateNew(), enabled: ready);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Add("ArchivistMenuExport", "Exportovat kopii katalogu…", () => _ = ExportCopy(), enabled: ready && open);
+        menu.Add("ArchivistMenuReload", "Načíst znovu z disku", () => _ = Reload(), "F5", ready && open);
+        return menu;
+    }
+
+    private void ShowMenu()
+    {
+        _openMenu?.Dispose();
+        _openMenu = BuildMenu();
+        _openMenu.Show(_menu, new Point(_menu.Width, _menu.Height), ToolStripDropDownDirection.BelowLeft);
+    }
+
+    /// <summary>One version of a catalogue with everything that the screen asks it for, prepared outside the UI thread.</summary>
+    private sealed record Loaded(OpenCatalog Open, CatalogIndex Index, CatalogQuery Query, IReadOnlyList<CatalogEntry> Results);
+
+    private static Loaded Prepare(OpenCatalog open, CatalogQuery query, CancellationToken token)
+    {
+        var index = new CatalogIndex(open.Catalog, token);
+        return new(open, index, query, index.Search.Run(query, token));
+    }
+
+    /// <summary>The same catalogue keeps its filters; another one starts with everything, only the order stays.</summary>
+    private CatalogQuery QueryFor(string name) => _catalog?.Name == name ? _query : _query.Reset();
+
+    internal async Task Open(string name)
+    {
+        var query = QueryFor(name);
+        await Run("Otevření katalogu", $"Otevírám katalog {name}", (token, _) =>
+        {
+            var open = _store.Open(name);
+            token.ThrowIfCancellationRequested();
+            return Prepare(open, query, token);
+        }, ShowCatalog);
+    }
 
     /// <summary>Opens the same catalogue again. When that fails, the shown content stays and the notice says why.</summary>
     internal async Task Reload() { if (_catalog is { } current) await Open(current.Name); }
@@ -205,11 +224,9 @@ internal sealed class ArchivistWorkspace : UserControl
         using var dialog = new NameDialog(_look, _store.SuggestName(), _store.NameProblem);
         if (Ask(dialog) != DialogResult.OK) return;
         string name = dialog.CatalogName;
-        await Run("Založení katalogu", "Zakládám prázdný katalog", (token, _) =>
-        {
-            var open = _store.CreateEmpty(name, token);
-            return (open, new CatalogIndex(open.Catalog));
-        }, done => ShowCatalog(done.open, done.Item2));
+        var query = QueryFor(name);
+        // Once the catalogue is on the disk, only a failure can stop it from being shown.
+        await Run("Založení katalogu", "Zakládám prázdný katalog", (token, _) => Prepare(_store.CreateEmpty(name, token), query, CancellationToken.None), ShowCatalog);
     }
 
     internal void ImportFile()
@@ -217,8 +234,9 @@ internal sealed class ArchivistWorkspace : UserControl
         if (_work.Busy || _dialog) return;
         using var dialog = new ImportDialog(_look, _store, _work, PickFile ?? AskFile);
         if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } open || dialog.ResultIndex is not { } index) { CheckOutside(); return; }
-        ShowCatalog(open, index);
-        ShowNotice($"Import dokončen: {CatalogText.Records(index.Rows.Length)}" + (index.OpenConflicts > 0 ? $", {CatalogText.Count(index.OpenConflicts, "konflikt", "konflikty", "konfliktů")} k rozhodnutí" : "") + ". Podrobnosti jsou v Diagnostice.", error: false);
+        var query = QueryFor(open.Name);
+        ShowCatalog(new(open, index, query, index.Search.Run(query)));
+        ShowNotice($"Import dokončen: {CatalogText.Records(index.Records)}" + (index.OpenConflicts > 0 ? $", {CatalogText.Count(index.OpenConflicts, "konflikt", "konflikty", "konfliktů")} k rozhodnutí" : "") + ". Podrobnosti jsou v Diagnostice.", error: false);
     }
 
     internal async Task ExportCopy()
@@ -279,38 +297,18 @@ internal sealed class ArchivistWorkspace : UserControl
 
     // ---- Content ------------------------------------------------------------------------------------------------------
 
-    private void ShowCatalog(OpenCatalog open, CatalogIndex index)
+    private void ShowCatalog(Loaded done)
     {
-        bool same = _catalog?.Name == open.Name;
-        string? selected = same ? (_list.SelectedItem as CatalogRow)?.Item.Id : null;
-        _catalog = open;
-        _index = index;
-        _filling = true;
-        try
-        {
-            _ = _list.Handle; // filled before its window exists, the list would add every row again with a repaint
-            _list.BeginUpdate();
-            _list.Items.Clear();
-            _list.Items.AddRange(index.Rows);
-            int at = selected == null ? 0 : Math.Max(0, Array.FindIndex(index.Rows, r => r.Item.Id == selected));
-            _list.SelectedIndex = index.Rows.Length == 0 ? -1 : at;
-        }
-        finally { _list.EndUpdate(); _filling = false; }
-        if (!same) _showDiagnostics = false;
-        _diagnostics.Show(CatalogText.Diagnostics(open, index, _store.Unfinished));
-        ShowDetail();
+        bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
+        (_catalog, _index) = (done.Open, done.Index);
+        if (!same) { _showDiagnostics = _paneOpen = false; _query = done.Query; _selection.Reset(); }
+        _diagnostics.Show(CatalogText.Diagnostics(done.Open, done.Index, _store.Unfinished));
+        _filters.Fill(done.Index.Search);
+        ShowQuery();
+        ShowResults(done.Results, page: null);
         ShowState();
-        if (!_showDiagnostics && index.Rows.Length > 0 && ContainsFocus) _list.Focus();
-    }
-
-    private void ShowDetail()
-    {
-        if (_index == null) return;
-        if (_list.SelectedItem is CatalogRow row) { _detail.Show(CatalogText.Item(row.Item, _index)); return; }
-        var report = new ReportText();
-        report.Title("Katalog je prázdný");
-        report.Text("Záznamy sem zatím nejde přidávat ručně. Sbírku z PostcardCollectoru 1.7.0 převede Importovat, vždy do nového katalogu.");
-        _detail.Show(report);
+        if (changed) _ = Answer(); // the user typed while the catalogue was being read
+        if (!same && !_showDiagnostics && done.Index.Records > 0 && ContainsFocus) _gallery.Focus();
     }
 
     internal void Navigate(bool diagnostics)
@@ -334,16 +332,19 @@ internal sealed class ArchivistWorkspace : UserControl
         else
         {
             _title.Text = _catalog!.Name;
-            _state.Text = string.Join(" · ", new[] { CatalogText.Records(_index!.Rows.Length), CatalogText.Origin(_catalog.Origin), _index.OpenConflicts > 0 ? CatalogText.Count(_index.OpenConflicts, "konflikt", "konflikty", "konfliktů") + " k rozhodnutí" : "" }.Where(p => p.Length > 0));
+            _state.Text = string.Join(" · ", new[] { CatalogText.Records(_index!.Records), CatalogText.Origin(_catalog.Origin), _index.OpenConflicts > 0 ? CatalogText.Count(_index.OpenConflicts, "konflikt", "konflikty", "konfliktů") + " k rozhodnutí" : "" }.Where(p => p.Length > 0));
         }
         // Without a catalogue the page speaks for itself; the header appears only to say what is being done.
         _empty.Visible = !open;
         _welcome.Visible = true; // after its page, so that it does not appear for a moment
         _header.Visible = open;
-        _toolbar.Visible = open;
-        _split.Visible = open && !_showDiagnostics;
+        _menu.Visible = open;
+        _tools.Visible = GalleryShown;
+        _filters.Visible = GalleryShown && _showFilters;
+        ShowQuery();
+        _split.Visible = open && !_showDiagnostics && !FiltersOnly;
         _diagnostics.Visible = open && _showDiagnostics;
-        _split.Panels = _index?.Rows.Length == 0 ? RatioSplitPanels.Second : RatioSplitPanels.Both;
+        ArrangePanes();
         _catalogItem.IsSelected = !(open && _showDiagnostics);
         _diagnosticsItem.IsSelected = open && _showDiagnostics;
         UpdateCommands();
@@ -353,7 +354,7 @@ internal sealed class ArchivistWorkspace : UserControl
     private void UpdateCommands()
     {
         bool ready = !_work.Busy;
-        foreach (var button in (FluentButton[])[_open, _import, _new, _export, _welcomeImport, _welcomeNew, _welcomeOpen, _reload])
+        foreach (var button in (FluentButton[])[_menu, _welcomeImport, _welcomeNew, _welcomeOpen, _reload])
         {
             button.Enabled = ready;
             _look.Apply(button, button == _reload ? _look.Tokens.Panel : _look.Tokens.Canvas);
@@ -392,8 +393,7 @@ internal sealed class ArchivistWorkspace : UserControl
 
     private void UpdateMetrics()
     {
-        int height = LogicalToDeviceUnits(RowHeight);
-        if (_list.ItemHeight != height) _list.ItemHeight = height;
+        ArrangePanes();
         int wide = Math.Max(120, _main.ClientSize.Width - LogicalToDeviceUnits(64));
         _noticeText.MaximumSize = new(Math.Max(120, wide - LogicalToDeviceUnits(_reload.Visible ? 170 : 50)), 0);
         _welcomeText.MaximumSize = new(wide, 0);
@@ -410,16 +410,14 @@ internal sealed class ArchivistWorkspace : UserControl
         _footer.ForeColor = _state.ForeColor = tokens.Muted;
         _catalogItem.ApplyTheme(ArchivistModule.Id, dark);
         _diagnosticsItem.ApplyTheme(ArchivistModule.Id, dark);
-        foreach (Control surface in (Control[])[_main, _header, _toolbar, _body, _empty, _welcome, _split.First, _split.Second]) surface.BackColor = tokens.Canvas;
+        foreach (Control surface in (Control[])[_main, _header, _body, _empty, _welcome, _split.First, _split.Second]) surface.BackColor = tokens.Canvas;
         _title.ForeColor = _welcomeTitle.ForeColor = tokens.Text;
         _welcomeText.ForeColor = tokens.Muted;
         _notice.BackColor = tokens.Panel;
         _noticeText.ForeColor = _noticeText.Tag is true ? tokens.Error : tokens.Text;
         _look.Apply(_stop, tokens.Canvas);
         _look.Apply(_dismiss, tokens.Panel);
-        _list.BackColor = tokens.Canvas;
-        _list.ForeColor = tokens.Text;
-        if (_list.IsHandleCreated) ReportView.Scrollbars(_list, dark);
+        ThemeGallery();
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);
         _diagnostics.ApplyTheme(tokens, _look.Ink, dark);
@@ -438,7 +436,8 @@ internal sealed class ArchivistWorkspace : UserControl
             _slow.Dispose();
             _backdrop.Dispose();
             _tips.Dispose();
-            _bold?.Dispose();
+            _openMenu?.Dispose();
+            CloseGallery();
         }
         base.Dispose(disposing);
         if (disposing) foreach (Font font in fonts) font.Dispose();

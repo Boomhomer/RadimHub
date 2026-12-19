@@ -1,0 +1,293 @@
+using RadimHub.Archivist;
+using RadimHub.Controls;
+
+namespace RadimHub.Modules.Archivist.UI;
+
+/// <summary>The gallery part: the question, its result, the selection, the detail next to it and the look kept in this computer.</summary>
+internal sealed partial class ArchivistWorkspace
+{
+    private static readonly (string Text, CatalogSort Sort)[] Sorts = [("Podle ID", CatalogSort.Id), ("Nejnovější první", CatalogSort.NewestFirst), ("Nejstarší první", CatalogSort.OldestFirst)];
+
+    private readonly TableLayoutPanel _tools = new() { Name = "ArchivistTools", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 0, 16, 4), Visible = false };
+    private readonly FlowLayoutPanel _options = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
+    private readonly FluentTextBox _search = new() { Name = "ArchivistSearch", AccessibleName = "Hledat v katalogu", PlaceholderText = "Hledat v názvu, místě, poznámkách, štítcích…", Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new(0, 0, 8, 4) };
+    private readonly FluentButton _filterToggle = new() { Name = "ArchivistFilterToggle", Text = "Filtry", Size = new(96, 36), Margin = new(0, 0, 8, 4) };
+    private readonly FluentComboBox _sort = new() { Name = "ArchivistSort", AccessibleName = "Řazení", DropDownStyle = ComboBoxStyle.DropDownList, Width = 152, Margin = new(0, 1, 8, 3) };
+    private readonly FluentSlider _size = new() { Name = "ArchivistCardSize", AccessibleName = "Velikost karet v procentech", Minimum = GalleryPreferences.SmallestCard, Maximum = GalleryPreferences.LargestCard, SmallChange = 5, LargeChange = 10, TickStyle = TickStyle.None, Size = new(112, 34), Margin = new(0, 1, 8, 4) };
+    private readonly FluentButton _asList = new() { Name = "ArchivistAsList", Text = "Seznam", Size = new(82, 36), Margin = new(0, 0, 0, 4) };
+    private readonly FilterStrip _filters = new();
+    private readonly ChipBar _chips = new();
+    private readonly GallerySelection _selection = new();
+    private readonly GalleryView _gallery;
+    private readonly TableLayoutPanel _left = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+    private readonly FlowLayoutPanel _foot = new() { Name = "ArchivistGalleryFoot", AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(9, 4, 4, 6) };
+    private readonly Label _found = new() { Name = "ArchivistFound", AutoSize = true, UseMnemonic = false, Margin = new(3, 8, 8, 0) };
+    private readonly FluentButton _previous = new() { Name = "ArchivistPreviousPage", Text = "‹", AccessibleName = "Předchozí stránka", Size = new(34, 30), Margin = new(0, 2, 2, 2) };
+    private readonly Label _page = new() { Name = "ArchivistPage", AutoSize = true, UseMnemonic = false, Margin = new(2, 8, 2, 0) };
+    private readonly FluentButton _next = new() { Name = "ArchivistNextPage", Text = "›", AccessibleName = "Další stránka", Size = new(34, 30), Margin = new(2, 2, 10, 2) };
+    private readonly FluentButton _selectAll = new() { Name = "ArchivistSelectAll", Text = "Vybrat vše", Size = new(98, 30), Margin = new(2) };
+    private readonly Label _chosen = new() { Name = "ArchivistSelected", AutoSize = true, UseMnemonic = false, Margin = new(6, 8, 4, 0) };
+    private readonly FluentButton _clear = new() { Name = "ArchivistClearSelection", Text = "Zrušit výběr", Size = new(110, 30), Margin = new(2) };
+    private readonly TableLayoutPanel _pane = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+    private readonly FlowLayoutPanel _paneTools = new() { Name = "ArchivistDetailTools", AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(13, 0, 6, 0) };
+    private readonly FluentButton _back = new() { Name = "ArchivistBack", Text = "‹ Galerie", Size = new(96, 34), Visible = false };
+    private readonly System.Windows.Forms.Timer _typing = new() { Interval = 200 };
+    private readonly System.Windows.Forms.Timer _remember = new() { Interval = 500 };
+    private CatalogQuery _query = new();
+    private CancellationTokenSource? _asking;
+    private CatalogItem? _shown;
+    private bool _showFilters, _paneOpen, _settling, _narrow;
+
+    internal GalleryView Gallery => _gallery;
+    internal GallerySelection Selection => _selection;
+    internal CatalogQuery Query => _query;
+    internal bool Searching => _typing.Enabled || _asking != null;
+    internal string FoundText => _found.Text;
+
+    /// <summary>What the screen should show, also while the whole module is hidden.</summary>
+    private bool GalleryShown => _index is { Records: > 0 } && !_showDiagnostics;
+
+    private void BuildGallery()
+    {
+        var look = _store.Gallery;
+        _query = new() { Sort = look.Sort };
+        _settling = true;
+        _sort.Items.AddRange([.. Sorts.Select(s => s.Text)]);
+        _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == look.Sort);
+        _size.Value = look.CardPercent;
+        _settling = false;
+        _gallery.Arrange(look.CardPercent, look.AsList);
+
+        _tools.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _tools.ColumnStyles.Add(new(SizeType.AutoSize));
+        _options.Controls.AddRange([_filterToggle, _sort, _size, _asList]);
+        _tools.Controls.Add(_search, 0, 0); _tools.Controls.Add(_options, 1, 0);
+        _foot.Controls.AddRange([_found, _previous, _page, _next, _selectAll, _chosen, _clear]);
+        _left.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _left.RowStyles.Add(new(SizeType.Percent, 100)); _left.RowStyles.Add(new(SizeType.AutoSize));
+        _gallery.Dock = DockStyle.Fill;
+        _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
+        _split.First.Padding = new(4, 0, 0, 0);
+        _split.First.Controls.Add(_left);
+        _paneTools.Controls.Add(_back);
+        _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
+        _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_detail, 0, 1);
+        _split.Second.Controls.Add(_pane);
+        _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
+        _tips.SetToolTip(_size, "Velikost karet");
+        _tips.SetToolTip(_selectAll, "Vybrat všechny záznamy, které odpovídají hledání a filtrům, na všech stránkách (Ctrl+A)");
+
+        _search.TextChanged += (_, _) => { if (!_settling) { _typing.Stop(); _typing.Start(); } };
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape && _search.TextLength > 0) { _search.Clear(); Typed(); }
+            else if (e.KeyCode is Keys.Enter or Keys.Down) { Typed(); _gallery.Focus(); }
+            else return;
+            e.Handled = e.SuppressKeyPress = true;
+        };
+        _typing.Tick += (_, _) => Typed();
+        _filterToggle.Click += (_, _) => { _showFilters = !_showFilters; ShowState(); };
+        _filters.Asked += Ask; _chips.Asked += Ask;
+        _chips.Emptied += () => _gallery.Focus();
+        _sort.SelectedIndexChanged += (_, _) => { if (!_settling) { Remember(); Ask(_query with { Sort = Sorts[_sort.SelectedIndex].Sort }); } };
+        _size.ValueChanged += (_, _) => { if (!_settling) { _gallery.Arrange(_size.Value, _gallery.AsList); Remember(); } };
+        _asList.Click += (_, _) => { _gallery.Arrange(_gallery.Percent, !_gallery.AsList); ShowLook(); Remember(); };
+        _remember.Tick += (_, _) => SaveLook();
+        _gallery.Picked += (id, toggle, range) => Pick(id, toggle, range);
+        _gallery.Opened += OpenPane;
+        _gallery.PageChanged += ShowFoot;
+        _gallery.KeyDown += (_, e) =>
+        {
+            if (e.KeyData == (Keys.Control | Keys.A)) SelectAll();
+            else if (e.KeyData == Keys.Escape && _selection.Count > 0) ClearSelection();
+            else return;
+            e.Handled = e.SuppressKeyPress = true;
+        };
+        _previous.Click += (_, _) => _gallery.GoToPage(_gallery.Page - 1);
+        _next.Click += (_, _) => _gallery.GoToPage(_gallery.Page + 1);
+        _selectAll.Click += (_, _) => SelectAll();
+        _clear.Click += (_, _) => ClearSelection();
+        _back.Click += (_, _) => { _paneOpen = false; ArrangePanes(); _gallery.Focus(); };
+        ShowLook();
+    }
+
+    // ---- The question ---------------------------------------------------------------------------------------------------
+
+    private void Typed()
+    {
+        _typing.Stop();
+        if (_search.Text.Trim() != _query.Search) Ask(_query with { Search = _search.Text.Trim() });
+    }
+
+    /// <summary>Another question of the user. The answer comes from the background; an answer to an older question is thrown away.</summary>
+    internal void Ask(CatalogQuery query)
+    {
+        // A filter chosen before the typed text was asked takes the text along; taking everything off does not.
+        if (_typing.Enabled && query.Search == _query.Search && query.Active.Count > 0) query = query with { Search = _search.Text.Trim() };
+        _typing.Stop();
+        if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null); // what was said about the last operation is read by now
+        _query = query;
+        ShowQuery();
+        _ = Answer();
+    }
+
+    private async Task Answer()
+    {
+        _asking?.Cancel();
+        if (_index is not { } index) return;
+        var asking = _asking = new CancellationTokenSource();
+        var query = _query;
+        try
+        {
+            var results = await Task.Run(() => index.Search.Run(query, asking.Token));
+            if (IsDisposed || _asking != asking || !ReferenceEquals(index, _index)) return;
+            ShowResults(results, page: 0);
+        }
+        catch (OperationCanceledException) { }
+        finally { if (_asking == asking) _asking = null; asking.Dispose(); }
+    }
+
+    /// <summary>The controls say what is being asked.</summary>
+    private void ShowQuery()
+    {
+        _settling = true;
+        if (!_typing.Enabled && _search.Text.Trim() != _query.Search) _search.Text = _query.Search;
+        _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == _query.Sort);
+        _settling = false;
+        _filters.Show(_query);
+        _chips.Show(_index?.Search, _query, GalleryShown);
+        ShowToggle();
+    }
+
+    /// <summary>In a narrow window the filters take the place of the gallery, so the button that leads back says how much is there.</summary>
+    private bool FiltersOnly => _narrow && _showFilters && GalleryShown;
+
+    private void ShowToggle()
+    {
+        int filters = _query.Active.Count(a => a.Group != "search");
+        _filterToggle.Width = LogicalToDeviceUnits(FiltersOnly ? 136 : 96);
+        if (FiltersOnly) { _filterToggle.Text = _filterToggle.AccessibleName = $"Zobrazit ({_selection.Results.Count:N0})"; return; }
+        _filterToggle.Text = (filters > 0 ? $"Filtry ({filters})" : "Filtry") + (_showFilters ? " ▴" : " ▾");
+        _filterToggle.AccessibleName = $"{(_showFilters ? "Skrýt" : "Zobrazit")} filtry, aktivní: {filters}";
+    }
+
+    private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page)
+    {
+        _selection.Show(results);
+        _gallery.Show(_index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
+        ShowFoot();
+        ShowToggle();
+        ShowDetail();
+    }
+
+    // ---- The selection and the detail -----------------------------------------------------------------------------------
+
+    internal void Pick(string id, bool toggle = false, bool range = false)
+    {
+        _selection.Pick(id, toggle, range);
+        _gallery.SelectionMoved();
+        ShowFoot();
+        ShowDetail();
+    }
+
+    private void SelectAll() { _selection.SelectAll(); _gallery.Invalidate(); ShowFoot(); }
+    private void ClearSelection() { bool focused = _clear.Focused; _selection.Clear(); _gallery.Invalidate(); ShowFoot(); if (focused) _gallery.Focus(); }
+
+    private void OpenPane()
+    {
+        if (_selection.Current == null) return;
+        _paneOpen = _narrow; // a wide window shows both anyway
+        ArrangePanes();
+        _detail.Box.Focus();
+    }
+
+    private void ShowDetail()
+    {
+        if (_index == null) return;
+        if (_index.Search.Find(_selection.Current) is { } entry)
+        {
+            if (ReferenceEquals(_shown, entry.Item)) return;
+            _shown = entry.Item;
+            _detail.Show(CatalogText.Item(entry.Item, _index));
+            return;
+        }
+        _shown = null;
+        var report = new ReportText();
+        report.Title(_index.Records == 0 ? "Katalog je prázdný" : "Nic nenalezeno");
+        report.Text(_index.Records == 0 ? "Sbírku z PostcardCollectoru 1.7.0 převede Importovat v nabídce Katalog, vždy do nového katalogu."
+            : $"Katalog má {CatalogText.Records(_index.Records)}, hledání a filtrům neodpovídá žádný.");
+        _detail.Show(report);
+    }
+
+    private void ShowFoot()
+    {
+        if (_index == null) return;
+        int count = _selection.Results.Count, start = _gallery.Page * GalleryView.PageSize;
+        _found.Text = _query.Active.Count > 0 ? $"Odpovídá {count:N0} z {_index.Records:N0}" : CatalogText.Records(count);
+        bool pages = _gallery.Pages > 1;
+        _previous.Visible = _next.Visible = _page.Visible = pages;
+        _page.Text = $"{start + 1:N0}–{start + Math.Max(0, _gallery.Count):N0}";
+        _previous.Enabled = _gallery.Page > 0;
+        _next.Enabled = _gallery.Page < _gallery.Pages - 1;
+        _selectAll.Visible = count > 1 && _selection.Count < count;
+        _chosen.Visible = _clear.Visible = _selection.Count > 0;
+        _chosen.Text = $"Vybráno: {_selection.Count:N0}";
+        foreach (var button in (FluentButton[])[_previous, _next]) _look.Apply(button, _look.Tokens.Canvas);
+    }
+
+    /// <summary>A narrow window shows either the gallery or the detail, so that both stay readable.</summary>
+    private void ArrangePanes()
+    {
+        bool narrow = _main.ClientSize.Width < LogicalToDeviceUnits(SinglePane), empty = _index is { Records: 0 };
+        _split.Panels = empty ? RatioSplitPanels.Second : !narrow ? RatioSplitPanels.Both : _paneOpen ? RatioSplitPanels.Second : RatioSplitPanels.First;
+        _back.Visible = narrow && !empty;
+        if (narrow == _narrow) return;
+        _narrow = narrow;
+        _tools.SuspendLayout();
+        _tools.SetCellPosition(_options, narrow ? new(0, 1) : new(1, 0));
+        _tools.ResumeLayout(true);
+        _split.Visible = _catalog != null && !_showDiagnostics && !FiltersOnly;
+        ShowToggle();
+    }
+
+    // ---- The look -------------------------------------------------------------------------------------------------------
+
+    private void ShowLook()
+    {
+        _asList.Text = _gallery.AsList ? "Karty" : "Seznam";
+        _asList.AccessibleName = _gallery.AsList ? "Zobrazit jako karty" : "Zobrazit jako seznam";
+        _size.Enabled = !_gallery.AsList;
+    }
+
+    private void Remember() { _remember.Stop(); _remember.Start(); }
+
+    private void SaveLook()
+    {
+        _remember.Stop();
+        _store.Gallery = new(_gallery.Percent, _query.Sort, _gallery.AsList);
+    }
+
+    private void CloseGallery()
+    {
+        if (_remember.Enabled) SaveLook();
+        _asking?.Cancel();
+        _typing.Dispose();
+        _remember.Dispose();
+    }
+
+    private void ThemeGallery()
+    {
+        var tokens = _look.Tokens;
+        foreach (Control surface in (Control[])[_tools, _options, _left, _foot, _pane, _paneTools, _size]) surface.BackColor = tokens.Canvas;
+        _found.ForeColor = _page.ForeColor = tokens.Muted;
+        _chosen.ForeColor = tokens.Text;
+        _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
+        _search.BackColor = _sort.BackColor = tokens.Raised;
+        _search.ForeColor = _sort.ForeColor = tokens.Text;
+        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back]) _look.Apply(button, tokens.Canvas);
+        _filters.ApplyTheme(_look);
+        _chips.ApplyTheme(_look);
+        _gallery.ApplyTheme(_look);
+    }
+}
