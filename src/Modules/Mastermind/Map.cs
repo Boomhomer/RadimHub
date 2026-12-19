@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Mastermind;
 
-internal enum Structure { Mind, Tree, Organization, Free }
+internal enum Structure { Mind, Tree, Organization, Free, Timeline, Ishikawa, Radial }
 internal enum Shape { Rounded, Rectangle, Capsule, Ellipse }
 internal enum Stroke { Solid, Dashed, Dotted }
 internal enum Link { Curve, Line, Elbow }
@@ -63,6 +63,7 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public bool Folded { get; init; }
     public Position Offset { get; init; }
     public Position? Manual { get; init; }
+    public Structure? BranchLayout { get; init; }
 }
 
 internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
@@ -100,6 +101,7 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
                 && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
                 && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }
+                && (n.BranchLayout is null || Enum.IsDefined(n.BranchLayout.Value))
                 && (layout != Structure.Free || n.Manual.HasValue));
         }
         var pairs = new HashSet<(Guid, Guid)>();

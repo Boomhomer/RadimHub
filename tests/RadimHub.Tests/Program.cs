@@ -244,6 +244,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterPrismPublished(Run, prismExecutable, prismEvidence);
         }
+        else if (args is ["--mastermind-published", var mmExecutable, var mmEvidence])
+        {
+            XmlRestorePlanTests.RegisterMastermindPublished(Run, mmExecutable, mmEvidence);
+        }
         else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
         {
             XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);
@@ -513,6 +517,23 @@ internal static class Program
         else if (args is ["--mastermind-model"])
         {
             Run("Mastermind model", MastermindTests.Model);
+        }
+        else if (args is ["--mastermind-ds"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-DS minimapa", MastermindDiagramTests.RunMinimap);
+            Run("Mastermind MM-DS Timeline", MastermindDiagramTests.RunTimeline);
+            Run("Mastermind MM-DS Ishikawa", MastermindDiagramTests.RunIshikawa);
+            Run("Mastermind MM-DS Radial", MastermindDiagramTests.RunRadial);
+            Run("Mastermind MM-DS kombinované větve", MastermindDiagramTests.RunMixedBranches);
+            Run("Mastermind MM-DS-REVIEW regrese", MastermindDiagramTests.RunReviewRegressions);
+        }
+        else if (args is ["--mastermind-ds-qualify", var dsQualifyFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-DS-06 kvalifikace, benchmarky a snímky", () => MastermindDiagramQualify.Run(dsQualifyFolder));
         }
         else if (args is ["--mastermind", var folder])
         {

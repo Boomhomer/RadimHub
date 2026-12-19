@@ -37,21 +37,9 @@ internal sealed partial class Workspace
     private ToolActionButton inspectorToggle = null!;
     private readonly List<Panel> toolbarDividers = [];
 
-    private static string StructureName(Structure s) => s switch
-    {
-        Structure.Mind => "Myšlenková mapa",
-        Structure.Tree => "Logický strom",
-        Structure.Organization => "Organizační diagram",
-        _ => "Volné rozložení"
-    };
+    private static string StructureName(Structure s) => StructureRules.DisplayName(s, compact: false);
 
-    private static string ShortStructureName(Structure s) => s switch
-    {
-        Structure.Mind => "Mapa",
-        Structure.Tree => "Strom",
-        Structure.Organization => "Org. diagram",
-        _ => "Volné"
-    };
+    private static string ShortStructureName(Structure s) => StructureRules.ShortName(s);
 
     private void BuildToolbar()
     {

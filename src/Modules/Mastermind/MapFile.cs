@@ -85,7 +85,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2 or 3, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3 or 4, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         doc.Map.Validate(loading: true);
@@ -134,7 +134,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
 
     private static byte[] Pack(Map map, Node[] images, Source? original)
     {
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(3, map, original), Options);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new MapFile(4, map, original), Options);
         if (bytes.Length + images.Sum(n => (long)n.Picture!.Bytes.Length) > Limit) throw new InvalidDataException("Dokument překračuje 16 MiB.");
         return bytes;
     }

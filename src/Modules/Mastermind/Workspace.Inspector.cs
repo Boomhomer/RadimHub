@@ -34,6 +34,7 @@ internal sealed partial class Workspace
     private readonly Panel inspectorThemeSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private ColorSwatchButton canvasBgSwatch = null!;
     private FluentToggle canvasGridToggle = null!;
+    private FluentToggle canvasMinimapToggle = null!;
     private Label canvasStatsLabel = null!;
 
     // Node / multi-node context controls
@@ -45,6 +46,9 @@ internal sealed partial class Workspace
     private FluentButton multiRelationButton = null!;
     private FluentButton multiSummaryButton = null!;
     private Panel contentSection = null!;
+    private FluentComboBox branchLayoutCombo = null!;
+    private FluentButton branchLayoutReset = null!;
+    private Label branchLayoutNote = null!;
     private ToolActionButton boldButton = null!;
     private ToolActionButton italicButton = null!;
 
@@ -194,6 +198,14 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(bgGrid, "Mřížka", canvasGridToggle);
 
+        canvasMinimapToggle = new FluentToggle { Text = "", AccessibleName = "Minimapa", AutoSize = false, Height = 26 };
+        canvasMinimapToggle.CheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            SetMinimapVisible(canvasMinimapToggle.Checked);
+        };
+        AddLabeledRow(bgGrid, "Minimapa", canvasMinimapToggle);
+
         // Sheet info section
         var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);
         canvasStatsLabel = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4) };
@@ -323,6 +335,54 @@ internal sealed partial class Workspace
         AddChoice(linkGrid, "Spojnice", ["Křivka", "Přímá", "Lomená"], s => (int)s.Link, (s, i) => s with { Link = (Link)i });
         AddSwatch(linkGrid, "Barva linky", s => s.Line, (s, v) => s with { Line = v });
         AddNumber(linkGrid, "Síla linky", 1, 12, s => s.Thickness, (s, v) => s with { Thickness = v });
+
+        // Section 3b: Branch layout override (MM-DS-03)
+        var branchGrid = CreateSection(ctxNodes, "Rozložení větve", out _);
+        branchLayoutCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30,
+            AccessibleName = "Rozložení vybrané větve"
+        };
+        branchLayoutCombo.Items.AddRange([
+            "Dědit (výchozí)",
+            StructureRules.DisplayName(Structure.Mind),
+            StructureRules.DisplayName(Structure.Tree),
+            StructureRules.DisplayName(Structure.Organization)
+        ]);
+        branchLayoutCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing || selected.Count == 0 || !StructureRules.SupportsBranchLayout(Document.Layout)) return;
+            Structure? chosen = branchLayoutCombo.SelectedIndex switch
+            {
+                1 => Structure.Mind,
+                2 => Structure.Tree,
+                3 => Structure.Organization,
+                _ => null
+            };
+            Apply(Document.Change(selected, n => n with { BranchLayout = chosen }));
+        };
+        AddLabeledRow(branchGrid, "Větev", branchLayoutCombo);
+
+        branchLayoutReset = new FluentButton
+        {
+            Text = "Obnovit dědění", Dock = DockStyle.Fill, Height = 28, Margin = new(0, 2, 0, 2),
+            AccessibleName = "Obnovit zděděné rozložení větve"
+        };
+        branchLayoutReset.Click += (_, _) =>
+        {
+            if (selected.Count == 0) return;
+            Apply(Document.Change(selected, n => n with { BranchLayout = null }));
+        };
+        branchGrid.Controls.Add(branchLayoutReset);
+        branchGrid.SetColumnSpan(branchLayoutReset, 2);
+
+        branchLayoutNote = new Label
+        {
+            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            Font = new Font("Segoe UI", 8.5f), Visible = false
+        };
+        branchGrid.Controls.Add(branchLayoutNote);
+        branchGrid.SetColumnSpan(branchLayoutNote, 2);
 
         // Section 4: Direct Node Content (shown only when selected.Count == 1)
         var contentGrid = CreateSection(ctxNodes, "Obsah tématu", out contentSection);
@@ -679,6 +739,7 @@ internal sealed partial class Workspace
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
                 canvasGridToggle.Checked = showGrid;
+                canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
                 RefreshInspectorGalleries();
@@ -701,6 +762,34 @@ internal sealed partial class Workspace
                 var primaryBox = scene.Boxes[Primary];
                 var style = primaryBox.Node.Style;
                 foreach (var bind in styleBindings) bind(style);
+
+                bool branchSupported = StructureRules.SupportsBranchLayout(Document.Layout);
+                var primaryBranch = primaryBox.Node.BranchLayout;
+                branchLayoutCombo.Enabled = branchSupported;
+                branchLayoutCombo.SelectedIndex = primaryBranch switch
+                {
+                    Structure.Mind => 1,
+                    Structure.Tree => 2,
+                    Structure.Organization => 3,
+                    _ => 0
+                };
+                bool anyExplicit = selected.Any(id => scene.Boxes.TryGetValue(id, out var b) && b.Node.BranchLayout.HasValue);
+                branchLayoutReset.Visible = branchSupported && anyExplicit;
+                if (!branchSupported)
+                {
+                    branchLayoutNote.Text = StructureRules.UnsupportedBranchReason(Document.Layout)
+                        + (anyExplicit ? " Uložené nastavení větve zůstává zachováno pro návrat." : "");
+                    branchLayoutNote.Visible = true;
+                }
+                else if (primaryBranch is { } b && !StructureRules.IsValidBranchLayout(b))
+                {
+                    branchLayoutNote.Text = "Uložené rozložení větve není pro podstrom podporováno; uplatňuje se dědění.";
+                    branchLayoutNote.Visible = true;
+                }
+                else
+                {
+                    branchLayoutNote.Visible = false;
+                }
 
                 if (!multi)
                 {

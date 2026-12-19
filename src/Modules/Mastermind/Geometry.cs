@@ -85,8 +85,43 @@ internal sealed partial class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
+    public Dictionary<Guid, Structure> EffectiveLayouts { get; } = [];
+    public List<SpineGuide> Spines { get; } = [];
+    public List<RingGuide> Rings { get; } = [];
+    public Dictionary<Guid, EdgeVisual> Edges { get; } = [];
     private readonly Dictionary<Relation, SKRect> relationLabels = [];
-    public SKRect Bounds => Boxes.Values.Select(b => b.Bounds).Concat(relationLabels.Values).Concat(GraphicVisuals.Values.Select(v => v.Bounds)).Aggregate(SKRect.Union);
+    public SKRect Bounds
+    {
+        get
+        {
+            var rect = Boxes.Values.Select(b => b.Bounds)
+                .Concat(relationLabels.Values)
+                .Concat(GraphicVisuals.Values.Select(v => v.Bounds))
+                .Aggregate(SKRect.Union);
+            foreach (var spine in Spines)
+            {
+                rect = SKRect.Union(rect, new SKRect(
+                    MathF.Min(spine.Start.X, spine.End.X),
+                    MathF.Min(spine.Start.Y, spine.End.Y),
+                    MathF.Max(spine.Start.X, spine.End.X),
+                    MathF.Max(spine.Start.Y, spine.End.Y)));
+            }
+            foreach (var v in GraphicVisuals.Values)
+            {
+                if (v.Arc is RadialArc arc)
+                {
+                    for (int i = 0; i <= 8; i++)
+                    {
+                        float a = arc.StartAngle + (arc.EndAngle - arc.StartAngle) * (i / 8f);
+                        float px = arc.Center.X + MathF.Cos(a) * arc.Radius;
+                        float py = arc.Center.Y + MathF.Sin(a) * arc.Radius;
+                        rect = SKRect.Union(rect, new SKRect(px - 6f, py - 6f, px + 6f, py + 6f));
+                    }
+                }
+            }
+            return rect;
+        }
+    }
     public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
     public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
 
@@ -275,6 +310,24 @@ internal sealed partial class Geometry
             }
         }
 
+        if (map.Layout == Structure.Timeline)
+        {
+            LayoutTimeline(map, children, expand);
+        }
+        else if (map.Layout == Structure.Ishikawa)
+        {
+            LayoutIshikawa(map, children, expand);
+        }
+        else if (map.Layout == Structure.Radial)
+        {
+            LayoutRadial(map, children, expand);
+        }
+        else if (StructureRules.SupportsBranchLayout(map.Layout)
+            && map.Nodes.Any(n => n.BranchLayout is { } b && StructureRules.IsValidBranchLayout(b)))
+        {
+            LayoutMixed(map, children, expand);
+        }
+        else
         foreach (var root in children[null])
         {
             MeasureBoxes(root);

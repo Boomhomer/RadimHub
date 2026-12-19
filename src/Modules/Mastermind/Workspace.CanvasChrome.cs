@@ -22,6 +22,10 @@ internal sealed partial class Workspace
     private readonly ContextMenuStrip zoomMenu = new();
     private readonly ContextMenuStrip sheetTabContext = new();
     private ToolActionButton zoomPercentButton = null!;
+    private ToolActionButton minimapButton = null!;
+    private MinimapControl minimap = null!;
+    private ToolActionButton minimapPill = null!;
+    private bool minimapNarrowExpanded;
     private Guid contextSheetId;
 
     // Inline non-blocking search bar (UX-E01)
@@ -69,8 +73,42 @@ internal sealed partial class Workspace
         tips.SetToolTip(fitBtn, "Přizpůsobit celou mapu (Ctrl+0)");
         fitBtn.Click += (_, _) => { Fit(); if (editing == null) canvas.Focus(); };
 
-        zoomFlow.Controls.AddRange([zoomOut, zoomPercentButton, zoomIn, fitBtn]);
+        minimapButton = new ToolActionButton(UiIcon.Minimap, "", "Minimapa") { Height = 26 };
+        tips.SetToolTip(minimapButton, "Zobrazit nebo skrýt minimapu (Ctrl+M)");
+        minimapButton.Click += (_, _) =>
+        {
+            if (IsSmallCanvasForMinimap)
+            {
+                if (!showMinimap) { minimapNarrowExpanded = true; SetMinimapVisible(true); }
+                else if (minimapNarrowExpanded) { minimapNarrowExpanded = false; SetMinimapVisible(false); }
+                else { minimapNarrowExpanded = true; UpdateMinimap(); }
+            }
+            else ToggleMinimap();
+            if (editing == null) canvas.Focus();
+        };
+
+        zoomFlow.Controls.AddRange([minimapButton, zoomOut, zoomPercentButton, zoomIn, fitBtn]);
         bottomBar.Controls.AddRange([canvasNoticeLabel, sheetTabsFlow, zoomFlow]);
+
+        minimap = new MinimapControl();
+        minimap.CenterRequested += CenterOnWorldPoint;
+        minimap.CollapseRequested += () =>
+        {
+            minimapNarrowExpanded = false;
+            SetMinimapVisible(false);
+            if (editing == null) canvas.Focus();
+        };
+        minimapPill = new ToolActionButton(UiIcon.Minimap, "Mapa", "Rozbalit minimapu") { Height = 28, Visible = false };
+        tips.SetToolTip(minimapPill, "Rozbalit minimapu");
+        minimapPill.Click += (_, _) =>
+        {
+            minimapNarrowExpanded = true;
+            if (!showMinimap) SetMinimapVisible(true);
+            else UpdateMinimap();
+            if (editing == null) canvas.Focus();
+        };
+        canvas.Controls.Add(minimap);
+        canvas.Controls.Add(minimapPill);
 
         BuildZoomMenuItems();
 
@@ -123,8 +161,9 @@ internal sealed partial class Workspace
             finally { suppressFinishOnLostFocus = false; }
         };
         canvas.Controls.Add(focusExitPill);
-        canvas.Resize += (_, _) => PositionFocusPill();
+        canvas.Resize += (_, _) => { PositionFocusPill(); UpdateMinimap(); };
         PositionFocusPill();
+        UpdateMinimap();
 
         // Sheet context menu
         sheetTabContext.Items.Add("Přejmenovat list…", null, (_, _) =>
@@ -292,6 +331,51 @@ internal sealed partial class Workspace
         }
     }
 
+    private bool IsSmallCanvasForMinimap =>
+        canvas.ClientSize.Width < LogicalToDeviceUnits(520) || canvas.ClientSize.Height < LogicalToDeviceUnits(320);
+
+    internal void UpdateMinimap()
+    {
+        if (minimap == null || minimapPill == null) return;
+        if (minimapButton != null) minimapButton.Active = showMinimap && !focusMode;
+        if (focusMode || !showMinimap || canvas.ClientSize.Width < LogicalToDeviceUnits(140) || canvas.ClientSize.Height < LogicalToDeviceUnits(100))
+        {
+            minimap.Visible = false;
+            minimapPill.Visible = false;
+            return;
+        }
+        int pad = LogicalToDeviceUnits(12);
+        bool small = IsSmallCanvasForMinimap;
+        if (!small) minimapNarrowExpanded = false;
+
+        if (small && !minimapNarrowExpanded)
+        {
+            minimap.Visible = false;
+            minimapPill.UpdateWidth();
+            minimapPill.Location = new Point(
+                Math.Max(pad, canvas.ClientSize.Width - minimapPill.Width - pad),
+                Math.Max(pad, canvas.ClientSize.Height - minimapPill.Height - pad));
+            minimapPill.Visible = true;
+            minimapPill.BringToFront();
+            return;
+        }
+
+        minimapPill.Visible = false;
+        int w = Math.Min(LogicalToDeviceUnits(184), Math.Max(LogicalToDeviceUnits(120), canvas.ClientSize.Width - 2 * pad));
+        int h = Math.Min(LogicalToDeviceUnits(124), Math.Max(LogicalToDeviceUnits(84), canvas.ClientSize.Height - 2 * pad));
+        minimap.Size = new Size(w, h);
+        minimap.Location = new Point(
+            Math.Max(pad, canvas.ClientSize.Width - w - pad),
+            Math.Max(pad, canvas.ClientSize.Height - h - pad));
+        var tl = view.World(Point.Empty);
+        var br = view.World(new Point(canvas.Width, canvas.Height));
+        var visibleWorld = new SkiaSharp.SKRect(tl.X, tl.Y, br.X, br.Y);
+        var activeScene = preview == null ? scene : new Geometry(preview);
+        minimap.UpdateState(activeScene, visibleWorld, (preview ?? Document).Background);
+        minimap.Visible = true;
+        minimap.BringToFront();
+    }
+
     private void UpdateCanvasChromeStatus()
     {
         if (zoomPercentButton != null)
@@ -308,6 +392,7 @@ internal sealed partial class Workspace
         }
         focusExitPill.Visible = focusMode;
         if (focusMode) PositionFocusPill();
+        UpdateMinimap();
     }
 
     private void ApplyCanvasChromeTheme(ControlTokens tokens, Color accent)
@@ -323,6 +408,13 @@ internal sealed partial class Workspace
         focusExitPill.BackColor = tokens.Panel;
         focusExitPill.ForeColor = tokens.Text;
         focusExitPill.Accent = accent;
+        minimap?.ApplyTheme(darkTheme, accent);
+        if (minimapPill != null)
+        {
+            minimapPill.BackColor = tokens.Panel;
+            minimapPill.ForeColor = tokens.Text;
+            minimapPill.Accent = accent;
+        }
         var renderer = new FluentMenuRenderer(darkTheme, accent);
         foreach (var strip in new[] { zoomMenu, sheetTabContext })
         {

@@ -32,9 +32,15 @@ internal static partial class MastermindTests
             using (var bitmap = new Bitmap(4, 4)) { bitmap.SetPixel(0, 0, Color.Blue); bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png); }
             var bytes = png.ToArray();
             source = source.Change([first], n => n with { Picture = Picture.Load(bytes), HasPicture = true,
-                Note = "Poznámka", Link = "https://example.org", Icon = Symbol.Star, Priority = 2 });
+                Note = "Poznámka", Link = "https://example.org", Icon = Symbol.Star, Priority = 2,
+                BranchLayout = Structure.Organization });
+            var firstKids = source.Nodes.Where(n => n.ParentId == first).OrderBy(n => n.Order).ToArray();
             source = source.ToggleRelation(first, child);
-            source = source with { Graphics = [new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [first]) { Text = "Žluťoučký" }] };
+            source = source with { Graphics = [
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Callout, [first]) { Text = "Žluťoučký" },
+                new GraphicObject(Guid.NewGuid(), GraphicKind.Boundary, [first, child]) { Text = "Ohraničení" },
+                .. (firstKids.Length >= 2 ? [new GraphicObject(Guid.NewGuid(), GraphicKind.Summary, firstKids.Take(2).Select(n => n.Id).ToArray()) { Text = "Souhrn" }] : Array.Empty<GraphicObject>())
+            ] };
             bool WriteAndVerify(byte[] value)
             {
                 var data = new DataObject();
@@ -54,7 +60,8 @@ internal static partial class MastermindTests
             foreach (var destination in new[] { Map.New(), MapTheme.Night.Apply(Map.New()) })
             {
                 var result = ClipboardContent.Paste(destination, fragment, destination.RootId, out var tops);
-                Check(tops.Length == 1 && result.Relations.Length == 1 && result.Graphics.Length == 1);
+                Check(tops.Length == 1 && result.Relations.Length == 1 && result.Graphics.Length == source.Graphics.Length);
+                Check(result.Nodes.Single(n => n.Id == tops[0]).BranchLayout == Structure.Organization);
                 Check(result.Nodes.Single(n => n.Id == tops[0]).Picture!.Bytes.SequenceEqual(bytes));
                 Check(result.Nodes.Single(n => n.Id == tops[0]).Style == source.Nodes.Single(n => n.Id == first).Style);
                 Check(result.Nodes.Single(n => n.Id == tops[0]) is { Note: "Poznámka", Link: "https://example.org", Icon: Symbol.Star, Priority: 2 });
@@ -62,7 +69,7 @@ internal static partial class MastermindTests
             var sheetSource = Map.New();
             var secondSheet = sheetSource.AddSheet("Druhý list");
             var acrossSheets = ClipboardContent.Paste(secondSheet, fragment, secondSheet.RootId, out _);
-            Check(acrossSheets.Graphics.Length == 1 && acrossSheets.OpenSheet(sheetSource.SheetId).Graphics.Length == 0);
+            Check(acrossSheets.Graphics.Length == source.Graphics.Length && acrossSheets.OpenSheet(sheetSource.SheetId).Graphics.Length == 0);
             var rootFragment = ClipboardContent.Copy(source, [source.RootId]);
             var rootTarget = Map.New();
             var rootCopy = ClipboardContent.Paste(rootTarget, rootFragment, rootTarget.RootId, out _);
@@ -111,9 +118,9 @@ internal static partial class MastermindTests
                 }
             }
             history.Undo();
-            Check(history.Current.Layout == Structure.Organization);
+            Check(history.Current.Layout == Enum.GetValues<Structure>()[^2]);
             history.Redo();
-            var free = history.Current.Move(ids, 70, 20);
+            var free = Geometry.Switch(history.Current, Structure.Free).Move(ids, 70, 20);
             var roundTrip = free;
             foreach (var mode in new[] { Structure.Tree, Structure.Organization, Structure.Mind, Structure.Free })
                 roundTrip = Geometry.Switch(roundTrip, mode);
@@ -156,7 +163,7 @@ internal static partial class MastermindTests
             string migrated = Path.Combine(dir, fixture);
             MapFile.Write(migrated, old.Map, null);
             var reread = MapFile.Read(migrated, out _);
-            Check(reread.Version == 3 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
+            Check(reread.Version == 4 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
                 && reread.Map.Relations.SequenceEqual(old.Map.Relations));
             File.Delete(migrated);
         }
@@ -179,7 +186,7 @@ internal static partial class MastermindTests
                 if (entry.FullName == "map.json")
                 {
                     using var reader = new StreamReader(input);
-                    var json = reader.ReadToEnd().Replace("\"version\":3", "\"version\":4");
+                    var json = reader.ReadToEnd().Replace("\"version\":4", "\"version\":5");
                     using var writer = new StreamWriter(output);
                     writer.Write(json);
                 }
@@ -192,7 +199,7 @@ internal static partial class MastermindTests
         File.Delete(future);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
-        Check(doc.Version == 3);
+        Check(doc.Version == 4);
         Check(doc.Map.Graphics.Length == 1 && doc.Map.Graphics[0].Id == objectId && doc.Map.Graphics[0].Text == "Test");
         Check(doc.Map.Relations.SequenceEqual(map.Relations));
         Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId

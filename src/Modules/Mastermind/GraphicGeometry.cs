@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
-internal sealed record GraphicVisual(GraphicObject Object, SKRect Bounds, SKRect Members, Box Text, SKRect TitleBounds = default);
+internal sealed record GraphicVisual(GraphicObject Object, SKRect Bounds, SKRect Members, Box Text, SKRect TitleBounds = default, RadialArc? Arc = null);
 
 internal sealed partial class Geometry
 {
@@ -120,27 +120,71 @@ internal sealed partial class Geometry
                 : members;
             var node = new Node(graphic.Id, null, 0, graphic.Text, graphic.Style);
             var text = Box.Measure(node, false);
-            bool left = map.Layout == Structure.Mind && visible[0].Node.ParentId is Guid parent
+            var parentEffLayout = visible[0].Node.ParentId is Guid pId && EffectiveLayouts.TryGetValue(pId, out var pEff) ? pEff : map.Layout;
+            bool left = parentEffLayout == Structure.Mind && visible[0].Node.ParentId is Guid parent
                 && Boxes.TryGetValue(parent, out var parentBox) && members.MidX < parentBox.Center.X;
-            var bounds = graphic.Kind switch
+            bool timelineAbove = map.Layout == Structure.Timeline && TimelineSides.TryGetValue(visible[0].Node.Id, out int tSide) && tSide < 0;
+            bool ishikawaAbove = map.Layout == Structure.Ishikawa && IshikawaSides.TryGetValue(visible[0].Node.Id, out int iSide) && iSide < 0;
+            bool summaryAbove = timelineAbove || ishikawaAbove;
+            bool horizontalSummary = parentEffLayout == Structure.Organization || map.Layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa;
+            RadialArc? radialArc = null;
+            SKRect bounds;
+            if (graphic.Kind == GraphicKind.Summary && map.Layout == Structure.Radial)
             {
-                GraphicKind.Callout => SKRect.Create(members.Right + 30 + graphic.Offset.X, members.Top + graphic.Offset.Y, text.Bounds.Width, text.Bounds.Height),
-                GraphicKind.Summary when map.Layout == Structure.Organization => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Bottom + 60, text.Bounds.Width, text.Bounds.Height),
-                GraphicKind.Summary when left => SKRect.Create(span.Left - 60 - text.Bounds.Width, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
-                _ => SKRect.Create(span.Right + 60, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
-            };
-            if (graphic.Kind == GraphicKind.Summary)
-            {
+                var branchBoxes = map.Branches(graphic.Members).Where(Boxes.ContainsKey).Select(id => Boxes[id]).ToArray();
+                float minAng = float.PositiveInfinity, maxAng = float.NegativeInfinity, outerR = 0f;
+                foreach (var bb in branchBoxes)
+                {
+                    if (RadialAngles.TryGetValue(bb.Node.Id, out float a))
+                    {
+                        if (a < minAng) minAng = a;
+                        if (a > maxAng) maxAng = a;
+                    }
+                    float dist = MathF.Sqrt(MathF.Pow(bb.Bounds.MidX - RadialCenter.X, 2) + MathF.Pow(bb.Bounds.MidY - RadialCenter.Y, 2))
+                        + MathF.Sqrt(bb.Bounds.Width * bb.Bounds.Width + bb.Bounds.Height * bb.Bounds.Height) * 0.5f;
+                    if (dist > outerR) outerR = dist;
+                }
+                if (!float.IsFinite(minAng) || !float.IsFinite(maxAng)) { minAng = 0f; maxAng = 0.5f; }
+                if (maxAng - minAng < 0.08f) { minAng -= 0.06f; maxAng += 0.06f; }
+                float arcRadius = outerR + 24f;
+                float midAng = (minAng + maxAng) * 0.5f;
+                radialArc = new RadialArc(RadialCenter, arcRadius, minAng, maxAng);
+                float labelR = arcRadius + 28f + MathF.Max(text.Bounds.Width, text.Bounds.Height) * 0.5f;
+                float lx = RadialCenter.X + MathF.Cos(midAng) * labelR;
+                float ly = RadialCenter.Y + MathF.Sin(midAng) * labelR;
+                bounds = SKRect.Create(lx - text.Bounds.Width / 2f, ly - text.Bounds.Height / 2f, text.Bounds.Width, text.Bounds.Height);
                 for (int step = 0; step < 8; step++)
                 {
                     bool collides = Boxes.Values.Any(b => b.Bounds.IntersectsWith(bounds))
                         || GraphicVisuals.Values.Any(v => v.Object.Kind == GraphicKind.Summary && v.Bounds.IntersectsWith(bounds));
                     if (!collides) break;
-                    if (map.Layout == Structure.Organization) bounds.Offset(0, 36);
-                    else bounds.Offset(left ? -36 : 36, 0);
+                    bounds.Offset(MathF.Cos(midAng) * 32f, MathF.Sin(midAng) * 32f);
                 }
             }
-            GraphicVisuals.Add(graphic.Id, new(graphic, bounds, span, text));
+            else
+            {
+                bounds = graphic.Kind switch
+                {
+                    GraphicKind.Callout => SKRect.Create(members.Right + 30 + graphic.Offset.X, members.Top + graphic.Offset.Y, text.Bounds.Width, text.Bounds.Height),
+                    GraphicKind.Summary when summaryAbove => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Top - 60 - text.Bounds.Height, text.Bounds.Width, text.Bounds.Height),
+                    GraphicKind.Summary when horizontalSummary => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Bottom + 60, text.Bounds.Width, text.Bounds.Height),
+                    GraphicKind.Summary when left => SKRect.Create(span.Left - 60 - text.Bounds.Width, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
+                    _ => SKRect.Create(span.Right + 60, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
+                };
+                if (graphic.Kind == GraphicKind.Summary)
+                {
+                    for (int step = 0; step < 8; step++)
+                    {
+                        bool collides = Boxes.Values.Any(b => b.Bounds.IntersectsWith(bounds))
+                            || GraphicVisuals.Values.Any(v => v.Object.Kind == GraphicKind.Summary && v.Bounds.IntersectsWith(bounds));
+                        if (!collides) break;
+                        if (summaryAbove) bounds.Offset(0, -36);
+                        else if (horizontalSummary) bounds.Offset(0, 36);
+                        else bounds.Offset(left ? -36 : 36, 0);
+                    }
+                }
+            }
+            GraphicVisuals.Add(graphic.Id, new(graphic, bounds, span, text, default, radialArc));
         }
     }
 }

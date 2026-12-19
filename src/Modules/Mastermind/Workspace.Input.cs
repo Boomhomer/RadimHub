@@ -325,6 +325,7 @@ internal sealed partial class Workspace
                 autoFit = false;
                 view.Pan(e.X - last.X, e.Y - last.Y);
                 last = e.Location;
+                UpdateMinimap();
                 canvas.Invalidate();
             }
             else if (dragging && Math.Abs(start.X-e.X) + Math.Abs(start.Y-e.Y) >= 5)
@@ -413,6 +414,15 @@ internal sealed partial class Workspace
             EnsureVisible(Document.RootId);
             return;
         }
+        if (Document.Layout is Structure.Timeline or Structure.Ishikawa or Structure.Radial)
+        {
+            if (TryNavigateStructured(current.Node, dx, dy, out var targetId))
+            {
+                SelectNodes(targetId);
+                EnsureVisible(targetId);
+                return;
+            }
+        }
         Box? best = null;
         float bestScore = float.MaxValue;
         foreach (var candidate in scene.Boxes.Values)
@@ -430,6 +440,97 @@ internal sealed partial class Workspace
         if (best == null) return;
         SelectNodes(best.Node.Id);
         EnsureVisible(best.Node.Id);
+    }
+
+    internal bool TryNavigateStructured(Node current, int dx, int dy, out Guid targetId)
+    {
+        targetId = Guid.Empty;
+        var visibleChildren = Document.Nodes
+            .Where(n => n.ParentId == current.Id && scene.Boxes.ContainsKey(n.Id))
+            .OrderBy(n => n.Order)
+            .ToArray();
+        var visibleSiblings = current.ParentId is Guid pid
+            ? Document.Nodes.Where(n => n.ParentId == pid && scene.Boxes.ContainsKey(n.Id)).OrderBy(n => n.Order).ToArray()
+            : [];
+        int sibIdx = Array.FindIndex(visibleSiblings, n => n.Id == current.Id);
+
+        bool StepSibling(int delta, out Guid id)
+        {
+            int next = sibIdx + delta;
+            if (sibIdx >= 0 && next >= 0 && next < visibleSiblings.Length)
+            {
+                id = visibleSiblings[next].Id;
+                return true;
+            }
+            id = Guid.Empty;
+            return false;
+        }
+
+        if (Document.Layout == Structure.Timeline)
+        {
+            if (current.Id == Document.RootId)
+            {
+                if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            int side = scene.TimelineSides.TryGetValue(current.Id, out int s) ? s : -1;
+            if (dx != 0)
+            {
+                if (StepSibling(dx > 0 ? 1 : -1, out targetId)) return true;
+                if (dx < 0 && current.ParentId == Document.RootId) { targetId = Document.RootId; return true; }
+                return false;
+            }
+            if (dy == side) // moving away from axis -> first child
+            {
+                if (visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            if (dy == -side && current.ParentId is Guid parent) // moving toward axis -> parent
+            {
+                targetId = parent;
+                return true;
+            }
+            return false;
+        }
+        if (Document.Layout == Structure.Ishikawa)
+        {
+            if (current.Id == Document.RootId)
+            {
+                if (dx < 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            if (current.ParentId == Document.RootId)
+            {
+                // Level-1 ribs are ordered right-to-left along the spine
+                if (dx != 0)
+                {
+                    if (StepSibling(dx < 0 ? 1 : -1, out targetId)) return true;
+                    if (dx > 0) { targetId = Document.RootId; return true; }
+                    return false;
+                }
+                int side = scene.IshikawaSides.TryGetValue(current.Id, out int s) ? s : -1;
+                if (dy == -side && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            // Level 2+ branches extend leftward
+            if (dy != 0) return StepSibling(dy > 0 ? 1 : -1, out targetId);
+            if (dx < 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+            if (dx > 0 && current.ParentId is Guid p) { targetId = p; return true; }
+            return false;
+        }
+        if (Document.Layout == Structure.Radial)
+        {
+            if (current.Id == Document.RootId)
+            {
+                if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            if (dy != 0) return StepSibling(dy > 0 ? 1 : -1, out targetId);
+            if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+            if (dx < 0 && current.ParentId is Guid p) { targetId = p; return true; }
+            return false;
+        }
+        return false;
     }
 
     private void ResetDrag()
@@ -567,6 +668,7 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.B: ToggleLibraryPanel(); break;
             case Keys.Control | Keys.I: ToggleInspectorPanel(); break;
             case Keys.Control | Keys.G: ToggleGrid(); break;
+            case Keys.Control | Keys.M: ToggleMinimap(); break;
             case Keys.F11:
             case Keys.Control | Keys.Shift | Keys.F: ToggleFocusMode(); break;
             case Keys.Control | Keys.Z: Travel(false); break;

@@ -52,6 +52,10 @@ internal static partial class XmlRestorePlanTests
     internal static void RegisterPrismPublished(Action<string, Action> run, string executable, string evidence) =>
         run("PRISM-PC published Shell: Prism start, open and clean exit", () => PublishedAcceptance(executable, evidence, "prism-smoke"));
 
+    /// <summary>MM-DS: start the published Shell on isolated data, open Mastermind and exit cleanly.</summary>
+    internal static void RegisterMastermindPublished(Action<string, Action> run, string executable, string evidence) =>
+        run("MM-DS published Shell: Mastermind start, open and clean exit", () => PublishedAcceptance(executable, evidence, "mastermind-smoke"));
+
     private static void PublishedAcceptance(string executable, string evidence, string scenario)
     {
         executable = Path.GetFullPath(executable);
@@ -67,7 +71,7 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         string backup = Path.Combine(root, "restore.json");
         SeedPublished(live, E7Local);
-        if (scenario is "pathfinder-smoke" or "prism-smoke")
+        if (scenario is "pathfinder-smoke" or "prism-smoke" or "mastermind-smoke")
         {
             if (!File.Exists(PublishedLinks(live))) RozcestnikIntegrationTests.CreateFile(PublishedLinks(live));
         }
@@ -123,7 +127,7 @@ internal static partial class XmlRestorePlanTests
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The published Shell did not launch.");
             try
             {
-                if (scenario is "pathfinder-smoke" or "prism-smoke")
+                if (scenario is "pathfinder-smoke" or "prism-smoke" or "mastermind-smoke")
                 {
                     Assert(process.WaitForExit(TimeSpan.FromSeconds(30)) && process.ExitCode == 0 && File.Exists(Path.Combine(root, "opened")) &&
                         !File.Exists(Path.Combine(root, "error.txt")), $"The published {scenario} did not open and exit cleanly: " + PublishedError(root));
@@ -315,6 +319,15 @@ internal static partial class XmlRestorePlanTests
                 var store = Member<ShellSettingsStore>(shell, "_settingsStore");
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
+                if (scenario == "mastermind-smoke")
+                {
+                    shell.OpenModule("Mastermind");
+                    Application.DoEvents();
+                    Assert(shell.ActiveModuleId == "Mastermind", "The published Mastermind module did not become active.");
+                    File.WriteAllText(Path.Combine(root, "opened"), shell.ActiveModuleId ?? "");
+                    shell.TrayIcon.ContextMenuStrip!.Items[4].PerformClick();
+                    return;
+                }
                 if (scenario == "prism-smoke")
                 {
                     shell.OpenModule("ImageConverter");

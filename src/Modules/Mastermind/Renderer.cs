@@ -69,6 +69,29 @@ internal static partial class Renderer
         foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
             DrawGraphicFill(canvas, visual, paint);
 
+        if (scene.Rings.Count > 0)
+        {
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = IsDarkColor(map.Background) ? new SKColor(0xd0, 0xde, 0xf5, 34) : new SKColor(0x4b, 0x5f, 0x80, 32);
+            paint.StrokeWidth = 1.2f;
+            using var ringDash = SKPathEffect.CreateDash([4, 6], 0);
+            paint.PathEffect = ringDash;
+            foreach (var ring in scene.Rings)
+                canvas.DrawCircle(ring.Center, ring.Radius, paint);
+            paint.PathEffect = null;
+        }
+
+        foreach (var spine in scene.Spines)
+        {
+            paint.Style = SKPaintStyle.Stroke;
+            paint.PathEffect = null;
+            paint.Color = ColorOf(spine.Color);
+            paint.StrokeWidth = spine.Thickness;
+            canvas.DrawLine(spine.Start, spine.End, paint);
+            if (spine.ArrowHead)
+                DrawRelationArrow(canvas, paint, spine.Start, spine.End, paint.Color, Math.Max(10f, spine.Thickness * 3.2f), spine.Thickness);
+        }
+
         // Precompute shared bus coordinate per parent (and side in Mind/Tree) for crisp aligned connectors.
         var childrenByParent = scene.Boxes.Values.Where(b => b.Node.ParentId.HasValue)
             .ToLookup(b => b.Node.ParentId!.Value);
@@ -124,6 +147,58 @@ internal static partial class Renderer
             paint.Color = ColorOf(style.Line);
             paint.StrokeWidth = style.Thickness;
             using var path = new SKPath();
+            if (scene.Edges.TryGetValue(b.Node.Id, out var customEdge))
+            {
+                if (customEdge.Hanging)
+                {
+                    float spineX = a.Bounds.Left + MathF.Min(Geometry.HangingIndent * 0.45f, a.Bounds.Width * 0.35f);
+                    var fromHang = new SKPoint(spineX, a.Bounds.Bottom);
+                    var toHang = new SKPoint(b.Bounds.Left, b.Center.Y);
+                    path.MoveTo(fromHang);
+                    float dy = toHang.Y - fromHang.Y;
+                    float dx = toHang.X - fromHang.X;
+                    float r = MathF.Min(7f, MathF.Min(MathF.Abs(dx), MathF.Abs(dy)));
+                    if (r >= 1.5f && dy > 0 && dx > 0)
+                    {
+                        path.LineTo(spineX, toHang.Y - r);
+                        path.QuadTo(spineX, toHang.Y, spineX + r, toHang.Y);
+                        path.LineTo(toHang);
+                    }
+                    else
+                    {
+                        path.LineTo(spineX, toHang.Y);
+                        path.LineTo(toHang);
+                    }
+                    canvas.DrawPath(path, paint);
+                    continue;
+                }
+                path.MoveTo(customEdge.From);
+                if (customEdge.Straight || style.Link == Link.Line)
+                {
+                    path.LineTo(customEdge.To);
+                }
+                else if (style.Link == Link.Elbow)
+                {
+                    DrawRoundedElbow(path, customEdge.From, customEdge.To, customEdge.BusCoord, customEdge.Vertical);
+                }
+                else if (customEdge.Vertical)
+                {
+                    float dy = customEdge.To.Y - customEdge.From.Y;
+                    path.CubicTo(
+                        new SKPoint(customEdge.From.X, customEdge.From.Y + dy * 0.55f),
+                        new SKPoint(customEdge.To.X, customEdge.To.Y - dy * 0.55f),
+                        customEdge.To);
+                }
+                else
+                {
+                    path.CubicTo(
+                        new SKPoint(customEdge.BusCoord, customEdge.From.Y),
+                        new SKPoint(customEdge.BusCoord, customEdge.To.Y),
+                        customEdge.To);
+                }
+                canvas.DrawPath(path, paint);
+                continue;
+            }
             if (scene.Hanging.Contains(b.Node.Id))
             {
                 // Clean left-spined vertical org-list connector from parent bottom-left into child left center.
@@ -373,9 +448,29 @@ internal static partial class Renderer
 
     internal static SKPoint FoldBadgeCenter(Map map, Geometry scene, Box box)
     {
-        if (map.Layout == Structure.Organization)
+        if (map.Layout == Structure.Timeline)
+        {
+            if (box.Node.Id == map.RootId) return new(box.Bounds.Right, box.Bounds.MidY);
+            if (scene.TimelineSides.TryGetValue(box.Node.Id, out int side))
+                return side < 0 ? new(box.Bounds.MidX, box.Bounds.Top) : new(box.Bounds.MidX, box.Bounds.Bottom);
+        }
+        if (map.Layout == Structure.Ishikawa)
+        {
+            return new(box.Bounds.Left, box.Bounds.MidY);
+        }
+        if (map.Layout == Structure.Radial && box.Node.Id != map.RootId && scene.RadialAngles.TryGetValue(box.Node.Id, out float ang))
+        {
+            float cos = MathF.Cos(ang), sin = MathF.Sin(ang);
+            float hw = box.Bounds.Width * 0.5f, hh = box.Bounds.Height * 0.5f;
+            float tx = MathF.Abs(cos) > 1e-4f ? hw / MathF.Abs(cos) : float.PositiveInfinity;
+            float ty = MathF.Abs(sin) > 1e-4f ? hh / MathF.Abs(sin) : float.PositiveInfinity;
+            float t = MathF.Min(tx, ty);
+            return new(box.Bounds.MidX + cos * t, box.Bounds.MidY + sin * t);
+        }
+        var effective = scene.EffectiveLayouts.TryGetValue(box.Node.Id, out var eff) ? eff : map.Layout;
+        if (effective == Structure.Organization)
             return new(box.Bounds.MidX, box.Bounds.Bottom);
-        if (map.Layout == Structure.Mind && box.Node.Id != map.RootId && scene.Boxes.TryGetValue(map.RootId, out var root)
+        if (effective == Structure.Mind && box.Node.Id != map.RootId && scene.Boxes.TryGetValue(map.RootId, out var root)
             && box.Center.X < root.Center.X)
             return new(box.Bounds.Left, box.Bounds.MidY);
         return new(box.Bounds.Right, box.Bounds.MidY);

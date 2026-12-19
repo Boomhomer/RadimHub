@@ -9,7 +9,7 @@ internal enum UiIcon
     None, Sidebar, File, Save, Undo, Redo, AddTopic, AddSubtopic, Relation,
     Structure, Theme, Search, Grid, Focus, Inspector, Sheet,
     ZoomOut, ZoomIn, Fit, Close, Swap, Delete, OpenLink, Image, Plus,
-    ChevronUp, ChevronDown
+    ChevronUp, ChevronDown, Minimap
 }
 
 internal static class UiChrome
@@ -127,6 +127,12 @@ internal static class UiChrome
                 g.DrawLines(pen, [P(13.5f, 10.5f), P(13.5f, 13.5f), P(10.5f, 13.5f)]);
                 g.DrawLines(pen, [P(5.5f, 13.5f), P(2.5f, 13.5f), P(2.5f, 10.5f)]);
                 g.DrawRectangle(pen, R(5.8f, 5.8f, 4.4f, 4.4f));
+                break;
+            case UiIcon.Minimap:
+                g.DrawRoundedRectangle(pen, Rectangle.Round(R(1.8f, 2.6f, 12.4f, 10.8f)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
+                g.FillRectangle(fill, R(3.6f, 4.8f, 2.6f, 1.8f));
+                g.FillRectangle(fill, R(3.6f, 8.8f, 2.2f, 1.6f));
+                g.DrawRectangle(pen, R(7.4f, 5.6f, 5.2f, 5.8f));
                 break;
             case UiIcon.Close:
                 g.DrawLine(pen, P(4, 4), P(12, 12));

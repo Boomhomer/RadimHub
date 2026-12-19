@@ -1,5 +1,17 @@
 # Mastermind
 
+## 0.4.0 – 2026-12-19
+
+Etapa **Diagram Structures (MM-DS)** včetně oprav po nezávislém review (`MM-DS-REVIEW`):
+
+- **Nové celolistové struktury (galerie 7 struktur):**
+  - **Časová osa (Timeline):** kořen vlevo, vodorovná osa se šipkou, milníky zleva doprava podle pořadí sourozenců střídavě nad a pod osou, stromová podtémata směrem od osy a rozestupy podle skutečné velikosti obsahu.
+  - **Ishikawa (rybí kostra):** hlavní problém v hlavě diagramu vpravo, vodorovná páteř k hlavě, šikmé hlavní kosti střídavě nad/pod páteří, vodorovné větve úrovně 2 a stromové větve úrovně 3+ s vodorovným textem bez vynucování 6M.
+  - **Radiální diagram:** kořen uprostřed, úhlové sektory podle počtu viditelných listů, soustředné prstence s úplnou kontrolou nepřekrývání všech dvojic na prstenci, jemné vodící kružnice a vnější radiální oblouková závorka pro Summary.
+- **Kombinované layouty větví (`Mind` / `Tree` / `Organization`):** v kontextovém inspektoru lze u vybrané větve nastavit explicitní rozložení podstromu (s výchozím děděním a resetem) a přesnou rezervací obálek včetně ručních posunů `Offset`; zachování ručních pozic `Free` i uloženého `BranchLayout` při přepínání celolistových struktur, v historii i ve schránce.
+- **Sbalitelná minimapa plátna:** kompaktní minimapa v pravém dolním rohu (zjednodušené obrysy uzlů/hran a živý výřez), kliknutí i tažení pro posun, synchronizace se zoomem/panem/strukturou, automatické sbalení na tlačítko v malém okně, skrytí v režimu soustředění, zkratka `Ctrl+M` a lokální preference `minimapOpen` v `workspace.json` (mimo export a Backup V2).
+- **Formát `.mmind` verze 4 a kompatibilita:** zpětně kompatibilní načítání v1–v3, bezpečné odmítnutí v4 starším editorem `0.3.0` i neznámých polí/verzí bez přepsání originálu; plná podpora `Boundary`, `Summary`, `Callout`, vztahů, klávesové navigace, systémové schránky, PNG/PDF exportu a Backup V2.
+
 ## 0.3.0 – 2026-12-18
 
 - Grafické objekty nad společnou vrstvou (MM-GO): **Boundary** (ohraničení vybraných uzlů i celých větví včetně vnořených a překrývajících se skupin bez kolize nadpisů), **Summary** (souhrny souvislých sourozenců se závorkou a respektem ke všem čtyřem strukturám) a **Callout** (tažitelné komentáře připojené ke zdrojovému uzlu se zachováním relativní polohy).

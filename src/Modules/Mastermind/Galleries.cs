@@ -15,17 +15,19 @@ internal sealed class StructureGallery : Panel
     {
         AutoSize = true;
         Padding = compact ? new(0) : new(10);
+        int cols = compact ? 2 : 3;
+        Structure[] order = StructureRules.All;
+        int rows = (order.Length + cols - 1) / cols;
         var grid = new TableLayoutPanel
         {
-            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = cols, RowCount = rows
         };
-        grid.ColumnStyles.Add(new(SizeType.Percent, 50));
-        grid.ColumnStyles.Add(new(SizeType.Percent, 50));
+        for (int c = 0; c < cols; c++)
+            grid.ColumnStyles.Add(new(SizeType.Percent, 100f / cols));
 
-        Structure[] order = [Structure.Mind, Structure.Tree, Structure.Organization, Structure.Free];
         tiles = new StructureTile[order.Length];
-        int tileW = compact ? 122 : 148;
-        int tileH = compact ? 84 : 96;
+        int tileW = compact ? 118 : 124;
+        int tileH = compact ? 74 : 82;
         for (int i = 0; i < order.Length; i++)
         {
             var mode = order[i];
@@ -33,11 +35,11 @@ internal sealed class StructureGallery : Panel
             {
                 Size = new(tileW, tileH),
                 Dock = compact ? DockStyle.Fill : DockStyle.None,
-                Margin = new(4)
+                Margin = new(3)
             };
             tile.Click += (_, _) => onSelect(mode);
             tiles[i] = tile;
-            grid.Controls.Add(tile, i % 2, i / 2);
+            grid.Controls.Add(tile, i % cols, i / cols);
         }
 
         if (!compact)
@@ -94,20 +96,8 @@ internal sealed class StructureGallery : Panel
         public StructureTile(Structure mode, bool compact)
         {
             Mode = mode;
-            Text = mode switch
-            {
-                Structure.Mind => compact ? "Myšlenková" : "Myšlenková mapa",
-                Structure.Tree => compact ? "Strom" : "Logický strom",
-                Structure.Organization => compact ? "Org. diagram" : "Organizační diagram",
-                _ => compact ? "Volné" : "Volné rozložení"
-            };
-            AccessibleName = mode switch
-            {
-                Structure.Mind => "Myšlenková mapa",
-                Structure.Tree => "Logický strom",
-                Structure.Organization => "Organizační diagram",
-                _ => "Volné rozložení"
-            };
+            Text = StructureRules.DisplayName(mode, compact);
+            AccessibleName = StructureRules.DisplayName(mode, compact: false);
         }
 
         public void ApplyTheme(bool isDark, Color accentColor)
@@ -217,6 +207,58 @@ internal sealed class StructureGallery : Panel
                     g.DrawLine(linePen, x3, busY, x3, botY - onh / 2f);
                     Box(cx, topY, orw, orh, true);
                     Box(x1, botY, onw, onh, false); Box(x2, botY, onw, onh, false); Box(x3, botY, onw, onh, false);
+                    break;
+
+                case Structure.Timeline:
+                    float tlw = r.Width * .22f, tlh = r.Height * .24f;
+                    float tmnw = r.Width * .18f, tmnh = r.Height * .18f;
+                    float tlx = r.Left + tlw / 2f + 2;
+                    g.DrawLine(linePen, tlx + tlw / 2f, cy, r.Right - 3, cy);
+                    g.DrawLine(linePen, r.Right - 7, cy - 3, r.Right - 3, cy);
+                    g.DrawLine(linePen, r.Right - 7, cy + 3, r.Right - 3, cy);
+                    float mx1 = r.Left + r.Width * .44f, mx2 = r.Left + r.Width * .64f, mx3 = r.Left + r.Width * .84f;
+                    float mtop = r.Top + r.Height * .20f, mbot = r.Top + r.Height * .80f;
+                    g.DrawLine(linePen, mx1, cy, mx1, mtop + tmnh / 2f);
+                    g.DrawLine(linePen, mx2, cy, mx2, mbot - tmnh / 2f);
+                    g.DrawLine(linePen, mx3, cy, mx3, mtop + tmnh / 2f);
+                    Box(tlx, cy, tlw, tlh, true);
+                    Box(mx1, mtop, tmnw, tmnh, false);
+                    Box(mx2, mbot, tmnw, tmnh, false);
+                    Box(mx3, mtop, tmnw, tmnh, false);
+                    break;
+
+                case Structure.Ishikawa:
+                    float ihw = r.Width * .24f, ihh = r.Height * .26f;
+                    float ihx = r.Right - ihw / 2f - 2;
+                    g.DrawLine(linePen, r.Left + 3, cy, ihx - ihw / 2f, cy);
+                    float rx1 = r.Left + r.Width * .36f, rx2 = r.Left + r.Width * .60f;
+                    float rt = r.Top + r.Height * .18f, rb = r.Top + r.Height * .82f;
+                    g.DrawLine(linePen, rx1 - r.Width * .12f, rt, rx1, cy);
+                    g.DrawLine(linePen, rx2 - r.Width * .12f, rt, rx2, cy);
+                    g.DrawLine(linePen, rx1 - r.Width * .12f, rb, rx1, cy);
+                    g.DrawLine(linePen, rx2 - r.Width * .12f, rb, rx2, cy);
+                    float inw = r.Width * .17f, inh = r.Height * .16f;
+                    Box(ihx, cy, ihw, ihh, true);
+                    Box(rx1 - r.Width * .12f, rt, inw, inh, false);
+                    Box(rx2 - r.Width * .12f, rt, inw, inh, false);
+                    Box(rx1 - r.Width * .12f, rb, inw, inh, false);
+                    Box(rx2 - r.Width * .12f, rb, inw, inh, false);
+                    break;
+
+                case Structure.Radial:
+                    float rad = Math.Min(r.Width, r.Height) * .36f;
+                    using (var ringPen = new Pen(Color.FromArgb(80, line), 1f) { DashStyle = DashStyle.Dot })
+                        g.DrawEllipse(ringPen, cx - rad, cy - rad, rad * 2f, rad * 2f);
+                    float rnw = r.Width * .16f, rnh = r.Height * .16f;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float ang = k * MathF.PI / 3f - MathF.PI / 6f;
+                        float px = cx + MathF.Cos(ang) * rad;
+                        float py = cy + MathF.Sin(ang) * rad;
+                        g.DrawLine(linePen, cx, cy, px, py);
+                        Box(px, py, rnw, rnh, false);
+                    }
+                    Box(cx, cy, r.Width * .22f, r.Height * .24f, true);
                     break;
 
                 case Structure.Free:
