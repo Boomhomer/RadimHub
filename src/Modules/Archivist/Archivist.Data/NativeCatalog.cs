@@ -8,7 +8,7 @@ namespace RadimHub.Archivist;
 /// cannot identify a record are replaced, and each replacement is recorded with the original value and type. Links stay
 /// exactly as they were: an ambiguous one is a recorded conflict, not a guess. Unknown members of the envelope survive.
 /// </summary>
-public sealed class NativeCatalog
+public sealed partial class NativeCatalog
 {
     public const string Format = "radimnexus.archivist.catalog";
     public const int SchemaVersion = 1;
@@ -64,6 +64,7 @@ public sealed class NativeCatalog
         foreach (string name in (string[])["identities", "conflicts", "setAside"])
             if (root[name] is not JsonArray list || list.Any(i => i is not JsonObject)) throw Invalid(name);
         if (root.ContainsKey("media") && root["media"] is not JsonObject) throw Invalid("media");
+        if (root.ContainsKey("removed") && (root["removed"] is not JsonArray removed || removed.Any(i => i is not JsonObject gone || StrictJson.Text(gone["id"]) == null))) throw Invalid("removed");
         RequireIds(catalog["postcards"] as JsonArray ?? throw Invalid("postcards"), "postcards");
         if (StrictJson.Kind(catalog["collections"]) != JsonValueKind.Null)
             RequireIds(catalog["collections"] as JsonArray ?? throw Invalid("collections"), "collections");
@@ -130,26 +131,11 @@ public sealed class NativeCatalog
         else
         {
             if (owner["postcardIds"] is not JsonArray links || Position(links, conflict) is not { } at) throw Changed();
-            // The change can remove or add a repetition for the other open conflicts of this list, so all of them get their
-            // address again from the position that they had before. One that was already lost stays lost.
-            var others = Conflicts.Select(c => c!.AsObject()).Where(c => c != conflict && StrictJson.Text(c["state"]) == "open" && StrictJson.Text(c["field"]) == "postcardIds" &&
-                StrictJson.Text(c["owner"]) == StrictJson.Text(conflict["owner"])).Select(c => (Conflict: c, At: Position(links, c))).ToArray();
-            links[at] = recordId;
-            foreach (var (other, position) in others)
-            {
-                other["occurrence"] = position is { } p ? links.Take(p).Count(l => StrictJson.Identical(l, other["value"])) : 0;
-                other["repetitions"] = position == null ? 0 : links.Count(l => StrictJson.Identical(l, other["value"]));
-            }
+            Readdress(StrictJson.Text(conflict["owner"])!, links, conflict, position => position, () => links[at] = recordId);
         }
         conflict["state"] = "resolved";
         conflict["chosen"] = recordId;
 
         static MigrationException Changed() => new("linkChanged", "Vazba se od rozboru změnila. Nic nebylo upraveno, sbírku je potřeba rozebrat znovu.");
-        static int? Position(JsonArray links, JsonObject conflict)
-        {
-            var same = Enumerable.Range(0, links.Count).Where(i => StrictJson.Identical(links[i], conflict["value"])).ToArray();
-            return Whole(conflict["repetitions"]) == same.Length && Whole(conflict["occurrence"]) is { } n && n >= 0 && n < same.Length ? same[n] : null;
-        }
-        static int? Whole(JsonNode? value) => StrictJson.Kind(value) == JsonValueKind.Number && int.TryParse(value!.ToJsonString(), out int number) ? number : null;
     }
 }

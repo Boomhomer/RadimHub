@@ -45,7 +45,7 @@ public enum OutsideState { Same, Changed, Busy }
 public sealed class CatalogStore
 {
     public const string FolderName = "catalogs";
-    private readonly DocumentFile _workspace;
+    private readonly LocalSettings _settings;
     private readonly Func<IDisposable>? _enterWriter;
 
     /// <param name="moduleDirectory">The data folder of the module.</param>
@@ -55,7 +55,7 @@ public sealed class CatalogStore
     internal CatalogStore(string moduleDirectory, Func<IDisposable>? enterWriter, OutputHooks? hooks)
     {
         Root = Path.Combine(Path.GetFullPath(moduleDirectory), FolderName);
-        _workspace = new(Path.Combine(Path.GetFullPath(moduleDirectory), "workspace.json"));
+        _settings = new(Path.Combine(Path.GetFullPath(moduleDirectory), "workspace.json"), Enter);
         _enterWriter = enterWriter;
         Hooks = hooks;
     }
@@ -98,28 +98,36 @@ public sealed class CatalogStore
     }
 
     /// <summary>The catalogue opened last time. Only a convenience: a missing or damaged note means no name, never a new catalogue.</summary>
-    public string? Last
+    public string? Last => _settings.Last is { } name && IsName(name) ? name : null;
+
+    /// <summary>Local to this computer, see <see cref="LocalSettings"/>.</summary>
+    public GalleryPreferences Gallery { get => _settings.Gallery; set => _settings.SetGallery(value); }
+
+    /// <summary>The folder with the originals as the user chose it for this catalogue. It may not exist now.</summary>
+    public string? MediaFolder(string catalog) => _settings.MediaFolder(catalog);
+
+    /// <summary>
+    /// Remembers an existing local folder for a catalogue, or forgets it for null. Only the path is noted: nothing is copied,
+    /// renamed, searched or written there, and the catalogue does not change. A folder that cannot be used is refused.
+    /// </summary>
+    public void SetMediaFolder(string catalog, string? folder)
     {
-        get
+        if (folder != null)
         {
-            try { return _workspace.Read().Bytes is { } bytes && StrictJson.Parse(bytes) is JsonObject note && StrictJson.Text(note["catalog"]) is { } name && IsName(name) ? name : null; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { return null; }
+            folder = Path.TrimEndingDirectorySeparator(folder);
+            if (CheckMediaFolder(folder) is not MediaFolderState.Available and var state)
+                throw new MigrationException("mediaFolder", state switch
+                {
+                    MediaFolderState.Missing => "Složka neexistuje.",
+                    MediaFolderState.Refused => "Tuhle složku nejde použít. Musí být přímo na pevném disku tohoto počítače, ne v síti, na přenosném disku ani za odkazem.",
+                    _ => "Ke složce není přístup."
+                });
         }
+        if (!_settings.SetMediaFolder(catalog, folder)) throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní složka.");
     }
 
-    private void Remember(string name)
-    {
-        if (Last == name) return;
-        try
-        {
-            using (Enter())
-            {
-                LocalStoragePath.Require(_workspace.FilePath, GuardedReplace.LockSuffix);
-                _workspace.Write(_workspace.Read().Revision, StrictJson.Write(new JsonObject { ["catalog"] = name }));
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { }
-    }
+    /// <summary>Touches the disk, so it does not belong on the UI thread.</summary>
+    public static MediaFolderState CheckMediaFolder(string? folder) => LocalSettings.Check(folder);
 
     /// <summary>Opens a catalogue after a complete validation. A refusal changes nothing and creates nothing.</summary>
     public OpenCatalog Open(string name)
@@ -131,7 +139,7 @@ public sealed class CatalogStore
         try
         {
             var open = new OpenCatalog(name, folder, CatalogFolder.Read(folder, Hooks));
-            Remember(name);
+            _settings.Remember(name);
             return open;
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { throw new MigrationException("catalogMissing", "Katalog na disku není. Nic nebylo vytvořeno.", error); }

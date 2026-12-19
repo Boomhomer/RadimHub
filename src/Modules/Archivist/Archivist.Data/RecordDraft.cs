@@ -1,0 +1,275 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace RadimHub.Archivist;
+
+public enum FieldKind { Text, LongText, Date, Number, Flag, TriState, Choice }
+
+/// <param name="Path">A field of the record, or one level deeper such as documentDetails.sender.</param>
+/// <param name="Group">basic, document, post or place.</param>
+public sealed record FieldSpec(string Path, FieldKind Kind, string Group, params string[] Choices);
+
+/// <summary>The fields that 1.7.0 edits (document-type-schema.js, modal.js). A field of another type stays in the record unseen.</summary>
+public static class RecordSchema
+{
+    public const string Details = "documentDetails.", Place = "location.";
+
+    public static readonly IReadOnlyList<FieldSpec> Basic =
+    [
+        new("title", FieldKind.Text, "basic"), new("city", FieldKind.Text, "basic"), new("germanName", FieldKind.Text, "basic"), new("country", FieldKind.Text, "basic"),
+        new("year", FieldKind.Text, "basic"), new("category", FieldKind.Choice, "basic", ["", .. CatalogSearch.Periods]), new("notes", FieldKind.LongText, "basic")
+    ];
+    private static readonly FieldSpec Sender = Detail("sender"), Recipient = Detail("recipient"), From = Detail("sentFrom"), Sent = Detail("sentDate", FieldKind.Date), Message = Detail("messageText", FieldKind.LongText), Back = Detail("backNote", FieldKind.LongText);
+    private static readonly Dictionary<string, FieldSpec[]> Document = new(StringComparer.Ordinal)
+    {
+        ["postcard"] = [],
+        ["correspondenceCard"] = [Sender, Recipient, From, Sent, Message],
+        ["letter"] = [Sender, Recipient, From, Sent, Message, Detail("pageCount", FieldKind.Number), Detail("envelopeIncluded", FieldKind.Flag), Back],
+        ["photograph"] = [Detail("photographerOrStudio"), Detail("photoPlace"), Detail("technique"), Detail("originality", FieldKind.Choice, "unknown", "original", "reproduction"),
+            Detail("sceneDescription", FieldKind.LongText), Detail("depictedPeople", FieldKind.LongText), Back],
+        ["invoice"] = [Detail("issuerCompany"), Recipient, Detail("invoiceNumber"), Detail("issueDate", FieldKind.Date), Detail("dueDate", FieldKind.Date), Detail("currency"), Detail("amountText"), Detail("subject"),
+            Detail("paymentStatus", FieldKind.Choice, "unknown", "paid", "unpaid"), Detail("companyStamp", FieldKind.Flag), Detail("companySignature", FieldKind.Flag)]
+    };
+    private static readonly FieldSpec[] Post =
+        [new("isPosted", FieldKind.TriState, "post"), new("sentDate", FieldKind.Date, "post"), new("hasStamp", FieldKind.Flag, "post"), new("isPostmarked", FieldKind.Flag, "post"), new("isFilled", FieldKind.Flag, "post")];
+    private static readonly FieldSpec[] Location = [new(Place + "label", FieldKind.Text, "place")];
+
+    public static IReadOnlyList<string> Types => LegacyContract.Types;
+
+    /// <summary>The fields of one type. An unknown type has the common ones only, nothing is guessed about it.</summary>
+    public static IReadOnlyList<FieldSpec> For(string type) =>
+        [.. Basic, .. Document.GetValueOrDefault(type, []), .. type is "postcard" or "correspondenceCard" or "letter" ? Post : [], .. type is "postcard" or "photograph" ? Location : []];
+
+    /// <summary>Every field of every type, each once.</summary>
+    public static IReadOnlyList<FieldSpec> All => [.. Types.SelectMany(For).DistinctBy(f => f.Path)];
+
+    private static FieldSpec Detail(string name, FieldKind kind = FieldKind.Text, params string[] choices) => new(Details + name, kind, "document", choices);
+
+    /// <summary>The parts that 1.7.0 gives to a new record of a type.</summary>
+    internal static JsonArray DefaultComponents(string type)
+    {
+        var (label, first, second, numbered) = type switch
+        {
+            "correspondenceCard" => ("Korespondenční lístek", "Přední strana", "Zadní strana", false),
+            "letter" => ("Dopis", "Strana 1", "Strana 2", true),
+            "photograph" => ("Fotografie", "Líc", "Rub", false),
+            "invoice" => ("Faktura", "Strana 1", "Strana 2", true),
+            _ => ("Pohlednice", "Obrazová strana", "Adresní strana", false)
+        };
+        return [new JsonObject { ["id"] = "main-document", ["componentType"] = "mainDocument", ["label"] = label, ["order"] = 0, ["pages"] = new JsonArray(Page(0, first), Page(1, second)) }];
+
+        JsonObject Page(int index, string text) => new()
+        {
+            ["id"] = numbered ? $"page-{index + 1}" : index == 0 ? "image-front" : "image-back", ["pageLabel"] = text, ["pageOrder"] = index,
+            ["imageSlot"] = index == 0 ? "imageFront" : "imageBack", ["image"] = "", ["imageKey"] = "", ["imageThumbKey"] = "", ["fileName"] = ""
+        };
+    }
+}
+
+/// <param name="Path">The edited field, see <see cref="FieldSpec.Path"/>.</param>
+public sealed record DraftProblem(string Path, string Message);
+
+/// <summary>
+/// The work in progress on one record. It remembers only what the user changed, the record itself is never touched. A value
+/// put back to what it was is no change, so an absent field, null, an empty text and a number stay what they are. What is
+/// hidden, unknown or unusual is simply not in the draft and therefore survives the save.
+/// </summary>
+public sealed class RecordDraft
+{
+    private const int MaxText = 100_000;
+    private readonly JsonObject _original;
+    private readonly Dictionary<string, JsonNode?> _changes = new(StringComparer.Ordinal);
+
+    private RecordDraft(string? id, JsonObject original) => (Id, _original) = (id, original);
+
+    public static RecordDraft Edit(CatalogItem item) => new(item.Id, item.Raw.DeepClone().AsObject());
+
+    /// <summary>A new record with the fields and defaults of 1.7.0. It gets its ID and times only when it is added.</summary>
+    public static RecordDraft New()
+    {
+        var record = new JsonObject { ["id"] = "", ["title"] = "", ["city"] = "", ["germanName"] = "", ["country"] = "", ["year"] = "", ["category"] = "", ["documentType"] = "postcard", ["documentDetails"] = new JsonObject(), ["components"] = new JsonArray(), ["tags"] = new JsonArray() };
+        foreach (string side in (string[])["imageFront", "imageBack"])
+            foreach (string part in (string[])["", "Key", "FileName", "OriginalName", "RelativePath", "ThumbKey"]) record[side + part] = part == "OriginalName" ? null : "";
+        record["needsFileLink"] = false; record["wishlist"] = false; record["wishlistNote"] = ""; record["wishlistSourceUrl"] = "";
+        record["location"] = new JsonObject { ["label"] = null, ["countryCode"] = null, ["region"] = null, ["city"] = null, ["latitude"] = null, ["longitude"] = null, ["accuracy"] = null };
+        foreach (string field in (string[])["viewHeading", "viewFov", "viewRange"]) record[field] = null;
+        foreach (string field in (string[])["hasStamp", "isFilled", "isPostmarked"]) record[field] = false;
+        record["notes"] = ""; record["isPosted"] = null; record["sentDate"] = null; record["createdAt"] = ""; record["updatedAt"] = "";
+        return new(null, record);
+    }
+
+    /// <summary>Null for a record that does not exist yet.</summary>
+    public string? Id { get; }
+    public bool IsNew => Id == null;
+    public bool IsDirty => _changes.Count > 0;
+    public IReadOnlyCollection<string> Changed => _changes.Keys;
+    /// <summary>The type as stored or chosen, also an unknown one.</summary>
+    public string Type => StrictJson.Kind(Value("documentType")) == JsonValueKind.Null ? "" : Text("documentType");
+
+    public JsonNode? Value(string path) => _changes.TryGetValue(path, out var changed) ? changed : Find(_original, path, out var value) ? value : null;
+
+    /// <summary>The value as the form shows it.</summary>
+    public string Text(string path) => Value(path) is { } value ? StrictJson.Text(value) ?? value.ToJsonString() : "";
+
+    /// <summary>False when something else than a text, number or logical value is stored there; such a value is shown and kept.</summary>
+    public bool CanEdit(string path)
+    {
+        if (path.Split('.') is [var parent, _] && StrictJson.Kind(_original[parent]) is not (JsonValueKind.Null or JsonValueKind.Object)) return false;
+        return StrictJson.Kind(Find(_original, path, out var value) ? value : null) is not (JsonValueKind.Object or JsonValueKind.Array);
+    }
+
+    /// <summary>Sets the text of a field. An emptied field becomes an empty text, or null where the contract of 1.7.0 says so.</summary>
+    public void SetText(string path, string text)
+    {
+        string before = Find(_original, path, out var original) && original != null ? StrictJson.Text(original) ?? original.ToJsonString() : "";
+        // The form shows every line break as the system one; a text that differs in nothing else is not a change.
+        text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (text == before.Replace("\r\n", "\n", StringComparison.Ordinal)) _changes.Remove(path);
+        else Change(path, text.Length == 0 && (path == "sentDate" || path.StartsWith(RecordSchema.Place, StringComparison.Ordinal)) ? null : JsonValue.Create(text));
+    }
+
+    /// <summary>Null means unknown. Where the stored value already meant that, it stays as it is.</summary>
+    public void SetFlag(string path, bool? value)
+    {
+        var original = Find(_original, path, out var found) ? found : null;
+        if (Flag(original) == value && (value != null || StrictJson.Kind(original) is JsonValueKind.Null)) _changes.Remove(path);
+        else Change(path, value is { } yes ? JsonValue.Create(yes) : null);
+    }
+
+    public bool? Flag(string path) => Flag(Value(path));
+    private static bool? Flag(JsonNode? value) => StrictJson.Kind(value) switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
+
+    public void SetType(string type) => SetText("documentType", type);
+
+    // ---- Tags ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>The tags as stored, with anything that is no text left out.</summary>
+    public IReadOnlyList<string> Tags => Value("tags") switch
+    {
+        JsonArray list => [.. list.Select(StrictJson.Text).OfType<string>()],
+        var other => StrictJson.Text(other) is { } text ? SplitTags(text) : []
+    };
+
+    /// <summary>Adds what is new. The same tag in another case is already there; nothing that exists is rewritten.</summary>
+    public void AddTags(string text)
+    {
+        var tags = Editable();
+        foreach (string tag in SplitTags(text))
+            if (!tags.Select(StrictJson.Text).OfType<string>().Any(t => SameTag(t, tag))) tags.Add((JsonNode)tag);
+        ChangeTags(tags);
+    }
+
+    /// <param name="index">The position in <see cref="Tags"/>.</param>
+    public void RemoveTag(int index)
+    {
+        var tags = Editable();
+        var texts = Enumerable.Range(0, tags.Count).Where(i => StrictJson.Text(tags[i]) != null).ToArray();
+        tags.RemoveAt(texts[index]);
+        ChangeTags(tags);
+    }
+
+    /// <summary>False when a stored tag would not survive being written as a text with commas.</summary>
+    public bool TagsFitText => (Value("tags") as JsonArray)?.All(t => StrictJson.Text(t) is { } text && SplitTags(text) is [var only] && only == text) ?? true;
+
+    /// <summary>Replaces the tags by the text. Stored repetitions that are still written stay, new ones are not added.</summary>
+    public void SetTagsText(string text)
+    {
+        var before = Tags.ToList();
+        var result = new JsonArray();
+        foreach (string tag in SplitTags(text))
+            if (before.Remove(tag) || !result.Select(StrictJson.Text).Any(t => SameTag(t!, tag))) result.Add((JsonNode)tag);
+        ChangeTags(result);
+    }
+
+    public static IReadOnlyList<string> SplitTags(string text) =>
+        [.. text.Split([',', ';', '\n', '\r', '\t']).Select(t => string.Join(' ', t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).Where(t => t.Length > 0)];
+
+    /// <summary>Existing tags that begin like the typed text, without those that the record already has.</summary>
+    public IReadOnlyList<string> SuggestTags(string typed, IEnumerable<string> known, int limit = 10)
+    {
+        string start = CatalogSearch.Fold(typed).Trim();
+        return start.Length == 0 ? [] : [.. known.Where(t => CatalogSearch.Fold(t).StartsWith(start, StringComparison.Ordinal) && !Tags.Any(own => SameTag(own, t))).Take(limit)];
+    }
+
+    private static bool SameTag(string a, string b) => string.Compare(a.Trim(), b.Trim(), CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase) == 0;
+    private JsonArray Editable() => Value("tags") is JsonArray list ? list.DeepClone().AsArray() : [.. Tags.Select(t => (JsonNode)t)];
+    private void ChangeTags(JsonArray tags)
+    {
+        var original = _original["tags"];
+        if (StrictJson.Identical(original, tags) || tags.Count == 0 && original is null) _changes.Remove("tags"); else Change("tags", tags);
+    }
+
+    // ---- Result -------------------------------------------------------------------------------------------------------
+
+    /// <summary>Problems of the edited values only. Old unusual values are nobody's mistake and do not stop a save.</summary>
+    public IReadOnlyList<DraftProblem> Problems()
+    {
+        var problems = new List<DraftProblem>();
+        foreach (var (path, value) in _changes)
+            foreach (string text in value is JsonArray list ? list.Select(StrictJson.Text).OfType<string>() : StrictJson.Text(value) is { } one ? [one] : [])
+                if (!IsWhole(text)) problems.Add(new(path, "Text obsahuje neúplný znak. Napište ho znovu."));
+                else if (text.Length > MaxText) problems.Add(new(path, $"Text může mít nejvýš {MaxText.ToString("N0", CultureInfo.GetCultureInfo("cs-CZ"))} znaků."));
+                else if (path == RecordSchema.Details + "pageCount" && text.Length > 0 && !(int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int pages) && pages > 0)) problems.Add(new(path, "Počet stran musí být celé číslo od 1."));
+        return problems;
+    }
+
+    // JSON cannot carry half of a surrogate pair; the catalogue would refuse to load it.
+    private static bool IsWhole(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) i++;
+            else if (char.IsSurrogate(text[i])) return false;
+        return true;
+    }
+
+    /// <summary>The finished new record.</summary>
+    internal JsonObject Build(string id, DateTimeOffset now)
+    {
+        var record = _original.DeepClone().AsObject();
+        record["id"] = id;
+        record["createdAt"] = Time(now);
+        Apply(record, now);
+        record["components"] = RecordSchema.DefaultComponents(Type);
+        return record;
+    }
+
+    /// <summary>Writes exactly the changed fields into the record and the time of the change.</summary>
+    internal void Apply(JsonObject record, DateTimeOffset now)
+    {
+        foreach (var (path, value) in _changes)
+        {
+            JsonObject owner = record;
+            string name = path;
+            if (path.Split('.') is [var parent, var child])
+            {
+                if (record[parent] is not JsonObject inner) record[parent] = inner = [];
+                (owner, name) = (inner, child);
+            }
+            // 1.7.0 copies the city and the country into the place. Where they were such copies, they follow the change.
+            if (path is "city" or "country" && record["location"] is JsonObject place)
+            {
+                string copy = path == "city" ? "city" : "countryCode", before = StrictJson.Text(record[path]) ?? "";
+                if ((StrictJson.Text(place[copy]) ?? "") == before && place.ContainsKey(copy) && StrictJson.Kind(place[copy]) is JsonValueKind.String or JsonValueKind.Null)
+                    place[copy] = StrictJson.Text(value) is { Length: > 0 } text ? text : null;
+            }
+            owner[name] = value?.DeepClone();
+        }
+        record["updatedAt"] = Time(now);
+    }
+
+    internal static string Time(DateTimeOffset now) => now.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    private void Change(string path, JsonNode? value)
+    {
+        if (!CanEdit(path) && path != "tags") throw new InvalidOperationException("Toto pole má neobvyklou hodnotu a nedá se zde upravit.");
+        _changes[path] = value;
+    }
+
+    private static bool Find(JsonObject record, string path, out JsonNode? value)
+    {
+        value = null;
+        return path.Split('.') is [var parent, var child] ? record[parent] is JsonObject inner && inner.TryGetPropertyValue(child, out value) : record.TryGetPropertyValue(path, out value);
+    }
+}
