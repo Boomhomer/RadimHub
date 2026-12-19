@@ -1,6 +1,6 @@
 # Archivist – migrační plán (návrh)
 
-Stav 19. 12. 2026: AR-00 až AR-02 a opravy po review dokončeny, viz [audit](ARCHIVIST_AUDIT.md). [AR-03](ARCHIVIST_AR03.md) (izolovaná migrační vrstva), [AR-04](ARCHIVIST_AR04.md) (první nativní modul), [AR-05a](ARCHIVIST_AR05A.md) (galerie, hledání a editor) a [AR-05b](ARCHIVIST_AR05B.md) (kolekce, Wishlist, štítky, místa a hromadné úpravy) jsou hotové na syntetických datech na větvi `feature/archivist-audit`. Nálezy review AR-05a uzavírá [AR-05A-FIX](ARCHIVIST_AR05A.md#11-ar-05a-fix--nálezy-nezávislého-review). Skutečný export je jen analyzovaný pro čtení, převedený není, viz [stav R5](#stav-r5). Nezávislé review AR-05b zatím neproběhlo, AR-05c a další etapy schválené nejsou, v `main` je jen neaktivní karta. Priorita neurčena.
+Stav 19. 12. 2026: AR-00 až AR-02 a opravy po review dokončeny, viz [audit](ARCHIVIST_AUDIT.md). [AR-03](ARCHIVIST_AR03.md) (izolovaná migrační vrstva), [AR-04](ARCHIVIST_AR04.md) (první nativní modul), [AR-05a](ARCHIVIST_AR05A.md) (galerie, hledání a editor), [AR-05b](ARCHIVIST_AR05B.md) (kolekce, Wishlist, štítky, místa a hromadné úpravy včetně dokončených review oprav AR-05B-REVIEW-FIX) a [AR-05c](ARCHIVIST_AR05C.md) (statistiky katalogu a prokliky do galerie) jsou hotové na syntetických datech na větvi `feature/archivist-audit`. Nálezy review AR-05a uzavírá [AR-05A-FIX](ARCHIVIST_AR05A.md#11-ar-05a-fix--nálezy-nezávislého-review). Skutečný export je jen analyzovaný pro čtení, převedený není, viz [stav R5](#stav-r5). AR-05c čeká na nezávislé review, AR-06a a další etapy schválené nejsou, v `main` je jen neaktivní karta. Priorita neurčena.
 
 ## Referenční aplikace
 
@@ -29,7 +29,7 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 | AR-02 | Cílová architektura, reuse, storage, licence a rizika. | Návrh hotov. R1 a R2 jsou pracovní předpoklad, formálně nepotvrzeno |
 | AR-03 | Datový model, import/export 1.7.0, nedestruktivní migrace a round-trip fixtures. | Hotovo na syntetických datech, nálezy review uzavřeny |
 | AR-04 | Nativní modul a registrace Shellu na pracovní větvi. | Hotovo na syntetických datech, nálezy review uzavřeny |
-| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | AR-05a (galerie, hledání, editor, mazání) hotovo na syntetických datech, nálezy review uzavřeny. AR-05b (kolekce, Wishlist, štítky, místa, součásti, hromadné úpravy) hotovo na syntetických datech, čeká na review. AR-05c neschváleno |
+| AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | AR-05a (galerie, hledání, editor, mazání) hotovo na syntetických datech, nálezy review uzavřeny. AR-05b (kolekce, Wishlist, štítky, místa, součásti, hromadné úpravy) hotovo na syntetických datech, opravy AR-05B-REVIEW-FIX prošly opakovaným statickým review. AR-05c (statistiky a prokliky) hotovo na syntetických datech, čeká na review |
 | AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. | Neschváleno |
 | AR-07 | Nastavení, profily, Backup V2 a bezpečná obnova dat i médií. | Neschváleno |
 | AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. | Neschváleno |
@@ -60,6 +60,6 @@ Uživatel 19. 12. 2026 povolil místní analýzu skutečného exportu 1.7.0 jen 
 
 Hotova je neaktivní karta v `main` (commit `0c0da6aa54f53890c6178f519fd42f8d13123015`, [záznam karet](RADIMNEXUS.md#rozšíření-sekce-připravujeme--11-12-2026)), audit AR-01 a návrh AR-02 na `feature/archivist-audit`. Podrobnosti, testy, omezení a otevřená rozhodnutí R1 až R5 jsou v [předání auditu](ARCHIVIST_AUDIT.md#stav-předání).
 
-AR-03 je předaná v [samostatném reportu](ARCHIVIST_AR03.md#stav-předání), AR-04 [ve svém](ARCHIVIST_AR04.md#stav-předání), stejně [AR-05a](ARCHIVIST_AR05A.md#stav-předání) a [AR-05b](ARCHIVIST_AR05B.md#stav-předání).
+AR-03 je předaná v [samostatném reportu](ARCHIVIST_AR03.md#stav-předání), AR-04 [ve svém](ARCHIVIST_AR04.md#stav-předání), stejně [AR-05a](ARCHIVIST_AR05A.md#stav-předání), [AR-05b](ARCHIVIST_AR05B.md#stav-předání) a [AR-05c](ARCHIVIST_AR05C.md#6-izolovaný-kandidát-a-stav-předání).
 
-Skutečný export je analyzovaný bez převodu, výsledky a zbývající kroky shrnuje [stav R5](#stav-r5). Podrobnosti zůstávají jen mimo repozitář. Další krok je rozhodnutí uživatele o R5 a nevyřešených obrázcích a review AR-05b. Převod ani AR-05c nezahajovat bez schválení.
+Skutečný export je analyzovaný bez převodu, výsledky a zbývající kroky shrnuje [stav R5](#stav-r5). Podrobnosti zůstávají jen mimo repozitář. Další krok je nezávislé review AR-05c a rozhodnutí uživatele o R1, R2, R5 a zahájení AR-06a. Převod ani AR-06a nezahajovat bez schválení.

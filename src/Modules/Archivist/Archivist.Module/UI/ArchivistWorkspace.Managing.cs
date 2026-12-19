@@ -11,16 +11,18 @@ namespace RadimHub.Modules.Archivist.UI;
 /// </summary>
 internal sealed partial class ArchivistWorkspace
 {
-    internal enum Place { Catalog, Collections, Tags, Places, Diagnostics }
+    internal enum Place { Catalog, Collections, Tags, Places, Stats, Diagnostics }
 
     private const int MostPlaceBytes = 16 << 20;
     private readonly ModuleNavigationItem _collectionsItem = new("Kolekce", "\uE8B7") { Name = "ArchivistNavCollections" };
     private readonly ModuleNavigationItem _wishlistItem = new("Wishlist", "\uEB51") { Name = "ArchivistNavWishlist" };
     private readonly ModuleNavigationItem _tagsItem = new("Štítky", "\uE8EC") { Name = "ArchivistNavTags" };
     private readonly ModuleNavigationItem _placesItem = new("Místa", "\uE707") { Name = "ArchivistNavPlaces" };
+    private readonly ModuleNavigationItem _statsItem = new("Statistiky", "\uE9D2") { Name = "ArchivistNavStats" };
     private readonly ManagerView _collections = new("ArchivistCollections", "Kolekce", "Hledat kolekci, popis, kód…");
     private readonly ManagerView _tagPage = new("ArchivistTagPage", "Štítky", "Hledat štítek…");
     private readonly ManagerView _placePage = new("ArchivistPlaces", "Slovník míst", "Hledat místo…");
+    private readonly StatsView _statsView = new() { Visible = false };
     private readonly FluentButton _batch = new() { Name = "ArchivistBatch", Text = "Hromadně ▾", AccessibleName = "Hromadné akce s vybranými záznamy", Size = new(112, 30), Margin = new(2) };
     private readonly FluentButton _selectPage = new() { Name = "ArchivistSelectPage", Text = "Vybrat stránku", Size = new(118, 30), Margin = new(2) };
     private readonly FluentButton _acquired = new() { Name = "ArchivistAcquired", Text = "Získáno", Size = new(84, 34) };
@@ -33,6 +35,7 @@ internal sealed partial class ArchivistWorkspace
     internal ManagerView CollectionPage => _collections;
     internal ManagerView TagPage => _tagPage;
     internal ManagerView PlacePage => _placePage;
+    internal StatsView StatsPage => _statsView;
     private ManagerView? Manager => ManagerOf(_place);
     private ManagerView? ManagerOf(Place place) => place switch { Place.Collections => _collections, Place.Tags => _tagPage, Place.Places => _placePage, _ => null };
 
@@ -52,6 +55,8 @@ internal sealed partial class ArchivistWorkspace
         _wishlistItem.Click += (_, _) => ShowWishlist();
         _tagsItem.Click += (_, _) => Navigate(Place.Tags);
         _placesItem.Click += (_, _) => Navigate(Place.Places);
+        _statsItem.Click += (_, _) => _ = NavigateGuarded(Place.Stats);
+        _statsView.DrillDownRequested += apply => _ = DrillDownFromStats(apply);
 
         _collections.Tool("ArchivistCollectionNew", "Nová kolekce…", 132, () => _ = NewCollection(), primary: true);
         _collections.Action("ArchivistCollectionOpen", "Zobrazit záznamy", 136, c => ShowCollection((CollectionInfo)c));
@@ -112,6 +117,26 @@ internal sealed partial class ArchivistWorkspace
         _gallery.Focus();
     }
 
+    /// <summary>Navigates to a page after deciding any unfinished draft.</summary>
+    internal async Task<bool> NavigateGuarded(Place place)
+    {
+        if (_catalog == null || Blocked || !await LeaveDraft()) return false;
+        Navigate(place);
+        return true;
+    }
+
+    /// <summary>Opens the gallery with the explicit filter from a clicked statistic, after deciding any unfinished draft.</summary>
+    internal async Task<bool> DrillDownFromStats(Func<CatalogQuery, CatalogQuery> apply)
+    {
+        if (_catalog == null || Blocked || !await LeaveDraft()) return false;
+        var target = apply(_query.Reset());
+        _place = Place.Catalog;
+        ShowState();
+        Ask(target);
+        _gallery.Focus();
+        return true;
+    }
+
     private void ShowNavigation()
     {
         bool open = _catalog != null, wishlist = _place == Place.Catalog && _query.Wanted == true;
@@ -120,6 +145,7 @@ internal sealed partial class ArchivistWorkspace
         _collectionsItem.IsSelected = open && _place == Place.Collections;
         _tagsItem.IsSelected = open && _place == Place.Tags;
         _placesItem.IsSelected = open && _place == Place.Places;
+        _statsItem.IsSelected = open && _place == Place.Stats;
         _diagnosticsItem.IsSelected = open && _place == Place.Diagnostics;
         // In a low window the items scroll; the chosen one must be seen also when it was not chosen by a click.
         if (_navigation.Controls.OfType<ModuleNavigationItem>().FirstOrDefault(i => i.IsSelected) is { } chosen) _navigation.ScrollControlIntoView(chosen);
@@ -151,6 +177,9 @@ internal sealed partial class ArchivistWorkspace
                 _placeWarnings.Visible = warnings.Count > 0;
                 _placePage.Show(_warningsOnly ? [.. warnings.Select(w => new ManagerRow(w.Id, CatalogText.WarningTitle(w), CatalogText.WarningLine(w), w))]
                     : [.. index.Places.OrderBy(p => p.Czech, order).ThenBy(p => p.German, order).ThenBy(p => p.Index).Select(p => new ManagerRow(p.Id + "|" + p.Czech + "|" + p.German, CatalogText.OneLine(p.Czech, 120), CatalogText.OneLine(p.German, 120) + (p.Aliases.Count > 0 ? " · " + CatalogText.OneLine(string.Join(", ", p.Aliases), 120) : ""), p))], p => CatalogText.PlaceEntry(p, _index!), select);
+                break;
+            case Place.Stats:
+                _statsView.Show(index.Stats);
                 break;
         }
     }
@@ -486,8 +515,9 @@ internal sealed partial class ArchivistWorkspace
 
     private void ThemeManaging()
     {
-        foreach (var item in (ModuleNavigationItem[])[_collectionsItem, _wishlistItem, _tagsItem, _placesItem]) item.ApplyTheme(ArchivistModule.Id, _look.Dark);
+        foreach (var item in (ModuleNavigationItem[])[_collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem]) item.ApplyTheme(ArchivistModule.Id, _look.Dark);
         foreach (var page in (ManagerView[])[_collections, _tagPage, _placePage]) page.ApplyTheme(_look);
+        _statsView.ApplyTheme(_look);
         foreach (var button in (FluentButton[])[_batch, _selectPage, _acquired, _source]) _look.Apply(button, _look.Tokens.Canvas);
     }
 }

@@ -308,6 +308,7 @@ internal sealed class CatalogIndex
         _tags = new(catalog.DescribeTags);
         _places = new(() => catalog.Places);
         _warnings = new(catalog.PlaceWarnings);
+        _stats = new(() => new CatalogStats(catalog, Search, _tags.IsValueCreated ? _tags.Value : null));
         _catalog = catalog;
     }
 
@@ -315,11 +316,13 @@ internal sealed class CatalogIndex
     private readonly Lazy<IReadOnlyList<TagInfo>> _tags;
     private readonly Lazy<IReadOnlyList<PlaceEntry>> _places;
     private readonly Lazy<IReadOnlyList<PlaceWarning>> _warnings;
+    private readonly Lazy<CatalogStats> _stats;
     private readonly NativeCatalog _catalog;
     public IReadOnlyList<CollectionInfo> Collections { get; }
     public IReadOnlyList<TagInfo> Tags => _tags.Value;
     public IReadOnlyList<PlaceEntry> Places => _places.Value;
     public IReadOnlyList<PlaceWarning> PlaceWarnings => _warnings.Value;
+    public CatalogStats Stats => _stats.Value;
     public int UnusualPlaces => _catalog.UnusualPlaces;
     /// <summary>The stored collection, only to be read.</summary>
     public JsonObject? CollectionSource(string id) => _catalog.Collections.OfType<JsonObject>().FirstOrDefault(c => StrictJson.Text(c["id"]) == id);

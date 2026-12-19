@@ -131,14 +131,35 @@ internal sealed class FilterStrip : FlowLayoutPanel
             ("collection", _) => "Kolekce: " + Of(search?.Collections),
             ("city", "") => "Bez města",
             ("city", _) => "Město: " + Of(search?.Cities),
+            ("singleCity", _) => "Města s 1 záznamem",
             ("gps", "yes") => "S polohou GPS", ("gps", _) => "Bez polohy GPS",
             ("heading", "yes") => "Se směrem pohledu", ("heading", _) => "Bez směru pohledu",
             ("back", "yes") => "Se zadní stranou", ("back", _) => "Bez zadní strany",
             ("wanted", "yes") => "Jen wishlist", ("wanted", _) => "Bez wishlistu",
+            ("germanName", "yes") => "S německým názvem", ("germanName", _) => "Bez německého názvu",
+            ("locationLabel", "yes") => "S popisem místa", ("locationLabel", _) => "Bez popisu místa",
+            ("hasTags", "yes") => "Se štítky", ("hasTags", _) => "Bez štítků",
+            ("tag", _) => "Štítek: " + (search?.TagLabels.TryGetValue(value, out var tagLabel) == true ? tagLabel : value),
+            ("year", _) => YearLabel(value),
             ("images", nameof(ImageEvidence.Undeclared)) => "Bez obrázku", ("images", nameof(ImageEvidence.MissingAtImport)) => "Obrázek při importu nenalezen", ("images", _) => "Obrázek neověřen",
             ("incomplete", _) => "Bez města nebo země",
             _ => value
         }, 60);
+    }
+
+    private static string YearLabel(string range)
+    {
+        var parts = range.Split("..", 2);
+        if (parts.Length != 2) return "Rok: " + range;
+        return (parts[0], parts[1]) switch
+        {
+            (var min, var max) when min.Length > 0 && min == max => $"Rok: {min}",
+            ("", "1917") => "Rok: před 1918",
+            ("", var max) when max.Length > 0 => $"Rok: do {max}",
+            ("1946", "") => "Rok: po 1945",
+            (var min, "") when min.Length > 0 => $"Rok: od {min}",
+            (var min, var max) => $"Rok: {min}–{max}"
+        };
     }
 
     /// <summary>Long names of cities and collections need a list wider than the box.</summary>

@@ -22,7 +22,7 @@ internal static partial class Program
         if (args.Contains("--bench")) { Bench(work); return 0; }
         if (args.FirstOrDefault(a => a.StartsWith("--save-profile=", StringComparison.Ordinal)) is { } profile) { SaveProfile(work, profile[15..]); return 0; }
 
-        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests];
+        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests];
         int failed = 0, skipped = 0;
         string? only = args.FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         if (only != null) tests = [.. tests.Where(t => t.Name.Contains(only, StringComparison.Ordinal))];

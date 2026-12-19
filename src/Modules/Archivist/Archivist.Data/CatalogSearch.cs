@@ -46,6 +46,16 @@ public sealed record CatalogQuery
     public ImageEvidence? Images { get; init; }
     /// <summary>The city or the country is missing. Unlike in 1.7.0 this is one more condition, not a mode that skips the others.</summary>
     public bool Incomplete { get; init; }
+    public bool? GermanName { get; init; }
+    public bool? LocationLabel { get; init; }
+    public bool? HasTags { get; init; }
+    /// <summary>Lowercased tag keys; a record matches when it contains all of them.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+    /// <summary>Inclusive 4-digit year bounds; a record matches only when its year is a 4-digit number inside the range.</summary>
+    public int? YearMin { get; init; }
+    public int? YearMax { get; init; }
+    /// <summary>Only records whose city appears exactly once in the catalogue.</summary>
+    public bool SingleCityOnly { get; init; }
     public CatalogSort Sort { get; init; }
 
     /// <summary>Every active condition as a pair of its group and value, in a fixed order.</summary>
@@ -60,8 +70,11 @@ public sealed record CatalogQuery
             if (Collections != CollectionMode.All) active.Add(("collections", Collections.ToString()));
             active.AddRange(InCollections.Select(c => ("collection", c)));
             active.AddRange(Cities.Select(c => ("city", c)));
-            foreach (var (group, value) in new[] { ("gps", Gps), ("heading", Heading), ("back", Back), ("wanted", Wanted) })
+            if (SingleCityOnly) active.Add(("singleCity", "yes"));
+            foreach (var (group, value) in new[] { ("gps", Gps), ("heading", Heading), ("back", Back), ("wanted", Wanted), ("germanName", GermanName), ("locationLabel", LocationLabel), ("hasTags", HasTags) })
                 if (value is { } yes) active.Add((group, yes ? "yes" : "no"));
+            active.AddRange(Tags.Select(t => ("tag", t)));
+            if (YearMin != null || YearMax != null) active.Add(("year", $"{YearMin?.ToString(CultureInfo.InvariantCulture) ?? ""}..{YearMax?.ToString(CultureInfo.InvariantCulture) ?? ""}"));
             if (Images is { } images) active.Add(("images", images.ToString()));
             if (Incomplete) active.Add(("incomplete", "yes"));
             return active;
@@ -77,10 +90,16 @@ public sealed record CatalogQuery
         "collections" => this with { Collections = CollectionMode.All },
         "collection" => this with { InCollections = [.. InCollections.Where(c => c != value)] },
         "city" => this with { Cities = [.. Cities.Where(c => c != value)] },
+        "singleCity" => this with { SingleCityOnly = false },
         "gps" => this with { Gps = null },
         "heading" => this with { Heading = null },
         "back" => this with { Back = null },
         "wanted" => this with { Wanted = null },
+        "germanName" => this with { GermanName = null },
+        "locationLabel" => this with { LocationLabel = null },
+        "hasTags" => this with { HasTags = null },
+        "tag" => this with { Tags = [.. Tags.Where(t => !string.Equals(t, value, StringComparison.Ordinal))] },
+        "year" => this with { YearMin = null, YearMax = null },
         "images" => this with { Images = null },
         "incomplete" => this with { Incomplete = false },
         _ => this
@@ -102,6 +121,13 @@ public sealed class CatalogEntry
         string city = LegacyContract.Trim(item.Text("city")), country = LegacyContract.Trim(item.Text("country"));
         CityLabel = string.Join(' ', city.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         CityKey = CityLabel.ToLowerInvariant();
+        CountryLabel = string.Join(' ', country.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        CountryKey = CountryLabel.ToLowerInvariant();
+        HasGermanName = LegacyContract.Trim(item.Text("germanName")).Length > 0;
+        LocationLabel = item.Raw["location"] is JsonObject loc ? string.Join(' ', LegacyContract.Trim(StrictJson.Text(loc["label"]) ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : "";
+        LocationLabelKey = LocationLabel.ToLowerInvariant();
+        YearNumber = CatalogSearch.YearOf(item.Text("year"));
+        TagKeys = [.. item.Tags.Select(LegacyContract.Trim).Where(t => t.Length > 0).Select(t => t.ToLowerInvariant()).Distinct(StringComparer.Ordinal)];
         Incomplete = city.Length == 0 || country.Length == 0;
         HasGps = item.Position is { } at && Math.Abs(at.Latitude) <= 90 && Math.Abs(at.Longitude) <= 180;
         HasInvalidGps = !HasGps && item.Raw["location"] is JsonObject place && (StrictJson.Kind(place["latitude"]) != JsonValueKind.Null || StrictJson.Kind(place["longitude"]) != JsonValueKind.Null);
@@ -127,6 +153,16 @@ public sealed class CatalogEntry
     public ImageEvidence Images { get; }
     public string CityKey { get; }
     public string CityLabel { get; }
+    public string CountryKey { get; }
+    public string CountryLabel { get; }
+    public bool HasGermanName { get; }
+    public string LocationLabel { get; }
+    public string LocationLabelKey { get; }
+    public bool HasLocationLabel => LocationLabel.Length > 0;
+    public int? YearNumber { get; }
+    /// <summary>Distinct lowercased non-empty tags on this record.</summary>
+    public IReadOnlyList<string> TagKeys { get; }
+    public bool HasTags => TagKeys.Count > 0;
     public bool Incomplete { get; }
     public bool HasGps { get; }
     /// <summary>Something is stored as a position, but it is no point on the Earth.</summary>
@@ -176,10 +212,16 @@ public sealed class CatalogSearch
             new Facet(id, LegacyContract.Trim(StrictJson.Text(c["name"]) ?? "") is { Length: > 0 } name ? name : StrictJson.Text(c["code"]) is { Length: > 0 } code ? code : id, entries.Count(e => e.Collections.Contains(id))))];
         Uncertain = entries.Count(e => e.UncertainCollections.Count > 0);
         Incomplete = entries.Count(e => e.Incomplete);
+        _singleCities = [.. Cities.Where(c => c.Key.Length > 0 && c.Count == 1).Select(c => c.Key)];
+        var tagLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var g in entries.SelectMany(e => e.Item.Tags).Select(LegacyContract.Trim).Where(t => t.Length > 0).GroupBy(t => t.ToLowerInvariant(), StringComparer.Ordinal))
+            tagLabels[g.Key] = g.GroupBy(t => t, StringComparer.Ordinal).OrderByDescending(s => s.Count()).ThenBy(s => s.Key, StringComparer.Ordinal).First().Key;
+        TagLabels = tagLabels;
         AllTags = [.. entries.SelectMany(e => e.Item.Tags).Select(LegacyContract.Trim).Where(t => t.Length > 0).GroupBy(t => t, StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), ignoreCase: true))
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).Select(g => g.GroupBy(t => t, StringComparer.Ordinal).OrderByDescending(s => s.Count()).ThenBy(s => s.Key, StringComparer.Ordinal).First().Key)];
     }
 
+    private readonly HashSet<string> _singleCities;
     internal static readonly string[] Periods = ["pre1945", "communist", "post1989", "other"];
 
     /// <summary>In the order of the file.</summary>
@@ -188,6 +230,8 @@ public sealed class CatalogSearch
     public IReadOnlyList<Facet> Categories { get; }
     public IReadOnlyList<Facet> Cities { get; }
     public IReadOnlyList<Facet> Collections { get; }
+    /// <summary>Most frequent spelling for each lowercased tag key.</summary>
+    public IReadOnlyDictionary<string, string> TagLabels { get; }
     /// <summary>Every tag in its most frequent spelling, the most used first.</summary>
     public IReadOnlyList<string> AllTags { get; }
     /// <summary>Records with an undecided link of a collection.</summary>
@@ -197,6 +241,13 @@ public sealed class CatalogSearch
     public CatalogEntry? Find(string? id) => id != null && _byId.TryGetValue(id, out var entry) ? entry : null;
 
     public static string TypeOf(CatalogItem item) => item.IsKnownType ? item.DocumentType : OtherType;
+
+    /// <summary>An exact 4-digit year as in 1.7.0 getPostcardYearNumber, or null.</summary>
+    public static int? YearOf(string? text)
+    {
+        string raw = LegacyContract.Trim(text ?? "");
+        return raw.Length == 4 && raw.All(char.IsAsciiDigit) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int year) ? year : null;
+    }
 
     /// <summary>Case and diacritics do not matter in a search: lower case without combining marks, as in 1.7.0.</summary>
     public static string Fold(string text)
@@ -222,6 +273,7 @@ public sealed class CatalogSearch
         string search = Fold(query.Search).Trim();
         var cities = query.Cities.ToHashSet(StringComparer.Ordinal);
         var collections = query.InCollections.ToHashSet(StringComparer.Ordinal);
+        string[] tags = [.. query.Tags.Select(t => LegacyContract.Trim(t).ToLowerInvariant()).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal)];
         var found = new List<CatalogEntry>();
         foreach (var entry in Entries)
         {
@@ -248,8 +300,14 @@ public sealed class CatalogSearch
             }
             && (collections.Count == 0 || e.Collections.Any(collections.Contains))
             && (cities.Count == 0 || cities.Contains(e.CityKey))
+            && (!query.SingleCityOnly || _singleCities.Contains(e.CityKey))
             && (query.Gps == null || e.HasGps == query.Gps) && (query.Heading == null || e.HasHeading == query.Heading)
             && (query.Back == null || e.HasBack == query.Back) && (query.Wanted == null || e.Item.IsWishlist == query.Wanted)
+            && (query.GermanName == null || e.HasGermanName == query.GermanName)
+            && (query.LocationLabel == null || e.HasLocationLabel == query.LocationLabel)
+            && (query.HasTags == null || e.HasTags == query.HasTags)
+            && (tags.Length == 0 || tags.All(t => e.TagKeys.Contains(t, StringComparer.Ordinal)))
+            && (query.YearMin == null && query.YearMax == null || e.YearNumber is { } y && (query.YearMin == null || y >= query.YearMin) && (query.YearMax == null || y <= query.YearMax))
             && (query.Images == null || e.Images == query.Images)
             && (!query.Incomplete || e.Incomplete)
             && (search.Length == 0 || e.Haystack.Contains(search, StringComparison.Ordinal));

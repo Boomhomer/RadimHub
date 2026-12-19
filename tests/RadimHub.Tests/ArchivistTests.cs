@@ -64,6 +64,10 @@ internal static partial class ArchivistTests
         Ui("AR-05B: the dictionary of places: edits, warnings, files and suggestions in the form", PlacesWork);
         Ui("AR-05B: parts and pages of documents are added without touching the stored ones", PartsWork);
         Ui("AR-05B: the pages and dialogs fit at 840×600 and 1280×860 in scales 1 to 2 and both themes", WorkflowLayout);
+        Ui("AR-05C: statistics navigation, 1:1 gallery drill-downs, tabs, live updates and catalog switch", StatsNavigationAndDrillDowns);
+        Ui("AR-05C: unsaved draft is protected before navigating to statistics or drilling down", StatsUnsavedDraftProtection);
+        Ui("AR-05C: statistics layout and screenshots in light and dark themes", StatsLayoutAndScreenshots);
+        Ui("AR-05C: statistics performance on 3 000 and 10 000 records", StatsPerformance3kAnd10k);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

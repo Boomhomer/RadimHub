@@ -6,7 +6,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. Stav nativního modulu je v tabulce níže. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
-**Nativní stav po AR-05b, 19. 12. 2026,** na syntetických datech. Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170) a [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170).
+**Nativní stav po AR-05c, 19. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170) a [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170).
 
 | ID | Stav | Doklad | Rozdíl nebo co chybí |
 | --- | --- | --- | --- |
@@ -39,6 +39,8 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-28 | PASS | D `PlaceLife`, U `PlacesWork` | Úprava slovníku nemění záznamy |
 | P-29 | PASS | D `PlaceChecks`, U `PlacesWork` | Sjednocení ponechá varianty jako další názvy |
 | P-30 | PASS | D `PlaceFiles`, U `PlacesWork` | – |
+| P-31 | PASS | D `StatsEmpty`, `StatsParity`, `StatsUnusualAndReadOnly`, `StatsUpdates`, U `StatsNavigationAndDrillDowns`, `StatsPerformance3kAnd10k` | Sdílená normalizace měst a štítků s galerií, nativní Fluent UI |
+| P-32 | PASS | D `StatsParity`, `StatsQueryChips`, U `StatsNavigationAndDrillDowns`, `StatsUnsavedDraftProtection` | Viditelné a odstranitelné čipy filtrů, 1:1 shoda počtu, navíc proklik období |
 | P-38 | PASS | D `MediaFolders`, U `MediaFolder` | Jen volba a stav složky. Síť a odkazy odmítnuty |
 | P-47 | Částečně | U `Scenario`, D testy AR-03 | Export pro 1.7.0 jen v CLI |
 | P-49 | PASS v editoru | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
