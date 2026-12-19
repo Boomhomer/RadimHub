@@ -111,9 +111,9 @@ internal static partial class MastermindTests
                 }
             }
             history.Undo();
-            Check(history.Current.Layout == Structure.Organization);
+            Check(history.Current.Layout == Enum.GetValues<Structure>()[^2]);
             history.Redo();
-            var free = history.Current.Move(ids, 70, 20);
+            var free = Geometry.Switch(history.Current, Structure.Free).Move(ids, 70, 20);
             var roundTrip = free;
             foreach (var mode in new[] { Structure.Tree, Structure.Organization, Structure.Mind, Structure.Free })
                 roundTrip = Geometry.Switch(roundTrip, mode);
@@ -156,7 +156,7 @@ internal static partial class MastermindTests
             string migrated = Path.Combine(dir, fixture);
             MapFile.Write(migrated, old.Map, null);
             var reread = MapFile.Read(migrated, out _);
-            Check(reread.Version == 3 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
+            Check(reread.Version == 4 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
                 && reread.Map.Relations.SequenceEqual(old.Map.Relations));
             File.Delete(migrated);
         }
@@ -179,7 +179,7 @@ internal static partial class MastermindTests
                 if (entry.FullName == "map.json")
                 {
                     using var reader = new StreamReader(input);
-                    var json = reader.ReadToEnd().Replace("\"version\":3", "\"version\":4");
+                    var json = reader.ReadToEnd().Replace("\"version\":4", "\"version\":5");
                     using var writer = new StreamWriter(output);
                     writer.Write(json);
                 }
@@ -192,7 +192,7 @@ internal static partial class MastermindTests
         File.Delete(future);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
-        Check(doc.Version == 3);
+        Check(doc.Version == 4);
         Check(doc.Map.Graphics.Length == 1 && doc.Map.Graphics[0].Id == objectId && doc.Map.Graphics[0].Text == "Test");
         Check(doc.Map.Relations.SequenceEqual(map.Relations));
         Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId

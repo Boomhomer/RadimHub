@@ -514,6 +514,12 @@ internal static class Program
         {
             Run("Mastermind model", MastermindTests.Model);
         }
+        else if (args is ["--mastermind-ds"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-DS minimapa", MastermindDiagramTests.RunMinimap);
+        }
         else if (args is ["--mastermind", var folder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

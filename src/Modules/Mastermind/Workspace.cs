@@ -39,7 +39,7 @@ internal sealed partial class Workspace : UserControl
     private History history = new(Map.New());
     internal Map Document => history.Current;
     private Geometry scene;
-    private bool syncing, autoFit = true, darkTheme, showGrid = true, focusMode;
+    private bool syncing, autoFit = true, darkTheme, showGrid = true, showMinimap = true, focusMode;
     private bool searchBarVisible = false;
     private PopupHost? structurePopup = null;
     private PopupHost? themePopup = null;
@@ -78,6 +78,7 @@ internal sealed partial class Workspace : UserControl
         var loadedLayout = layoutStore.Load();
         layoutPrefs = loadedLayout.Layout.Clamp();
         showGrid = layoutPrefs.ShowGrid;
+        showMinimap = layoutPrefs.MinimapOpen;
         if (loadedLayout.Error != null) notice = "Rozložení výchozí";
 
         centerHost.Controls.AddRange([canvas, bottomBar, searchBar]);
@@ -142,6 +143,7 @@ internal sealed partial class Workspace : UserControl
     {
         layoutPrefs = next.Clamp();
         showGrid = layoutPrefs.ShowGrid;
+        showMinimap = layoutPrefs.MinimapOpen;
         if (!frozen) layoutStore.Save(layoutPrefs, out _);
     }
 
@@ -255,6 +257,26 @@ internal sealed partial class Workspace : UserControl
     }
 
     private void ToggleGrid() => SetGridVisible(!showGrid);
+
+    internal void SetMinimapVisible(bool visible)
+    {
+        if (showMinimap == visible) return;
+        SaveLayoutPrefs(layoutPrefs with { MinimapOpen = visible });
+        SyncInspector();
+        UpdateMinimap();
+    }
+
+    internal void ToggleMinimap() => SetMinimapVisible(!showMinimap);
+
+    internal void CenterOnWorldPoint(SKPoint worldPoint)
+    {
+        if (canvas.Width < 1 || canvas.Height < 1) return;
+        view.Pan(Middle.X - worldPoint.X * view.Scale - view.Origin.X,
+            Middle.Y - worldPoint.Y * view.Scale - view.Origin.Y);
+        autoFit = false;
+        UpdateStatus();
+        canvas.Invalidate();
+    }
 
     internal void ToggleFocusMode()
     {
@@ -491,6 +513,7 @@ internal sealed partial class Workspace : UserControl
         RefreshSheetBar();
         SyncInspector();
         UpdateStatus();
+        UpdateMinimap();
         canvas.Invalidate();
         ScheduleRecovery();
     }

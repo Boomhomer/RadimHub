@@ -34,6 +34,7 @@ internal sealed partial class Workspace
     private readonly Panel inspectorThemeSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private ColorSwatchButton canvasBgSwatch = null!;
     private FluentToggle canvasGridToggle = null!;
+    private FluentToggle canvasMinimapToggle = null!;
     private Label canvasStatsLabel = null!;
 
     // Node / multi-node context controls
@@ -193,6 +194,14 @@ internal sealed partial class Workspace
             SetGridVisible(canvasGridToggle.Checked);
         };
         AddLabeledRow(bgGrid, "Mřížka", canvasGridToggle);
+
+        canvasMinimapToggle = new FluentToggle { Text = "", AccessibleName = "Minimapa", AutoSize = false, Height = 26 };
+        canvasMinimapToggle.CheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            SetMinimapVisible(canvasMinimapToggle.Checked);
+        };
+        AddLabeledRow(bgGrid, "Minimapa", canvasMinimapToggle);
 
         // Sheet info section
         var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);
@@ -679,6 +688,7 @@ internal sealed partial class Workspace
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
                 canvasGridToggle.Checked = showGrid;
+                canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
                 RefreshInspectorGalleries();

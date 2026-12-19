@@ -99,7 +99,7 @@ Každý layout podstromu (`Mind`, `Tree`, `Organization`) pracuje ve dvou fází
 | Blok | Stav | Poznámka |
 | --- | --- | --- |
 | MM-DS-00 | **Hotovo** | Ověřeno Windows x64 prostředí a baseline 0.3.0 (Layout 2,32 ms, Drag 10,45 ms), zapsán technický návrh, zaveden formát v4, `Structure` rozšířen o `Timeline/Ishikawa/Radial`, `Node.BranchLayout`, `SubtreeLayout.cs`. |
-| MM-DS-05 | Čeká | Sbalitelná minimapa v pravém dolním rohu, synchronizace, přepínač, `workspace.json`. |
+| MM-DS-05 | **Hotovo** | Implementována sbalitelná minimapa plátna (`Minimap.cs`, `MinimapTransform`) v pravém dolním rohu, přepínač v dolní liště, inspektoru i `Ctrl+M`, uložení `minimapOpen` do `workspace.json` (zpětně kompatibilní), automatické sbalení na tlačítko v malém okně, skrytí v režimu soustředění, bez zásahu do výběru/historie/exportu. Ověřeno: `--mastermind-ds` `1 / 1 PASS`, `--mastermind` `4 / 4 PASS`. |
 | MM-DS-01 | Čeká | Timeline layout, render osy, navigace, DnD, grafické objekty. |
 | MM-DS-02 | Čeká | Ishikawa layout, páteř a šikmé kosti, navigace, DnD, grafické objekty. |
 | MM-DS-04 | Čeká | Radiální diagram, úhlové sektory a soustředné prstence, navigace, DnD, Summary oblouk. |

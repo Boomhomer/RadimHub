@@ -9,7 +9,8 @@ internal sealed record WorkspaceLayout(
     bool InspectorOpen,
     int LibraryWidth,
     int InspectorWidth,
-    bool ShowGrid)
+    bool ShowGrid,
+    bool MinimapOpen = true)
 {
     public const int MinLibraryWidth = 200, MaxLibraryWidth = 340, DefaultLibraryWidth = 232;
     public const int MinInspectorWidth = 260, MaxInspectorWidth = 420, DefaultInspectorWidth = 300;
@@ -35,7 +36,7 @@ internal sealed class WorkspaceLayoutStore
 {
     public const string FileName = "workspace.json";
     private static readonly string[] AllowedFields =
-        ["schemaVersion", "libraryOpen", "inspectorOpen", "libraryWidth", "inspectorWidth", "showGrid"];
+        ["schemaVersion", "libraryOpen", "inspectorOpen", "libraryWidth", "inspectorWidth", "showGrid", "minimapOpen"];
 
     private readonly DocumentFile file;
     private readonly Func<IDisposable>? enterWriter;
@@ -121,6 +122,7 @@ internal sealed class WorkspaceLayoutStore
             writer.WriteNumber("libraryWidth", layout.LibraryWidth);
             writer.WriteNumber("inspectorWidth", layout.InspectorWidth);
             writer.WriteBoolean("showGrid", layout.ShowGrid);
+            writer.WriteBoolean("minimapOpen", layout.MinimapOpen);
             writer.WriteEndObject();
         }
         return buffer.ToArray();
@@ -159,6 +161,7 @@ internal sealed class WorkspaceLayoutStore
             ReadBool("inspectorOpen", WorkspaceLayout.Default.InspectorOpen),
             ReadInt("libraryWidth", WorkspaceLayout.MinLibraryWidth, WorkspaceLayout.MaxLibraryWidth, WorkspaceLayout.DefaultLibraryWidth),
             ReadInt("inspectorWidth", WorkspaceLayout.MinInspectorWidth, WorkspaceLayout.MaxInspectorWidth, WorkspaceLayout.DefaultInspectorWidth),
-            ReadBool("showGrid", WorkspaceLayout.Default.ShowGrid));
+            ReadBool("showGrid", WorkspaceLayout.Default.ShowGrid),
+            ReadBool("minimapOpen", WorkspaceLayout.Default.MinimapOpen));
     }
 }

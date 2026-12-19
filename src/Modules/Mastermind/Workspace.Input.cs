@@ -325,6 +325,7 @@ internal sealed partial class Workspace
                 autoFit = false;
                 view.Pan(e.X - last.X, e.Y - last.Y);
                 last = e.Location;
+                UpdateMinimap();
                 canvas.Invalidate();
             }
             else if (dragging && Math.Abs(start.X-e.X) + Math.Abs(start.Y-e.Y) >= 5)
@@ -567,6 +568,7 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.B: ToggleLibraryPanel(); break;
             case Keys.Control | Keys.I: ToggleInspectorPanel(); break;
             case Keys.Control | Keys.G: ToggleGrid(); break;
+            case Keys.Control | Keys.M: ToggleMinimap(); break;
             case Keys.F11:
             case Keys.Control | Keys.Shift | Keys.F: ToggleFocusMode(); break;
             case Keys.Control | Keys.Z: Travel(false); break;
