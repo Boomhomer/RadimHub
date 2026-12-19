@@ -240,7 +240,7 @@ internal static class CatalogText
         CatalogOrigin.Created => "založený v Archivistu", CatalogOrigin.AsImported => "importovaný, beze změn", _ => "importovaný, od importu změněný"
     };
 
-    public static ReportText Diagnostics(OpenCatalog open, CatalogIndex index, int unfinished)
+    public static ReportText Diagnostics(OpenCatalog open, CatalogIndex index, int unfinished, string media)
     {
         var catalog = open.Catalog;
         var report = new ReportText();
@@ -251,6 +251,7 @@ internal static class CatalogText
         report.Pair("K rozhodnutí", index.OpenConflicts == 0 ? "Nic" : Count(index.OpenConflicts, "konflikt", "konflikty", "konfliktů"));
         if (catalog.Root["removed"] is JsonArray { Count: > 0 } removed) report.Pair("Smazáno zde", Records(removed.Count));
         report.Pair("Složka", open.Folder);
+        report.Pair("Složka médií", media);
         report.Warning("Katalogy Archivistu zatím nejsou součástí zálohy RadimNexusu a obrázky se nezálohují vůbec.");
         if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstala 1 nedokončená složka" : $"zůstalo nedokončených složek: {unfinished}")} (.staging-…) po přerušené operaci. Archivist je nepoužívá.");
         if (open.Report is { } facts) Import(report, facts);

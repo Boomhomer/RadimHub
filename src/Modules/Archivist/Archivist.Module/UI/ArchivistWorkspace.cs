@@ -128,6 +128,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal Func<IWin32Window, string?>? PickFile { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<IWin32Window, string?>? PickFolder { get; set; }
+    /// <summary>Test seam: what the disk says about the media folder, for one that does not answer.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<string?, MediaFolderState> CheckMedia { get; set; } = CatalogStore.CheckMediaFolder;
     /// <summary>Test seam: shows a dialog of the module instead of <see cref="Form.ShowDialog(IWin32Window)"/>.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<Form, DialogResult>? ShowOverride { get; set; }
@@ -175,6 +178,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         menu.Add("ArchivistMenuNew", "Nový katalog…", () => _ = CreateNew(), enabled: ready);
         menu.Items.Add(new ToolStripSeparator());
         menu.Add("ArchivistMenuExport", "Exportovat kopii katalogu…", () => _ = ExportCopy(), enabled: ready && open);
+        menu.Add("ArchivistMenuMedia", "Složka médií…", ChooseMedia, enabled: ready && open);
         menu.Add("ArchivistMenuReload", "Načíst znovu z disku", () => _ = Reload(), "F5", ready && open);
         return menu;
     }
@@ -256,6 +260,32 @@ internal sealed partial class ArchivistWorkspace : UserControl
             done => ShowNotice($"Katalog je zkopírovaný do složky „{done}“. Obrázky součástí exportu nejsou." + (DraftDirty ? " Rozepsané změny v něm také nejsou." : ""), error: false));
     }
 
+    /// <summary>The folder with the originals belongs to this computer, not to the catalogue, so it can change also during an edit.</summary>
+    internal void ChooseMedia()
+    {
+        if (_catalog is not { } open || _work.Busy || _dialog) return;
+        using (var dialog = new MediaDialog(_look, _store, open.Name, PickFolder ?? AskMedia, CheckMedia)) Ask(dialog);
+        ShowMedia();
+    }
+
+    /// <summary>The state of the media folder for the diagnostics. The disk answers in the background, or never.</summary>
+    private async void ShowMedia()
+    {
+        if (_catalog is not { } open) return;
+        string? folder = _store.MediaFolder(open.Name);
+        int turn = ++_mediaTurn;
+        Say(folder == null ? "Nenastavena" : $"{folder} – ověřuji dostupnost…");
+        if (folder == null) return;
+        var state = await Task.Run(() => CheckMedia(folder));
+        if (!IsDisposed && turn == _mediaTurn) Say($"{folder} – {(state switch { MediaFolderState.Available => "dostupná", MediaFolderState.Missing => "teď není dostupná", MediaFolderState.Refused => "nejde použít", _ => "bez přístupu" })}");
+
+        void Say(string text) { if (_mediaText == text) return; _mediaText = text; ShowDiagnostics(); }
+    }
+    private string _mediaText = "Nenastavena";
+    private int _mediaTurn;
+
+    private void ShowDiagnostics() { if (_catalog != null) _diagnostics.Show(CatalogText.Diagnostics(_catalog, _index!, _store.Unfinished, _mediaText)); }
+
     /// <returns>True when the work succeeded and its result is shown.</returns>
     private async Task<bool> Run<T>(string task, string text, Func<CancellationToken, IProgress<double>, T> work, Action<T> done)
     {
@@ -303,6 +333,12 @@ internal sealed partial class ArchivistWorkspace : UserControl
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.SelectedPath : null;
     }
 
+    private static string? AskMedia(IWin32Window owner)
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Složka s originály obrázků", UseDescriptionForTitle = true, ShowNewFolderButton = false, AddToRecent = false };
+        return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
     // ---- Content ------------------------------------------------------------------------------------------------------
 
     private void ShowCatalog(Loaded done) => ShowCatalog(done, null);
@@ -313,7 +349,8 @@ internal sealed partial class ArchivistWorkspace : UserControl
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
         if (!same) { _showDiagnostics = _paneOpen = false; _query = done.Query; _selection.Reset(); }
-        _diagnostics.Show(CatalogText.Diagnostics(done.Open, done.Index, _store.Unfinished));
+        ShowDiagnostics();
+        ShowMedia();
         _filters.Fill(done.Index.Search);
         ShowQuery();
         ShowResults(done.Results, page: null, goTo);
@@ -327,6 +364,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         if (_catalog == null) return;
         _showDiagnostics = diagnostics;
         ShowState();
+        if (diagnostics) ShowMedia();
     }
 
     private void ShowState()

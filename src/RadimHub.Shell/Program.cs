@@ -25,7 +25,7 @@ internal static class Program
 #if MM_DS_CANDIDATE
         if (!MastermindDsCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
-#if AR04_CANDIDATE
+#if ARCHIVIST_CANDIDATE
         if (!ArchivistCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
 #if MM01_CANDIDATE
@@ -51,7 +51,7 @@ internal static class Program
 #if MM_DS_CANDIDATE
         MastermindDsCandidate.Release();
 #endif
-#if AR04_CANDIDATE
+#if ARCHIVIST_CANDIDATE
         ArchivistCandidate.Release();
 #endif
         // The message loop has ended and the old Shell has closed without saving; only now may the successor start.
@@ -85,7 +85,7 @@ internal static class Program
 #if MM_DS_CANDIDATE
             if (!MastermindDsCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
-#if AR04_CANDIDATE
+#if ARCHIVIST_CANDIDATE
             if (!ArchivistCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
             // SPB-07E.3: the startup recovery runs before any editor, profile library or settings store exists.
@@ -136,8 +136,8 @@ internal static class Program
 #if MM_DS_CANDIDATE
             form.Text += " · MM-DS · izolovaný profil";
 #endif
-#if AR04_CANDIDATE
-            form.Text += " · Archivist AR-04 · izolovaný profil";
+#if ARCHIVIST_CANDIDATE
+            form.Text += " · Archivist AR-05a · izolovaný profil";
 #endif
             MainForm = form;
         }

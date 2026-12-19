@@ -1,10 +1,10 @@
-#if AR04_CANDIDATE
+#if ARCHIVIST_CANDIDATE
 using System.Reflection;
 using RadimHub.Core;
 using RadimHub.Restore;
 
 // WindowsFormsApplicationBase uses the assembly GUID to route activations.
-[assembly: System.Runtime.InteropServices.Guid("a05e2f97-bda5-4a41-8e92-5366363c4c8b")]
+[assembly: System.Runtime.InteropServices.Guid("50d11b96-dd75-454a-a67a-25746792e3e3")]
 
 namespace RadimHub.Shell;
 
@@ -16,7 +16,7 @@ internal static class ArchivistCandidate
     {
         var root = Path.GetFullPath(typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == "ArchivistCandidateRoot").Value!);
-        if (!string.Equals(Environment.GetEnvironmentVariable("RADIMHUB_AR04_ROOT"), root, StringComparison.OrdinalIgnoreCase)
+        if (!string.Equals(Environment.GetEnvironmentVariable("RADIMHUB_AR05A_ROOT"), root, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "data")), root, StringComparison.OrdinalIgnoreCase))
             return false;
         try
