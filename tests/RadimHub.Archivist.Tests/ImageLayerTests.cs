@@ -14,6 +14,9 @@ internal static partial class Program
         ("AR06A-RV-01: WAL journal recovers cleanly from interruption at every rename/case-only/commit/rollback step", ImageRenameWalAllInterruptionPoints),
         ("AR06A-RV-02: recovery refuses mismatched media folder, deleted record, changed binding and foreign target file", ImageRenameRecoverySafety),
         ("AR06A-RV-03: distinguishes genuine mainDocument mirror from independent same-record and cross-record shared files", ImageRenameSharedVsMirror),
+        ("AR06A-RV-01-FIX2: real IOException on case-only 2nd move, journal write after move, and partial batch keeps journal for recovery", ImageRenameRealIoFailures),
+        ("AR06A-RV-02-FIX2: recovery requires valid SHA-256 and rejects missing, malformed, or mismatched hashes", ImageRenameMandatorySha256),
+        ("AR06A-PERF-R3: R3 batch execution timing with WAL + SHA-256 on synthetic sample", ImageRenameBatchTiming),
     ];
 
     private static void WriteSyntheticImage(string path, MagickFormat format, uint width = 320, uint height = 200, ushort exifOrientation = 1)
@@ -449,5 +452,221 @@ internal static partial class Program
         Check(res.CatalogCommitted && res.RenamedCount == 1, "genuine mirror renamed");
         var slots50 = MediaSlot.Declared(res.Catalog.Catalog.Items.Single(i => i.Id == "P000050")).ToArray();
         Check(slots50.All(s => s.Path == "P000050_front.jpg"), "both front and mainDocument mirror updated");
+    }
+
+    private static void ImageRenameRealIoFailures()
+    {
+        // 1a. Real IOException on case-only 2nd move -> safe automatic temp rollback restores original
+        {
+            string sub = At("rv01-case2-rb");
+            string media = Path.Combine(sub, "media");
+            string orig = Path.Combine(media, "P000060_front.JPG");
+            WriteSyntheticImage(orig, MagickFormat.Jpeg, 200, 140);
+            string sha = StrictJson.Sha256(File.ReadAllBytes(orig));
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = """{"version":"1.7.0","postcards":[{"id":"P000060","title":"Case2Rb","imageFrontRelativePath":"P000060_front.JPG","imageFrontFileName":"P000060_front.JPG"}]}""";
+            var p = Plan(json);
+            var open = store.Import(Save("rv01-1a.json", Utf8(json)), p, p.Id, "Case2Rb");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+
+            var res = ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None, null,
+                new RenameTestHooks((step, _) => { if (step == "beforeCaseSecondMove") throw new IOException("simulated 2nd move IO error"); }));
+            Check(!res.RecoveryPending && res.RenamedCount == 0, "clean rollback leaves no pending recovery");
+            Check(!ImageRenameEngine.HasPendingJournal(open), "journal removed after verified rollback");
+            Equal(sha, StrictJson.Sha256(File.ReadAllBytes(orig)), "original SHA-256 intact after case-only temp rollback");
+        }
+
+        // 1b. Real IOException on case-only 2nd move AND temp rollback fails -> journal MUST NOT be deleted, RecoveryPending=true!
+        {
+            string sub = At("rv01-case2-stranded");
+            string media = Path.Combine(sub, "media");
+            string orig = Path.Combine(media, "P000061_front.JPG");
+            WriteSyntheticImage(orig, MagickFormat.Jpeg, 200, 140);
+            string sha = StrictJson.Sha256(File.ReadAllBytes(orig));
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = """{"version":"1.7.0","postcards":[{"id":"P000061","title":"Case2Stranded","imageFrontRelativePath":"P000061_front.JPG","imageFrontFileName":"P000061_front.JPG"}]}""";
+            var p = Plan(json);
+            var open = store.Import(Save("rv01-1b.json", Utf8(json)), p, p.Id, "Case2Stranded");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+
+            var res = ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None, null,
+                new RenameTestHooks((step, _) =>
+                {
+                    if (step == "beforeCaseSecondMove") throw new IOException("2nd move failed");
+                    if (step == "beforeCaseTempRollback") throw new IOException("temp rollback failed");
+                }));
+            Check(res.RecoveryPending && !res.CatalogCommitted, "stranded temp file sets RecoveryPending=true");
+            Check(ImageRenameEngine.HasPendingJournal(open), "journal MUST remain on disk when temp file is stranded");
+
+            // Recover after restart
+            var rec = ImageRenameEngine.RecoverPendingJournal(store, store.Open("Case2Stranded"), media);
+            Check(rec.HadJournal && rec.Resolved && rec.ReconciledCount == 1 && rec.ConflictCount == 0, $"stranded case-only recovered ({rec.Message})");
+            Check(!ImageRenameEngine.HasPendingJournal(rec.Catalog), "journal removed after verified recovery");
+            Equal("P000061_front.jpg", MediaSlot.Declared(store.Open("Case2Stranded").Catalog).Single(s => s.RecordId == "P000061").Path, "catalog updated after recovery");
+            Equal(sha, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000061_front.jpg"))), "SHA-256 identical after recovery");
+        }
+
+        // 2. Real IOException on journal write AFTER physical rename -> stops further operations, keeps journal, recovers cleanly
+        {
+            string sub = At("rv01-journal-fail");
+            string media = Path.Combine(sub, "media");
+            WriteSyntheticImage(Path.Combine(media, "a_old.jpg"), MagickFormat.Jpeg, 200, 140);
+            WriteSyntheticImage(Path.Combine(media, "b_old.jpg"), MagickFormat.Jpeg, 220, 150);
+            string shaA = StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "a_old.jpg")));
+            string shaB = StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "b_old.jpg")));
+
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = """
+            {
+              "version": "1.7.0",
+              "postcards": [
+                { "id": "P000062", "title": "A", "imageFrontRelativePath": "a_old.jpg", "imageFrontFileName": "a_old.jpg" },
+                { "id": "P000063", "title": "B", "imageFrontRelativePath": "b_old.jpg", "imageFrontFileName": "b_old.jpg" }
+              ]
+            }
+            """;
+            var p = Plan(json);
+            var open = store.Import(Save("rv01-2.json", Utf8(json)), p, p.Id, "JournalFail");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+
+            var res = ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None, null,
+                new RenameTestHooks((step, idx) => { if (step == "beforeJournalAfterRename" && idx == 0) throw new IOException("journal write failed"); }));
+
+            // Item 1 (P000063) must NOT have been touched because journal write failed on item 0!
+            Check(File.Exists(Path.Combine(media, "b_old.jpg")) && !File.Exists(Path.Combine(media, "P000063_front.jpg")), "subsequent physical rename stopped after journal write failure");
+            Check(res.RecoveryPending && ImageRenameEngine.HasPendingJournal(open), "journal preserved on journal write failure");
+
+            var rec = ImageRenameEngine.RecoverPendingJournal(store, store.Open("JournalFail"), media);
+            Check(rec.HadJournal && rec.Resolved && rec.ConflictCount == 0, $"recovered after journal write failure ({rec.Message})");
+            Equal(shaA, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000062_front.jpg"))), "A SHA-256 intact");
+            Equal(shaB, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "b_old.jpg"))), "B SHA-256 intact");
+        }
+
+        // 3. Partially successful batch: item 0 succeeds & commits, item 1 strands at case-only temp -> journal preserved with item 1 only, then recovered!
+        {
+            string sub = At("rv01-partial");
+            string media = Path.Combine(sub, "media");
+            WriteSyntheticImage(Path.Combine(media, "ok_old.jpg"), MagickFormat.Jpeg, 200, 140);
+            WriteSyntheticImage(Path.Combine(media, "P000065_front.JPG"), MagickFormat.Jpeg, 220, 150);
+            string sha0 = StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "ok_old.jpg")));
+            string sha1 = StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000065_front.JPG")));
+
+            var store = new CatalogStore(Path.Combine(sub, "profile"));
+            string json = """
+            {
+              "version": "1.7.0",
+              "postcards": [
+                { "id": "P000064", "title": "OK", "imageFrontRelativePath": "ok_old.jpg", "imageFrontFileName": "ok_old.jpg" },
+                { "id": "P000065", "title": "PartialCase", "imageFrontRelativePath": "P000065_front.JPG", "imageFrontFileName": "P000065_front.JPG" }
+              ]
+            }
+            """;
+            var p = Plan(json);
+            var open = store.Import(Save("rv01-3.json", Utf8(json)), p, p.Id, "PartialBatch");
+            var plan = ImageRenamePlan.Build(open.Catalog, media);
+
+            var res = ImageRenameEngine.ExecuteCore(store, open, media, plan, null, CancellationToken.None, null,
+                new RenameTestHooks((step, idx) =>
+                {
+                    if (idx == 1 && step == "beforeCaseSecondMove") throw new IOException("2nd move failed");
+                    if (idx == 1 && step == "beforeCaseTempRollback") throw new IOException("temp rollback failed");
+                }));
+
+            Check(res.CatalogCommitted && res.RecoveryPending, "partial batch committed item 0 and kept RecoveryPending=true for item 1");
+            Check(ImageRenameEngine.HasPendingJournal(res.Catalog), "journal kept for unfinished item 1");
+            Equal("P000064_front.jpg", MediaSlot.Declared(store.Open("PartialBatch").Catalog).Single(s => s.RecordId == "P000064").Path, "item 0 committed");
+
+            var rec = ImageRenameEngine.RecoverPendingJournal(store, store.Open("PartialBatch"), media);
+            Check(rec.HadJournal && rec.Resolved && rec.ReconciledCount == 1 && rec.ConflictCount == 0, $"partial batch item 1 recovered ({rec.Message})");
+            Check(!ImageRenameEngine.HasPendingJournal(rec.Catalog), "journal removed after full consistency");
+            Equal("P000065_front.jpg", MediaSlot.Declared(store.Open("PartialBatch").Catalog).Single(s => s.RecordId == "P000065").Path, "item 1 reconciled after restart");
+            Equal(sha0, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000064_front.jpg"))), "item 0 SHA-256 intact");
+            Equal(sha1, StrictJson.Sha256(File.ReadAllBytes(Path.Combine(media, "P000065_front.jpg"))), "item 1 SHA-256 intact");
+        }
+    }
+
+    private static void ImageRenameMandatorySha256()
+    {
+        string media = At("rv02-sha-media");
+        string orig = Path.Combine(media, "src_x.jpg");
+        WriteSyntheticImage(orig, MagickFormat.Jpeg, 200, 140);
+        string validSha = StrictJson.Sha256(File.ReadAllBytes(orig));
+        File.Move(orig, Path.Combine(media, "P000070_front.jpg"), overwrite: false);
+
+        var store = new CatalogStore(At("rv02-sha-profile"));
+        string json = """{"version":"1.7.0","postcards":[{"id":"P000070","title":"ShaCheck","imageFrontRelativePath":"src_x.jpg","imageFrontFileName":"src_x.jpg"}]}""";
+        var p = Plan(json);
+        var open = store.Import(Save("rv02-sha.json", Utf8(json)), p, p.Id, "ShaCheck");
+
+        void WriteJournalWithSha(string? shaLine) =>
+            File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
+            {
+              "version": 2,
+              "catalogName": "ShaCheck",
+              "mediaFolder": {{System.Text.Json.JsonSerializer.Serialize(Path.GetFullPath(media))}},
+              "entries": [
+                { "recordId": "P000070", "role": "front", "oldRelativePath": "src_x.jpg", "newRelativePath": "P000070_front.jpg", "newFileName": "P000070_front.jpg"{{(shaLine != null ? ", \"sourceSha256\": \"" + shaLine + "\"" : "")}}, "state": "renamed" }
+              ]
+            }
+            """);
+
+        // 1. Missing SHA-256 (e.g. legacy journal) -> conflict, NOT auto-reconciled
+        WriteJournalWithSha(null);
+        var rMissing = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(!rMissing.Resolved && rMissing.ConflictCount == 1 && ImageRenameEngine.HasPendingJournal(open), "missing SHA-256 rejected as conflict");
+        Equal("src_x.jpg", MediaSlot.Declared(store.Open("ShaCheck").Catalog).Single(s => s.RecordId == "P000070").Path, "binding untouched on missing SHA-256");
+
+        // 2. Malformed SHA-256 -> conflict
+        WriteJournalWithSha("not-a-valid-sha256");
+        var rMalformed = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(!rMalformed.Resolved && rMalformed.ConflictCount == 1 && ImageRenameEngine.HasPendingJournal(open), "malformed SHA-256 rejected as conflict");
+
+        // 3. Mismatched valid 64-hex SHA-256 -> conflict
+        WriteJournalWithSha(new string('a', 64));
+        var rMismatch = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(!rMismatch.Resolved && rMismatch.ConflictCount == 1 && ImageRenameEngine.HasPendingJournal(open), "mismatched SHA-256 rejected as conflict");
+
+        // 4. Valid matching SHA-256 -> recovers cleanly
+        WriteJournalWithSha(validSha);
+        var rValid = ImageRenameEngine.RecoverPendingJournal(store, open, media);
+        Check(rValid.HadJournal && rValid.Resolved && rValid.ReconciledCount == 1 && rValid.ConflictCount == 0, "valid SHA-256 recovers cleanly");
+        Check(!ImageRenameEngine.HasPendingJournal(rValid.Catalog), "journal removed after valid recovery");
+        Equal("P000070_front.jpg", MediaSlot.Declared(store.Open("ShaCheck").Catalog).Single(s => s.RecordId == "P000070").Path, "binding updated on valid SHA-256");
+    }
+
+    private static void ImageRenameBatchTiming()
+    {
+        // Measure representative 10-file R3 batch on ~5 MB BMP files (matching the AR-06A GB-collection sample)
+        // WITH the new WAL + SHA-256 journal!
+        string media = At("perf-r3-media");
+        Directory.CreateDirectory(media);
+        string templateBmp = Path.Combine(media, "orig_000.bmp");
+        WriteSyntheticImage(templateBmp, MagickFormat.Bmp, 1600, 1100);
+        for (int i = 1; i < 10; i++)
+            File.Copy(templateBmp, Path.Combine(media, $"orig_{i:D3}.bmp"), overwrite: true);
+
+        var sb = new System.Text.StringBuilder("{\"version\":\"1.7.0\",\"postcards\":[");
+        for (int i = 0; i < 10; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append($"{{\"id\":\"P{i + 1:D6}\",\"title\":\"Sample {i + 1}\",\"imageFrontRelativePath\":\"orig_{i:D3}.bmp\",\"imageFrontFileName\":\"orig_{i:D3}.bmp\"}}");
+        }
+        sb.Append("]}");
+
+        var store = new CatalogStore(At("perf-r3-profile"));
+        string json = sb.ToString();
+        var p = Plan(json);
+        var open = store.Import(Save("perf-r3.json", Utf8(json)), p, p.Id, "PerfR3");
+
+        var swPreview = System.Diagnostics.Stopwatch.StartNew();
+        var plan = ImageRenamePlan.Build(open.Catalog, media);
+        swPreview.Stop();
+
+        var swExec = System.Diagnostics.Stopwatch.StartNew();
+        var res = ImageRenameEngine.Execute(store, open, media, plan);
+        swExec.Stop();
+
+        Check(res.CatalogCommitted && res.RenamedCount == 10 && !res.RecoveryPending, "10-file WAL+SHA256 batch succeeded");
+        Console.WriteLine($"  PERF AR-06A-FIX2 (10 x 5 MB BMP, WAL+SHA256): r3Preview10={swPreview.ElapsedMilliseconds}ms, r3Batch10={swExec.ElapsedMilliseconds}ms");
     }
 }

@@ -274,7 +274,7 @@ public sealed record ImageRenameResult(
 
 public sealed record RenameRecoveryResult(bool HadJournal, bool Resolved, OpenCatalog Catalog, int ReconciledCount, int ConflictCount, string Message);
 
-/// <summary>Optional test seams to simulate interruption/failure at every step of R3 rename execution.</summary>
+/// <summary>Optional test seams to simulate interruption/IOException at every step of R3 rename execution.</summary>
 internal sealed record RenameTestHooks(
     Action<string, int>? OnStep = null);
 
@@ -294,7 +294,8 @@ public static class ImageRenameEngine
         public required ImageRenameItem Item;
         public required string SourceSha256;
         public string? TempRelativePath;
-        public string State = "planned"; // planned | movingToTemp | movedToTemp | movingToTarget | renamed | rollingBack | rolledBack | failed
+        public string State = "planned"; // planned | movingToTemp | movedToTemp | movingToTarget | renamed | rollingBack | rolledBack | failed | skipped
+        public bool TouchedDisk;
     }
 
     public static bool HasPendingJournal(OpenCatalog open) => File.Exists(Path.Combine(open.Folder, JournalFileName));
@@ -369,10 +370,19 @@ public static class ImageRenameEngine
         hooks?.OnStep?.Invoke("afterPlanJournal", 0);
 
         var physicallyRenamed = new List<JournalEntry>();
+        bool anyUncertain = false;
+        bool journalWriteFailed = false;
+
         for (int i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
             var item = entry.Item;
+            if (journalWriteFailed)
+            {
+                entry.State = "skipped";
+                outcomes.Add(new(item, RenameExecutionStatus.Skipped, "Zastaveno po selhání zápisu žurnálu."));
+                continue;
+            }
             if (token.IsCancellationRequested)
             {
                 entry.State = "skipped";
@@ -380,18 +390,20 @@ public static class ImageRenameEngine
                 continue;
             }
 
+            string srcFull = Path.Combine([fullRoot, .. item.CurrentRelativePath.Split('/')]);
+            string dstFull = Path.Combine([fullRoot, .. item.ProposedRelativePath.Split('/')]);
+            bool movedToTemp = false;
+            bool movedToTarget = false;
+
             try
             {
                 // Re-verify source handle right before moving (guards against concurrent swap/symlink).
                 using (var check = root.OpenRead(item.CurrentRelativePath)) { }
 
-                string srcFull = Path.Combine([fullRoot, .. item.CurrentRelativePath.Split('/')]);
-                string dstFull = Path.Combine([fullRoot, .. item.ProposedRelativePath.Split('/')]);
-
                 if (!item.IsCaseOnly && Path.Exists(dstFull))
                 {
                     entry.State = "failed";
-                    WriteJournal(journalPath, open, fullRoot, entries);
+                    try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { journalWriteFailed = true; }
                     outcomes.Add(new(item, RenameExecutionStatus.Failed, "Cílový soubor vznikl před provedením – přeskočeno bez přepsání."));
                     continue;
                 }
@@ -400,28 +412,72 @@ public static class ImageRenameEngine
                 {
                     string tmpFull = Path.Combine([fullRoot, .. entry.TempRelativePath!.Split('/')]);
                     entry.State = "movingToTemp";
-                    WriteJournal(journalPath, open, fullRoot, entries);
+                    try { WriteJournal(journalPath, open, fullRoot, entries); }
+                    catch (IOException ex)
+                    {
+                        journalWriteFailed = true;
+                        entry.State = "failed";
+                        outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Selhal zápis žurnálu před přesunem: {ex.Message}"));
+                        continue;
+                    }
                     hooks?.OnStep?.Invoke("beforeMoveToTemp", i);
 
                     File.Move(srcFull, tmpFull, overwrite: false);
+                    entry.TouchedDisk = true;
+                    movedToTemp = true;
 
                     entry.State = "movedToTemp";
-                    WriteJournal(journalPath, open, fullRoot, entries);
+                    try
+                    {
+                        hooks?.OnStep?.Invoke("beforeJournalAfterMoveToTemp", i);
+                        WriteJournal(journalPath, open, fullRoot, entries);
+                    }
+                    catch (IOException ex)
+                    {
+                        journalWriteFailed = true;
+                        anyUncertain = true;
+                        outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Selhal zápis žurnálu po dočasném přesunu ({ex.Message}). Záznam pro zotavení byl zachován."));
+                        continue;
+                    }
                     hooks?.OnStep?.Invoke("afterMoveToTemp", i);
 
+                    hooks?.OnStep?.Invoke("beforeCaseSecondMove", i);
                     File.Move(tmpFull, dstFull, overwrite: false);
+                    movedToTarget = true;
                 }
                 else
                 {
                     entry.State = "movingToTarget";
-                    WriteJournal(journalPath, open, fullRoot, entries);
+                    try { WriteJournal(journalPath, open, fullRoot, entries); }
+                    catch (IOException ex)
+                    {
+                        journalWriteFailed = true;
+                        entry.State = "failed";
+                        outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Selhal zápis žurnálu před přesunem: {ex.Message}"));
+                        continue;
+                    }
                     hooks?.OnStep?.Invoke("beforeMoveToTarget", i);
 
                     File.Move(srcFull, dstFull, overwrite: false);
+                    entry.TouchedDisk = true;
+                    movedToTarget = true;
                 }
 
                 entry.State = "renamed";
-                WriteJournal(journalPath, open, fullRoot, entries);
+                try
+                {
+                    hooks?.OnStep?.Invoke("beforeJournalAfterRename", i);
+                    WriteJournal(journalPath, open, fullRoot, entries);
+                }
+                catch (IOException ex)
+                {
+                    // Physical rename succeeded, but journal update failed -> stop further operations and keep WAL for recovery!
+                    journalWriteFailed = true;
+                    anyUncertain = true;
+                    physicallyRenamed.Add(entry);
+                    outcomes.Add(new(item, RenameExecutionStatus.Renamed, $"Soubor byl přejmenován, ale zápis žurnálu selhal ({ex.Message}). Další operace byly zastaveny."));
+                    continue;
+                }
                 hooks?.OnStep?.Invoke("afterRename", i);
 
                 physicallyRenamed.Add(entry);
@@ -429,9 +485,53 @@ public static class ImageRenameEngine
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PathRefusedException)
             {
-                entry.State = "failed";
-                try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { }
-                outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Soubor se nepodařilo přejmenovat: {ex.Message}"));
+                if (movedToTemp && !movedToTarget)
+                {
+                    // Case-only step 2 failed after step 1 moved src -> tmp: attempt safe rollback tmp -> src without overwriting!
+                    string tmpFull = Path.Combine([fullRoot, .. entry.TempRelativePath!.Split('/')]);
+                    bool rolledBackTemp = false;
+                    try
+                    {
+                        hooks?.OnStep?.Invoke("beforeCaseTempRollback", i);
+                        if (Path.Exists(tmpFull) && !Path.Exists(srcFull))
+                        {
+                            File.Move(tmpFull, srcFull, overwrite: false);
+                            rolledBackTemp = true;
+                        }
+                    }
+                    catch (Exception) { rolledBackTemp = false; }
+
+                    if (rolledBackTemp)
+                    {
+                        entry.TouchedDisk = false;
+                        entry.State = "rolledBack";
+                        try { WriteJournal(journalPath, open, fullRoot, entries); }
+                        catch (IOException) { journalWriteFailed = true; anyUncertain = true; }
+                        outcomes.Add(new(item, RenameExecutionStatus.RolledBack, $"Druhý krok case-only přejmenování selhal ({ex.Message}); soubor byl bezpečně vrácen na původní název."));
+                    }
+                    else
+                    {
+                        anyUncertain = true;
+                        journalWriteFailed = true; // Stop further physical operations while file is stranded at tmpFull.
+                        entry.State = "movedToTemp";
+                        try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { }
+                        outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Druhý krok case-only přejmenování selhal ({ex.Message}) a soubor zůstal v dočasné cestě. Žurnál pro zotavení byl zachován."));
+                    }
+                }
+                else if (movedToTarget)
+                {
+                    anyUncertain = true;
+                    journalWriteFailed = true;
+                    physicallyRenamed.Add(entry);
+                    outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Po fyzickém přesunu nastala chyba ({ex.Message}). Žurnál pro zotavení byl zachován."));
+                }
+                else
+                {
+                    entry.State = "failed";
+                    try { WriteJournal(journalPath, open, fullRoot, entries); }
+                    catch (IOException) { journalWriteFailed = true; }
+                    outcomes.Add(new(item, RenameExecutionStatus.Failed, $"Soubor se nepodařilo přejmenovat: {ex.Message}"));
+                }
             }
 
             progress?.Report((double)(i + 1) / entries.Count);
@@ -439,8 +539,14 @@ public static class ImageRenameEngine
 
         if (physicallyRenamed.Count == 0)
         {
-            TryDeleteFile(journalPath);
-            return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+            bool hasUnresolved = anyUncertain || entries.Any(e => e.TouchedDisk);
+            if (!hasUnresolved)
+            {
+                TryDeleteFile(journalPath);
+                return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+            }
+            return new(open, outcomes, CatalogCommitted: false, RolledBack: false, RecoveryPending: true,
+                "Operace přejmenování byla přerušena s nedokončenou fyzickou změnou. Žurnál pro zotavení byl zachován.");
         }
 
         // 3. Atomically commit all physically renamed paths to catalog.json.
@@ -491,6 +597,7 @@ public static class ImageRenameEngine
                         }
                     }
 
+                    entry.TouchedDisk = false;
                     entry.State = "rolledBack";
                     WriteJournal(journalPath, open, fullRoot, entries);
 
@@ -503,7 +610,8 @@ public static class ImageRenameEngine
                 }
             }
 
-            if (allRolledBack)
+            bool hasUnresolved = anyUncertain || !allRolledBack || entries.Any(e => e.TouchedDisk);
+            if (!hasUnresolved)
             {
                 TryDeleteFile(journalPath);
                 return new(open, outcomes, CatalogCommitted: false, RolledBack: true, RecoveryPending: false,
@@ -512,17 +620,32 @@ public static class ImageRenameEngine
             else
             {
                 try { WriteJournal(journalPath, open, fullRoot, entries); } catch (IOException) { }
-                int pendingCount = physicallyRenamed.Count(e => e.State != "rolledBack");
+                int pendingCount = entries.Count(e => e.TouchedDisk || e.State is "renamed" or "movedToTemp" or "movingToTemp" or "movingToTarget" or "rollingBack");
                 return new(open, outcomes, CatalogCommitted: false, RolledBack: false, RecoveryPending: true,
                     $"Uložení katalogu selhalo ({commitError.Message}) a nepodařilo se vrátit všechny soubory ({pendingCount}). Záznam pro zotavení byl zachován.");
             }
         }
 
         hooks?.OnStep?.Invoke("afterCommitBeforeJournalDelete", physicallyRenamed.Count);
-        TryDeleteFile(journalPath);
+
+        // Only delete journal when EVERY entry is confirmed consistent (no stranded/uncertain entries)!
+        var committedSet = new HashSet<JournalEntry>(physicallyRenamed);
+        foreach (var e in physicallyRenamed) e.TouchedDisk = false;
+        var stillPending = entries.Where(e => !committedSet.Contains(e) && (e.TouchedDisk || e.State is "movedToTemp" or "movingToTemp" or "movingToTarget")).ToList();
+
         int renamed = outcomes.Count(o => o.Status == RenameExecutionStatus.Renamed);
         int skipped = outcomes.Count(o => o.Status == RenameExecutionStatus.Skipped);
         int failed = outcomes.Count(o => o.Status == RenameExecutionStatus.Failed);
+
+        if (stillPending.Count > 0 || anyUncertain)
+        {
+            if (stillPending.Count > 0)
+                try { WriteJournal(journalPath, updated, fullRoot, stillPending); } catch (IOException) { }
+            return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: true,
+                $"Částečně dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Zbývající nedokončené položky byly zachovány v žurnálu pro bezpečné zotavení.");
+        }
+
+        TryDeleteFile(journalPath);
         return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false,
             $"Dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Vazby v katalogu jsou konzistentní.");
     }
@@ -616,15 +739,21 @@ public static class ImageRenameEngine
                 conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
             }
 
-            // 3. Verify physical files through MediaRoot + SHA-256 identity (never infer identity from filename alone!).
-            bool hasTemp = !string.IsNullOrEmpty(tempRel) && TryHashThroughRoot(root, tempRel, out string? tempSha);
-            string? tempHash = hasTemp ? (TryHashThroughRoot(root, tempRel!, out var th) ? th : null) : null;
+            // 2a. Require valid 64-char hex SHA-256 for automatic recovery (AR06A-RV-02).
+            // Never automatically reconcile legacy or damaged journal entries by filename alone!
+            if (!IsValidSha256(expectedSha))
+            {
+                conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
+            }
 
+            // 3. Verify physical files through MediaRoot + mandatory SHA-256 identity.
+            string? tempHash = null;
+            bool hasTemp = !string.IsNullOrEmpty(tempRel) && TryHashThroughRoot(root, tempRel, out tempHash);
             bool hasOld = TryHashThroughRoot(root, oldRel, out string? oldHash);
             bool hasNew = TryHashThroughRoot(root, newRel, out string? newHash);
-            bool oldMatches = hasOld && (string.IsNullOrEmpty(expectedSha) || string.Equals(oldHash, expectedSha, StringComparison.OrdinalIgnoreCase));
-            bool newMatches = hasNew && (string.IsNullOrEmpty(expectedSha) || string.Equals(newHash, expectedSha, StringComparison.OrdinalIgnoreCase));
-            bool tempMatches = hasTemp && (string.IsNullOrEmpty(expectedSha) || string.Equals(tempHash, expectedSha, StringComparison.OrdinalIgnoreCase));
+            bool oldMatches = hasOld && string.Equals(oldHash, expectedSha, StringComparison.OrdinalIgnoreCase);
+            bool newMatches = hasNew && string.Equals(newHash, expectedSha, StringComparison.OrdinalIgnoreCase);
+            bool tempMatches = hasTemp && string.Equals(tempHash, expectedSha, StringComparison.OrdinalIgnoreCase);
 
             if (hasTemp)
             {
@@ -726,8 +855,11 @@ public static class ImageRenameEngine
         };
         WriteJsonAtomicFlush(journalPath, keptDoc);
         return new(true, false, resultCatalog, toCommit.Count, conflicts,
-            $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts}. Žurnál byl zachován pro bezpečné dořešení.");
+            $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts} (chybějící/neshodný SHA-256 nebo změněný stav souboru/vazby). Žurnál byl zachován pro bezpečné dořešení.");
     }
+
+    private static bool IsValidSha256(string? text) =>
+        text is { Length: 64 } && text.All(char.IsAsciiHexDigit);
 
     private static string HashThroughRoot(MediaRoot root, string relativePath)
     {

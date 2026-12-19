@@ -135,7 +135,34 @@ Navazuje na commit `5292e1e58f80890f668d98b5881a1cd7f4582c59` (nezávislé revie
 - `RadimHub.Archivist.Tests --only=AR06A-RV`: **3 PASS, 0 FAIL, 0 SKIP** (`RV-01`, `RV-02`, `RV-03`).
 - `RadimHub.Tests --archivist --only=AR06A-RV-04`: **1 PASS, 0 FAIL** (`RV-04`).
 - `RadimHub.Tests --archivist --only="gallery thumbnails"`: **1 PASS, 0 FAIL** (plný UI průchod AR-06A).
-- **Převzaté výsledky:** Dřívější velkoobjemová výkonnostní měření (3 000, 10 000 záznamů a 1+ GB sbírka) a vizuální kontrola Light/Dark ze sekce 5 zůstávají v platnosti – `ImageRenamePlan.Build` zůstává $O(N)$ a `ThumbnailManager.GetOrRequest` neprovádí synchronní I/O při překreslení UI.
+- **Převzaté výsledky:** Dřívější velkoobjemová výkonnostní měření (3 000, 10 000 záznamů a 1+ GB sbírka) a vizuální kontrola Light/Dark ze sekce 5 zůstávají v platnosti s výjimkou dávky R3 (přeměřeno v sekci 9 po zavedení SHA-256 a write-ahead žurnálu). Poznámka k I/O: opakované překreslení již načtené položky v paměťové cache neprovádí synchronní I/O a revalidace razítka běží asynchronně na pozadí; při prvním načtení dosud neuloženého náhledu však `ThumbnailCache.GetOrCreateWithStampAsync` před přepnutím do worker vlákna provede rychlou kontrolu razítka a čtení existujícího `.thumb` souboru (známé omezení ponechané beze změny).
 - **Aktualizovaný izolovaný kandidát (`artifacts/ar06a/run-candidate.cmd`):** znovu publikován v Release win-x64; guard bez `RADIMHUB_AR06A_ROOT` odmítnut (`ExitCode = 64`), start i čisté ukončení ověřeny (`ExitCode = 0`).
 
-**Autorský verdikt pro opakované nezávislé review AR-06A:** **GO**.
+## 9. AR-06A-REVIEW-FIX-02 – dokončení RV-01 a RV-02
+
+Navazuje na commit `429b007fb10bb7dbe4f9e7216b0f594531ab134d` (`RV-03` a `RV-04` byly uzavřeny v předchozím kole review).
+
+### RV-01 – Zabránění předčasnému odstranění žurnálu
+
+- **Příčina:** Při zachycené `IOException` v druhém kroku case-only přejmenování nebo při selhání zápisu žurnálu po fyzickém přesunu mohly ukončovací větve v `ImageRenameEngine.ExecuteCore` smazat `rename-journal.json`, i když na disku zůstala nedokončená fyzická změna (např. soubor v dočasné cestě `tempRelativePath`).
+- **Oprava (`ImageRenameEngine.cs`):**
+  - Každá položka sleduje příznak `TouchedDisk` od okamžiku zahájení fyzické operace.
+  - Při zachycené `IOException` ve druhém kroku case-only rename se provede bezpečný rollback `temp → src` bez přepsání; selže-li i rollback, položka zůstane v žurnálu ve stavu `movedToTemp`, další fyzické operace se zastaví a vrátí se `RecoveryPending = true`.
+  - Při selhání zápisu žurnálu v kterémkoli kroku se okamžitě zastaví všechny další fyzické operace a žurnál se nesmaže.
+  - Všechny ukončovací větve (0 přejmenovaných, částečně úspěšná dávka po commitu i selhání commitu/rollbacku) odstraňují `rename-journal.json` výhradně tehdy, když neexistuje žádná nejistá nebo fyzicky rozpracovaná položka; u částečné dávky se v žurnálu ponechají pouze nedokončené položky.
+- **Regresní testy (reálně zachycená `IOException`):** `AR06A-RV-01-FIX2` v `ImageLayerTests.cs` – 1) selhání druhého přesunu case-only (čistý rollback i uvíznutí v temp + zotavení po restartu), 2) selhání zápisu žurnálu po fyzickém přesunu (zastavení další položky + zotavení), 3) částečně úspěšná dávka s jednou uloženou a jednou uvízlou položkou (zachování žurnálu + zotavení po restartu) a kontrola SHA-256 originálů.
+
+### RV-02 – Povinné ověření SHA-256 při zotavení
+
+- **Příčina:** `RecoverPendingJournal` při prázdném/chybějícím `sourceSha256` vyhodnocoval shodu jako `true`, takže mohl automaticky sladit starší nebo neúplný žurnál jen podle názvu souboru.
+- **Oprava (`ImageRenameEngine.cs`):** Zavedena povinná validace `IsValidSha256(expectedSha)` (přesně 64 hexadecimálních znaků). Chybějící, poškozený nebo neshodný hash je vždy vyhodnocen jako konflikt; soubory ani katalogová vazba se nemění, žurnál zůstává zachován a hlášení výslovně uvádí důvod konfliktu.
+- **Regresní testy:** `AR06A-RV-02-FIX2` v `ImageLayerTests.cs` – chybějící hash, neplatný tvar hashe, neshodný 64znakový hash (vše odmítnuto jako konflikt) a platný shodný hash (čisté zotavení).
+
+### Cílené ověření a přeměření R3 dávky (Release)
+
+- `RadimHub.Archivist.Tests --only=AR-06A-08`: **2 PASS, 0 FAIL, 0 SKIP**.
+- `RadimHub.Archivist.Tests --only=AR06A-`: **6 PASS, 0 FAIL, 0 SKIP** (`RV-01`, `RV-02`, `RV-03`, `RV-01-FIX2`, `RV-02-FIX2`, `PERF-R3`).
+- **Přeměření R3 dávky s WAL + SHA-256 (10 × ~5 MB BMP, ~53 MB celkem):** `r3Preview10 = 56 ms`, `r3Batch10 = 163 ms` (původně před SHA-256 a `Flush(true)` WAL: `33 ms` / `65 ms`).
+- **Izolovaný kandidát (`artifacts/ar06a/run-candidate.cmd`):** znovu publikován v Release win-x64, ověřen guard (`ExitCode = 64`), spuštění i čisté ukončení (`ExitCode = 0`).
+
+**Autorský verdikt pro závěrečné cílené review RV-01 a RV-02:** **GO**.
