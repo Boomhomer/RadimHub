@@ -116,7 +116,7 @@ Složka `artifacts/` není v Gitu, na jiném počítači je potřeba kandidáta 
 - **Uložení velkého katalogu** trvá při 10 000 záznamech kolem 2 s a krátce potřebuje přes 1 GiB paměti. Je to cena za dvojí úplnou kontrolu. Okno přitom odpovídá. Rozbor a snížení jsou v [kapitole 11](#rv-05-paměť-a-čas-uložení).
 - **Obnova celé aplikace** s rozepsaným záznamem: po AR-05A-FIX se odmítne, dokud uživatel koncept neuloží nebo nezahodí (RV-01). Data Archivistu součástí zálohy nejsou, to řeší AR-07.
 - **Smazání nejde vzít zpět.** Obsah původně importovaného záznamu zůstává v `source.json`.
-- **Součásti, poloha, směr a Wishlist** se v detailu ukazují a zachovávají, upravovat je zatím nejde.
+- **Součásti, poloha, směr a Wishlist** se v detailu ukazují a zachovávají, upravovat je v AR-05a nejde. Wishlist a přidávání součástí doplnila [AR-05b](ARCHIVIST_AR05B.md).
 - Složka médií se zatím k ničemu nepoužívá, párování a náhledy jsou AR-06a.
 
 ## 11. AR-05A-FIX – nálezy nezávislého review
@@ -182,4 +182,4 @@ V okně aplikace jsou časy při rozptylu měření stejné jako dřív: úprava
 
 **Známé chyby:** v Archivistu žádné. Test myši v Shellu `UI RN-02.1` selhává nezávisle na Archivistu.
 
-**Další krok:** [AR-05b](ARCHIVIST_AR05B.md), schválená stejným zadáním.
+**Další krok:** [AR-05b](ARCHIVIST_AR05B.md), mezitím hotová.

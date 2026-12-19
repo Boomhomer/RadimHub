@@ -274,7 +274,7 @@ Náročnost je orientační na škále projektu do 10, nejde o čas. Číslován
 
 Po AR-05a lze katalog prakticky používat pro prohlížení. Do konce AR-08 zůstává hlavní aplikací 1.7.0. **Souběžné úpravy v obou aplikacích se neslučují.**
 
-**Volitelné novinky mimo paritu**, neschválené: odebrání a řazení součástí, hledání v údajích podle typu, vazba mezi exempláři, shlukování značek, čtení GPS z EXIF, uložené sady tisku, sloučení při obnově. První dvě doporučuji zvážit v AR-05b, jsou malé a uživatel je pozná hned.
+**Volitelné novinky mimo paritu**, neschválené: odebrání a řazení součástí, hledání v údajích podle typu, vazba mezi exempláři, shlukování značek, čtení GPS z EXIF, uložené sady tisku, sloučení při obnově. První dvě jsem doporučil zvážit v AR-05b, schválené nebyly a [AR-05b](ARCHIVIST_AR05B.md#11-otevřené-podmínky) je neobsahuje.
 
 ## 12. Rozhodnutí pro uživatele
 

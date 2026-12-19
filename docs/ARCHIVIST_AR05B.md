@@ -23,6 +23,136 @@ Zadání uživatele z 19. 12. 2026, zkráceně. Předchází mu [AR-05A-FIX](ARC
 | P-10 přidání obrázků přetažením a obrázek strany z P-15 | Odloženo do AR-06a. Bez správy a náhledů obrázků to nejde udělat a zadání AR-06 výslovně vylučuje |
 | Odebrání, přejmenování a řazení součástí | Neprovedeno. 1.7.0 to neumí a audit to vede jako [neschválenou novinku](ARCHIVIST_AUDIT.md#11-upravený-plán-ar-03-až-ar-09), zadání je podmiňuje schváleným rozsahem |
 
+## 2. Autorský verdikt
+
+**GO** pro AR-05b na syntetických datech. Kolekce, Wishlist, štítky, slovník míst, přidávání součástí i hromadné úpravy fungují v aplikaci a žádná známá vada neohrožuje data. Ostrá migrace zůstává **CONDITIONAL GO**: R1, R2 a R5 jsou otevřené a syntetické testy je nesplňují. Nezávislé review zatím neproběhlo.
+
+## 3. Co modul umí navíc proti AR-05a
+
+- **Kolekce:** vlastní stránka se založením, úpravou a smazáním. Členství a titulní záznam se nastavují z výběru v galerii, „Zobrazit záznamy“ otevře galerii s filtrem. Smazání předem řekne, kolik záznamů členství ztratí a kolik nerozhodnutých vazeb se uzavře.
+- **Wishlist:** galerie omezená na hledané záznamy, se stejným hledáním, filtry a výběrem. Poznámka a zdroj se upravují ve formuláři. „Získáno“ záznam z Wishlistu odebere, poznámka a zdroj zůstanou.
+- **Štítky:** seznam s počty, přejmenování, sloučení po výslovném potvrzení, barva a ikona.
+- **Místa:** slovník s českým a německým názvem a dalšími názvy, upozornění na rozpory a překlepy, import a export. Formulář podle něj místa našeptává.
+- **Součásti dokumentu:** ve formuláři lze přidat součást nebo stranu a před uložením přidané zase vzít zpět. Uložené součásti se nemění.
+- **Název záznamu:** tlačítko „Vytvořit“ ho složí z ID, města, země, typu a období.
+- **Hromadné úpravy:** formulář → přesný náhled počtu a dopadu → potvrzení → jeden zápis. Zápis provede právě ten plán, který náhled ukázal.
+
+**Výběr** má tři oddělené cesty: klikáním, „Vybrat stránku“ a „Vybrat vše“ pro všechny výsledky. Pata galerie i každý dialog říkají, kolik záznamů je vybráno a kolik z nich leží mimo zobrazenou stránku.
+
+## 4. Datová vrstva a kompatibilita
+
+Schéma katalogu zůstává 1 a žádná migrace není potřeba. Katalogy z AR-03 až AR-05a se otevřou beze změny, `source.json` a `import-report.json` se nepřepisují.
+
+| Věc | Řešení |
+| --- | --- |
+| Zápis | Každá akce je jedna atomická změna nad kopií z disku. Chyba před výměnou souboru znamená nezměněný katalog. Cizí změna na disku se pozná a zápis odmítne |
+| Nerozhodnuté vazby | Nepočítají se jako členství a hromadné akce je nepřepíšou. Nerozhodnutý titulní záznam změní jen samostatně potvrzené rozhodnutí |
+| Kód kolekce | S0001 a dál podle počítadla v `meta`, použitý kód se nevrací |
+| Pořadí a neznámá pole | Pořadí členů, součástí i míst zůstává, neznámé údaje také |
+| Neobvyklé hodnoty | Seznam členů, štítků nebo součástí v nečekaném tvaru se jen popíše a nemění. Náhled uvede, kolika záznamů se to týká |
+| Rozepsaný záznam | Každá změna katalogu se nejprve zeptá na neuložený koncept |
+
+## 5. Odchylky od 1.7.0
+
+- **P-21:** před zápisem je náhled. Výběr po úpravě zůstává, 1.7.0 ho ruší. Záznamy, které už neodpovídají filtrům, z výběru vypadnou a hlášení řekne kolik.
+- **P-25:** Wishlist je pohled do galerie, ne samostatný seznam.
+- **P-27:** sloučení vyžaduje potvrzení. Cílový štítek si nechá svůj vzhled a převezme jen to, co mu chybí. Přejmenování změní i datum úpravy záznamů. Barvy štítků jsou vidět jen ve správě štítků.
+- **P-28, P-29:** úprava slovníku nikdy nemění uložené záznamy. Sjednocení spojí jen shodné položky a nahrazené varianty včetně jejich dalších názvů ponechá jako další názvy. Nic se neslučuje samo.
+
+## 6. Testy
+
+Nově naměřeno 19. 12. 2026 v sestavení Release.
+
+| Sada | PASS | FAIL | Poznámka |
+| --- | ---: | ---: | --- |
+| `RadimHub.Archivist.Tests` (97 z AR-05A-FIX, 17 nových) | 114 | 0 | |
+| `--archivist` se snímky a oběma objemy (9 nových) | 37 | 0 | Plný běh 36/37. Selhala kontrola textu „Vybráno“, po opravě sada prošla |
+| `--archivist-published`, skutečné EXE kandidáta | 1 | 0 | Na konečném sestavení |
+| `--module-design`, `--settings-shell`, `--settings-composition` | 15, 7, 15 | 0 | |
+
+Po plném běhu se ještě opravilo rozvržení podle vizuální kontroly (kapitola 8). Znovu pak běželo všech 9 sad AR-05B a kontrola rozvržení galerie, 10/10. Galerie, editor, průchod a objemy se po této úpravě neopakovaly, jejich logika se nezměnila.
+
+**Známé selhání mimo etapu:** `UI RN-02.1` v sadě `--radimnexus` (klik myší na záložku po zrušeném tažení) padalo už [na základu AR-04](ARCHIVIST_AR04.md#výsledky-po-opravě). Sada tentokrát neběžela, výsledek 50/51 je převzatý z AR-05a. Není to nová regrese a není to ani PASS.
+
+**Neběželo:** `--memoir`, `--settings-modernization` a kompletní regrese. Mimo Archivist se změnil jen podmíněný kód kandidáta.
+
+Vložené chyby pokrývají selhání zápisu, nejistý výsledek, cizí změnu souboru, zrušení v náhledu, neplatné hodnoty a nerozhodnuté konflikty.
+
+## 7. Výkon
+
+Stejná metoda jako v [AR-05a](ARCHIVIST_AR05A.md#7-výkon), samostatný proces, mediány. „Ticho“ je nejdelší doba, kdy okno neodpovídalo.
+
+| Měření | 3 000: AR-05a → AR-05b | 10 000: AR-05a → AR-05b |
+| --- | ---: | ---: |
+| První otevření | 1,4 → 1,5–1,6 s | 2,5 → 2,9 s |
+| Ticho při otevření | 0,6 → 0,67 s | 0,6 → 0,66 s |
+| Výběr záznamu | 16 → 22 ms | 13 → 18 ms |
+| Hledání, filtr, řazení | 48 → 63 ms | 62 → 76 ms |
+| Otevření editoru, poprvé / dále | 250 / 126 → 308 / 142 ms | 257 / 126 → 346 / 136 ms |
+| Úprava s uložením | 0,9 → 0,90 s | 2,3 → 2,23 s |
+| Smazání | 0,7 → 0,76 s | 2,2 → 1,96 s |
+| Opětovné načtení | 0,4 → 0,43 s | 1,0 → 1,19 s |
+| Import s analýzou | 3,2 → 1,9–3,7 s | 6,1 → 5,2–6,7 s |
+| Paměť po otevření | 94 → 78 MiB | 237 → 204 MiB |
+| Špička při importu | 381 → 357–458 MiB | 1,2 → 1,2 GiB |
+| Špička celé práce | 0,5 → 0,6 GiB | 1,6 → 1,6 GiB |
+
+| Nové operace | 3 000 | 10 000 |
+| --- | ---: | ---: |
+| Hromadná úprava **všech** záznamů včetně náhledu / ticho | 1,2 / 0,26 s | 2,7 / 0,22 s |
+| Samotný náhled | 205 ms | 260 ms |
+| Všechny záznamy do nové kolekce | 0,80 s | 2,24 s |
+| Přejmenování štítku všech záznamů / ticho | 0,96 / 0,23 s | 2,74 / 0,24 s |
+| Stránka kolekcí, štítků, míst | 161, 170, 129 ms | 153, 158, 125 ms |
+| Paměť před → po první změně všech záznamů → po další práci | 139 → 192 → 189 MiB | 378 → 564 → 564 MiB |
+
+Galerie, hledání a editor jsou o 4 až 89 ms pomalejší než v AR-05a, v používání to není znát. Paměť po první změně všech záznamů jednou vzroste, protože se záznamy rozbalí do upravitelné podoby. Dál už neroste a drží se jen aktuální verze katalogu, takže nejde o únik.
+
+## 8. Vizuální kontrola
+
+Všechny nové stránky, dialogy, upozornění, součásti a našeptávání, světlý i tmavý motiv, 100 a 150 %, okna od nejmenšího po 1280 × 860. Automatická kontrola rozvržení prošla v měřítkách 100, 125, 150 a 200 %.
+
+**Měřítka nad 100 % jsou emulovaná** v jednom procesu. Text v polích a v detailu při tom zůstává menší a ikony navigace jsou oříznuté, stejně jako na snímcích z AR-05a. **Na skutečném monitoru s jiným měřítkem kontrola neproběhla.**
+
+**Nalezeno a opraveno:** useknutý text přepínačů hromadné úpravy, vybraná stránka mimo viditelnou část navigace v nízkém okně, přeházené pořadí tlačítek v patě galerie. Testy rozvržení nově měří i přepínače a skutečné nejmenší okno každého měřítka. Při 100 % je nejmenší okno stejné jako dřív, ve větších měřítkách je o něco větší.
+
+## 9. Kandidát
+
+- **Spuštění:** `artifacts/ar05b/run-candidate.cmd`. Vlastní data má v `artifacts/ar05b/data`, složka je prázdná. Zkušební exporty jsou v `artifacts/ar05b/samples`, snímky v `artifacts/ar05b/shots` a `artifacts/ar05b/evidence`.
+- **Sestavení:** `dotnet publish src/RadimHub.Shell/RadimHub.Shell.csproj -c Release -r win-x64 --self-contained true -p:ArchivistCandidate=true -o artifacts/ar05b/candidate`
+- **Ochrana:** bez správného `RADIMHUB_AR05B_ROOT` se nespustí. Má vlastní identitu, neplete se s kandidáty AR-04 a AR-05a.
+- **Ověřeno na publikovaném EXE:** start spouštěčem, otevření Archivistu, import, úprava, nová kolekce, čisté ukončení, nový start a shodný otisk katalogu. Test obchází jen systémové okno pro výběr souboru.
+- `artifacts/current` má před prací a po ní stejný otisk seznamu souborů.
+
+Složka `artifacts/` není v Gitu, na jiném počítači je potřeba kandidáta sestavit znovu.
+
+## 10. Omezení
+
+- **Skutečná data ověřena nejsou.**
+- **Hromadná úprava nejde vzít zpět jedním krokem.** Chrání před ní náhled a potvrzení. Původně importovaný obsah zůstává v `source.json`.
+- **Uložení 10 000 záznamů** trvá kolem 2 s bez ohledu na počet změněných a krátce potřebuje přes 1 GiB paměti.
+- **Součásti** jde jen přidávat. Obrázek strany a nové záznamy z obrázků (P-10) přijdou v AR-06a.
+- **Data Archivistu nejsou součástí zálohy**, to řeší AR-07.
+
+## 11. Otevřené podmínky
+
+| Podmínka | Stav |
+| --- | --- |
+| R1 nativní architektura, R2 JSON katalog | Pracovní předpoklad, formálně nepotvrzeno |
+| R3 přejmenování souborů | Vypnuto |
+| R4 rozsah zálohy | Rozhodnout před AR-07 |
+| R5 ověření na skutečném exportu | Neschváleno, podmínka ostré migrace |
+
+**Zbývá podle roadmapy:** AR-05c statistiky, AR-06 obrázky, mapa a tisk, AR-07 záloha, AR-08 kvalifikace, AR-09 vydání. Nic z toho není schválené.
+
+**K rozhodnutí, mimo paritu:** odebrání, přejmenování a řazení součástí.
+
 ## Stav předání
 
-**Hotovo:** datová vrstva (`RadimHub.Archivist.Tests` 114/114) a ovládání v okně modulu (`--archivist` 37/37 včetně objemu 3 000 a 10 000 záznamů, vizuální kontrola). **Zbývá:** izolovaný kandidát, matice parity a závěrečný report. Projekt jde sestavit.
+**Hotovo:** celá AR-05b v rozsahu kapitoly 1 včetně dokumentace, matice parity a kandidáta. Projekt jde sestavit.
+
+**Známé chyby:** v Archivistu žádné. `UI RN-02.1` v Shellu selhává nezávisle na něm.
+
+**Neověřeno:** skutečná data a skutečný monitor s jiným měřítkem.
+
+**Další krok:** nezávislé review. AR-05c až po samostatném schválení.

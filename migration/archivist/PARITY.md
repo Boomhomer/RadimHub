@@ -6,7 +6,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. Stav nativního modulu je v tabulce níže. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
-**Nativní stav po AR-05a, 19. 12. 2026,** na syntetických datech. Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests), `U` = `--archivist` (Gallery, Editor, Journey). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170).
+**Nativní stav po AR-05b, 19. 12. 2026,** na syntetických datech. Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170) a [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170).
 
 | ID | Stav | Doklad | Rozdíl nebo co chybí |
 | --- | --- | --- | --- |
@@ -18,13 +18,27 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-07 | PASS | D `SearchFilters`, `SearchMembership`, `SearchImages`, U `GalleryFilters` | Chybějící obrázek jen s dokladem, nerozhodnuté členství zvlášť |
 | P-08 | PASS | D `SearchCombined`, U `GalleryFilters` | – |
 | P-09 | PASS | D `SearchCombined` | Záměrně neobchází ostatní filtry |
-| P-11 | Částečně | D `DraftOneField`, U `EditTypes`, `EditStrange` | Formulář bez záložek. Obrázky, součásti a poloha jen k prohlížení |
+| P-10 | Odloženo do AR-06a | – | Potřebuje správu obrázků |
+| P-11 | Částečně | D `DraftOneField`, U `EditTypes`, `EditStrange` | Formulář bez záložek. Obrázky a poloha jen k prohlížení, součásti viz P-15 |
 | P-12 | PASS | D `NewRecords`, `NewIds`, U `EditNew` | Smazané ID se znovu nepoužije |
 | P-13 | PASS | D `DraftTypes`, U `EditTypes` | – |
 | P-14 | PASS | D `DraftValues`, U `EditTypes` | Ukládá se s konceptem, ne hned |
+| P-15 | Částečně | D `PartsAdded`, `PartsRefused`, U `PartsWork` | Přidání součásti a strany hotové, obrázek strany je AR-06a |
 | P-16 | PASS | D `DraftTags`, U `EditTypes` | – |
+| P-17 | PASS | D `PlaceSuggestions`, U `PlacesWork` | – |
 | P-18 | PASS | D `DeleteLinks`, `DeleteConflicts`, U `DeleteRecords` | Nerozhodnuté vazby zůstanou |
 | P-19 | PASS | U `EditTypes`, `EditUnsaved` | – |
+| P-20 | PASS | D `TitlesMade`, U `PartsWork`, `BulkWork` | – |
+| P-21 | PASS | D `BulkChanges`, `BulkFailures`, `BulkUnusual`, U `BulkWork`, objem 3 000 a 10 000 | Navíc náhled, výběr po úpravě zůstává |
+| P-22 | PASS | D `CollectionLife`, `WishlistState`, U `CollectionsWork`, `WishlistWork` | – |
+| P-23 | PASS | D `CollectionLife`, `CollectionConflicts`, `CollectionDelete`, U `CollectionsWork`, `CollectionsUndecided` | Titulní je záznam, náhled jeho obrázku P-37. Nerozhodnuté vazby zůstanou |
+| P-24 | PASS | D `CollectionCodes`, U `CollectionsWork` | – |
+| P-25 | PASS | D `WishlistState`, U `WishlistWork` | Pohled do galerie |
+| P-26 | PASS | D `WishlistState`, U `WishlistWork` | – |
+| P-27 | PASS | D `TagRename`, `TagStyles`, U `TagsWork` | Sloučení jen po potvrzení. Barvy jen ve správě štítků |
+| P-28 | PASS | D `PlaceLife`, U `PlacesWork` | Úprava slovníku nemění záznamy |
+| P-29 | PASS | D `PlaceChecks`, U `PlacesWork` | Sjednocení ponechá varianty jako další názvy |
+| P-30 | PASS | D `PlaceFiles`, U `PlacesWork` | – |
 | P-38 | PASS | D `MediaFolders`, U `MediaFolder` | Jen volba a stav složky. Síť a odkazy odmítnuty |
 | P-47 | Částečně | U `Scenario`, D testy AR-03 | Export pro 1.7.0 jen v CLI |
 | P-49 | PASS v editoru | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
