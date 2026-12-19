@@ -1,0 +1,26 @@
+[
+  {
+    "id": "PC-12",
+    "title": "Starší záznam",
+    "city": "Vzorov",
+    "country": "Vzorová země",
+    "year": "1905",
+    "category": "pre1945",
+    "tags": "náměstí, kostel ,, ",
+    "imageFrontFileName": "stary.jpg",
+    "hasStamp": "true",
+    "isPosted": 1
+  },
+  {
+    "id": "P000003",
+    "title": "Bez součástí",
+    "location": {
+      "latitude": "50,5",
+      "longitude": " 14.25 "
+    },
+    "viewHeading": "-90"
+  },
+  {
+    "title": "Bez ID"
+  }
+]

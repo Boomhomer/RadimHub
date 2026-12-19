@@ -1,0 +1,695 @@
+{
+  "postcards": [
+    {
+      "id": "P000001",
+      "title": "Vzorov – náměstí",
+      "city": "Vzorov",
+      "germanName": "Musterstadt",
+      "country": "Vzorová země",
+      "year": "cca 1912",
+      "category": "pre1945",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "náměstí",
+        "kostel",
+        "Litografie"
+      ],
+      "label": {
+        "status": "printed",
+        "printedAt": "2025-11-20T18:45:30.125Z"
+      },
+      "imageFront": "",
+      "imageFrontKey": "P000001_front",
+      "imageFrontFileName": "P000001_Vzorov_pre1945_front.jpg",
+      "imageFrontOriginalName": "sken 001.jpg",
+      "imageFrontRelativePath": "1912/P000001_Vzorov_pre1945_front.jpg",
+      "imageFrontThumbKey": "P000001_front-thumb",
+      "imageBack": "",
+      "imageBackKey": "P000001_back",
+      "imageBackFileName": "P000001_Vzorov_pre1945_back.jpg",
+      "imageBackOriginalName": "sken 002.jpg",
+      "imageBackRelativePath": "1912/P000001_Vzorov_pre1945_back.jpg",
+      "imageBackThumbKey": "P000001_back-thumb",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": "Náměstí",
+        "countryCode": "Vzorová země",
+        "region": null,
+        "city": "Vzorov",
+        "latitude": 50.1234567,
+        "longitude": 14.7654321,
+        "accuracy": null
+      },
+      "viewHeading": 271,
+      "viewFov": 75,
+      "viewRange": 1200,
+      "hasStamp": true,
+      "isFilled": true,
+      "isPostmarked": true,
+      "notes": "První řádek\nDruhý řádek „uvozovky“ a <b>značky</b> & znak",
+      "isPosted": true,
+      "sentDate": "1912-07-04",
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2025-11-20T18:45:30.125Z"
+    },
+    {
+      "id": "P000002",
+      "title": "Dopis z Příkladova",
+      "city": "Příkladov",
+      "germanName": "",
+      "country": "Vzorová země",
+      "year": "1938",
+      "category": "pre1945",
+      "documentType": "letter",
+      "documentDetails": {
+        "sender": "Odesílatel A",
+        "recipient": "Příjemce B",
+        "sentFrom": "Příkladov",
+        "sentDate": "1938-05-01",
+        "messageText": "Text\nna dvou řádcích",
+        "pageCount": "3",
+        "envelopeIncluded": true,
+        "backNote": "",
+        "photographerOrStudio": "skrytý údaj jiného typu"
+      },
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Dopis",
+          "order": 0,
+          "pages": [
+            {
+              "id": "page-1",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "page-2",
+              "pageLabel": "Strana 2",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "page-3",
+              "pageLabel": "Strana 3",
+              "pageOrder": 2,
+              "imageSlot": "",
+              "image": "",
+              "imageKey": "P000002_main-document_page-3",
+              "imageThumbKey": "P000002_main-document_page-3-thumb",
+              "fileName": "dopis strana 3.jpg"
+            }
+          ]
+        },
+        {
+          "id": "envelope-1",
+          "componentType": "envelope",
+          "label": "Obálka 1",
+          "order": 1,
+          "pages": [
+            {
+              "id": "front",
+              "pageLabel": "Přední strana obálky",
+              "pageOrder": 0,
+              "imageSlot": "",
+              "image": "",
+              "imageKey": "P000002_envelope-1_front",
+              "imageThumbKey": "P000002_envelope-1_front-thumb",
+              "fileName": "obalka.jpg"
+            },
+            {
+              "id": "back",
+              "pageLabel": "Zadní strana obálky",
+              "pageOrder": 1,
+              "imageSlot": "",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "P000002_front",
+      "imageFrontFileName": "P000002_front.png",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "dopisy/P000002_front.png",
+      "imageFrontThumbKey": "P000002_front-thumb",
+      "imageBack": "",
+      "imageBackKey": "P000002_back",
+      "imageBackFileName": "P000002_back.png",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "dopisy/P000002_back.png",
+      "imageBackThumbKey": "P000002_back-thumb",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": true,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000003",
+      "title": "Portrét",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "1960",
+      "category": "communist",
+      "documentType": "photograph",
+      "documentDetails": {
+        "photographerOrStudio": "Ateliér Vzor",
+        "photoPlace": "Vzorov",
+        "technique": "",
+        "originality": "original",
+        "sceneDescription": "Skupina",
+        "depictedPeople": "Osoba 1, Osoba 2",
+        "backNote": "věnování"
+      },
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Fotografie",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Líc",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Rub",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        },
+        {
+          "id": "detailScan-1",
+          "componentType": "detailScan",
+          "label": "Detail scan 1",
+          "order": 1,
+          "pages": [
+            {
+              "id": "detail",
+              "pageLabel": "Detail scan",
+              "pageOrder": 0,
+              "imageSlot": "",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "P000003_front",
+      "imageFrontFileName": "Žluťoučký kůň – 📷.webp",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "foto/Žluťoučký kůň – 📷.webp",
+      "imageFrontThumbKey": "P000003_front-thumb",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": -33.5,
+        "longitude": -70.25,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000004",
+      "title": "Faktura č. 12",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "1925",
+      "category": "other",
+      "documentType": "invoice",
+      "documentDetails": {
+        "issuerCompany": "Firma Vzor a syn",
+        "recipient": "Odběratel",
+        "invoiceNumber": "12/1925",
+        "issueDate": "1925-02-03",
+        "dueDate": "",
+        "currency": "Kč",
+        "amountText": "1.250,-",
+        "subject": "Zboží",
+        "paymentStatus": "paid",
+        "companyStamp": true,
+        "companySignature": false
+      },
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Faktura",
+          "order": 0,
+          "pages": [
+            {
+              "id": "page-1",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "page-2",
+              "pageLabel": "Strana 2",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "P000004_front",
+      "imageFrontFileName": "P000004_front.tif",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "faktury/P000004_front.tif",
+      "imageFrontThumbKey": "P000004_front-thumb",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000005",
+      "title": "Korespondenční lístek",
+      "city": "Příkladov",
+      "germanName": "",
+      "country": "Vzorová země",
+      "year": "1991",
+      "category": "post1989",
+      "documentType": "correspondenceCard",
+      "documentDetails": {
+        "sender": "A",
+        "recipient": "B",
+        "sentFrom": "",
+        "sentDate": "",
+        "messageText": ""
+      },
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Korespondenční lístek",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Přední strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Zadní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        },
+        {
+          "id": "postalReceipt-1",
+          "componentType": "postalReceipt",
+          "label": "Podací lístek 1",
+          "order": 1,
+          "pages": [
+            {
+              "id": "page-1",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": "",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": false,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000007",
+      "title": "Hledaná pohlednice",
+      "city": "Vzorov",
+      "germanName": "",
+      "country": "Vzorová země",
+      "year": "",
+      "category": "pre1945",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "náměstí"
+      ],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": true,
+      "wishlistNote": "Nabídka na burze",
+      "wishlistSourceUrl": "https://example.org/nabidka?id=1&x=2",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    }
+  ],
+  "collections": [
+    {
+      "id": "col_00000000-0000-4000-8000-000000000001",
+      "code": "S0001",
+      "name": "Vzorov",
+      "description": "Ruční pořadí",
+      "createdAt": 1709280000000,
+      "updatedAt": 1732128330125,
+      "coverPostcardId": "P000007",
+      "postcardIds": [
+        "P000007",
+        "P000001"
+      ]
+    },
+    {
+      "id": "col_00000000-0000-4000-8000-000000000002",
+      "code": "S0003",
+      "name": "Prázdná",
+      "description": "",
+      "createdAt": 1709280000000,
+      "updatedAt": 1709280000000,
+      "coverPostcardId": null,
+      "postcardIds": []
+    }
+  ],
+  "tagStyles": {
+    "náměstí": {
+      "color": "#1b7f79",
+      "textColor": "#ffffff",
+      "borderColor": null,
+      "textShadowColor": null,
+      "icon": "⛪"
+    },
+    "nepoužitý": {
+      "color": "#abc",
+      "textColor": null,
+      "borderColor": null,
+      "textShadowColor": null,
+      "icon": ""
+    }
+  },
+  "meta": {
+    "postalStatusMigrated": true,
+    "nextCollectionCodeNumber": 4
+  },
+  "projectSettings": {
+    "version": 1
+  },
+  "printSettings": {
+    "version": 1,
+    "labels": {
+      "labelWmm": 48.5,
+      "labelHmm": 25.4,
+      "cols": 4,
+      "rows": 11,
+      "gapXmm": 1,
+      "gapYmm": 0,
+      "offsetXmm": 2.5,
+      "offsetYmm": 0,
+      "paddingMm": 3,
+      "showCutMarks": false,
+      "showDottedGuide": true
+    },
+    "typography": {
+      "id": {
+        "sizePt": 13,
+        "weight": 700,
+        "lineHeight": 1.15
+      },
+      "city": {
+        "sizePt": 11,
+        "weight": 600,
+        "lineHeight": 1.2
+      },
+      "de": {
+        "sizePt": 9,
+        "weight": 400,
+        "lineHeight": 1.2
+      }
+    }
+  },
+  "placeDictionary": {
+    "version": 1,
+    "items": [
+      {
+        "id": "place_1_a",
+        "cz": "Vzorov",
+        "de": "Musterstadt",
+        "aliases": [
+          "Vzorow",
+          "Vzorov u Příkladova"
+        ]
+      }
+    ],
+    "ignoredWarnings": [
+      "typo:vzorov|vzorow"
+    ]
+  }
+}
