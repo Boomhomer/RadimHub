@@ -25,7 +25,7 @@ Stav 18. 12. 2026. Aktuální vydání zahrnuje Mastermind 0.3.0, Calendar 0.7.0
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0) i etapa **0.3.0 – Graphic Objects (MM-GO)** dokončeny; **vydáno 18. 12. 2026** jako Mastermind 0.3.0 se Shellem 0.13.0, sloučeno do `main`. Další plánovaná etapa 0.4.0 nezahájena. | [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
-| Archivist | Migrační vrstva AR-03, první nativní modul AR-04, AR-05a/b/c (včetně uzavřených review oprav) a AR-06a (obrazová vrstva, náhledy, prohlížeč, diagnostika a schválené R3) hotovy na `feature/archivist-audit`. AR-06a čeká na review. Modul je jen na pracovní větvi a v izolovaném kandidátu, skutečná data neověřena. | [Migrační plán](ARCHIVIST_ROADMAP.md), [audit a návrh](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md) |
+| Archivist | Migrační vrstva AR-03, první nativní modul AR-04, AR-05a/b/c, AR-06a (uzavřena nezávislým GO včetně schváleného R3) a AR-06b (nativní mapa katalogu, výseč směru, editor GPS a směru) hotovy na `feature/archivist-audit`. AR-06b čeká na nezávislé review. Modul je jen na pracovní větvi a v izolovaném kandidátu, skutečná data neověřena. | [Migrační plán](ARCHIVIST_ROADMAP.md), [audit a návrh](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
 **Po vydání System Tray následuje modernizace Pathfinderu, potom Scribe. Vývoj Scribe nebyl zahájen.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
@@ -202,6 +202,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [ARCHIVIST_AR05B](ARCHIVIST_AR05B.md)
 - [ARCHIVIST_AR05C](ARCHIVIST_AR05C.md)
 - [ARCHIVIST_AR06A](ARCHIVIST_AR06A.md)
+- [ARCHIVIST_AR06B](ARCHIVIST_AR06B.md)
 - [ARCHIVIST_AUDIT](ARCHIVIST_AUDIT.md)
 - [ARCHIVIST_ROADMAP](ARCHIVIST_ROADMAP.md)
 - [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)

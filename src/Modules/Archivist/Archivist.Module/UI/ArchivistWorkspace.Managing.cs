@@ -11,7 +11,7 @@ namespace RadimHub.Modules.Archivist.UI;
 /// </summary>
 internal sealed partial class ArchivistWorkspace
 {
-    internal enum Place { Catalog, Collections, Tags, Places, Stats, Diagnostics }
+    internal enum Place { Catalog, Map, Collections, Tags, Places, Stats, Diagnostics }
 
     private const int MostPlaceBytes = 16 << 20;
     private readonly ModuleNavigationItem _collectionsItem = new("Kolekce", "\uE8B7") { Name = "ArchivistNavCollections" };
@@ -92,6 +92,7 @@ internal sealed partial class ArchivistWorkspace
     internal void Navigate(Place place)
     {
         if (_catalog == null) return;
+        if (_place == Place.Map && place != Place.Map) LeaveMap();
         bool wishlist = place == Place.Catalog && _place == Place.Catalog && _query.Wanted == true;
         _place = place;
         ShowManager();
@@ -141,6 +142,7 @@ internal sealed partial class ArchivistWorkspace
     {
         bool open = _catalog != null, wishlist = _place == Place.Catalog && _query.Wanted == true;
         _catalogItem.IsSelected = !open || _place == Place.Catalog && !wishlist;
+        _mapItem.IsSelected = open && _place == Place.Map;
         _wishlistItem.IsSelected = open && wishlist;
         _collectionsItem.IsSelected = open && _place == Place.Collections;
         _tagsItem.IsSelected = open && _place == Place.Tags;
@@ -177,6 +179,9 @@ internal sealed partial class ArchivistWorkspace
                 _placeWarnings.Visible = warnings.Count > 0;
                 _placePage.Show(_warningsOnly ? [.. warnings.Select(w => new ManagerRow(w.Id, CatalogText.WarningTitle(w), CatalogText.WarningLine(w), w))]
                     : [.. index.Places.OrderBy(p => p.Czech, order).ThenBy(p => p.German, order).ThenBy(p => p.Index).Select(p => new ManagerRow(p.Id + "|" + p.Czech + "|" + p.German, CatalogText.OneLine(p.Czech, 120), CatalogText.OneLine(p.German, 120) + (p.Aliases.Count > 0 ? " · " + CatalogText.OneLine(string.Join(", ", p.Aliases), 120) : ""), p))], p => CatalogText.PlaceEntry(p, _index!), select);
+                break;
+            case Place.Map:
+                ShowMap();
                 break;
             case Place.Stats:
                 _statsView.Show(index.Stats);

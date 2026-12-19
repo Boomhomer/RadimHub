@@ -108,10 +108,10 @@ Ostatní položky jsou nezahájené.
 
 | ID | Funkce | Zdroj | Vstup → výstup | Ověřovací scénář | Stav | Etapa |
 | --- | --- | --- | --- | --- | --- | --- |
-| P-33 | Mapa záznamů s náhledem v bublině | [map/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/map/view.js) | GPS → značky | 3 záznamy s GPS, jeden na jižní polokouli. Bez sekání při 1 000 značkách | E | 06b |
-| P-34 | Výseč směru u vybraného záznamu | [map/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/map/view.js) `showWedgeForPostcard` | směr, úhel, dosah → výseč | `P000001`: 271°, 75°, 1 200 m | E | 06b |
-| P-35 | Výběr polohy na mapě, zápis souřadnic | [location-picker.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/ui/location-picker.js) | klik nebo text → GPS | Desetinná čárka i tečka, hodnoty mimo rozsah odmítnuty | E | 06b |
-| P-36 | Editor směru s tažením, otočení o 180°, vymazání | [view-heading.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/detail/view-heading.js) | tažení → směr a dosah | Přechod přes 0°, dosah 0 až 5 000 m | E | 06b |
+| P-33 | Mapa záznamů s náhledem v bublině | [map/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/map/view.js) | GPS → značky | **Ověřeno AR-06b:** 3+ záznamy, kolokované stejné GPS, 1 000 značek (17 ms/snímek), náhled přes `ThumbnailManager` | E | 06b |
+| P-34 | Výseč směru u vybraného záznamu | [map/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/map/view.js) `showWedgeForPostcard` | směr, úhel, dosah → výseč | **Ověřeno AR-06b:** geodetická výseč, 0°/360°, vysoké šířky i jižní polokoule, výchozí 60° / 800 m | E | 06b |
+| P-35 | Výběr polohy na mapě, zápis souřadnic | [location-picker.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/ui/location-picker.js) | klik nebo text → GPS | **Ověřeno AR-06b:** klik na mapu, čárka i tečka, `(0,0)` i záporné, odmítnutí mimo rozsah, offline použitelné | E | 06b |
+| P-36 | Editor směru s tažením, otočení o 180°, vymazání | [view-heading.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/detail/view-heading.js) | tažení → směr a dosah | **Ověřeno AR-06b:** tažení na mapě, 0–360°, FOV 30–120°, dosah 0–5 000 m, otočení o 180°, vymazání | E | 06b |
 
 ## Obrázky
 

@@ -176,8 +176,8 @@ internal sealed partial class ArchivistWorkspace
     private void UpdateRecordCommands()
     {
         bool possible = !_work.Busy && ShownEntry != null;
-        if (_edit.Enabled == possible && _delete.Enabled == possible) return;
-        _edit.Enabled = _delete.Enabled = possible;
-        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas);
+        if (_edit.Enabled == possible && _delete.Enabled == possible && _editGeo.Enabled == possible) return;
+        _edit.Enabled = _delete.Enabled = _editGeo.Enabled = possible;
+        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas); _look.Apply(_editGeo, _look.Tokens.Canvas);
     }
 }

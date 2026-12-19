@@ -72,6 +72,12 @@ internal static partial class ArchivistTests
         Ui("AR-06A: gallery and detail image strip layout and screenshots in light and dark themes", ImageLayoutAndScreenshots);
         Ui("AR-06A: image gallery performance on 3 000, 10 000 records and 1+ GB synthetic collection", ImagePerformance3k10kAndGb);
         Ui("AR06A-RV-04: thumbnail memory cache invalidates on replace/delete/restore and self-heals valid-header corrupt disk cache", ThumbnailInvalidationAndCorruptCache);
+        Ui("AR-06B: map navigation Gallery -> Map -> Detail, marker click, thumbnail preview, co-located same-GPS records", MapNavigationCoLocatedAndThumbnails);
+        Ui("AR-06B: GPS and heading editing via RecordEditor and LocationPickerDialog, 180-degree flip, clear, cancel vs save, draft guard", MapGpsAndHeadingEditorAndDraftGuard);
+        Ui("AR-06B: offline tile fallback, empty catalog, and closing map during pending tile load", MapOfflineEmptyAndCloseDuringLoad);
+        Ui("AR-06B: map performance on 3 000 records with 1 000 GPS markers", MapPerformance3kWith1kMarkers);
+        Ui("AR-06B: map and location picker layout and screenshots in light and dark themes at 1280x860 and 840x600", MapLayoutAndScreenshots);
+        Ui("AR-06B: small online OSM tile smoke check (1 tile, compliant User-Agent, no Referer)", MapOnlineSingleTileSmoke);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

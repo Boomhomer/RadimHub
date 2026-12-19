@@ -185,6 +185,60 @@ public sealed class RecordDraft
 
     public void SetType(string type) => SetText("documentType", type);
 
+    // ---- Location & view heading (AR-06B: P-35, P-36) -----------------------------------------------------------------
+
+    public double? Latitude => CatalogItem.Number(Value("location.latitude"));
+    public double? Longitude => CatalogItem.Number(Value("location.longitude"));
+    public double? ViewHeading => CatalogItem.Number(Value("viewHeading"));
+    public double? ViewFov => CatalogItem.Number(Value("viewFov"));
+    public double? ViewRange => CatalogItem.Number(Value("viewRange"));
+    public bool CanEditLocation => CanEdit("location.latitude") && CanEdit("location.longitude");
+
+    /// <summary>Sets or clears GPS coordinates in the draft without touching other location fields or the catalogue on disk.</summary>
+    public void SetLocation(double? latitude, double? longitude)
+    {
+        if (latitude.HasValue != longitude.HasValue)
+            throw new ArgumentException("Both latitude and longitude must be provided or both null.");
+        if (latitude is { } lat && (!double.IsFinite(lat) || lat < -90.0 || lat > 90.0))
+            throw new ArgumentOutOfRangeException(nameof(latitude));
+        if (longitude is { } lon && (!double.IsFinite(lon) || lon < -180.0 || lon > 180.0))
+            throw new ArgumentOutOfRangeException(nameof(longitude));
+
+        SetNumber("location.latitude", latitude is { } la ? Math.Round(la, 6) : null);
+        SetNumber("location.longitude", longitude is { } lo ? Math.Round(lo, 6) : null);
+    }
+
+    /// <summary>Sets or clears directional view cone parameters in the draft without touching the catalogue on disk.</summary>
+    public void SetViewHeading(double? heading, double? fov, double? range)
+    {
+        if (heading is { } h)
+        {
+            if (!double.IsFinite(h)) throw new ArgumentOutOfRangeException(nameof(heading));
+            double normH = Math.Round(GeoMath.NormalizeHeading(h), 1);
+            double normFov = Math.Round(Math.Clamp(fov ?? GeoMath.DefaultFovDegrees, GeoMath.MinFovDegrees, GeoMath.MaxFovDegrees), 1);
+            double normRange = Math.Round(Math.Clamp(range ?? GeoMath.DefaultRangeMeters, GeoMath.MinRangeMeters, GeoMath.MaxRangeMeters), 0);
+            SetNumber("viewHeading", normH);
+            SetNumber("viewFov", normFov);
+            SetNumber("viewRange", normRange);
+        }
+        else
+        {
+            SetNumber("viewHeading", null);
+            SetNumber("viewFov", null);
+            SetNumber("viewRange", null);
+        }
+    }
+
+    private void SetNumber(string path, double? value)
+    {
+        var original = Find(_original, path, out var found) ? found : null;
+        double? origNum = CatalogItem.Number(original);
+        if (origNum == value && (value != null || StrictJson.Kind(original) == JsonValueKind.Null))
+            Restore(path);
+        else
+            Change(path, value is { } v ? JsonValue.Create(v) : null);
+    }
+
     // ---- Tags ---------------------------------------------------------------------------------------------------------
 
     /// <summary>The tags as stored, with anything that is no text left out.</summary>

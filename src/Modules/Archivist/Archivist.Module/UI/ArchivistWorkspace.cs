@@ -67,7 +67,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         Font = new Font("Segoe UI", 10f);
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 520, 460); // the list and the description of the managers side by side
 
-        _navigation.Controls.AddRange([_catalogItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]);
+        _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
 
         _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -80,9 +80,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildEditing();
         BuildManaging();
         BuildMediaLayer();
+        BuildMapLayer();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
-        _body.Controls.AddRange([_split, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);
+        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
@@ -470,6 +471,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _menu.Visible = open;
         _create.Visible = open && Manager == null; // a page with its own new things would offer two of them
         _split.Visible = open && _place == Place.Catalog && !FiltersOnly;
+        _mapView.Visible = open && _place == Place.Map;
         _statsView.Visible = open && _place == Place.Stats;
         _diagnostics.Visible = open && _place == Place.Diagnostics;
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
@@ -488,9 +490,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
             button.Enabled = ready;
             _look.Apply(button, button == _reload ? _look.Tokens.Panel : _look.Tokens.Canvas);
         }
-        _edit.Enabled = _delete.Enabled = ready && ShownEntry != null;
-        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas);
-        foreach (var item in (ModuleNavigationItem[])[_collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]) item.Enabled = _catalog != null;
+        _edit.Enabled = _delete.Enabled = _editGeo.Enabled = ready && ShownEntry != null;
+        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas); _look.Apply(_editGeo, _look.Tokens.Canvas);
+        foreach (var item in (ModuleNavigationItem[])[_mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]) item.Enabled = _catalog != null;
         foreach (var button in (FluentButton[])[_batch, _acquired]) { button.Enabled = ready; _look.Apply(button, _look.Tokens.Canvas); }
         foreach (var page in (ManagerView[])[_collections, _tagPage, _placePage]) page.Allow(ready);
     }
@@ -553,6 +555,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         ThemeGallery();
         ThemeManaging();
         ThemeMediaLayer();
+        ThemeMapLayer();
         _editor.ApplyTheme(_look);
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);
@@ -573,6 +576,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
             _backdrop.Dispose();
             _tips.Dispose();
             _openMenu?.Dispose();
+            CloseMapLayer();
             CloseMediaLayer();
             CloseGallery();
         }

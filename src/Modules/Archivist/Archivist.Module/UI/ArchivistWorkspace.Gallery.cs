@@ -80,7 +80,7 @@ internal sealed partial class ArchivistWorkspace
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.AddRange([_back, _edit, _delete, _viewImage, _imageActions, _acquired, _source]);
+        _paneTools.Controls.AddRange([_back, _edit, _delete, _editGeo, _viewImage, _imageActions, _acquired, _source]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
         _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
         _pane.RowCount = 3;

@@ -68,14 +68,15 @@ internal sealed partial class ArchivistWorkspace
         if (_catalog == null || ShownEntry is not { } entry)
         {
             _imageStrip.Show(null, "", null);
-            _viewImage.Visible = _imageActions.Visible = false;
+            _viewImage.Visible = _imageActions.Visible = _editGeo.Visible = false;
             return;
         }
         string? mediaFolder = _store.MediaFolder(_catalog.Name);
         _imageStrip.Show(entry.Item, _catalog.Name, mediaFolder);
         _viewImage.Visible = _imageStrip.Slots.Count > 0;
         _imageActions.Visible = true;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _viewImage, _imageActions, _acquired, _source);
+        _editGeo.Visible = true;
+        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _acquired, _source);
     }
 
     internal void OpenImageViewer(string recordId, string? role = null)

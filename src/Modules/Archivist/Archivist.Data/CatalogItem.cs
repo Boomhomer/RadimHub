@@ -23,6 +23,8 @@ public sealed class CatalogItem(JsonObject raw)
     public (double Latitude, double Longitude)? Position =>
         Raw["location"] is JsonObject place && Number(place["latitude"]) is { } latitude && Number(place["longitude"]) is { } longitude ? (latitude, longitude) : null;
     public double? ViewHeading => Number(Raw["viewHeading"]);
+    public double? ViewFov => Number(Raw["viewFov"]);
+    public double? ViewRange => Number(Raw["viewRange"]);
 
     /// <summary>A number in a text field, such as a year, is shown as written; the stored value stays a number.</summary>
     public string Text(string field) => StrictJson.Kind(Raw[field]) switch

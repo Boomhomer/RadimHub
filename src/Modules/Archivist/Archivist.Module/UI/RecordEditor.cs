@@ -46,11 +46,16 @@ internal sealed class RecordEditor : Panel
     private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
     private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
     private readonly FluentButton _undoParts = new() { Name = "ArchivistUndoParts", Text = "Vrátit přidané" };
+    private readonly Label _geoHeading = new() { Text = "Poloha a směr pohledu (GPS)", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly Label _geoSummary = new() { Name = "ArchivistEditorGeo", AutoSize = false, UseMnemonic = false };
+    private readonly FluentButton _editLocation = new() { Name = "ArchivistEditLocation", Text = "Vybrat na mapě…" };
+    private readonly FluentButton _editHeading = new() { Name = "ArchivistEditHeading", Text = "Směr pohledu…" };
+    private readonly FluentButton _clearLocation = new() { Name = "ArchivistClearLocation", Text = "Odebrat GPS" };
     private ModuleMenu? _partMenu;
     private IReadOnlyList<PlaceEntry> _places = [];
     private IReadOnlyList<Facet> _cities = [];
     private string _hintsFor = "";
-    private bool _partsAdded, _picking;
+    private bool _partsAdded, _picking, _geoCanEdit, _geoHasGps;
     private readonly Label _kept = new() { Name = "ArchivistEditorKept", AutoSize = false, UseMnemonic = false };
     private readonly ToolTip _tips = new();
     private DialogTheme _look = new(true);
@@ -71,7 +76,7 @@ internal sealed class RecordEditor : Panel
             foreach (var spec in RecordSchema.All.Where(f => f.Group == group)) _fields.Add(Create(spec));
             if (group == "basic") { _content.Controls.Add(_tagsLabel); _content.Controls.Add(_tags); }
         }
-        _content.Controls.AddRange([_hints, _makeTitle, _partsHeading, _parts, _addPart, _undoParts, _kept]);
+        _content.Controls.AddRange([_hints, _makeTitle, _geoHeading, _geoSummary, _editLocation, _editHeading, _clearLocation, _partsHeading, _parts, _addPart, _undoParts, _kept]);
         _scroll.Controls.Add(_content);
         Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
         PanelScroll.Attach(_scroll);
@@ -85,7 +90,13 @@ internal sealed class RecordEditor : Panel
         _makeTitle.Click += (_, _) => { if (BulkPlan.TitleOf(Draft!) is { Length: > 0 } title) _fields.First(f => f.Spec.Path == "title").Input.Text = title; };
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
         _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
+        _editLocation.Click += (_, _) => LocationPickerAsked?.Invoke(false);
+        _editHeading.Click += (_, _) => LocationPickerAsked?.Invoke(true);
+        _clearLocation.Click += (_, _) => { if (Draft is { CanEditLocation: true }) { Draft.SetLocation(null, null); Draft.SetViewHeading(null, null, null); RefreshGeo(); } };
         _tips.SetToolTip(_makeTitle, "Název z ID, města, země, typu a období, jako v PostcardCollectoru");
+        _tips.SetToolTip(_editLocation, "Otevřít mapový editor pro zadání nebo úpravu GPS souřadnic");
+        _tips.SetToolTip(_editHeading, "Otevřít vizuální editor směru pohledu a výseče");
+        _tips.SetToolTip(_clearLocation, "Odstranit GPS souřadnice a směr pohledu z tohoto konceptu");
         _tips.SetToolTip(_save, "Uložit záznam (Ctrl+S nebo Ctrl+Enter)"); _tips.SetToolTip(_cancel, "Ukončit úpravu bez uložení (Esc)");
         _scroll.SizeChanged += (_, _) => Arrange();
         _scroll.HorizontalScroll.Enabled = false;
@@ -94,6 +105,7 @@ internal sealed class RecordEditor : Panel
 
     public event Action? SaveAsked;
     public event Action? CancelAsked;
+    public event Action<bool>? LocationPickerAsked;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
@@ -175,7 +187,7 @@ internal sealed class RecordEditor : Panel
             _type.Enabled = draft.CanEdit("documentType");
             foreach (var field in _fields) Fill(field);
             _tags.Begin(draft, known);
-            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Polohu a obrázky doplní další etapy, nový záznam je nepředstírá." : CatalogText.Kept(item);
+            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Obrázky lze připojit v detailu záznamu." : CatalogText.Kept(item);
         }
         finally { _loading = false; ResumeLayout(); }
         ShowType();
@@ -189,6 +201,49 @@ internal sealed class RecordEditor : Panel
 
     internal IEnumerable<string> Hints => _hints.Controls.Cast<Control>().Select(c => c.Text);
     internal string PartsText => _parts.Text;
+    internal string GeoText => _geoSummary.Text;
+
+    public void RefreshGeo()
+    {
+        if (Draft == null) return;
+        ShowGeo();
+        Arrange();
+        ShowStatus(null);
+    }
+
+    private void ShowGeo()
+    {
+        var draft = Draft!;
+        if (!draft.CanEditLocation)
+        {
+            _geoCanEdit = _geoHasGps = false;
+            _geoSummary.Text = "Uložená poloha má neobvyklou podobu a zachová se beze změny.";
+            _editLocation.Visible = _editHeading.Visible = _clearLocation.Visible = false;
+            return;
+        }
+        bool hasGps = draft.Latitude is { } lat && draft.Longitude is { } lon && double.IsFinite(lat) && double.IsFinite(lon) && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
+        _geoCanEdit = true;
+        _geoHasGps = hasGps;
+        if (hasGps)
+        {
+            var cz = System.Globalization.CultureInfo.GetCultureInfo("cs-CZ");
+            string coords = $"{draft.Latitude!.Value.ToString("0.######", cz)}°, {draft.Longitude!.Value.ToString("0.######", cz)}°";
+            if (draft.ViewHeading is { } h)
+            {
+                double fov = draft.ViewFov ?? GeoMath.DefaultFovDegrees;
+                double range = draft.ViewRange ?? GeoMath.DefaultRangeMeters;
+                coords += $" · Směr {h.ToString("0.#", cz)}° (úhel {fov.ToString("0.#", cz)}°, dosah {range.ToString("0", cz)} m)";
+            }
+            _geoSummary.Text = coords;
+        }
+        else
+        {
+            _geoSummary.Text = "Bez GPS souřadnic.";
+        }
+        _editLocation.Visible = true;
+        _editHeading.Visible = hasGps;
+        _clearLocation.Visible = hasGps;
+    }
 
     private void ClearHints()
     {
@@ -303,6 +358,7 @@ internal sealed class RecordEditor : Panel
     {
         var shown = RecordSchema.For(Draft!.Type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         foreach (var field in _fields) field.Shown = shown.Contains(field.Spec.Path);
+        ShowGeo();
         ShowParts();
         Arrange();
     }
@@ -454,6 +510,24 @@ internal sealed class RecordEditor : Panel
                 y = _tags.Bottom + Px(10);
             }
             if (_hints.Controls.Count == 0) _hints.Visible = false;
+            y = Text(_geoHeading, edge, y + Px(4), full, strong) + Px(4);
+            y = Text(_geoSummary, edge, y, full, Wrapped(_geoSummary, full)) + Px(6);
+            if (_geoCanEdit)
+            {
+                int gx = edge, gy = y, gh = Px(34);
+                void PlaceGeoBtn(FluentButton btn, bool show, int w)
+                {
+                    if (!show) return;
+                    if (gx > edge && gx + w > edge + full) { gx = edge; gy += gh + Px(6); }
+                    btn.SetBounds(gx, gy, w, gh);
+                    btn.TabIndex = tab++;
+                    gx += w + Px(8);
+                }
+                PlaceGeoBtn(_editLocation, true, Px(142));
+                PlaceGeoBtn(_editHeading, _geoHasGps, Px(124));
+                PlaceGeoBtn(_clearLocation, _geoHasGps, Px(108));
+                y = gy + gh + Px(8);
+            }
             y = Text(_partsHeading, edge, y + Px(4), full, strong) + Px(6);
             y = Text(_parts, edge, y, full, Wrapped(_parts, full)) + Px(6);
             _addPart.SetBounds(edge, y, Px(148), Px(34)); _addPart.TabIndex = tab++;
@@ -476,10 +550,10 @@ internal sealed class RecordEditor : Panel
         _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
         foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
         _typeLabel.ForeColor = _tagsLabel.ForeColor = tokens.Muted;
-        _partsHeading.ForeColor = look.Ink;
-        _parts.ForeColor = tokens.Text;
+        _partsHeading.ForeColor = _geoHeading.ForeColor = look.Ink;
+        _parts.ForeColor = _geoSummary.ForeColor = tokens.Text;
         _hints.BackColor = tokens.Canvas;
-        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_addPart).Append(_undoParts)) look.Apply(button, tokens.Canvas);
+        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, tokens.Canvas);
         Paint(_type);
         foreach (var field in _fields)
         {
@@ -503,7 +577,7 @@ internal sealed class RecordEditor : Panel
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [_title.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
+        Font[] fonts = [_title.Font, _geoHeading.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
         if (disposing) { _tips.Dispose(); _partMenu?.Dispose(); }
         base.Dispose(disposing);
         if (disposing) foreach (var font in fonts) font.Dispose();
