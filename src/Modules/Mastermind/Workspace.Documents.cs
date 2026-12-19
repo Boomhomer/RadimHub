@@ -195,7 +195,7 @@ internal sealed partial class Workspace
         dialog.AcceptButton = ok;
         ok.Click += (_, _) =>
         {
-            var updated = node with { Note = note.Text, Link = link.Text.Trim(),
+            var updated = node with { Note = note.Text, RichNote = note.Text == node.Note ? node.RichNote : null, Link = link.Text.Trim(),
                 Icon = (Symbol)icon.SelectedIndex, Priority = priority.SelectedIndex,
                 Done = done.SelectedIndex == 0 ? null : done.SelectedIndex == 2,
                 Picture = picture, HasPicture = picture != null };

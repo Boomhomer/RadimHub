@@ -69,6 +69,7 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public string Status { get; init; } = "";
     public int? Progress { get; init; }
     public CustomField[] Fields { get; init; } = [];
+    public RichNote? RichNote { get; init; }
 
     public bool Equals(Node? other)
     {
@@ -82,7 +83,8 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && Folded == other.Folded && Offset == other.Offset && Manual == other.Manual
             && BranchLayout == other.BranchLayout
             && Subtitle == other.Subtitle && Status == other.Status && Progress == other.Progress
-            && Tags.SequenceEqual(other.Tags) && Fields.SequenceEqual(other.Fields);
+            && Tags.SequenceEqual(other.Tags) && Fields.SequenceEqual(other.Fields)
+            && Equals(RichNote, other.RichNote);
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
@@ -119,6 +121,7 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             if (n is null || n.Text is null) throw new InvalidDataException("Chybí uzel nebo text.");
             Check(n.Note is { Length: <= 32000 } && n.Link is { Length: <= 4096 }
                 && n.Priority is >= 0 and <= 5 && Enum.IsDefined(n.Icon) && (loading || n.HasPicture == (n.Picture != null)));
+            Check(n.RichNote is null || (n.RichNote.Valid && n.Note == n.RichNote.ToPlainText()));
             Check(n.Subtitle is { Length: <= NodeContentRules.MaxSubtitleLength } && !n.Subtitle.Any(char.IsControl)
                 && n.Status is { Length: <= NodeContentRules.MaxStatusLength } && !n.Status.Any(char.IsControl)
                 && (n.Progress is null || n.Progress.Value is >= 0 and <= 100)

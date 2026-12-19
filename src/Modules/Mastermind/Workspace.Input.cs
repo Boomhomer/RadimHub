@@ -654,6 +654,9 @@ internal sealed partial class Workspace
             }
             return base.ProcessCmdKey(ref msg, key);
         }
+        if (contentNote.ContainsFocus && key is (Keys.Control | Keys.B) or (Keys.Control | Keys.I)
+            or (Keys.Control | Keys.U) or (Keys.Control | Keys.Shift | Keys.L))
+            return base.ProcessCmdKey(ref msg, key);
         if (HasFocusedTextInput(this) && key is (Keys.Control | Keys.C) or (Keys.Control | Keys.X) or (Keys.Control | Keys.V)
             or (Keys.Control | Keys.A) or (Keys.Control | Keys.Z) or (Keys.Control | Keys.Y) or (Keys.Control | Keys.Shift | Keys.Z))
             return base.ProcessCmdKey(ref msg, key);

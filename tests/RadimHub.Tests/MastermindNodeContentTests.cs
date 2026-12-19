@@ -170,6 +170,92 @@ internal static class MastermindNodeContentTests
         Console.WriteLine("PASS: MM-NC-01 subtitle, tags, status, progress, custom fields, search, v5 round-trip and 0.4.0 rejection");
     }
 
+    public static void RunBlock02()
+    {
+        // 1. RichNote model with Czech multi-paragraph text, bold/italic/underline and bullets
+        var rich = new RichNote([
+            new NoteParagraph([
+                new NoteRun("Úvodní ", Bold: true),
+                new NoteRun("kurzíva ", Italic: true),
+                new NoteRun("podtrženo", Underline: true)
+            ], Bullet: false),
+            new NoteParagraph([new NoteRun("První odrážka – žluťoučký kůň", Bold: true, Italic: true)], Bullet: true),
+            new NoteParagraph([new NoteRun("Druhá odrážka – úpěl ďábelské ódy")], Bullet: true)
+        ]);
+        Check(rich.Valid && rich.HasFormatting, "RichNote must be valid and report formatting");
+        string plain = rich.ToPlainText();
+        Check(plain.Contains("Úvodní kurzíva podtrženo") && plain.Contains("• První odrážka – žluťoučký kůň"),
+            "Plain-text projection mismatch");
+
+        // 2. Live RichNoteEditor round-trip (load + extract without RTF injection)
+        using (var editor = new RichNoteEditor())
+        {
+            editor.CreateControl();
+            editor.LoadNote(plain, rich);
+            editor.ExtractNote(out var extractedPlain, out var extractedRich);
+            Check(extractedRich != null && extractedRich.Equals(rich) && extractedPlain == plain,
+                "RichNoteEditor round-trip failed for formatted Czech note");
+
+            // Legacy plain text containing raw RTF / HTML-like payloads must stay literal text
+            string hostileLiteral = @"{\rtf1\ansi {\object\objemb malicious} <script>alert(1)</script>}";
+            editor.LoadNote(hostileLiteral, null);
+            editor.ExtractNote(out var litPlain, out var litRich);
+            Check(litRich == null && litPlain == hostileLiteral,
+                "Legacy plain text with RTF/HTML tokens was altered or interpreted");
+        }
+
+        // 3. Save/load v5, recovery draft, cross-map Copy/Paste, search without format tokens
+        var map = Map.New();
+        map = map.Add(map.RootId, default, out var noteNodeId);
+        map = map.Change([noteNodeId], n => n with { Text = "Poznámkový uzel", Note = plain, RichNote = rich });
+        map.Validate();
+
+        Check(map.Find("žluťoučký").Any(h => h.Node.Id == noteNodeId), "Search must match rich note content");
+        Check(!map.Find("underline").Any() && !map.Find("paragraphs").Any(), "Search must not match formatting tokens");
+
+        // Validation rejects mismatched plain/rich or invalid control chars
+        CheckThrows<InvalidDataException>(() => map.Change([noteNodeId], n => n with { Note = "Jiný text" }).Validate(),
+            "Mismatched Note vs RichNote must fail validation");
+        CheckThrows<InvalidDataException>(() =>
+            map.Change([noteNodeId], n => n with
+            {
+                RichNote = new RichNote([new NoteParagraph([new NoteRun("bad\nrun")])]),
+                Note = "bad\nrun"
+            }).Validate(), "Newline inside NoteRun must fail validation");
+
+        // Copy/Paste into another map preserves RichNote losslessly
+        var targetMap = Map.New();
+        var copied = ClipboardContent.Copy(map, [noteNodeId]);
+        var pasted = ClipboardContent.Paste(targetMap, copied, targetMap.RootId, out var inserted);
+        var pastedNode = pasted.Nodes.Single(n => n.Id == inserted[0]);
+        Check(Equals(pastedNode.RichNote, rich) && pastedNode.Note == plain,
+            "Cross-map Copy/Paste lost RichNote formatting");
+
+        // Save/load + recovery draft round-trip
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-02-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string filePath = Path.Combine(tempDir, "rich-notes.mmind");
+            var src = MapFile.Write(filePath, map, null);
+            var reloaded = MapFile.Read(filePath, out _);
+            var rn = reloaded.Map.Nodes.Single(n => n.Id == noteNodeId);
+            Check(Equals(rn.RichNote, rich) && rn.Note == plain, "v5 save/load lost RichNote");
+
+            string draftPath = Path.Combine(tempDir, "recovery.mmind");
+            MapFile.Write(draftPath, map, null, original: src);
+            var recovered = MapFile.Read(draftPath, out _, recovery: true);
+            var recNode = recovered.Map.Nodes.Single(n => n.Id == noteNodeId);
+            Check(Equals(recNode.RichNote, rich) && recNode.Note == plain, "Recovery draft lost RichNote");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-02 formatted notes, RichNoteEditor round-trip, legacy literal safety, recovery and cross-map copy");
+    }
+
     private static void VerifyAuthentic040RejectsV5(string v5Path)
     {
         // Locate archived baseline 0.4.0 DLL inside current worktree artifacts

@@ -156,6 +156,75 @@ internal sealed record CustomField(string Name, CustomFieldType Type, string Val
     }
 }
 
+internal sealed record NoteRun(string Text, bool Bold = false, bool Italic = false, bool Underline = false)
+{
+    [JsonIgnore]
+    public bool Valid => Text != null && !Text.Any(c => char.IsControl(c) && c != '\t');
+}
+
+internal sealed record NoteParagraph(NoteRun[] Runs, bool Bullet = false)
+{
+    public bool Equals(NoteParagraph? other) =>
+        other is not null && Bullet == other.Bullet && Runs.SequenceEqual(other.Runs);
+
+    public override int GetHashCode() => HashCode.Combine(Bullet, Runs.Length);
+}
+
+internal sealed record RichNote(NoteParagraph[] Paragraphs)
+{
+    internal const int MaxParagraphs = 500;
+    internal const int MaxRunsTotal = 4000;
+    internal const int MaxCharacters = 32000;
+
+    [JsonIgnore]
+    public bool HasFormatting => Paragraphs.Any(p => p.Bullet || p.Runs.Any(r => r.Bold || r.Italic || r.Underline));
+
+    [JsonIgnore]
+    public bool Valid
+    {
+        get
+        {
+            if (Paragraphs == null || Paragraphs.Length > MaxParagraphs) return false;
+            int totalRuns = 0;
+            int totalChars = 0;
+            foreach (var p in Paragraphs)
+            {
+                if (p?.Runs == null) return false;
+                if (p.Bullet) totalChars += 2;
+                foreach (var r in p.Runs)
+                {
+                    if (r is not { Valid: true }) return false;
+                    if (++totalRuns > MaxRunsTotal) return false;
+                    totalChars += r.Text.Length;
+                    if (totalChars > MaxCharacters) return false;
+                }
+            }
+            if (Paragraphs.Length > 1) totalChars += Paragraphs.Length - 1;
+            return totalChars <= MaxCharacters;
+        }
+    }
+
+    public string ToPlainText()
+    {
+        if (Paragraphs.Length == 0) return "";
+        return string.Join("\n", Paragraphs.Select(p =>
+            (p.Bullet ? "• " : "") + string.Concat(p.Runs.Select(r => r.Text))));
+    }
+
+    public static RichNote FromPlainText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return new([]);
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var paras = lines.Select(line => new NoteParagraph(line.Length == 0 ? [] : [new NoteRun(line)], false)).ToArray();
+        return new(paras);
+    }
+
+    public bool Equals(RichNote? other) =>
+        other is not null && Paragraphs.SequenceEqual(other.Paragraphs);
+
+    public override int GetHashCode() => Paragraphs.Length;
+}
+
 internal static class NodeContentRules
 {
     internal const int MaxSubtitleLength = 512;
@@ -174,5 +243,6 @@ internal static class NodeContentRules
         || n.Tags.Length > 0
         || n.Status.Length > 0
         || n.Progress.HasValue
-        || n.Fields.Length > 0;
+        || n.Fields.Length > 0
+        || n.RichNote != null;
 }
