@@ -1,0 +1,746 @@
+{
+  "application": "PostcardCollector 1.7.0 fd444d55",
+  "data": "fixtures/typical.json",
+  "gallery": {
+    "cards": [
+      {
+        "id": "P000001",
+        "title": "Vzorov – náměstí",
+        "category": "Do roku 1945",
+        "rows": [
+          "Vzorov (Musterstadt)",
+          "Náměstí, Vzorová země",
+          "Z"
+        ],
+        "tags": [
+          "⛪ #náměstí",
+          "#kostel",
+          "#Litografie"
+        ],
+        "wishlist": false,
+        "map": true,
+        "heading": true,
+        "flip": true
+      },
+      {
+        "id": "P000002",
+        "title": "Dopis z Příkladova",
+        "category": "Do roku 1945",
+        "rows": [
+          "Příkladov",
+          "Příkladov, Vzorová země"
+        ],
+        "tags": [
+          "Bez tagů"
+        ],
+        "wishlist": false,
+        "map": false,
+        "heading": false,
+        "flip": true
+      },
+      {
+        "id": "P000003",
+        "title": "Portrét",
+        "category": "1945–1989",
+        "rows": [],
+        "tags": [
+          "Bez tagů"
+        ],
+        "wishlist": false,
+        "map": true,
+        "heading": false,
+        "flip": false
+      },
+      {
+        "id": "P000004",
+        "title": "Faktura č. 12",
+        "category": "Ostatní",
+        "rows": [],
+        "tags": [
+          "Bez tagů"
+        ],
+        "wishlist": false,
+        "map": false,
+        "heading": false,
+        "flip": false
+      },
+      {
+        "id": "P000005",
+        "title": "Korespondenční lístek",
+        "category": "Po roce 1989",
+        "rows": [
+          "Příkladov",
+          "Příkladov, Vzorová země"
+        ],
+        "tags": [
+          "Bez tagů"
+        ],
+        "wishlist": false,
+        "map": false,
+        "heading": false,
+        "flip": false
+      },
+      {
+        "id": "P000007",
+        "title": "Hledaná pohlednice",
+        "category": "Do roku 1945",
+        "rows": [
+          "Vzorov",
+          "Vzorov, Vzorová země"
+        ],
+        "tags": [
+          "⛪ #náměstí"
+        ],
+        "wishlist": true,
+        "map": false,
+        "heading": false,
+        "flip": false
+      }
+    ],
+    "filters": {
+      "search without diacritics: namesti": [
+        "P000001",
+        "P000007"
+      ],
+      "type letter": [
+        "P000002"
+      ],
+      "Wishlist only": [
+        "P000007"
+      ],
+      "has GPS": [
+        "P000001",
+        "P000003"
+      ],
+      "back image": [
+        "P000001",
+        "P000002"
+      ],
+      "all": [
+        "P000001",
+        "P000002",
+        "P000003",
+        "P000004",
+        "P000005",
+        "P000007"
+      ]
+    }
+  },
+  "detail": {
+    "P000001": {
+      "type": "postcard",
+      "sections": [
+        "📄 Strany a součásti dokumentu",
+        "🧾 Základní údaje",
+        "📮 Poštovní informace",
+        "📍 Lokalita motivu",
+        "🧭 Směr záběru",
+        "🏷️ Tagy",
+        "📝 Poznámka"
+      ],
+      "components": [
+        {
+          "title": "Pohlednice",
+          "pages": [
+            {
+              "label": "Obrazová strana",
+              "opens": "P000001_front",
+              "shown": true
+            },
+            {
+              "label": "Adresní strana",
+              "opens": "P000001_back",
+              "shown": true
+            }
+          ]
+        }
+      ],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [],
+      "uploads": []
+    },
+    "P000002": {
+      "type": "letter",
+      "sections": [
+        "📄 Strany a součásti dokumentu",
+        "🧾 Základní údaje",
+        "📜 Metadata dopisu",
+        "📮 Poštovní informace"
+      ],
+      "components": [
+        {
+          "title": "Dopis",
+          "pages": [
+            {
+              "label": "Strana 1",
+              "opens": "P000002_front",
+              "shown": true
+            },
+            {
+              "label": "Strana 2",
+              "opens": "P000002_back",
+              "shown": true
+            },
+            {
+              "label": "Strana 3",
+              "opens": "P000002_main-document_page-3",
+              "shown": false
+            }
+          ]
+        },
+        {
+          "title": "Obálka 1",
+          "pages": [
+            {
+              "label": "Přední strana obálky",
+              "opens": "P000002_envelope-1_front",
+              "shown": true
+            }
+          ]
+        }
+      ],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "documentDetails_sender",
+        "documentDetails_recipient",
+        "documentDetails_sentFrom",
+        "documentDetails_sentDate",
+        "documentDetails_messageText",
+        "documentDetails_pageCount",
+        "documentDetails_envelopeIncluded",
+        "documentDetails_backNote",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [
+        "documentDetails_sender",
+        "documentDetails_recipient",
+        "documentDetails_sentFrom",
+        "documentDetails_sentDate",
+        "documentDetails_messageText",
+        "documentDetails_pageCount",
+        "documentDetails_envelopeIncluded",
+        "documentDetails_backNote"
+      ],
+      "uploads": [
+        "main-document/page-3",
+        "envelope-1/front",
+        "envelope-1/back"
+      ]
+    },
+    "P000003": {
+      "type": "photograph",
+      "sections": [
+        "📄 Strany a součásti dokumentu",
+        "🧾 Základní údaje",
+        "📷 Metadata fotografie",
+        "📍 Místo pořízení / lokalita"
+      ],
+      "components": [
+        {
+          "title": "Fotografie",
+          "pages": [
+            {
+              "label": "Líc",
+              "opens": "P000003_front",
+              "shown": true
+            }
+          ]
+        }
+      ],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "documentDetails_photographerOrStudio",
+        "documentDetails_photoPlace",
+        "documentDetails_technique",
+        "documentDetails_originality",
+        "documentDetails_sceneDescription",
+        "documentDetails_depictedPeople",
+        "documentDetails_backNote",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [
+        "documentDetails_photographerOrStudio",
+        "documentDetails_photoPlace",
+        "documentDetails_technique",
+        "documentDetails_originality",
+        "documentDetails_sceneDescription",
+        "documentDetails_depictedPeople",
+        "documentDetails_backNote"
+      ],
+      "uploads": [
+        "detailScan-1/detail"
+      ]
+    },
+    "P000004": {
+      "type": "invoice",
+      "sections": [
+        "📄 Strany a součásti dokumentu",
+        "🧾 Základní údaje",
+        "🧾 Metadata faktury"
+      ],
+      "components": [
+        {
+          "title": "Faktura",
+          "pages": [
+            {
+              "label": "Strana 1",
+              "opens": "P000004_front",
+              "shown": true
+            }
+          ]
+        }
+      ],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "documentDetails_issuerCompany",
+        "documentDetails_recipient",
+        "documentDetails_invoiceNumber",
+        "documentDetails_issueDate",
+        "documentDetails_dueDate",
+        "documentDetails_currency",
+        "documentDetails_amountText",
+        "documentDetails_subject",
+        "documentDetails_paymentStatus",
+        "documentDetails_companyStamp",
+        "documentDetails_companySignature",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [
+        "documentDetails_issuerCompany",
+        "documentDetails_recipient",
+        "documentDetails_invoiceNumber",
+        "documentDetails_issueDate",
+        "documentDetails_dueDate",
+        "documentDetails_currency",
+        "documentDetails_amountText",
+        "documentDetails_subject",
+        "documentDetails_paymentStatus",
+        "documentDetails_companyStamp",
+        "documentDetails_companySignature"
+      ],
+      "uploads": []
+    },
+    "P000005": {
+      "type": "correspondenceCard",
+      "sections": [
+        "🧾 Základní údaje",
+        "✉️ Metadata korespondenčního lístku",
+        "📮 Poštovní informace"
+      ],
+      "components": [],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "documentDetails_sender",
+        "documentDetails_recipient",
+        "documentDetails_sentFrom",
+        "documentDetails_sentDate",
+        "documentDetails_messageText",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [
+        "documentDetails_sender",
+        "documentDetails_recipient",
+        "documentDetails_sentFrom",
+        "documentDetails_sentDate",
+        "documentDetails_messageText"
+      ],
+      "uploads": [
+        "postalReceipt-1/page-1"
+      ]
+    },
+    "P000007": {
+      "type": "postcard",
+      "sections": [
+        "🧾 Základní údaje",
+        "🔎 Hledám do sbírky",
+        "🏷️ Tagy"
+      ],
+      "components": [],
+      "editFields": [
+        "id",
+        "imageFront",
+        "imageFrontKey",
+        "imageFrontFileName",
+        "imageFrontRelativePath",
+        "imageFrontThumbKey",
+        "imageBack",
+        "imageBackKey",
+        "imageBackFileName",
+        "imageBackRelativePath",
+        "imageBackThumbKey",
+        "documentType",
+        "title",
+        "city",
+        "germanName",
+        "country",
+        "year",
+        "category",
+        "wishlist",
+        "wishlistSourceUrl",
+        "wishlistNote",
+        "imageFrontUpload",
+        "imageBackUpload",
+        "editPostStatus",
+        "sentDate",
+        "hasStamp",
+        "isFilled",
+        "isPostmarked",
+        "locationLabel",
+        "locationLatitude",
+        "locationLongitude",
+        "viewFov",
+        "viewRange",
+        "tags",
+        "notes",
+        "generatedFileName"
+      ],
+      "detailFields": [],
+      "uploads": []
+    }
+  },
+  "wishlist": {
+    "items": [
+      {
+        "id": "P000007",
+        "title": "Hledaná pohlednice",
+        "place": "📍 Vzorov, Vzorová země",
+        "note": "Nabídka na burze",
+        "link": "https://example.org/nabidka?id=1&x=2"
+      }
+    ],
+    "afterAcquired": {
+      "items": [],
+      "emptyState": "Wishlist je prázdný",
+      "stillInCollections": [
+        "S0001"
+      ]
+    }
+  },
+  "map": {
+    "markers": [
+      {
+        "id": "P000001",
+        "latitude": 50.1234567,
+        "longitude": 14.7654321,
+        "popup": "Vzorov – náměstí Náměstí Náměstí",
+        "picture": true
+      },
+      {
+        "id": "P000003",
+        "latitude": -33.5,
+        "longitude": -70.25,
+        "popup": "Portrét",
+        "picture": true
+      }
+    ],
+    "viewCone": {
+      "record": "P000001",
+      "points": 26,
+      "reachMetres": 1200,
+      "tooltip": "Směr záběru: Z (271°)",
+      "dimmedOthers": [
+        [
+          "P000001",
+          1
+        ],
+        [
+          "P000003",
+          0.35
+        ]
+      ],
+      "clearButton": true
+    }
+  },
+  "labels": {
+    "rows": [
+      [
+        "P000001",
+        "Vzorov",
+        "",
+        "20. 11. 2025 19:45:30"
+      ],
+      [
+        "P000002",
+        "Příkladov",
+        "1938",
+        "–"
+      ],
+      [
+        "P000003",
+        "-",
+        "1960",
+        "–"
+      ],
+      [
+        "P000004",
+        "-",
+        "1925",
+        "–"
+      ],
+      [
+        "P000005",
+        "Příkladov",
+        "1991",
+        "–"
+      ],
+      [
+        "P000007",
+        "Vzorov",
+        "",
+        "–"
+      ]
+    ],
+    "settings": {
+      "cols": 4,
+      "rows": 11,
+      "gridWidthMm": 197,
+      "gridHeightMm": 279.4
+    },
+    "print": {
+      "pages": 1,
+      "pageMm": [
+        210,
+        297
+      ],
+      "labelMm": [
+        48.5,
+        25.4
+      ],
+      "firstLabelAtMm": [
+        2.5,
+        0
+      ],
+      "labels": [
+        [
+          "P000001",
+          "Vzorov",
+          "Musterstadt"
+        ],
+        [
+          "P0000021938",
+          "Příkladov"
+        ],
+        [
+          "P0000031960"
+        ],
+        [
+          "P0000041925"
+        ],
+        [
+          "P0000051991",
+          "Příkladov"
+        ],
+        [
+          "P000007",
+          "Vzorov"
+        ]
+      ],
+      "cropLines": 0,
+      "dotted": 6
+    }
+  },
+  "postcardPrint": {
+    "lines": [
+      "ID: P000001",
+      "Vzorov – náměstí",
+      "Náměstí",
+      "Rok: cca 1912"
+    ],
+    "pictures": 2,
+    "placeholders": []
+  },
+  "paging": {
+    "records": 650,
+    "firstPage": 300,
+    "controls": "Zobrazit více (300) Zobrazit vše Pozor: může být pomalé.",
+    "first three, createdAt_desc": [
+      "P000650",
+      "P000649",
+      "P000648"
+    ],
+    "first three, createdAt_asc": [
+      "P000001",
+      "P000002",
+      "P000003"
+    ],
+    "first three, id_asc": [
+      "P000001",
+      "P000002",
+      "P000003"
+    ]
+  },
+  "unhandledErrors": []
+}

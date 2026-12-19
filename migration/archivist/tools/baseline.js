@@ -36,7 +36,7 @@ vm.createContext(sandbox);
 const source = scripts.map((s) => fs.readFileSync(path.join(root, s), "utf8")).join("\n;\n") + `
 ;// State that the reference declares in app.js next to its DOM bindings.
 var pendingGeneratedIds = new Set(), postcardCounter = 0, placeholderImage = "placeholder", currentCollectionId = null;
-saveImageWithThumbnail = async (pc, field, value) => { const key = pc[field + "Key"] || buildPostcardImageKey(pc, field, ""); __blob(key, value); pc[field + "Key"] = key; pc[field + "ThumbKey"] = key + "-thumb"; pc[field] = ""; };
+saveImageWithThumbnail = async (pc, field, value) => { const key = buildPostcardImageKey(pc, field, pc[field + "Key"] || ""); __blob(key, value); pc[field + "Key"] = key; pc[field + "ThumbKey"] = key + "-thumb"; pc[field] = ""; };
 getImageBlobFromDb = async () => null; createThumbnailBlob = async () => null;
 saveToLocalStorage = () => {}; loadPlaceDictionaryIgnored = () => {}; refreshPlaceDictionaryWarnings = () => {};
 var updateActiveFileIndicator = () => {}; var refreshCollectionsViewIfNeeded = () => {};

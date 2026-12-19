@@ -1,6 +1,6 @@
 # Archivist – datový kontrakt PostcardCollector 1.7.0
 
-Odvozeno ze všech čtecích a zapisovacích cest commitu `fd444d55`. Označení **[běh]** znamená ověřeno spuštěním původního kódu ([baseline.js](tools/baseline.js)), **[kód]** odvozeno čtením zdrojů. Skutečný katalog nebyl k dispozici.
+Odvozeno ze všech čtecích a zapisovacích cest commitu `fd444d55`. Označení **[běh]** znamená ověřeno spuštěním původního kódu ([baseline.js](tools/baseline.js)), **[kód]** odvozeno čtením zdrojů. Skutečný katalog nebyl k dispozici. Sloupec Návrh v kapitole 7 popisuje stav po [AR-03](../../docs/ARCHIVIST_AR03.md), kde je i přesné mapování na nativní formát.
 
 ## 1. Soubor
 
@@ -58,7 +58,7 @@ Navíc se do souboru mohou dostat pomocná pole `hasFrontImage` a `hasBackImage`
 
 `components[]` = `{id, componentType, label, order, pages[]}`, `pages[]` = `{id, pageLabel, pageOrder, imageSlot, image, imageKey, imageThumbKey, fileName}`.
 
-- První je vždy `mainDocument`. Jeho název, pořadí, názvy a pořadí výchozích stran přepíše schéma typu **[běh]**. Ostatní součásti se řadí podle `order`.
+- První je vždy `mainDocument`. Jeho název, pořadí a u výchozích stran také název, pořadí a `imageSlot` přepíše schéma typu **[běh]**. Strana, která odkazovala na druhý obrázek, tak může začít ukazovat na první. Ostatní součásti se řadí podle `order`.
 - Další typy: `envelope`, `postalReceipt`, `attachment`, `insert`, `detailScan`. Neznámý typ se změní na `attachment` **[běh]**.
 - `imageSlot` `imageFront` nebo `imageBack` odkazuje na obrázky záznamu. Prázdný znamená vlastní obrázek strany.
 - **Vlastní obrázek strany nemá relativní cestu.** Originál je jen v IndexedDB, známe pouze jeho název.
@@ -114,23 +114,23 @@ Roadmapa uvádí požadavky po skupinách, zde jsou rozepsané v pořadí textu.
 | --- | --- | --- | --- | --- |
 | 01 | Import JSON 1.7.0 | Objekt i holý seznam, bez verze | Rozpoznání podle struktury | `typical`, `legacy-array` |
 | 02 | Úplné mapování polí | Kapitoly 2 až 4 | Původní hodnoty beze změny, typovaný pohled nad nimi | E2 |
-| 03 | Zachování ID | 1.7.0 ID přiděluje chybně | Zachovat vše, opravit jen chybějící a duplicitní, vždy s reportem | E1, E2 |
-| 04 | Relativní vazby | Jen přední a zadní strana | Zachovat, stranám součástí doplnit `relativePath` | `typical`, E1 |
-| 05 | Originály | Část může být jen v prohlížeči | Připojit složku, chybějící vypsat, zbytek jednorázově vyvést | `inspect.js`, AR-03 |
+| 03 | Zachování ID | 1.7.0 ID přiděluje chybně | Platné a jedinečné přesně zachovat. Ostatním deterministické migrační ID, původní hodnota i typ zůstává | `DocumentTests` |
+| 04 | Relativní vazby | Jen přední a zadní strana | Zachovat beze změny, nejasné vazby jako konflikt. Doplnění cesty stranám součástí patří do AR-05 | `DocumentTests` |
+| 05 | Originály | Část může být jen v prohlížeči | Inventura složky, export z prohlížeče, konkordance podle otisků | `MediaTests`, `browser.test.js` |
 | 06 | Unicode | Bez úprav, NFC a NFD jsou pro Windows různé soubory | Text neměnit, hledat i podle normalizovaného názvu | E3 |
-| 07 | Bezpečné cesty | 1.7.0 nekontroluje | Textová kontrola a kontrola spojení na disku | E3, `paths.json` |
-| 08 | Report importu | Neexistuje | Náhled před zápisem, report uložit | E2 |
-| 09 | Neměnný originál | Autosave soubor přepisuje | Zdroj otevřít jen pro čtení, ověřit SHA-256, uložit kopii | E2 |
-| 10 | Zpětný export | 1.7.0 výsledek přečte | Samostatná akce do nového souboru | E2 |
-| 11 | Verzování | Neexistuje | Vlastní obálka se `schemaVersion` | [audit](../../docs/ARCHIVIST_AUDIT.md) |
-| 12 | Neznámá pole | 1.7.0 zčásti zahazuje | Zachovat vše | E2 |
+| 07 | Bezpečné cesty | 1.7.0 nekontroluje | Textová kontrola a otevření přes handle bez následování odkazů | `PathTests`, `paths.json` |
+| 08 | Report importu | Neexistuje | Analýza bez zápisu, číslo plánu, uložený report | `ImportTests` |
+| 09 | Neměnný originál | Autosave soubor přepisuje | Zdroj otevřít jen pro čtení, ověřit SHA-256 před a po, uložit kopii | `ImportTests` |
+| 10 | Zpětný export | 1.7.0 výsledek přečte | Samostatná akce do nového souboru, předem výpis ztrát a souhlas | `LegacyTests` |
+| 11 | Verzování | Neexistuje | Vlastní obálka se `schemaVersion`, novější verze odmítnuta | `DocumentTests` |
+| 12 | Neznámá pole | 1.7.0 zčásti zahazuje | Zachovat vše | `DocumentTests` |
 | 13 | Kořenové sekce | Sedm sekcí | Zachovat včetně neznámých | `edge-cases` |
 | 14 | Typy dokumentů | Všech pět ověřeno v kódu | Neznámý typ zachovat a zobrazit obecně | `typical`, E1 |
 | 15 | Součásti a strany | Kapitola 3 | Zachovat včetně pořadí | `typical` |
-| 16 | Připojení složky | Přes prohlížeč | Kořen složky jako místní nastavení počítače | AR-03 |
+| 16 | Připojení složky | Přes prohlížeč | Kořen složky jako místní nastavení počítače, v AR-03 parametr příkazu | `MediaTests` |
 | 17 | Náhledy | Regenerovatelné | Místní mezipaměť mimo zálohu | AR-06 |
 | 18 | GPS a směr | `null` se mění na 30 a 0 | Zachovat, dosah 0 bez směru chápat jako nenastavený | E1 |
 | 19 | Tisk | `printSettings`, `label` | Zachovat | `typical` |
-| 20 | Sémantický round-trip | Není zaručen ani v 1.7.0 | Definice v [auditu](../../docs/ARCHIVIST_AUDIT.md) | E2 |
+| 20 | Sémantický round-trip | Není zaručen ani v 1.7.0 | Nativní formát: přesné složení zdroje. Export pro 1.7.0: vypsané ztráty | `DocumentTests`, `LegacyTests` |
 
 Na syntetických datech jsou požadavky prověřené. **Bezeztrátovost skutečného katalogu ověřena není.**

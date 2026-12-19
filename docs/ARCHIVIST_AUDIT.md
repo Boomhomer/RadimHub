@@ -4,6 +4,15 @@ Stav 19. 12. 2026, větev `feature/archivist-audit`. **Jde o návrh ke schválen
 
 Dokument je určen uživateli k rozhodnutí, nezávislému review a autorovi AR-03. Přílohy: [matice parity](../migration/archivist/PARITY.md), [datový kontrakt](../migration/archivist/DATA_CONTRACT.md), [fixtures, nástroje a reprodukce](../migration/archivist/README.md).
 
+> **Opravy z 19. 12. 2026 po nezávislém review (AR-REVIEW).** Původní text níže zůstává jako záznam. Platí [výsledek AR-03](ARCHIVIST_AR03.md).
+>
+> - **Kapitola 9, opakované ID:** pravidlo „odkazy kolekcí patří prvnímu výskytu“ neplatí. Nejasná vazba se nevybírá, vznikne konflikt. Číselné a chybějící ID dostane deterministické migrační ID, ne další číslo řady.
+> - **Kapitola 9, schéma obálky:** platí tvar z AR-03, kapitola 4. Položka `setAside` nese i druh, sekci a původní hodnotu.
+> - **Kapitola 6, E2:** načtení všech 18 záznamů v 1.7.0 dokazuje, že se neztratil záznam, ne že se neztratila hodnota. Bezeztrátový je jen nativní formát.
+> - **Kapitola 6, E3 a kapitola 9, bezpečná cesta:** textová kontrola nestačí. Platí otevření přes handle, AR-03, kapitola 8.
+> - **Kapitola 10, výchozí automatika:** „denně, 10 záloh, 25 GB“ je chyba. Tento plán platí pro konfiguraci bez velkých dat. Kompletní záloha běží po 14 dnech, drží 3 zálohy a 30 GiB, sbírka 2,5 GB by tedy zabrala asi 7,5 GB. Limit 64 souborů je v obnově, ne ve formátu.
+> - **Kapitola 10, zrcadlo:** prostá kopie bez mazání není rovnocenná verzované záloze. Nový podklad pro R4 je v AR-03, kapitola 11.
+
 ## 1. Závěr
 
 - **Převod je proveditelný bez nového runtime a bez nové databáze.** Doporučuji nativní modul s katalogem v jednom JSON dokumentu a s obrázky v připojené složce uživatele.
@@ -306,3 +315,5 @@ Bez R5 lze AR-03 vyvinout na syntetických datech, ale nelze ji uzavřít.
 **Neověřeno:** skutečný katalog a jeho obrázky, UI původní aplikace za běhu, výkon náhledů, mapa, tisk, obnova v Backup V2. Sdílení klíčů konceptů a přejmenování souborů je doloženo čtením kódu, ne během v prohlížeči.
 
 **Další krok:** nezávislé review, anonymní souhrn skutečného exportu a schválení AR-03 včetně případného RH-082.
+
+**Doplněno 19. 12. 2026:** review proběhlo, nálezy AR-RV-01 až 08 a AR-03 jsou zpracované na syntetických datech, viz [AR-03](ARCHIVIST_AR03.md#stav-předání).

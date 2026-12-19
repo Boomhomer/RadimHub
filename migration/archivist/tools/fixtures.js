@@ -163,6 +163,34 @@ function edge() {
   };
 }
 
+// Odd values in every field that 1.7.0 normalizes, with valid unique IDs. Qualifies the C# model of its losses.
+function normalization() {
+  const part = (id, componentType, over = {}) => ({ id, componentType, label: "", pages: [], ...over });
+  return {
+    postcards: [
+      record("P000001", { year: 1912, notes: null, title: false, documentType: " letter ", tags: [1, " a ", "", null, true, "a"], viewHeading: -90, viewFov: "200", viewRange: "x", hasStamp: 1, isFilled: "1", isPostmarked: "yes", wishlist: "true", isPosted: "0", sentDate: "  " }),
+      record("P000002", { viewHeading: "725.5", viewFov: 10, viewRange: 9000, isPosted: "true", sentDate: " 1912-01-01 ", tags: "x, y ,,z", label: "printed", location: { label: 5, latitude: " 50,25 ", longitude: "x", accuracy: "10", extra: 1 }, createdAt: 5 }),
+      record("P000003", { documentType: "invoice", documentDetails: { issuer: " Firma ", issuerCompany: "  ", big: 9007199254740992, small: 0.1 }, components: [
+        null, "text", part("", "envelope", { order: "3" }), part(" sc ", "detailScan", { label: " Sken ", order: 1, pages: [null, { id: " p ", pageOrder: "7", imageSlot: 5, note: "ž" }, {}] }),
+        { componentType: "mainDocument", label: "Jiný", order: 9, custom: 1, pages: [{ id: "a", pageLabel: "x", pageOrder: 4 }, null, { imageKey: "k" }, {}] }, part("second-main", "mainDocument", { order: 2 })] }),
+      record("P000004", { documentType: "photograph", components: "none", documentDetails: ["list"], tags: {}, location: null, viewHeading: "", viewFov: "", viewRange: null, label: { status: "printed", extra: 1 } }),
+      record("P000005", { documentType: "correspondenceCard", components: [], imageFrontKey: " ", imageBackKey: "k", imageBackOriginalName: "  ", imageFrontRelativePath: " a/b.jpg ", imageFrontThumbKey: 4 }),
+      record("P000006", { imageBack: "data:image/png;base64,AA==", imageBackKey: "old", imageFront: "https://example.org/a.jpg", viewHeading: 360, isPosted: 1, unknown: { a: 1 } }),
+      { id: "jen-id" }
+    ],
+    collections: [
+      { id: " c1 ", code: " s0007 ", name: "  ", description: 5, createdAt: 10, updatedAt: null, coverPostcardId: " P000001 ", postcardIds: [" P000001 ", "P000001", "P000002", null, {}] },
+      { id: "c2", code: "S0000", name: " X ", createdAt: 1.5, updatedAt: 3, coverPostcardId: "P000003", postcardIds: ["P000001"] },
+      { id: "c3", code: "bad", name: "Y", createdAt: 1, updatedAt: 2, postcardIds: "P000001" }
+    ],
+    tagStyles: { a: { any: [1, "x"] } },
+    meta: { nextCollectionCodeNumber: "5", other: null },
+    projectSettings: { version: 9, keep: true },
+    printSettings: { labels: { labelWmm: "60", labelHmm: -1, cols: 2.5, rows: 0, gapXmm: -2, gapYmm: "1,5", offsetXmm: null, offsetYmm: "", paddingMm: 0, showCutMarks: "false", showDottedGuide: false }, typography: { id: { sizePt: "12", weight: 600.4, lineHeight: 0 }, city: 5 } },
+    placeDictionary: { items: [{ id: " x ", cz: " Nové   Město ", de: "Neustadt", aliases: ["nove mesto", "Novák", "novak", 5, " "] }, { id: "y", cz: "A", de: "B", aliases: "b, c ,C, d" }, { id: "z", cz: "bez" }, 5], ignoredWarnings: [" w ", "w", "", 3] }
+  };
+}
+
 // verdict: ok = may be joined with the connected folder; reject = never touches the disk.
 const paths = [
   ["1912/P000001_front.jpg", "ok"], ["1912\\P000001_front.jpg", "ok"], ["Žluťoučký kůň – 📷.webp", "ok"], ["nfd/Pr\u030Ciklad.jpg", "ok"],
@@ -197,5 +225,6 @@ if (process.argv[2] === "volume") {
   write(path.join(out, "typical.json"), typical());
   write(path.join(out, "legacy-array.json"), legacy());
   write(path.join(out, "edge-cases.json"), edge());
+  write(path.join(out, "normalization.json"), normalization());
   write(path.join(out, "paths.json"), paths);
 }
