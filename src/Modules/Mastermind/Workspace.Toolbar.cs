@@ -19,6 +19,7 @@ internal sealed partial class Workspace
     private readonly ContextMenuStrip themeMenu = new();
     private readonly ContextMenuStrip sheetMenu = new();
     private readonly ContextMenuStrip graphicMenu = new();
+    private readonly ContextMenuStrip viewModeMenu = new();
 
     private ToolActionButton libraryToggle = null!;
     private ToolActionButton fileButton = null!;
@@ -32,6 +33,7 @@ internal sealed partial class Workspace
     private ToolActionButton structureButton = null!;
     private ToolActionButton themeButton = null!;
     private ToolActionButton searchButton = null!;
+    private ToolActionButton viewModeButton = null!;
     private ToolActionButton gridButton = null!;
     private ToolActionButton focusButton = null!;
     private ToolActionButton inspectorToggle = null!;
@@ -125,6 +127,8 @@ internal sealed partial class Workspace
             "Vybrat nebo uložit motiv listu", ShowThemePicker, dropDown: true);
 
         // Zone 4: View & Panels (right-aligned)
+        viewModeButton = AddTool(toolbarRight, UiIcon.None, "Standardní", "Režim zobrazení",
+            "Přepnout režim zobrazení listu (Kompaktní / Standardní / Rozšířený)", ShowViewModeMenu, dropDown: true);
         searchButton = AddTool(toolbarRight, UiIcon.Search, "", "Hledat",
             "Hledat v mapě (Ctrl+F)", OpenSearch, preserveEditing: true);
         gridButton = AddTool(toolbarRight, UiIcon.Grid, "", "Bodová mřížka",
@@ -226,6 +230,25 @@ internal sealed partial class Workspace
         themeMenu.Show(themeButton, new Point(0, themeButton.Height));
     }
 
+    private void ShowViewModeMenu()
+    {
+        viewModeMenu.Items.Clear();
+        foreach (var mode in new[] { ViewMode.Compact, ViewMode.Standard, ViewMode.Expanded })
+        {
+            var m = mode;
+            var item = new ToolStripMenuItem(ViewModeRules.DisplayName(m)) { Checked = Document.ViewMode == m };
+            item.Click += (_, _) => SetViewMode(m);
+            viewModeMenu.Items.Add(item);
+        }
+        viewModeMenu.Show(viewModeButton, new Point(0, viewModeButton.Height));
+    }
+
+    internal void SetViewMode(ViewMode mode)
+    {
+        if (Document.ViewMode == mode) return;
+        Apply(Document with { ViewMode = mode });
+    }
+
     private void SaveCustomTheme()
     {
         if (AskName("Vlastní motiv", "Název motivu") is not { } name) return;
@@ -291,6 +314,7 @@ internal sealed partial class Workspace
         relationButton.Enabled = selected.Count == 2;
         addSubtopicButton.Enabled = selected.Count > 0;
         structureButton.SetLabel(ShortStructureName(Document.Layout));
+        viewModeButton.SetLabel(ViewModeRules.DisplayName(Document.ViewMode));
         libraryToggle.Active = IsLibraryShown;
         inspectorToggle.Active = IsInspectorShown;
         gridButton.Active = showGrid;
@@ -305,7 +329,7 @@ internal sealed partial class Workspace
         toolbarRight.BackColor = tokens.Panel;
         foreach (var sep in toolbarDividers) sep.BackColor = tokens.Border;
         var renderer = new FluentMenuRenderer(darkTheme, accent);
-        foreach (var strip in new[] { fileMenu, structureMenu, themeMenu, sheetMenu, graphicMenu, menu })
+        foreach (var strip in new[] { fileMenu, structureMenu, themeMenu, sheetMenu, graphicMenu, viewModeMenu, menu })
         {
             strip.Renderer = renderer;
             strip.BackColor = tokens.Panel;

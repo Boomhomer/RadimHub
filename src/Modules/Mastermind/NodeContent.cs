@@ -438,6 +438,18 @@ internal static class AttachmentRules
     }
 }
 
+internal enum ViewMode { Standard = 0, Compact = 1, Expanded = 2 }
+
+internal static class ViewModeRules
+{
+    public static string DisplayName(ViewMode mode) => mode switch
+    {
+        ViewMode.Compact => "Kompaktní",
+        ViewMode.Expanded => "Rozšířený",
+        _ => "Standardní"
+    };
+}
+
 internal static class NodeContentRules
 {
     internal const int MaxSubtitleLength = 512;

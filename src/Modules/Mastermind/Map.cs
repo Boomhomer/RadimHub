@@ -113,7 +113,7 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         {
             if (!ok) throw new InvalidDataException("Neplatná struktura nebo vlastnosti mapy.");
         }
-        Check(Enum.IsDefined(layout)
+        Check(Enum.IsDefined(layout) && Enum.IsDefined(sheet.ViewMode)
             && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 }
             && theme is not { Valid: false });
         var ids = new Dictionary<Guid, Node>();
@@ -297,7 +297,7 @@ internal sealed class History(Map initial, bool recovered = false)
         next.Validate();
         if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
             && next.Relations == Current.Relations && next.Graphics == Current.Graphics && next.Layout == Current.Layout && next.Background == Current.Background
-            && next.Theme == Current.Theme
+            && next.Theme == Current.Theme && next.ViewMode == Current.ViewMode
             && next.Nodes.SequenceEqual(Current.Nodes)) return;
         undo.Add(Current);
         if (undo.Count > 100) undo.RemoveAt(0);

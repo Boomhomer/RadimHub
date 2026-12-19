@@ -33,6 +33,7 @@ internal sealed partial class Workspace
     private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly Panel inspectorThemeSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private ColorSwatchButton canvasBgSwatch = null!;
+    private FluentComboBox canvasViewMode = null!;
     private FluentToggle canvasGridToggle = null!;
     private FluentToggle canvasMinimapToggle = null!;
     private Label canvasStatsLabel = null!;
@@ -188,6 +189,25 @@ internal sealed partial class Workspace
             Apply(Document with { Background = picker.Color.ToArgb() & 0xffffff });
         };
         AddLabeledRow(bgGrid, "Plátno", canvasBgSwatch);
+
+        canvasViewMode = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 180, Height = 30,
+            AccessibleName = "Režim zobrazení listu"
+        };
+        canvasViewMode.Items.AddRange(["Kompaktní", "Standardní", "Rozšířený"]);
+        canvasViewMode.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing) return;
+            var mode = canvasViewMode.SelectedIndex switch
+            {
+                0 => ViewMode.Compact,
+                2 => ViewMode.Expanded,
+                _ => ViewMode.Standard
+            };
+            SetViewMode(mode);
+        };
+        AddLabeledRow(bgGrid, "Zobrazení", canvasViewMode);
 
         canvasGridToggle = new FluentToggle { Text = "", AccessibleName = "Bodová mřížka", AutoSize = false, Height = 26 };
         canvasGridToggle.CheckedChanged += (_, _) =>
@@ -728,6 +748,12 @@ internal sealed partial class Workspace
                 ctxNodes.Visible = false;
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
+                canvasViewMode.SelectedIndex = Document.ViewMode switch
+                {
+                    ViewMode.Compact => 0,
+                    ViewMode.Expanded => 2,
+                    _ => 1
+                };
                 canvasGridToggle.Checked = showGrid;
                 canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +

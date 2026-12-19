@@ -4,19 +4,13 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
-internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren)
+internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren, NodeCardMetrics Card)
 {
     private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Typefaces = new();
 
-    public static string Badges(Node node)
-    {
-        string[] symbols = ["", "★", "⚑", "☀", "♥", "?", "!"];
-        return string.Join("  ", new[] { node.Done switch { true => "☑", false => "☐", _ => "" },
-            symbols[(int)node.Icon], node.Priority > 0 ? $"P{node.Priority}" : "",
-            node.Note.Length > 0 ? "✎" : "", node.Link.Length > 0 ? "↗" : "" }.Where(x => x.Length > 0));
-    }
+    public static string Badges(Node node, ViewMode mode = ViewMode.Standard) => NodeCardLayout.BuildBadges(node, mode);
 
-    public float Extra => (Node.Picture == null ? 0 : 108) + (Badges(Node).Length == 0 ? 0 : 26);
+    public float Extra => Card.TopExtraHeight;
 
     public Position Center => new(Bounds.MidX, Bounds.MidY);
 
@@ -28,7 +22,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     public static SKFont FontFor(Style s) =>
         new(TypefaceFor(s.Family, s.Bold, s.Italic), s.Size) { Subpixel = true, LinearMetrics = true };
 
-    public static Box Measure(Node n, bool children)
+    public static Box Measure(Node n, bool children, ViewMode viewMode = ViewMode.Standard)
     {
         var s = n.Style;
         using var font = FontFor(s);
@@ -56,13 +50,13 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
             lines.Add(line);
         }
         float height = font.Spacing;
-        float w = Math.Max(32, lines.Max(l => font.MeasureText(l))) + 2 * s.Padding + s.Weight + 8;
-        float h = height * lines.Count + 2 * s.Padding + s.Weight;
-        if (n.Picture != null) { w = Math.Max(w, 168 + 2*s.Padding); h += 108; }
-        if (Badges(n).Length > 0) { w = Math.Max(w, 166 + 2*s.Padding); h += 26; }
+        float titleWidth = Math.Max(32, lines.Max(l => font.MeasureText(l)));
+        var card = NodeCardLayout.Measure(n, viewMode, titleWidth);
+        float w = card.RequiredContentWidth + 2 * s.Padding + s.Weight + 8;
+        float h = height * lines.Count + 2 * s.Padding + s.Weight + card.TopExtraHeight + card.BottomExtraHeight;
         if (s.Shape == Shape.Ellipse) { w *= 1.42f; h *= 1.42f; }
         if (s.Shape == Shape.Capsule) w += h * .65f;
-        return new(n, lines.ToArray(), height, SKRect.Create(w, h), children);
+        return new(n, lines.ToArray(), height, SKRect.Create(w, h), children, card);
     }
 
     public float Radius => Node.Style.Shape switch
@@ -213,7 +207,7 @@ internal sealed partial class Geometry
         // Measure all boxes once so we can pick the optimal hanging depth for wide Organization charts.
         void MeasureBoxes(Node n)
         {
-            var box = Box.Measure(n, children.Contains(n.Id));
+            var box = Box.Measure(n, children.Contains(n.Id), map.ViewMode);
             Boxes.Add(n.Id, box);
             foreach (var child in Visible(n)) MeasureBoxes(child);
         }

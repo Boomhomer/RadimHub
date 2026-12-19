@@ -526,6 +526,7 @@ internal static class Program
             Run("Mastermind MM-NC-02 formátované poznámky", MastermindNodeContentTests.RunBlock02);
             Run("Mastermind MM-NC-03 interní odkazy", MastermindNodeContentTests.RunBlock03);
             Run("Mastermind MM-NC-04 vložené přílohy a Backup V2", MastermindNodeContentTests.RunBlock04);
+            Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
         }
         else if (args is ["--mastermind-ds"])
         {

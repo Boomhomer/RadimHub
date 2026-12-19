@@ -16,6 +16,7 @@ internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Nam
     Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null)
 {
     public GraphicObject[] Graphics { get; init; } = [];
+    public ViewMode ViewMode { get; init; } = ViewMode.Standard;
 }
 
 internal sealed partial record Map
@@ -24,10 +25,11 @@ internal sealed partial record Map
     public int Order { get; init; }
     public Relation[] Relations { get; init; } = [];
     public GraphicObject[] Graphics { get; init; } = [];
+    public ViewMode ViewMode { get; init; } = ViewMode.Standard;
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics };
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics, ViewMode = ViewMode };
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -37,6 +39,7 @@ internal sealed partial record Map
         var sheet = Others.Single(s => s.SheetId == id);
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
             Nodes = sheet.Nodes, Relations = sheet.Relations, Graphics = sheet.Graphics, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
+            ViewMode = sheet.ViewMode,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 

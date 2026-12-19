@@ -554,6 +554,147 @@ internal static class MastermindNodeContentTests
         Console.WriteLine("PASS: MM-NC-04 embedded attachments (1 MiB, dedup, undo, clipboard, recovery, security, Backup V2 SHA-256)");
     }
 
+    public static void RunBlock05()
+    {
+        // 1. Plain legacy node in Standard mode keeps zero extra card height
+        var plainMap = Map.New();
+        var plainGeom = new Geometry(plainMap);
+        Check(plainGeom.Boxes[plainMap.RootId].Card.BottomExtraHeight == 0f,
+            "Plain node in Standard mode must have zero extra bottom height");
+
+        // 2. Build a rich map with subtitle, overflowing tags, status, progress (0%, 65%, 100%), overflowing fields, attachments, internal link
+        var map = Map.New();
+        map = map.Change([map.RootId], n => n with
+        {
+            Text = "Projekt RadimNexus 0.5",
+            Subtitle = "Plánování etapy Node Content",
+            Status = "Probíhá",
+            Progress = 65,
+            Tags = [new("Priorita", 0xd9383a), new("UX", 0x2563eb), new("Data", 0x06796f), new("Bezpečnost", 0x8841aa), new("Testy", null)],
+            Fields =
+            [
+                new("Vlastník", CustomFieldType.Text, "Radim"),
+                new("Rozpočet", CustomFieldType.Number, "25000.5"),
+                new("Termín", CustomFieldType.Date, "2026-12-19"),
+                new("Schváleno", CustomFieldType.Boolean, "true"),
+                new("Fáze", CustomFieldType.Text, "MM-NC-05"),
+                new("Riziko", CustomFieldType.Text, "Nízké"),
+                new("Poznámka pole", CustomFieldType.Text, "Sedmé pole pro ověření přetečení")
+            ],
+            Attachments = [AttachmentRules.FromBytes("zadani.txt", Encoding.UTF8.GetBytes("Obsah zadání"))]
+        });
+
+        var branchIds = new List<Guid>();
+        for (int i = 0; i < 4; i++)
+        {
+            map = map.Add(map.RootId, default, out var bid);
+            branchIds.Add(bid);
+            map = map.Change([bid], n => n with
+            {
+                Text = $"Větev {i + 1} · žluťoučký kůň",
+                Subtitle = "Podtitulek větve",
+                Status = i == 0 ? "Nezahájeno" : i == 3 ? "Hotovo" : "Probíhá",
+                Progress = i == 0 ? 0 : i == 3 ? 100 : 50,
+                Tags = [new("Štítek A", 0x385ac9), new("Štítek B", 0x06796f)],
+                Fields = [new("Kód", CustomFieldType.Text, $"NC-0{i + 1}"), new("Hotovo", CustomFieldType.Boolean, i == 3 ? "true" : "false")]
+            });
+            for (int j = 0; j < 2; j++)
+            {
+                map = map.Add(bid, default, out var cid);
+                map = map.Change([cid], n => n with
+                {
+                    Text = $"Podtéma {i + 1}.{j + 1}",
+                    Subtitle = "Krátký popis kroku",
+                    Progress = j == 0 ? 25 : 80
+                });
+            }
+        }
+        // Add internal link on branch 0 -> branch 3
+        map = map.Change([branchIds[0]], n => n with
+        {
+            InternalLink = new InternalLink(InternalLinkKind.Node, TargetSheetId: map.SheetId, TargetNodeId: branchIds[3], Label: "Větev 4")
+        });
+
+        // Verify ViewMode changes geometry without losing data + Undo/Redo + per-sheet persistence
+        var history = new History(map);
+        var gStd = new Geometry(history.Current);
+        history.Apply(history.Current with { ViewMode = ViewMode.Compact });
+        var gCmp = new Geometry(history.Current);
+        history.Apply(history.Current with { ViewMode = ViewMode.Expanded });
+        var gExp = new Geometry(history.Current);
+
+        float hCmp = gCmp.Boxes[map.RootId].Bounds.Height;
+        float hStd = gStd.Boxes[map.RootId].Bounds.Height;
+        float hExp = gExp.Boxes[map.RootId].Bounds.Height;
+        Check(hCmp < hStd && hStd < hExp, $"Expected Compact ({hCmp}) < Standard ({hStd}) < Expanded ({hExp})");
+        Check(gStd.Boxes[map.RootId].Card.TagPills.Any(p => p.Text == "+2"), "Standard mode must indicate tag overflow (+2)");
+        Check(gExp.Boxes[map.RootId].Card.FieldsOverflowText != null, "Expanded mode must indicate custom field overflow");
+        Check(history.Current.Nodes.Single(n => n.Id == map.RootId).Fields.Length == 7, "Switching ViewMode must not lose data");
+
+        history.Undo();
+        Check(history.Current.ViewMode == ViewMode.Compact, "Undo ViewMode failed");
+        history.Redo();
+        Check(history.Current.ViewMode == ViewMode.Expanded, "Redo ViewMode failed");
+
+        // Verify all automatic structures + mixed branch have zero node overlaps in all 3 view modes
+        Structure[] autoStructures = [Structure.Mind, Structure.Tree, Structure.Organization, Structure.Timeline, Structure.Ishikawa, Structure.Radial];
+        foreach (var layout in autoStructures)
+        {
+            var layoutMap = Geometry.Switch(map, layout);
+            foreach (var mode in new[] { ViewMode.Compact, ViewMode.Standard, ViewMode.Expanded })
+            {
+                var geom = new Geometry(layoutMap with { ViewMode = mode });
+                var boxes = geom.Boxes.Values.ToArray();
+                for (int a = 0; a < boxes.Length; a++)
+                {
+                    for (int b = a + 1; b < boxes.Length; b++)
+                    {
+                        Check(!boxes[a].Bounds.IntersectsWith(boxes[b].Bounds),
+                            $"Overlap detected in {layout}/{mode} between '{boxes[a].Node.Text}' and '{boxes[b].Node.Text}'");
+                    }
+                }
+            }
+        }
+        // Mixed branch structure in Expanded mode
+        var mixedMap = Geometry.Switch(map, Structure.Mind)
+            .Change([branchIds[0]], n => n with { BranchLayout = Structure.Organization })
+            .Change([branchIds[1]], n => n with { BranchLayout = Structure.Tree }) with { ViewMode = ViewMode.Expanded };
+        var mixedGeom = new Geometry(mixedMap);
+        var mBoxes = mixedGeom.Boxes.Values.ToArray();
+        for (int a = 0; a < mBoxes.Length; a++)
+            for (int b = a + 1; b < mBoxes.Length; b++)
+                Check(!mBoxes[a].Bounds.IntersectsWith(mBoxes[b].Bounds),
+                    $"Overlap detected in Mixed/Expanded between '{mBoxes[a].Node.Text}' and '{mBoxes[b].Node.Text}'");
+
+        // Verify PNG & PDF export in all 3 modes + per-sheet ViewMode round-trip in v5
+        string tempDir = Path.Combine(Path.GetTempPath(), "radimhub-mmnc-05-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var twoSheet = (map with { ViewMode = ViewMode.Expanded }).AddSheet("Kompaktní list") with { ViewMode = ViewMode.Compact };
+            string mmPath = Path.Combine(tempDir, "viewmodes.mmind");
+            MapFile.Write(mmPath, twoSheet, null);
+            var reread = MapFile.Read(mmPath, out _);
+            Check(reread.Map.ViewMode == ViewMode.Compact && reread.Map.Others[0].ViewMode == ViewMode.Expanded,
+                "Per-sheet ViewMode round-trip failed");
+
+            foreach (var mode in new[] { ViewMode.Compact, ViewMode.Standard, ViewMode.Expanded })
+            {
+                string png = Path.Combine(tempDir, $"export-{mode}.png");
+                string pdf = Path.Combine(tempDir, $"export-{mode}.pdf");
+                Export.Write(map with { ViewMode = mode }, png, pdf: false);
+                Export.Write(map with { ViewMode = mode }, pdf, pdf: true);
+                Check(new FileInfo(png).Length > 1000 && new FileInfo(pdf).Length > 1000, $"Export failed for {mode}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+
+        Console.WriteLine("PASS: MM-NC-05 view modes (Compact/Standard/Expanded), unified geometry across all structures, zero overlaps, PNG/PDF export");
+    }
+
     private static void VerifyAuthentic040RejectsV5(string v5Path)
     {
         // Locate archived baseline 0.4.0 DLL inside current worktree artifacts

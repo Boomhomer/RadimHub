@@ -106,6 +106,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         if (doc.Version < 5 && (doc.Map.Sheets.SelectMany(s => s.Nodes).Any(NodeContentRules.HasV5NodeContent)
+            || doc.Map.Sheets.Any(s => s.ViewMode != ViewMode.Standard)
             || entries.Keys.Any(k => k.StartsWith("attachments/", StringComparison.Ordinal))))
             throw new InvalidDataException("Starší verze schématu nesmí obsahovat pole nebo přílohy v5.");
         doc.Map.Validate(loading: true);
