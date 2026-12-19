@@ -24,6 +24,13 @@
 <ItemGroup Condition="'$(MastermindDsCandidate)' == 'true'">
   <AssemblyMetadata Include="MastermindDsCandidateRoot" Value="$(MastermindDsCandidateRoot)" />
 </ItemGroup>
+<PropertyGroup Condition="'$(MastermindNcCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);MM_NC_CANDIDATE</DefineConstants>
+  <MastermindNcCandidateRoot Condition="'$(MastermindNcCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\mm-nc\data</MastermindNcCandidateRoot>
+</PropertyGroup>
+<ItemGroup Condition="'$(MastermindNcCandidate)' == 'true'">
+  <AssemblyMetadata Include="MastermindNcCandidateRoot" Value="$(MastermindNcCandidateRoot)" />
+</ItemGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
 <PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>

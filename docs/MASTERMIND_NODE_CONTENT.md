@@ -83,19 +83,83 @@ Všechny struktury (`Mind`, `Tree`, `Organization`, `Free`, `Timeline`, `Ishikaw
 
 ---
 
-## 3. Přehled bloků a stav předání
+## 3. Přehled bloků, SHA a stav předání
 
 ### Dokončené bloky
-- **MM-NC-00** (`c4439ed`): audit 0.4.0, baseline sestava, architektura v5 — **HOTOVO**.
-- **MM-NC-01** (`e54fda7`): podtitulek, štítky, stav, průběh `0–100 %` (odlišen od `null`), vlastní datová pole (`Text`/`Number`/`Date`/`Boolean`), hromadná editace, rozšíření hledání, schéma v5 + ověření odmítnutí v5 autentickým 0.4.0 (SHA-256 před/po shodný). Testy v Release: `--mastermind-nc` PASS (1/1), `--only "MM-01"` PASS (3/3), `--mastermind-ds` PASS (6/6) — **HOTOVO**.
-- **MM-NC-02** (`c015ef7`): strukturované `RichNote` (odstavce, tučné, kurzíva, podtržení, odrážky) + bezpečný `RichNoteEditor` bez WebView/HTML/RTF-OLE, zachování starších prostých poznámek doslovně, plain-text projekce pro hledání, ochrana zkratek editoru. Testy v Release: `--mastermind-nc` PASS (2/2) — **HOTOVO**.
-- **MM-NC-03** (`dfb62c6`): interní odkazy (`Node`/`Sheet`/`Document`) se stabilními GUID, rozlišení bez tiché záměny podle názvu, rozbalení sbalené větve při navigaci, zachování cílových ID při smazání cíle, přemapování při kopii/duplikaci/paste, dialog s hledáním v inspektoru. Testy v Release: `--mastermind-nc` PASS (3/3) — **HOTOVO**.
-- **MM-NC-04** (tento commit): vložené přenosné přílohy `attachments/{sha256}` s deduplikací bez sdílení metadat, limity (4 MiB / příloha, 8 MiB unikátních příloh, 16 MiB celý `.mmind`), bezpečnostní validace (zip-slip, ADS, SHA-256, sanitizace názvu, kolize exportu), UI v inspektoru, plný Backup V2 capture + restore v čistém profilu s ověřením SHA-256 (vč. 1 MiB binární přílohy). Testy v Release: `--mastermind-nc` PASS (4/4) — **HOTOVO**.
+| Blok | Commit SHA | Obsah | Stav |
+| --- | --- | --- | --- |
+| **MM-NC-00** | `c4439ed` | Audit 0.4.0, archivace baseline sestavy, návrh schématu v5 a dokumentace | **HOTOVO** |
+| **MM-NC-01** | `e54fda7` | Podtitulek, štítky, stav, průběh `0–100 %` (odlišen od `null`), vlastní pole (`Text`/`Number`/`Date`/`Boolean`), hromadná editace, hledání, schéma v5, odmítnutí v5 autentickým 0.4.0 | **HOTOVO** |
+| **MM-NC-02** | `c015ef7` | Strukturované formátované poznámky (`RichNote`) + bezpečný `RichNoteEditor` bez WebView/HTML/RTF-OLE, zachování starších prostých poznámek doslovně, plain-text projekce a ochrana zkratek | **HOTOVO** |
+| **MM-NC-03** | `dfb62c6` | Interní odkazy (`Node`/`Sheet`/`Document`) se stabilními GUID, rozbalení skryté větve při navigaci, zachování cílových ID při smazání cíle, přemapování při kopii/duplikaci/paste | **HOTOVO** |
+| **MM-NC-04** | `15cc7f0` | Vložené přenosné přílohy `attachments/{sha256}` s deduplikací bez sdílení metadat, limity (4 MiB / 8 MiB / 16 MiB), bezpečnostní validace, sanitizace exportu, plný Backup V2 capture/restore v čistém profilu s ověřením SHA-256 | **HOTOVO** |
+| **MM-NC-05** | `91c982c` | Režimy zobrazení listu (`Kompaktní`, `Standardní`, `Rozšířený`), jednotný výpočet `NodeCardLayout` + `Box.Measure` a `Renderer.Draw` pro všechny struktury i PNG/PDF export, ovládání v inspektoru plátna i v toolbaru | **HOTOVO** |
+| **MM-NC-06** | tento commit | Cílené Release ověření, výkonnostní srovnání 200 uzlů vs autentická 0.4.0, vizuální kontrola screenshotů (+ oprava 2 drobných vizuálních nálezů), izolovaný Windows x64 Release kandidát | **HOTOVO** |
 
-### Rozpracované a zbývající bloky
-- **MM-NC-05:** Režimy zobrazení a společná geometrie.
-- **MM-NC-06:** Cílené Release ověření, výkon 200 uzlů, vizuální kontrola, izolovaný kandidát.
+---
+
+## 4. Výsledky testů, výkonu a vizuální kontroly (Release win-x64)
+
+### 4.1 Přehled testů (PASS / FAIL / NOT RUN)
+| Sada / test | Stav | Doba | Poznámka |
+| --- | --- | ---: | --- |
+| Baseline 0.4.0 `--mastermind-ds` | **PASS** (6/6) | 3,13 s | Archivovaná 0.4.0 (`56dbe82`) |
+| Baseline 0.4.0 `--only "MM-01"` | **PASS** (3/3) | 1,72 s | Archivovaná 0.4.0 (`56dbe82`) |
+| `--only "MM-NC-01\|02\|03\|05" --mastermind-nc` (finální stav) | **PASS** (4/4) | 3,47 s | Vč. odmítnutí v5 autentickým 0.4.0 (SHA-256 před/po shodný), v99 odmítnutí, všech 6 auto struktur + Mixed v 3 režimech bez překryvů |
+| `--mastermind-nc` blok **MM-NC-04** (vložené přílohy + Backup V2 capture/restore) | **PASS** (4/4) | 8 min 43 s | Ověřeno na `15cc7f0` (kód příloh a Backup V2 se od té doby nezměnil); extrahované přílohy vč. 1 MiB binárky 100 % shoda SHA-256 v čistém profilu |
+| `--only "MM-01"` (finální stav) | **PASS** (3/3) | 1,23 s | Model, layout, storage v1/v2 migrace |
+| `--mastermind-ds` (finální stav) | **PASS** (6/6) | 0,76 s | Minimapa, Timeline, Ishikawa, Radial, kombinované větve, MM-DS-REVIEW regrese |
+| `--mastermind-nc-qualify artifacts/mm-nc` | **PASS** (1/1) | ~9 s | Demo `.mmind` v5, PNG/PDF exporty ve všech 3 režimech, benchmark 200 uzlů, 4 UI snímky |
+| Izolovaný kandidát `MM_NC_CANDIDATE` (guard + live start + čisté zavření) | **PASS** | ~4 s | Bez `RADIMHUB_MM_NC_ROOT`: `ExitCode = 64`; s izolací: okno `RadimNexus · MM-NC · izolovaný profil`, `.candidate.lock` vytvořen, čistý exit `0` |
+| `--mastermind-clipboard` (systémová schránka) | **NOT RUN** | — | Odloženo dle § 0 (ochrana sdílené Windows relace / uživatelské schránky) |
+| Interaktivní fyzické UIA/myš/klávesnice a úplná regrese RadimHubu | **NOT RUN** | — | Dle zadání proběhne až nad finálním integrovaným stavem po sloučení Archivistu 1.0.0 |
+
+### 4.2 Výkonnostní srovnání 200 uzlů (3 zahřátí + 10 běhů, Release win-x64)
+| Konfigurace (200 uzlů, Mind) | Layout medián | Layout max | Pan+draw medián | Pan+draw max | Cíl (medián) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Autentická **0.4.0** baseline | 1,27 ms | 3,80 ms | 2,22 ms | 3,94 ms | — |
+| **0.5.0** bohatý obsah · **Standardní** | 3,40 ms | 4,67 ms | 3,49 ms | 4,61 ms | ≤ 200 ms / ≤ 33 ms (**PASS**) |
+| **0.5.0** bohatý obsah · **Rozšířený** | 3,60 ms | 4,55 ms | 3,82 ms | 5,52 ms | ≤ 200 ms / ≤ 33 ms (**PASS**) |
+
+### 4.3 Vizuální kontrola skutečných snímků
+Prohlédnuty všechny vygenerované snímky (`light-standard.png`, `dark-expanded.png`, `light-compact.png`, `small-window.png` a export `NodeContent-Expanded.png`):
+- **Nalezené a opravené drobné vady v MM-NC-06:**
+  1. Chybějící emoji glyphy `📎`/`↳` v písmu `Segoe UI` v patičce rozšířené karty → nahrazeno čitelným českým textem (`Přílohy (3): …`, `Odkaz: …`).
+  2. Těsný přesah levé a pravé části toolbaru v malém okně `960 × 680` po přidání přepínače režimu → posunuty prahy `UpdateToolbarDensity()` (`1200` / `1040`), opětovným snímkem potvrzen čistý rozestup bez překryvu.
+- **Ověřeno:** Light/Dark kontrast, ostrá česká diakritika, čitelné barevné pilulky štítků vč. přetečení `+N`, odlišení `0 %` od nevyplněno, přehled vlastních polí s českým formátováním, 1:1 shoda plátna a PNG/PDF exportu bez prvků editoru.
+
+---
+
+## 5. Izolovaný kandidát, artefakty a regenerace na jiném počítači
+
+- **Kandidát (Windows x64 Release):** `artifacts/mm-nc/candidate/RadimHub.Shell.exe` (identifikován větví `feature/mastermind-node-content` a cílovou etapou `0.5.0`; produkční verze v `.csproj` zůstává `0.4.0` do samostatného schválení vydání; `artifacts/current` nebyl dotčen).
+- **Spouštěč s izolovaným profilem:** `artifacts/mm-nc/run-candidate.cmd` (data v `artifacts/mm-nc/data`, nikdy nesahá do `%LOCALAPPDATA%\RadimHub`).
+- **Zkušební `.mmind` a výstupy (ignorované v `artifacts/`):**
+  - `artifacts/mm-nc/samples/NodeContent-Demo.mmind` (v5 s podtitulky, štítky, stavy, průběhy, vlastními poli, formátovanou poznámkou, interním odkazem a 3 přílohami vč. 1 MiB)
+  - `artifacts/mm-nc/exports/NodeContent-{Compact,Standard,Expanded}.{png,pdf}`
+  - `artifacts/mm-nc/screenshots/{light-standard,light-compact,dark-expanded,small-window}.png`
+- **Regenerace na jiném počítači (Windows PowerShell v kořeni worktree):**
+  ```powershell
+  dotnet build tests/RadimHub.Tests/RadimHub.Tests.csproj -c Release
+  .\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind-nc
+  .\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --mastermind-nc-qualify artifacts\mm-nc
+  dotnet publish src/RadimHub.Shell/RadimHub.Shell.csproj -c Release -r win-x64 --self-contained false -p:MastermindNcCandidate=true -o artifacts\mm-nc\candidate
+  ```
+
+---
+
+## 6. Omezení, zbytková rizika a budoucí integrační body
+
+### Známá omezení a neověřené oblasti
+- **Systémová schránka (`--mastermind-clipboard`)** a interaktivní UIA/myš/klávesnice nebyly v tomto souběžném okně spouštěny (ochrana sdílené Windows relace dle § 0).
+- **Úplná regrese RadimHubu** není součástí tohoto cíleného ověření a proběhne dle schváleného pořadí až po dokončení Archivistu `1.0.0` nad integrovaným stavem.
+- **Verzování a vydání:** `<Version>` v `RadimHub.Mastermind.csproj` zůstává `0.4.0`, `CHANGELOG.md` a `ROADMAP.md` nebyly měněny.
 
 ### Evidované budoucí integrační body (mimo `src/Modules/Mastermind/`)
-- `tests/RadimHub.Tests/Program.cs`: aditivní přidání přepínače `--mastermind-nc` (nový samostatný testovací soubor v `tests/RadimHub.Tests/`).
-- `src/RadimHub.Shell/RadimHub.Shell.csproj`, `src/RadimHub.Shell/Program.cs` a nový `src/RadimHub.Shell/MastermindNcCandidate.cs`: minimální aditivní registrace izolovaného kandidáta `MM_NC_CANDIDATE` (bez změny produkčních cest).
+Žádná sdílená služba (`Core`, `Contracts`, `Backup`, `Restore`, `ImageProcessing`, `Controls`) ani produkční cesta Shellu nebyla změněna. Při budoucí integraci na `main` po Archivistu `1.0.0` vyžadují kontrolu/merge pouze tyto minimální aditivní body:
+1. `tests/RadimHub.Tests/Program.cs`: přepínače `--mastermind-nc` a `--mastermind-nc-qualify`.
+2. `src/RadimHub.Shell/RadimHub.Shell.csproj`, `src/RadimHub.Shell/Program.cs` a `src/RadimHub.Shell/MastermindNcCandidate.cs`: izolovaný build flag `MM_NC_CANDIDATE`.
+3. `tests/RadimHub.Tests/MastermindTests.cs`, `MastermindDiagramTests.cs`, `MastermindDiagramQualify.cs`: 5 řádků očekávajících `MapFile.CurrentVersion` místo hardcoded `4`.
+
+### Verdikt
+**GO pro nezávislé review izolovaného kandidáta MM-NC (cílová verze 0.5.0).** (Nikoli produkční vydání; před merge/vydáním čeká integrace po Archivistu `1.0.0`, systémová schránka/UIA v exkluzivním okně, úplná regrese a samostatné schválení bumpu verze na `0.5.0`.)

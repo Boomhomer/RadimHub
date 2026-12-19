@@ -194,8 +194,8 @@ internal static class NodeCardLayout
             if (n.Attachments.Length > 0)
             {
                 string attLine = n.Attachments.Length == 1
-                    ? $"📎 {n.Attachments[0].Name} ({AttachmentRules.FormatSize(n.Attachments[0].Size)})"
-                    : $"📎 Přílohy ({n.Attachments.Length}): {n.Attachments[0].Name} (+{n.Attachments.Length - 1})";
+                    ? $"Příloha: {n.Attachments[0].Name} ({AttachmentRules.FormatSize(n.Attachments[0].Size)})"
+                    : $"Přílohy ({n.Attachments.Length}): {n.Attachments[0].Name} (+{n.Attachments.Length - 1})";
                 attLine = Truncate(attLine, fldFont, maxCardWidth);
                 footerLines.Add(attLine);
                 reqWidth = Math.Max(reqWidth, fldFont.MeasureText(attLine));
@@ -203,7 +203,7 @@ internal static class NodeCardLayout
             if (n.InternalLink != null)
             {
                 string lbl = n.InternalLink.Label.Length > 0 ? n.InternalLink.Label : n.InternalLink.Kind.ToString();
-                string ilLine = Truncate($"↳ Odkaz: {lbl}", fldFont, maxCardWidth);
+                string ilLine = Truncate($"Odkaz: {lbl}", fldFont, maxCardWidth);
                 footerLines.Add(ilLine);
                 reqWidth = Math.Max(reqWidth, fldFont.MeasureText(ilLine));
             }

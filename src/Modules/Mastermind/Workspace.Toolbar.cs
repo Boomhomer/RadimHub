@@ -295,8 +295,8 @@ internal sealed partial class Workspace
     private void UpdateToolbarDensity()
     {
         if (saveButton == null) return;
-        bool compact = Width < LogicalToDeviceUnits(1080);
-        bool veryCompact = Width < LogicalToDeviceUnits(920);
+        bool compact = Width < LogicalToDeviceUnits(1200);
+        bool veryCompact = Width < LogicalToDeviceUnits(1040);
         saveButton.Compact = compact;
         addTopicButton.Compact = veryCompact;
         addSubtopicButton.Compact = veryCompact;

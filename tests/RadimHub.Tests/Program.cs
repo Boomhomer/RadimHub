@@ -528,6 +528,12 @@ internal static class Program
             Run("Mastermind MM-NC-04 vložené přílohy a Backup V2", MastermindNodeContentTests.RunBlock04);
             Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
         }
+        else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-NC-06 kvalifikace, benchmark 200 uzlů a snímky", () => MastermindNodeContentQualify.Run(ncQualifyFolder));
+        }
         else if (args is ["--mastermind-ds"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
