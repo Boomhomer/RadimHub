@@ -53,4 +53,75 @@ internal static class MastermindDiagramTests
         }
         Console.WriteLine("PASS: MM-DS-05 minimap transform and workspace.json");
     }
+
+    internal static void AssertNoNodeOverlap(Geometry scene, string context)
+    {
+        var list = scene.Boxes.Values.ToArray();
+        for (int i = 0; i < list.Length; i++)
+            for (int j = i + 1; j < list.Length; j++)
+                Check(!list[i].Bounds.IntersectsWith(list[j].Bounds),
+                    $"{context}: overlap between '{list[i].Node.Text}' ({list[i].Bounds}) and '{list[j].Node.Text}' ({list[j].Bounds})");
+    }
+
+    public static void RunTimeline()
+    {
+        var map = MastermindTests.Sample(36);
+        var originalIds = map.Nodes.Select(n => (n.Id, n.ParentId, n.Order, n.Text)).ToArray();
+        var history = new History(map);
+        history.Apply(Geometry.Switch(history.Current, Structure.Timeline));
+        var tl = history.Current;
+        Check(tl.Layout == Structure.Timeline, "Layout did not switch to Timeline");
+        Check(tl.Nodes.Select(n => (n.Id, n.ParentId, n.Order, n.Text)).SequenceEqual(originalIds), "Timeline switch altered hierarchy/data");
+
+        var scene = new Geometry(tl);
+        var scene2 = new Geometry(tl);
+        Check(scene.Boxes.Count == tl.Nodes.Length, "Not all nodes placed in Timeline");
+        Check(scene.Spines.Count == 1 && scene.Spines[0].ArrowHead, "Timeline axis spine missing");
+        AssertNoNodeOverlap(scene, "Timeline 36");
+
+        // Determinism
+        foreach (var kv in scene.Boxes)
+            Check(scene2.Boxes[kv.Key].Bounds == kv.Value.Bounds, "Timeline layout not deterministic");
+
+        // Root at left, milestones strictly left-to-right and alternating above/below axis
+        var rootBox = scene.Boxes[tl.RootId];
+        var milestones = tl.Nodes.Where(n => n.ParentId == tl.RootId).OrderBy(n => n.Order).ToArray();
+        Check(milestones.Length >= 3, "Expected >= 3 milestones");
+        float prevX = rootBox.Bounds.Right;
+        for (int i = 0; i < milestones.Length; i++)
+        {
+            var mb = scene.Boxes[milestones[i].Id];
+            Check(mb.Center.X > prevX, $"Milestone {i} not strictly to the right of previous");
+            if (i % 2 == 0) Check(mb.Bounds.Bottom < rootBox.Center.Y, $"Even milestone {i} should be above axis");
+            else Check(mb.Bounds.Top > rootBox.Center.Y, $"Odd milestone {i} should be below axis");
+            prevX = mb.Center.X;
+            Check(scene.Hit(new(mb.Center.X, mb.Center.Y)) == mb, "Timeline hit-test failed");
+
+            // Subtopics expand away from axis
+            foreach (var child in tl.Nodes.Where(n => n.ParentId == milestones[i].Id))
+            {
+                var cb = scene.Boxes[child.Id];
+                if (i % 2 == 0) Check(cb.Bounds.Bottom < mb.Bounds.Top, "Above-axis subtopic should expand upward");
+                else Check(cb.Bounds.Top > mb.Bounds.Bottom, "Below-axis subtopic should expand downward");
+            }
+        }
+
+        // Folding milestone hides descendants
+        var folded = tl.Change([milestones[0].Id], n => n with { Folded = true });
+        var foldedScene = new Geometry(folded);
+        Check(foldedScene.Boxes.Count < scene.Boxes.Count, "Folding milestone did not hide subtopics");
+        AssertNoNodeOverlap(foldedScene, "Timeline folded");
+
+        // Undo/redo is 1 step
+        history.Undo();
+        Check(history.Current.Layout == map.Layout, "Undo Timeline switch failed");
+        history.Redo();
+        Check(history.Current.Layout == Structure.Timeline, "Redo Timeline switch failed");
+
+        // 200-node zero overlap check
+        var big = Geometry.Switch(MastermindTests.Sample(200), Structure.Timeline);
+        AssertNoNodeOverlap(new Geometry(big), "Timeline 200");
+
+        Console.WriteLine("PASS: MM-DS-01 Timeline geometry, chronology, alternation, fold and 200-node overlap");
+    }
 }

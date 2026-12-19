@@ -45,14 +45,15 @@ internal static partial class Renderer
                 canvas.DrawLine(v.Bounds.MidX < v.Members.MidX ? v.Members.Left : v.Members.Right, v.Members.MidY,
                     v.Bounds.MidX < v.Members.MidX ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
         }
-        else if (layout == Structure.Organization)
+        else if (layout is Structure.Organization or Structure.Timeline)
         {
-            float y = v.Bounds.Top - 18;
-            float tick = 10f;
+            bool above = v.Bounds.MidY < v.Members.MidY;
+            float y = above ? v.Bounds.Bottom + 18 : v.Bounds.Top - 18;
+            float tick = above ? -10f : 10f;
             canvas.DrawLine(v.Members.Left, y - tick, v.Members.Left, y, paint);
             canvas.DrawLine(v.Members.Left, y, v.Members.Right, y, paint);
             canvas.DrawLine(v.Members.Right, y, v.Members.Right, y - tick, paint);
-            canvas.DrawLine(v.Members.MidX, y, v.Bounds.MidX, v.Bounds.Top, paint);
+            canvas.DrawLine(v.Members.MidX, y, v.Bounds.MidX, above ? v.Bounds.Bottom : v.Bounds.Top, paint);
         }
         else
         {

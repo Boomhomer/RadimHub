@@ -297,6 +297,11 @@ internal sealed partial class Geometry
             }
         }
 
+        if (map.Layout == Structure.Timeline)
+        {
+            LayoutTimeline(map, children, expand);
+        }
+        else
         foreach (var root in children[null])
         {
             MeasureBoxes(root);

@@ -519,6 +519,7 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             Run("Mastermind MM-DS minimapa", MastermindDiagramTests.RunMinimap);
+            Run("Mastermind MM-DS Timeline", MastermindDiagramTests.RunTimeline);
         }
         else if (args is ["--mastermind", var folder])
         {
