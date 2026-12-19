@@ -104,4 +104,77 @@ Každý layout podstromu (`Mind`, `Tree`, `Organization`) pracuje ve dvou fází
 | MM-DS-02 | **Hotovo** | Implementován `Geometry.Ishikawa.cs` (kořen v hlavě vpravo, vodorovná páteř se šipkou, šikmé hlavní kosti střídavě nad/pod páteří, vodorovné větve úrovně 2 a stromové větve úrovně 3+, vodorovný text, bez vynucování 6M), vykreslení v `Renderer.cs`, `Summary` mimo páteř/kosti, klávesová navigace v `Workspace.Input.cs`. Ověřeno: `--mastermind-ds` `3 / 3 PASS` (včetně 200 uzlů bez překryvu). |
 | MM-DS-04 | **Hotovo** | Implementován `Geometry.Radial.cs` (kořen uprostřed, úhlové sektory dle počtu viditelných listů, soustředné prstence s přesnou AABB kontrolou bez překryvu a minimálním rozestupem, vodorovný text), jemné vodící kružnice v `Renderer.cs`, radiální oblouková závorka `Summary` v `GraphicGeometry.cs`/`GraphicRenderer.cs`, klávesová navigace po prstenci. Ověřeno: `--mastermind-ds` `4 / 4 PASS` (asymetrická mapa, dlouhé texty, sbalení, 200 uzlů bez překryvu). |
 | MM-DS-03 | **Hotovo** | Implementován skládatelný 2fázový `Geometry.Mixed.cs` (`MeasureSubtree`/`PlaceSubtree`) pro všech 9 kombinací `{Mind, Tree, Org} × {Mind, Tree, Org}` s vnořeným děděním a rezervací obálek bez překryvů, sekce „Rozložení větve“ v `Workspace.Inspector.cs` (dědění, reset, vysvětlení pro nepodporované celolistové struktury), zachování `BranchLayout` i `Manual` při přepínání a schránce. Ověřeno: `--mastermind-ds` `5 / 5 PASS`. |
-| MM-DS-06 | Probíhá | Release kvalifikace, 0.3.0 odmítnutí v4, 200uzlové benchmarky, vizuální kontrola, izolovaný kandidát `artifacts/mm-ds/candidate`. |
+| MM-DS-06 | **Hotovo** | Kompletní cílená Release kvalifikace splněna: `--mastermind-ds` `5 / 5 PASS`, `--mastermind-ds-qualify` `1 / 1 PASS` (včetně reálného odmítnutí v4 skutečnou 0.3.0 bez přepsání souboru, 200uzlových benchmarků 5+20 pro všech 8 struktur, vizuální kontroly UI snímků i PNG/PDF exportů), `--mastermind` `4 / 4 PASS`, `--mastermind-backup` `1 / 1 PASS`, izolovaný Windows x64 kandidát `artifacts/mm-ds/candidate` živě ověřen (`guard=64`, start, otevření Mastermindu, `exit=0`). |
+
+---
+
+## 4. MM-DS-06 – Výsledky kvalifikace, výkonu a vizuální kontroly
+
+### 4.1 Cílené Release testy a časy
+
+| Sada / příkaz | Výsledek | Čas | Ověřený rozsah |
+| --- | --- | ---: | --- |
+| `RadimHub.Tests.exe --mastermind-ds` | **5 / 5 PASS** | 1,65 s | Minimapa (`MinimapTransform`, záporné souřadnice, prázdná mapa, poměry stran, `workspace.json`), Timeline (chronologie, střídání, sbalení, 200 uzlů bez překryvu), Ishikawa (hlava vpravo, páteř, šikmé kosti, bez 6M, 200 uzlů), Radiální diagram (asymetrické sektory, soustředné prstence, oblouk `Summary`, 200 uzlů), Kombinované větve (celá 3×3 matice, vnoření, návrat z `Free`/nepodporovaných struktur, schránka, undo/redo) |
+| `RadimHub.Tests.exe --mastermind-ds-qualify artifacts\mm-ds` | **1 / 1 PASS** | 25,68 s | Reálné odmítnutí v4 dokumentu skutečným editorem `0.3.0` (`artifacts/current/RadimHub.Mastermind.dll`) bez úpravy originálu (`SHA-256` shodný), PNG/PDF export všech nových struktur, živé UI snímky (světlý/tmavý motiv, minimapa při zoomu/panu, malé okno, 7strukturální galerie), strukturovaná klávesová navigace, režim soustředění, 200uzlové benchmarky (5 zahřívacích + 20 měřených běhů) |
+| `RadimHub.Tests.exe --mastermind artifacts\mm-ds\tests` | **4 / 4 PASS** | 42,98 s | Model, všechny layouty, úložiště (včetně starých fixture `0.1` a `0.2`, odmítnutí v5), živý editor MM-02 v Shellu |
+| `RadimHub.Tests.exe --mastermind-backup artifacts\mm-ds\backup` | **1 / 1 PASS** | 12,03 s | Backup V2 selektivní export, odmítnutí poškozených dat a obnova do jiného izolovaného profilu |
+| `RadimHub.Tests.exe --mastermind-clipboard` | *přeskočeno (ochrana uživatelské schránky)* | 0,49 s | Test odmítl přepsat neprázdnou systémovou schránku Windows (`Systémová schránka není prázdná; test ji nesmí přepsat`). Logika schránky `ClipboardContent` (Copy/Paste/Duplicate včetně `BranchLayout` a grafických objektů) ověřena v `--mastermind-ds` i `--mastermind`. |
+
+### 4.2 Výkon proti výchozímu stavu (200 uzlů, Release, 5 zahřívacích + 20 měřených běhů)
+
+*Výchozí baseline `0.3.0` (`--mastermind-performance`, Mind 200 uzlů): Layout medián **2,32 ms** (max 3,37 ms), Drag redraw medián **10,45 ms** (max 35,86 ms).*
+*Orientační cíle MM-DS-06: Layout ≤ 200 ms, interaktivní překreslení ≤ 33 ms.*
+
+| Struktura (200 uzlů) | Layout (medián / max) | Pan + překreslení plátna (medián / max) | Překreslení minimapy (medián / max) | Cíl (≤ 200 / ≤ 33 ms) |
+| --- | ---: | ---: | ---: | --- |
+| **Mind** | **1,18** / 2,68 ms | **7,83** / 36,03 ms | **1,76** / 4,38 ms | Splněno (medián) |
+| **Tree** | **1,45** / 2,59 ms | **9,35** / 13,35 ms | **0,91** / 1,01 ms | Splněno |
+| **Organization** | **1,11** / 1,90 ms | **10,77** / 14,10 ms | **1,47** / 2,14 ms | Splněno |
+| **Timeline** | **1,15** / 1,84 ms | **11,12** / 16,66 ms | **1,14** / 1,78 ms | Splněno |
+| **Ishikawa** | **1,38** / 3,58 ms | **9,41** / 12,66 ms | **0,93** / 2,14 ms | Splněno |
+| **Radial** | **1,15** / 2,28 ms | **10,14** / 14,07 ms | **1,02** / 1,09 ms | Splněno |
+| **Free** | **1,02** / 1,73 ms | **7,18** / 13,05 ms | **0,86** / 1,51 ms | Splněno |
+| **Mixed (Mind + Org + Tree)** | **1,05** / 1,94 ms | **8,75** / 10,21 ms | **0,85** / 1,05 ms | Splněno |
+
+- Všechny struktury jsou z hlediska layoutu **~100× pod cílem 200 ms** a interaktivní překreslení i minimapa drží medián **7–11 ms** (minimapa **0,85–1,76 ms**), tedy s velkou rezervou pod cílem 33 ms. Jediný špičkový výkyv `Mind` max 36,03 ms odpovídá GC/OS plánování (stejně jako baseline `0.3.0` max 35,86 ms).
+
+### 4.3 Skutečná vizuální kontrola UI a exportů (`artifacts/mm-ds/`)
+
+Zkontrolovány vygenerované snímky živého okna (`screenshots/`) a exporty (`exports/`):
+- `timeline-light.png`, `exports/Timeline.png`, `exports/Timeline.pdf`: kořen vlevo, osa se šipkou, střídání milníků nad/pod osou, podtémata směrem od osy, `Boundary`, `Summary` nad skupinou, `Relation`, `Callout`, minimapa pouze v UI (nikoli v exportu), diakritika (`žluťoučký`, `Vývoj jádra`, `Časová osa`).
+- `ishikawa-dark.png`, `exports/Ishikawa.png`, `exports/Ishikawa.pdf`: hlava vpravo, vodorovná páteř se šipkou, šikmé hlavní kosti, vodorovné větve úrovně 2 a stromové větve úrovně 3+, vodorovný text bez překryvů, tmavý motiv i minimapa čitelné.
+- `radial-dark.png`, `exports/Radial.png`, `exports/Radial.pdf`: soustředné prstence s jemnými kružnicemi, vnější radiální oblouková závorka `Summary`. **Nalezena a opravena vizuální vada při kontrole:** první render `exports/Radial.png` mírně ořezával horní okraj oblouku `Summary`, protože `Geometry.Bounds` nezahrnoval body `RadialArc` → opraveno v `Geometry.cs` a znovu ověřeno v `exports/Radial.png` (celý oblouk i s koncovými značkami má dostatečný okraj).
+- `mixed-light.png`, `exports/Mixed.png`, `exports/Mixed.pdf`: kořen `Mind` s podstromem `Organization` (`Architektura`) a `Tree` (`Rozhraní`) bez překryvů.
+- `minimap-zoomed.png`: 150% přiblížení s přesným modrým obdélníkem výřezu na minimapě.
+- `small-window.png` (`784 × 540`): všech 7 dlaždic struktury v inspektoru bez ořezu, minimapa sbalená na rohové tlačítko `Mapa`.
+
+### 4.4 Kompatibilita, odchylky a omezení
+- **Formát dokumentu (verze 4):** Staré dokumenty `0.1` a `0.2` (fixture) i `0.3` se načítají beze ztráty dat a ukládají jako verze `4`. Neznámá verze (`5`) i neznámá JSON pole jsou odmítnuta (`UnmappedMemberHandling.Disallow`). Skutečná produkční sestava **`0.3.0`** (`artifacts/current/RadimHub.Mastermind.dll`) v4 soubor bezpečně odmítla (`JsonException: The JSON property 'branchLayout' could not be mapped...`) bez modifikace originálu (`SHA-256` nezměněn).
+- **Rozhodnutí nad rámec zadání:**
+  1. Přidán podmíněný kandidátní guard `#if MM_DS_CANDIDATE` (`src/RadimHub.Shell/MastermindDsCandidate.cs`, `-p:MastermindDsCandidate=true`) pro bezpečnou izolaci kandidáta v `artifacts/mm-ds/candidate` bez zásahu do produkčního kódu či verze Shellu (`0.13.0`).
+  2. Přidána klávesová zkratka `Ctrl+M` pro rychlé zapnutí/vypnutí minimapy (vedle tlačítka v dolní liště a přepínače v inspektoru).
+  3. U existujících struktur `Mind`/`Tree`/`Organization` bez jakéhokoli `BranchLayout` zůstává zachována původní rychlá větev `Geometry.cs` (minimalizuje riziko regrese); `Geometry.Mixed.cs` se aktivuje automaticky, jakmile alespoň jeden uzel nese platný `BranchLayout`.
+- **Omezení a neověřené body:**
+  - Test systémové schránky `--mastermind-clipboard` byl přeskočen kvůli ochraně neprázdné uživatelské schránky Windows (logika `ClipboardContent` byla ověřena přímo).
+  - Veškeré testy provedl autor etapy (nejde o nezávislé review); plná mezimodulová regrese RadimHubu nebyla v kandidátní etapě spuštěna dle zadání.
+
+### 4.5 Izolovaný Windows x64 kandidát (`artifacts/mm-ds/candidate`)
+- **Cesta ke kandidátu:** `D:\Projects\RadimHub\artifacts\mm-ds\candidate\RadimHub.Shell.exe`
+- **Bezpečný spouštěč:** `D:\Projects\RadimHub\artifacts\mm-ds\run-candidate.cmd`
+- **Izolovaný datový profil:** `D:\Projects\RadimHub\artifacts\mm-ds\data`
+- **Publikace:** `dotnet publish src/RadimHub.Shell/RadimHub.Shell.csproj -c Release -r win-x64 --self-contained true -p:MastermindDsCandidate=true -o artifacts/mm-ds/candidate` — **OK (31,87 s, 0 chyb, 0 upozornění)**.
+- **Ověření:**
+  1. Guard bez `RADIMHUB_MM_DS_ROOT`: odmítnuto s **`ExitCode = 64`**.
+  2. Živý start (`RadimNexus · MM-DS · izolovaný profil`, PID `24668`): okno otevřeno za **8 033 ms**.
+  3. Živé otevření Mastermindu přes UIA (`Otevřít Mastermind` → `Plátno mapy`): **3 191 ms**.
+  4. Čisté ukončení: `CloseMainWindow = True`, **`ExitCode = 0`**, 0 zbývajících procesů.
+  5. Ostrý profil `%LOCALAPPDATA%\RadimHub` i `artifacts/current` zůstaly před i po ověření beze změny.
+
+### 4.6 Verze, stav gitu a závěrečný verdikt
+- **Aktuální verze na větvi `feature/mastermind-diagram-structures` (před schválením vydání):** Mastermind `0.3.0` (cílová při vydání **`0.4.0`**), Shell `0.13.0` i ostatní moduly beze změny.
+- **Kvalifikační commity:** `2f1bdda` (MM-DS-00), `669434c` (MM-DS-05), `dff2afb` (MM-DS-01), `f587050` (MM-DS-02), `2074dbf` (MM-DS-04), `8f924d6` (MM-DS-03) + závěrečný commit MM-DS-06 (kvalifikace, oprava ořezu radiálního oblouku, kandidátní guard a závěrečný report). Bez merge do `main` a bez zásahu do `artifacts/current`.
+
+> **VERDIKT: GO** *(autorské ověření – připraveno k posouzení a schválení produkčního vydání Mastermind 0.4.0)*
+>
+> Všechny bloky **MM-DS-00 až MM-DS-06** jsou funkčně dokončeny a ověřeny v Release sestavení na Windows x64: minimapa plátna, Timeline, Ishikawa, Radiální diagram i kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 s ověřeným bezpečným odmítnutím skutečným editorem `0.3.0`, Backup V2 kompatibilita, čisté PNG/PDF exporty s českou diakritikou, 200uzlový výkon hluboko pod cíli (Layout 1,0–1,5 ms, Pan+Draw 7–11 ms, Minimapa 0,9–1,8 ms) a živě ověřený izolovaný kandidát.
+

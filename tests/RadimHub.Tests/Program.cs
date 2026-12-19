@@ -524,6 +524,12 @@ internal static class Program
             Run("Mastermind MM-DS Radial", MastermindDiagramTests.RunRadial);
             Run("Mastermind MM-DS kombinované větve", MastermindDiagramTests.RunMixedBranches);
         }
+        else if (args is ["--mastermind-ds-qualify", var dsQualifyFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-DS-06 kvalifikace, benchmarky a snímky", () => MastermindDiagramQualify.Run(dsQualifyFolder));
+        }
         else if (args is ["--mastermind", var folder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

@@ -106,6 +106,19 @@ internal sealed partial class Geometry
                     MathF.Max(spine.Start.X, spine.End.X),
                     MathF.Max(spine.Start.Y, spine.End.Y)));
             }
+            foreach (var v in GraphicVisuals.Values)
+            {
+                if (v.Arc is RadialArc arc)
+                {
+                    for (int i = 0; i <= 8; i++)
+                    {
+                        float a = arc.StartAngle + (arc.EndAngle - arc.StartAngle) * (i / 8f);
+                        float px = arc.Center.X + MathF.Cos(a) * arc.Radius;
+                        float py = arc.Center.Y + MathF.Sin(a) * arc.Radius;
+                        rect = SKRect.Union(rect, new SKRect(px - 6f, py - 6f, px + 6f, py + 6f));
+                    }
+                }
+            }
             return rect;
         }
     }
