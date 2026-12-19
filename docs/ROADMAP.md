@@ -102,7 +102,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
-| Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
+| Archivist | Neaktivní karta dokončena, [migrační plán](ARCHIVIST_ROADMAP.md), [migrační vrstva AR-03](ARCHIVIST_AR03.md) na pracovní větvi čeká na review | Priorita a náročnost neurčeny |
 | MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
 
 ## Pořadí realizace a předávací bloky
