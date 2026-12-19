@@ -520,6 +520,7 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind MM-DS minimapa", MastermindDiagramTests.RunMinimap);
             Run("Mastermind MM-DS Timeline", MastermindDiagramTests.RunTimeline);
+            Run("Mastermind MM-DS Ishikawa", MastermindDiagramTests.RunIshikawa);
         }
         else if (args is ["--mastermind", var folder])
         {

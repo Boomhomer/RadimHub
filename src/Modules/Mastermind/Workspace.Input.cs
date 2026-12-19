@@ -492,6 +492,32 @@ internal sealed partial class Workspace
             }
             return false;
         }
+        if (Document.Layout == Structure.Ishikawa)
+        {
+            if (current.Id == Document.RootId)
+            {
+                if (dx < 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            if (current.ParentId == Document.RootId)
+            {
+                // Level-1 ribs are ordered right-to-left along the spine
+                if (dx != 0)
+                {
+                    if (StepSibling(dx < 0 ? 1 : -1, out targetId)) return true;
+                    if (dx > 0) { targetId = Document.RootId; return true; }
+                    return false;
+                }
+                int side = scene.IshikawaSides.TryGetValue(current.Id, out int s) ? s : -1;
+                if (dy == -side && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+                return false;
+            }
+            // Level 2+ branches extend leftward
+            if (dy != 0) return StepSibling(dy > 0 ? 1 : -1, out targetId);
+            if (dx < 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
+            if (dx > 0 && current.ParentId is Guid p) { targetId = p; return true; }
+            return false;
+        }
         return false;
     }
 

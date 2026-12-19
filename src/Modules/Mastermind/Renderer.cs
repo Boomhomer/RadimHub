@@ -442,6 +442,10 @@ internal static partial class Renderer
             if (scene.TimelineSides.TryGetValue(box.Node.Id, out int side))
                 return side < 0 ? new(box.Bounds.MidX, box.Bounds.Top) : new(box.Bounds.MidX, box.Bounds.Bottom);
         }
+        if (map.Layout == Structure.Ishikawa)
+        {
+            return new(box.Bounds.Left, box.Bounds.MidY);
+        }
         var effective = scene.EffectiveLayouts.TryGetValue(box.Node.Id, out var eff) ? eff : map.Layout;
         if (effective == Structure.Organization)
             return new(box.Bounds.MidX, box.Bounds.Bottom);

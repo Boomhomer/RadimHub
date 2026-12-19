@@ -123,11 +123,13 @@ internal sealed partial class Geometry
             bool left = map.Layout == Structure.Mind && visible[0].Node.ParentId is Guid parent
                 && Boxes.TryGetValue(parent, out var parentBox) && members.MidX < parentBox.Center.X;
             bool timelineAbove = map.Layout == Structure.Timeline && TimelineSides.TryGetValue(visible[0].Node.Id, out int tSide) && tSide < 0;
-            bool horizontalSummary = map.Layout is Structure.Organization or Structure.Timeline;
+            bool ishikawaAbove = map.Layout == Structure.Ishikawa && IshikawaSides.TryGetValue(visible[0].Node.Id, out int iSide) && iSide < 0;
+            bool summaryAbove = timelineAbove || ishikawaAbove;
+            bool horizontalSummary = map.Layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa;
             var bounds = graphic.Kind switch
             {
                 GraphicKind.Callout => SKRect.Create(members.Right + 30 + graphic.Offset.X, members.Top + graphic.Offset.Y, text.Bounds.Width, text.Bounds.Height),
-                GraphicKind.Summary when timelineAbove => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Top - 60 - text.Bounds.Height, text.Bounds.Width, text.Bounds.Height),
+                GraphicKind.Summary when summaryAbove => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Top - 60 - text.Bounds.Height, text.Bounds.Width, text.Bounds.Height),
                 GraphicKind.Summary when horizontalSummary => SKRect.Create(span.MidX - text.Bounds.Width / 2, span.Bottom + 60, text.Bounds.Width, text.Bounds.Height),
                 GraphicKind.Summary when left => SKRect.Create(span.Left - 60 - text.Bounds.Width, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
                 _ => SKRect.Create(span.Right + 60, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
@@ -139,7 +141,7 @@ internal sealed partial class Geometry
                     bool collides = Boxes.Values.Any(b => b.Bounds.IntersectsWith(bounds))
                         || GraphicVisuals.Values.Any(v => v.Object.Kind == GraphicKind.Summary && v.Bounds.IntersectsWith(bounds));
                     if (!collides) break;
-                    if (timelineAbove) bounds.Offset(0, -36);
+                    if (summaryAbove) bounds.Offset(0, -36);
                     else if (horizontalSummary) bounds.Offset(0, 36);
                     else bounds.Offset(left ? -36 : 36, 0);
                 }

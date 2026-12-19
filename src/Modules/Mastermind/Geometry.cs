@@ -301,6 +301,10 @@ internal sealed partial class Geometry
         {
             LayoutTimeline(map, children, expand);
         }
+        else if (map.Layout == Structure.Ishikawa)
+        {
+            LayoutIshikawa(map, children, expand);
+        }
         else
         foreach (var root in children[null])
         {

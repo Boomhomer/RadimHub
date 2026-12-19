@@ -124,4 +124,50 @@ internal static class MastermindDiagramTests
 
         Console.WriteLine("PASS: MM-DS-01 Timeline geometry, chronology, alternation, fold and 200-node overlap");
     }
+
+    public static void RunIshikawa()
+    {
+        var map = MastermindTests.Sample(40);
+        // Make some texts long and multi-line to verify adaptive rib sizing
+        map = map.Change([map.Nodes[1].Id], n => n with { Text = "Velmi dlouhý název hlavní kategorie příčin\nna dva řádky" });
+        var ish = Geometry.Switch(map, Structure.Ishikawa);
+        var scene = new Geometry(ish);
+        var scene2 = new Geometry(ish);
+        Check(scene.Boxes.Count == ish.Nodes.Length, "Not all nodes placed in Ishikawa");
+        Check(scene.Spines.Count == 1 && scene.Spines[0].ArrowHead, "Ishikawa main spine missing");
+        AssertNoNodeOverlap(scene, "Ishikawa 40");
+
+        // Determinism
+        foreach (var kv in scene.Boxes)
+            Check(scene2.Boxes[kv.Key].Bounds == kv.Value.Bounds, "Ishikawa layout not deterministic");
+
+        // Root head on right; spine ends at root left edge
+        var rootBox = scene.Boxes[ish.RootId];
+        Check(scene.Spines[0].End.X <= rootBox.Bounds.Left + 1f && scene.Spines[0].Start.X < scene.Spines[0].End.X,
+            "Ishikawa spine must point right into root head");
+
+        var ribs = ish.Nodes.Where(n => n.ParentId == ish.RootId).OrderBy(n => n.Order).ToArray();
+        Check(ribs.Length >= 3, "Expected >= 3 main ribs");
+        for (int i = 0; i < ribs.Length; i++)
+        {
+            var rb = scene.Boxes[ribs[i].Id];
+            Check(rb.Bounds.Right < rootBox.Bounds.Left + 40f, "Rib category should be to the left of root head");
+            if (i % 2 == 0) Check(rb.Bounds.Bottom < rootBox.Center.Y, $"Even rib {i} should be above spine");
+            else Check(rb.Bounds.Top > rootBox.Center.Y, $"Odd rib {i} should be below spine");
+            Check(scene.Hit(new(rb.Center.X, rb.Center.Y)) == rb, "Ishikawa hit-test failed");
+        }
+
+        // Works with arbitrary category count (e.g. 2 categories, no 6M requirement)
+        var small = Map.New();
+        small = small.Add(small.RootId, default, out var c1).Add(small.RootId, default, out var c2);
+        small = small.Add(c1, default, out var sub1).Add(sub1, default, out _);
+        small = Geometry.Switch(small, Structure.Ishikawa);
+        AssertNoNodeOverlap(new Geometry(small), "Ishikawa 2-rib");
+
+        // 200-node zero overlap check
+        var big = Geometry.Switch(MastermindTests.Sample(200), Structure.Ishikawa);
+        AssertNoNodeOverlap(new Geometry(big), "Ishikawa 200");
+
+        Console.WriteLine("PASS: MM-DS-02 Ishikawa geometry, spine, slanted ribs, 2-rib and 200-node overlap");
+    }
 }

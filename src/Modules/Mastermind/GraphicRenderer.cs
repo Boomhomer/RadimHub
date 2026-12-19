@@ -45,7 +45,7 @@ internal static partial class Renderer
                 canvas.DrawLine(v.Bounds.MidX < v.Members.MidX ? v.Members.Left : v.Members.Right, v.Members.MidY,
                     v.Bounds.MidX < v.Members.MidX ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
         }
-        else if (layout is Structure.Organization or Structure.Timeline)
+        else if (layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa)
         {
             bool above = v.Bounds.MidY < v.Members.MidY;
             float y = above ? v.Bounds.Bottom + 18 : v.Bounds.Top - 18;
