@@ -12,7 +12,7 @@ Stav 19. 12. 2026, větev `feature/archivist-audit`. Určeno nezávislému revie
 - Import je bezeztrátový vůči zdrojovému JSON. Důkaz se počítá při každém importu, ne jen v testech.
 - Nejednoznačnou vazbu ani obrázek nástroj nikdy nevybere sám.
 - Obrázky uložené jen v prohlížeči lze zachránit. Ověřeno na databázi, kterou vytvořila skutečná aplikace 1.7.0 v odděleném profilu.
-- Modul není v Shellu, nemá UI a žádná produkční verze se nezměnila.
+- V rozsahu AR-03 modul nebyl v Shellu a neměl UI. První modul přidala [AR-04](ARCHIVIST_AR04.md). Žádná produkční verze se nezměnila.
 
 Jde o autorské ověření, nikoli o nezávislé review. Nezávislé statické review vrátilo **CONDITIONAL GO** se šesti nálezy. Jejich ověření a opravy jsou v [kapitole 13](#13-ar-03-fix--nálezy-nezávislého-review). Kapitoly 4 až 9 popisují stav po opravách, není-li uvedeno jinak.
 
@@ -56,7 +56,7 @@ RH-ID nebylo přiděleno. Podle [roadmapy](ROADMAP.md) zůstává volné RH-082.
 
 ## 4. AR-03A – model a formát
 
-Kód je v [src/Modules/Archivist/Archivist.Data](../src/Modules/Archivist/Archivist.Data), bez nového balíčku. Závisí jen na `RadimHub.Restore` a `RadimHub.Storage`. Projekt má verzi 0.0.0, není vydaný a Shell na něj neodkazuje.
+Kód je v [src/Modules/Archivist/Archivist.Data](../src/Modules/Archivist/Archivist.Data), bez nového balíčku. Závisí jen na `RadimHub.Restore` a `RadimHub.Storage`. Projekt má verzi 0.0.0 a není vydaný. Od AR-04 ho používá modul Archivist.
 
 ```text
 catalog.json
@@ -317,4 +317,4 @@ Provedení je rychlejší, protože se důkaz bezeztrátovosti neopakuje nad ste
 
 **Na jiném počítači** je potřeba sestavit `migration/archivist/cli` a testy. Testy s původní aplikací potřebují kopii referenčního commitu. Postup je v README.
 
-**Další krok:** AR-04 podle [jejího dokumentu](ARCHIVIST_AR04.md).
+**Další krok:** nezávislé review [AR-04](ARCHIVIST_AR04.md).

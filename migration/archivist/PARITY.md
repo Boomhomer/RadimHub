@@ -6,6 +6,8 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. **Parita nativního modulu ověřena není u žádné položky**, modul zatím neexistuje. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
+**Nativní stav po AR-04, 19. 12. 2026.** Žádná položka matice není splněná celá. Částečně: **P-11** a **P-13** (detail všech pěti typů jen pro čtení, bez editace), **P-47** (import 1.7.0 v UI, export pro 1.7.0 jen v CLI). P-49 má ověřené bezpečné uložení v datové vrstvě, UI ho zatím nevolá. Ostatní je nezahájené. Doklady jsou v [AR-04](../../docs/ARCHIVIST_AR04.md).
+
 ## Galerie a hledání
 
 | ID | Funkce | Zdroj | Vstup → výstup | Ověřovací scénář | Stav | Etapa |
