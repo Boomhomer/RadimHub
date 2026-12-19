@@ -80,10 +80,11 @@ internal sealed partial class ArchivistWorkspace
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.AddRange([_back, _edit, _delete, _acquired, _source]);
+        _paneTools.Controls.AddRange([_back, _edit, _delete, _viewImage, _imageActions, _acquired, _source]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
-        _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_detail, 0, 1);
+        _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
+        _pane.RowCount = 3;
+        _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_imageStrip, 0, 1); _pane.Controls.Add(_detail, 0, 2);
         _paneHost.Controls.Add(_editor); _paneHost.Controls.Add(_pane);
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
@@ -230,6 +231,7 @@ internal sealed partial class ArchivistWorkspace
         if (_index == null) return;
         UpdateRecordCommands();
         ShowWishlistCommands();
+        RefreshRecordImages();
         if (ShownEntry is { } entry)
         {
             if (ReferenceEquals(_shown, entry.Item)) return;

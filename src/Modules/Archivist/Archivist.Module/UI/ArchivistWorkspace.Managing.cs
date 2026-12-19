@@ -269,6 +269,8 @@ internal sealed partial class ArchivistWorkspace
         menu.Items.Add(new ToolStripSeparator());
         menu.Add("ArchivistBatchWant", "Přidat do Wishlistu…", () => _ = WantSelected(true), enabled: ready);
         menu.Add("ArchivistBatchAcquire", "Označit jako získané…", () => _ = WantSelected(false), enabled: ready);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Add("ArchivistBatchRenameImages", "Sjednotit názvy obrázků vybraných (R3)…", () => _ = OpenRenameImagesAsync(RenameScope.SelectedRecords), enabled: ready);
         return menu;
     }
 
@@ -392,7 +394,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _acquired.Visible = ShownEntry?.Item.IsWishlist == true;
         _source.Visible = SourceOf(ShownEntry?.Item) != null;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _acquired, _source);
+        BarOrder.Keep(_paneTools, _back, _edit, _delete, _viewImage, _imageActions, _acquired, _source);
     }
 
     // ---- Tags -------------------------------------------------------------------------------------------------------------

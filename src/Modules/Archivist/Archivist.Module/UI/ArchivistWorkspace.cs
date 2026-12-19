@@ -79,6 +79,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildGallery();
         BuildEditing();
         BuildManaging();
+        BuildMediaLayer();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
         _body.Controls.AddRange([_split, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);
@@ -219,6 +220,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
         menu.Items.Add(new ToolStripSeparator());
         menu.Add("ArchivistMenuExport", "Exportovat kopii katalogu…", () => _ = ExportCopy(), enabled: ready && open);
         menu.Add("ArchivistMenuMedia", "Složka médií…", ChooseMedia, enabled: ready && open);
+        menu.Add("ArchivistMenuFromImages", "Založit záznamy z obrázků…", () => _ = CreateRecordsFromImagesAsync(), enabled: ready && open);
+        menu.Add("ArchivistMenuMediaDiag", "Diagnostika a párování obrázků…", () => _ = OpenMediaDiagnosticsAsync(), enabled: ready && open);
+        menu.Add("ArchivistMenuRenameImages", "Sjednotit názvy obrázků (R3)…", () => _ = OpenRenameImagesAsync(RenameScope.WholeCatalog), enabled: ready && open);
         menu.Add("ArchivistMenuReload", "Načíst znovu z disku", () => _ = Reload(), "F5", ready && open);
         return menu;
     }
@@ -318,6 +322,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         if (_catalog is not { } open || Blocked) return;
         using (var dialog = new MediaDialog(_look, _store, open.Name, PickFolder ?? AskMedia, CheckMedia)) Ask(dialog);
+        _thumbs?.ClearMemory();
+        _gallery.Invalidate();
+        RefreshRecordImages();
         ShowMedia();
     }
 
@@ -419,7 +426,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
-        if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); }
+        if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
         ShowDiagnostics();
         ShowMedia();
         ShowManager();
@@ -427,6 +434,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         ShowQuery();
         ShowResults(done.Results, page: null, goTo);
         ShowState();
+        CheckPendingRenameJournal();
         if (changed) _ = Answer(); // the user typed while the catalogue was being read
         if (!same && _place == Place.Catalog && done.Index.Records > 0 && ContainsFocus) _gallery.Focus();
     }
@@ -539,6 +547,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _look.Apply(_dismiss, tokens.Panel);
         ThemeGallery();
         ThemeManaging();
+        ThemeMediaLayer();
         _editor.ApplyTheme(_look);
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);
@@ -559,6 +568,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
             _backdrop.Dispose();
             _tips.Dispose();
             _openMenu?.Dispose();
+            CloseMediaLayer();
             CloseGallery();
         }
         base.Dispose(disposing);

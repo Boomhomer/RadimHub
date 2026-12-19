@@ -1,0 +1,87 @@
+# Archivist – AR-06A: Obrazová vrstva a rozhodnutí R3
+
+Stav 19. 12. 2026 na větvi `feature/archivist-audit` (navazuje na `0144c8ea64fdae06d146ddebc7c61bf00b8fb626` po dokončení a opakovaném nezávislém statickém review `AR-05C-REVIEW-FIX`).
+
+## 1. Referenční audit, reuse a ověření stability identifikátorů (AR-06A-01)
+
+Ověřeno proti PostcardCollector 1.7.0 (`fd444d55fcd99ce651bce45f0a8c3390479b8642`, položky parity `P-04`, `P-10`, `P-15`, `P-37`, `P-39`, `P-40`, `P-41`).
+
+- **Bezpečné využití existujících služeb RadimHubu:** `RadimHub.Archivist.Data` referencuje sdílenou nemodulovou knihovnu `RadimHub.ImageProcessing` (`Magick.NET-Q8-x64 [15.1.0]`). Nevzniká žádná závislost mezi moduly (`ImageConverter.Module` není dotčen) ani žádná nová externí knihovna.
+- **Ověření stability identifikátorů pro R3 (08A):**
+  - **ID záznamů (`CatalogChanges.NextId()`):** Monotónní (`P000001`, …) a nikdy se nerecyklují (smazané záznamy jsou evidovány v `removed`, rezervují se i ID z karantény, konfliktů a obrazových klíčů). **Ověřeno stabilní.**
+  - **ID součástí a stran (`RecordDraft.AddComponent`, `RecordDraft.AddPage`, `MediaSlot.PartId`):** Jsou uložena jako explicitní textové vlastnosti `component["id"]` a `page["id"]` nezávislé na pořadí v poli. Konvence R3 používá výhradně tyto stabilní řetězce z `MediaSlot.PartId`, nikoliv indexy v poli; chybí-li u importované součásti stabilní textové ID, je položka v náhledu R3 bezpečně označena jako `UnstablePartId` a přeskočena. **Nevyžaduje změnu datového schématu.**
+
+## 2. Architektura obrazové vrstvy a cache (AR-06A-02, AR-06A-03)
+
+- **`ArchivistImageService` (`src/Modules/Archivist/Archivist.Data/ArchivistImageService.cs`):**
+  - Otevírá soubory výhradně přes `MediaRoot.OpenRead(relativePath)` (ověření handle, zákaz symlinků/junctions, traversal ochrana `RelativePath.Refusal`).
+  - Podporované formáty: JPEG (včetně `AutoOrient()` podle EXIF orientace), PNG, WebP, GIF, BMP, TIFF, AVIF, HEIC + vložené `data:` URL.
+  - Preflight limity před dekódováním pixelů: `MaxFileBytes = 100 MiB`, `MaxSourcePixels = 100 MP`, `MaxSourceDimension = 25 000 px`, `MaxEmbeddedBytes = 16 MiB`.
+  - Asynchronní dekódování mimo UI vlákno s `CancellationToken` a omezenou souběžností (`SemaphoreSlim`, 2–4 vlákna dle CPU).
+  - Originály jsou otevírány striktně read-only a při prohlížení ani generování náhledů se nikdy nemění.
+- **`ThumbnailCache` (`src/Modules/Archivist/Archivist.Data/ThumbnailCache.cs`) a `ThumbnailManager` (`ThumbnailManager.cs`):**
+  - Regenerovatelná disková cache uložena výhradně v profilu modulu (`<moduleDir>/cache/thumbs/<prefix>/<sha256>.thumb`), zcela odděleně od originálů.
+  - Klíč cache obsahuje katalog, kořen médií, relativní cestu, velikost souboru, čas poslední změny (UTC ticks) a cílovou hranu (`GalleryEdge = 320 px`, `DetailEdge = 640 px`) → automatická invalidace při změně originálu, vazby nebo R3 přejmenování.
+  - Limity: disková cache `DefaultMaxBytes = 256 MiB` (LRU prořezání), paměťová LRU cache v UI `DefaultMaxMemoryItems = 240` bitmap s okamžitým `Dispose()` při vyřazení.
+  - Poškozené nebo smazané soubory cache se tiše a bezpečně regenerují na vyžádání. Při přepnutí stránky, filtru nebo katalogu se rozpracované požadavky ruší (`CancelPending()`).
+
+## 3. Galerie, detail, prohlížeč, připojení a diagnostika (AR-06A-04 až AR-06A-07)
+
+- **Galerie (`GalleryView.cs`):** náhledy na kartách se zachováním poměru stran (`DrawAspectFit`), přepínání líce a rubu (`Líc / Rub` pilulka na kartě + klávesa `F`, `P-04`), jasné rozlišení stavů (`Načítám…`, `Chybí soubor`, `Chyba obrázku`, `Bez složky médií`, `Bez obrázku`), Drag & Drop obrázků pro zakládání záznamů (`P-10`).
+- **Detail (`RecordImageStrip.cs` + `ArchivistWorkspace.Media.cs`):** horizontální pás náhledů líce, rubu i všech stran součástí, akce `Zobrazit` a `Obrázky ▾` (připojit/nahradit líc, rub i konkrétní stranu součásti, odebrat vazbu bez smazání originálu, sjednotit názvy jednoho záznamu).
+- **Nativní prohlížeč (`ImageViewerForm.cs`):** otevření z galerie i detailu, zoom `10–800 %` (kolečko myši, `+`/`-`, tlačítka), `Přizpůsobit` (`0`), `1:1` (`1`), tažení myší, přechod mezi stranami a součástmi (`←`/`→`, `PageUp`/`PageDown`), `Esc` pro návrat bez ztráty kontextu a okamžité uvolnění bitmap.
+- **Připojení a zakládání záznamů (`CatalogMediaChanges.cs`, `MediaFileAttachment`):**
+  - Existující soubor uvnitř složky médií zachovává původní název a umístění (08B).
+  - Externí soubor se kopíruje do složky médií pod stabilním názvem R3 bez přepsání existujícího souboru.
+  - Odebrání vazby (`ClearSlotImage`) nikdy nemaže fyzický soubor na disku.
+  - Všechny operace respektují `LeaveDraft()` a atomický `CatalogStore.Commit`.
+- **Diagnostika a párování (`MediaDiagnosticsDialog.cs`):** využívá `DiskInventory.Scan` + `Concordance.Build` z AR-03; zobrazuje platné, chybějící, nejednoznačné shody, neplatné cesty a nepřiřazené soubory; při více shodách nikdy nevybírá automaticky a vyžaduje ruční výběr uživatele.
+
+## 4. Rozhodnutí R3 – stabilní názvy a ruční sjednocení (AR-06A-08)
+
+**Schválené rozhodnutí R3 (závazná odchylka od PostcardCollectoru 1.7.0):**
+Automatické přejmenování originálů při ukládání nebo úpravách katalogových metadat (`P-41` v 1.7.0) je záměrně odstraněno. Místo něj Archivist používá stabilní konvenci názvů (`{ID}_front.{ext}`, `{ID}_back.{ext}`, `{ID}_{součást}_{strana}.{ext}`, přípona malými písmeny, bez proměnlivých metadat) a explicitní ruční operaci **Sjednotit názvy obrázků (R3)** (`RenameImagesDialog.cs` + `ImageRenameEngine.cs`).
+
+- **Náhled (`ImageRenamePlan.Build`):** striktně read-only, podporuje rozsah jeden záznam / vybrané záznamy / celý katalog; detekuje `AlreadyCanonical`, `MissingFile`, `TargetExistsCollision`, `BatchCollision`, `SharedFileConflict` (více katalogových vazeb na jeden soubor), `InvalidSourcePath`, `InvalidTargetName`, `UnstablePartId` i bezpečné case-only přejmenování (např. `.JPG` → `.jpg` ve 2 krocích bez přepsání).
+- **Konzistence a zotavení po pádu (`ImageRenameEngine.Execute` / `RecoverPendingJournal`):**
+  - Před přejmenováním vytváří minimální per-katalogový žurnál `rename-journal.json` ve složce katalogu (mimo složku médií).
+  - Před každým fyzickým přejmenováním znovu ověřuje stav zdroje a cíle (`MediaRoot`).
+  - Po přejmenování atomicky ukládá vazby do `catalog.json` přes `CatalogStore.Commit` (zachovává `originalName` a všechna ostatní metadata).
+  - Při selhání uložení katalogu automaticky vrací přejmenované soubory na původní názvy bez přepsání jakéhokoli souboru; při přerušení/pádu procesu žurnál zůstává a `RecoverPendingJournal` bezpečně sladí vazby při příštím otevření.
+
+## 5. Kvalifikace, integrita originálů a výkon (AR-06A-09)
+
+Všechna ověření proběhla v konfiguraci **Release** nad syntetickými daty v izolovaných profilech:
+
+| Sada | Výsledek | Rozsah |
+| --- | --- | --- |
+| `RadimHub.Archivist.Tests` (celá sada) | **129 PASS, 0 FAIL, 0 SKIP** | Všech 5 nových sad AR-06A (dekódování vč. EXIF AutoOrient & SHA-256 originálů, cache & regenerace, připojení/odebrání bez mazání souboru, R3 přejmenování/kolize/sdílené soubory/case-only/SHA-256, selhání commitu & rollback & zotavení z žurnálu) + kompletní regrese AR-03 až AR-05C |
+| `RadimHub.Tests --archivist --only=AR-06A` | **3 PASS, 0 FAIL** | Galerie s náhledy, `Líc/Rub`, detail strip, prohlížeč (zoom, přepínání, opakované otevírání), založení z obrázků, diagnostika, R3 dialog, ochrana konceptu, snímky Light/Dark, výkon 3k / 10k / 1+ GB |
+
+- **Integrita originálů:** u všech testovacích originálů (dekódování JPEG s EXIF, kopírování externího PNG, R3 přejmenování, rollback i zotavení z žurnálu) doložena přesná shoda **SHA-256** před a po operaci.
+
+### Výkonnostní měření (Release, UI end-to-end)
+
+| Scénář | První náhledy | Studená navigace (4 str.) | Zahřátá navigace (4 str.) | Otevření prohlížeče | R3 náhled | R3 dávka (10 souborů) | Disk cache / LRU | Working set |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **3 000 záznamů** | 121 ms | 56 ms | 52 ms | 92 ms | 38 ms | – | 6 KB / 6 | 152 MB |
+| **10 000 záznamů** | 95 ms | 52 ms | 49 ms | 85 ms | 106 ms | – | 6 KB / 6 | 206 MB |
+| **1+ GB sbírka (1 047 MB, 208 souborů)** | 198 ms | – | – | – | 33 ms *(rozsah 10)* | 65 ms | 4 KB / 6 | 212 MB |
+
+### Vizuální kontrola
+
+Z reálného Release sestavení byly pořízeny a prohlédnuty snímky galerie s náhledy a pásem detailu ve světlém i tmavém motivu (`1280×860`, `840×600`), prohlížeče `ImageViewerForm`, dialogu `MediaDiagnosticsDialog` a dialogu `RenameImagesDialog`. Během kontroly byla odhalena a opravena chyba rozvržení odvozených dialogů (`ArchivistDialog.Row` + `Ready()`) a optimalizován výpočet sdílených cest v `ImageRenamePlan.Build` z $O(N^2)$ na $O(N)$ (`52 501 ms → 106 ms` na 10 000 záznamech).
+
+## 6. Izolovaný kandidát a stav předání (AR-06A-10)
+
+- **Spouštěč:** `artifacts/ar06a/run-candidate.cmd` (publikováno do ignorovaného `artifacts/ar06a/candidate/`, data v `artifacts/ar06a/data/`).
+- **Izolace:** `ARCHIVIST_CANDIDATE` s proměnnou `RADIMHUB_AR06A_ROOT`, vlastním GUID sestavení a zámkem `.candidate.lock`. Bez proměnné odmítnuto (`ExitCode = 64`), s proměnnou ověřen čistý start, restart i ukončení (`ExitCode = 0`).
+- `main`, produkční verze `.csproj`, `artifacts/current` ani větev Mastermindu nebyly dotčeny.
+
+## 7. Zbývající rizika a neověřené oblasti
+
+- Ověřeno výhradně na syntetických datech a syntetických obrázcích (včetně 1+ GB sbírky); ostrý uživatelský katalog a skutečné skeny nebyly dotčeny.
+- **R1**, **R2** a **R5** zůstávají otevřené; **R3** je schváleno a implementováno.
+- Mapy (`AR-06B`), tisk (`AR-06C`) a Backup V2 (`AR-07`) nejsou součástí této etapy.
+
+**Autorský verdikt pro nezávislé review AR-06A:** **GO**.

@@ -6,24 +6,25 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. Stav nativního modulu je v tabulce níže. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
-**Nativní stav po AR-05c, 19. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170) a [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170).
+**Nativní stav po AR-06a, 19. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX, AR-05C-REVIEW-FIX a schváleného rozhodnutí R3). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests, ImageLayerTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats, Image). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170), [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170) a [AR-06a](../../docs/ARCHIVIST_AR06A.md#4-rozhodnutí-r3--stabilní-názvy-a-ruční-sjednocení-ar-06a-08).
 
 | ID | Stav | Doklad | Rozdíl nebo co chybí |
 | --- | --- | --- | --- |
-| P-01 | PASS | U `GalleryPages`, objem 3 000 a 10 000 | Místo obrázku kresba, náhledy P-37 |
+| P-01 | PASS | U `GalleryPages`, `ImageGalleryViewerAndWorkflow`, objem 3 000, 10 000 a 1+ GB | Nativní obrazové náhledy s LRU a diskovou cache |
 | P-02 | PASS | D `SearchOrder`, U `GalleryPages` | Stejné časy mají pevné pořadí |
 | P-03 | PASS | D `LocalNotes`, U `GalleryKeyboard` | Motiv a panel řídí RadimNexus |
+| P-04 | PASS | U `ImageGalleryViewerAndWorkflow` | Přepínání líce a rubu na kartě i klávesou `F` |
 | P-05 | PASS | U `GalleryPages`, `GalleryKeyboard` | – |
 | P-06 | PASS | D `SearchFields`, U `GalleryFilters` | – |
 | P-07 | PASS | D `SearchFilters`, `SearchMembership`, `SearchImages`, U `GalleryFilters` | Chybějící obrázek jen s dokladem, nerozhodnuté členství zvlášť |
 | P-08 | PASS | D `SearchCombined`, U `GalleryFilters` | – |
 | P-09 | PASS | D `SearchCombined` | Záměrně neobchází ostatní filtry |
-| P-10 | Odloženo do AR-06a | – | Potřebuje správu obrázků |
+| P-10 | PASS | D `ImageAttachAndRemove`, U `ImageGalleryViewerAndWorkflow` | Drag & Drop i výběr souborů z nabídky Katalog |
 | P-11 | Částečně | D `DraftOneField`, U `EditTypes`, `EditStrange` | Formulář bez záložek. Obrázky a poloha jen k prohlížení, součásti viz P-15 |
 | P-12 | PASS | D `NewRecords`, `NewIds`, U `EditNew` | Smazané ID se znovu nepoužije |
 | P-13 | PASS | D `DraftTypes`, U `EditTypes` | – |
 | P-14 | PASS | D `DraftValues`, U `EditTypes` | Ukládá se s konceptem, ne hned |
-| P-15 | Částečně | D `PartsAdded`, `PartsRefused`, U `PartsWork` | Přidání součásti a strany hotové, obrázek strany je AR-06a |
+| P-15 | PASS | D `PartsAdded`, `PartsRefused`, `ImageAttachAndRemove`, U `PartsWork`, `ImageGalleryViewerAndWorkflow` | Součásti, strany i jejich obrazové vazby a náhledy |
 | P-16 | PASS | D `DraftTags`, U `EditTypes` | – |
 | P-17 | PASS | D `PlaceSuggestions`, U `PlacesWork` | – |
 | P-18 | PASS | D `DeleteLinks`, `DeleteConflicts`, U `DeleteRecords` | Nerozhodnuté vazby zůstanou |
@@ -41,7 +42,11 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-30 | PASS | D `PlaceFiles`, U `PlacesWork` | – |
 | P-31 | PASS | D `StatsEmpty`, `StatsParity`, `StatsUnusualAndReadOnly`, `StatsUpdates`, U `StatsNavigationAndDrillDowns`, `StatsPerformance3kAnd10k` | Sdílená normalizace měst a štítků s galerií, nativní Fluent UI |
 | P-32 | PASS | D `StatsParity`, `StatsQueryChips`, U `StatsNavigationAndDrillDowns`, `StatsUnsavedDraftProtection` | Viditelné a odstranitelné čipy filtrů, 1:1 shoda počtu, navíc proklik období |
+| P-37 | PASS | D `ImageDecodeAndSafety`, `ImageThumbnailCache`, U `ImageGalleryViewerAndWorkflow` | EXIF AutoOrient, JPEG/PNG/WebP/GIF/BMP/TIFF/AVIF/HEIC, nativní prohlížeč |
 | P-38 | PASS | D `MediaFolders`, U `MediaFolder` | Jen volba a stav složky. Síť a odkazy odmítnuty |
+| P-39 | PASS | D `Concordance`, U `ImageGalleryViewerAndWorkflow` | Ruční výběr kandidátů při více shodách, nikdy automatický výběr |
+| P-40 | PASS | U `ImageGalleryViewerAndWorkflow` (`MediaDiagnosticsDialog`) | Chybějící, nejednoznačné, neplatné i nepřiřazené soubory |
+| P-41 | Nahrazeno (R3) | D `ImageRenameR3`, `ImageRenameRecovery`, U `ImageGalleryViewerAndWorkflow` | **Schválené R3:** stabilní názvy bez proměnlivých metadat + ruční sjednocení s náhledem a žurnálem zotavení |
 | P-47 | Částečně | U `Scenario`, D testy AR-03 | Export pro 1.7.0 jen v CLI |
 | P-49 | PASS v editoru | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
 
@@ -116,7 +121,7 @@ Ostatní položky jsou nezahájené.
 | P-38 | Připojení složky a obnovení přístupu | [restore.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/restore.js) | složka → kořen médií | Nativně bez opakovaného povolování | E | 05a |
 | P-39 | Spárování souborů s výběrem při více shodách | [files/image-link.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/image-link.js), [relative-path.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/relative-path.js) | názvy → relativní cesty | Stejný název ve dvou podsložkách nabídne volbu | E | 06a |
 | P-40 | Diagnostika: chybějící, duplicitní, nepřiřazené | [image-pipeline.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/image-pipeline.js) | složka a katalog → přehled | Smazaný, přesunutý a duplicitní soubor | E | 06a |
-| P-41 | Automatické přejmenování originálů | [image-pipeline.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/image-pipeline.js) `autoRenamePostcardImages` | uložení → přejmenované soubory ve složce | **Otevřené rozhodnutí R3** | E | 06a |
+| P-41 | Automatické přejmenování originálů | [image-pipeline.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/image-pipeline.js) `autoRenamePostcardImages` | uložení → přejmenované soubory ve složce | **Schváleno R3 (AR-06a):** nahrazeno stabilními názvy a ručním sjednocením | E | 06a |
 | P-42 | Dvě cesty k obrázkům: IndexedDB, nebo složka | [image-store.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/image-store.js), [relative-path.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/files/relative-path.js) | přepínač → zdroj | Důsledek prohlížeče, nepřenášet. Stačí složka | N | – |
 
 ## Tisk a data

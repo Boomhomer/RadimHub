@@ -16,6 +16,10 @@ internal sealed class GalleryView : ScrollableControl
     private static readonly string[] Winds = ["S", "SSV", "SV", "VSV", "V", "VJV", "JV", "JJV", "J", "JJZ", "JZ", "ZJZ", "Z", "ZSZ", "SZ", "SSZ"];
 
     private readonly GallerySelection _selection;
+    private readonly HashSet<string> _flipped = new(StringComparer.Ordinal);
+    private ThumbnailManager? _thumbs;
+    private Func<string>? _catalogName;
+    private Func<string?>? _mediaFolder;
     private DialogTheme _look = new(true);
     private Font? _bold, _small;
     private int _line, _boldLine, _smallLine;
@@ -31,6 +35,7 @@ internal sealed class GalleryView : ScrollableControl
         AccessibleRole = AccessibleRole.List;
         TabStop = true;
         AutoScroll = true;
+        AllowDrop = true;
         Margin = Padding.Empty;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);
     }
@@ -39,7 +44,23 @@ internal sealed class GalleryView : ScrollableControl
     public event Action<string, bool, bool>? Picked;
     /// <summary>Enter or a double click.</summary>
     public event Action? Opened;
+    /// <summary>The user requested the full-size image viewer for (recordId, role).</summary>
+    public event Action<string, string>? ImageOpened;
+    /// <summary>Image files dropped onto the gallery to create new records.</summary>
+    public event Action<string[]>? FilesDropped;
     public event Action? PageChanged;
+
+    public void AttachThumbnails(ThumbnailManager thumbs, Func<string> catalogName, Func<string?> mediaFolder)
+    {
+        _thumbs = thumbs;
+        _catalogName = catalogName;
+        _mediaFolder = mediaFolder;
+        _thumbs.Ready += _ => { if (!IsDisposed) Invalidate(); };
+    }
+
+    public bool IsFlipped(string id) => _flipped.Contains(id);
+    public void ToggleFlip(string id) { if (!_flipped.Remove(id)) _flipped.Add(id); Invalidate(); }
+    public void ResetFlips() => _flipped.Clear();
 
     public int Page => _page;
     public int Pages => Math.Max(1, (_selection.Results.Count + PageSize - 1) / PageSize);
@@ -70,6 +91,7 @@ internal sealed class GalleryView : ScrollableControl
     /// <param name="page">A page to show, or null to follow the current record.</param>
     public void Show(string message, int? page = null)
     {
+        _thumbs?.CancelPending();
         _message = message;
         int current = _selection.IndexOf(_selection.Current);
         _page = Math.Clamp(page ?? Math.Max(0, current) / PageSize, 0, Pages - 1);
@@ -180,6 +202,12 @@ internal sealed class GalleryView : ScrollableControl
             Keys.Home => e.Control ? 0 : start, Keys.End => e.Control ? total - 1 : start + Count - 1, Keys.Space => at, _ => null
         };
         if (e.KeyCode == Keys.Enter && !e.Control) { Opened?.Invoke(); e.Handled = e.SuppressKeyPress = true; return; }
+        if (e.KeyCode == Keys.F && !e.Control && !e.Shift && at >= 0 && at < total && _selection.Results[at].HasBack)
+        {
+            ToggleFlip(_selection.Results[at].Id);
+            e.Handled = e.SuppressKeyPress = true;
+            return;
+        }
         if (to is not { } next) return;
         e.Handled = e.SuppressKeyPress = true;
         // A step past the edge stays where it is, a whole screen stops at the edge.
@@ -192,10 +220,55 @@ internal sealed class GalleryView : ScrollableControl
     {
         base.OnMouseDown(e);
         Focus();
-        if (e.Button == MouseButtons.Left && HitTest(e.Location) is >= 0 and var at) Picked?.Invoke(this[at].Id, (ModifierKeys & Keys.Control) != 0, (ModifierKeys & Keys.Shift) != 0);
+        if (e.Button != MouseButtons.Left || HitTest(e.Location) is not (>= 0 and var at)) return;
+        var entry = this[at];
+        if (!_list && entry.HasBack && FlipPillRect(Shown(at)).Contains(e.Location))
+        {
+            ToggleFlip(entry.Id);
+            return;
+        }
+        Picked?.Invoke(entry.Id, (ModifierKeys & Keys.Control) != 0, (ModifierKeys & Keys.Shift) != 0);
     }
 
-    protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); if (e.Button == MouseButtons.Left && ModifierKeys == Keys.None && HitTest(e.Location) >= 0) Opened?.Invoke(); }
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button != MouseButtons.Left || ModifierKeys != Keys.None || HitTest(e.Location) is not (>= 0 and var at)) return;
+        var entry = this[at];
+        if (!_list && BandRect(Shown(at)).Contains(e.Location))
+        {
+            string role = _flipped.Contains(entry.Id) && entry.HasBack ? "back" : "front";
+            ImageOpened?.Invoke(entry.Id, role);
+            return;
+        }
+        Opened?.Invoke();
+    }
+
+    protected override void OnDragEnter(DragEventArgs drgevent)
+    {
+        base.OnDragEnter(drgevent);
+        if (drgevent.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+            drgevent.Effect = DragDropEffects.Copy;
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        base.OnDragDrop(drgevent);
+        if (drgevent.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+            FilesDropped?.Invoke(files);
+    }
+
+    private Rectangle BandRect(Rectangle place)
+    {
+        var frame = new Rectangle(place.X + 1, place.Y + 1, place.Width - 3, place.Height - 3);
+        return new Rectangle(frame.X + Px(6), frame.Y + Px(6), frame.Width - Px(12), Band - Px(6));
+    }
+
+    private Rectangle FlipPillRect(Rectangle place)
+    {
+        var band = BandRect(place);
+        return new Rectangle(band.X + Px(4), band.Y + Px(4), Px(44), SmallLine + Px(6));
+    }
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Hover(HitTest(e.Location)); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover(-1); }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -268,11 +341,43 @@ internal sealed class GalleryView : ScrollableControl
                 using (var dots = new Pen(text) { DashStyle = DashStyle.Dot }) g.DrawPath(dots, inner);
             var band = new Rectangle(frame.X + Px(6), frame.Y + Px(6), frame.Width - Px(12), Band - Px(6));
             using (var fill = new SolidBrush(contrast ? back : Mix(tokens.Raised, _look.Accent, 8))) g.FillRectangle(fill, band);
+            bool showingBack = entry.HasBack && _flipped.Contains(entry.Id);
+            string activeRole = showingBack ? "back" : "front";
+            var slot = MediaSlot.Declared(item).FirstOrDefault(s => s.Role == activeRole);
+            Bitmap? thumbBmp = null;
             string state = CatalogText.Images(entry.Images);
-            int caption = SmallLine + Px(4);
-            DocumentMark.Draw(g, new(band.X, band.Y + Px(4), band.Width, Math.Max(1, band.Height - caption - Px(6))), CatalogSearch.TypeOf(item), muted);
-            g.SmoothingMode = SmoothingMode.Default;
-            TextRenderer.DrawText(g, state, Small, new Rectangle(band.X + Px(4), band.Bottom - caption, band.Width - Px(8), SmallLine), muted, Line | TextFormatFlags.HorizontalCenter);
+            if (_thumbs != null && slot != null && _catalogName != null)
+            {
+                string? emb = slot.Embedded ? StrictJson.Text(item.Raw[showingBack ? "imageBack" : "imageFront"]) : null;
+                var (bmp, status, loading) = _thumbs.GetOrRequest(_catalogName(), _mediaFolder?.Invoke(), slot.Path, emb, ThumbnailCache.GalleryEdge);
+                thumbBmp = bmp;
+                if (bmp == null) state = loading ? "Načítám…" : RecordImageStrip.StatusText(status);
+            }
+            if (thumbBmp != null)
+            {
+                RecordImageStrip.DrawAspectFit(g, thumbBmp, Rectangle.Inflate(band, -Px(2), -Px(2)));
+            }
+            else
+            {
+                int caption = SmallLine + Px(4);
+                DocumentMark.Draw(g, new(band.X, band.Y + Px(4), band.Width, Math.Max(1, band.Height - caption - Px(6))), CatalogSearch.TypeOf(item), muted);
+                g.SmoothingMode = SmoothingMode.Default;
+                TextRenderer.DrawText(g, state, Small, new Rectangle(band.X + Px(4), band.Bottom - caption, band.Width - Px(8), SmallLine), muted, Line | TextFormatFlags.HorizontalCenter);
+            }
+            if (entry.HasBack)
+            {
+                var pill = FlipPillRect(place);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var shape = Round(pill, Px(4)))
+                {
+                    using var pFill = new SolidBrush(Color.FromArgb(215, tokens.Panel));
+                    g.FillPath(pFill, shape);
+                    using var pEdge = new Pen(showingBack ? accent : tokens.Border);
+                    g.DrawPath(pEdge, shape);
+                }
+                g.SmoothingMode = SmoothingMode.Default;
+                TextRenderer.DrawText(g, showingBack ? "Rub" : "Líc", Small, pill, showingBack ? accent : text, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
             if (selected)
             {
                 int size = Px(20);

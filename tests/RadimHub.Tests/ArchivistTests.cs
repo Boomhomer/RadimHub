@@ -68,6 +68,9 @@ internal static partial class ArchivistTests
         Ui("AR-05C: unsaved draft is protected before navigating to statistics or drilling down", StatsUnsavedDraftProtection);
         Ui("AR-05C: statistics layout and screenshots in light and dark themes", StatsLayoutAndScreenshots);
         Ui("AR-05C: statistics performance on 3 000 and 10 000 records", StatsPerformance3kAnd10k);
+        Ui("AR-06A: gallery thumbnails, front/back flip, image viewer, create from images, diagnostics, R3 rename and draft guard", ImageGalleryViewerAndWorkflow);
+        Ui("AR-06A: gallery and detail image strip layout and screenshots in light and dark themes", ImageLayoutAndScreenshots);
+        Ui("AR-06A: image gallery performance on 3 000, 10 000 records and 1+ GB synthetic collection", ImagePerformance3k10kAndGb);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)
