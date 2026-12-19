@@ -131,19 +131,8 @@ public sealed partial class NativeCatalog
             string owner = StrictJson.Text(collection["id"])!;
             bool changed = false;
             if (IsConfirmedCover(collection, id)) { collection["coverPostcardId"] = null; covers.Add((JsonNode)owner); changed = true; }
-            if (collection["postcardIds"] is JsonArray links)
-            {
-                var undecided = UndecidedPositions(owner, links);
-                int[] gone = [.. Enumerable.Range(0, links.Count).Where(i => !undecided.Contains(i) && StrictJson.Text(links[i]) == id)];
-                if (gone.Length > 0)
-                {
-                    Readdress(owner, links, null, position => position - gone.Count(g => g < position), () => { foreach (int i in gone.Reverse()) links.RemoveAt(i); });
-                    members.Add((JsonNode)owner);
-                    changed = true;
-                }
-            }
-            // Milliseconds as everywhere in the collections of 1.7.0.
-            if (changed && StrictJson.Kind(collection["updatedAt"]) is JsonValueKind.Number or JsonValueKind.Null) collection["updatedAt"] = now.ToUnixTimeMilliseconds();
+            if (Unlink(collection, link => link == id)) { members.Add((JsonNode)owner); changed = true; }
+            if (changed) Touch(collection, now);
         }
         foreach (var conflict in ConflictsNaming(id).ToArray())
         {

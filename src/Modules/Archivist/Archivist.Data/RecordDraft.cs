@@ -11,7 +11,7 @@ public enum TagsShape { List, OldText, Unusual }
 public enum FieldKind { Text, LongText, Date, Number, Flag, TriState, Choice }
 
 /// <param name="Path">A field of the record, or one level deeper such as documentDetails.sender.</param>
-/// <param name="Group">basic, document, post or place.</param>
+/// <param name="Group">basic, document, post, place or wishlist.</param>
 public sealed record FieldSpec(string Path, FieldKind Kind, string Group, params string[] Choices);
 
 /// <summary>The fields that 1.7.0 edits (document-type-schema.js, modal.js). A field of another type stays in the record unseen.</summary>
@@ -37,16 +37,50 @@ public static class RecordSchema
     };
     private static readonly FieldSpec[] Post =
         [new("isPosted", FieldKind.TriState, "post"), new("sentDate", FieldKind.Date, "post"), new("hasStamp", FieldKind.Flag, "post"), new("isPostmarked", FieldKind.Flag, "post"), new("isFilled", FieldKind.Flag, "post")];
+    /// <summary>The Wishlist of 1.7.0. The note and the source stay when the record is marked as acquired.</summary>
+    private static readonly FieldSpec[] Wishlist = [new("wishlist", FieldKind.Flag, "wishlist"), new("wishlistNote", FieldKind.LongText, "wishlist"), new("wishlistSourceUrl", FieldKind.Text, "wishlist")];
     private static readonly FieldSpec[] Location = [new(Place + "label", FieldKind.Text, "place")];
 
     public static IReadOnlyList<string> Types => LegacyContract.Types;
 
     /// <summary>The fields of one type. An unknown type has the common ones only, nothing is guessed about it.</summary>
     public static IReadOnlyList<FieldSpec> For(string type) =>
-        [.. Basic, .. Document.GetValueOrDefault(type, []), .. type is "postcard" or "correspondenceCard" or "letter" ? Post : [], .. type is "postcard" or "photograph" ? Location : []];
+        [.. Basic, .. Document.GetValueOrDefault(type, []), .. type is "postcard" or "correspondenceCard" or "letter" ? Post : [], .. type is "postcard" or "photograph" ? Location : [], .. Wishlist];
 
     /// <summary>Every field of every type, each once.</summary>
     public static IReadOnlyList<FieldSpec> All => [.. Types.SelectMany(For).DistinctBy(f => f.Path)];
+
+    /// <summary>The parts that can be added to a type. 1.7.0 does not know others.</summary>
+    public static IReadOnlyList<string> ExtraComponents(string type) => type switch
+    {
+        "postcard" or "photograph" => ["envelope", "insert", "detailScan"],
+        "correspondenceCard" => ["envelope", "postalReceipt", "attachment"],
+        "letter" => ["envelope", "postalReceipt", "attachment", "insert"],
+        "invoice" => ["attachment", "envelope", "postalReceipt"],
+        _ => []
+    };
+
+    /// <summary>The main document has numbered pages, so one more can be added.</summary>
+    public static bool HasNumberedPages(string type) => type is "letter" or "invoice";
+
+    public static string ComponentName(string component) => component switch
+    {
+        "mainDocument" => "Hlavní dokument", "envelope" => "Obálka", "postalReceipt" => "Podací lístek", "attachment" => "Příloha",
+        "insert" => "Vložený dokument", "detailScan" => "Doplňkový scan", _ => component
+    };
+
+    internal static JsonObject ExtraComponent(string component, string id, string label, int order) => new()
+    {
+        ["id"] = id, ["componentType"] = component, ["label"] = label, ["order"] = order,
+        ["pages"] = component switch
+        {
+            "envelope" => new JsonArray(ExtraPage("front", "Přední strana obálky", 0), ExtraPage("back", "Zadní strana obálky", 1)),
+            "detailScan" => new JsonArray(ExtraPage("detail", "Detail scan", 0)),
+            _ => new JsonArray(ExtraPage("page-1", "Strana 1", 0))
+        }
+    };
+
+    internal static JsonObject ExtraPage(string id, string label, int order, string slot = "") => new() { ["id"] = id, ["pageLabel"] = label, ["pageOrder"] = order, ["imageSlot"] = slot };
 
     private static FieldSpec Detail(string name, FieldKind kind = FieldKind.Text, params string[] choices) => new(Details + name, kind, "document", choices);
 
@@ -88,6 +122,9 @@ public sealed class RecordDraft
     private RecordDraft(string? id, JsonObject original) => (Id, _original) = (id, original);
 
     public static RecordDraft Edit(CatalogItem item) => new(item.Id, item.Raw.DeepClone().AsObject());
+
+    /// <summary>For a batch: the draft reads the record without a copy of its own, so the record must not change meanwhile.</summary>
+    internal static RecordDraft Over(CatalogItem item) => new(item.Id, item.Raw);
 
     /// <summary>A new record with the fields and defaults of 1.7.0. It gets its ID and times only when it is added.</summary>
     public static RecordDraft New()
@@ -216,6 +253,47 @@ public sealed class RecordDraft
         if (StrictJson.Identical(original, tags) || tags.Count == 0 && original is not JsonArray) Restore("tags"); else Change("tags", tags);
     }
 
+    // ---- Parts --------------------------------------------------------------------------------------------------------
+
+    /// <summary>The stored parts together with the ones added here.</summary>
+    public IReadOnlyList<JsonObject> Components => [.. (Value("components") as JsonArray ?? []).OfType<JsonObject>()];
+
+    /// <summary>A new record gets the parts of its type by the first save. An unusual list is only kept.</summary>
+    public bool CanAddComponents => !IsNew && _original["components"] is null or JsonArray && Components.Count == ((Value("components") as JsonArray)?.Count ?? 0) && RecordSchema.ExtraComponents(Type).Count > 0;
+    public bool CanAddPage => CanAddComponents && RecordSchema.HasNumberedPages(Type) && (Components.Count == 0 || MainDocument(Components)?["pages"] is JsonArray);
+    private static JsonObject? MainDocument(IEnumerable<JsonObject> parts) => parts.FirstOrDefault(p => StrictJson.Text(p["componentType"]) == "mainDocument");
+
+    /// <summary>Adds a part with empty pages behind the others. What is there already does not change.</summary>
+    public void AddComponent(string component)
+    {
+        if (!CanAddComponents || !RecordSchema.ExtraComponents(Type).Contains(component)) throw new InvalidOperationException("Tuto součást nejde k záznamu přidat.");
+        var parts = EditableComponents();
+        int same = parts.Count(p => StrictJson.Text(p!["componentType"]) == component) + 1, number = same;
+        while (parts.Any(p => StrictJson.Text(p!["id"]) == $"{component}-{number}")) number++;
+        int order = (int)Math.Clamp(Math.Floor(parts.Max(p => CatalogItem.Number(p!["order"]) ?? 0)), 0, 1_000_000) + 1;
+        parts.Add((JsonNode)RecordSchema.ExtraComponent(component, $"{component}-{number}", RecordSchema.ComponentName(component) + (same > 1 ? " " + same.ToString(CultureInfo.InvariantCulture) : ""), order));
+        ChangeComponents(parts);
+    }
+
+    /// <summary>Adds one more numbered page to the main document.</summary>
+    public void AddPage()
+    {
+        if (!CanAddPage) throw new InvalidOperationException("Stranu nejde k záznamu přidat.");
+        var parts = EditableComponents();
+        var pages = MainDocument(parts.OfType<JsonObject>())!["pages"]!.AsArray();
+        int index = pages.Count, number = index + 1;
+        while (pages.OfType<JsonObject>().Any(p => StrictJson.Text(p["id"]) == $"page-{number}")) number++;
+        pages.Add((JsonNode)RecordSchema.ExtraPage($"page-{number}", $"Strana {index + 1}", index, index switch { 0 => "imageFront", 1 => "imageBack", _ => "" }));
+        ChangeComponents(parts);
+    }
+
+    /// <summary>Takes back everything that was added here and not saved yet.</summary>
+    public void UndoComponents() => Restore("components");
+
+    // A record of the first versions has no parts. 1.7.0 gives it those of its type when it opens it, so here they come first too.
+    private JsonArray EditableComponents() => Value("components") is JsonArray { Count: > 0 } parts ? parts.DeepClone().AsArray() : RecordSchema.DefaultComponents(Type);
+    private void ChangeComponents(JsonArray parts) { _changes["components"] = parts; Revision++; }
+
     // ---- Result -------------------------------------------------------------------------------------------------------
 
     /// <summary>Problems of the edited values only. Old unusual values are nobody's mistake and do not stop a save.</summary>
@@ -231,7 +309,7 @@ public sealed class RecordDraft
     }
 
     // JSON cannot carry half of a surrogate pair; the catalogue would refuse to load it.
-    private static bool IsWhole(string text)
+    internal static bool IsWhole(string text)
     {
         for (int i = 0; i < text.Length; i++)
             if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) i++;

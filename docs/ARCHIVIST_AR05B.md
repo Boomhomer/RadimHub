@@ -25,4 +25,4 @@ Zadání uživatele z 19. 12. 2026, zkráceně. Předchází mu [AR-05A-FIX](ARC
 
 ## Stav předání
 
-**Hotovo:** rozsah etapy. **Probíhá:** datová vrstva. Pokračovat podle kapitoly 1.
+**Hotovo:** datová vrstva kolekcí, Wishlistu, štítků, slovníku míst, součástí a hromadných úprav, `RadimHub.Archivist.Tests` 114/114. **Zbývá:** ovládání v okně modulu, testy UI, objem, vizuální kontrola, kandidát a závěrečný report. Projekt jde sestavit.

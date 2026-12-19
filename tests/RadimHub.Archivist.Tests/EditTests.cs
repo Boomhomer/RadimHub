@@ -109,10 +109,10 @@ internal static partial class Program
         Equal("Changed:/catalog/postcards/1/updatedAt", Changes(before, OnDisk()), "after five other types");
         // An unknown type has the common fields only, stays unknown and comes back when it is chosen again.
         var strange = RecordDraft.Edit(Item(ImportedFixture("edge-cases.json"), "P000011"));
-        Check(strange.Type == "blueprint" && RecordSchema.For("blueprint").SequenceEqual(RecordSchema.Basic), "unknown type");
+        Check(strange.Type == "blueprint" && RecordSchema.For("blueprint").All(f => f.Group is "basic" or "wishlist"), "unknown type");
         strange.SetText("title", "x"); strange.SetType("letter"); strange.SetType("blueprint");
         Equal("title", string.Join(' ', strange.Changed), "the unknown type was replaced");
-        Equal("13 17 20 15 18", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
+        Equal("16 20 23 18 21", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
     }
 
     private static void DraftUnusual()
