@@ -12,7 +12,7 @@ public sealed record Update(Phase Phase, long Bytes, int Entries);
 public sealed record Result(Outcome Status, string Target, long InputBytes, long OutputBytes, int Entries,
     TimeSpan Elapsed, Problem? Reason = null, string? Detail = null)
 {
-    public string? CreatedPath => Status == Outcome.Completed ? Target : null;
+    public string? CreatedPath => Status is Outcome.Completed or Outcome.Partial ? Target : null;
 }
 public sealed class ArchiveError(Problem reason, string message) : IOException(message)
 {

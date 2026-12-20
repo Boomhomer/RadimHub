@@ -5,8 +5,8 @@
 Pouze ZIP/ZIP64, Store a Deflate v .NET 10. Úrovně Bez komprese, Rychlá,
 Normální (výchozí) a Vysoká. Bez přepisu, šifrování, multipart, SFX a editace.
 [AT-A](SINGULARITY_AT_A.md) odhalilo mezery v integritě, vynucení limitů a licencích.
-Schválené [AT-B](SINGULARITY_AT_B.md) proto zavádí jediný vlastní preflight a ověřené
-čtení ZIP. B1 po splnění brány přechází do B2 bez dalšího schvalování.
+Schválené [AT-B](SINGULARITY_AT_B.md) (B1 + B2) zavádí jediný vlastní preflight, ověřené
+čtení/tvorbu ZIP a bezpečnou extrakci se stagingem a dávkami; dokončeno a předáno k nezávislému review.
 Původní širší matice, další providery, jejich ovládání a testy v následujícím návrhu
 jsou odloženy. Toto rozhodnutí má přednost před historickými body včetně § 9 a § 12.
 AT-C, integrace, release i další formáty vyžadují nový souhlas.

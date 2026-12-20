@@ -29,6 +29,7 @@ internal static partial class Suite
     static byte[] Hash(string file) => SHA256.HashData(File.ReadAllBytes(file));
     static int Main(string[] args)
     {
+        if (args is ["crash"]) return Crash();
         root = Path.GetFullPath("artifacts/archive-tool/at-b");
         Check(Directory.Exists(root));
         filter = args;
@@ -37,6 +38,7 @@ internal static partial class Suite
         Directory.SetCurrentDirectory(run);
         ReaderTests();
         WriterTests();
+        ExtractionTests();
         return failures == 0 ? 0 : 1;
     }
 
@@ -167,7 +169,7 @@ internal static partial class Suite
                 var entry = s.Entries.Single(e => e.Name == "zdroj/čaj.txt");
                 Check(entry.Method == (level == CompressionLevel.NoCompression ? 0 : 8));
                 using var m = new MemoryStream();
-                s.ReadEntry(entry.Id,b => m.Write(b.Span));
+                Check(s.ReadEntry(entry.Id,b => m.Write(b.Span)).Entries == 1 && s.Verify().Entries == 4);
                 Check(SHA256.HashData(m.ToArray()).SequenceEqual(Hash("zdroj/čaj.txt")));
                 var contents = File.ReadAllBytes(job.Target);
                 Check((contents[7] & 8) != 0 && BitConverter.ToUInt16(contents,28) == 0);

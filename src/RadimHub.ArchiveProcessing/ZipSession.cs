@@ -83,7 +83,8 @@ public sealed class ZipSession : IDisposable
                 }
                 Require(bytes == e.Size && range.Remaining == 0, "Incomplete stream.");
                 Require(crc.Value == e.Crc, "Content CRC.");
-                progress?.Invoke(new(phase,total,++done));
+                done++;
+                progress?.Invoke(new(phase,total,done));
             }
             token.ThrowIfCancellationRequested();
             Require(input.Length == ArchiveBytes, "Archive changed.", Problem.Conflict);

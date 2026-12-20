@@ -25,7 +25,7 @@ internal static class Targets
     internal static void CheckNew(string path) => Choose(path,Conflict.Reject,new(StringComparer.OrdinalIgnoreCase),out _);
 }
 
-public sealed class Creation
+public sealed class Creation : IArchiveJob
 {
     private sealed record Source(string Path, string Name, bool Directory, long Length, DateTime Time, Native.Identity Id);
     private readonly ImmutableArray<Source> files;
@@ -72,6 +72,7 @@ public sealed class Creation
             string path = Absolute(separate ? Path.Combine(output, Path.GetFileName(group[0]) + ".zip") : output);
             Require(path.EndsWith(".zip",StringComparison.OrdinalIgnoreCase), path, Problem.Unsupported);
             using var held = Native.HoldParent(path);
+            Native.RequireInsensitive(held.Leaf);
             Require(!roots.Any(r => Within(path.Normalize(),r.Normalize())), path, Problem.Conflict);
             string target = Targets.Choose(path,conflict,reserved,out bool skip);
             Require(!roots.Any(r => Within(target.Normalize(),r.Normalize())),target,Problem.Conflict);
@@ -119,10 +120,11 @@ public sealed class Creation
             token.ThrowIfCancellationRequested();
             if (Skip) return new(Outcome.Skipped,Target,0,0,0,clock.Elapsed,Problem.Conflict);
             using var hold = Native.HoldParent(Target);
+            Native.RequireInsensitive(hold.Leaf);
             Require(hold.Id == parent,Target,Problem.Conflict);
             Targets.CheckNew(Target);
             string temp = Path.Combine(Path.GetDirectoryName(Target)!, $".singularity-{Guid.NewGuid():N}.tmp");
-            using var h = Native.Open(temp,0xc0010000,false,FileMode.CreateNew);
+            using var h = Native.CreateChild(hold.Leaf,temp,false,true);
             using var file = new FileStream(h,FileAccess.ReadWrite,65536);
             bool published = false;
             try
@@ -137,7 +139,7 @@ public sealed class Creation
                 Targets.CheckNew(Target);
                 Native.Identify(h,temp,false,true);
                 token.ThrowIfCancellationRequested();
-                Native.Rename(h,Target);
+                Native.Rename(h,hold.Leaf,Target);
                 published = true;
                 return new(Outcome.Completed,Target,Bytes,size,Count,clock.Elapsed);
             }
@@ -184,7 +186,8 @@ public sealed class Creation
                 }
             }
             Stable();
-            progress?.Invoke(new(Phase.Create,total,++done));
+            done++;
+            progress?.Invoke(new(Phase.Create,total,done));
         }
     }
 }

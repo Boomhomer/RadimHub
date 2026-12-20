@@ -56,6 +56,7 @@ internal static partial class Native
     {
         private readonly Stack<SafeFileHandle> held = new();
         internal Identity Id { get; private set; }
+        internal SafeFileHandle Leaf => held.Peek();
         internal void Pin(string directory)
         {
             var h = Open(directory,0x81,true);
@@ -89,14 +90,24 @@ internal static partial class Native
         catch { chain.Dispose(); throw; }
     }
 
-    internal static void Rename(SafeFileHandle h, string destination)
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationFile(SafeFileHandle h, out Status status,
+        byte[] information, uint length, int kind);
+
+    internal static void Rename(SafeFileHandle h, SafeFileHandle parent, string destination)
     {
-        byte[] name = Encoding.Unicode.GetBytes(destination);
+        byte[] name = Encoding.Unicode.GetBytes(Path.GetFileName(destination));
         int p = IntPtr.Size * 2;
         byte[] data = new byte[p+6+name.Length];
+        BitConverter.TryWriteBytes(data.AsSpan(IntPtr.Size),parent.DangerousGetHandle().ToInt64());
         BitConverter.TryWriteBytes(data.AsSpan(p),name.Length);
         name.CopyTo(data,p+4);
-        if (!SetFileInformationByHandle(h,3,data,(uint)data.Length)) throw Error(destination);
+        // FILE_RENAME_INFORMATION.ReplaceIfExists is zero. No second lookup of the parent path.
+        int status = NtSetInformationFile(h,out _,data,(uint)data.Length,10);
+        GC.KeepAlive(parent);
+        if (status < 0)
+            throw new ArchiveError(status == unchecked((int)0xc0000035) ? Problem.Conflict : Problem.Io,
+                $"{destination} (NT {status:X8})");
     }
 
     internal static void Delete(SafeFileHandle h)
