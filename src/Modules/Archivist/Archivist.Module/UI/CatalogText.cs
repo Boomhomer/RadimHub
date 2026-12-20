@@ -261,8 +261,8 @@ internal static partial class CatalogText
         if (catalog.Root["removed"] is JsonArray { Count: > 0 } removed) report.Pair("Smazáno zde", Records(removed.Count));
         report.Pair("Složka", open.Folder);
         report.Pair("Složka médií", media);
-        report.Warning("Katalogy Archivistu zatím nejsou součástí zálohy RadimNexusu a obrázky se nezálohují vůbec.");
-        if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstala 1 nedokončená složka" : $"zůstalo nedokončených složek: {unfinished}")} (.staging-…) po přerušené operaci. Archivist je nepoužívá.");
+        report.Warning("Katalog se zálohuje spolu s RadimNexusem, pokud je v záloze vybraný Archivist. Původní obrázky v záloze nejsou, zálohujte si je sami.");
+        if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstal 1 nedokončený soubor" : $"zůstalo nedokončených souborů: {unfinished}")} po přerušené operaci. Archivist je nepoužívá.");
         if (open.Report is { } facts) Import(report, facts);
         ConflictList(report, catalog.Conflicts);
         return report;

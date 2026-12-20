@@ -1,7 +1,9 @@
+using RadimHub.Archivist;
 using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir.Data;
@@ -20,7 +22,7 @@ internal static class HubComponents
 {
     public static readonly string[] Required =
         [BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer,
-         BackupComponentIds.Kalendar, BackupComponentIds.Memoir, MastermindModule.Id];
+         BackupComponentIds.Kalendar, BackupComponentIds.Memoir, MastermindModule.Id, ArchivistModule.Id];
 
     /// <param name="rozcestnikFile">Null uses the original location and mutex of Rozcestník; tests pass an isolated file.</param>
     /// <param name="xmlApproval">The local approval of the XML free text, read at every capture; null approves nothing.</param>
@@ -33,7 +35,8 @@ internal static class HubComponents
             xmlApproval ?? (() => null)),
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar)),
         new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)),
-        new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id))
+        new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id)),
+        new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id))
     ];
 
     /// <summary>
@@ -127,5 +130,17 @@ internal sealed class MastermindComponentProvider(string directory) : IComponent
     {
         registration.AddBackup(MastermindTransfer.Backup(directory));
         registration.AddRestore(MastermindTransfer.Restore(directory));
+    }
+}
+
+/// <summary>AR-07A: the catalogues of Archivist as one component with one restore target. The originals stay outside (R4, mode C).</summary>
+internal sealed class ArchivistComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => ArchivistModule.Id;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(ArchivistTransfer.Backup(directory));
+        registration.AddRestore(ArchivistTransfer.Restore(directory));
     }
 }

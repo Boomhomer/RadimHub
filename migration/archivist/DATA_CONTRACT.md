@@ -127,10 +127,11 @@ Roadmapa uvádí požadavky po skupinách, zde jsou rozepsané v pořadí textu.
 | 13 | Kořenové sekce | Sedm sekcí | Zachovat včetně neznámých | `edge-cases` |
 | 14 | Typy dokumentů | Všech pět ověřeno v kódu | Neznámý typ zachovat a zobrazit obecně | `typical`, E1 |
 | 15 | Součásti a strany | Kapitola 3 | Zachovat včetně pořadí | `typical` |
-| 16 | Připojení složky | Přes prohlížeč | Kořen složky jako místní nastavení počítače, v AR-03 parametr příkazu | `MediaTests` |
+| 16 | Připojení složky | Přes prohlížeč | Kořen složky jako místní nastavení počítače, mimo zálohu. V AR-03 parametr příkazu | `MediaTests`, `BackupTests` |
 | 17 | Náhledy | Regenerovatelné | Místní mezipaměť mimo zálohu | AR-06 |
 | 18 | GPS a směr | `null` se mění na 30 a 0 | Zachovat, dosah 0 bez směru chápat jako nenastavený | E1 |
 | 19 | Tisk | `printSettings`, `label` | Zachovat | `typical` |
 | 20 | Sémantický round-trip | Není zaručen ani v 1.7.0 | Nativní formát: přesné složení zdroje. Export pro 1.7.0: vypsané ztráty | `DocumentTests`, `LegacyTests` |
+| 21 | Uložení a záloha | Soubor JSON uživatele | Plochá složka `managed/catalogs` se seznamem katalogů, v záloze Backup V2 bajt po bajtu i s původním exportem. [AR-07a](../../docs/ARCHIVIST_AR07A.md#4-uspořádání-dat) | `BackupTests` |
 
 Na syntetických datech jsou požadavky prověřené. **Bezeztrátovost skutečného katalogu ověřena není.**

@@ -31,7 +31,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void BuildMapLayer()
     {
-        string moduleDir = Path.GetDirectoryName(_store.Root)!;
+        string moduleDir = _store.ModuleDirectory;
         _tileProvider = new OsmMapTileService(moduleDir);
         _ownsTileProvider = true;
 

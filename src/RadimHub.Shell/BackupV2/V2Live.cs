@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using RadimHub.Archivist;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -352,6 +354,12 @@ internal sealed class V2Live : V2Session
             if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Mastermind zvolte režim Nahradit.");
             using var writes = _lifecycle.EnterWriter();
             MastermindTransfer.EnsureRestoreParent(_paths.ModuleDirectory(MastermindModule.Id));
+        }
+        if (ids.Contains(ArchivistModule.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Archivist zvolte režim Nahradit.");
+            using var writes = _lifecycle.EnterWriter();
+            ArchivistTransfer.EnsureRestoreParent(_paths.ModuleDirectory(ArchivistModule.Id));
         }
         var plan = await Planner.PreviewV2Async(file, Stage, Recovery, ids, mode,
             omit ? [CalendarTransfer.LayoutTargetId] : [], choices, token: token, clock: clock).ConfigureAwait(false);

@@ -269,7 +269,7 @@ internal static partial class Program
         collection["postcardIds"] = new JsonArray("P000001"); collection["coverPostcardId"] = null; collection["updatedAt"] = Noon.ToUnixTimeMilliseconds();
         expected["removed"] = StrictJson.Parse(Utf8("""[{"id":"P000007","removedAt":"2026-12-19T12:00:00.000Z","collections":["col_00000000-0000-4000-8000-000000000001"],"covers":["col_00000000-0000-4000-8000-000000000001"],"conflicts":[]}]"""));
         Equal("", Changes(expected, OnDisk()), "differences");
-        Check(evidence == EvidenceFiles() && Store().Open("Katalog").Origin == CatalogOrigin.Edited && CatalogFolder.Verify(open.Folder).Origin == CatalogOrigin.Edited, "evidence");
+        Check(evidence == EvidenceFiles() && Store().Open("Katalog").Origin == CatalogOrigin.Edited && CatalogFolder.Verify(open.Place).Origin == CatalogOrigin.Edited, "evidence");
         Refused("recordMissing", () => Store().Commit(open, c => c.Delete("P000007", Noon)));
 
         // Links of another record and the addresses of open conflicts in the same list.
@@ -320,7 +320,7 @@ internal static partial class Program
         var store = Store();
         Equal(GalleryPreferences.Default, store.Gallery, "defaults"); Equal(null, store.MediaFolder("A"), "no folder"); Check(!Directory.Exists(At("modul")), "reading wrote something");
         string photos = At("foto", "žluťoučký kůň 📷"), others = At("jine"); Directory.CreateDirectory(photos); Directory.CreateDirectory(others);
-        store.CreateEmpty("A");
+        store.CreateEmpty("B"); store.CreateEmpty("A");
         store.Gallery = new(120, CatalogSort.NewestFirst, true);
         store.SetMediaFolder("A", photos); store.SetMediaFolder("B", others);
         var again = Store();
@@ -328,12 +328,17 @@ internal static partial class Program
         Equal($"{photos}|{others}|", $"{again.MediaFolder("A")}|{again.MediaFolder("B")}|{again.MediaFolder("C")}", "folders");
         again.SetMediaFolder("B", null); Equal(null, Store().MediaFolder("B"), "forgotten"); Equal(photos, Store().MediaFolder("A"), "the other one");
         Equal("catalog.json", Files("A"), "the catalogue knows nothing about it"); Check(!File.ReadAllText(StorePath("catalog.json", "A")).Contains("foto", StringComparison.Ordinal), "the path is in the catalogue");
-        string path = At("modul", "workspace.json");
-        File.WriteAllText(path, """{"catalog":"A","budoucnost":{"a":1},"gallery":{"cardPercent":9999,"sort":"Nesmysl","list":"ano"},"mediaFolders":5}""");
+        // The note of this computer knows the catalogue by its identity; the look of the gallery travels with the catalogues.
+        string path = At("modul", "workspace.json"), look = Managed("catalogs", "preferences.json");
+        Check(File.ReadAllText(path).Contains(store.Open("A").Id, StringComparison.Ordinal) && !File.ReadAllText(path).Contains("gallery", StringComparison.Ordinal) && !Directory.GetFiles(Managed("catalogs")).Any(f => File.ReadAllText(f).Contains("foto", StringComparison.Ordinal)), "local and portable settings are apart");
+        Refused("settingsFailed", () => store.SetMediaFolder("C", others));
+        File.WriteAllText(path, """{"catalog":"A","budoucnost":{"a":1},"mediaFolders":5}""");
+        File.WriteAllText(look, """{"budoucnost":{"a":1},"gallery":{"cardPercent":9999,"sort":"Nesmysl","list":"ano"}}""");
         Equal(new GalleryPreferences(140, CatalogSort.Id, false), Store().Gallery, "values out of range"); Equal(null, Store().MediaFolder("A"), "wrong shape");
         Store().Gallery = GalleryPreferences.Default;
-        Check(File.ReadAllText(path).Contains("budoucnost", StringComparison.Ordinal) && Store().Last == "A", "unknown settings survive");
-        File.WriteAllText(path, "{"); Equal(GalleryPreferences.Default, Store().Gallery, "damaged"); Store().Open("A"); Equal("A", Store().Last, "written again");
+        store.SetMediaFolder("A", photos);
+        Check(File.ReadAllText(path).Contains("budoucnost", StringComparison.Ordinal) && File.ReadAllText(look).Contains("budoucnost", StringComparison.Ordinal) && Store().Last == "A", "unknown settings survive");
+        File.WriteAllText(path, "{"); File.WriteAllText(look, "{"); Equal(GalleryPreferences.Default, Store().Gallery, "damaged"); Store().Open("A"); Equal("A", Store().Last, "written again");
         // While a restore blocks the profile, the look is only not remembered; a chosen folder is refused aloud.
         Store(gate: () => throw new IOException("restore")).Gallery = new(80, CatalogSort.Id, false); Equal(100, Store().Gallery.CardPercent, "blocked");
         Refused("settingsFailed", () => Store(gate: () => throw new IOException("restore")).SetMediaFolder("A", others));
@@ -345,6 +350,7 @@ internal static partial class Program
         Junction(At("foto", "odkaz"), At("mimo")); Junction(At("odkaz"), At("foto"));
         string before = Snapshot(At("foto"));
         var store = Store();
+        store.CreateEmpty("A");
         store.SetMediaFolder("A", At("foto"));
         Equal(MediaFolderState.Available, CatalogStore.CheckMediaFolder(store.MediaFolder("A")), "available");
         foreach (var (path, state) in new[]

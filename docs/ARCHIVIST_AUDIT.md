@@ -12,6 +12,8 @@ Dokument je určen uživateli k rozhodnutí, nezávislému review a autorovi AR-
 > - **Kapitola 6, E3 a kapitola 9, bezpečná cesta:** textová kontrola nestačí. Platí otevření přes handle, AR-03, kapitola 8.
 > - **Kapitola 10, výchozí automatika:** „denně, 10 záloh, 25 GB“ je chyba. Tento plán platí pro konfiguraci bez velkých dat. Kompletní záloha běží po 14 dnech, drží 3 zálohy a 30 GiB, sbírka 2,5 GB by tedy zabrala asi 7,5 GB. Limit 64 souborů je v obnově, ne ve formátu.
 > - **Kapitola 10, zrcadlo:** prostá kopie bez mazání není rovnocenná verzované záloze. Nový podklad pro R4 je v AR-03, kapitola 11.
+>
+> **Doplněno 20. 12. 2026.** R4 je schváleno: výchozí je režim C (jen katalog přes Backup V2), volitelně režim B (katalog a média do samostatného verzovaného úložiště). Prosté zrcadlo se nepoužije. Limity Backup V2 jsou znovu ověřené v kódu a katalogová část je hotová, viz [AR-07a](ARCHIVIST_AR07A.md).
 
 ## 1. Závěr
 
@@ -268,7 +270,7 @@ Náročnost je orientační na škále projektu do 10, nejde o čas. Číslován
 | **AR-06a** | Náhledy, velké zobrazení, párování, diagnostika, přejmenování podle R3 | Sbírka v řádu GB bez zásahu do originálů, paměť pod stanovenou mezí | AR-05a, R3 | Výkon dekódování | 5 |
 | **AR-06b** | Mapa, výběr polohy, editor směru | P-33 až P-36, podmínky OSM | AR-05a | Vlastní ovládací prvek | 5 |
 | **AR-06c** | Tisk štítků a záznamu | Zkušební strana na skutečné tiskárně do 1 mm | AR-05a | Okraje tiskárny | 4 |
-| **AR-07** | Backup V2 pro katalog, zrcadlo médií, obnova | Obnova na čistém profilu, výpadek při zrcadlení, originály beze změny | AR-04, AR-06a, R4 | Úpravy sdílených stránek zálohy | 5 |
+| **AR-07** | AR-07a: Backup V2 pro katalog a obnova ([hotovo](ARCHIVIST_AR07A.md)). AR-07b: verzovaná záloha médií, neschválena | Obnova na čistém profilu, výpadek při zrcadlení, originály beze změny | AR-04, AR-06a, R4 | Úpravy sdílených stránek zálohy | 5 |
 | **AR-08** | Kvalifikace podle matice, místní ověření skutečné sbírky | 47 existujících a 1 částečná položka prošly nebo mají schválenou výjimku | vše | Rozdíly skutečných dat | 4 |
 | **AR-09** | Regrese, verze, vydání | Samostatné schválení | AR-08 | Malé | 2 |
 
@@ -283,7 +285,7 @@ Po AR-05a lze katalog prakticky používat pro prohlížení. Do konce AR-08 zů
 | **R1** | Katalog v jednom JSON, nebo v SQLite? | JSON | AR-03 |
 | **R2** | Originály ponechat ve vlastní složce, nebo je kopírovat do dat aplikace? | Ponechat ve složce | AR-03 |
 | **R3** | Automatické přejmenování originálů po uložení? | Vypnout. Nabídnout ruční akci s náhledem. Jde o záměrnou odchylku od 1.7.0 | AR-06a |
-| **R4** | Zálohování obrázků? | Katalog v Backup V2, obrázky v samostatném zrcadle | AR-07 |
+| **R4** | Zálohování obrázků? | **Schváleno:** katalog v Backup V2; obrázky ve výchozím režimu C nezálohovat, v režimu B do samostatného verzovaného úložiště (AR-07b) | AR-07 |
 | **R5** | Lze místně a jen pro čtení použít skutečný export? | Ano, nejprve spustit anonymní souhrn a sdělit počty | AR-03 |
 
 **Podmínky verdiktu CONDITIONAL GO:**

@@ -6,7 +6,7 @@ using RadimHub.Storage;
 namespace RadimHub.Archivist;
 
 /// <summary>
-/// Replaces catalog.json in one step. From the first check to the replacement the catalogue folder, the writer lock, the
+/// Replaces catalog.json in one step. From the first check to the replacement the catalogue folder, the folder for unfinished files, the writer lock, the
 /// evidence of the import and the new file are held open, so nobody can write, rename or exchange them. The old catalogue is
 /// held against writing; only its name can still be given to another file, and that is compared right before the replacement.
 /// What remains is the time of that one system call: a program that does not respect the lock can exchange the name just
@@ -22,10 +22,10 @@ internal static class GuardedReplace
     internal const string Uncertain = "Není jisté, zda se změna uložila. Načtěte katalog znovu a zkontrolujte ji.";
 
     /// <param name="expected">SHA-256 of every file of the opened catalogue, see <see cref="OpenCatalog.Hashes"/>.</param>
-    internal static void Run(string folder, IReadOnlyDictionary<string, string> expected, ReadOnlySpan<byte> bytes, OutputHooks? hooks, CancellationToken token)
+    internal static void Run(CatalogPlace place, IReadOnlyDictionary<string, string> expected, ReadOnlySpan<byte> bytes, OutputHooks? hooks, CancellationToken token)
     {
-        string path = Path.Combine(folder, CatalogFolder.CatalogName), staging = $"{path}.{Guid.NewGuid():N}.tmp", sha = StrictJson.Sha256(bytes);
-        try { LocalStoragePath.Require(path, LockSuffix); } catch (IOException) { throw new PathRefusedException("link"); }
+        string folder = place.Folder, path = place.At(CatalogFolder.CatalogName), staging = place.Beside($"{CatalogFolder.CatalogName}.{Guid.NewGuid():N}.tmp"), locked = place.Beside(CatalogFolder.CatalogName + LockSuffix), sha = StrictJson.Sha256(bytes);
+        try { LocalStoragePath.Require(path); LocalStoragePath.Require(locked); } catch (IOException) { throw new PathRefusedException("link"); }
         var held = new List<SafeFileHandle>();
         FileStream? file = null;
         bool published = false;
@@ -33,12 +33,14 @@ internal static class GuardedReplace
         {
             var owner = FileHandle.Folder(folder);
             held.Add(owner);
-            // The same sidecar as DocumentFile uses, so every cooperating writer waits for its turn or is refused.
-            held.Add(FileHandle.Lock(path + LockSuffix));
+            // Every cooperating writer holds this lock, so it waits for its turn or is refused.
+            var work = FileHandle.Folder(place.Work);
+            held.Add(work);
+            held.Add(FileHandle.Lock(locked));
             foreach (string name in (string[])[CatalogFolder.SourceName, CatalogFolder.ReportName])
             {
                 if (!expected.TryGetValue(name, out string? evidence)) { RequireAbsent(name); continue; }
-                var attached = FileHandle.Read(Path.Combine(folder, name));
+                var attached = FileHandle.Read(place.At(name));
                 held.Add(attached);
                 if (FileHandle.Sha256(attached) != evidence) throw CatalogStore.ChangedOutside();
             }
@@ -53,6 +55,7 @@ internal static class GuardedReplace
                 throw new MigrationException("noSpace", "Na disku není dost místa. Původní katalog zůstal beze změny.");
             token.ThrowIfCancellationRequested();
             FileHandle.RequireFolder(owner, folder);
+            FileHandle.RequireFolder(work, place.Work);
             file = new FileStream(FileHandle.Create(staging), FileAccess.ReadWrite, 1 << 16);
             file.Write(bytes);
             file.Flush(true);
@@ -106,7 +109,7 @@ internal static class GuardedReplace
             foreach (var handle in held) handle.Dispose();
         }
 
-        void RequireAbsent(string name) { if (Path.Exists(Path.Combine(folder, name))) throw CatalogStore.ChangedOutside(); }
+        void RequireAbsent(string name) { if (Path.Exists(place.At(name))) throw CatalogStore.ChangedOutside(); }
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ internal static partial class Program
 
     private static bool Try(Action attack) { try { attack(); return true; } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; } }
     private static string Titled(OpenCatalog open) => open.Catalog.Items.First().Title;
-    private static string[] Leftovers(string name = "Katalog") => Directory.GetFiles(At("modul", "catalogs", name), "*.tmp");
+    private static string[] Leftovers(string name = "Katalog") => Directory.GetFiles(Managed(), Path.GetFileName(StorePath("*.tmp", name)));
 
     /// <summary>Runs an attack at one step of a save and returns whether the attack was possible and how the save ended.</summary>
     private static (bool Attacked, Exception? Error, OpenCatalog Mine) SaveUnder(string at, Action<string> attack, string name = "Katalog")
@@ -115,9 +115,9 @@ internal static partial class Program
     {
         StoreImport();
         Save("outside/catalog.json", Utf8("cizi"));
-        string outside = Snapshot(At("outside")), folder = At("modul", "catalogs", "Katalog");
+        string outside = Snapshot(At("outside")), folder = Managed("catalogs");
         foreach (string step in (string[])["staged", "save", "replace"])
-            foreach (string place in (string[])[folder, At("modul", "catalogs"), At("modul")])
+            foreach (string place in (string[])[folder, Managed(), At("modul")])
             {
                 bool swapped = true;
                 var (_, error, _) = SaveUnder(step, _ => swapped = Swap(place, At("outside")));
@@ -130,13 +130,13 @@ internal static partial class Program
         Refused("pathRefused", () => Store().Save(mine));
         Refused("pathRefused", () => Store().Commit(mine, _ => { }));
         Directory.Delete(folder); Directory.Move(folder + ".puvodni", folder);
-        string lockFile = StorePath("catalog.json.write.lock");
+        string lockFile = Store().Open("Katalog").Place.Beside("catalog.json.write.lock");
         File.Delete(lockFile);
         Junction(lockFile, At("outside"));
         Refused("pathRefused", () => Store().Save(mine));
         Directory.Delete(lockFile);
-        // A cooperating writer holds the same lock as DocumentFile.
-        using (new RadimHub.Storage.DocumentFile(StorePath("catalog.json")).AcquireWriter()) Refused("saveFailed", () => Store().Save(mine));
+        // A cooperating writer holds the same lock.
+        using (FileHandle.Lock(lockFile)) Refused("saveFailed", () => Store().Save(mine));
         Equal(outside, Snapshot(At("outside")), "outside");
         Store().Save(mine);
         Equal("za odkaz", Titled(Store().Open("Katalog")), "saved at last");
@@ -152,13 +152,17 @@ internal static partial class Program
         Refused("pathRefused", () => new CatalogStore(At("modul", "modul2", "hloubeji")).CreateEmpty("Katalog"));
         Directory.Delete(At("modul"));
         Directory.CreateDirectory(At("modul"));
-        Junction(At("modul", "catalogs"), At("outside"));
+        Junction(Managed(), At("outside"));
+        Refused("pathRefused", () => Store().CreateEmpty("Katalog"));
+        Directory.Delete(Managed());
+        new CatalogSet(At("modul")).Ensure(); Remove(Managed("catalogs"));
+        Junction(Managed("catalogs"), At("outside"));
         Refused("pathRefused", () => Store().CreateEmpty("Katalog"));
         string source = Save("in/a.json", Fixture("typical.json"));
         var plan = ImportPlan.Create(CatalogFolder.ReadSource(source));
         Refused("pathRefused", () => Store().Import(source, plan, plan.Id, "Katalog"));
         Equal(outside, Snapshot(At("outside")), "something was created behind the link");
-        Directory.Delete(At("modul", "catalogs"));
+        Directory.Delete(Managed("catalogs"));
         Equal("Katalog", new CatalogStore(At("modul", "hluboko", "jeste")).CreateEmpty("Katalog").Name, "missing levels of an ordinary path are created");
     }
 

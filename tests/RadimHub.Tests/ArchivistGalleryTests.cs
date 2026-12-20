@@ -56,12 +56,13 @@ internal static partial class ArchivistTests
     {
         using var env = new Env();
         using var session = new Session(env);
+        int fixedControls = All(session.View).Count();
         session.Import(Many(env, 650), "Mnoho");
         var view = session.View;
         var gallery = view.Gallery;
         Check(view.Selection.Results.Count == 650 && gallery.Pages == 3 && gallery.Count == 300 && view.FoundText == "650 záznamů" && Find<Label>(view, "ArchivistPage").Text == "1–300", $"first page {gallery.Count} {view.FoundText} {Find<Label>(view, "ArchivistPage").Text}");
         int controls = All(view).Count();
-        Check(controls < 320, $"{controls} controls");
+        Check(controls < fixedControls + 40, $"{controls} controls for 650 records, {fixedControls} for none"); // the pages of the module are fixed, records are painted
         Check(!Find<FluentButton>(view, "ArchivistPreviousPage").Enabled, "a page before the first one");
         // A range over the pages, one record out of it, the whole result.
         Choose(view, 9);
@@ -220,7 +221,7 @@ internal static partial class ArchivistTests
         {
             var view = session.View;
             Check(view.Gallery is { AsList: true, Percent: 125 } && view.Query.Sort == CatalogSort.OldestFirst && Find<FluentSlider>(view, "ArchivistCardSize").Value == 125 && Find<FluentComboBox>(view, "ArchivistSort").SelectedIndex == 2, "the look after the restart");
-            Check(!File.ReadAllText(Path.Combine(env.Module, "catalogs", "Mnoho", "catalog.json")).Contains("cardPercent", StringComparison.Ordinal), "the look is in the catalogue");
+            Check(!File.ReadAllText(CatalogFile(env, "Mnoho")).Contains("cardPercent", StringComparison.Ordinal), "the look is in the catalogue");
         }
     }
 

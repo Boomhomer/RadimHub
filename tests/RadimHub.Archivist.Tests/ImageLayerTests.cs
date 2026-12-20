@@ -250,7 +250,7 @@ internal static partial class Program
 
         // 2. Simulate crash leaving rename-journal.json on disk after physical rename (before catalog commit)
         File.Move(orig, Path.Combine(media, "P000020_front.jpg"), overwrite: false);
-        File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
+        File.WriteAllText(open.Place.Beside(ImageRenameEngine.JournalFileName), $$"""
         {
           "version": 2,
           "catalogName": "RecTest",
@@ -357,7 +357,7 @@ internal static partial class Program
         var open = store.Import(Save("rv02.json", Utf8(json)), p, p.Id, "Rv02Test");
 
         void WriteManualJournal(string mediaDir, string sha) =>
-            File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
+            File.WriteAllText(open.Place.Beside(ImageRenameEngine.JournalFileName), $$"""
             {
               "version": 2,
               "catalogName": "Rv02Test",
@@ -599,7 +599,7 @@ internal static partial class Program
         var open = store.Import(Save("rv02-sha.json", Utf8(json)), p, p.Id, "ShaCheck");
 
         void WriteJournalWithSha(string? shaLine) =>
-            File.WriteAllText(Path.Combine(open.Folder, ImageRenameEngine.JournalFileName), $$"""
+            File.WriteAllText(open.Place.Beside(ImageRenameEngine.JournalFileName), $$"""
             {
               "version": 2,
               "catalogName": "ShaCheck",

@@ -111,6 +111,17 @@ Calendar s časovanými událostmi (RH-077) převede `Modules\Kalendar\calendar.
 
 Při více počítačích aktualizujte všechny dřív, než začnete používat časované události. Kopie se automaticky nemažou; starší kopie můžete odstranit, až se ke starší verzi nebudete vracet.
 
+## Katalogy Archivistu (AR-07A, zatím nevydáno)
+
+Záloha V2 obsahuje všechny katalogy Archivistu. **Původní obrázky neobsahuje**, složku s nimi zálohujte zvlášť.
+
+- **Záloha skončila chybou a zmiňuje katalog Archivistu.** Katalog je poškozený nebo v něm neskončilo přejmenování obrázků. Archiv nevznikl. Obnovte katalog ze starší zálohy, nebo zálohujte ostatní moduly bez Archivistu.
+- **Automatický plán uložený dříve** Archivist neobsahuje. Přidejte ho na stránce Automatické zálohy a plán uložte.
+- **Obnova umí jen Nahradit místní data.** Katalogy, které v záloze nejsou, se odstraní, náhled je počítá předem. Poškozené místní katalogy obnově nebrání.
+- **Po obnově na jiném počítači** zvolte v Archivistu znovu složku médií. Nastavení počítače záloha nepřenáší.
+
+Složky `Modules\Archivist\managed` a její soubory ručně nekopírujte ani nepřejmenovávejte. Uspořádání a kontrakty popisuje [AR-07A](ARCHIVIST_AR07A.md).
+
 ## Jednosměrná migrace katalogu XML v14 → v15
 
 RH-050 při prvním otevření XML Feed Exploreru převede katalog `feed.db` ze schématu 14 na schéma 15. Migrace probíhá pod branou zápisů a nemění obsah katalogu. Před ní RadimHub vytvoří a ověří ochrannou kopii stavu v14 v `Recovery\catalog-migration`.

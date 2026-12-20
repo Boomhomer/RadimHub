@@ -11,14 +11,39 @@ public sealed record GalleryPreferences(int CardPercent, CatalogSort Sort, bool 
 {
     public static readonly GalleryPreferences Default = new(100, CatalogSort.Id, false);
     public const int SmallestCard = 80, LargestCard = 140;
+
+    internal static GalleryPreferences Read(JsonObject note)
+    {
+        var gallery = note["gallery"] as JsonObject;
+        var sort = StrictJson.Text(gallery?["sort"]) is { } text && Enum.TryParse(text, out CatalogSort known) && Enum.IsDefined(known) ? known : CatalogSort.Id;
+        int percent = StrictJson.Kind(gallery?["cardPercent"]) == JsonValueKind.Number && int.TryParse(gallery!["cardPercent"]!.ToJsonString(), NumberStyles.None, CultureInfo.InvariantCulture, out int size)
+            ? Math.Clamp(size, SmallestCard, LargestCard) : 100;
+        return new(percent, sort, StrictJson.Kind(gallery?["list"]) == JsonValueKind.True);
+    }
+
+    internal void Write(JsonObject note)
+    {
+        if (note["gallery"] is not JsonObject gallery) note["gallery"] = gallery = [];
+        gallery["cardPercent"] = CardPercent; gallery["sort"] = Sort.ToString(); gallery["list"] = AsList;
+    }
+}
+
+/// <summary>R4. C is the default: RadimNexus backs up the catalogue, the originals are the user's own care. B adds the media.</summary>
+public enum MediaBackupMode { CatalogOnly, CatalogAndMedia }
+
+/// <param name="Folder">The folder for the backups of the media on this computer. It is remembered also while the mode is C.</param>
+public sealed record MediaBackupSettings(MediaBackupMode Mode, string? Folder)
+{
+    public static readonly MediaBackupSettings Default = new(MediaBackupMode.CatalogOnly, null);
 }
 
 public enum MediaFolderState { NotSet, Available, Missing, Refused, NoAccess }
 
 /// <summary>
-/// workspace.json: what belongs to this computer and not to any catalogue. The last catalogue, the look of the gallery and
-/// the folder with the originals of each catalogue. It is never exported with a catalogue, and losing it loses no data: a
-/// missing or damaged file means the defaults. Unknown members survive.
+/// workspace.json: what belongs to this computer and not to any catalogue. The last catalogue, the folder with the originals
+/// of each catalogue by its ID and the choice of the media backup (R4). It is never exported or backed up with a catalogue,
+/// so a restore neither brings a path of another computer nor changes one that works here. Losing it loses no data: a missing
+/// or damaged file means the defaults. Unknown members survive.
 /// </summary>
 internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
 {
@@ -55,23 +80,30 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     internal string? Last => StrictJson.Text(Read()["catalog"]);
     internal bool Remember(string name) => Last == name || Write(note => note["catalog"] = name);
 
-    internal GalleryPreferences Gallery
+    /// <summary>Anything that is not exactly a known choice means the default, so damage can never switch the media backup on.</summary>
+    internal MediaBackupSettings MediaBackup
     {
         get
         {
-            var gallery = Read()["gallery"] as JsonObject;
-            var sort = StrictJson.Text(gallery?["sort"]) is { } text && Enum.TryParse(text, out CatalogSort known) && Enum.IsDefined(known) ? known : CatalogSort.Id;
-            int percent = StrictJson.Kind(gallery?["cardPercent"]) == JsonValueKind.Number && int.TryParse(gallery!["cardPercent"]!.ToJsonString(), NumberStyles.None, CultureInfo.InvariantCulture, out int size)
-                ? Math.Clamp(size, GalleryPreferences.SmallestCard, GalleryPreferences.LargestCard) : 100;
-            return new(percent, sort, StrictJson.Kind(gallery?["list"]) == JsonValueKind.True);
+            var backup = Read()["mediaBackup"] as JsonObject;
+            string? folder = StrictJson.Text(backup?["folder"]) is { } path && Path.IsPathFullyQualified(path) ? path : null;
+            return new(StrictJson.Text(backup?["mode"]) == ModeB && folder != null ? MediaBackupMode.CatalogAndMedia : MediaBackupMode.CatalogOnly, folder);
         }
     }
 
-    internal bool SetGallery(GalleryPreferences value) => Write(note =>
+    private const string ModeB = "catalogAndMedia", ModeC = "catalogOnly";
+
+    internal bool SetMediaBackup(MediaBackupSettings value)
     {
-        if (note["gallery"] is not JsonObject gallery) note["gallery"] = gallery = [];
-        gallery["cardPercent"] = value.CardPercent; gallery["sort"] = value.Sort.ToString(); gallery["list"] = value.AsList;
-    });
+        if (!Enum.IsDefined(value.Mode) || value.Folder != null && !Path.IsPathFullyQualified(value.Folder) || value.Mode == MediaBackupMode.CatalogAndMedia && value.Folder == null)
+            throw new ArgumentException("Záloha médií vyžaduje úplnou cestu ke složce.", nameof(value));
+        return Write(note =>
+        {
+            if (note["mediaBackup"] is not JsonObject backup) note["mediaBackup"] = backup = [];
+            backup["mode"] = value.Mode == MediaBackupMode.CatalogAndMedia ? ModeB : ModeC;
+            if (value.Folder == null) backup.Remove("folder"); else backup["folder"] = value.Folder;
+        });
+    }
 
     internal string? MediaFolder(string catalog) => StrictJson.Text((Read()["mediaFolders"] as JsonObject)?[catalog]);
 

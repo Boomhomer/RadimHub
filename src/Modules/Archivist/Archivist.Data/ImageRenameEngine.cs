@@ -298,7 +298,7 @@ public static class ImageRenameEngine
         public bool TouchedDisk;
     }
 
-    public static bool HasPendingJournal(OpenCatalog open) => File.Exists(Path.Combine(open.Folder, JournalFileName));
+    public static bool HasPendingJournal(OpenCatalog open) => File.Exists(open.Place.Beside(JournalFileName));
 
     /// <summary>
     /// Executes all <see cref="RenameItemStatus.Ready"/> items in <paramref name="plan"/>.
@@ -328,7 +328,7 @@ public static class ImageRenameEngine
 
         using var root = MediaRoot.Open(mediaFolder);
         string fullRoot = root.FullPath;
-        string journalPath = Path.Combine(open.Folder, JournalFileName);
+        string journalPath = open.Place.Beside(JournalFileName);
 
         var outcomes = new List<ImageRenameOutcome>(plan.Items.Count);
         foreach (var item in plan.Items.Where(i => i.Status != RenameItemStatus.Ready))
@@ -657,7 +657,7 @@ public static class ImageRenameEngine
     /// </summary>
     public static RenameRecoveryResult RecoverPendingJournal(CatalogStore store, OpenCatalog open, string mediaFolder)
     {
-        string journalPath = Path.Combine(open.Folder, JournalFileName);
+        string journalPath = open.Place.Beside(JournalFileName);
         if (!File.Exists(journalPath))
             return new(HadJournal: false, Resolved: true, open, 0, 0, "Žádný nedokončený záznam přejmenování neexistuje.");
 

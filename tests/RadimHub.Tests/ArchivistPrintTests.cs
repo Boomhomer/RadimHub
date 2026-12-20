@@ -467,7 +467,7 @@ internal static partial class ArchivistTests
         File.WriteAllBytes(Path.Combine(media, "P000003_front.jpg"), File.ReadAllBytes(Path.Combine(media, "P000001_front.jpg"))[..60_000]);
         Scan(Path.Combine(media, "P000003_back.jpg"), 1000, 700, Color.Ivory);
         view.Store.SetMediaFolder("Obrázky", media);
-        string catalogs = Path.Combine(env.Module, "catalogs"), originals = Snapshot(media), catalog = Snapshot(catalogs);
+        string catalogs = Held(env), originals = Snapshot(media), catalog = Snapshot(catalogs);
 
         Func<string> Open(string id, Action<RecordPrintDialog> drive)
         {

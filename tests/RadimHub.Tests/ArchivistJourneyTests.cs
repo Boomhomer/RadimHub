@@ -19,7 +19,7 @@ internal static partial class ArchivistTests
         {
             var view = session.View;
             session.Import(env.Copy("typical.json"), "Sbírka");
-            string catalogs = Snapshot(Path.Combine(env.Module, "catalogs"));
+            string catalogs = Snapshot(Held(env));
             using (var menu = view.BuildMenu()) Check(menu.Items.Find("ArchivistMenuMedia", false).Single().Enabled, "the menu");
             string shown = "", path = "";
             void Choose(string? folder, Action<MediaDialog>? inspect = null, string button = "ArchivistMediaBrowse")
@@ -46,7 +46,7 @@ internal static partial class ArchivistTests
             view.Navigate(true);
             Pump(() => view.Diagnostics.Report.ToString().Contains(photos + " – dostupná", StringComparison.Ordinal));
             // The setting belongs to one catalogue of this computer: the catalogue and its export know nothing of it.
-            Check(catalogs == Snapshot(Path.Combine(env.Module, "catalogs")) && File.ReadAllText(settings).Contains("mediaFolders", StringComparison.Ordinal), "the catalogue changed");
+            Check(catalogs == Snapshot(Held(env)) && File.ReadAllText(settings).Contains("mediaFolders", StringComparison.Ordinal), "the catalogue changed");
             view.PickFolder = _ => env.Root; session.Await(view.ExportCopy());
             Check(Directory.GetDirectories(env.Root, "Sbírka – export*").Single() is { } export && Directory.GetFiles(export, "*", SearchOption.AllDirectories).All(f => !File.ReadAllText(f).Contains("Fotografie – ", StringComparison.Ordinal)), "the export knows the folder");
             session.Import(env.Copy("typical.json"), "Jiná");
@@ -102,7 +102,7 @@ internal static partial class ArchivistTests
         using var env = new Env();
         string evidence, imported;
         System.Text.Json.Nodes.JsonNode before;
-        string[] Evidence() => [.. Snapshot(Path.Combine(env.Module, "catalogs", "Sbírka")).Split('\n').Where(l => !l.StartsWith("catalog.json", StringComparison.Ordinal))];
+        string[] Evidence() => [.. Snapshot(Held(env)).Split('\n').Where(l => l.Contains(".source.json ", StringComparison.Ordinal) || l.Contains(".import-report.json ", StringComparison.Ordinal))];
         using (var session = new Session(env))
         {
             var view = session.View;

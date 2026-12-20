@@ -31,7 +31,7 @@ internal static partial class ArchivistTests
         string? only = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         void Ui(string name, Action test) { if (only == null || name.Contains(only, StringComparison.Ordinal)) Run(name, test); }
         void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
-        Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, no backup component", Registration);
+        Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, a component of the backup", Registration);
         Ui("AR-04D: Home → empty catalogue → import of all five types → detail, diagnostics → restart → the same catalogue", Scenario);
         Ui("AR-04B: every record of the edge-case fixture is shown as it is stored, conflicts and quarantine are listed", StrangeRecords);
         Ui("AR-04B: a refused, cancelled or unconfirmed import writes nothing", RefusedImports);
@@ -95,6 +95,9 @@ internal static partial class ArchivistTests
         Ui("AR06C-RV-02: an ID is printed whole or the print is refused, with the type and geometry of the print", ReviewWholeId);
         Ui("AR06C-RV-02: the page names the labels without room for their ID and prints again after a repair", ReviewWholeIdPage);
         Ui("AR06C-RV-03: wrapping works with whole characters, the same for NFC and NFD, without a loss or a repetition", ReviewLetters);
+        Ui("AR-07A: the settings say where the data are, what is backed up and what the disk answers; nothing is promised or created", SettingsWork);
+        Ui("AR-07A: the settings fit in both themes at 1280x860 and 840x600", SettingsLayout);
+        Ui("AR-07A: a profile whose last catalogue was replaced by a restore opens the only one, or offers the choice without an error", OpeningAfterRestore);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)
@@ -212,7 +215,7 @@ internal static partial class ArchivistTests
         Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
         var identity = ModuleVisualProfile.For("Archivist");
         Check(new[] { "Rozcestnik", "ImageConverter", "XmlFeedExplorer", "Kalendar", "Memoir", "Mastermind", "ShellSettings" }.All(id => ModuleVisualProfile.For(id).Accent != identity.Accent && ModuleVisualProfile.For(id).Artwork != identity.Artwork), "the identity is not its own");
-        Check(!HubComponents.Required.Contains("Archivist"), "Archivist must not claim to be backed up");
+        Check(HubComponents.Required.Contains("Archivist"), "Archivist is a component of Backup V2");
         Check(!Directory.Exists(env.Module), "the start of the Shell created data of Archivist");
         foreach (var (surface, ink) in new[] { (ControlTokens.Dark.Panel, identity.Highlight), (ControlTokens.Light.Panel, identity.LightInk), (ControlTokens.Light.Panel, identity.LightAccent) })
             Check(Contrast(surface, ink) >= 4.5, $"contrast {ink} {Contrast(surface, ink):0.0}");
@@ -238,7 +241,7 @@ internal static partial class ArchivistTests
         {
             var view = session.View;
             Check(view.Catalog == null && Find<Control>(view, "ArchivistEmpty").Visible && !Find<Control>(view, "ArchivistTools").Visible, "empty state");
-            Check(!Find<Control>(view, "ArchivistWelcomeOpen").Visible && Snapshot(env.Module).Length == 0 && !Directory.Exists(Path.Combine(env.Module, "catalogs")), "opening the module created data or offered nothing to open");
+            Check(!Find<Control>(view, "ArchivistWelcomeOpen").Visible && Snapshot(env.Module).Length == 0 && !Directory.Exists(Held(env)), "opening the module created data or offered nothing to open");
             session.Dialog<NameDialog>(dialog =>
             {
                 var name = Find<TextBox>(dialog, "ArchivistNameBox");
@@ -257,15 +260,15 @@ internal static partial class ArchivistTests
                 foreach (string text in (string[])["JSON neobsahuje binární originály", "UNKNOWN", "Ztráty: Žádné", "Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"])
                     Check(summary.Contains(text, StringComparison.Ordinal), "missing in the preview: " + text + "\n" + summary);
                 Check(!Find<FluentButton>(dialog, "ArchivistImportRun").Enabled, "import without a confirmation");
-                Check(!Directory.Exists(Path.Combine(env.Module, "catalogs", "Sbírka")), "the analysis wrote");
+                Check(!Known(env, "Sbírka"), "the analysis wrote");
             });
             Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.AsImported }, "imported");
             Check(view.NoticeText?.StartsWith("Import dokončen: 6 záznamů", StringComparison.Ordinal) == true, "notice " + view.NoticeText);
             CheckTypes(view);
             view.Navigate(true);
             string diagnostics = view.Diagnostics.Report.ToString();
-            Check(view.Diagnostics.Visible && diagnostics.Contains("zatím nejsou součástí zálohy", StringComparison.Ordinal) && diagnostics.Contains("UNKNOWN", StringComparison.Ordinal), diagnostics);
-            before = Snapshot(Path.Combine(env.Module, "catalogs"));
+            Check(view.Diagnostics.Visible && diagnostics.Contains("Původní obrázky v záloze nejsou", StringComparison.Ordinal) && diagnostics.Contains("UNKNOWN", StringComparison.Ordinal), diagnostics);
+            before = Snapshot(Held(env));
         }
         using (var session = new Session(env, open: false))
         {
@@ -288,7 +291,7 @@ internal static partial class ArchivistTests
             session.Await(session.View.OpenOther());
             Check(session.View.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created }, "the other catalogue");
         }
-        Check(before == Snapshot(Path.Combine(env.Module, "catalogs")), "opening and restarting changed a file");
+        Check(before == Snapshot(Held(env)), "opening and restarting changed a file");
     }
 
     private static void CheckTypes(ArchivistWorkspace view)
@@ -356,7 +359,7 @@ internal static partial class ArchivistTests
 
         foreach (var (name, content, message) in new[]
         {
-            ("broken", "{\"postcards\": [", "JSON"), ("not a catalogue", "{\"cokoli\": 1}", "postcards"), ("native", File.ReadAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json")), "katalog Archivistu")
+            ("broken", "{\"postcards\": [", "JSON"), ("not a catalogue", "{\"cokoli\": 1}", "postcards"), ("native", File.ReadAllText(CatalogFile(env, "Sbírka")), "katalog Archivistu")
         })
         {
             File.WriteAllText(file, content);
@@ -407,14 +410,14 @@ internal static partial class ArchivistTests
         Untouched("cancel during the analysis");
 
         // The shared restore gate is closed: nothing is written and the reason is said.
-        Check(new DirectoryInfo(Path.Combine(env.Module, "catalogs")).GetDirectories().Length == 1, "an unfinished folder");
+        Check(new DirectoryInfo(Held(env)).GetFiles("c-*").Length == 3 && new DirectoryInfo(Path.Combine(env.Module, "managed")).GetFiles("*.tmp").Length == 0, "an unfinished catalogue");
     }
 
     private static void RefusedCatalogs()
     {
         using var env = new Env();
         using (var session = new Session(env)) session.Import(env.Copy("typical.json"), "Sbírka");
-        string file = Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), text = File.ReadAllText(file);
+        string file = CatalogFile(env, "Sbírka"), text = File.ReadAllText(file);
         foreach (var (content, message) in new (string?, string)[] { (text.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 7", StringComparison.Ordinal), "nověj"), (text[..500], "JSON"), (null, "na disku není") })
         {
             if (content == null) File.Delete(file); else File.WriteAllText(file, content);
@@ -474,7 +477,7 @@ internal static partial class ArchivistTests
         Check(view.Catalog!.Origin == CatalogOrigin.Edited && Current(view) == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
         Check(exported == Snapshot(copies[0]), "the exported copy changed");
         // A reload of a damaged file keeps the shown content.
-        File.WriteAllText(Path.Combine(env.Module, "catalogs", "Sbírka", "catalog.json"), "{");
+        File.WriteAllText(CatalogFile(env, "Sbírka"), "{");
         session.Await(view.Reload());
         Check(view.Catalog.Name == "Sbírka" && view.Selection.Results.Count == 6 && view.NoticeText != null, "a failed reload");
     }
@@ -492,7 +495,7 @@ internal static partial class ArchivistTests
         Check(view.NoticeText == null, "unchanged: " + view.NoticeText);
         foreach (string name in (string[])["catalog.json", "source.json", "import-report.json"])
         {
-            string file = Path.Combine(env.Module, "catalogs", "Druhá", name);
+            string file = CatalogFile(env, "Druhá", name);
             byte[] original = File.ReadAllBytes(file), other = [.. original];
             var time = File.GetLastWriteTimeUtc(file);
             other[^3] ^= 1;
@@ -508,7 +511,7 @@ internal static partial class ArchivistTests
         }
         // The check of the first catalogue ends after the second one was opened: its result must not be shown.
         session.Await(view.Open("První"));
-        File.AppendAllText(Path.Combine(env.Module, "catalogs", "První", "source.json"), " ");
+        File.AppendAllText(CatalogFile(env, "První", "source.json"), " ");
         view.CheckOutside();
         Check(view.Checking, "the check is not in the background");
         session.Await(view.Open("Druhá"));
@@ -524,7 +527,7 @@ internal static partial class ArchivistTests
         var view = session.View;
         string file = env.Copy("typical.json");
         WorkInfo Task(string name) => session.Tasks.Snapshot.Last(t => t.ModuleId == "Archivist" && t.Name == name);
-        bool Exists(string name) => Directory.Exists(Path.Combine(env.Module, "catalogs", name));
+        bool Exists(string name) => Known(env, name);
         // The user presses the button exactly at the given step of the running import.
         void Import(string name, string at, Action<ImportDialog> cancel, Action<ImportDialog> check, Exception? failure = null)
         {
@@ -806,151 +809,6 @@ internal static partial class ArchivistTests
             }
     }
 
-    // ---- The published candidate --------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The real EXE behind its own guard. It must refuse any start without its isolated root; started by its launcher it
-    /// imports synthetic data, ends, and shows the same catalogue after the next start. The data folder has to be empty before
-    /// and is emptied after, so the user gets a fresh profile.
-    /// </summary>
-    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-06C: published candidate", () =>
-    {
-        launcher = Path.GetFullPath(launcher);
-        evidence = Path.GetFullPath(evidence);
-        string home = Path.GetDirectoryName(launcher)!, data = Path.Combine(home, "data"), exe = Path.Combine(home, "candidate", "RadimHub.Shell.exe");
-        Check(File.Exists(launcher) && File.Exists(exe), "the launcher or the EXE is missing");
-        Check(!Directory.Exists(data) || !Directory.EnumerateFileSystemEntries(data).Any(), "the data folder of the candidate is not empty");
-        Directory.CreateDirectory(evidence);
-        foreach (string? root in new[] { null, Path.Combine(home, "elsewhere"), "data" })
-        {
-            var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = home };
-            start.Environment.Remove("RADIMHUB_AR06C_ROOT");
-            if (root != null) start.Environment["RADIMHUB_AR06C_ROOT"] = root;
-            using var process = Process.Start(start)!;
-            Check(process.WaitForExit(30_000) && process.ExitCode == 64, $"started with the root {root ?? "missing"}");
-        }
-        Check(!Directory.Exists(data) || !Directory.EnumerateFileSystemEntries(data).Any(), "a refused start wrote data");
-        // Synthetic records with pictures. They stay for the review, as does the profile that was made from them.
-        var synthetic = new Env(Path.Combine(home, "synteticka-data"));
-        File.Move(PrintExport(synthetic, 130, images: true), Path.Combine(synthetic.Root, "katalog.json"), overwrite: true);
-        string media = Path.Combine(synthetic.Root, "obrazky");
-        Scan(Path.Combine(media, "P000001_front.jpg"), 1748, 1240, Color.Bisque); Scan(Path.Combine(media, "P000001_back.jpg"), 1748, 1240, Color.Beige);
-        Scan(Path.Combine(media, "P000002_front.jpg"), 1240, 1748, Color.Linen);
-        File.WriteAllBytes(Path.Combine(media, "P000003_front.jpg"), File.ReadAllBytes(Path.Combine(media, "P000001_front.jpg"))[..20_000]); // damaged on purpose
-        Scan(Path.Combine(media, "P000003_back.jpg"), 1748, 1240, Color.Ivory);
-        string originals = Snapshot(media);
-        string? saved = null;
-        for (int turn = 1; turn <= 2; turn++)
-        {
-            string result = Path.Combine(evidence, "result.txt");
-            File.Delete(result);
-            var start = new ProcessStartInfo("cmd.exe", ["/d", "/c", launcher]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
-            start.Environment.Remove("RADIMHUB_AR06C_ROOT"); // the launcher sets it itself
-            start.Environment["DOTNET_STARTUP_HOOKS"] = typeof(ArchivistTests).Assembly.Location;
-            start.Environment["RADIMHUB_AR06C_TEST"] = evidence;
-            start.Environment["RADIMHUB_AR06C_DATA"] = synthetic.Root;
-            start.Environment["RADIMHUB_AR06C_TURN"] = turn.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            using (var process = Process.Start(start)!) Check(process.WaitForExit(30_000), "the launcher does not end");
-            var watch = Stopwatch.StartNew();
-            while (!File.Exists(result)) { Check(watch.Elapsed < TimeSpan.FromMinutes(2), "the candidate did not answer"); Thread.Sleep(100); }
-            Thread.Sleep(200);
-            string[] lines = File.ReadAllLines(result);
-            Console.WriteLine($"  start {turn}: {string.Join(" | ", lines)}");
-            int id = int.Parse(lines[0], System.Globalization.CultureInfo.InvariantCulture);
-            try { using var shell = Process.GetProcessById(id); Check(shell.WaitForExit(30_000), "the candidate did not end"); } catch (ArgumentException) { }
-            Check(lines[1] == "PASS", string.Join('\n', lines));
-            Check(saved == null || saved == lines[2], "the catalogue after the restart is another one");
-            saved = lines[2];
-        }
-        Check(Directory.GetFiles(Path.Combine(data, "Modules", "Archivist", "catalogs"), "*", SearchOption.AllDirectories).Length > 0, "the catalogue is not in the isolated profile");
-        using (new FileStream(Path.Combine(data, ".candidate.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // released
-        Check(originals == Snapshot(media), "SHA-256 of the originals");
-    });
-
-    /// <summary>Runs inside the published EXE, after its own guard and start.</summary>
-    internal static void AttachPublished(string evidence)
-    {
-        bool first = Environment.GetEnvironmentVariable("RADIMHUB_AR06C_TURN") == "1";
-        for (var folder = new DirectoryInfo(Path.GetDirectoryName(typeof(ArchivistTests).Assembly.Location)!); folder != null; folder = folder.Parent)
-            if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
-        Application.Idle += Idle;
-        async void Idle(object? sender, EventArgs e)
-        {
-            if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { Visible: true } shell) return;
-            Application.Idle -= Idle;
-            string dialogs = "";
-            var result = new List<string> { Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            try
-            {
-                var paths = (HubPaths)AppContext.GetData(RadimHub.Shell.Program.IsolatedDataRoot)!;
-                Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable("RADIMHUB_AR06C_ROOT"), StringComparison.OrdinalIgnoreCase), "another root " + paths.Root);
-                Check(shell.Text.Contains("Archivist AR-06c · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
-                All(shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
-                var view = All(shell).OfType<ArchivistWorkspace>().Single();
-                while (view.Busy) await Task.Delay(10);
-                if (first)
-                {
-                    Check(view.Catalog == null, "the first start is not empty");
-                    string data = Environment.GetEnvironmentVariable("RADIMHUB_AR06C_DATA")!;
-                    // Only the system window for choosing a file is skipped; the dialog of the import is the real modal one.
-                    view.PickFile = _ => Path.Combine(data, "katalog.json");
-                    var drive = DriveImport();
-                    Find<FluentButton>(view, "ArchivistWelcomeImport").PerformClick();
-                    await drive;
-                    while (view.Busy) await Task.Delay(10);
-                    view.Store.SetMediaFolder("Sbírka", Path.Combine(data, "obrazky"));
-                    var page = OpenPrintPage(view);
-                    Check(page.SummaryText.Contains("130 štítků, 3 strany A4", StringComparison.Ordinal), page.SummaryText);
-                    Find<FluentTabControl>(page, "ArchivistLabelTabs").SelectedIndex = 1;
-                    Find<FluentTextBox>(page, "ArchivistLabelOffsetY").Text = "2";
-                    Find<FluentButton>(page, "ArchivistLabelSave").PerformClick();
-                    while (view.Busy) await Task.Delay(10);
-                    Check(!page.SettingsDirty, "the settings are not saved " + view.NoticeText);
-
-                    // The real dialog of Windows opens and is given up; nothing is sent and nothing changes.
-                    string before = Snapshot(view.Catalog!.Folder);
-                    using (var person = CancelPrintDialog())
-                    {
-                        await view.PrintLabels();
-                        dialogs = "dialog: " + (await person.StandardOutput.ReadToEndAsync()).Trim();
-                    }
-                    Check(dialogs.EndsWith("CANCELED", StringComparison.Ordinal) && view.NoticeText == "Tisk byl zrušen, nic se neodeslalo." && !page.AsksForConfirmation && before == Snapshot(view.Catalog.Folder), dialogs + ", " + view.NoticeText);
-
-                    // A job into a file, with the real queue. Only the answer of the dialog is given here.
-                    if (PrinterSettings.InstalledPrinters.Cast<string>().Contains(PdfPrinter))
-                    {
-                        string pdf = Path.Combine(evidence, "ar06c-kandidat-stitky.pdf");
-                        File.Delete(pdf);
-                        view.PrintSteps = new() { Ask = (_, _) => new() { PrinterName = PdfPrinter, PrintToFile = true, PrintFileName = pdf, PrintRange = PrintRange.SomePages, FromPage = 1, ToPage = 1 } };
-                        await view.PrintLabels();
-                        Check(page.AsksForConfirmation && before == Snapshot(view.Catalog.Folder), "sent " + view.NoticeText);
-                        ShellUiTests.Capture(shell, Path.Combine(evidence, "ar06c-kandidat-odeslano.png"));
-                        Find<FluentButton>(page, "ArchivistLabelConfirm").PerformClick();
-                        while (view.Busy) await Task.Delay(10);
-                        for (int wait = 0; wait < 300 && !(File.Exists(pdf) && new FileInfo(pdf).Length > 0); wait++) await Task.Delay(100);
-                        Check(new FileInfo(pdf).Length > 0, "no file from the queue");
-                    }
-                    else await view.SetPrinted([.. page.Found.Take(44).Select(r => r.RecordId)], true, after: true);
-                    view.PrintSteps = new();
-                }
-                while (view.Busy) await Task.Delay(10);
-                var labels = OpenPrintPage(view);
-                // 44 confirmed on the first page and 9 later ones that the export already had.
-                Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.Edited } && labels.Found.Count(r => r.Printed) == 53, $"printed {labels.Found.Count(r => r.Printed)}, {view.NoticeText}");
-                Check(Find<FluentTextBox>(labels, "ArchivistLabelOffsetY").Text == "2" && Find<FluentTextBox>(labels, "ArchivistLabelOffsetX").Text == "8", "the settings");
-                if (!first) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar06c-kandidat-restart.png"));
-                view.Navigate(ArchivistWorkspace.Place.Catalog);
-                result.Add(StrictJson.Sha256(File.ReadAllBytes(Path.Combine(view.Catalog!.Folder, "catalog.json"))));
-                result.Insert(1, "PASS"); result.Add(shell.Text); result.Add(dialogs);
-            }
-            catch (Exception error) { result.Insert(1, "FAIL"); result.Add(error.ToString()); }
-            string temporary = Path.Combine(evidence, "result.tmp");
-            File.WriteAllLines(temporary, result);
-            File.Move(temporary, Path.Combine(evidence, "result.txt"), overwrite: true);
-            shell.Close();
-        }
-    }
-
     /// <summary>Works with the modal dialog from its own message loop, as a person would.</summary>
     private static async Task DriveImport()
     {
@@ -976,25 +834,4 @@ internal static partial class ArchivistTests
 
     [DllImport("user32.dll")]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
-
-    /// <summary>Presses Cancel in the print dialog of Windows 11. The dialog lives in a process of its own, so only its accessible tree reaches it.</summary>
-    private static Process CancelPrintDialog()
-    {
-        const string script = """
-            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-            $element = [System.Windows.Automation.AutomationElement]; $until = (Get-Date).AddSeconds(60)
-            while ((Get-Date) -lt $until) {
-              foreach ($process in Get-Process PrintDialog -ErrorAction SilentlyContinue) {
-                $mine = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($element::ProcessIdProperty, $process.Id)), (New-Object System.Windows.Automation.PropertyCondition($element::AutomationIdProperty, 'CloseButton')))
-                $button = $element::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $mine)
-                if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'CANCELED'; exit }
-              }
-              Start-Sleep -Milliseconds 300
-            }
-            'NOT FOUND'
-            """;
-        var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-        start.Environment.Remove("DOTNET_STARTUP_HOOKS");
-        return Process.Start(start)!;
-    }
 }

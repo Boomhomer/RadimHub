@@ -11,7 +11,7 @@ namespace RadimHub.Modules.Archivist.UI;
 /// </summary>
 internal sealed partial class ArchivistWorkspace
 {
-    internal enum Place { Catalog, Map, Collections, Tags, Places, Labels, Stats, Diagnostics }
+    internal enum Place { Catalog, Map, Collections, Tags, Places, Labels, Stats, Diagnostics, Settings }
 
     private const int MostPlaceBytes = 16 << 20;
     private readonly ModuleNavigationItem _collectionsItem = new("Kolekce", "\uE8B7") { Name = "ArchivistNavCollections" };
@@ -91,13 +91,16 @@ internal sealed partial class ArchivistWorkspace
 
     internal void Navigate(Place place)
     {
-        if (_catalog == null) return;
+        // The settings belong to the module, so they are there also before the first catalogue; from them leads a way back.
+        if (_catalog == null && place != Place.Settings && _place != Place.Settings) return;
         if (_place == Place.Map && place != Place.Map) LeaveMap();
+        if (_place == Place.Settings && place != Place.Settings) _settingsPage.Stop();
         bool wishlist = place == Place.Catalog && _place == Place.Catalog && _query.Wanted == true;
         _place = place;
         ShowManager();
         ShowState();
         if (place == Place.Diagnostics) ShowMedia();
+        if (place == Place.Settings) ShowSettings();
         Manager?.FocusList();
         if (wishlist) Ask(_query with { Wanted = null }); // from the Wishlist back to the whole catalogue
     }
@@ -121,7 +124,7 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>Navigates to a page after deciding any unfinished draft.</summary>
     internal async Task<bool> NavigateGuarded(Place place)
     {
-        if (_catalog == null || Blocked || !await LeaveDraft()) return false;
+        if (_catalog == null && place != Place.Settings || Blocked || !await LeaveDraft()) return false;
         Navigate(place);
         return true;
     }
@@ -141,7 +144,7 @@ internal sealed partial class ArchivistWorkspace
     private void ShowNavigation()
     {
         bool open = _catalog != null, wishlist = _place == Place.Catalog && _query.Wanted == true;
-        _catalogItem.IsSelected = !open || _place == Place.Catalog && !wishlist;
+        _catalogItem.IsSelected = !open && _place != Place.Settings || _place == Place.Catalog && !wishlist;
         _mapItem.IsSelected = open && _place == Place.Map;
         _wishlistItem.IsSelected = open && wishlist;
         _collectionsItem.IsSelected = open && _place == Place.Collections;
@@ -150,6 +153,7 @@ internal sealed partial class ArchivistWorkspace
         _printItem.IsSelected = open && _place == Place.Labels;
         _statsItem.IsSelected = open && _place == Place.Stats;
         _diagnosticsItem.IsSelected = open && _place == Place.Diagnostics;
+        _settingsItem.IsSelected = _place == Place.Settings;
         // In a low window the items scroll; the chosen one must be seen also when it was not chosen by a click.
         if (_navigation.Controls.OfType<ModuleNavigationItem>().FirstOrDefault(i => i.IsSelected) is { } chosen) _navigation.ScrollControlIntoView(chosen);
     }

@@ -7,7 +7,9 @@ using RadimHub.Modules.Archivist.UI;
 /// <summary>AR-05A-03/04: the form of the five types, a new record, unsaved changes, failures of a save and deletion.</summary>
 internal static partial class ArchivistTests
 {
-    private static string CatalogFile(Env env, string name) => Path.Combine(env.Module, "catalogs", name, "catalog.json");
+    private static string Held(Env env) => Path.Combine(env.Module, "managed", "catalogs");
+    private static bool Known(Env env, string name) => new CatalogSet(env.Module).Read().Any(e => e.Name == name);
+    private static string CatalogFile(Env env, string name, string file = "catalog.json") => new CatalogSet(env.Module) is var set ? set.Place(set.Read().Single(e => e.Name == name).Id).At(file) : "";
     private static JsonNode Stored(Env env, string name) => StrictJson.Parse(File.ReadAllBytes(CatalogFile(env, name)), NativeCatalog.MaxDepth);
     private static string Differences(JsonNode before, JsonNode after) => string.Join(' ', StrictJson.Differences(before, after).Select(d => $"{d.Kind}:{d.Pointer}").Order(StringComparer.Ordinal));
     private static T Input<T>(Session session, string path) where T : Control => Find<T>(session.View.Editor, "ArchivistEdit." + path);
@@ -36,7 +38,7 @@ internal static partial class ArchivistTests
         using var session = new Session(env);
         session.Import(env.Copy("typical.json"), "Sbírka");
         var view = session.View;
-        string evidence = Snapshot(Path.Combine(env.Module, "catalogs", "Sbírka")).Split('\n').Where(l => !l.StartsWith("catalog.json", StringComparison.Ordinal)).Aggregate((a, b) => a + b);
+        string evidence = Snapshot(Held(env)).Split('\n').Where(l => l.Contains(".source.json ", StringComparison.Ordinal) || l.Contains(".import-report.json ", StringComparison.Ordinal)).Aggregate((a, b) => a + b);
         var changes = new (string Id, string Path, string Value, string[] Seen, string[] Hidden)[]
         {
             ("P000001", "title", "Vzorov – náměstí 📷", ["isPosted", "hasStamp", "location.label", "notes"], ["documentDetails.sender", "documentDetails.currency"]),
@@ -71,7 +73,7 @@ internal static partial class ArchivistTests
             Check(!view.Editing && view.NoticeText == null && Differences(before, Stored(env, "Sbírka")) == string.Join(' ', new[] { $"Changed:{pointer}{path.Replace('.', '/')}", $"Changed:{pointer}updatedAt" }.Order(StringComparer.Ordinal)), $"{id}: {view.NoticeText} {Differences(before, Stored(env, "Sbírka"))}");
             Check(view.Selection.Current == id && view.Detail.Visible && view.Detail.Report.ToString().Contains(value.Split('\r')[0], StringComparison.Ordinal) && view.StateText.Contains("uloženo, ID " + id, StringComparison.Ordinal), id + ": the detail after the save " + view.StateText);
         }
-        Check(view.Catalog!.Origin == CatalogOrigin.Edited && evidence == Snapshot(Path.Combine(env.Module, "catalogs", "Sbírka")).Split('\n').Where(l => !l.StartsWith("catalog.json", StringComparison.Ordinal)).Aggregate((a, b) => a + b), "the evidence of the import changed");
+        Check(view.Catalog!.Origin == CatalogOrigin.Edited && evidence == Snapshot(Held(env)).Split('\n').Where(l => l.Contains(".source.json ", StringComparison.Ordinal) || l.Contains(".import-report.json ", StringComparison.Ordinal)).Aggregate((a, b) => a + b), "the evidence of the import changed");
 
         // Yes, no and unknown; a first click on an unknown mark says yes; a wrong number is refused right at the field.
         view.Pick("P000002"); view.StartEdit();
@@ -237,8 +239,8 @@ internal static partial class ArchivistTests
         using var session = new Session(env);
         session.Import(env.Copy("typical.json"), "Sbírka");
         var view = session.View;
-        string before = Snapshot(Path.Combine(env.Module, "catalogs"));
-        void Same(string what) => Check(before == Snapshot(Path.Combine(env.Module, "catalogs")) && view.Editing && view.Editor.IsDirty && Input<TextBox>(session, "notes").Text == "koncept" && Input<TextBox>(session, "notes").Enabled && view.Selection.Results.Count == 6 && view.Detail.Report.ToString().Contains("První řádek", StringComparison.Ordinal), what + ": " + view.NoticeText);
+        string before = Snapshot(Held(env));
+        void Same(string what) => Check(before == Snapshot(Held(env)) && view.Editing && view.Editor.IsDirty && Input<TextBox>(session, "notes").Text == "koncept" && Input<TextBox>(session, "notes").Enabled && view.Selection.Results.Count == 6 && view.Detail.Report.ToString().Contains("První řádek", StringComparison.Ordinal), what + ": " + view.NoticeText);
         view.Pick("P000001"); view.StartEdit(); Input<TextBox>(session, "notes").Text = "koncept";
         foreach (var (what, hooks, message) in new (string, OutputHooks, string)[]
         {
@@ -263,7 +265,7 @@ internal static partial class ArchivistTests
         view.Store.Hooks = null;
         // Somebody else wrote meanwhile: the save is blocked, the draft stays and the newer file too.
         var other = new CatalogStore(env.Module); var theirs = other.Open("Sbírka"); theirs.Catalog.Items.ElementAt(2).Set("title", "Odjinud"); other.Save(theirs);
-        before = Snapshot(Path.Combine(env.Module, "catalogs"));
+        before = Snapshot(Held(env));
         session.Await(view.SaveDraft());
         Same("outside change"); Check(view.NoticeText!.Contains("změnily mimo", StringComparison.Ordinal) && Find<Control>(view, "ArchivistReload").Visible, view.NoticeText!);
         if (_screenshots != null) Capture(session.Shell, "ar05a-conflict");
@@ -281,7 +283,7 @@ internal static partial class ArchivistTests
         {
             session.Import(env.Copy("typical.json"), "Sbírka");
             var view = session.View;
-            string before = Snapshot(Path.Combine(env.Module, "catalogs")), shown = "";
+            string before = Snapshot(Held(env)), shown = "";
             void Question(bool yes) => session.Dialog<DeleteDialog>(dialog =>
             {
                 shown = string.Join('\n', All(dialog).OfType<Label>().Select(l => l.Text));
@@ -293,7 +295,7 @@ internal static partial class ArchivistTests
             view.Pick("P000007"); Question(yes: false);
             Find<FluentButton>(view, "ArchivistDeleteRecordButton").PerformClick(); session.Settle();
             foreach (string text in (string[])["P000007", "Zmizí z 1 kolekce: „Vzorov“", "Bez titulního záznamu zůstane: „Vzorov“", "Soubory obrázků"]) Check(shown.Contains(text, StringComparison.Ordinal), text + " is not in: " + shown);
-            Check(before == Snapshot(Path.Combine(env.Module, "catalogs")) && view.Selection.Results.Count == 6, "a refused deletion");
+            Check(before == Snapshot(Held(env)) && view.Selection.Results.Count == 6, "a refused deletion");
             // Deleted: the neighbour takes over, the selection, counts and filters follow.
             view.Pick("P000004"); view.Pick("P000005", toggle: true); Question(yes: true);
             view.Gallery.Focus(); Key(view.Gallery, Keys.Delete); session.Settle();

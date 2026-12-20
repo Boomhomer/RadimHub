@@ -24,8 +24,11 @@ internal static partial class Program
         var plan = ImportPlan.Create(CatalogFolder.ReadSource(source));
         return Store().Import(source, plan, plan.Id, name);
     }
-    private static string StorePath(string file, string name = "Katalog") => At("modul", "catalogs", name, file);
-    private static string Files(string name) => string.Join('|', Directory.GetFiles(At("modul", "catalogs", name)).Select(Path.GetFileName).Where(n => !n!.EndsWith(".write.lock", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    private static string StorePath(string file, string name = "Katalog") => new CatalogSet(At("modul")) is var set && set.Read().FirstOrDefault(e => e.Name == name) is { } entry ? set.Place(entry.Id).At(file) : throw new InvalidOperationException("no catalogue " + name);
+    private static string Managed(params string[] parts) => At(["modul", "managed", .. parts]);
+    /// <summary>The files of one catalogue by their plain names.</summary>
+    private static Dictionary<string, string> StoreFiles(string name) => Directory.GetFiles(Managed("catalogs"), Path.GetFileName(StorePath("*", name))).ToDictionary(p => Path.GetFileName(p)[35..], StringComparer.Ordinal);
+    private static string Files(string name) => string.Join('|', StoreFiles(name).Keys.Order(StringComparer.Ordinal));
     private static byte[] CatalogBytes() => File.ReadAllBytes(StorePath("catalog.json"));
     private static void Cancelled(Action action)
     {
@@ -41,7 +44,7 @@ internal static partial class Program
         Check(!Directory.Exists(At("modul")), "looking created a folder");
         var created = store.CreateEmpty("Katalog");
         Equal((CatalogOrigin.Created, 0, "catalog.json"), (created.Origin, created.Catalog.Records.Count, Files("Katalog")), "empty catalogue");
-        Check(created.Catalog.IsCreated && created.Report == null && CatalogFolder.Verify(created.Folder).Origin == CatalogOrigin.Created, "origin");
+        Check(created.Catalog.IsCreated && created.Report == null && CatalogFolder.Verify(created.Place).Origin == CatalogOrigin.Created, "origin");
         byte[] before = CatalogBytes();
         Refused("badName", () => store.CreateEmpty("Katalog"));
         Check(before.AsSpan().SequenceEqual(CatalogBytes()), "replaced");
@@ -80,12 +83,12 @@ internal static partial class Program
         Equal("Changed /catalog/postcards/0/title", string.Join(' ', StrictJson.Differences(before, again.Catalog.Root).Select(d => $"{d.Kind} {d.Pointer}")), "exactly one difference");
         Check(StrictJson.Identical(opened.Catalog.Root, again.Catalog.Root), "reopened");
         Check(source.AsSpan().SequenceEqual(File.ReadAllBytes(StorePath("source.json"))) && report.AsSpan().SequenceEqual(File.ReadAllBytes(StorePath("import-report.json"))), "evidence");
-        Check(CatalogFolder.Verify(again.Folder) is { Origin: CatalogOrigin.Edited, Unchanged: false }, "the command line agrees");
+        Check(CatalogFolder.Verify(again.Place) is { Origin: CatalogOrigin.Edited, Unchanged: false }, "the command line agrees");
 
         // Back to the original value: byte for byte the imported catalogue.
         again.Catalog.Items.First().Set("title", old);
         Store().Save(again);
-        Check(again.Origin == CatalogOrigin.AsImported && original.AsSpan().SequenceEqual(CatalogBytes()) && CatalogFolder.Verify(again.Folder).Unchanged, "back to the import");
+        Check(again.Origin == CatalogOrigin.AsImported && original.AsSpan().SequenceEqual(CatalogBytes()) && CatalogFolder.Verify(again.Place).Unchanged, "back to the import");
         // A decision about a conflict is an ordinary change and survives as well.
         var conflict = again.Catalog.Conflicts.Select(c => c!.AsObject()).First(c => c.ContainsKey("field") && c["candidates"]!.AsArray().Count > 0);
         again.Catalog.ResolveLink((string)conflict["id"]!, (string)conflict["candidates"]![0]!);
@@ -97,7 +100,7 @@ internal static partial class Program
     private static void StoreRefuses()
     {
         StoreImport();
-        string folder = At("modul", "catalogs", "Katalog"), file = StorePath("catalog.json");
+        string file = StorePath("catalog.json");
         byte[] good = CatalogBytes();
         void RefuseBytes(string code, byte[] content)
         {
@@ -121,12 +124,18 @@ internal static partial class Program
         File.WriteAllBytes(file, good);
         using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Refused("catalogBusy", () => Store().Open("Katalog"));
         Equal(CatalogOrigin.AsImported, Store().Open("Katalog").Origin, "after unlocking");
-        Junction(At("modul", "catalogs", "Odkaz"), folder);
-        Equal("Katalog", string.Join('|', Store().Names()), "a link is not offered");
-        Refused("pathRefused", () => Store().Open("Odkaz"));
+        Save("outside/kontrola.txt", Utf8("kontrola"));
+        File.Move(file, file + ".puvodni"); Junction(file, At("outside"));
+        Refused("pathRefused", () => Store().Open("Katalog"));
+        Directory.Delete(file); File.Move(file + ".puvodni", file);
+        Check(Swap(Managed("catalogs"), At("outside")), "swap");
+        Refused("pathRefused", () => Store().Open("Katalog"));
+        Equal("0 True", $"{Store().Names().Count} {Store().Problem != null}", "a redirected store offers nothing and says why");
+        Directory.Delete(Managed("catalogs")); Directory.Move(Managed("catalogs") + ".puvodni", Managed("catalogs"));
         Refused("badName", () => Store().Open("../in"));
-        Directory.CreateDirectory(At("modul", "catalogs", "Novy.staging-0123"));
-        Equal(1, Store().Unfinished, "unfinished");
+        // Rests of an interrupted operation are counted, never offered.
+        File.WriteAllText(Managed("index.json.0123.tmp"), "{"); File.WriteAllBytes(Managed("catalogs", $"c-{new string('a', 32)}.catalog.json"), good);
+        Equal("2 Katalog", $"{Store().Unfinished} {string.Join('|', Store().Names())}", "unfinished");
         Refused("badName", () => Store().Open("Novy.staging-0123"));
     }
 
@@ -238,7 +247,7 @@ internal static partial class Program
         var opened = StoreImport();
         Store().Export(opened, At("export"));
         foreach (string name in (string[])["catalog.json", "source.json", "import-report.json"])
-            Check(File.ReadAllBytes(At("export", name)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(opened.Folder, name))), name);
+            Check(File.ReadAllBytes(At("export", name)).AsSpan().SequenceEqual(File.ReadAllBytes(opened.Place.At(name))), name);
         Equal(3, Directory.GetFileSystemEntries(At("export")).Length, "nothing else");
         Refused("targetExists", () => Store().Export(opened, At("export")));
         var other = Store().Open("Katalog");

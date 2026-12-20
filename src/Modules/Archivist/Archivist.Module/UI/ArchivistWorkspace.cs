@@ -23,7 +23,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private readonly ModuleSidebarStack _navigation = new() { Padding = new(0, 4, 0, 0) };
     private readonly ModuleNavigationItem _catalogItem = new("Katalog", "\uE8A9") { Name = "ArchivistNavCatalog" };
     private readonly ModuleNavigationItem _diagnosticsItem = new("Diagnostika", "\uE9D9") { Name = "ArchivistNavDiagnostics" };
-    private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze. Katalogy zatím nejsou součástí zálohy.", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze. Obrázky se nezálohují.", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
     private readonly TableLayoutPanel _header = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 12, 16, 8) };
     private readonly Label _title = new() { Name = "ArchivistTitle", Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = false, Height = 28, AutoEllipsis = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -67,7 +67,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         Font = new Font("Segoe UI", 10f);
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 520, 460); // the list and the description of the managers side by side
 
-        _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem]);
+        _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem, _settingsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
 
         _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -82,9 +82,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildMediaLayer();
         BuildMapLayer();
         BuildPrintLayer();
+        BuildSettings();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
-        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _printPage, _statsView, _diagnostics, _empty]);
+        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _printPage, _statsView, _diagnostics, _settingsPage, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
@@ -161,7 +162,13 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         if (_started || _frozen || !IsHandleCreated) return;
         _started = true;
-        if (_store.Last is { } last) await Open(last);
+        // A restore replaces all catalogues but not this note of the computer, and a new computer has none.
+        var names = _store.Names();
+        string? last = _store.Last;
+        bool gone = names.Count > 0 && (last == null || !names.Contains(last, StringComparer.OrdinalIgnoreCase));
+        if (gone && names.Count == 1) await Open(names[0]);
+        else if (gone) { if (last != null) ShowNotice($"Naposledy otevřený katalog „{CatalogText.OneLine(last, 60)}“ v tomto profilu už není. Otevřete jiný.", error: false); }
+        else if (last != null) await Open(last);
     }
 
     /// <summary>
@@ -333,6 +340,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _gallery.Invalidate();
         RefreshRecordImages();
         ShowMedia();
+        if (_place == Place.Settings) ShowSettings();
     }
 
     /// <summary>The state of the media folder for the diagnostics. The disk answers in the background, or never.</summary>
@@ -457,7 +465,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
             _title.Text = "";
             _state.Text = "";
             _welcomeOpen.Visible = others;
-            _welcomeText.Text = "Sbírku z PostcardCollectoru 1.7.0 převedete importem jejího exportu JSON.\nPůvodní soubor ani původní aplikace se nezmění.";
+            _welcomeText.Text = _store.Problem ?? "Sbírku z PostcardCollectoru 1.7.0 převedete importem jejího exportu JSON.\nPůvodní soubor ani původní aplikace se nezmění.";
         }
         else
         {
@@ -466,16 +474,17 @@ internal sealed partial class ArchivistWorkspace : UserControl
             _state.Text = string.Join(" · ", new[] { CatalogText.Records(_index!.Records), CatalogText.Origin(_catalog.Origin), _index.OpenConflicts > 0 ? CatalogText.Count(_index.OpenConflicts, "konflikt", "konflikty", "konfliktů") + " k rozhodnutí" : "", _last }.Where(p => p.Length > 0));
         }
         // Without a catalogue the page speaks for itself; the header appears only to say what is being done.
-        _empty.Visible = !open;
+        _empty.Visible = !open && _place != Place.Settings;
         _welcome.Visible = true; // after its page, so that it does not appear for a moment
         _header.Visible = open;
         _menu.Visible = open;
-        _create.Visible = open && Manager == null && _place != Place.Labels; // a page with its own new things would offer two of them
+        _create.Visible = open && Manager == null && _place is not (Place.Labels or Place.Settings); // a page with its own new things would offer two of them
         _split.Visible = open && _place == Place.Catalog && !FiltersOnly;
         _mapView.Visible = open && _place == Place.Map;
         _printPage.Visible = open && _place == Place.Labels;
         _statsView.Visible = open && _place == Place.Stats;
         _diagnostics.Visible = open && _place == Place.Diagnostics;
+        _settingsPage.Visible = _place == Place.Settings;
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
         ArrangePanes();
         ShowTools();
@@ -560,6 +569,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         ThemeMediaLayer();
         ThemeMapLayer();
         ThemePrintLayer();
+        ThemeSettings();
         _editor.ApplyTheme(_look);
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);

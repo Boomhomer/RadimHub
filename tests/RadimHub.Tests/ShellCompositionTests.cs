@@ -36,7 +36,7 @@ internal static partial class XmlRestorePlanTests
         Assert(composition.Startup.Outcome == RestoreOutcome.Clean && composition.CanOpenEditors && composition.StartupMessage is null &&
             composition.Lifecycle.CanRestore, "The clean start is not complete: " + composition.Startup.Outcome);
         Assert(HubComponents.Required.SequenceEqual([BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter,
-                BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind"]) &&
+                BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]) &&
             composition.Registry.Backups.DefaultSelection.SequenceEqual(HubComponents.Required),
             "The backup registry does not hold exactly the backed-up components: " + string.Join(",", HubComponents.Required));
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
@@ -55,8 +55,6 @@ internal static partial class XmlRestorePlanTests
             Assert(host.Available.Select(module => module.Id).SequenceEqual(
                 [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]),
                 "The host does not hold the active modules: " + string.Join(",", host.Available.Select(module => module.Id)));
-            // Active and backed up are two contracts: Archivist runs in the Shell, Backup V2 does not know it yet.
-            Assert(!HubComponents.Required.Contains("Archivist", StringComparer.OrdinalIgnoreCase), "Archivist reached Backup V2 without its own stage.");
             // The production module migrates v14 under the shared gate with a verified copy in the recovery root.
             shell.OpenModule(ModuleId);
             Pump(() => composition.Tasks.IsQuiescent && Directory.Exists(composition.MigrationDirectory) &&

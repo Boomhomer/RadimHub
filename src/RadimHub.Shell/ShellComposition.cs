@@ -107,7 +107,7 @@ internal sealed class ShellComposition
         // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
         var mastermind = new MastermindModule(Lifecycle.EnterWriter);
-        // AR-04: development branch only. Its catalogues are not part of the global backup yet (AR-07).
+        // AR-04: development branch only. AR-07A: its catalogues are a component of Backup V2, the originals are not.
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
         var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archivist], Paths, Tasks);
         var settings = CreateSettingsStore();
@@ -134,7 +134,7 @@ internal sealed class ShellComposition
             new(MastermindModule.Id, true,
                 "Mastermind má neuložené změny mapy. Před obnovou mapu uložte nebo zavřete.",
                 () => Hold(mastermind.TryFreezeForRestore())),
-            // AR-05A-FIX: its catalogues are not restored yet (AR-07), but the restart would discard a draft being written.
+            // AR-07A: a restore replaces all catalogues, and the restart after any restore would discard a draft being written.
             new(ArchivistModule.Id, true,
                 "Archivist má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
                 "nechte dokončit a obnovu spusťte znovu.",

@@ -234,7 +234,8 @@ public static class NewFile
 {
     public static void Write(string target, ReadOnlySpan<byte> bytes) => Write(target, bytes, null);
 
-    internal static void Write(string target, ReadOnlySpan<byte> bytes, OutputHooks? hooks)
+    /// <param name="beside">Another unused path on the same volume for the unfinished file; null writes it next to the target.</param>
+    internal static void Write(string target, ReadOnlySpan<byte> bytes, OutputHooks? hooks, string? beside = null)
     {
         string full = Path.GetFullPath(target);
         LocalStoragePath.Require(full);
@@ -242,7 +243,7 @@ public static class NewFile
         string parent = Path.GetDirectoryName(full)!;
         if (!Directory.Exists(parent)) throw new MigrationException("badTarget", "Nadřazená složka cíle neexistuje.");
         using var held = FileHandle.Folder(parent);
-        string staging = $"{full}.staging-{Guid.NewGuid():N}";
+        string staging = beside ?? $"{full}.staging-{Guid.NewGuid():N}";
         using var file = new FileStream(FileHandle.Create(staging), FileAccess.ReadWrite, 1 << 16);
         bool published = false;
         try

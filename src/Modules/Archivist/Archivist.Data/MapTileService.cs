@@ -48,9 +48,11 @@ public sealed class OsmMapTileService : IMapTileProvider
     private readonly ConcurrentDictionary<(int Z, int X, int Y), (DateTimeOffset Until, TimeSpan Next)> _corrupt = new();
     private int _writes;
 
+    internal static string FolderOf(string moduleDirectory) => Path.Combine(Path.GetFullPath(moduleDirectory), "cache", "tiles");
+
     public OsmMapTileService(string moduleDirectory, long maxCacheBytes = DefaultMaxCacheBytes, HttpMessageHandler? handler = null, Func<DateTimeOffset>? clock = null)
     {
-        _cacheRoot = Path.Combine(Path.GetFullPath(moduleDirectory), "cache", "tiles");
+        _cacheRoot = FolderOf(moduleDirectory);
         _maxCacheBytes = Math.Max(4 * 1024 * 1024, maxCacheBytes);
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();

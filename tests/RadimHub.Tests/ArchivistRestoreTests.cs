@@ -33,7 +33,7 @@ internal static partial class ArchivistTests
         {
             var view = session.View;
             var editors = session.Composition.RestoreEditors!;
-            string file = CatalogFile(env, "Sbírka"), before = Snapshot(Path.Combine(env.Module, "catalogs"));
+            string file = CatalogFile(env, "Sbírka"), before = Snapshot(Held(env));
             void Allowed(string state, Action? meanwhile = null)
             {
                 using (var frozen = editors.TryFreeze(["Shell"])) { Check(frozen != null && !view.Enabled, state + " was refused: " + editors.Refusal); meanwhile?.Invoke(); }
@@ -42,9 +42,9 @@ internal static partial class ArchivistTests
             }
             void Refused(string state)
             {
-                string files = view.Busy ? "" : Snapshot(Path.Combine(env.Module, "catalogs"));
+                string files = view.Busy ? "" : Snapshot(Held(env));
                 Check(editors.TryFreeze(["Shell"]) == null && editors.Refusal!.Contains("Archivist má rozepsaný záznam", StringComparison.Ordinal), state + " was not refused");
-                Check(view.Enabled && (view.Busy || Snapshot(Path.Combine(env.Module, "catalogs")) == files), state + ": the refusal changed something");
+                Check(view.Enabled && (view.Busy || Snapshot(Held(env)) == files), state + ": the refusal changed something");
                 if (!view.Busy) using (session.Composition.Lifecycle.EnterWriter()) { } // the running save holds the gate itself
             }
 
@@ -61,7 +61,7 @@ internal static partial class ArchivistTests
             Refused("a draft"); Check(view.Editing && Input<TextBox>(session, "title").Text == "Rozepsáno" && view.Editor.IsDirty, "the draft was lost");
             view.Store.Hooks = new(Step: (step, _) => { if (step == "save") throw new IOException("simulovaná chyba"); });
             session.Await(view.SaveDraft());
-            Refused("a draft after a failed save"); Check(view.Editor.IsDirty && Snapshot(Path.Combine(env.Module, "catalogs")) == before, "the failed save");
+            Refused("a draft after a failed save"); Check(view.Editor.IsDirty && Snapshot(Held(env)) == before, "the failed save");
 
             // A running save is neither waited for nor cut off.
             using (var inside = new ManualResetEventSlim()) using (var go = new ManualResetEventSlim())
@@ -132,8 +132,8 @@ internal static partial class ArchivistTests
         void Uncertain() => view.Store.Hooks = new(Step: (step, path) =>
         {
             if (step == "replaced") throw new IOException("simulovaná chyba");
-            if (step == "where") { foreign = new(Path.Combine(Path.GetDirectoryName(path)!, "source.json"), FileMode.Open, FileAccess.Read, FileShare.Read); throw new IOException("simulovaná chyba"); }
-            if (step == "ask") { foreign!.Dispose(); foreign = new(Path.Combine(path, "source.json"), FileMode.Open, FileAccess.Read, FileShare.None); }
+            if (step == "where") { foreign = new(view.Catalog!.Place.At("source.json"), FileMode.Open, FileAccess.Read, FileShare.Read); throw new IOException("simulovaná chyba"); }
+            if (step == "ask") { foreign!.Dispose(); foreign = new(view.Catalog!.Place.At("source.json"), FileMode.Open, FileAccess.Read, FileShare.None); }
         });
         Uncertain(); bool saved = Save(); foreign?.Dispose();
         Check(!saved && view.Editing && view.Editor.StatusText.Contains("Není jisté", StringComparison.Ordinal) && view.NoticeText!.Contains("Není jisté", StringComparison.Ordinal) && Find<Control>(view, "ArchivistReload").Visible, $"uncertain: {view.Editor.StatusText} {view.NoticeText}");
@@ -264,7 +264,7 @@ internal static partial class XmlRestorePlanTests
         view.ShowOverride = form => { if (form is NameDialog name) { Named<TextBox>(name, "ArchivistNameBox").Text = "Sbírka"; return DialogResult.OK; } return DialogResult.No; };
         var creating = view.CreateNew(); Pump(() => creating.IsCompleted && !view.Busy, "The catalogue was not created.");
         Assert(view.Catalog?.Name == "Sbírka", "The catalogue was not opened: " + view.NoticeText);
-        string file = Path.Combine(c.Paths.ModuleDirectory("Archivist"), "catalogs", "Sbírka", "catalog.json");
+        string file = view.Catalog!.Place.At("catalog.json");
         byte[] before = File.ReadAllBytes(file);
 
         PreviewRestore(c.Shell, backup, RestoreMode.Replace);

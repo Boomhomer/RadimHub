@@ -22,7 +22,7 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 
 ## Návrh etap
 
-| Blok | Obsah | Stav 19. 12. 2026 |
+| Blok | Obsah | Stav 20. 12. 2026 |
 | --- | --- | --- |
 | AR-00 | Referenční repo připraveno; připnout ověřený commit a inventář zdrojů. | Hotovo |
 | AR-01 | Audit JS, persistence, datového kontraktu, obrazových vazeb, map a tisku; baseline funkční parity. | Hotovo, nálezy review uzavřeny |
@@ -31,7 +31,7 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 | AR-04 | Nativní modul a registrace Shellu na pracovní větvi. | Hotovo na syntetických datech, nálezy review uzavřeny |
 | AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | Hotovo na syntetických datech (AR-05a, AR-05b i AR-05c včetně uzavřených review oprav) |
 | AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. | AR-06a uzavřena nezávislým verdiktem **GO** (včetně REVIEW-FIX-02 a schváleného R3). AR-06b (mapa, výseč, editor GPS a směru) **CONDITIONAL GO**, poslední nález RV-03 uzavřen nezávislým review. AR-06c (tisk P-43 až P-46) hotova na syntetických datech včetně REVIEW-FIX, čeká na opakované review a fyzické měření |
-| AR-07 | Nastavení, profily, Backup V2 a bezpečná obnova dat i médií. | Neschváleno |
+| AR-07 | Nastavení, Backup V2 a bezpečná obnova dat i médií. | AR-07a (katalog v Backup V2, nastavení, otisk pro párování) **hotova na syntetických datech**, čeká na nezávislé review. AR-07b (verzovaná záloha médií, režim B) neschválena, smí začít až po uzavření review a samostatném souhlasu |
 | AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. | Neschváleno |
 | AR-09 | Integrace a vydání po samostatném schválení. | Neschváleno |
 
@@ -60,6 +60,6 @@ Uživatel 19. 12. 2026 povolil místní analýzu skutečného exportu 1.7.0 jen 
 
 Hotova je neaktivní karta v `main` (commit `0c0da6aa54f53890c6178f519fd42f8d13123015`, [záznam karet](RADIMNEXUS.md#rozšíření-sekce-připravujeme--11-12-2026)), audit AR-01 a návrh AR-02 na `feature/archivist-audit`. Podrobnosti, testy, omezení a otevřená rozhodnutí R1 až R5 jsou v [předání auditu](ARCHIVIST_AUDIT.md#stav-předání).
 
-AR-03 je předaná v [samostatném reportu](ARCHIVIST_AR03.md#stav-předání), AR-04 [ve svém](ARCHIVIST_AR04.md#stav-předání), stejně [AR-05a](ARCHIVIST_AR05A.md#stav-předání), [AR-05b](ARCHIVIST_AR05B.md#stav-předání), [AR-05c](ARCHIVIST_AR05C.md#6-izolovaný-kandidát-a-stav-předání), [AR-06a](ARCHIVIST_AR06A.md#6-izolovaný-kandidát-a-stav-předání) (nezávislé **GO**), [AR-06b](ARCHIVIST_AR06B.md#7-autorský-verdikt) a [AR-06c](ARCHIVIST_AR06C.md#stav-předání).
+AR-03 je předaná v [samostatném reportu](ARCHIVIST_AR03.md#stav-předání), AR-04 [ve svém](ARCHIVIST_AR04.md#stav-předání), stejně [AR-05a](ARCHIVIST_AR05A.md#stav-předání), [AR-05b](ARCHIVIST_AR05B.md#stav-předání), [AR-05c](ARCHIVIST_AR05C.md#6-izolovaný-kandidát-a-stav-předání), [AR-06a](ARCHIVIST_AR06A.md#6-izolovaný-kandidát-a-stav-předání) (nezávislé **GO**), [AR-06b](ARCHIVIST_AR06B.md#7-autorský-verdikt), [AR-06c](ARCHIVIST_AR06C.md#stav-předání) a [AR-07a](ARCHIVIST_AR07A.md#stav-předání).
 
-Skutečný export je analyzovaný bez převodu, výsledky a zbývající kroky shrnuje [stav R5](#stav-r5). Podrobnosti zůstávají jen mimo repozitář. Rozhodnutí R3 je schváleno a implementováno v AR-06a; R1, R2, R4 a R5 zůstávají otevřené. Další krok je opakované nezávislé review AR-06c a fyzické přeměření zkušební strany. AR-07 vyžaduje samostatné schválení.
+Skutečný export je analyzovaný bez převodu, výsledky a zbývající kroky shrnuje [stav R5](#stav-r5). Podrobnosti zůstávají jen mimo repozitář. Rozhodnutí R3 je schváleno a implementováno v AR-06a. R4 je schváleno (výchozí režim C, jen katalog; volitelný režim B, katalog a média) a jeho katalogová část je v AR-07a. R1, R2 a R5 zůstávají otevřené. Další krok je nezávislé review AR-07a. Fyzické přeměření zkušební strany z AR-06c zbývá a vývoj neblokuje. AR-07b a AR-08 vyžadují samostatné schválení.

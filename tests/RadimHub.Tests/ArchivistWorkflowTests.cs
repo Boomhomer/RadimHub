@@ -58,7 +58,7 @@ internal static partial class ArchivistTests
 
     private static void Bulk(BulkDialog dialog, string path, string text) => Find<TextBox>(dialog, "ArchivistBulk." + path).Text = text;
     private static void Preview(BulkDialog dialog) { Press(dialog, "ArchivistBulkNext"); Pump(() => !dialog.Working); }
-    private static string Catalogs(Env env) => Snapshot(Path.Combine(env.Module, "catalogs"));
+    private static string Catalogs(Env env) => Snapshot(Held(env));
     private static CollectionInfo Named(ArchivistWorkspace view, string name) => view.Catalog!.Catalog.DescribeCollections().Single(c => c.Name == name);
     private static string Members(ArchivistWorkspace view, string name) => string.Join(',', Named(view, name).Members);
     private static OutputHooks FailingDisk => new(Step: (step, _) => { if (step == "save") throw new IOException("simulovaná chyba"); });

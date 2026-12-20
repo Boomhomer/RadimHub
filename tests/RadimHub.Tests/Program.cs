@@ -561,6 +561,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
         }
+        else if (args is ["--archivist-backup", var archivistFolder, ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            if (args.Length == 2) Run("AR-07A: zálohy, otisk, odmítnutí, obnova do jiného profilu, návrat a starší záloha v Shellu", () => BackupLab.ArchivistRoundTrip(archivistFolder));
+            foreach (string records in args.Skip(2)) Run($"AR-07A: {records} záznamů", () => BackupLab.ArchivistVolume(archivistFolder, int.Parse(records, System.Globalization.CultureInfo.InvariantCulture)));
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

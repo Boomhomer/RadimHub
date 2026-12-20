@@ -7,10 +7,10 @@ namespace RadimHub.Archivist;
 /// <summary>A catalogue opened for work. The content can be edited; the identity of the file it came from cannot.</summary>
 public sealed class OpenCatalog
 {
-    internal OpenCatalog(string name, string folder, CatalogFolder.Content content)
+    internal OpenCatalog(CatalogIdentity entry, CatalogPlace place, CatalogFolder.Content content)
     {
-        Name = name;
-        Folder = folder;
+        Entry = entry;
+        Place = place;
         Catalog = content.Catalog;
         Origin = content.Origin;
         Evidence = EvidenceOf(Catalog);
@@ -18,8 +18,13 @@ public sealed class OpenCatalog
         if (content.Files.TryGetValue(CatalogFolder.ReportName, out byte[]? report)) Report = StrictJson.Parse(report, NativeCatalog.MaxDepth).AsObject();
     }
 
-    public string Name { get; }
-    public string Folder { get; }
+    public string Name => Entry.Name;
+    /// <summary>The permanent identity of the catalogue, the same after a backup and a restore.</summary>
+    public string Id => Entry.Id;
+    /// <summary>The folder that this catalogue shares with the others.</summary>
+    public string Folder => Place.Folder;
+    internal CatalogIdentity Entry { get; }
+    internal CatalogPlace Place { get; }
     public NativeCatalog Catalog { get; }
     public CatalogOrigin Origin { get; internal set; }
     /// <summary>The report of the import, null for a catalogue started here. Private, it contains original values.</summary>
@@ -35,19 +40,25 @@ public sealed class OpenCatalog
         catalog.Source.DeepClone(), catalog.Identities.DeepClone(), catalog.SetAside.DeepClone(), catalog.Media?.DeepClone())));
 }
 
+/// <param name="ThumbnailBytes">Null when the folder cannot be read now.</param>
+/// <param name="MapTileBytes">Null when the folder cannot be read now.</param>
+/// <param name="Problem">Why the catalogues cannot be used, as a text for the user.</param>
+public sealed record StoreSurvey(int Catalogs, long CatalogBytes, long? ThumbnailBytes, long? MapTileBytes, string? Problem);
+
 /// <summary>What the disk says about an opened catalogue. Busy means that the files cannot be read now, so nothing is known.</summary>
 public enum OutsideState { Same, Changed, Busy }
 
 /// <summary>
-/// The working catalogues of the module: one folder per catalogue below the module's data folder. Looking creates nothing.
-/// Creating and importing only ever make a new folder; <see cref="Commit"/> and <see cref="Save"/> are the only operations
-/// that replace a file, and only the catalog.json that was opened. The source and the report of an import are never written
-/// again.
+/// The working catalogues of the module, all in one flat folder that a backup takes and a restore replaces as a whole, see
+/// <see cref="CatalogSet"/>. Looking creates nothing. Creating and importing only ever add new files; <see cref="Commit"/>
+/// and <see cref="Save"/> are the only operations that replace a file of a catalogue, and only the catalog.json that was
+/// opened. The source and the report of an import are never written again.
 /// </summary>
 public sealed class CatalogStore
 {
-    public const string FolderName = "catalogs";
+    private readonly CatalogSet _set;
     private readonly LocalSettings _settings;
+    private readonly Dictionary<string, string> _ids = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<IDisposable>? _enterWriter;
 
     /// <param name="moduleDirectory">The data folder of the module.</param>
@@ -56,39 +67,52 @@ public sealed class CatalogStore
 
     internal CatalogStore(string moduleDirectory, Func<IDisposable>? enterWriter, OutputHooks? hooks)
     {
-        Root = Path.Combine(Path.GetFullPath(moduleDirectory), FolderName);
-        _settings = new(Path.Combine(Path.GetFullPath(moduleDirectory), "workspace.json"), Enter);
+        _set = new(moduleDirectory);
+        _settings = new(Path.Combine(_set.Module, "workspace.json"), Enter);
         _enterWriter = enterWriter;
         Hooks = hooks;
     }
 
-    public string Root { get; }
+    /// <summary>The folder with the catalogues.</summary>
+    public string Root => _set.Folder;
+    /// <summary>The data folder of the module. Local settings and caches lie here, outside <see cref="Root"/>.</summary>
+    public string ModuleDirectory => _set.Module;
     /// <summary>Test seam.</summary>
     internal OutputHooks? Hooks { get; set; }
 
-    /// <summary>Folders with a catalogue, whatever its state. Unfinished outputs and links are not offered.</summary>
-    public IReadOnlyList<string> Names() => [.. Folders().Where(f => !IsUnfinished(f.Name) && File.Exists(Path.Combine(f.FullName, CatalogFolder.CatalogName))).Select(f => f.Name).Order(StringComparer.CurrentCultureIgnoreCase)];
-
-    /// <summary>Unfinished outputs that an interrupted operation left here. They are never opened.</summary>
-    public int Unfinished => Folders().Count(f => IsUnfinished(f.Name));
-
-    private List<DirectoryInfo> Folders()
+    /// <summary>The catalogues of the list, whatever their state. Empty also when the list cannot be read, see <see cref="Problem"/>.</summary>
+    public IReadOnlyList<string> Names()
     {
-        try { return [.. new DirectoryInfo(Root).EnumerateDirectories().Where(d => (d.Attributes & FileAttributes.ReparsePoint) == 0)]; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+        try { return [.. _set.Read().Select(e => e.Name).Order(StringComparer.CurrentCultureIgnoreCase)]; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { return []; }
     }
 
-    private static bool IsUnfinished(string name) => name.Contains(".staging-", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Why the list of catalogues cannot be used, as a text for the user. Null when it can or when there is none yet.</summary>
+    public string? Problem
+    {
+        get
+        {
+            try { _set.Read(); return null; }
+            catch (MigrationException error) { return error.Message; }
+            catch (PathRefusedException error) { return Redirected(error).Message; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "Seznam katalogů teď nelze přečíst. " + error.Message; }
+        }
+    }
+
+    /// <summary>Unfinished files that an interrupted operation left here. They are never opened.</summary>
+    public int Unfinished => _set.Unfinished();
 
     /// <summary>Null when a new catalogue may have this name, otherwise a text for the user.</summary>
-    public string? NameProblem(string name) =>
+    public string? NameProblem(string name) => Refused(name) ?? Problem;
+
+    private string? Refused(string name) =>
         name.Trim().Length == 0 ? "Zadejte název katalogu."
         : name.Length > 80 ? "Název může mít nejvýš 80 znaků."
         : !IsName(name) ? "Název nesmí začínat ani končit mezerou nebo tečkou a obsahovat znaky \\ / : * ? \" < > |."
-        : Path.Exists(Path.Combine(Root, name)) ? "Katalog s tímto názvem už existuje." : null;
+        : Names().Contains(name, StringComparer.OrdinalIgnoreCase) ? "Katalog s tímto názvem už existuje." : null;
 
-    private static bool IsName(string name) =>
-        name == name.Trim() && RelativePath.Refusal(name, out var parts) == null && parts is [var only] && only == name && !IsUnfinished(name);
+    internal static bool IsName(string name) =>
+        name.Length <= 80 && name == name.Trim() && RelativePath.Refusal(name, out var parts) == null && parts is [var only] && only == name && !name.Contains(".staging-", StringComparison.OrdinalIgnoreCase);
 
     public string SuggestName()
     {
@@ -102,11 +126,52 @@ public sealed class CatalogStore
     /// <summary>The catalogue opened last time. Only a convenience: a missing or damaged note means no name, never a new catalogue.</summary>
     public string? Last => _settings.Last is { } name && IsName(name) ? name : null;
 
-    /// <summary>Local to this computer, see <see cref="LocalSettings"/>.</summary>
-    public GalleryPreferences Gallery { get => _settings.Gallery; set => _settings.SetGallery(value); }
+    /// <summary>
+    /// The look of the gallery. It belongs to no path of this computer, so it is backed up with the catalogues. Nothing depends
+    /// on it: a choice that cannot be written is simply not remembered.
+    /// </summary>
+    public GalleryPreferences Gallery
+    {
+        get => GalleryPreferences.Read(_set.Preferences());
+        set
+        {
+            try { using (Enter()) _set.ChangePreferences(value.Write); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { }
+        }
+    }
+
+    /// <summary>Caches that can be made again at any time. They are never backed up.</summary>
+    public string ThumbnailFolder => ThumbnailCache.FolderOf(ModuleDirectory);
+    public string MapTileFolder => OsmMapTileService.FolderOf(ModuleDirectory);
+
+    /// <summary>What lies in the folders of the module on this computer. Only looks; touches the disk, so it does not belong on the UI thread.</summary>
+    public StoreSurvey Survey(CancellationToken token = default) =>
+        new(Names().Count, Bytes(Root, token) ?? 0, Bytes(ThumbnailFolder, token), Bytes(MapTileFolder, token), Problem);
+
+    private static long? Bytes(string folder, CancellationToken token)
+    {
+        long sum = 0;
+        try
+        {
+            if (!Path.Exists(folder)) return 0;
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+            {
+                token.ThrowIfCancellationRequested();
+                try { sum += file.Length; } catch (FileNotFoundException) { } // a cache drops its old files at any time
+            }
+            return sum;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>R4: the mode of the media backup on this computer. A new profile starts with the catalogue only.</summary>
+    public MediaBackupSettings MediaBackup => _settings.MediaBackup;
+
+    /// <summary>Remembers the choice. It starts nothing and removes nothing; the backup of the media itself comes with AR-07B.</summary>
+    internal bool SetMediaBackup(MediaBackupSettings value) => _settings.SetMediaBackup(value);
 
     /// <summary>The folder with the originals as the user chose it for this catalogue. It may not exist now.</summary>
-    public string? MediaFolder(string catalog) => _settings.MediaFolder(catalog);
+    public string? MediaFolder(string catalog) => IdOf(catalog) is { } id ? _settings.MediaFolder(id) : null;
 
     /// <summary>
     /// Remembers an existing local folder for a catalogue, or forgets it for null. Only the path is noted: nothing is copied,
@@ -125,7 +190,19 @@ public sealed class CatalogStore
                     _ => "Ke složce není přístup."
                 });
         }
-        if (!_settings.SetMediaFolder(catalog, folder)) throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní složka.");
+        if (IdOf(catalog) is not { } id || !_settings.SetMediaFolder(id, folder)) throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní složka.");
+    }
+
+    // A catalogue keeps its name and its ID for as long as it exists, so what was read once stays true.
+    private string? IdOf(string name)
+    {
+        lock (_ids)
+        {
+            if (_ids.TryGetValue(name, out string? known)) return known;
+            try { foreach (var entry in _set.Read()) _ids[entry.Name] = entry.Id; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { }
+            return _ids.GetValueOrDefault(name);
+        }
     }
 
     /// <summary>Touches the disk, so it does not belong on the UI thread.</summary>
@@ -135,23 +212,32 @@ public sealed class CatalogStore
     public OpenCatalog Open(string name)
     {
         if (!IsName(name)) throw new MigrationException("badName", "Neplatný název katalogu.");
-        string folder = Path.Combine(Root, name);
-        try { LocalStoragePath.Require(Path.Combine(folder, CatalogFolder.CatalogName)); }
-        catch (IOException error) { throw Redirected(error); }
+        CatalogIdentity entry;
+        CatalogPlace place;
         try
         {
-            var open = new OpenCatalog(name, folder, CatalogFolder.Read(folder, Hooks));
-            _settings.Remember(name);
+            entry = _set.Read().FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new MigrationException("catalogMissing", "Katalog na disku není. Nic nebylo vytvořeno.");
+            place = _set.Place(entry.Id);
+            LocalStoragePath.Require(place.At(CatalogFolder.CatalogName));
+        }
+        catch (PathRefusedException error) { throw Redirected(error); }
+        catch (UnauthorizedAccessException error) { throw Busy(error); }
+        catch (IOException error) when (!TransientFileSystem.IsTransient(error)) { throw Redirected(error); }
+        catch (IOException error) { throw Busy(error); }
+        try
+        {
+            var open = new OpenCatalog(entry, place, CatalogFolder.Read(place, Hooks));
+            _settings.Remember(entry.Name);
             return open;
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { throw new MigrationException("catalogMissing", "Katalog na disku není. Nic nebylo vytvořeno.", error); }
         catch (PathRefusedException error) { throw Redirected(error); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new MigrationException("catalogBusy", "Katalog nelze přečíst, nejspíš ho používá jiný program. Zavřete ho a zkuste to znovu.", error); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw Busy(error); }
     }
 
     public OpenCatalog CreateEmpty(string name, CancellationToken token = default)
     {
-        using (Enter()) CatalogFolder.Publish([(CatalogFolder.CatalogName, NativeCatalog.CreateEmpty().ToBytes())], NewTarget(name), Hooks, token, null);
+        using (Enter()) Add(name, [(CatalogFolder.CatalogName, NativeCatalog.CreateEmpty().ToBytes())], Hooks, token, null);
         return OpenWritten(name);
     }
 
@@ -163,7 +249,7 @@ public sealed class CatalogStore
             Hooks?.Step?.Invoke(step, path);
             progress?.Report(step switch { "verify" => .4, "commit" => .6, "published" => .7, _ => .2 });
         });
-        using (Enter()) CatalogFolder.Apply(sourcePath, plan, confirmedPlanId, NewTarget(name), hooks, token);
+        using (Enter()) CatalogFolder.Apply(sourcePath, plan, confirmedPlanId, (files, lastCheck) => Add(name, files, hooks, token, lastCheck));
         // The target exists from here on, a later cancellation has nothing left to prevent.
         return OpenWritten(name);
     }
@@ -178,7 +264,7 @@ public sealed class CatalogStore
     /// <summary>Copies the catalogue that the user sees. When the files changed since it was opened, nothing is written.</summary>
     public void Export(OpenCatalog open, string target, CancellationToken token = default)
     {
-        var files = CatalogFolder.Read(open.Folder, Hooks).Files;
+        var files = CatalogFolder.Read(open.Place, Hooks).Files;
         if (!IsSame(open, files)) throw ChangedOutside();
         CatalogFolder.Publish([.. files.Select(f => (f.Key, f.Value))], target, Hooks, token, null);
     }
@@ -195,12 +281,12 @@ public sealed class CatalogStore
     {
         try
         {
-            LocalStoragePath.Require(Path.Combine(open.Folder, CatalogFolder.CatalogName));
+            LocalStoragePath.Require(open.Place.At(CatalogFolder.CatalogName));
             using var folder = FileHandle.Folder(open.Folder);
             foreach (string name in (string[])[CatalogFolder.CatalogName, CatalogFolder.SourceName, CatalogFolder.ReportName])
             {
                 token.ThrowIfCancellationRequested();
-                string path = Path.Combine(open.Folder, name);
+                string path = open.Place.At(name);
                 if (!open.Hashes.TryGetValue(name, out string? sha)) { if (Path.Exists(path)) return OutsideState.Changed; continue; }
                 using var file = FileHandle.ReadReplaceable(path);
                 if (FileHandle.Sha256(file) != sha) return OutsideState.Changed;
@@ -222,7 +308,7 @@ public sealed class CatalogStore
     public OpenCatalog Commit(OpenCatalog open, Action<NativeCatalog> change, CancellationToken token = default)
     {
         Dictionary<string, byte[]> files;
-        try { files = CatalogFolder.ReadFiles(open.Folder, Hooks); }
+        try { files = CatalogFolder.ReadFiles(open.Place, Hooks); }
         catch (Exception error) when (error is not MigrationException && Refusal(error) is { } refusal) { throw refusal; }
         if (!IsSame(open, files))
             throw open.Attempted != null && StrictJson.Sha256(files[CatalogFolder.CatalogName]) == open.Attempted
@@ -233,7 +319,7 @@ public sealed class CatalogStore
         token.ThrowIfCancellationRequested();
         // Read as any other catalogue before it can replace one: what is returned here is what the next start will open.
         files[CatalogFolder.CatalogName] = bytes;
-        var saved = new OpenCatalog(open.Name, open.Folder, CatalogFolder.Check(files));
+        var saved = new OpenCatalog(open.Entry, open.Place, CatalogFolder.Check(files));
         if (saved.Evidence != open.Evidence) throw EvidenceChanged();
         try { Replace(open, bytes, token); }
         catch (MigrationException error) when (error.Published || error.Code == "saveUncertain")
@@ -274,7 +360,11 @@ public sealed class CatalogStore
     private void Replace(OpenCatalog open, byte[] bytes, CancellationToken token)
     {
         using var lease = Enter();
-        try { GuardedReplace.Run(open.Folder, open.Hashes, bytes, Hooks, token); }
+        try
+        {
+            using var turn = StoreTurn.Enter(Root, token);
+            GuardedReplace.Run(open.Place, open.Hashes, bytes, Hooks, token);
+        }
         catch (Exception error) when (error is not MigrationException && Refusal(error) is { } refusal)
         {
             refusal.Data[MigrationException.LeftoverKey] = MigrationException.Leftover(error);
@@ -294,12 +384,23 @@ public sealed class CatalogStore
     internal static MigrationException ChangedOutside() => new("changedOutside", "Soubory katalogu se od otevření změnily mimo Archivist. Nic nebylo zapsáno, otevřete katalog znovu.");
     private static MigrationException Redirected(Exception error) => new("pathRefused", "Složka katalogu je odkaz nebo není na místním disku, proto se nepoužije.", error);
 
-    private string NewTarget(string name)
+    private static MigrationException Busy(Exception error) => new("catalogBusy", "Katalog nelze přečíst, nejspíš ho používá jiný program. Zavřete ho a zkuste to znovu.", error);
+
+    private void Add(string name, IReadOnlyList<(string Name, byte[] Bytes)> files, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
     {
-        if (NameProblem(name) is { } problem) throw new MigrationException("badName", problem);
-        try { GuardedReplace.EnsureFolder(Root); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw Redirected(error); }
-        return Path.Combine(Root, name);
+        if (Refused(name) is { } problem) throw new MigrationException("badName", problem);
+        try { _set.Add(name, files, hooks, token, lastCheck); }
+        catch (PathRefusedException error) { throw Redirected(error); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw Path.Exists(Root) && !IsRedirected() ? new MigrationException("saveFailed", "Katalog se nepodařilo zapsat. Nic nevzniklo.", error) : Redirected(error);
+        }
+    }
+
+    private bool IsRedirected()
+    {
+        try { LocalStoragePath.Require(Path.Combine(Root, CatalogSet.IndexName)); return false; }
+        catch (IOException) { return true; }
     }
 
     private IDisposable? Enter()

@@ -24,9 +24,11 @@ public sealed class ThumbnailCache
     private readonly ArchivistImageService _images;
     private int _writesSincePrune;
 
+    internal static string FolderOf(string moduleDirectory) => Path.Combine(Path.GetFullPath(moduleDirectory), "cache", "thumbs");
+
     public ThumbnailCache(string moduleDirectory, ArchivistImageService images, long maxBytes = DefaultMaxBytes)
     {
-        _root = Path.Combine(Path.GetFullPath(moduleDirectory), "cache", "thumbs");
+        _root = FolderOf(moduleDirectory);
         _images = images;
         _maxBytes = Math.Max(1024 * 1024, maxBytes);
     }

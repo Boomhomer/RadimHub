@@ -29,7 +29,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void BuildMediaLayer()
     {
-        string moduleDir = Path.GetDirectoryName(_store.Root)!;
+        string moduleDir = _store.ModuleDirectory;
         _imageService = new ArchivistImageService();
         _thumbCache = new ThumbnailCache(moduleDir, _imageService);
         _thumbs = new ThumbnailManager(this, _thumbCache, _imageService);

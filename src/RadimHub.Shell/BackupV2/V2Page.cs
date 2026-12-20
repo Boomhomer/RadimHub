@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
+using RadimHub.Archivist;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
 
@@ -18,7 +20,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     {
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
-        MastermindModule.Id => "Mastermind",
+        MastermindModule.Id => "Mastermind", ArchivistModule.Id => "Archivist",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -26,7 +28,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
         BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
         BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
-        MastermindModule.Id => "spravované mapy, knihovna a motivy",
+        MastermindModule.Id => "spravované mapy, knihovna a motivy", ArchivistModule.Id => "katalogy bez obrázků",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
@@ -192,7 +194,9 @@ internal sealed class ManualPage : V2Page
             (!Selected.Contains(BackupComponentIds.Kalendar) ? ""
                 : "\nZálohují se uložené poznámky Calendaru; rozepsaná neuložená poznámka se nezahrne.") +
             (!Selected.Contains(MastermindModule.Id) ? ""
-                : "\nMastermind zálohuje uložené mapy ze spravované složky, knihovnu a motivy. Samostatné soubory a cíle odkazů zůstávají mimo zálohu.");
+                : "\nMastermind zálohuje uložené mapy ze spravované složky, knihovnu a motivy. Samostatné soubory a cíle odkazů zůstávají mimo zálohu.") +
+            (!Selected.Contains(ArchivistModule.Id) ? ""
+                : "\nArchivist zálohuje katalogy se všemi údaji. Původní obrázky v záloze nejsou, ty si zálohujte zvlášť.");
         _synapse.Text = !Selected.Contains(BackupComponentIds.XmlFeedExplorer) ? ""
             : "Výběrem Synapse souhlasíte se zahrnutím jeho volného textu (názvy a popisy feedů, adresy a cesty zdrojů) " +
               "do nešifrovaného archivu.";
@@ -282,6 +286,7 @@ internal sealed class ManualPage : V2Page
                 _published = folder;
                 _open.Visible = _open.Enabled = Context.Live;
             }
+            else if (await ArchivistReason(ids) is { } reason) text = $"Záloha nevznikla. {reason} Ostatní moduly můžete zálohovat bez Archivistu.";
             return text;
         }
         catch (Exception error)
@@ -292,9 +297,14 @@ internal sealed class ManualPage : V2Page
                     "Zvolte jinou složku.";
             if (Context.Destination is { } target && V2Live.Unsupported(Path.GetDirectoryName(target)!) is { } refused)
                 return "Záloha nevznikla. " + refused;
+            if (await ArchivistReason(ids) is { } reason) return $"Záloha nevznikla. {reason} Ostatní moduly můžete zálohovat bez Archivistu.";
             return "Záloha není potvrzena. Data se mezitím změnila nebo zápis selhal; zkuste zálohu vytvořit znovu.";
         }
     }
+
+    /// <summary>AR-07A: a damaged or unfinished catalogue stops the whole backup, so the user has to learn which one it is.</summary>
+    private async Task<string?> ArchivistReason(string[] ids) => !ids.Contains(ArchivistModule.Id) || Context.DataRoot is not { } root ? null
+        : await Task.Run(() => ArchivistTransfer.Refusal(new HubPaths(root).ModuleDirectory(ArchivistModule.Id)));
 
     internal static string Present(V2PublicationResult result, string? folder = null) => result switch
     {

@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="RadimHub.Integration" />
     <InternalsVisibleTo Include="RadimHub.Shell" />
     <InternalsVisibleTo Include="RadimHub.Mastermind" />
+    <InternalsVisibleTo Include="RadimHub.Archivist.Data" />
     <!-- SPB-V2-07B-INT-6: the located Pathfinder restore target in its own module. -->
     <InternalsVisibleTo Include="Rozcestnik.Module" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
