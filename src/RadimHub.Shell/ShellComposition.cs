@@ -3,6 +3,8 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.ArchiveTool;
+using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
@@ -38,6 +40,7 @@ internal sealed class ShellComposition
         // Recovery runs before any editor, profile library or settings store of this session is created.
         Startup = RecoveryStartup.Start(Lifecycle, () => new object()).Result;
         ImageConverter = new ImageConverterServices(paths.ModuleDirectory(BackupComponentIds.ImageConverter), Lifecycle.EnterWriter);
+        ArchiveTool = new ArchiveToolServices(paths.ModuleDirectory(ArchiveToolModule.Id), Lifecycle.EnterWriter);
     }
 
     public HubPaths Paths { get; }
@@ -46,6 +49,7 @@ internal sealed class ShellComposition
     public RecoveryLifecycle Lifecycle { get; }
     public RestoreResult Startup { get; }
     public ImageConverterServices ImageConverter { get; }
+    public ArchiveToolServices ArchiveTool { get; }
     public XmlBackupApprovalStore XmlApproval { get; }
     public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
     private BackupScheduleStore? _schedule;
@@ -106,7 +110,8 @@ internal sealed class ShellComposition
         // RH-079: Memoir writes through the shared gate; MEM-02 adds its Home board, backup and restore freeze.
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
         var mastermind = new MastermindModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind], Paths, Tasks);
+        var archiveTool = new ArchiveToolModule(ArchiveTool, RecoveryStartup.LocalRoot(Paths));
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -130,7 +135,10 @@ internal sealed class ShellComposition
                 () => Hold(memoir.TryFreezeForRestore())),
             new(MastermindModule.Id, true,
                 "Mastermind má neuložené změny mapy. Před obnovou mapu uložte nebo zavřete.",
-                () => Hold(mastermind.TryFreezeForRestore()))
+                () => Hold(mastermind.TryFreezeForRestore())),
+            new(ArchiveToolModule.Id, true,
+                "Singularity právě provádí archivní operaci. Dokončete ji nebo zrušte a obnovu spusťte znovu.",
+                () => Hold(archiveTool.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -169,9 +177,9 @@ internal sealed class ShellComposition
                 return new BackupReading(managed.Status, managed.Verified);
             });
         scheduler.Changed += homeSources.NotifyBackups;
-        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources,
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync();
+        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync() ?? await archiveTool.PrepareCloseAsync();
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE

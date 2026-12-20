@@ -25,6 +25,9 @@ internal static class Program
 #if MM_DS_CANDIDATE
         if (!MastermindDsCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
+#if SINGULARITY_CANDIDATE
+        if (!SingularityCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
 #if MM01_CANDIDATE
         AppContext.SetData(IsolatedDataRoot, new HubPaths(Path.Combine(AppContext.BaseDirectory, "..", "data")));
 #endif
@@ -47,6 +50,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
         MastermindDsCandidate.Release();
+#endif
+#if SINGULARITY_CANDIDATE
+        SingularityCandidate.Release();
 #endif
         // The message loop has ended and the old Shell has closed without saving; only now may the successor start.
         if (application.RestartRequested && !ShellRestart.TryStartSuccessor())
@@ -78,6 +84,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
             if (!MastermindDsCandidate.Lock()) { Environment.ExitCode = 73; return false; }
+#endif
+#if SINGULARITY_CANDIDATE
+            if (!SingularityCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
             // SPB-07E.3: the startup recovery runs before any editor, profile library or settings store exists.
             try
