@@ -30,4 +30,6 @@
 <Project Path="src/RadimHub.XmlFeeds/RadimHub.XmlFeeds.csproj" />
 <Project Path="src/RadimHub.XmlWorker/RadimHub.XmlWorker.csproj" />
 <Project Path="tests/RadimHub.XmlFeeds.Tests/RadimHub.XmlFeeds.Tests.csproj" />
+<Project Path="src/RadimHub.ArchiveProcessing/RadimHub.ArchiveProcessing.csproj" />
+<Project Path="tests/RadimHub.ArchiveProcessing.Tests/RadimHub.ArchiveProcessing.Tests.csproj" />
 </Solution>
