@@ -10,7 +10,7 @@ internal static partial class Program
     [
         ("AR-07A capture: exactly the catalogues, the list and the portable settings, byte for byte and nothing else", CaptureContent),
         ("AR-07A capture: a damaged, missing or unlisted catalogue stops the backup and is named", CaptureRefuses),
-        ("AR-07A capture: an unfinished rename of images is waited for and then refused", CaptureJournal),
+        ("AR-07A capture: an unfinished rename of images refuses the backup at once", CaptureJournal),
         ("AR-07A capture: a save during the backup waits, nothing can be written meanwhile, every state is one saved state", CaptureConcurrency),
         ("AR-07A fingerprint: the documented text; stable, dependent on every byte and on no path or local setting", FingerprintContract),
         ("AR-07A capacity: a catalogue that could not be backed up is never created", Capacity),
@@ -94,20 +94,13 @@ internal static partial class Program
 
     private static void CaptureJournal()
     {
-        var wait = ArchivistTransfer.JournalWait;
-        try
-        {
-            var open = StoreImport("Přejmenovaný");
-            string journal = open.Place.Beside(ImageRenameEngine.JournalFileName);
-            File.WriteAllText(journal, "{}");
-            ArchivistTransfer.JournalWait = TimeSpan.FromMilliseconds(300);
-            NoBackup("„Přejmenovaný“ má nedokončené přejmenování");
-            Store().Commit(open, Added); // a waiting backup blocks no save
-            ArchivistTransfer.JournalWait = TimeSpan.FromSeconds(20);
-            using var finish = new Timer(_ => File.Delete(journal), null, 400, Timeout.Infinite);
-            Check(SameFiles(StoredFiles(), Captured()), "after the rename finished");
-        }
-        finally { ArchivistTransfer.JournalWait = wait; }
+        // A running rename has the turn, see TurnTests. A journal that a backup can see therefore has no owner.
+        var open = StoreImport("Přejmenovaný");
+        string journal = open.Place.Beside(ImageRenameEngine.JournalFileName);
+        File.WriteAllText(journal, "{}");
+        NoBackup("„Přejmenovaný“ má nedokončené přejmenování");
+        Check(File.ReadAllText(journal) == "{}", "the journal stays");
+        Store().Commit(open, Added); // a refused backup let everything go
     }
 
     private static void CaptureConcurrency()
@@ -132,7 +125,7 @@ internal static partial class Program
         try
         {
             StoreTurn.Wait = TimeSpan.FromMilliseconds(100);
-            using (CatalogSnapshot.Hold(Module, out _)) Refused("saveFailed", () => Store().Commit(saved!, Added));
+            using (CatalogSnapshot.Hold(Module, out _)) Refused("storeBusy", () => Store().Commit(saved!, Added));
         }
         finally { StoreTurn.Wait = wait; }
         // Saves, new catalogues and backups at once: each backup is exactly one state that was saved.
@@ -227,7 +220,7 @@ internal static partial class Program
             string before = Snapshot(Managed("catalogs"));
             Refused(code, () => Store().Open("Katalog"));
             Refused(code, () => Store().CreateEmpty("Jiný"));
-            Check(Store().Names().Count == 0 && Store().Problem != null && Store().NameProblem("Jiný") != null, "the reason is told: " + content);
+            Check(Store().Names().Count == 0 && Store().Problem is { } told && Store().CreationProblem() == told && Store().CreationProblem(3) == told, "the reason is told: " + content);
             Store().Gallery = new(120, CatalogSort.Id, false);
             Equal(before, Snapshot(Managed("catalogs")), "a refused list was changed: " + content);
         }

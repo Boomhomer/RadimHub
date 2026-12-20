@@ -98,6 +98,8 @@ internal static partial class ArchivistTests
         Ui("AR-07A: the settings say where the data are, what is backed up and what the disk answers; nothing is promised or created", SettingsWork);
         Ui("AR-07A: the settings fit in both themes at 1280x860 and 840x600", SettingsLayout);
         Ui("AR-07A: a profile whose last catalogue was replaced by a restore opens the only one, or offers the choice without an error", OpeningAfterRestore);
+        Ui("AR07A-RV-03: a damaged or full store refuses a new catalogue and an import at once, with the reason; the restore stays at hand", NewCatalogueRefused);
+        Ui("AR07A-RV-02: an unfinished rename is finished from the settings; only when that is not possible its record is set aside after a question", UnfinishedRename);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

@@ -22,6 +22,8 @@ internal sealed class SettingsView : Panel
     private readonly List<Label> _warnings = []; // what matters for a decision about the data is not muted
     private readonly Font _bold = new("Segoe UI", 10.5f, FontStyle.Bold);
     private readonly FluentTextBox _data, _media, _thumbs, _tiles;
+    private readonly TableLayoutPanel _renames;
+    private readonly Label _renamesState;
     private readonly Label _dataState, _mediaState, _thumbsState, _tilesState, _mode, _modeNote;
     private readonly ToolTip _tips = new();
     private readonly WorkspaceBackdrop _backdrop;
@@ -47,6 +49,12 @@ internal sealed class SettingsView : Panel
         Row(catalogues, "Složka", _data);
         Below(catalogues, _dataState);
         Below(catalogues, Line("DataBackup", "Katalogy se zálohují spolu s RadimNexusem, pokud je v záloze vybraný Archivist."), whole: true);
+
+        _renames = Section("Nedokončené přejmenování obrázků");
+        _renames.Visible = false;
+        _renamesState = State("RenamesState");
+        Row(_renames, "Stav", _renamesState, Resolve);
+        Below(_renames, Line("RenamesNote", "Dokud se nevyřeší, katalogy nejde zálohovat ani obnovit ze zálohy. Archivist ho nejdřív zkusí bezpečně dokončit."), whole: true);
 
         var media = Section("Složka médií otevřeného katalogu");
         _media = Box("Media", "Složka médií");
@@ -81,6 +89,8 @@ internal sealed class SettingsView : Panel
 
     /// <summary>The folder with the originals of the opened catalogue.</summary>
     public FluentButton Choose { get; } = new() { Name = "ArchivistSettingsMedia", Text = "Změnit…", AccessibleName = "Změnit složku médií", Size = new(96, 32), Margin = new(8, 2, 0, 2) };
+    /// <summary>Seen only when a rename of images did not finish (AR07A-RV-02).</summary>
+    public FluentButton Resolve { get; } = new() { Name = "ArchivistSettingsResolve", Text = "Vyřešit…", AccessibleName = "Vyřešit nedokončené přejmenování", Size = new(96, 32), Margin = new(8, 2, 0, 2) };
     internal bool Reading { get; private set; }
     internal string All => string.Join('\n', new[] { _data.Text, _dataState.Text, _media.Text, _mediaState.Text, _mode.Text, _modeNote.Text, _thumbs.Text, _thumbsState.Text, _tiles.Text, _tilesState.Text });
 
@@ -110,12 +120,16 @@ internal sealed class SettingsView : Panel
         Fit();
         Reading = true;
         // Two questions of their own: a folder with the originals that does not answer must not hold back the rest.
-        var facts = Task.Run(() => store.Survey(reading.Token));
+        var facts = Task.Run(() => (Survey: store.Survey(reading.Token), Renames: PendingRenames.Find(store)));
         var state = folder == null ? null : Task.Run(() => check(folder));
         try
         {
-            var found = await facts;
+            var (found, renames) = await facts;
             if (IsDisposed || turn != _turn) return;
+            _renames.Visible = renames.Count > 0;
+            Say(_renamesState, string.Join('\n', renames.Select(r => (r.Catalog is { } name ? $"Katalog „{CatalogText.OneLine(name, 60)}“" : "Neznámý katalog") +
+                (r.Files is { } files ? $" · {CatalogText.Count(files, "soubor", "soubory", "souborů")}" : " · záznam je poškozený"))), error: true);
+            _look.Apply(Resolve, _look.Tokens.Panel);
             Say(_dataState, found.Problem ?? (found.Catalogs == 0 ? "Zatím tu žádný katalog není."
                 : $"Dostupná · {CatalogText.Count(found.Catalogs, "katalog", "katalogy", "katalogů")} · {Amount(found.CatalogBytes)}"), found.Problem != null);
             Say(_thumbsState, Cache(found.ThumbnailBytes));
@@ -151,6 +165,7 @@ internal sealed class SettingsView : Panel
         foreach (var (label, wide) in _texts) label.ForeColor = label.Tag is true ? look.Tokens.Error : wide && !_warnings.Contains(label) ? look.Tokens.Muted : look.Tokens.Text;
         foreach (var box in Boxes) { box.BackColor = look.Tokens.Raised; box.ForeColor = look.Tokens.Text; box.Accent = look.Accent; }
         look.Apply(Choose, look.Tokens.Panel);
+        look.Apply(Resolve, look.Tokens.Panel);
         PanelScroll.ApplyTheme(this, look.Dark);
         _backdrop.ApplyTheme(look.Dark);
     }
@@ -209,6 +224,7 @@ internal sealed class SettingsView : Panel
         int inner = width - LogicalToDeviceUnits(28);
         // One fixed width: the layout would otherwise measure a text of more columns in a narrower one and leave an empty line.
         foreach (var (label, wide) in _texts) label.MinimumSize = label.MaximumSize = new(wide ? inner : inner - LogicalToDeviceUnits(140), 0);
+        _renamesState.MinimumSize = _renamesState.MaximumSize = new(inner - LogicalToDeviceUnits(140 + 112), 0); // the button stands beside it
         foreach (var box in Boxes) _tips.SetToolTip(box, box.Text);
     }
 

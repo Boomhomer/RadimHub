@@ -281,6 +281,8 @@ internal sealed record RenameTestHooks(
 /// <summary>
 /// Executes R3 physical renames in-place inside the media folder using a write-ahead crash-recovery journal
 /// (<c>rename-journal.json</c>) and atomic <see cref="CatalogStore.Commit"/>.
+/// The whole operation, from the journal to the last step of the commit or of the rollback, runs under one
+/// <see cref="StoreLease"/>; so does a recovery. A backup therefore never sees a state between (AR07A-RV-01).
 /// Every planned rename (including source SHA-256 and case-only temporary path) is persisted to disk BEFORE
 /// touching any file, and recovery verifies catalogue identity, media folder identity, slot identity,
 /// current binding, and file SHA-256 without ever overwriting an existing file.
@@ -363,6 +365,22 @@ public static class ImageRenameEngine
 
         if (entries.Count == 0)
             return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+
+        // The hashes above only read. From here nobody else has the catalogues: a backup that holds them is waited for, and
+        // while this lease lasts neither a backup nor a restore nor a save can begin. The commit below gets the same lease.
+        StoreLease lease;
+        try { hooks?.OnStep?.Invoke("beforeLease", entries.Count); lease = store.Lease(token); }
+        catch (OperationCanceledException)
+        {
+            outcomes.AddRange(entries.Select(e => new ImageRenameOutcome(e.Item, RenameExecutionStatus.Skipped, "Zrušeno uživatelem.")));
+            return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+        }
+        using var held = lease;
+        // What was true before the wait may not be true now.
+        if (HasPendingJournal(open))
+            throw new MigrationException("pendingJournal", "Z předchozího přerušeného přejmenování zůstal nedokončený záznam. Nejprve proveďte zotavení.");
+        store.RequireCurrent(held, open);
+        hooks?.OnStep?.Invoke("beforePlanJournal", entries.Count);
 
         // 2. Write-Ahead Log: persist all planned operations BEFORE any filesystem mutation.
         // If journal write fails, abort immediately without modifying any file (AR06A-RV-01).
@@ -555,12 +573,19 @@ public static class ImageRenameEngine
         try
         {
             beforeCommitHook?.Invoke();
-            updated = store.Commit(open, cat =>
+            updated = store.Commit(held, open, cat =>
             {
                 var now = DateTimeOffset.UtcNow;
                 foreach (var entry in physicallyRenamed)
                     cat.UpdateSlotPathAfterRename(entry.Item.RecordId, entry.Item.Role, entry.Item.ProposedRelativePath, entry.Item.ProposedFileName, now);
             }, CancellationToken.None);
+        }
+        catch (MigrationException commitError) when (commitError.Published || commitError.Code == "saveUncertain")
+        {
+            // The catalogue already has, or may have, the new names. Moving the files back would separate them from it, so
+            // both stay and the journal with them; the recovery compares the catalogue, the files and the hashes.
+            return new(open, outcomes, CatalogCommitted: false, RolledBack: false, RecoveryPending: true,
+                $"{commitError.Message} Soubory zůstaly pod novými názvy a záznam pro zotavení byl zachován.");
         }
         catch (Exception commitError)
         {
@@ -655,12 +680,27 @@ public static class ImageRenameEngine
     /// Verifies catalogue identity, media folder identity, slot identity, current catalogue binding, and source file SHA-256.
     /// Never overwrites any file or modified catalogue binding; retains the journal whenever any ambiguity or conflict remains.
     /// </summary>
-    public static RenameRecoveryResult RecoverPendingJournal(CatalogStore store, OpenCatalog open, string mediaFolder)
-    {
-        string journalPath = open.Place.Beside(JournalFileName);
-        if (!File.Exists(journalPath))
-            return new(HadJournal: false, Resolved: true, open, 0, 0, "Žádný nedokončený záznam přejmenování neexistuje.");
+    public static RenameRecoveryResult RecoverPendingJournal(CatalogStore store, OpenCatalog open, string mediaFolder, CancellationToken token = default) =>
+        RecoverCore(store, open, mediaFolder, token, null);
 
+    internal static RenameRecoveryResult RecoverCore(CatalogStore store, OpenCatalog open, string mediaFolder, CancellationToken token, RenameTestHooks? hooks)
+    {
+        if (!HasPendingJournal(open)) return NoJournal(open);
+        using var held = store.Lease(token);
+        if (!HasPendingJournal(open)) return NoJournal(open);
+        store.RequireCurrent(held, open);
+        hooks?.OnStep?.Invoke("recoverLocked", 0);
+        return Reconcile(store, held, open, mediaFolder, change: true, hooks);
+    }
+
+    private static RenameRecoveryResult NoJournal(OpenCatalog open) =>
+        new(HadJournal: false, Resolved: true, open, 0, 0, "Žádný nedokončený záznam přejmenování neexistuje.");
+
+    /// <param name="change">False only finds out how the recovery would end; nothing is moved, saved or deleted.</param>
+    internal static RenameRecoveryResult Reconcile(CatalogStore store, StoreLease held, OpenCatalog open, string mediaFolder, bool change, RenameTestHooks? hooks = null)
+    {
+        held.Require(store);
+        string journalPath = open.Place.Beside(JournalFileName);
         JsonObject doc;
         try { doc = StrictJson.Parse(File.ReadAllBytes(journalPath)).AsObject(); }
         catch (Exception) { return new(true, false, open, 0, 1, "Záznam zotavení přejmenování je poškozený."); }
@@ -764,7 +804,8 @@ public static class ImageRenameEngine
                     string dstFull = Path.Combine([fullRoot, .. newRel.Split('/')]);
                     try
                     {
-                        File.Move(tmpFull, dstFull, overwrite: false);
+                        hooks?.OnStep?.Invoke("recoverMove", toCommit.Count);
+                        if (change) File.Move(tmpFull, dstFull, overwrite: false);
                         if (bindingAtOld) toCommit.Add((recordId, role, newRel, newName));
                     }
                     catch (Exception) { conflicts++; unresolvedJson.Add(e.DeepClone()); }
@@ -827,10 +868,13 @@ public static class ImageRenameEngine
             }
         }
 
+        if (!change) return new(true, conflicts == 0, open, toCommit.Count, conflicts, "");
+
         OpenCatalog resultCatalog = open;
         if (toCommit.Count > 0)
         {
-            resultCatalog = store.Commit(open, cat =>
+            hooks?.OnStep?.Invoke("recoverCommit", toCommit.Count);
+            resultCatalog = store.Commit(held, open, cat =>
             {
                 var now = DateTimeOffset.UtcNow;
                 foreach (var item in toCommit)

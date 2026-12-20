@@ -20,9 +20,6 @@ public static class ArchivistTransfer
     private sealed record Payload(string Storage);
     private static readonly Payload Format = new("catalogs");
 
-    /// <summary>How long a backup waits for a running rename of images before it calls it an unfinished one.</summary>
-    internal static TimeSpan JournalWait { get; set; } = TimeSpan.FromSeconds(5);
-
     public static BackupAdapter Backup(string moduleDirectory)
     {
         var set = new CatalogSet(moduleDirectory);
@@ -77,24 +74,14 @@ public static class ArchivistTransfer
     /// <summary>Takes every catalogue of the list as it is saved in one moment. What is wrong stops the backup and says which catalogue it is; nothing is left out silently.</summary>
     internal static BinaryBackupSnapshot Capture(CatalogSet set, CancellationToken token)
     {
-        try
-        {
-            set.Ensure();
-            for (long until = Environment.TickCount64 + (long)JournalWait.TotalMilliseconds; ;)
-            {
-                if (TryCapture(set, token, out string? renaming) is { } snapshot) return snapshot;
-                if (Environment.TickCount64 >= until)
-                    throw new InvalidDataException($"Katalog Archivistu „{renaming}“ má nedokončené přejmenování obrázků. Otevřete ho, zvolte Sjednotit názvy obrázků a nechte přejmenování dokončit.");
-                token.WaitHandle.WaitOne(100);
-                token.ThrowIfCancellationRequested();
-            }
-        }
+        try { set.Ensure(); return Take(set, token); }
+        catch (StoreBusyException error) { throw new InvalidDataException(error.Message + " Zkuste zálohu za chvíli znovu.", error); }
         catch (MigrationException error) { throw new InvalidDataException("Archivist: " + error.Message, error); }
     }
 
-    private static BinaryBackupSnapshot? TryCapture(CatalogSet set, CancellationToken token, out string? renaming)
+    private static BinaryBackupSnapshot Take(CatalogSet set, CancellationToken token)
     {
-        renaming = null;
+        // From here to the end of the backup no catalogue is saved and no image is renamed.
         var held = new ReadLease(StoreTurn.Enter(set.Folder, token));
         try
         {
@@ -115,9 +102,10 @@ public static class ArchivistTransfer
                 try { CatalogFolder.Check(contents); }
                 catch (MigrationException error) { throw new InvalidDataException($"Katalog Archivistu „{entry.Name}“ nelze zálohovat: {error.Message}", error); }
             }
-            // All files are held against writing now. A journal that exists in this moment belongs to a rename whose result
-            // is not in the catalogue; one that begins later waits with its catalogue for the end of the backup.
-            if (entries.FirstOrDefault(e => set.HasJournal(e.Id)) is { } busy) { renaming = busy.Name; held.Dispose(); return null; }
+            // A rename of images keeps the turn from its journal to its end, so a journal that is here now has no running
+            // owner: its rename was interrupted and the catalogue may name files that are not there.
+            if (entries.FirstOrDefault(e => set.HasJournal(e.Id)) is { } unfinished)
+                throw new InvalidDataException($"Katalog Archivistu „{unfinished.Name}“ má nedokončené přejmenování obrázků. Vyřešte ho v Archivistu na stránce Nastavení.");
             return BinaryBackupSnapshot.Create(set.Folder, JsonSerializer.SerializeToElement(new { storage = Format.Storage }), files, [], held, () => held.Holds);
 
             byte[] Take(string name)
@@ -172,13 +160,23 @@ public static class ArchivistTransfer
             return names;
         }
 
-        public void ValidateSelection(DiskPreviewStep step, RestoreMode mode) => RequireSelection(step.Candidates, mode);
+        /// <summary>
+        /// The host asks before a confirmed restore, and once more with the gate in its exclusive hands right before it prepares
+        /// the exchange; the recovery of an interrupted restore does not ask. A rename of images holds the same gate for its
+        /// whole time, so an answer given there stays true until the end of the restore.
+        /// </summary>
+        public void ValidateSelection(DiskPreviewStep step, RestoreMode mode)
+        {
+            RequireSelection(step.Candidates, mode);
+            PendingRenames.RequireNone(set);
+        }
 
         public async Task<DiskTargetProjection> PlanDiskAsync(BackupComponent input, RestoreMode mode,
             IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths,
             IReadOnlyList<DiskRestoreCandidate> candidates, string recoveryRoot, CancellationToken token)
         {
             var names = RequireSelection(candidates, mode);
+            PendingRenames.RequireNone(set);
             if (resolutions.Count != 0) throw new InvalidDataException("Archivist nepodporuje volby sloučení.");
             var incoming = new Dictionary<string, DiskRestoreCandidate>(StringComparer.Ordinal);
             for (int i = 0; i < names.Length; i++) incoming.Add(names[i], candidates[i]);

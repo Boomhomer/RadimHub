@@ -295,14 +295,17 @@ internal sealed partial class ArchivistWorkspace
 
     private void Remember() { _remember.Stop(); _remember.Start(); }
 
+    private bool _closingGallery;
+
     private void SaveLook()
     {
         _remember.Stop();
-        _store.Gallery = new(_gallery.Percent, _query.Sort, _gallery.AsList);
+        if (!_store.RememberGallery(new(_gallery.Percent, _query.Sort, _gallery.AsList)) && !_closingGallery) Remember(); // a backup or a rename has the catalogues now
     }
 
     private void CloseGallery()
     {
+        _closingGallery = true;
         if (_remember.Enabled) SaveLook();
         _asking?.Cancel();
         _typing.Dispose();

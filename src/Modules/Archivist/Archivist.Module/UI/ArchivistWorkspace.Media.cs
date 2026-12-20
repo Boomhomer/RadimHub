@@ -306,15 +306,17 @@ internal sealed partial class ArchivistWorkspace
 
         if (ImageRenameEngine.HasPendingJournal(open))
         {
-            var rec = ImageRenameEngine.RecoverPendingJournal(_store, open, mediaFolder);
-            if (rec.ReconciledCount > 0 || rec.Resolved)
+            // It may hash many files and wait for a backup, so never on the thread of the screen.
+            RenameRecoveryResult? rec = null;
+            if (!await Run("Zotavení přejmenování", "Dokončuji přejmenování obrázků", (token, _) => ImageRenameEngine.RecoverPendingJournal(_store, open, mediaFolder, token), done => rec = done)) return;
+            if (rec!.ReconciledCount > 0 || rec.Resolved)
             {
                 _thumbs?.ClearMemory();
                 await Reload();
             }
-            ShowNotice(rec.Message, error: !rec.Resolved);
+            ShowNotice(rec.Message + (rec.Resolved ? "" : " Další možnosti jsou na stránce Nastavení."), error: !rec.Resolved);
             if (!rec.Resolved) return;
-            if (_catalog == null) return;
+            if (_catalog == null || Blocked) return;
             open = _catalog;
         }
 
@@ -331,7 +333,7 @@ internal sealed partial class ArchivistWorkspace
     private void CheckPendingRenameJournal()
     {
         if (_catalog == null || !ImageRenameEngine.HasPendingJournal(_catalog)) return;
-        ShowNotice("V katalogu zůstal nedokončený záznam přejmenování obrázků (R3). Spusťte Katalog → Sjednotit názvy obrázků… pro bezpečné zotavení.", error: true);
+        ShowNotice("V katalogu zůstal nedokončený záznam přejmenování obrázků (R3). Dokud se nevyřeší, katalogy nejde zálohovat ani obnovit. Vyřešíte ho na stránce Nastavení.", error: true);
     }
 
     private static string[]? AskImages(IWin32Window owner, bool multiSelect)

@@ -168,6 +168,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         bool gone = names.Count > 0 && (last == null || !names.Contains(last, StringComparer.OrdinalIgnoreCase));
         if (gone && names.Count == 1) await Open(names[0]);
         else if (gone) { if (last != null) ShowNotice($"Naposledy otevřený katalog „{CatalogText.OneLine(last, 60)}“ v tomto profilu už není. Otevřete jiný.", error: false); }
+        else if (last != null && names.Count == 0 && _store.Problem == null) ShowNotice($"Naposledy otevřený katalog „{CatalogText.OneLine(last, 60)}“ v tomto profilu už není. Není tu teď žádný katalog.", error: false);
         else if (last != null) await Open(last);
     }
 
@@ -300,6 +301,8 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal async Task CreateNew()
     {
         if (Blocked || !await LeaveDraft() || !await LeavePrintSettings()) return;
+        // Asked before a name is looked for: no name would help a store that is damaged or full (AR07A-RV-03).
+        if (_store.CreationProblem() is { } problem) { ShowNotice(problem); return; }
         using var dialog = new NameDialog(_look, _store.SuggestName(), _store.NameProblem);
         if (Ask(dialog) != DialogResult.OK) return;
         string name = dialog.CatalogName;
@@ -311,6 +314,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal async void ImportFile()
     {
         if (Blocked || !await LeaveDraft() || !await LeavePrintSettings()) return;
+        if (_store.CreationProblem(3) is { } problem) { ShowNotice(problem); return; }
         using var dialog = new ImportDialog(_look, _store, _work, PickFile ?? AskFile);
         if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } open || dialog.ResultIndex is not { } index) { CheckOutside(); return; }
         var query = QueryFor(open.Name);

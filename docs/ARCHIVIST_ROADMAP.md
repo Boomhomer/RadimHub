@@ -31,7 +31,7 @@ Přenést stávající funkce do nativního modulu C#/.NET/WinForms v RadimNexus
 | AR-04 | Nativní modul a registrace Shellu na pracovní větvi. | Hotovo na syntetických datech, nálezy review uzavřeny |
 | AR-05 | Funkční port katalogu, sbírek, filtrů, detailu, Wishlistu, míst, statistik a ostatních auditovaných funkcí. | Hotovo na syntetických datech (AR-05a, AR-05b i AR-05c včetně uzavřených review oprav) |
 | AR-06 | UI, obrazové náhledy, mapy a tisk podle výsledku auditu. | AR-06a uzavřena nezávislým verdiktem **GO** (včetně REVIEW-FIX-02 a schváleného R3). AR-06b (mapa, výseč, editor GPS a směru) **CONDITIONAL GO**, poslední nález RV-03 uzavřen nezávislým review. AR-06c (tisk P-43 až P-46) hotova na syntetických datech včetně REVIEW-FIX, čeká na opakované review a fyzické měření |
-| AR-07 | Nastavení, Backup V2 a bezpečná obnova dat i médií. | AR-07a (katalog v Backup V2, nastavení, otisk pro párování) **hotova na syntetických datech**, čeká na nezávislé review. AR-07b (verzovaná záloha médií, režim B) neschválena, smí začít až po uzavření review a samostatném souhlasu |
+| AR-07 | Nastavení, Backup V2 a bezpečná obnova dat i médií. | AR-07a (katalog v Backup V2, nastavení, otisk pro párování) **hotova na syntetických datech**, [nálezy nezávislého review](ARCHIVIST_AR07A.md#13-ar-07a-review-fix) opraveny, čeká na opakované nezávislé review. AR-07b (verzovaná záloha médií, režim B) neschválena, smí začít až po uzavření review a samostatném souhlasu |
 | AR-08 | Parita, kompatibilita, výkon, vizuální a bezpečnostní kvalifikace. | Neschváleno |
 | AR-09 | Integrace a vydání po samostatném schválení. | Neschváleno |
 

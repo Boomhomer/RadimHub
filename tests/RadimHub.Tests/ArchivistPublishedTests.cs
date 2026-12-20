@@ -133,13 +133,30 @@ internal static partial class ArchivistTests
                 else if (turn == 2 && !successor)
                 {
                     Check(view.Catalog == null && view.Store.Names().Count == 0, "the second profile is not empty");
-                    view.Store.CreateEmpty(LocalCatalog);
-                    view.Store.SetMediaFolder(LocalCatalog, media);
+                    string scans = await InterruptedRename(view, data), digests = Digests(scans), managed = Path.Combine(paths.ModuleDirectory("Archivist"), "managed"), untouched = Snapshot(managed) + Snapshot(scans);
                     var (page, tabs) = await BackupPage<RestorePage>(shell, 2);
                     await page.Scanning;
                     await page.Open(backup);
                     foreach (var box in All(page).OfType<CheckBox>().Where(b => b.Tag is string && b.Enabled)) box.Checked = (string)box.Tag! == "Archivist";
                     All(page).OfType<RadioButton>().Single(r => r.Name == "modeReplace").Checked = true;
+                    await page.Preview(false);
+                    // The rename of images was interrupted, so the restore is refused, says why and changes nothing.
+                    string refused = All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text;
+                    Check(refused.Contains("„Místní“ probíhá nebo zůstalo nedokončené přejmenování obrázků", StringComparison.Ordinal) && !All(page).OfType<CheckBox>().Single(c => c.Name == "confirm").Visible, "the restore was not refused: " + refused);
+                    Check(Snapshot(managed) + Snapshot(scans) == untouched, "the refused restore changed something");
+                    await Task.Delay(400);
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-odmitnuta-obnova.png"));
+                    // The user finishes it in the settings of Archivist and prepares the same restore again.
+                    shell.OpenModule("Archivist");
+                    await Ready();
+                    view.Navigate(ArchivistWorkspace.Place.Settings);
+                    while (view.SettingsPage.Reading) await Task.Delay(10);
+                    Check(view.SettingsPage.Resolve.Visible, "the settings do not offer the way out");
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-nedokoncene-prejmenovani.png"));
+                    await view.ResolveRenamesAsync();
+                    while (view.Busy || view.SettingsPage.Reading) await Task.Delay(10);
+                    Check(!view.SettingsPage.Resolve.Visible && Digests(scans) == digests && File.Exists(Path.Combine(scans, "P000001_front.jpg")) && File.Exists(Path.Combine(scans, "P000002_front.jpg")), "the rename was not finished: " + view.NoticeText);
+                    (page, tabs) = await BackupPage<RestorePage>(shell, 2);
                     await page.Preview(false);
                     string plan = All(page).OfType<Label>().Single(l => l.Name == "plan").Text;
                     Check(plan.Contains("Archivist  •  přidat 1, změnit 0, odstranit 1, zachovat 0", StringComparison.Ordinal), plan + All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text);
@@ -160,7 +177,7 @@ internal static partial class ArchivistTests
                     string[] earlier = File.ReadAllLines(before);
                     File.Delete(before);
                     Check(earlier[0] != result[0], "the same process");
-                    Check(earlier[1] == Local(paths) && earlier[1].Contains("obrazky", StringComparison.Ordinal), $"the local settings changed: {earlier[1]} → {Local(paths)}");
+                    Check(earlier[1] == Local(paths) && earlier[1].Contains("obrazky-mistni", StringComparison.Ordinal), $"the local settings changed: {earlier[1]} → {Local(paths)}");
                     note = "restart " + earlier[0] + " → " + result[0];
                 }
                 if (turn is 2 or 3)
@@ -195,6 +212,29 @@ internal static partial class ArchivistTests
         var note = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(paths.ModuleDirectory("Archivist"), "workspace.json")))!.AsObject();
         note.Remove("catalog");
         return note.ToJsonString();
+    }
+
+    private static string Digests(string folder) => string.Join('|', Directory.GetFiles(folder).Select(p => StrictJson.Sha256(File.ReadAllBytes(p))).Order(StringComparer.Ordinal));
+
+    /// <summary>Gives the profile a catalogue of its own whose rename of images (R3) ended in the middle, as after a power failure.</summary>
+    private static async Task<string> InterruptedRename(ArchivistWorkspace view, string data)
+    {
+        string scans = Path.Combine(data, "obrazky-mistni"), source = Path.Combine(data, "mistni.json");
+        if (Directory.Exists(scans)) Directory.Delete(scans, recursive: true);
+        Directory.CreateDirectory(scans);
+        File.WriteAllText(Path.Combine(scans, "stará.jpg"), "synthetic 1");
+        File.WriteAllText(Path.Combine(scans, "P000002_front.JPG"), "synthetic 2");
+        File.WriteAllText(source, """{"version":"1.7.0","postcards":[{"id":"P000001","title":"A","imageFrontRelativePath":"stará.jpg","imageFrontFileName":"stará.jpg"},{"id":"P000002","title":"B","imageFrontRelativePath":"P000002_front.JPG","imageFrontFileName":"P000002_front.JPG"}]}""");
+        await Task.Run(() =>
+        {
+            var plan = ImportPlan.Create(CatalogFolder.ReadSource(source));
+            var open = view.Store.Import(source, plan, plan.Id, LocalCatalog);
+            view.Store.SetMediaFolder(LocalCatalog, scans);
+            try { ImageRenameEngine.ExecuteCore(view.Store, open, scans, ImageRenamePlan.Build(open.Catalog, scans), null, default, null, new((step, _) => { if (step == "beforeCaseSecondMove") throw new CrashException(); })); }
+            catch (CrashException) { }
+            Check(ImageRenameEngine.HasPendingJournal(open), "the rename was not interrupted");
+        });
+        return scans;
     }
 
     private static async Task<(T Page, FluentTabControl Tabs)> BackupPage<T>(MainForm shell, int tab) where T : Control

@@ -144,6 +144,11 @@ internal sealed class CatalogSet(string moduleDirectory)
             if (Index(out _) == null) Publish(IndexName, StrictJson.Write(new JsonObject { ["format"] = Format, ["version"] = Version, ["catalogs"] = new JsonArray() }), null);
     }
 
+    internal static readonly string Full = $"Další katalog se nevejde. Zálohovat a obnovit jde nejvýš {MemberLimit} souborů katalogů, importovaný katalog má tři a založený zde jeden.";
+
+    /// <summary>One place is kept for the preferences, which may come later.</summary>
+    internal bool HasRoom(int files) => Members().Count(n => n != PreferencesName) + 1 + files <= MemberLimit;
+
     /// <summary>Adds one catalogue: first its whole and verified files, then its name in the list. A failure leaves neither.</summary>
     internal CatalogIdentity Add(string name, IReadOnlyList<(string Name, byte[] Bytes)> files, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
     {
@@ -152,10 +157,7 @@ internal sealed class CatalogSet(string moduleDirectory)
         using var held = Lock();
         var index = Index(out string? sha)!;
         if (Entries(index).Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) throw new MigrationException("badName", "Katalog s tímto názvem už existuje.");
-        // One place is kept for the preferences, which may come later.
-        int present = Members().Count(n => n != PreferencesName) + 1;
-        if (present + files.Count > MemberLimit)
-            throw new MigrationException("tooMany", $"Další katalog se nevejde. Zálohovat a obnovit jde nejvýš {MemberLimit} souborů katalogů, importovaný katalog má tři a založený zde jeden. Nic nebylo zapsáno.");
+        if (!HasRoom(files.Count)) throw new MigrationException("tooMany", Full + " Nic nebylo zapsáno.");
         string drive = Path.GetPathRoot(Folder)!;
         if ((hooks?.FreeSpace?.Invoke(drive) ?? new DriveInfo(drive).AvailableFreeSpace) < files.Sum(f => (long)f.Bytes.Length) + Reserve)
             throw new MigrationException("noSpace", "V cíli není dost volného místa. Nic nebylo zapsáno.");
@@ -201,10 +203,11 @@ internal sealed class CatalogSet(string moduleDirectory)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { return []; }
     }
 
+    /// <remarks>Called from the screen, so it does not wait for a backup or a rename of images; see <see cref="StoreBusyException"/>.</remarks>
     internal void ChangePreferences(Action<JsonObject> change)
     {
         Ensure();
-        using var turn = StoreTurn.Enter(Folder);
+        using var turn = StoreTurn.Enter(Folder, wait: TimeSpan.Zero);
         using var held = Lock();
         string? sha = null;
         try { sha = StrictJson.Sha256(ReadSmall(At(PreferencesName))); } catch (FileNotFoundException) { }
@@ -245,21 +248,45 @@ internal sealed class CatalogSet(string moduleDirectory)
 
     /// <summary>A rename of images that did not finish. Until it does, the catalogue may name files that are not there.</summary>
     internal bool HasJournal(string id) => Path.Exists(Place(id).Beside(ImageRenameEngine.JournalFileName));
+
+    /// <summary>The journals of all catalogues, also of those that the list does not know or that cannot be read.</summary>
+    internal string[] Journals()
+    {
+        try { return [.. Directory.EnumerateFileSystemEntries(Parent, "*." + ImageRenameEngine.JournalFileName).Order(StringComparer.Ordinal)]; }
+        catch (DirectoryNotFoundException) { return []; }
+    }
+}
+
+/// <summary>Another operation of this process has the catalogues and did not finish in time. Nothing was changed.</summary>
+internal sealed class StoreBusyException() : IOException(Text)
+{
+    internal const string Text = "Katalogy právě používá jiná operace RadimNexusu, například záloha nebo přejmenování obrázků.";
 }
 
 /// <summary>
-/// The order between a save and a backup in this process. A backup holds all files for one moment against writing; a save
-/// that comes meanwhile waits for it instead of failing. Programs outside are kept apart by the files themselves.
+/// The one turn for everything that has to see or change the catalogues and the originals as a whole: a snapshot with its
+/// backup, a save, a rename of images and its recovery. Whoever comes meanwhile waits, or is refused before its first
+/// change. The turn is not reentrant and has no hidden owner: an operation of more steps holds a <see cref="StoreLease"/>
+/// and hands it over. Programs outside are kept apart by the files themselves.
+/// <para>Order of the locks, always the same: the writer gate of the host, this turn, the locks of the files. A snapshot only
+/// reads and takes no gate. A restore never takes the turn, it owns the gate exclusively; so nobody waits for the gate with
+/// the turn in hand.</para>
 /// </summary>
 internal static class StoreTurn
 {
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Turns = new(StringComparer.OrdinalIgnoreCase);
     internal static TimeSpan Wait { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>Test seam: the turn is taken, the caller is about to wait for it.</summary>
+    internal static Action? Waiting { get; set; }
 
-    internal static IDisposable Enter(string folder, CancellationToken token = default)
+    internal static IDisposable Enter(string folder, CancellationToken token = default, TimeSpan? wait = null)
     {
         var turn = Turns.GetOrAdd(folder, _ => new(1, 1));
-        if (!turn.Wait(Wait, token)) throw new IOException("Katalogy právě používá jiná operace RadimNexusu.");
+        if (!turn.Wait(0, token))
+        {
+            Waiting?.Invoke();
+            if (!turn.Wait(wait ?? Wait, token)) throw new StoreBusyException();
+        }
         return new Lease(turn);
     }
 

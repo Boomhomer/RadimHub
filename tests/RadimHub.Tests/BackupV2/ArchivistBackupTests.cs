@@ -148,11 +148,8 @@ internal static partial class BackupLab
             }
             string file = one.Place.At(CatalogFolder.CatalogName), journal = one.Place.Beside(ImageRenameEngine.JournalFileName);
             byte[] good = File.ReadAllBytes(file);
-            var wait = ArchivistTransfer.JournalWait;
-            ArchivistTransfer.JournalWait = TimeSpan.FromMilliseconds(200);
             Rejected("„Příbor – pohlednice“", () => File.WriteAllBytes(file, good[..^9]), () => File.WriteAllBytes(file, good));
             Rejected("nedokončené přejmenování", () => File.WriteAllText(journal, "{}"), () => File.Delete(journal));
-            ArchivistTransfer.JournalWait = wait;
             using (var cancel = new CancellationTokenSource())
             {
                 cancel.Cancel();
@@ -263,11 +260,9 @@ internal static partial class BackupLab
             Require(target.Commit(target.Open("Druhý katalog"), c => c.Items.First().Set("title", "po obnově")).Catalog.Items.First().Title == "po obnově", "katalog jde dál upravovat");
             view.Dispose();
         }
-        // A repair of a damaged store and of one with a rename that did not finish; a failure in the middle returns the original.
+        // A repair of a damaged store; a failure in the middle returns the original.
         Step("obnova poškozeného úložiště a návrat po chybě");
         File.WriteAllText(Path.Combine(target.Root, CatalogSet.IndexName), "{");
-        string pending = Path.Combine(targetModule, "managed", $"c-{ids[0]}.{ImageRenameEngine.JournalFileName}");
-        File.WriteAllText(pending, "{}");
         mine = File.ReadAllBytes(workspace);
         settings = File.ReadAllBytes(destination.Settings); // the Shell noted its window when it was closed by the user
         string damaged = Tree(target.Root);
@@ -285,9 +280,7 @@ internal static partial class BackupLab
             Restored(shell, imported);
         }
         Kept("po opravě");
-        Require(File.Exists(pending) && target.Problem == null, "deník přejmenování obnova nechává na místě");
-        File.Delete(pending);
-        Require(CatalogSnapshot.OfStore(targetModule).Fingerprint == Identity(edited)!.Snapshot.Fingerprint, "oprava obnovou");
+        Require(target.Problem == null && CatalogSnapshot.OfStore(targetModule).Fingerprint == Identity(edited)!.Snapshot.Fingerprint, "oprava obnovou");
 
         Step("starší záloha bez Archivistu");
         untouched = Tree(target.Root);
@@ -298,6 +291,7 @@ internal static partial class BackupLab
             Restored(shell, imported, null, BackupComponentIds.Shell);
         }
         Require(Tree(target.Root) == untouched && File.ReadAllBytes(workspace).SequenceEqual(mine) && Tree(media) == originals, "obnova jiného modulu se Archivistu nedotkla");
+        ArchivistRenames(root, archive);
     }
 
     /// <summary>Time and size for a catalogue of the given number of records, together with the evidence of its import.</summary>

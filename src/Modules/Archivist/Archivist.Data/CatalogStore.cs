@@ -102,10 +102,20 @@ public sealed class CatalogStore
     /// <summary>Unfinished files that an interrupted operation left here. They are never opened.</summary>
     public int Unfinished => _set.Unfinished();
 
-    /// <summary>Null when a new catalogue may have this name, otherwise a text for the user.</summary>
-    public string? NameProblem(string name) => Refused(name) ?? Problem;
+    /// <summary>
+    /// Why no catalogue can be added now, as a text for the user: the store is damaged or not available, or it is full. It is a
+    /// question about the store, no name would change the answer, so it is asked before a name is looked for.
+    /// </summary>
+    /// <param name="files">How many files the new catalogue will have: one when it is started here, three when it is imported.</param>
+    public string? CreationProblem(int files = 1)
+    {
+        if (Problem is { } problem) return problem;
+        try { return _set.HasRoom(files) ? null : CatalogSet.Full; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "Složku katalogů teď nelze přečíst. " + error.Message; }
+    }
 
-    private string? Refused(string name) =>
+    /// <summary>Null when a new catalogue may have this name, otherwise a text for the user. Says nothing about the store, see <see cref="CreationProblem"/>.</summary>
+    public string? NameProblem(string name) =>
         name.Trim().Length == 0 ? "Zadejte název katalogu."
         : name.Length > 80 ? "Název může mít nejvýš 80 znaků."
         : !IsName(name) ? "Název nesmí začínat ani končit mezerou nebo tečkou a obsahovat znaky \\ / : * ? \" < > |."
@@ -114,13 +124,11 @@ public sealed class CatalogStore
     internal static bool IsName(string name) =>
         name.Length <= 80 && name == name.Trim() && RelativePath.Refusal(name, out var parts) == null && parts is [var only] && only == name && !name.Contains(".staging-", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The first free name. One of them is always free among one more than there are catalogues, so the search ends.</summary>
     public string SuggestName()
     {
-        for (int i = 1; ; i++)
-        {
-            string name = i == 1 ? "Katalog" : $"Katalog {i}";
-            if (NameProblem(name) == null) return name;
-        }
+        var taken = Names().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Enumerable.Range(1, taken.Count + 1).Select(i => i == 1 ? "Katalog" : $"Katalog {i}").First(n => !taken.Contains(n));
     }
 
     /// <summary>The catalogue opened last time. Only a convenience: a missing or damaged note means no name, never a new catalogue.</summary>
@@ -133,11 +141,16 @@ public sealed class CatalogStore
     public GalleryPreferences Gallery
     {
         get => GalleryPreferences.Read(_set.Preferences());
-        set
-        {
-            try { using (Enter()) _set.ChangePreferences(value.Write); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { }
-        }
+        set => RememberGallery(value);
+    }
+
+    /// <returns>False when another operation has the catalogues now, so that the choice can be written later.</returns>
+    public bool RememberGallery(GalleryPreferences value)
+    {
+        try { using (Enter()) _set.ChangePreferences(value.Write); }
+        catch (StoreBusyException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { }
+        return true;
     }
 
     /// <summary>Caches that can be made again at any time. They are never backed up.</summary>
@@ -211,6 +224,14 @@ public sealed class CatalogStore
     /// <summary>Opens a catalogue after a complete validation. A refusal changes nothing and creates nothing.</summary>
     public OpenCatalog Open(string name)
     {
+        var open = Load(name);
+        _settings.Remember(open.Name);
+        return open;
+    }
+
+    /// <summary>The same without a note of it.</summary>
+    internal OpenCatalog Load(string name)
+    {
         if (!IsName(name)) throw new MigrationException("badName", "Neplatný název katalogu.");
         CatalogIdentity entry;
         CatalogPlace place;
@@ -224,12 +245,7 @@ public sealed class CatalogStore
         catch (UnauthorizedAccessException error) { throw Busy(error); }
         catch (IOException error) when (!TransientFileSystem.IsTransient(error)) { throw Redirected(error); }
         catch (IOException error) { throw Busy(error); }
-        try
-        {
-            var open = new OpenCatalog(entry, place, CatalogFolder.Read(place, Hooks));
-            _settings.Remember(entry.Name);
-            return open;
-        }
+        try { return new OpenCatalog(entry, place, CatalogFolder.Read(place, Hooks)); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { throw new MigrationException("catalogMissing", "Katalog na disku není. Nic nebylo vytvořeno.", error); }
         catch (PathRefusedException error) { throw Redirected(error); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw Busy(error); }
@@ -305,7 +321,10 @@ public sealed class CatalogStore
     /// Nothing was written, unless <see cref="MigrationException.Published"/> is set: then the change is on the disk and must
     /// not be made again. With "saveUncertain" nobody knows; another attempt is safe, it finds out what the first one did ("alreadySaved").
     /// </exception>
-    public OpenCatalog Commit(OpenCatalog open, Action<NativeCatalog> change, CancellationToken token = default)
+    public OpenCatalog Commit(OpenCatalog open, Action<NativeCatalog> change, CancellationToken token = default) => Commit(null, open, change, token);
+
+    /// <param name="held">The lease of an operation that this save is a part of; null when the save is an operation of its own.</param>
+    internal OpenCatalog Commit(StoreLease? held, OpenCatalog open, Action<NativeCatalog> change, CancellationToken token)
     {
         Dictionary<string, byte[]> files;
         try { files = CatalogFolder.ReadFiles(open.Place, Hooks); }
@@ -321,7 +340,7 @@ public sealed class CatalogStore
         files[CatalogFolder.CatalogName] = bytes;
         var saved = new OpenCatalog(open.Entry, open.Place, CatalogFolder.Check(files));
         if (saved.Evidence != open.Evidence) throw EvidenceChanged();
-        try { Replace(open, bytes, token); }
+        try { Replace(held, open, bytes, token); }
         catch (MigrationException error) when (error.Published || error.Code == "saveUncertain")
         {
             // All handles are closed now, so the disk can be asked by the ordinary way. What is there is the result.
@@ -352,19 +371,42 @@ public sealed class CatalogStore
     {
         byte[] bytes = open.Catalog.ToBytes();
         if (OpenCatalog.EvidenceOf(open.Catalog) != open.Evidence) throw EvidenceChanged();
-        Replace(open, bytes, token);
+        Replace(null, open, bytes, token);
         open.Hashes[CatalogFolder.CatalogName] = StrictJson.Sha256(bytes);
         if (open.Origin != CatalogOrigin.Created) open.Origin = StrictJson.Text(open.Report?["catalogSha256"]) == open.Hashes[CatalogFolder.CatalogName] ? CatalogOrigin.AsImported : CatalogOrigin.Edited;
     }
 
-    private void Replace(OpenCatalog open, byte[] bytes, CancellationToken token)
+    /// <summary>
+    /// Everything that may change the catalogues or the originals, for one operation of any number of steps: the writer gate of
+    /// the host, which keeps a restore away, and the turn, which keeps away a backup and every other change. It is taken once;
+    /// a step of the operation gets it as an argument and never enters by itself.
+    /// </summary>
+    internal StoreLease Lease(CancellationToken token)
     {
-        using var lease = Enter();
-        try
+        var gate = Enter();
+        try { return new(this, gate, StoreTurn.Enter(Root, token)); }
+        catch (StoreBusyException error) { gate?.Dispose(); throw Occupied(error); }
+        catch { gate?.Dispose(); throw; }
+    }
+
+    /// <summary>Nobody can change the catalogue any more, so what is compared now stays true until the lease ends.</summary>
+    internal void RequireCurrent(StoreLease held, OpenCatalog open)
+    {
+        held.Require(this);
+        switch (CheckOutside(open))
         {
-            using var turn = StoreTurn.Enter(Root, token);
-            GuardedReplace.Run(open.Place, open.Hashes, bytes, Hooks, token);
+            case OutsideState.Changed: throw ChangedOutside();
+            case OutsideState.Busy: throw Busy(null);
         }
+    }
+
+    internal CatalogSet Set => _set;
+
+    private void Replace(StoreLease? held, OpenCatalog open, byte[] bytes, CancellationToken token)
+    {
+        held?.Require(this);
+        using var own = held == null ? Lease(token) : null;
+        try { GuardedReplace.Run(open.Place, open.Hashes, bytes, Hooks, token); }
         catch (Exception error) when (error is not MigrationException && Refusal(error) is { } refusal)
         {
             refusal.Data[MigrationException.LeftoverKey] = MigrationException.Leftover(error);
@@ -384,13 +426,16 @@ public sealed class CatalogStore
     internal static MigrationException ChangedOutside() => new("changedOutside", "Soubory katalogu se od otevření změnily mimo Archivist. Nic nebylo zapsáno, otevřete katalog znovu.");
     private static MigrationException Redirected(Exception error) => new("pathRefused", "Složka katalogu je odkaz nebo není na místním disku, proto se nepoužije.", error);
 
-    private static MigrationException Busy(Exception error) => new("catalogBusy", "Katalog nelze přečíst, nejspíš ho používá jiný program. Zavřete ho a zkuste to znovu.", error);
+    private static MigrationException Occupied(Exception error) => new("storeBusy", StoreBusyException.Text + " Nic se nezměnilo, zkuste to za chvíli znovu.", error);
+
+    private static MigrationException Busy(Exception? error) => new("catalogBusy", "Katalog nelze přečíst, nejspíš ho používá jiný program. Zavřete ho a zkuste to znovu.", error);
 
     private void Add(string name, IReadOnlyList<(string Name, byte[] Bytes)> files, OutputHooks? hooks, CancellationToken token, Action? lastCheck)
     {
-        if (Refused(name) is { } problem) throw new MigrationException("badName", problem);
+        if (NameProblem(name) is { } problem) throw new MigrationException("badName", problem);
         try { _set.Add(name, files, hooks, token, lastCheck); }
         catch (PathRefusedException error) { throw Redirected(error); }
+        catch (StoreBusyException error) { throw Occupied(error); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw Path.Exists(Root) && !IsRedirected() ? new MigrationException("saveFailed", "Katalog se nepodařilo zapsat. Nic nevzniklo.", error) : Redirected(error);
@@ -408,5 +453,23 @@ public sealed class CatalogStore
         try { return _enterWriter?.Invoke(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         { throw new MigrationException("writeBlocked", "Zápis je teď zablokovaný obnovou dat. Nic nebylo zapsáno.", error); }
+    }
+}
+
+/// <summary>The proof that an operation owns the catalogues, see <see cref="CatalogStore.Lease"/>. Any thread may end it, once.</summary>
+internal sealed class StoreLease(CatalogStore store, IDisposable? gate, IDisposable turn) : IDisposable
+{
+    private int _ended;
+
+    internal void Require(CatalogStore owner)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _ended) != 0, this);
+        if (owner != store) throw new InvalidOperationException("Zámek patří jinému úložišti.");
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _ended, 1) != 0) return;
+        try { turn.Dispose(); } finally { gate?.Dispose(); }
     }
 }

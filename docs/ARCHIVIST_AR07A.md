@@ -2,7 +2,9 @@
 
 Stav: **20. 12. 2026** · Větev: `feature/archivist-audit` · Výchozí commit: `c2a1377`.
 
-Autorský verdikt: **GO k nezávislému review**. Čeká se na nezávislé review. **AR-07B není zahájena** a vyžaduje samostatné schválení.
+Nezávislé review commitu `e04d463` skončilo **NO-GO** se třemi nálezy. Oprava AR-07A-REVIEW-FIX je popsaná v [kapitole 13](#13-ar-07a-review-fix).
+
+Autorský verdikt po opravě: **GO k opakovanému nezávislému review**. **AR-07B není zahájena** a vyžaduje samostatné schválení.
 
 Dokument je pro uživatele (kapitoly 1, 2 a 8), nezávislé review a autora AR-07B.
 
@@ -66,11 +68,12 @@ Vše leží ve složce modulu `Modules/Archivist`.
 
 ## 5. Záloha a obnova (A-03, A-05)
 
-**Záloha** drží po dobu čtení všechny soubory katalogů otevřené a ukládání počká, nejvýš 30 sekund. Každý katalog se celý ověří. Záloha se odmítne s důvodem, když
+**Záloha** drží po dobu čtení všechny soubory katalogů otevřené. Ukládání i přejmenování obrázků mezitím počká, nejvýš 30 sekund, a stejně tak záloha počká na ně. Každý katalog se celý ověří. Záloha se odmítne s důvodem, když
 
 - je katalog, jeho původ nebo seznam poškozený či neúplný,
 - chybí soubor uvedený v seznamu,
-- není dokončené přejmenování obrázků (čeká se 5 sekund).
+- zůstalo nedokončené přejmenování obrázků,
+- jiná operace s katalogy neskončí do 30 sekund.
 
 V takovém případě nevznikne žádný archiv. Uživatel může Archivist z výběru odebrat a zálohovat zbytek.
 
@@ -79,7 +82,8 @@ V takovém případě nevznikne žádný archiv. Uživatel může Archivist z v�
 - Náhled říká, které katalogy přibudou, změní se, zůstanou a které se odstraní.
 - Výměna je atomická přes společný deník obnovy. Chyba uprostřed vrátí původní stav.
 - Poškozené místní úložiště obnově nebrání, naopak ho opraví.
-- Ostatní moduly, `workspace.json`, mezipaměť, deník přejmenování a originály zůstávají beze změny. Obnova nespouští kopírování médií ani nepřipojuje původní NAS.
+- **Probíhající nebo nedokončené přejmenování obrázků obnovu odmítne**, viz [kapitola 13.2](#132-ar07a-rv-02-obnova-při-existujícím-deníku-r3).
+- Ostatní moduly, `workspace.json`, mezipaměť a originály zůstávají beze změny. Obnova nespouští kopírování médií ani nepřipojuje původní NAS.
 - Po obnově na jiném počítači je potřeba **znovu zvolit složku médií**.
 
 ## 6. Kontrakt otisku (A-04)
@@ -113,8 +117,11 @@ AR-07B má párovat podle dvojice `BackupId` a otisk.
 4. **Obnova.** Nastavení → Zálohování a údržba → Obnova. Vyberte zálohu, zaškrtněte Archivist, zvolte **Nahradit místní data**, připravte náhled a přečtěte si, co se odstraní. Pak potvrďte. RadimNexus se sám restartuje.
 5. **Po obnově na novém počítači** nastavte v Archivistu složku médií.
 6. **Záloha odmítnutá kvůli katalogu.** Zpráva uvádí jeho název. Obnovte ho ze starší zálohy, nebo zálohujte ostatní moduly bez Archivistu.
+7. **Záloha nebo obnova odmítnutá kvůli přejmenování obrázků.** Otevřete Archivist → Nastavení a u části Nedokončené přejmenování obrázků stiskněte **Vyřešit…**. Archivist ho zkusí bezpečně dokončit. Když to nejde, řekne proč a nabídne záznam odložit. Potom zálohu nebo náhled obnovy připravte znovu.
 
-## 9. Testy (Release win-x64, 20. 12. 2026)
+## 9. Testy původní etapy (Release win-x64, 20. 12. 2026)
+
+Výsledky commitu `e04d463`. Výsledky po opravě jsou v [kapitole 13.5](#135-testy-po-opravě).
 
 Autorské testy, **nenahrazují nezávislé review**. Vše je nově naměřené.
 
@@ -143,7 +150,7 @@ Vysvětlení:
 
 Rozsah odpovídá tomu, že se změnil seznam komponent a společné stránky zálohy. Úplná regrese RadimHubu nebyla spuštěna, ostatní moduly nemají změněný kód.
 
-## 10. Výkon
+## 10. Výkon původní etapy
 
 Měřeno integračním testem na vývojovém PC, jedno měření na velikost, katalog včetně původního exportu a zprávy.
 
@@ -174,9 +181,156 @@ Profily a syntetická data v kandidátovi zůstaly pro review. Git je nepřená�
 - Ověřeno jen na syntetických datech. Se skutečným katalogem se nepracovalo.
 - **Fyzický tisk a měření pravítkem (AR-06c): NOT RUN.** AR-07A tiskový kód nemění.
 
+## 13. AR-07A-REVIEW-FIX
+
+Schválené zadání: opravit u skutečné příčiny tři nálezy nezávislého review commitu `e04d463` a zachovat architekturu AR-07. Nemění se formát ani manifest Backup V2, sdílené limity, veřejné kontrakty obnovy ani čtení starších archivů. R3 a R4 platí, R1, R2 a R5 zůstávají otevřené. Součástí nejsou zálohy médií ani nic jiného z AR-07B.
+
+| Nález | Závažnost | Stav |
+| --- | --- | --- |
+| AR07A-RV-01 Souběh zálohy a přejmenování médií | Vysoká | **Opraveno** |
+| AR07A-RV-02 Obnova při existujícím deníku R3 | Vysoká | **Opraveno** |
+| AR07A-RV-03 Nekonečné hledání názvu katalogu | Střední | **Opraveno** |
+
+### 13.1 AR07A-RV-01: souběh zálohy a přejmenování
+
+**Příčina.** Zámek chránil jen zápis katalogu. Deník a přesuny souborů proběhly mimo něj, takže záloha mohla mezi kontrolou deníku a uložením katalogu zachytit stav, který neodpovídal názvům na disku. Totéž platilo pro zotavení.
+
+**Oprava.** Celá operace R3 od ověření katalogu přes deník, přesuny, uložení nebo návrat až po úklid deníku běží pod jedním zámkem `StoreLease`. Pod stejným zámkem běží zotavení i každé samostatné uložení.
+
+**Synchronizační kontrakt.** Pořadí zámků je vždy stejné:
+
+1. brána zápisů hostitele (`RestoreGate`, sdílený zápis),
+2. tah katalogů (`StoreTurn`, jeden na složku v procesu),
+3. zámky souborů katalogu.
+
+| Operace | Brána hostitele | Tah katalogů |
+| --- | --- | --- |
+| Uložení, založení, import | sdílená | ano |
+| R3 a jeho zotavení | sdílená, po celou dobu | ano, po celou dobu |
+| Záchyt a záloha (`CatalogSnapshot.Hold`) | ne, jen čte | ano, do uvolnění |
+| Obnova hostitele | **výhradní** | nikdy |
+| Vzhled galerie | sdílená | jen když je hned volný, jinak se zapíše později |
+
+Proč nehrozí uváznutí:
+
+- Každý bere zámky ve stejném pořadí a nikdo nečeká na bránu s tahem v ruce. Obnova tah nebere. Hostitel totiž volá koordinaci cíle ještě před výhradní branou, takže by se pořadí otočilo.
+- Zámek se bere jednou. Uložení uvnitř R3 ho dostane jako parametr (`Commit(held, …)`) a samo do brány ani tahu nevstupuje. Neplatný nebo cizí `StoreLease` se odmítne.
+- Každé čekání má mez (brána 5 s, tah 30 s, výhradní brána 30 s) a čekání na tah jde zrušit. Po vypršení se operace odmítne **před první změnou souboru**.
+- Výjimka v kterémkoli kroku oba zámky uvolní.
+
+Otisky zdrojů počítá R3 před zámkem, protože jen čte. Po získání zámku znovu ověří, že se katalog nezměnil a deník nevznikl.
+
+**Pro AR-07B.** `CatalogSnapshot.Hold` drží tah, dokud se neuvolní. Po tu dobu neproběhne uložení, přejmenování ani zotavení a po 30 sekundách se odmítnou. Záloha médií tak může spoléhat na to, že vazby v katalogu odpovídají názvům souborů, ale nemá tah držet po celé dlouhé kopírování bez rozhodnutí, jak se má chovat rozepsaná práce uživatele. Soubory změněné mimo RadimNexus tah nehlídá.
+
+**Související vada, opravená.** Když se katalog uložil, ale selhala jen jeho zpětná kontrola, R3 vrátilo soubory na staré názvy a deník smazalo. Katalog pak jmenoval neexistující soubory. Nyní soubory i deník zůstanou a stav srovná zotavení.
+
+### 13.2 AR07A-RV-02: obnova při existujícím deníku R3
+
+**Příčina.** Obnova nahradí kolekci, ale deník leží mimo ni. Po obnově starší zálohy téhož katalogu mohl starý deník dál odpovídat jeho ID a vazbám a pozdější zotavení by změnilo obnovený katalog nebo názvy originálů.
+
+**Oprava.** Cíl obnovy odmítne náhradu, dokud je ve složce `managed` jakýkoli deník, i neznámého nebo nečitelného katalogu. Kontrola je v datové vrstvě, ve stávajících metodách kontraktu:
+
+| Okamžik | Kde |
+| --- | --- |
+| Příprava náhledu | `PlanDiskAsync` |
+| Potvrzení, i když deník vznikl po náhledu | `ValidateSelection` před vstupem do výhradní brány |
+| Těsně před přípravou výměny | `ValidateSelection` pod výhradní branou. R3 potřebuje tutéž bránu, takže už nemůže začít |
+
+Zotavení hostitele po pádu tuto kontrolu nevolá, aby deník R3 nemohl zablokovat návrat rozdělané obnovy.
+
+**Postup uživatele** (Archivist → Nastavení → Vyřešit…), dostupný i bez otevřeného katalogu:
+
+1. Archivist zkusí zotavení R3 se všemi dosavadními kontrolami včetně povinného SHA-256.
+2. Když to nejde, uvede překážku: poškozený katalog, seznam nebo deník, nedostupná či nenastavená složka médií, konflikt souborů.
+3. Teprve potom nabídne **odložení záznamu**. Výchozí tlačítko je Zrušit.
+
+**Odložení** přesune deník beze změny jediného bajtu do `managed/set-aside`, pod jedinečný název. Tam ho žádné zotavení nehledá. Nepřejmenuje originály, nezmění katalog a nic nemaže. Datová vrstva ho odmítne, když jde přejmenování bezpečně dokončit nebo když se deník od potvrzení změnil.
+
+Odložený deník nese původní a nové názvy souborů a jejich SHA-256, slouží tedy jako podklad pro ruční srovnání přes Diagnostiku a párování obrázků. Do zálohy nepatří. Archivist ho sám nikdy nevrátí ani nesmaže.
+
+Postup nevyžadoval změnu veřejných kontraktů obnovy, stop podmínka nenastala.
+
+### 13.3 AR07A-RV-03: hledání názvu katalogu
+
+**Příčina.** `NameProblem` vracel i chybu úložiště. U poškozeného úložiště proto neprošel žádný název a `SuggestName` hledal donekonečna ve vlákně okna.
+
+**Oprava.** Otázky jsou oddělené. `CreationProblem` říká, zda úložiště nový katalog unese (stav, dostupnost, kapacita), `NameProblem` posuzuje jen název. `SuggestName` zkusí nejvýš o jeden název víc, než kolik je katalogů. Založení i import se úložiště ptají předem, důvod ukážou v oznámení a dialog neotevřou. Obnova zůstává dostupná. Limit 64 souborů se nezměnil.
+
+### 13.4 Doplňková kontrola
+
+| Oblast | Výsledek |
+| --- | --- |
+| Kontrakt otisku `…snapshot/1`, celistvost souborů, stabilita ID | Beze změny, pokryto testy |
+| Místní nastavení, režim C, neznámé vlastnosti JSON, starší archivy | Beze změny, pokryto testy |
+| Souběh se zápisem vzhledu galerie | **Opraveno:** zápis z okna mohl čekat na zálohu až 30 sekund |
+| Zotavení R3 z nabídky | **Opraveno:** běželo ve vlákně okna a chyba nedostupné složky médií se neukázala |
+| Otevření profilu po obnově prázdné kolekce | **Opraveno:** místo oznámení se ukázala chyba „Katalog na disku není“ |
+
+### 13.5 Testy po opravě
+
+Autorské testy, **nenahrazují nezávislé review**. Vše je nově naměřené na opraveném kódu.
+
+| Sada | Výsledek |
+| --- | --- |
+| Sestavení Release win-x64 (aplikace i testy) | PASS, bez varování |
+| `RadimHub.Archivist.Tests` celé (migrace, katalog, R3, zálohy AR-07A) | **176/176 PASS**, z toho 11 nových `AR07A-RV-01` až `RV-03` |
+| `--archivist-backup`: skutečná záloha a obnova, nově odmítnutí v náhledu, při potvrzení a pod výhradní branou, poškozený katalog, odložení deníku, souběžné R3 | PASS |
+| `--archivist`: testy UI včetně 2 nových | **70/70 PASS** |
+| `--archivist-published`: skutečný kandidát, viz 13.7 | PASS |
+| `--settings-composition` | 15/15 PASS |
+| `--mastermind-backup` | PASS |
+| `RadimHub.Backup.Tests` | 34/34 PASS |
+| `RadimHub.Backup.Compatibility.Tests` | PASS |
+| `RadimHub.Restore.Tests` včetně ukončení procesu v jednotlivých krocích obnovy | 51/51 PASS |
+| `--backup-v2-lab`: live, manual, preview, apply, recovery, lifecycle, managed, managed-ui, managed-ui-close, ui-plain, set-c, set-r, draft, read, commands, coverage | 16/16 PASS |
+| `--backup-v2-lab boundary` | **FAIL**, starší a nesouvisející (stejné hlášení jako v kapitole 9), neopraveno |
+| Vizuální kontrola nových obrazovek, oba motivy, 1280 × 860 a 840 × 600 | PASS, opraven překryv tlačítka Vyřešit… popiskem stavu |
+| Fyzický tisk a měření (AR-06C) | **NOT RUN** |
+| Úplná regrese RadimHubu | **NOT RUN**, ostatní moduly nemají změněný kód |
+
+Přeskočený test: žádný.
+
+Testy souběhu řídí kroky operací, ne čas. Ověřeno i obráceně: po dočasném vyřazení tahu ze `StoreLease` testy RV-01 selhaly. Dřívější integrační test mazal deník ručně, nyní prochází postupem uživatele.
+
+### 13.6 Výkon po opravě
+
+Výchozí commit `e04d463` a opravený kód měřeny střídavě na stejném počítači, 8 běhů každé verze. Uveden medián, v závorce rozsah.
+
+| Záznamů | Verze | Otisk | Záloha | Přečtení identity | Náhled | Obnova |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 3 000 | před opravou | 0,2 s | 1,4 s (1,1–1,8) | 0,1 s | 0,5 s | 2,1 s (1,8–2,4) |
+| 3 000 | po opravě | 0,2 s | 1,6 s (1,0–2,3) | 0,1 s | 0,5 s | 2,0 s (1,5–2,5) |
+| 10 000 | před opravou | 0,5 s | 2,3 s (1,7–4,1) | 0,1 s | 1,1 s | 3,3 s (3,0–5,3) |
+| 10 000 | po opravě | 0,5 s | 2,3 s (1,7–3,3) | 0,1 s | 1,1 s | 3,1 s (2,5–3,8) |
+
+Rozdíly jsou menší než rozptyl mezi běhy, zhoršení se neprokázalo. Čísla v kapitole 10 jsou jediné měření a u 10 000 záznamů leží na rychlém konci rozptylu. Velikosti katalogů a archivů se nezměnily.
+
+### 13.7 Kandidát po opravě
+
+Kandidát `artifacts/ar07a/candidate` je znovu publikovaný z opraveného kódu, spouštěcí soubory i ochrana `RADIMHUB_AR07A_ROOT` zůstaly. SHA-256 `RadimHub.Shell.exe`: `8e4d6565c6939c79cc0cff9675372a5a517f0e2f03fa366e926baf9860a84ee1`.
+
+Na skutečném EXE a skutečných stránkách prošlo, jen se syntetickými daty:
+
+1. start a import katalogu, záloha katalogu,
+2. druhý profil s jiným katalogem a přerušeným přejmenováním: **náhled obnovy odmítnut**, katalog, deník i originály beze změny,
+3. Archivist → Nastavení → Vyřešit…: přejmenování bezpečně dokončeno,
+4. nový náhled, obnova a vlastní restart programu,
+5. další start obou profilů: otisk shodný, místní nastavení druhého profilu zachováno,
+6. program se po zavření sám ukončil (návratový kód test nekontroluje).
+
+Snímky jsou v `artifacts/ar07a/evidence`. Git je ani kandidáta nepřenáší.
+
+### 13.8 Zbývající rizika
+
+- Dlouhé přejmenování tisíců souborů drží bránu zápisů. Záloha, obnova nebo diagnostika zotavení spuštěná mezitím se po 30 sekundách odmítne. Data to neohrozí, stačí ji zopakovat.
+- Obnova starší zálohy po **dokončeném** přejmenování vrátí do katalogu staré názvy, originály zůstanou pod novými. Je to vlastnost režimu C bez zálohy médií. Vazby se srovnají párováním nebo obnovou novější zálohy.
+- Programy mimo RadimNexus tah nerespektují. Katalog před nimi chrání zámky souborů a kontrola změny, originály jen kontroly R3.
+- **Fyzický tisk a měření (AR-06C): NOT RUN.**
+
 ## Stav předání
 
-- **Hotovo:** A-01 až A-06 včetně kandidáta a dokumentace.
+- **Hotovo:** A-01 až A-06 a opravy AR07A-RV-01 až RV-03 včetně kandidáta a dokumentace.
 - **Rozpracováno:** nic.
-- **Zbývá mimo AR-07A:** nezávislé review, potom samostatné schválení AR-07B.
+- **Známé selhání:** `--backup-v2-lab boundary`, starší a nesouvisející, viz kapitola 13.5.
+- **Zbývá mimo AR-07A:** opakované nezávislé review, potom samostatné schválení AR-07B.
 - **Další krok:** review této etapy. AR-07B ani AR-08 se bez výslovného souhlasu nezahajují.

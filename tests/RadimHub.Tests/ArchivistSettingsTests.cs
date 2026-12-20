@@ -32,7 +32,7 @@ internal static partial class ArchivistTests
             Check(Said(page, "DataState") == "Zatím tu žádný katalog není." && Said(page, "ThumbsState") == "Prázdná" && Said(page, "Mode") == "Jen katalog" && Said(page, "MediaState").Contains("Nejprve otevřete katalog", StringComparison.Ordinal), page.All);
             Check(Snapshot(env.Module).Length == 0 && !Directory.Exists(Path.Combine(env.Module, "managed")), "looking at the settings created data");
             // Nothing here promises the backup of the media.
-            Check(All(page).OfType<ButtonBase>().Single() == page.Choose && !All(page).OfType<ComboBox>().Any() && Said(page, "ModeNote").Contains("RadimNexus nezálohuje", StringComparison.Ordinal), "an active choice without its function");
+            Check(All(page).OfType<ButtonBase>().Single(b => b.Visible) == page.Choose && !All(page).OfType<ComboBox>().Any() && Said(page, "ModeNote").Contains("RadimNexus nezálohuje", StringComparison.Ordinal), "an active choice without its function");
             Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
             Check(view.Shown == ArchivistWorkspace.Place.Catalog && Find<Control>(view, "ArchivistEmpty").Visible && !page.Visible, "the way back");
 
@@ -120,6 +120,12 @@ internal static partial class ArchivistTests
         Forget();
         using (var session = new Session(env))
             Check(session.View is { Catalog: null, NoticeText: "Naposledy otevřený katalog „Místní“ v tomto profilu už není. Otevřete jiný." } && Find<Label>(session.View, "ArchivistNoticeText").Tag is false && Find<FluentButton>(session.View, "ArchivistWelcomeOpen").Enabled, "several: " + session.View.NoticeText);
+        // A restored backup may hold no catalogue at all. That is no failure either.
+        using var none = new Env();
+        new CatalogStore(none.Module).Gallery = new(120, CatalogSort.Id, false);
+        File.WriteAllText(Path.Combine(none.Module, "workspace.json"), """{"catalog":"Místní"}""");
+        using (var session = new Session(none))
+            Check(session.View is { Catalog: null, NoticeText: "Naposledy otevřený katalog „Místní“ v tomto profilu už není. Není tu teď žádný katalog." } && Find<Label>(session.View, "ArchivistNoticeText").Tag is false && Find<FluentButton>(session.View, "ArchivistWelcomeNew").Enabled, "none: " + session.View.NoticeText);
     }
 
     private static void SettingsLayout()

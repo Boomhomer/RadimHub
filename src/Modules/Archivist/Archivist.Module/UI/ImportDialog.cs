@@ -153,7 +153,7 @@ internal sealed class ImportDialog : ArchivistDialog
     private void UpdateCommands()
     {
         bool busy = _work.Busy;
-        string? problem = _plan == null ? null : _store.NameProblem(_name.Text);
+        string? problem = _plan == null ? null : _store.CreationProblem(3) ?? _store.NameProblem(_name.Text);
         _problem.Text = problem ?? "";
         _browse.Enabled = !busy;
         _name.Enabled = _confirm.Enabled = !busy && _plan != null;

@@ -5,6 +5,7 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Controls;
 using RadimHub.Mastermind;
+using RadimHub.Archivist;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
@@ -443,6 +444,7 @@ internal sealed partial class RestorePage : V2Page
         BackupReadException => "Archiv je neplatný nebo poškozený.",
         RestorePlanChangedException => "Zdroj nebo cíl se změnil. Znovu ověřte archiv.",
         RestoreEditorsRefusedException refused => refused.Message,
+        PendingRenameException unfinished => unfinished.Message,
         _ => "Operaci nelze dokončit. Ověřte dostupnost dat, prostor a stav zotavení."
     };
 
