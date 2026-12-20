@@ -101,7 +101,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0) i MM-DS Diagram Structures (0.4.0) dokončeny a sloučeny do `main` (19. 12. 2026, [RH-065](MASTERMIND_RH065.md), [RH-081](MASTERMIND_MODERNIZATION.md), [MM-GO 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [MM-DS 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md)) | Vydáno 0.4.0; plošná regrese před 0.5.0, další etapa 0.5.0 nezahájena |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
-| Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
+| Singularity (Archive Tool Lite) | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 Store & Deflate, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md) | **RELEASED 1.0.0** (Shell 0.14.0, ArchiveProcessing 1.0.0); další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 | Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md); stav vývoje je na pracovní větvi `feature/archivist-audit` | Nejvyšší priorita až do vydání 1.0.0 (19. 12. 2026), etapy se schvalují postupně; náročnost neurčena |
@@ -392,10 +392,10 @@ Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt
 | ID | Požadavek | Stav |
 | --- | --- | --- |
 | RH-046 | SQLite referenční databáze EAN → interní ID Heliosu; až bude efektivní TXT/CSV export | Odloženo |
-| RH-048 | Archive Tool Lite | Plán |
+| RH-048 | Singularity 1.0 (ArchiveTool) | **RELEASED 1.0.0** (20. 12. 2026, Shell 0.14.0, ArchiveProcessing 1.0.0) – ZIP/ZIP64 Store & Deflate |
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
-RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
+RH-048 – **RELEASED (20. 12. 2026):** Singularity 1.0.0 (`RadimHub.ArchiveTool` 1.0.0, `RadimHub.ArchiveProcessing` 1.0.0, Shell 0.14.0) pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C i AT-C-REVIEW-FIX](SINGULARITY_AT_C.md) dokončeny a sloučeny do `main`. Další formáty zůstávají odloženy. Zdokumentované omezení `AT-B-RV-02` (8 KiB read-ahead okno `.NET 10 DeflateStream`) a drobný technický dluh `Directory.Exists()` v klasifikaci žurnálu zůstávají evidovány v [SINGULARITY_AT_C.md](SINGULARITY_AT_C.md).
 Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
 
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.

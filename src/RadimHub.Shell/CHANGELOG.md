@@ -1,5 +1,10 @@
 # RadimHub Shell
 
+## 0.14.0 – 2026-12-20
+
+- Aktivní modul Singularity 1.0.0 (`ArchiveTool`, RH-048) na obrazovce Domů, v horní navigaci a v přehledu O aplikaci (včetně přibaleného changelogu Singularity a `RadimHub.ArchiveProcessing`).
+- Volitelná komponenta Backup V2 `archive-tool` pro zálohu a obnovu pracovních profilů Singularity se sanitizací strojových cest a zpětnou kompatibilitou se staršími zálohami.
+
 ## 0.13.0 – 2026-12-17
 
 - Mastermind v katalogu modulů a v přehledu O aplikaci.

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.13.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>0.14.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
@@ -23,6 +23,13 @@
 </PropertyGroup>
 <ItemGroup Condition="'$(MastermindDsCandidate)' == 'true'">
   <AssemblyMetadata Include="MastermindDsCandidateRoot" Value="$(MastermindDsCandidateRoot)" />
+</ItemGroup>
+<PropertyGroup Condition="'$(SingularityCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);SINGULARITY_CANDIDATE</DefineConstants>
+  <SingularityCandidateRoot Condition="'$(SingularityCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\archive-tool\at-c\data</SingularityCandidateRoot>
+</PropertyGroup>
+<ItemGroup Condition="'$(SingularityCandidate)' == 'true'">
+  <AssemblyMetadata Include="SingularityCandidateRoot" Value="$(SingularityCandidateRoot)" />
 </ItemGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
@@ -50,6 +57,7 @@
 <ProjectReference Include="../Modules/Kalendar/RadimHub.Kalendar.csproj" />
 <ProjectReference Include="../Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
+<ProjectReference Include="../Modules/ArchiveTool/RadimHub.ArchiveTool.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>
@@ -75,6 +83,8 @@
 <EmbeddedResource Include="../Modules/Kalendar/CHANGELOG.md" LogicalName="RadimHub.Changelog.Calendar" />
 <EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
 <EmbeddedResource Include="../Modules/Mastermind/CHANGELOG.md" LogicalName="RadimHub.Changelog.Mastermind" />
+<EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />
+<EmbeddedResource Include="../RadimHub.ArchiveProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.ArchiveProcessing" />
 </ItemGroup>
 <!-- WorkerClient clears the environment before launch. Bundle a private runtime for the worker. -->
 <Target Name="CollectXmlWorkerFiles" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
