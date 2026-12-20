@@ -30,6 +30,8 @@ internal static partial class Suite
     static int Main(string[] args)
     {
         if (args is ["crash"]) return Crash();
+        if (args is ["crash-before-rename", var f1]) return CrashRecoveryHook("beforeRename", f1);
+        if (args is ["crash-after-rename", var f2]) return CrashRecoveryHook("afterRename", f2);
         root = Path.GetFullPath("artifacts/archive-tool/at-b");
         Check(Directory.Exists(root));
         filter = args;
@@ -39,6 +41,7 @@ internal static partial class Suite
         ReaderTests();
         WriterTests();
         ExtractionTests();
+        AtC00Tests();
         return failures == 0 ? 0 : 1;
     }
 

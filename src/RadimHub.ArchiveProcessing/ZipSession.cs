@@ -17,7 +17,7 @@ public sealed class ZipSession : IDisposable
     {
         token.ThrowIfCancellationRequested();
         string full = Absolute(path);
-        using var parent = Native.HoldParent(full);
+        using var parent = Native.HoldParent(full, requireNtfs: false);
         var stream = Native.OpenRead(full);
         try { return new(stream, limits ?? new(), codePage, token, full); }
         catch { stream.Dispose(); throw; }

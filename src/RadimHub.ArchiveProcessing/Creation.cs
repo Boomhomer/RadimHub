@@ -84,7 +84,7 @@ public sealed class Creation : IArchiveJob
             {
                 token.ThrowIfCancellationRequested();
                 Budget(depth <= 128);
-                using var chain = Native.HoldParent(item);
+                using var chain = Native.HoldParent(item, requireNtfs: false);
                 var attr = File.GetAttributes(item);
                 if (attr.HasFlag(FileAttributes.ReparsePoint)) { links.Add(item); return; }
                 bool dir = attr.HasFlag(FileAttributes.Directory);

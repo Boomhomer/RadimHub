@@ -15,7 +15,9 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
     private readonly Guid operation = Guid.NewGuid();
     private readonly Dictionary<string,Node> nodes = new(StringComparer.Ordinal);
     private readonly List<Node> order = [];
+    internal Guid Operation => operation;
     internal bool Published { get; private set; }
+    internal ImmutableArray<StageReceipt> SnapshotReceipts() => [.. order.Select(n => n.Receipt)];
     internal string Root => Path.Combine(Path.GetDirectoryName(target)!, $".singularity-{operation:N}.stage");
     internal void Start() => Add("",true);
 
@@ -69,7 +71,7 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
         Require(actual == new Native.Identity(receipt.Volume,receipt.Index),path,Problem.Conflict);
     }
 
-    internal void Publish(CancellationToken token, Action ready)
+    internal void Publish(CancellationToken token, Action ready, Action? beforeRename = null, Action? afterRename = null)
     {
         // Deny new writes, additions and deletes while NTFS requires us to close
         // all descendants. Existing creation handles retain their granted rights.
@@ -94,6 +96,7 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
         }
         Targets.CheckNew(target);
         token.ThrowIfCancellationRequested();
+        beforeRename?.Invoke();
         // NTFS will not rename a directory with open children. No callbacks or
         // pathname writes between closing them and renaming the still-pinned root.
         for (int i = order.Count-1; i > 0; i--)
@@ -105,6 +108,7 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
         token.ThrowIfCancellationRequested();
         Native.Rename(order[0].Handle,parent,target);
         Published = true;
+        afterRename?.Invoke();
         // Restore only the private owner ACL, never permissions from the ZIP.
         // Parents remain sealed while descendants are reopened and matched.
         for (int i = order.Count-1; i > 0; i--)

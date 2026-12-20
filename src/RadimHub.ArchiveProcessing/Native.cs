@@ -69,14 +69,21 @@ internal static partial class Native
         }
     }
 
-    internal static Chain HoldParent(string path)
+    internal static Chain HoldParent(string path, bool requireNtfs = true)
     {
         var chain = new Chain();
         try
         {
             string root = Path.GetPathRoot(path)!;
             var drive = new DriveInfo(root);
-            Require(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS", root, Problem.Unsupported);
+            if (requireNtfs)
+                Require(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS",
+                    $"Cíl zápisu musí ležet na místním pevném disku NTFS (svazek {root}: {drive.DriveType}/{drive.DriveFormat}).",
+                    Problem.Unsupported);
+            else
+                Require(drive.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.CDRom or DriveType.Ram && drive.IsReady,
+                    $"Zdroj musí ležet na dostupném místním svazku (svazek {root}: {drive.DriveType}).",
+                    Problem.Unsupported);
             string parent = Path.GetDirectoryName(path)!;
             string current = root;
             chain.Pin(root);

@@ -103,15 +103,18 @@ public sealed class Extraction : IArchiveJob
     }
 
     public Result Run(Action<Update>? progress = null, CancellationToken token = default) =>
-        Execute(progress,token,null,null);
+        Execute(progress,token,null,null,null,null);
 
     public Result RunWithReceipts(Action<StageReceipt> record, Action<Update>? progress = null,
-        CancellationToken token = default) => Execute(progress,token,record,null);
+        CancellationToken token = default) => Execute(progress,token,record,null,null,null);
+
+    public Result RunWithRecovery(RecoveryStore recovery, Action<Update>? progress = null,
+        CancellationToken token = default) => Execute(progress,token,null,null,recovery,null);
 
     public static void CleanupAbandoned(IEnumerable<StageReceipt> trustedReceipts) => Stage.Recover(trustedReceipts);
 
     internal Result Execute(Action<Update>? progress, CancellationToken token, Action<StageReceipt>? record,
-        long? available)
+        long? available, RecoveryStore? recovery = null, Action<string>? phaseHook = null)
     {
         var watch = Stopwatch.StartNew();
         try
@@ -125,22 +128,67 @@ public sealed class Extraction : IArchiveJob
             long free = available ?? new DriveInfo(Path.GetPathRoot(Target)!).AvailableFreeSpace;
             Require(free >= RequiredBytes,"Insufficient space.",Problem.Io);
             var stage = new Stage(Target,hold.Leaf,record);
+            bool journalWritten = false;
             try
             {
                 stage.Start();
+                if (recovery != null)
+                {
+                    recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "Staging", session.Path,
+                        stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
+                    journalWritten = true;
+                }
                 var result = session.Read(Selection,stage.Open,Phase.Extract,progress,token);
                 Require(result.Bytes == OutputBytes && result.Entries == Selection.Length,"Selection incomplete.");
                 token.ThrowIfCancellationRequested();
-                try { stage.Publish(token,() => progress?.Invoke(new(Phase.Publish,result.Bytes,result.Entries))); }
+                try
+                {
+                    stage.Publish(token,
+                        () => progress?.Invoke(new(Phase.Publish,result.Bytes,result.Entries)),
+                        beforeRename: () =>
+                        {
+                            if (recovery != null)
+                            {
+                                recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "Publishing", session.Path,
+                                    stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
+                                journalWritten = true;
+                            }
+                            phaseHook?.Invoke("beforeRename");
+                        },
+                        afterRename: () =>
+                        {
+                            if (recovery != null)
+                            {
+                                recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "PublishedAclPending", session.Path,
+                                    stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
+                                journalWritten = true;
+                            }
+                            phaseHook?.Invoke("afterRename");
+                        });
+                }
                 catch (Exception ex) when (stage.Published)
                 {
                     return new(Outcome.Partial,Target,Selection.Sum(e => e.Packed),result.Bytes,
-                        result.Entries,watch.Elapsed,Problem.Io,"Published, private ACL recovery required: " + ex.Message);
+                        result.Entries,watch.Elapsed,Problem.Io,"Publikováno s nedokončeným zotavením přístupových práv: " + ex.Message);
+                }
+                if (recovery != null && journalWritten)
+                {
+                    recovery.Remove(stage.Operation);
+                    journalWritten = false;
                 }
                 return new(Outcome.Completed,Target,Selection.Sum(e => e.Packed),result.Bytes,
                     result.Entries,watch.Elapsed);
             }
-            finally { stage.Finish(); }
+            finally
+            {
+                bool cleanupOk = false;
+                try { stage.Finish(); cleanupOk = true; }
+                finally
+                {
+                    if (cleanupOk && !stage.Published && recovery != null && journalWritten)
+                        try { recovery.Remove(stage.Operation); } catch { }
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException
             or ArgumentException or ObjectDisposedException or InvalidDataException)
