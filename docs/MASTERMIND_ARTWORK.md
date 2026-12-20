@@ -1,6 +1,6 @@
 # Mastermind – artwork modulu a grafické podklady
 
-**Schválený vizuální návrh · 19. 12. 2026 · realizace nezahájena**
+**Schválený vizuální návrh · 19. 12. 2026 · implementováno 20. 12. 2026 (`MastermindArtwork.cs`, `ArtworkPalette.cs`, `ModuleArtworkDrawing.cs`, `ModuleIdentity.cs`, `HubDrawing.cs`)**
 
 Motiv „mozek s obvody“ vybral uživatel 19. 12. 2026. Dokument je podklad pro pozdější realizaci. Není zadáním etapy, změnou verzí ani souhlasem s implementací. Ty se schvalují samostatně podle AGENTS.md. Podle schváleného pořadí ([ROADMAP](ROADMAP.md)) je realizace nejdříve možná s Mastermindem 0.5.0, tedy po vydání Archivistu 1.0.0.
 

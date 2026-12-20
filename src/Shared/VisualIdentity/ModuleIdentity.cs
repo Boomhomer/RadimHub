@@ -40,8 +40,8 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
         "XmlFeedExplorer" => Xml,
         "Kalendar" => Calendar,
         "Memoir" => Memoir,
-        "Mastermind" => new(ModuleMotif.MindMap, Color.FromArgb(110, 169, 255), Color.FromArgb(173, 211, 255),
-            Color.FromArgb(47, 86, 186), Color.FromArgb(28, 62, 143)),
+        "Mastermind" => new(ModuleMotif.MindMap, Color.FromArgb(46, 197, 255), Color.FromArgb(124, 200, 255),
+            Color.FromArgb(28, 95, 224), Color.FromArgb(11, 61, 145)),
         "ArchiveTool" => ArchiveTool,
         "ShellSettings" or "#Settings" => Settings,
         _ => Default

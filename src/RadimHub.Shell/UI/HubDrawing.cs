@@ -150,12 +150,24 @@ internal static class HubDrawing
                 g.DrawBezier(pen, 5.5f, 16.5f, 6.5f, 13.8f, 11.5f, 13.8f, 12.5f, 16.5f);
                 g.DrawLine(pen, 14.5f, 10, 18, 10); g.DrawLine(pen, 14.5f, 14, 17, 14); break;
             case HubIcon.MindMap:
-                g.DrawEllipse(pen, 2.5f, 9.5f, 7, 5);
-                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 5, 15, 5);
-                g.DrawLine(pen, 9.5f, 12, 15, 12);
-                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 19, 15, 19);
-                foreach (float y in new[] { 3.5f, 10.5f, 17.5f })
-                    using (var node = Rounded(new(15, y, 6, 3), 1.5f)) g.DrawPath(pen, node);
+                // MM-ART: two brain hemispheres with lobe creases on the 24x24 grid (no chip/traces at 16 px).
+                foreach (bool mirror in new[] { false, true })
+                {
+                    float X(float x) => mirror ? 24f - x : x;
+                    using var hemi = new GraphicsPath();
+                    hemi.AddBezier(X(11f), 4.5f, X(9.5f), 3.5f, X(7f), 3.8f, X(6.2f), 5.6f);
+                    hemi.AddBezier(X(6.2f), 5.6f, X(4.3f), 5.6f, X(3f), 7.4f, X(3.6f), 9.2f);
+                    hemi.AddBezier(X(3.6f), 9.2f, X(2.2f), 10.2f, X(2f), 12.6f, X(3.4f), 13.8f);
+                    hemi.AddBezier(X(3.4f), 13.8f, X(2.6f), 15.6f, X(3.6f), 17.8f, X(5.6f), 18.2f);
+                    hemi.AddBezier(X(5.6f), 18.2f, X(6f), 20.2f, X(8.4f), 21.2f, X(10.2f), 20.2f);
+                    hemi.AddLine(X(10.2f), 20.2f, X(11f), 19.6f);
+                    hemi.CloseFigure();
+                    g.DrawPath(pen, hemi);
+                    g.DrawBezier(pen, X(6.2f), 5.6f, X(6.4f), 7f, X(7.4f), 7.8f, X(8.6f), 7.8f);
+                    g.DrawBezier(pen, X(3.6f), 9.2f, X(4.6f), 10f, X(6f), 10.1f, X(7f), 9.4f);
+                    g.DrawBezier(pen, X(3.4f), 13.8f, X(4.6f), 13.6f, X(5.6f), 14.2f, X(6f), 15.4f);
+                    g.DrawLine(pen, X(11f), 12f, X(8.6f), 12f);
+                }
                 break;
             case HubIcon.Postcard:
                 using (var card = Rounded(new(2.5f, 5, 19, 14), 2)) g.DrawPath(pen, card);
