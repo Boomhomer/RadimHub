@@ -31,7 +31,7 @@ zvážit společné interní CopyCheckedAsync(source, sink, budget, token) s vý
 a čtení rozsahů ZIP. Vyžádalo by změnu referencí a cílené testy obou konzumentů.
 Nyní bez reference na interní Backup a bez kopie jeho parseru.
 
-## Stav předání
+### Průběžné předání A1
 
 AT-A1 dokončen statickou kontrolou zdrojů a diffu. Zbývá A2–A6, bez volby enginu.
 
@@ -61,9 +61,9 @@ kvůli JPEG, neověřuje samostatnou distribuci runtime.
   liblzma/5.8.3 (ověřit konkrétní části XZ), bz2lib/1.0.8 (bzip2),
   libzstd/1.5.7 (BSD/GPL), CNG/2.0 (Windows), libb2/bundled (ověřit notice).
   Bez redistribuce. Pouze naše malé vstupy a jeden Store ZIP64.
-- [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06), pouze oficiální 7zr.exe
+- [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06), v prvním kroku oficiální 7zr.exe
   x86 public domain, SHA z API release assets, ověřeno i výpisem i (7z/XZ, bez RAR/ZST).
-  Plná sada a extra/7za netestovány. [Licence](https://www.7-zip.org/license.txt)
+  Extra/7za netestována, plná sada doplněna v A3. [Licence](https://www.7-zip.org/license.txt)
   podle souboru LGPL, BSD a omezení unRAR, vyřešit notice, odpovídající zdroje a možnost
   výměny/relinku dle způsobu propojení. CLI bez spolehlivé kontroly položek a práce uvnitř
   bloku pro runtime nevolit. Obě testovací reference mimo runtime.
@@ -178,7 +178,7 @@ Benchmark A5 spuštěn v odděleném procesu na stejném PC, výsledky zatím ne
 Uživatel požaduje zachovat provedené testy, dále neopakovat doloženou kvalifikaci stejného
 ZIP/ZIP64 a pokračovat bez restartu pouze v odlišných scénářích a backendech.
 Proti 08-FINAL 24884b1103fb5c58bc742e63b3657394d4f2f194 je git diff do výchozího
-af928d0 prázdný pro src/RadimHub.Backup/V2, jeho projektový packages.lock.json,
+af928d0 prázdný pro src/RadimHub.Backup/V2, src/RadimHub.Backup/packages.lock.json,
 Directory.Build.props a tests/RadimHub.Backup.Tests/V2Qualification.cs.
 V csproj Backup se změnila verze a InternalsVisibleTo, nikoli framework či SharpZipLib 1.4.2.
 Stejný runtime 10.0.16, win-x64 a pevné NTFS D. Přebírám PASS 08-FINAL pro společný
@@ -255,3 +255,71 @@ která při výsledku bloku nad 64 KiB přejde na nezkomprimované podbloky.
 Závěr nelze zobecnit na jiné writery nebo vstupy.
 
 **Předání A5** Hotovo, bez opakování. Zbývá A6 rozhodnutí a předání.
+
+## AT-A6 – autorský verdikt NO-GO
+
+AT-A ukončeno s negativním výsledkem brány. Zkoušená kombinace nemá prokázané
+bezpečné jádro všech potřebných kontrol ani u ZIP. K samotné tvorbě existují použitelné
+writery, ale prototyp neprokazuje omezení a přerušení zápisu ani bezpečnou validaci
+před publikací. Nepřiznávat dostupnost podle úspěchu interoperabilního round-tripu.
+
+|Cesta a formát|Tvorba|Seznam|Rozbalení|Rozhodující překážka|
+|---|---|---|---|---|
+|.NET ZIP/ZIP64|NO-GO|NO-GO|NO-GO|vlastní kontrola CRC, délek, názvů a limitů před indexací chybí|
+|.NET TAR|NO-GO|NO-GO|NO-GO|hlavička, metadata, zvláštní typy, bez datového checksumu|
+|.NET TAR.GZ a GZIP|NO-GO|NO-GO|NO-GO|úplnost, hranice členů|
+|SharpCompress 7Z oba režimy|NO-GO|NO-GO|NO-GO|solid zápis chybí, SkipEntry, paměť a integrita|
+|SharpCompress + .NET TAR.BZ2|NO-GO|NO-GO|NO-GO|TAR, neomezené zdroje, licence portu|
+|SharpCompress + .NET TAR.XZ|NO-GO|NO-GO|NO-GO|chybí writer, čtení bez limitu slovníku|
+|SharpCompress + .NET TAR.ZST|NO-GO|NO-GO|NO-GO|tichá změna obsahu, strop paměti|
+|SharpCompress RAR4/5 včetně solid|mimo rozsah|NO-GO|NO-GO|typy, úplnost, licence, chybí pozitivní RAR4 solid|
+|libarchive a 7-Zip jako runtime|NO-GO|NO-GO|NO-GO|pouze reference, bez portable a bezpečnostní kvalifikace|
+
+### Návrh pro nezávislé review
+
+1. Nejmenší kandidát k dalšímu ověření je .NET ZIP Store/Deflate s oddělenou kontrolou
+   struktury a CRC podle principů V2. Zachovat stávající důkazy. Testovat jen odlišné
+   vstupy a nově doplněné kontroly. Zúžení na ZIP i odklad dalších formátů vyžaduje souhlas.
+   Bez komprese Store, rychlá Fastest, výchozí normální Optimal, vysoká SmallestSize.
+   Pro JPEG/PDF nabídnout Store, nedělat automatický výběr bez zadání. Samostatnou
+   maximální úroveň neslibovat. TAR bez úrovně, GZIP/TGZ pouze ověřená Optimal,
+   TBZ argument 5 bez prokázané stupnice, TZST k posouzení 1, 7Z bez doporučeného
+   presetu kvůli výsledkům. Žádné volby zatím nezapínat.
+2. Pokud je nutný celý rozsah, alternativou k této kombinaci je samostatně posoudit
+   libarchive s doloženým portable buildem, kodeky, licencemi a možností ukončení
+   v omezeném procesu. Nejde o schválení nákupu, implementace ani třetí cesty.
+   SharpCompress nyní nedoporučuji distribuovat. Před rozhodnutím prověřit hlavně
+   chyby při ukončení streamu a tiché přijetí změn dat.
+3. Návrh kontraktu pro AT-B1 po schválení počítá s tím, že Probe(handle, budget, token) vrátí formát,
+   metodu, capabilities a důvod odmítnutí. Enumerate vrací stabilní ID, původní jméno,
+   typ, atributy, volitelné délky, solid skupinu a možnosti integrity. Create a
+   ReadEntry přijímají jen řízené proudy. Verify rozlišuje ověřeno, čitelné bez
+   checksumu, poškozené, nepodporované, limit, I/O a zrušení. Žádné domýšlení metadat.
+4. ArchiveTool vlastní politiku cest, kolizí, limitů vstupu, počtu, metadat, rozbalených
+   bajtů včetně přeskočených dat a času. Pro neomezitelný parser navrhuji worker
+   pod Windows Job Object s limitem paměti, času a kill-on-close. Rodič předá stabilní
+   otevřený handle, ID a rozpočty přes omezený protokol, přijímá bloky do vlastního
+   sinku a chyby. Po cancel krátká lhůta, ukončit celý job, vyčkat konce a úklidu.
+   Worker není OS sandbox a neřeší chybějící integritu. Nevynutitelné operace vypnout.
+   AT-B2 vlastní privátní staging, kontrolu identity a reparse při publikaci, bez
+   přepsání originálů. AT-C smí zobrazit jen schválené schopnosti. Bez vazby na obnovu V2.
+
+## Stav předání
+
+Dokončeno A1–A6 v rozsahu auditu. Zůstávají výše uvedené FAIL a NOT RUN, bez povolení
+AT-B1. Další krok je nezávislé review rozhodnutí, licencí a případného zúžení rozsahu
+uživatelem. Bez nové verze, protože se nemění žádná vydávaná komponenta.
+Finální cílený Release build prototypu prošel s 0 varováními a 0 chybami.
+Bez řešení, UI, regresí RadimNexusu, nové kvalifikace Backup, publikace a merge.
+
+Ověřené průběžné pushe cf3381c, ccad993, 98233f8, f1a0ae4, fa3ef01.
+Před uzavřením lokální i vzdálený HEAD fa3ef017eaa784e5d453f901e53c4ac1e82ad9b4,
+čistý strom, main vzdáleně stále af928d0. Závěrečný commit mění jen tento dokument.
+Jeho vlastní SHA se ověřuje po pushi porovnáním git rev-parse HEAD a
+git ls-remote origin refs/heads/feature/archive-tool-lite, čistota git status -sb.
+Diff vůči af928d0 obsahuje pouze docs/SINGULARITY_AT_A.md a tools/Singularity.AtA/
+(Probe.csproj, packages.lock.json, Run.ps1, Program.cs, Formats.cs, Matrix.cs,
+Security.cs, Benchmark.cs). Žádná změna src, verzí, sdílených souborů či schválených
+specifikací. V tomto worktree artifacts/current neexistuje, původní kořen po oddělení
+nepoužit. Git ignoruje /artifacts/ dle .gitignore ř. 6. Na jiném PC se výstupy
+nepřenášejí, k práci s prototypem je třeba setup. Zachovat výsledky, plošně neopakovat.
