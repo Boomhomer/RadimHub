@@ -525,6 +525,23 @@ internal static class Program
         {
             Run("Mastermind model", MastermindTests.Model);
         }
+        else if (args is ["--mastermind-nc"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-NC-01 podtitulek, štítky, stav, průběh a vlastní pole", MastermindNodeContentTests.RunBlock01);
+            Run("Mastermind MM-NC-02 formátované poznámky", MastermindNodeContentTests.RunBlock02);
+            Run("Mastermind MM-NC-03 interní odkazy", MastermindNodeContentTests.RunBlock03);
+            Run("Mastermind MM-NC-04 vložené přílohy a Backup V2", MastermindNodeContentTests.RunBlock04);
+            Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
+            Run("Mastermind MM-NC-REVIEW regrese (NC-R01 až NC-R04)", MastermindNodeContentTests.RunReviewRegressions);
+        }
+        else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-NC-06 kvalifikace, benchmark 200 uzlů a snímky", () => MastermindNodeContentQualify.Run(ncQualifyFolder));
+        }
         else if (args is ["--mastermind-ds"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

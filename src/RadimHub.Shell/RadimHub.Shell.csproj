@@ -24,6 +24,13 @@
 <ItemGroup Condition="'$(MastermindDsCandidate)' == 'true'">
   <AssemblyMetadata Include="MastermindDsCandidateRoot" Value="$(MastermindDsCandidateRoot)" />
 </ItemGroup>
+<PropertyGroup Condition="'$(MastermindNcCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);MM_NC_CANDIDATE</DefineConstants>
+  <MastermindNcCandidateRoot Condition="'$(MastermindNcCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\mm-nc\data</MastermindNcCandidateRoot>
+</PropertyGroup>
+<ItemGroup Condition="'$(MastermindNcCandidate)' == 'true'">
+  <AssemblyMetadata Include="MastermindNcCandidateRoot" Value="$(MastermindNcCandidateRoot)" />
+</ItemGroup>
 <PropertyGroup Condition="'$(SingularityCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);SINGULARITY_CANDIDATE</DefineConstants>
   <SingularityCandidateRoot Condition="'$(SingularityCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\archive-tool\at-c\data</SingularityCandidateRoot>

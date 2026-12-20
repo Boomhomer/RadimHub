@@ -131,7 +131,7 @@ internal static class MastermindDiagramQualify
             if (File.Exists(mmindPath)) File.Delete(mmindPath);
             MapFile.Write(mmindPath, demo, null);
             var reread = MapFile.Read(mmindPath, out _);
-            Check(reread.Version == 4 && reread.Map.Layout == demo.Layout && reread.Map.Graphics.Length == demo.Graphics.Length,
+            Check(reread.Version == MapFile.CurrentVersion && reread.Map.Layout == demo.Layout && reread.Map.Graphics.Length == demo.Graphics.Length,
                 $"Sample {name} round-trip failed");
 
             string pngPath = Path.Combine(exports, name + ".png");

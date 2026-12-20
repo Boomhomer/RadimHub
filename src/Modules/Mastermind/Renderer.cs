@@ -373,24 +373,25 @@ internal static partial class Renderer
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(s.Ink);
             using var font = Box.FontFor(s);
-            float top = r.MidY - (box.Extra + box.Lines.Length * box.LineHeight) / 2;
-            if (n.Picture != null)
+            var card = box.Card;
+            float totalContentH = card.TopExtraHeight + box.Lines.Length * box.LineHeight + card.BottomExtraHeight;
+            float top = r.MidY - totalContentH / 2f;
+            if (card.ShowPicture && n.Picture != null)
             {
                 using var image = SKImage.FromEncodedData(n.Picture.Preview);
                 float factor = Math.Min(160f / image.Width, 100f / image.Height);
                 var rect = SKRect.Create(r.MidX - image.Width * factor / 2, top,
                     image.Width * factor, image.Height * factor);
                 canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear));
-                top += 108;
+                top += 108f;
             }
-            var badges = Box.Badges(n);
-            if (badges.Length > 0)
+            if (card.BadgesText.Length > 0)
             {
-                using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 16);
-                canvas.DrawText(badges, r.MidX, top + 18, SKTextAlign.Center, badgeFont, paint);
+                using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 15.5f);
+                canvas.DrawText(card.BadgesText, r.MidX, top + 18f, SKTextAlign.Center, badgeFont, paint);
+                top += 26f;
             }
-            float y = r.MidY + box.Extra / 2 - (box.Lines.Length - 1) * box.LineHeight / 2
-                - (font.Metrics.Ascent + font.Metrics.Descent) / 2;
+            float y = top + box.LineHeight / 2f - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;
             float inset = s.Padding + 4 + s.Weight / 2f + (s.Shape == Shape.Capsule ? r.Height * .325f :
                 s.Shape == Shape.Ellipse ? r.Width * .1479f : 0);
             float x = s.Align switch { Alignment.Left => r.Left + inset, Alignment.Right => r.Right - inset, _ => r.MidX };
@@ -398,6 +399,11 @@ internal static partial class Renderer
             {
                 canvas.DrawText(line, x, y, (SKTextAlign)s.Align, font, paint);
                 y += box.LineHeight;
+            }
+            float curY = top + box.Lines.Length * box.LineHeight;
+            if (card.BottomExtraHeight > 0)
+            {
+                DrawNodeCardDetails(canvas, paint, n, s, r, inset, card, curY);
             }
 
             bool showFoldAffordance = box.HasChildren && (n.Folded || (overlay != null && (isHovered || isSelected)));
@@ -530,6 +536,172 @@ internal static partial class Renderer
             path.LineTo(bus, to.Y - sy * r);
             path.QuadTo(bus, to.Y, bus + sx2 * r, to.Y);
             path.LineTo(to);
+        }
+    }
+
+    private static void DrawNodeCardDetails(SKCanvas canvas, SKPaint paint, Node n, Style s, SKRect r, float inset, NodeCardMetrics card, float curY)
+    {
+        float contentLeft = r.Left + inset;
+        float contentRight = r.Right - inset;
+        float contentWidth = Math.Max(20f, contentRight - contentLeft);
+        bool darkBg = IsDarkColor(s.Fill);
+        int mutedInk = LegibleOn(darkBg ? 0xcbd5e1 : 0x475569, s.Fill, 4.0);
+        int dividerRgb = darkBg ? 0x64748b : 0xcbd5e1;
+
+        // 1. Subtitle
+        if (card.SubtitleLines.Length > 0)
+        {
+            curY += 4f;
+            using var subFont = new SKFont(Box.TypefaceFor(s.Family, false, false), card.SubtitleFontSize) { Subpixel = true, LinearMetrics = true };
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(mutedInk);
+            float sx = s.Align switch { Alignment.Left => contentLeft, Alignment.Right => contentRight, _ => r.MidX };
+            float sy = curY + card.SubtitleLineHeight / 2f - (subFont.Metrics.Ascent + subFont.Metrics.Descent) / 2f;
+            foreach (var sl in card.SubtitleLines)
+            {
+                canvas.DrawText(sl, sx, sy, (SKTextAlign)s.Align, subFont, paint);
+                sy += card.SubtitleLineHeight;
+            }
+            curY += card.SubtitleLines.Length * card.SubtitleLineHeight;
+        }
+
+        // 2. Tags (colored pills)
+        if (card.TagPills.Length > 0)
+        {
+            curY += 6f;
+            using var tagFont = new SKFont(Box.TypefaceFor(s.Family, false, false), 11f) { Subpixel = true, LinearMetrics = true };
+            float pillH = NodeCardMetrics.TagPillHeight;
+            for (int row = 0; row < card.TagRowCount; row++)
+            {
+                var rowPills = card.TagPills.Where(p => p.Row == row).ToArray();
+                float rowW = rowPills.Length == 0 ? 0 : rowPills[^1].X + rowPills[^1].Width;
+                float startX = s.Align switch
+                {
+                    Alignment.Left => contentLeft,
+                    Alignment.Right => contentRight - rowW,
+                    _ => r.MidX - rowW / 2f
+                };
+                float py = curY + row * (pillH + NodeCardMetrics.TagRowGap);
+                foreach (var pill in rowPills)
+                {
+                    var pr = SKRect.Create(startX + pill.X, py, pill.Width, pillH);
+                    int pillBg = pill.ColorRgb ?? (darkBg ? 0x334155 : 0xe2e8f0);
+                    int pillFg = LegibleOn(IsDarkColor(pillBg) ? 0xffffff : 0x1e293b, pillBg, 4.5);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = ColorOf(pillBg);
+                    canvas.DrawRoundRect(pr, pillH / 2f, pillH / 2f, paint);
+                    paint.Color = ColorOf(pillFg);
+                    float ty = pr.MidY - (tagFont.Metrics.Ascent + tagFont.Metrics.Descent) / 2f;
+                    canvas.DrawText(pill.Text, pr.MidX, ty, SKTextAlign.Center, tagFont, paint);
+                }
+            }
+            curY += card.TagRowCount * pillH + (card.TagRowCount - 1) * NodeCardMetrics.TagRowGap;
+        }
+
+        // 3. Status & Progress row
+        if (card.ShowStatusRow)
+        {
+            curY += 6f;
+            using var stFont = new SKFont(Box.TypefaceFor(s.Family, true, false), 11f) { Subpixel = true, LinearMetrics = true };
+            float rowH = NodeCardMetrics.StatusRowHeight;
+            float statusW = card.StatusText.Length > 0 ? stFont.MeasureText(card.StatusText) + 14f : 0f;
+            float barW = card.Mode == ViewMode.Expanded ? 92f : 68f;
+            string pctText = card.ProgressValue is int pv ? $"{pv} %" : "";
+            float progW = card.ProgressValue.HasValue ? barW + 6f + stFont.MeasureText(pctText) : 0f;
+            float totalRowW = statusW + (statusW > 0 && progW > 0 ? 8f : 0f) + progW;
+            float rx = s.Align switch
+            {
+                Alignment.Left => contentLeft,
+                Alignment.Right => contentRight - totalRowW,
+                _ => r.MidX - totalRowW / 2f
+            };
+            float midY = curY + rowH / 2f;
+
+            if (statusW > 0)
+            {
+                int stBg = darkBg ? 0x1e3a5f : 0xdbeafe;
+                int stFg = LegibleOn(darkBg ? 0x93c5fd : 0x1d4ed8, stBg, 4.5);
+                var sr = SKRect.Create(rx, midY - 9.5f, statusW, 19f);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(stBg);
+                canvas.DrawRoundRect(sr, 6f, 6f, paint);
+                paint.Color = ColorOf(stFg);
+                canvas.DrawText(card.StatusText, sr.MidX, sr.MidY - (stFont.Metrics.Ascent + stFont.Metrics.Descent) / 2f, SKTextAlign.Center, stFont, paint);
+                rx += statusW + 8f;
+            }
+            if (card.ProgressValue is int pct)
+            {
+                float barH = card.Mode == ViewMode.Expanded ? 9f : 8f;
+                var track = SKRect.Create(rx, midY - barH / 2f, barW, barH);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(darkBg ? 0x334155 : 0xe2e8f0);
+                canvas.DrawRoundRect(track, barH / 2f, barH / 2f, paint);
+                if (pct > 0)
+                {
+                    float fillW = Math.Max(barH, barW * (pct / 100f));
+                    var fill = SKRect.Create(rx, midY - barH / 2f, Math.Min(barW, fillW), barH);
+                    paint.Color = ColorOf(pct >= 100 ? 0x16a34a : 0x2563eb);
+                    canvas.DrawRoundRect(fill, barH / 2f, barH / 2f, paint);
+                }
+                paint.Style = SKPaintStyle.Stroke;
+                paint.StrokeWidth = 1f;
+                paint.Color = ColorOf(dividerRgb);
+                canvas.DrawRoundRect(track, barH / 2f, barH / 2f, paint);
+
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(LegibleOn(s.Ink, s.Fill, 4.5));
+                canvas.DrawText(pctText, rx + barW + 6f, midY - (stFont.Metrics.Ascent + stFont.Metrics.Descent) / 2f, SKTextAlign.Left, stFont, paint);
+            }
+            curY += rowH;
+        }
+
+        // 4. Expanded: Custom Fields table
+        if (card.FieldRows.Length > 0)
+        {
+            curY += 4f;
+            paint.Style = SKPaintStyle.Stroke;
+            paint.StrokeWidth = 1f;
+            paint.Color = ColorOf(dividerRgb, 70);
+            canvas.DrawLine(contentLeft, curY, contentRight, curY, paint);
+            curY += 4f;
+
+            using var keyFont = new SKFont(Box.TypefaceFor(s.Family, true, false), 11f) { Subpixel = true, LinearMetrics = true };
+            using var valFont = new SKFont(Box.TypefaceFor(s.Family, false, false), 11f) { Subpixel = true, LinearMetrics = true };
+            float rowH = NodeCardMetrics.FieldRowHeight;
+            foreach (var (key, val) in card.FieldRows)
+            {
+                float ty = curY + rowH / 2f - (valFont.Metrics.Ascent + valFont.Metrics.Descent) / 2f;
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(mutedInk);
+                canvas.DrawText(key, contentLeft, ty, SKTextAlign.Left, keyFont, paint);
+                paint.Color = ColorOf(LegibleOn(s.Ink, s.Fill, 4.5));
+                canvas.DrawText(val, contentRight, ty, SKTextAlign.Right, valFont, paint);
+                curY += rowH;
+            }
+            if (card.FieldsOverflowText != null)
+            {
+                float ty = curY + rowH / 2f - (valFont.Metrics.Ascent + valFont.Metrics.Descent) / 2f;
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(mutedInk);
+                canvas.DrawText(card.FieldsOverflowText, r.MidX, ty, SKTextAlign.Center, valFont, paint);
+                curY += rowH;
+            }
+        }
+
+        // 5. Expanded: Footer (attachments & internal link summary)
+        if (card.FooterLines.Length > 0)
+        {
+            curY += 6f;
+            using var footFont = new SKFont(Box.TypefaceFor(s.Family, false, false), 11f) { Subpixel = true, LinearMetrics = true };
+            float rowH = NodeCardMetrics.FooterRowHeight;
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(mutedInk);
+            foreach (var line in card.FooterLines)
+            {
+                float ty = curY + rowH / 2f - (footFont.Metrics.Ascent + footFont.Metrics.Descent) / 2f;
+                canvas.DrawText(line, contentLeft, ty, SKTextAlign.Left, footFont, paint);
+                curY += rowH;
+            }
         }
     }
 

@@ -163,7 +163,7 @@ internal static partial class MastermindTests
             string migrated = Path.Combine(dir, fixture);
             MapFile.Write(migrated, old.Map, null);
             var reread = MapFile.Read(migrated, out _);
-            Check(reread.Version == 4 && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
+            Check(reread.Version == MapFile.CurrentVersion && reread.Map.Nodes.SequenceEqual(old.Map.Nodes)
                 && reread.Map.Relations.SequenceEqual(old.Map.Relations));
             File.Delete(migrated);
         }
@@ -186,7 +186,7 @@ internal static partial class MastermindTests
                 if (entry.FullName == "map.json")
                 {
                     using var reader = new StreamReader(input);
-                    var json = reader.ReadToEnd().Replace("\"version\":4", "\"version\":5");
+                    var json = reader.ReadToEnd().Replace($"\"version\":{MapFile.CurrentVersion}", $"\"version\":{MapFile.CurrentVersion + 1}");
                     using var writer = new StreamWriter(output);
                     writer.Write(json);
                 }
@@ -199,7 +199,7 @@ internal static partial class MastermindTests
         File.Delete(future);
         Check(new FileInfo(path).Length < 10000000);
         var doc = MapFile.Read(path, out var actual);
-        Check(doc.Version == 4);
+        Check(doc.Version == MapFile.CurrentVersion);
         Check(doc.Map.Graphics.Length == 1 && doc.Map.Graphics[0].Id == objectId && doc.Map.Graphics[0].Text == "Test");
         Check(doc.Map.Relations.SequenceEqual(map.Relations));
         Check(source == actual && doc.Map.Nodes.SequenceEqual(map.Nodes) && doc.Map.SheetId == map.SheetId

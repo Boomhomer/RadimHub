@@ -25,6 +25,9 @@ internal static class Program
 #if MM_DS_CANDIDATE
         if (!MastermindDsCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
+#if MM_NC_CANDIDATE
+        if (!MastermindNcCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
 #if SINGULARITY_CANDIDATE
         if (!SingularityCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
@@ -50,6 +53,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
         MastermindDsCandidate.Release();
+#endif
+#if MM_NC_CANDIDATE
+        MastermindNcCandidate.Release();
 #endif
 #if SINGULARITY_CANDIDATE
         SingularityCandidate.Release();
@@ -84,6 +90,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
             if (!MastermindDsCandidate.Lock()) { Environment.ExitCode = 73; return false; }
+#endif
+#if MM_NC_CANDIDATE
+            if (!MastermindNcCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
 #if SINGULARITY_CANDIDATE
             if (!SingularityCandidate.Lock()) { Environment.ExitCode = 73; return false; }
@@ -135,6 +144,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
             form.Text += " · MM-DS · izolovaný profil";
+#endif
+#if MM_NC_CANDIDATE
+            form.Text += " · MM-NC · izolovaný profil";
 #endif
             MainForm = form;
         }
