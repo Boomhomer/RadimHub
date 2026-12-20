@@ -79,8 +79,8 @@ internal sealed partial class LabelPrintView : UserControl
     /// <summary>The records and the wanted state. True as the last value: the user confirms what has just been printed.</summary>
     public event Action<IReadOnlyList<string>, bool, bool>? StateAsked;
 
-    /// <summary>What a print would send now, or null when there is nothing to print or the settings cannot be used.</summary>
-    internal LabelPrintSource? Source => _source is { PageCount: > 0 } ? _source : null;
+    /// <summary>What a print would send now, or null when there is nothing to print, the settings cannot be used or an ID has no room.</summary>
+    internal LabelPrintSource? Source => _source is { PageCount: > 0, Refusal: null } ? _source : null;
     internal IReadOnlyList<LabelRecord> Found => _found;
     internal int Page => _page;
     internal int Shortened => _shortened;
@@ -128,9 +128,9 @@ internal sealed partial class LabelPrintView : UserControl
         foreach (var box in (FluentTextBox[])[_place, _from, _to]) box.TextChanged += (_, _) => { if (!_filling) { _later.Stop(); _later.Start(); } };
         foreach (var box in (FluentComboBox[])[_tag, _status]) box.SelectedIndexChanged += (_, _) => { if (!_filling) Refilter(); };
         _clear.Click += (_, _) => { Reset(); Refilter(); };
-        _all.Click += (_, _) => { foreach (var r in _found) _checked.Add(r.RecordId); Chosen(); };
-        _invert.Click += (_, _) => { foreach (var r in _found) if (!_checked.Remove(r.RecordId)) _checked.Add(r.RecordId); Chosen(); };
-        _none.Click += (_, _) => { _checked.Clear(); Chosen(); };
+        _all.Click += (_, _) => { Complete(); foreach (var r in _found) _checked.Add(r.RecordId); Chosen(); };
+        _invert.Click += (_, _) => { Complete(); foreach (var r in _found) if (!_checked.Remove(r.RecordId)) _checked.Add(r.RecordId); Chosen(); };
+        _none.Click += (_, _) => { Complete(); _checked.Clear(); Chosen(); };
         _list.HandleCreated += (_, _) => { _list.ItemHeight = LogicalToDeviceUnits(30); ReportView.Scrollbars(_list, _look.Dark); };
         _list.DrawItem += DrawRow;
         _list.MouseDown += (_, e) =>
@@ -147,8 +147,8 @@ internal sealed partial class LabelPrintView : UserControl
             e.Handled = e.SuppressKeyPress = true;
         };
         _list.SelectedIndexChanged += (_, _) => { if (!_filling) { ShowStateCommands(); GoTo((_list.SelectedItem as Row)?.Record); } };
-        _mark.Click += (_, _) => StateAsked?.Invoke(Targets(), true, false);
-        _unmark.Click += (_, _) => StateAsked?.Invoke(Targets(), false, false);
+        _mark.Click += (_, _) => { Complete(); StateAsked?.Invoke(Targets(), true, false); };
+        _unmark.Click += (_, _) => { Complete(); StateAsked?.Invoke(Targets(), false, false); };
         _tips.SetToolTip(_all, "Zaškrtnout všechny záznamy, které odpovídají filtrům (Ctrl+A)");
         _tips.SetToolTip(_none, "Zrušit zaškrtnutí všech záznamů, také skrytých filtrem");
         _tips.SetToolTip(_invert, "Obrátit zaškrtnutí záznamů, které odpovídají filtrům");
@@ -233,6 +233,12 @@ internal sealed partial class LabelPrintView : UserControl
 
     private LabelFilter Filter => new(_place.Text, (_tag.SelectedItem as Choice)?.Value ?? "", Enum.Parse<PrintedFilter>(((Choice)_status.SelectedItem!).Value), _from.Text, _to.Text);
 
+    /// <summary>
+    /// The texts of the filters wait a moment before they are used. Every command that works with the choice ends the wait
+    /// first, so it never uses a choice that the filters no longer show.
+    /// </summary>
+    internal void Complete() { if (_later.Enabled) Refilter(); }
+
     internal void Refilter()
     {
         _later.Stop();
@@ -262,7 +268,9 @@ internal sealed partial class LabelPrintView : UserControl
 
     internal void Toggle(int index)
     {
+        // The row that the user sees is meant, also when a waiting filter is just about to hide it.
         string id = _found[index].RecordId;
+        Complete();
         if (!_checked.Remove(id)) _checked.Add(id);
         Chosen();
     }
@@ -321,15 +329,17 @@ internal sealed partial class LabelPrintView : UserControl
         string pages = _source == null ? "" : $", {CatalogText.Count(_source.PageCount, "strana", "strany", "stran")} A4";
         _summary.Text = _labels == null ? "" : records.Count == 0 ? "Výběru neodpovídá žádný záznam."
             : $"{(_checked.Count > 0 ? "Zaškrtnuto" : "Podle filtru")}: {CatalogText.Records(records.Count)}, {CatalogText.Count(records.Count, "štítek", "štítky", "štítků")}{pages}."
-                + (_shortened > 0 ? $" Zkrácený text má {CatalogText.Count(_shortened, "štítek", "štítky", "štítků")}." : "");
+                + (_source is { Unfit.Count: > 0 } ? $" Celé ID se nevejde na {CatalogText.Count(_source.Unfit.Count, "štítek", "štítky", "štítků")}, tisk čeká na úpravu." : _shortened > 0 ? $" Zkrácený text má {CatalogText.Count(_shortened, "štítek", "štítky", "štítků")}." : "");
         ShowPage();
         ShowStateCommands();
+        ShowSettingsState();
     }
 
     private void ShowPage()
     {
         if (_source == null) { _position.Text = ""; _canvas.Say("Náhled čeká na opravu nastavení.\n\n" + string.Join("\n", _problems.Take(3).Select(p => p.Message)), bad: true); }
         else if (_source.Records.Count == 0) { _position.Text = ""; _canvas.Say(_labels?.Records.Count == 0 ? "Katalog zatím nemá žádné záznamy." : "Žádné štítky k tisku.\n\nUpravte filtry, nebo zaškrtněte záznamy."); }
+        else if (_source.Refusal is { } refusal) { _position.Text = ""; _canvas.Say("Náhled čeká na místo pro celé ID.\n\n" + refusal, bad: true); }
         else if (_zoom == Zoom.Label)
         {
             _position.Text = $"Štítek {_label + 1:N0} z {_source.Records.Count:N0}";
@@ -346,6 +356,7 @@ internal sealed partial class LabelPrintView : UserControl
 
     internal void SetZoom(Zoom zoom)
     {
+        Complete();
         if (_zoom == zoom) return;
         if (zoom == Zoom.Label && _source != null && _label / _source.Sheet.PerPage != _page) _label = Math.Clamp(_page * _source.Sheet.PerPage, 0, Math.Max(0, _source.Records.Count - 1));
         _zoom = zoom;
@@ -354,6 +365,7 @@ internal sealed partial class LabelPrintView : UserControl
 
     internal void Turn(int by)
     {
+        Complete();
         if (_source == null) return;
         if (_zoom == Zoom.Label) { _label = Math.Clamp(_label + by, 0, Math.Max(0, _source.Records.Count - 1)); _page = _label / _source.Sheet.PerPage; }
         else _page = Math.Clamp(_page + by, 0, Math.Max(0, _source.PageCount - 1));
@@ -398,20 +410,20 @@ internal sealed partial class LabelPrintView : UserControl
     }
 
     public void ForgetSent() { _sentIds = []; _sent.Visible = false; }
-    /// <summary>After a change of the state of many records: they are done and nothing else should happen to them by mistake.</summary>
-    public void Uncheck() { _checked.Clear(); Chosen(); }
+    /// <summary>After a change of the state of many records: they are done. Others that were checked meanwhile stay so.</summary>
+    public void Uncheck(IReadOnlyList<string> ids) { _checked.ExceptWith(ids); Chosen(); }
 
     public void Allow(bool ready) { if (_ready != ready) { _ready = ready; Commands(); } }
 
     private void Commands()
     {
-        bool any = _source is { PageCount: > 0 }, targets = _checked.Count > 0 || _list.SelectedItem != null;
+        bool any = Source != null, targets = _checked.Count > 0 || _list.SelectedItem != null;
         Set(_print, _ready && any); Set(_test, _ready && _labels != null && _source != null);
         Set(_save, _ready && SettingsDirty && _problems.Count == 0); Set(_revert, _ready && SettingsDirty); Set(_defaults, _ready && _draft != LabelSettings.Default);
         Set(_mark, _ready && targets); Set(_unmark, _ready && targets); Set(_confirm, _ready); Set(_leave, _ready);
         Set(_all, _found.Count > 0); Set(_invert, _found.Count > 0); Set(_none, _checked.Count > 0); Set(_clear, Filter != new LabelFilter());
-        int at = _zoom == Zoom.Label ? _label : _page, count = _source == null ? 0 : _zoom == Zoom.Label ? _source.Records.Count : _source.PageCount;
-        Set(_previous, at > 0); Set(_next, at < count - 1);
+        int at = _zoom == Zoom.Label ? _label : _page, count = !any ? 0 : _zoom == Zoom.Label ? _source!.Records.Count : _source!.PageCount;
+        Set(_previous, any && at > 0); Set(_next, at < count - 1);
         foreach (var (button, zoom) in new[] { (_zoomPage, Zoom.Page), (_zoomActual, Zoom.Actual), (_zoomLabel, Zoom.Label) })
         {
             button.Primary = _zoom == zoom;

@@ -91,6 +91,10 @@ internal static partial class ArchivistTests
         Ui("AR-06C: a job through the printing of Windows into a file", PrintIntoFile);
         Ui("AR-06C: 3 000 records in the preview", PrintPerformance);
         Ui("AR-06C: the page and the dialog fit in both themes at 1280x860 and 840x600", PrintLayoutAndScreenshots);
+        Ui("AR06C-RV-01: print, check all, invert and the printed state never use a choice older than the written filters", ReviewPendingFilter);
+        Ui("AR06C-RV-02: an ID is printed whole or the print is refused, with the type and geometry of the print", ReviewWholeId);
+        Ui("AR06C-RV-02: the page names the labels without room for their ID and prints again after a repair", ReviewWholeIdPage);
+        Ui("AR06C-RV-03: wrapping works with whole characters, the same for NFC and NFD, without a loss or a repetition", ReviewLetters);
         if (screenshots != null) Ui("AR-04D: screenshots", Screenshots);
         if (Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--opened=", StringComparison.Ordinal)) is { } opened) { Run("AR-05A-06: work over many records", () => VolumeWork(opened[9..])); return; }
         if (volume != null)

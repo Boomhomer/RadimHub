@@ -80,7 +80,10 @@ internal sealed partial class ArchivistWorkspace
 
     internal async Task PrintLabels()
     {
-        if (Blocked || _printPage.Source is not { } source) return;
+        if (Blocked) return;
+        _printPage.Complete();
+        // From here on the job has its own list of records: neither a filter nor a check changes what is sent and confirmed.
+        if (_printPage.Source is not { } source) return;
         if (await Send(source, "Tisk štítků") is not var (outcome, printer, note)) return;
         string[] ids = [.. outcome.Pages.SelectMany(source.OnPage).Select(r => r.RecordId)];
         _printPage.AskAfterPrint(ids, $"Odesláno na „{printer}“: {CatalogText.Count(ids.Length, "štítek", "štítky", "štítků")}, {CatalogText.Count(outcome.Pages.Count, "strana", "strany", "stran")}. Až papír zkontrolujete, označte záznamy jako vytištěné.{note}");
@@ -89,7 +92,9 @@ internal sealed partial class ArchivistWorkspace
     internal async Task PrintTestPage()
     {
         if (Blocked || _printPage.Draft is not { } settings) return;
-        if (await Send(LabelPrintSource.Test(new(settings)), "Zkušební strana") is var (_, printer, note))
+        var test = LabelPrintSource.Test(new(settings));
+        if (test.Refusal is { } refusal) { ShowNotice("Zkušební strana se nedá vytisknout. " + refusal); return; }
+        if (await Send(test, "Zkušební strana") is var (_, printer, note))
             ShowNotice($"Zkušební strana odešla do fronty tiskárny „{printer}“.{note} Úsečka u spodního okraje má měřit 100 mm, nejvýš o 1 mm víc nebo míň.", error: false);
     }
 
@@ -144,7 +149,7 @@ internal sealed partial class ArchivistWorkspace
         }
         if (!await Change(open, "Stav štítků", "Ukládám stav štítků", printed ? $"vytištěno: {CatalogText.Records(changed)}" : $"označení zrušeno: {CatalogText.Records(changed)}", c => c.SetPrinted(ids, printed, DateTimeOffset.UtcNow))) return false;
         if (after) _printPage.ForgetSent();
-        if (after || ids.Count > 1) _printPage.Uncheck();
+        if (after || ids.Count > 1) _printPage.Uncheck(ids);
         return true;
     }
 }

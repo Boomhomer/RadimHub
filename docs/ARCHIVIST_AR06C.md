@@ -2,7 +2,7 @@
 
 Stav: **20. 12. 2026** · Větev: `feature/archivist-audit` · Výchozí commit: `1ed0347737302cc0110388f8d6220e58f832a67a`.
 
-Autorský verdikt: **CONDITIONAL GO**. Zbývá jediná podmínka, [fyzické přeměření zkušební strany](#7-fyzická-kontrola-not-run). Etapa čeká na nezávislé review, AR-07 není zahájena.
+Autorský verdikt: **CONDITIONAL GO**. Zbývá jediná podmínka, [fyzické přeměření zkušební strany](#7-fyzická-kontrola-not-run). První nezávislé review commitu `d677af8` skončilo NO-GO se třemi nálezy; všechny jsou [opravené](#9-ar-06c-review-fix) a čekají na opakované review. AR-06B-RV-03 nezávislé review uzavřelo. AR-07 není zahájena.
 
 ## 1. Schválený rozsah
 
@@ -49,14 +49,15 @@ Chování, na kterém záleží:
 
 ### AR-06C-00: dokončení AR-06B-RV-03
 
-`OsmMapTileService` dosud ověřoval jen hlavičku PNG. Nyní dlaždici celou dekóduje mimo UI vlákno. Poškozenou odstraní i s `.meta.json` a stáhne znovu. Pokud server sám vrací poškozená data, čeká se 1 minutu a prodleva se zdvojnásobuje až na 1 hodinu, takže nevzniká smyčka požadavků. Uzavření nálezu patří nezávislému review.
+`OsmMapTileService` dosud ověřoval jen hlavičku PNG. Nyní dlaždici celou dekóduje mimo UI vlákno. Poškozenou odstraní i s `.meta.json` a stáhne znovu. Pokud server sám vrací poškozená data, čeká se 1 minutu a prodleva se zdvojnásobuje až na 1 hodinu, takže nevzniká smyčka požadavků. Nález nezávislé review **uzavřelo**.
 
 ## 4. Odchylky od 1.7.0
 
 | Odchylka | Důvod |
 | --- | --- |
 | Písmo je pevně Segoe UI | 1.7.0 umí vlastní TTF, které ale není součástí katalogu. Velikost, řádkování a řez se převádějí |
-| Dlouhý text se zalomí a nakonec zkrátí; počet zkrácených štítků je vidět | V 1.7.0 text přeteče do sousedního štítku |
+| Dlouhé místo a německý název se zalomí a nakonec zkrátí; počet zkrácených štítků je vidět | V 1.7.0 text přeteče do sousedního štítku |
+| ID se nikdy nezkrátí. Když se nevejde celé, tisk výběru se zablokuje s důvodem | Štítek bez celého ID neplní účel |
 | Neplatná mřížka tisk zablokuje | 1.7.0 jen varuje |
 | Nastavení se ukládá tlačítkem | Stejné pravidlo jako u ostatních konceptů modulu |
 | Tisk jde vždy v pořadí ID | Stejné pořadí v náhledu i na papíře |
@@ -67,7 +68,7 @@ Chování, na kterém záleží:
 
 ## 5. Testy (Release win-x64)
 
-Nově naměřené výsledky:
+Výsledky původního předání, commit `d677af8`. Testy po opravách jsou v [kapitole 9](#9-ar-06c-review-fix).
 
 | Sada | Výsledek |
 | --- | --- |
@@ -115,10 +116,64 @@ Na počítači jsou jen virtuální tiskárny a fyzický tisk nebyl povolen. Vir
 - Výchozí rozložení začíná u kraje papíru. Na tiskárně s okrajem kolem 4 mm by chyběl kousek prvního písmene; aplikace to předem ohlásí. Pomůže posun zleva o 1 mm.
 - Měřítko vynucené ovladačem tiskárny aplikace nepozná, odhalí ho jen zkušební strana.
 - Tiskárna bez formátu A4 je odmítnutá.
+- Dvě ID, která se liší jen mezerami na krajích, neviditelnými znaky nebo zápisem diakritiky (NFC/NFD), vypadají na štítku stejně.
 - V okně 840×600 je náhled celé strany malý. Čitelný je v režimu **Štítek** nebo **100 %**.
+
+## 9. AR-06C-REVIEW-FIX
+
+Navazuje na commit `d677af8`. Všechny tři nálezy byly potvrzené a opravené v příčině.
+
+| Nález | Příčina | Oprava |
+| --- | --- | --- |
+| **RV-01**, vysoká: neaktuální výběr při tisku | Textový filtr se použije až po 180 ms. Příkazy mezitím četly starý výběr | Tisk, Zaškrtnout vše, Obrátit, Zrušit výběr, změna stavu, zaškrtnutí řádku a listování náhledem nejdřív dokončí čekající filtr (`LabelPrintView.Complete`) |
+| **RV-02**, vysoká: zkrácené ID | Řádek s ID procházel stejným zkracováním jako ostatní texty | ID se už nezkracuje. `LabelPrintSource` ho změří písmem a geometrií tisku; když se nevejde, tisk zablokuje a stránku s useknutým ID ani nevytvoří |
+| **RV-03**, střední: Unicode | Šířka se měřila v normalizovaném textu, ale řezal se původní řetězec | Jediný rozklad textu `PrintLetters` (NFC, celé grafémy) pro měření, zalomení, zkrácení i kreslení. Katalog se nemění |
+
+Chování po opravě:
+
+- **Neplatný nebo prázdný filtr** nevytiskne nic. Výslovně zaškrtnuté záznamy se tisknou i skryté filtrem, jak bylo schváleno.
+- **Odeslaná úloha** má vlastní neměnný seznam. Pozdější změna filtru nebo zaškrtnutí nezmění ji ani potvrzení.
+- **Důvod blokace** uvádí počet štítků, až tři příklady ID, zbývající a potřebnou šířku a co změnit. Je v náhledu i v Nastavení. Posuzuje se jen vybraný tisk a nastavení jde dál uložit.
+- **Rok** ustupuje ID jako dřív. Pravidlo platí i pro zkušební stranu.
+
+Související vady nalezené při autorské kontrole a opravené:
+
+- Místo a německý název zkracuje na 30 znaků i datová vrstva (`LabelRecord.Short`). U více kombinačních znaků uměla oddělit znaménko od písmene. Limit zůstal, řez padne mezi celé znaky.
+- Potvrzení vytištění rušilo i zaškrtnutí, která uživatel přidal až po odeslání. Další tisk by pak vzal celý filtr. Nyní se odškrtnou jen potvrzené záznamy.
+
+### Testy po opravách (Release win-x64)
+
+| Sada | PASS | FAIL | SKIP |
+| --- | --- | --- | --- |
+| Data `AR06C-RV` | 1 | 0 | 0 |
+| Data `AR-06C` | 11 | 0 | 0 |
+| Data `AR06B-RV`, `AR-06B`, `AR-06A` | 4, 6, 5 | 0 | 0 |
+| UI `AR06C-RV` | 4 | 0 | 0 |
+| UI `AR-06C` včetně snímků | 8 | 0 | 0 |
+| UI cílená regrese: koncepty, cizí změna katalogu, rozvržení, mapa `AR06B-RV` | 9 | 0 | 0 |
+| Skutečné EXE kandidáta | 1 | 0 | 0 |
+| Fyzický tisk a měření pravítkem | **NOT RUN** | | |
+
+- Čtyři nové UI testy bez příslušných oprav selžou, ověřeno jejich dočasným vypnutím.
+- Virtuální tisk: strana 210 × 297 mm, úsečka 100,00 mm.
+- Vzhled v Light i Dark, 1280×860 i 840×600, včetně nového hlášení o ID, je bez vad.
+- Neopakovalo se: kompletní regrese, benchmarky AR-06A/B a online dotaz na OSM. Změny se týkají jen tisku.
+
+Výkon se 3 000 záznamy, stejný počítač, rozsah tří samostatných běhů:
+
+| Měření | Před opravou | Po opravě |
+| --- | --- | --- |
+| Otevření stránky | 989–1 021 ms | 925–988 ms |
+| Přechod na další stranu | 18,8–19,6 ms | 16,8–17,5 ms |
+| Filtr | 30–32 ms | 28–39 ms |
+| Změna rozměru | 11–13 ms | 8–16 ms |
+
+Rozdíly jsou v běžném rozptylu, kontrola ID tisk měřitelně nezpomalila.
+
+Kandidát je znovu sestavený z opraveného kódu. Ověřeno odmítnutí bez `RADIMHUB_AR06C_ROOT` (kód 64), start, zrušení systémového dialogu, virtuální tisk, restart se shodným katalogem a čisté ukončení.
 
 ## Stav předání
 
-- **Dokončeno:** AR-06C-00 až AR-06C-09, projekt jde sestavit.
+- **Dokončeno:** AR-06C-00 až AR-06C-09 a AR-06C-REVIEW-FIX (RV-01 až RV-03), projekt jde sestavit.
 - **Neověřeno:** fyzický tisk (kapitola 7) a skutečná data.
-- **Další krok:** nezávislé review AR-06C včetně uzavření AR-06B-RV-03. AR-07 vyžaduje samostatné schválení.
+- **Další krok:** opakované nezávislé review AR-06C. AR-07 vyžaduje samostatné schválení.

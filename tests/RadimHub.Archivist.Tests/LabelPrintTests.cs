@@ -16,7 +16,25 @@ internal static partial class Program
         ("AR-06C: a failed or refused change of the state leaves the catalogue as it was", PrintedStateRefused),
         ("AR-06C: 3 000 records are chosen quickly", LabelChoiceSpeed),
         ("AR-06C: an original is decoded for a print in its resolution and orientation, opaque and without a change of the file", PrintDecoding),
+        ("AR06C-RV-03: names for a label are shortened by whole characters, NFC and NFD alike, and the catalogue keeps its text", PrintLettersTests),
     ];
+
+    private static void PrintLettersTests()
+    {
+        static LabelRecord Of(string city) => new LabelCatalog(NativeCatalog.Load(ImportPlan.Create(System.Text.Encoding.UTF8.GetBytes(new JsonObject { ["postcards"] = new JsonArray(new JsonObject { ["id"] = "P000001", ["city"] = city }) }.ToJsonString())).CatalogBytes)).Records[0];
+        foreach (string name in (string[])["Příliš žluťoučký kůň úpěl ďábelské ódy", "Ústí nad Labem", new string('ž', 30), new string('ž', 31), "Großschönau an der Lausitzer Straße", string.Concat(Enumerable.Repeat("𝒜", 40)), string.Concat(Enumerable.Repeat("q\u0323\u0301", 40))])
+        {
+            string composed = name.Normalize(System.Text.NormalizationForm.FormC), split = name.Normalize(System.Text.NormalizationForm.FormD), place = Of(composed).Place;
+            Equal(place, Of(split).Place, "both forms of " + name);
+            string[] whole = PrintLetters.Of(composed), kept = PrintLetters.Of(place);
+            if (whole.Length <= 30) { Equal(composed, place, "a short name is whole"); continue; }
+            Check(kept.Length <= 30 && kept[^1] == "…" && kept.SkipLast(1).SequenceEqual(whole.Take(kept.Length - 1)), $"whole characters only: {place}");
+        }
+        var open = StoreImport(fixture: "typical.json");
+        string before = open.Catalog.Catalog.ToJsonString();
+        Check(new LabelCatalog(open.Catalog).Records.All(r => r.Place.Length + r.German.Length >= 0), "read");
+        Equal(before, open.Catalog.Catalog.ToJsonString(), "the catalogue is only read");
+    }
 
     private static void Near(double expected, double actual, string message) => Check(Math.Abs(expected - actual) < 1e-6, $"{message}: expected {expected}, got {actual}");
     private static LabelSettings SettingsOf(string json) => LabelSettings.Read(JsonNode.Parse(json));

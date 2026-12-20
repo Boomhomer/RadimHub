@@ -94,4 +94,4 @@ Opakované review skončilo **CONDITIONAL GO**, protože u RV-03 zůstala mezera
 
 - **Oprava:** dlaždice se celá dekóduje mimo UI vlákno. Poškozená se odstraní i s `.meta.json` a stáhne znovu. Když server sám vrací poškozená data, opakuje se požadavek po 1 minutě s prodlevou rostoucí až na 1 hodinu.
 - **Důkaz:** nový test `AR06B-RV-03: a tile with a valid PNG header and damaged content…`; sady `--only=AR06B-RV` **4 / 4** a `--only=AR-06B` **6 / 6** (data), UI testy mapy `AR06B-RV` beze změny prošly.
-- **Stav:** opraveno, uzavření nálezu je součástí nezávislého review [AR-06C](ARCHIVIST_AR06C.md).
+- **Stav:** **uzavřeno** nezávislým review [AR-06C](ARCHIVIST_AR06C.md) (20. 12. 2026).

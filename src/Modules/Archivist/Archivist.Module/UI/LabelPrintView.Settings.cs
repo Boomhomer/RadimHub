@@ -148,10 +148,12 @@ internal sealed partial class LabelPrintView
 
     private void ShowSettingsState()
     {
-        _problem.Text = _problems.Count > 0 ? string.Join("\n", _problems.Take(3).Select(p => p.Message))
+        // Settings without room for an ID are usable for other records, so they can be saved; the reason stands where they change.
+        string? refusal = _problems.Count == 0 ? _source?.Refusal : null;
+        _problem.Text = refusal ?? (_problems.Count > 0 ? string.Join("\n", _problems.Take(3).Select(p => p.Message))
             : $"Mřížka {LabelSettings.Mm(_draft!.GridWidth)} × {LabelSettings.Mm(_draft.GridHeight)} mm, na stranu {CatalogText.Count(_draft.Columns * _draft.Rows, "štítek", "štítky", "štítků")}."
-                + (_labels?.ReplacedSettings.Count > 0 ? " Některé uložené hodnoty nejdou použít, místo nich platí výchozí." : "") + (SettingsDirty ? " Změny nejsou uložené." : "");
-        _problem.ForeColor = _problems.Count > 0 ? _look.Tokens.Error : _look.Tokens.Muted;
+                + (_labels?.ReplacedSettings.Count > 0 ? " Některé uložené hodnoty nejdou použít, místo nich platí výchozí." : "") + (SettingsDirty ? " Změny nejsou uložené." : ""));
+        _problem.ForeColor = refusal != null || _problems.Count > 0 ? _look.Tokens.Error : _look.Tokens.Muted;
         _settingsPage.Text = SettingsDirty ? "Nastavení •" : "Nastavení";
         Commands();
     }

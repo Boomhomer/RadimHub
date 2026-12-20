@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -133,6 +134,23 @@ public sealed record LabelSettings
     public static string Mm(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.GetCultureInfo("cs-CZ"));
 }
 
+/// <summary>
+/// The text of a print in whole characters as a reader sees them. Measuring, breaking, shortening and drawing all work with
+/// these pieces, so none of them can cut a letter from its accent. The stored text is never changed.
+/// </summary>
+public static class PrintLetters
+{
+    public static string[] Of(string text)
+    {
+        string whole;
+        // Half of a surrogate pair cannot come from a catalogue; it would be drawn as the replacement character.
+        try { whole = text.Normalize(); } catch (ArgumentException) { whole = string.Concat(text.EnumerateRunes()).Normalize(); }
+        var letters = new List<string>(whole.Length);
+        for (var each = StringInfo.GetTextElementEnumerator(whole); each.MoveNext();) letters.Add(each.GetTextElement());
+        return [.. letters];
+    }
+}
+
 /// <summary>A rectangle on the sheet in mm, from its top left corner.</summary>
 public readonly record struct RectMm(double X, double Y, double Width, double Height)
 {
@@ -240,12 +258,14 @@ public sealed class LabelRecord
     /// <summary>A label has no line breaks of its own.</summary>
     private static string Line(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>The limit of 1.7.0. The cut falls between whole characters, so an accent never loses its letter.</summary>
     private static string Short(string text)
     {
-        if (text.Length <= MaxPlace) return text;
-        int length = MaxPlace - 1;
-        if (char.IsHighSurrogate(text[length - 1]) || CharUnicodeInfo.GetUnicodeCategory(text[length]) == UnicodeCategory.NonSpacingMark) length--;
-        return text[..length].TrimEnd() + "…";
+        string[] letters = PrintLetters.Of(text);
+        if (letters.Sum(l => l.Length) <= MaxPlace) return string.Concat(letters);
+        int kept = 0, length = 0;
+        while (length + letters[kept].Length < MaxPlace) length += letters[kept++].Length;
+        return string.Concat(letters.Take(kept)).TrimEnd() + "…";
     }
 
     /// <summary>A year starts the text, as parseInt reads it: "1912?" is 1912, "cca 1912" has none.</summary>

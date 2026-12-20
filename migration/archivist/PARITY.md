@@ -47,7 +47,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-39 | PASS | D `Concordance`, U `ImageGalleryViewerAndWorkflow` | Ruční výběr kandidátů při více shodách, nikdy automatický výběr |
 | P-40 | PASS | U `ImageGalleryViewerAndWorkflow` (`MediaDiagnosticsDialog`) | Chybějící, nejednoznačné, neplatné i nepřiřazené soubory |
 | P-41 | Nahrazeno (R3) | D `ImageRenameR3`, `ImageRenameRecovery`, U `ImageGalleryViewerAndWorkflow` | **Schválené R3:** stabilní názvy bez proměnlivých metadat + ruční sjednocení s náhledem a žurnálem zotavení |
-| P-43 | PASS, fyzické měření NOT RUN | D `LabelPrintTests`, U `PrintGeometry`, `PrintPageWork`, `PrintIntoFile` | Písmo pevně Segoe UI, neplatná mřížka blokuje tisk, dlouhý text se zkrátí |
+| P-43 | PASS, fyzické měření NOT RUN | D `LabelPrintTests`, U `PrintGeometry`, `PrintPageWork`, `PrintIntoFile` | Písmo pevně Segoe UI, neplatná mřížka nebo ID bez místa blokuje tisk, dlouhé místo se zkrátí |
 | P-44 | PASS | D `LabelPrintTests`, U `PrintPageWork`, `PrintPerformance` | Navíc zaškrtnutí jednotlivých záznamů; tisk v pořadí ID |
 | P-45 | PASS | D `LabelPrintTests`, U `PrintAndState` | Odeslání stav nemění, potvrzuje uživatel; neznámé vlastnosti `label` zůstanou |
 | P-46 | PASS, fyzické měření NOT RUN | U `PrintRecordWork`, `PrintGeometry` | Problém s obrázkem je uvedený před tiskem, navíc DPI |

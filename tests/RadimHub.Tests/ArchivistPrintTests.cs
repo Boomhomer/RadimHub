@@ -684,6 +684,20 @@ internal static partial class ArchivistTests
                     Check(white > image.Height * image.Height * .2 && (narrow || black > 100), $"white paper {white}, black ink {black} on {image.Size}");
                 }
             }
+            // An ID without room: the reason stands by the preview and by the settings.
+            Find<FluentTextBox>(page, "ArchivistLabelIdSize").Text = "36";
+            foreach (var size in new[] { new Size(840, 600), new Size(1280, 860) })
+            {
+                session.Shell.Size = size; Application.DoEvents();
+                foreach (int tab in size.Width < 1000 ? (int[])[1, 2] : [1])
+                {
+                    tabs.SelectedIndex = tab; Application.DoEvents();
+                    Check(page.Source == null && page.Canvas.Message.Contains("na 130 štítků", StringComparison.Ordinal), page.Canvas.Message);
+                    Inside(page, $"{theme} {size} ID");
+                    Snap($"ar06c-id-{(tab == 2 ? "nahled" : "nastaveni")}-{theme}-{size.Width}x{size.Height}.png", session.Shell);
+                }
+            }
+            page.RevertSettings();
             session.Shell.Size = new(1280, 860);
             tabs.SelectedIndex = 1;
             Find<FluentTextBox>(page, "ArchivistLabelWidth").Text = "61"; Application.DoEvents();
