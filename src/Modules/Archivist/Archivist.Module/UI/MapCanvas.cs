@@ -406,6 +406,9 @@ internal sealed class MapCanvas : Control
         using var gridPen = new Pen(gridLine);
         bool anyMissing = false;
         DateTime now = UtcNow();
+        // Whole pixels: a smoothed edge would mix with the background and show as a line between two tiles.
+        var (pixels, quality) = (g.PixelOffsetMode, g.InterpolationMode);
+        (g.PixelOffsetMode, g.InterpolationMode) = (PixelOffsetMode.Half, InterpolationMode.NearestNeighbor);
 
         for (int ty = minTy; ty <= maxTy; ty++)
         {
@@ -419,7 +422,7 @@ internal sealed class MapCanvas : Control
 
                 if (_tileCache.TryGetValue(key, out var bmp))
                 {
-                    g.DrawImageUnscaled(bmp, screenX, screenY);
+                    g.DrawImage(bmp, new Rectangle(screenX, screenY, GeoMath.TileSize, GeoMath.TileSize));
                 }
                 else if (_failedUntil.TryGetValue(key, out var retryAt) && now < retryAt)
                 {
@@ -434,6 +437,7 @@ internal sealed class MapCanvas : Control
                 }
             }
         }
+        (g.PixelOffsetMode, g.InterpolationMode) = (pixels, quality);
         _offlineNotice = anyMissing;
     }
 

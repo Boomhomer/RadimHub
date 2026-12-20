@@ -14,6 +14,31 @@ internal static partial class ArchivistTests
         return session.View.SettingsPage;
     }
 
+    /// <summary>They were a part of the opening before; made later they have to look the same in every scale of the screen.</summary>
+    private static void LatePages()
+    {
+        foreach (float scale in new[] { 1f, 1.5f, 2f })
+        {
+            using var env = new Env();
+            using var dpi = new SystemDpi(scale);
+            using var session = new Session(env, size: new((int)(1280 * scale), (int)(860 * scale)));
+            session.Import(env.Copy("typical.json"), "Pozdní stránky");
+            Check(!All(session.View).Any(c => c is SettingsView or LabelPrintView), "a page is made before anybody asks for it");
+            session.Shell.SetTheme(HubTheme.Light);
+            var light = new DialogTheme(false).Tokens;
+            int height = Find<FluentButton>(session.View, "ArchivistMenu").Height; // 34 in the design
+            var settings = OpenSettings(session);
+            Check(settings.Visible && settings.Choose.Height == (int)Math.Round(32 * height / 34d) && settings.Choose.Width == (int)(96 * scale) && settings.ClientRectangle.Width >= 900 * scale, $"the settings ×{scale}: {settings.Choose.Size}, {height}, {settings.Size}");
+            Check(settings.BackColor == light.Canvas || settings.BackColor == light.Panel, "the theme of the settings " + settings.BackColor);
+            var labels = OpenPrintPage(session);
+            var print = Find<FluentButton>(labels, "ArchivistLabelPrintButton");
+            Check(labels.Visible && !settings.Visible && print.Width == (int)(96 * scale) && print.Enabled, $"the print ×{scale}: {print.Size}");
+            Check(labels.BackColor == light.Canvas || labels.BackColor == light.Panel, "the theme of the print " + labels.BackColor);
+            Check(ReferenceEquals(settings, OpenSettings(session)) && settings.Visible && !labels.Visible && All(session.View).Count(c => c is SettingsView or LabelPrintView) == 2, "a page is made twice");
+            if (_screenshots != null && scale != 1) { Capture(session.Shell, $"ar08-pozdni-nastaveni-{scale * 100:0}"); OpenPrintPage(session); Capture(session.Shell, $"ar08-pozdni-tisk-{scale * 100:0}"); }
+        }
+    }
+
     private static string Said(Control page, string name) => All(page).Single(c => c.Name == "ArchivistSettings" + name).Text;
 
     private static void SettingsWork()

@@ -514,6 +514,14 @@ internal static partial class Program
             Console.ReadLine();
             return 0;
         }
+        if (argument.StartsWith("--media-kill-restore=", StringComparison.Ordinal))
+        {
+            string[] what = argument["--media-kill-restore=".Length..].Split('|');
+            var catalogs = new CatalogStore(what[0]);
+            var restore = MediaRestore.Prepare(catalogs, what[1], what[2], new Dictionary<string, string> { ["r1"] = what[3] }, null);
+            MediaRestore.Run(catalogs, restore, restore.Id, false, new MediaHooks(Step: (step, path) => { if (step == what[4] && path == what[5]) Process.GetCurrentProcess().Kill(); }));
+            return 0;
+        }
         string[] parts = argument["--media-kill=".Length..].Split('|');
         var hooks = Later with { Step = (step, _) => { if (step == parts[3]) Process.GetCurrentProcess().Kill(); } };
         var store = new CatalogStore(parts[0]);
@@ -542,7 +550,7 @@ internal static partial class Program
             var hooks = Later with { Step = (at, _) => { if (at == step) throw error; } };
             if (code == "") Cancelled(() => album.Run(plan, hooks: hooks)); else Refused(code, () => album.Run(plan, hooks: hooks));
             Equal(before, album.History().Count, step + ": a snapshot of an unfinished backup");
-            Check(album.Tidy && album.Store.Local.MediaOperation(MediaRepository.Look(album.Repository).Id!) == null, step + ": unfinished files are left");
+            Check(album.Tidy && album.Store.Local.MediaOperations(MediaRepository.Look(album.Repository).Id!).Count == 0, step + ": unfinished files are left");
             foreach (string sha in album.Objects) Equal(sha, StrictJson.Sha256(File.ReadAllBytes(album.ObjectAt(sha))), step + ": an object that is not whole");
             Check(album.Run(plan).Snapshot.Complete, step + ": the repeated backup");
         }

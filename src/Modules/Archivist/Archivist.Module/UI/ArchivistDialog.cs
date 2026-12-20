@@ -20,6 +20,38 @@ internal readonly record struct DialogTheme(bool Dark)
         button.ForeColor = button.Primary && button.Enabled ? OnAccent : Tokens.Text;
         button.Invalidate();
     }
+
+    /// <summary>A table in the colours of the dialog. The system draws the header light in both themes, so the module draws it; rows stay with the system.</summary>
+    public void Apply(ListView list)
+    {
+        var look = this;
+        var t = Tokens;
+        list.BackColor = t.Raised;
+        list.ForeColor = t.Text;
+        list.OwnerDraw = true;
+        list.DrawItem += (_, e) => e.DrawDefault = true;
+        list.DrawSubItem += (_, e) => e.DrawDefault = true;
+        list.DrawColumnHeader += (_, e) =>
+        {
+            if (SystemInformation.HighContrast) { e.DrawDefault = true; return; }
+            using var surface = new SolidBrush(t.Panel);
+            using var rule = new Pen(t.Border);
+            e.Graphics.FillRectangle(surface, e.Bounds);
+            e.Graphics.DrawLine(rule, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+            e.Graphics.DrawLine(rule, e.Bounds.Right - 1, e.Bounds.Top, e.Bounds.Right - 1, e.Bounds.Bottom);
+            var text = Rectangle.Inflate(e.Bounds, -list.LogicalToDeviceUnits(6), 0);
+            TextRenderer.DrawText(e.Graphics, e.Header?.Text, list.Font, text, t.Text, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        };
+        list.HandleCreated += (_, _) => ReportView.Scrollbars(list, look.Dark);
+    }
+
+    public void Apply(ListBox list)
+    {
+        var look = this;
+        list.BackColor = Tokens.Raised;
+        list.ForeColor = Tokens.Text;
+        list.HandleCreated += (_, _) => ReportView.Scrollbars(list, look.Dark);
+    }
 }
 
 /// <summary>The common frame of the module's dialogs: one column of rows and the buttons at the bottom right.</summary>

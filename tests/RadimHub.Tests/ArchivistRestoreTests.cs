@@ -230,7 +230,7 @@ internal static partial class ArchivistTests
             return [card, detail, string.Join(' ', All(Find<Control>(view, "ArchivistChips")).Select(c => c.Text)), string.Join(' ', view.Selection.Results.Select(x => x.Id))];
         }
         var before = Said();
-        Check(before[0].Contains("při importu nenalezen", StringComparison.Ordinal) && before[1].Contains("stav z té doby, ne dnešní", StringComparison.Ordinal) && before[1].Contains("Dnešní stav originálů: UNKNOWN", StringComparison.Ordinal)
+        Check(before[0].Contains("při importu nenalezen", StringComparison.Ordinal) && before[1].Contains("stav z té doby, ne dnešní", StringComparison.Ordinal) && before[1].Contains("Dnešní stav souborů ukazují náhledy", StringComparison.Ordinal)
             && before[2].Contains("Obrázek při importu nenalezen", StringComparison.Ordinal) && before[3] == "P000001", string.Join(" | ", before));
 
         // Another folder, also one that holds the very files: the historical answer is the same and nothing new is claimed.

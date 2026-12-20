@@ -20,7 +20,7 @@ internal static class ArchivistCandidate
         var root = Path.GetFullPath(typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == "ArchivistCandidateRoot").Value!);
         if (!string.Equals(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "data")), root, StringComparison.OrdinalIgnoreCase)) return false;
-        string? wanted = Environment.GetEnvironmentVariable("RADIMHUB_AR07B_ROOT");
+        string? wanted = Environment.GetEnvironmentVariable("RADIMHUB_AR08_ROOT");
         if (string.Equals(wanted, root + RestoreProfile, StringComparison.OrdinalIgnoreCase)) root += RestoreProfile;
         else if (!string.Equals(wanted, root, StringComparison.OrdinalIgnoreCase)) return false;
         try

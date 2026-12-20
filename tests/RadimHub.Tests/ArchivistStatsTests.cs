@@ -196,6 +196,7 @@ internal static partial class ArchivistTests
                 Application.DoEvents();
 
                 Check(view.StatsPage.Visible && view.StatsPage.ClientSize.Width > 200 && view.StatsPage.ClientSize.Height > 200, $"stats visible at {size} {theme}");
+                Check(!view.StatsPage.HorizontalScroll.Visible && (GetWindowLong(view.StatsPage.Handle, -16) & 0x00100000) == 0, $"a horizontal scroll bar of a page that fits at {size} {theme}"); // AR-08D
                 foreach (Control c in All(view.StatsPage))
                 {
                     if (!c.Visible) continue;

@@ -21,7 +21,7 @@ internal sealed partial class ArchivistWorkspace
 
     internal RecordEditor Editor => _editor;
     internal bool Editing => _editing;
-    private bool DraftDirty => _editing && _editor.IsDirty || _printPage.SettingsDirty;
+    private bool DraftDirty => _editing && _editor.IsDirty || _printPage?.SettingsDirty == true;
 
     private void BuildEditing()
     {

@@ -145,8 +145,10 @@ Obrázky se nezálohují samy ani v automatickém plánu. Zálohu spouštíte ru
 - **Chybí odpovídající katalogová záloha.** Najděte soubor `.rhbackup`, jehož název a čas popis zálohy uvádí. Na názvu nezáleží, Archivist pozná pravou podle obsahu. Bez ní obnovíte jen obrázky.
 - **Záloha médií se na konci odmítla.** Během ní se změnil katalog nebo obrázek. Vytvořte novou katalogovou zálohu a spusťte ji znovu, zkopírované obrázky se nekopírují podruhé.
 - **Záloha je neúplná.** Náhled i historie vyjmenují, co v ní chybí. Obrázky z ní obnovíte, společně s katalogy ne.
-- **Obnova neskončila.** V Nastavení je **Dokončit** a **Uklidit…**. Úklid maže jen vlastní nedokončená data. Když už byla část souborů na místě, zůstanou a ve složce přibude `OBNOVA NENÍ ÚPLNÁ.txt`.
-- **Úložiště má poškozená data.** Zprávu ukáže **Ověřit úložiště…**. Vraťte poškozený objekt z kopie úložiště. Když ji nemáte, přesuňte ho mimo úložiště a spusťte zálohu znovu. Pokud originál ještě existuje, uloží se znovu. Poškozené a dotčené zálohy nejde obnovit, ostatní ano.
+- **Obnova neskončila.** V Nastavení je **Dokončit** a **Uklidit…**. Úklid maže jen připravené soubory, jejichž obsah souhlasí se zálohou. Ostatní nechá být. Když už byla část souborů na místě, zůstanou a ve složce přibude `OBNOVA NENÍ ÚPLNÁ.txt`.
+- **Obnova hlásí, že disk není připojený nebo je pod písmenem jiný.** Připojte původní disk a akci zopakujte. Do té doby Archivist na rozdělanou obnovu nezapomene a nic nemaže.
+- **Po dokončení zůstala složka `.radimnexus-obnova-…` se soubory `odlozeno-…`.** Připravený soubor mezitím někdo změnil. Archivist ho odložil a ze zálohy obnovil správný. Odložený si prohlédněte a smažte sami.
+- **Úložiště má poškozená data.** Zprávu ukáže **Ověřit úložiště…** nebo záloha s volbou **Ověřit celý obsah**. Rychlá záloha kontroluje u dříve uložených obrázků jen délku. Vraťte poškozený objekt z kopie úložiště. Když ji nemáte, přesuňte ho mimo úložiště a spusťte zálohu znovu. Pokud originál ještě existuje, uloží se znovu. Poškozené a dotčené zálohy nejde obnovit, ostatní ano.
 - **Složka úložiště chybí.** Připojte disk nebo síť. Nastavení zůstává a nic se nezakládá znovu.
 
 Soubory v úložišti ručně neupravujte ani nemažte. Celou složku můžete zkopírovat jinam, kopie je rovnocenné úložiště. Uspořádání a kontrakty popisuje [AR-07B](ARCHIVIST_AR07B.md).

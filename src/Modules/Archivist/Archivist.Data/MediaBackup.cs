@@ -47,7 +47,13 @@ public sealed class MediaPlan
 }
 
 /// <param name="ReadFiles">How many originals were read; the content of the others was known from the index.</param>
-public sealed record MediaBackupResult(MediaSnapshot Snapshot, int NewObjects, int ReusedFiles, int ReadFiles, long SourceBytesRead, long BytesWritten);
+/// <param name="VerifiedObjects">How many objects of the repository were read whole and have the content of their name. Those stored now are among them.</param>
+/// <param name="ContentVerified">
+/// The content of everything in the snapshot was verified in this operation: every original and every object that it needs.
+/// It is another thing than <see cref="MediaSnapshot.Complete"/>, which says that no file of the extent is missing. A quick
+/// backup looks only at the lengths of the objects that were there already.
+/// </param>
+public sealed record MediaBackupResult(MediaSnapshot Snapshot, int NewObjects, int ReusedFiles, int ReadFiles, long SourceBytesRead, long BytesWritten, int VerifiedObjects, bool ContentVerified);
 
 /// <summary>
 /// AR-07B, mode B of R4: one snapshot of the originals of all catalogues, paired with one archive of Backup V2 by its
@@ -135,8 +141,8 @@ public static class MediaBackup
         var held = RepositoryLock.Enter(repository, operation);
         try
         {
-            if (store.Local.MediaOperation(repository.Id) is { } interrupted) held.RemoveUnfinished(interrupted);
-            store.Local.SetMediaOperation(repository.Id, operation);
+            foreach (string interrupted in store.Local.MediaOperations(repository.Id)) if (held.RemoveUnfinished(interrupted)) store.Local.ForgetMediaOperation(interrupted);
+            store.Local.NoteMediaOperation(repository.Id, operation);
             using var copying = new Copying(store, repository, held, plan, progress, token);
             return copying.Run();
         }
@@ -144,7 +150,7 @@ public static class MediaBackup
         finally
         {
             held.Dispose();
-            if (!Path.Exists(Path.Combine(repository.Staging, operation))) store.Local.SetMediaOperation(repository.Id, null);
+            if (repository.IsCleared(operation)) store.Local.ForgetMediaOperation(operation); // after a lost connection it stays noted
         }
     }
 
@@ -173,6 +179,7 @@ public static class MediaBackup
         private readonly MediaIndex _index = new(store.ModuleDirectory, repository.Hooks);
         private readonly HashSet<string> _suspicious = new(StringComparer.Ordinal);
         private readonly HashSet<long> _lengths = [];
+        private readonly Dictionary<string, FileFacts> _verified = new(StringComparer.Ordinal); // objects whose content was read in this operation, as they were then
         private Dictionary<string, long> _there = [];
         private int _done, _new, _reused, _read;
         private long _bytes, _sourceRead, _written;
@@ -194,9 +201,9 @@ public static class MediaBackup
                     string sha = Take(file);
                     files.Add(new(file.Root, file.Path, file.Facts.Length, sha, DateTime.FromFileTimeUtc(file.Facts.Modified)));
                     _done++;
-                    Report("Zálohuji originály");
+                    Report(Phase);
                 }
-                return new(Finish(files), _new, _reused, _read, _sourceRead, _written);
+                return new(Finish(files), _new, _reused, _read, _sourceRead, _written, _verified.Count, plan.ReadEverything);
             }
             finally
             {
@@ -206,6 +213,7 @@ public static class MediaBackup
             }
         }
 
+        private string Phase => plan.ReadEverything ? "Zálohuji a ověřuji obsah" : "Zálohuji originály";
         private void Report(string phase) => progress?.Report(new(phase, _done, plan.Files, _bytes, plan.Bytes, _reused));
 
         /// <summary>Makes sure that the content of one original is in the repository and returns its digest.</summary>
@@ -235,14 +243,49 @@ public static class MediaBackup
             return sha;
         }
 
-        /// <summary>The quick check: an ordinary file of the right length at the right place. One that was found damaged before is read whole.</summary>
+        /// <summary>
+        /// The quick check: an ordinary file of the right length at the right place. One that was found damaged before is read
+        /// whole, and the complete reading does so with each object once.
+        /// </summary>
         private bool IsThere(string sha, long length)
         {
             if (!_there.TryGetValue(sha, out long stored))
-                return Path.Exists(repository.ObjectPath(sha)) ? throw MediaRepository.DamagedObjectFound(sha, "unreadable") : false; // a link or a folder in its place
+                return FileHandle.Look(repository.ObjectPath(sha)) switch
+                {
+                    Standing.Missing => false,
+                    Standing.Unknown => throw MediaPlace.Failure(new IOException(), "Úložiště médií není dostupné"),
+                    _ => throw MediaRepository.DamagedObjectFound(sha, "unreadable") // a link or a folder in its place
+                };
             if (stored != length) throw MediaRepository.DamagedObjectFound(sha, "length");
-            if (_suspicious.Remove(sha) && repository.Damage(sha, length, _buffer, token) is { } damage) throw MediaRepository.DamagedObjectFound(sha, damage);
+            if (_suspicious.Contains(sha) || plan.ReadEverything) VerifyObject(sha, length);
             return true;
+        }
+
+        /// <summary>Reads an object whole unless it was read in this operation already. A damaged one ends the backup and stays as it is.</summary>
+        private void VerifyObject(string sha, long length)
+        {
+            if (_verified.ContainsKey(sha)) return;
+            repository.Hooks.At("verifyObject", sha);
+            string? damage;
+            FileFacts facts;
+            try { damage = repository.Damage(sha, length, _buffer, token, out facts); }
+            catch (IOException error) { throw MediaPlace.Failure(error, "Ověření uložených objektů se přerušilo"); }
+            if (damage != null) throw MediaRepository.DamagedObjectFound(sha, damage);
+            _verified[sha] = facts;
+        }
+
+        /// <summary>What was verified at the beginning of a long backup has to be the same at its end. One that changed is read again.</summary>
+        private void VerifyAgain(IEnumerable<(string Sha, long Length)> objects)
+        {
+            foreach (var (sha, length) in objects)
+            {
+                token.ThrowIfCancellationRequested();
+                FileFacts? now;
+                try { now = repository.ObjectFacts(sha); } catch (IOException error) { throw MediaPlace.Failure(error, "Ověření uložených objektů se přerušilo"); }
+                if (_verified.TryGetValue(sha, out var then) && now == then) continue;
+                _verified.Remove(sha);
+                VerifyObject(sha, length);
+            }
         }
 
         /// <summary>Reads an original while nobody can write it. One that is not exactly that of the plan, before or after, ends the backup.</summary>
@@ -261,7 +304,7 @@ public static class MediaBackup
                     write?.Invoke(count);
                     _sourceRead += count;
                     _bytes += count;
-                    Report(write == null ? "Čtu originály" : "Zálohuji originály");
+                    Report(write == null ? "Čtu originály" : Phase);
                 }
                 repository.Hooks.At("read", file.Path);
                 if (length != file.Facts.Length || FileHandle.Facts(input.SafeFileHandle) != file.Facts) throw Changed($"změnil se soubor „{file.Path}“");
@@ -308,6 +351,7 @@ public static class MediaBackup
                 published = true;
                 repository.Hooks.At("objectPublished", sha);
                 _there[sha] = file.Facts.Length;
+                if (plan.ReadEverything) _verified[sha] = FileHandle.Facts(output.SafeFileHandle); // it was read back above
                 _lengths.Add(file.Facts.Length);
                 _new++;
                 return sha;
@@ -340,6 +384,7 @@ public static class MediaBackup
             if (!plan.CatalogBackup.Matches(ReadArchive(plan.ArchivePath, token))) throw new MigrationException("notPaired", "Soubor katalogové zálohy se během zálohování vyměnil. Záloha médií nevznikla, připravte náhled znovu.");
             var there = repository.Inventory(token);
             foreach (var file in files) if (!there.TryGetValue(file.Sha256, out long length) || length != file.Length) throw MediaRepository.DamagedObjectFound(file.Sha256, there.ContainsKey(file.Sha256) ? "length" : "missing");
+            if (plan.ReadEverything) VerifyAgain(files.Select(f => (f.Sha256, f.Length)).DistinctBy(f => f.Sha256));
             var snapshot = new MediaSnapshot(Guid.NewGuid().ToString("N"), repository.Id, DateTimeOffset.UtcNow, plan.CatalogBackup, plan.Catalogs,
                 plan.Sources.Roots.Select(r => new MediaRootEntry(r.Id, Label(r.Folder), r.Parent, r.Below)), files, plan.Exceptions);
             using (store.Hold(out var now, token))

@@ -116,7 +116,7 @@ internal static partial class ArchivistTests
             Check(Snapshot(photos) == originals, "the originals changed");
             Dialogs(session, TakeBackup(session, archives));
             Act(session, view.BackUpMediaAsync());
-            Check(view.MediaSaid!.Contains("Nově uložených 0 (0 B)", StringComparison.Ordinal), view.MediaSaid);
+            Check(view.MediaSaid!.Contains("Nově uložených 0 (0 B)", StringComparison.Ordinal) && view.MediaSaid.Contains("kontrolovala jen délka, ne obsah", StringComparison.Ordinal) && !view.MediaSaid.Contains("ověřený", StringComparison.Ordinal), view.MediaSaid);
 
             // An obstacle needs an explicit word; the incomplete one never stands as the last complete one.
             string lost = Path.Combine(photos, "pohled 0.png");
@@ -227,6 +227,45 @@ internal static partial class ArchivistTests
             Check(Find<Label>(page, "ArchivistSettingsChecked").Tag is true && Find<Label>(page, "ArchivistSettingsLastComplete").Tag is true && Said(page, "LastComplete").Contains("poškozená data", StringComparison.Ordinal), page.All);
             Check(Snapshot(photos) == originals, "the originals changed");
         }
+    }
+
+    /// <summary>AR07B-RV-01: what the page says about a quick backup, about one that verified the content and about damage of an unchanged length.</summary>
+    private static void MediaBackupVerified()
+    {
+        using var env = new Env();
+        string repository = Path.Combine(env.Root, "Úložiště médií"), archives = Path.Combine(env.Root, "Katalogy");
+        foreach (string folder in (string[])[repository, archives]) Directory.CreateDirectory(folder);
+        using var session = new Session(env);
+        var view = session.View;
+        string photos = MediaSample(env, session), originals = Snapshot(photos);
+        MediaRepository.Create(repository).Dispose();
+        Check(view.Store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, repository)), "mode B");
+        var page = OpenSettings(session); Pump(() => !page.ReadingMedia);
+        Action<Form> thorough(string words) => TakeBackup(session, archives, dialog =>
+        {
+            Check(dialog.Summary.ToString().Contains("obsah uložených objektů se neověřuje", StringComparison.Ordinal), "the quick one: " + dialog.Summary);
+            Find<CheckBox>(dialog, "ArchivistMediaBackupFull").Checked = true;
+            Pump(() => dialog.Plan is { ReadEverything: true });
+            Check(dialog.Summary.ToString().Contains(words, StringComparison.Ordinal), "the thorough one: " + dialog.Summary);
+        });
+
+        Dialogs(session, TakeBackup(session, archives));
+        Act(session, view.BackUpMediaAsync());
+        Dialogs(session, thorough("ověří se i všechny objekty"));
+        Act(session, view.BackUpMediaAsync());
+        Check(view.MediaSaid!.Contains("Obsah je ověřený: 5 objektů", StringComparison.Ordinal), view.MediaSaid);
+
+        // One changed byte: the quick backup must not claim more than it looked at, the thorough one refuses and repairs nothing.
+        string broken = Directory.GetFiles(Path.Combine(repository, "objects"), "*", SearchOption.AllDirectories)[0];
+        byte[] bytes = File.ReadAllBytes(broken); bytes[^1] ^= 1; File.WriteAllBytes(broken, bytes);
+        Dialogs(session, TakeBackup(session, archives));
+        Act(session, view.BackUpMediaAsync());
+        Check(view.MediaSaid!.Contains("kontrolovala jen délka, ne obsah", StringComparison.Ordinal) && !view.MediaSaid.Contains("ověřený", StringComparison.Ordinal), view.MediaSaid);
+        int snapshots = page.Media!.Snapshots.Count;
+        Dialogs(session, thorough("ověří se i všechny objekty"));
+        Act(session, view.BackUpMediaAsync());
+        Check(!view.MediaSaid!.Contains("hotová", StringComparison.Ordinal) && view.MediaSaid.Contains("poškozen", StringComparison.OrdinalIgnoreCase) && page.Media!.Snapshots.Count == snapshots, view.MediaSaid);
+        Check(File.ReadAllBytes(broken).SequenceEqual(bytes) && Snapshot(photos) == originals, "something was written over");
     }
 
     /// <summary>A long backup holds the closing and a restore of the application, but not the work with the catalogue; the cancellation leaves no backup.</summary>

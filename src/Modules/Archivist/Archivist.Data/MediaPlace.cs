@@ -1,15 +1,26 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using RadimHub.Restore;
 
 namespace RadimHub.Archivist;
 
-/// <summary>Test seams of the media backup: the clock, the file system of a drive, the free space and a callback before each step that can fail.</summary>
-internal sealed record MediaHooks(Action<string, string>? Step = null, Func<DateTime>? Now = null, Func<string, string>? Format = null, Func<string, long?>? Free = null)
+/// <summary>Test seams of the media backup: the clock, the file system of a drive, the free space and a callback before each step that can fail, the setting of a time.</summary>
+internal sealed record MediaHooks(Action<string, string>? Step = null, Func<DateTime>? Now = null, Func<string, string>? Format = null, Func<string, long?>? Free = null, Action<SafeFileHandle, DateTime>? SetTime = null)
 {
     internal static readonly MediaHooks None = new();
     internal DateTime UtcNow => Now?.Invoke() ?? DateTime.UtcNow;
     internal void At(string step, string path) => Step?.Invoke(step, path);
+
+    /// <summary>Puts the time of the content back. False when the drive did not keep exactly this one; the content is right whatever becomes of it.</summary>
+    internal bool KeepTime(SafeFileHandle file, DateTime utc)
+    {
+        long wanted = utc.ToFileTimeUtc();
+        if (FileHandle.Facts(file).Modified == wanted) return true;
+        try { if (SetTime != null) SetTime(file, utc); else File.SetLastWriteTimeUtc(file, utc); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException) { }
+        return FileHandle.Facts(file).Modified == wanted;
+    }
 }
 
 /// <summary>
@@ -71,6 +82,20 @@ internal static class MediaPlace
             try { result.Add(FileHandle.FolderIdentity(above)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (above == folder) return []; }
         return result;
+    }
+
+    /// <summary>
+    /// Something is gone only when the folder that should hold it answers, is still the same one, and says so. A drive or a
+    /// network that does not answer, or another disk under the same letter, proves nothing.
+    /// </summary>
+    internal static bool IsGone(string path, string holder, (uint, ulong) identity, MediaHooks hooks)
+    {
+        try
+        {
+            hooks.At("isGone", path);
+            return FileHandle.FolderIdentity(holder) == identity && FileHandle.Look(path) == Standing.Missing && FileHandle.FolderIdentity(holder) == identity;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>The whole data folder of the application, which the module knows only by its own part of it.</summary>

@@ -57,8 +57,8 @@ internal sealed class MediaDiagnosticsDialog : ArchivistDialog
 
         var t = look.Tokens;
         _summary.ForeColor = _candTitle.ForeColor = t.Text;
-        _list.BackColor = _candidates.BackColor = t.Raised;
-        _list.ForeColor = _candidates.ForeColor = t.Text;
+        look.Apply(_list);
+        look.Apply(_candidates);
         body.BackColor = actions.BackColor = t.Canvas;
         foreach (var b in (FluentButton[])[_apply, _rescan, _close]) look.Apply(b, t.Canvas);
 

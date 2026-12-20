@@ -21,19 +21,19 @@ internal sealed partial class ArchivistWorkspace
     internal string? MediaSaid { get; private set; }
     private bool MediaBlocked => Blocked || _mediaWork.Busy;
 
-    private void BuildMediaBackup()
+    private void BuildMediaBackup(SettingsView page)
     {
-        _settingsPage.ModeChosen += mode => _ = ChooseModeAsync(mode);
-        _settingsPage.ChooseRepository.Click += (_, _) => _ = ChooseRepositoryAsync();
-        _settingsPage.BackUp.Click += (_, _) => _ = BackUpMediaAsync();
-        _settingsPage.Verify.Click += (_, _) => _ = VerifyMediaAsync();
-        _settingsPage.RestoreMedia.Click += (_, _) => _ = RestoreMediaAsync();
-        _settingsPage.StopMedia.Click += (_, _) => _mediaWork.Cancel();
-        _settingsPage.PendingOn.Click += (_, _) => _ = ContinueRestoreAsync();
-        _settingsPage.PendingOff.Click += (_, _) => _ = GiveUpRestoreAsync();
+        page.ModeChosen += mode => _ = ChooseModeAsync(mode);
+        page.ChooseRepository.Click += (_, _) => _ = ChooseRepositoryAsync();
+        page.BackUp.Click += (_, _) => _ = BackUpMediaAsync();
+        page.Verify.Click += (_, _) => _ = VerifyMediaAsync();
+        page.RestoreMedia.Click += (_, _) => _ = RestoreMediaAsync();
+        page.StopMedia.Click += (_, _) => _mediaWork.Cancel();
+        page.PendingOn.Click += (_, _) => _ = ContinueRestoreAsync();
+        page.PendingOff.Click += (_, _) => _ = GiveUpRestoreAsync();
     }
 
-    private void ShowMediaSettings() { if (!IsDisposed && _place == Place.Settings) _settingsPage.ShowMedia(_store); }
+    private void ShowMediaSettings() { if (!IsDisposed && _place == Place.Settings) SettingsPage.ShowMedia(_store); }
 
     /// <summary>A restore that waits must not be forgotten after the restart that follows a restore of the catalogues.</summary>
     private void RemindRestore()
@@ -49,9 +49,9 @@ internal sealed partial class ArchivistWorkspace
         MediaSaid = null;
         try
         {
-            var screen = new Progress<MediaProgress>(p => { if (!ended && !IsDisposed) _settingsPage.ShowRunning(MediaText.Progress(p), busy: true); });
+            var screen = new Progress<MediaProgress>(p => { if (!ended && !IsDisposed) SettingsPage.ShowRunning(MediaText.Progress(p), busy: true); });
             var running = _mediaWork.Run(task, (token, shell) => work(token, new MediaRelay(shell, screen)));
-            _settingsPage.ShowRunning(text + "…", busy: true);
+            SettingsPage.ShowRunning(text + "…", busy: true);
             T result = await running;
             ended = true;
             if (IsDisposed) return true;
@@ -62,7 +62,7 @@ internal sealed partial class ArchivistWorkspace
         ended = true;
         if (IsDisposed) return !failed;
         bool stopped = failed && MediaSaid == cancelled;
-        _settingsPage.ShowRunning(MediaSaid, busy: false, error: failed && !stopped);
+        SettingsPage.ShowRunning(MediaSaid, busy: false, error: failed && !stopped);
         ShowMediaSettings();
         // On another page the user would not see the line of the settings.
         if (MediaSaid != null && _place != Place.Settings) ShowNotice(MediaSaid, error: failed && !stopped);
@@ -91,7 +91,7 @@ internal sealed partial class ArchivistWorkspace
         string? problem = null;
         if (folder == null || !await RunMedia("Kontrola úložiště médií", "Kontroluji vybranou složku", (_, _) => (MediaRepository.Look(folder), MediaStatus.RepositoryProblem(_store, folder)), found => { (look, problem) = found; return null; }, "Přerušeno, nastavení se nezměnilo.")) { ShowMediaSettings(); return; }
         if (problem == null && look!.State is not (RepositoryState.Empty or RepositoryState.Ready)) problem = MediaText.Refusal(look.State);
-        if (problem != null) { _settingsPage.ShowRunning(MediaSaid = problem, busy: false, error: true); ShowMediaSettings(); return; }
+        if (problem != null) { SettingsPage.ShowRunning(MediaSaid = problem, busy: false, error: true); ShowMediaSettings(); return; }
         string where = look!.Folder!;
         bool ready = look.State == RepositoryState.Ready;
         if (_frozen || !Confirm("Úložiště médií", ready ? "Připojit existující úložiště" : "Založit úložiště v prázdné složce", ready
@@ -130,7 +130,7 @@ internal sealed partial class ArchivistWorkspace
             check = done;
             return done.Healthy ? $"Úložiště je v pořádku: ověřený obsah {MediaText.Size(done.Bytes)}." : "Úložiště má poškozená data. Podrobnosti ukáže nové ověření.";
         }, "Ověření bylo přerušeno, stav úložiště zůstal neznámý.");
-        if (check is { } found && !found.Healthy) _settingsPage.ShowRunning(MediaSaid, busy: false, error: true);
+        if (check is { } found && !found.Healthy) SettingsPage.ShowRunning(MediaSaid, busy: false, error: true);
         if (check != null) Report("Výsledek ověření", MediaText.Check(check));
     }
 
@@ -144,7 +144,7 @@ internal sealed partial class ArchivistWorkspace
 
     internal async Task RestoreMediaAsync()
     {
-        if (MediaBlocked || _settingsPage.Media is not { Look.State: RepositoryState.Ready } status || !await LeaveDraft() || MediaBlocked) return;
+        if (MediaBlocked || SettingsPage.Media is not { Look.State: RepositoryState.Ready } status || !await LeaveDraft() || MediaBlocked) return;
         MediaRestorePlan plan;
         bool accept;
         using (var dialog = new MediaRestoreDialog(_look, _store, _mediaWork, status, PickFolder ?? AskTarget, PickArchive ?? AskArchive))
@@ -162,7 +162,7 @@ internal sealed partial class ArchivistWorkspace
         {
             result = done;
             return $"Obrázky jsou obnovené: {MediaText.Files(done.Files)}, {MediaText.Size(done.Bytes)}." + (done.Coordinated ? " Teď obnovte katalogy v Nastavení RadimNexusu a po restartu potvrďte Připojit." : "")
-                + (done.InexactTimes > 0 ? $" U {done.InexactTimes} souborů disk neuložil přesný čas." : "") + (done.Foreign.Count > 0 ? $" Cizích souborů v cíli: {done.Foreign.Count}." : "");
+                + (done.InexactTimes > 0 ? $" Přesný původní čas nemá: {MediaText.Files(done.InexactTimes)}." : "") + (done.Foreign.Count > 0 ? $" Cizích souborů v cíli: {done.Foreign.Count}." : "");
         }, cancelled);
         if (result != null) Report("Obnova médií", MediaText.Done(result, archive));
     }
@@ -191,11 +191,11 @@ internal sealed partial class ArchivistWorkspace
             : !Confirm("Uklidit obnovu", "Uklidit nedokončenou obnovu médií?", [waiting.Stage == MediaRestoreStage.Publishing
                 ? "Soubory, které už jsou na místě, zůstanou. Do jejich složky se přidá poznámka, že obnova není úplná. Zbytek rozpracovaných dat se smaže."
                 : "Smažou se jen rozpracovaná data této obnovy v cílových složkách."], "Zálohy, původní obrázky ani cizí soubory se nezmění.", "Uklidit", destructive: true)) return;
-        await RunMedia("Úklid obnovy médií", "Uklízím", (_, _) =>
+        await RunMedia("Úklid obnovy médií", "Uklízím", (token, progress) =>
         {
             if (restored) { MediaConnection.Dismiss(_store); return new RestoreCleanup([], []); }
-            return MediaRestore.CleanUp(_store);
-        }, done => restored ? "Obnovené obrázky zůstaly nepřipojené." : done.Published.Count > 0 ? $"Uklizeno. Část obnovených souborů zůstala ve složce {string.Join(", ", done.Published)}." : done.Left.Count > 0 ? "Uklizeno. V pracovní složce zůstaly cizí soubory, které nejsou z obnovy." : "Uklizeno, cílové složky jsou bez dat obnovy.", "Přerušeno.");
+            return MediaRestore.CleanUp(_store, progress, token);
+        }, done => restored ? "Obnovené obrázky zůstaly nepřipojené." : done.Published.Count > 0 ? $"Uklizeno. Část obnovených souborů zůstala ve složce {string.Join(", ", done.Published)}." : done.Left.Count > 0 ? "Uklizeno. V pracovní složce zůstaly soubory, které nejsou z obnovy nebo je někdo změnil." : "Uklizeno, cílové složky jsou bez dat obnovy.", "Úklid byl přerušen, můžete ho zopakovat.");
     }
 
     private static string? AskRepository(IWin32Window owner) => AskFolder(owner, "Složka pro zálohy médií: prázdná, nebo s existujícím úložištěm", create: true);

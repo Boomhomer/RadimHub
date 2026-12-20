@@ -242,11 +242,13 @@ internal static partial class Program
             }
         Refused("nothingToFinish", () => MediaRestore.Finish(album.Store));
         Refused("nothingToFinish", () => MediaRestore.CleanUp(album.Store));
-        // A damaged unfinished file is written again. The clean-up does not need the repository.
+        // A damaged prepared file is written again. The clean-up does not need the repository.
         var last = Into(snapshot, "bez uloziste");
         Refused("unavailable", () => Restore(album, PlanRestore(album, snapshot, last), FailAt("staged", () => new IOException("výpadek"))));
         File.WriteAllText(Directory.GetFiles(last["r1"], "0.jpg", SearchOption.AllDirectories).Single(), "poškoz.");
-        MediaRestore.Finish(album.Store);
+        string aside = MediaRestore.Finish(album.Store).Foreign.Single(); // it was whole before, so somebody changed it: it is kept apart
+        Equal("poškoz.", File.ReadAllText(aside), "what somebody changed");
+        Directory.Delete(Path.GetDirectoryName(aside)!, true);
         Equal(Contents(At("foto")), Contents(last["r1"]), "repaired");
         last = Into(snapshot, "bez uloziste 2");
         Refused("unavailable", () => Restore(album, PlanRestore(album, snapshot, last), FailAt("staged", () => new IOException("výpadek"))));

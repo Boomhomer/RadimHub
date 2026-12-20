@@ -7,22 +7,29 @@ namespace RadimHub.Modules.Archivist.UI;
 internal sealed partial class ArchivistWorkspace
 {
     private readonly ModuleNavigationItem _settingsItem = new("Nastavení", "\uE713") { Name = "ArchivistNavSettings" };
-    private readonly SettingsView _settingsPage = new() { Visible = false };
+    private SettingsView? _settingsPage;
 
-    internal SettingsView SettingsPage => _settingsPage;
+    internal SettingsView SettingsPage => _settingsPage ??= MakeSettingsPage();
 
     private void BuildSettings()
     {
         _settingsItem.Click += (_, _) => _ = NavigateGuarded(Place.Settings);
-        _settingsPage.Choose.Click += (_, _) => ChooseMedia();
-        _settingsPage.Resolve.Click += async (_, _) => await ResolveRenamesAsync();
-        BuildMediaBackup();
+    }
+
+    private SettingsView MakeSettingsPage()
+    {
+        var page = Late(new SettingsView());
+        page.Choose.Click += (_, _) => ChooseMedia();
+        page.Resolve.Click += async (_, _) => await ResolveRenamesAsync();
+        BuildMediaBackup(page);
+        page.ApplyTheme(_look);
+        return page;
     }
 
     private void ThemeSettings()
     {
         _settingsItem.ApplyTheme(ArchivistModule.Id, _look.Dark);
-        _settingsPage.ApplyTheme(_look);
+        _settingsPage?.ApplyTheme(_look);
     }
 
     /// <summary>
@@ -63,7 +70,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowSettings()
     {
-        _settingsPage.Show(_store, _catalog?.Name, CheckMedia);
-        _settingsPage.ShowMedia(_store);
+        SettingsPage.Show(_store, _catalog?.Name, CheckMedia);
+        SettingsPage.ShowMedia(_store);
     }
 }

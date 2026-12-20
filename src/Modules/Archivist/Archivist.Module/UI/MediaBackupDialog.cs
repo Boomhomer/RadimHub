@@ -15,7 +15,7 @@ internal sealed class MediaBackupDialog : ArchivistDialog
     private readonly FluentTextBox _archive;
     private readonly FluentButton _create = new() { Name = "ArchivistMediaBackupCreate", Text = "Vytvořit novou…", Size = new(138, 34), Margin = new(8, 1, 0, 0) };
     private readonly FluentButton _pick = new() { Name = "ArchivistMediaBackupPick", Text = "Vybrat…", Size = new(96, 34), Margin = new(8, 1, 0, 0) };
-    private readonly FluentCheckBox _full = new() { Name = "ArchivistMediaBackupFull", Text = "Znovu přečíst všechny originály (důkladnější, pomalejší)", AutoSize = true, Margin = new(0, 2, 0, 2) };
+    private readonly FluentCheckBox _full = new() { Name = "ArchivistMediaBackupFull", Text = "Ověřit celý obsah: přečíst originály i uložené objekty (pomalejší)", AutoSize = true, Margin = new(0, 2, 0, 2) };
     private readonly Label _status;
     private readonly ReportView _summary = new("ArchivistMediaBackupSummary", "Náhled zálohy médií") { Dock = DockStyle.Fill };
     private readonly FluentCheckBox _accept = new() { Name = "ArchivistMediaBackupAccept", Text = "Rozumím, že záloha nebude úplná, a přesto ji chci.", AutoSize = true, Margin = new(0, 6, 0, 0), Visible = false };

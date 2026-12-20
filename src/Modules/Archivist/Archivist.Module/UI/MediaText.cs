@@ -91,7 +91,7 @@ internal static class MediaText
         text.Pair("Z toho nespárované", plan.Unpaired == 0 ? "žádné" : $"{Files(plan.Unpaired)} bez záznamu v katalogu, v záloze budou také");
         text.Pair("Nově se zapíše", plan.NewBytesExact ? Size(plan.NewBytes) : $"nejvýš {Size(plan.NewBytes)}, přesně se to ukáže až po přečtení");
         text.Pair("Volné místo", plan.FreeSpace is { } free ? Size(free) : "nejde zjistit");
-        text.Pair("Čtení", plan.ReadEverything ? "úplné: přečtou se všechny originály" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
+        text.Pair("Čtení", plan.ReadEverything ? "s ověřením obsahu: přečtou se všechny originály a ověří se i všechny objekty, které záloha použije" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
         text.Pair("Katalogová záloha", $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
         if (plan.FreeSpace is { } space && space < plan.NewBytes) text.Warning("Místa nemusí být dost. Záloha se zastaví dřív, než by něco vzniklo jen zčásti.");
         if (!plan.Complete)
@@ -121,7 +121,8 @@ internal static class MediaText
         + (catalog.WithoutPath > 0 ? $", obrázků bez souboru {catalog.WithoutPath}" : ""));
 
     public static string Done(MediaBackupResult result) => (result.Snapshot.Complete ? "Záloha médií je hotová: " : "Neúplná záloha médií je hotová, chybějící věci jsou v jejím popisu: ")
-        + $"{Contents(result.Snapshot)}. Nově uložených {result.NewObjects.ToString("N0", Czech)} ({Size(result.BytesWritten)}), už dříve uložených {result.ReusedFiles.ToString("N0", Czech)}.";
+        + $"{Contents(result.Snapshot)}. Nově uložených {result.NewObjects.ToString("N0", Czech)} ({Size(result.BytesWritten)}), už dříve uložených {result.ReusedFiles.ToString("N0", Czech)}. "
+        + (result.ContentVerified ? $"Obsah je ověřený: {CatalogText.Count(result.VerifiedObjects, "objekt", "objekty", "objektů")} v úložišti." : "U dříve uložených objektů se kontrolovala jen délka, ne obsah.");
 
     public static ReportText Snapshot(SnapshotEntry entry, MediaCheckNote? check)
     {
@@ -131,7 +132,8 @@ internal static class MediaText
         text.Pair("Originály", Contents(s));
         Archive(text, s);
         if (check is { Healthy: false } && s.Files.Any(f => check.Damaged.Contains(f.Sha256))) text.Warning("Poslední ověření našlo v téhle záloze poškozené objekty. Obnova se u nich zastaví.");
-        if (!s.Complete)
+        if (s.Complete) text.Muted("Úplná znamená, že v ní nechybí žádný soubor. Obsah uložených objektů potvrdí Ověřit úložiště.");
+        else
         {
             text.Section("Co v záloze není");
             Exceptions(text, s.Exceptions, r => Name(s.Roots.First(x => x.Id == r).Label), c => Name(s.Catalogs.First(x => x.Id == c).Name));
@@ -184,7 +186,7 @@ internal static class MediaText
         text.Title("Obrázky jsou obnovené");
         text.Pair("Obnoveno", $"{Files(result.Files)} · {Size(result.Bytes)}, obsah každého je ověřený");
         foreach (var target in result.Targets) text.Text($"{Name(target.Label)} → {target.Folder}");
-        if (result.InexactTimes > 0) text.Warning($"{Files(result.InexactTimes)} nemá přesně původní čas změny, cílový disk ho neuložil. Obsah je v pořádku.");
+        if (result.InexactTimes > 0) text.Warning($"{Files(result.InexactTimes)} nemá přesně původní čas změny: cílový disk ho neuložil, nebo se změnil až na místě. Obsah je v pořádku.");
         if (!result.Snapshot.Complete) text.Warning($"Záloha byla neúplná, chybí v ní {CatalogText.Count(result.Snapshot.Exceptions.Count, "položka", "položky", "položek")}. Seznam je v popisu zálohy.");
         if (result.Foreign.Count > 0)
         {

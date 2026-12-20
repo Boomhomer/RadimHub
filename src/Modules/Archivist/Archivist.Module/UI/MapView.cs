@@ -22,6 +22,7 @@ internal sealed class MapView : UserControl
 
     // Selected-marker detail card (docked right, hidden until a marker is clicked)
     private readonly Panel _card = new() { Name = "ArchivistMapCard", Dock = DockStyle.Right, Width = 290, Padding = new(12), Visible = false };
+    private readonly Panel _cardBody = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Label _groupLabel = new() { Name = "ArchivistMapGroupLabel", AutoSize = true, Dock = DockStyle.Top, UseMnemonic = false, Visible = false, Padding = new(0, 0, 0, 4) };
     private readonly ListBox _groupList = new() { Name = "ArchivistMapGroupList", Height = 64, Dock = DockStyle.Top, Visible = false, IntegralHeight = false };
     private readonly Panel _thumbBox = new() { Name = "ArchivistMapThumb", Height = 128, Dock = DockStyle.Top, Padding = new(0, 6, 0, 6) };
@@ -53,13 +54,12 @@ internal sealed class MapView : UserControl
         _toolbar.Controls.AddRange([_status, _fit, _zoomIn, _zoomOut, _scopeBtn]);
         _cardButtons.Controls.AddRange([_openDetail, _openImage, _editGeo, _closeCard]);
 
-        var cardBody = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        cardBody.Controls.Add(_cardMeta);
-        cardBody.Controls.Add(_cardTitle);
-        cardBody.Controls.Add(_thumbBox);
-        cardBody.Controls.Add(_groupList);
-        cardBody.Controls.Add(_groupLabel);
-        _card.Controls.Add(cardBody);
+        _cardBody.Controls.Add(_cardMeta);
+        _cardBody.Controls.Add(_cardTitle);
+        _cardBody.Controls.Add(_thumbBox);
+        _cardBody.Controls.Add(_groupList);
+        _cardBody.Controls.Add(_groupLabel);
+        _card.Controls.Add(_cardBody);
         _card.Controls.Add(_cardButtons);
 
         Controls.Add(_canvas);
@@ -82,6 +82,7 @@ internal sealed class MapView : UserControl
                 ShowEntry(_currentGroup[_groupList.SelectedIndex].RecordId);
         };
         _thumbBox.Paint += PaintThumb;
+        _groupList.HandleCreated += (_, _) => ReportView.Scrollbars(_groupList, _look.Dark);
     }
 
     public event Action<string>? OpenRecordRequested;
@@ -105,6 +106,8 @@ internal sealed class MapView : UserControl
     {
         _look = look;
         var t = look.Tokens;
+        PanelScroll.ApplyTheme(_cardBody, look.Dark);
+        if (_groupList.IsHandleCreated) ReportView.Scrollbars(_groupList, look.Dark);
         BackColor = t.Canvas;
         _toolbar.BackColor = t.Canvas;
         _status.ForeColor = t.Muted;

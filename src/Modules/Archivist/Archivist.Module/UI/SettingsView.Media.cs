@@ -139,7 +139,7 @@ internal sealed partial class SettingsView
             Say(_paired, !known ? "Teď nejde zjistit." : status.LastComplete == null ? "Žádná spárovaná záloha katalogů" : "Ověřuji katalogovou zálohu…");
             Say(_incomplete, !known ? "Teď nejde zjistit." : status.LastIncomplete is { } i ? $"{MediaText.When(i.CreatedUtc)} · {MediaText.Contents(i)} · {CatalogText.Count(i.Exceptions.Count, "výjimka", "výjimky", "výjimek")}: {string.Join(", ", i.Exceptions.Select(e => e.Reason).Distinct().Take(2).Select(MediaText.Reason))}" : "Žádná");
             Say(_checked, !known ? "Teď nejde zjistit." : status.Check is not { } check ? "Ještě neproběhlo. Rychlá kontrola při záloze obsah uložených objektů neověřuje."
-                : $"{MediaText.When(check.AtUtc)} · " + (check.Healthy ? "v pořádku" : check.Damaged.Count > 0 ? $"poškozených objektů {check.Damaged.Count}" : "některá záloha je nepoužitelná"), damaged);
+                : $"{MediaText.When(check.AtUtc)} · " + (check.Healthy ? "v pořádku" + (status.Snapshots.Any(s => s.Snapshot?.CreatedUtc.UtcDateTime > check.AtUtc) ? ", novější zálohy v tom nejsou" : "") : check.Damaged.Count > 0 ? $"poškozených objektů {check.Damaged.Count}" : "některá záloha je nepoužitelná"), damaged);
             Refresh(status);
             Fit();
             if (known && status.LastComplete is { } last)

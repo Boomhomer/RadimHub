@@ -126,6 +126,17 @@ internal sealed class ReportView : Panel
     internal static void Scrollbars(Control control, bool dark) =>
         _ = SetWindowTheme(control.Handle, SystemInformation.HighContrast ? null : dark ? "DarkMode_Explorer" : "Explorer", null);
 
+    /// <summary>The same for a table: also the free end of its header, which has no column to be drawn.</summary>
+    internal static void Scrollbars(ListView table, bool dark)
+    {
+        Scrollbars((Control)table, dark);
+        nint header = SendMessage(table.Handle, 0x101F /* LVM_GETHEADER */, 0, 0);
+        if (header != 0) _ = SetWindowTheme(header, dark && !SystemInformation.HighContrast ? "DarkMode_ItemsView" : null, null);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, int message, nint first, nint second);
+
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(nint hwnd, string? app, string? id);
 

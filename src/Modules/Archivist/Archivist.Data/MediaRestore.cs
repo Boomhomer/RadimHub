@@ -38,7 +38,7 @@ public sealed class MediaRestorePlan
     public bool Coordinated => ArchivePath != null;
 }
 
-/// <param name="InexactTimes">Files whose content is right, but the drive did not keep the original time exactly.</param>
+/// <param name="InexactTimes">Files whose content is right, but which do not have the original time exactly: the drive did not keep it, or somebody changed it at the final place.</param>
 /// <param name="Foreign">What else appeared in the targets meanwhile. It was neither restored nor touched.</param>
 public sealed record MediaRestoreResult(MediaSnapshot Snapshot, IReadOnlyList<RestoreTarget> Targets, int Files, long Bytes, int InexactTimes, IReadOnlyList<string> Foreign, bool Coordinated);
 
@@ -57,19 +57,32 @@ public sealed record PendingMediaRestore(string Operation, MediaRestoreStage Sta
 {
     public bool Coordinated => ArchivePath != null;
 
+    /// <summary>The volume and the file ID of each target as the user confirmed it. Null in an older note.</summary>
+    internal IReadOnlyDictionary<string, (uint Volume, ulong File)>? Identities { get; init; }
+
     internal static PendingMediaRestore? Read(JsonObject? note)
     {
         if (note?["targets"] is not JsonObject targets || StrictJson.Text(note["operation"]) is not { } operation || !CatalogSet.IsId(operation) || !Enum.TryParse(StrictJson.Text(note["stage"]), out MediaRestoreStage stage) || !Enum.IsDefined(stage)
             || StrictJson.Text(note["repository"]) is not { } folder || !Path.IsPathFullyQualified(folder) || StrictJson.Text(note["repositoryId"]) is not { } id || StrictJson.Text(note["snapshot"]) is not { } snapshot || !CatalogSet.IsId(snapshot)
             || MediaSnapshot.Time(StrictJson.Text(note["snapshotUtc"])) is not { } created) return null;
         var folders = targets.ToDictionary(t => t.Key, t => StrictJson.Text(t.Value) ?? "", StringComparer.Ordinal);
-        return folders.Values.All(Path.IsPathFullyQualified) ? new(operation, stage, folder, id, snapshot, created, StrictJson.Text(note["archive"]), folders) : null;
+        return folders.Values.All(Path.IsPathFullyQualified) ? new(operation, stage, folder, id, snapshot, created, StrictJson.Text(note["archive"]), folders) { Identities = IdentitiesOf(note["identities"]) } : null;
+    }
+
+    private static Dictionary<string, (uint, ulong)>? IdentitiesOf(JsonNode? node)
+    {
+        if (node is not JsonObject all) return null;
+        var result = new Dictionary<string, (uint, ulong)>(StringComparer.Ordinal);
+        foreach (var (root, value) in all)
+            if (StrictJson.Text(value)?.Split(' ') is [var volume, var file] && uint.TryParse(volume, CultureInfo.InvariantCulture, out uint v) && ulong.TryParse(file, CultureInfo.InvariantCulture, out ulong f)) result[root] = (v, f);
+        return result;
     }
 
     internal JsonObject Write() => new()
     {
         ["operation"] = Operation, ["stage"] = Stage.ToString(), ["repository"] = RepositoryFolder, ["repositoryId"] = RepositoryId, ["snapshot"] = SnapshotId, ["snapshotUtc"] = MediaSnapshot.Time(SnapshotUtc.UtcDateTime),
-        ["archive"] = ArchivePath, ["targets"] = new JsonObject(Targets.Select(t => KeyValuePair.Create(t.Key, (JsonNode?)t.Value)))
+        ["archive"] = ArchivePath, ["targets"] = new JsonObject(Targets.Select(t => KeyValuePair.Create(t.Key, (JsonNode?)t.Value))),
+        ["identities"] = Identities == null ? null : new JsonObject(Identities.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)string.Create(CultureInfo.InvariantCulture, $"{i.Value.Volume} {i.Value.File}"))))
     };
 }
 
@@ -81,12 +94,12 @@ public sealed record RestoreCleanup(IReadOnlyList<string> Published, IReadOnlyLi
 /// AR-07B, B-06: restores one whole snapshot into new empty folders. Nothing is ever overwritten and no folder in use is
 /// touched. Every file is written into a working folder inside its target, its content is compared with the SHA-256 of the
 /// manifest both as it was read and as it was written, and only when all files of all targets are ready they are moved to
-/// their places. More folders cannot be changed in one step; therefore the stage is noted on this computer and an
+/// their places, each through the handle that has held it since it was verified. More folders cannot be changed in one step; therefore the stage is noted on this computer and an
 /// interrupted restore can be finished or cleaned up. The working folder disappears last, so a target that has one is not done.
 /// </summary>
 public static class MediaRestore
 {
-    internal const string WorkPrefix = ".radimnexus-obnova-", ContentName = "content", ManifestName = "snapshot.json";
+    internal const string WorkPrefix = ".radimnexus-obnova-", ContentName = "content", ManifestName = "snapshot.json", PartialName = "nedokonceny.tmp";
     public const string UnfinishedName = "OBNOVA NENÍ ÚPLNÁ.txt";
     private const long Reserve = 32L << 20, Cluster = 4096;
 
@@ -165,27 +178,27 @@ public static class MediaRestore
         // Everything once more as it is now: the snapshot, the archive, the targets and the space.
         var now = Prepare(store, plan.RepositoryFolder, plan.Snapshot.Id, plan.Targets.ToDictionary(t => t.Root, t => t.Folder), plan.ArchivePath, hooks, token);
         if (now.Id != plan.Id) throw new MigrationException("targetChanged", "Úložiště nebo některá cílová složka se od náhledu vyměnila. Nic se nezapsalo, připravte náhled znovu.");
-        var pending = new PendingMediaRestore(Guid.NewGuid().ToString("N"), MediaRestoreStage.Writing, plan.RepositoryFolder, plan.Snapshot.RepositoryId, plan.Snapshot.Id, plan.Snapshot.CreatedUtc, plan.ArchivePath, plan.Targets.ToDictionary(t => t.Root, t => t.Folder, StringComparer.Ordinal));
+        var pending = new PendingMediaRestore(Guid.NewGuid().ToString("N"), MediaRestoreStage.Writing, plan.RepositoryFolder, plan.Snapshot.RepositoryId, plan.Snapshot.Id, plan.Snapshot.CreatedUtc, plan.ArchivePath, plan.Targets.ToDictionary(t => t.Root, t => t.Folder, StringComparer.Ordinal)) { Identities = plan.Identities };
         if (!store.Local.SetMediaRestore(pending.Write())) throw new MigrationException("settingsFailed", "Obnova nezačala, protože se její stav nepodařilo zapsat na tento počítač.");
-        return Write(store, pending, plan.Identities, hooks, progress, token);
+        return Write(store, pending, fresh: true, hooks, progress, token);
     }
 
     /// <summary>Goes on with a restore that was interrupted. What is already written is checked by its content and not written again.</summary>
     public static MediaRestoreResult Finish(CatalogStore store, IProgress<MediaProgress>? progress = null, CancellationToken token = default) => Finish(store, null, progress, token);
 
     internal static MediaRestoreResult Finish(CatalogStore store, MediaHooks? hooks, IProgress<MediaProgress>? progress = null, CancellationToken token = default) =>
-        Pending(store) is { Stage: not MediaRestoreStage.Restored } pending ? Write(store, pending, null, hooks, progress, token) : throw new MigrationException("nothingToFinish", "Žádná obnova médií nečeká na dokončení.");
+        Pending(store) is { Stage: not MediaRestoreStage.Restored } pending ? Write(store, pending, fresh: false, hooks, progress, token) : throw new MigrationException("nothingToFinish", "Žádná obnova médií nečeká na dokončení.");
 
-    private static MediaRestoreResult Write(CatalogStore store, PendingMediaRestore pending, IReadOnlyDictionary<string, (uint, ulong)>? identities, MediaHooks? hooks, IProgress<MediaProgress>? progress, CancellationToken token)
+    private static MediaRestoreResult Write(CatalogStore store, PendingMediaRestore pending, bool fresh, MediaHooks? hooks, IProgress<MediaProgress>? progress, CancellationToken token)
     {
-        bool fresh = identities != null;
         try
         {
             using var repository = MediaRepository.Open(pending.RepositoryFolder, hooks);
             if (repository.Id != pending.RepositoryId) throw new MigrationException("repositoryChanged", "Ve složce je teď jiné úložiště médií. Připojte to původní.");
-            using var writing = new Writing(store, repository, pending, identities, progress, token);
+            using var writing = new Writing(store, repository, pending, progress, token);
             try { return writing.Run(); }
             catch (MigrationException error) { MediaBackup.NoteDamage(store, repository.Id, error); throw; }
+            catch (OperationCanceledException) { if (pending.Stage == MediaRestoreStage.Writing) writing.Discard(); throw; }
             finally { fresh &= !writing.Wrote; }
         }
         catch (Exception error) // no filter: it would be asked before the inner blocks have ended
@@ -203,107 +216,159 @@ public static class MediaRestore
     private static string Top(string path) => path.IndexOf('/') is > 0 and var end ? path[..end] : path;
     private static string At(string folder, string path) => MediaSources.At(folder, path);
 
-    private sealed class Writing(CatalogStore store, MediaRepository repository, PendingMediaRestore pending, IReadOnlyDictionary<string, (uint, ulong)>? identities, IProgress<MediaProgress>? progress, CancellationToken token) : IDisposable
+    /// <summary>Not knowing ends the operation: nothing may be decided by it.</summary>
+    private static Standing Look(string path) => FileHandle.LookStrictly(path);
+
+    private static string Hash(Stream stream, byte[] buffer, CancellationToken token, Action<int>? read)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int count; (count = stream.Read(buffer)) > 0; read?.Invoke(count)) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, count); }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// One run. A file that was verified stays open until it has its final place, without sharing for writers, and it is moved
+    /// through that very handle. So what is published is what was verified: its content cannot change meanwhile, the file cannot
+    /// be exchanged and neither can the folders above it. Files go to their places one by one; whatever else somebody put into
+    /// the working folder is not carried along.
+    /// </summary>
+    private sealed class Writing(CatalogStore store, MediaRepository repository, PendingMediaRestore pending, IProgress<MediaProgress>? progress, CancellationToken token) : IDisposable
     {
         private readonly MediaSnapshot _snapshot = repository.Snapshot(pending.SnapshotId);
-        private readonly List<SafeFileHandle> _held = [];
+        private readonly List<IDisposable> _held = [];
+        private readonly Dictionary<string, SafeFileHandle> _folders = new(StringComparer.OrdinalIgnoreCase); // at their final places
         private readonly byte[] _buffer = new byte[1 << 20];
         private readonly bool _publishing = pending.Stage == MediaRestoreStage.Publishing;
-        private int _done, _inexact;
+        private int _done, _inexact, _asideCount;
         private long _bytes;
         internal bool Wrote { get; private set; }
 
         private sealed record Tree(string Root, string Label, string Folder, string Work, string Content, IReadOnlyList<(string Path, MediaFileEntry File)> Files, IReadOnlyList<string> Folders)
         {
             internal IReadOnlySet<string> Tops { get; } = Files.Select(f => Top(f.Path)).Concat(Folders.Select(Top)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Verified and open since then.</summary>
+            internal List<(string Path, FileStream File)> Staged { get; } = [];
+            internal SafeFileHandle? Working { get; set; }
         }
+        private Tree[] _trees = [];
 
         internal MediaRestoreResult Run()
         {
             if (pending.Coordinated) RequireCoordinated(store, _snapshot, pending.ArchivePath!, token);
-            var trees = _snapshot.Trees.Select(tree =>
+            _trees = [.. _snapshot.Trees.Select(tree =>
             {
                 string folder = Target(tree, pending.Targets.GetValueOrDefault(tree.Id) ?? ""), work = WorkFolder(folder, pending.Operation);
-                _held.Add(FileHandle.Folder(folder)); // can be neither renamed nor exchanged until the end
-                if (identities != null && FileHandle.Identity(_held[^1]) != identities[tree.Id]) throw Changed($"složka pro „{tree.Label}“ je jiná");
+                var held = FileHandle.Folder(folder); // can be neither renamed nor exchanged until the end
+                _held.Add(held);
+                if (pending.Identities != null && FileHandle.Identity(held) != pending.Identities.GetValueOrDefault(tree.Id)) throw Changed($"složka pro „{tree.Label}“ je jiná");
                 return new Tree(tree.Id, tree.Label, folder, work, Path.Combine(work, ContentName), [.. _snapshot.Files.Select(f => (Place: _snapshot.Place(f), File: f)).Where(f => f.Place.Tree == tree.Id).Select(f => (f.Place.Path, f.File))],
                     [.. _snapshot.Roots.Where(r => r.Parent != null).Select(r => _snapshot.Place(r.Id)).Where(p => p.Tree == tree.Id).Select(p => p.Folder)]);
-            }).ToArray();
+            })];
 
-            foreach (var tree in trees) Stage(tree);
-            foreach (var tree in trees) RequireFree(tree);
+            foreach (var tree in _trees) Stage(tree);
+            foreach (var tree in _trees) RequireFree(tree);
             repository.Hooks.At("staged", "");
             token.ThrowIfCancellationRequested(); // the last moment when a cancellation leaves the targets empty
             if (!store.Local.SetMediaRestore((pending with { Stage = MediaRestoreStage.Publishing }).Write())) throw new MigrationException("settingsFailed", "Stav obnovy se nepodařilo zapsat na tento počítač. Soubory jsou připravené, obnovu dokončete znovu.");
             Report("Přesouvám soubory na místo");
             var foreign = new List<string>();
-            foreach (var tree in trees) Publish(tree);
-            foreach (var tree in trees) foreign.AddRange(Foreign(tree));
+            foreach (var tree in _trees) Publish(tree);
+            foreach (var tree in _trees) foreign.AddRange(Foreign(tree));
             // From here on the files are restored, whatever happens to the note.
             store.Local.SetMediaRestore(pending.Coordinated ? (pending with { Stage = MediaRestoreStage.Restored }).Write() : null);
-            return new(_snapshot, [.. trees.Select(t => new RestoreTarget(t.Root, t.Label, t.Folder, t.Files.Count, t.Files.Sum(f => f.File.Length)))], _snapshot.Files.Count, _snapshot.Bytes, _inexact, foreign, pending.Coordinated);
+            return new(_snapshot, [.. _trees.Select(t => new RestoreTarget(t.Root, t.Label, t.Folder, t.Files.Count, t.Files.Sum(f => f.File.Length)))], _snapshot.Files.Count, _snapshot.Bytes, _inexact, foreign, pending.Coordinated);
         }
 
         private void Report(string phase) => progress?.Report(new(phase, _done, _snapshot.Files.Count, _bytes, _snapshot.Bytes));
 
-        private bool IsPublished(Tree tree, string path) => _publishing && !Path.Exists(At(tree.Content, Top(path))) && Path.Exists(At(tree.Folder, Top(path)));
-
         private void Stage(Tree tree)
         {
-            if (!Directory.Exists(tree.Work))
-            {
-                if (_publishing && tree.Files.Count > 0 && tree.Tops.All(top => IsPublished(tree, top))) { foreach (var (path, file) in tree.Files) Check(tree, path, file, At(tree.Folder, path), final: true); return; }
-                Directory.CreateDirectory(tree.Work);
-                if (!_publishing && Directory.EnumerateFileSystemEntries(tree.Folder).Any(e => !e.Equals(tree.Work, StringComparison.OrdinalIgnoreCase)))
-                    throw Changed($"složka pro „{tree.Label}“ už není prázdná");
-            }
-            using var work = FileHandle.Folder(tree.Work);
-            File.WriteAllBytes(Path.Combine(tree.Work, ManifestName), _snapshot.ToBytes()); // so that a clean-up knows its own files without the repository
-            Directory.CreateDirectory(tree.Content);
-            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string folder in tree.Folders) if (!IsPublished(tree, folder)) Directory.CreateDirectory(At(tree.Content, folder));
+            if (!_publishing) Work(tree);
             foreach (var (path, file) in tree.Files)
             {
                 token.ThrowIfCancellationRequested();
-                if (IsPublished(tree, path)) { Check(tree, path, file, At(tree.Folder, path), final: true); continue; }
-                string place = At(tree.Content, path);
-                if (File.Exists(place) && Check(tree, path, file, place, final: false)) continue;
-                if (folders.Add(Path.GetDirectoryName(place)!)) Directory.CreateDirectory(Path.GetDirectoryName(place)!);
-                Write(path, file, place);
+                string place = At(tree.Content, path), final = At(tree.Folder, path);
+                if (Look(place) != Standing.Missing) { if (TakeUp(tree, path, file, place)) continue; }
+                else if (_publishing && Look(final) != Standing.Missing) { RequirePublished(tree, path, file, final); continue; }
+                Write(tree, path, file, place);
                 _done++;
                 Report("Obnovuji originály");
             }
         }
 
-        /// <summary>A file that an interrupted attempt left. One of its own that is not whole is removed; at its final place it can only be refused.</summary>
-        private bool Check(Tree tree, string path, MediaFileEntry file, string place, bool final)
+        /// <summary>The working folder of this operation in a target. It is made when something has to be written.</summary>
+        private void Work(Tree tree)
+        {
+            if (tree.Working != null) return;
+            if (Look(tree.Work) == Standing.Missing)
+            {
+                Directory.CreateDirectory(tree.Work);
+                if (!_publishing && Directory.EnumerateFileSystemEntries(tree.Folder).Any(e => !e.Equals(tree.Work, StringComparison.OrdinalIgnoreCase))) throw Changed($"složka pro „{tree.Label}“ už není prázdná");
+            }
+            tree.Working = FileHandle.Folder(tree.Work);
+            _held.Add(tree.Working);
+            // The unfinished file of an attempt that was killed. Only this operation writes under its name.
+            string partial = Path.Combine(tree.Work, PartialName), manifest = Path.Combine(tree.Work, ManifestName);
+            if (Look(partial) != Standing.Missing) { using var left = FileHandle.Owned(partial); FileHandle.MarkDeleted(left); }
+            if (Look(manifest) != Standing.Missing && !IsManifest(manifest, _snapshot.Id)) SetAside(tree, ManifestName, FileHandle.Owned(manifest));
+            if (Look(manifest) == Standing.Missing) // so that a clean-up knows its own files without the repository
+            {
+                using var output = new FileStream(FileHandle.Create(partial), FileAccess.ReadWrite, 1);
+                output.Write(_snapshot.ToBytes());
+                output.Flush(true);
+                FileHandle.Rename(output.SafeFileHandle, manifest);
+            }
+            Directory.CreateDirectory(tree.Content);
+        }
+
+        /// <summary>
+        /// A file that an interrupted attempt left ready. When it is whole, it is not written again; only its time is put right.
+        /// The attempt gave it this name after it was verified, so one with another content was changed by somebody else: it is
+        /// put aside, never overwritten or deleted.
+        /// </summary>
+        private bool TakeUp(Tree tree, string path, MediaFileEntry file, string place)
         {
             long before = _bytes;
+            var stream = new FileStream(FileHandle.Owned(place, times: true), FileAccess.Read, 1);
             try
             {
-                using var stream = new FileStream(FileHandle.Owned(place), FileAccess.Read, 1);
-                if (stream.Length == file.Length && Hash(stream, count => { _bytes += count; Report("Kontroluji obnovené soubory"); }) == file.Sha256)
+                if (stream.Length == file.Length && Hash(stream, _buffer, token, count => { _bytes += count; Report("Kontroluji obnovené soubory"); }) == file.Sha256)
                 {
-                    if (FileHandle.Facts(stream.SafeFileHandle).Modified != file.ModifiedUtc.ToFileTimeUtc()) _inexact++;
-                    _done++;
+                    if (!repository.Hooks.KeepTime(stream.SafeFileHandle, file.ModifiedUtc)) _inexact++;
+                    tree.Staged.Add((path, stream));
                     _bytes = before + file.Length;
+                    _done++;
                     return true;
                 }
-                if (!final) FileHandle.MarkDeleted(stream.SafeFileHandle);
+                _bytes = before;
+                Work(tree);
+                SetAside(tree, path, stream.SafeFileHandle);
             }
-            catch (FileNotFoundException) when (final) { }
-            _bytes = before;
-            return final ? throw Changed($"obnovený soubor „{path}“ ve složce „{tree.Label}“ chybí nebo má jiný obsah") : false;
+            catch { stream.Dispose(); throw; }
+            stream.Dispose();
+            return false;
         }
 
-        private string Hash(Stream stream, Action<int>? read)
+        private void SetAside(Tree tree, string path, SafeFileHandle handle)
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            for (int count; (count = stream.Read(_buffer)) > 0; read?.Invoke(count)) { token.ThrowIfCancellationRequested(); hash.AppendData(_buffer, 0, count); }
-            return Convert.ToHexStringLower(hash.GetHashAndReset());
+            string name;
+            do name = Path.Combine(tree.Work, string.Create(CultureInfo.InvariantCulture, $"odlozeno-{++_asideCount:000000}-") + Path.GetFileName(At(tree.Content, path))); while (Look(name) != Standing.Missing);
+            FileHandle.Rename(handle, name);
         }
 
-        private void Write(string path, MediaFileEntry file, string place)
+        /// <summary>A file that an interrupted attempt moved to its place already. It is only looked at: when it is another one, the restore stops.</summary>
+        private void RequirePublished(Tree tree, string path, MediaFileEntry file, string place)
+        {
+            long before = _bytes;
+            var stream = new FileStream(FileHandle.Owned(place), FileAccess.Read, 1);
+            _held.Add(stream);
+            if (stream.Length != file.Length || Hash(stream, _buffer, token, count => { _bytes += count; Report("Kontroluji obnovené soubory"); }) != file.Sha256) throw Changed($"obnovený soubor „{path}“ ve složce „{tree.Label}“ má jiný obsah");
+            if (FileHandle.Facts(stream.SafeFileHandle).Modified != file.ModifiedUtc.ToFileTimeUtc()) _inexact++;
+            _bytes = before + file.Length;
+            _done++;
+        }
+
+        private void Write(Tree tree, string path, MediaFileEntry file, string place)
         {
             repository.Hooks.At("restoreObject", path);
             FileStream source;
@@ -314,11 +379,12 @@ public static class MediaRestore
             {
                 if (source.Length != file.Length) throw MediaRepository.DamagedObjectFound(file.Sha256, "length");
                 Wrote = true;
-                using var output = new FileStream(FileHandle.Create(place), FileAccess.ReadWrite, 1);
-                bool whole = false;
+                Work(tree);
+                var output = new FileStream(FileHandle.Create(Path.Combine(tree.Work, PartialName)), FileAccess.ReadWrite, 1);
+                bool ready = false;
                 try
                 {
-                    string read = Hash(source, count =>
+                    string read = Hash(source, _buffer, token, count =>
                     {
                         repository.Hooks.At("restoreWrite", path);
                         output.Write(_buffer, 0, count);
@@ -329,43 +395,64 @@ public static class MediaRestore
                     output.Flush(true);
                     repository.Hooks.At("restoreWritten", path);
                     output.Position = 0;
-                    if (output.Length != file.Length || Hash(output, null) != file.Sha256) throw new MigrationException("targetDamaged", $"Zapsaný soubor „{path}“ nesouhlasí se zálohou, cílový disk nezapisuje spolehlivě. Obnova se nedokončila.");
-                    whole = true;
+                    if (output.Length != file.Length || Hash(output, _buffer, token, null) != file.Sha256) throw new MigrationException("targetDamaged", $"Zapsaný soubor „{path}“ nesouhlasí se zálohou, cílový disk nezapisuje spolehlivě. Obnova se nedokončila.");
+                    repository.Hooks.At("restoreVerified", path);
+                    bool exact = repository.Hooks.KeepTime(output.SafeFileHandle, file.ModifiedUtc);
+                    Directory.CreateDirectory(Path.GetDirectoryName(place)!);
+                    TransientFileSystem.Run(() => FileHandle.Rename(output.SafeFileHandle, place)); // the name says: whole, verified, with its time
+                    ready = true;
+                    if (!exact) _inexact++;
+                    tree.Staged.Add((path, output));
                 }
-                finally { if (!whole) FileHandle.MarkDeleted(output.SafeFileHandle); }
-                // The content is right whatever becomes of the time, so it is counted apart.
-                try { File.SetLastWriteTimeUtc(output.SafeFileHandle, file.ModifiedUtc); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException) { }
-                if (FileHandle.Facts(output.SafeFileHandle).Modified != file.ModifiedUtc.ToFileTimeUtc()) _inexact++;
+                finally { if (!ready) { FileHandle.MarkDeleted(output.SafeFileHandle); output.Dispose(); } }
             }
         }
 
         /// <summary>Nothing may stand in the way. Asked for all the targets before the first file of any gets its place.</summary>
         private void RequireFree(Tree tree)
         {
-            foreach (string top in tree.Tops)
-                if (Path.Exists(At(tree.Content, top)) && Path.Exists(At(tree.Folder, top))) throw Changed($"ve složce pro „{tree.Label}“ se objevilo „{top}“, které by se muselo přepsat");
+            if (!_publishing) { foreach (string top in tree.Tops) Free(top); return; }
+            foreach (var (path, _) in tree.Staged) Free(path);
+            foreach (string folder in tree.Staged.Select(s => s.Path).SelectMany(Above).Concat(tree.Folders).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (Look(At(tree.Folder, folder)) is not (Standing.Missing or Standing.Folder)) throw InTheWay(tree, folder);
+
+            void Free(string path) { if (Look(At(tree.Folder, path)) != Standing.Missing) throw InTheWay(tree, path); }
+        }
+
+        private static MigrationException InTheWay(Tree tree, string path, Exception? inner = null) => Changed($"ve složce pro „{tree.Label}“ se objevilo „{path}“, které by se muselo přepsat", inner);
+
+        /// <summary>The folders above a path, the outermost first.</summary>
+        private static IEnumerable<string> Above(string path) { for (int end = path.IndexOf('/'); end > 0; end = path.IndexOf('/', end + 1)) yield return path[..end]; }
+
+        /// <summary>A folder at its final place with those above it. They are held, so no link can take their place.</summary>
+        private void Folder(Tree tree, string folder)
+        {
+            foreach (string one in Above(folder).Append(folder))
+            {
+                string place = At(tree.Folder, one);
+                if (_folders.TryGetValue(place, out var known)) { FileHandle.RequireFolder(known, place); continue; }
+                var standing = Look(place);
+                if (standing == Standing.Missing) Directory.CreateDirectory(place);
+                else if (standing != Standing.Folder || !_publishing && !one.Contains('/')) throw InTheWay(tree, one);
+                _folders[place] = FileHandle.Folder(place);
+            }
         }
 
         private void Publish(Tree tree)
         {
-            if (!Directory.Exists(tree.Work)) return;
-            foreach (string top in tree.Tops.Order(StringComparer.Ordinal))
+            foreach (var (path, file) in tree.Staged.OrderBy(s => s.Path, StringComparer.Ordinal))
             {
-                string from = At(tree.Content, top), to = At(tree.Folder, top);
-                if (!Path.Exists(from)) continue;
+                string to = At(tree.Folder, path);
                 repository.Hooks.At("publishEntry", to);
-                try
-                {
-                    TransientFileSystem.Run(() =>
-                    {
-                        using var entry = Directory.Exists(from) ? FileHandle.Folder(from, owned: true) : FileHandle.Owned(from);
-                        FileHandle.Rename(entry, to);
-                    });
-                }
-                catch (IOException error) when ((error.HResult & 0xFFFF) is 80 or 183) { throw Changed($"ve složce pro „{tree.Label}“ se objevilo „{top}“, které by se muselo přepsat", error); }
+                if (path.LastIndexOf('/') is > 0 and var end) Folder(tree, path[..end]);
+                try { TransientFileSystem.Run(() => FileHandle.Rename(file.SafeFileHandle, to)); }
+                catch (IOException error) when ((error.HResult & 0xFFFF) is 80 or 183) { throw InTheWay(tree, path, error); }
+                if (FileHandle.IsAt(file.SafeFileHandle, to) != true) throw Changed($"soubor „{path}“ ve složce „{tree.Label}“ není na svém místě");
             }
+            foreach (string folder in tree.Folders) Folder(tree, folder); // one without any file
             repository.Hooks.At("entriesPublished", tree.Folder);
-            RemoveWork(tree.Work, tree.Content, []);
+            tree.Working?.Dispose();
+            if (Look(tree.Work) != Standing.Missing) RemoveWork(tree.Work, tree.Content, _snapshot.Id, []); // what is left there is listed as foreign
         }
 
         /// <summary>What somebody else put into a target meanwhile.</summary>
@@ -380,44 +467,72 @@ public static class MediaRestore
 
         private static MigrationException Changed(string what, Exception? inner = null) => new("targetChanged", $"Obnova se zastavila: {what}. Nic se nepřepsalo a cizí soubory zůstaly na místě.", inner);
 
-        public void Dispose() { foreach (var handle in _held) handle.Dispose(); }
+        /// <summary>After a cancellation: removes the prepared files through the handles that have held them since they were verified.</summary>
+        internal void Discard() { foreach (var (_, file) in _trees.SelectMany(t => t.Staged)) FileHandle.MarkDeleted(file.SafeFileHandle); }
+
+        public void Dispose()
+        {
+            foreach (var (_, file) in _trees.SelectMany(t => t.Staged)) file.Dispose();
+            foreach (var folder in _folders.Values) folder.Dispose();
+            foreach (var one in _held) one.Dispose();
+        }
     }
 
     /// <summary>
     /// Gives up an interrupted restore: removes the working folders with what was not published. Files that already have their
-    /// place stay, as well as anything that is not from the restore.
+    /// place stay, as well as anything that is not from the restore. A prepared file is removed only when its content is the one
+    /// of the snapshot. While a drive does not answer, or another one is under its letter, nothing is forgotten.
     /// </summary>
-    public static RestoreCleanup CleanUp(CatalogStore store)
+    public static RestoreCleanup CleanUp(CatalogStore store, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
     {
         if (Pending(store) is not { } pending || pending.Stage == MediaRestoreStage.Restored) throw new MigrationException("nothingToFinish", "Žádná obnova médií nečeká na úklid.");
         var published = new List<string>();
         var left = new List<string>();
+        byte[] buffer = new byte[1 << 20];
+        int done = 0;
         try
         {
             foreach (var (root, folder) in pending.Targets)
             {
-                string work = WorkFolder(folder, pending.Operation), content = Path.Combine(work, ContentName);
-                if (!Directory.Exists(Path.GetPathRoot(folder))) throw new MigrationException("unavailable", $"Disk se složkou „{folder}“ není připojený. Připojte ho a úklid zopakujte.");
-                if (!Directory.Exists(folder)) continue; // the user removed the whole target
-                if (pending.Stage == MediaRestoreStage.Publishing && Directory.EnumerateFileSystemEntries(folder).Any(e => !e.Equals(work, StringComparison.OrdinalIgnoreCase)))
+                string drive = Path.GetPathRoot(folder)!, work = WorkFolder(folder, pending.Operation), content = Path.Combine(work, ContentName);
+                (uint Volume, ulong) present;
+                try { present = FileHandle.FolderIdentity(drive); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new MigrationException("unavailable", $"Disk se složkou „{folder}“ není připojený. Připojte ho a úklid zopakujte.", error); }
+                (uint Volume, ulong File) was = default;
+                bool known = pending.Identities?.TryGetValue(root, out was) == true;
+                if (known && was.Volume != present.Volume) throw new MigrationException("unavailable", $"Pod písmenem {drive} je teď jiný disk, než na který se obnovovalo do složky „{folder}“. Připojte ten původní a úklid zopakujte.");
+                if (Look(folder) == Standing.Missing) continue; // the user removed the whole target
+                using (FileHandle.Folder(folder))
                 {
-                    published.Add(folder);
-                    string text = Path.Combine(folder, UnfinishedName);
-                    if (!Path.Exists(text)) File.WriteAllText(text, $"Obnova médií ze zálohy {pending.SnapshotUtc.ToLocalTime().ToString("d. M. yyyy H:mm", CultureInfo.GetCultureInfo("cs-CZ"))} nebyla dokončena. V této složce je jen část souborů.\r\n", new UTF8Encoding(true));
-                }
-                if (!Directory.Exists(work)) continue;
-                using (FileHandle.Folder(work)) // not a link to somewhere else
-                {
-                    IEnumerable<string> own = [];
-                    try
+                    bool working = Look(work) != Standing.Missing;
+                    if (!working && known && FileHandle.FolderIdentity(folder) != was) continue; // another folder under the same name
+                    if (pending.Stage == MediaRestoreStage.Publishing && Directory.EnumerateFileSystemEntries(folder).Any(e => !e.Equals(work, StringComparison.OrdinalIgnoreCase)))
                     {
-                        var snapshot = MediaSnapshot.Read(File.ReadAllBytes(Path.Combine(work, ManifestName)));
-                        if (snapshot.Id == pending.SnapshotId) own = snapshot.Files.Select(f => snapshot.Place(f)).Where(p => p.Tree == root).Select(p => At(content, p.Path));
+                        published.Add(folder);
+                        string text = Path.Combine(folder, UnfinishedName);
+                        if (Look(text) == Standing.Missing) File.WriteAllText(text, $"Obnova médií ze zálohy {pending.SnapshotUtc.ToLocalTime().ToString("d. M. yyyy H:mm", CultureInfo.GetCultureInfo("cs-CZ"))} nebyla dokončena. V této složce je jen část souborů.\r\n", new UTF8Encoding(true));
                     }
-                    catch (Exception error) when (error is FileNotFoundException or MigrationException) { } // it ended before the first file
-                    foreach (string path in own) if (File.Exists(path)) { using var file = FileHandle.Owned(path); FileHandle.MarkDeleted(file); }
+                    if (!working) continue;
+                    using (FileHandle.Folder(work)) // not a link to somewhere else
+                    {
+                        string partial = Path.Combine(work, PartialName), manifest = Path.Combine(work, ManifestName);
+                        if (Look(partial) == Standing.File) { using var file = FileHandle.Owned(partial); FileHandle.MarkDeleted(file); }
+                        if (IsManifest(manifest, pending.SnapshotId))
+                        {
+                            var snapshot = MediaSnapshot.Read(File.ReadAllBytes(manifest));
+                            foreach (var file in snapshot.Files)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                var (tree, path) = snapshot.Place(file);
+                                if (tree != root || Look(At(content, path)) != Standing.File) continue;
+                                using var stream = new FileStream(FileHandle.Owned(At(content, path)), FileAccess.Read, 1);
+                                if (stream.Length == file.Length && Hash(stream, buffer, token, null) == file.Sha256) FileHandle.MarkDeleted(stream.SafeFileHandle);
+                                progress?.Report(new("Uklízím nedokončenou obnovu", ++done, snapshot.Files.Count, 0, 0));
+                            }
+                        }
+                    }
+                    RemoveWork(work, content, pending.SnapshotId, left);
                 }
-                RemoveWork(work, content, left);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw MediaPlace.Failure(error, "Úklid nedokončené obnovy se nepodařil, zkuste ho zopakovat"); }
@@ -425,17 +540,22 @@ public static class MediaRestore
         return new(published, left);
     }
 
-    /// <summary>Removes the manifest and every empty folder of a working folder. Whatever else is there stays together with the folder.</summary>
-    private static void RemoveWork(string work, string content, List<string> left)
+    private static bool IsManifest(string path, string snapshot)
     {
-        if (Directory.Exists(content))
+        if (Look(path) != Standing.File) return false;
+        try { return MediaSnapshot.Read(File.ReadAllBytes(path)).Id == snapshot; } catch (MigrationException) { return false; }
+    }
+
+    /// <summary>Removes the manifest and every empty folder of a working folder. Whatever else is there stays together with the folder.</summary>
+    private static void RemoveWork(string work, string content, string snapshot, List<string> left)
+    {
+        if (Look(content) == Standing.Folder)
             foreach (string folder in Directory.GetDirectories(content, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).OrderByDescending(f => f.Length).Append(content))
                 if (!Directory.EnumerateFileSystemEntries(folder).Any()) TransientFileSystem.Run(() => Directory.Delete(folder));
         string manifest = Path.Combine(work, ManifestName);
-        bool empty = Directory.EnumerateFileSystemEntries(work).All(e => e.Equals(manifest, StringComparison.OrdinalIgnoreCase));
-        if (!empty) { left.AddRange(Directory.GetFiles(work, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Where(f => !f.Equals(manifest, StringComparison.OrdinalIgnoreCase))); }
-        File.Delete(manifest);
-        if (empty) TransientFileSystem.Run(() => Directory.Delete(work));
+        if (IsManifest(manifest, snapshot)) File.Delete(manifest);
+        if (!Directory.EnumerateFileSystemEntries(work).Any()) { TransientFileSystem.Run(() => Directory.Delete(work)); return; }
+        left.AddRange(Directory.GetFiles(work, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
     }
 }
 

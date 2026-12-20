@@ -11,11 +11,11 @@ namespace RadimHub.Modules.Archivist.UI;
 internal sealed partial class ArchivistWorkspace
 {
     private readonly ModuleNavigationItem _printItem = new("Tisk štítků", "\uE749") { Name = "ArchivistNavPrint" };
-    private readonly LabelPrintView _printPage = new() { Visible = false };
+    private LabelPrintView? _printPage;
     private readonly FluentButton _printRecord = new() { Name = "ArchivistPrintRecord", Text = "Tisk…", AccessibleName = "Tisk líce a rubu", Size = new(72, 34), Visible = false };
     private WeakReference<NativeCatalog>? _printed;
 
-    internal LabelPrintView PrintPage => _printPage;
+    internal LabelPrintView PrintPage => _printPage ??= MakePrintPage();
     /// <summary>Test seam instead of the dialog and the queue of a printer.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal PrintSteps PrintSteps { get; set; } = new();
@@ -23,18 +23,26 @@ internal sealed partial class ArchivistWorkspace
     private void BuildPrintLayer()
     {
         _printItem.Click += (_, _) => _ = NavigateGuarded(Place.Labels);
-        _printPage.PrintAsked += () => _ = PrintLabels();
-        _printPage.TestAsked += () => _ = PrintTestPage();
-        _printPage.SaveAsked += () => _ = SavePrintSettings();
-        _printPage.StateAsked += (ids, printed, after) => _ = SetPrinted(ids, printed, after);
         _printRecord.Click += (_, _) => { if (ShownEntry is { } entry) PrintRecord(entry.Id); };
         _tips.SetToolTip(_printRecord, "Vytisknout líc a rub záznamu na A4");
+    }
+
+    private LabelPrintView MakePrintPage()
+    {
+        var page = Late(new LabelPrintView());
+        page.PrintAsked += () => _ = PrintLabels();
+        page.TestAsked += () => _ = PrintTestPage();
+        page.SaveAsked += () => _ = SavePrintSettings();
+        page.StateAsked += (ids, printed, after) => _ = SetPrinted(ids, printed, after);
+        page.ApplyTheme(_look);
+        page.Allow(!_work.Busy);
+        return page;
     }
 
     private void ThemePrintLayer()
     {
         _printItem.ApplyTheme(ArchivistModule.Id, _look.Dark);
-        _printPage.ApplyTheme(_look);
+        _printPage?.ApplyTheme(_look);
         _look.Apply(_printRecord, _look.Tokens.Canvas);
     }
 
@@ -43,7 +51,7 @@ internal sealed partial class ArchivistWorkspace
     {
         if (_catalog is not { } open || _printed?.TryGetTarget(out var shown) == true && ReferenceEquals(shown, open.Catalog)) return;
         _printed = new(open.Catalog);
-        _printPage.Show(new LabelCatalog(open.Catalog), open.Name);
+        PrintPage.Show(new LabelCatalog(open.Catalog), open.Name);
     }
 
     // ---- Settings -------------------------------------------------------------------------------------------------------
@@ -51,23 +59,23 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>Before the catalogue goes away. Elsewhere in the module unsaved settings simply wait on their page.</summary>
     internal async Task<bool> LeavePrintSettings()
     {
-        if (!_printPage.SettingsDirty) return true;
+        if (_printPage?.SettingsDirty != true) return true;
         if (Blocked) return false;
         using var dialog = new UnsavedDialog(_look, "Nastavení tisku štítků");
         switch (Ask(dialog))
         {
             case DialogResult.Yes: return await SavePrintSettings();
-            case DialogResult.No: _printPage.RevertSettings(); return true;
+            case DialogResult.No: PrintPage.RevertSettings(); return true;
             default: return false;
         }
     }
 
     internal async Task<bool> SavePrintSettings()
     {
-        if (_printPage.Draft is not { } settings)
+        if (PrintPage.Draft is not { } settings)
         {
             if (_place != Place.Labels) Navigate(Place.Labels);
-            _printPage.ShowSettings();
+            PrintPage.ShowSettings();
             ShowNotice("Nastavení tisku má chybu, proto se neuložilo.");
             return false;
         }
@@ -81,17 +89,17 @@ internal sealed partial class ArchivistWorkspace
     internal async Task PrintLabels()
     {
         if (Blocked) return;
-        _printPage.Complete();
+        PrintPage.Complete();
         // From here on the job has its own list of records: neither a filter nor a check changes what is sent and confirmed.
-        if (_printPage.Source is not { } source) return;
+        if (PrintPage.Source is not { } source) return;
         if (await Send(source, "Tisk štítků") is not var (outcome, printer, note)) return;
         string[] ids = [.. outcome.Pages.SelectMany(source.OnPage).Select(r => r.RecordId)];
-        _printPage.AskAfterPrint(ids, $"Odesláno na „{printer}“: {CatalogText.Count(ids.Length, "štítek", "štítky", "štítků")}, {CatalogText.Count(outcome.Pages.Count, "strana", "strany", "stran")}. Až papír zkontrolujete, označte záznamy jako vytištěné.{note}");
+        PrintPage.AskAfterPrint(ids, $"Odesláno na „{printer}“: {CatalogText.Count(ids.Length, "štítek", "štítky", "štítků")}, {CatalogText.Count(outcome.Pages.Count, "strana", "strany", "stran")}. Až papír zkontrolujete, označte záznamy jako vytištěné.{note}");
     }
 
     internal async Task PrintTestPage()
     {
-        if (Blocked || _printPage.Draft is not { } settings) return;
+        if (Blocked || PrintPage.Draft is not { } settings) return;
         var test = LabelPrintSource.Test(new(settings));
         if (test.Refusal is { } refusal) { ShowNotice("Zkušební strana se nedá vytisknout. " + refusal); return; }
         if (await Send(test, "Zkušební strana") is var (_, printer, note))
@@ -110,7 +118,7 @@ internal sealed partial class ArchivistWorkspace
         catch (InvalidOperationException error) { ShowNotice(ModuleWork.Describe(error)); return null; }
         if (choice == null) { ShowNotice("Tisk byl zrušen, nic se neodeslalo.", error: false); return null; }
         PrintOutcome? outcome = null;
-        _printPage.ForgetSent();
+        PrintPage.ForgetSent();
         if (!await Run(task, "Odesílám na tiskárnu", (token, progress) => PrintSteps.Send(source, choice.Printer, token, progress), done => outcome = done)) return null;
         if (outcome is not { Sent: true }) { ShowNotice("Tisk byl zrušen. Stav štítků se nezměnil.", error: false); return null; }
         return (outcome, CatalogText.OneLine(choice.Printer.PrinterName, 60), choice.Note);
@@ -148,8 +156,8 @@ internal sealed partial class ArchivistWorkspace
             if (!Confirm(printed ? "Označit jako vytištěné" : "Zrušit označení", $"Vybráno: {CatalogText.Records(ids.Count)}", facts, "Ostatní údaje záznamů se nemění.", $"{(printed ? "Označit" : "Zrušit označení")} ({changed:N0})", destructive: false)) return false;
         }
         if (!await Change(open, "Stav štítků", "Ukládám stav štítků", printed ? $"vytištěno: {CatalogText.Records(changed)}" : $"označení zrušeno: {CatalogText.Records(changed)}", c => c.SetPrinted(ids, printed, DateTimeOffset.UtcNow))) return false;
-        if (after) _printPage.ForgetSent();
-        if (after || ids.Count > 1) _printPage.Uncheck(ids);
+        if (after) _printPage?.ForgetSent();
+        if (after || ids.Count > 1) _printPage?.Uncheck(ids);
         return true;
     }
 }

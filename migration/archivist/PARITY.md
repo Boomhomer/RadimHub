@@ -6,7 +6,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. Stav nativního modulu je v tabulce níže. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
-**Nativní stav po AR-07a, 20. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX, AR-05C-REVIEW-FIX a schváleného rozhodnutí R3). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests, ImageLayerTests, MapGeoTests, LabelPrintTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats, Image, Map, Print). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170), [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170), [AR-06a](../../docs/ARCHIVIST_AR06A.md#4-rozhodnutí-r3--stabilní-názvy-a-ruční-sjednocení-ar-06a-08) a [AR-06c](../../docs/ARCHIVIST_AR06C.md#4-odchylky-od-170).
+**Nativní stav po AR-08, 20. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX, AR-05C-REVIEW-FIX a schváleného rozhodnutí R3). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests, ImageLayerTests, MapGeoTests, LabelPrintTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats, Image, Map, Print). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170), [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170), [AR-06a](../../docs/ARCHIVIST_AR06A.md#4-rozhodnutí-r3--stabilní-názvy-a-ruční-sjednocení-ar-06a-08) a [AR-06c](../../docs/ARCHIVIST_AR06C.md#4-odchylky-od-170).
 
 | ID | Stav | Doklad | Rozdíl nebo co chybí |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-08 | PASS | D `SearchCombined`, U `GalleryFilters` | – |
 | P-09 | PASS | D `SearchCombined` | Záměrně neobchází ostatní filtry |
 | P-10 | PASS | D `ImageAttachAndRemove`, U `ImageGalleryViewerAndWorkflow` | Drag & Drop i výběr souborů z nabídky Katalog |
-| P-11 | Částečně | D `DraftOneField`, U `EditTypes`, `EditStrange` | Formulář bez záložek. Obrázky a poloha jen k prohlížení, součásti viz P-15 |
+| P-11 | PASS | D `DraftOneField`, U `EditTypes`, `EditStrange`, `ImageGalleryViewerAndWorkflow` | Formulář bez záložek. Obrázky se připojují, nahrazují a odebírají nad detailem (AR-06a), poloha a směr se upravují ve formuláři i na mapě (AR-06b) |
 | P-12 | PASS | D `NewRecords`, `NewIds`, U `EditNew` | Smazané ID se znovu nepoužije |
 | P-13 | PASS | D `DraftTypes`, U `EditTypes` | – |
 | P-14 | PASS | D `DraftValues`, U `EditTypes` | Ukládá se s konceptem, ne hned |
@@ -51,14 +51,18 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-44 | PASS | D `LabelPrintTests`, U `PrintPageWork`, `PrintPerformance` | Navíc zaškrtnutí jednotlivých záznamů; tisk v pořadí ID |
 | P-45 | PASS | D `LabelPrintTests`, U `PrintAndState` | Odeslání stav nemění, potvrzuje uživatel; neznámé vlastnosti `label` zůstanou |
 | P-46 | PASS, fyzické měření NOT RUN | U `PrintRecordWork`, `PrintGeometry` | Problém s obrázkem je uvedený před tiskem, navíc DPI |
-| P-47 | Částečně | U `Scenario`, D testy AR-03 | Export pro 1.7.0 jen v CLI |
-| P-49 | PASS v editoru | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
+| P-42 | Nepřenáší se | – | Nativně jediná cesta, složka na disku |
+| P-47 | Částečně | U `Scenario`, D testy AR-03 | Import je v aplikaci. Export pro 1.7.0 jen v CLI `migration/archivist/cli`, v aplikaci je export nativní kopie. **Čeká na rozhodnutí uživatele** |
+| P-48 | Chybí | – | Export výběru jako holý seznam. **Čeká na rozhodnutí uživatele** |
+| P-49 | Nahrazeno | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
 
 **Mimo matici, AR-07a:** 1.7.0 zálohu katalogu neměla, uživatel si ukládal exporty. Nativní modul je součástí Backup V2 (D `BackupTests`, U `SettingsWork`, `SettingsLayout`, `OpeningAfterRestore`, integrační `--archivist-backup`). Původní obrázky v záloze nejsou, viz [AR-07a](../../docs/ARCHIVIST_AR07A.md).
 
 **Mimo matici, AR-07b:** verzovanou zálohu a obnovu originálů 1.7.0 neměla. Je to schválené rozšíření R4, režim B (D `MediaBackupTests`, `MediaRestoreTests`, U `MediaBackupWork`, `MediaBackupRuns`, `MediaBackupLayout`, integrační `--archivist-backup`, kandidát `--archivist-published`), viz [AR-07b](../../docs/ARCHIVIST_AR07B.md). Skutečný NAS NOT RUN.
 
-Stav P-33 až P-36 z AR-06b je v tabulce map níže. Ostatní položky jsou nezahájené.
+P-33 až P-36 jsou PASS z AR-06b, doklady jsou v tabulce map níže.
+
+**Souhrn 49 položek po AR-08:** 44 implementovaných, 2 nahrazené schváleným řešením (P-41, P-49), 1 se nepřenáší (P-42), 1 částečná (P-47) a 1 chybí (P-48). Podrobnosti jsou v [AR-08](../../docs/ARCHIVIST_AR08.md#3-08a--funkční-parita).
 
 ## Galerie a hledání
 

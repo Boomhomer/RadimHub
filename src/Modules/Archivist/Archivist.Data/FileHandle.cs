@@ -12,6 +12,8 @@ namespace RadimHub.Archivist;
 /// <param name="Changed">The last change of the content or of any property. It moves also when a program puts the time of the content back; 0 when the file system has none.</param>
 internal readonly record struct FileFacts(uint Volume, ulong File, long Length, long Modified, long Changed);
 
+internal enum Standing { Missing, File, Folder, Link, Unknown }
+
 /// <summary>
 /// Opens files and folders without following links and compares every opened object with the path it was asked for. An owned
 /// object is later renamed or deleted through its handle, so the operation cannot hit something else of the same name.
@@ -159,9 +161,10 @@ internal static class FileHandle
     }
 
     /// <summary>An existing file to be renamed or deleted through the handle. Nobody writes it meanwhile.</summary>
-    internal static SafeFileHandle Owned(string path)
+    /// <param name="times">The handle may also set the times.</param>
+    internal static SafeFileHandle Owned(string path, bool times = false)
     {
-        var handle = Open(path, GenericRead | Delete, FileShare.Read, FileMode.Open, Sequential);
+        var handle = Open(path, GenericRead | Delete | (times ? 0x100u : 0), FileShare.Read, FileMode.Open, Sequential);
         try { RequireFile(handle, path); return handle; }
         catch { handle.Dispose(); throw; }
     }
@@ -180,6 +183,25 @@ internal static class FileHandle
         var handle = Open(path, GenericRead, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
         try { RequireFile(handle, path); return handle; }
         catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>What stands under the name, without following a link. Missing is only what the system said is not there; any other failure is Unknown.</summary>
+    internal static Standing Look(string path)
+    {
+        try { return LookStrictly(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return Standing.Unknown; }
+    }
+
+    /// <summary>The same, but not knowing is a failure with its cause.</summary>
+    internal static Standing LookStrictly(string path)
+    {
+        try
+        {
+            using var handle = Open(path, 0x80, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
+            uint attributes = Information(handle).Attributes;
+            return (attributes & (uint)FileAttributes.ReparsePoint) != 0 ? Standing.Link : (attributes & (uint)FileAttributes.Directory) != 0 ? Standing.Folder : Standing.File;
+        }
+        catch (FileNotFoundException) { return Standing.Missing; }
     }
 
     internal static FileFacts Facts(SafeFileHandle handle)

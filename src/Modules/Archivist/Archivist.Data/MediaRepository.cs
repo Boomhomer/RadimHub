@@ -69,6 +69,7 @@ public sealed class MediaRepository : IDisposable
     private static readonly string[] Skeleton = [ObjectsName, SnapshotsName, StagingName, LockName];
 
     private readonly List<SafeFileHandle> _held = [];
+    private readonly (uint, ulong) _identity;
     internal MediaHooks Hooks { get; }
 
     private MediaRepository(string folder, MediaHooks? hooks)
@@ -79,6 +80,7 @@ public sealed class MediaRepository : IDisposable
         {
             // Held without delete sharing: the folders can be neither renamed nor exchanged for links while they are used.
             foreach (string place in (string[])[folder, Objects, Hashes, SnapshotFolder]) _held.Add(FileHandle.Folder(place));
+            _identity = FileHandle.Identity(_held[0]);
             var content = SealedJson.Read(ReadSmall(Path.Combine(folder, IndexName)), Format, Version, "Úložiště médií", "repositoryDamaged");
             if (content.Count != 4 || StrictJson.Text(content["id"]) is not { } id || !CatalogSet.IsId(id) || MediaSnapshot.Time(StrictJson.Text(content["createdUtc"])) is not { } created)
                 throw new MigrationException("repositoryDamaged", "Úložiště médií je poškozené nebo není od RadimNexusu.");
@@ -104,6 +106,9 @@ public sealed class MediaRepository : IDisposable
     private string Hashes => Path.Combine(Folder, ObjectsName, HashName);
     private string SnapshotFolder => Path.Combine(Folder, SnapshotsName);
     internal string Staging => Path.Combine(Folder, StagingName);
+
+    /// <summary>The unfinished files of an operation are really gone. False also when the repository does not answer.</summary>
+    internal bool IsCleared(string operation) => MediaPlace.IsGone(Path.Combine(Staging, operation), Folder, _identity, Hooks);
 
     internal static string PlaceOf(string sha) => $"{ObjectsName}/{HashName}/{sha[..2]}/{sha}";
     internal string ObjectPath(string sha) => Path.Combine(Hashes, sha[..2], sha);
@@ -276,11 +281,16 @@ public sealed class MediaRepository : IDisposable
     internal FileStream OpenObject(string sha) => new(FileHandle.Read(ObjectPath(sha)), FileAccess.Read, 1);
 
     /// <summary>Reads a whole object. Null when the content is the one of its name, otherwise the kind of the damage.</summary>
-    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, Action<int>? read = null)
+    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, Action<int>? read = null) => Damage(sha, length, buffer, token, out _, read);
+
+    /// <param name="facts">Of the object that was read. Nobody could write it meanwhile.</param>
+    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, out FileFacts facts, Action<int>? read = null)
     {
+        facts = default;
         try
         {
             using var file = OpenObject(sha);
+            facts = FileHandle.Facts(file.SafeFileHandle);
             if (file.Length != length) return "length";
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             for (int count; (count = file.Read(buffer)) > 0; read?.Invoke(count)) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, count); }
@@ -290,6 +300,13 @@ public sealed class MediaRepository : IDisposable
         catch (PathRefusedException) { return "unreadable"; }
         catch (UnauthorizedAccessException) { return "unreadable"; }
         catch (IOException error) when ((error.HResult & 0xFFFF) is 23 or 1117) { return "unreadable"; } // a defect of the medium, not of the connection
+    }
+
+    /// <summary>What stands at the place of an object now, without reading its content. Null when it is no ordinary file.</summary>
+    internal FileFacts? ObjectFacts(string sha)
+    {
+        try { using var handle = FileHandle.ReadReplaceable(ObjectPath(sha)); return FileHandle.Facts(handle); }
+        catch (Exception error) when (error is FileNotFoundException or PathRefusedException or UnauthorizedAccessException) { return null; }
     }
 
     internal const string ObjectKey = "archivist.object";
@@ -442,9 +459,10 @@ internal sealed class RepositoryLock : IDisposable
     }
 
     /// <summary>Removes what an earlier operation left. The caller proves by its own note that the operation was its own; those of others stay.</summary>
-    internal void RemoveUnfinished(string operation)
+    /// <returns>Nothing of it is left. Otherwise the note has to stay for the next attempt.</returns>
+    internal bool RemoveUnfinished(string operation)
     {
-        if (!CatalogSet.IsId(operation) || operation == Operation) return;
+        if (!CatalogSet.IsId(operation) || operation == Operation) return false;
         string folder = Path.Combine(_repository.Staging, operation);
         try
         {
@@ -453,11 +471,16 @@ internal sealed class RepositoryLock : IDisposable
             if (!Directory.EnumerateFileSystemEntries(folder).Any()) FileHandle.MarkDeleted(held);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } // it harms nothing and the check of the repository counts it
+        return _repository.IsCleared(operation);
     }
 
     public void Dispose()
     {
-        try { if (_staging != null && !Directory.EnumerateFileSystemEntries(_folder).Any()) FileHandle.MarkDeleted(_staging); }
+        try
+        {
+            if (_staging != null) _repository.Hooks.At("removeStaging", _folder);
+            if (_staging != null && !Directory.EnumerateFileSystemEntries(_folder).Any()) FileHandle.MarkDeleted(_staging);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         _staging?.Dispose();
         try { _file.SetLength(0); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException) { }

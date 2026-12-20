@@ -179,7 +179,7 @@ internal static partial class CatalogText
                     : "jen název souboru " + OneLine(slot.FileName.Length > 0 ? slot.FileName : slot.OriginalName));
             }
             if (index.Search.Find(item.Id)?.Images == ImageEvidence.MissingAtImport) report.Text("Kontrola při importu originály nenašla. Je to stav z té doby, ne dnešní.");
-            if (count > 0) report.Muted("Dnešní stav originálů: UNKNOWN. Náhledy a ověření souborů přijdou v další etapě.");
+            if (count > 0) report.Muted("Dnešní stav souborů ukazují náhledy a Katalog → Diagnostika a párování obrázků.");
         });
         Section(report, "Záznam", () => { Pair(report, "Vytvořeno", item.Raw["createdAt"]); Pair(report, "Změněno", item.Raw["updatedAt"]); });
         Section(report, "Další zachovaná pole", () =>
@@ -209,7 +209,7 @@ internal static partial class CatalogText
         report.Section("Obrázky");
         report.Warning("JSON neobsahuje binární originály obrázků. Katalog přebírá jen jejich názvy a cesty; samotné soubory uchovejte zvlášť.");
         report.Pair("Uvedeno v katalogu", $"{Number(media["slots"]):N0}: {Number(media["withRelativePath"]):N0} s cestou, {Number(media["withBrowserKeyOnly"]):N0} jen s klíčem prohlížeče, {Number(media["nameOnly"]):N0} jen s názvem, {Number(media["embedded"]):N0} vložených v JSONu");
-        report.Pair("Stav médií", media["evidenceAttached"]!.GetValue<bool>() ? "Výsledek porovnání při importu je součástí katalogu. Dnešní stav souborů UNKNOWN." : "UNKNOWN – existence ani čitelnost souborů nebyla ověřena.");
+        report.Pair("Stav médií", media["evidenceAttached"]!.GetValue<bool>() ? "Výsledek porovnání při importu je součástí katalogu. Dnešní stav souborů ověří Katalog → Diagnostika a párování obrázků." : "Neověřeno: import soubory nehledá ani nečte. Ověří je Katalog → Diagnostika a párování obrázků.");
 
         var conflicts = Counts(facts["openConflicts"]);
         report.Section("Konflikty k rozhodnutí");
@@ -261,7 +261,7 @@ internal static partial class CatalogText
         if (catalog.Root["removed"] is JsonArray { Count: > 0 } removed) report.Pair("Smazáno zde", Records(removed.Count));
         report.Pair("Složka", open.Folder);
         report.Pair("Složka médií", media);
-        report.Warning("Katalog se zálohuje spolu s RadimNexusem, pokud je v záloze vybraný Archivist. Původní obrázky v záloze nejsou, zálohujte si je sami.");
+        report.Warning("Katalog se zálohuje spolu s RadimNexusem, pokud je v záloze vybraný Archivist. Původní obrázky v záloze nejsou, zálohujte je v Nastavení → Záloha médií nebo sami.");
         if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstal 1 nedokončený soubor" : $"zůstalo nedokončených souborů: {unfinished}")} po přerušené operaci. Archivist je nepoužívá.");
         if (open.Report is { } facts) Import(report, facts);
         ConflictList(report, catalog.Conflicts);

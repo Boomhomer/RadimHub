@@ -10,16 +10,16 @@ using RadimHub.Shell.BackupV2;
 using RadimHub.Shell.UI;
 
 /// <summary>
-/// The published candidate of AR-07B: the real EXE behind its own guard, started by its launchers. The first profile makes a
+/// The published candidate of AR-08: the real EXE behind its own guard, started by its launchers. The first profile makes a
 /// catalogue, its backup on the real page of manual backups and then backups of the originals; the second profile restores both
 /// together, the EXE restarts itself and the restored folder is connected. Both profiles have to be empty before.
 /// </summary>
 internal static partial class ArchivistTests
 {
-    private const string RootVariable = "RADIMHUB_AR07B_ROOT", TestVariable = "RADIMHUB_AR07B_TEST", DataVariable = "RADIMHUB_AR07B_DATA", TurnVariable = "RADIMHUB_AR07B_TURN";
+    private const string RootVariable = "RADIMHUB_AR08_ROOT", TestVariable = "RADIMHUB_AR08_TEST", DataVariable = "RADIMHUB_AR08_DATA", TurnVariable = "RADIMHUB_AR08_TURN";
     private const string CandidateCatalog = "Sbírka", LocalCatalog = "Místní";
 
-    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-07B: published candidate", () =>
+    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-08: published candidate", () =>
     {
         launcher = Path.GetFullPath(launcher);
         evidence = Path.GetFullPath(evidence);
@@ -137,7 +137,7 @@ internal static partial class ArchivistTests
     /// <summary>B-09, scenarios 2 to 5 in the first profile.</summary>
     private static async Task MediaInFirstProfile(MainForm shell, ArchivistWorkspace view, string data, string evidence)
     {
-        string Shot(string name) => Path.Combine(evidence, "ar07b-kandidat-" + name + ".png");
+        string Shot(string name) => Path.Combine(evidence, "ar08-kandidat-" + name + ".png");
         string media = Path.Combine(data, "obrazky"), repository = Path.Combine(data, "uloziste"), archives = Path.Combine(data, "katalogove-zalohy"), originals = Snapshot(media);
         var page = view.SettingsPage;
         shell.OpenModule("Archivist");
@@ -265,10 +265,10 @@ internal static partial class ArchivistTests
             await Until(() => !dialog.Working, () => dialog.StateText);
             Check(dialog.Plan is { Coordinated: true }, dialog.StateText);
             await Task.Delay(300);
-            ShellUiTests.Capture(dialog, Path.Combine(evidence, "ar07b-kandidat-spolecna-obnova.png"));
+            ShellUiTests.Capture(dialog, Path.Combine(evidence, "ar08-kandidat-spolecna-obnova.png"));
             Find<FluentButton>(dialog, "ArchivistMediaRestoreRun").PerformClick();
         });
-        await Modal<MediaReportDialog>(running, Click("ArchivistMediaReportClose", Path.Combine(evidence, "ar07b-kandidat-dalsi-kroky.png")));
+        await Modal<MediaReportDialog>(running, Click("ArchivistMediaReportClose", Path.Combine(evidence, "ar08-kandidat-dalsi-kroky.png")));
         await running; await MediaReady(view);
         Check(MediaRestore.Pending(view.Store) is { Stage: MediaRestoreStage.Restored, Coordinated: true } && Snapshot(target) == Snapshot(Path.Combine(data, "obrazky")) && Snapshot(repository) == stored, "the common restore: " + view.MediaSaid);
     }
@@ -300,7 +300,7 @@ internal static partial class ArchivistTests
             {
                 var paths = (HubPaths)AppContext.GetData(RadimHub.Shell.Program.IsolatedDataRoot)!;
                 Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable(RootVariable), StringComparison.OrdinalIgnoreCase) && paths.Root.EndsWith("-obnova", StringComparison.Ordinal) == turn is 2 or 3, "another root " + paths.Root);
-                Check(shell.Text.Contains("Archivist AR-07B · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
+                Check(shell.Text.Contains("Archivist AR-08 · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
                 Check(successor ? turn == 2 : true, "an unexpected restart");
                 All(shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
                 var view = All(shell).OfType<ArchivistWorkspace>().Single();
@@ -321,7 +321,7 @@ internal static partial class ArchivistTests
                     await Ready();
                     view.Navigate(ArchivistWorkspace.Place.Settings);
                     await Task.Delay(1500);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-nastaveni.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-nastaveni.png"));
                     Check(!SidewaysBar(view.SettingsPage), $"a horizontal scroll bar in the settings: {view.SettingsPage.ClientSize} {view.SettingsPage.DisplayRectangle} {view.SettingsPage.HorizontalScroll.Visible}");
                     var (page, tabs) = await BackupPage<ManualPage>(shell, 0);
                     foreach (var box in All(page).OfType<CheckBox>().Where(b => b.Tag is string)) box.Checked = (string)box.Tag! == "Archivist";
@@ -329,7 +329,7 @@ internal static partial class ArchivistTests
                     string told = All(page).OfType<Label>().Single(l => l.Name == "publication").Text;
                     Check(told.StartsWith("Záloha vytvořena a její integrita ověřena", StringComparison.Ordinal), told);
                     await Task.Delay(400);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-zaloha.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-zaloha.png"));
                     var standard = await Task.Run(() => ArchivedCatalogs.ReadAsync(Directory.GetFiles(Path.Combine(paths.Root, "Backups", "V2", "archives"), "*.rhbackup").Single()));
                     Check(standard!.Snapshot.Fingerprint == CatalogSnapshot.OfStore(paths.ModuleDirectory("Archivist")).Fingerprint && !Directory.EnumerateFileSystemEntries(Path.Combine(data, "uloziste")).Any(), "mode C: the backup of the catalogues, and nothing in the repository");
                     await MediaInFirstProfile(shell, view, data, evidence);
@@ -349,14 +349,14 @@ internal static partial class ArchivistTests
                     Check(refused.Contains("„Místní“ probíhá nebo zůstalo nedokončené přejmenování obrázků", StringComparison.Ordinal) && !All(page).OfType<CheckBox>().Single(c => c.Name == "confirm").Visible, "the restore was not refused: " + refused);
                     Check(Snapshot(managed) + Snapshot(scans) == untouched, "the refused restore changed something");
                     await Task.Delay(400);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-odmitnuta-obnova.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-odmitnuta-obnova.png"));
                     // The settings of Archivist cannot finish it and say why. Cancel leaves everything; the consent sets the journal aside as it is.
                     shell.OpenModule("Archivist");
                     await Ready();
                     view.Navigate(ArchivistWorkspace.Place.Settings);
                     while (view.SettingsPage.Reading) await Task.Delay(10);
                     Check(view.SettingsPage.Resolve.Visible, "the settings do not offer the way out");
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-nedokoncene-prejmenovani.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-nedokoncene-prejmenovani.png"));
                     string journal = Directory.GetFiles(managed, "*." + ImageRenameEngine.JournalFileName).Single(), files = Snapshot(scans), catalogs = Snapshot(view.Store.Root);
                     byte[] damaged = File.ReadAllBytes(journal);
                     async Task Press(string button, string? shot)
@@ -372,11 +372,11 @@ internal static partial class ArchivistTests
                         while (view.Busy || view.SettingsPage.Reading) await Task.Delay(10);
                         Check(Snapshot(scans) == files && Snapshot(view.Store.Root) == catalogs, button + ": the originals or the catalogue changed");
                     }
-                    await Press("ArchivistConfirmCancel", "ar07b-kandidat-poskozeny-zaznam.png");
+                    await Press("ArchivistConfirmCancel", "ar08-kandidat-poskozeny-zaznam.png");
                     Check(view.SettingsPage.Resolve.Visible && File.ReadAllBytes(journal).AsSpan().SequenceEqual(damaged), "the journal after Cancel");
                     await Press("ArchivistConfirmOk", null);
                     Check(!view.SettingsPage.Resolve.Visible && !File.Exists(journal) && File.ReadAllBytes(Directory.GetFiles(PendingRenames.AsideFolder(view.Store)).Single()).AsSpan().SequenceEqual(damaged), "the journal was not set aside: " + view.NoticeText);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-odlozeny-zaznam.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-odlozeny-zaznam.png"));
                     File.WriteAllText(Path.Combine(data, "odlozeny.sha256"), StrictJson.Sha256(damaged) + "\n" + digests);
                     await MediaInSecondProfile(view, data, evidence);
                     (page, tabs) = await BackupPage<RestorePage>(shell, 2);
@@ -386,7 +386,7 @@ internal static partial class ArchivistTests
                     var confirm = All(page).OfType<CheckBox>().Single(c => c.Name == "confirm");
                     page.ScrollControlIntoView(confirm);
                     await Task.Delay(400);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-nahled-obnovy.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-nahled-obnovy.png"));
                     Check(view.Store.Names().Single() == LocalCatalog, "the preview changed the catalogues");
                     File.WriteAllLines(before, [Environment.ProcessId.ToString(CultureInfo.InvariantCulture), Local(paths)]);
                     await Seen(evidence);
@@ -410,9 +410,9 @@ internal static partial class ArchivistTests
                     view.Navigate(ArchivistWorkspace.Place.Settings);
                     await MediaReady(view);
                     view.SettingsPage.ScrollControlIntoView(view.SettingsPage.PendingOn); await Task.Delay(300);
-                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-ceka-na-pripojeni.png"));
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-ceka-na-pripojeni.png"));
                     var connecting = Later(view.ContinueRestoreAsync);
-                    await Modal<MediaReportDialog>(connecting, Click("ArchivistMediaReportOk", Path.Combine(evidence, "ar07b-kandidat-pripojeni.png")));
+                    await Modal<MediaReportDialog>(connecting, Click("ArchivistMediaReportOk", Path.Combine(evidence, "ar08-kandidat-pripojeni.png")));
                     await connecting; await MediaReady(view);
                     Check(MediaRestore.Pending(view.Store) == null, "not connected: " + view.MediaSaid);
                 }
@@ -430,7 +430,7 @@ internal static partial class ArchivistTests
                 int printed = view.Catalog == null ? -1 : view.Catalog.Catalog.Records.Count(r => StrictJson.Text(r?["label"]?["status"]) == NativeCatalog.PrintedStatus);
                 Check(view.Catalog is { Name: CandidateCatalog, Origin: CatalogOrigin.Edited } open && open.Catalog.Records.Count == 130 && printed == 14, $"catalogue {view.Catalog?.Name}, {view.Catalog?.Catalog.Records.Count} records, {printed} printed");
                 await Task.Delay(400);
-                if (turn == 3) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07b-kandidat-restart.png"));
+                if (turn == 3) ShellUiTests.Capture(shell, Path.Combine(evidence, "ar08-kandidat-restart.png"));
                 string fingerprint = CatalogSnapshot.OfStore(paths.ModuleDirectory("Archivist")).Fingerprint;
                 var archived = await Task.Run(() => ArchivedCatalogs.ReadAsync(CandidateArchive(data)));
                 Check(archived!.Snapshot.Fingerprint == fingerprint, "the backup has another fingerprint than the profile");

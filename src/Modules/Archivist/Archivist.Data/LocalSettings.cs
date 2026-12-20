@@ -113,11 +113,22 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     private JsonObject? Backup => Read()["mediaBackup"] as JsonObject;
     private static JsonObject BackupOf(JsonObject note) { if (note["mediaBackup"] is not JsonObject backup) note["mediaBackup"] = backup = []; return backup; }
 
-    /// <summary>The operation of this profile that writes into a repository, or that was interrupted there. Only it may be cleaned up.</summary>
-    internal string? MediaOperation(string repository) => Backup?["operation"] is JsonObject one && StrictJson.Text(one["repository"]) == repository ? StrictJson.Text(one["id"]) : null;
-    internal bool SetMediaOperation(string repository, string? operation) => Write(note =>
+    /// <summary>
+    /// The operations of this profile that write into a repository, or that were interrupted there. Only these may be cleaned
+    /// up. One is forgotten when its unfinished files are proved to be gone, so a repository that went away keeps its note also
+    /// while another one is used.
+    /// </summary>
+    internal IReadOnlyList<string> MediaOperations(string repository) => Backup?["operations"] is JsonObject all ? [.. all.Where(o => StrictJson.Text(o.Value) == repository && CatalogSet.IsId(o.Key)).Select(o => o.Key)] : [];
+    internal bool NoteMediaOperation(string repository, string operation) => Write(note =>
     {
-        if (operation == null) BackupOf(note).Remove("operation"); else BackupOf(note)["operation"] = new JsonObject { ["repository"] = repository, ["id"] = operation };
+        if (BackupOf(note)["operations"] is not JsonObject all) BackupOf(note)["operations"] = all = [];
+        all[operation] = repository;
+    });
+    internal bool ForgetMediaOperation(string operation) => Write(note =>
+    {
+        if (BackupOf(note)["operations"] is not JsonObject all) return;
+        all.Remove(operation);
+        if (all.Count == 0) BackupOf(note).Remove("operations");
     });
 
     /// <summary>The last complete check of a repository by this profile. A found defect must stay visible until another check is better.</summary>

@@ -86,8 +86,9 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         top.BackColor = body.BackColor = actions.BackColor = t.Canvas;
         _summary.ForeColor = _resultLabel.ForeColor = t.Text;
         _scopeBox.Accent = look.Accent;
-        _scopeBox.BackColor = _table.BackColor = t.Raised;
-        _scopeBox.ForeColor = _table.ForeColor = t.Text;
+        _scopeBox.BackColor = t.Raised;
+        _scopeBox.ForeColor = t.Text;
+        look.Apply(_table);
         foreach (var b in (FluentButton[])[_execute, _cancelBtn]) look.Apply(b, t.Canvas);
 
         _scopeBox.SelectedIndexChanged += (_, _) => BuildPreview();

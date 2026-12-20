@@ -67,6 +67,7 @@ internal sealed class StatsView : Panel
     public void ApplyTheme(DialogTheme look)
     {
         _look = look;
+        PanelScroll.ApplyTheme(this, look.Dark);
         BackColor = look.Tokens.Canvas;
         _content.BackColor = look.Tokens.Canvas;
         Rebuild();
@@ -76,7 +77,10 @@ internal sealed class StatsView : Panel
     {
         int avail = Math.Max(320, ClientSize.Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(4));
         if (Math.Abs(avail - _lastLayoutWidth) < LogicalToDeviceUnits(24) && _content.Controls.Count > 0) return;
-        if (_stats != null) Rebuild();
+        if (_stats == null) return;
+        Rebuild();
+        // Inside the change of the size the page still keeps the scroll range of the former width.
+        if (IsHandleCreated) BeginInvoke(PerformLayout);
     }
 
     private void Rebuild()
@@ -172,7 +176,20 @@ internal sealed class StatsView : Panel
             _content.ResumeLayout(true);
             ResumeLayout(true);
             if (scrollY > 0) AutoScrollPosition = new(0, scrollY);
+            SettingsView.HideLeftoverBar(this);
         }
+    }
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        SettingsView.HideLeftoverBar(this);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        SettingsView.HideLeftoverBar(this);
     }
 
     private Panel BuildKpiStrip(CatalogStats s, int width)

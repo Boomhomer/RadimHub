@@ -230,7 +230,12 @@ internal sealed partial class SettingsView : Panel
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (IsHandleCreated && !HorizontalScroll.Visible && (GetWindowLong(Handle, -16) & 0x00100000) != 0) ShowScrollBar(Handle, 0, false);
+        HideLeftoverBar(this);
+    }
+
+    internal static void HideLeftoverBar(ScrollableControl page)
+    {
+        if (page.IsHandleCreated && !page.HorizontalScroll.Visible && (GetWindowLong(page.Handle, -16) & 0x00100000) != 0) ShowScrollBar(page.Handle, 0, false);
     }
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(nint window, int index);
     [DllImport("user32.dll")] private static extern bool ShowScrollBar(nint window, int bar, bool show);

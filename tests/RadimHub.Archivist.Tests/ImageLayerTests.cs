@@ -7,6 +7,7 @@ internal static partial class Program
     private static (string, Action)[] ImageLayerTests =>
     [
         ("AR-06A-02: decode JPEG (EXIF auto-orient), PNG, WebP, GIF, BMP; originals untouched; errors handled", ImageDecodeAndSafety),
+        ("AR-08B: the remaining declared formats are decoded for the screen and for a print: TIFF, AVIF and HEIC; originals untouched", ImageRareFormats),
         ("AR-06A-03: thumbnail cache isolation, hit/invalidation, corruption recovery and LRU pruning", ImageThumbnailCache),
         ("AR-06A-06/08B: attach preserves existing in-folder file, copies external with R3 name, remove keeps file", ImageAttachAndRemove),
         ("AR-06A-08: R3 stable naming, case-only rename, collisions, shared files, metadata stability, SHA-256", ImageRenameR3),
@@ -72,6 +73,27 @@ internal static partial class Program
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         Equal(ImageLoadStatus.Cancelled, svc.DecodeFileAsync(media, "pic.png", 320, token: cts.Token).GetAwaiter().GetResult().Status, "cancelled");
+    }
+
+    private static void ImageRareFormats()
+    {
+        string media = At("media");
+        WriteSyntheticImage(Path.Combine(media, "scan.tif"), MagickFormat.Tiff, 300, 180);
+        WriteSyntheticImage(Path.Combine(media, "scan.tiff"), MagickFormat.Tiff, 300, 180, exifOrientation: 6);
+        WriteSyntheticImage(Path.Combine(media, "pic.avif"), MagickFormat.Avif, 300, 180);
+        File.Copy(Path.Combine(_kit, "..", "..", "tests", "RadimHub.ImageDownloading.Tests", "Fixtures", "still.heic"), Path.Combine(media, "still.heic"));
+        string before = Snapshot(media);
+        using var svc = new ArchivistImageService();
+        foreach (string file in (string[])["scan.tif", "scan.tiff", "pic.avif", "still.heic"])
+        {
+            Check(ArchivistImageService.IsSupportedExtension(file), file);
+            var screen = svc.DecodeFileAsync(media, file, 200).GetAwaiter().GetResult();
+            Check(screen.Succeeded && Math.Max(screen.DisplayWidth, screen.DisplayHeight) is > 0 and <= 200, $"{file}: {screen.Status} {screen.ErrorMessage} {screen.DisplayWidth}x{screen.DisplayHeight}");
+            var print = svc.DecodeForPrintAsync(media, file, null, 2000).GetAwaiter().GetResult();
+            Check(print.Succeeded && (print.SourceWidth, print.SourceHeight) == (screen.SourceWidth, screen.SourceHeight), $"{file} for a print: {print.Status} {print.ErrorMessage}");
+            if (file != "still.heic") Equal(file == "scan.tiff" ? (180, 300) : (300, 180), (screen.SourceWidth, screen.SourceHeight), file);
+        }
+        Equal(before, Snapshot(media), "the originals");
     }
 
     private static void ImageThumbnailCache()

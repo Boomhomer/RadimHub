@@ -85,7 +85,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildSettings();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
-        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _printPage, _statsView, _diagnostics, _settingsPage, _empty]);
+        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
@@ -487,16 +487,37 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _create.Visible = open && Manager == null && _place is not (Place.Labels or Place.Settings); // a page with its own new things would offer two of them
         _split.Visible = open && _place == Place.Catalog && !FiltersOnly;
         _mapView.Visible = open && _place == Place.Map;
-        _printPage.Visible = open && _place == Place.Labels;
+        ShowLate(ref _printPage, MakePrintPage, open && _place == Place.Labels);
         _statsView.Visible = open && _place == Place.Stats;
         _diagnostics.Visible = open && _place == Place.Diagnostics;
-        _settingsPage.Visible = _place == Place.Settings;
+        ShowLate(ref _settingsPage, MakeSettingsPage, _place == Place.Settings);
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
         ArrangePanes();
         ShowTools();
         ShowNavigation();
         UpdateCommands();
         _backdrop.Update();
+    }
+
+    /// <summary>
+    /// AR-08C: the pages with many choices are made when they are first needed. Every list of choices costs milliseconds of
+    /// the UI thread, and the window would not answer for longer than a second when the module opens.
+    /// </summary>
+    private T Late<T>(T page) where T : Control
+    {
+        // The module is scaled once, when it opens, so a later page is scaled here.
+        var host = new Panel { Margin = Padding.Empty, Visible = false };
+        host.Controls.Add(page);
+        host.Scale(new SizeF(DeviceDpi / 96f, DeviceDpi / 96f));
+        host.Dock = DockStyle.Fill;
+        _body.Controls.Add(host);
+        return page;
+    }
+
+    private static void ShowLate<T>(ref T? page, Func<T> make, bool visible) where T : Control
+    {
+        if (page == null && !visible) return;
+        (page ??= make()).Parent!.Visible = visible;
     }
 
     private void UpdateCommands()
@@ -509,7 +530,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         }
         _edit.Enabled = _delete.Enabled = _editGeo.Enabled = _printRecord.Enabled = ready && ShownEntry != null;
         foreach (var button in (FluentButton[])[_edit, _delete, _editGeo, _printRecord]) _look.Apply(button, _look.Tokens.Canvas);
-        _printPage.Allow(ready);
+        _printPage?.Allow(ready);
         foreach (var item in (ModuleNavigationItem[])[_mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem]) item.Enabled = _catalog != null;
         foreach (var button in (FluentButton[])[_batch, _acquired]) { button.Enabled = ready; _look.Apply(button, _look.Tokens.Canvas); }
         foreach (var page in (ManagerView[])[_collections, _tagPage, _placePage]) page.Allow(ready);

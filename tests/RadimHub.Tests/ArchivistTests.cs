@@ -97,7 +97,9 @@ internal static partial class ArchivistTests
         Ui("AR06C-RV-03: wrapping works with whole characters, the same for NFC and NFD, without a loss or a repetition", ReviewLetters);
         Ui("AR-07A: the settings say where the data are, what is backed up and what the disk answers; nothing is promised or created", SettingsWork);
         Ui("AR-07A: the settings fit in both themes at 1280x860 and 840x600", SettingsLayout);
+        Ui("AR-08C: the pages of the print and of the settings are made on the first visit, in the scale and theme of the module", LatePages);
         Ui("AR-07B: the media are backed up, checked and restored from the settings, alone and with the catalogues; every failure is said", MediaBackupWork);
+        Ui("AR07B-RV-01: a quick backup says that it checked only the lengths, a thorough one verifies the objects and refuses the damaged one", MediaBackupVerified);
         Ui("AR-07B: a running backup of the media leaves the catalogue free, holds the closing and can be cancelled", MediaBackupRuns);
         Ui("AR-07B: the backup of the media fits in both themes at 1280x860 and 840x600", MediaBackupLayout);
         Ui("AR-07A: a profile whose last catalogue was replaced by a restore opens the only one, or offers the choice without an error", OpeningAfterRestore);
@@ -262,7 +264,7 @@ internal static partial class ArchivistTests
             session.Import(env.Copy("typical.json"), "Sbírka", dialog =>
             {
                 string summary = dialog.Summary.ToString();
-                foreach (string text in (string[])["JSON neobsahuje binární originály", "UNKNOWN", "Ztráty: Žádné", "Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"])
+                foreach (string text in (string[])["JSON neobsahuje binární originály", "Neověřeno", "Ztráty: Žádné", "Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"])
                     Check(summary.Contains(text, StringComparison.Ordinal), "missing in the preview: " + text + "\n" + summary);
                 Check(!Find<FluentButton>(dialog, "ArchivistImportRun").Enabled, "import without a confirmation");
                 Check(!Known(env, "Sbírka"), "the analysis wrote");
@@ -272,7 +274,7 @@ internal static partial class ArchivistTests
             CheckTypes(view);
             view.Navigate(true);
             string diagnostics = view.Diagnostics.Report.ToString();
-            Check(view.Diagnostics.Visible && diagnostics.Contains("Původní obrázky v záloze nejsou", StringComparison.Ordinal) && diagnostics.Contains("UNKNOWN", StringComparison.Ordinal), diagnostics);
+            Check(view.Diagnostics.Visible && diagnostics.Contains("Původní obrázky v záloze nejsou", StringComparison.Ordinal) && diagnostics.Contains("Neověřeno", StringComparison.Ordinal), diagnostics);
             before = Snapshot(Held(env));
         }
         using (var session = new Session(env, open: false))

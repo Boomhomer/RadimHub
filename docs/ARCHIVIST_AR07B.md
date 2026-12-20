@@ -2,7 +2,7 @@
 
 Schválené zadání: „AR-07B, Revize 2“ z 20. 12. 2026. Navazuje na [AR-07A](ARCHIVIST_AR07A.md), která má po cíleném nezávislém review GO (nálezy RV-01 až RV-04 uzavřené). Vydání ani AR-08 součástí nejsou.
 
-**Stav: dokončeno na syntetických datech, čeká na nezávislé review.** Autorský verdikt: **CONDITIONAL GO**. Vše kromě zkoušky na skutečném síťovém úložišti je ověřené. Ostré použití s NAS je podmíněné praktickou zkouškou na bezpečném izolovaném úložišti.
+**Stav: dokončeno na syntetických datech včetně oprav po prvním nezávislém review ([kapitola 10](#10-ar-07b-review-fix)), čeká na závěrečné nezávislé review.** Autorský verdikt: **CONDITIONAL GO**. Zkouška na skutečném síťovém úložišti neproběhla a ostré použití s NAS je jí podmíněné.
 
 Dokument je pro uživatele ([návod](#4-jak-se-to-používá)) a pro nezávislé review.
 
@@ -90,14 +90,19 @@ Místní index (`media-index.json` v datech modulu, mimo Backup V2) ušetří č
 - disk je NTFS nebo ReFS, jinak se hashuje vždy,
 - oba časy jsou aspoň 2 s před okamžikem indexace a nic z toho neleží v budoucnosti.
 
-Objekt z rychlého běhu se kontroluje jako běžný soubor na správné cestě se správnou délkou. To není ověření obsahu. To dělá „Ověřit úložiště“ a každá obnova.
+Objekt z rychlé zálohy se kontroluje jako běžný soubor na správné cestě se správnou délkou. To není ověření obsahu. Obsah ověří:
+
+- záloha s volbou **Ověřit celý obsah**: přečte všechny originály i všechny objekty, které použije, každý objekt jednou. Těsně před dokončením porovná identitu, délku a časy ověřených objektů a změněný přečte znovu,
+- **Ověřit úložiště** a každá obnova.
+
+Poškozený objekt zálohu ukončí a zůstane, jak je. Nikdy se sám nepřepíše.
 
 ### 3.6 Obnova
 
 1. Náhled ověří manifest, dostupnost objektů, prázdné a oddělené cíle, místo podle svazků a u koordinované obnovy archiv, úplnost a deník R3.
-2. Soubory se zapíší do `.radimnexus-obnova-<operace>` uvnitř cíle (vedle nich kopie manifestu, aby úklid poznal vlastní soubory i bez úložiště), ověří se SHA-256 čteného objektu i zapsaného souboru a nastaví se čas.
-3. Až jsou hotové všechny cíle, přesunou se položky na konečné místo bez přepisování. Pracovní složka zmizí jako poslední, takže její přítomnost znamená nedokončenou obnovu.
-4. Rozdělaná obnova je zapsaná v místním nastavení, jde dokončit nebo uklidit.
+2. Soubory se zapíší do `.radimnexus-obnova-<operace>` uvnitř cíle (vedle nich kopie manifestu, aby úklid poznal vlastní soubory i bez úložiště), ověří se SHA-256 čteného objektu i zapsaného souboru a nastaví se čas. Teprve potom soubor dostane svůj název.
+3. Ověřený soubor zůstává otevřený a nikdo jiný ho nemůže změnit, přejmenovat ani smazat. Na konečné místo se přesune právě tímto otevřeným popisovačem, po jednom a bez přepisování. Cílová složka i podsložky se po tu dobu nedají vyměnit. Co do pracovní složky přidá někdo jiný, tam zůstane. Pracovní složka zmizí jako poslední, takže její přítomnost znamená nedokončenou obnovu.
+4. Rozdělaná obnova je zapsaná v místním nastavení i s identitou cílových složek a jde dokončit nebo uklidit. Pokračování připravené soubory znovu ověří a opraví jim čas. Změněný soubor odloží jako `odlozeno-<číslo>-<název>` a obnoví nový. Soubory na konečném místě jen čte, a když nesouhlasí, zastaví se.
 5. Koordinovaná obnova pak čeká na obnovu katalogu stávající cestou Backup V2. Po restartu se ověří otisk a soubory a uživatel potvrdí nové složky.
 
 ### 3.7 Limity
@@ -116,7 +121,7 @@ Všechno je v Archivist → Nastavení → **Záloha médií**.
 
 **Další záloha** je stejná, vždy s novou katalogovou zálohou, pokud se katalog změnil. Nezměněné obrázky se nečtou ani nekopírují, starší verze zůstávají.
 
-**Ověření:** **Ověřit úložiště…** přečte celý obsah. Výsledek zůstane v Nastavení. Rychlá kontrola při záloze ho nenahrazuje.
+**Ověření:** **Ověřit úložiště…** přečte celý obsah. Výsledek zůstane v Nastavení. Volba **Ověřit celý obsah** v dialogu zálohy ověří originály a objekty právě vznikající zálohy. Rychlá záloha kontroluje jen délku a výsledek to říká. „Úplná“ u zálohy znamená, že v ní nechybí žádný soubor, ne že byl ověřený obsah.
 
 **Obnova jen obrázků:** **Obnovit média…**, záloha z historie, nová prázdná složka, **Zkontrolovat**, **Obnovit**.
 
@@ -132,6 +137,8 @@ Všechno je v Archivist → Nastavení → **Záloha médií**.
 - Neúplná záloha nikdy nenahradí údaj o poslední úplné.
 
 ## 6. Testy
+
+> Výsledky původního předání, commit `44f83d8`. Testy po opravách jsou v [kapitole 10.3](#103-testy).
 
 Autorské testy v Release win-x64 nad syntetickými daty, **nenahrazují nezávislé review**. Vše je nově naměřené, pokud není uvedeno jinak.
 
@@ -192,6 +199,8 @@ Každá ochrana se dočasně vypnula a příslušný test musel selhat. Po vrác
 
 ## 7. Výkon
 
+Měřeno na commitu `44f83d8`. Časy dotčené opravami jsou přeměřené v [kapitole 10.4](#104-výkon-po-opravách).
+
 Místní disky, zdroj i úložiště na stejném disku, úložiště i originály kolem 2,5 GiB. **O rychlosti skutečného NAS to nic neříká.**
 
 | Měření | HDD, 3 000 záznamů | SSD, 3 000 záznamů | SSD, 10 000 záznamů |
@@ -203,7 +212,7 @@ Místní disky, zdroj i úložiště na stejném disku, úložiště i originál
 | – přečteno z originálů / uloženo | 0 / 0 MiB | 0 / 0 MiB | 0 / 0 MiB |
 | 10 změněných, 10 nových, 10 smazaných | 6,0 s, 20 nových objektů | 3,5 s | 9,9 s, 20 nových objektů, 2,3 MiB |
 | 100 přejmenovaných | 3,8 s, 0 nových objektů | 3,2 s | 9,9 s, 0 nových objektů |
-| znovu přečtené všechny originály | 39 s | 9 s | 24 s |
+| znovu přečtené všechny originály (před REVIEW-FIX, bez ověření objektů) | 39 s | 9 s | 24 s |
 | úplné ověření úložiště | 143 s | 11 s | 92 s * |
 | obnova první zálohy | 1 423 s | 114 s | 264 s * |
 | nejvyšší paměť procesu | 128 MiB | 127 MiB | 279 MiB |
@@ -217,6 +226,8 @@ První záloha přečte z originálů víc, než kolik uloží, protože soubor 
 - Sada 10 000 záznamů se na rotačním disku neměřila (**NOT RUN**), trvala by hodiny.
 
 ## 8. Kandidát
+
+> Platí pro commit `44f83d8`. Aktuální kandidát s opravami je v [AR-08](ARCHIVIST_AR08.md#9-izolovaný-kandidát).
 
 `artifacts/ar07b/candidate/` je izolovaný Release win-x64. Spouští se `run-candidate.cmd` (profil `data`) a `run-candidate-obnova.cmd` (profil `data-obnova`). Bez `RADIMHUB_AR07B_ROOT` s přesnou cestou jednoho z profilů skončí kódem 64 a nic nezapíše, druhou instanci téhož profilu zastaví zámek.
 
@@ -245,17 +256,67 @@ Vada nalezená kandidátem a opravená: úložiště zkopírované bez prázdné
 - Změna katalogu během zálohy ji na konci odmítne. Zkopírovaný obsah zůstane a příště se použije.
 - Záloha s poškozeným objektem se k obnově odmítne celá. Nejdřív je potřeba objekt nahradit.
 - Když se po společné obnově katalogy upraví dřív než se potvrdí složky, připojení se odmítne a složky se nastaví ručně.
-- Rychlá záloha věří časům a identitě souborů na NTFS. Program, který změní obsah a vrátí i čas změny záznamu, odhalí jen volba **Znovu přečíst všechny originály**.
+- Rychlá záloha věří časům a identitě souborů na NTFS. Program, který změní obsah a vrátí i čas změny záznamu, odhalí jen volba **Ověřit celý obsah**.
 - Historie se sama nepromazává a úložiště roste. Objekty, které žádná záloha nepotřebuje, ověření jen vypíše.
 - Úložiště není šifrované. Kontrolní součty chrání proti poškození, ne proti úmyslné změně.
 - Čerstvá katalogová záloha vyžaduje pevný místní disk NTFS a aspoň 2 GB volných, to je stávající omezení Backup V2.
 
+## 10. AR-07B-REVIEW-FIX
+
+První nezávislé review commitu `44f83d8` našlo čtyři nálezy. Všechny jsou opravené, formát úložiště, manifestu ani Backup V2 se nezměnil. Uzavřít je může až závěrečné nezávislé review.
+
+### 10.1 Nálezy a opravy
+
+| Nález | Vada | Oprava |
+| --- | --- | --- |
+| **RV-01** Integrita opakované zálohy | U dříve uložených objektů se kontrolovala jen délka a výsledek zněl jako ověřený | Záloha s volbou **Ověřit celý obsah** přečte a ověří SHA-256 všech originálů i všech použitých objektů, každý objekt jednou. Objekt, který se po ověření změnil, se před dokončením přečte znovu. Poškozený objekt zálohu ukončí a zůstane beze změny. Rychlá záloha zůstala a výsledek říká, že kontrolovala jen délku. „Úplná“ a „ověřená“ jsou dva různé údaje |
+| **RV-02** Mezera mezi ověřením a publikací | Ověřený soubor v pracovní složce mohl někdo před přesunem vyměnit | Ověřený soubor zůstává otevřený a přesune se tímtéž popisovačem. Drží se i složky na cestě a ověřuje se identita cíle. Cizí soubor se nepublikuje ani nesmaže, změněný se odloží |
+| **RV-03** Zapomenutá operace | Odpojené úložiště nebo disk vypadaly, jako by po přerušené operaci nic nezbylo, a záznam o ní zmizel | Záznam se smaže až po úklidu nebo po prokázané neexistenci souborů na témže úložišti a disku. Odpojený disk, odepřený přístup ani jiný disk pod stejným písmenem důkazem nejsou |
+| **RV-04** Časy po přerušení | Přerušení mezi zápisem a nastavením času nechalo soubor s nesprávným časem | Čas se nastaví dřív, než soubor dostane svůj název, a pokračování ho znovu ověří a opraví. Když ho disk neumí uložit přesně, výsledek uvede počet takových souborů |
+
+### 10.2 Mutační ověření
+
+Vypnulo se 20 ochran po jedné: 19 mutací testy zachytily. Dvacátá (ověření objektu v úplném režimu) přežila, protože chybu zachytila druhá, nezávislá kontrola před dokončením. Po vypnutí obou test selhal. Po vrácení kódu prošla skupina `AR-07B` celá, 36 testů.
+
+| Nález | Vypnuté ochrany |
+| --- | --- |
+| RV-01 | ověření objektu, každý objekt jednou, pravdivý výsledek rychlé zálohy, nové čtení po změně, identita ověřeného objektu |
+| RV-02 | výlučné držení nového souboru i při pokračování, identita cílové složky, cizí složka v cestě, odložení změněného souboru, úklid změněného souboru, úklid v jiné složce |
+| RV-03 | nejistý výsledek, identita úložiště, záznam až po úklidu, odpojený disk, jiný disk pod stejným písmenem |
+| RV-04 | oprava času při pokračování, čas nového souboru, pravdivý údaj o nepřesném čase |
+
+### 10.3 Testy
+
+| Nález | Testy |
+| --- | --- |
+| RV-01 | `ObjectsVerified`, `ObjectsVerifiedAgain`, v UI `MediaBackupVerified` |
+| RV-02 | `PreparedFilesHeld`, `PreparedStructure` |
+| RV-03 | `OperationRemembered`, `RestoreRemembered` |
+| RV-04 | `RestoreTimes` (i ukončený proces) |
+
+Skupina `AR-07B` má 36 testů (dříve 29) a všechny prošly. Souhrn celých sad je v [AR-08](ARCHIVIST_AR08.md#8-testy).
+
+### 10.4 Výkon po opravách
+
+SSD, 3 000 záznamů, 6 300 souborů, 2 562 MiB, jeden běh. HDD a 10 000 záznamů se znovu neměřily.
+
+| Měření | AR-07B | po opravách |
+| --- | --- | --- |
+| první záloha | 133 s | 108 s |
+| opakovaná záloha beze změny, rychlá | 3,3 s | 3,2 s |
+| opakovaná záloha s ověřením celého obsahu | 9 s, jen originály | 26 s, originály i objekty |
+| úplné ověření úložiště | 11 s | 10 s |
+| obnova první zálohy | 114 s | 155 s |
+| nejvyšší paměť procesu | 127 MiB | 124 MiB |
+
+Delší ověření je cena za RV-01: čte se dvakrát tolik dat. Obnova vyšla o třetinu delší. Část může být kolísání disku (první záloha vyšla naopak kratší), část držení a přesun po jednom souboru. Rozklad se neměřil.
+
 ## Stav předání
 
-- **Hotovo:** B-01 až B-09.
+- **Hotovo:** B-01 až B-09 a opravy RV-01 až RV-04 ([kapitola 10](#10-ar-07b-review-fix)).
 - **Rozpracováno:** nic.
 - **Neověřeno:** skutečný NAS, výkon 10 000 záznamů na rotačním disku, fyzický tisk z AR-06C.
 - **Známé selhání:** `--backup-v2-lab boundary`, starší a nesouvisející, viz [AR-07A](ARCHIVIST_AR07A.md), kapitola 13.5. Znovu nespuštěno.
 - **Rozhodnutí:** R3 a R4 platí beze změny, R1, R2 a R5 zůstávají otevřené. Verze modulu zůstává 0.0.0, vydání nebylo schváleno.
-- **Posun `main`:** během závěru etapy vyšla souběžnou prací v samostatném worktree Singularity 1.0.0 a `main` je na `576211a` (dřív `af928d0`). Větev s ním sloučená není. Zkouška sloučení nanečisto ukázala konflikty v devíti souborech (registrace modulů v Shellu, vizuální identita, `tests/RadimHub.Tests/Program.cs`, `INDEX.md` a `ROADMAP.md`). Vyřeší se až při schválené integraci, potom je potřeba zopakovat testy dotčených částí.
-- **Další krok:** nezávislé review AR-07B, potom zkouška se skutečným izolovaným NAS. AR-08, ostrá migrace ani vydání se bez výslovného souhlasu nezahajují.
+- **`main`:** větev s ním sloučená není. Rozbor konfliktů a doporučené řešení je v [AR-08, kapitola 9](ARCHIVIST_AR08.md#10-integrace-s-main).
+- **Další krok:** závěrečné nezávislé review společně s [AR-08](ARCHIVIST_AR08.md), potom zkouška se skutečným izolovaným NAS.

@@ -94,7 +94,7 @@ internal sealed partial class ArchivistWorkspace
         // The settings belong to the module, so they are there also before the first catalogue; from them leads a way back.
         if (_catalog == null && place != Place.Settings && _place != Place.Settings) return;
         if (_place == Place.Map && place != Place.Map) LeaveMap();
-        if (_place == Place.Settings && place != Place.Settings) _settingsPage.Stop();
+        if (_place == Place.Settings && place != Place.Settings) _settingsPage?.Stop();
         bool wishlist = place == Place.Catalog && _place == Place.Catalog && _query.Wanted == true;
         _place = place;
         ShowManager();
