@@ -172,3 +172,86 @@ Cílové reparse body, atomická publikace, TOCTOU a výpadek procesu patří a�
 
 **Předání A4** Experiment dokončen s uvedenými FAIL, žádný bezpečný obecný extraktor.
 Benchmark A5 spuštěn v odděleném procesu na stejném PC, výsledky zatím neuzavřeny.
+
+### Upřesnění rozsahu během A5
+
+Uživatel požaduje zachovat provedené testy, dále neopakovat doloženou kvalifikaci stejného
+ZIP/ZIP64 a pokračovat bez restartu pouze v odlišných scénářích a backendech.
+Proti 08-FINAL 24884b1103fb5c58bc742e63b3657394d4f2f194 je git diff do výchozího
+af928d0 prázdný pro src/RadimHub.Backup/V2, jeho projektový packages.lock.json,
+Directory.Build.props a tests/RadimHub.Backup.Tests/V2Qualification.cs.
+V csproj Backup se změnila verze a InternalsVisibleTo, nikoli framework či SharpZipLib 1.4.2.
+Stejný runtime 10.0.16, win-x64 a pevné NTFS D. Přebírám PASS 08-FINAL pro společný
+ZipArchive writer Store (10 GiB, dvě položky nad 4 GiB, kontrola nesparse/nekomprimovaného
+souboru a délek, tedy i fyzický přesah offsetu) a 10 000 záznamů. Časy pouze historické.
+V2 preflight, vlastní kontrola CRC a manifestu nejsou součástí čtení přes běžný ZipArchive.
+AT-A3 již před upřesněním fyzicky běželo včetně ověření bsdtar. Znovu nepouštět.
+Benchmark už běžel nad odlišnými daty a úrovněmi pro srovnání providerů.
+
+## AT-A5 – benchmark, nově naměřeno
+
+Příkaz Run.ps1 bench po build, 27 kombinací, každá warmup + dva průchody PASS včetně
+SHA-256 po zpětném čtení, proces exit 0. Win11 Home 10.0.26300, Ryzen 7 2700X 8C/16T,
+15,93 GiB dostupné fyzické paměti systému. Benchmark.cs, Random(48) pro každou skupinu,
+stejné pole vstupů pro všechny enginy. Dolní hranice 200 MiB kvůli paměti a času LZMA.
+SHA-256 zřetězených obsahů v pořadí generátoru, bez názvů.
+
+- text 100 střídavých XML/CSV s ID, produktem, množstvím a cenou, 209717342 B,
+  919C675F5A0C3EA681D5F610D1E0D090ADDBB70A2027B4784EB89FB0CC689C2A
+- small 4096 logů po 1024 kusech 20/40/60/80 KiB, 209715200 B, velmi repetitivní,
+  F405ABF1A0ECB34819A35B4B333893516E358A0E1F2D10DB992F0712F45D9555
+- media 112 JPEG GDI+ 1024² ze syntetických RGB pixelů a 111 samostatných PDF 1.4
+  s DCTDecode obrázkem a xref, 209804747 B, bez nezávislé validace PDF,
+  C513E573144384846B5FD5790074988F7DAD1FAD3FC0AA00F4EB196E8E97E303
+
+Měření v RAM bez diskového I/O archivu. C zahrnuje zabalení a finalizaci, D čtení
+a kontrolu SHA-256 obou stran. Poměr výstup/vstup, rychlost dle vstupních MiB.
+PWS = maximum PrivateWorkingSetSize procesu (GetProcessMemoryInfo EX2), včetně datasetu,
+výstupu a předchozích alokací, vlákna = maximum celého procesu, vzorkování cca 20 ms.
+Nejde o izolovanou špičku kodeku. Jeden proces, sekvenčně, bez vynucení GC.
+Během části textové sady souběh s malými A4 testy a buildem. PAX časy mohou měnit velikost.
+Verze dle A2. Pořadí 1/2/3 jsou experimentální rychlá/normální/vysoká:
+zip .NET Fastest/Optimal/SmallestSize, tzst SharpCompress 1/3/7 pod .NET PAX,
+7z SharpCompress LZMA2 nesolidní slovník 256/512/1024 KiB a fast bytes 32/64/128.
+Nepoužívat ignorované CompressionLevel u 7Z.
+
+Hodnoty v pořadí běh 1 a 2. ↑ znamená min↑max, ↓ max↓min, jediná hodnota je shodná
+v obou bězích (min = max při uvedeném zaokrouhlení). Dvě měření nestačí k odhadu rozptylu.
+
+|Sada|Profil|C s|D s|B|%|C MiB/s|D MiB/s|PWS MiB|Vláken|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|text|zip1|0.439↑0.442|0.510|49487008|23.597|456.10↓452.18|391.85↑392.26|357.5↑357.6|12|
+|text|zip2|2.979↑3.441|0.477↑0.598|30238691|14.419|67.13↓58.13|419.67↓334.20|382.7↓382.6|12|
+|text|zip3|6.391↓5.917|0.494↓0.486|29120405|13.886|31.29↑33.80|404.76↑411.67|409.0|12|
+|text|tzst1|0.621↓0.592|0.437↓0.429|31230520↑31230590|14.892|322.03↑337.72|457.27↑465.68|447.0↓446.9|10|
+|text|tzst2|0.734↓0.679|0.416↑0.417|33599572↓33599467|16.021|272.61↑294.41|481.17↓479.54|618.0|10|
+|text|tzst3|5.183↑5.369|0.417↑0.442|31198090↓31198016|14.876|38.59↓37.25|480.05↓452.93|806.6↓793.8|10|
+|text|7z1|93.254↓87.843|0.269↑0.276|209728688|100.005|2.14↑2.28|743.21↓724.65|734.5↑768.1|8↑9|
+|text|7z2|162.968↑163.965|0.262↑0.271|209728690|100.005|1.23↓1.22|763.29↓736.92|852.5↑892.7|9↑10|
+|text|7z3|191.059↓178.427|0.297↑0.381|209728690|100.005|1.05↑1.12|672.89↓525.43|1047.8↑1078.8|8↑9|
+|small|zip1|0.089↑0.125|0.296↑0.384|2857469|1.363|2243.70↓1601.75|674.67↓520.61|599.4↑609.3|9|
+|small|zip2|0.150↑0.168|0.445↓0.328|1859763|0.887|1337.02↓1187.98|448.93↑609.17|617.9↑620.7|9|
+|small|zip3|1.267↓0.839|0.425↓0.330|1234878|0.589|157.91↑238.29|470.95↑605.65|623.2|9|
+|small|tzst1|0.092↑0.104|0.298↑0.321|394712↓385746|0.188↓0.184|2165.73↓1928.47|671.17↓623.70|454.6↑455.1|9|
+|small|tzst2|0.141↓0.099|0.293↑0.322|248720↓247643|0.119↓0.118|1415.64↑2021.81|681.52↓620.85|670.1|9|
+|small|tzst3|0.202↑0.213|0.316↑0.318|178073↑179660|0.085↑0.086|989.75↓940.16|633.22↓628.18|855.2↓842.0|9|
+|small|7z1|9.978↑13.400|1.273↑1.391|536200|0.256|20.04↓14.93|157.17↓143.74|565.4↑567.0|9|
+|small|7z2|17.670↓17.241|1.306↓1.229|535960|0.256|11.32↑11.60|153.10↑162.71|391.3↓360.9|9|
+|small|7z3|27.261↑29.414|1.138↑1.384|536316|0.256|7.34↓6.80|175.76↓144.48|437.2↓409.0|9|
+|media|zip1|2.819↓2.670|0.870↓0.814|221755608|105.696|70.98↑74.95|230.05↑245.75|775.3↓766.7|11|
+|media|zip2|5.940↑6.881|0.905↑0.914|209346777|99.782|33.69↓29.08|221.07↓218.87|959.2↑959.7|11↓10|
+|media|zip3|6.575↓6.507|0.958↑0.968|209441736|99.827|30.43↑30.75|208.79↓206.61|976.6↓964.8|10|
+|media|tzst1|0.183↓0.181|0.246↑0.247|210185233↑210185245|100.181|1090.89↑1106.93|813.21↓809.59|1166.6↑1166.8|9|
+|media|tzst2|0.348↑0.366|0.274↑0.275|209700809↑209702458|99.950↑99.951|575.33↓546.29|729.09↓726.60|1369.3|9|
+|media|tzst3|0.571↓0.504|0.278↓0.264|209647326↑209647384|99.925|350.26↑397.26|719.99↑757.27|1573.6|9|
+|media|7z1|53.439↑59.841|0.248↑0.263|209818095|100.006|3.74↓3.34|805.80↓759.98|1864.6↓836.4|9|
+|media|7z2|63.198↓54.102|0.270↓0.260|209818093|100.006|3.17↑3.70|739.86↑768.54|946.0↑1149.7|11↓10|
+|media|7z3|66.625↓63.820|0.308↓0.303|209818063|100.006|3.00↑3.14|650.50↑659.99|1183.7↑1232.0|10|
+
+Na textu byl tzst1 rychlejší než zip2 při podobné velikosti. U small vychází nejmenší
+tzst3, u media nevzniká přesvědčivá úspora. 7z na textu přes 100 % na všech třech
+volbách odpovídá [implementaci LZMA2](https://github.com/adamhathcock/sharpcompress/blob/0.50.12/src/SharpCompress/Compressors/LZMA/Lzma2EncoderStream.cs),
+která při výsledku bloku nad 64 KiB přejde na nezkomprimované podbloky.
+Závěr nelze zobecnit na jiné writery nebo vstupy.
+
+**Předání A5** Hotovo, bez opakování. Zbývá A6 rozhodnutí a předání.
