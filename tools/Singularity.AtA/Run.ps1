@@ -41,6 +41,16 @@ if($Mode -in 'setup','matrix','security','zip64'){
     Confirm-Artifact "$env:SystemRoot/system32/tar.exe" A3AC62FD4CDF619A7C53F71CA3FE5FB42F72020975670FF29AFE3603F6416A8E -Microsoft
     Confirm-Artifact "$env:SystemRoot/system32/archiveint.dll" 7FD0E1DA5579BF55C8395373459C4435928985BBF3423D34C7B1BCD7946C8AB1 -Microsoft
     Get-PinnedFile 7zr.exe https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe E80DB2DAD715A6C5ADABE292D31ED54E11F4E9B99CA349827B50573B175891BC
+    if($Mode -ne 'zip64'){
+        Get-PinnedFile release.exe https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe 9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec
+        if($Mode -eq 'setup'){
+            & "$a/7zr.exe" x "$a/release.exe" "-o$a/full" 7z.exe 7z.dll License.txt -aos
+            if($LASTEXITCODE){throw '7zr'}
+        }
+        Confirm-Artifact "$a/full/7z.exe" DC0493429FE28136FCB177A0E77C9875CBB3B0BFF5F2F8EEBA4DF302E98CEF76
+        Confirm-Artifact "$a/full/7z.dll" 500DB9EB17F3C21B729BA41DD02ECFE1823DA05028C7E4BA129084CC74CC364E
+        Confirm-Artifact "$a/full/License.txt" 519AC0A4BDED9C18EA02E0AFB71F663D8C47373BD9FACD3AC96A79F51D77765D
+    }
     # libarchive v3.8.11 COPYING, test data only
     $fixtures=@{
         'rar'='D1E75B4120995BCE82FC4E72EBF8B80D18EA69FA34AC62DE383B8393F92AFA09'

@@ -93,3 +93,54 @@ Offline build argument build. Mimo .sln. Na jiném PC nutný setup, při jiné v
 systémových souborů znovu ověřit původ a upravit piny až po kontrole.
 
 **Předání A2** Setup, Release build a audit prošly. Další krok je měření A3–A5 a verdikt.
+
+## AT-A3 – výsledky operací, nikoli povolení k nasazení
+
+Příkazy jako výše s argumenty matrix a zip64. P = PASS na konkrétní sadě, U = UNSUPPORTED
+v testované cestě, N = NOT RUN. Seznam znamená postupnou enumeraci, rozbalení proud bajtů
+do hashe, bez souborového cíle. M = Microsoft .NET, S = SharpCompress dle A2.
+Nezávislé vstupy bez odpovídající přípony a reference pro výstup v Matrix.cs.
+
+|Formát|Provider|Tvorba|Seznam|Rozbalení|Reference vstup / výstup, hranice|
+|---|---|---|---|---|---|
+|ZIP UTF-8|M|P|P|P|7z -mcu=on / bsdtar. Výchozí legacy jméno 7z FAIL, ztráta znaků|
+|ZIP64 Store|M|P|P vlastní, N cizí|P vlastní, N cizí|jeden fyzický test / bsdtar|
+|7Z nesolidní|S|P|P|P|7z / 7z t a bsdtar|
+|7Z solid|S|U|P|P|7z -ms=on, ověřen příznak Solid|
+|TAR|M|P|P|P|bsdtar PAX / bsdtar|
+|TAR.GZ|M|P|P|P|bsdtar -z / bsdtar|
+|TAR.BZ2|M+S|P|P|P|bsdtar -j / bsdtar|
+|TAR.XZ|M+S|U|P|P|7z -txz nad bsdtar, XzCompressionProvider pouze čte|
+|TAR.ZST|M+S|P|P|P|bsdtar --zstd / bsdtar, nativní libzstd proti C# portu|
+|GZIP single|M|P|P|P|7z gzip obousměrně, jeden proud bez zaručeného jména|
+|RAR4|S|U|P|P bajty|libarchive, 5 záznamů, 48 B včetně dat odkazu, typ viz níže|
+|RAR4 solid|S|U|N|N|pouze šifrovaný negativní případ|
+|RAR5|S|U|P|P|libarchive stored 1 × 29 B|
+|RAR5 solid|S|U|P|P|libarchive multiple_files_solid 4 položky 16 384 B|
+
+Doplnění A2 po ověření instalátoru. Plná reference Igor Pavlov 26.06 x64 z oficiálního
+release digestu, rozbalena 7zr do full bez spuštění instalátoru, piny a příkazy v Run.ps1.
+7z i potvrzuje Rar/Rar5 a pouze dekódování zstd. License.txt potvrzuje pro DLL též BSD 2/3.
+Pouze testovací CLI na vlastních datech, bez publikace, pevné argumenty přes ArgumentList,
+omezený log, timeout a Kill(true). Žádný provozní předpoklad stability vstupu podle cesty.
+
+Sample = empty/, zero, nested/žluť.txt a text 64 KiB. SHA-256 jednotlivých streamů,
+u RAR souhrn v pořadí proti 7z x -so. RAR z [libarchive test](https://github.com/libarchive/libarchive/tree/03036ffa409a2aa1c5bbad35be2202641a040fda/libarchive/test)
+pod [COPYING](https://github.com/libarchive/libarchive/blob/v3.8.11/COPYING) distribuce BSD,
+piny .uu v setupu ověřeny proti Git blobům. Bez redistribuce. Rar.solid.rar SharpCompress
+s vloženým test.exe nepoužit pro kvalifikaci, nedoložena práva k obsahu.
+RAR4 testlink má Attrib A1FF, LinkTarget prázdný, kontrola samotného LinkTarget FAIL.
+TAR USTAR zápis nezachoval dohledání českého jména přes bsdtar, PAX s explicitním path PASS.
+Detekce signatura + parser, USTAR magic po dekompresi je jen heuristika, nepokrývá všechny TAR.
+Výběr u wrapperů vyžaduje průchod od začátku po cílovou položku, pro kontrolu celku až do EOF.
+Bez velikosti komprese jednotlivých záznamů.
+
+ZIP64 nově na NTFS, volno 1 194 974 863 360 B, plán do 5 GiB plus rezerva 5 GiB.
+4097 × 1 MiB Random(48) s indexem, Store 4 296 015 872 B, další lokální hlavička PK
+na 4 296 015 927, fyzická délka 4 296 016 215 B.
+SHA-256 E175E98029C0AB774EAD38A43C5EEE761739674306A91270FFBAA1A98A9C3095
+i tail „end“ shodné přes .NET a bsdtar -xOf. finally odstranil jediný soubor.
+Změny po běhu se týkají ostatních režimů, bez opakování velkého testu.
+
+**Předání A3** Release a matrix prošly po opravě PAX a rozlišení nesolidního RAR.
+Negativní šifrovaný a multipart vzorek PASS znamená odmítnutí. Zbývá A4–A6.
