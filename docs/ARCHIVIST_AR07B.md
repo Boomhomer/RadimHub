@@ -91,7 +91,7 @@ Objekt z rychlého běhu se kontroluje jako běžný soubor na správné cestě 
 ### 3.6 Obnova
 
 1. Náhled ověří manifest, dostupnost objektů, prázdné a oddělené cíle, místo podle svazků a u koordinované obnovy archiv, úplnost a deník R3.
-2. Soubory se zapíší do `.radimnexus-obnova-<operace>` uvnitř cíle, ověří se SHA-256 čteného objektu i zapsaného souboru a nastaví se čas.
+2. Soubory se zapíší do `.radimnexus-obnova-<operace>` uvnitř cíle (vedle nich kopie manifestu, aby úklid poznal vlastní soubory i bez úložiště), ověří se SHA-256 čteného objektu i zapsaného souboru a nastaví se čas.
 3. Až jsou hotové všechny cíle, přesunou se položky na konečné místo bez přepisování. Pracovní složka zmizí jako poslední, takže její přítomnost znamená nedokončenou obnovu.
 4. Rozdělaná obnova je zapsaná v místním nastavení, jde dokončit nebo uklidit.
 5. Koordinovaná obnova pak čeká na obnovu katalogu stávající cestou Backup V2. Po restartu se ověří otisk a soubory a uživatel potvrdí nové složky.
@@ -102,17 +102,17 @@ Nejvýš 200 000 souborů a 20 000 výjimek v jednom snapshotu, manifest do 256 
 
 ## Stav předání
 
-**Rozpracováno, není to dokončená etapa.** Projekt jde sestavit. Zálohu médií zatím nejde spustit z aplikace, chybí obnova i rozhraní.
+**Rozpracováno, není to dokončená etapa.** Projekt jde sestavit. Zálohu ani obnovu médií zatím nejde spustit z aplikace, chybí rozhraní.
 
 | Blok | Stav |
 | --- | --- |
 | B-01 | hotovo |
 | B-02 až B-05, datová vrstva | hotovo: režim, rozsah, úplná a neúplná záloha, úložiště, párování, index, úplná kontrola |
-| B-06 obnova | rozpracováno, zatím mimo repozitář |
+| B-06 obnova, datová vrstva | hotovo: obnova do nových složek, dokončení a úklid přerušené obnovy, připojení po obnově katalogů |
 | B-07 rozhraní | zbývá, včetně vytvoření čerstvého archivu v průvodci |
 | B-08 | zbývá výkon, mutační ověření, regrese modulu a Backup/Restore |
 | B-09 | zbývá |
 
-Testy (Release, `RadimHub.Archivist.Tests`): celá datová sada 197 PASS, 0 FAIL, 0 SKIP, z toho 16 nových pro AR-07B. Úložiště na síťové cestě je ověřené jen přes místní sdílení téhož počítače; fyzický NAS **NOT RUN**.
+Testy (Release, `RadimHub.Archivist.Tests`): celá datová sada po B-05 197 PASS, 0 FAIL, 0 SKIP. Po B-06 všech 28 testů AR-07B PASS; celá sada se s nimi ještě neopakovala. Úložiště na síťové cestě je ověřené jen přes místní sdílení téhož počítače; fyzický NAS **NOT RUN**.
 
-Na jiném počítači je potřeba nové sestavení. Další krok: B-06.
+Na jiném počítači je potřeba nové sestavení. Další krok: B-07.
