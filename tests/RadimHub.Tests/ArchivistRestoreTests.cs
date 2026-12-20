@@ -43,7 +43,7 @@ internal static partial class ArchivistTests
             void Refused(string state)
             {
                 string files = view.Busy ? "" : Snapshot(Held(env));
-                Check(editors.TryFreeze(["Shell"]) == null && editors.Refusal!.Contains("Archivist má rozepsaný záznam", StringComparison.Ordinal), state + " was not refused");
+                Check(editors.TryFreeze(["Shell"]) == null && editors.Refusal!.Contains("Heritage má rozepsaný záznam", StringComparison.Ordinal), state + " was not refused");
                 Check(view.Enabled && (view.Busy || Snapshot(Held(env)) == files), state + ": the refusal changed something");
                 if (!view.Busy) using (session.Composition.Lifecycle.EnterWriter()) { } // the running save holds the gate itself
             }
@@ -273,7 +273,7 @@ internal static partial class XmlRestorePlanTests
         title.Text = "Rozepsaná pohlednice"; Application.DoEvents();
         ConfirmAndApply(c.Shell);
         Pump(() => RestoreStatus(c.Shell).Contains("Obnova se nezahájila", StringComparison.Ordinal), "The draft did not refuse the restore.");
-        Assert(RestoreStatus(c.Shell).Contains("Archivist má rozepsaný záznam", StringComparison.Ordinal), "The refusal does not say what to resolve: " + RestoreStatus(c.Shell));
+        Assert(RestoreStatus(c.Shell).Contains("Heritage má rozepsaný záznam", StringComparison.Ordinal), "The refusal does not say what to resolve: " + RestoreStatus(c.Shell));
         Assert(view.Editing && title.Text == "Rozepsaná pohlednice" && view.Enabled && !c.Composition.RestartRequested && c.Composition.Lifecycle.CanRestore &&
             File.ReadAllBytes(file).AsSpan().SequenceEqual(before) && c.StoredTheme() == HubTheme.Dark, "The refused restore changed something.");
         Snap(c.Shell, "archivist-restore-refused");

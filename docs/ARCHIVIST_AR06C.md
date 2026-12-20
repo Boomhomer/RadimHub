@@ -176,4 +176,4 @@ Kandidát je znovu sestavený z opraveného kódu. Ověřeno odmítnutí bez `RA
 
 - **Dokončeno:** AR-06C-00 až AR-06C-09 a AR-06C-REVIEW-FIX (RV-01 až RV-03), projekt jde sestavit.
 - **Neověřeno:** fyzický tisk (kapitola 7) a skutečná data.
-- **Další krok:** opakované nezávislé review AR-06C. AR-07 vyžaduje samostatné schválení.
+- **Další krok:** žádný v této etapě. Statické review tisku dokončilo [AR-09, kapitola 5](ARCHIVIST_AR09.md#5-statické-review-tisku-ar-06c) s jedním opraveným nálezem AR06C-RV-04. Fyzické přeměření zůstává NOT RUN.

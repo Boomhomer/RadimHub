@@ -251,7 +251,7 @@ internal sealed class LabelPrintSource : IPrintSource
 
     public LabelSheet Sheet => _sheet;
     public IReadOnlyList<LabelRecord> Records => _records;
-    public string Name => _test ? "Archivist – zkušební stránka" : "Archivist – štítky";
+    public string Name => _test ? "Heritage – zkušební stránka" : "Heritage – štítky";
     public int PageCount => _sheet.PageCount(_records.Count);
 
     /// <summary>A full page of numbered labels with a line of exactly 100 mm.</summary>
@@ -399,7 +399,7 @@ internal sealed class RecordPrintSource(string id, IReadOnlyList<string> lines, 
     public const double FrameWidth = 148, FrameHeight = 105, Border = .2;
     private const double Margin = 10, Gap = 6, TextSize = 3.2, LineHeight = 1.2, LineGap = 1, NoteSize = 3;
 
-    public string Name => "Archivist – " + id;
+    public string Name => "Heritage – " + id;
     public int PageCount => 1;
 
     public PrintPage Page(int index)

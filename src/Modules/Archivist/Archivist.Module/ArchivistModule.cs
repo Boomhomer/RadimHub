@@ -12,6 +12,7 @@ namespace RadimHub.Modules.Archivist;
 /// </summary>
 public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
 {
+    /// <summary>The module is shown as Heritage since 1.0.0. The ID, the data folder and the formats keep the original name, so profiles and backups stay valid.</summary>
     public const string Id = "Archivist";
     private readonly Func<IDisposable>? _enterWriter;
     private ArchivistWorkspace? _screen;
@@ -29,7 +30,7 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
     /// </summary>
     public Func<string, CancellationToken, Task<string>>? ArchiveCatalogs { get; set; }
 
-    public ModuleInfo Info { get; } = new(Id, "Archivist", "Katalogizace historických pohlednic a dokumentů.", "✉",
+    public ModuleInfo Info { get; } = new(Id, "Heritage", "Katalogizace historických pohlednic a dokumentů.", "✉",
         ComponentVersion.Of(typeof(ArchivistModule)), ModuleApi.Version);
 
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");

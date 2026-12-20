@@ -39,8 +39,8 @@ public static class PendingRenames
     {
         if (set.Journals() is not [var first, ..]) return;
         string name = NameOf(set, Path.GetFileName(first)) is { } known ? $" v katalogu „{known}“" : "";
-        throw new PendingRenameException($"Obnova se nezahájila, data zůstala beze změny. V Archivistu{name} probíhá nebo zůstalo nedokončené přejmenování obrázků. " +
-            "Otevřete Archivist, na stránce Nastavení ho vyřešte a potom připravte obnovu znovu.");
+        throw new PendingRenameException($"Obnova se nezahájila, data zůstala beze změny. V Heritage{name} probíhá nebo zůstalo nedokončené přejmenování obrázků. " +
+            "Otevřete Heritage, na stránce Nastavení ho vyřešte a potom připravte obnovu znovu.");
     }
 
     private static string? NameOf(CatalogSet set, string journal)

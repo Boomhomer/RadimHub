@@ -63,7 +63,7 @@ internal static partial class CatalogText
         if (similar.Length > 0)
         {
             report.Pair("Podobné štítky", string.Join(", ", similar.Take(5).Select(t => $"„{OneLine(t.Name, 60)}“ ({t.Records:N0})")));
-            report.Muted("Archivist je sám neslučuje. Sloučíte je přejmenováním na stejný název.");
+            report.Muted("Heritage je sám neslučuje. Sloučíte je přejmenováním na stejný název.");
         }
         List(report, "Záznamy", [.. index.Search.Entries.Where(e => e.Item.Tags.Contains(tag.Name, StringComparer.Ordinal))]);
         return report;

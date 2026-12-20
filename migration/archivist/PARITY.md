@@ -1,4 +1,4 @@
-# Archivist – matice funkční parity
+# Heritage (dříve Archivist) – matice funkční parity
 
 Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a changelog sloužily jen ke kontrole.
 
@@ -52,8 +52,8 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-45 | PASS | D `LabelPrintTests`, U `PrintAndState` | Odeslání stav nemění, potvrzuje uživatel; neznámé vlastnosti `label` zůstanou |
 | P-46 | PASS, fyzické měření NOT RUN | U `PrintRecordWork`, `PrintGeometry` | Problém s obrázkem je uvedený před tiskem, navíc DPI |
 | P-42 | Nepřenáší se | – | Nativně jediná cesta, složka na disku |
-| P-47 | Částečně | U `Scenario`, D testy AR-03 | Import je v aplikaci. Export pro 1.7.0 jen v CLI `migration/archivist/cli`, v aplikaci je export nativní kopie. **Čeká na rozhodnutí uživatele** |
-| P-48 | Chybí | – | Export výběru jako holý seznam. **Čeká na rozhodnutí uživatele** |
+| P-47 | Rozsah 1.0.0 uzavřen | U `Scenario`, D testy AR-03 | Import je v aplikaci. Export pro 1.7.0 zůstává jen v CLI `migration/archivist/cli`, do aplikace se nepřidává; v aplikaci je export nativní kopie. Schváleno ve vydání [AR-09](../../docs/ARCHIVIST_AR09.md) |
+| P-48 | Mimo rozsah 1.0.0 | – | Export výběru jako holý seznam není a vydání ho nevyžaduje. Schváleno ve vydání [AR-09](../../docs/ARCHIVIST_AR09.md) |
 | P-49 | Nahrazeno | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
 
 **Mimo matici, AR-07a:** 1.7.0 zálohu katalogu neměla, uživatel si ukládal exporty. Nativní modul je součástí Backup V2 (D `BackupTests`, U `SettingsWork`, `SettingsLayout`, `OpeningAfterRestore`, integrační `--archivist-backup`). Původní obrázky v záloze nejsou, viz [AR-07a](../../docs/ARCHIVIST_AR07A.md).
@@ -62,7 +62,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 P-33 až P-36 jsou PASS z AR-06b, doklady jsou v tabulce map níže.
 
-**Souhrn 49 položek po AR-08:** 44 implementovaných, 2 nahrazené schváleným řešením (P-41, P-49), 1 se nepřenáší (P-42), 1 částečná (P-47) a 1 chybí (P-48). Podrobnosti jsou v [AR-08](../../docs/ARCHIVIST_AR08.md#3-08a--funkční-parita).
+**Souhrn 49 položek pro Heritage 1.0.0:** 44 implementovaných, 2 nahrazené schváleným řešením (P-41, P-49), 1 se nepřenáší (P-42), 1 jen v příkazové řádce (P-47) a 1 mimo rozsah vydání (P-48). Podrobnosti jsou v [AR-08](../../docs/ARCHIVIST_AR08.md#3-08a--funkční-parita) a uzavření v [AR-09](../../docs/ARCHIVIST_AR09.md#4-uzavření-rozsahu).
 
 ## Galerie a hledání
 

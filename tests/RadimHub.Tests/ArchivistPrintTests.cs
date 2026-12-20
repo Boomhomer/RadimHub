@@ -533,6 +533,8 @@ internal static partial class ArchivistTests
     }
 
     /// <summary>The whole way through the printing of Windows into a file. It proves the job and its size, not the paper.</summary>
+    private sealed class Immediately(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }
+
     private static void PrintIntoFile()
     {
         if (!PrinterSettings.InstalledPrinters.Cast<string>().Contains(PdfPrinter)) { Console.WriteLine($"  [NOT RUN] {PdfPrinter} is not installed"); return; }
@@ -575,6 +577,14 @@ internal static partial class ArchivistTests
         var record = Into("ar06c-zaznam.pdf");
         Check(PrintJob.Send(new RecordPrintSource("P000001", ["ID: P000001", "Příliš žluťoučký kůň"], [new("Líc", front), new("Rub", null)]), record, CancellationToken.None).Sent, "a record");
         Arrived(record);
+
+        // AR06C-RV-04: a cancellation after the last page comes too late. The paper will be there, so the job is not called canceled.
+        using (var late = new CancellationTokenSource())
+        {
+            var sent = Into("ar06c-pozdni-zruseni.pdf");
+            Check(PrintJob.Send(LabelPrintSource.Test(new(LabelSettings.Default)), sent, late.Token, new Immediately(_ => late.Cancel())) is { Sent: true, Pages: [0] } && late.IsCancellationRequested, "a late cancellation");
+            Arrived(sent);
+        }
 
         // A canceled job ends without a page and without a confirmation.
         using var stop = new CancellationTokenSource(); stop.Cancel();

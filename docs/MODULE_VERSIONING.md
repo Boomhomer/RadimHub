@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**20. 12. 2026 · [Heritage 1.0.0 (AR-09)](ARCHIVIST_AR09.md)**
+Heritage (`RadimHub.Archivist` a jeho datová knihovna `RadimHub.Archivist.Data`, dříve Archivist) 0.0.0 → **1.0.0** (první produkční vydání), Shell 0.14.0 → **0.15.0** (MINOR za aktivní modul Heritage, jeho komponentu v Backup V2 a přibalený changelog; oprava názvu Singularity na stránce záloh), `RadimHub.Contracts` 0.2.0 → **0.3.0** (MINOR za `ITaskService.StartTracked` a typ `WorkResult`, `ModuleApi.Version` zůstává 1), `RadimHub.Core` 0.6.0 → **0.7.0** (MINOR, `TaskService` plní nové rozhraní a `WorkResult` přešel do Contracts). Backup 2.1.0 a Restore 1.1.0 přidávají pouze `InternalsVisibleTo`. Singularity 1.0.0, Mastermind 0.5.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **20. 12. 2026 · [Mastermind 0.5.0 – Node Content (MM-NC)](MASTERMIND_NODE_CONTENT.md)**
 Mastermind 0.4.0 → **0.5.0** (MINOR za bohatý obsah uzlů: podtitulek, barevné štítky, stav, průběh `0–100 %`, vlastní datová pole, strukturované formátované poznámky bez WebView/HTML/RTF, interní odkazy, vložené přenosné přílohy s deduplikací a Backup V2, režimy zobrazení listu `Kompaktní`/`Standardní`/`Rozšířený`, schéma `.mmind` v5 a opravy `MM-NC-REVIEW-FIX`). Shell (`0.14.0`, obsahuje Singularity 1.0.0) a všechny ostatní moduly a knihovny zůstávají beze změny verze.
 

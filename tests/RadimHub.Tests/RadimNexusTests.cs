@@ -343,7 +343,8 @@ internal static partial class RadimNexusTests
         {
             Check(!card.TabStop && !card.CanSelect && card.AccessibilityObject.Role == AccessibleRole.StaticText, "Placeholder is focusable");
             Check(card.AccessibleName!.Contains("připravujeme") && card.AccessibleDescription!.Contains("nelze otevřít"), "Placeholder accessibility");
-            Check(card.VisualProfile.Artwork == ModuleArtwork.Workspace, "Placeholder must use the neutral fallback identity");
+            // Singularity (released) has its identity; its placeholder shows only here, where the module is not registered.
+            Check(card.Module.Id == "ArchiveTool" || card.VisualProfile.Artwork == ModuleArtwork.Workspace, "Placeholder must use the neutral fallback identity");
             Check(card.Size == home.Cards[0].Size, "Placeholder size differs");
         }
         Control[] all = [.. home.Cards, .. home.PlannedCards];

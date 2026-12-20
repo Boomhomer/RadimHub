@@ -23,7 +23,6 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private readonly ModuleSidebarStack _navigation = new() { Padding = new(0, 4, 0, 0) };
     private readonly ModuleNavigationItem _catalogItem = new("Katalog", "\uE8A9") { Name = "ArchivistNavCatalog" };
     private readonly ModuleNavigationItem _diagnosticsItem = new("Diagnostika", "\uE9D9") { Name = "ArchivistNavDiagnostics" };
-    private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
     private readonly TableLayoutPanel _header = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 12, 16, 8) };
     private readonly Label _title = new() { Name = "ArchivistTitle", Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = false, Height = 28, AutoEllipsis = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -68,7 +67,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 520, 460); // the list and the description of the managers side by side
 
         _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem, _settingsItem]);
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Heritage", "Katalog pohlednic a dokumentů"), _navigation);
 
         _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
         _header.Controls.Add(_title, 0, 0); _header.Controls.Add(_state, 0, 1); _header.Controls.Add(_stop, 1, 0); _header.Controls.Add(_create, 2, 0); _header.Controls.Add(_menu, 3, 0);
@@ -144,9 +143,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal Func<Form, DialogResult>? ShowOverride { get; set; }
 
     /// <summary>Why the tab has to stay open, or null.</summary>
-    public string? CloseRefusal => _dialog ? "Archivist má otevřené dialogové okno. Dokončete ho nebo zavřete."
-        : _work.Busy ? "Archivist ještě dokončuje operaci s katalogem."
-        : _mediaWork.Busy ? "Archivist ještě pracuje s médii. Počkejte na konec, nebo operaci přerušte v Nastavení." : null;
+    public string? CloseRefusal => _dialog ? "Heritage má otevřené dialogové okno. Dokončete ho nebo zavřete."
+        : _work.Busy ? "Heritage ještě dokončuje operaci s katalogem."
+        : _mediaWork.Busy ? "Heritage ještě pracuje s médii. Počkejte na konec, nebo operaci přerušte v Nastavení." : null;
 
     /// <summary>Nothing new may start: an operation runs, a dialog waits for its answer, or data are being restored.</summary>
     private bool Blocked => _work.Busy || _dialog || _frozen;
@@ -559,7 +558,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         {
             var state = await Task.Run(() => _store.CheckOutside(open, _closing.Token));
             if (IsDisposed || _work.Busy || !ReferenceEquals(open, _catalog)) return;
-            if (state == OutsideState.Changed) ShowNotice("Soubory katalogu se změnily mimo Archivist. Zobrazený obsah už nemusí být platný.", reload: true);
+            if (state == OutsideState.Changed) ShowNotice("Soubory katalogu se změnily mimo Heritage. Zobrazený obsah už nemusí být platný.", reload: true);
         }
         catch (OperationCanceledException) { }
         finally { _checking = false; }
@@ -580,8 +579,8 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BackColor = tokens.Canvas;
         ForeColor = tokens.Text;
         _sidebar.ApplyTheme(dark);
-        _navigation.BackColor = _footer.BackColor = tokens.Panel;
-        _footer.ForeColor = _state.ForeColor = tokens.Muted;
+        _navigation.BackColor = tokens.Panel;
+        _state.ForeColor = tokens.Muted;
         _catalogItem.ApplyTheme(ArchivistModule.Id, dark);
         _diagnosticsItem.ApplyTheme(ArchivistModule.Id, dark);
         foreach (Control surface in (Control[])[_main, _header, _body, _empty, _welcome, _split.First, _split.Second]) surface.BackColor = tokens.Canvas;
@@ -608,7 +607,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [Font, _title.Font, _welcomeTitle.Font, _footer.Font];
+        Font[] fonts = [Font, _title.Font, _welcomeTitle.Font];
         if (disposing)
         {
             if (_window != null) _window.Activated -= WindowActivated;

@@ -26,8 +26,8 @@ public interface IMapTileProvider : IDisposable
 /// </summary>
 public sealed class OsmMapTileService : IMapTileProvider
 {
-    public const string UserAgentProduct = "RadimNexus-Archivist";
-    public const string UserAgentVersion = "0.0.0";
+    public const string UserAgentProduct = "RadimNexus-Heritage";
+    public static readonly string UserAgentVersion = typeof(OsmMapTileService).Assembly.GetName().Version!.ToString(3);
     public const string AttributionText = "© OpenStreetMap contributors";
     public const long DefaultMaxCacheBytes = 64L * 1024 * 1024;
     private static readonly TimeSpan DefaultFallbackDuration = TimeSpan.FromDays(7);

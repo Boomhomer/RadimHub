@@ -170,8 +170,8 @@ internal sealed partial class ArchivistWorkspace
     {
         if (CloseRefusal is { } refusal) return refusal;
         if (!DraftDirty) return null;
-        if (!await LeaveDraft()) return "Archivist má rozepsaný záznam.";
-        return await LeavePrintSettings() ? null : "Archivist má neuložené nastavení tisku.";
+        if (!await LeaveDraft()) return "Heritage má rozepsaný záznam.";
+        return await LeavePrintSettings() ? null : "Heritage má neuložené nastavení tisku.";
     }
 
     private void UpdateRecordCommands()

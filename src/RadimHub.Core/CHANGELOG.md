@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.7.0 – 2026-12-20
+
+- `TaskService` plní `ITaskService.StartTracked` a zachová stav i popis, které vrátila sama úloha. Typ `WorkResult` je nově v `RadimHub.Contracts`.
+
 ## 0.6.0 – 2026-12-14
 
 - Nastavení Shellu ukládá tři volby chování okna. Při výchozích hodnotách se nové pole vynechá.

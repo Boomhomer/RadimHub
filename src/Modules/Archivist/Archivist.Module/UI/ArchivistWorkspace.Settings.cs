@@ -57,7 +57,7 @@ internal sealed partial class ArchivistWorkspace
             string name = one.Rename.Catalog is { } known ? $"Katalog „{CatalogText.OneLine(known, 60)}“" : "Neznámý katalog";
             if (one.OnlyJournalLeft) { left = true; said.Add($"{name}: {one.Message}"); continue; } // nothing to decide, only to repeat
             bool agreed = Confirm("Odložit záznam o přejmenování", $"{name}: přejmenování nejde dokončit", [one.Obstacle,
-                "Záznam se nesmaže. Přesune se beze změny stranou a Archivist už ho sám nepoužije. Názvy obrázků a vazby pak může být potřeba srovnat ručně, v nabídce Diagnostika a párování obrázků."],
+                "Záznam se nesmaže. Přesune se beze změny stranou a Heritage už ho sám nepoužije. Názvy obrázků a vazby pak může být potřeba srovnat ručně, v nabídce Diagnostika a párování obrázků."],
                 "Odložte ho, jen když překážku nejde odstranit, například před obnovou poškozeného katalogu ze zálohy. Obrázky ani katalog se teď nezmění.", "Odložit záznam", destructive: true);
             if (agreed && await Run("Odložení záznamu o přejmenování", "Odkládám záznam o přejmenování", (token, _) => PendingRenames.SetAside(_store, one.Rename, token), _ => { }))
                 said.Add($"{name}: záznam o přejmenování je odložený vedle katalogů ve složce „{Path.GetFileName(PendingRenames.AsideFolder(_store))}“. Katalogy teď můžete obnovit ze zálohy.");

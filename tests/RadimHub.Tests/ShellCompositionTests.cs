@@ -37,7 +37,7 @@ internal static partial class XmlRestorePlanTests
             composition.Lifecycle.CanRestore, "The clean start is not complete: " + composition.Startup.Outcome);
         Assert(HubComponents.Required.SequenceEqual([BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter,
                 BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]) &&
-            composition.Registry.Backups.DefaultSelection.SequenceEqual(HubComponents.Required),
+            composition.Registry.Backups.DefaultSelection.SequenceEqual([.. HubComponents.Required[..^1], "ArchiveTool", "Archivist"]), // Singularity is backed up but not required
             "The backup registry does not hold exactly the backed-up components: " + string.Join(",", HubComponents.Required));
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
             "The migration copies are not under the private recovery root.");
@@ -53,7 +53,7 @@ internal static partial class XmlRestorePlanTests
         try
         {
             Assert(host.Available.Select(module => module.Id).SequenceEqual(
-                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]),
+                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "ArchiveTool", "Archivist"]),
                 "The host does not hold the active modules: " + string.Join(",", host.Available.Select(module => module.Id)));
             // The production module migrates v14 under the shared gate with a verified copy in the recovery root.
             shell.OpenModule(ModuleId);

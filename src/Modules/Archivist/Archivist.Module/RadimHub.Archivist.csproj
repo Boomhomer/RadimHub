@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- AR-04: development state, not released. The version stays 0.0.0 until an approved release. -->
+  <!-- Shown as Heritage; the project, the namespaces and the module ID keep the original name Archivist. -->
   <PropertyGroup>
     <RootNamespace>RadimHub.Modules.Archivist</RootNamespace>
-    <Version>0.0.0</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />

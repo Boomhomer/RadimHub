@@ -112,7 +112,7 @@ internal sealed class ShellComposition
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
         var mastermind = new MastermindModule(Lifecycle.EnterWriter);
         var archiveTool = new ArchiveToolModule(ArchiveTool, RecoveryStartup.LocalRoot(Paths));
-        // AR-04: development branch only. AR-07A: its catalogues are a component of Backup V2, the originals are not.
+        // AR-04: Heritage (ID Archivist). AR-07A: its catalogues are a component of Backup V2, the originals are not.
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
         var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist], Paths, Tasks);
         var settings = CreateSettingsStore();
@@ -144,7 +144,7 @@ internal sealed class ShellComposition
                 () => Hold(archiveTool.TryFreezeForRestore())),
             // AR-07A: a restore replaces all catalogues, and the restart after any restore would discard a draft being written.
             new(ArchivistModule.Id, true,
-                "Archivist má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
+                "Heritage má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
                 "nechte dokončit a obnovu spusťte znovu.",
                 () => Hold(archivist.TryFreezeForRestore()))
         ], () =>

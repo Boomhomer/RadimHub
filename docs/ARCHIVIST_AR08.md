@@ -281,3 +281,4 @@ dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p
 - **Neověřeno:** skutečný NAS, fyzický tisk, skutečná sbírka, displej s vyšším měřítkem.
 - **Verze:** modul zůstává 0.0.0, vydání schválené nebylo.
 - **Další krok:** nezávislé review oprav z [kapitoly 12](#12-ar-09-review-fix), potom rozhodnutí P-47, P-48, R1, R2 a R5. AR-09, sloučení, vydání, `artifacts/current` a ostrá migrace vyžadují samostatný souhlas.
+- **Navázalo:** nezávislé review skončilo GO a modul vyšel jako [Heritage 1.0.0](ARCHIVIST_AR09.md).

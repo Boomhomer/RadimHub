@@ -74,7 +74,8 @@ internal static class PrintJob
         thread.Start();
         thread.Join();
         if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
-        token.ThrowIfCancellationRequested();
+        // AR06C-RV-04: a job that is in the queue stays sent, also when the user cancelled it just after the last page.
+        if (outcome is not { Sent: true }) token.ThrowIfCancellationRequested();
         return outcome!;
     }
 

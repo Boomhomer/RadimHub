@@ -299,7 +299,7 @@ internal sealed class V2Live : V2Session
         if (Unsupported(parent) is { } refused) throw new InvalidDataException(refused);
         if (new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Fixed) throw new InvalidDataException("Katalogovou zálohu pro média uložte na pevný disk tohoto počítače. Na výměnné médium ji můžete potom zkopírovat.");
         RestoreGate.EnsurePrivateRoot(folder);
-        string file = NextIn(folder, "RadimNexus-Archivist-");
+        string file = NextIn(folder, "RadimNexus-Heritage-");
         var result = (await Engine.ExportV2InternalAsync(file, Guid.NewGuid(), [ArchivistModule.Id], token: token).ConfigureAwait(false)).Local;
         token.ThrowIfCancellationRequested();
         if (result is not { State: V2PublicationState.Verified, Receipt: { Completed: true } seal }) throw new InvalidDataException("Katalogovou zálohu se nepodařilo vytvořit a ověřit. Zkontrolujte místo na disku (Backup V2 potřebuje aspoň 2 GB volných) a zkuste to znovu.");
@@ -382,7 +382,7 @@ internal sealed class V2Live : V2Session
         }
         if (ids.Contains(ArchivistModule.Id, StringComparer.OrdinalIgnoreCase))
         {
-            if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Archivist zvolte režim Nahradit.");
+            if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Heritage zvolte režim Nahradit.");
             using var writes = _lifecycle.EnterWriter();
             ArchivistTransfer.EnsureRestoreParent(_paths.ModuleDirectory(ArchivistModule.Id));
         }

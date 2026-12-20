@@ -150,7 +150,7 @@ internal static partial class ArchivistTests
             Settle();
         }
 
-        public void Settle() { Pump(() => !View.Busy); Application.DoEvents(); }
+        public void Settle() { Pump(() => !View.Busy); Application.DoEvents(); ShownAsHeritage(Shell); }
         public void Await(Task task) { Pump(() => task.IsCompleted); task.GetAwaiter().GetResult(); Settle(); }
 
         /// <summary>Shows the next dialog of the module modelessly, lets the test work with it and returns its result.</summary>
@@ -160,8 +160,10 @@ internal static partial class ArchivistTests
             form.Location = new(Shell.Left + 60, Shell.Top + 40);
             form.Show(Shell);
             Application.DoEvents();
+            ShownAsHeritage(form);
             drive((T)form);
             Application.DoEvents();
+            ShownAsHeritage(form);
             var result = form.DialogResult;
             if (form.Visible) form.Close();
             Pump(() => !form.Visible);
@@ -196,6 +198,15 @@ internal static partial class ArchivistTests
     }
 
     private static IEnumerable<Control> All(Control root) => root.Controls.Cast<Control>().SelectMany(c => new[] { c }.Concat(All(c)));
+    /// <summary>AR-09: the user never sees the original name of the module. The folder of its data, whose path is shown, keeps it.</summary>
+    private static void ShownAsHeritage(Control root)
+    {
+        foreach (var control in All(root).Append(root))
+            foreach (string? text in (string?[])[control.Text, control.AccessibleName, control.AccessibleDescription])
+                Check(text == null || !OldName().IsMatch(text), $"the old name of the module in {control.Name}: {text}");
+    }
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/\w.-])Archivist")]
+    private static partial System.Text.RegularExpressions.Regex OldName();
     private static T Find<T>(Control root, string name) where T : Control => All(root).OfType<T>().Single(c => c.Name == name);
     private static void Check(bool condition, string message) { if (!condition) Console.Error.WriteLine("  ✗ " + message); if (!condition) throw new InvalidOperationException(message); }
     private static void Pump(Func<bool> ready, string message = "UI timeout")
@@ -218,7 +229,7 @@ internal static partial class ArchivistTests
         using var session = new Session(env, open: false);
         var home = All(session.Shell).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == "Archivist");
-        Check(card.Module.Name == "Archivist" && card.Module.Version == "0.0.0", "card " + card.Module.Version);
+        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.0.0", "card " + card.Module.Version);
         Check(home.PlannedCards.All(c => c.Module.Id != "Archivist") && PlannedModules.All.All(p => p.Id != "Archivist"), "the placeholder is still there");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
         var identity = ModuleVisualProfile.For("Archivist");
@@ -367,7 +378,7 @@ internal static partial class ArchivistTests
 
         foreach (var (name, content, message) in new[]
         {
-            ("broken", "{\"postcards\": [", "JSON"), ("not a catalogue", "{\"cokoli\": 1}", "postcards"), ("native", File.ReadAllText(CatalogFile(env, "Sbírka")), "katalog Archivistu")
+            ("broken", "{\"postcards\": [", "JSON"), ("not a catalogue", "{\"cokoli\": 1}", "postcards"), ("native", File.ReadAllText(CatalogFile(env, "Sbírka")), "katalog Heritage")
         })
         {
             File.WriteAllText(file, content);
@@ -669,7 +680,7 @@ internal static partial class ArchivistTests
                         view.Navigate(diagnostics);
                         Application.DoEvents();
                         string state = $"{size} ×{scale} {theme} {(diagnostics ? "diagnostics" : "catalogue")}";
-                        foreach (string name in (string[])["ArchivistMenu", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics", "ArchivistDevelopment",
+                        foreach (string name in (string[])["ArchivistMenu", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics",
                             .. diagnostics ? Array.Empty<string>() : ["ArchivistSearch", "ArchivistFilterToggle", "ArchivistSort", "ArchivistCardSize", "ArchivistAsList", "ArchivistFound", "ArchivistSelectAll"]])
                         {
                             var control = Find<Control>(view, name);

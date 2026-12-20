@@ -25,7 +25,7 @@ public static class ArchivistTransfer
         var set = new CatalogSet(moduleDirectory);
         return BackupAdapter.Create(ComponentId, PayloadVersion, _ => ValueTask.FromResult(Format), payload =>
         {
-            if (payload != Format) throw new InvalidDataException("Neznámé úložiště Archivistu.");
+            if (payload != Format) throw new InvalidDataException("Neznámé úložiště Heritage.");
         }).WithFiles(token => ValueTask.FromResult(Capture(set, token)));
     }
 
@@ -44,7 +44,7 @@ public static class ArchivistTransfer
     {
         try { Capture(new(moduleDirectory), token).Dispose(); return null; }
         catch (InvalidDataException error) { return error.Message; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "Katalogy Archivistu teď nelze přečíst, nejspíš je používá jiný program."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return "Katalogy Heritage teď nelze přečíst, nejspíš je používá jiný program."; }
     }
 
     internal static string LogicalId(string member) => member switch
@@ -61,10 +61,10 @@ public static class ArchivistTransfer
         foreach (var (file, suffix) in Kinds)
             if (logicalId.Length == 34 + suffix.Length && logicalId.StartsWith("c-", StringComparison.Ordinal) && logicalId.EndsWith(suffix, StringComparison.Ordinal) && CatalogSet.IsId(logicalId[2..34]))
                 return logicalId[..34] + "." + file;
-        throw new InvalidDataException("Neplatná položka zálohy Archivistu.");
+        throw new InvalidDataException("Neplatná položka zálohy Heritage.");
     }
 
-    private static InvalidDataException Unsupported() => new("Složka katalogů Archivistu obsahuje nepodporované položky.");
+    private static InvalidDataException Unsupported() => new("Složka katalogů Heritage obsahuje nepodporované položky.");
 
     private static void ValidateNames(IReadOnlyCollection<string> names)
     {
@@ -76,7 +76,7 @@ public static class ArchivistTransfer
     {
         try { set.Ensure(); return Take(set, token); }
         catch (StoreBusyException error) { throw new InvalidDataException(error.Message + " Zkuste zálohu za chvíli znovu.", error); }
-        catch (MigrationException error) { throw new InvalidDataException("Archivist: " + error.Message, error); }
+        catch (MigrationException error) { throw new InvalidDataException("Heritage: " + error.Message, error); }
     }
 
     private static BinaryBackupSnapshot Take(CatalogSet set, CancellationToken token)
@@ -97,15 +97,15 @@ public static class ArchivistTransfer
                 foreach (var (file, _) in Kinds)
                     if (file == CatalogFolder.CatalogName || Path.Exists(Path.Combine(set.Folder, prefix + file)))
                         try { contents[file] = Take(prefix + file); }
-                        catch (FileNotFoundException error) { throw new InvalidDataException($"Katalog Archivistu „{entry.Name}“ na disku chybí.", error); }
+                        catch (FileNotFoundException error) { throw new InvalidDataException($"Katalog Heritage „{entry.Name}“ na disku chybí.", error); }
                 // The same complete check as the opening of the catalogue.
                 try { CatalogFolder.Check(contents); }
-                catch (MigrationException error) { throw new InvalidDataException($"Katalog Archivistu „{entry.Name}“ nelze zálohovat: {error.Message}", error); }
+                catch (MigrationException error) { throw new InvalidDataException($"Katalog Heritage „{entry.Name}“ nelze zálohovat: {error.Message}", error); }
             }
             // A rename of images keeps the turn from its journal to its end, so a journal that is here now has no running
             // owner: its rename was interrupted and the catalogue may name files that are not there.
             if (entries.FirstOrDefault(e => set.HasJournal(e.Id)) is { } unfinished)
-                throw new InvalidDataException($"Katalog Archivistu „{unfinished.Name}“ má nedokončené přejmenování obrázků. Vyřešte ho v Archivistu na stránce Nastavení.");
+                throw new InvalidDataException($"Katalog Heritage „{unfinished.Name}“ má nedokončené přejmenování obrázků. Vyřešte ho v Heritage na stránce Nastavení.");
             return BinaryBackupSnapshot.Create(set.Folder, JsonSerializer.SerializeToElement(new { storage = Format.Storage }), files, [], held, () => held.Holds);
 
             byte[] Take(string name)
@@ -116,7 +116,7 @@ public static class ArchivistTransfer
                 var input = BackupContentReader.OpenStableFile(path);
                 held.Files.Add(input);
                 CollectionSnapshot.RequireMainStream(path);
-                if (input.Length > StrictJson.MaxBytes) throw new InvalidDataException("Soubor katalogu Archivistu překračuje limit velikosti.");
+                if (input.Length > StrictJson.MaxBytes) throw new InvalidDataException("Soubor katalogu Heritage překračuje limit velikosti.");
                 byte[] bytes = new byte[input.Length];
                 input.ReadExactly(bytes);
                 files.Add(new(LogicalId(name), name, bytes.Length, LocalBackupFile.Identify(input.SafeFileHandle, path), StrictJson.Sha256(bytes), Deflate: true));
@@ -153,10 +153,10 @@ public static class ArchivistTransfer
 
         private static string[] RequireSelection(IReadOnlyList<DiskRestoreCandidate> candidates, RestoreMode mode)
         {
-            if (mode != RestoreMode.Replace) throw new InvalidDataException("Archivist lze obnovit v režimu Nahradit.");
+            if (mode != RestoreMode.Replace) throw new InvalidDataException("Heritage lze obnovit v režimu Nahradit.");
             var names = candidates.Select(c => ArchivistTransfer.MemberName(c.Seal.LogicalId)).ToArray();
             ValidateNames(names);
-            if (!names.Contains(CatalogSet.IndexName)) throw new InvalidDataException("V záloze Archivistu chybí seznam katalogů.");
+            if (!names.Contains(CatalogSet.IndexName)) throw new InvalidDataException("V záloze Heritage chybí seznam katalogů.");
             return names;
         }
 
@@ -177,31 +177,31 @@ public static class ArchivistTransfer
         {
             var names = RequireSelection(candidates, mode);
             PendingRenames.RequireNone(set);
-            if (resolutions.Count != 0) throw new InvalidDataException("Archivist nepodporuje volby sloučení.");
+            if (resolutions.Count != 0) throw new InvalidDataException("Heritage nepodporuje volby sloučení.");
             var incoming = new Dictionary<string, DiskRestoreCandidate>(StringComparer.Ordinal);
             for (int i = 0; i < names.Length; i++) incoming.Add(names[i], candidates[i]);
             IReadOnlyList<CatalogIdentity> entries;
             try
             {
                 entries = CatalogSet.Entries(CatalogSet.Parse(await Read(CatalogSet.IndexName).ConfigureAwait(false)));
-                if (names.Any(n => CatalogSet.Member(n) is { } m && entries.All(e => e.Id != m.Id))) throw new InvalidDataException("Záloha Archivistu obsahuje soubor bez katalogu.");
+                if (names.Any(n => CatalogSet.Member(n) is { } m && entries.All(e => e.Id != m.Id))) throw new InvalidDataException("Záloha Heritage obsahuje soubor bez katalogu.");
                 foreach (var entry in entries)
                 {
                     var contents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
                     foreach (var (file, _) in Kinds)
                         if (incoming.ContainsKey(set.Place(entry.Id).Prefix + file)) contents[file] = await Read(set.Place(entry.Id).Prefix + file).ConfigureAwait(false);
-                    if (!contents.ContainsKey(CatalogFolder.CatalogName)) throw new InvalidDataException($"V záloze chybí katalog Archivistu „{entry.Name}“.");
+                    if (!contents.ContainsKey(CatalogFolder.CatalogName)) throw new InvalidDataException($"V záloze chybí katalog Heritage „{entry.Name}“.");
                     CatalogFolder.Check(contents);
                 }
             }
-            catch (MigrationException error) { throw new InvalidDataException("Záloha Archivistu: " + error.Message, error); }
+            catch (MigrationException error) { throw new InvalidDataException("Záloha Heritage: " + error.Message, error); }
 
             var original = CollectionSnapshot.Read(this, LivePath, token);
             return new(original.Revision, Changes(original, entries, incoming), [], [new(recoveryRoot, candidates.Sum(c => c.Seal.Length), PreviewSpaceKind.Candidate)]);
 
             Task<byte[]> Read(string name) => incoming[name].ReadAsync(async (file, ct) =>
             {
-                if (file.Length > StrictJson.MaxBytes) throw new InvalidDataException("Soubor katalogu Archivistu překračuje limit velikosti.");
+                if (file.Length > StrictJson.MaxBytes) throw new InvalidDataException("Soubor katalogu Heritage překračuje limit velikosti.");
                 byte[] bytes = new byte[file.Length];
                 await file.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
                 return bytes;
@@ -227,7 +227,7 @@ public static class ArchivistTransfer
             return [.. result];
         }
 
-        private static InvalidOperationException DiskOnly() => new("Archivist vyžaduje diskovou obnovu Backup V2.");
+        private static InvalidOperationException DiskOnly() => new("Heritage vyžaduje diskovou obnovu Backup V2.");
         public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) => throw DiskOnly();
         public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => throw DiskOnly();
         public long Preflight(ReadOnlyMemory<byte> candidate) => throw DiskOnly();

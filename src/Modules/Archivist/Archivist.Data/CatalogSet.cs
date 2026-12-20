@@ -118,7 +118,7 @@ internal sealed class CatalogSet(string moduleDirectory)
     }
 
     private static MigrationException Damaged(string what, Exception? inner = null) =>
-        new("storeDamaged", what + " Archivist do něj nic nezapíše. Obnovte katalogy ze zálohy RadimNexusu.", inner);
+        new("storeDamaged", what + " Heritage do něj nic nezapíše. Obnovte katalogy ze zálohy RadimNexusu.", inner);
 
     private static byte[] ReadSmall(string path)
     {

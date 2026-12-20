@@ -48,7 +48,7 @@ public sealed partial class NativeCatalog
     }
 
     public static NativeCatalog Load(ReadOnlyMemory<byte> bytes) =>
-        Validated(StrictJson.Parse(bytes, MaxDepth) as JsonObject ?? throw new MigrationException("notNative", "Soubor není katalog Archivistu."));
+        Validated(StrictJson.Parse(bytes, MaxDepth) as JsonObject ?? throw new MigrationException("notNative", "Soubor není katalog Heritage."));
 
     /// <summary>
     /// A fresh copy of a document that was already loaded and validated. Only for bytes whose SHA-256 is the one of that
@@ -64,7 +64,7 @@ public sealed partial class NativeCatalog
 
     private static NativeCatalog Validated(JsonObject root)
     {
-        if (StrictJson.Text(root["format"]) != Format) throw new MigrationException("notNative", "Soubor není katalog Archivistu.");
+        if (StrictJson.Text(root["format"]) != Format) throw new MigrationException("notNative", "Soubor není katalog Heritage.");
         if (root["schemaVersion"] is not JsonValue version || version.GetValueKind() != JsonValueKind.Number || !int.TryParse(version.ToJsonString(), out int number) || number < 1)
             throw Invalid("schemaVersion");
         // A newer document is refused before anything else is read, so that an older module can never rewrite it.
@@ -88,7 +88,7 @@ public sealed partial class NativeCatalog
             throw Invalid(section);
     }
 
-    private static MigrationException Invalid(string part) => new("invalidNative", $"Katalog Archivistu má neplatnou část {part}.");
+    private static MigrationException Invalid(string part) => new("invalidNative", $"Katalog Heritage má neplatnou část {part}.");
 
     /// <summary>
     /// Rebuilds the imported document from the active records, the recorded identities and the quarantine. Valid for a catalogue

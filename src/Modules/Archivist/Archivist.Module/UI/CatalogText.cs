@@ -246,7 +246,7 @@ internal static partial class CatalogText
 
     public static string Origin(CatalogOrigin origin) => origin switch
     {
-        CatalogOrigin.Created => "založený v Archivistu", CatalogOrigin.AsImported => "importovaný, beze změn", _ => "importovaný, od importu změněný"
+        CatalogOrigin.Created => "založený v Heritage", CatalogOrigin.AsImported => "importovaný, beze změn", _ => "importovaný, od importu změněný"
     };
 
     public static ReportText Diagnostics(OpenCatalog open, CatalogIndex index, int unfinished, string media)
@@ -261,8 +261,8 @@ internal static partial class CatalogText
         if (catalog.Root["removed"] is JsonArray { Count: > 0 } removed) report.Pair("Smazáno zde", Records(removed.Count));
         report.Pair("Složka", open.Folder);
         report.Pair("Složka médií", media);
-        report.Warning("Katalog se zálohuje spolu s RadimNexusem, pokud je v záloze vybraný Archivist. Původní obrázky v záloze nejsou, zálohujte je v Nastavení → Záloha médií nebo sami.");
-        if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstal 1 nedokončený soubor" : $"zůstalo nedokončených souborů: {unfinished}")} po přerušené operaci. Archivist je nepoužívá.");
+        report.Warning("Katalog se zálohuje spolu s RadimNexusem, pokud je v záloze vybraný modul Heritage. Původní obrázky v záloze nejsou, zálohujte je v Nastavení → Záloha médií nebo sami.");
+        if (unfinished > 0) report.Muted($"Ve složce katalogů {(unfinished == 1 ? "zůstal 1 nedokončený soubor" : $"zůstalo nedokončených souborů: {unfinished}")} po přerušené operaci. Heritage je nepoužívá.");
         if (open.Report is { } facts) Import(report, facts);
         ConflictList(report, catalog.Conflicts);
         return report;

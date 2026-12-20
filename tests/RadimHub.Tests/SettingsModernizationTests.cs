@@ -241,9 +241,9 @@ internal static partial class RadimNexusTests
         Check(entries[2].Date is null && entries[2].Title == "", "Undated entry got a date");
         var sorted = ChangelogCatalog.Sort([entries[2], entries[1], entries[0], new("Y", "0.1.0", new(2026, 12, 15), "", [])]);
         Check(sorted.Select(e => e.Component + e.Version).SequenceEqual(["X1.2.0", "Y0.1.0", "X1.1.0", "X1.0.0"]), "Order");
-        // One list per component with a CHANGELOG.md of its own. Archivist has none before its first release.
-        string[] bundled = ["Backup", "Calendar", "Contracts", "Controls", "Core", "FileNaming", "ImageProcessing", "Integration", "Mastermind", "Memoir",
-            "Pathfinder", "Prism", "Profiles", "Restore", "Shell", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
+        // One list per component with a CHANGELOG.md of its own.
+        string[] bundled = ["ArchiveProcessing", "Backup", "Calendar", "Contracts", "Controls", "Core", "FileNaming", "Heritage", "ImageProcessing", "Integration", "Mastermind", "Memoir",
+            "Pathfinder", "Prism", "Profiles", "Restore", "Shell", "Singularity", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
         Check(ChangelogCatalog.Available().Order(StringComparer.Ordinal).SequenceEqual(bundled), "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
         var all = ChangelogCatalog.Load();
         Check(all.Count > 80 && all.All(e => !e.Lines.Any(l => l.Contains("Unreleased", StringComparison.OrdinalIgnoreCase))), "Loaded " + all.Count);
@@ -271,7 +271,7 @@ internal static partial class RadimNexusTests
                 components.Single(t => t.DisplayName == "Controls").Version == ComponentVersion.Of(typeof(FluentToggle)), "Component tiles");
             var modules = tiles.Where(t => t.Name.StartsWith("SettingsModule", StringComparison.Ordinal)).ToArray();
             Check(modules.Select(t => t.DisplayName).Order(StringComparer.Ordinal).SequenceEqual(
-                    ["Archivist", "Calendar", "Mastermind", "Memoir", "Pathfinder", "Prism", "Synapse"]) && modules.Single(t => t.DisplayName == "Pathfinder").Version ==
+                    ["Calendar", "Heritage", "Mastermind", "Memoir", "Pathfinder", "Prism", "Synapse"]) && modules.Single(t => t.DisplayName == "Pathfinder").Version ==
                 ComponentVersion.Of(typeof(RadimHub.Modules.Rozcestnik.RozcestnikModule)), "Module tiles " + string.Join(",", modules.Select(t => t.DisplayName)));
             Shot(form, screenshots, "set-d-overview-" + suffix);
             int columns = components.Select(t => t.Left).Distinct().Count();

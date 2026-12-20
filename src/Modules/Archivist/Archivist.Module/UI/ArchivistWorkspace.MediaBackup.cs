@@ -98,7 +98,7 @@ internal sealed partial class ArchivistWorkspace
         bool ready = look.State == RepositoryState.Ready;
         if (_frozen || !Confirm("Úložiště médií", ready ? "Připojit existující úložiště" : "Založit úložiště v prázdné složce", ready
                 ? [where, $"Úložiště založené {MediaText.When(look.CreatedUtc!.Value)} se jen připojí. Jeho zálohy zůstanou, i když vznikly na jiném počítači."]
-                : [where, "Archivist v ní založí vlastní strukturu. Zálohu potom spustíte sami, teď se nic nekopíruje."], MediaText.NotEncrypted, ready ? "Připojit" : "Založit", destructive: false)) { ShowMediaSettings(); return; }
+                : [where, "Heritage v ní založí vlastní strukturu. Zálohu potom spustíte sami, teď se nic nekopíruje."], MediaText.NotEncrypted, ready ? "Připojit" : "Založit", destructive: false)) { ShowMediaSettings(); return; }
         await RunMedia("Úložiště médií", ready ? "Připojuji úložiště" : "Zakládám úložiště", (_, _) =>
         {
             if (!ready) MediaRepository.Create(where).Dispose();
@@ -124,7 +124,7 @@ internal sealed partial class ArchivistWorkspace
     internal async Task VerifyMediaAsync()
     {
         if (MediaBlocked || _store.MediaBackup.Folder is not { } repository) return;
-        if (!Confirm("Ověřit úložiště", "Přečíst a ověřit celý obsah úložiště?", ["Archivist přečte všechny záznamy záloh a každý uložený objekt jednou a porovná ho s jeho SHA-256. U velkého úložiště nebo v síti to může trvat dlouho.",
+        if (!Confirm("Ověřit úložiště", "Přečíst a ověřit celý obsah úložiště?", ["Heritage přečte všechny záznamy záloh a každý uložený objekt jednou a porovná ho s jeho SHA-256. U velkého úložiště nebo v síti to může trvat dlouho.",
             "Zálohovat do úložiště mezitím nepůjde, s katalogy pracovat můžete."], "Ověření nic neopravuje ani nemaže.", "Ověřit", destructive: false)) return;
         RepositoryCheck? check = null;
         await RunMedia("Ověření úložiště médií", "Ověřuji úložiště", (token, progress) => MediaBackup.Verify(_store, repository, progress, token), done =>

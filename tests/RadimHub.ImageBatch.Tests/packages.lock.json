@@ -15,22 +15,28 @@
         "resolved": "15.1.0",
         "contentHash": "WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg=="
       },
+      "SharpZipLib": {
+        "type": "Transitive",
+        "resolved": "1.4.2",
+        "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
+      },
       "imageconverter.module": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Contracts": "[0.2.0, )",
-          "RadimHub.Controls": "[0.2.0, )",
+          "RadimHub.Contracts": "[0.3.0, )",
+          "RadimHub.Controls": "[0.6.0, )",
           "RadimHub.ImageDownloading": "[1.0.0, )",
-          "RadimHub.ImageProcessing": "[0.1.1, )",
-          "RadimHub.Profiles": "[1.0.0, )",
-          "RadimHub.Restore": "[1.0.1, )",
+          "RadimHub.ImageProcessing": "[0.3.0, )",
+          "RadimHub.Profiles": "[1.1.0, )",
+          "RadimHub.Restore": "[1.1.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },
       "radimhub.backup": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Storage": "[1.0.0, )"
+          "RadimHub.Storage": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, 1.4.2]"
         }
       },
       "radimhub.contracts": {
@@ -42,7 +48,7 @@
       "radimhub.core": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Contracts": "[0.2.0, )",
+          "RadimHub.Contracts": "[0.3.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },
@@ -52,15 +58,15 @@
       "radimhub.imagedownloading": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.FileNaming": "[1.0.0, )",
-          "RadimHub.ImageProcessing": "[0.1.1, )"
+          "RadimHub.FileNaming": "[1.1.0, )",
+          "RadimHub.ImageProcessing": "[0.3.0, )"
         }
       },
       "radimhub.imageprocessing": {
         "type": "Project",
         "dependencies": {
           "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
-          "RadimHub.FileNaming": "[1.0.0, )"
+          "RadimHub.FileNaming": "[1.1.0, )"
         }
       },
       "radimhub.profiles": {
@@ -72,7 +78,7 @@
       "radimhub.restore": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Backup": "[1.1.0, )",
+          "RadimHub.Backup": "[2.1.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },

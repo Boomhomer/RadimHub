@@ -86,7 +86,9 @@ internal static partial class BackupLab
         using (var shell = new LiveShell(source))
         {
             var v2 = shell.V2;
-            Require(v2.Engine.Registry.DefaultSelection.Contains(ArchivistModule.Id) && v2.Engine.Registry.DefaultSelection.Count == 8, "registrace Archivistu");
+            Require(v2.Engine.Registry.DefaultSelection.Contains(ArchivistModule.Id) && v2.Engine.Registry.DefaultSelection.Count == 9, "registrace Archivistu");
+            Require(v2.Engine.Registry.DefaultSelection.Select(V2Page.Caption).SequenceEqual(["Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar", "Memoir", "Mastermind", "Singularity", "Heritage"]) &&
+                v2.Engine.Registry.DefaultSelection.All(i => V2Page.Describe(i) != "rozsah nedoložen"), "názvy komponent: " + string.Join(", ", v2.Engine.Registry.DefaultSelection.Select(V2Page.Caption)));
             Step("prázdný profil");
             Require(Identity(Published(shell, ArchivistModule.Id)) is { Snapshot.CatalogIds.Count: 0 } empty && empty.Snapshot.Files.Single().Id == "index", "prázdný profil");
             old = Published(shell, [.. v2.Engine.Registry.DefaultSelection.Where(i => i is not (ArchivistModule.Id or BackupComponentIds.XmlFeedExplorer))]);
@@ -170,7 +172,7 @@ internal static partial class BackupLab
                 Require(Named("selection").Text.Contains("Původní obrázky v záloze nejsou", StringComparison.Ordinal), "upozornění na obrázky");
                 File.WriteAllBytes(file, good[..^9]);
                 Ui(async () => { await page.Export(); return true; });
-                Require(Named("publication").Text is var refused && refused.StartsWith("Záloha nevznikla. Katalog Archivistu „Příbor – pohlednice“", StringComparison.Ordinal), "důvod je vidět: " + Named("publication").Text);
+                Require(Named("publication").Text is var refused && refused.StartsWith("Záloha nevznikla. Katalog Heritage „Příbor – pohlednice“", StringComparison.Ordinal), "důvod je vidět: " + Named("publication").Text);
                 File.WriteAllBytes(file, good);
                 Ui(async () => { await page.Export(); return true; });
                 Require(Named("publication").Text.StartsWith("Záloha vytvořena", StringComparison.Ordinal), "po opravě: " + Named("publication").Text);

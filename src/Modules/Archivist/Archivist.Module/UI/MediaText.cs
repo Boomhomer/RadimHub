@@ -49,7 +49,7 @@ internal static class MediaText
     public static string Refusal(RepositoryState state) => state switch
     {
         RepositoryState.Foreign => "Ve složce jsou jiné soubory, proto v ní úložiště nevznikne. Nic se v ní nezměnilo. Vyberte jinou, prázdnou složku.",
-        RepositoryState.Newer => "Úložiště založila novější verze Archivistu. Tahle ho neumí, nic se v něm nezměnilo.",
+        RepositoryState.Newer => "Úložiště založila novější verze Heritage. Tahle ho neumí, nic se v něm nezměnilo.",
         RepositoryState.Damaged => "Úložiště má poškozený popis, proto se nepoužije. Vraťte soubor repository.json z jeho kopie. Nic se nezměnilo.",
         RepositoryState.Refused => "Tuhle složku nejde použít. Vede k ní odkaz, nebo není na místním, výměnném ani síťovém disku.",
         RepositoryState.NoAccess => "Ke složce není přístup.",
@@ -93,7 +93,7 @@ internal static class MediaText
         text.Pair("Volné místo", plan.FreeSpace is { } free ? Size(free) : "nejde zjistit");
         text.Pair("Čtení", plan.ReadEverything ? "s ověřením obsahu: přečtou se všechny originály a ověří se i všechny objekty, které záloha použije" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
         text.Pair("Katalogová záloha", $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
-        if (plan is { ReadEverything: true, HoldsObjects: false }) text.Muted("Úložiště je v síti. Archivist v něm nepozná, jestli se přečtený objekt ještě před koncem zálohy nezměnil, proto zálohu neoznačí za úplně ověřenou. Jistotu o obsahu dá Ověřit úložiště.");
+        if (plan is { ReadEverything: true, HoldsObjects: false }) text.Muted("Úložiště je v síti. Heritage v něm nepozná, jestli se přečtený objekt ještě před koncem zálohy nezměnil, proto zálohu neoznačí za úplně ověřenou. Jistotu o obsahu dá Ověřit úložiště.");
         if (plan.FreeSpace is { } space && space < plan.NewBytes) text.Warning("Místa nemusí být dost. Záloha se zastaví dřív, než by něco vzniklo jen zčásti.");
         if (!plan.Complete)
         {
@@ -114,7 +114,7 @@ internal static class MediaText
         }
         text.Section("Než začnete");
         text.Muted(NotEncrypted);
-        text.Muted("Během zálohy můžete v Archivistu pracovat, ale když změníte katalog, záloha se na konci odmítne. Změny obrázků z jiných programů Archivist pozná také, okamžitý snímek celého disku ale neumí.");
+        text.Muted("Během zálohy můžete v Heritage pracovat, ale když změníte katalog, záloha se na konci odmítne. Změny obrázků z jiných programů Heritage pozná také, okamžitý snímek celého disku ale neumí.");
         return text;
     }
 
@@ -184,7 +184,7 @@ internal static class MediaText
     }
 
     /// <summary>The files are there, only the note is not.</summary>
-    public const string RestoreNotNoted = "Stav obnovy se ale nepodařilo uložit, proto ji Archivist dál vede jako neuzavřenou. Zvolte Dokončit: soubory se jen zkontrolují a nic se nepřepíše.";
+    public const string RestoreNotNoted = "Stav obnovy se ale nepodařilo uložit, proto ji Heritage dál vede jako neuzavřenou. Zvolte Dokončit: soubory se jen zkontrolují a nic se nepřepíše.";
 
     /// <param name="left">What is still waiting after the cancellation.</param>
     public static string RestoreStopped(PendingMediaRestore? left) => left?.Stage switch
@@ -218,8 +218,8 @@ internal static class MediaText
         {
             text.Section("Teď obnovte katalogy");
             text.Text("1. Otevřete Nastavení RadimNexusu › Zálohování › Obnova.");
-            text.Text($"2. Vyberte tuhle zálohu, komponentu Archivist a režim Nahradit:\n   {archive}");
-            text.Text("3. Po restartu se vraťte do Nastavení Archivistu a potvrďte Připojit.");
+            text.Text($"2. Vyberte tuhle zálohu, komponentu Heritage a režim Nahradit:\n   {archive}");
+            text.Text("3. Po restartu se vraťte do Nastavení Heritage a potvrďte Připojit.");
             text.Muted("Dokud to neuděláte, obrázky zůstávají nepřipojené a současné katalogy beze změny.");
         }
         else text.Muted("K žádnému katalogu nejsou připojené. Když je chcete používat, nastavte u katalogu novou složku médií.");

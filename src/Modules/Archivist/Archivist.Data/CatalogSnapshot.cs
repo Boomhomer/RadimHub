@@ -73,7 +73,7 @@ public sealed record ArchivedCatalogs(Guid BackupId, DateTimeOffset CreatedUtc, 
         catch (BackupReadException error) { throw new InvalidDataException("Soubor není platná záloha RadimNexusu nebo je poškozený.", error); }
         if (backup.Components.FirstOrDefault(c => c.Id.Equals(ArchivistTransfer.ComponentId, StringComparison.OrdinalIgnoreCase)) is not { } component) return null;
         if (component.Status != BackupComponentStatus.Supported || backup.Warnings.Any(w => w.ComponentId.Equals(component.Id, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("Záloha nemá úplný nebo známý obsah Archivistu.");
+            throw new InvalidDataException("Záloha nemá úplný nebo známý obsah Heritage.");
         var data = backup.Data.ToDictionary(e => e.Name, StringComparer.Ordinal);
         return new(backup.BackupId, backup.CreatedUtc, ArchivistTransfer.ComponentId, new(component.PayloadVersion,
             component.Files.Select(f => new SnapshotFile(f.Id, ArchivistTransfer.MemberName(f.Id), data[f.Entry].Size, data[f.Entry].Sha256))));

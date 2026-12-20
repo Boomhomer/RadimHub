@@ -224,7 +224,7 @@ internal static partial class ArchivistTests
             asked = Answer(session, "Stay");
             // The Shell asks the module like this; its own message about the refusal would wait for a person.
             var closing = view.PrepareCloseAsync();
-            Pump(() => closing.IsCompleted); Check(asked() == 1 && closing.Result == "Archivist má rozepsaný záznam." && !view.IsDisposed && view.Editing, "closing the tab");
+            Pump(() => closing.IsCompleted); Check(asked() == 1 && closing.Result == "Heritage má rozepsaný záznam." && !view.IsDisposed && view.Editing, "closing the tab");
             session.Shell.Close(); Pump(() => asked() == 2); Application.DoEvents();
             Check(!session.Shell.IsDisposed && session.Shell.Visible && session.Shell.Enabled && view.Editing && view.Editor.IsDirty, "closing the application");
             asked = Answer(session, "Save"); session.Shell.Close(); Pump(() => session.Shell.IsDisposed);

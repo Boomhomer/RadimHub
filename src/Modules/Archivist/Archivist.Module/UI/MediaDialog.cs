@@ -33,7 +33,7 @@ internal sealed class MediaDialog : ArchivistDialog
         Row(Line($"Složka s originály obrázků pro katalog „{CatalogText.OneLine(catalog, 60)}“", muted: false));
         Row(_path);
         Row(_state);
-        Row(Line("Archivist odtud zobrazuje obrázky. Umístění si pamatuje jen na tomto počítači a do exportu katalogu se nepřenáší. Soubory ve složce mění jen na váš pokyn, když připojujete obrázek nebo sjednocujete názvy. Údaj „při importu nenalezen“ se změnou složky nezmění."), fill: true);
+        Row(Line("Heritage odtud zobrazuje obrázky. Umístění si pamatuje jen na tomto počítači a do exportu katalogu se nepřenáší. Soubory ve složce mění jen na váš pokyn, když připojujete obrázek nebo sjednocujete názvy. Údaj „při importu nenalezen“ se změnou složky nezmění."), fill: true);
         Buttons(close, _browse, _forget);
         CancelButton = close;
         _browse.Click += (_, _) => { if (pick(this) is { } folder) _ = Store(folder); };

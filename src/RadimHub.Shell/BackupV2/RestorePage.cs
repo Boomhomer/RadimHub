@@ -268,9 +268,9 @@ internal sealed partial class RestorePage : V2Page
     private string? ReplaceOnly => Mode != RestoreMode.Merge ? null
         : (Selection.Contains(MastermindModule.Id), Selection.Contains(ArchivistModule.Id)) switch
         {
-            (true, true) => "Mastermindu a Archivistu",
+            (true, true) => "Mastermindu a Heritage",
             (true, false) => "Mastermindu",
-            (false, true) => "Archivistu",
+            (false, true) => "Heritage",
             _ => null
         };
 

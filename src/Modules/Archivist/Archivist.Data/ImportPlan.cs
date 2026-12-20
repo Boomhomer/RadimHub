@@ -146,7 +146,7 @@ public sealed class ImportPlan
             {
                 JsonArray bare => new() { ["postcards"] = bare },
                 JsonObject o when o["postcards"] is JsonArray => o,
-                JsonObject o when StrictJson.Text(o["format"]) == NativeCatalog.Format => throw new MigrationException("alreadyNative", "Soubor už je katalog Archivistu, ne export 1.7.0."),
+                JsonObject o when StrictJson.Text(o["format"]) == NativeCatalog.Format => throw new MigrationException("alreadyNative", "Soubor už je katalog Heritage, ne export 1.7.0."),
                 _ => throw new MigrationException("notACatalogue", "Soubor nemá seznam záznamů postcards.")
             };
             int rootInput = Catalog.Count, rootAside = 0;

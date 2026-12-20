@@ -86,4 +86,87 @@ internal static partial class BackupLab
         Require(Directory.GetFiles(restored, "*", SearchOption.AllDirectories).All(f => File.GetLastWriteTimeUtc(f) == new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc)), "časy");
         Require(Tree(repository) == stored && MediaBackup.Verify(store, repository).Healthy, "úložiště zůstalo beze změny a v pořádku");
     }
+
+    /// <summary>
+    /// AR-09: a profile, an archive of Backup V2 and a repository of originals made by an earlier build, when the module was still
+    /// shown as Archivist. They are only copied; everything runs on the copies.
+    /// </summary>
+    internal static void ArchivistEarlierData(string folder, string earlier)
+    {
+        string root = Path.Combine(Path.GetFullPath(folder), Guid.NewGuid().ToString("N")), synthetic = Path.Combine(Path.GetFullPath(earlier), "synteticka-data"), profile = Path.Combine(Path.GetFullPath(earlier), "data", "Modules", "Archivist");
+        var upgraded = new LiveRoot(Path.Combine(root, "upgraded"));
+        var other = new LiveRoot(Path.Combine(root, "other"));
+        // The private permissions of the folders belong to the data: an upgrade keeps the profile in place, a plain copy would lose them.
+        void Folder(string from, string to)
+        {
+            if (Directory.Exists(to)) return;
+            if (to != root) Folder(Path.GetDirectoryName(from)!, Path.GetDirectoryName(to)!);
+            var given = new DirectoryInfo(from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (given.AreAccessRulesProtected) new DirectoryInfo(to).Create(Same(given)); else Directory.CreateDirectory(to);
+        }
+        static System.Security.AccessControl.DirectorySecurity Same(System.Security.AccessControl.DirectorySecurity given)
+        {
+            var same = new System.Security.AccessControl.DirectorySecurity();
+            same.SetSecurityDescriptorBinaryForm(given.GetSecurityDescriptorBinaryForm(), System.Security.AccessControl.AccessControlSections.Access);
+            return same;
+        }
+        void Copy(string from, string to)
+        {
+            Folder(from, to);
+            foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(to, Path.GetRelativePath(from, file));
+                Folder(Path.GetDirectoryName(file)!, Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy);
+                File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(file));
+            }
+        }
+        string module = upgraded.Paths.ModuleDirectory(ArchivistModule.Id), otherModule = other.Paths.ModuleDirectory(ArchivistModule.Id);
+        string photos = Path.Combine(root, "obrazky"), repository = Path.Combine(root, "uloziste"), archives = Path.Combine(root, "katalogove-zalohy"), restored = Path.Combine(root, "obnovene");
+        Copy(profile, module); Copy(Path.Combine(synthetic, "obrazky"), photos); Copy(Path.Combine(synthetic, "uloziste"), repository); Copy(Path.Combine(synthetic, "katalogove-zalohy"), archives);
+        Directory.CreateDirectory(Path.Combine(repository, "staging"));
+        Directory.CreateDirectory(restored);
+        string before = Tree(Path.Combine(module, "managed")), originals = Tree(photos);
+
+        Step("profil vytvořený pod názvem Archivist");
+        Require(module.EndsWith(Path.Combine("Modules", "Archivist"), StringComparison.Ordinal) && ArchivistModule.Id == "Archivist" && ArchivistTransfer.ComponentId == "Archivist", "identifikátor a složka se nezměnily");
+        var store = new CatalogStore(module);
+        Require(store.Problem == null && store.Names().SequenceEqual(["Sbírka"]) && store.Open("Sbírka").Catalog.Records.Count == 130, "katalog se otevřel: " + string.Join(", ", store.Names()));
+        Require(Tree(Path.Combine(module, "managed")) == before, "otevření nic nepřepsalo");
+        store.SetMediaFolder("Sbírka", photos); // the copies, not the folders of the earlier run
+        Require(store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, repository)), "připojení dřívějšího úložiště");
+
+        Step("dřívější úložiště originálů a katalogové zálohy");
+        Require(MediaRepository.Look(repository).State == RepositoryState.Ready && MediaBackup.Verify(store, repository).Healthy, "úložiště je čitelné a v pořádku");
+        MediaSnapshot[] snapshots;
+        using (var open = MediaRepository.Open(repository)) snapshots = [.. open.Snapshots().Select(s => s.Snapshot ?? throw new InvalidDataException(s.Problem))];
+        var files = Directory.GetFiles(archives, "RadimNexus-Archivist-*.rhbackup", SearchOption.AllDirectories).ToDictionary(f => Identity(f)!.BackupId);
+        var pairs = snapshots.Where(s => s.Complete && files.ContainsKey(s.CatalogBackup.BackupId)).ToArray();
+        Require(pairs.Length >= 2 && pairs.All(s => Identity(files[s.CatalogBackup.BackupId])!.Snapshot.Fingerprint == s.CatalogBackup.Fingerprint), $"dřívější dvojice záloh: {pairs.Length} z {snapshots.Length}");
+        using (var shell = new LiveShell(upgraded))
+        {
+            string archive = Pumped(() => Task.Run(() => shell.V2.ArchiveCatalogsAsync(archives, CancellationToken.None)));
+            Require(Path.GetFileName(archive).StartsWith("RadimNexus-Heritage-", StringComparison.Ordinal) && Identity(archive) is { ComponentId: "Archivist" }, "nová záloha: " + archive);
+            var plan = MediaBackup.Prepare(store, repository, archive);
+            Require(MediaBackup.Run(store, plan, plan.Id, false) is { NewObjects: 0, Snapshot.Complete: true }, "nová záloha do dřívějšího úložiště nic nekopíruje znovu");
+        }
+
+        Step("společná obnova z dřívější zálohy");
+        Seed(other, "Ponechat Calendar", HubTheme.Dark);
+        var target = new CatalogStore(otherModule);
+        var pair = pairs[0];
+        string old = files[pair.CatalogBackup.BackupId];
+        using (var shell = new LiveShell(other))
+        {
+            var plan = MediaRestore.Prepare(target, repository, pair.Id, pair.Trees.ToDictionary(t => t.Id, _ => restored), old);
+            Require(MediaRestore.Run(target, plan, plan.Id, false) is { Coordinated: true } done && done.Files == pair.Files.Count, "obnovené originály");
+            Restored(shell, Imported(shell, old));
+        }
+        var reopened = new CatalogStore(otherModule);
+        var connection = MediaConnection.Check(reopened);
+        Require(connection.Problems.Count == 0, "kontrola před připojením: " + string.Join(", ", connection.Problems));
+        MediaConnection.Connect(reopened, connection);
+        Require(CatalogSnapshot.OfStore(otherModule).Fingerprint == pair.CatalogBackup.Fingerprint && reopened.MediaFolder("Sbírka") == restored && MediaRestore.Pending(reopened) == null, "obnovený katalog a připojená média");
+        Require(Tree(photos) == originals, "originály beze změny");
+    }
 }

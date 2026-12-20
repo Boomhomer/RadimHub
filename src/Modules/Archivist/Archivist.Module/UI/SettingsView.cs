@@ -34,7 +34,7 @@ internal sealed partial class SettingsView : Panel
     public SettingsView()
     {
         Name = "ArchivistSettings";
-        AccessibleName = "Nastavení Archivistu";
+        AccessibleName = "Nastavení Heritage";
         Dock = DockStyle.Fill;
         AutoScroll = true;
         Margin = Padding.Empty;
@@ -48,13 +48,13 @@ internal sealed partial class SettingsView : Panel
         _dataState = State("DataState");
         Row(catalogues, "Složka", _data);
         Below(catalogues, _dataState);
-        Below(catalogues, Line("DataBackup", "Katalogy se zálohují spolu s RadimNexusem, pokud je v záloze vybraný Archivist."), whole: true);
+        Below(catalogues, Line("DataBackup", "Katalogy se zálohují spolu s RadimNexusem, pokud je v záloze vybraný modul Heritage."), whole: true);
 
         _renames = Section("Nedokončené přejmenování obrázků");
         _renames.Visible = false;
         _renamesState = State("RenamesState");
         Row(_renames, "Stav", _renamesState, Resolve);
-        Below(_renames, Line("RenamesNote", "Dokud se nevyřeší, katalogy nejde zálohovat ani obnovit ze zálohy. Archivist ho nejdřív zkusí bezpečně dokončit."), whole: true);
+        Below(_renames, Line("RenamesNote", "Dokud se nevyřeší, katalogy nejde zálohovat ani obnovit ze zálohy. Heritage ho nejdřív zkusí bezpečně dokončit."), whole: true);
 
         var media = Section("Složka médií otevřeného katalogu");
         _media = Box("Media", "Složka médií");
@@ -75,7 +75,7 @@ internal sealed partial class SettingsView : Panel
         _tilesState = State("TilesState");
         Row(cache, "Mapové podklady", _tiles);
         Below(cache, _tilesState);
-        Below(cache, Line("CacheNote", "Mezipaměť se nezálohuje. Archivist si ji kdykoli vytvoří znovu."), whole: true);
+        Below(cache, Line("CacheNote", "Mezipaměť se nezálohuje. Heritage si ji kdykoli vytvoří znovu."), whole: true);
 
         _backdrop = new WorkspaceBackdrop(this, ArchivistModule.Id);
         SizeChanged += (_, _) => Fit();

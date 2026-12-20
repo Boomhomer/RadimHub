@@ -578,7 +578,7 @@ internal static partial class MastermindTests
         Check(workspace.Document.Name == "Harmonogram");
 
         // Direct inspector content editing (no modal needed) + preserving pending edits across panel/focus switches
-        var noteBox = Children(workspace).OfType<TextBox>().Single(t => t.AccessibleName == "Poznámka");
+        var noteBox = Children(workspace).OfType<RichTextBox>().Single(t => t.Parent is RichNoteEditor);
         noteBox.Focus();
         noteBox.Text = "Česká poznámka";
         workspace.ToggleInspectorPanel();
@@ -676,7 +676,7 @@ internal static partial class MastermindTests
             reopened.Theme(false);
             Check(!reopened.CurrentLayoutPreferences.LibraryOpen && !reopened.CurrentLayoutPreferences.ShowGrid);
             reopened.ToggleLibraryPanel();
-            var list = Children(reopened).OfType<ListBox>().Single();
+            var list = Children(reopened).OfType<ListBox>().Single(l => l.Items.Count > 0 && l.Items[0] is LibraryEntry);
             Check(list.Items.Count == 1 && list.Items[0] is LibraryEntry { Group: "Výlety", Favorite: true } entry
                 && entry.Path == sample);
             reopened.BeginInvoke(() =>

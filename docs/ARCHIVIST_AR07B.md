@@ -126,7 +126,7 @@ Všechno je v Archivist → Nastavení → **Záloha médií**.
 
 **Obnova jen obrázků:** **Obnovit média…**, záloha z historie, nová prázdná složka, **Zkontrolovat**, **Obnovit**.
 
-**Obnova katalogů i obrázků** a řešení potíží jsou krok za krokem v [postupech obnovy](RECOVERY_OPERATIONS.md#obrázky-archivistu-ar-07b-zatím-nevydáno).
+**Obnova katalogů i obrázků** a řešení potíží jsou krok za krokem v [postupech obnovy](RECOVERY_OPERATIONS.md#obrázky-heritage).
 
 **Který archiv k záloze patří,** ukazuje Nastavení u poslední úplné zálohy a dialog obnovy u každé starší (název, čas, ID a otisk). Archivist hledá na posledním známém místě a pozná ho podle ID a otisku, nikdy podle názvu. Přesunutý archiv stačí jednou vybrat.
 
@@ -367,3 +367,4 @@ Zvlášť se zkusilo držet otevřených 60 000 souborů najednou, tedy celý li
 - **Rozhodnutí:** R3 a R4 platí beze změny, R1, R2 a R5 zůstávají otevřené. Verze modulu zůstává 0.0.0, vydání nebylo schváleno.
 - **`main`:** větev s ním sloučená není. Rozbor konfliktů a doporučené řešení je v [AR-08, kapitola 9](ARCHIVIST_AR08.md#10-integrace-s-main).
 - **Další krok:** nezávislé review oprav z kapitoly 11, potom zkouška se skutečným izolovaným NAS.
+- **Navázalo:** review skončilo GO a modul vyšel jako [Heritage 1.0.0](ARCHIVIST_AR09.md). Zkouška na skutečném NAS zbývá.

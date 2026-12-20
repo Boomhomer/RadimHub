@@ -81,7 +81,7 @@ public static class MediaBackup
         try
         {
             return ArchivedCatalogs.ReadAsync(path, token).GetAwaiter().GetResult()
-                ?? throw new MigrationException("archiveWithoutArchivist", "Vybraná záloha neobsahuje katalogy Archivistu. Vyberte jinou nebo vytvořte novou.");
+                ?? throw new MigrationException("archiveWithoutArchivist", "Vybraná záloha neobsahuje katalogy Heritage. Vyberte jinou nebo vytvořte novou.");
         }
         catch (InvalidDataException error) { throw new MigrationException("archiveInvalid", "Vybraná katalogová záloha není platná: " + error.Message, error); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { throw new MigrationException("archiveMissing", "Katalogová záloha na zadaném místě není.", error); }

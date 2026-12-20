@@ -10,7 +10,7 @@ using RadimHub.Shell.BackupV2;
 using RadimHub.Shell.UI;
 
 /// <summary>
-/// The published candidate of AR-09-REVIEW-FIX: the real EXE behind its own guard, started by its launchers. The first profile makes a
+/// The published candidate of AR-09: the real EXE behind its own guard, started by its launchers. The first profile makes a
 /// catalogue, its backup on the real page of manual backups and then backups of the originals; the second profile restores both
 /// together, the EXE restarts itself and the restored folder is connected. Both profiles have to be empty before.
 /// </summary>
@@ -19,7 +19,7 @@ internal static partial class ArchivistTests
     private const string RootVariable = "RADIMHUB_AR09_ROOT", TestVariable = "RADIMHUB_AR09_TEST", DataVariable = "RADIMHUB_AR09_DATA", TurnVariable = "RADIMHUB_AR09_TURN";
     private const string CandidateCatalog = "Sbírka", LocalCatalog = "Místní";
 
-    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-09-REVIEW-FIX: published candidate", () =>
+    internal static void RegisterPublished(Action<string, Action> run, string launcher, string evidence) => run("AR-09: published candidate", () =>
     {
         launcher = Path.GetFullPath(launcher);
         evidence = Path.GetFullPath(evidence);
@@ -300,7 +300,7 @@ internal static partial class ArchivistTests
             {
                 var paths = (HubPaths)AppContext.GetData(RadimHub.Shell.Program.IsolatedDataRoot)!;
                 Check(string.Equals(paths.Root, Environment.GetEnvironmentVariable(RootVariable), StringComparison.OrdinalIgnoreCase) && paths.Root.EndsWith("-obnova", StringComparison.Ordinal) == turn is 2 or 3, "another root " + paths.Root);
-                Check(shell.Text.Contains("Archivist AR-09-REVIEW-FIX · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
+                Check(shell.Text.Contains("Heritage AR-09 · izolovaný profil", StringComparison.Ordinal), "title " + shell.Text);
                 Check(successor ? turn == 2 : true, "an unexpected restart");
                 All(shell).OfType<ModuleCard>().Single(c => c.Module.Id == "Archivist").PerformClick();
                 var view = All(shell).OfType<ArchivistWorkspace>().Single();
@@ -382,7 +382,7 @@ internal static partial class ArchivistTests
                     (page, tabs) = await BackupPage<RestorePage>(shell, 2);
                     await page.Preview(false);
                     string plan = All(page).OfType<Label>().Single(l => l.Name == "plan").Text;
-                    Check(plan.Contains("Archivist  •  přidat 1, změnit 0, odstranit 1, zachovat 0", StringComparison.Ordinal), plan + All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text);
+                    Check(plan.Contains("Heritage  •  přidat 1, změnit 0, odstranit 1, zachovat 0", StringComparison.Ordinal), plan + All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text);
                     var confirm = All(page).OfType<CheckBox>().Single(c => c.Name == "confirm");
                     page.ScrollControlIntoView(confirm);
                     await Task.Delay(400);

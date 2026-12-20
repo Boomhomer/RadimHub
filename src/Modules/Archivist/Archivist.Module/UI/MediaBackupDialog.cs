@@ -33,7 +33,7 @@ internal sealed class MediaBackupDialog : ArchivistDialog
         _archive.ReadOnly = true;
         _archive.PlaceholderText = "Záloha katalogů, ke které obrázky patří";
         _archive.Dock = DockStyle.Fill;
-        _status = Note(create == null ? "Vyberte aktuální zálohu RadimNexusu, která obsahuje Archivist." : "Obrázky se ukládají ke konkrétnímu stavu katalogů. Vytvořte novou katalogovou zálohu, nebo vyberte aktuální.");
+        _status = Note(create == null ? "Vyberte aktuální zálohu RadimNexusu, která obsahuje Heritage." : "Obrázky se ukládají ke konkrétnímu stavu katalogů. Vytvořte novou katalogovou zálohu, nebo vyberte aktuální.");
         _status.Name = "ArchivistMediaBackupStatus";
         _status.Margin = new(0, 6, 0, 2);
         Row(Note("Katalogová záloha", muted: false));

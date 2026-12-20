@@ -585,6 +585,12 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
         }
+        else if (args is ["--archivist-backup", var earlierFolder, "--earlier", var earlier])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("AR-09: profil, zálohy a úložiště médií z doby názvu Archivist", () => BackupLab.ArchivistEarlierData(earlierFolder, earlier));
+        }
         else if (args is ["--archivist-backup", var archivistFolder, ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

@@ -447,7 +447,7 @@ public sealed class CatalogStore
     };
 
     private static MigrationException EvidenceChanged() => new("evidenceChanged", "Údaje o původu katalogu se nesmí měnit. Nic nebylo uloženo.");
-    internal static MigrationException ChangedOutside() => new("changedOutside", "Soubory katalogu se od otevření změnily mimo Archivist. Nic nebylo zapsáno, otevřete katalog znovu.");
+    internal static MigrationException ChangedOutside() => new("changedOutside", "Soubory katalogu se od otevření změnily mimo Heritage. Nic nebylo zapsáno, otevřete katalog znovu.");
     private static MigrationException Redirected(Exception error) => new("pathRefused", "Složka katalogu je odkaz nebo není na místním disku, proto se nepoužije.", error);
 
     private static MigrationException Occupied(Exception error) => new("storeBusy", StoreBusyException.Text + " Nic se nezměnilo, zkuste to za chvíli znovu.", error);
