@@ -144,3 +144,31 @@ Změny po běhu se týkají ostatních režimů, bez opakování velkého testu.
 
 **Předání A3** Release a matrix prošly po opravě PAX a rozlišení nesolidního RAR.
 Negativní šifrovaný a multipart vzorek PASS znamená odmítnutí. Zbývá A4–A6.
+
+## AT-A4 – bezpečnost a portable
+
+Argumenty build -Separate, security -Separate, portable -Separate. První rebuild do out
+narazil na zámek Probe.dll běžícího benchmarku. Oddělený security-out prošel bez varování.
+Harness vypisuje pozorování (ACCEPTED znamená přijetí změny, PASS u „ran mutations“
+jen dokončení experimentu). Návratový kód procesu není bezpečnostní verdikt.
+
+|Pokus|Výsledek a hranice|
+|---|---|
+|ZIP Preflight|PASS pro 12 neplatných názvů včetně traversal, absolutních, UNC, ADS, zařízení, tečky a mezery, 4 kolize case, NFC, soubor/adresář a předek, Unix link a Windows reparse bit, šifrovaný ZIP. Žádné otevření jména z archivu. Nepokrývá všechny aliasy ani typy ostatních formátů.|
+|Limity|PASS počet 2 a součet UTF-8 názvů 8 B odmítnuty, až po načtení indexu. Skutečný limit 5000 B zastavil 2 MiB po 4096 B před dalším zápisem, nezávisle na deklaraci. FAIL tvrdý limit paměti před parsováním, celá metadata a poměr neprokázány.|
+|ZIP mutace|PASS zkrácení, nepodporovaná metoda, multipart a neznámý formát odmítnuty. FAIL změna dat Store, lokálního jména, CRC centrálního adresáře i deklarované délky o bajt bez chyby při čtení 2 MiB. Nutný preflight a vlastní kontrola délky a CRC.|
+|TAR|PASS odmítnutí symlink, hardlink a FIFO. FAIL změna hlavičky PAX prošla. Změna dat čitelná, TAR nemá datový checksum. Nehlásit integritu.|
+|GZIP a TGZ|PASS odmítnutí změněného CRC GZIP a dat TGZ, obecná chyba bez spolehlivého rozlišení metody. FAIL odstranění 6 koncových bajtů obou přijato. Dva členy daly 4 MiB bez hranic, multi zakázat, dokud nelze prokázat jediný úplný člen.|
+|TBZ, TXZ, TZST|První dvě PASS pro změnu uprostřed i zkrácení o 6 B, TZST PASS zkrácení, FAIL změna uprostřed bez chyby. Ani dobrý wrapper negarantuje bezpečnou strukturu TAR.|
+|RAR|FAIL odebrání posledních 6 B ze všech tří pozitivních vzorků přijato. To nedokládá poškození obsahu, ale chybí důkaz úplnosti. RAR4 link rozpoznat z módu, ne pouze z LinkTarget.|
+|7Z|PASS zkrácení nesolidního, FAIL změna uprostřed přijata. U solid změna náhodných dat rovněž prošla, u opakovaného vzoru došlo při Dispose → SkipEntry k IndexOutOfRangeException v LZMA OutWindow.GetByte. První běh skončil výjimkou, opakování se zachycením v harnessu potvrdilo FAIL.|
+|Solid limity|17 435 B 7z -ms=on -md=1m, dva soubory po 2 MiB. PASS sink zastavil už první mezikrok při 8192 B. FAIL nelze omezit interní SkipEntry při Dispose. Požadovaný slovník 1 MiB prošel navzdory testovací hranici 64 KiB, ReaderOptions nemá takový strop. 164 744 B alokací vlákna při plném čtení není měření slovníku ani špička.|
+|Zrušení|Po 65 536 B za běhu včetně uzavření a kontroly odstranění vlastního stagingu ZIP 1,129 ms, solid 7Z 4,390 ms. PASS kooperativně mezi bloky, NOT RUN přerušení uvnitř zablokovaného Read. Bez garance latence u cizích dat.|
+|Portable|PASS lokální x64 bez zvýšení oprávnění s prázdným PATH uvnitř procesu a bez volání CLI pro ZIP, TAR, 7Z, TGZ, TBZ, TZST. Framework-dependent, bez síťových operací prototypu. Čistý stroj bez SDK/runtime a nezávislé odpojení sítě NOT RUN.|
+
+Žádná extrakce do cíle, testované položky pouze do hashe nebo jediného vlastního CreateNew
+souboru s úklidem ve finally. Matrix a bench používají známá data bez ochrany pro cizí vstupy.
+Cílové reparse body, atomická publikace, TOCTOU a výpadek procesu patří až do AT-B2.
+
+**Předání A4** Experiment dokončen s uvedenými FAIL, žádný bezpečný obecný extraktor.
+Benchmark A5 spuštěn v odděleném procesu na stejném PC, výsledky zatím neuzavřeny.

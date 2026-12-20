@@ -1,4 +1,4 @@
-﻿param([ValidateSet("setup","build","audit","matrix","zip64","security","bench")][string]$Mode="build")
+﻿param([ValidateSet("setup","build","audit","matrix","zip64","security","bench","portable")][string]$Mode="build", [switch]$Separate)
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot/../.."
 if ((git rev-parse --show-toplevel) -ne (Get-Location).Path.Replace('\','/') -or (git branch --show-current) -ne 'feature/archive-tool-lite'){throw 'worktree'}
@@ -64,6 +64,7 @@ if($Mode -in 'setup','matrix','security','zip64'){
         Get-PinnedFile $n "https://raw.githubusercontent.com/libarchive/libarchive/03036ffa409a2aa1c5bbad35be2202641a040fda/libarchive/test/$n" $fixtures[$k]
     }
 }
+$out=if($Separate){"$a/security-out"}else{"$a/out"}
 $proj="$PSScriptRoot/Probe.csproj"
 if($Mode -eq 'setup'){
     & $dotnet nuget verify --all "$a/$pkg" --certificate-fingerprint 1F4B311D9ACC115C8DC8018B5A49E00FCE6DA8E2855F9F014CA6F34570BC482D
@@ -71,12 +72,12 @@ if($Mode -eq 'setup'){
 }
 if($Mode -in 'setup','build','audit'){
     $source=if($Mode -eq 'audit'){'https://api.nuget.org/v3/index.json'}else{$a}
-    & $dotnet restore $proj --source $source --artifacts-path "$a/out" --locked-mode
+    & $dotnet restore $proj --source $source --artifacts-path "$out" --locked-mode
     if($LASTEXITCODE){throw 'restore'}
-    if($Mode -eq 'audit'){$env:ArtifactsPath="$a/out"; & $dotnet package list --project $proj --no-restore --vulnerable --include-transitive --source $source}
-    else{& $dotnet build $proj -c Release --artifacts-path "$a/out" --no-restore --disable-build-servers}
+    if($Mode -eq 'audit'){$env:ArtifactsPath=$out; & $dotnet package list --project $proj --no-restore --vulnerable --include-transitive --source $source}
+    else{& $dotnet build $proj -c Release --artifacts-path "$out" --no-restore --disable-build-servers}
 }else{
     Set-Location $a
-    & $dotnet "$a/out/bin/Probe/release/Probe.dll" $Mode | Tee-Object "$a/$Mode.log"
+    & $dotnet "$out/bin/Probe/release/Probe.dll" $Mode | Tee-Object "$a/$Mode.log"
 }
 if($LASTEXITCODE){throw $Mode}

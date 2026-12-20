@@ -26,6 +26,18 @@ internal static partial class Probe
         {
             case "zip64": Large(); break;
             case "matrix": Matrix(); break;
+            case "bench": Benchmark(); break;
+            case "security": Security(); break;
+            case "portable":
+                Environment.SetEnvironmentVariable("PATH", "");
+                foreach (string fmt in new[] { "tar", "zip", "7z", "tgz", "tbz", "tzst" })
+                {
+                    using var m = new MemoryStream();
+                    Pack(fmt, 2, Sample, m);
+                    Verify(fmt, new MemoryStream(m.ToArray()), Sample);
+                    Console.WriteLine(fmt + " offline PASS");
+                }
+                break;
             default: throw new ArgumentException();
         }
     }
