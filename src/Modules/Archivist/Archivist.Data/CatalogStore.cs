@@ -180,8 +180,9 @@ public sealed class CatalogStore
     /// <summary>R4: the mode of the media backup on this computer. A new profile starts with the catalogue only.</summary>
     public MediaBackupSettings MediaBackup => _settings.MediaBackup;
 
-    /// <summary>Remembers the choice. It starts nothing and removes nothing; the backup of the media itself comes with AR-07B.</summary>
-    internal bool SetMediaBackup(MediaBackupSettings value) => _settings.SetMediaBackup(value);
+    /// <summary>Remembers the choice. It starts nothing and neither copies, moves nor removes anything, see <see cref="MediaBackup"/>.</summary>
+    /// <returns>False when it could not be written; then the former choice is valid.</returns>
+    public bool SetMediaBackup(MediaBackupSettings value) => _settings.SetMediaBackup(value);
 
     /// <summary>The folder with the originals as the user chose it for this catalogue. It may not exist now.</summary>
     public string? MediaFolder(string catalog) => IdOf(catalog) is { } id ? _settings.MediaFolder(id) : null;
@@ -401,6 +402,29 @@ public sealed class CatalogStore
     }
 
     internal CatalogSet Set => _set;
+    internal LocalSettings Local => _settings;
+
+    /// <summary>
+    /// The saved state of all catalogues, held against a change, a rename of images (R3) and a restore until the result is
+    /// disposed. It is for short checks; nobody may copy originals or make an archive of Backup V2 under it.
+    /// </summary>
+    internal IDisposable Hold(out CatalogSnapshot snapshot, CancellationToken token)
+    {
+        var gate = Enter();
+        try { return new Held(CatalogSnapshot.Hold(ModuleDirectory, out snapshot, token), gate); }
+        catch (Exception error)
+        {
+            gate?.Dispose();
+            if (error is InvalidDataException) throw new MigrationException("catalogsUnavailable", error.Message, error);
+            if (error is IOException or UnauthorizedAccessException) throw Busy(error);
+            throw;
+        }
+    }
+
+    private sealed class Held(IDisposable snapshot, IDisposable? gate) : IDisposable
+    {
+        public void Dispose() { try { snapshot.Dispose(); } finally { gate?.Dispose(); } }
+    }
 
     private void Replace(StoreLease? held, OpenCatalog open, byte[] bytes, CancellationToken token)
     {

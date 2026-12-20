@@ -8,6 +8,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RadimHub.Archivist;
 
+/// <summary>What an opened file says about itself. The times are in units of 100 ns since 1601 UTC, as the system keeps them.</summary>
+/// <param name="Changed">The last change of the content or of any property. It moves also when a program puts the time of the content back; 0 when the file system has none.</param>
+internal readonly record struct FileFacts(uint Volume, ulong File, long Length, long Modified, long Changed);
+
 /// <summary>
 /// Opens files and folders without following links and compares every opened object with the path it was asked for. An owned
 /// object is later renamed or deleted through its handle, so the operation cannot hit something else of the same name.
@@ -116,7 +120,7 @@ internal static class FileHandle
     private static void Rename(SafeFileHandle handle, string target, int kind, uint flags)
     {
         // FILE_RENAME_INFO: flags, no root folder, length in bytes, name.
-        byte[] name = Encoding.Unicode.GetBytes(@"\\?\" + target), info = new byte[24 + name.Length];
+        byte[] name = Encoding.Unicode.GetBytes(Native(target)), info = new byte[24 + name.Length];
         BitConverter.GetBytes(flags).CopyTo(info, 0);
         BitConverter.GetBytes(name.Length).CopyTo(info, 16);
         name.CopyTo(info, 20);
@@ -129,10 +133,67 @@ internal static class FileHandle
         return (info.Volume, ((ulong)info.IndexHigh << 32) | info.IndexLow);
     }
 
+    /// <summary>The form for the system without its own changes and length limit. A network path \\server\share has a form of its own.</summary>
+    internal static string Native(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+
+    // The root of a drive or of a share may come with or without its last backslash.
+    private static bool Same(string final, string path) => final.TrimEnd('\\').Equals(Native(path).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What the system calls the folder: a letter of a network drive becomes its \\server\share.</summary>
+    internal static string FinalPath(string folder)
+    {
+        using var handle = Open(folder, 0x80, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
+        var buffer = new StringBuilder(32768);
+        uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+        if (length == 0 || length >= buffer.Capacity) throw new PathRefusedException("alias");
+        string final = buffer.ToString();
+        return final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final[8..] : final[4..];
+    }
+
+    /// <summary>The identity of a folder without asking for its content and without following a link at its end.</summary>
+    internal static (uint, ulong) FolderIdentity(string path)
+    {
+        using var handle = Open(path, 0x80, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
+        if ((Information(handle).Attributes & (uint)FileAttributes.Directory) == 0) throw new PathRefusedException("notAFolder");
+        return Identity(handle);
+    }
+
+    /// <summary>An existing file to be renamed or deleted through the handle. Nobody writes it meanwhile.</summary>
+    internal static SafeFileHandle Owned(string path)
+    {
+        var handle = Open(path, GenericRead | Delete, FileShare.Read, FileMode.Open, Sequential);
+        try { RequireFile(handle, path); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>A lock file that others may read, but not open for writing. The system or the server lets it go when the owner ends, whatever way.</summary>
+    internal static SafeFileHandle OwnerLock(string path)
+    {
+        var handle = Open(path, GenericRead | GenericWrite, FileShare.Read, FileMode.OpenOrCreate, 0);
+        try { RequireFile(handle, path); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>For reading what somebody else may be writing.</summary>
+    internal static SafeFileHandle ReadShared(string path)
+    {
+        var handle = Open(path, GenericRead, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, 0);
+        try { RequireFile(handle, path); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    internal static FileFacts Facts(SafeFileHandle handle)
+    {
+        var info = Information(handle);
+        byte[] basic = new byte[40];
+        long changed = GetFileInformationByHandleEx(handle, 0, ref basic[0], basic.Length) ? BitConverter.ToInt64(basic, 24) : 0;
+        return new(info.Volume, ((ulong)info.IndexHigh << 32) | info.IndexLow, ((long)info.SizeHigh << 32) | info.SizeLow, info.Write, changed);
+    }
+
     private static SafeFileHandle Open(string path, uint access, FileShare share, FileMode mode, uint flags)
     {
         // A folder or a folder link is opened as well, so that it is refused for what it is and not as a missing permission.
-        var handle = CreateFileW(@"\\?\" + path, access, share, 0, mode, OpenReparsePoint | BackupSemantics | flags, 0);
+        var handle = CreateFileW(Native(path), access, share, 0, mode, OpenReparsePoint | BackupSemantics | flags, 0);
         if (!handle.IsInvalid) return handle;
         int error = Marshal.GetLastWin32Error();
         handle.Dispose();
@@ -161,7 +222,7 @@ internal static class FileHandle
         var buffer = new StringBuilder(path.Length + 64);
         uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
         if (length == 0) return null;
-        return length < buffer.Capacity && buffer.ToString().Equals(@"\\?\" + path, StringComparison.OrdinalIgnoreCase);
+        return length < buffer.Capacity && Same(buffer.ToString(), path);
     }
 
     // A short 8.3 name or any other alias ends elsewhere than the text says and is refused as well.
@@ -169,7 +230,7 @@ internal static class FileHandle
     {
         var buffer = new StringBuilder(expected.Length + 64);
         uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
-        if (length == 0 || length >= buffer.Capacity || !buffer.ToString().Equals(@"\\?\" + expected, StringComparison.OrdinalIgnoreCase)) throw new PathRefusedException("alias");
+        if (length == 0 || length >= buffer.Capacity || !Same(buffer.ToString(), expected)) throw new PathRefusedException("alias");
     }
 
     private static FileInformation Information(SafeFileHandle handle) =>
@@ -191,6 +252,9 @@ internal static class FileHandle
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int kind, ref byte info, int length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, ref byte info, int length);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint length, uint flags);
 }

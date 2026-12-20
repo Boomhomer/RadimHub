@@ -37,6 +37,9 @@ public sealed record MediaBackupSettings(MediaBackupMode Mode, string? Folder)
     public static readonly MediaBackupSettings Default = new(MediaBackupMode.CatalogOnly, null);
 }
 
+/// <param name="Damaged">The objects that were missing or damaged.</param>
+public sealed record MediaCheckNote(DateTime AtUtc, bool Healthy, IReadOnlyList<string> Damaged);
+
 public enum MediaFolderState { NotSet, Available, Missing, Refused, NoAccess }
 
 /// <summary>
@@ -105,6 +108,46 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
         });
     }
 
+    // ---- AR-07B: notes of the media backup and restore ------------------------------------------------------------------
+
+    private JsonObject? Backup => Read()["mediaBackup"] as JsonObject;
+    private static JsonObject BackupOf(JsonObject note) { if (note["mediaBackup"] is not JsonObject backup) note["mediaBackup"] = backup = []; return backup; }
+
+    /// <summary>The operation of this profile that writes into a repository, or that was interrupted there. Only it may be cleaned up.</summary>
+    internal string? MediaOperation(string repository) => Backup?["operation"] is JsonObject one && StrictJson.Text(one["repository"]) == repository ? StrictJson.Text(one["id"]) : null;
+    internal bool SetMediaOperation(string repository, string? operation) => Write(note =>
+    {
+        if (operation == null) BackupOf(note).Remove("operation"); else BackupOf(note)["operation"] = new JsonObject { ["repository"] = repository, ["id"] = operation };
+    });
+
+    /// <summary>The last complete check of a repository by this profile. A found defect must stay visible until another check is better.</summary>
+    internal MediaCheckNote? MediaCheck(string repository) => Backup?["check"] is JsonObject check && StrictJson.Text(check["repository"]) == repository && MediaSnapshot.Time(StrictJson.Text(check["atUtc"])) is { } at && check["damaged"] is JsonArray damaged
+        ? new(at, StrictJson.Kind(check["healthy"]) == JsonValueKind.True, [.. damaged.Select(StrictJson.Text).OfType<string>().Where(MediaSnapshot.IsHash)]) : null;
+    internal bool SetMediaCheck(string repository, MediaCheckNote value) => Write(note => BackupOf(note)["check"] = new JsonObject
+    {
+        ["repository"] = repository, ["atUtc"] = MediaSnapshot.Time(value.AtUtc), ["healthy"] = value.Healthy, ["damaged"] = new JsonArray([.. value.Damaged.Take(1000).Select(d => (JsonNode)d)])
+    });
+
+    /// <summary>Where the user found a moved archive of Backup V2. Only a help for looking; the archive is verified each time.</summary>
+    internal string? MediaArchive(Guid backup) => StrictJson.Text((Backup?["archives"] as JsonObject)?[backup.ToString("N")]);
+    internal bool SetMediaArchive(Guid backup, string path) => MediaArchive(backup) == path || Write(note =>
+    {
+        if (BackupOf(note)["archives"] is not JsonObject archives) BackupOf(note)["archives"] = archives = [];
+        archives[backup.ToString("N")] = path;
+    });
+
+    internal JsonObject? MediaRestore => (Read()["mediaRestore"] as JsonObject)?.DeepClone() as JsonObject;
+    internal bool SetMediaRestore(JsonObject? value) => Write(note => { if (value == null) note.Remove("mediaRestore"); else note["mediaRestore"] = value.DeepClone(); });
+
+    /// <summary>All the folders in one step.</summary>
+    internal bool SetMediaFolders(IReadOnlyDictionary<string, string> values) => Write(note =>
+    {
+        if (note["mediaFolders"] is not JsonObject folders) note["mediaFolders"] = folders = [];
+        foreach (var (catalog, folder) in values) folders[catalog] = folder;
+    });
+
+    /// <summary>Every noted folder with originals, also of a catalogue that cannot be read now.</summary>
+    internal IReadOnlyList<string> MediaFolders => Read()["mediaFolders"] is JsonObject folders ? [.. folders.Select(f => StrictJson.Text(f.Value)).OfType<string>().Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase)] : [];
     internal string? MediaFolder(string catalog) => StrictJson.Text((Read()["mediaFolders"] as JsonObject)?[catalog]);
 
     internal bool SetMediaFolder(string catalog, string? folder) => Write(note =>

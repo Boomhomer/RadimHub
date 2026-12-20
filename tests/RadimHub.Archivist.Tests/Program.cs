@@ -15,6 +15,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var child] && child.StartsWith("--media-", StringComparison.Ordinal)) return MediaChild(child);
         string? work = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         if (work == null || !Directory.Exists(work)) { Console.Error.WriteLine("Provide an existing test work directory on a local fixed drive. Options: --bench, --save-profile=<export>"); return 2; }
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
@@ -22,7 +23,7 @@ internal static partial class Program
         if (args.Contains("--bench")) { Bench(work); return 0; }
         if (args.FirstOrDefault(a => a.StartsWith("--save-profile=", StringComparison.Ordinal)) is { } profile) { SaveProfile(work, profile[15..]); return 0; }
 
-        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests, .. ImageLayerTests, .. MapGeoTests, .. LabelPrintTests, .. BackupTests, .. TurnTests, .. JournalTests];
+        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests, .. ImageLayerTests, .. MapGeoTests, .. LabelPrintTests, .. BackupTests, .. TurnTests, .. JournalTests, .. MediaBackupTests];
         int failed = 0, skipped = 0;
         string? only = args.FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         if (only != null) tests = [.. tests.Where(t => t.Name.Contains(only, StringComparison.Ordinal))];
