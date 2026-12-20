@@ -39,27 +39,32 @@ internal sealed partial class ArchiveToolWorkspace
         _extractList.Columns.Add("Cesta", 360);
         _extractList.Columns.Add("Stav", 160);
 
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 6) };
-        tools.Controls.AddRange([_extAdd, _extRemove, _extClear]);
+        var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 0, 0, 4) };
+        tools.Controls.AddRange([_extAdd, _extRemove, _extClear, _extractRun, _extOpenResult]);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 6, 0, 6) };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 2, 0, 4) };
         opts.Controls.AddRange([
             MakeLabel("Cíl:"), _extOutputMode, _extOutputDir, _extBrowseDir,
             MakeLabel("Kolize:"), _extConflict
         ]);
 
-        var runBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 4, 0, 6) };
-        runBar.Controls.AddRange([_extractRun, _extOpenResult]);
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        split.RowStyles.Add(new(SizeType.Percent, 55));
+        split.RowStyles.Add(new(SizeType.Percent, 45));
+        split.Controls.Add(_extractList, 0, 0);
+        split.Controls.Add(_extPlanAndResult, 0, 1);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 210, Panel2MinSize = 110 };
-        split.Panel1.Controls.Add(_extractList);
-        split.Panel2.Controls.Add(_extPlanAndResult);
-
-        _extractPage.Controls.Add(split);
-        _extractPage.Controls.Add(runBar);
-        _extractPage.Controls.Add(opts);
-        _extractPage.Controls.Add(tools);
-        _extractPage.Controls.Add(_extractProfiles);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.Controls.Add(_extractProfiles, 0, 0);
+        layout.Controls.Add(tools, 0, 1);
+        layout.Controls.Add(opts, 0, 2);
+        layout.Controls.Add(split, 0, 3);
+        _extractPage.Controls.Add(layout);
 
         _extAdd.Click += (_, _) => AddExtractArchivesDialog();
         _extRemove.Click += (_, _) => RemoveSelectedExtractInputs();
@@ -80,7 +85,9 @@ internal sealed partial class ArchiveToolWorkspace
         EventHandler onChange = (_, _) =>
         {
             if (_extSyncing) return;
-            _extOutputDir.Enabled = _extBrowseDir.Enabled = _extOutputMode.SelectedIndex == 1;
+            bool custom = _extOutputMode.SelectedIndex == 1;
+            _extOutputDir.Visible = _extBrowseDir.Visible = custom;
+            _extOutputDir.Enabled = _extBrowseDir.Enabled = custom;
             _extractProfiles.NotifyFormChanged();
             RefreshExtractPlanPreview();
         };
@@ -88,6 +95,7 @@ internal sealed partial class ArchiveToolWorkspace
         _extOutputDir.TextChanged += onChange;
         _extConflict.SelectedIndexChanged += onChange;
 
+        _extOutputDir.Visible = _extBrowseDir.Visible = false;
         _extOutputDir.Enabled = _extBrowseDir.Enabled = false;
         RefreshExtractUi();
     }
@@ -105,7 +113,9 @@ internal sealed partial class ArchiveToolWorkspace
             _extOutputMode.SelectedIndex = p.OutputMode == OutputLocationMode.CustomDirectory ? 1 : 0;
             _extOutputDir.Text = p.CustomOutputDirectory ?? "";
             _extConflict.SelectedIndex = Math.Max(0, Array.IndexOf(ConflictChoices, p.ConflictPolicy));
-            _extOutputDir.Enabled = _extBrowseDir.Enabled = p.OutputMode == OutputLocationMode.CustomDirectory;
+            bool custom = p.OutputMode == OutputLocationMode.CustomDirectory;
+            _extOutputDir.Visible = _extBrowseDir.Visible = custom;
+            _extOutputDir.Enabled = _extBrowseDir.Enabled = custom;
         }
         finally { _extSyncing = false; }
         RefreshExtractPlanPreview();

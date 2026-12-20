@@ -29,8 +29,10 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
         _applyToForm = applyToForm;
         Name = namePrefix + "ProfileBar";
         AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         WrapContents = true;
-        Dock = DockStyle.Top;
+        Dock = DockStyle.Fill;
+        Margin = Padding.Empty;
         Padding = new Padding(0, 0, 0, 6);
 
         _combo.Name = namePrefix + "ProfileCombo";

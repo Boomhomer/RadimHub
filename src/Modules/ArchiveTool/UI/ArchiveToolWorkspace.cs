@@ -29,7 +29,7 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     private readonly ModuleNavigationItem _navVerify = new("Ověřit", "\uE73E") { Name = "SingularityNavVerify" };
     private readonly Label _sidebarFooter = new() { Text = "ZIP / ZIP64 · Store & Deflate", Font = new Font("Segoe UI", 8.5f), UseMnemonic = false };
 
-    private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+    private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
     private readonly TableLayoutPanel _recoveryBanner = new() { Name = "SingularityRecoveryBanner", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Visible = false, Padding = new(14, 8, 14, 8), Margin = new(14, 10, 14, 0) };
     private readonly Label _recoveryText = new() { Name = "SingularityRecoveryText", AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left };
     private readonly FluentButton _recoveryBtn = new() { Name = "SingularityRecoveryOpen", Text = "Zotavit…", Primary = true, Size = new(104, 30) };
@@ -277,6 +277,27 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         if (AskCodePageOverride != null) return AskCodePageOverride(archivePath);
         using var dlg = new CodePageDialog(archivePath, _dark);
         return dlg.ShowDialog(FindForm()) == DialogResult.OK ? dlg.SelectedCodePage : null;
+    }
+
+    internal static void RenderArtworkSheet(Bitmap sheet)
+    {
+        var id = RadimHub.VisualIdentity.ModuleIdentity.For("ArchiveTool");
+        if (id.Motif != RadimHub.VisualIdentity.ModuleMotif.Singularity)
+            throw new InvalidOperationException("ArchiveTool motif must be Singularity.");
+        using var g = Graphics.FromImage(sheet);
+        g.Clear(Color.FromArgb(24, 28, 36));
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(16, 16, 120, 92), id.Motif, id.Ink(true), id.AccentFor(true), RadimHub.VisualIdentity.ArtworkMode.Hero);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(160, 24, 64, 64), id.Motif, id.Ink(true), id.AccentFor(true), RadimHub.VisualIdentity.ArtworkMode.Compact);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(248, 44, 20, 20), id.Motif, id.Ink(true), id.AccentFor(true), RadimHub.VisualIdentity.ArtworkMode.Compact);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(290, 16, 120, 92), id.Motif, id.Ink(true), id.AccentFor(true), RadimHub.VisualIdentity.ArtworkMode.Background);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.DrawMono(g, new RectangleF(430, 32, 48, 48), id.Motif, Color.White, Color.Black);
+
+        using var lightBg = new SolidBrush(Color.FromArgb(245, 247, 250));
+        g.FillRectangle(lightBg, 0, 130, sheet.Width, sheet.Height - 130);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(16, 146, 120, 92), id.Motif, id.Ink(false), id.AccentFor(false), RadimHub.VisualIdentity.ArtworkMode.Hero);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(160, 154, 64, 64), id.Motif, id.Ink(false), id.AccentFor(false), RadimHub.VisualIdentity.ArtworkMode.Compact);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(248, 174, 20, 20), id.Motif, id.Ink(false), id.AccentFor(false), RadimHub.VisualIdentity.ArtworkMode.Compact);
+        RadimHub.VisualIdentity.ModuleArtworkDrawing.Draw(g, new RectangleF(290, 146, 120, 92), id.Motif, id.Ink(false), id.AccentFor(false), RadimHub.VisualIdentity.ArtworkMode.Background);
     }
 
     internal static void OpenInExplorer(string path)

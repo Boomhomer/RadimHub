@@ -17,7 +17,7 @@ internal sealed partial class ArchiveToolWorkspace
     private readonly Label _verifyNote = new()
     {
         Text = "Ověření kontroluje strukturu ZIP/ZIP64, rozbalené délky a CRC32 všech položek bez zápisu na disk. CRC32 není kryptografická autenticita ani striktní bitová validace read-ahead okna Deflate (.NET 10).",
-        AutoSize = true, UseMnemonic = false, Dock = DockStyle.Bottom, Padding = new(0, 6, 0, 0)
+        AutoSize = false, Height = 44, UseMnemonic = false, Dock = DockStyle.Bottom, Padding = new(0, 6, 0, 0)
     };
 
     private void BuildVerifyPage()
@@ -27,12 +27,14 @@ internal sealed partial class ArchiveToolWorkspace
         _verifyList.Columns.Add("Cesta", 360);
         _verifyList.Columns.Add("Stav", 160);
 
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 6) };
+        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new(0, 0, 0, 6) };
         tools.Controls.AddRange([_verAdd, _verRemove, _verClear, _verifyRun]);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 220, Panel2MinSize = 110 };
-        split.Panel1.Controls.Add(_verifyList);
-        split.Panel2.Controls.Add(_verifyReport);
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        split.RowStyles.Add(new(SizeType.Percent, 55));
+        split.RowStyles.Add(new(SizeType.Percent, 45));
+        split.Controls.Add(_verifyList, 0, 0);
+        split.Controls.Add(_verifyReport, 0, 1);
 
         _verifyPage.Controls.Add(split);
         _verifyPage.Controls.Add(tools);

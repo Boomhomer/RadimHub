@@ -392,10 +392,10 @@ Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt
 | ID | Požadavek | Stav |
 | --- | --- | --- |
 | RH-046 | SQLite referenční databáze EAN → interní ID Heliosu; až bude efektivní TXT/CSV export | Odloženo |
-| RH-048 | Singularity 1.0 (ArchiveTool) | ZIP/ZIP64, AT-A uzavřeno, AT-B (B1+B2) dokončeno na pracovní větvi (čeká na review) |
+| RH-048 | Singularity 1.0 (ArchiveTool) | ZIP/ZIP64, AT-A uzavřeno, AT-B i AT-C (modul, integrace, izolovaný kandidát) dokončeny na pracovní větvi (čeká na review) |
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
-RH-048 – Singularity 1.0 pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md) uzavřeno, [AT-B](SINGULARITY_AT_B.md) (B1 + B2: bezpečná tvorba, ověření, extrakce a dávky) dokončeno a předáno k nezávislému review. Další formáty odloženy. AT-C a vydání vyžadují nový souhlas.
+RH-048 – Singularity 1.0 pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md) uzavřeno, [AT-B](SINGULARITY_AT_B.md) (B1 + B2) i [AT-C](SINGULARITY_AT_C.md) (nativní modul `ArchiveTool`, 4 stránky, profily, Backup V2, `AT-B-RV-01`/`RV-02`, izolovaný kandidát) dokončeny na větvi `feature/archive-tool-lite` a předány k nezávislému review. Další formáty odloženy. Merge do `main` a vydání 1.0 vyžadují samostatný souhlas.
 Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
 
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.

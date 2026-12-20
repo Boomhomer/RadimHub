@@ -15,14 +15,14 @@ internal sealed partial class ArchiveToolWorkspace
     private readonly FluentButton _compRemove = new() { Name = "SingularityCompRemove", Text = "Odebrat", Size = new(86, 32) };
     private readonly FluentButton _compClear = new() { Name = "SingularityCompClear", Text = "Vyčistit", Size = new(84, 32) };
 
-    private readonly FluentComboBox _compLevel = new() { Name = "SingularityCompLevel", DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
-    private readonly FluentComboBox _compMode = new() { Name = "SingularityCompMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
+    private readonly FluentComboBox _compLevel = new() { Name = "SingularityCompLevel", DropDownStyle = ComboBoxStyle.DropDownList, Width = 128 };
+    private readonly FluentComboBox _compMode = new() { Name = "SingularityCompMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 158 };
     private readonly FluentCheckBox _compKeepRoot = new() { Name = "SingularityCompKeepRoot", Text = "Zachovat kořen složky", Checked = true, AutoSize = true };
-    private readonly FluentComboBox _compOutputMode = new() { Name = "SingularityCompOutputMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-    private readonly FluentTextBox _compOutputDir = new() { Name = "SingularityCompOutputDir", Width = 220, PlaceholderText = "Vlastní výstupní složka (NTFS)…" };
-    private readonly FluentButton _compBrowseDir = new() { Name = "SingularityCompBrowseDir", Text = "Vybrat…", Size = new(82, 30) };
-    private readonly FluentTextBox _compArchiveName = new() { Name = "SingularityCompArchiveName", Width = 200, PlaceholderText = "Název archivu (.zip)" };
-    private readonly FluentComboBox _compConflict = new() { Name = "SingularityCompConflict", DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
+    private readonly FluentComboBox _compOutputMode = new() { Name = "SingularityCompOutputMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 136 };
+    private readonly FluentTextBox _compOutputDir = new() { Name = "SingularityCompOutputDir", Width = 180, PlaceholderText = "Vlastní složka (NTFS)…" };
+    private readonly FluentButton _compBrowseDir = new() { Name = "SingularityCompBrowseDir", Text = "Vybrat…", Size = new(76, 30) };
+    private readonly FluentTextBox _compArchiveName = new() { Name = "SingularityCompArchiveName", Width = 160, PlaceholderText = "Název archivu (.zip)" };
+    private readonly FluentComboBox _compConflict = new() { Name = "SingularityCompConflict", DropDownStyle = ComboBoxStyle.DropDownList, Width = 156 };
     private readonly FluentButton _compressRun = new() { Name = "SingularityCompressRun", Text = "Vytvořit ZIP", Primary = true, Size = new(134, 34), Enabled = false };
     private readonly FluentButton _compOpenResult = new() { Name = "SingularityCompOpenResult", Text = "Otevřít složku", Size = new(122, 34), Visible = false };
     private readonly TextBox _compPlanAndResult = new() { Name = "SingularityCompPlan", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle };
@@ -53,10 +53,10 @@ internal sealed partial class ArchiveToolWorkspace
         _compressList.Columns.Add("Cesta", 320);
         _compressList.Columns.Add("Stav", 120);
 
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 6) };
-        tools.Controls.AddRange([_compAddFiles, _compAddFolder, _compRemove, _compClear]);
+        var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 0, 0, 4) };
+        tools.Controls.AddRange([_compAddFiles, _compAddFolder, _compRemove, _compClear, _compressRun, _compOpenResult]);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 6, 0, 6) };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 2, 0, 4) };
         opts.Controls.AddRange([
             MakeLabel("Úroveň:"), _compLevel,
             MakeLabel("Režim:"), _compMode,
@@ -66,18 +66,23 @@ internal sealed partial class ArchiveToolWorkspace
             MakeLabel("Kolize:"), _compConflict
         ]);
 
-        var runBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 4, 0, 6) };
-        runBar.Controls.AddRange([_compressRun, _compOpenResult]);
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        split.RowStyles.Add(new(SizeType.Percent, 58));
+        split.RowStyles.Add(new(SizeType.Percent, 42));
+        split.Controls.Add(_compressList, 0, 0);
+        split.Controls.Add(_compPlanAndResult, 0, 1);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 220, Panel2MinSize = 110 };
-        split.Panel1.Controls.Add(_compressList);
-        split.Panel2.Controls.Add(_compPlanAndResult);
-
-        _compressPage.Controls.Add(split);
-        _compressPage.Controls.Add(runBar);
-        _compressPage.Controls.Add(opts);
-        _compressPage.Controls.Add(tools);
-        _compressPage.Controls.Add(_compressProfiles);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.Controls.Add(_compressProfiles, 0, 0);
+        layout.Controls.Add(tools, 0, 1);
+        layout.Controls.Add(opts, 0, 2);
+        layout.Controls.Add(split, 0, 3);
+        _compressPage.Controls.Add(layout);
 
         _compAddFiles.Click += (_, _) => AddCompressFilesDialog();
         _compAddFolder.Click += (_, _) => AddCompressFolderDialog();
@@ -137,6 +142,7 @@ internal sealed partial class ArchiveToolWorkspace
     private void UpdateCompressControlVisibility()
     {
         bool custom = _compOutputMode.SelectedIndex == 1;
+        _compOutputDir.Visible = _compBrowseDir.Visible = custom;
         _compOutputDir.Enabled = _compBrowseDir.Enabled = custom;
         _compArchiveName.Enabled = _compMode.SelectedIndex == 0;
     }

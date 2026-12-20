@@ -48,11 +48,14 @@ internal static class HubComponents
         [paths.Root, RozcestnikTransfer.StorageDirectory(rozcestnikFile)];
 
     /// <summary>Central profile management families of the production modules.</summary>
-    public static SettingsFamily[] Families(ImageConverterServices imageConverter, ArchiveToolServices archiveTool) =>
+    public static SettingsFamily[] Families(ImageConverterServices imageConverter, ArchiveToolServices? archiveTool = null) =>
     [
         new(BackupComponentIds.ImageConverter, "Profily konverze", imageConverter.Library),
-        new(ArchiveToolModule.Id, "Singularity – komprese", archiveTool.CompressLibrary),
-        new(ArchiveToolModule.Id, "Singularity – extrakce", archiveTool.ExtractLibrary)
+        .. archiveTool is null ? Array.Empty<SettingsFamily>() :
+        [
+            new SettingsFamily(ArchiveToolModule.Id, "Singularity – komprese", archiveTool.CompressLibrary),
+            new SettingsFamily(ArchiveToolModule.Id, "Singularity – extrakce", archiveTool.ExtractLibrary)
+        ]
     ];
 }
 

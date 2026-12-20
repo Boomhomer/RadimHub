@@ -6,10 +6,13 @@ Pouze ZIP/ZIP64, Store a Deflate v .NET 10. Úrovně Bez komprese, Rychlá,
 Normální (výchozí) a Vysoká. Bez přepisu, šifrování, multipart, SFX a editace.
 [AT-A](SINGULARITY_AT_A.md) odhalilo mezery v integritě, vynucení limitů a licencích.
 Schválené [AT-B](SINGULARITY_AT_B.md) (B1 + B2) zavádí jediný vlastní preflight, ověřené
-čtení/tvorbu ZIP a bezpečnou extrakci se stagingem a dávkami; dokončeno a předáno k nezávislému review.
+čtení/tvorbu ZIP a bezpečnou extrakci se stagingem a dávkami.
+Schválené [AT-C](SINGULARITY_AT_C.md) dokončuje nativní modul `RadimHub.ArchiveTool` (4 stránky,
+profily, Backup V2, procedurální artwork, oprava `AT-B-RV-01`, dokumentace `AT-B-RV-02`) a izolovaného
+kandidáta na větvi `feature/archive-tool-lite`; předáno k nezávislému review (verdikt CONDITIONAL GO).
 Původní širší matice, další providery, jejich ovládání a testy v následujícím návrhu
 jsou odloženy. Toto rozhodnutí má přednost před historickými body včetně § 9 a § 12.
-AT-C, integrace, release i další formáty vyžadují nový souhlas.
+Merge do `main`, vydání 1.0 i případné další formáty vyžadují nový souhlas.
 **Pracovní větev (návrh):** `feature/archive-tool-lite`  
 **Cílový dokument repozitáře:** `docs/ARCHIVE_TOOL_LITE.md`  
 **Platforma:** Windows x64, .NET 10, WinForms, portable distribuce RadimHubu.  

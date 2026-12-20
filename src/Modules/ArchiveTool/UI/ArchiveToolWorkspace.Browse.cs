@@ -47,7 +47,7 @@ internal sealed partial class ArchiveToolWorkspace
 
     private void BuildBrowsePage()
     {
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 6) };
+        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new(0, 0, 0, 6) };
         tools.Controls.AddRange([_browseOpenBtn, _browseUpBtn, _browseSearch, _browseExtractAll, _browseExtractSel, _browseVerify, _browseReveal]);
 
         _browseList.Columns.Add("Název", 220);
@@ -58,9 +58,11 @@ internal sealed partial class ArchiveToolWorkspace
         _browseList.Columns.Add("Cesta", 240);
         _browseList.Columns.Add("Stav", 100);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 200, Panel1MinSize = 130, Panel2MinSize = 260 };
-        split.Panel1.Controls.Add(_browseTree);
-        split.Panel2.Controls.Add(_browseList);
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        split.ColumnStyles.Add(new(SizeType.Absolute, 210));
+        split.ColumnStyles.Add(new(SizeType.Percent, 100));
+        split.Controls.Add(_browseTree, 0, 0);
+        split.Controls.Add(_browseList, 1, 0);
 
         _browsePage.Controls.Add(split);
         _browsePage.Controls.Add(_browseBreadcrumb);

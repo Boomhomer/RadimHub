@@ -37,7 +37,10 @@ public sealed class RecoveryStore
     public RecoveryStore(string directory)
     {
         DirectoryPath = Absolute(directory);
-        using var parent = Native.HoldParent(DirectoryPath, requireNtfs: true);
+        string root = Path.GetPathRoot(DirectoryPath)!;
+        var drive = new DriveInfo(root);
+        Require(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS",
+            $"Úložiště zotavení musí ležet na místním pevném disku NTFS ({root}).", Problem.Unsupported);
     }
 
     internal string PathFor(Guid operation) => Path.Combine(DirectoryPath, $"{operation:N}.recovery.json");
