@@ -4,7 +4,9 @@ Stav: **20. 12. 2026** · Větev: `feature/archivist-audit` · Výchozí commit:
 
 Nezávislé review commitu `e04d463` skončilo **NO-GO** se třemi nálezy. Oprava AR-07A-REVIEW-FIX je popsaná v [kapitole 13](#13-ar-07a-review-fix).
 
-Autorský verdikt po opravě: **GO k opakovanému nezávislému review**. **AR-07B není zahájena** a vyžaduje samostatné schválení.
+Opakované review commitu `ba277f8` uzavřelo RV-01 a RV-03 a našlo poslední nález RV-04. Jeho oprava AR-07A-REVIEW-FIX-02 je v [kapitole 14](#14-ar-07a-review-fix-02).
+
+Autorský verdikt po opravě: **GO k závěrečnému nezávislému review**. **AR-07B není zahájena** a vyžaduje samostatné schválení.
 
 Dokument je pro uživatele (kapitoly 1, 2 a 8), nezávislé review a autora AR-07B.
 
@@ -307,6 +309,8 @@ Rozdíly jsou menší než rozptyl mezi běhy, zhoršení se neprokázalo. Čís
 
 ### 13.7 Kandidát po opravě
 
+> Platí pro commit `ba277f8`. Aktuální kandidát je v [kapitole 14.5](#145-kandidát).
+
 Kandidát `artifacts/ar07a/candidate` je znovu publikovaný z opraveného kódu, spouštěcí soubory i ochrana `RADIMHUB_AR07A_ROOT` zůstaly. SHA-256 `RadimHub.Shell.exe`: `8e4d6565c6939c79cc0cff9675372a5a517f0e2f03fa366e926baf9860a84ee1`.
 
 Na skutečném EXE a skutečných stránkách prošlo, jen se syntetickými daty:
@@ -327,10 +331,102 @@ Snímky jsou v `artifacts/ar07a/evidence`. Git je ani kandidáta nepřenáší.
 - Programy mimo RadimNexus tah nerespektují. Katalog před nimi chrání zámky souborů a kontrola změny, originály jen kontroly R3.
 - **Fyzický tisk a měření (AR-06C): NOT RUN.**
 
+## 14. AR-07A-REVIEW-FIX-02
+
+Schválené zadání: uzavřít nález **AR07A-RV-04 (vysoká závažnost)**, nedostatečnou validaci zotavovacího žurnálu R3. Formát a manifest Backup V2, sdílené limity, veřejné kontrakty obnovy, R3 a R4 se nemění, R1, R2 a R5 zůstávají otevřené.
+
+### 14.1 Příčina
+
+1. Zotavení četlo žurnál shovívavě. Chybějící nebo neplatný seznam `entries` se bral jako prázdný, neplatné položky se přeskočily a chybějící stav se doplnil. Poškozený žurnál tak mohl vyjít jako „nic k řešení“.
+2. Žurnál se potom smazal a s ním jediný doklad o nedokončeném přejmenování. Obnova a záloha se tím odblokovaly.
+3. Selhání mazání se potlačilo, takže zotavení ohlásilo úspěch, i když žurnál zůstal na disku.
+
+### 14.2 Oprava
+
+**Žurnál se čte celý, nebo vůbec** (`RenameJournal.Read`). Kontrola proběhne před otevřením složky médií a před jakoukoli změnou:
+
+| Oblast | Požadavek |
+| --- | --- |
+| Soubor | Platný JSON bez opakovaných názvů, jen známé údaje |
+| Verze | Přesně 1 nebo 2 |
+| Identita | Název katalogu a složka médií, obojí musí souhlasit s otevřeným katalogem |
+| Seznam | Přítomný, správného typu, ve verzi 2 neprázdný, bez opakovaných položek |
+| Položka | Záznam, strana obrázku, cesty ve stejné složce, nový název odpovídá cestě, známý stav, který odpovídá druhu přesunu, dočasný název u změny velikosti písmen, označení součásti a strany |
+| SHA-256 | Platný u **každé** položky, jinak se neprovede nic |
+
+Při jakékoli vadě se zotavení odmítne s konkrétní příčinou. Žurnál, katalog, originály i blokace zálohy a obnovy zůstanou beze změny. Uživatel pak může v Archivist → Nastavení → Vyřešit… žurnál po potvrzení odložit do `managed/set-aside`. Je to dosavadní mechanismus z kapitoly 13.2, nový nevznikl.
+
+**Pravdivý výsledek.** `Resolved` platí jen tehdy, když spolu soubory a katalog souhlasí **a** žurnál je pryč. Když ho nejde smazat:
+
+- sladěná data zůstanou, nic se nevrací,
+- hlášení řekne, že obrázky a katalog souhlasí, zotavení ale není dokončené, a který soubor uvolnit,
+- odložení se nenabízí, protože není co rozhodovat. Stejné tlačítko zotavení zopakuje a jen dokončí smazání.
+
+Totéž platí pro konec samotného přejmenování, které mělo stejnou vadu: výsledek teď nese `RecoveryPending`. Nečitelný (držený) žurnál se už neoznačuje za poškozený.
+
+Pořadí zámků z kapitoly 13.1 se nezměnilo.
+
+### 14.3 Historické žurnály
+
+| Žurnál | Kdo ho zapsal | Chování |
+| --- | --- | --- |
+| Verze 2 | AR-06A od `429b007` dosud | Zotaví se jako dřív |
+| Verze 1 s položkami | první AR-06A `5292e1e`, bez SHA-256 | Automaticky se nezotaví, stejně jako dřív. Nově zůstane i bajtově beze změny, dříve se přepsal do verze 2 |
+| Verze 1 s prázdným seznamem | zapisoval se před prvním přesunem | Uzavře se jako dřív, není to poškození. Hlášení nově upozorní na Diagnostiku, viz riziko v 14.6 |
+
+Verze 2 prázdný seznam nikdy nezapisuje, takže ho zotavení odmítne.
+
+### 14.4 Testy
+
+Autorské testy v Release win-x64, **nenahrazují nezávislé review**. Nově naměřeno na opraveném kódu, pokud není uvedeno jinak.
+
+| Sada | Výsledek |
+| --- | --- |
+| `RadimHub.Archivist.Tests` celé (R3, zotavení AR-06A, AR-07A, RV-01 až RV-04) | **181/181 PASS**, z toho 5 nových `AR07A-RV-04` |
+| `--archivist-backup`, nově poškozený žurnál v náhledu i při potvrzení obnovy, odložení a obnova | PASS |
+| `--archivist`: UI včetně řešení a odložení poškozeného žurnálu a drženého žurnálu | **70/70 PASS** |
+| `--archivist-published`: skutečný kandidát, viz 14.5 | PASS |
+| `RadimHub.Restore.Tests` | 51/51 PASS. První běh skončil 47/51: pracovní složka neměla soukromá přístupová práva, která testy vyžadují ([postup](BACKUP_FORMAT_V2_07A.md)). Po jejich nastavení prošla celá sada |
+| `RadimHub.Backup.Tests` | 34/34 PASS |
+| `RadimHub.Backup.Compatibility.Tests` | PASS |
+| `--backup-v2-lab boundary` | **FAIL**, starší a nesouvisející. Převzato z kapitoly 13.5, znovu nespuštěno, dotčený kód se nezměnil |
+| Ostatní scénáře `--backup-v2-lab`, Mastermind, sdílené nastavení, výkon 3 000 a 10 000 záznamů | **NOT RUN**, oprava mění jen čtení žurnálu R3 a hlášení Archivistu |
+| Fyzický tisk a měření (AR-06C) | **NOT RUN** |
+| Úplná regrese RadimHubu | **NOT RUN**, ostatní moduly nemají změněný kód |
+
+Přeskočený test: žádný.
+
+**Důkaz zachování dat.** Test poškodí žurnál přerušeného přejmenování 53 způsoby. Dva originály přitom mají nové názvy, třetí dočasný a katalog ještě staré, takže ztráta žurnálu by byla skutečnou škodou. Po každém odmítnutí se porovná celý profil i složka médií: názvy, časy a SHA-256. Nakonec se vrátí původní žurnál a přejmenování se dokončí beze ztráty.
+
+**Selhání mazání** nevyvolává simulace, ale skutečně držený soubor a soubor jen pro čtení. Zotavení se opakuje s drženým i uvolněným žurnálem.
+
+Ověřeno i obráceně: s původním shovívavým čtením i s potlačeným selháním mazání nové testy selžou.
+
+### 14.5 Kandidát
+
+Kandidát v `artifacts/ar07a/candidate` je znovu publikovaný, spouštěcí soubory i ochrana `RADIMHUB_AR07A_ROOT` zůstaly. SHA-256 `RadimHub.Shell.exe`: `fdb43d2d60813c332f1013ac498c63fc6d17df552c2014c0915e6c8cd160c9f4`.
+
+Na skutečném EXE a skutečných stránkách prošlo, jen se syntetickými daty:
+
+1. start, import katalogu a jeho záloha,
+2. druhý profil s přerušeným přejmenováním a žurnálem bez seznamu položek: **obnova odmítnuta**, nic se nezměnilo,
+3. Nastavení → Vyřešit…: dialog uvedl příčinu, **Zrušit** nechalo vše na místě, **Odložit záznam** přesunulo žurnál se shodným SHA-256,
+4. nový náhled, obnova a vlastní restart programu. Odložený žurnál, místní nastavení i originály zůstaly,
+5. další start obou profilů se shodným otiskem katalogu,
+6. čisté ukončení: **návratový kód 0** u všech čtyř startů i u procesu, který se při obnově restartoval.
+
+Snímky jsou v `artifacts/ar07a/evidence`. Git je ani kandidáta nepřenáší.
+
+### 14.6 Zbývající rizika
+
+- Platí rizika z kapitoly 13.8.
+- Prázdný žurnál verze 1 nemusí zachytit soubor přesunutý těsně před pádem. Žádný údaj o něm nenese, takže jeho ponechání by nepomohlo. Chybějící obrázek ukáže Diagnostika. Verzi 1 zapisovala jen jediná vývojová verze.
+- Po odložení poškozeného žurnálu zůstanou originály pod názvy, které měly, i pod dočasným `.ar06a-case-*.tmp`. Vazby je potřeba srovnat ručně v Diagnostice a párování obrázků.
+
 ## Stav předání
 
-- **Hotovo:** A-01 až A-06 a opravy AR07A-RV-01 až RV-03 včetně kandidáta a dokumentace.
+- **Hotovo:** A-01 až A-06 a opravy AR07A-RV-01 až RV-04 včetně kandidáta a dokumentace.
 - **Rozpracováno:** nic.
 - **Známé selhání:** `--backup-v2-lab boundary`, starší a nesouvisející, viz kapitola 13.5.
-- **Zbývá mimo AR-07A:** opakované nezávislé review, potom samostatné schválení AR-07B.
+- **Zbývá mimo AR-07A:** závěrečné nezávislé review, potom samostatné schválení AR-07B.
 - **Další krok:** review této etapy. AR-07B ani AR-08 se bez výslovného souhlasu nezahajují.

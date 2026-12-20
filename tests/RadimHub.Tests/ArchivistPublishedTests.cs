@@ -60,13 +60,29 @@ internal static partial class ArchivistTests
             start.Environment[TurnVariable] = turn.ToString(CultureInfo.InvariantCulture);
             using (var process = Process.Start(start)!) Check(process.WaitForExit(30_000), "the launcher does not end");
             var watch = Stopwatch.StartNew();
-            while (!File.Exists(result)) { Check(watch.Elapsed < TimeSpan.FromMinutes(3), "the candidate did not answer"); Thread.Sleep(100); }
-            Thread.Sleep(200);
+            string handover = Path.Combine(evidence, "before-restart.txt"), seen = Path.Combine(evidence, "seen.txt");
+            File.Delete(handover); File.Delete(seen);
+            Process? restarted = null;
+            while (!File.Exists(result))
+            {
+                Check(watch.Elapsed < TimeSpan.FromMinutes(3), "the candidate did not answer");
+                if (restarted == null && File.Exists(handover)) restarted = Opened(int.Parse(File.ReadAllLines(handover)[0], CultureInfo.InvariantCulture));
+                if (restarted != null) File.WriteAllText(seen, "");
+                Thread.Sleep(20);
+            }
             string[] lines = File.ReadAllLines(result);
             Console.WriteLine($"  start {turn} ({steps[turn - 1]}): {string.Join(" | ", lines)}");
             int id = int.Parse(lines[0], CultureInfo.InvariantCulture);
-            try { using var shell = Process.GetProcessById(id); Check(shell.WaitForExit(30_000), "the candidate did not end"); } catch (ArgumentException) { }
-            Check(lines[1] == "PASS", string.Join('\n', lines));
+            using (var shell = Opened(id))
+            {
+                File.WriteAllText(seen, ""); // only now may it end
+                Check(shell.WaitForExit(30_000), "the candidate did not end");
+                Console.WriteLine($"  start {turn}: exit code {shell.ExitCode}{(restarted == null ? "" : ", the restarted process " + (restarted.WaitForExit(30_000) ? restarted.ExitCode : "runs"))}");
+                Check(lines[1] == "PASS", string.Join('\n', lines));
+                Check(shell.ExitCode == 0 && (turn == 2) == (restarted != null) && restarted is null or { HasExited: true, ExitCode: 0 }, "the exit code");
+            }
+            restarted?.Dispose();
+            File.Delete(seen);
             Check(saved == null || saved == lines[2], "the fingerprint is another one");
             saved = lines[2];
         }
@@ -79,6 +95,15 @@ internal static partial class ArchivistTests
     });
 
     private const string CandidateBackup = "zaloha-archivist.rhbackup";
+
+    /// <summary>A running process with its handle, so that its exit code can be read after it ends.</summary>
+    private static Process Opened(int id) { var process = Process.GetProcessById(id); _ = process.SafeHandle; return process; }
+
+    /// <summary>Waits until the test outside has the handle of this process.</summary>
+    private static async Task Seen(string evidence)
+    {
+        for (int i = 0; i < 1500 && !File.Exists(Path.Combine(evidence, "seen.txt")); i++) await Task.Delay(20);
+    }
 
     /// <summary>Runs inside the published EXE, after its own guard and start.</summary>
     internal static void AttachPublished(string evidence)
@@ -140,22 +165,40 @@ internal static partial class ArchivistTests
                     foreach (var box in All(page).OfType<CheckBox>().Where(b => b.Tag is string && b.Enabled)) box.Checked = (string)box.Tag! == "Archivist";
                     All(page).OfType<RadioButton>().Single(r => r.Name == "modeReplace").Checked = true;
                     await page.Preview(false);
-                    // The rename of images was interrupted, so the restore is refused, says why and changes nothing.
+                    // The rename of images was interrupted and its journal is damaged, so the restore is refused, says why and changes nothing.
                     string refused = All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text;
                     Check(refused.Contains("„Místní“ probíhá nebo zůstalo nedokončené přejmenování obrázků", StringComparison.Ordinal) && !All(page).OfType<CheckBox>().Single(c => c.Name == "confirm").Visible, "the restore was not refused: " + refused);
                     Check(Snapshot(managed) + Snapshot(scans) == untouched, "the refused restore changed something");
                     await Task.Delay(400);
                     ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-odmitnuta-obnova.png"));
-                    // The user finishes it in the settings of Archivist and prepares the same restore again.
+                    // The settings of Archivist cannot finish it and say why. Cancel leaves everything; the consent sets the journal aside as it is.
                     shell.OpenModule("Archivist");
                     await Ready();
                     view.Navigate(ArchivistWorkspace.Place.Settings);
                     while (view.SettingsPage.Reading) await Task.Delay(10);
                     Check(view.SettingsPage.Resolve.Visible, "the settings do not offer the way out");
                     ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-nedokoncene-prejmenovani.png"));
-                    await view.ResolveRenamesAsync();
-                    while (view.Busy || view.SettingsPage.Reading) await Task.Delay(10);
-                    Check(!view.SettingsPage.Resolve.Visible && Digests(scans) == digests && File.Exists(Path.Combine(scans, "P000001_front.jpg")) && File.Exists(Path.Combine(scans, "P000002_front.jpg")), "the rename was not finished: " + view.NoticeText);
+                    string journal = Directory.GetFiles(managed, "*." + ImageRenameEngine.JournalFileName).Single(), files = Snapshot(scans), catalogs = Snapshot(view.Store.Root);
+                    byte[] damaged = File.ReadAllBytes(journal);
+                    async Task Press(string button, string? shot)
+                    {
+                        var resolving = view.ResolveRenamesAsync();
+                        ConfirmDialog? asked = null;
+                        for (int i = 0; i < 1500 && (asked = Application.OpenForms.OfType<ConfirmDialog>().FirstOrDefault(d => d.Visible)) == null && !resolving.IsCompleted; i++) await Task.Delay(20);
+                        Check(asked != null && asked.Facts.Any(f => f.Contains("Chybí seznam položek", StringComparison.Ordinal)), "the question: " + view.NoticeText);
+                        await Task.Delay(300);
+                        if (shot != null) ShellUiTests.Capture(asked!, Path.Combine(evidence, shot));
+                        Find<FluentButton>(asked!, button).PerformClick();
+                        await resolving;
+                        while (view.Busy || view.SettingsPage.Reading) await Task.Delay(10);
+                        Check(Snapshot(scans) == files && Snapshot(view.Store.Root) == catalogs, button + ": the originals or the catalogue changed");
+                    }
+                    await Press("ArchivistConfirmCancel", "ar07a-kandidat-poskozeny-zaznam.png");
+                    Check(view.SettingsPage.Resolve.Visible && File.ReadAllBytes(journal).AsSpan().SequenceEqual(damaged), "the journal after Cancel");
+                    await Press("ArchivistConfirmOk", null);
+                    Check(!view.SettingsPage.Resolve.Visible && !File.Exists(journal) && File.ReadAllBytes(Directory.GetFiles(PendingRenames.AsideFolder(view.Store)).Single()).AsSpan().SequenceEqual(damaged), "the journal was not set aside: " + view.NoticeText);
+                    ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-odlozeny-zaznam.png"));
+                    File.WriteAllText(Path.Combine(data, "odlozeny.sha256"), StrictJson.Sha256(damaged) + "\n" + digests);
                     (page, tabs) = await BackupPage<RestorePage>(shell, 2);
                     await page.Preview(false);
                     string plan = All(page).OfType<Label>().Single(l => l.Name == "plan").Text;
@@ -166,6 +209,7 @@ internal static partial class ArchivistTests
                     ShellUiTests.Capture(shell, Path.Combine(evidence, "ar07a-kandidat-nahled-obnovy.png"));
                     Check(view.Store.Names().Single() == LocalCatalog, "the preview changed the catalogues");
                     File.WriteAllLines(before, [Environment.ProcessId.ToString(CultureInfo.InvariantCulture), Local(paths)]);
+                    await Seen(evidence);
                     confirm.Checked = true;
                     await page.ApplyPlan();
                     string end = page.IsDisposed ? "restartuje" : All(page).OfType<Label>().Single(l => l.Name == "restoreStatus").Text;
@@ -177,6 +221,8 @@ internal static partial class ArchivistTests
                     string[] earlier = File.ReadAllLines(before);
                     File.Delete(before);
                     Check(earlier[0] != result[0], "the same process");
+                    string[] kept = File.ReadAllLines(Path.Combine(data, "odlozeny.sha256"));
+                    Check(StrictJson.Sha256(File.ReadAllBytes(Directory.GetFiles(PendingRenames.AsideFolder(view.Store)).Single())) == kept[0] && Digests(Path.Combine(data, "obrazky-mistni")) == kept[1], "the journal set aside or the originals after the restore");
                     Check(earlier[1] == Local(paths) && earlier[1].Contains("obrazky-mistni", StringComparison.Ordinal), $"the local settings changed: {earlier[1]} → {Local(paths)}");
                     note = "restart " + earlier[0] + " → " + result[0];
                 }
@@ -202,6 +248,7 @@ internal static partial class ArchivistTests
             string temporary = Path.Combine(evidence, "result.tmp");
             File.WriteAllLines(temporary, result);
             File.Move(temporary, Path.Combine(evidence, "result.txt"), overwrite: true);
+            await Seen(evidence);
             shell.Close();
         }
     }
@@ -216,7 +263,7 @@ internal static partial class ArchivistTests
 
     private static string Digests(string folder) => string.Join('|', Directory.GetFiles(folder).Select(p => StrictJson.Sha256(File.ReadAllBytes(p))).Order(StringComparer.Ordinal));
 
-    /// <summary>Gives the profile a catalogue of its own whose rename of images (R3) ended in the middle, as after a power failure.</summary>
+    /// <summary>Gives the profile a catalogue of its own whose rename of images (R3) ended in the middle, as after a power failure, and damaged its journal.</summary>
     private static async Task<string> InterruptedRename(ArchivistWorkspace view, string data)
     {
         string scans = Path.Combine(data, "obrazky-mistni"), source = Path.Combine(data, "mistni.json");
@@ -233,6 +280,11 @@ internal static partial class ArchivistTests
             try { ImageRenameEngine.ExecuteCore(view.Store, open, scans, ImageRenamePlan.Build(open.Catalog, scans), null, default, null, new((step, _) => { if (step == "beforeCaseSecondMove") throw new CrashException(); })); }
             catch (CrashException) { }
             Check(ImageRenameEngine.HasPendingJournal(open), "the rename was not interrupted");
+            // And the journal has lost its list (AR07A-RV-04).
+            string journal = open.Place.Beside(ImageRenameEngine.JournalFileName);
+            var doc = StrictJson.Parse(File.ReadAllBytes(journal)).AsObject();
+            doc.Remove("entries");
+            File.WriteAllBytes(journal, StrictJson.Write(doc));
         });
         return scans;
     }

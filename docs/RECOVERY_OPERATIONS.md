@@ -117,7 +117,8 @@ Záloha V2 obsahuje všechny katalogy Archivistu. **Původní obrázky neobsahuj
 
 - **Záloha skončila chybou a zmiňuje katalog Archivistu.** Katalog je poškozený nebo v něm neskončilo přejmenování obrázků. Archiv nevznikl. Nedokončené přejmenování vyřešte podle dalšího bodu. Poškozený katalog obnovte ze starší zálohy, nebo zálohujte ostatní moduly bez Archivistu.
 - **Záloha nebo obnova hlásí nedokončené přejmenování obrázků.** Data se nezměnila. Otevřete Archivist → Nastavení a stiskněte **Vyřešit…**, potom připravte náhled obnovy znovu. Když je odpojená složka s obrázky, nejprve ji připojte.
-- **Přejmenování nejde dokončit**, například kvůli poškozenému katalogu. Archivist nabídne záznam odložit. Záznam se nesmaže, jen přesune do `managed\set-aside`, a obnova pak projde. Obrázky se přitom nepřejmenují, takže po obnově může být potřeba srovnat vazby v nabídce Diagnostika a párování obrázků. Deník nikdy nemažte ani nepřesouvejte ručně.
+- **Záznam o přejmenování se nepodařilo smazat.** Obrázky i katalog jsou v pořádku, jen záznam drží jiný program nebo je jen pro čtení. Uvolněte ho a stiskněte **Vyřešit…** znovu.
+- **Přejmenování nejde dokončit**, například kvůli poškozenému katalogu nebo poškozenému záznamu. Archivist nabídne záznam odložit. Záznam se nesmaže, jen přesune do `managed\set-aside`, a obnova pak projde. Obrázky se přitom nepřejmenují, takže po obnově může být potřeba srovnat vazby v nabídce Diagnostika a párování obrázků. Deník nikdy nemažte ani nepřesouvejte ručně.
 - **Automatický plán uložený dříve** Archivist neobsahuje. Přidejte ho na stránce Automatické zálohy a plán uložte.
 - **Obnova umí jen Nahradit místní data.** Katalogy, které v záloze nejsou, se odstraní, náhled je počítá předem. Poškozené místní katalogy obnově nebrání.
 - **Po obnově na jiném počítači** zvolte v Archivistu znovu složku médií. Nastavení počítače záloha nepřenáší.

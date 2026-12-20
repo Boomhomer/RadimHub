@@ -180,5 +180,44 @@ internal static partial class BackupLab
             view.Dispose();
             Require(Identity(Published(shell, ArchivistModule.Id))!.Snapshot.Fingerprint == expected, "záloha po obnově");
         }
+
+        Step("poškozený deník u zdravého katalogu");
+        var four = new RenamedCatalog(root, module, "Čtvrtý");
+        using (var shell = new LiveShell(place))
+        {
+            CatalogStore store = new(module, shell.Composition.Lifecycle.EnterWriter);
+            four.Create(store);
+            string digests = four.Digests, archive = Published(shell, ArchivistModule.Id);
+            Verified(shell, archive);
+            var early = Pumped(() => shell.V2.Preview(archive, OnlyArchivist, RestoreMode.Replace, false, []));
+            four.Interrupt(store, "beforeCaseSecondMove");
+            byte[] whole = File.ReadAllBytes(four.Journal), damaged = [];
+            string journal = four.Journal, catalogs = Tree(store.Root), media = Tree(four.Media);
+            // The preview was made before, the confirmation finds a journal that cannot be read.
+            File.WriteAllText(journal, """{"version":2}""");
+            var late = Fails(() => Ui(() => shell.V2.ApplyAsync(early, early.ConfirmationHash, CancellationToken.None)));
+            Pumped(async () => { await early.DisposeAsync(); return true; });
+            Require(late is PendingRenameException && Tree(store.Root) == catalogs && Tree(four.Media) == media, "potvrzení s poškozeným deníkem: " + late);
+            foreach (string way in (string[])["bez seznamu", "seznam null", "neplatná položka", "jiná verze", "bez SHA-256"])
+            {
+                var doc = StrictJson.Parse(whole).AsObject();
+                if (way == "bez seznamu") doc.Remove("entries");
+                if (way == "seznam null") doc["entries"] = null;
+                if (way == "neplatná položka") doc["entries"]!.AsArray().Add(null);
+                if (way == "jiná verze") doc["version"] = 3;
+                if (way == "bez SHA-256") doc["entries"]![0]!.AsObject().Remove("sourceSha256");
+                File.WriteAllBytes(journal, damaged = StrictJson.Write(doc));
+                var tried = PendingRenames.Resolve(store, PendingRenames.Find(store).Single());
+                Require(tried is { Obstacle: not null, OnlyJournalLeft: false }, way + ": zotavení " + tried.Message);
+                var preview = Fails(() => { var plan = Pumped(() => shell.V2.Preview(archive, OnlyArchivist, RestoreMode.Replace, false, [])); Pumped(async () => { await plan.DisposeAsync(); return true; }); });
+                Require(preview is PendingRenameException && preview.Message.Contains("„Čtvrtý“", StringComparison.Ordinal), $"{way}: náhled {preview}");
+                Require(File.ReadAllBytes(journal).AsSpan().SequenceEqual(damaged) && Tree(store.Root) == catalogs && Tree(four.Media) == media, way + ": něco se změnilo");
+            }
+            string aside = PendingRenames.SetAside(store, PendingRenames.Find(store).Single());
+            Require(File.ReadAllBytes(aside).AsSpan().SequenceEqual(damaged) && Tree(store.Root) == catalogs && Tree(four.Media) == media && four.Digests == digests, "odložení poškozeného deníku");
+            Restored(shell, archive);
+            Require(File.ReadAllBytes(aside).AsSpan().SequenceEqual(damaged) && four.Digests == digests, "odložený deník a originály po obnově");
+        }
+        Require(four.Links == "P000002_front.JPG|stará.jpg", "katalog obnovený po odložení deníku");
     }
 }

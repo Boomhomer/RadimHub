@@ -272,7 +272,12 @@ public sealed record ImageRenameResult(
     public int FailedCount => Outcomes.Count(o => o.Status == RenameExecutionStatus.Failed);
 }
 
-public sealed record RenameRecoveryResult(bool HadJournal, bool Resolved, OpenCatalog Catalog, int ReconciledCount, int ConflictCount, string Message);
+/// <param name="Resolved">True only when the files and the catalogue agree and the journal is gone.</param>
+public sealed record RenameRecoveryResult(bool HadJournal, bool Resolved, OpenCatalog Catalog, int ReconciledCount, int ConflictCount, string Message)
+{
+    /// <summary>The files and the catalogue agree, only the journal could not be removed. The same recovery can be repeated.</summary>
+    public bool OnlyJournalLeft { get; init; }
+}
 
 /// <summary>Optional test seams to simulate interruption/IOException at every step of R3 rename execution.</summary>
 internal sealed record RenameTestHooks(
@@ -300,7 +305,7 @@ public static class ImageRenameEngine
         public bool TouchedDisk;
     }
 
-    public static bool HasPendingJournal(OpenCatalog open) => File.Exists(open.Place.Beside(JournalFileName));
+    public static bool HasPendingJournal(OpenCatalog open) => Path.Exists(open.Place.Beside(JournalFileName));
 
     /// <summary>
     /// Executes all <see cref="RenameItemStatus.Ready"/> items in <paramref name="plan"/>.
@@ -560,8 +565,8 @@ public static class ImageRenameEngine
             bool hasUnresolved = anyUncertain || entries.Any(e => e.TouchedDisk);
             if (!hasUnresolved)
             {
-                TryDeleteFile(journalPath);
-                return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false, "Žádný soubor nebyl přejmenován.");
+                string? left = RemoveJournal(journalPath);
+                return new(open, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: left != null, "Žádný soubor nebyl přejmenován." + left);
             }
             return new(open, outcomes, CatalogCommitted: false, RolledBack: false, RecoveryPending: true,
                 "Operace přejmenování byla přerušena s nedokončenou fyzickou změnou. Žurnál pro zotavení byl zachován.");
@@ -638,9 +643,9 @@ public static class ImageRenameEngine
             bool hasUnresolved = anyUncertain || !allRolledBack || entries.Any(e => e.TouchedDisk);
             if (!hasUnresolved)
             {
-                TryDeleteFile(journalPath);
-                return new(open, outcomes, CatalogCommitted: false, RolledBack: true, RecoveryPending: false,
-                    $"Uložení katalogu selhalo ({commitError.Message}). Všechny přejmenované soubory byly bezpečně vráceny na původní názvy.");
+                string? left = RemoveJournal(journalPath);
+                return new(open, outcomes, CatalogCommitted: false, RolledBack: true, RecoveryPending: left != null,
+                    $"Uložení katalogu selhalo ({commitError.Message}). Všechny přejmenované soubory byly bezpečně vráceny na původní názvy.{left}");
             }
             else
             {
@@ -670,13 +675,14 @@ public static class ImageRenameEngine
                 $"Částečně dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Zbývající nedokončené položky byly zachovány v žurnálu pro bezpečné zotavení.");
         }
 
-        TryDeleteFile(journalPath);
-        return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: false,
-            $"Dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Vazby v katalogu jsou konzistentní.");
+        string? kept = RemoveJournal(journalPath);
+        return new(updated, outcomes, CatalogCommitted: true, RolledBack: false, RecoveryPending: kept != null,
+            $"Dokončeno: přejmenováno {renamed}, přeskočeno {skipped}, selhalo {failed}. Vazby v katalogu jsou konzistentní.{kept}");
     }
 
     /// <summary>
     /// Safely reconciles a pending <c>rename-journal.json</c> left by an interrupted or failed rename operation (AR06A-RV-01 / RV-02).
+    /// The journal is used only when all of it is valid, see <see cref="RenameJournal"/>; otherwise nothing at all changes (AR07A-RV-04).
     /// Verifies catalogue identity, media folder identity, slot identity, current catalogue binding, and source file SHA-256.
     /// Never overwrites any file or modified catalogue binding; retains the journal whenever any ambiguity or conflict remains.
     /// </summary>
@@ -701,53 +707,39 @@ public static class ImageRenameEngine
     {
         held.Require(store);
         string journalPath = open.Place.Beside(JournalFileName);
-        JsonObject doc;
-        try { doc = StrictJson.Parse(File.ReadAllBytes(journalPath)).AsObject(); }
-        catch (Exception) { return new(true, false, open, 0, 1, "Záznam zotavení přejmenování je poškozený."); }
+        // AR07A-RV-04: the whole journal is checked before anything else. A refusal here changes neither it nor anything else.
+        RenameJournal journal;
+        try { journal = RenameJournal.Read(File.ReadAllBytes(journalPath)); }
+        catch (MigrationException error) { return new(true, false, open, 0, 1, error.Message); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { return new(true, false, open, 0, 1, "Záznam o přejmenování teď nelze přečíst, nejspíš ho drží jiný program nebo k němu chybí oprávnění. Nic se nezměnilo."); }
 
         using var root = MediaRoot.Open(mediaFolder);
         string fullRoot = Path.TrimEndingDirectorySeparator(root.FullPath);
 
         // 1. Verify catalogue identity and media folder identity (AR06A-RV-02).
-        string journalCatalog = StrictJson.Text(doc["catalogName"]) ?? "";
-        string journalMedia = StrictJson.Text(doc["mediaFolder"]) ?? "";
-        if (journalCatalog.Length > 0 && !string.Equals(journalCatalog, open.Name, StringComparison.OrdinalIgnoreCase))
-            return new(true, false, open, 0, 1, $"Záznam zotavení patří jinému katalogu („{journalCatalog}“ místo „{open.Name}“). Žádné soubory ani vazby nebyly změněny.");
+        if (journal.CatalogName != null && !string.Equals(journal.CatalogName, open.Name, StringComparison.OrdinalIgnoreCase))
+            return new(true, false, open, 0, 1, $"Záznam zotavení patří jinému katalogu („{journal.CatalogName}“ místo „{open.Name}“). Žádné soubory ani vazby nebyly změněny.");
 
-        if (string.IsNullOrWhiteSpace(journalMedia))
-            return new(true, false, open, 0, 1, "Záznam zotavení neobsahuje ověřitelnou cestu ke složce médií. Zotavení bylo bezpečně odmítnuto.");
-
-        string normJournalMedia = Path.TrimEndingDirectorySeparator(Path.GetFullPath(journalMedia));
+        string normJournalMedia;
+        try { normJournalMedia = Path.TrimEndingDirectorySeparator(Path.GetFullPath(journal.MediaFolder)); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        { return new(true, false, open, 0, 1, "Záznam zotavení neobsahuje ověřitelnou cestu ke složce médií. Zotavení bylo bezpečně odmítnuto."); }
         if (!string.Equals(normJournalMedia, fullRoot, StringComparison.OrdinalIgnoreCase))
             return new(true, false, open, 0, 1, "Aktuální složka médií neodpovídá složce zaznamenané v žurnálu přejmenování. Připojte původní složku médií.");
 
-        var rawEntries = (doc["entries"] as JsonArray ?? doc["renamed"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
         var toCommit = new List<(string RecordId, string Role, string NewRel, string NewName)>();
         var unresolvedJson = new JsonArray();
         int conflicts = 0;
 
-        foreach (var e in rawEntries)
+        foreach (var entry in journal.Entries)
         {
-            string state = StrictJson.Text(e["state"]) ?? "renamed";
-            if (state is "skipped" or "rolledBack") continue;
+            if (entry.State is "skipped" or "rolledBack") continue;
 
-            string recordId = StrictJson.Text(e["recordId"]) ?? "";
-            string role = StrictJson.Text(e["role"]) ?? "";
-            string oldRel = StrictJson.Text(e["oldRelativePath"]) ?? "";
-            string newRel = StrictJson.Text(e["newRelativePath"]) ?? "";
-            string newName = StrictJson.Text(e["newFileName"]) ?? "";
-            string? tempRel = StrictJson.Text(e["tempRelativePath"]);
-            string? expectedSha = StrictJson.Text(e["sourceSha256"]);
-            string? expectedCompId = StrictJson.Text(e["componentId"]);
-            string? expectedPageId = StrictJson.Text(e["pageId"]);
-            bool caseOnly = string.Equals(oldRel, newRel, StringComparison.OrdinalIgnoreCase);
-
-            // Validate paths against traversal/reserved names.
-            if (RelativePath.Refusal(oldRel, out _) != null || RelativePath.Refusal(newRel, out _) != null ||
-                (!string.IsNullOrEmpty(tempRel) && RelativePath.Refusal(tempRel, out _) != null))
-            {
-                conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
-            }
+            var e = entry.Source;
+            string recordId = entry.RecordId, role = entry.Role, oldRel = entry.OldPath, newRel = entry.NewPath, newName = entry.NewName, expectedSha = entry.Sha256;
+            string? tempRel = entry.TempPath, expectedCompId = entry.ComponentId, expectedPageId = entry.PageId;
+            bool caseOnly = entry.CaseOnly;
 
             // 2. Verify record, slot, and component/page identity + current binding in catalogue (AR06A-RV-02).
             var recordItem = open.Catalog.Items.FirstOrDefault(i => i.Id == recordId);
@@ -779,14 +771,8 @@ public static class ImageRenameEngine
                 conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
             }
 
-            // 2a. Require valid 64-char hex SHA-256 for automatic recovery (AR06A-RV-02).
-            // Never automatically reconcile legacy or damaged journal entries by filename alone!
-            if (!IsValidSha256(expectedSha))
-            {
-                conflicts++; unresolvedJson.Add(e.DeepClone()); continue;
-            }
-
-            // 3. Verify physical files through MediaRoot + mandatory SHA-256 identity.
+            // 3. Verify physical files through MediaRoot + mandatory SHA-256 identity (AR06A-RV-02). An entry without a valid
+            // SHA-256 never gets here: files are not reconciled by their names alone.
             string? tempHash = null;
             bool hasTemp = !string.IsNullOrEmpty(tempRel) && TryHashThroughRoot(root, tempRel, out tempHash);
             bool hasOld = TryHashThroughRoot(root, oldRel, out string? oldHash);
@@ -884,26 +870,33 @@ public static class ImageRenameEngine
 
         if (conflicts == 0)
         {
-            TryDeleteFile(journalPath);
-            return new(true, true, resultCatalog, toCommit.Count, 0, $"Zotavení dokončeno: sladěno {toCommit.Count} vazeb v katalogu.");
+            // The files and the catalogue agree now and stay so. While the journal is here, the recovery is not finished; done
+            // again it finds everything in its place and only removes the journal.
+            if (RemoveJournal(journalPath) is { } left)
+                return new(true, false, resultCatalog, toCommit.Count, 0, $"Obrázky a katalog spolu souhlasí, zotavení ale není dokončené.{left}") { OnlyJournalLeft = true };
+            return new(true, true, resultCatalog, toCommit.Count, 0, journal.Entries.Count == 0
+                ? "Zotavení dokončeno: záznam ze starší verze neuvádí žádný přejmenovaný soubor. Případný chybějící obrázek ukáže Diagnostika a párování obrázků."
+                : $"Zotavení dokončeno: sladěno {toCommit.Count} vazeb v katalogu.");
         }
 
         // Retain journal with only the unresolved conflicts so user can resolve them without losing evidence.
         var keptDoc = new JsonObject
         {
-            ["version"] = 2,
+            ["version"] = RenameJournal.Current,
             ["updatedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             ["catalogName"] = open.Name,
             ["mediaFolder"] = normJournalMedia,
             ["entries"] = unresolvedJson
         };
-        WriteJsonAtomicFlush(journalPath, keptDoc);
+        try { WriteJsonAtomicFlush(journalPath, keptDoc); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The whole journal is still there. What is settled already is found in its place by the next recovery.
+            return new(true, false, resultCatalog, toCommit.Count, conflicts, $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts}. Záznam se nepodařilo zkrátit, zůstal celý a zotavení jde zopakovat.");
+        }
         return new(true, false, resultCatalog, toCommit.Count, conflicts,
             $"Částečné zotavení: sladěno {toCommit.Count}, nevyřešených konfliktů: {conflicts} (chybějící/neshodný SHA-256 nebo změněný stav souboru/vazby). Žurnál byl zachován pro bezpečné dořešení.");
     }
-
-    private static bool IsValidSha256(string? text) =>
-        text is { Length: 64 } && text.All(char.IsAsciiHexDigit);
 
     private static string HashThroughRoot(MediaRoot root, string relativePath)
     {
@@ -960,7 +953,7 @@ public static class ImageRenameEngine
         }
         var root = new JsonObject
         {
-            ["version"] = 2,
+            ["version"] = RenameJournal.Current,
             ["updatedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             ["catalogName"] = open.Name,
             ["mediaFolder"] = fullMediaRoot,
@@ -981,8 +974,13 @@ public static class ImageRenameEngine
         File.Move(tmp, path, overwrite: true);
     }
 
-    private static void TryDeleteFile(string path)
+    /// <returns>Null when the journal is gone, otherwise a sentence for the user that follows another one.</returns>
+    private static string? RemoveJournal(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { File.Delete(path); return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return $" Záznam o přejmenování se nepodařilo smazat, nejspíš ho drží jiný program nebo je jen pro čtení. Dokud tu je, katalogy nejde zálohovat ani obnovit. Uvolněte soubor {Path.GetFileName(path)} a na stránce Nastavení zvolte Vyřešit.";
+        }
     }
 }

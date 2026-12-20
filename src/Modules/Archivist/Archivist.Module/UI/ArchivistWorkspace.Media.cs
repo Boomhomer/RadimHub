@@ -322,11 +322,11 @@ internal sealed partial class ArchivistWorkspace
 
         using var dialog = new RenameImagesDialog(_look, _store, open, mediaFolder, ShownEntry?.Id, [.. _selection.Ids], scope);
         Ask(dialog);
-        if (dialog.ExecutionResult is { } res && (res.RenamedCount > 0 || res.RolledBack))
+        if (dialog.ExecutionResult is { } res && (res.RenamedCount > 0 || res.RolledBack || res.RecoveryPending))
         {
             _thumbs?.ClearMemory();
             await Reload();
-            ShowNotice(res.SummaryMessage, error: !res.CatalogCommitted);
+            ShowNotice(res.SummaryMessage, error: !res.CatalogCommitted || res.RecoveryPending);
         }
     }
 

@@ -15,7 +15,8 @@ public sealed record PendingRename(string JournalName, string? Catalog, string? 
 }
 
 /// <summary>How one unfinished rename ended. Obstacle says why the recovery cannot finish it, null when it did.</summary>
-public sealed record RenameResolution(PendingRename Rename, string Message, string? Obstacle);
+/// <param name="OnlyJournalLeft">The files and the catalogue agree, only the journal could not be removed. Setting it aside is refused then; the recovery is to be repeated.</param>
+public sealed record RenameResolution(PendingRename Rename, string Message, string? Obstacle, bool OnlyJournalLeft = false);
 
 /// <summary>
 /// AR07A-RV-02: what to do with the journals of unfinished renames (R3). A restore of the catalogues replaces them but not the
@@ -67,7 +68,7 @@ public static class PendingRenames
         JsonObject? doc = null;
         try { doc = bytes == null ? null : StrictJson.Parse(bytes) as JsonObject; } catch (MigrationException) { }
         string name = Path.GetFileName(path);
-        return new(name, NameOf(set, name) ?? StrictJson.Text(doc?["catalogName"]), StrictJson.Text(doc?["mediaFolder"]), (doc?["entries"] as JsonArray)?.Count)
+        return new(name, NameOf(set, name) ?? StrictJson.Text(doc?["catalogName"]), StrictJson.Text(doc?["mediaFolder"]), ((doc?["entries"] ?? doc?["renamed"]) as JsonArray)?.Count)
         { Sha256 = bytes == null ? "" : StrictJson.Sha256(bytes) };
     }
 
@@ -79,7 +80,7 @@ public static class PendingRenames
         try
         {
             var done = ImageRenameEngine.RecoverPendingJournal(store, open!, media!, token);
-            return new(rename, done.Message, done.Resolved ? null : done.Message);
+            return new(rename, done.Message, done.Resolved ? null : done.Message, done.OnlyJournalLeft);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new(rename, Unreachable(media!), Unreachable(media!)); }
     }

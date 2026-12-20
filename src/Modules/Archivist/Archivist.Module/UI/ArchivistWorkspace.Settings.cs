@@ -47,6 +47,7 @@ internal sealed partial class ArchivistWorkspace
         {
             if (one.Obstacle == null) { said.Add(one.Message); continue; }
             string name = one.Rename.Catalog is { } known ? $"Katalog „{CatalogText.OneLine(known, 60)}“" : "Neznámý katalog";
+            if (one.OnlyJournalLeft) { left = true; said.Add($"{name}: {one.Message}"); continue; } // nothing to decide, only to repeat
             bool agreed = Confirm("Odložit záznam o přejmenování", $"{name}: přejmenování nejde dokončit", [one.Obstacle,
                 "Záznam se nesmaže. Přesune se beze změny stranou a Archivist už ho sám nepoužije. Názvy obrázků a vazby pak může být potřeba srovnat ručně, v nabídce Diagnostika a párování obrázků."],
                 "Odložte ho, jen když překážku nejde odstranit, například před obnovou poškozeného katalogu ze zálohy. Obrázky ani katalog se teď nezmění.", "Odložit záznam", destructive: true);
