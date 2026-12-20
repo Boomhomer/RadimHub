@@ -1,6 +1,15 @@
 # RadimHub – Archive Tool Lite (RH-048) a budoucí formát RHA (RH-049)
 
-**Stav:** návrh k produktovému a architektonickému schválení, 2. 12. 2026  
+**Schválené rozhodnutí pro Singularity 1.0 (RH-048)**
+
+Pouze ZIP/ZIP64, Store a Deflate v .NET 10. Úrovně Bez komprese, Rychlá,
+Normální (výchozí) a Vysoká. Bez přepisu, šifrování, multipart, SFX a editace.
+[AT-A](SINGULARITY_AT_A.md) odhalilo mezery v integritě, vynucení limitů a licencích.
+Schválené [AT-B](SINGULARITY_AT_B.md) proto zavádí jediný vlastní preflight a ověřené
+čtení ZIP. B1 po splnění brány přechází do B2 bez dalšího schvalování.
+Původní širší matice, další providery, jejich ovládání a testy v následujícím návrhu
+jsou odloženy. Toto rozhodnutí má přednost před historickými body včetně § 9 a § 12.
+AT-C, integrace, release i další formáty vyžadují nový souhlas.
 **Pracovní větev (návrh):** `feature/archive-tool-lite`  
 **Cílový dokument repozitáře:** `docs/ARCHIVE_TOOL_LITE.md`  
 **Platforma:** Windows x64, .NET 10, WinForms, portable distribuce RadimHubu.  
@@ -23,7 +32,7 @@ Podkladem je `docs/ROADMAP.md` na main, zejména RH-048/049, `docs/ARCHITECTURE.
 
 **Mimo první verzi:** RAR zápis; RHA (samostatný budoucí projekt podle sekce 11); šifrování a zadávání hesel (rozpoznat chráněný archiv a srozumitelně odmítnout); vícedílné archivy; editace existujícího archivu; SFX; integrace do kontextového menu Průzkumníku; automatické mazání originálů; automatická rekurzivní extrakce archivů v archivech; záchrana poškozených archivů; zachování ACL, NTFS ADS, hardlink/symlink/reparse topologie; cloudové zdroje, sledované složky a workflow orchestrace. Případné rozšíření samostatným požadavkem.
 
-## 2. Matice formátů a schopností
+## 2. Původní matice formátů a schopností (pro 1.0 platí jen ZIP)
 
 Cílová matice, ne výsledek hotových testů. AT-A ověří každý řádek a příslušnou variantu enginu; UI ukazuje pouze potvrzené schopnosti.
 
@@ -276,7 +285,7 @@ AT-A až AT-C nesmějí implementovat RHA, nový kodek, kryptografii, opravu arc
 
 > Pracuj výhradně na schválené pracovní větvi feature/archive-tool-lite z aktuálního main. Prostuduj AGENTS.md, ROADMAP.md, ARCHITECTURE.md, MODULE_DESIGN_GUIDELINES.md, schválené docs/ARCHIVE_TOOL_LITE.md a docs/BACKUP_FORMAT_V2.md; posuď reuse dle § 4.1 bez zásahu do RH-050. Realizuj pouze AT-A: audit, prototyp, výběr kompresního backendu, licence, Windows x64 portable ověření, capability matrix, bezpečnostní a výkonová kvalifikace v rozsahu sekce AT-A. Sekce 11 dokumentuje odložený RH-049; RHA neimplementuj, neprototypuj ani netestuj. Neimplementuj produkční UI ani nezasahuj do Shellu, XML nebo RH-050. Ověř přesné verze a distribuční závislosti; neměň produktová schémata. Výstupy do artifacts/archive-tool/at-a/. Spusť pouze cílené testy prototypu a uvedený malý benchmark, žádný build solution, UI, regresi existujících modulů ani artifacts/current. Zaznamenej výsledky a reprodukovatelné příkazy, GO/NO-GO pro každý formát, otevřené licence a rizika, doporučenou architekturu a stav předání do dokumentace. Po úspěšném ověření commit/push pouze pokud uživatel udělil souhlas pro RH-048, ověř SHA a čistý strom. Zastav se před AT-B1 a předlož diff a výsledky k nezávislému review. Bez merge do main a bez vydávání verzí.
 
-## Stav předání
+## Historické předání před AT-A
 
 - Produktový a technický návrh RH-048 připraven ke schválení. Vychází z roadmapy a ověřené veřejné dokumentace kandidátů, nikoli z praktického prototypu.
 - RH-049: na žádost uživatele doplněna samostatná koncepční sekce RHA (vize, adaptivní komprese, kontejner, integrita, šifrování, zotavení, čtečka, budoucí etapy). Realizace zůstává odložená; technická specifikace není schválená ani zmrazená.
