@@ -278,28 +278,51 @@ public sealed class MediaRepository : IDisposable
     }
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
 
+    /// <summary>
+    /// Whether an object that is held open here stays what it is. On a drive of this computer the system refuses every other
+    /// program the writing, the deleting and the renaming. In a network folder only the server knows who else reaches the file,
+    /// and after a lost connection it lets the handle go.
+    /// </summary>
+    internal static bool HoldsObjects(string folder) => !folder.StartsWith(@"\\", StringComparison.Ordinal);
+
     internal FileStream OpenObject(string sha) => new(FileHandle.Read(ObjectPath(sha)), FileAccess.Read, 1);
 
     /// <summary>Reads a whole object. Null when the content is the one of its name, otherwise the kind of the damage.</summary>
-    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, Action<int>? read = null) => Damage(sha, length, buffer, token, out _, read);
-
-    /// <param name="facts">Of the object that was read. Nobody could write it meanwhile.</param>
-    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, out FileFacts facts, Action<int>? read = null)
+    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, Action<int>? read = null)
     {
-        facts = default;
+        string? damage = Damage(sha, length, buffer, token, out var file, read);
+        file?.Dispose();
+        return damage;
+    }
+
+    /// <param name="whole">The object when it is right, still open since it was read; the caller closes it.</param>
+    internal string? Damage(string sha, long length, byte[] buffer, CancellationToken token, out FileStream? whole, Action<int>? read = null)
+    {
+        whole = null;
         try
         {
-            using var file = OpenObject(sha);
-            facts = FileHandle.Facts(file.SafeFileHandle);
-            if (file.Length != length) return "length";
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            for (int count; (count = file.Read(buffer)) > 0; read?.Invoke(count)) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, count); }
-            return Convert.ToHexStringLower(hash.GetHashAndReset()) == sha ? null : "content";
+            var file = OpenObject(sha);
+            try
+            {
+                if (Damage(file, sha, length, buffer, token, read) is { } damage) return damage;
+                whole = file;
+                return null;
+            }
+            finally { if (whole == null) file.Dispose(); }
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return "missing"; }
         catch (PathRefusedException) { return "unreadable"; }
         catch (UnauthorizedAccessException) { return "unreadable"; }
         catch (IOException error) when ((error.HResult & 0xFFFF) is 23 or 1117) { return "unreadable"; } // a defect of the medium, not of the connection
+    }
+
+    internal static string? Damage(FileStream file, string sha, long length, byte[] buffer, CancellationToken token, Action<int>? read = null)
+    {
+        if (file.Length != length) return "length";
+        file.Position = 0;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int count; (count = file.Read(buffer)) > 0; read?.Invoke(count)) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, count); }
+        return Convert.ToHexStringLower(hash.GetHashAndReset()) == sha ? null : "content";
     }
 
     /// <summary>What stands at the place of an object now, without reading its content. Null when it is no ordinary file.</summary>

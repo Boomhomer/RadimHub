@@ -101,6 +101,7 @@ internal static partial class ArchivistTests
         Ui("AR-07B: the media are backed up, checked and restored from the settings, alone and with the catalogues; every failure is said", MediaBackupWork);
         Ui("AR07B-RV-01: a quick backup says that it checked only the lengths, a thorough one verifies the objects and refuses the damaged one", MediaBackupVerified);
         Ui("AR-07B: a running backup of the media leaves the catalogue free, holds the closing and can be cancelled", MediaBackupRuns);
+        Ui("AR08-RV-01 to RV-03: what could not be noted on this computer is never shown as a plain success or as nothing", MediaNotNoted);
         Ui("AR-07B: the backup of the media fits in both themes at 1280x860 and 840x600", MediaBackupLayout);
         Ui("AR-07A: a profile whose last catalogue was replaced by a restore opens the only one, or offers the choice without an error", OpeningAfterRestore);
         Ui("AR07A-RV-03: a damaged or full store refuses a new catalogue and an import at once, with the reason; the restore stays at hand", NewCatalogueRefused);

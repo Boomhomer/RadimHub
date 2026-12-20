@@ -6,7 +6,7 @@ internal static partial class Program
     private static (string, Action)[] MediaReviewTests =>
     [
         ("AR-07B-RV-01: a quick backup does not call itself verified; the complete one reads every object once and refuses a damage of the same length", ObjectsVerified),
-        ("AR-07B-RV-01: an object that changed after it was verified is read again before the snapshot", ObjectsVerifiedAgain),
+        ("AR-07B-RV-01: an object that could not be held and changed after it was verified is read again before the snapshot", ObjectsVerifiedAgain),
         ("AR-07B-RV-02: between the verification and its place a prepared file can be neither changed nor exchanged; what others add is not published", PreparedFilesHeld),
         ("AR-07B-RV-02: a link in place of a folder, an exchanged target and a changed prepared file never lead to a wrong result", PreparedStructure),
         ("AR-07B-RV-03: an operation is forgotten only when its files are proved to be gone; after the repository is back it is cleaned", OperationRemembered),
@@ -70,8 +70,9 @@ internal static partial class Program
         void At1(Action change, string? code)
         {
             read = 0;
-            var hooks = Later with { Step = (step, what) => { if (step == "verifyObject" && what == Sha("jedna")) read++; if (step == "finish") change(); } };
-            if (code == null) Check(album.Run(album.Prepare(full: true), hooks: hooks).ContentVerified, "verified"); else Refused(code, () => album.Run(album.Prepare(full: true), hooks: hooks));
+            // Since AR08-RV-02 the objects are held open; without it the comparison of the facts is what is left, and the result does not call itself verified.
+            var hooks = Later with { MostHeld = 0, Step = (step, what) => { if (step == "verifyObject" && what == Sha("jedna")) read++; if (step == "finish") change(); } };
+            if (code == null) Check(album.Run(album.Prepare(full: true), hooks: hooks) is { ContentVerified: false, ContentRead: true }, "read, but not held"); else Refused(code, () => album.Run(album.Prepare(full: true), hooks: hooks));
         }
         At1(() => { }, null);
         Equal(1, read, "nothing happened");

@@ -40,7 +40,11 @@ public sealed class MediaRestorePlan
 
 /// <param name="InexactTimes">Files whose content is right, but which do not have the original time exactly: the drive did not keep it, or somebody changed it at the final place.</param>
 /// <param name="Foreign">What else appeared in the targets meanwhile. It was neither restored nor touched.</param>
-public sealed record MediaRestoreResult(MediaSnapshot Snapshot, IReadOnlyList<RestoreTarget> Targets, int Files, long Bytes, int InexactTimes, IReadOnlyList<string> Foreign, bool Coordinated);
+/// <param name="StateSaved">
+/// False when all the files are restored, but this could not be noted on this computer. The restore then still waits as
+/// <see cref="MediaRestoreStage.Publishing"/>; to finish it again only verifies the files and writes the note.
+/// </param>
+public sealed record MediaRestoreResult(MediaSnapshot Snapshot, IReadOnlyList<RestoreTarget> Targets, int Files, long Bytes, int InexactTimes, IReadOnlyList<string> Foreign, bool Coordinated, bool StateSaved);
 
 public enum MediaRestoreStage
 {
@@ -86,9 +90,11 @@ public sealed record PendingMediaRestore(string Operation, MediaRestoreStage Sta
     };
 }
 
-/// <param name="Published">Targets where a part of the files already has its final place. They stay, with a text that says so.</param>
+/// <param name="Published">Targets where files already have their final place. They stay, with a text that says so unless the restore was whole.</param>
 /// <param name="Left">What is not from the restore and lies in a working folder. It stays.</param>
-public sealed record RestoreCleanup(IReadOnlyList<string> Published, IReadOnlyList<string> Left);
+/// <param name="Whole">All the files of the restore had their places already, only the note of it was missing.</param>
+/// <param name="StateSaved">False when the folders are cleaned up, but the restore could not be forgotten. It still waits and the clean-up can be repeated.</param>
+public sealed record RestoreCleanup(IReadOnlyList<string> Published, IReadOnlyList<string> Left, bool Whole, bool StateSaved);
 
 /// <summary>
 /// AR-07B, B-06: restores one whole snapshot into new empty folders. Nothing is ever overwritten and no folder in use is
@@ -122,8 +128,7 @@ public static class MediaRestore
             if (!there.TryGetValue(sha, out long stored) || stored != length)
             {
                 var error = MediaRepository.DamagedObjectFound(sha, there.ContainsKey(sha) ? "length" : "missing");
-                MediaBackup.NoteDamage(store, repository.Id, error);
-                throw error;
+                throw MediaBackup.Noted(store, repository.Id, error);
             }
 
         var files = snapshot.Files.ToLookup(f => snapshot.Place(f.Root).Tree);
@@ -197,7 +202,7 @@ public static class MediaRestore
             if (repository.Id != pending.RepositoryId) throw new MigrationException("repositoryChanged", "Ve složce je teď jiné úložiště médií. Připojte to původní.");
             using var writing = new Writing(store, repository, pending, progress, token);
             try { return writing.Run(); }
-            catch (MigrationException error) { MediaBackup.NoteDamage(store, repository.Id, error); throw; }
+            catch (MigrationException error) when (error.Data[MediaRepository.ObjectKey] != null) { throw MediaBackup.Noted(store, repository.Id, error); }
             catch (OperationCanceledException) { if (pending.Stage == MediaRestoreStage.Writing) writing.Discard(); throw; }
             finally { fresh &= !writing.Wrote; }
         }
@@ -274,9 +279,9 @@ public static class MediaRestore
             var foreign = new List<string>();
             foreach (var tree in _trees) Publish(tree);
             foreach (var tree in _trees) foreign.AddRange(Foreign(tree));
-            // From here on the files are restored, whatever happens to the note.
-            store.Local.SetMediaRestore(pending.Coordinated ? (pending with { Stage = MediaRestoreStage.Restored }).Write() : null);
-            return new(_snapshot, [.. _trees.Select(t => new RestoreTarget(t.Root, t.Label, t.Folder, t.Files.Count, t.Files.Sum(f => f.File.Length)))], _snapshot.Files.Count, _snapshot.Bytes, _inexact, foreign, pending.Coordinated);
+            // From here on the files are restored, whatever happens to the note: without it the restore still waits, and the result says so.
+            bool saved = store.Local.SetMediaRestore(pending.Coordinated ? (pending with { Stage = MediaRestoreStage.Restored }).Write() : null);
+            return new(_snapshot, [.. _trees.Select(t => new RestoreTarget(t.Root, t.Label, t.Folder, t.Files.Count, t.Files.Sum(f => f.File.Length)))], _snapshot.Files.Count, _snapshot.Bytes, _inexact, foreign, pending.Coordinated, saved);
         }
 
         private void Report(string phase) => progress?.Report(new(phase, _done, _snapshot.Files.Count, _bytes, _snapshot.Bytes));
@@ -453,6 +458,23 @@ public static class MediaRestore
             repository.Hooks.At("entriesPublished", tree.Folder);
             tree.Working?.Dispose();
             if (Look(tree.Work) != Standing.Missing) RemoveWork(tree.Work, tree.Content, _snapshot.Id, []); // what is left there is listed as foreign
+            if (_publishing && tree.Files.All(f => !f.Path.Equals(UnfinishedName, StringComparison.OrdinalIgnoreCase))) Unmark(tree.Folder);
+        }
+
+        /// <summary>A clean-up whose end could not be noted has left its text here, and it is not true any more. One that differs is not ours.</summary>
+        private void Unmark(string folder)
+        {
+            string text = Path.Combine(folder, UnfinishedName);
+            if (Look(text) == Standing.Missing) return;
+            try
+            {
+                using var file = new FileStream(FileHandle.Owned(text), FileAccess.Read, 1);
+                byte[] ours = UnfinishedText(pending), there = new byte[ours.Length];
+                if (file.Length != ours.Length) return;
+                file.ReadExactly(there);
+                if (there.AsSpan().SequenceEqual(ours)) FileHandle.MarkDeleted(file.SafeFileHandle);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } // it stays and is listed as foreign
         }
 
         /// <summary>What somebody else put into a target meanwhile.</summary>
@@ -490,6 +512,7 @@ public static class MediaRestore
         var left = new List<string>();
         byte[] buffer = new byte[1 << 20];
         int done = 0;
+        bool whole = IsWhole(pending);
         try
         {
             foreach (var (root, folder) in pending.Targets)
@@ -510,7 +533,7 @@ public static class MediaRestore
                     {
                         published.Add(folder);
                         string text = Path.Combine(folder, UnfinishedName);
-                        if (Look(text) == Standing.Missing) File.WriteAllText(text, $"Obnova médií ze zálohy {pending.SnapshotUtc.ToLocalTime().ToString("d. M. yyyy H:mm", CultureInfo.GetCultureInfo("cs-CZ"))} nebyla dokončena. V této složce je jen část souborů.\r\n", new UTF8Encoding(true));
+                        if (!whole && Look(text) == Standing.Missing) File.WriteAllBytes(text, UnfinishedText(pending));
                     }
                     if (!working) continue;
                     using (FileHandle.Folder(work)) // not a link to somewhere else
@@ -536,8 +559,39 @@ public static class MediaRestore
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw MediaPlace.Failure(error, "Úklid nedokončené obnovy se nepodařil, zkuste ho zopakovat"); }
-        store.Local.SetMediaRestore(null);
-        return new(published, left);
+        return new(published, left, whole, store.Local.SetMediaRestore(null));
+    }
+
+    private static byte[] UnfinishedText(PendingMediaRestore pending) => [.. Encoding.UTF8.Preamble,
+        .. Encoding.UTF8.GetBytes($"Obnova médií ze zálohy {pending.SnapshotUtc.ToLocalTime().ToString("d. M. yyyy H:mm", CultureInfo.GetCultureInfo("cs-CZ"))} nebyla dokončena. V této složce je jen část souborů.\r\n")];
+
+    /// <summary>
+    /// Everything was published and only the note of it is missing. The manifest in a working folder names the files; without
+    /// it the folder was at its end already, because the manifest goes last. Any doubt means no, and so does the text of an
+    /// earlier clean-up.
+    /// </summary>
+    private static bool IsWhole(PendingMediaRestore pending)
+    {
+        if (pending.Stage != MediaRestoreStage.Publishing) return false;
+        try
+        {
+            foreach (var (root, folder) in pending.Targets)
+            {
+                using var target = FileHandle.Folder(folder);
+                if (pending.Identities != null && FileHandle.Identity(target) != pending.Identities.GetValueOrDefault(root) || Look(Path.Combine(folder, UnfinishedName)) != Standing.Missing) return false;
+                string work = WorkFolder(folder, pending.Operation), manifest = Path.Combine(work, ManifestName);
+                if (Look(work) == Standing.Missing || Look(manifest) == Standing.Missing)
+                {
+                    if (Directory.EnumerateFileSystemEntries(folder).All(e => e.Equals(work, StringComparison.OrdinalIgnoreCase))) return false;
+                    continue;
+                }
+                using var working = FileHandle.Folder(work);
+                var snapshot = MediaSnapshot.Read(File.ReadAllBytes(manifest));
+                if (snapshot.Id != pending.SnapshotId || snapshot.Files.Select(snapshot.Place).Any(f => f.Tree == root && Look(At(folder, f.Path)) != Standing.File)) return false;
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { return false; }
     }
 
     private static bool IsManifest(string path, string snapshot)
@@ -651,7 +705,10 @@ public sealed class MediaConnection
             throw new MigrationException("notPaired", "Katalogy v tomto profilu nejsou ty ze spárované zálohy. Nejdřív je obnovte v Nastavení RadimNexusu, potom se vraťte sem. Pokud jste je po obnově už upravili, nastavte složky médií u katalogů ručně.");
     }
 
-    /// <summary>The user confirmed the folders. Only their paths are noted; neither the catalogues nor the files change.</summary>
+    /// <summary>
+    /// The user confirmed the folders. Only their paths are noted, together with the end of the restore in one write; neither
+    /// the catalogues nor the files change. So the folders are never connected while the restore still says that it waits.
+    /// </summary>
     public static void Connect(CatalogStore store, MediaConnection confirmed, CancellationToken token = default)
     {
         var pending = Waiting(store);
@@ -659,11 +716,14 @@ public sealed class MediaConnection
         if (confirmed.Problems.Count > 0) throw new MigrationException("connectionDamaged", "Obnovené soubory nejsou celé, proto se nepřipojily. Obnovte média znovu do jiné prázdné složky.");
         using (store.Hold(out var now, token))
             if (now.Fingerprint != confirmed.Fingerprint) throw new MigrationException("notPaired", "Katalogy se od kontroly změnily. Připojení zkontrolujte znovu.");
-        if (!store.Local.SetMediaFolders(confirmed.Rows.Where(r => r.After != null).ToDictionary(r => r.Catalog, r => r.After!, StringComparer.Ordinal)))
-            throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní složky.");
-        store.Local.SetMediaRestore(null);
+        if (!store.Local.ConnectMedia(confirmed.Rows.Where(r => r.After != null).ToDictionary(r => r.Catalog, r => r.After!, StringComparer.Ordinal)))
+            throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní složky, obnovené obrázky dál čekají na připojení a můžete ho zopakovat.");
     }
 
     /// <summary>The restored files stay where they are and no catalogue uses them.</summary>
-    public static void Dismiss(CatalogStore store) { _ = Waiting(store); store.Local.SetMediaRestore(null); }
+    public static void Dismiss(CatalogStore store)
+    {
+        _ = Waiting(store);
+        if (!store.Local.SetMediaRestore(null)) throw new MigrationException("settingsFailed", "Volbu se nepodařilo uložit. Obnovené obrázky zůstaly na disku a dál čekají na připojení.");
+    }
 }

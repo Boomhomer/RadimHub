@@ -4,6 +4,8 @@ Stav: **20. 12. 2026** · Větev: `feature/archivist-audit` · Výchozí commit:
 
 **Autorský verdikt: CONDITIONAL GO pro AR-09.** Známá blokující vada nezbývá. Před AR-09 je potřeba závěrečné nezávislé review a rozhodnutí o P-47 a P-48. Ostré použití je dál podmíněné zkouškou na skutečném NAS, přeměřením tisku a samostatně schváleným převodem sbírky.
 
+Závěrečné nezávislé review commitu `fd11bc7` našlo tři nálezy v záloze a obnově médií. Jsou opravené, viz [kapitola 12](#12-ar-09-review-fix), a čekají na nezávislé ověření.
+
 Dokument je pro uživatele, pro nezávislé závěrečné review a jako podklad pro AR-09.
 
 ## 1. Schválené zadání
@@ -151,7 +153,7 @@ Vyšší měřítka obrazovky testy jen napodobují. Na skutečném displeji se 
 | AR-06a, AR-07a | uzavřené nezávislým GO |
 | AR-06b | uzavřené, poslední nález RV-03 při review AR-06c |
 | AR-06c | RV-01 až RV-03 opravené, **opakované review zatím neproběhlo** |
-| AR-07b | RV-01 až RV-04 opravené, **čekají na závěrečné review** |
+| AR-07b | RV-01 až RV-04 opravené. Závěrečné review našlo AR08-RV-01 až RV-03, opravené v [kapitole 12](#12-ar-09-review-fix), **čekají na ověření** |
 
 Autorská kontrola není nezávislé review.
 
@@ -187,6 +189,8 @@ Autorská kontrola není nezávislé review.
 | `--backup-v2-lab boundary` | **NOT RUN**, starší známé selhání mimo Archivist ([AR-07A, kapitola 13.5](ARCHIVIST_AR07A.md)) |
 
 ## 9. Izolovaný kandidát
+
+Kapitola popisuje kandidáta z commitu `fd11bc7`. Nahradil ho kandidát v [kapitole 12](#12-ar-09-review-fix), zdejší příkaz proto platí jen pro tento commit.
 
 `artifacts/ar08/candidate/` je Release win-x64 nad syntetickými daty.
 
@@ -246,10 +250,34 @@ Po sloučení se musí zopakovat obecná sada Shellu, testy Backup V2, sady Arch
 | **R2** Originály ve vlastní složce uživatele | Potvrdit, tak je to implementované |
 | **R5** Uzavřít analýzu skutečného exportu | Uzavřít. 23 nevyřešených obrázků opravit nebo přijmout před převodem |
 
+## 12. AR-09-REVIEW-FIX
+
+Schválené zadání, příčiny a opravy jsou v [AR-07B, kapitola 11](ARCHIVIST_AR07B.md#11-ar-09-review-fix). Zbytek AR-08 se nezměnil.
+
+| Sada | Výsledek |
+| --- | --- |
+| Datová sada Archivistu | **226 PASS, 0 FAIL, 0 SKIP**, z toho 8 nových |
+| UI sada Archivistu se snímky | **76 PASS, 0 FAIL**, z toho 1 nový |
+| Cesta Archivistu přes Backup V2 (`--archivist-backup`) | **2 PASS, 0 FAIL** |
+| Publikovaný kandidát | **PASS, 4 starty, všechny návratové kódy 0**, ochrana profilu třikrát kód 64 |
+| Mutace | 18 z 18 zachycených |
+
+**Rozsah:** změnila se jen záloha a obnova médií v Archivistu a její texty, proto běžely obě celé sady Archivistu a jeho cesta přes Backup V2. `RadimHub.Backup.Tests` (34), `RadimHub.Restore.Tests` (51), kompatibilita a obecná sada Shellu (81) se přebírají z `44f83d8`, jejich kód se nezměnil. V Shellu se změnily jen cesta a název izolovaného kandidáta.
+
+**NOT RUN:** skutečný NAS, fyzický tisk, ostrá migrace. Starší známé selhání `--backup-v2-lab boundary` se znovu nespouštělo.
+
+**Kandidát:** `artifacts/ar09-review-fix/candidate/`, spouštěče `run-candidate.cmd` a `run-candidate-obnova.cmd` ve složce `artifacts/ar09-review-fix/`. Proměnná profilu je `RADIMHUB_AR09_ROOT`, bez ní nebo s cizí cestou skončí EXE kódem 64. SHA-256 souboru `RadimHub.Shell.exe`: `12670da51a3519e5bcf08b9d9b704599842c3dd9942c9503c9391899cd9b389a`. Na jiném počítači je potřeba nové sestavení:
+
+```powershell
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:ArchivistCandidate=true -o artifacts/ar09-review-fix/candidate
+```
+
+**Autorský verdikt: CONDITIONAL GO** pro nezávislé review. Podmínky ostrého použití zůstávají: skutečný NAS, přeměření tisku a samostatně schválený převod.
+
 ## Stav předání
 
-- **Hotovo:** AR-07B-REVIEW-FIX a AR-08A až 08E.
+- **Hotovo:** AR-07B-REVIEW-FIX, AR-08A až 08E a AR-09-REVIEW-FIX.
 - **Rozpracováno:** nic. Projekt jde sestavit.
 - **Neověřeno:** skutečný NAS, fyzický tisk, skutečná sbírka, displej s vyšším měřítkem.
 - **Verze:** modul zůstává 0.0.0, vydání schválené nebylo.
-- **Další krok:** nezávislé závěrečné review, potom rozhodnutí P-47, P-48, R1, R2 a R5. AR-09, sloučení, vydání, `artifacts/current` a ostrá migrace vyžadují samostatný souhlas.
+- **Další krok:** nezávislé review oprav z [kapitoly 12](#12-ar-09-review-fix), potom rozhodnutí P-47, P-48, R1, R2 a R5. AR-09, sloučení, vydání, `artifacts/current` a ostrá migrace vyžadují samostatný souhlas.

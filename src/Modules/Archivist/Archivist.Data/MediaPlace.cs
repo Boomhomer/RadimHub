@@ -6,7 +6,8 @@ using RadimHub.Restore;
 namespace RadimHub.Archivist;
 
 /// <summary>Test seams of the media backup: the clock, the file system of a drive, the free space and a callback before each step that can fail, the setting of a time.</summary>
-internal sealed record MediaHooks(Action<string, string>? Step = null, Func<DateTime>? Now = null, Func<string, string>? Format = null, Func<string, long?>? Free = null, Action<SafeFileHandle, DateTime>? SetTime = null)
+/// <param name="MostHeld">How many objects one backup holds open at once. An open file costs the system a few kB.</param>
+internal sealed record MediaHooks(Action<string, string>? Step = null, Func<DateTime>? Now = null, Func<string, string>? Format = null, Func<string, long?>? Free = null, Action<SafeFileHandle, DateTime>? SetTime = null, int MostHeld = 60_000)
 {
     internal static readonly MediaHooks None = new();
     internal DateTime UtcNow => Now?.Invoke() ?? DateTime.UtcNow;

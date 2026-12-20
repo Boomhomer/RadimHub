@@ -803,6 +803,9 @@ internal static partial class Program
         Equal((2, 0), (first.NewObjects, first.ReusedFiles), "the first backup over the network");
         Equal((0, 2, 0), album.Run(Prepare(remote)) is var again ? (again.NewObjects, again.ReusedFiles, again.ReadFiles) : default, "an unchanged one");
         using (var repository = MediaRepository.Open(remote)) Check(repository.Verify() is { Healthy: true, Objects: 2 } && repository.Snapshots().Count == 2, "the check over the network");
+        // Over the network the objects cannot be held, so a complete backup reads them, but does not call itself verified.
+        Check(MediaBackup.Prepare(album.Store, remote, album.Archive(), true, Later) is { HoldsObjects: false } full && album.Run(full, hooks: Later with { Step = (step, _) => { if (step == "manifest") using (new FileStream(album.ObjectAt(Sha("A")), FileMode.Open, FileAccess.Write, FileShare.None)) { } } })
+            is { ContentVerified: false, ContentRead: true, VerifiedObjects: 2 }, "a complete one over the network");
         // One lock for both names of the folder.
         bool busy = false;
         album.Run(Prepare(remote), hooks: Later with { Step = (step, _) => { if (step == "finish") try { album.Backup(); } catch (MigrationException error) when (error.Code == "repositoryBusy") { busy = true; } } });

@@ -118,7 +118,7 @@ internal sealed partial class SettingsView
             _pending.AccessibleName = _pendingHead.Text = restored ? "Obnovená média čekají na připojení" : "Nedokončená obnova médií";
             Say(_pendingState, restored
                 ? $"Obrázky ze zálohy {MediaText.When(waiting.SnapshotUtc)} jsou obnovené, ale žádný katalog je nepoužívá. Obnovte katalogy v Nastavení RadimNexusu › Zálohování › Obnova ze zálohy\n{waiting.ArchivePath}\na po restartu tu potvrďte Připojit."
-                : $"Obnova ze zálohy {MediaText.When(waiting.SnapshotUtc)} neskončila. " + (waiting.Stage == MediaRestoreStage.Publishing ? "Část souborů už je na místě." : "Cílové složky zatím obsahují jen pracovní data.") + " Dokončení naváže na to, co je zapsané a ověřené. Úklid smaže jen nedokončená data obnovy.", error: !restored);
+                : $"Obnova ze zálohy {MediaText.When(waiting.SnapshotUtc)} není uzavřená. " + (waiting.Stage == MediaRestoreStage.Publishing ? "Soubory už jsou na místě, možná ale ne všechny." : "Cílové složky zatím obsahují jen pracovní data.") + " Dokončení naváže na to, co je zapsané a ověřené. Úklid smaže jen nedokončená data obnovy.", error: !restored);
             (PendingOn.Text, PendingOn.AccessibleName) = restored ? ("Připojit…", "Připojit obnovená média") : ("Dokončit", "Dokončit obnovu médií");
             (PendingOff.Text, PendingOff.AccessibleName) = restored ? ("Nepřipojovat…", "Nepřipojovat obnovená média") : ("Uklidit…", "Uklidit nedokončenou obnovu");
         }

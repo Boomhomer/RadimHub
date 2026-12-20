@@ -93,6 +93,7 @@ internal static class MediaText
         text.Pair("Volné místo", plan.FreeSpace is { } free ? Size(free) : "nejde zjistit");
         text.Pair("Čtení", plan.ReadEverything ? "s ověřením obsahu: přečtou se všechny originály a ověří se i všechny objekty, které záloha použije" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
         text.Pair("Katalogová záloha", $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
+        if (plan is { ReadEverything: true, HoldsObjects: false }) text.Muted("Úložiště je v síti. Archivist v něm nepozná, jestli se přečtený objekt ještě před koncem zálohy nezměnil, proto zálohu neoznačí za úplně ověřenou. Jistotu o obsahu dá Ověřit úložiště.");
         if (plan.FreeSpace is { } space && space < plan.NewBytes) text.Warning("Místa nemusí být dost. Záloha se zastaví dřív, než by něco vzniklo jen zčásti.");
         if (!plan.Complete)
         {
@@ -122,7 +123,9 @@ internal static class MediaText
 
     public static string Done(MediaBackupResult result) => (result.Snapshot.Complete ? "Záloha médií je hotová: " : "Neúplná záloha médií je hotová, chybějící věci jsou v jejím popisu: ")
         + $"{Contents(result.Snapshot)}. Nově uložených {result.NewObjects.ToString("N0", Czech)} ({Size(result.BytesWritten)}), už dříve uložených {result.ReusedFiles.ToString("N0", Czech)}. "
-        + (result.ContentVerified ? $"Obsah je ověřený: {CatalogText.Count(result.VerifiedObjects, "objekt", "objekty", "objektů")} v úložišti." : "U dříve uložených objektů se kontrolovala jen délka, ne obsah.");
+        + (result.ContentVerified ? $"Obsah je ověřený: {CatalogText.Count(result.VerifiedObjects, "objekt", "objekty", "objektů")} v úložišti."
+            : result.ContentRead ? $"Přečtený obsah souhlasil ({CatalogText.Count(result.VerifiedObjects, "objekt", "objekty", "objektů")}), záloha ale není úplně ověřená: objekty nešlo až do jejího konce chránit před změnou. Obsah potvrdí Ověřit úložiště."
+            : "U dříve uložených objektů se kontrolovala jen délka, ne obsah.");
 
     public static ReportText Snapshot(SnapshotEntry entry, MediaCheckNote? check)
     {
@@ -180,10 +183,26 @@ internal static class MediaText
         return text;
     }
 
+    /// <summary>The files are there, only the note is not.</summary>
+    public const string RestoreNotNoted = "Stav obnovy se ale nepodařilo uložit, proto ji Archivist dál vede jako neuzavřenou. Zvolte Dokončit: soubory se jen zkontrolují a nic se nepřepíše.";
+
+    /// <param name="left">What is still waiting after the cancellation.</param>
+    public static string RestoreStopped(PendingMediaRestore? left) => left?.Stage switch
+    {
+        null => "Obnova médií byla přerušena. Její nedokončená data se uklidila, nic se nepřepsalo.",
+        MediaRestoreStage.Publishing => "Dokončování obnovy bylo přerušeno. Soubory, které už jsou na místě, tam zůstaly a nic se nepřepsalo. Obnovu můžete dokončit nebo uklidit.",
+        _ => "Obnova médií byla přerušena, ale úklid jejích dat se nepodařilo uzavřít. Nic se nepřepsalo, zvolte Uklidit nebo Dokončit."
+    };
+
+    public static string Done(RestoreCleanup done) => (done.Published.Count == 0 ? "" : done.Whole ? $"Obnovené soubory už byly na místě a zůstaly ve složce {string.Join(", ", done.Published)}. " : $"Část obnovených souborů zůstala ve složce {string.Join(", ", done.Published)}. ")
+        + (done.Left.Count > 0 ? "V pracovní složce zůstaly soubory, které nejsou z obnovy nebo je někdo změnil. " : "")
+        + (!done.StateSaved ? "Rozpracovaná data jsou uklizená, ale nepodařilo se to uložit, proto obnova dál čeká. Úklid zopakujte." : done.Published.Count + done.Left.Count > 0 ? "Uklizeno." : "Uklizeno, cílové složky jsou bez dat obnovy.");
+
     public static ReportText Done(MediaRestoreResult result, string? archive)
     {
         var text = new ReportText();
-        text.Title("Obrázky jsou obnovené");
+        text.Title(result.StateSaved ? "Obrázky jsou obnovené" : "Obrázky jsou obnovené, obnova ale není uzavřená");
+        if (!result.StateSaved) text.Warning(RestoreNotNoted);
         text.Pair("Obnoveno", $"{Files(result.Files)} · {Size(result.Bytes)}, obsah každého je ověřený");
         foreach (var target in result.Targets) text.Text($"{Name(target.Label)} → {target.Folder}");
         if (result.InexactTimes > 0) text.Warning($"{Files(result.InexactTimes)} nemá přesně původní čas změny: cílový disk ho neuložil, nebo se změnil až na místě. Obsah je v pořádku.");
@@ -194,7 +213,8 @@ internal static class MediaText
             text.Muted("Objevily se v cílových složkách během obnovy. Nejsou ze zálohy a zůstaly na místě.");
             foreach (string file in result.Foreign.Take(Listed)) text.Muted("   " + file);
         }
-        if (result.Coordinated)
+        if (result is { Coordinated: true, StateSaved: false }) text.Muted("Katalogy zatím neobnovujte. Další postup se ukáže, až se obnova uzavře.");
+        else if (result.Coordinated)
         {
             text.Section("Teď obnovte katalogy");
             text.Text("1. Otevřete Nastavení RadimNexusu › Zálohování › Obnova.");

@@ -24,7 +24,7 @@ internal static partial class Program
         if (args.FirstOrDefault(a => a.StartsWith("--bench-media=", StringComparison.Ordinal)) is { } media) { MediaBench(work, int.Parse(media[14..], System.Globalization.CultureInfo.InvariantCulture), 2560L << 20); return 0; } // 2.5 GiB
         if (args.FirstOrDefault(a => a.StartsWith("--save-profile=", StringComparison.Ordinal)) is { } profile) { SaveProfile(work, profile[15..]); return 0; }
 
-        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests, .. ImageLayerTests, .. MapGeoTests, .. LabelPrintTests, .. BackupTests, .. TurnTests, .. JournalTests, .. MediaBackupTests, .. MediaRestoreTests, .. MediaReviewTests];
+        (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests, .. ImageLayerTests, .. MapGeoTests, .. LabelPrintTests, .. BackupTests, .. TurnTests, .. JournalTests, .. MediaBackupTests, .. MediaRestoreTests, .. MediaReviewTests, .. MediaStateTests];
         int failed = 0, skipped = 0;
         string? only = args.FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         if (only != null) tests = [.. tests.Where(t => t.Name.Contains(only, StringComparison.Ordinal))];

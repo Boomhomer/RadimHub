@@ -42,10 +42,12 @@ internal sealed partial class ArchivistWorkspace
         ShowNotice(waiting.Stage == MediaRestoreStage.Restored ? "Obnovené obrázky čekají na připojení ke katalogům. Pokračujte v Nastavení." : "Obnova obrázků neskončila. Dokončete ji nebo ukliďte v Nastavení.", error: false);
     }
 
-    private async Task<bool> RunMedia<T>(string task, string text, Func<CancellationToken, IProgress<MediaProgress>, T> work, Func<T, string?> done, string cancelled)
+    /// <param name="cancelled">What to say after a cancellation. It is asked then, so it can look at what was left.</param>
+    /// <param name="warn">The work is done, but the result needs the user, so it looks like a problem.</param>
+    private async Task<bool> RunMedia<T>(string task, string text, Func<CancellationToken, IProgress<MediaProgress>, T> work, Func<T, string?> done, Func<string> cancelled, Func<T, bool>? warn = null)
     {
         if (_mediaWork.Busy || _frozen || IsDisposed) return false;
-        bool ended = false, failed = false;
+        bool ended = false, failed = false, stopped = false, warned = false;
         MediaSaid = null;
         try
         {
@@ -55,17 +57,17 @@ internal sealed partial class ArchivistWorkspace
             T result = await running;
             ended = true;
             if (IsDisposed) return true;
-            MediaSaid = done(result);
+            (MediaSaid, warned) = (done(result), warn?.Invoke(result) == true);
         }
-        catch (OperationCanceledException) { (MediaSaid, failed) = (cancelled, true); }
+        catch (OperationCanceledException) { (MediaSaid, failed, stopped) = (cancelled(), true, true); }
         catch (Exception error) { (MediaSaid, failed) = (ModuleWork.Describe(error), true); }
         ended = true;
         if (IsDisposed) return !failed;
-        bool stopped = failed && MediaSaid == cancelled;
-        SettingsPage.ShowRunning(MediaSaid, busy: false, error: failed && !stopped);
+        bool problem = warned || failed && !stopped;
+        SettingsPage.ShowRunning(MediaSaid, busy: false, error: problem);
         ShowMediaSettings();
         // On another page the user would not see the line of the settings.
-        if (MediaSaid != null && _place != Place.Settings) ShowNotice(MediaSaid, error: failed && !stopped);
+        if (MediaSaid != null && _place != Place.Settings) ShowNotice(MediaSaid, error: problem);
         return !failed;
     }
 
@@ -89,7 +91,7 @@ internal sealed partial class ArchivistWorkspace
         }
         RepositoryLook? look = null;
         string? problem = null;
-        if (folder == null || !await RunMedia("Kontrola úložiště médií", "Kontroluji vybranou složku", (_, _) => (MediaRepository.Look(folder), MediaStatus.RepositoryProblem(_store, folder)), found => { (look, problem) = found; return null; }, "Přerušeno, nastavení se nezměnilo.")) { ShowMediaSettings(); return; }
+        if (folder == null || !await RunMedia("Kontrola úložiště médií", "Kontroluji vybranou složku", (_, _) => (MediaRepository.Look(folder), MediaStatus.RepositoryProblem(_store, folder)), found => { (look, problem) = found; return null; }, () => "Přerušeno, nastavení se nezměnilo.")) { ShowMediaSettings(); return; }
         if (problem == null && look!.State is not (RepositoryState.Empty or RepositoryState.Ready)) problem = MediaText.Refusal(look.State);
         if (problem != null) { SettingsPage.ShowRunning(MediaSaid = problem, busy: false, error: true); ShowMediaSettings(); return; }
         string where = look!.Folder!;
@@ -101,7 +103,7 @@ internal sealed partial class ArchivistWorkspace
         {
             if (!ready) MediaRepository.Create(where).Dispose();
             return _store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, where)) ? true : throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní volba.");
-        }, _ => ready ? "Úložiště je připojené." : "Úložiště je založené. Zálohu spustíte tlačítkem Zálohovat média.", "Přerušeno, nastavení se nezměnilo.");
+        }, _ => ready ? "Úložiště je připojené." : "Úložiště je založené. Zálohu spustíte tlačítkem Zálohovat média.", () => "Přerušeno, nastavení se nezměnilo.");
     }
 
     internal async Task BackUpMediaAsync()
@@ -116,7 +118,7 @@ internal sealed partial class ArchivistWorkspace
             (plan, incomplete) = (shown, dialog.AcceptIncomplete);
         }
         await RunMedia("Záloha médií", "Zálohuji média", (token, progress) => MediaBackup.Run(_store, plan, plan.Id, incomplete, progress, token), MediaText.Done,
-            "Záloha médií byla přerušena a nevznikla. Předchozí zálohy zůstaly beze změny.");
+            () => "Záloha médií byla přerušena a nevznikla. Předchozí zálohy zůstaly beze změny.");
     }
 
     internal async Task VerifyMediaAsync()
@@ -129,7 +131,7 @@ internal sealed partial class ArchivistWorkspace
         {
             check = done;
             return done.Healthy ? $"Úložiště je v pořádku: ověřený obsah {MediaText.Size(done.Bytes)}." : "Úložiště má poškozená data. Podrobnosti ukáže nové ověření.";
-        }, "Ověření bylo přerušeno, stav úložiště zůstal neznámý.");
+        }, () => "Ověření bylo přerušeno, stav úložiště zůstal neznámý.");
         if (check is { } found && !found.Healthy) SettingsPage.ShowRunning(MediaSaid, busy: false, error: true);
         if (check != null) Report("Výsledek ověření", MediaText.Check(check));
     }
@@ -152,18 +154,18 @@ internal sealed partial class ArchivistWorkspace
             if (Ask(dialog) != DialogResult.OK || dialog.Plan is not { } shown) { ShowMediaSettings(); return; }
             (plan, accept) = (shown, dialog.AcceptUnknownSpace);
         }
-        await Restoring((token, progress) => MediaRestore.Run(_store, plan, plan.Id, accept, progress, token), plan.ArchivePath, "Obnova médií byla přerušena. Její nedokončená data se uklidila, nic se nepřepsalo.");
+        await Restoring((token, progress) => MediaRestore.Run(_store, plan, plan.Id, accept, progress, token), plan.ArchivePath);
     }
 
-    private async Task Restoring(Func<CancellationToken, IProgress<MediaProgress>, MediaRestoreResult> work, string? archive, string cancelled)
+    private async Task Restoring(Func<CancellationToken, IProgress<MediaProgress>, MediaRestoreResult> work, string? archive)
     {
         MediaRestoreResult? result = null;
         await RunMedia("Obnova médií", "Obnovuji média", work, done =>
         {
             result = done;
-            return $"Obrázky jsou obnovené: {MediaText.Files(done.Files)}, {MediaText.Size(done.Bytes)}." + (done.Coordinated ? " Teď obnovte katalogy v Nastavení RadimNexusu a po restartu potvrďte Připojit." : "")
+            return $"Obrázky jsou obnovené: {MediaText.Files(done.Files)}, {MediaText.Size(done.Bytes)}." + (!done.StateSaved ? " " + MediaText.RestoreNotNoted : done.Coordinated ? " Teď obnovte katalogy v Nastavení RadimNexusu a po restartu potvrďte Připojit." : "")
                 + (done.InexactTimes > 0 ? $" Přesný původní čas nemá: {MediaText.Files(done.InexactTimes)}." : "") + (done.Foreign.Count > 0 ? $" Cizích souborů v cíli: {done.Foreign.Count}." : "");
-        }, cancelled);
+        }, () => MediaText.RestoreStopped(MediaRestore.Pending(_store)), done => !done.StateSaved);
         if (result != null) Report("Obnova médií", MediaText.Done(result, archive));
     }
 
@@ -171,12 +173,12 @@ internal sealed partial class ArchivistWorkspace
     internal async Task ContinueRestoreAsync()
     {
         if (MediaBlocked || MediaRestore.Pending(_store) is not { } waiting) return;
-        if (waiting.Stage != MediaRestoreStage.Restored) { await Restoring((token, progress) => MediaRestore.Finish(_store, progress, token), waiting.ArchivePath, "Dokončování obnovy bylo přerušeno."); return; }
+        if (waiting.Stage != MediaRestoreStage.Restored) { await Restoring((token, progress) => MediaRestore.Finish(_store, progress, token), waiting.ArchivePath); return; }
         MediaConnection? connection = null;
-        if (!await RunMedia("Kontrola obnovených médií", "Kontroluji obnovené soubory", (token, progress) => MediaConnection.Check(_store, progress, token), found => { connection = found; return null; }, "Kontrola byla přerušena, nic se nepřipojilo.") || IsDisposed || Blocked) return;
+        if (!await RunMedia("Kontrola obnovených médií", "Kontroluji obnovené soubory", (token, progress) => MediaConnection.Check(_store, progress, token), found => { connection = found; return null; }, () => "Kontrola byla přerušena, nic se nepřipojilo.") || IsDisposed || Blocked) return;
         using (var dialog = new MediaReportDialog(_look, "Připojit obnovená média", MediaText.Connection(connection!), "Připojit", connection!.Problems.Count == 0))
             if (Ask(dialog) != DialogResult.OK) return;
-        if (!await RunMedia("Připojení obnovených médií", "Připojuji složky", (token, _) => { MediaConnection.Connect(_store, connection, token); return true; }, _ => "Katalogy teď používají obnovené složky médií.", "Přerušeno, nic se nepřipojilo.") || IsDisposed) return;
+        if (!await RunMedia("Připojení obnovených médií", "Připojuji složky", (token, _) => { MediaConnection.Connect(_store, connection, token); return true; }, _ => "Katalogy teď používají obnovené složky médií.", () => "Přerušeno, nic se nepřipojilo.") || IsDisposed) return;
         _thumbs?.ClearMemory();
         _gallery.Invalidate();
         if (_place == Place.Settings) ShowSettings();
@@ -189,13 +191,13 @@ internal sealed partial class ArchivistWorkspace
         if (restored
             ? !Confirm("Nepřipojovat média", "Nechat obnovené obrázky nepřipojené?", ["Obnovené složky zůstanou na disku a žádný katalog je používat nebude. Složku médií můžete kdykoli nastavit u katalogu ručně."], "Nic se nemaže.", "Nepřipojovat", destructive: false)
             : !Confirm("Uklidit obnovu", "Uklidit nedokončenou obnovu médií?", [waiting.Stage == MediaRestoreStage.Publishing
-                ? "Soubory, které už jsou na místě, zůstanou. Do jejich složky se přidá poznámka, že obnova není úplná. Zbytek rozpracovaných dat se smaže."
+                ? "Soubory, které už jsou na místě, zůstanou. Když některé chybí, přidá se do jejich složky poznámka, že obnova není úplná. Zbytek rozpracovaných dat se smaže."
                 : "Smažou se jen rozpracovaná data této obnovy v cílových složkách."], "Zálohy, původní obrázky ani cizí soubory se nezmění.", "Uklidit", destructive: true)) return;
         await RunMedia("Úklid obnovy médií", "Uklízím", (token, progress) =>
         {
-            if (restored) { MediaConnection.Dismiss(_store); return new RestoreCleanup([], []); }
+            if (restored) { MediaConnection.Dismiss(_store); return new RestoreCleanup([], [], false, true); }
             return MediaRestore.CleanUp(_store, progress, token);
-        }, done => restored ? "Obnovené obrázky zůstaly nepřipojené." : done.Published.Count > 0 ? $"Uklizeno. Část obnovených souborů zůstala ve složce {string.Join(", ", done.Published)}." : done.Left.Count > 0 ? "Uklizeno. V pracovní složce zůstaly soubory, které nejsou z obnovy nebo je někdo změnil." : "Uklizeno, cílové složky jsou bez dat obnovy.", "Úklid byl přerušen, můžete ho zopakovat.");
+        }, done => restored ? "Obnovené obrázky zůstaly nepřipojené." : MediaText.Done(done), () => "Úklid byl přerušen, můžete ho zopakovat.", done => !done.StateSaved);
     }
 
     private static string? AskRepository(IWin32Window owner) => AskFolder(owner, "Složka pro zálohy médií: prázdná, nebo s existujícím úložištěm", create: true);

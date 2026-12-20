@@ -145,6 +145,8 @@ Obrázky se nezálohují samy ani v automatickém plánu. Zálohu spouštíte ru
 - **Chybí odpovídající katalogová záloha.** Najděte soubor `.rhbackup`, jehož název a čas popis zálohy uvádí. Na názvu nezáleží, Archivist pozná pravou podle obsahu. Bez ní obnovíte jen obrázky.
 - **Záloha médií se na konci odmítla.** Během ní se změnil katalog nebo obrázek. Vytvořte novou katalogovou zálohu a spusťte ji znovu, zkopírované obrázky se nekopírují podruhé.
 - **Záloha je neúplná.** Náhled i historie vyjmenují, co v ní chybí. Obrázky z ní obnovíte, společně s katalogy ne.
+- **Záloha médií nezačala.** Archivist nemohl na tento počítač zapsat záznam o zahájení. Zkontrolujte místo na disku a přístup ke složce s daty programu. V úložišti se nic nezměnilo.
+- **Obrázky jsou obnovené, obnova ale není uzavřená.** Soubory jsou na místě, jen se nepodařilo uložit stav. Zvolte **Dokončit**: soubory se zkontrolují a nic se nepřepíše. Katalogy obnovujte až potom.
 - **Obnova neskončila.** V Nastavení je **Dokončit** a **Uklidit…**. Úklid maže jen připravené soubory, jejichž obsah souhlasí se zálohou. Ostatní nechá být. Když už byla část souborů na místě, zůstanou a ve složce přibude `OBNOVA NENÍ ÚPLNÁ.txt`.
 - **Obnova hlásí, že disk není připojený nebo je pod písmenem jiný.** Připojte původní disk a akci zopakujte. Do té doby Archivist na rozdělanou obnovu nezapomene a nic nemaže.
 - **Po dokončení zůstala složka `.radimnexus-obnova-…` se soubory `odlozeno-…`.** Připravený soubor mezitím někdo změnil. Archivist ho odložil a ze zálohy obnovil správný. Odložený si prohlédněte a smažte sami.

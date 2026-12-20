@@ -268,6 +268,70 @@ internal static partial class ArchivistTests
         Check(File.ReadAllBytes(broken).SequenceEqual(bytes) && Snapshot(photos) == originals, "something was written over");
     }
 
+    /// <summary>The notes of this computer cannot be written: a backup does not begin, and a finished restore says what is missing and how to go on.</summary>
+    private static void MediaNotNoted()
+    {
+        using var env = new Env();
+        string repository = Path.Combine(env.Root, "ulozny prostor"), archives = Path.Combine(env.Root, "Katalogy"), target = Path.Combine(env.Root, "Obnova");
+        foreach (string folder in (string[])[repository, archives, target]) Directory.CreateDirectory(folder);
+        using var session = new Session(env, size: new(1280, 860));
+        var view = session.View;
+        string photos = MediaSample(env, session), originals = Snapshot(photos);
+        MediaRepository.Create(repository).Dispose();
+        Check(view.Store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, repository)), "mode B");
+        var page = OpenSettings(session); Pump(() => !page.ReadingMedia);
+        FileStream Block() => new(Path.Combine(env.Module, "workspace.json.write.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        bool Problem() => Find<Label>(page, "ArchivistSettingsRunning").Tag is true;
+
+        Dialogs(session, TakeBackup(session, archives));
+        Act(session, view.BackUpMediaAsync());
+        string stored = Snapshot(repository);
+        FileStream? block = null;
+        Dialogs(session, TakeBackup(session, archives, _ => block = Block()));
+        Act(session, view.BackUpMediaAsync());
+        block!.Dispose();
+        Check(view.MediaSaid!.StartsWith("Záloha médií nezačala", StringComparison.Ordinal) && Problem() && page.Media!.Snapshots.Count == 1, "the backup: " + view.MediaSaid);
+        Check(Directory.GetFiles(repository, "*", SearchOption.AllDirectories).Length == 8 && !Directory.EnumerateFileSystemEntries(Path.Combine(repository, "staging")).Any(), "something was written: " + stored);
+
+        // The files are restored, but the end was not noted.
+        var snapshot = page.Media!.Snapshots[0].Snapshot!;
+        var plan = MediaRestore.Prepare(view.Store, repository, snapshot.Id, new Dictionary<string, string> { [snapshot.Trees.Single().Id] = target }, null);
+        Check(!MediaRestore.Run(view.Store, plan, plan.Id, false, new MediaHooks(Step: (step, _) => { if (step == "entriesPublished") block = Block(); })).StateSaved, "the result of the data layer");
+        view.Navigate(ArchivistWorkspace.Place.Catalog); page = OpenSettings(session); Pump(() => !page.ReadingMedia);
+        Check(page.PendingOn.Visible && Said(page, "PendingState").Contains("není uzavřená", StringComparison.Ordinal) && !page.RestoreMedia.Enabled, page.All);
+        Dialogs(session, Press("ArchivistMediaReportClose", f =>
+        {
+            Check(Saved(f).Contains("obnova ale není uzavřená", StringComparison.Ordinal) && Saved(f).Contains("Dokončit", StringComparison.Ordinal), "the report: " + Saved(f));
+            Capture(f, "ar09-obnova-neuzavrena");
+        }));
+        Act(session, view.ContinueRestoreAsync());
+        Check(view.MediaSaid!.StartsWith("Obrázky jsou obnovené", StringComparison.Ordinal) && view.MediaSaid.Contains("nepodařilo uložit", StringComparison.Ordinal) && Problem() && page.PendingOn.Visible, "finished without the note: " + view.MediaSaid);
+        foreach (bool dark in (bool[])[true, false])
+        {
+            session.Shell.SetTheme(dark ? HubTheme.Dark : HubTheme.Light);
+            session.Shell.Size = dark ? new(1280, 860) : new(840, 600);
+            session.Settle();
+            page.ScrollControlIntoView(page.PendingOn);
+            var painted = System.Diagnostics.Stopwatch.StartNew(); while (painted.ElapsedMilliseconds < 350) { Application.DoEvents(); Thread.Sleep(5); }
+            foreach (string name in (string[])["PendingState", "Running"]) { var label = Find<Label>(page, "ArchivistSettings" + name); Check(label.PreferredHeight <= label.Height + 1 && label.Right <= page.ClientSize.Width && Contrast(label.BackColor, label.ForeColor) >= 4.5, $"{name}: {label.Text}"); }
+            Capture(session.Shell, "ar09-neulozeny-stav-" + (dark ? "dark-1280" : "light-840"));
+        }
+        Dialogs(session, Press("ArchivistConfirmOk"));
+        Act(session, view.GiveUpRestoreAsync());
+        Check(view.MediaSaid!.Contains("Obnovené soubory už byly na místě", StringComparison.Ordinal) && view.MediaSaid.Contains("Úklid zopakujte", StringComparison.Ordinal) && Problem() && page.PendingOn.Visible, "the clean-up without the note: " + view.MediaSaid);
+        block!.Dispose();
+        Dialogs(session, Press("ArchivistMediaReportClose", f => Check(!Saved(f).Contains("uzavřená", StringComparison.Ordinal), "the last report")));
+        Act(session, view.ContinueRestoreAsync());
+        Check(view.MediaSaid!.StartsWith("Obrázky jsou obnovené", StringComparison.Ordinal) && !view.MediaSaid.Contains("nepodařilo", StringComparison.Ordinal) && !Problem() && !page.PendingOn.Visible, "the repetition: " + view.MediaSaid);
+        Check(Snapshot(target) == originals && Snapshot(photos) == originals, "the files");
+
+        // The other words of the same matter.
+        var result = new MediaBackupResult(snapshot, 0, 5, 5, 1, 0, 5, false, true);
+        Check(MediaText.Done(result).Contains("není úplně ověřená", StringComparison.Ordinal) && !MediaText.Done(result).Contains("Obsah je ověřený", StringComparison.Ordinal) && MediaText.Done(result with { ContentVerified = true }).Contains("Obsah je ověřený", StringComparison.Ordinal), MediaText.Done(result));
+        var waiting = new PendingMediaRestore(new string('a', 32), MediaRestoreStage.Writing, repository, "r", "s", DateTimeOffset.Now, null, new Dictionary<string, string>());
+        Check(MediaText.RestoreStopped(null).Contains("uklidila", StringComparison.Ordinal) && MediaText.RestoreStopped(waiting).Contains("nepodařilo uzavřít", StringComparison.Ordinal) && MediaText.RestoreStopped(waiting with { Stage = MediaRestoreStage.Publishing }).Contains("zůstaly", StringComparison.Ordinal), "a cancellation");
+    }
+
     /// <summary>A long backup holds the closing and a restore of the application, but not the work with the catalogue; the cancellation leaves no backup.</summary>
     private static void MediaBackupRuns()
     {

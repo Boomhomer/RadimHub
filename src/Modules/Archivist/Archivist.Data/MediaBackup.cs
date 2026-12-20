@@ -29,6 +29,8 @@ public sealed class MediaPlan
     public CatalogBackupReference CatalogBackup { get; }
     internal MediaSources Sources { get; }
     public bool ReadEverything { get; }
+    /// <summary>The objects can be held from their verification to the end, see <see cref="MediaRepository.HoldsObjects"/>.</summary>
+    public bool HoldsObjects => MediaRepository.HoldsObjects(RepositoryFolder);
     public bool Complete => Sources.Exceptions.Count == 0;
     public int Files => Sources.Files.Count;
     public long Bytes => Roots.Sum(r => r.Bytes);
@@ -49,11 +51,13 @@ public sealed class MediaPlan
 /// <param name="ReadFiles">How many originals were read; the content of the others was known from the index.</param>
 /// <param name="VerifiedObjects">How many objects of the repository were read whole and have the content of their name. Those stored now are among them.</param>
 /// <param name="ContentVerified">
-/// The content of everything in the snapshot was verified in this operation: every original and every object that it needs.
+/// The content of everything in the snapshot was verified in this operation, every original and every object that it needs,
+/// and no object could change between its verification and the moment when the snapshot appeared. It says nothing about later.
 /// It is another thing than <see cref="MediaSnapshot.Complete"/>, which says that no file of the extent is missing. A quick
 /// backup looks only at the lengths of the objects that were there already.
 /// </param>
-public sealed record MediaBackupResult(MediaSnapshot Snapshot, int NewObjects, int ReusedFiles, int ReadFiles, long SourceBytesRead, long BytesWritten, int VerifiedObjects, bool ContentVerified);
+/// <param name="ContentRead">Everything was read and was right, but when <paramref name="ContentVerified"/> is false, it could not be held until the end.</param>
+public sealed record MediaBackupResult(MediaSnapshot Snapshot, int NewObjects, int ReusedFiles, int ReadFiles, long SourceBytesRead, long BytesWritten, int VerifiedObjects, bool ContentVerified, bool ContentRead);
 
 /// <summary>
 /// AR-07B, mode B of R4: one snapshot of the originals of all catalogues, paired with one archive of Backup V2 by its
@@ -138,15 +142,18 @@ public static class MediaBackup
         using var repository = MediaRepository.Open(plan.RepositoryFolder, hooks);
         if (repository.Id != plan.RepositoryId) throw new MigrationException("repositoryChanged", "Ve složce je teď jiné úložiště médií než v náhledu. Připravte náhled znovu.");
         string operation = Guid.NewGuid().ToString("N");
+        // The lock comes before the note: its owner takes every other noted operation of this profile for an interrupted one.
         var held = RepositoryLock.Enter(repository, operation);
         try
         {
+            // Nothing of this operation may lie in the repository without a note on the disk: only by it a later backup knows its own files.
+            if (!store.Local.NoteMediaOperation(repository.Id, operation))
+                throw new MigrationException("settingsFailed", "Záloha médií nezačala: na tento počítač se nepodařilo zapsat záznam o jejím zahájení. Zkontrolujte místo na disku a přístup ke složce s daty programu. V úložišti ani v dřívějších zálohách se nic nezměnilo.");
             foreach (string interrupted in store.Local.MediaOperations(repository.Id)) if (held.RemoveUnfinished(interrupted)) store.Local.ForgetMediaOperation(interrupted);
-            store.Local.NoteMediaOperation(repository.Id, operation);
             using var copying = new Copying(store, repository, held, plan, progress, token);
             return copying.Run();
         }
-        catch (MigrationException error) { NoteDamage(store, repository.Id, error); throw; }
+        catch (MigrationException error) when (error.Data[MediaRepository.ObjectKey] != null) { throw Noted(store, repository.Id, error); }
         finally
         {
             held.Dispose();
@@ -155,11 +162,13 @@ public static class MediaBackup
     }
 
     /// <summary>A defect that was met must not be forgotten: the state of the repository stays bad until a complete check finds it healthy.</summary>
-    internal static void NoteDamage(CatalogStore store, string repository, MigrationException error)
+    /// <returns>What to tell the user. When the note could not be written, it says so.</returns>
+    internal static MigrationException Noted(CatalogStore store, string repository, MigrationException error)
     {
-        if (error.Data[MediaRepository.ObjectKey] is not string sha) return;
+        if (error.Data[MediaRepository.ObjectKey] is not string sha) return error;
         var known = store.Local.MediaCheck(repository);
-        store.Local.SetMediaCheck(repository, new(DateTime.UtcNow, false, [.. (known?.Damaged ?? []).Append(sha).Distinct(StringComparer.Ordinal)]));
+        if (store.Local.SetMediaCheck(repository, new(DateTime.UtcNow, false, [.. (known?.Damaged ?? []).Append(sha).Distinct(StringComparer.Ordinal)]))) return error;
+        return new(error.Code, error.Message + " Tenhle nález se nepodařilo uložit na tento počítač, proto potom spusťte Ověřit úložiště.", error);
     }
 
     /// <summary>A complete check whose result is remembered for this profile. See <see cref="MediaRepository.Verify"/>.</summary>
@@ -180,6 +189,8 @@ public static class MediaBackup
         private readonly HashSet<string> _suspicious = new(StringComparer.Ordinal);
         private readonly HashSet<long> _lengths = [];
         private readonly Dictionary<string, FileFacts> _verified = new(StringComparer.Ordinal); // objects whose content was read in this operation, as they were then
+        private readonly Dictionary<string, FileStream> _objects = new(StringComparer.Ordinal); // those of them that have been open since then, see Keep
+        private bool _holding = plan.ReadEverything && MediaRepository.HoldsObjects(repository.Folder);
         private Dictionary<string, long> _there = [];
         private int _done, _new, _reused, _read;
         private long _bytes, _sourceRead, _written;
@@ -203,7 +214,7 @@ public static class MediaBackup
                     _done++;
                     Report(Phase);
                 }
-                return new(Finish(files), _new, _reused, _read, _sourceRead, _written, _verified.Count, plan.ReadEverything);
+                return new(Finish(files), _new, _reused, _read, _sourceRead, _written, _verified.Count, plan.ReadEverything && _holding, plan.ReadEverything);
             }
             finally
             {
@@ -267,19 +278,49 @@ public static class MediaBackup
             if (_verified.ContainsKey(sha)) return;
             repository.Hooks.At("verifyObject", sha);
             string? damage;
-            FileFacts facts;
-            try { damage = repository.Damage(sha, length, _buffer, token, out facts); }
+            FileStream? file;
+            try { damage = repository.Damage(sha, length, _buffer, token, out file); }
             catch (IOException error) { throw MediaPlace.Failure(error, "Ověření uložených objektů se přerušilo"); }
             if (damage != null) throw MediaRepository.DamagedObjectFound(sha, damage);
-            _verified[sha] = facts;
+            Keep(sha, file!);
         }
 
-        /// <summary>What was verified at the beginning of a long backup has to be the same at its end. One that changed is read again.</summary>
+        /// <summary>
+        /// A complete backup does not close an object that it has verified before the snapshot exists. Nobody else can write,
+        /// delete or exchange it until then, so what the snapshot names is what was verified. Where the holding proves nothing,
+        /// or when there would be too many open files, only the facts are kept and the result does not call itself verified.
+        /// </summary>
+        private void Keep(string sha, FileStream file)
+        {
+            try { _verified[sha] = FileHandle.Facts(file.SafeFileHandle); }
+            catch { file.Dispose(); throw; }
+            if (_objects.Count >= repository.Hooks.MostHeld) _holding = false;
+            if (_holding) _objects[sha] = file; else file.Dispose();
+        }
+
+        /// <summary>One that is held open is asked through its handle: it still stands at its place and nothing about it has changed.</summary>
+        private bool IsHeld(string sha, long length)
+        {
+            if (!_objects.TryGetValue(sha, out var file)) return false;
+            try
+            {
+                FileHandle.RequireFile(file.SafeFileHandle, repository.ObjectPath(sha));
+                if (FileHandle.Facts(file.SafeFileHandle) is var now && now == _verified[sha]) return true;
+                if (MediaRepository.Damage(file, sha, length, _buffer, token) is { } damage) throw MediaRepository.DamagedObjectFound(sha, damage);
+                _verified[sha] = now;
+                return true;
+            }
+            catch (PathRefusedException) { throw MediaRepository.DamagedObjectFound(sha, "unreadable"); }
+            catch (IOException error) { throw MediaPlace.Failure(error, "Ověření uložených objektů se přerušilo"); }
+        }
+
+        /// <summary>What was verified at the beginning of a long backup has to be the same at its end. One that is not held and changed is read again.</summary>
         private void VerifyAgain(IEnumerable<(string Sha, long Length)> objects)
         {
             foreach (var (sha, length) in objects)
             {
                 token.ThrowIfCancellationRequested();
+                if (IsHeld(sha, length)) continue;
                 FileFacts? now;
                 try { now = repository.ObjectFacts(sha); } catch (IOException error) { throw MediaPlace.Failure(error, "Ověření uložených objektů se přerušilo"); }
                 if (_verified.TryGetValue(sha, out var then) && now == then) continue;
@@ -351,9 +392,14 @@ public static class MediaBackup
                 published = true;
                 repository.Hooks.At("objectPublished", sha);
                 _there[sha] = file.Facts.Length;
-                if (plan.ReadEverything) _verified[sha] = FileHandle.Facts(output.SafeFileHandle); // it was read back above
                 _lengths.Add(file.Facts.Length);
                 _new++;
+                if (plan.ReadEverything) // it was read back above, through the handle that nobody else has had
+                {
+                    var stored = output;
+                    output = null;
+                    Keep(sha, stored);
+                }
                 return sha;
             }
             catch (WriteFailure error) { throw MediaPlace.Failure(error.InnerException!, "Do úložiště médií se nepodařilo zapsat, záloha nevznikla"); }
@@ -403,6 +449,7 @@ public static class MediaBackup
 
         public void Dispose()
         {
+            foreach (var file in _objects.Values) try { file.Dispose(); } catch (IOException) { }
             foreach (var root in _roots.Values) root.Dispose();
             foreach (var prefix in _prefixes.Values) prefix.Dispose();
         }

@@ -55,11 +55,20 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
 
     private JsonObject Read()
     {
-        try { return _file.Read().Bytes is { } bytes && StrictJson.Parse(bytes) is JsonObject note ? note : []; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MigrationException) { return []; }
+        try { return Parse(_file.Read().Bytes); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    /// <summary>False when the note could not be written; nothing else depends on it.</summary>
+    private static JsonObject Parse(byte[]? bytes)
+    {
+        try { return bytes != null && StrictJson.Parse(bytes) is JsonObject note ? note : []; }
+        catch (MigrationException) { return []; }
+    }
+
+    /// <summary>
+    /// True when the change is on the disk, flushed. False when it could not be written; the file is then what it was. One that
+    /// only cannot be read at the moment is never replaced: its notes are the only trace of what was interrupted.
+    /// </summary>
     private bool Write(Action<JsonObject> change)
     {
         lock (_gate)
@@ -69,11 +78,12 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
                 {
                     GuardedReplace.EnsureFolder(Path.GetDirectoryName(_file.FilePath)!);
                     LocalStoragePath.Require(_file.FilePath, GuardedReplace.LockSuffix);
-                    var note = Read();
+                    var current = _file.Read();
+                    var note = Parse(current.Bytes);
                     byte[] before = StrictJson.Write(note);
                     change(note);
                     byte[] after = StrictJson.Write(note);
-                    if (!before.AsSpan().SequenceEqual(after) || !File.Exists(_file.FilePath)) _file.Write(_file.Read().Revision, after);
+                    if (!before.AsSpan().SequenceEqual(after) || !current.Revision.Exists) _file.Write(current.Revision, after);
                 }
                 return true;
             }
@@ -116,7 +126,8 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     /// <summary>
     /// The operations of this profile that write into a repository, or that were interrupted there. Only these may be cleaned
     /// up. One is forgotten when its unfinished files are proved to be gone, so a repository that went away keeps its note also
-    /// while another one is used.
+    /// while another one is used. A note that could not be forgotten does no harm: the next backup finds nothing of it and
+    /// forgets it. The other way round it would be a trace that is missing, so nothing is written without a note.
     /// </summary>
     internal IReadOnlyList<string> MediaOperations(string repository) => Backup?["operations"] is JsonObject all ? [.. all.Where(o => StrictJson.Text(o.Value) == repository && CatalogSet.IsId(o.Key)).Select(o => o.Key)] : [];
     internal bool NoteMediaOperation(string repository, string operation) => Write(note =>
@@ -150,11 +161,12 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     internal JsonObject? MediaRestore => (Read()["mediaRestore"] as JsonObject)?.DeepClone() as JsonObject;
     internal bool SetMediaRestore(JsonObject? value) => Write(note => { if (value == null) note.Remove("mediaRestore"); else note["mediaRestore"] = value.DeepClone(); });
 
-    /// <summary>All the folders in one step.</summary>
-    internal bool SetMediaFolders(IReadOnlyDictionary<string, string> values) => Write(note =>
+    /// <summary>All the folders and the end of the restore that brought them, in one step: either both are noted, or nothing is.</summary>
+    internal bool ConnectMedia(IReadOnlyDictionary<string, string> values) => Write(note =>
     {
         if (note["mediaFolders"] is not JsonObject folders) note["mediaFolders"] = folders = [];
         foreach (var (catalog, folder) in values) folders[catalog] = folder;
+        note.Remove("mediaRestore");
     });
 
     /// <summary>Every noted folder with originals, also of a catalogue that cannot be read now.</summary>
