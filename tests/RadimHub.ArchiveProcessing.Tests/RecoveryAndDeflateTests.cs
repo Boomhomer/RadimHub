@@ -14,7 +14,19 @@ internal static partial class Suite
         return 0;
     }
 
-    private static void RunChildCrash(string mode, string folder)
+    static int CrashDuringRecoveryHook(string recoveryPoint, string folder)
+    {
+        var store = new RecoveryStore(Path.Combine(folder, "rec-store"));
+        var pending = store.Inspect();
+        if (pending.Length != 1) return 2;
+        store.RecoverInternal(pending[0], hook =>
+        {
+            if (hook == recoveryPoint) Process.GetCurrentProcess().Kill();
+        });
+        return 0;
+    }
+
+    private static void RunChildCrash(params string[] cliArgs)
     {
         var info = new ProcessStartInfo(Environment.ProcessPath!)
         {
@@ -23,11 +35,10 @@ internal static partial class Suite
         };
         if (Path.GetFileNameWithoutExtension(info.FileName) == "dotnet")
             info.ArgumentList.Add(typeof(Suite).Assembly.Location);
-        info.ArgumentList.Add(mode);
-        info.ArgumentList.Add(folder);
+        foreach (string a in cliArgs) info.ArgumentList.Add(a);
         using var child = Process.Start(info)!;
         if (!child.WaitForExit(30000)) { child.Kill(true); child.WaitForExit(); throw new TimeoutException(); }
-        Check(child.ExitCode != 0, $"child did not crash for {mode}");
+        Check(child.ExitCode != 0, $"child did not crash for {string.Join(' ', cliArgs)}");
     }
 
     static void AtC00Tests()
@@ -117,9 +128,165 @@ internal static partial class Suite
             Check(store.Inspect().Length == 1, "journal retained on Conflict");
             Check(File.ReadAllText(Path.Combine(pub, "foreign.txt")) == "do-not-touch", "foreign folder untouched");
 
-            // Explicit dismissal removes only the journal file, never user directories
-            store.DismissConflict(pending[0]);
-            Check(store.Inspect().Length == 0 && File.ReadAllText(Path.Combine(pub, "foreign.txt")) == "do-not-touch");
+            // Explicit dismissal defers only the journal file preserving original bytes, never touching user directories
+            byte[] originalJournal = File.ReadAllBytes(pending[0].JournalPath);
+            string deferred = store.DeferConflict(pending[0]);
+            Check(store.InspectDetailed().IsClean && File.ReadAllText(Path.Combine(pub, "foreign.txt")) == "do-not-touch");
+            Check(File.Exists(deferred) && File.ReadAllBytes(deferred).SequenceEqual(originalJournal),
+                "deferred conflict journal must preserve exact original bytes");
+        });
+
+        Test("AtCRv01CrashDuringStageCreate", () =>
+        {
+            string dir = "atcrv01-stage-create";
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "rv01.zip"), Fixture("a.txt", "hello"u8.ToArray()));
+            RunChildCrash("crash-hook", "beforeStageNodeRecord", dir);
+
+            var store = new RecoveryStore(Path.Combine(dir, "rec-store"));
+            var insp = store.InspectDetailed();
+            Check(!insp.HasError && insp.Entries.Length == 1 && insp.Entries[0].Kind == RecoveryKind.Conflict,
+                $"expected Conflict when killed before root Node record, got {insp.Entries.Length}");
+            string stageRoot = insp.Entries[0].Journal.StageRoot;
+            Check(Directory.Exists(stageRoot), "staging dir must remain untouched on Conflict");
+            var outcome = store.Recover(insp.Entries[0]);
+            Check(!outcome.Resolved && outcome.Kind == RecoveryKind.Conflict, "Recover must refuse unrecorded root");
+            Check(Directory.Exists(stageRoot) && store.InspectDetailed().Entries.Length == 1,
+                "both staging dir and journal must be preserved");
+        });
+
+        Test("AtCRv01CrashMidExtractionAndRepeatableRecovery", () =>
+        {
+            string dir = "atcrv01-mid-extract";
+            Directory.CreateDirectory(dir);
+            string zip = Path.Combine(dir, "rv01.zip");
+            using (var fs = File.Create(zip))
+            using (var za = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8))
+            {
+                foreach (string name in new[] { "dir1/f1.txt", "dir1/f2.txt", "dir2/f3.txt", "dir2/f4.txt" })
+                {
+                    var e = za.CreateEntry(name, CompressionLevel.Optimal);
+                    using var es = e.Open();
+                    byte[] data = Encoding.UTF8.GetBytes("payload-" + name);
+                    es.Write(data, 0, data.Length);
+                }
+            }
+
+            // 1. Kill child mid-extraction right after creating dir2/f3.txt (before dir2/f4.txt and before publish)
+            RunChildCrash("crash-hook", "afterEntryCreate:dir2\\f3.txt", dir);
+
+            var store = new RecoveryStore(Path.Combine(dir, "rec-store"));
+            var insp1 = store.InspectDetailed();
+            Check(!insp1.HasError && insp1.Entries.Length == 1 && insp1.Entries[0].Kind == RecoveryKind.UnpublishedStaging,
+                $"expected UnpublishedStaging after mid-extract crash, got {insp1.Entries.FirstOrDefault()?.Kind}");
+            Check(insp1.Entries[0].Journal.Receipts.Length >= 5, "incremental journal must contain root + dirs + created files");
+            string stageRoot = insp1.Entries[0].Journal.StageRoot;
+            Check(Directory.Exists(stageRoot) && File.Exists(Path.Combine(stageRoot, "dir2", "f3.txt")));
+
+            // 2. Interrupt recovery itself mid-cleanup (after deleting dir2\f3.txt, before deleting dir1\f1.txt)
+            RunChildCrash("crash-recover", "delete:dir1\\f1.txt", dir);
+            Check(!File.Exists(Path.Combine(stageRoot, "dir2", "f3.txt")), "leaf f3 should have been deleted before recovery crash");
+            Check(File.Exists(Path.Combine(stageRoot, "dir1", "f1.txt")), "f1 must remain after interrupted recovery");
+
+            // 3. Re-run recovery -> must safely resume CleaningStaging and remove remaining verified nodes + journal
+            var insp2 = store.InspectDetailed();
+            Check(!insp2.HasError && insp2.Entries.Length == 1 && insp2.Entries[0].Kind == RecoveryKind.UnpublishedStaging,
+                $"interrupted recovery must remain recoverable, got {insp2.Entries.FirstOrDefault()?.Kind}");
+            var outcome = store.Recover(insp2.Entries[0]);
+            Check(outcome.Resolved && outcome.Kind == RecoveryKind.UnpublishedStaging, outcome.Detail);
+            Check(!Directory.Exists(stageRoot), "staging root cleanly removed after resumed recovery");
+            Check(store.InspectDetailed().IsClean, "journal removed only after complete cleanup");
+        });
+
+        Test("AtCRv01UnrecordedEntryAndCorruptJournalConflict", () =>
+        {
+            // Mutation A: kill between Intent and Node for a child file -> unresolved intent on disk => Conflict
+            string dirA = "atcrv01-mut-intent";
+            Directory.CreateDirectory(dirA);
+            File.WriteAllBytes(Path.Combine(dirA, "rv01.zip"), Fixture("sub/file.txt", "abc"u8.ToArray()));
+            RunChildCrash("crash-hook", "beforeEntryNodeRecord:sub\\file.txt", dirA);
+
+            var storeA = new RecoveryStore(Path.Combine(dirA, "rec-store"));
+            var inspA = storeA.InspectDetailed();
+            Check(inspA.Entries.Length == 1 && inspA.Entries[0].Kind == RecoveryKind.Conflict,
+                "unresolved intent on disk must be classified as Conflict");
+            Check(!storeA.Recover(inspA.Entries[0]).Resolved, "Recover must refuse unresolved intent");
+
+            // Mutation B: foreign unrecorded file injected into staging directory => Conflict, never deleted!
+            string dirB = "atcrv01-mut-foreign";
+            Directory.CreateDirectory(dirB);
+            File.WriteAllBytes(Path.Combine(dirB, "rv01.zip"), Fixture("sub/file.txt", "abc"u8.ToArray()));
+            RunChildCrash("crash-hook", "afterEntryCreate:sub\\file.txt", dirB);
+            var storeB = new RecoveryStore(Path.Combine(dirB, "rec-store"));
+            var entryB = storeB.InspectDetailed().Entries.Single();
+            string foreignFile = Path.Combine(entryB.Journal.StageRoot, "foreign-unrecorded.txt");
+            File.WriteAllText(foreignFile, "keep-me");
+            var inspB = storeB.InspectDetailed();
+            Check(inspB.Entries.Length == 1 && inspB.Entries[0].Kind == RecoveryKind.Conflict,
+                "foreign file in staging must trigger Conflict");
+            Check(!storeB.Recover(inspB.Entries[0]).Resolved && File.Exists(foreignFile),
+                "foreign file must never be deleted");
+
+            // Mutation C: truncated / corrupt journal file => Conflict, never treated as resolved!
+            string dirC = "atcrv01-mut-corrupt";
+            Directory.CreateDirectory(dirC);
+            var storeC = new RecoveryStore(Path.Combine(dirC, "rec-store"));
+            Directory.CreateDirectory(storeC.DirectoryPath);
+            string brokenLog = Path.Combine(storeC.DirectoryPath, Guid.NewGuid().ToString("N") + ".recovery.log");
+            File.WriteAllText(brokenLog, "{\"t\":\"H\",\"v\":2,\"op\":\"partial"); // truncated without newline
+            var inspC = storeC.InspectDetailed();
+            Check(inspC.Entries.Length == 1 && inspC.Entries[0].Kind == RecoveryKind.Conflict,
+                "truncated journal must be Conflict");
+            Check(!storeC.Recover(inspC.Entries[0]).Resolved && File.Exists(brokenLog),
+                "corrupt journal must not be marked resolved or deleted");
+        });
+
+        Test("AtCRv01IncrementalPerformance2000Entries", () =>
+        {
+            string dir = "atcrv01-perf-2k";
+            Directory.CreateDirectory(dir);
+            string zip = Path.Combine(dir, "many.zip");
+            using (var fs = File.Create(zip))
+            using (var za = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8))
+            {
+                for (int i = 0; i < 2000; i++)
+                {
+                    var e = za.CreateEntry($"g{i / 200}/f{i:D4}.txt", CompressionLevel.NoCompression);
+                    using var es = e.Open();
+                    es.WriteByte((byte)(i & 0xFF));
+                }
+            }
+            var store = new RecoveryStore(Path.Combine(dir, "rec-store"));
+            var sw = Stopwatch.StartNew();
+            using var session = ZipSession.Open(zip);
+            var res = Extraction.Plan(session, Path.Combine(dir, "out")).RunWithRecovery(store);
+            sw.Stop();
+            Check(res.Status == Outcome.Completed && res.Entries == 2000, res.ToString());
+            Check(store.InspectDetailed().IsClean, "journal removed on completion");
+            Console.WriteLine($"  [PERF AT-C-RV-01] 2000 entries with incremental journal: {sw.ElapsedMilliseconds} ms");
+            Check(sw.ElapsedMilliseconds < 15000, $"incremental journal too slow: {sw.ElapsedMilliseconds} ms");
+        });
+
+        Test("AtCRv04JournalRemovalFailurePreservesPublished", () =>
+        {
+            string dir = "atcrv04-journal-remove-fail";
+            Directory.CreateDirectory(dir);
+            byte[] payload = "Published output must stay valid even if journal delete fails"u8.ToArray();
+            byte[] expectedHash = SHA256.HashData(payload);
+            string zip = Path.Combine(dir, "rv01.zip");
+            File.WriteAllBytes(zip, Fixture("ok.txt", payload));
+            var store = new RecoveryStore(Path.Combine(dir, "rec-store"));
+            using var s = ZipSession.Open(zip);
+            string target = Path.Combine(dir, "published");
+            var plan = Extraction.Plan(s, target);
+            var res = plan.Execute(null, default, null, null, store, hook =>
+            {
+                if (hook == "beforeJournalRemove") throw new IOException("Simulated locked journal file");
+            });
+            Check(res.Status == Outcome.Partial && res.CreatedPath == Path.GetFullPath(target),
+                $"expected Partial with CreatedPath=target, got {res}");
+            Check(File.Exists(Path.Combine(target, "ok.txt")) && Hash(Path.Combine(target, "ok.txt")).SequenceEqual(expectedHash),
+                "published file must exist with intact SHA-256");
         });
 
         Test("Rv02DeflateTrailingProbe", () =>

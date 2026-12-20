@@ -32,6 +32,8 @@ internal static partial class Suite
         if (args is ["crash"]) return Crash();
         if (args is ["crash-before-rename", var f1]) return CrashRecoveryHook("beforeRename", f1);
         if (args is ["crash-after-rename", var f2]) return CrashRecoveryHook("afterRename", f2);
+        if (args is ["crash-hook", var h1, var f3]) return CrashRecoveryHook(h1, f3);
+        if (args is ["crash-recover", var h2, var f4]) return CrashDuringRecoveryHook(h2, f4);
         root = Path.GetFullPath("artifacts/archive-tool/at-b");
         Check(Directory.Exists(root));
         filter = args;

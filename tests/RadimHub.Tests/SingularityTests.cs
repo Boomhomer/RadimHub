@@ -26,6 +26,9 @@ internal static class SingularityTests
         Ui("AT-C: Browse (CP852 dialog, unlocked/stale archive detection, selective & full extract) and Verify", BrowseExtractAndVerifyWorkflow);
         Ui("AT-C: Profiles persistence, Backup V2 round-trip with machine-path sanitization and legacy pre-AT-C restore", ProfilesAndBackupV2);
         Ui("AT-C: Browse UI performance with 500 and 10 000 entries", BrowsePerformance500And10k);
+        Ui("AT-C-RV-02: Recovery store error visibility, conflict deferral confirmation and failure preservation", Rv02RecoveryVisibilityAndDeferral);
+        Ui("AT-C-RV-03: UI responsiveness under delayed I/O, UI-thread codepage dialog and cancel during preparation", Rv03UiResponsivenessAndCancelDuringPreparation);
+        Ui("AT-C-RV-04: Per-input batch results (mixed batch, mid-batch error, collision, changed source, cancel)", Rv04PerInputBatchResultsMixedAndMidBatchErrors);
         Ui("AT-C: Light/Dark layout and screenshots at 1280x860 and 840x600", () => LayoutAndScreenshots(screenshots));
     }
 
@@ -85,6 +88,14 @@ internal static class SingularityTests
         while (!task.IsCompleted && DateTime.UtcNow < deadline) { Application.DoEvents(); Thread.Sleep(15); }
         if (!task.IsCompleted) throw new TimeoutException("UI task timed out.");
         return task.GetAwaiter().GetResult();
+    }
+
+    private static void Wait(Task task)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!task.IsCompleted && DateTime.UtcNow < deadline) { Application.DoEvents(); Thread.Sleep(15); }
+        if (!task.IsCompleted) throw new TimeoutException("UI task timed out.");
+        task.GetAwaiter().GetResult();
     }
 
     private static void Check(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
@@ -198,11 +209,11 @@ internal static class SingularityTests
         // Refused without user confirmation
         view.Navigate(ArchiveToolWorkspace.PageKind.Browse);
         view.AskCodePageOverride = _ => null;
-        Check(!view.OpenArchiveInBrowser(cp852Zip), "must refuse CP852 archive when user cancels code page dialog");
+        Check(!Wait(view.OpenArchiveInBrowserAsync(cp852Zip)), "must refuse CP852 archive when user cancels code page dialog");
 
         // Confirmed CP852 opens cleanly, archive is NOT locked while browsing
         view.AskCodePageOverride = _ => 852;
-        Check(view.OpenArchiveInBrowser(cp852Zip), "CP852 archive must open after explicit confirmation");
+        Check(Wait(view.OpenArchiveInBrowserAsync(cp852Zip)), "CP852 archive must open after explicit confirmation");
         Check(view.BrowseVisibleRowCount == 1, "1 entry visible in browser");
 
         // Extract via Browse (full) and verify SHA-256
@@ -291,7 +302,7 @@ internal static class SingularityTests
             }
 
             var swOpen = Stopwatch.StartNew();
-            Check(view.OpenArchiveInBrowser(zip), $"open {count}-entry zip");
+            Check(Wait(view.OpenArchiveInBrowserAsync(zip)), $"open {count}-entry zip");
             Application.DoEvents();
             swOpen.Stop();
 
@@ -321,7 +332,7 @@ internal static class SingularityTests
         Creation.Plan([sample], sampleZip).Single().Run();
         view.AddCompressInputs([sample]);
         view.AddExtractInputs([sampleZip]);
-        view.OpenArchiveInBrowser(sampleZip);
+        Check(Wait(view.OpenArchiveInBrowserAsync(sampleZip)), "open sample zip for screenshot");
         view.AddVerifyInputs([sampleZip]);
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -403,5 +414,201 @@ internal static class SingularityTests
             for (int i = 0; i < 8; i++) c = (c >> 1) ^ ((c & 1) == 0 ? 0 : 0xedb88320u);
         }
         return ~c;
+    }
+
+    private static void Rv02RecoveryVisibilityAndDeferral()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+
+        // 1. Clean state -> banner hidden
+        view.InspectRecoveryOverride = () => new([], null);
+        Wait(view.RefreshRecoveryBannerAsync());
+        Check(!view.RecoveryBannerVisible, "clean recovery store must hide banner");
+
+        // 2. Store inspection error -> banner MUST stay visible and report the error (never hidden!)
+        view.InspectRecoveryOverride = () => new([], "Přístup odepřen (simulovaná chyba úložiště).");
+        Wait(view.RefreshRecoveryBannerAsync());
+        Check(view.RecoveryBannerVisible && view.RecoveryBannerText.Contains("Přístup odepřen", StringComparison.Ordinal),
+            $"store inspection error must keep banner visible, got visible={view.RecoveryBannerVisible}, text='{view.RecoveryBannerText}'");
+
+        // 3. Exception thrown during inspection -> also visible, never swallowed!
+        view.InspectRecoveryOverride = () => throw new IOException("Disk I/O failure");
+        Wait(view.RefreshRecoveryBannerAsync());
+        Check(view.RecoveryBannerVisible && view.RecoveryBannerText.Contains("Disk I/O failure", StringComparison.Ordinal),
+            "inspection exception must keep banner visible");
+
+        // 4. RecoveryDialog: conflicted journal requires explicit confirmation and preserves original bytes on defer
+        string storeDir = Path.Combine(env.Root, "rec-dialog");
+        Directory.CreateDirectory(storeDir);
+        string brokenLog = Path.Combine(storeDir, Guid.NewGuid().ToString("N") + ".recovery.log");
+        byte[] origBytes = Encoding.UTF8.GetBytes("{\"t\":\"H\",\"v\":2,\"op\":\"broken");
+        File.WriteAllBytes(brokenLog, origBytes);
+        byte[] origHash = SHA256.HashData(origBytes);
+
+        var store = new RecoveryStore(storeDir);
+        using var dlg = new RecoveryDialog(store, dark: true);
+        dlg.Show(session.Shell);
+        Wait(dlg.RefreshListAsync());
+        Check(dlg.Entries.Length == 1 && dlg.Entries[0].Kind == RecoveryKind.Conflict, "corrupt log listed as Conflict");
+
+        // Cancel confirmation -> nothing changes!
+        dlg.ConfirmDeferOverride = _ => false;
+        Check(Wait(dlg.RunDeferAsync()) == null, "cancelling confirmation must abort deferral");
+        Check(File.Exists(brokenLog) && !Directory.Exists(store.DeferredDirectoryPath),
+            "cancelling confirmation must leave original journal untouched");
+
+        // Confirm deferral -> moved to Deferred/ with exact identical original bytes
+        dlg.ConfirmDeferOverride = _ => true;
+        string? deferredPath = Wait(dlg.RunDeferAsync());
+        Check(deferredPath != null && File.Exists(deferredPath) && !File.Exists(brokenLog),
+            "confirmed deferral must move journal out of active store");
+        Check(SHA256.HashData(File.ReadAllBytes(deferredPath!)).SequenceEqual(origHash),
+            "deferred journal must preserve exact original bytes");
+        dlg.Close();
+    }
+
+    private static void Rv03UiResponsivenessAndCancelDuringPreparation()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+
+        string src = Path.Combine(env.Root, "doc.txt");
+        File.WriteAllText(src, "AT-C-RV-03 responsiveness payload");
+        string zip = Path.Combine(env.Root, "slow.zip");
+        Creation.Plan([src], zip).Single().Run();
+
+        // 1. Deterministic UI responsiveness proof during Browse open with 350ms background I/O delay
+        view.Navigate(ArchiveToolWorkspace.PageKind.Browse);
+        view.PrepareDelayHook = (_, ct) =>
+        {
+            for (int i = 0; i < 14; i++) { ct.ThrowIfCancellationRequested(); Thread.Sleep(25); }
+        };
+
+        int uiTicks = 0;
+        using var timer = new System.Windows.Forms.Timer { Interval = 25 };
+        timer.Tick += (_, _) => uiTicks++;
+        timer.Start();
+
+        var openTask = view.OpenArchiveInBrowserAsync(zip);
+        Check(Wait(openTask), "delayed open must succeed");
+        timer.Stop();
+        Check(uiTicks >= 4, $"UI message loop must stay responsive during archive open (expected >=4 ticks, got {uiTicks})");
+
+        // 2. Code page dialog MUST be marshaled to UI thread even though open runs off UI thread
+        byte[] cp852Name = Encoding.GetEncoding(852).GetBytes("žluť.txt");
+        string legacyZip = Path.Combine(env.Root, "legacy-rv03.zip");
+        File.WriteAllBytes(legacyZip, BuildLegacyZip(cp852Name, "ok"u8.ToArray()));
+        bool askedOnUiThread = false;
+        view.PrepareDelayHook = null;
+        view.AskCodePageOverride = _ => { askedOnUiThread = !view.InvokeRequired; return 852; };
+        Check(Wait(view.OpenArchiveInBrowserAsync(legacyZip)), "legacy zip opens with UI-thread dialog");
+        Check(askedOnUiThread, "AskCodePageOverride must execute on the UI thread");
+
+        // 3. Cancellation DURING preparation of Extract batch
+        view.Navigate(ArchiveToolWorkspace.PageKind.Extract);
+        view.AddExtractInputs([zip]);
+        var startedPrep = new ManualResetEventSlim(false);
+        view.PrepareDelayHook = (_, ct) =>
+        {
+            startedPrep.Set();
+            for (int i = 0; i < 80; i++) { ct.ThrowIfCancellationRequested(); Thread.Sleep(25); }
+        };
+        var extractTask = view.RunExtractAsync();
+        var waitStart = DateTime.UtcNow.AddSeconds(5);
+        while (!startedPrep.IsSet && DateTime.UtcNow < waitStart) { Application.DoEvents(); Thread.Sleep(10); }
+        Check(startedPrep.IsSet && view.IsRunning, "extract must be running in preparation phase");
+
+        // Cancel while still in preparation!
+        view.CancelActiveJob();
+        var outcomes = Wait(extractTask);
+        Check(!view.IsRunning, "workspace must leave running state cleanly after cancel");
+        Check(outcomes.Count == 1 && outcomes[0].Result.Status == Outcome.Cancelled,
+            $"cancelled preparation must return Cancelled result, got count={outcomes.Count}");
+    }
+
+    private static void Rv04PerInputBatchResultsMixedAndMidBatchErrors()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        var view = session.View;
+        view.Navigate(ArchiveToolWorkspace.PageKind.Extract);
+
+        string outDir = Path.Combine(env.Root, "batch-out");
+        Directory.CreateDirectory(outDir);
+
+        string MakeZip(string name, string content)
+        {
+            string f = Path.Combine(env.Root, name + ".txt");
+            File.WriteAllText(f, content, Encoding.UTF8);
+            string z = Path.Combine(env.Root, name + ".zip");
+            Creation.Plan([f], z).Single().Run();
+            return z;
+        }
+
+        string z1 = MakeZip("valid1", "first valid");
+        string zBad = Path.Combine(env.Root, "corrupt2.zip");
+        File.WriteAllBytes(zBad, [0x50, 0x4B, 0x03, 0x04, 9, 9, 9]);
+        string zSkip = MakeZip("skip3", "will be skipped");
+        Directory.CreateDirectory(Path.Combine(outDir, "skip3")); // pre-existing collision
+        string z4 = MakeZip("valid4", "fourth valid");
+
+        // 1. Mixed batch: [valid1, corrupt2, skip3, valid4] with Conflict.Skip
+        view.ApplyExtractProfile(new ExtractProfile(OutputLocationMode.CustomDirectory, outDir, Conflict.Skip));
+        view.AddExtractInputs([z1, zBad, zSkip, z4]);
+        var mixed = Wait(view.RunExtractAsync());
+        Check(mixed.Count == 4, $"every input must have exactly 1 result, got {mixed.Count}");
+        Check(mixed[0].Archive == z1 && mixed[0].Result.Status == Outcome.Completed, $"z1 expected Completed, got {mixed[0].Result.Status}");
+        Check(mixed[1].Archive == zBad && mixed[1].Result.Status == Outcome.Rejected, $"zBad expected Rejected on corrupt2.zip, got {mixed[1].Archive}/{mixed[1].Result.Status}");
+        Check(mixed[2].Archive == zSkip && mixed[2].Result.Status == Outcome.Skipped, $"zSkip expected Skipped, got {mixed[2].Result.Status}");
+        Check(mixed[3].Archive == z4 && mixed[3].Result.Status == Outcome.Completed, $"z4 expected Completed, got {mixed[3].Result.Status}");
+        Check(File.ReadAllText(Path.Combine(outDir, "valid1", "valid1.txt")) == "first valid", "valid1 content intact");
+        Check(File.ReadAllText(Path.Combine(outDir, "valid4", "valid4.txt")) == "fourth valid", "valid4 content intact");
+
+        // 2. Mid-batch cancellation: [a, b, c] -> cancel when preparing b -> a MUST stay Completed, b & c Cancelled!
+        string outCancel = Path.Combine(env.Root, "batch-cancel");
+        Directory.CreateDirectory(outCancel);
+        string za = MakeZip("ca", "alpha");
+        string zb = MakeZip("cb", "beta");
+        string zc = MakeZip("cc", "gamma");
+        All(view).OfType<FluentButton>().Single(b => b.Name == "SingularityExtClear").PerformClick();
+        view.ApplyExtractProfile(new ExtractProfile(OutputLocationMode.CustomDirectory, outCancel, Conflict.Reject));
+        view.AddExtractInputs([za, zb, zc]);
+        view.PrepareDelayHook = (arch, ct) =>
+        {
+            if (arch.Equals(zb, StringComparison.OrdinalIgnoreCase))
+            {
+                view.BeginInvoke(view.CancelActiveJob);
+                for (int i = 0; i < 40; i++) { ct.ThrowIfCancellationRequested(); Thread.Sleep(25); }
+            }
+        };
+        var cancelBatch = Wait(view.RunExtractAsync());
+        view.PrepareDelayHook = null;
+        Check(cancelBatch.Count == 3, $"cancel batch must preserve all 3 inputs, got {cancelBatch.Count}");
+        Check(cancelBatch[0].Archive == za && cancelBatch[0].Result.Status == Outcome.Completed, "already completed ca must be preserved");
+        Check(cancelBatch[1].Archive == zb && cancelBatch[1].Result.Status == Outcome.Cancelled, "cb must be Cancelled");
+        Check(cancelBatch[2].Archive == zc && cancelBatch[2].Result.Status == Outcome.Cancelled, "cc must be Cancelled/not-run");
+
+        // 3. Source archive deleted mid-batch: [good, vanished] -> good Completed, vanished Failed/Rejected on vanished
+        string outVanish = Path.Combine(env.Root, "batch-vanish");
+        Directory.CreateDirectory(outVanish);
+        string zg = MakeZip("good", "ok");
+        string zv = MakeZip("vanished", "gone");
+        All(view).OfType<FluentButton>().Single(b => b.Name == "SingularityExtClear").PerformClick();
+        view.ApplyExtractProfile(new ExtractProfile(OutputLocationMode.CustomDirectory, outVanish, Conflict.Reject));
+        view.AddExtractInputs([zg, zv]);
+        view.PrepareDelayHook = (arch, _) =>
+        {
+            if (arch.Equals(zv, StringComparison.OrdinalIgnoreCase) && File.Exists(zv)) File.Delete(zv);
+        };
+        var vanishBatch = Wait(view.RunExtractAsync());
+        view.PrepareDelayHook = null;
+        Check(vanishBatch.Count == 2, $"vanish batch must have 2 results, got {vanishBatch.Count}");
+        Check(vanishBatch[0].Archive == zg && vanishBatch[0].Result.Status == Outcome.Completed, "good must succeed");
+        Check(vanishBatch[1].Archive == zv && vanishBatch[1].Result.Status is Outcome.Failed or Outcome.Rejected,
+            $"vanished must be attributed as Failed/Rejected to vanished.zip, got {vanishBatch[1].Result.Status}");
     }
 }

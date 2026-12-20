@@ -119,6 +119,8 @@ internal sealed partial class ArchiveToolWorkspace
                 var sw = Stopwatch.StartNew();
                 try
                 {
+                    PrepareDelayHook?.Invoke(arch, ct);
+                    ct.ThrowIfCancellationRequested();
                     using var session = ZipSession.Open(arch, token: ct);
                     var v = session.Verify(u => report(u.Phase, u.Bytes, u.Entries, $"Archiv {i + 1}/{targets.Length}"), ct);
                     list.Add((arch, true, $"OK · {v.Entries:N0} položek · {ArchiveNaming.FormatBytes(v.Bytes)} · {sw.Elapsed.TotalSeconds:0.##} s (CRC32 a délky ověřeny)"));

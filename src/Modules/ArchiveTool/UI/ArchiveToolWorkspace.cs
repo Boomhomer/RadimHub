@@ -51,6 +51,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     private bool _dark = true;
     private Guid? _activeTaskId;
     private bool _running;
+    private int _recoveryInspectSeq;
+    private readonly CancellationTokenSource _lifetimeCts = new();
 
     public ArchiveToolWorkspace(ArchiveToolServices services, RecoveryStore recovery, ITaskService tasks)
     {
@@ -114,18 +116,27 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
 
         ApplyTheme(dark: true);
         Navigate(PageKind.Compress);
-        RefreshRecoveryBanner();
         ResumeLayout(true);
+        _ = RefreshRecoveryBannerAsync();
     }
 
     internal bool IsRunning => _running;
     internal PageKind CurrentPage => _page;
     internal string JobStatusText => _jobStatus.Text;
     internal bool RecoveryBannerVisible => _recoveryBanner.Visible;
+    internal string RecoveryBannerText => _recoveryText.Text;
 
     /// <summary>Test seam for code page selection without opening a modal dialog.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<string, int?>? AskCodePageOverride { get; set; }
+
+    /// <summary>Test seam for injecting deterministic I/O delay off the UI thread during archive preparation/opening.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action<string, CancellationToken>? PrepareDelayHook { get; set; }
+
+    /// <summary>Test seam for simulating recovery store inspection outcomes (including store errors).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<RecoveryInspection>? InspectRecoveryOverride { get; set; }
 
     internal void Navigate(PageKind page)
     {
@@ -140,34 +151,65 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         _navVerify.IsSelected = page == PageKind.Verify;
     }
 
-    internal void RefreshRecoveryBanner()
+    internal async Task<RecoveryInspection> RefreshRecoveryBannerAsync()
     {
+        int seq = Interlocked.Increment(ref _recoveryInspectSeq);
+        CancellationToken ct = _lifetimeCts.Token;
+        RecoveryInspection inspection;
         try
         {
-            var pending = _recovery.Inspect();
-            if (pending.Length == 0)
+            inspection = await Task.Run(() =>
             {
-                _recoveryBanner.Visible = false;
-                return;
-            }
-            int acl = pending.Count(p => p.Kind == RecoveryKind.PublishedAclPending);
-            int stage = pending.Count(p => p.Kind == RecoveryKind.UnpublishedStaging);
-            int conf = pending.Count(p => p.Kind == RecoveryKind.Conflict);
-            _recoveryText.Text = $"Nedokončené zotavení ({pending.Length}): publikováno bez práv: {acl}, nepublikovaný staging: {stage}, konflikty: {conf}.";
-            _recoveryBanner.Visible = true;
+                ct.ThrowIfCancellationRequested();
+                return InspectRecoveryOverride != null ? InspectRecoveryOverride() : _recovery.InspectDetailed();
+            }, ct);
         }
-        catch
+        catch (OperationCanceledException)
+        {
+            return new([], null);
+        }
+        catch (Exception ex)
+        {
+            inspection = new([], $"Chyba při kontrole úložiště zotavení: {ex.Message}");
+        }
+
+        if (IsDisposed || seq != Volatile.Read(ref _recoveryInspectSeq)) return inspection;
+        ApplyRecoveryBanner(inspection);
+        return inspection;
+    }
+
+    private void ApplyRecoveryBanner(RecoveryInspection inspection)
+    {
+        if (inspection.HasError)
+        {
+            _recoveryText.Text = $"Chyba kontroly úložiště zotavení: {inspection.StoreError}";
+            _recoveryText.ForeColor = Color.IndianRed;
+            _recoveryBtn.Text = "Zkontrolovat…";
+            _recoveryBanner.Visible = true;
+            return;
+        }
+        if (inspection.IsClean)
         {
             _recoveryBanner.Visible = false;
+            return;
         }
+        int acl = inspection.Entries.Count(p => p.Kind == RecoveryKind.PublishedAclPending);
+        int stage = inspection.Entries.Count(p => p.Kind == RecoveryKind.UnpublishedStaging);
+        int conf = inspection.Entries.Count(p => p.Kind == RecoveryKind.Conflict);
+        _recoveryText.Text = $"Nedokončené zotavení ({inspection.Entries.Length}): publikováno bez práv: {acl}, nepublikovaný staging: {stage}, konflikty: {conf}.";
+        _recoveryText.ForeColor = _tokens.Text;
+        _recoveryBtn.Text = "Zotavit…";
+        _recoveryBanner.Visible = true;
     }
+
+    internal void RefreshRecoveryBanner() => _ = RefreshRecoveryBannerAsync();
 
     internal void OpenRecoveryDialog()
     {
         if (_running) return;
         using var dlg = new RecoveryDialog(_recovery, _dark);
         dlg.ShowDialog(FindForm());
-        RefreshRecoveryBanner();
+        _ = RefreshRecoveryBannerAsync();
     }
 
     internal void CancelActiveJob()
@@ -255,7 +297,7 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
                 _jobCancel.Visible = false;
                 _jobProgress.Visible = false;
                 UpdateActionButtons();
-                RefreshRecoveryBanner();
+                _ = RefreshRecoveryBannerAsync();
             }
         }
     }
@@ -270,6 +312,7 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         _browseExtractAll.Enabled = ready && _browseSessionInfo != null;
         _browseExtractSel.Enabled = ready && _browseSessionInfo != null && _browseList.SelectedIndices.Count > 0;
         _browseVerify.Enabled = ready && _browseSessionInfo != null;
+        _recoveryBtn.Enabled = ready;
     }
 
     internal int? AskCodePageForArchive(string archivePath)
@@ -277,6 +320,15 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         if (AskCodePageOverride != null) return AskCodePageOverride(archivePath);
         using var dlg = new CodePageDialog(archivePath, _dark);
         return dlg.ShowDialog(FindForm()) == DialogResult.OK ? dlg.SelectedCodePage : null;
+    }
+
+    /// <summary>Marshals code page selection onto the UI thread when invoked from a background ITaskService worker (AT-C-RV-03).</summary>
+    internal int? AskCodePageOnUiThread(string archivePath, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested || IsDisposed) return null;
+        if (!InvokeRequired) return AskCodePageForArchive(archivePath);
+        if (!IsHandleCreated) return AskCodePageOverride?.Invoke(archivePath);
+        return (int?)Invoke(new Func<int?>(() => ct.IsCancellationRequested || IsDisposed ? null : AskCodePageForArchive(archivePath)));
     }
 
     internal static void RenderArtworkSheet(Bitmap sheet)
@@ -345,8 +397,10 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     {
         if (disposing)
         {
+            _lifetimeCts.Cancel();
             if (_activeTaskId is { } id) _tasks.Cancel(id);
             _activeTaskId = null;
+            _lifetimeCts.Dispose();
         }
         base.Dispose(disposing);
     }

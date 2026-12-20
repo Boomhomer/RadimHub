@@ -5,7 +5,8 @@ namespace RadimHub.ArchiveProcessing;
 public sealed record StageReceipt(Guid Operation, string Root, string Relative, bool Directory,
     uint Volume, ulong Index);
 
-internal sealed class Stage(string target, SafeFileHandle parent, Action<StageReceipt>? record)
+internal sealed class Stage(string target, SafeFileHandle parent, Action<StageReceipt>? record,
+    Action<string, bool>? beforeCreate = null, Action<string>? nodeHook = null)
 {
     private sealed record Node(string Path, SafeFileHandle Handle, StageReceipt Receipt)
     {
@@ -25,6 +26,8 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
     {
         string path = relative.Length == 0 ? Root : Path.Combine(Root,relative);
         var owner = relative.Length == 0 ? parent : nodes[Path.GetDirectoryName(relative) ?? ""].Handle;
+        beforeCreate?.Invoke(relative, directory);
+        nodeHook?.Invoke(relative.Length == 0 ? "beforeStageCreate" : "beforeEntryCreate:" + relative);
         var h = Native.CreateChild(owner,path,directory,relative.Length == 0);
         try
         {
@@ -34,7 +37,9 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
             nodes.Add(relative,node);
             order.Add(node);
             if (directory) Native.RequireInsensitive(h);
+            nodeHook?.Invoke(relative.Length == 0 ? "beforeStageNodeRecord" : "beforeEntryNodeRecord:" + relative);
             record?.Invoke(receipt);
+            nodeHook?.Invoke(relative.Length == 0 ? "afterStageCreate" : "afterEntryCreate:" + relative);
             return node;
         }
         catch
@@ -159,7 +164,10 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
     }
 
     // Explicit recovery only. No recursive deletion, no trusting names as proof of ownership.
-    internal static void Recover(IEnumerable<StageReceipt> receipts)
+    // When allowMissingLeaves is true (resuming CleaningStaging after interrupted recovery),
+    // already-deleted receipts are skipped while every remaining node must still match Volume+Index
+    // and no unrecorded children may exist inside any remaining staging directory.
+    internal static void Recover(IEnumerable<StageReceipt> receipts, bool allowMissingLeaves = false, Action<string>? onBeforeDelete = null)
     {
         var entries = receipts.ToArray();
         Require(entries.Length > 0, "Missing receipt.", Problem.Conflict);
@@ -167,26 +175,49 @@ internal sealed class Stage(string target, SafeFileHandle parent, Action<StageRe
         Require(first.Relative == "" && first.Directory && Absolute(first.Root) == first.Root &&
             Path.GetFileName(first.Root) == $".singularity-{first.Operation:N}.stage",first.Root,Problem.Conflict);
         using var parent = Native.HoldParent(first.Root);
+        var known = new HashSet<string>(StringComparer.Ordinal);
         var held = new Dictionary<string,SafeFileHandle>(StringComparer.Ordinal);
+        var present = new List<StageReceipt>(entries.Length);
         try
         {
             foreach (var r in entries)
             {
-                Require(r.Root == first.Root && r.Operation == first.Operation && !held.ContainsKey(r.Relative),
+                Require(r.Root == first.Root && r.Operation == first.Operation && known.Add(r.Relative),
                     r.Root,Problem.Conflict);
                 if (r.Relative != "")
                 {
                     foreach (var part in r.Relative.Split('\\')) Segment(part);
-                    Require(held.ContainsKey(Path.GetDirectoryName(r.Relative) ?? ""),r.Relative,Problem.Conflict);
+                    Require(known.Contains(Path.GetDirectoryName(r.Relative) ?? ""),r.Relative,Problem.Conflict);
                 }
                 string path = r.Relative == "" ? first.Root : Path.Combine(first.Root,r.Relative);
+                bool exists = r.Directory ? Directory.Exists(path) : File.Exists(path);
+                if (!exists)
+                {
+                    Require(allowMissingLeaves, path, Problem.Conflict);
+                    continue;
+                }
                 var h = Native.Open(path,0x40081,r.Directory);
                 held.Add(r.Relative,h);
                 Match(h,path,r);
+                present.Add(r);
             }
-            foreach (var entry in entries.Reverse())
+            // Verify no unrecorded foreign entries exist inside any remaining staging directory before deleting anything
+            foreach (var r in present)
             {
+                if (!r.Directory) continue;
+                string dirPath = r.Relative == "" ? first.Root : Path.Combine(first.Root, r.Relative);
+                foreach (string child in Directory.EnumerateFileSystemEntries(dirPath))
+                {
+                    string rel = Path.GetRelativePath(first.Root, child);
+                    Require(known.Contains(rel), child, Problem.Conflict);
+                }
+            }
+            for (int i = present.Count - 1; i >= 0; i--)
+            {
+                var entry = present[i];
+                onBeforeDelete?.Invoke("delete:" + entry.Relative);
                 held[entry.Relative].Dispose();
+                held.Remove(entry.Relative);
                 Remove(entry);
             }
         }

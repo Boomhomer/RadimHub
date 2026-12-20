@@ -42,6 +42,10 @@ public sealed class Extraction : IArchiveJob
         Conflict conflict = Conflict.Reject) =>
         new(session,target,ids,conflict,new(StringComparer.OrdinalIgnoreCase));
 
+    public static Extraction Plan(ZipSession session, string? target, IEnumerable<int>? ids,
+        Conflict conflict, HashSet<string> reserved) =>
+        new(session,target,ids,conflict,reserved);
+
     public static ImmutableArray<Extraction> PlanMany(IEnumerable<ZipSession> sessions,
         string? parent = null, Conflict conflict = Conflict.Reject)
     {
@@ -127,17 +131,28 @@ public sealed class Extraction : IArchiveJob
             Targets.CheckNew(Target);
             long free = available ?? new DriveInfo(Path.GetPathRoot(Target)!).AvailableFreeSpace;
             Require(free >= RequiredBytes,"Insufficient space.",Problem.Io);
-            var stage = new Stage(Target,hold.Leaf,record);
-            bool journalWritten = false;
+            RecoveryStore.JournalWriter? writer = null;
+            Stage? stage = null;
+            stage = new Stage(
+                Target,
+                hold.Leaf,
+                receipt =>
+                {
+                    writer?.RecordNode(receipt);
+                    record?.Invoke(receipt);
+                },
+                beforeCreate: (rel, dir) => writer?.RecordIntent(rel, dir),
+                nodeHook: phaseHook);
+            bool journalCreated = false;
             try
             {
-                stage.Start();
                 if (recovery != null)
                 {
-                    recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "Staging", session.Path,
-                        stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
-                    journalWritten = true;
+                    writer = recovery.Begin(stage.Operation, session.Path, stage.Root, Target, hold.Id);
+                    journalCreated = true;
                 }
+                stage.Start();
+                writer?.RecordState("Staging");
                 var result = session.Read(Selection,stage.Open,Phase.Extract,progress,token);
                 Require(result.Bytes == OutputBytes && result.Entries == Selection.Length,"Selection incomplete.");
                 token.ThrowIfCancellationRequested();
@@ -147,22 +162,12 @@ public sealed class Extraction : IArchiveJob
                         () => progress?.Invoke(new(Phase.Publish,result.Bytes,result.Entries)),
                         beforeRename: () =>
                         {
-                            if (recovery != null)
-                            {
-                                recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "Publishing", session.Path,
-                                    stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
-                                journalWritten = true;
-                            }
+                            writer?.RecordState("Publishing");
                             phaseHook?.Invoke("beforeRename");
                         },
                         afterRename: () =>
                         {
-                            if (recovery != null)
-                            {
-                                recovery.Save(new(RecoveryStore.CurrentVersion, stage.Operation, "PublishedAclPending", session.Path,
-                                    stage.Root, Target, hold.Id.Volume, hold.Id.Index, DateTimeOffset.UtcNow, stage.SnapshotReceipts()));
-                                journalWritten = true;
-                            }
+                            writer?.RecordState("PublishedAclPending");
                             phaseHook?.Invoke("afterRename");
                         });
                 }
@@ -171,21 +176,35 @@ public sealed class Extraction : IArchiveJob
                     return new(Outcome.Partial,Target,Selection.Sum(e => e.Packed),result.Bytes,
                         result.Entries,watch.Elapsed,Problem.Io,"Publikováno s nedokončeným zotavením přístupových práv: " + ex.Message);
                 }
-                if (recovery != null && journalWritten)
+
+                writer?.Dispose();
+                writer = null;
+                if (recovery != null && journalCreated)
                 {
-                    recovery.Remove(stage.Operation);
-                    journalWritten = false;
+                    try
+                    {
+                        phaseHook?.Invoke("beforeJournalRemove");
+                        recovery.Remove(stage.Operation);
+                        journalCreated = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Never report an already-published output as failed or missing due to journal removal failure (AT-C-RV-04).
+                        return new(Outcome.Partial,Target,Selection.Sum(e => e.Packed),result.Bytes,
+                            result.Entries,watch.Elapsed,Problem.Io,"Publikováno, ale nepodařilo se odstranit záznam zotavení: " + ex.Message);
+                    }
                 }
                 return new(Outcome.Completed,Target,Selection.Sum(e => e.Packed),result.Bytes,
                     result.Entries,watch.Elapsed);
             }
             finally
             {
+                writer?.Dispose();
                 bool cleanupOk = false;
                 try { stage.Finish(); cleanupOk = true; }
                 finally
                 {
-                    if (cleanupOk && !stage.Published && recovery != null && journalWritten)
+                    if (cleanupOk && !stage.Published && recovery != null && journalCreated)
                         try { recovery.Remove(stage.Operation); } catch { }
                 }
             }

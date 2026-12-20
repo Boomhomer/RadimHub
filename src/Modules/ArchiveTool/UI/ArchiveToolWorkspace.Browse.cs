@@ -96,7 +96,7 @@ internal sealed partial class ArchiveToolWorkspace
         _browseList.DragDrop += (_, e) =>
         {
             var (accepted, _) = ArchiveNaming.FilterDrop(e.Data);
-            if (accepted.FirstOrDefault(File.Exists) is { } file) OpenArchiveInBrowser(file);
+            if (accepted.FirstOrDefault(File.Exists) is { } file) _ = OpenArchiveInBrowserAsync(file);
         };
 
         _browseExtractAll.Click += (_, _) => _ = ExtractFromBrowseAsync(selectedOnly: false);
@@ -107,60 +107,81 @@ internal sealed partial class ArchiveToolWorkspace
 
     private void OpenBrowseDialog()
     {
+        if (_running) return;
         using var dlg = new OpenFileDialog { Title = "Otevřít ZIP archiv k prohlížení", Filter = "ZIP archivy (*.zip)|*.zip|Všechny soubory (*.*)|*.*", CheckFileExists = true };
-        if (dlg.ShowDialog(FindForm()) == DialogResult.OK) OpenArchiveInBrowser(dlg.FileName);
+        if (dlg.ShowDialog(FindForm()) == DialogResult.OK) _ = OpenArchiveInBrowserAsync(dlg.FileName);
     }
 
     /// <summary>
-    /// Opens an archive to read its immutable metadata snapshot and immediately closes the file handle
-    /// so the user can move or delete the archive while browsing. Identity is re-verified before every action.
+    /// Opens an archive off the UI thread through ITaskService to read its immutable metadata snapshot and immediately
+    /// closes the file handle so the archive stays unlocked while browsing (AT-C-RV-03).
     /// </summary>
-    internal bool OpenArchiveInBrowser(string archivePath, int? explicitCodePage = null)
+    internal async Task<bool> OpenArchiveInBrowserAsync(string archivePath, int? explicitCodePage = null)
     {
+        if (_running) return false;
         string full = Path.GetFullPath(archivePath);
-        int? cp = explicitCodePage;
-        try
+        _browseBreadcrumb.Text = $"Načítám archiv „{Path.GetFileName(full)}“…";
+
+        var loaded = await RunJobAsync($"Otevření archivu {Path.GetFileName(full)}", 0, (ct, report) =>
         {
-            ImmutableArray<Member> entries;
+            int? cp = explicitCodePage;
             try
             {
-                using var session = ZipSession.Open(full, codePage: cp);
-                entries = session.Entries;
-            }
-            catch (ArchiveError ex) when (ex.Reason == Problem.EncodingRequired && cp == null)
-            {
-                cp = AskCodePageForArchive(full);
-                if (cp == null)
+                PrepareDelayHook?.Invoke(full, ct);
+                ct.ThrowIfCancellationRequested();
+                report(Phase.Inspect, 0, 0, Path.GetFileName(full));
+                ImmutableArray<Member> entries;
+                try
                 {
-                    _browseBreadcrumb.Text = "Otevření zrušeno: nebyla potvrzena kódová stránka.";
-                    return false;
+                    using var session = ZipSession.Open(full, codePage: cp, token: ct);
+                    entries = session.Entries;
                 }
-                using var session = ZipSession.Open(full, codePage: cp);
-                entries = session.Entries;
-            }
+                catch (ArchiveError ex) when (ex.Reason == Problem.EncodingRequired && cp == null)
+                {
+                    cp = AskCodePageOnUiThread(full, ct);
+                    if (ct.IsCancellationRequested)
+                        return (Snapshot: (BrowseArchiveSnapshot?)null, Error: (string?)"Otevření bylo zrušeno.");
+                    if (cp == null)
+                        return (Snapshot: (BrowseArchiveSnapshot?)null, Error: (string?)"Otevření zrušeno: nebyla potvrzena kódová stránka.");
+                    using var session = ZipSession.Open(full, codePage: cp, token: ct);
+                    entries = session.Entries;
+                }
 
-            var fi = new FileInfo(full);
-            _browseSessionInfo = new BrowseArchiveSnapshot(full, cp, fi.Length, fi.LastWriteTimeUtc, entries);
+                var fi = new FileInfo(full);
+                return (Snapshot: (BrowseArchiveSnapshot?)new BrowseArchiveSnapshot(full, cp, fi.Length, fi.LastWriteTimeUtc, entries), Error: (string?)null);
+            }
+            catch (OperationCanceledException)
+            {
+                return (Snapshot: (BrowseArchiveSnapshot?)null, Error: (string?)"Otevření archivu bylo zrušeno.");
+            }
+            catch (Exception ex)
+            {
+                return (Snapshot: (BrowseArchiveSnapshot?)null, Error: (string?)$"Nelze otevřít archiv: {ex.Message}");
+            }
+        });
+
+        if (IsDisposed) return false;
+        if (loaded.Snapshot is { } snap)
+        {
+            _browseSessionInfo = snap;
             BrowseStale = false;
             _browseFolder = "";
             _browseSearch.Text = "";
-            BuildBrowseTree(entries);
+            BuildBrowseTree(snap.Entries);
             RefreshBrowseRows();
             _browseReveal.Enabled = true;
             UpdateActionButtons();
             return true;
         }
-        catch (Exception ex)
-        {
-            _browseSessionInfo = null;
-            _browseRows.Clear();
-            _browseList.VirtualListSize = 0;
-            _browseTree.Nodes.Clear();
-            _browseBreadcrumb.Text = $"Nelze otevřít archiv: {ex.Message}";
-            _browseReveal.Enabled = false;
-            UpdateActionButtons();
-            return false;
-        }
+
+        _browseSessionInfo = null;
+        _browseRows.Clear();
+        _browseList.VirtualListSize = 0;
+        _browseTree.Nodes.Clear();
+        _browseBreadcrumb.Text = loaded.Error ?? "Nelze otevřít archiv.";
+        _browseReveal.Enabled = false;
+        UpdateActionButtons();
+        return false;
     }
 
     /// <summary>Verifies that the browsed archive has not changed on disk since its metadata snapshot was read.</summary>

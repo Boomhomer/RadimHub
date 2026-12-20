@@ -198,92 +198,142 @@ internal sealed partial class ArchiveToolWorkspace
         var outcomes = new List<(string Archive, Result Result)>();
         if (_running || _extractInputs.Count == 0) return outcomes;
         var profile = ReadExtractProfile();
+        var archiveSnapshots = _extractInputs.ToArray();
 
         if (profile.OutputMode == OutputLocationMode.CustomDirectory
             && !ArchiveToolServices.IsValidNtfsDirectory(profile.CustomOutputDirectory, out string? why))
         {
-            _extPlanAndResult.Text = "Nelze rozbalit:\r\n" + why;
+            foreach (string arch in archiveSnapshots)
+                outcomes.Add((arch, new(Outcome.Rejected, profile.CustomOutputDirectory ?? arch, 0, 0, 0, TimeSpan.Zero, Problem.Unsupported, why)));
+            RenderExtractOutcomes(outcomes);
             return outcomes;
-        }
-
-        // Resolve legacy code pages explicitly per archive on UI thread before starting background extraction
-        var archiveSnapshots = _extractInputs.ToArray();
-        var chosenPages = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
-        foreach (string arch in archiveSnapshots)
-        {
-            int? cp = _extractCodePages.TryGetValue(arch, out int prev) ? prev : null;
-            try
-            {
-                using var probe = ZipSession.Open(arch, codePage: cp);
-                chosenPages[arch] = cp;
-            }
-            catch (ArchiveError ex) when (ex.Reason == Problem.EncodingRequired)
-            {
-                int? picked = AskCodePageForArchive(arch);
-                if (picked == null)
-                {
-                    outcomes.Add((arch, new(Outcome.Rejected, arch, 0, 0, 0, TimeSpan.Zero, Problem.EncodingRequired, "Uživatel nepotvrdil kódovou stránku.")));
-                    continue;
-                }
-                chosenPages[arch] = picked;
-            }
-            catch (Exception ex)
-            {
-                outcomes.Add((arch, new(Outcome.Rejected, arch, 0, 0, 0, TimeSpan.Zero,
-                    ex is ArchiveError ae ? ae.Reason : Problem.Io, ex.Message)));
-            }
         }
 
         _extOpenResult.Visible = false;
         _lastExtractOutput = null;
 
-        var readyArchives = archiveSnapshots.Where(chosenPages.ContainsKey).ToArray();
-        if (readyArchives.Length > 0)
-        {
-            string? customParent = profile.OutputMode == OutputLocationMode.CustomDirectory
-                ? Path.GetFullPath(profile.CustomOutputDirectory!)
-                : null;
+        string? customParent = profile.OutputMode == OutputLocationMode.CustomDirectory
+            ? Path.GetFullPath(profile.CustomOutputDirectory!)
+            : null;
+        var cachedCodePages = new Dictionary<string, int>(_extractCodePages, StringComparer.OrdinalIgnoreCase);
 
-            var executed = await RunJobAsync("Rozbalení ZIP archivů", 0, (ct, report) =>
+        var executed = await RunJobAsync("Rozbalení ZIP archivů", 0, (ct, report) =>
+        {
+            var results = new List<(string Archive, Result Result)>(archiveSnapshots.Length);
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var resolvedPages = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < archiveSnapshots.Length; i++)
             {
-                var results = new List<(string Archive, Result Result)>();
-                var sessions = new List<(string Archive, ZipSession Session)>();
+                string arch = archiveSnapshots[i];
+                string defaultTarget = customParent != null
+                    ? Path.Combine(customParent, Path.GetFileNameWithoutExtension(arch))
+                    : Path.Combine(Path.GetDirectoryName(arch) ?? "", Path.GetFileNameWithoutExtension(arch));
+
+                if (ct.IsCancellationRequested)
+                {
+                    results.Add((arch, new(Outcome.Cancelled, defaultTarget, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled,
+                        "Neprovedeno (dávka byla zrušena před zahájením tohoto archivu).")));
+                    continue;
+                }
+
+                report(Phase.Inspect, 0, i, $"Příprava {i + 1}/{archiveSnapshots.Length}: {Path.GetFileName(arch)}");
+                ZipSession? session = null;
                 try
                 {
-                    foreach (string arch in readyArchives)
+                    PrepareDelayHook?.Invoke(arch, ct);
+                    ct.ThrowIfCancellationRequested();
+
+                    int? cp = cachedCodePages.TryGetValue(arch, out int prev) ? prev : null;
+                    try
                     {
-                        ct.ThrowIfCancellationRequested();
-                        sessions.Add((arch, ZipSession.Open(arch, codePage: chosenPages[arch], token: ct)));
+                        session = ZipSession.Open(arch, codePage: cp, token: ct);
                     }
-                    var plans = Extraction.PlanMany(sessions.Select(x => x.Session), customParent, profile.ConflictPolicy);
-                    for (int i = 0; i < plans.Length; i++)
+                    catch (ArchiveError ex) when (ex.Reason == Problem.EncodingRequired && cp == null)
                     {
+                        int? picked = AskCodePageOnUiThread(arch, ct);
                         if (ct.IsCancellationRequested)
                         {
-                            results.Add((sessions[i].Archive, new(Outcome.Cancelled, plans[i].Target, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled)));
+                            results.Add((arch, new(Outcome.Cancelled, defaultTarget, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled,
+                                "Zrušeno během výběru kódové stránky.")));
                             continue;
                         }
-                        var res = plans[i].RunWithRecovery(_recovery, u => report(u.Phase, u.Bytes, u.Entries, $"Archiv {i + 1}/{plans.Length}"), ct);
-                        results.Add((sessions[i].Archive, res));
+                        if (picked == null)
+                        {
+                            results.Add((arch, new(Outcome.Rejected, defaultTarget, 0, 0, 0, TimeSpan.Zero, Problem.EncodingRequired,
+                                "Uživatel nepotvrdil kódovou stránku.")));
+                            continue;
+                        }
+                        cp = picked;
+                        resolvedPages[arch] = picked.Value;
+                        session = ZipSession.Open(arch, codePage: cp, token: ct);
                     }
+
+                    ct.ThrowIfCancellationRequested();
+                    var plan = Extraction.Plan(session, customParent == null ? null : defaultTarget, null, profile.ConflictPolicy, reserved);
+
+                    // Guard against extracting into a directory that contains another archive in the same batch
+                    string normTarget = Path.GetFullPath(plan.Target).TrimEnd('\\') + "\\";
+                    if (archiveSnapshots.Any(other => Path.GetFullPath(other).StartsWith(normTarget, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        results.Add((arch, new(Outcome.Rejected, plan.Target, 0, 0, 0, TimeSpan.Zero, Problem.Conflict,
+                            "Cílová složka koliduje se zdrojovým archivem v dávce.")));
+                        continue;
+                    }
+
+                    if (plan.Skip)
+                    {
+                        results.Add((arch, new(Outcome.Skipped, plan.Target, 0, 0, 0, TimeSpan.Zero, Problem.Conflict,
+                            "Cílová složka již existuje nebo koliduje v dávce (přeskočeno).")));
+                        continue;
+                    }
+
+                    var res = plan.RunWithRecovery(_recovery, u => report(u.Phase, u.Bytes, u.Entries, $"Archiv {i + 1}/{archiveSnapshots.Length}"), ct);
+                    results.Add((arch, res));
+                }
+                catch (OperationCanceledException)
+                {
+                    results.Add((arch, new(Outcome.Cancelled, defaultTarget, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled,
+                        "Zrušeno uživatelem během přípravy nebo rozbalování.")));
                 }
                 catch (ArchiveError ex)
                 {
-                    results.Add((readyArchives[0], new(Outcome.Rejected, customParent ?? readyArchives[0], 0, 0, 0, TimeSpan.Zero, ex.Reason, ex.Message)));
+                    results.Add((arch, new(Outcome.Rejected, defaultTarget, 0, 0, 0, TimeSpan.Zero, ex.Reason, ex.Message)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+                {
+                    results.Add((arch, new(Outcome.Failed, defaultTarget, 0, 0, 0, TimeSpan.Zero, Problem.Io, ex.Message)));
                 }
                 finally
                 {
-                    foreach (var (_, s) in sessions) s.Dispose();
+                    session?.Dispose();
                 }
-                return results;
-            });
+            }
 
-            if (executed != null) outcomes.AddRange(executed);
+            return (results, resolvedPages);
+        });
+
+        if (executed.results != null)
+        {
+            foreach (var kv in executed.resolvedPages) _extractCodePages[kv.Key] = kv.Value;
+            outcomes.AddRange(executed.results);
         }
 
+        RenderExtractOutcomes(outcomes);
+        return outcomes;
+    }
+
+    private void RenderExtractOutcomes(List<(string Archive, Result Result)> outcomes)
+    {
+        int completed = outcomes.Count(x => x.Result.Status == Outcome.Completed);
+        int partial = outcomes.Count(x => x.Result.Status == Outcome.Partial);
+        int skipped = outcomes.Count(x => x.Result.Status == Outcome.Skipped);
+        int rejected = outcomes.Count(x => x.Result.Status == Outcome.Rejected);
+        int failed = outcomes.Count(x => x.Result.Status == Outcome.Failed);
+        int cancelled = outcomes.Count(x => x.Result.Status == Outcome.Cancelled);
+
         var sb = new System.Text.StringBuilder();
-        int okCount = outcomes.Count(x => x.Result.Status == Outcome.Completed);
-        sb.AppendLine($"Dokončeno: {okCount} z {outcomes.Count} archivů");
+        sb.AppendLine($"Souhrn dávky ({outcomes.Count} vstupů): dokončeno {completed}, částečně {partial}, přeskočeno {skipped}, odmítnuto {rejected}, selhalo {failed}, zrušeno/neprovedeno {cancelled}");
         foreach (var (arch, r) in outcomes)
         {
             string label = r.Status == Outcome.Completed
@@ -302,8 +352,10 @@ internal sealed partial class ArchiveToolWorkspace
         }
         _extPlanAndResult.Text = sb.ToString();
         _extOpenResult.Visible = _lastExtractOutput != null;
-        _jobStatus.Text = $"Rozbalení dokončeno ({okCount}/{outcomes.Count}).";
-        return outcomes;
+        _jobStatus.Text = $"Rozbalení dokončeno: {completed}/{outcomes.Count} dokončeno"
+            + (partial > 0 ? $", {partial} částečně" : "")
+            + (cancelled > 0 ? $", {cancelled} zrušeno" : "")
+            + ".";
     }
 
     private void ThemeExtractPage()

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO.Compression;
 using RadimHub.ArchiveProcessing;
 using RadimHub.Controls;
@@ -319,18 +320,50 @@ internal sealed partial class ArchiveToolWorkspace
         _compOpenResult.Visible = false;
         _lastCompressOutput = null;
 
-        // Build immutable Creation plans on background thread, then execute serially through Batch.Run
+        // Build & execute each planned archive off UI thread, attributing errors and skips per planned item (AT-C-RV-04).
         var batch = await RunJobAsync("Komprese ZIP", 0, (ct, report) =>
         {
-            var jobs = new List<IArchiveJob>();
-            foreach (var (ins, outPath) in planned)
+            var results = ImmutableArray.CreateBuilder<Result>(planned.Count);
+            for (int i = 0; i < planned.Count; i++)
             {
-                ct.ThrowIfCancellationRequested();
-                var created = Creation.Plan(ins, outPath, keepRoot: profile.KeepRoot, separate: false,
-                    level: profile.Level, conflict: profile.ConflictPolicy, token: ct);
-                jobs.AddRange(created);
+                var (ins, outPath) = planned[i];
+                if (ct.IsCancellationRequested)
+                {
+                    results.Add(new(Outcome.Cancelled, outPath, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled,
+                        "Neprovedeno (dávka zrušena před zahájením)."));
+                    continue;
+                }
+                try
+                {
+                    PrepareDelayHook?.Invoke(outPath, ct);
+                    ct.ThrowIfCancellationRequested();
+                    var created = Creation.Plan(ins, outPath, keepRoot: profile.KeepRoot, separate: false,
+                        level: profile.Level, conflict: profile.ConflictPolicy, token: ct);
+                    foreach (var job in created)
+                    {
+                        var r = ct.IsCancellationRequested
+                            ? new Result(Outcome.Cancelled, job.Target, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled, "Zrušeno uživatelem.")
+                            : job.Run(u => report(u.Phase, u.Bytes, u.Entries, $"Úloha {i + 1}/{planned.Count}"), ct);
+                        results.Add(r);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    results.Add(new(Outcome.Cancelled, outPath, 0, 0, 0, TimeSpan.Zero, Problem.Cancelled, "Zrušeno uživatelem."));
+                }
+                catch (ArchiveError ex)
+                {
+                    results.Add(new(Outcome.Rejected, outPath, 0, 0, 0, TimeSpan.Zero, ex.Reason, ex.Message));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    results.Add(new(Outcome.Failed, outPath, 0, 0, 0, TimeSpan.Zero, Problem.Io, ex.Message));
+                }
             }
-            return Batch.Run(jobs, (idx, u) => report(u.Phase, u.Bytes, u.Entries, $"Úloha {idx + 1}/{jobs.Count}"), ct);
+            var arr = results.ToImmutable();
+            var states = arr.Select(r => r.Status).Distinct().ToArray();
+            var status = states.Length switch { 0 => Outcome.Skipped, 1 => states[0], _ => Outcome.Partial };
+            return new Batch(status, arr);
         });
 
         if (batch == null) return null;

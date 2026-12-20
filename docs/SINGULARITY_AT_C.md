@@ -107,3 +107,42 @@ Read-only kontrola proti `origin/feature/archivist-audit` identifikovala násled
 - `RadimHub.slnx` (přidán `RadimHub.ArchiveTool.csproj`)
 
 Do pracovních stromů Archivistu ani Mastermindu nebylo zasaženo.
+
+---
+
+## 7. AT-C-REVIEW-FIX (opravy po nezávislém review)
+
+**Datum:** 20. 12. 2026  
+**Výchozí commit:** `e2f6e34f6d0faabb3d2f77e9029ee62892e56f10`  
+**Větev:** `feature/archive-tool-lite`  
+**Autorský verdikt po opravě:** **CONDITIONAL GO** *(všechny čtyři nálezy AT-C-RV-01 až AT-C-RV-04 uzavřeny a regresně/mutačně ověřeny; přetrvávají pouze výslovně schválené hranice: zbytkové read-ahead okno `.NET 10 DeflateStream` z `AT-B-RV-02` a neprovedený test přenositelnosti na čistém fyzickém stroji bez SDK `NOT RUN`)*.
+
+### 7.1 Přehled nálezů, příčin a oprav
+
+| Nález | Závažnost | Stav | Příčina | Provedená oprava |
+|---|---|---|---|---|
+| **AT-C-RV-01** – Neúplný žurnál extrakce | Vysoká | **FIXED** | Žurnál v1 zapisoval jen kořen stagingu, stav před přejmenováním a po něm; pád uprostřed rozbalování zanechal neevidované soubory a přepis celého JSON nebyl vhodný pro tisíce položek. | Zaveden verzovaný append-only NDJSON žurnál v2 (`*.recovery.log`, `RecoveryStore.JournalWriter`) v $O(1)$ na uzel (`Header` před založením stagingu, `Intent` před `Native.CreateChild`, `Node` s `Volume+Index` ihned po `Native.Identify`, stavové bariéry `Staging` / `Publishing` / `PublishedAclPending` / `CleaningStaging` s `Flush(true)`). Nevyřešený `Intent` na disku, cizí neevidovaný soubor ve stagingu, starší v1 `*.recovery.json` nebo zkrácený/poškozený žurnál jsou vždy klasifikovány jako `Conflict` bez mazání. Přerušené zotavení je bezpečně opakovatelné (`CleaningStaging` + `Stage.Recover(..., allowMissingLeaves: true)` s kontrolou `Volume+Index` každého zbývajícího uzlu). |
+| **AT-C-RV-02** – Skryté chyby zotavení | Střední | **FIXED** | `RefreshRecoveryBanner()` polykal výjimky a skrýval banner; `DismissConflict` mazal konfliktní záznam bez potvrzení a bez zachování obsahu; selhání zotavení mohlo být překryto obnovením seznamu. | Přidáno `RecoveryStore.InspectDetailed()` rozlišující čistý stav, nedokončené zotavení a `StoreError`. Banner chyby nikdy neskrývá. `RecoveryDialog` vyžaduje explicitní potvrzení před akcí **Odložit konflikt…**, která zavolá `RecoveryStore.DeferConflict()` a přesune původní soubor beze změny obsahu do `<RecoveryDir>\Deferred\`. Zrušení potvrzení nic nemění; selhání zotavení zůstává viditelně zvýrazněno v `_outcomeBanner`. |
+| **AT-C-RV-03** – Blokování UI | Střední | **FIXED** | `RunExtractAsync` otevíral archivy synchronně na UI vlákně před spuštěním `ITaskService`; `OpenArchiveInBrowser`, `RefreshRecoveryBanner` a `RecoveryDialog` prováděly I/O na UI vlákně. | Otevírání a příprava archivů v `Extract` i `Browse` běží mimo UI vlákno v `RunJobAsync` (`ITaskService`) se zrušením i během přípravy; pouze dialog kódové stránky se marshalluje na UI vlákno (`AskCodePageOnUiThread`). `RefreshRecoveryBannerAsync` i `RecoveryDialog` (`RefreshListAsync`, `RunRecoverAsync`, `RunDeferAsync`) běží mimo UI vlákno. Přidán `_lifetimeCts` pro čisté zrušení při zavření workspace a blokování souběžných konfliktních operací (`_running`). |
+| **AT-C-RV-04** – Nepřesné výsledky dávky | Střední | **FIXED** | Chyba při `ZipSession.Open` / `PlanMany` v dávce extrakce přiřazovala jednu chybu prvnímu archivu (`readyArchives[0]`); zrušení uprostřed dávky mohlo zahodit již dokončené archivy; selhání odstranění žurnálu po publikaci mohlo znehodnotit výsledek. | `RunExtractAsync` plánuje a zpracovává každý vstup individuálně nad sdílenou množinou `reserved` a vrací právě 1 konečný výsledek pro každý původní vstup (`Completed`, `Partial`, `Skipped`, `Rejected`, `Failed`, `Cancelled`). Zrušení uprostřed dávky zachová již dokončené výsledky a zbývající označí jako `Cancelled` (neprovedeno). Obdobně upraven `RunCompressAsync`. V `Extraction.Execute` selhání `recovery.Remove` po publikaci vrací `Outcome.Partial` se zachovaným `CreatedPath` (nikdy neoznačuje publikovaný výstup jako neexistující). |
+
+### 7.2 Kvalifikace a mutační ověření (Release `win-x64`)
+
+| Sada / ověření | Stav | Výsledek |
+|---|---|---|
+| `RadimHub.ArchiveProcessing.Tests` (`Run.ps1`) | **PASS** | **49/49 PASS**, 0 varování, 0 chyb (všech 44 původních + 5 nových regresních/mutačních testů) |
+| `AtCRv01CrashDuringStageCreate` (skutečné `Process.Kill`) | **PASS** | Pád mezi `CreateChild` a zápisem kořenového `Node` → `Conflict`, staging i žurnál zachovány |
+| `AtCRv01CrashMidExtractionAndRepeatableRecovery` (2× `Process.Kill`) | **PASS** | Pád uprostřed extrakce + druhý pád uprostřed samotného zotavení → opakované zotavení bezpečně dokončilo úklid ověřených uzlů i žurnálu |
+| `AtCRv01UnrecordedEntryAndCorruptJournalConflict` (mutace) | **PASS** | Nevyřešený `Intent` na disku, cizí soubor ve stagingu i zkrácený žurnál → vždy `Conflict`, nikdy nemazáno |
+| `AtCRv01IncrementalPerformance2000Entries` | **PASS** | 2 000 položek s průběžným žurnálem: `9 603 ms` (lineární append-only) |
+| `AtCRv04JournalRemovalFailurePreservesPublished` | **PASS** | Injektovaná `IOException` při mazání žurnálu po publikaci → `Outcome.Partial` s `CreatedPath == Target` a neporušeným SHA-256 |
+| `RadimHub.Tests --singularity` | **PASS** | **9/9 PASS**, 0 varování, 0 chyb (všech 6 původních + `AT-C-RV-02`, `AT-C-RV-03`, `AT-C-RV-04`) |
+| `AT-C-RV-02` (UI chyby úložiště + potvrzení odložení) | **PASS** | Banner viditelný při chybě/výjimce; zrušené potvrzení nic nemění; potvrzené odložení zachovává SHA-256 původního žurnálu |
+| `AT-C-RV-03` (deterministická responzivita + zrušení přípravy) | **PASS** | UI `Timer` (25 ms) odběhl `>= 4` ticků během 350 ms opožděného I/O; dialog kódové stránky na UI vlákně; zrušení během přípravy vrací `Cancelled` |
+| `AT-C-RV-04` (smíšená dávka, chyba uprostřed, kolize, zmizelý zdroj, zrušení) | **PASS** | 4/4, 3/3 i 2/2 přesných výsledků přiřazených správným archivům; dokončené položky zachovány při zrušení |
+| Výkon Browse UI (500 / 10 000 položek, async) | **PASS** | 500 pol.: `open = 102 ms, filter = 48 ms`; 10 000 pol.: `open = 439 ms, filter = 54 ms` |
+| Vizuální kontrola změněných obrazovek (Light/Dark, 1280×860 & 840×600) | **PASS** | Zkontrolováno přes `read_file` bez ořezu, překryvu či ztráty stavového řádku `ITaskService` |
+| Izolovaný kandidát (`artifacts/archive-tool/at-c/run-candidate.cmd`) | **PASS** | Přestavěn v Release `win-x64` self-contained; guard bez env var `ExitCode = 64`, start #1 `ExitCode = 0`, restart #2 `ExitCode = 0`, `.candidate.lock` ověřen |
+| Fyzické 4/10 GiB ZIP64 testy a 27 benchmarků | **NOT RUN (převzato)** | Převzato z AT-A / Backup V2 (streamovací jádro ZIP64 beze změny) |
+| Přenositelnost na čistém fyzickém stroji Windows bez SDK | **NOT RUN** | Mimo dosah tohoto prostředí; vyžaduje ruční ověření před vydáním 1.0 |
+
