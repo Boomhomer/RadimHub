@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.14.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>0.15.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
@@ -38,6 +38,13 @@
 <ItemGroup Condition="'$(SingularityCandidate)' == 'true'">
   <AssemblyMetadata Include="SingularityCandidateRoot" Value="$(SingularityCandidateRoot)" />
 </ItemGroup>
+<PropertyGroup Condition="'$(ArchivistCandidate)' == 'true'">
+  <DefineConstants>$(DefineConstants);ARCHIVIST_CANDIDATE</DefineConstants>
+  <ArchivistCandidateRoot Condition="'$(ArchivistCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\ar09\data</ArchivistCandidateRoot>
+</PropertyGroup>
+<ItemGroup Condition="'$(ArchivistCandidate)' == 'true'">
+  <AssemblyMetadata Include="ArchivistCandidateRoot" Value="$(ArchivistCandidateRoot)" />
+</ItemGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
 <!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
 <PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>
@@ -65,6 +72,7 @@
 <ProjectReference Include="../Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
 <ProjectReference Include="../Modules/ArchiveTool/RadimHub.ArchiveTool.csproj" />
+<ProjectReference Include="../Modules/Archivist/Archivist.Module/RadimHub.Archivist.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>
@@ -90,6 +98,7 @@
 <EmbeddedResource Include="../Modules/Kalendar/CHANGELOG.md" LogicalName="RadimHub.Changelog.Calendar" />
 <EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
 <EmbeddedResource Include="../Modules/Mastermind/CHANGELOG.md" LogicalName="RadimHub.Changelog.Mastermind" />
+<EmbeddedResource Include="../Modules/Archivist/CHANGELOG.md" LogicalName="RadimHub.Changelog.Heritage" />
 <EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />
 <EmbeddedResource Include="../RadimHub.ArchiveProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.ArchiveProcessing" />
 </ItemGroup>

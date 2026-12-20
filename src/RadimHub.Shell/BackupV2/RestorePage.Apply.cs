@@ -79,7 +79,7 @@ internal sealed partial class RestorePage
             text = Restarting(Outcome(result, live), result, live).Detail;
         }
         catch (OperationCanceledException) { text = "Zrušení přijato. Dokončení obnovy není potvrzeno."; }
-        catch (RestoreEditorsRefusedException e) { text = Error(e); }
+        catch (Exception e) when (e is RestoreEditorsRefusedException or RadimHub.Archivist.PendingRenameException) { text = Error(e); } // refused before the first change
         catch (Exception e) { text = Error(e) + " Dokončení obnovy není potvrzeno."; }
         if (IsDisposed) return;
         ClearArchive();

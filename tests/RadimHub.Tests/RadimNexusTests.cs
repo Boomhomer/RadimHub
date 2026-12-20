@@ -191,19 +191,19 @@ internal static partial class RadimNexusTests
 
     private static void PlannedCatalog()
     {
-        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Archivist", "MyCookbook"]),
+        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["Scribe", "Singularity", "AddressBook", "MyCookbook"]),
             "Planned module names");
         Check(PlannedModules.All.All(module => module.Description.Length is > 10 and < 70 && module.Description.EndsWith('.')),
             "Planned descriptions must be short Czech sentences");
         string[] existing = [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar];
         Check(!PlannedModules.All.Any(module => existing.Contains(module.Id, StringComparer.OrdinalIgnoreCase)), "Placeholder collides with a module");
-        Check(PlannedModules.All.Select(module => module.Glyph).Distinct().Count() == 5, "Placeholder glyphs must differ");
-        Check(PlannedModules.Except([]).Count == 5, "All placeholders shown without real modules");
+        Check(PlannedModules.All.Select(module => module.Glyph).Distinct().Count() == 4, "Placeholder glyphs must differ");
+        Check(PlannedModules.Except([]).Count == 4, "All placeholders shown without real modules");
         var real = new ModuleInfo("pdfconverter", "Scribe", "Skutečný modul.", "", "1.0.0", ModuleApi.Version);
         IReadOnlyList<PlannedModule> remaining = PlannedModules.Except([real]);
-        Check(remaining.Count == 4 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
-        // No registry, backup or profile contract knows the planned modules.
-        Check(HubComponents.Required.Length == 6 && !PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id)),
+        Check(remaining.Count == 3 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
+        // No registry, backup or profile contract knows the planned modules. The exact backed-up set is the claim of SPB-07E.3.
+        Check(!PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id, StringComparer.OrdinalIgnoreCase)),
             "Placeholders reached the backup registry");
     }
 
@@ -336,14 +336,15 @@ internal static partial class RadimNexusTests
     {
         HubHome home = Descendants(form).OfType<HubHome>().Single();
         Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Prism", "Synapse", "Pathfinder", "Calendar"]), "Functional cards");
-        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "AddressBook", "Archivist", "MyCookbook", "Singularity"]), "Placeholders missing");
+        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "AddressBook", "MyCookbook", "Singularity"]), "Placeholders missing");
         Check(!home.Controls.ContainsKey("PlannedSection") && home.Controls.ContainsKey("CardShellSettings"),
             "Unexpected planned section or missing Settings shortcut");
         foreach (PlannedModuleCard card in home.PlannedCards)
         {
             Check(!card.TabStop && !card.CanSelect && card.AccessibilityObject.Role == AccessibleRole.StaticText, "Placeholder is focusable");
             Check(card.AccessibleName!.Contains("připravujeme") && card.AccessibleDescription!.Contains("nelze otevřít"), "Placeholder accessibility");
-            Check(card.VisualProfile.Artwork == ModuleArtwork.Workspace, "Placeholder must use the neutral fallback identity");
+            // Singularity (released) has its identity; its placeholder shows only here, where the module is not registered.
+            Check(card.Module.Id == "ArchiveTool" || card.VisualProfile.Artwork == ModuleArtwork.Workspace, "Placeholder must use the neutral fallback identity");
             Check(card.Size == home.Cards[0].Size, "Placeholder size differs");
         }
         Control[] all = [.. home.Cards, .. home.PlannedCards];

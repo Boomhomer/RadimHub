@@ -5,6 +5,8 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Controls;
 using RadimHub.Mastermind;
+using RadimHub.Archivist;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
@@ -257,12 +259,20 @@ internal sealed partial class RestorePage : V2Page
     {
         _choices.Clear();
         _canOmit = false;
-        Drop(_archive == null ? "" : RequiresMastermindReplace
-            ? "Pro obnovu Mastermindu zvolte Nahradit místní data."
+        Drop(_archive == null ? "" : ReplaceOnly is { } replaceOnly
+            ? $"Pro obnovu {replaceOnly} zvolte Nahradit místní data."
             : "Výběr vyžaduje nový náhled.");
     }
 
-    private bool RequiresMastermindReplace => Mode == RestoreMode.Merge && Selection.Contains(MastermindModule.Id);
+    /// <summary>The selected components that replace their data as a whole, while merging is chosen; null when nothing is in the way.</summary>
+    private string? ReplaceOnly => Mode != RestoreMode.Merge ? null
+        : (Selection.Contains(MastermindModule.Id), Selection.Contains(ArchivistModule.Id)) switch
+        {
+            (true, true) => "Mastermindu a Heritage",
+            (true, false) => "Mastermindu",
+            (false, true) => "Heritage",
+            _ => null
+        };
 
     private void Drop(string reason)
     {
@@ -278,7 +288,7 @@ internal sealed partial class RestorePage : V2Page
         EnableApply(false);
         _message.Text = reason;
         _details.Text = "";
-        _preview.Enabled = _archive != null && Selection.Length > 0 && !RequiresMastermindReplace;
+        _preview.Enabled = _archive != null && Selection.Length > 0 && ReplaceOnly == null;
         _omit.Visible = _canOmit && Selection.Contains(BackupComponentIds.Kalendar);
         _conflicts.Items.Clear();
         _solutions.Items.Clear();
@@ -434,6 +444,7 @@ internal sealed partial class RestorePage : V2Page
         BackupReadException => "Archiv je neplatný nebo poškozený.",
         RestorePlanChangedException => "Zdroj nebo cíl se změnil. Znovu ověřte archiv.",
         RestoreEditorsRefusedException refused => refused.Message,
+        PendingRenameException unfinished => unfinished.Message,
         _ => "Operaci nelze dokončit. Ověřte dostupnost dat, prostor a stav zotavení."
     };
 

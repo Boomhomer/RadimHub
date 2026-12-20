@@ -1,0 +1,352 @@
+using System.ComponentModel;
+using System.Text.Json.Nodes;
+using RadimHub.Archivist;
+using RadimHub.Controls;
+
+namespace RadimHub.Modules.Archivist.UI;
+
+/// <summary>
+/// AR-06A image layer integration for <see cref="ArchivistWorkspace"/>:
+/// thumbnail manager, detail image strip, full-size image viewer, attaching/replacing/removing image bindings,
+/// creating records from images, media diagnostics, and R3 manual filename unification + crash recovery.
+/// </summary>
+internal sealed partial class ArchivistWorkspace
+{
+    private ArchivistImageService? _imageService;
+    private ThumbnailCache? _thumbCache;
+    private ThumbnailManager? _thumbs;
+    private readonly RecordImageStrip _imageStrip = new();
+    private readonly FluentButton _viewImage = new() { Name = "ArchivistViewImage", Text = "Zobrazit", Size = new(86, 34), Visible = false };
+    private readonly FluentButton _imageActions = new() { Name = "ArchivistImageActions", Text = "Obrázky ▾", AccessibleName = "Správa obrázků záznamu", Size = new(104, 34), Visible = false };
+
+    /// <summary>Test seam for picking one or more image files without opening the OS dialog.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<IWin32Window, bool, string[]?>? PickImageFiles { get; set; }
+
+    internal RecordImageStrip ImageStrip => _imageStrip;
+    internal ThumbnailManager? Thumbnails => _thumbs;
+    internal ThumbnailCache? ThumbCache => _thumbCache;
+
+    private void BuildMediaLayer()
+    {
+        string moduleDir = _store.ModuleDirectory;
+        _imageService = new ArchivistImageService();
+        _thumbCache = new ThumbnailCache(moduleDir, _imageService);
+        _thumbs = new ThumbnailManager(this, _thumbCache, _imageService);
+
+        _gallery.AttachThumbnails(_thumbs, () => _catalog?.Name ?? "", () => _catalog != null ? _store.MediaFolder(_catalog.Name) : null);
+        _gallery.ImageOpened += (id, role) => OpenImageViewer(id, role);
+        _gallery.FilesDropped += files => _ = CreateRecordsFromImagesAsync(files);
+
+        _imageStrip.Attach(_thumbs);
+        _imageStrip.SlotClicked += idx =>
+        {
+            if (ShownEntry is { } entry && idx >= 0 && idx < _imageStrip.Slots.Count)
+                OpenImageViewer(entry.Id, _imageStrip.Slots[idx].Role);
+        };
+
+        _viewImage.Click += (_, _) => { if (ShownEntry is { } entry) OpenImageViewer(entry.Id); };
+        _imageActions.Click += (_, _) => ShowRecordImageMenu();
+        _tips.SetToolTip(_viewImage, "Otevřít obrázky záznamu ve velkém prohlížeči");
+        _tips.SetToolTip(_imageActions, "Připojit, nahradit nebo odebrat obrazovou vazbu, nebo sjednotit názvy podle R3");
+    }
+
+    private void CloseMediaLayer()
+    {
+        _thumbs?.Dispose();
+        _imageService?.Dispose();
+    }
+
+    private void ThemeMediaLayer()
+    {
+        _imageStrip.ApplyTheme(_look);
+        foreach (var b in (FluentButton[])[_viewImage, _imageActions]) _look.Apply(b, _look.Tokens.Canvas);
+    }
+
+    private void RefreshRecordImages()
+    {
+        if (_catalog == null || ShownEntry is not { } entry)
+        {
+            _imageStrip.Show(null, "", null);
+            _viewImage.Visible = _imageActions.Visible = _editGeo.Visible = _printRecord.Visible = false;
+            return;
+        }
+        string? mediaFolder = _store.MediaFolder(_catalog.Name);
+        _imageStrip.Show(entry.Item, _catalog.Name, mediaFolder);
+        _viewImage.Visible = _printRecord.Visible = _imageStrip.Slots.Count > 0;
+        _imageActions.Visible = true;
+        _editGeo.Visible = true;
+        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
+    }
+
+    internal void OpenImageViewer(string recordId, string? role = null)
+    {
+        if (_catalog == null || _imageService == null || Blocked) return;
+        var entry = _index?.Search.Find(recordId);
+        if (entry == null) return;
+        var slots = RecordImageStrip.ExtractSlots(entry.Item);
+        if (slots.Count == 0) { ShowNotice("Vybraný záznam nemá žádný přiřazený obrázek.", error: false); return; }
+        int start = role != null ? Math.Max(0, slots.FindIndex(s => s.Role == role)) : 0;
+        string? mediaFolder = _store.MediaFolder(_catalog.Name);
+        using var viewer = new ImageViewerForm(_look, _imageService, mediaFolder, CatalogText.Title(entry.Item), slots, start);
+        Ask(viewer);
+    }
+
+    private void ShowRecordImageMenu()
+    {
+        if (_catalog == null || ShownEntry is not { } entry) return;
+        bool ready = !Blocked;
+        var slots = RecordImageStrip.ExtractSlots(entry.Item);
+        var menu = new ModuleMenu(_look);
+        menu.Add("ArchivistImgAttachFront", "Připojit / nahradit líc…", () => _ = AttachImageToSlotAsync(entry.Id, "front"), enabled: ready);
+        menu.Add("ArchivistImgAttachBack", "Připojit / nahradit rub…", () => _ = AttachImageToSlotAsync(entry.Id, "back"), enabled: ready);
+
+        // Component pages
+        if (entry.Item.Raw["components"] is JsonArray comps)
+        {
+            for (int ci = 0; ci < comps.Count; ci++)
+            {
+                if (comps[ci] is not JsonObject comp || comp["pages"] is not JsonArray pages) continue;
+                string compLabel = StrictJson.Text(comp["label"]) ?? StrictJson.Text(comp["id"]) ?? $"Součást {ci + 1}";
+                for (int pi = 0; pi < pages.Count; pi++)
+                {
+                    if (pages[pi] is not JsonObject page) continue;
+                    if (StrictJson.Text(page["legacyImageField"]) is "imageFront" or "imageBack") continue;
+                    string pageLabel = StrictJson.Text(page["label"]) ?? StrictJson.Text(page["id"]) ?? $"Strana {pi + 1}";
+                    string role = $"components/{ci}/pages/{pi}";
+                    menu.Add($"ArchivistImgAttach_{ci}_{pi}", $"Připojit k „{CatalogText.OneLine(compLabel, 24)} – {CatalogText.OneLine(pageLabel, 20)}“…",
+                        () => _ = AttachImageToSlotAsync(entry.Id, role), enabled: ready);
+                }
+            }
+        }
+
+        if (slots.Count > 0)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            foreach (var s in slots)
+            {
+                string role = s.Role, lbl = s.Label;
+                menu.Add($"ArchivistImgRemove_{role}", $"Odebrat vazbu: {lbl}", () => _ = RemoveImageBindingAsync(entry.Id, role), enabled: ready);
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Add("ArchivistImgRenameOne", "Sjednotit názvy obrázků tohoto záznamu…", () => _ = OpenRenameImagesAsync(RenameScope.CurrentRecord), enabled: ready);
+        }
+
+        OpenMenu(menu, _imageActions, new(0, _imageActions.Height), ToolStripDropDownDirection.BelowRight);
+    }
+
+    internal async Task<bool> AttachImageToSlotAsync(string recordId, string role, string? directFilePath = null)
+    {
+        if (await Ready() is not { } open) return false;
+        string? mediaFolder = _store.MediaFolder(open.Name);
+        if (string.IsNullOrWhiteSpace(mediaFolder))
+        {
+            ShowNotice("Nejprve nastavte složku médií katalogu v nabídce Katalog → Složka médií…");
+            return false;
+        }
+
+        string? file = directFilePath;
+        if (file == null)
+        {
+            _dialog = true;
+            try { file = (PickImageFiles ?? AskImages)(this, false)?.FirstOrDefault(); }
+            finally { _dialog = false; }
+        }
+        if (string.IsNullOrWhiteSpace(file)) return false;
+
+        var entry = _index?.Search.Find(recordId);
+        if (entry == null) return false;
+
+        string? compId = null, pageId = null;
+        if (role.StartsWith("components/", StringComparison.Ordinal))
+        {
+            var parts = role.Split('/');
+            if (parts.Length == 4 && int.TryParse(parts[1], out int ci) && int.TryParse(parts[3], out int pi) &&
+                entry.Item.Raw["components"] is JsonArray comps && ci < comps.Count && comps[ci] is JsonObject comp &&
+                comp["pages"] is JsonArray pages && pi < pages.Count && pages[pi] is JsonObject page)
+            {
+                compId = StrictJson.Text(comp["id"]);
+                pageId = StrictJson.Text(page["id"]);
+            }
+        }
+
+        MediaFileAttachment.AttachedFile attached;
+        try
+        {
+            string stableName = StableImageNaming.ForNewFile(recordId, role, compId, pageId, Path.GetFileName(file));
+            attached = MediaFileAttachment.ResolveOrCopy(mediaFolder, file, stableName);
+        }
+        catch (Exception ex)
+        {
+            ShowNotice(ex.Message);
+            return false;
+        }
+
+        bool ok = await Change(open, "Přiřazení obrázku", "Ukládám vazbu obrázku", "obrázek přiřazen",
+            c => c.SetSlotImage(recordId, role, attached.RelativePath, attached.FileName, attached.OriginalName, DateTimeOffset.UtcNow));
+        if (ok)
+        {
+            _thumbs?.ClearMemory();
+            _gallery.Invalidate();
+            RefreshRecordImages();
+            ShowNotice(attached.CopiedIntoMediaFolder
+                ? $"Obrázek byl zkopírován pod stabilním názvem „{attached.FileName}“ a přiřazen záznamu."
+                : $"Obrázek „{attached.FileName}“ byl přiřazen se zachováním původního názvu a umístění.", error: false);
+        }
+        return ok;
+    }
+
+    internal async Task<bool> RemoveImageBindingAsync(string recordId, string role)
+    {
+        if (await Ready() is not { } open) return false;
+        if (!Confirm("Odebrat obrazovou vazbu", $"Záznam {recordId}",
+            ["Odebere se pouze odkaz na obrázek v katalogu.", "Původní soubor na disku zůstane beze změny a nesmaže se."],
+            "Obrázek můžete kdykoli znovu připojit.", "Odebrat vazbu", destructive: false))
+            return false;
+
+        bool ok = await Change(open, "Odebrání obrazové vazby", "Ukládám katalog", "obrazová vazba odebrána",
+            c => c.ClearSlotImage(recordId, role, DateTimeOffset.UtcNow));
+        if (ok)
+        {
+            _thumbs?.ClearMemory();
+            _gallery.Invalidate();
+            RefreshRecordImages();
+            ShowNotice("Obrazová vazba byla odebrána. Původní soubor na disku zůstal zachován.", error: false);
+        }
+        return ok;
+    }
+
+    internal async Task<bool> CreateRecordsFromImagesAsync(string[]? droppedFiles = null)
+    {
+        if (await Ready() is not { } open) return false;
+        string? mediaFolder = _store.MediaFolder(open.Name);
+        if (string.IsNullOrWhiteSpace(mediaFolder))
+        {
+            ShowNotice("Nejprve nastavte složku médií katalogu v nabídce Katalog → Složka médií…");
+            return false;
+        }
+
+        string[]? files = droppedFiles;
+        if (files == null)
+        {
+            _dialog = true;
+            try { files = (PickImageFiles ?? AskImages)(this, true); }
+            finally { _dialog = false; }
+        }
+        if (files == null || files.Length == 0) return false;
+
+        var specs = new List<NewImageRecordSpec>();
+        int skipped = 0;
+        string nextIdPreview = open.Catalog.NextId();
+        long seq = long.TryParse(nextIdPreview.AsSpan(1), out long parsed) ? parsed : 1;
+
+        foreach (string f in files)
+        {
+            try
+            {
+                string idGuess = $"P{seq:D6}";
+                string stable = StableImageNaming.ForNewFile(idGuess, "front", null, null, Path.GetFileName(f));
+                var attached = MediaFileAttachment.ResolveOrCopy(mediaFolder, f, stable);
+                string title = Path.GetFileNameWithoutExtension(attached.OriginalName);
+                specs.Add(new(title, attached.RelativePath, attached.FileName, attached.OriginalName));
+                seq++;
+            }
+            catch (Exception) { skipped++; }
+        }
+
+        if (specs.Count == 0)
+        {
+            ShowNotice("Žádný z vybraných souborů nebyl platný podporovaný obrázek.");
+            return false;
+        }
+
+        IReadOnlyList<string> created = [];
+        bool ok = await Change(open, "Založení záznamů z obrázků", "Zakládám záznamy z obrázků",
+            $"založeno {CatalogText.Records(specs.Count)}", c => created = c.AddRecordsFromImages(specs, DateTimeOffset.UtcNow));
+        if (ok)
+        {
+            _thumbs?.ClearMemory();
+            if (created.Count > 0) Pick(created[0]);
+            ShowNotice($"Založeno {CatalogText.Records(created.Count)} z obrázků." + (skipped > 0 ? $" Přeskočeno nepodporovaných souborů: {skipped}." : ""), error: false);
+        }
+        return ok;
+    }
+
+    internal async Task OpenMediaDiagnosticsAsync()
+    {
+        if (await Ready() is not { } open) return;
+        string? mediaFolder = _store.MediaFolder(open.Name);
+        if (string.IsNullOrWhiteSpace(mediaFolder))
+        {
+            ShowNotice("Nejprve nastavte složku médií katalogu v nabídce Katalog → Složka médií…");
+            return;
+        }
+
+        using var dialog = new MediaDiagnosticsDialog(_look, open, mediaFolder, async (recordId, role, relPath) =>
+        {
+            if (_catalog == null) return false;
+            string name = Path.GetFileName(relPath.Replace('/', Path.DirectorySeparatorChar));
+            bool ok = await Change(_catalog, "Spárování obrázku", "Ukládám obrazovou vazbu", "obrázek spárován",
+                c => c.SetSlotImage(recordId, role, relPath, name, name, DateTimeOffset.UtcNow));
+            if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
+            return ok;
+        });
+        Ask(dialog);
+    }
+
+    internal async Task OpenRenameImagesAsync(RenameScope scope)
+    {
+        if (await Ready() is not { } open) return;
+        string? mediaFolder = _store.MediaFolder(open.Name);
+        if (string.IsNullOrWhiteSpace(mediaFolder))
+        {
+            ShowNotice("Nejprve nastavte složku médií katalogu v nabídce Katalog → Složka médií…");
+            return;
+        }
+
+        if (ImageRenameEngine.HasPendingJournal(open))
+        {
+            // It may hash many files and wait for a backup, so never on the thread of the screen.
+            RenameRecoveryResult? rec = null;
+            if (!await Run("Zotavení přejmenování", "Dokončuji přejmenování obrázků", (token, _) => ImageRenameEngine.RecoverPendingJournal(_store, open, mediaFolder, token), done => rec = done)) return;
+            if (rec!.ReconciledCount > 0 || rec.Resolved)
+            {
+                _thumbs?.ClearMemory();
+                await Reload();
+            }
+            ShowNotice(rec.Message + (rec.Resolved ? "" : " Další možnosti jsou na stránce Nastavení."), error: !rec.Resolved);
+            if (!rec.Resolved) return;
+            if (_catalog == null || Blocked) return;
+            open = _catalog;
+        }
+
+        using var dialog = new RenameImagesDialog(_look, _store, open, mediaFolder, ShownEntry?.Id, [.. _selection.Ids], scope);
+        Ask(dialog);
+        if (dialog.ExecutionResult is { } res && (res.RenamedCount > 0 || res.RolledBack || res.RecoveryPending))
+        {
+            _thumbs?.ClearMemory();
+            await Reload();
+            ShowNotice(res.SummaryMessage, error: !res.CatalogCommitted || res.RecoveryPending);
+        }
+    }
+
+    private void CheckPendingRenameJournal()
+    {
+        if (_catalog == null || !ImageRenameEngine.HasPendingJournal(_catalog)) return;
+        ShowNotice("V katalogu zůstal nedokončený záznam přejmenování obrázků (R3). Dokud se nevyřeší, katalogy nejde zálohovat ani obnovit. Vyřešíte ho na stránce Nastavení.", error: true);
+    }
+
+    private static string[]? AskImages(IWin32Window owner, bool multiSelect)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = multiSelect ? "Vybrat obrázky pro založení záznamů" : "Vybrat obrázek",
+            Filter = "Obrázky (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.avif;*.heic)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.avif;*.heic|Všechny soubory (*.*)|*.*",
+            Multiselect = multiSelect,
+            CheckFileExists = true,
+            RestoreDirectory = true,
+            AddToRecent = false
+        };
+        return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileNames : null;
+    }
+}

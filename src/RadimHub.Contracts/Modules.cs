@@ -6,10 +6,24 @@ public enum HubTheme { Dark, Light }
 public enum WorkState { Running, Completed, Canceled, Failed }
 public sealed record ModuleInfo(string Id, string Name, string Description, string Icon, string Version, int ApiVersion);
 public sealed record WorkInfo(Guid Id, string Name, string ModuleId, WorkState State, double? Progress, string? Error);
+/// <summary>The final state of a tracked task in the words of its operation; see <see cref="ITaskService.StartTracked"/>.</summary>
+public sealed record WorkResult(WorkState State, string Detail);
 public interface ITaskService
 {
     IReadOnlyList<WorkInfo> Snapshot { get; }
     Guid Start(string moduleId, string name, Func<CancellationToken, IProgress<double>, Task> operation);
+    /// <summary>
+    /// The operation itself says how it ended. Needed by work with a commit point: a cancellation that comes after it changes
+    /// nothing, so the task is completed and not canceled. This default only translates the result for simple
+    /// implementations; the Shell overrides it and keeps the state exactly as returned.
+    /// </summary>
+    Guid StartTracked(string moduleId, string name, Func<CancellationToken, IProgress<double>, Task<WorkResult>> operation) =>
+        Start(moduleId, name, async (token, progress) =>
+        {
+            WorkResult result = await operation(token, progress).ConfigureAwait(false);
+            if (result.State == WorkState.Canceled) throw new OperationCanceledException(result.Detail, token);
+            if (result.State == WorkState.Failed) throw new InvalidOperationException(result.Detail);
+        });
     bool Cancel(Guid id);
 }
 public sealed record ModuleContext(string DataDirectory, ITaskService Tasks, CancellationToken Lifetime);

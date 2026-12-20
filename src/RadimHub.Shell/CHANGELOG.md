@@ -1,5 +1,11 @@
 # RadimHub Shell
 
+## 0.15.0 – 2026-12-20
+
+- Nový modul Heritage 1.0.0 (dříve připravovaný jako Archivist) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn.
+- Backup V2 zahrnuje katalogy Heritage. Původní obrázky v záloze nejsou, na jejich verzovanou zálohu modul naváže vlastní katalogovou zálohou. Obnova chrání rozepsaný záznam a odmítne se, dokud zůstává nedokončené přejmenování obrázků.
+- Stránky záloh a obnovy pojmenují Singularity a její rozsah. Dosud ji uváděly jako neznámou komponentu.
+
 ## 0.14.0 – 2026-12-20
 
 - Aktivní modul Singularity 1.0.0 (`ArchiveTool`, RH-048) na obrazovce Domů, v horní navigaci a v přehledu O aplikaci (včetně přibaleného changelogu Singularity a `RadimHub.ArchiveProcessing`).

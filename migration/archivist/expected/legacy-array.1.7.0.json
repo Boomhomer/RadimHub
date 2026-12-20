@@ -1,0 +1,267 @@
+{
+  "postcards": [
+    {
+      "id": "PC-12",
+      "title": "Starší záznam",
+      "city": "Vzorov",
+      "germanName": "",
+      "country": "Vzorová země",
+      "year": "1905",
+      "category": "pre1945",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "náměstí",
+        "kostel"
+      ],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "stary.jpg",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": null,
+      "viewRange": null,
+      "hasStamp": true,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": true,
+      "sentDate": null,
+      "createdAt": "",
+      "updatedAt": ""
+    },
+    {
+      "id": "P000003",
+      "title": "Bez součástí",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": 50.5,
+        "longitude": 14.25,
+        "accuracy": null
+      },
+      "viewHeading": 270,
+      "viewFov": 60,
+      "viewRange": 800,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "",
+      "updatedAt": ""
+    },
+    {
+      "id": "P000001",
+      "title": "Bez ID",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": null,
+      "viewRange": null,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "",
+      "updatedAt": ""
+    }
+  ],
+  "collections": [],
+  "tagStyles": {},
+  "meta": {
+    "postalStatusMigrated": true,
+    "nextCollectionCodeNumber": 1
+  },
+  "projectSettings": {
+    "version": 1
+  },
+  "printSettings": {
+    "version": 1,
+    "labels": {
+      "labelWmm": 50,
+      "labelHmm": 25,
+      "cols": 4,
+      "rows": 11,
+      "gapXmm": 0,
+      "gapYmm": 0,
+      "offsetXmm": 0,
+      "offsetYmm": 0,
+      "paddingMm": 3.5,
+      "showCutMarks": true,
+      "showDottedGuide": true
+    },
+    "typography": {
+      "id": {
+        "sizePt": 14,
+        "weight": 700,
+        "lineHeight": 1.15
+      },
+      "city": {
+        "sizePt": 11,
+        "weight": 600,
+        "lineHeight": 1.2
+      },
+      "de": {
+        "sizePt": 10,
+        "weight": 400,
+        "lineHeight": 1.2
+      }
+    }
+  },
+  "placeDictionary": {
+    "version": 1,
+    "items": [],
+    "ignoredWarnings": []
+  }
+}

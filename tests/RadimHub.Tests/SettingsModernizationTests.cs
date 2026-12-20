@@ -56,7 +56,7 @@ internal static partial class RadimNexusTests
             PlannedModuleCard Planned(string id) => home.PlannedCards.Single(c => c.Module.Id == id);
             var mastermind = home.Cards.Single(c => c.Module.Id == "Mastermind");
             var address = Planned("AddressBook");
-            var archivist = Planned("Archivist");
+            var archivist = home.Cards.Single(c => c.Module.Id == "Archivist");
             var separators = home.DockBar.Separators;
             Check(!home.DockBar.HorizontalScroll.Visible, "R12 the larger labels still fit the dock at 1280 px");
             Check(!separators.Any(x => x > mastermind.Right && x < archivist.Left) && separators.Any(x => x > address.Right && x < mastermind.Left),
@@ -241,7 +241,10 @@ internal static partial class RadimNexusTests
         Check(entries[2].Date is null && entries[2].Title == "", "Undated entry got a date");
         var sorted = ChangelogCatalog.Sort([entries[2], entries[1], entries[0], new("Y", "0.1.0", new(2026, 12, 15), "", [])]);
         Check(sorted.Select(e => e.Component + e.Version).SequenceEqual(["X1.2.0", "Y0.1.0", "X1.1.0", "X1.0.0"]), "Order");
-        Check(ChangelogCatalog.Available().Count == 19, "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
+        // One list per component with a CHANGELOG.md of its own.
+        string[] bundled = ["ArchiveProcessing", "Backup", "Calendar", "Contracts", "Controls", "Core", "FileNaming", "Heritage", "ImageProcessing", "Integration", "Mastermind", "Memoir",
+            "Pathfinder", "Prism", "Profiles", "Restore", "Shell", "Singularity", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
+        Check(ChangelogCatalog.Available().Order(StringComparer.Ordinal).SequenceEqual(bundled), "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
         var all = ChangelogCatalog.Load();
         Check(all.Count > 80 && all.All(e => !e.Lines.Any(l => l.Contains("Unreleased", StringComparison.OrdinalIgnoreCase))), "Loaded " + all.Count);
         Check(all.Any(e => e.Component == "Pathfinder" && e.Version == "1.17.0" && e.Date == new DateOnly(2026, 12, 15)), "Pathfinder 1.17.0");
@@ -267,8 +270,9 @@ internal static partial class RadimNexusTests
             Check(components.Length == 14 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
                 components.Single(t => t.DisplayName == "Controls").Version == ComponentVersion.Of(typeof(FluentToggle)), "Component tiles");
             var modules = tiles.Where(t => t.Name.StartsWith("SettingsModule", StringComparison.Ordinal)).ToArray();
-            Check(modules.Length == 5 && modules.Single(t => t.DisplayName == "Pathfinder").Version ==
-                ComponentVersion.Of(typeof(RadimHub.Modules.Rozcestnik.RozcestnikModule)), "Module tiles " + modules.Length);
+            Check(modules.Select(t => t.DisplayName).Order(StringComparer.Ordinal).SequenceEqual(
+                    ["Calendar", "Heritage", "Mastermind", "Memoir", "Pathfinder", "Prism", "Synapse"]) && modules.Single(t => t.DisplayName == "Pathfinder").Version ==
+                ComponentVersion.Of(typeof(RadimHub.Modules.Rozcestnik.RozcestnikModule)), "Module tiles " + string.Join(",", modules.Select(t => t.DisplayName)));
             Shot(form, screenshots, "set-d-overview-" + suffix);
             int columns = components.Select(t => t.Left).Distinct().Count();
             Check(columns == (size.Width >= 1200 ? 3 : 2), "Columns " + columns + " at " + size.Width + ": " +

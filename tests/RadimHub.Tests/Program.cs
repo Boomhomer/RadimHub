@@ -244,6 +244,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterPrismPublished(Run, prismExecutable, prismEvidence);
         }
+        else if (args is ["--archivist-published", var arLauncher, var arEvidence])
+        {
+            ArchivistTests.RegisterPublished(Run, arLauncher, arEvidence);
+        }
         else if (args is ["--mastermind-published", var mmExecutable, var mmEvidence])
         {
             XmlRestorePlanTests.RegisterMastermindPublished(Run, mmExecutable, mmEvidence);
@@ -322,6 +326,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             int index = Array.IndexOf(args, "--screenshots");
             SingularityTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
+        else if (args.Contains("--archivist"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots"), volume = Array.IndexOf(args, "--volume");
+            ArchivistTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null, volume >= 0 ? Path.GetFullPath(args[volume + 1]) : null);
         }
         else if (args.Contains("--memoir"))
         {
@@ -573,6 +584,20 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
+        }
+        else if (args is ["--archivist-backup", var earlierFolder, "--earlier", var earlier])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("AR-09: profil, zálohy a úložiště médií z doby názvu Archivist", () => BackupLab.ArchivistEarlierData(earlierFolder, earlier));
+        }
+        else if (args is ["--archivist-backup", var archivistFolder, ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            if (args.Length == 2) Run("AR-07A: zálohy, otisk, odmítnutí, obnova do jiného profilu, návrat a starší záloha v Shellu", () => BackupLab.ArchivistRoundTrip(archivistFolder));
+            if (args.Length == 2) Run("AR-07B: záloha médií a společná obnova s katalogy do jiného profilu přes Backup V2", () => BackupLab.ArchivistMediaRoundTrip(archivistFolder));
+            foreach (string records in args.Skip(2)) Run($"AR-07A: {records} záznamů", () => BackupLab.ArchivistVolume(archivistFolder, int.Parse(records, System.Globalization.CultureInfo.InvariantCulture)));
         }
         else if (args.Contains("--ui"))
         {

@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Stav 18. 12. 2026. Aktuální vydání zahrnuje Mastermind 0.3.0, Calendar 0.7.0 a Shell 0.13.0.
+Stav 20. 12. 2026. Aktuální vydání: Shell 0.15.0 s Heritage 1.0.0, Singularity 1.0.0, Mastermindem 0.5.0 a Calendarem 0.8.0.
 
 ## Začni zde
 
@@ -25,7 +25,7 @@ Stav 18. 12. 2026. Aktuální vydání zahrnuje Mastermind 0.3.0, Calendar 0.7.0
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0) i etapa **0.5.0 – Node Content (MM-NC)** dokončeny; **vydáno 20. 12. 2026** jako Mastermind 0.5.0 (Shell 0.14.0 beze změny), sloučeno do `main`. Další plánovaná etapa 0.6.0 nezahájena. | [Node Content 0.5.0](MASTERMIND_NODE_CONTENT.md), [Diagram Structures 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md), [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md) |
 | Singularity | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 (Store & Deflate) se Shellem 0.14.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. | [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
-| Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
+| Heritage (dříve Archivist) | **Vydáno 1.0.0 (20. 12. 2026)** – katalog pohlednic, fotografií a dokumentů s vlastní zálohou originálů, se Shellem 0.15.0, sloučeno do `main`. Identifikátor, složka dat a formáty zůstávají `Archivist`. Převod skutečné sbírky, skutečný NAS a fyzický tisk neproběhly. | [Vydání a mapování názvu](ARCHIVIST_AR09.md), [provoz a obnova](RECOVERY_OPERATIONS.md#katalogy-heritage), [parita](../migration/archivist/PARITY.md), [plán](ARCHIVIST_ROADMAP.md), [audit](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
 **Po vydání System Tray následuje modernizace Pathfinderu, potom Scribe. Vývoj Scribe nebyl zahájen.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
@@ -195,9 +195,25 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [HARVESTER_SOURCE_ARCHITECTURE](HARVESTER_SOURCE_ARCHITECTURE.md)
 - [HARVESTER_TRANSPORT_AND_SECURITY](HARVESTER_TRANSPORT_AND_SECURITY.md)
 
+### Heritage (dříve Archivist)
+
+- [ARCHIVIST_AR03](ARCHIVIST_AR03.md)
+- [ARCHIVIST_AR04](ARCHIVIST_AR04.md)
+- [ARCHIVIST_AR05A](ARCHIVIST_AR05A.md)
+- [ARCHIVIST_AR05B](ARCHIVIST_AR05B.md)
+- [ARCHIVIST_AR05C](ARCHIVIST_AR05C.md)
+- [ARCHIVIST_AR06A](ARCHIVIST_AR06A.md)
+- [ARCHIVIST_AR06B](ARCHIVIST_AR06B.md)
+- [ARCHIVIST_AR06C](ARCHIVIST_AR06C.md)
+- [ARCHIVIST_AR07A](ARCHIVIST_AR07A.md)
+- [ARCHIVIST_AR07B](ARCHIVIST_AR07B.md)
+- [ARCHIVIST_AR08](ARCHIVIST_AR08.md)
+- [ARCHIVIST_AR09](ARCHIVIST_AR09.md)
+- [ARCHIVIST_AUDIT](ARCHIVIST_AUDIT.md)
+- [ARCHIVIST_ROADMAP](ARCHIVIST_ROADMAP.md)
+
 ### Připravované projekty
 
-- [ARCHIVIST_ROADMAP](ARCHIVIST_ROADMAP.md)
 - [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)

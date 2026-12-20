@@ -181,8 +181,10 @@ internal static class ModuleDesignTests
             Check(card.Module.Version == version && card.AccessibleDescription!.Contains($"Verze {version}"), "Home card version is stale");
             card.PerformClick();
             HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
-            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == $"v{version}") &&
-                headerBar.AccessibleName == $"Pathfinder, verze {version}", "Workspace header version is stale");
+            // RN-06: the header has tabs only, the version of the active module is in the status bar.
+            HubStatusBar statusBar = Descendants(session.Shell).OfType<HubStatusBar>().Single();
+            Check(statusBar.ModuleText == $"Pathfinder · v{version}" && statusBar.Controls["StatusModule"] is { Visible: true, Width: > 0 } &&
+                headerBar.AccessibleName == $"Pathfinder, verze {version}", "Displayed module version is stale: " + statusBar.ModuleText);
             Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the artwork");
             Check(mark.BackColor == ControlTokens.For(theme == HubTheme.Dark).Panel,
                 "Artwork does not follow the sidebar surface");

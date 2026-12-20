@@ -58,6 +58,7 @@ internal static class ModuleArtworkDrawing
             case ModuleMotif.DeskCalendar: CalendarArtwork.Paint(g, variant, p); break;
             case ModuleMotif.MindMap: MastermindArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Notebook: MemoirArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Postcard: PostcardArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Gear: GearArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Singularity: SingularityArtwork.Paint(g, variant, p); break;
         }

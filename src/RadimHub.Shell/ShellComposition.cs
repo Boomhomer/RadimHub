@@ -5,6 +5,7 @@ using RadimHub.Integration;
 using RadimHub.Mastermind;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.ArchiveTool.Data;
+using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
@@ -111,7 +112,9 @@ internal sealed class ShellComposition
         var memoir = new MemoirModule(Lifecycle.EnterWriter);
         var mastermind = new MastermindModule(Lifecycle.EnterWriter);
         var archiveTool = new ArchiveToolModule(ArchiveTool, RecoveryStartup.LocalRoot(Paths));
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool], Paths, Tasks);
+        // AR-04: Heritage (ID Archivist). AR-07A: its catalogues are a component of Backup V2, the originals are not.
+        var archivist = new ArchivistModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -138,7 +141,12 @@ internal sealed class ShellComposition
                 () => Hold(mastermind.TryFreezeForRestore())),
             new(ArchiveToolModule.Id, true,
                 "Singularity právě provádí archivní operaci. Dokončete ji nebo zrušte a obnovu spusťte znovu.",
-                () => Hold(archiveTool.TryFreezeForRestore()))
+                () => Hold(archiveTool.TryFreezeForRestore())),
+            // AR-07A: a restore replaces all catalogues, and the restart after any restore would discard a draft being written.
+            new(ArchivistModule.Id, true,
+                "Heritage má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
+                "nechte dokončit a obnovu spusťte znovu.",
+                () => Hold(archivist.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -158,6 +166,7 @@ internal sealed class ShellComposition
             SaveMemoir = memoir.SaveForBackup,
             CalendarDraft = () => kalendar.HasUnsavedNote
         };
+        archivist.ArchiveCatalogs = v2.ArchiveCatalogsAsync; // AR-07B: a fresh standard archive for a backup of the media
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Synthetic: false)
         {
@@ -179,7 +188,8 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync() ?? await archiveTool.PrepareCloseAsync();
+        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync() ?? await archiveTool.PrepareCloseAsync() ??
+            await archivist.PrepareCloseAsync();
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE

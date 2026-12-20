@@ -2,8 +2,6 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Core;
 
-public sealed record WorkResult(WorkState State, string Detail);
-
 public sealed class TaskService : ITaskService, IDisposable
 {
     private sealed class Entry

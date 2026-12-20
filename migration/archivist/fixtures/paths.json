@@ -1,0 +1,134 @@
+[
+  {
+    "value": "1912/P000001_front.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "1912\\P000001_front.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "Žluťoučký kůň – 📷.webp",
+    "verdict": "ok"
+  },
+  {
+    "value": "nfd/Přiklad.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "a b/c d.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "..foo/bar..jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "./a.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "a//b.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "COM10.jpg",
+    "verdict": "ok"
+  },
+  {
+    "value": "",
+    "verdict": "reject"
+  },
+  {
+    "value": "../a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a/../../b.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a/..",
+    "verdict": "reject"
+  },
+  {
+    "value": "/etc/a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "\\a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "C:/a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "C:a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "\\\\server\\share\\a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "\\\\?\\C:\\a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "//server/share/a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a.jpg:stream",
+    "verdict": "reject"
+  },
+  {
+    "value": "NUL",
+    "verdict": "reject"
+  },
+  {
+    "value": "con.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "x/COM1.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "LPT¹.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a.jpg.",
+    "verdict": "reject"
+  },
+  {
+    "value": "a.jpg ",
+    "verdict": "reject"
+  },
+  {
+    "value": "a ./b.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a\u0000.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a?.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "a*.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "img:a.jpg",
+    "verdict": "reject"
+  },
+  {
+    "value": "https://example.org/a.jpg",
+    "verdict": "reject"
+  }
+]

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shown as Heritage; the project, the namespaces and the module ID keep the original name Archivist. -->
+  <PropertyGroup>
+    <RootNamespace>RadimHub.Modules.Archivist</RootNamespace>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="../../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
+    <ProjectReference Include="../../../Shared/Controls/RadimHub.Controls.csproj" />
+    <ProjectReference Include="../Archivist.Data/RadimHub.Archivist.Data.csproj" />
+    <Compile Include="../../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

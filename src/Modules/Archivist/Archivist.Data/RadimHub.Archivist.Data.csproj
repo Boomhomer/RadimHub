@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AR-03: catalogue, migration and media checks of the Heritage module (ID Archivist), shared with the command line tool. -->
+  <PropertyGroup>
+    <RootNamespace>RadimHub.Archivist</RootNamespace>
+    <Version>1.0.0</Version>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="browser-export.html" LogicalName="browser-export.html" />
+    <InternalsVisibleTo Include="RadimHub.Archivist.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="../../../RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
+    <ProjectReference Include="../../../RadimHub.Restore/RadimHub.Restore.csproj" />
+    <ProjectReference Include="../../../RadimHub.Storage/RadimHub.Storage.csproj" />
+  </ItemGroup>
+</Project>

@@ -10,7 +10,7 @@
 6. [Prism 0.10.0 – Performance & Capacity (PRISM-PC)](PRISM_PERFORMANCE_CAPACITY.md) – optimalizace startu Prismu (PF-01, zrychlení otevření o 61,2 % – 71,9 %), sjednocení kapacitních stropů (1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px; WebP 16 383 px), adaptivní rozpočet RAM/disku s 2 GiB rezervou, oddělený náhled a česká diagnostika **dokončena, uzavřena a vydána 18. 12. 2026** jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` i ostatní moduly a přísnější limity Synapse beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 7. [Mastermind 0.4.0 – Diagram Structures (MM-DS)](MASTERMIND_DIAGRAM_STRUCTURES.md) – sbalitelná minimapa plátna, struktury Timeline, Ishikawa a Radiální diagram, kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 a opravy `MM-DS-REVIEW` (`DS-RV-01` až `DS-RV-04`) **dokončena, uzavřena a vydána 19. 12. 2026** jako Mastermind `0.4.0` (Shell `0.13.0` i ostatní moduly beze změny) a sloučena do `main` (plošná regrese dle schválení uživatele naplánována před vydáním `0.5.0`). Následující etapa `0.5.0` nezahájena.
 
-**Pořadí schválené 19. 12. 2026:** 1. [Archivist](ARCHIVIST_ROADMAP.md) má nejvyšší prioritu až do vydání 1.0.0; jeho etapy se schvalují postupně. 2. Mastermind `0.5.0` včetně úplné regrese. 3. Etapa 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) (S-A až S-D, RH-010): audit S-A1/S-A2, implementační bloky podle výsledků auditu, kvalifikace a vydání Shellu `1.0.0` při splnění čtyř kritérií, jinak `0.14.0`. Etapa 3 není zahájena.
+**Pořadí schválené 19. 12. 2026:** 1. Archivist, od 20. 12. 2026 vydaný jako [Heritage 1.0.0](ARCHIVIST_AR09.md) (splněno). 2. Mastermind `0.5.0` (vydáno 20. 12. 2026). 3. Etapa 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) (S-A až S-D, RH-010): audit S-A1/S-A2, implementační bloky podle výsledků auditu, kvalifikace a vydání Shellu `1.0.0` při splnění čtyř kritérií, jinak `0.14.0`. Etapa 3 není zahájena.
 
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
@@ -104,7 +104,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 Store & Deflate, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md) | **RELEASED 1.0.0** (Shell 0.14.0, ArchiveProcessing 1.0.0); další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
-| Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md); stav vývoje je na pracovní větvi `feature/archivist-audit` | Nejvyšší priorita až do vydání 1.0.0 (19. 12. 2026), etapy se schvalují postupně; náročnost neurčena |
+| Heritage (dříve Archivist) | **Vydáno 1.0.0 (20. 12. 2026)** se Shellem 0.15.0, sloučeno do `main` ([AR-09](ARCHIVIST_AR09.md), [plán a etapy](ARCHIVIST_ROADMAP.md)) | Převod skutečné sbírky včetně 23 nevyřešených obrazových vazeb, zkouška na skutečném NAS a přeměření tisku vyžadují samostatné schválení |
 | MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
 
 ## Pořadí realizace a předávací bloky

@@ -53,7 +53,8 @@ internal static partial class BackupLab
         await restore.Verify();
         var metadata = Find<Label>(restore, "metadata").Text;
         Require(metadata.Contains("Čas manifestu") && metadata.Contains("Pořadí v evidenci  •  nedoloženo"), metadata);
-        foreach (var id in new[] { BackupComponentIds.ImageConverter, BackupComponentIds.Rozcestnik })
+        // Only the production host (V2Live) prepares the folder of the collections of Mastermind and Archivist.
+        foreach (var id in new[] { BackupComponentIds.ImageConverter, BackupComponentIds.Rozcestnik, "Mastermind", "Archivist" })
             Find<CheckBox>(restore, "restore" + id).Checked = false;
         Find<ComboBox>(restore, "mode").SelectedIndex = 1;
         // A foreign program holds the target layout: the same CAL-R09 refusal and offer as with the fixture lock.

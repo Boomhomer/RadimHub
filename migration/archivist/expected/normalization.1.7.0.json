@@ -1,0 +1,729 @@
+{
+  "postcards": [
+    {
+      "id": "P000001",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "letter",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Dopis",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Strana 2",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "1",
+        "a",
+        "null",
+        "true",
+        "a"
+      ],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": true,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": 270,
+      "viewFov": 120,
+      "viewRange": 800,
+      "hasStamp": true,
+      "isFilled": true,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": false,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000002",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "x",
+        "y",
+        "z"
+      ],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": 5,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": 50.25,
+        "longitude": null,
+        "accuracy": "10"
+      },
+      "viewHeading": 5.5,
+      "viewFov": 30,
+      "viewRange": 5000,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": true,
+      "sentDate": "1912-01-01",
+      "createdAt": "",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000003",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "invoice",
+      "documentDetails": {
+        "issuer": " Firma ",
+        "issuerCompany": "Firma",
+        "big": 9007199254740992,
+        "small": 0.1
+      },
+      "components": [
+        {
+          "componentType": "mainDocument",
+          "label": "Faktura",
+          "order": 0,
+          "custom": 1,
+          "pages": [
+            {
+              "id": "a",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "page-2",
+              "pageLabel": "Strana 2",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            },
+            {
+              "imageKey": "k",
+              "id": "page-3",
+              "pageLabel": "Strana 3",
+              "pageOrder": 2,
+              "imageSlot": ""
+            },
+            {
+              "id": "page-4",
+              "pageLabel": "Strana 4",
+              "pageOrder": 3,
+              "imageSlot": ""
+            }
+          ],
+          "id": "main-document"
+        },
+        {
+          "id": "sc",
+          "componentType": "detailScan",
+          "label": "Sken",
+          "pages": [
+            {
+              "id": "detail",
+              "pageLabel": "Detail scan",
+              "pageOrder": 0,
+              "imageSlot": ""
+            },
+            {
+              "id": "p",
+              "pageOrder": 7,
+              "imageSlot": "",
+              "note": "ž",
+              "pageLabel": "Strana 2"
+            },
+            {
+              "id": "page-3",
+              "pageLabel": "Strana 3",
+              "pageOrder": 2,
+              "imageSlot": ""
+            }
+          ],
+          "order": 1
+        },
+        {
+          "id": "second-main",
+          "componentType": "mainDocument",
+          "label": "Hlavní dokument",
+          "pages": [
+            {
+              "id": "page-1",
+              "pageLabel": "Strana 1",
+              "pageOrder": 0,
+              "imageSlot": ""
+            }
+          ],
+          "order": 2
+        },
+        {
+          "id": "component-2",
+          "componentType": "envelope",
+          "label": "Obálka",
+          "pages": [
+            {
+              "id": "front",
+              "pageLabel": "Přední strana obálky",
+              "pageOrder": 0,
+              "imageSlot": ""
+            },
+            {
+              "id": "back",
+              "pageLabel": "Zadní strana obálky",
+              "pageOrder": 1,
+              "imageSlot": ""
+            }
+          ],
+          "order": 3
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000004",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "photograph",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Fotografie",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Líc",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Rub",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": {
+        "status": "printed",
+        "extra": 1
+      },
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000005",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "correspondenceCard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Korespondenční lístek",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Přední strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Zadní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": " ",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "a/b.jpg",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "k",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": true,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "P000006",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack",
+              "image": "",
+              "imageKey": "",
+              "imageThumbKey": "",
+              "fileName": ""
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "https://example.org/a.jpg",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "P000006_back",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "P000006_back-thumb",
+      "needsFileLink": true,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": 0,
+      "viewFov": 30,
+      "viewRange": 0,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": true,
+      "sentDate": null,
+      "createdAt": "2024-03-01T08:00:00.000Z",
+      "updatedAt": "2024-03-01T08:00:00.000Z"
+    },
+    {
+      "id": "jen-id",
+      "title": "",
+      "city": "",
+      "germanName": "",
+      "country": "",
+      "year": "",
+      "category": "",
+      "documentType": "postcard",
+      "documentDetails": {},
+      "components": [
+        {
+          "id": "main-document",
+          "componentType": "mainDocument",
+          "label": "Pohlednice",
+          "order": 0,
+          "pages": [
+            {
+              "id": "image-front",
+              "pageLabel": "Obrazová strana",
+              "pageOrder": 0,
+              "imageSlot": "imageFront"
+            },
+            {
+              "id": "image-back",
+              "pageLabel": "Adresní strana",
+              "pageOrder": 1,
+              "imageSlot": "imageBack"
+            }
+          ]
+        }
+      ],
+      "tags": [],
+      "label": null,
+      "imageFront": "",
+      "imageFrontKey": "",
+      "imageFrontFileName": "",
+      "imageFrontOriginalName": null,
+      "imageFrontRelativePath": "",
+      "imageFrontThumbKey": "",
+      "imageBack": "",
+      "imageBackKey": "",
+      "imageBackFileName": "",
+      "imageBackOriginalName": null,
+      "imageBackRelativePath": "",
+      "imageBackThumbKey": "",
+      "needsFileLink": false,
+      "wishlist": false,
+      "wishlistNote": "",
+      "wishlistSourceUrl": "",
+      "location": {
+        "label": null,
+        "countryCode": null,
+        "region": null,
+        "city": null,
+        "latitude": null,
+        "longitude": null,
+        "accuracy": null
+      },
+      "viewHeading": null,
+      "viewFov": null,
+      "viewRange": null,
+      "hasStamp": false,
+      "isFilled": false,
+      "isPostmarked": false,
+      "notes": "",
+      "isPosted": null,
+      "sentDate": null,
+      "createdAt": "",
+      "updatedAt": ""
+    }
+  ],
+  "collections": [
+    {
+      "id": "c1",
+      "code": "S0007",
+      "name": "Nová sbírka",
+      "description": "",
+      "createdAt": 10,
+      "updatedAt": 10,
+      "coverPostcardId": "P000001",
+      "postcardIds": [
+        "P000001",
+        "P000002"
+      ]
+    },
+    {
+      "id": "c2",
+      "code": "S0008",
+      "name": "X",
+      "description": "",
+      "createdAt": 1.5,
+      "updatedAt": 3,
+      "coverPostcardId": null,
+      "postcardIds": [
+        "P000001"
+      ]
+    },
+    {
+      "id": "c3",
+      "code": "S0009",
+      "name": "Y",
+      "description": "",
+      "createdAt": 1,
+      "updatedAt": 2,
+      "coverPostcardId": null,
+      "postcardIds": []
+    }
+  ],
+  "tagStyles": {
+    "a": {
+      "any": [
+        1,
+        "x"
+      ]
+    }
+  },
+  "meta": {
+    "nextCollectionCodeNumber": 10,
+    "other": null
+  },
+  "projectSettings": {
+    "version": 1,
+    "keep": true
+  },
+  "printSettings": {
+    "version": 1,
+    "labels": {
+      "labelWmm": 60,
+      "labelHmm": 25,
+      "cols": 3,
+      "rows": 11,
+      "gapXmm": 0,
+      "gapYmm": 0,
+      "offsetXmm": 0,
+      "offsetYmm": 0,
+      "paddingMm": 0,
+      "showCutMarks": true,
+      "showDottedGuide": false
+    },
+    "typography": {
+      "id": {
+        "sizePt": 12,
+        "weight": 600,
+        "lineHeight": 1.15
+      },
+      "city": {
+        "sizePt": 11,
+        "weight": 600,
+        "lineHeight": 1.2
+      },
+      "de": {
+        "sizePt": 10,
+        "weight": 400,
+        "lineHeight": 1.2
+      }
+    }
+  },
+  "placeDictionary": {
+    "version": 1,
+    "items": [
+      {
+        "id": " x ",
+        "cz": "Nové Město",
+        "de": "Neustadt",
+        "aliases": [
+          "Novák"
+        ]
+      },
+      {
+        "id": "y",
+        "cz": "A",
+        "de": "B",
+        "aliases": [
+          "c",
+          "d"
+        ]
+      }
+    ],
+    "ignoredWarnings": [
+      "w"
+    ]
+  }
+}
