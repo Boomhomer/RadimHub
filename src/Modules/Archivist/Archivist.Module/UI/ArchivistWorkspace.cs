@@ -67,7 +67,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         Font = new Font("Segoe UI", 10f);
         MinimumSize = new(ModuleLayoutTokens.SidebarWidth + 520, 460); // the list and the description of the managers side by side
 
-        _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]);
+        _navigation.Controls.AddRange([_catalogItem, _mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem]);
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ArchivistModule.Id, "Archivist", "Katalog pohlednic a dokumentů"), _navigation, _footer);
 
         _header.ColumnStyles.Add(new(SizeType.Percent, 100)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize)); _header.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -81,9 +81,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildManaging();
         BuildMediaLayer();
         BuildMapLayer();
+        BuildPrintLayer();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
-        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);
+        _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _printPage, _statsView, _diagnostics, _empty]);
 
         _main.ColumnStyles.Add(new(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) _main.RowStyles.Add(new(SizeType.AutoSize));
@@ -267,7 +268,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async Task Open(string name)
     {
-        if (!await LeaveDraft()) return;
+        if (!await LeaveDraft() || name != _catalog?.Name && !await LeavePrintSettings()) return;
         var query = QueryFor(name);
         await Run("Otevření katalogu", $"Otevírám katalog {name}", (token, _) =>
         {
@@ -291,7 +292,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async Task CreateNew()
     {
-        if (Blocked || !await LeaveDraft()) return;
+        if (Blocked || !await LeaveDraft() || !await LeavePrintSettings()) return;
         using var dialog = new NameDialog(_look, _store.SuggestName(), _store.NameProblem);
         if (Ask(dialog) != DialogResult.OK) return;
         string name = dialog.CatalogName;
@@ -302,7 +303,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     internal async void ImportFile()
     {
-        if (Blocked || !await LeaveDraft()) return;
+        if (Blocked || !await LeaveDraft() || !await LeavePrintSettings()) return;
         using var dialog = new ImportDialog(_look, _store, _work, PickFile ?? AskFile);
         if (Ask(dialog) != DialogResult.OK || dialog.Result is not { } open || dialog.ResultIndex is not { } index) { CheckOutside(); return; }
         var query = QueryFor(open.Name);
@@ -469,9 +470,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _welcome.Visible = true; // after its page, so that it does not appear for a moment
         _header.Visible = open;
         _menu.Visible = open;
-        _create.Visible = open && Manager == null; // a page with its own new things would offer two of them
+        _create.Visible = open && Manager == null && _place != Place.Labels; // a page with its own new things would offer two of them
         _split.Visible = open && _place == Place.Catalog && !FiltersOnly;
         _mapView.Visible = open && _place == Place.Map;
+        _printPage.Visible = open && _place == Place.Labels;
         _statsView.Visible = open && _place == Place.Stats;
         _diagnostics.Visible = open && _place == Place.Diagnostics;
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
@@ -490,9 +492,10 @@ internal sealed partial class ArchivistWorkspace : UserControl
             button.Enabled = ready;
             _look.Apply(button, button == _reload ? _look.Tokens.Panel : _look.Tokens.Canvas);
         }
-        _edit.Enabled = _delete.Enabled = _editGeo.Enabled = ready && ShownEntry != null;
-        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas); _look.Apply(_editGeo, _look.Tokens.Canvas);
-        foreach (var item in (ModuleNavigationItem[])[_mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _statsItem, _diagnosticsItem]) item.Enabled = _catalog != null;
+        _edit.Enabled = _delete.Enabled = _editGeo.Enabled = _printRecord.Enabled = ready && ShownEntry != null;
+        foreach (var button in (FluentButton[])[_edit, _delete, _editGeo, _printRecord]) _look.Apply(button, _look.Tokens.Canvas);
+        _printPage.Allow(ready);
+        foreach (var item in (ModuleNavigationItem[])[_mapItem, _collectionsItem, _wishlistItem, _tagsItem, _placesItem, _printItem, _statsItem, _diagnosticsItem]) item.Enabled = _catalog != null;
         foreach (var button in (FluentButton[])[_batch, _acquired]) { button.Enabled = ready; _look.Apply(button, _look.Tokens.Canvas); }
         foreach (var page in (ManagerView[])[_collections, _tagPage, _placePage]) page.Allow(ready);
     }
@@ -556,6 +559,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         ThemeManaging();
         ThemeMediaLayer();
         ThemeMapLayer();
+        ThemePrintLayer();
         _editor.ApplyTheme(_look);
         _split.ApplyTheme(tokens, _look.Accent);
         _detail.ApplyTheme(tokens, _look.Ink, dark);

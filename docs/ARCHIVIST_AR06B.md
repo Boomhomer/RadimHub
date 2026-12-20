@@ -87,3 +87,11 @@ Navazuje na commit `1e90413cef6f21e9ebd229adfcf7255735bf194f` (původní verdikt
 ## 7. Autorský verdikt
 
 **GO** pro opakované nezávislé review AR-06B. Etapa AR-06C nebyla zahájena.
+
+## 8. Dokončení RV-03 v AR-06C-00 (20. 12. 2026)
+
+Opakované review skončilo **CONDITIONAL GO**, protože u RV-03 zůstala mezera: dlaždice s platnou hlavičkou PNG a poškozeným obsahem prošla kontrolou.
+
+- **Oprava:** dlaždice se celá dekóduje mimo UI vlákno. Poškozená se odstraní i s `.meta.json` a stáhne znovu. Když server sám vrací poškozená data, opakuje se požadavek po 1 minutě s prodlevou rostoucí až na 1 hodinu.
+- **Důkaz:** nový test `AR06B-RV-03: a tile with a valid PNG header and damaged content…`; sady `--only=AR06B-RV` **4 / 4** a `--only=AR-06B` **6 / 6** (data), UI testy mapy `AR06B-RV` beze změny prošly.
+- **Stav:** opraveno, uzavření nálezu je součástí nezávislého review [AR-06C](ARCHIVIST_AR06C.md).

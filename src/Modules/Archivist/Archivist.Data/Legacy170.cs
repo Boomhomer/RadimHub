@@ -234,7 +234,8 @@ internal static partial class Legacy170
 
     [GeneratedRegex(@"^S(\d{4})$", RegexOptions.CultureInvariant | RegexOptions.ECMAScript)] private static partial Regex CollectionCode();
 
-    private static JsonObject Print(JsonObject raw)
+    /// <summary>The settings of the label print as 1.7.0 understands them: every field present and usable.</summary>
+    internal static JsonObject Print(JsonObject raw)
     {
         JsonObject labels = raw["labels"] as JsonObject ?? [], fonts = raw["typography"] as JsonObject ?? [];
         static JsonNode? Limited(JsonObject from, string name, double fallback, bool zero, bool whole = false)

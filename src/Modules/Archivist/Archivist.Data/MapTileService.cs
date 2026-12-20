@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using ImageMagick;
 
 namespace RadimHub.Archivist;
 
@@ -18,7 +20,9 @@ public interface IMapTileProvider : IDisposable
 /// - Profile-isolated bounded LRU disk cache (64 MiB) respecting HTTP Cache-Control / Expires,
 ///   supporting ETag / Last-Modified conditional requests (HTTP 304 Not Modified), and falling back
 ///   to 7-day default retention when the server omits expiry headers.
-/// - Corrupt cached tiles are purged and regenerated; offline degradation returns valid stale tiles or null.
+/// - A tile is used only after its whole content was decoded, never by its header alone. Corrupt cached tiles are purged with
+///   their metadata and regenerated; a server that keeps sending a corrupt tile is asked again only after a growing pause.
+/// - Offline degradation returns valid stale tiles or null.
 /// </summary>
 public sealed class OsmMapTileService : IMapTileProvider
 {
@@ -28,6 +32,10 @@ public sealed class OsmMapTileService : IMapTileProvider
     public const long DefaultMaxCacheBytes = 64L * 1024 * 1024;
     private static readonly TimeSpan DefaultFallbackDuration = TimeSpan.FromDays(7);
     private static readonly TimeSpan MaxCacheDuration = TimeSpan.FromDays(30);
+    private static readonly TimeSpan FirstCorruptPause = TimeSpan.FromMinutes(1), LongestCorruptPause = TimeSpan.FromHours(1);
+    /// <summary>A tile has 256×256 px, at most 512×512 px. Anything larger is not decoded.</summary>
+    private const int MaxTileEdge = 1024;
+    private const int MaxCorruptRemembered = 512;
 
     private sealed record TileMeta(DateTimeOffset ExpiresUtc, string? ETag, DateTimeOffset? LastModifiedUtc);
 
@@ -36,6 +44,8 @@ public sealed class OsmMapTileService : IMapTileProvider
     private readonly HttpClient _http;
     private readonly Func<DateTimeOffset> _clock;
     private readonly SemaphoreSlim _gate = new(2, 2);
+    // Tiles that the server itself sent corrupt: when it may be asked again and how long the next pause will be.
+    private readonly ConcurrentDictionary<(int Z, int X, int Y), (DateTimeOffset Until, TimeSpan Next)> _corrupt = new();
     private int _writes;
 
     public OsmMapTileService(string moduleDirectory, long maxCacheBytes = DefaultMaxCacheBytes, HttpMessageHandler? handler = null, Func<DateTimeOffset>? clock = null)
@@ -50,7 +60,11 @@ public sealed class OsmMapTileService : IMapTileProvider
         _http.DefaultRequestHeaders.Referrer = null; // Explicitly send no Referer per OSM policy.
     }
 
-    public async Task<byte[]?> GetTileAsync(int z, int x, int y, CancellationToken token = default)
+    /// <summary>Reads and decodes on a worker thread, whatever thread asks.</summary>
+    public Task<byte[]?> GetTileAsync(int z, int x, int y, CancellationToken token = default) =>
+        token.IsCancellationRequested ? Task.FromResult<byte[]?>(null) : Task.Run(() => GetTileCoreAsync(z, x, y, token), CancellationToken.None);
+
+    private async Task<byte[]?> GetTileCoreAsync(int z, int x, int y, CancellationToken token)
     {
         if (z < GeoMath.MinZoom || z > GeoMath.MaxZoom) return null;
         int maxIndex = 1 << z;
@@ -65,6 +79,8 @@ public sealed class OsmMapTileService : IMapTileProvider
         var cached = ReadCached(file, metaFile, now, out bool fresh, out TileMeta? meta);
         if (cached != null && fresh)
             return cached;
+        if (_corrupt.TryGetValue((z, x, y), out var pause) && now < pause.Until)
+            return cached; // The server has just sent a corrupt one; do not ask in a loop.
 
         // 2. Fetch or conditionally revalidate single visible tile with bounded concurrency.
         try { await _gate.WaitAsync(token).ConfigureAwait(false); }
@@ -75,6 +91,7 @@ public sealed class OsmMapTileService : IMapTileProvider
             now = _clock();
             cached = ReadCached(file, metaFile, now, out fresh, out meta);
             if (cached != null && fresh) return cached;
+            if (_corrupt.TryGetValue((z, x, y), out pause) && now < pause.Until) return cached;
 
             string url = string.Create(CultureInfo.InvariantCulture, $"https://tile.openstreetmap.org/{z}/{x}/{y}.png");
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -100,7 +117,11 @@ public sealed class OsmMapTileService : IMapTileProvider
 
             byte[] bytes = await resp.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
             if (!IsValidTileImage(bytes))
+            {
+                RememberCorrupt((z, x, y), now);
                 return cached;
+            }
+            _corrupt.TryRemove((z, x, y), out _);
 
             var newMeta = BuildMeta(resp, now, null, out bool skipStore);
             if (!skipStore)
@@ -117,8 +138,37 @@ public sealed class OsmMapTileService : IMapTileProvider
         finally { _gate.Release(); }
     }
 
-    private static bool IsValidTileImage(byte[]? data) =>
-        data is { Length: >= 16 } && ImageFormat.Of(data.AsSpan(0, Math.Min(data.Length, ImageFormat.HeaderBytes))) != ImageFormat.Unknown;
+    private void RememberCorrupt((int Z, int X, int Y) key, DateTimeOffset now)
+    {
+        if (_corrupt.Count >= MaxCorruptRemembered)
+            foreach (var old in _corrupt) if (now >= old.Value.Until) _corrupt.TryRemove(old.Key, out _);
+        if (_corrupt.Count >= MaxCorruptRemembered) _corrupt.Clear();
+        var wait = _corrupt.TryGetValue(key, out var last) ? last.Next : FirstCorruptPause;
+        _corrupt[key] = (now + wait, wait + wait < LongestCorruptPause ? wait + wait : LongestCorruptPause);
+    }
+
+    /// <summary>
+    /// Decodes every pixel. A header proves nothing about the rest, and a tile that cannot be drawn must not stay in the cache.
+    /// Damage that the decoder only warns about, such as missing rows, counts as well; a remark about a colour profile does not.
+    /// </summary>
+    private static bool IsValidTileImage(byte[]? data)
+    {
+        if (data is not { Length: >= 16 }) return false;
+        string format = ImageFormat.Of(data.AsSpan(0, Math.Min(data.Length, ImageFormat.HeaderBytes)));
+        if (format is not ("png" or "jpg")) return false; // what the map can draw
+        try
+        {
+            var settings = new MagickReadSettings { Format = format == "png" ? MagickFormat.Png : MagickFormat.Jpeg };
+            var info = new MagickImageInfo(data, settings);
+            if (info.Width is 0 or > MaxTileEdge || info.Height is 0 or > MaxTileEdge) return false;
+            bool damaged = false;
+            using var image = new MagickImage();
+            image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
+            image.Read(data, settings);
+            return !damaged && image.Width == info.Width && image.Height == info.Height;
+        }
+        catch (MagickException) { return false; }
+    }
 
     private static byte[]? ReadCached(string file, string metaFile, DateTimeOffset now, out bool fresh, out TileMeta? meta)
     {
@@ -130,7 +180,7 @@ public sealed class OsmMapTileService : IMapTileProvider
             byte[] data = File.ReadAllBytes(file);
             if (!IsValidTileImage(data))
             {
-                // Corrupt cached tile: purge so it can be cleanly regenerated.
+                // Corrupt cached tile: purge it with its metadata so it can be cleanly regenerated.
                 TryDelete(file);
                 TryDelete(metaFile);
                 return null;

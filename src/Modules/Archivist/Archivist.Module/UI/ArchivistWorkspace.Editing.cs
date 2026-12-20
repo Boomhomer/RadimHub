@@ -21,7 +21,7 @@ internal sealed partial class ArchivistWorkspace
 
     internal RecordEditor Editor => _editor;
     internal bool Editing => _editing;
-    private bool DraftDirty => _editing && _editor.IsDirty;
+    private bool DraftDirty => _editing && _editor.IsDirty || _printPage.SettingsDirty;
 
     private void BuildEditing()
     {
@@ -170,14 +170,15 @@ internal sealed partial class ArchivistWorkspace
     {
         if (CloseRefusal is { } refusal) return refusal;
         if (!DraftDirty) return null;
-        return await LeaveDraft() ? null : "Archivist má rozepsaný záznam.";
+        if (!await LeaveDraft()) return "Archivist má rozepsaný záznam.";
+        return await LeavePrintSettings() ? null : "Archivist má neuložené nastavení tisku.";
     }
 
     private void UpdateRecordCommands()
     {
         bool possible = !_work.Busy && ShownEntry != null;
-        if (_edit.Enabled == possible && _delete.Enabled == possible && _editGeo.Enabled == possible) return;
-        _edit.Enabled = _delete.Enabled = _editGeo.Enabled = possible;
-        _look.Apply(_edit, _look.Tokens.Canvas); _look.Apply(_delete, _look.Tokens.Canvas); _look.Apply(_editGeo, _look.Tokens.Canvas);
+        FluentButton[] commands = [_edit, _delete, _editGeo, _printRecord];
+        if (commands.All(b => b.Enabled == possible)) return;
+        foreach (var button in commands) { button.Enabled = possible; _look.Apply(button, _look.Tokens.Canvas); }
     }
 }

@@ -11,7 +11,7 @@ namespace RadimHub.Modules.Archivist.UI;
 /// </summary>
 internal sealed partial class ArchivistWorkspace
 {
-    internal enum Place { Catalog, Map, Collections, Tags, Places, Stats, Diagnostics }
+    internal enum Place { Catalog, Map, Collections, Tags, Places, Labels, Stats, Diagnostics }
 
     private const int MostPlaceBytes = 16 << 20;
     private readonly ModuleNavigationItem _collectionsItem = new("Kolekce", "\uE8B7") { Name = "ArchivistNavCollections" };
@@ -147,6 +147,7 @@ internal sealed partial class ArchivistWorkspace
         _collectionsItem.IsSelected = open && _place == Place.Collections;
         _tagsItem.IsSelected = open && _place == Place.Tags;
         _placesItem.IsSelected = open && _place == Place.Places;
+        _printItem.IsSelected = open && _place == Place.Labels;
         _statsItem.IsSelected = open && _place == Place.Stats;
         _diagnosticsItem.IsSelected = open && _place == Place.Diagnostics;
         // In a low window the items scroll; the chosen one must be seen also when it was not chosen by a click.
@@ -182,6 +183,9 @@ internal sealed partial class ArchivistWorkspace
                 break;
             case Place.Map:
                 ShowMap();
+                break;
+            case Place.Labels:
+                ShowPrintPage();
                 break;
             case Place.Stats:
                 _statsView.Show(index.Stats);
@@ -399,7 +403,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _acquired.Visible = ShownEntry?.Item.IsWishlist == true;
         _source.Visible = SourceOf(ShownEntry?.Item) != null;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _viewImage, _imageActions, _acquired, _source);
+        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     // ---- Tags -------------------------------------------------------------------------------------------------------------

@@ -89,6 +89,29 @@ public sealed class ArchivistImageService : IDisposable
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Decodes an original for a print, with the limits, the orientation and the read-only access of the display. The result is
+    /// an uncompressed opaque bitmap: no second loss, transparent places are paper. A damaged picture that a screen could show
+    /// in part is refused here, because paper would keep the damage.
+    /// </summary>
+    /// <param name="dataUrl">The embedded picture, used when there is no path.</param>
+    /// <param name="maxEdge">More points than the printer can use are left out.</param>
+    public async Task<DecodedImage> DecodeForPrintAsync(string? mediaFolder, string relativePath, string? dataUrl, int maxEdge, CancellationToken token = default)
+    {
+        bool file = !string.IsNullOrWhiteSpace(relativePath);
+        if (!file && string.IsNullOrWhiteSpace(dataUrl)) return DecodedImage.Failed(ImageLoadStatus.NoImage, "Obrázek není uložený.");
+        if (file && string.IsNullOrWhiteSpace(mediaFolder)) return DecodedImage.Failed(ImageLoadStatus.NoMediaFolder, "Složka médií není nastavená.");
+        if (file && RelativePath.Refusal(relativePath, out _) is { } refusal) return DecodedImage.Failed(ImageLoadStatus.InvalidPath, $"Neplatná cesta k obrázku ({refusal}).");
+        try { await _gate.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return DecodedImage.Failed(ImageLoadStatus.Cancelled); }
+        try
+        {
+            return await Task.Run(() => file ? DecodeFileCore(mediaFolder!, relativePath, maxEdge, true, token, print: true) : DecodeEmbeddedCore(dataUrl!, maxEdge, true, token, print: true), token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return DecodedImage.Failed(ImageLoadStatus.Cancelled); }
+        finally { _gate.Release(); }
+    }
+
     /// <summary>Decodes an embedded data:image/...;base64,... string safely without touching disk.</summary>
     public async Task<DecodedImage> DecodeEmbeddedAsync(string dataUrl, int maxEdge, bool preferPng = false, CancellationToken token = default)
     {
@@ -128,7 +151,7 @@ public sealed class ArchivistImageService : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ImageLoadStatus.UnsupportedOrCorrupt; return false; }
     }
 
-    private static DecodedImage DecodeFileCore(string mediaFolder, string relativePath, int maxEdge, bool preferPng, CancellationToken token)
+    private static DecodedImage DecodeFileCore(string mediaFolder, string relativePath, int maxEdge, bool preferPng, CancellationToken token, bool print = false)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -147,7 +170,7 @@ public sealed class ArchivistImageService : IDisposable
                 return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Soubor není podporovaný obrazový formát.");
 
             stream.Position = 0;
-            return DecodeStreamCore(stream, fileBytes, maxEdge, preferPng, token);
+            return DecodeStreamCore(stream, fileBytes, maxEdge, preferPng, token, print);
         }
         catch (OperationCanceledException) { return DecodedImage.Failed(ImageLoadStatus.Cancelled); }
         catch (PathRefusedException ex) { return DecodedImage.Failed(ImageLoadStatus.InvalidPath, ex.Message); }
@@ -155,7 +178,7 @@ public sealed class ArchivistImageService : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Obrázek se nepodařilo přečíst."); }
     }
 
-    private static DecodedImage DecodeEmbeddedCore(string dataUrl, int maxEdge, bool preferPng, CancellationToken token)
+    private static DecodedImage DecodeEmbeddedCore(string dataUrl, int maxEdge, bool preferPng, CancellationToken token, bool print = false)
     {
         token.ThrowIfCancellationRequested();
         int comma = dataUrl.IndexOf(',');
@@ -170,10 +193,10 @@ public sealed class ArchivistImageService : IDisposable
         if (raw.Length == 0 || ImageFormat.Of(raw.AsSpan(0, Math.Min(raw.Length, ImageFormat.HeaderBytes))) == ImageFormat.Unknown)
             return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Vložená data nejsou podporovaný obrázek.");
         using var ms = new MemoryStream(raw, writable: false);
-        return DecodeStreamCore(ms, raw.Length, maxEdge, preferPng, token);
+        return DecodeStreamCore(ms, raw.Length, maxEdge, preferPng, token, print);
     }
 
-    private static DecodedImage DecodeStreamCore(Stream stream, long sourceBytes, int maxEdge, bool preferPng, CancellationToken token)
+    private static DecodedImage DecodeStreamCore(Stream stream, long sourceBytes, int maxEdge, bool preferPng, CancellationToken token, bool print)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -193,19 +216,25 @@ public sealed class ArchivistImageService : IDisposable
             if (info.Format is MagickFormat.Jpeg or MagickFormat.Jpg && maxEdge > 0 && Math.Max(w, h) > maxEdge * 2)
                 settings.SetDefine(MagickFormat.Jpeg, "size", $"{maxEdge * 2}x{maxEdge * 2}");
 
-            using var image = new MagickImage(stream, settings);
+            bool damaged = false;
+            using var image = new MagickImage();
+            if (print) image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
+            image.Read(stream, settings);
+            if (damaged) return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Soubor obrázku je poškozený nebo neúplný.");
             token.ThrowIfCancellationRequested();
 
             // Apply EXIF orientation so rotated scans/photos display upright.
             image.AutoOrient();
             int srcW = (int)image.Width;
             int srcH = (int)image.Height;
+            // The decoder of JPEG may have returned a smaller picture; the print tells the resolution of the original.
+            if (print) (srcW, srcH) = srcW >= srcH == w >= h ? ((int)w, (int)h) : ((int)h, (int)w);
 
             // Normalize to sRGB for consistent desktop display.
             if (image.ColorSpace != ColorSpace.sRGB)
                 image.ColorSpace = ColorSpace.sRGB;
 
-            if (maxEdge > 0 && (srcW > maxEdge || srcH > maxEdge))
+            if (maxEdge > 0 && (image.Width > maxEdge || image.Height > maxEdge))
             {
                 var geom = new MagickGeometry((uint)maxEdge, (uint)maxEdge) { IgnoreAspectRatio = false, Greater = true };
                 image.Resize(geom);
@@ -214,6 +243,13 @@ public sealed class ArchivistImageService : IDisposable
             token.ThrowIfCancellationRequested();
             image.Strip(); // Drop EXIF/ICC from derived display/thumbnail bytes.
 
+            if (print)
+            {
+                if (image.HasAlpha) { image.BackgroundColor = MagickColors.White; image.Alpha(AlphaAction.Remove); image.Alpha(AlphaAction.Off); }
+                image.ColorType = ColorType.TrueColor;
+                image.Format = MagickFormat.Bmp3;
+                return new DecodedImage(ImageLoadStatus.Ready, image.ToByteArray(), (int)image.Width, (int)image.Height, srcW, srcH, sourceBytes);
+            }
             bool usePng = preferPng && image.HasAlpha;
             image.Format = usePng ? MagickFormat.Png : MagickFormat.Jpeg;
             if (!usePng) image.Quality = (uint)(preferPng ? 92 : 84);

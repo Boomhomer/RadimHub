@@ -6,7 +6,7 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Baseline UI, doplněno 19. 12. 2026.** Původní aplikace byla spuštěna v odděleném profilu nad syntetickými daty a její chování je v [ui-baseline.1.7.0.json](expected/ui-baseline.1.7.0.json): P-01, P-02, P-06, část P-07 (typ, GPS, rub, Wishlist), přehled a pole P-11 a P-13, zobrazení a obrázky stran z P-15, P-25, P-26, P-33, P-34, P-43, P-46 a P-47. Ostatní položky vycházejí jen ze zdrojů. Stav nativního modulu je v tabulce níže. Rozdělení zbytku na AR-05, 06 a 08 je v [AR-03](../../docs/ARCHIVIST_AR03.md#10-baseline-původního-ui-ar-rv-07).
 
-**Nativní stav po AR-06a, 19. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX, AR-05C-REVIEW-FIX a schváleného rozhodnutí R3). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests, ImageLayerTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats, Image). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170), [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170) a [AR-06a](../../docs/ARCHIVIST_AR06A.md#4-rozhodnutí-r3--stabilní-názvy-a-ruční-sjednocení-ar-06a-08).
+**Nativní stav po AR-06c, 20. 12. 2026,** na syntetických datech (včetně uzavřených review oprav AR-05B-REVIEW-FIX, AR-05C-REVIEW-FIX a schváleného rozhodnutí R3). Testy: `D` = `RadimHub.Archivist.Tests` (SearchTests, EditTests, WorkflowTests, StatsTests, ImageLayerTests, MapGeoTests, LabelPrintTests), `U` = `--archivist` (Gallery, Editor, Journey, Workflow, Stats, Image, Map, Print). Odchylky vysvětluje [AR-05a](../../docs/ARCHIVIST_AR05A.md#5-odchylky-od-170), [AR-05b](../../docs/ARCHIVIST_AR05B.md#5-odchylky-od-170), [AR-05c](../../docs/ARCHIVIST_AR05C.md#4-odchylky-od-postcardcollector-170), [AR-06a](../../docs/ARCHIVIST_AR06A.md#4-rozhodnutí-r3--stabilní-názvy-a-ruční-sjednocení-ar-06a-08) a [AR-06c](../../docs/ARCHIVIST_AR06C.md#4-odchylky-od-170).
 
 | ID | Stav | Doklad | Rozdíl nebo co chybí |
 | --- | --- | --- | --- |
@@ -47,10 +47,14 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 | P-39 | PASS | D `Concordance`, U `ImageGalleryViewerAndWorkflow` | Ruční výběr kandidátů při více shodách, nikdy automatický výběr |
 | P-40 | PASS | U `ImageGalleryViewerAndWorkflow` (`MediaDiagnosticsDialog`) | Chybějící, nejednoznačné, neplatné i nepřiřazené soubory |
 | P-41 | Nahrazeno (R3) | D `ImageRenameR3`, `ImageRenameRecovery`, U `ImageGalleryViewerAndWorkflow` | **Schválené R3:** stabilní názvy bez proměnlivých metadat + ruční sjednocení s náhledem a žurnálem zotavení |
+| P-43 | PASS, fyzické měření NOT RUN | D `LabelPrintTests`, U `PrintGeometry`, `PrintPageWork`, `PrintIntoFile` | Písmo pevně Segoe UI, neplatná mřížka blokuje tisk, dlouhý text se zkrátí |
+| P-44 | PASS | D `LabelPrintTests`, U `PrintPageWork`, `PrintPerformance` | Navíc zaškrtnutí jednotlivých záznamů; tisk v pořadí ID |
+| P-45 | PASS | D `LabelPrintTests`, U `PrintAndState` | Odeslání stav nemění, potvrzuje uživatel; neznámé vlastnosti `label` zůstanou |
+| P-46 | PASS, fyzické měření NOT RUN | U `PrintRecordWork`, `PrintGeometry` | Problém s obrázkem je uvedený před tiskem, navíc DPI |
 | P-47 | Částečně | U `Scenario`, D testy AR-03 | Export pro 1.7.0 jen v CLI |
 | P-49 | PASS v editoru | D `SaveSafetyTests`, U `EditFailures`, `Journey` | Výslovné uložení místo automatického |
 
-Ostatní položky jsou nezahájené.
+Stav P-33 až P-36 z AR-06b je v tabulce map níže. Ostatní položky jsou nezahájené.
 
 ## Galerie a hledání
 
@@ -128,10 +132,10 @@ Ostatní položky jsou nezahájené.
 
 | ID | Funkce | Zdroj | Vstup → výstup | Ověřovací scénář | Stav | Etapa |
 | --- | --- | --- | --- | --- | --- | --- |
-| P-43 | Tisk štítků na A4: rozměry, mřížka, mezery, posun, písma, ořezové značky | [labels/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/view.js), [print-actions.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/print-actions.js) | nastavení a výběr → stránky | Zkušební strana se 100mm měřítkem, odchylka do 1 mm na skutečné tiskárně | E | 06c |
-| P-44 | Výběr štítků podle místa, štítku, stavu a rozsahu ID, náhled | [data.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/data.js), [preview.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/preview.js) | filtry → seznam k tisku | Rozsah zadaný obráceně | E | 06c |
-| P-45 | Stav „vytištěno“ včetně hromadné změny s potvrzením | [labels/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/view.js) `applyLabelPrintedState` | akce → `label` | `P000001` je vytištěný, zrušení smaže `label` | E | 06c |
-| P-46 | Tisk jednoho záznamu: líc a rub 148 × 105 mm na A4 | [modal.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/detail/modal.js) `openPostcardPrintWindow` | záznam → stránka | Záznam bez rubu | E | 06c |
+| P-43 | Tisk štítků na A4: rozměry, mřížka, mezery, posun, písma, ořezové značky | [labels/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/view.js), [print-actions.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/print-actions.js) | nastavení a výběr → stránky | **Ověřeno AR-06c** výpočtem, vykreslením a virtuálním tiskem (úsečka 100,00 mm). Odchylka do 1 mm na skutečné tiskárně: **NOT RUN** | E | 06c |
+| P-44 | Výběr štítků podle místa, štítku, stavu a rozsahu ID, náhled | [data.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/data.js), [preview.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/preview.js) | filtry → seznam k tisku | **Ověřeno AR-06c:** kombinace filtrů, obrácený rozsah, prázdný výběr, 3 000 záznamů | E | 06c |
+| P-45 | Stav „vytištěno“ včetně hromadné změny s potvrzením | [labels/view.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/labels/view.js) `applyLabelPrintedState` | akce → `label` | **Ověřeno AR-06c:** jednotlivě i hromadně s přesným počtem, atomicky, zrušení označení | E | 06c |
+| P-46 | Tisk jednoho záznamu: líc a rub 148 × 105 mm na A4 | [modal.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/detail/modal.js) `openPostcardPrintWindow` | záznam → stránka | **Ověřeno AR-06c:** líc a rub, bez rubu, poškozený a chybějící soubor, originály beze změny | E | 06c |
 | P-47 | Import a export celého JSON | [export.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/gallery/export.js), [init.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/app/init.js) `applyImportedCollection` | soubor ↔ katalog | E1 a E2 v [auditu](../../docs/ARCHIVIST_AUDIT.md) | E | 03 |
 | P-48 | Export výběru jako holý seznam | [export.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/features/gallery/export.js) `exportFilteredPostcardsToJson` | výběr → JSON | Výsledek lze znovu načíst jako `legacy-array` | E | 03 |
 | P-49 | Automatické ukládání do JSON a ukazatel stavu | [save-ui.js](https://github.com/Boomhomer/Archivist/blob/fd444d55fcd99ce651bce45f0a8c3390479b8642/src/services/save-ui.js) | změna → soubor po 800 ms | Nahradí ho bezpečné ukládání modulu. Soubor uživatele se nepřepisuje | E | 04 |

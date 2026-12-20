@@ -15,6 +15,7 @@ internal static partial class Program
         ("AR-06B: OsmMapTileService disk cache path hygiene and graceful offline fallback", GeoTileServiceCacheTests),
         ("AR06B-RV-01: no-op edit, separate GPS/heading edits, missing FOV/range, full precision, polar coords and unusual location shape", GeoRv01IntegrityTests),
         ("AR06B-RV-03: OsmMapTileService Cache-Control, Expires, ETag/Last-Modified 304 revalidation, no-store and corrupt cache regeneration", GeoRv03HttpCacheTests),
+        ("AR06B-RV-03: a tile with a valid PNG header and damaged content is purged with its metadata, replaced, cached and never asked for in a loop", GeoRv03CorruptContentTests),
         ("AR06B-RV-04: antimeridian longitude normalization and WorldPixelToLatLon across repeated worlds", GeoRv04AntimeridianDataTests),
     ];
 
@@ -205,7 +206,7 @@ internal static partial class Program
         // Pre-populated fresh disk cache with valid PNG signature (>=16 bytes) returns cached bytes without touching network
         string tileFile = Path.Combine(cacheRoot, "cache", "tiles", "7", "69", "43.png");
         Directory.CreateDirectory(Path.GetDirectoryName(tileFile)!);
-        byte[] sample = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1];
+        byte[] sample = TilePng("#e0e8d8");
         File.WriteAllBytes(tileFile, sample);
         var cached = svc.GetTileAsync(7, 69, 43, CancellationToken.None).GetAwaiter().GetResult();
         Check(cached != null && cached.SequenceEqual(sample), "fresh disk cache hit returned exact bytes");
@@ -277,8 +278,7 @@ internal static partial class Program
 
     private static void GeoRv03HttpCacheTests()
     {
-        byte[] png1 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1];
-        byte[] png2 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2];
+        byte[] png1 = TilePng("#e0e8d8"), png2 = TilePng("#c4def2");
         var now = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
         int requests = 0;
         bool sawIfNoneMatch = false, sawIfModSince = false;
@@ -352,6 +352,104 @@ internal static partial class Program
         var t6 = svc.GetTileAsync(7, 70, 43).GetAwaiter().GetResult();
         Check(t6 != null && t6.SequenceEqual(png1), "no-store tile returned");
         Check(!File.Exists(Path.Combine(root, "cache", "tiles", "7", "70", "43.png")), "no-store tile not written to disk");
+    }
+
+    private static byte[] TilePng(string color)
+    {
+        using var image = new ImageMagick.MagickImage(new ImageMagick.MagickColor(color), 256, 256);
+        image.Draw(new ImageMagick.Drawing.Drawables().FillColor(ImageMagick.MagickColors.SteelBlue).Ellipse(128, 128, 60, 40, 0, 360).Line(0, 30, 255, 220));
+        image.Format = ImageMagick.MagickFormat.Png24;
+        return image.ToByteArray();
+    }
+
+    /// <summary>The header stays valid, the image data do not: each way is one that a header check cannot see.</summary>
+    private static (string Name, byte[] Bytes)[] DamagedTiles(byte[] png)
+    {
+        int data = png.AsSpan().IndexOf("IDAT"u8) + 4;
+        byte[] garbage = [.. png], flipped = [.. png];
+        for (int i = data; i < png.Length - 16; i++) garbage[i] = (byte)(i * 31);
+        flipped[data + (png.Length - data) / 2] ^= 0x5A;
+        return [("garbage", garbage), ("one changed byte", flipped), ("truncated", png[..(data + (png.Length - data) / 2)]), ("header only", png[..33])];
+    }
+
+    private static void GeoRv03CorruptContentTests()
+    {
+        byte[] good = TilePng("#e0e8d8"), fresh = TilePng("#c4def2");
+        var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        int requests = 0;
+        bool conditional = false;
+        byte[] served = fresh;
+        using var handler = new MockHttpHandler(req =>
+        {
+            Interlocked.Increment(ref requests);
+            conditional |= req.Headers.IfNoneMatch.Count > 0 || req.Headers.IfModifiedSince != null;
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(served) };
+            r.Headers.CacheControl = new CacheControlHeaderValue { MaxAge = TimeSpan.FromHours(1) };
+            r.Headers.ETag = new EntityTagHeaderValue("\"new\"");
+            return r;
+        });
+        string root = At("rv03-content");
+        using var svc = new OsmMapTileService(root, handler: handler, clock: () => now);
+        byte[]? Get(int x) => svc.GetTileAsync(7, x, 43).GetAwaiter().GetResult();
+        string FileOf(int x) => Path.Combine(root, "cache", "tiles", "7", x.ToString(), "43.png");
+
+        // 1. A damaged tile in the cache that its metadata call fresh for another month.
+        int at = 60;
+        foreach (var (name, bytes) in DamagedTiles(good))
+        {
+            string file = FileOf(++at), meta = file + ".meta.json";
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, bytes);
+            File.WriteAllText(meta, $$"""{"ExpiresUtc":"{{now.AddDays(30):O}}","ETag":"\"old\"","LastModifiedUtc":null}""");
+            requests = 0; conditional = false; served = fresh;
+            Check(Get(at) is { } replaced && replaced.SequenceEqual(fresh), name + ": valid replacement");
+            Equal(1, requests, name + ": one request");
+            Check(!conditional, name + ": a purged tile must not be revalidated by its old metadata");
+            Check(File.ReadAllBytes(file).SequenceEqual(fresh) && File.ReadAllText(meta).Contains("new", StringComparison.Ordinal), name + ": the cache holds the replacement and its metadata");
+            Check(Get(at) is { } again && again.SequenceEqual(fresh), name + ": read back");
+            Equal(1, requests, name + ": the second read comes from the cache");
+        }
+
+        // 2. Offline, the damaged tile and its metadata are gone and nothing is shown instead of it.
+        using (var offline = new MockHttpHandler(_ => throw new HttpRequestException("offline")))
+        using (var alone = new OsmMapTileService(root, handler: offline, clock: () => now))
+        {
+            string file = FileOf(80);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, DamagedTiles(good)[0].Bytes);
+            File.WriteAllText(file + ".meta.json", $$"""{"ExpiresUtc":"{{now.AddDays(30):O}}","ETag":null,"LastModifiedUtc":null}""");
+            Check(alone.GetTileAsync(7, 80, 43).GetAwaiter().GetResult() == null, "offline: no damaged tile");
+            Check(!File.Exists(file) && !File.Exists(file + ".meta.json"), "offline: the tile and its metadata are removed");
+        }
+
+        // 3. A server that sends a damaged tile is not asked in a loop; the pause grows and ends with a valid tile.
+        requests = 0; served = DamagedTiles(good)[0].Bytes;
+        for (int i = 0; i < 20; i++) Check(Get(90) == null, "a damaged answer is not shown");
+        Equal(1, requests, "one request, then a pause");
+        Check(!File.Exists(FileOf(90)), "a damaged answer is not stored");
+        now = now.AddSeconds(61);
+        for (int i = 0; i < 20; i++) Get(90);
+        Equal(2, requests, "one attempt after the pause");
+        now = now.AddSeconds(61); Get(90);
+        Equal(2, requests, "the second pause is longer");
+        now = now.AddSeconds(61); served = fresh;
+        Check(Get(90) is { } healed && healed.SequenceEqual(fresh), "the tile recovers");
+        Get(90);
+        Equal(3, requests, "and is then read from the cache");
+
+        // 4. Many at once keep the limit of two downloads.
+        int running = 0, most = 0;
+        using var slow = new MockHttpHandler(_ =>
+        {
+            int now2 = Interlocked.Increment(ref running);
+            lock (handler) most = Math.Max(most, now2);
+            Thread.Sleep(15);
+            Interlocked.Decrement(ref running);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(fresh) };
+        });
+        using var busy = new OsmMapTileService(At("rv03-busy"), handler: slow, clock: () => now);
+        Check(Task.WhenAll(Enumerable.Range(0, 12).Select(i => busy.GetTileAsync(7, i, 20))).GetAwaiter().GetResult().All(t => t != null), "all tiles arrive");
+        Check(most is 1 or 2, "at most two downloads at once, got " + most);
     }
 
     private static void GeoRv04AntimeridianDataTests()
