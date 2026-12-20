@@ -132,7 +132,7 @@ Měření výkonu a mutace 18 z 18 z AR-08 a AR-09-REVIEW-FIX. Od té doby se v 
 | Fyzický tisk a měření | **NOT RUN**, schválená výjimka |
 | Ostrá migrace | **NOT RUN**, není součástí vydání |
 | `--backup-v2-lab boundary` | **NOT RUN**, starší známé selhání ([AR-07A, kapitola 13.5](ARCHIVIST_AR07A.md)) |
-| `RadimHub.XmlFeeds.Tests`, `RadimHub.XmlFeedExplorer.F2` | **NOT RUN**. Kód Synapse je shodný s `main`, změny Contracts jen přidávají |
+| `RadimHub.XmlFeeds.Tests`, `RadimHub.XmlFeedExplorer.F2` | **NOT RUN** kromě režimů `b1` a `c1` nad produkčním workerem. Kód Synapse je shodný s `main`, změny Contracts jen přidávají |
 | `RadimHub.ArchiveProcessing.Tests` | **Neúplné.** Na tomto místě chybí připravené soubory (`7z.exe`, vzorek odkazů): 20 testů prošlo, 3 selhaly na chybějícím souboru a sada potom skončila. Kód je shodný s `main`, platí výsledky z vydání Singularity 1.0.0 |
 
 ## 8. Izolovaný kandidát
@@ -158,11 +158,26 @@ Produkční sestavení vzniká až z výsledného `main`:
 dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false -o artifacts/ar09/staging
 ```
 
+**Git: RELEASED.** Vydání `e9d7736`, sloučení do `main` `0283146`, push bez přepisu historie.
+
+**Místní publikace: DOKONČENO** 20. 12. 2026. `artifacts/current` obsahuje Release win-x64 z commitu `0283146`.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| Soubory | 270, všechny shodné se stagingem podle SHA-256 |
+| `RadimHub.Shell.exe` | `c8042789205148752ed1d76086d8ee950434e1792776bd54990ffd8c3c22f902` |
+| `RadimHub.Shell.dll` | `e541bf0b6532cd13c9e66dfe62be663d52571a358af8f33263814eabca4c1898` |
+| `RadimHub.Archivist.dll` | `501db28a592fa9652bc8f1c3839b721108f089fb135e4a16d95b1b83f677efd0` |
+| Start a čisté ukončení | 3 z 3 v izolovaném profilu, skutečný profil beze změny |
+| Kód izolovaných kandidátů | V sestavení není |
+
+**Předchozí `artifacts/current` byl neúplný:** ve složce `XmlWorker` chybělo 176 ze 194 souborů včetně `RadimHub.XmlWorker.exe`, takže Synapse v něm nemohl zpracovávat XML. Nové sestavení je kompletní a worker prošel dvěma sadami testů importu. Příčina neúplné kopie se nezjišťovala.
+
 Git obsah `artifacts/` nepřenáší, na jiném počítači je potřeba nové sestavení.
 
 ## Stav předání
 
-- **Hotovo:** přejmenování, integrace, uzavření rozsahu, statické review tisku, kvalifikace a kandidát.
+- **Hotovo:** přejmenování, integrace, uzavření rozsahu, statické review tisku, kvalifikace, kandidát, vydání i místní publikace.
 - **Rozpracováno:** nic. Projekt jde sestavit.
 - **Neověřeno:** skutečný NAS, fyzický tisk a skutečná sbírka.
 - **Další krok:** žádný automaticky. Převod sbírky i vyřešení 23 obrazových vazeb vyžadují samostatné schválení.
