@@ -23,8 +23,8 @@ Stav 18. 12. 2026. Aktuální vydání zahrnuje Mastermind 0.3.0, Calendar 0.7.0
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0) i etapa **0.3.0 – Graphic Objects (MM-GO)** dokončeny; **vydáno 18. 12. 2026** jako Mastermind 0.3.0 se Shellem 0.13.0, sloučeno do `main`. Další plánovaná etapa 0.4.0 nezahájena. | [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
-| Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0) i etapa **0.5.0 – Node Content (MM-NC)** dokončeny; **vydáno 20. 12. 2026** jako Mastermind 0.5.0 (Shell 0.14.0 beze změny), sloučeno do `main`. Další plánovaná etapa 0.6.0 nezahájena. | [Node Content 0.5.0](MASTERMIND_NODE_CONTENT.md), [Diagram Structures 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md), [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md) |
+| Singularity | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 (Store & Deflate) se Shellem 0.14.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. | [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
 | Archivist | Migrační vrstva AR-03, první nativní modul AR-04, AR-05a/b/c, AR-06a (uzavřena nezávislým GO včetně schváleného R3), AR-06b (nativní mapa katalogu, výseč směru, editor GPS a směru), AR-06c (tisk štítků a záznamů), AR-07a (katalog v Backup V2, nastavení modulu; uzavřena nezávislým GO) AR-07b (verzovaná záloha a obnova originálů) a AR-08 (závěrečná kvalifikace) hotovy na `feature/archivist-audit`. Opravy AR-07b a AR-08 po závěrečném review čekají na nezávislé ověření, záloha médií na zkoušku se skutečným NAS, u AR-06c zbývá fyzické přeměření zkušební strany. Modul je jen na pracovní větvi a v izolovaném kandidátu, skutečná data neověřena. | [Migrační plán](ARCHIVIST_ROADMAP.md), [audit a návrh](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
 | MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
@@ -52,6 +52,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
+- [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), schválený směr, nezahájeno
 - [RADIMHUB_BRANDING](RADIMHUB_BRANDING.md)
 - [RADIMNEXUS](RADIMNEXUS.md)
 - [RH-050_QUALIFICATION](RH-050_QUALIFICATION.md)
@@ -212,6 +213,8 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
+- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, nerealizováno
+- [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu, schválený vizuální návrh, nerealizováno
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
 - [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
 

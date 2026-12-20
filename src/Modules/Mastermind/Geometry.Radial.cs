@@ -28,7 +28,7 @@ internal sealed partial class Geometry
 
         void MeasureAll(Node n)
         {
-            Boxes[n.Id] = Box.Measure(n, children.Contains(n.Id));
+            Boxes[n.Id] = Box.Measure(n, children.Contains(n.Id), map.ViewMode);
             EffectiveLayouts[n.Id] = Structure.Radial;
             foreach (var c in Visible(n)) MeasureAll(c);
         }

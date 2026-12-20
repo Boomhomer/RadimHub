@@ -3,6 +3,8 @@ using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.ArchiveTool;
+using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
@@ -36,6 +38,7 @@ internal static class HubComponents
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar)),
         new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)),
         new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id)),
+        new ArchiveToolComponentProvider(paths.ModuleDirectory(ArchiveToolModule.Id)),
         new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id))
     ];
 
@@ -48,8 +51,15 @@ internal static class HubComponents
         [paths.Root, RozcestnikTransfer.StorageDirectory(rozcestnikFile)];
 
     /// <summary>Central profile management families of the production modules.</summary>
-    public static SettingsFamily[] Families(ImageConverterServices imageConverter) =>
-        [new(BackupComponentIds.ImageConverter, "Profily konverze", imageConverter.Library)];
+    public static SettingsFamily[] Families(ImageConverterServices imageConverter, ArchiveToolServices? archiveTool = null) =>
+    [
+        new(BackupComponentIds.ImageConverter, "Profily konverze", imageConverter.Library),
+        .. archiveTool is null ? Array.Empty<SettingsFamily>() :
+        [
+            new SettingsFamily(ArchiveToolModule.Id, "Singularity – komprese", archiveTool.CompressLibrary),
+            new SettingsFamily(ArchiveToolModule.Id, "Singularity – extrakce", archiveTool.ExtractLibrary)
+        ]
+    ];
 }
 
 internal sealed class RozcestnikComponentProvider(string? dataFile) : IComponentDataProvider
@@ -130,6 +140,17 @@ internal sealed class MastermindComponentProvider(string directory) : IComponent
     {
         registration.AddBackup(MastermindTransfer.Backup(directory));
         registration.AddRestore(MastermindTransfer.Restore(directory));
+    }
+}
+
+internal sealed class ArchiveToolComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => ArchiveToolModule.Id;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(ArchiveToolTransfer.Backup(directory));
+        foreach (var target in ArchiveToolTransfer.Restore(directory)) registration.AddRestore(target);
     }
 }
 

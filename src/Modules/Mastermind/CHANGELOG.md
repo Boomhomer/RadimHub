@@ -1,5 +1,16 @@
 # Mastermind
 
+## 0.5.0 – 2026-12-20
+
+Etapa **Node Content (MM-NC)** včetně oprav po nezávislém review (`MM-NC-REVIEW-FIX`, `NC-R01` až `NC-R04`):
+
+- **Bohatý obsah uzlů:** volitelný podtitulek, barevné štítky uzlu (až 16 na uzel bez duplicit), textový stav (předvolby i vlastní hodnota, odděleno od zaškrtávátka), celočíselný průběh `0–100 %` (odlišen `0 %` od nevyplněno) a vlastní datová pole (`Text`, `Number` se striktním českým i tečkovým parsováním a invariantním uložením, `Date` bez času/pásma, `Boolean`); hromadná editace jednoznačných vlastností bez ztráty smíšených hodnot a rozšířené hledání v dokumentu.
+- **Formátované poznámky:** bezpečný strukturovaný JSON model (`RichNote`: odstavce, tučné, kurzíva, podtržení, jednoduché odrážky) a nativní `RichNoteEditor` bez WebView, HTML, RTF či OLE; doslovná zpětná kompatibilita starších prostých poznámek a plain-text projekce pro hledání.
+- **Interní odkazy:** stabilní GUID vazby na uzel téhož listu, jiný list/uzel i jiný `.mmind` dokument s rozbalením skryté větve při navigaci, bezpečným chováním při chybějícím cíli a přemapováním při kopii/duplikaci/paste.
+- **Vložené přenosné přílohy:** hash-adresované bloby `attachments/{sha256}` uvnitř `.mmind` s deduplikací bajtů bez sdílení metadat, limity (`4 MiB` příloha / `8 MiB` unikátní přílohy / `16 MiB` archiv), ochranou proti rezervovaným jménům Windows (vč. vícenásobných přípon), ADS a path traversal a plnou přenositelností přes Backup V2.
+- **Režimy zobrazení listu:** `Kompaktní`, `Standardní` (výchozí) a `Rozšířený` nad jedinou geometrií (`NodeCardLayout` + `Box.Measure`) pro všechny struktury (`Mind`, `Tree`, `Organization`, `Free`, `Timeline`, `Ishikawa`, `Radial`, kombinované větve) i PNG/PDF export.
+- **Formát `.mmind` verze 5:** zpětně kompatibilní načítání v1–v4 bez změny vzhledu a bez přepisu při pouhém otevření; bezpečné odmítnutí v5 autentickým Mastermindem `0.4.0` i poškozených/neznámých dokumentů bez úpravy originálu.
+
 ## 0.4.0 – 2026-12-19
 
 Etapa **Diagram Structures (MM-DS)** včetně oprav po nezávislém review (`MM-DS-REVIEW`):

@@ -1,0 +1,14 @@
+# Singularity (ArchiveTool)
+
+## 1.0.0 – 2026-12-20
+
+První produkční vydání nativního ZIP/ZIP64 modulu Singularity (RH-048).
+
+- Čtyři pracovní stránky: Komprimovat, Rozbalit, Prohlížet a Ověřit nad jediným UI-nezávislým enginem `RadimHub.ArchiveProcessing` 1.0.0 (ZIP/ZIP64, Store a Deflate).
+- Úrovně komprese Bez komprese, Rychlá, Normální (výchozí) a Vysoká; dávky, kolize (Nepřepsat, Přeskočit, Číslovat), drag & drop skutečných souborů/složek s odmítnutím virtuálních položek.
+- Virtualizované prohlížení archivů bez držení zámku souboru, detekce externí změny archivu, explicitní výběr kódové stránky CP852/CP437 s živým náhledem u legacy archivů.
+- Jednotné spouštění mimo UI vlákno přes `ITaskService` se zrušením i během přípravy a přesným výsledkem pro každý vstup dávky.
+- Profily `CompressProfile` a `ExtractProfile` a volitelná integrace do Backup V2 se sanitizací strojových cest.
+- Trvalý průběžný žurnál zotavení extrakce (v2 NDJSON) s ověřením identity NTFS (`Volume+Index`), opakovatelným zotavením po pádu a bezpečným odložením konfliktních záznamů bez ztráty obsahu.
+- Původní procedurální vektorová identita (`SingularityArtwork`) v Light i Dark motivu.
+- Zdokumentované omezení `AT-B-RV-02`: `.NET 10 DeflateStream` nevrací pozici z 8 KiB read-ahead bufferu (CRC32 a rozbalené délky jsou vždy plně ověřeny).

@@ -10,6 +10,8 @@
 6. [Prism 0.10.0 – Performance & Capacity (PRISM-PC)](PRISM_PERFORMANCE_CAPACITY.md) – optimalizace startu Prismu (PF-01, zrychlení otevření o 61,2 % – 71,9 %), sjednocení kapacitních stropů (1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px; WebP 16 383 px), adaptivní rozpočet RAM/disku s 2 GiB rezervou, oddělený náhled a česká diagnostika **dokončena, uzavřena a vydána 18. 12. 2026** jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` i ostatní moduly a přísnější limity Synapse beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 7. [Mastermind 0.4.0 – Diagram Structures (MM-DS)](MASTERMIND_DIAGRAM_STRUCTURES.md) – sbalitelná minimapa plátna, struktury Timeline, Ishikawa a Radiální diagram, kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 a opravy `MM-DS-REVIEW` (`DS-RV-01` až `DS-RV-04`) **dokončena, uzavřena a vydána 19. 12. 2026** jako Mastermind `0.4.0` (Shell `0.13.0` i ostatní moduly beze změny) a sloučena do `main` (plošná regrese dle schválení uživatele naplánována před vydáním `0.5.0`). Následující etapa `0.5.0` nezahájena.
 
+**Pořadí schválené 19. 12. 2026:** 1. [Archivist](ARCHIVIST_ROADMAP.md) má nejvyšší prioritu až do vydání 1.0.0; jeho etapy se schvalují postupně. 2. Mastermind `0.5.0` včetně úplné regrese. 3. Etapa 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) (S-A až S-D, RH-010): audit S-A1/S-A2, implementační bloky podle výsledků auditu, kvalifikace a vydání Shellu `1.0.0` při splnění čtyř kritérií, jinak `0.14.0`. Etapa 3 není zahájena.
+
 Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
 
 ### Historie
@@ -97,9 +99,9 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0) i MM-DS Diagram Structures (0.4.0) dokončeny a sloučeny do `main` (19. 12. 2026, [RH-065](MASTERMIND_RH065.md), [RH-081](MASTERMIND_MODERNIZATION.md), [MM-GO 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [MM-DS 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md)) | Vydáno 0.4.0; plošná regrese před 0.5.0, další etapa 0.5.0 nezahájena |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0) i **MM-NC Node Content (0.5.0)** dokončeny a sloučeny do `main` (20. 12. 2026, [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md)) | **Vydáno 0.5.0** (Shell 0.14.0 beze změny); další etapa 0.6.0 nezahájena |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
-| Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
+| Singularity (Archive Tool Lite) | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 Store & Deflate, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md) | **RELEASED 1.0.0** (Shell 0.14.0, ArchiveProcessing 1.0.0); další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 | Archivist | Neaktivní karta dokončena, [migrační plán](ARCHIVIST_ROADMAP.md), [migrační vrstva AR-03](ARCHIVIST_AR03.md), [první nativní modul AR-04](ARCHIVIST_AR04.md), [galerie, hledání a editor AR-05a](ARCHIVIST_AR05A.md) a [kolekce, štítky, místa a hromadné úpravy AR-05b](ARCHIVIST_AR05B.md) na pracovní větvi | Priorita a náročnost neurčeny |
@@ -118,7 +120,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
 | 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
 | 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Následuje modernizace Pathfinderu a potom Scribe. |
-| 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
+| 3 | S-A až S-D | [Modernizace platformy](PLATFORM_MODERNIZATION.md) (RH-010, pracovně PLAT; revize 0.2 schválena 19. 12. 2026, nezahájeno). S-A1 statická inventura a S-A2 výchozí měření (samostatný souhlas); S-B Shell, životní cyklus, úlohy a diagnostika; S-C sdílené obrázky, stahování a pojmenování (výchozí DEFER); S-D1 data a obnovitelnost; S-D2 kvalifikace a vydání. Nejvýše 3–4 implementační bloky podle výsledků auditu. Zahájení až po vydání Archivistu 1.0.0 a Mastermindu 0.5.0 s úplnou regresí. Shell 1.0.0 jen při splnění čtyř kritérií, jinak 0.14.0; obojí podle standardních podmínek bezpečného vydání |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
@@ -278,7 +280,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis | Zúženo |
+| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis; zastřešuje etapu 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) | Zúženo; revize 0.2 schválena 19. 12. 2026, nezahájeno (po Archivistu 1.0.0 a Mastermindu 0.5.0) |
 | RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService. Zdroj úloh pro InfoCenter (RH-069), tray (RH-071) a sledované složky (RH-041) | Částečně |
 | RH-012 | Centrum oznámení; eviduje události a upozornění (InfoCenter ukazuje jen aktuální stav). Cíl oznámení z RH-071 a RH-041 | Plán |
 | RH-013 | Centrální zálohování | Hotovo v RH-050 |
@@ -390,10 +392,10 @@ Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt
 | ID | Požadavek | Stav |
 | --- | --- | --- |
 | RH-046 | SQLite referenční databáze EAN → interní ID Heliosu; až bude efektivní TXT/CSV export | Odloženo |
-| RH-048 | Archive Tool Lite | Plán |
+| RH-048 | Singularity 1.0 (ArchiveTool) | **RELEASED 1.0.0** (20. 12. 2026, Shell 0.14.0, ArchiveProcessing 1.0.0) – ZIP/ZIP64 Store & Deflate |
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
-RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
+RH-048 – **RELEASED (20. 12. 2026):** Singularity 1.0.0 (`RadimHub.ArchiveTool` 1.0.0, `RadimHub.ArchiveProcessing` 1.0.0, Shell 0.14.0) pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C i AT-C-REVIEW-FIX](SINGULARITY_AT_C.md) dokončeny a sloučeny do `main`. Další formáty zůstávají odloženy. Nový artwork „Horizont událostí“, vlastní ikona navigace a návrh sady ikon modulu: [schválený vizuální návrh 20. 12. 2026](SINGULARITY_ARTWORK.md), realizace samostatně ke schválení. Zdokumentované omezení `AT-B-RV-02` (8 KiB read-ahead okno `.NET 10 DeflateStream`) a drobný technický dluh `Directory.Exists()` v klasifikaci žurnálu zůstávají evidovány v [SINGULARITY_AT_C.md](SINGULARITY_AT_C.md).
 Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
 
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
@@ -535,7 +537,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | --- | --- | ---: |
 | 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **hotovo, uzavřeno a vydáno 18. 12. 2026 jako Mastermind 0.3.0, sloučeno do `main`** ([report](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
 | 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
-| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení | 6/10 |
+| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení — **hotovo, uzavřeno a vydáno 20. 12. 2026 jako Mastermind 0.5.0, sloučeno do `main`** ([report](MASTERMIND_NODE_CONTENT.md)). Nový artwork modulu ([návrh](MASTERMIND_ARTWORK.md)) zůstává samostatně ke schválení. | 6/10 |
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace; volitelné zálohování workspace.json v Backup V2 | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |

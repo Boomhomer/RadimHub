@@ -56,27 +56,11 @@ internal static class ModuleArtworkDrawing
             case ModuleMotif.ImageLayers: PrismArtwork.Paint(g, variant, p); break;
             case ModuleMotif.XmlDocument: XmlDocumentArtwork.Paint(g, variant, p); break;
             case ModuleMotif.DeskCalendar: CalendarArtwork.Paint(g, variant, p); break;
-            case ModuleMotif.MindMap:
-                using (var edge = new Pen(p.Line, variant == ArtworkVariant.Small ? 3 : 2))
-                using (var fill = new LinearGradientBrush(new Rectangle(0,0,40,40), p.Body1, p.Body2, 65f))
-                using (var key = new SolidBrush(p.Key1))
-                {
-                    float reach = variant == ArtworkVariant.Hero ? 19 : 14;
-                    foreach (int i in new[] { -1, 1 })
-                    foreach (int j in new[] { -1, 1 })
-                    {
-                        float x = 20 + i * reach, y = 20 + j * 12;
-                        g.DrawBezier(edge, 20,20,x,20,20,y,x,y);
-                        g.FillEllipse(fill,x-4,y-4,8,8);
-                        g.DrawEllipse(edge,x-4,y-4,8,8);
-                    }
-                    g.FillEllipse(key,13,13,14,14);
-                    g.DrawEllipse(edge,13,13,14,14);
-                }
-                break;
+            case ModuleMotif.MindMap: MastermindArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Notebook: MemoirArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Postcard: PostcardArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Gear: GearArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Singularity: SingularityArtwork.Paint(g, variant, p); break;
         }
     }
 

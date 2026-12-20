@@ -17,7 +17,7 @@ internal static class PlannedModules
     public static IReadOnlyList<PlannedModule> All { get; } =
     [
         new("PdfConverter", "Scribe", "Konverze a zpracování PDF dokumentů.", HubIcon.Document),
-        new("ArchiveTool", "Singularity", "Vytváření, prohlížení a rozbalování archivů.", HubIcon.Archive),
+        new("ArchiveTool", "Singularity", "Vytváření, prohlížení a rozbalování archivů.", HubIcon.Singularity),
         new("AddressBook", "AddressBook", "Správa kontaktů, osob a organizací.", HubIcon.Contacts),
         new("MyCookbook", "MyCookbook", "Správa receptů a plánování vaření.", HubIcon.Cookbook)
     ];

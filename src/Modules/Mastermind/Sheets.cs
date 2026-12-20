@@ -16,6 +16,7 @@ internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Nam
     Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null)
 {
     public GraphicObject[] Graphics { get; init; } = [];
+    public ViewMode ViewMode { get; init; } = ViewMode.Standard;
 }
 
 internal sealed partial record Map
@@ -24,10 +25,11 @@ internal sealed partial record Map
     public int Order { get; init; }
     public Relation[] Relations { get; init; } = [];
     public GraphicObject[] Graphics { get; init; } = [];
+    public ViewMode ViewMode { get; init; } = ViewMode.Standard;
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics };
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics, ViewMode = ViewMode };
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -37,6 +39,7 @@ internal sealed partial record Map
         var sheet = Others.Single(s => s.SheetId == id);
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
             Nodes = sheet.Nodes, Relations = sheet.Relations, Graphics = sheet.Graphics, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
+            ViewMode = sheet.ViewMode,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 
@@ -67,8 +70,25 @@ internal sealed partial record Map
     };
 
     public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>
-        s.Nodes.Where(n => new[] { n.Text, n.Note, n.Link }.Any(t =>
-            t.Contains(query, StringComparison.CurrentCultureIgnoreCase))).Select(n => (s.SheetId, n)));
+        s.Nodes.Where(n => NodeMatchesQuery(n, query)).Select(n => (s.SheetId, n)));
+
+    private static bool NodeMatchesQuery(Node n, string query)
+    {
+        if (n.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Subtitle.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Note.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Link.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || n.Status.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            return true;
+        foreach (var tag in n.Tags)
+            if (tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)) return true;
+        foreach (var field in n.Fields)
+            if (field.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || field.Value.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || field.FormatDisplay().Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                return true;
+        return false;
+    }
 
     public void Validate(bool loading = false)
     {
@@ -77,6 +97,8 @@ internal sealed partial record Map
         var ids = new HashSet<Guid> { DocumentId };
         var orders = new HashSet<int>();
         int total = 0;
+        int totalAttachments = 0;
+        var uniqueAttachmentSizes = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var sheet in Sheets)
         {
             if (sheet.SheetId == Guid.Empty || !ids.Add(sheet.SheetId) || !orders.Add(sheet.Order)
@@ -86,11 +108,29 @@ internal sealed partial record Map
                 throw new InvalidDataException("Chybná identita, velikost nebo název listu.");
             ValidateSheet(sheet, loading);
             foreach (var node in sheet.Nodes)
+            {
                 if (!ids.Add(node.Id)) throw new InvalidDataException("Duplicitní identita tématu.");
+                foreach (var att in node.Attachments)
+                {
+                    if (++totalAttachments > AttachmentRef.MaxPerDocument || !ids.Add(att.Id))
+                        throw new InvalidDataException("Překročen limit příloh nebo duplicitní identita přílohy.");
+                    if (uniqueAttachmentSizes.TryGetValue(att.Sha256, out var existingSize))
+                    {
+                        if (existingSize != att.Size)
+                            throw new InvalidDataException("Nekonzistentní velikost sdílené přílohy.");
+                    }
+                    else
+                    {
+                        uniqueAttachmentSizes[att.Sha256] = att.Size;
+                    }
+                }
+            }
             foreach (var graphic in sheet.Graphics)
                 if (graphic is null || graphic.Id == Guid.Empty || !ids.Add(graphic.Id))
                     throw new InvalidDataException("Duplicitní identita grafického objektu.");
         }
+        if (uniqueAttachmentSizes.Values.Sum() > AttachmentRef.MaxTotalUniqueBytes)
+            throw new InvalidDataException($"Součet příloh v dokumentu překračuje limit {AttachmentRef.MaxTotalUniqueBytes / (1024 * 1024)} MiB.");
     }
 }
 

@@ -1,5 +1,11 @@
 # Nezávislé verzování
 
+**20. 12. 2026 · [Mastermind 0.5.0 – Node Content (MM-NC)](MASTERMIND_NODE_CONTENT.md)**
+Mastermind 0.4.0 → **0.5.0** (MINOR za bohatý obsah uzlů: podtitulek, barevné štítky, stav, průběh `0–100 %`, vlastní datová pole, strukturované formátované poznámky bez WebView/HTML/RTF, interní odkazy, vložené přenosné přílohy s deduplikací a Backup V2, režimy zobrazení listu `Kompaktní`/`Standardní`/`Rozšířený`, schéma `.mmind` v5 a opravy `MM-NC-REVIEW-FIX`). Shell (`0.14.0`, obsahuje Singularity 1.0.0) a všechny ostatní moduly a knihovny zůstávají beze změny verze.
+
+**20. 12. 2026 · [Singularity 1.0.0 (RH-048)](SINGULARITY_AT_C.md)**
+Singularity (`RadimHub.ArchiveTool`) 0.0.0 → **1.0.0** (první produkční vydání nativního ZIP/ZIP64 modulu: Komprimovat, Rozbalit, Prohlížet, Ověřit, profily, Backup V2, průběžný žurnál zotavení v2, procedurální artwork), `RadimHub.ArchiveProcessing` → **1.0.0** (první produkční vydání UI-nezávislého ZIP/ZIP64 enginu), Shell 0.13.0 → **0.14.0** (MINOR za aktivní registraci modulu Singularity na Domů/navigaci, volitelnou komponentu Backup V2 `archive-tool` a přibalené changelogy). Všechny ostatní moduly a sdílené knihovny zůstávají beze změny verze.
+
 **18. 12. 2026 · [Mastermind 0.3.0 – Graphic Objects (MM-GO)](MASTERMIND_GRAPHIC_OBJECTS.md)**
 Mastermind 0.2.0 → **0.3.0** (MINOR za grafické objekty Boundary, Summary a Callout nad společnou vrstvou, rozšířené vztahové spojnice s popisky a šipkami, obdélníkový výběr více uzlů, systémovou schránku, klávesové zkratky `Ctrl+C/X/V/D` a `F1`, schéma `.mmind` v3 se zpětnou kompatibilitou v1/v2 a plnou podporu v PNG/PDF exportech i Backup V2). Shell (`0.13.0`) a všechny ostatní komponenty zůstávají beze změny verze.
 

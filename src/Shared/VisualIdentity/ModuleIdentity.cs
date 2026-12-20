@@ -1,6 +1,6 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear, MindMap, Postcard }
+internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar, Notebook, Gear, MindMap, Singularity, Postcard }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
@@ -22,6 +22,9 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
     private static readonly ModuleIdentity Memoir = new(ModuleMotif.Notebook,
         Color.FromArgb(155, 217, 74), Color.FromArgb(201, 240, 143),
         Color.FromArgb(79, 122, 18), Color.FromArgb(63, 100, 16));
+    private static readonly ModuleIdentity ArchiveTool = new(ModuleMotif.Singularity,
+        Color.FromArgb(232, 93, 93), Color.FromArgb(255, 168, 168),
+        Color.FromArgb(184, 46, 46), Color.FromArgb(143, 29, 29));
     // SET-R17: Settings of the Shell, its home card (ShellSettings) and its tab (#Settings).
     private static readonly ModuleIdentity Settings = new(ModuleMotif.Gear,
         Color.FromArgb(56, 166, 208), Color.FromArgb(143, 221, 245),
@@ -37,8 +40,9 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
         "XmlFeedExplorer" => Xml,
         "Kalendar" => Calendar,
         "Memoir" => Memoir,
-        "Mastermind" => new(ModuleMotif.MindMap, Color.FromArgb(110, 169, 255), Color.FromArgb(173, 211, 255),
-            Color.FromArgb(47, 86, 186), Color.FromArgb(28, 62, 143)),
+        "Mastermind" => new(ModuleMotif.MindMap, Color.FromArgb(46, 197, 255), Color.FromArgb(124, 200, 255),
+            Color.FromArgb(28, 95, 224), Color.FromArgb(11, 61, 145)),
+        "ArchiveTool" => ArchiveTool,
         "Archivist" => new(ModuleMotif.Postcard, Color.FromArgb(233, 121, 93), Color.FromArgb(255, 194, 174),
             Color.FromArgb(176, 69, 42), Color.FromArgb(143, 53, 32)),
         "ShellSettings" or "#Settings" => Settings,

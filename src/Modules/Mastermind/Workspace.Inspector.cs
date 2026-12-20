@@ -33,6 +33,7 @@ internal sealed partial class Workspace
     private readonly Panel inspectorStructureSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly Panel inspectorThemeSlot = new() { Dock = DockStyle.Top, AutoSize = true };
     private ColorSwatchButton canvasBgSwatch = null!;
+    private FluentComboBox canvasViewMode = null!;
     private FluentToggle canvasGridToggle = null!;
     private FluentToggle canvasMinimapToggle = null!;
     private Label canvasStatsLabel = null!;
@@ -56,8 +57,7 @@ internal sealed partial class Workspace
     private FluentComboBox contentIcon = null!;
     private FluentComboBox contentPriority = null!;
     private FluentComboBox contentDone = null!;
-    private TextBox contentNote = null!;
-    private Panel contentNoteFrame = null!;
+    private RichNoteEditor contentNote = null!;
     private FluentTextBox contentLink = null!;
     private ToolActionButton contentOpenLink = null!;
     private PictureBox contentPreview = null!;
@@ -189,6 +189,25 @@ internal sealed partial class Workspace
             Apply(Document with { Background = picker.Color.ToArgb() & 0xffffff });
         };
         AddLabeledRow(bgGrid, "Plátno", canvasBgSwatch);
+
+        canvasViewMode = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 180, Height = 30,
+            AccessibleName = "Režim zobrazení listu"
+        };
+        canvasViewMode.Items.AddRange(["Kompaktní", "Standardní", "Rozšířený"]);
+        canvasViewMode.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing) return;
+            var mode = canvasViewMode.SelectedIndex switch
+            {
+                0 => ViewMode.Compact,
+                2 => ViewMode.Expanded,
+                _ => ViewMode.Standard
+            };
+            SetViewMode(mode);
+        };
+        AddLabeledRow(bgGrid, "Zobrazení", canvasViewMode);
 
         canvasGridToggle = new FluentToggle { Text = "", AccessibleName = "Bodová mřížka", AutoSize = false, Height = 26 };
         canvasGridToggle.CheckedChanged += (_, _) =>
@@ -405,23 +424,10 @@ internal sealed partial class Workspace
         });
         AddLabeledRow(contentGrid, "Zaškrtávátko", contentDone);
 
-        contentNoteFrame = new Panel { Height = 82, Padding = new(5), Margin = new(0, 2, 0, 3) };
-        contentNoteFrame.Paint += (_, e) =>
-        {
-            var t = ControlTokens.For(darkTheme);
-            using var pen = new Pen(contentNote.Focused ? ModuleIdentityForMastermind() : t.Border);
-            e.Graphics.DrawRectangle(pen, 0, 0, contentNoteFrame.Width - 1, contentNoteFrame.Height - 1);
-        };
-        contentNote = new TextBox
-        {
-            Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill,
-            MaxLength = 32000, ScrollBars = ScrollBars.Vertical, AccessibleName = "Poznámka"
-        };
-        contentNote.GotFocus += (_, _) => contentNoteFrame.Invalidate();
-        contentNote.LostFocus += (_, _) => { contentNoteFrame.Invalidate(); CommitInspectorContent(); };
-        contentNote.TextChanged += (_, _) => { if (!syncing) contentTextDirty = true; };
-        contentNoteFrame.Controls.Add(contentNote);
-        AddLabeledRow(contentGrid, "Poznámka", contentNoteFrame);
+        contentNote = new RichNoteEditor { Height = 124, Margin = new(0, 2, 0, 3) };
+        contentNote.ContentModified += (_, _) => { if (!syncing) { contentTextDirty = true; timer.Start(); } };
+        contentNote.CommitRequested += (_, _) => CommitInspectorContent();
+        AddLabeledRow(contentGrid, "Poznámka", contentNote);
 
         var linkPanel = new Panel { Height = 32, Margin = new(0, 2, 0, 3) };
         contentOpenLink = new ToolActionButton(UiIcon.OpenLink, "", "Otevřít odkaz") { Dock = DockStyle.Right, Width = 32, Height = 30 };
@@ -462,6 +468,9 @@ internal sealed partial class Workspace
         imgContainer.Controls.Add(imgButtons);
         imgContainer.Controls.Add(contentPreview);
         AddLabeledRow(contentGrid, "Obrázek", imgContainer);
+
+        // MM-NC-01: Subtitle, status, progress, tags & custom fields
+        BuildNodeContentSections();
 
         // Keep multiNodeBar at top visually
         ctxNodes.Controls.SetChildIndex(multiNodeBar, ctxNodes.Controls.Count - 1);
@@ -647,7 +656,7 @@ internal sealed partial class Workspace
             if (relationWidth.ContainsFocus) updated = updated with { Thickness = (int)relationWidth.Input.Value };
             if (updated != relation) return map with { Relations = map.Relations.Select(r => r == relation ? updated : r).ToArray() };
         }
-        return map;
+        return PendingMetaInspector(map);
     }
 
     internal void CommitInspectorContent(bool includeGraphic = true)
@@ -655,6 +664,7 @@ internal sealed partial class Workspace
         if (syncing) return;
         if (includeGraphic)
         {
+            CommitMetaContent(true, true);
             var pending = PendingGraphicInspector(Document);
             if (!ReferenceEquals(pending, Document))
             {
@@ -668,10 +678,10 @@ internal sealed partial class Workspace
         contentTextDirty = false;
         var current = Document.Nodes.FirstOrDefault(n => n.Id == nodeId);
         if (current == null) return;
-        string noteText = contentNote.Text;
+        contentNote.ExtractNote(out string noteText, out RichNote? richNote);
         string linkText = contentLink.Text.Trim();
-        if (current.Note == noteText && current.Link == linkText) return;
-        var next = Document.Change([nodeId], n => n with { Note = noteText, Link = linkText });
+        if (current.Note == noteText && Equals(current.RichNote, richNote) && current.Link == linkText) return;
+        var next = Document.Change([nodeId], n => n with { Note = noteText, RichNote = richNote, Link = linkText });
         try
         {
             MapFile.CheckContentSize(next, source);
@@ -738,6 +748,12 @@ internal sealed partial class Workspace
                 ctxNodes.Visible = false;
                 ctxRelation.Visible = false;
                 canvasBgSwatch.Rgb = Document.Background;
+                canvasViewMode.SelectedIndex = Document.ViewMode switch
+                {
+                    ViewMode.Compact => 0,
+                    ViewMode.Expanded => 2,
+                    _ => 1
+                };
                 canvasGridToggle.Checked = showGrid;
                 canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
@@ -799,7 +815,7 @@ internal sealed partial class Workspace
                     contentIcon.SelectedIndex = Math.Clamp((int)node.Icon, 0, contentIcon.Items.Count - 1);
                     contentPriority.SelectedIndex = Math.Clamp(node.Priority, 0, contentPriority.Items.Count - 1);
                     contentDone.SelectedIndex = node.Done switch { true => 2, false => 1, null => 0 };
-                    if (contentNote.Text != node.Note) contentNote.Text = node.Note;
+                    contentNote.LoadNote(node.Note, node.RichNote);
                     if (contentLink.Text != node.Link) contentLink.Text = node.Link;
                     contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(node.Link);
                     UpdateImagePreview(node.Picture);
@@ -809,6 +825,7 @@ internal sealed partial class Workspace
                     contentBoundNodeId = null;
                     contentTextDirty = false;
                 }
+                SyncNodeContentSections(multi);
             }
         }
         finally { syncing = false; }
@@ -846,15 +863,13 @@ internal sealed partial class Workspace
         inspectorScroll.BackColor = tokens.Panel;
         inspectorStack.BackColor = tokens.Panel;
         canvasStatsLabel.ForeColor = tokens.Muted;
-        contentNoteFrame.BackColor = tokens.Raised;
-        contentNote.BackColor = tokens.Raised;
-        contentNote.ForeColor = tokens.Text;
+        contentNote.ApplyTheme(tokens, accent);
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
         foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
         foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);
+        ApplyNodeContentTheme(tokens, accent);
         PanelScroll.ApplyTheme(inspectorScroll, darkTheme);
         inspectorHeader.Invalidate();
         inspector.Invalidate();
-        contentNoteFrame.Invalidate();
     }
 }

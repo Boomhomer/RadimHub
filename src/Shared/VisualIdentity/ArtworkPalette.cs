@@ -18,6 +18,8 @@ internal sealed record ArtworkPalette(Color Line, Color Body1, Color Body2, Colo
     public Color Hole { get; init; }
     /// <summary>Calendar: the grid cells (the recess in colour, the foreground in high contrast).</summary>
     public Color Cell { get; init; }
+    /// <summary>Mastermind: optional chip glow in dark colour mode (empty in Light and Mono).</summary>
+    public Color Glow { get; init; }
     public bool Dark { get; init; }
     public bool Mono { get; init; }
 
@@ -36,14 +38,18 @@ internal sealed record ArtworkPalette(Color Line, Color Body1, Color Body2, Colo
         (ModuleMotif.XmlDocument, false) => Make(false, 0x92400E, 0xFDEAC9, 0xFACD80, 0xF59E0B, 0xC4660A, 0xFDECCE, 0xBF9884, 0xFFFFFF, 0xBB896A, 0xFFFFFF),
         (ModuleMotif.DeskCalendar, true) => Make(true, 0xF9C6EA, 0xB93D9B, 0x711E6A, 0xF6AAE0, 0xEE6AC8, 0x4B355E, 0x887594, 0x332D4F, 0xA388A8, 0x34223E),
         (ModuleMotif.DeskCalendar, false) => Make(false, 0x87156C, 0xFBDEF3, 0xF6B2E2, 0xEE6AC8, 0xBA2F96, 0xFCE1F4, 0xBA82B3, 0xFFFFFF, 0xB56EA4, 0xFFFFFF),
-        (ModuleMotif.MindMap, true) => Make(true, 0xADD3FF, 0x4478DE, 0x213E88, 0x8EC5FF, 0x548AE8, 0x243F73, 0x718ABB, 0x132442, 0x82A2D8, 0x132442),
-        (ModuleMotif.MindMap, false) => Make(false, 0x1C3E8F, 0xDEEFFF, 0x95BEFF, 0x76AEFF, 0x3872D5, 0xDAEAFF, 0x648ACA, 0xFFFFFF, 0x78A0DE, 0xFFFFFF),
+        (ModuleMotif.MindMap, true) => Make(true, 0x7CC8FF, 0x1E6FE0, 0x0B2F7A, 0x2EC5FF, 0x1B6BFF, 0x14244A, 0x3A62A8, 0x060B1E, 0x3A62A8, 0xE8F6FF)
+            with { Glow = Rgb(0x2EC5FF) },
+        (ModuleMotif.MindMap, false) => Make(false, 0x0B3D91, 0xE3F1FF, 0x9CCBFF, 0x36B6FF, 0x1C5FE0, 0xDCEBFF, 0x8FB3E6, 0xFFFFFF, 0x8FB3E6, 0xFFFFFF),
         (ModuleMotif.Notebook, true) => Make(true, 0xC9F08F, 0x6A9A2D, 0x3A5922, 0xBBE97A, 0x9BD94A, 0x374F40, 0x708A66, 0x283C3F, 0x85A270, 0x253628),
         (ModuleMotif.Notebook, false) => Make(false, 0x3F6410, 0xE9F7D7, 0xCBEBA1, 0x9BD94A, 0x629220, 0xEBF7DB, 0x96AA85, 0xFFFFFF, 0x889F6B, 0xFFFFFF),
         (ModuleMotif.Gear, true) => Make(true, 0x8FDDF5, 0x2581A9, 0x175577, 0x75CCEA, 0x38A6D0, 0x1F4360, 0x538099, 0x1B3550, 0x6197AF, 0x132D40)
             with { Hole = Rgb(0x17243D) },
         (ModuleMotif.Gear, false) => Make(false, 0x125C7C, 0xD3EBF5, 0x98D1E7, 0x38A6D0, 0x1F80A8, 0xD7EDF6, 0x7FA6BB, 0xFFFFFF, 0x6C9AAE, 0xFFFFFF)
             with { Hole = Rgb(0xECF0FA) },
+        (ModuleMotif.Singularity, true) => Make(true, 0xFFA8A8, 0xB83B3B, 0x6E1F27, 0xFF8585, 0xE85D5D, 0x4A262E, 0x8F535C, 0x2F1B22, 0xA86870, 0xFFF2F2)
+            with { Glow = Rgb(0xFF6B6B) },
+        (ModuleMotif.Singularity, false) => Make(false, 0x8F1D1D, 0xFCDADA, 0xF4A8A8, 0xE85D5D, 0xB82E2E, 0xFDE4E4, 0xC47E7E, 0xFFFFFF, 0xB86E6E, 0xFFFFFF),
         (ModuleMotif.Postcard, true) => Make(true, 0xFFC2AE, 0xB9523A, 0x6E2F2C, 0xFFB39B, 0xE9795D, 0x4A3542, 0x94757B, 0x33293F, 0xAB8582, 0x381E22),
         (ModuleMotif.Postcard, false) => Make(false, 0x8F3520, 0xFCE5DD, 0xF7C1B0, 0xE9795D, 0xBD4B31, 0xFDE9E2, 0xC2998D, 0xFFFFFF, 0xBD8777, 0xFFFFFF),
         _ => throw new ArgumentOutOfRangeException(nameof(motif), motif, "The motif has no SET-R17 palette.")
@@ -135,6 +141,12 @@ internal sealed class Shape : IDisposable
     public Shape L(float x, float y) { _path.AddLine(_at, new PointF(x, y)); _at = new(x, y); return this; }
     public Shape H(float x) => L(x, _at.Y);
     public Shape V(float y) => L(_at.X, y);
+    public Shape C(float x1, float y1, float x2, float y2, float x, float y)
+    {
+        _path.AddBezier(_at, new PointF(x1, y1), new PointF(x2, y2), new PointF(x, y));
+        _at = new(x, y);
+        return this;
+    }
     public Shape Z() { _path.CloseFigure(); _at = _start; return this; }
 
     /// <summary>A circular arc of the smaller sweep to (x, y), as SVG <c>A r r 0 0 sweep x y</c>.</summary>

@@ -4,7 +4,7 @@ namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
 public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook,
-    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning }
+    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity }
 
 internal static class HubDrawing
 {
@@ -144,18 +144,39 @@ internal static class HubDrawing
                 using (var lid = Rounded(new(3, 4, 18, 5), 1.5f)) g.DrawPath(pen, lid);
                 using (var box = Rounded(new(4.5f, 9, 15, 11), 2)) g.DrawPath(pen, box);
                 g.DrawLine(pen, 10, 13, 14, 13); break;
+            case HubIcon.Singularity:
+                // SG-ART: event horizon disk, center chip and four swirling PCB traces on the 24x24 grid.
+                g.DrawEllipse(pen, 3.5f, 3.5f, 17f, 17f);
+                g.DrawRectangle(pen, 10.25f, 10.25f, 3.5f, 3.5f);
+                g.DrawLines(pen, [new PointF(9f, 3.5f), new PointF(9f, 6f), new PointF(10.6f, 7.6f), new PointF(10.6f, 10.25f)]);
+                g.DrawLines(pen, [new PointF(20.5f, 9f), new PointF(18f, 9f), new PointF(16.4f, 10.6f), new PointF(13.75f, 10.6f)]);
+                g.DrawLines(pen, [new PointF(15f, 20.5f), new PointF(15f, 18f), new PointF(13.4f, 16.4f), new PointF(13.4f, 13.75f)]);
+                g.DrawLines(pen, [new PointF(3.5f, 15f), new PointF(6f, 15f), new PointF(7.6f, 13.4f), new PointF(10.25f, 13.4f)]);
+                break;
             case HubIcon.Contacts:
                 using (var card = Rounded(new(3, 5, 18, 14), 2.5f)) g.DrawPath(pen, card);
                 g.DrawEllipse(pen, 6.8f, 8, 4.4f, 4.4f);
                 g.DrawBezier(pen, 5.5f, 16.5f, 6.5f, 13.8f, 11.5f, 13.8f, 12.5f, 16.5f);
                 g.DrawLine(pen, 14.5f, 10, 18, 10); g.DrawLine(pen, 14.5f, 14, 17, 14); break;
             case HubIcon.MindMap:
-                g.DrawEllipse(pen, 2.5f, 9.5f, 7, 5);
-                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 5, 15, 5);
-                g.DrawLine(pen, 9.5f, 12, 15, 12);
-                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 19, 15, 19);
-                foreach (float y in new[] { 3.5f, 10.5f, 17.5f })
-                    using (var node = Rounded(new(15, y, 6, 3), 1.5f)) g.DrawPath(pen, node);
+                // MM-ART: two brain hemispheres with lobe creases on the 24x24 grid (no chip/traces at 16 px).
+                foreach (bool mirror in new[] { false, true })
+                {
+                    float X(float x) => mirror ? 24f - x : x;
+                    using var hemi = new GraphicsPath();
+                    hemi.AddBezier(X(11f), 4.5f, X(9.5f), 3.5f, X(7f), 3.8f, X(6.2f), 5.6f);
+                    hemi.AddBezier(X(6.2f), 5.6f, X(4.3f), 5.6f, X(3f), 7.4f, X(3.6f), 9.2f);
+                    hemi.AddBezier(X(3.6f), 9.2f, X(2.2f), 10.2f, X(2f), 12.6f, X(3.4f), 13.8f);
+                    hemi.AddBezier(X(3.4f), 13.8f, X(2.6f), 15.6f, X(3.6f), 17.8f, X(5.6f), 18.2f);
+                    hemi.AddBezier(X(5.6f), 18.2f, X(6f), 20.2f, X(8.4f), 21.2f, X(10.2f), 20.2f);
+                    hemi.AddLine(X(10.2f), 20.2f, X(11f), 19.6f);
+                    hemi.CloseFigure();
+                    g.DrawPath(pen, hemi);
+                    g.DrawBezier(pen, X(6.2f), 5.6f, X(6.4f), 7f, X(7.4f), 7.8f, X(8.6f), 7.8f);
+                    g.DrawBezier(pen, X(3.6f), 9.2f, X(4.6f), 10f, X(6f), 10.1f, X(7f), 9.4f);
+                    g.DrawBezier(pen, X(3.4f), 13.8f, X(4.6f), 13.6f, X(5.6f), 14.2f, X(6f), 15.4f);
+                    g.DrawLine(pen, X(11f), 12f, X(8.6f), 12f);
+                }
                 break;
             case HubIcon.Postcard:
                 using (var card = Rounded(new(2.5f, 5, 19, 14), 2)) g.DrawPath(pen, card);

@@ -62,6 +62,7 @@ internal static class ModuleIllustration
         ModuleArtwork.XmlDocument => ModuleMotif.XmlDocument,
         ModuleArtwork.DeskCalendar => ModuleMotif.DeskCalendar,
         ModuleArtwork.MindMap => ModuleMotif.MindMap,
+        ModuleArtwork.Singularity => ModuleMotif.Singularity,
         ModuleArtwork.Notebook => ModuleMotif.Notebook,
         ModuleArtwork.Postcard => ModuleMotif.Postcard,
         ModuleArtwork.Gear => ModuleMotif.Gear,

@@ -14,7 +14,7 @@ internal sealed partial class Geometry
 
         void MeasureBoxes(Node n)
         {
-            Boxes[n.Id] = Box.Measure(n, children.Contains(n.Id));
+            Boxes[n.Id] = Box.Measure(n, children.Contains(n.Id), map.ViewMode);
             foreach (var c in Visible(n)) MeasureBoxes(c);
         }
 

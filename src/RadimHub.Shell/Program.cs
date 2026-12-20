@@ -25,6 +25,12 @@ internal static class Program
 #if MM_DS_CANDIDATE
         if (!MastermindDsCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
+#if MM_NC_CANDIDATE
+        if (!MastermindNcCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
+#if SINGULARITY_CANDIDATE
+        if (!SingularityCandidate.Configure()) { Environment.ExitCode = 64; return; }
+#endif
 #if ARCHIVIST_CANDIDATE
         if (!ArchivistCandidate.Configure()) { Environment.ExitCode = 64; return; }
 #endif
@@ -50,6 +56,12 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
         MastermindDsCandidate.Release();
+#endif
+#if MM_NC_CANDIDATE
+        MastermindNcCandidate.Release();
+#endif
+#if SINGULARITY_CANDIDATE
+        SingularityCandidate.Release();
 #endif
 #if ARCHIVIST_CANDIDATE
         ArchivistCandidate.Release();
@@ -84,6 +96,12 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
             if (!MastermindDsCandidate.Lock()) { Environment.ExitCode = 73; return false; }
+#endif
+#if MM_NC_CANDIDATE
+            if (!MastermindNcCandidate.Lock()) { Environment.ExitCode = 73; return false; }
+#endif
+#if SINGULARITY_CANDIDATE
+            if (!SingularityCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
 #if ARCHIVIST_CANDIDATE
             if (!ArchivistCandidate.Lock()) { Environment.ExitCode = 73; return false; }
@@ -135,6 +153,9 @@ internal static class Program
 #endif
 #if MM_DS_CANDIDATE
             form.Text += " · MM-DS · izolovaný profil";
+#endif
+#if MM_NC_CANDIDATE
+            form.Text += " · MM-NC · izolovaný profil";
 #endif
 #if ARCHIVIST_CANDIDATE
             form.Text += " · Archivist AR-09-REVIEW-FIX · izolovaný profil";

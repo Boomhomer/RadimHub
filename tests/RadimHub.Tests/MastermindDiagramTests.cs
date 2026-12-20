@@ -369,7 +369,7 @@ internal static class MastermindDiagramTests
             string fbPath = Path.Combine(tmpDir, "fallback.mmind");
             MapFile.Write(fbPath, fallbackMap, null);
             var fbRead = MapFile.Read(fbPath, out _);
-            Check(fbRead.Version == 4 && fbRead.Map.Nodes.Single(n => n.Id == rk[0].Id).BranchLayout == Structure.Timeline,
+            Check(fbRead.Version == MapFile.CurrentVersion && fbRead.Map.Nodes.Single(n => n.Id == rk[0].Id).BranchLayout == Structure.Timeline,
                 "DS-RV-03: non-subtree BranchLayout did not round-trip losslessly");
             var fbScene = new Geometry(fbRead.Map);
             AssertNoNodeOverlap(fbScene, "DS-RV-03 fallback scene");
@@ -387,7 +387,7 @@ internal static class MastermindDiagramTests
 
             // 3. Unknown JSON field is strictly rejected without modifying file
             string badPropPath = Path.Combine(tmpDir, "bad-prop.mmind");
-            RewriteMapJson(fbPath, badPropPath, json => json.Replace("\"version\":4", "\"version\":4,\"futureField\":true"));
+            RewriteMapJson(fbPath, badPropPath, json => json.Replace($"\"version\":{MapFile.CurrentVersion}", $"\"version\":{MapFile.CurrentVersion},\"futureField\":true"));
             var badPropHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(badPropPath));
             bool rejectedProp = false;
             try { _ = MapFile.Read(badPropPath, out _); }
