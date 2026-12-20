@@ -7,12 +7,12 @@ Normální (výchozí) a Vysoká. Bez přepisu, šifrování, multipart, SFX a e
 [AT-A](SINGULARITY_AT_A.md) odhalilo mezery v integritě, vynucení limitů a licencích.
 Schválené [AT-B](SINGULARITY_AT_B.md) (B1 + B2) zavádí jediný vlastní preflight, ověřené
 čtení/tvorbu ZIP a bezpečnou extrakci se stagingem a dávkami.
-Schválené [AT-C](SINGULARITY_AT_C.md) dokončuje nativní modul `RadimHub.ArchiveTool` (4 stránky,
-profily, Backup V2, procedurální artwork, oprava `AT-B-RV-01`, dokumentace `AT-B-RV-02`) a izolovaného
-kandidáta na větvi `feature/archive-tool-lite`; předáno k nezávislému review (verdikt CONDITIONAL GO).
+Schválené [AT-C](SINGULARITY_AT_C.md) včetně AT-C-REVIEW-FIX dokončilo nativní modul `RadimHub.ArchiveTool`
+(4 stránky, profily, Backup V2, procedurální artwork, průběžný žurnál zotavení v2, zdokumentované `AT-B-RV-02`).
+**RH-048 je vydáno 20. 12. 2026 jako Singularity 1.0.0** (`RadimHub.ArchiveTool` 1.0.0, `RadimHub.ArchiveProcessing` 1.0.0, Shell 0.14.0) a sloučeno do `main`.
 Původní širší matice, další providery, jejich ovládání a testy v následujícím návrhu
 jsou odloženy. Toto rozhodnutí má přednost před historickými body včetně § 9 a § 12.
-Merge do `main`, vydání 1.0 i případné další formáty vyžadují nový souhlas.
+Případné další formáty či rozšíření vyžadují samostatný požadavek a schválení.
 **Pracovní větev (návrh):** `feature/archive-tool-lite`  
 **Cílový dokument repozitáře:** `docs/ARCHIVE_TOOL_LITE.md`  
 **Platforma:** Windows x64, .NET 10, WinForms, portable distribuce RadimHubu.  

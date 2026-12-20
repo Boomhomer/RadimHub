@@ -146,3 +146,19 @@ Do pracovních stromů Archivistu ani Mastermindu nebylo zasaženo.
 | Fyzické 4/10 GiB ZIP64 testy a 27 benchmarků | **NOT RUN (převzato)** | Převzato z AT-A / Backup V2 (streamovací jádro ZIP64 beze změny) |
 | Přenositelnost na čistém fyzickém stroji Windows bez SDK | **NOT RUN** | Mimo dosah tohoto prostředí; vyžaduje ruční ověření před vydáním 1.0 |
 
+---
+
+## 8. RELEASE 1.0 (20. 12. 2026 – RH-048 CLOSED / RELEASED)
+
+- **Schválení:** Nezávislé review `AT-C-REVIEW-FIX` (`6ddcefb39e653f0a1b25851f28108e3cda741138`) uzavřeno s verdiktem **CONDITIONAL GO**; uživatel schválil merge do `main` a produkční vydání Singularity 1.0.0.
+- **Vydané verze komponent:**
+  - `RadimHub.ArchiveTool` (Singularity): `0.0.0` → **`1.0.0`** (`src/Modules/ArchiveTool/CHANGELOG.md`)
+  - `RadimHub.ArchiveProcessing`: **`1.0.0`** (`src/RadimHub.ArchiveProcessing/CHANGELOG.md`)
+  - `RadimHub.Shell`: `0.13.0` → **`0.14.0`** (`src/RadimHub.Shell/CHANGELOG.md`)
+  - Všechny ostatní moduly a knihovny beze změny verze.
+- **Zdokumentovaná omezení a technický dluh (bez zakládání nové etapy):**
+  - `AT-B-RV-02`: `.NET 10 DeflateStream` nevrací pozici z 8 KiB read-ahead bufferu (CRC32 a rozbalené délky jsou vždy plně ověřeny).
+  - Drobný technický dluh z review AT-C: v `RecoveryStore.Classify()` a `RecoverInternal()` jsou před otevřením handle použita předběžná volání `Directory.Exists()` / `File.Exists()` (TOCTOU je nadále chráněno následným ověřením NTFS handle `Volume+Index` a neexistuje žádné neověřené mazání, v budoucnu lze sjednotit čistě přes `Native.Open`).
+  - Test přenositelnosti na čistém fyzickém Windows bez SDK zůstává **NOT RUN**.
+
+
