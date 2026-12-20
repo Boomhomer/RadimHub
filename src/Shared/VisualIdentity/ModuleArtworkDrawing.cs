@@ -76,6 +76,7 @@ internal static class ModuleArtworkDrawing
                 break;
             case ModuleMotif.Notebook: MemoirArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Gear: GearArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Singularity: SingularityArtwork.Paint(g, variant, p); break;
         }
     }
 
