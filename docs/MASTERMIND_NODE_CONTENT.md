@@ -192,3 +192,21 @@ Zkontrolováno `ClipboardContent.cs` (kopie/duplikace/paste, přemapování `Int
 | Aktualizovaný izolovaný kandidát `MM_NC_CANDIDATE` | **PASS** | ~4 s | Guard bez `RADIMHUB_MM_NC_ROOT`: `ExitCode = 64`; živý start v `artifacts/mm-nc/data`: okno `RadimNexus · MM-NC · izolovaný profil`, `.candidate.lock`, čistý exit `0` |
 | `MM-NC-04` Backup V2 capture/restore (`15cc7f0`) a 200-uzlový benchmark (`6ac1283`) | **PŘEVZATO** | — | Kód Backup V2, binární formát příloh a výpočet geometrie nebyly touto opravou dotčeny |
 | `--mastermind-clipboard`, fyzické UIA/myš/klávesnice a úplná regrese RadimHubu | **NOT RUN** | — | Ochrana sdílené Windows relace dle § 0; úplná regrese po sloučení Archivistu `1.0.0` |
+
+---
+
+## 8. FINAL + RELEASE 0.5.0 (20. 12. 2026 – RELEASED)
+
+- **Integrace s `main` (vč. Singularity 1.0.0):** Větev `feature/mastermind-node-content` (`9bd7565`) byla aktualizována vůči `origin/main` (`576211a`); vyřešeny pouze 2 aditivní konflikty (`src/RadimHub.Shell/Program.cs` a `src/RadimHub.Shell/RadimHub.Shell.csproj` – souběh `#if MM_NC_CANDIDATE` a `#if SINGULARITY_CANDIDATE`), `tests/RadimHub.Tests/Program.cs` se sloučil automaticky.
+- **Předprodukční regresní brána nad integrovaným stavem (Release `win-x64`):**
+  - Celé řešení `RadimHub.slnx` Release build: **PASS** (0 varování, 0 chyb).
+  - `--only "MM-NC-01|02|03|05|MM-NC-REVIEW" --mastermind-nc`: **5/5 PASS**.
+  - `--only "MM-01"`: **3/3 PASS**.
+  - `--mastermind-ds`: **6/6 PASS**.
+  - `--mastermind-nc-qualify artifacts\mm-nc`: **1/1 PASS** (200 uzlů Standard `3,71 ms` / `3,89 ms`, Expanded `3,83 ms` / `6,10 ms`; čerstvé Light/Dark snímky vizuálně zkontrolovány).
+  - `--only "AT-C: Shell registration" --singularity`: **1/1 PASS** (potvrzení zachování Singularity 1.0.0).
+  - `MM-NC-04` Backup V2 capture/restore s 1 MiB přílohou: **PŘEVZATO** (`15cc7f0`, 4/4 PASS, nezměněná cesta).
+  - `--mastermind-clipboard` (fyzická systémová schránka Windows) a interaktivní fyzické UIA: **NOT RUN** (ochrana sdílené schránky/relace; in-process `ClipboardContent` round-trip a přemapování ověřeny v `MM-NC-03`/`MM-DS`).
+- **Vydané verze:** `RadimHub.Mastermind` `0.4.0` → **`0.5.0`** (`src/Modules/Mastermind/CHANGELOG.md`); `RadimHub.Shell` zůstává **`0.14.0`** (bez změny produkční cesty Shellu); všechny ostatní moduly a knihovny beze změny.
+- **Izolovaný kandidát a produkční `artifacts/current`:** Ověřen izolovaný kandidát (`ExitCode = 64` bez env var, `ExitCode = 0` start i restart) i finální produkční `D:\Projects\RadimHub\artifacts\current\RadimHub.Shell.exe` (Release `win-x64`, `ExitCode = 0`).
+

@@ -91,13 +91,11 @@ internal static class Program
 #if MM_DS_CANDIDATE
             if (!MastermindDsCandidate.Lock()) { Environment.ExitCode = 73; return false; }
 #endif
-<<<<<<< HEAD
 #if MM_NC_CANDIDATE
             if (!MastermindNcCandidate.Lock()) { Environment.ExitCode = 73; return false; }
-=======
+#endif
 #if SINGULARITY_CANDIDATE
             if (!SingularityCandidate.Lock()) { Environment.ExitCode = 73; return false; }
->>>>>>> origin/main
 #endif
             // SPB-07E.3: the startup recovery runs before any editor, profile library or settings store exists.
             try
