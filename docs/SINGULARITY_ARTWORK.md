@@ -1,6 +1,6 @@
 # Singularity – artwork modulu a grafické podklady
 
-**Schválený vizuální návrh · 20. 12. 2026 · realizace nezahájena**
+**Schválený vizuální návrh · 20. 12. 2026 · implementováno 20. 12. 2026 (`SingularityArtwork.cs`, `ArtworkPalette.cs`, `HubDrawing.cs`, `PlannedModules.cs`)**
 
 Motiv „Horizont událostí“ (koncept A) vybral uživatel 20. 12. 2026. Dokument je podklad pro pozdější realizaci. Není zadáním etapy, změnou verzí ani souhlasem s implementací. Ty se schvalují samostatně podle AGENTS.md.
 

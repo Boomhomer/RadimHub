@@ -1,66 +1,97 @@
-using System.Drawing.Drawing2D;
-
 namespace RadimHub.VisualIdentity;
 
 /// <summary>
-/// Original procedural vector artwork for Singularity (ArchiveTool, RH-048 AT-C-01).
-/// Concentric compression rings converging onto a central archive core; supports Hero (52x40),
-/// Compact (40x40), Small (&lt;24 px) and high-contrast Monochrome variants.
+/// Singularity (RH-048 / SG-ART): "Event Horizon" accretion disk with dark recess, glowing center chip,
+/// and four 0/45/90° swirling PCB traces with 90° rotational symmetry into four vias.
+/// Hero adds a rear halo and two outer traces/vias; Small keeps only the disk, horizon and chip.
+/// Geometry transcribed verbatim from docs/SINGULARITY_ARTWORK.md and docs/evidence/singularity-artwork/*.svg.
 /// </summary>
 internal static class SingularityArtwork
 {
     public static void Paint(Graphics g, ArtworkVariant variant, ArtworkPalette p)
     {
-        if (variant == ArtworkVariant.Hero)
-        {
-            // Rear orbital arcs and connectors in the extended Hero frame (-6..46, 0..40)
-            ArtworkInk.Connector(g, p, new PointF(-2.5f, 11.5f), new PointF(-2.5f, 11.5f), new PointF(4.5f, 11.5f), new PointF(7.5f, 14.5f));
-            ArtworkInk.Connector(g, p, new PointF(42.5f, 28.5f), new PointF(42.5f, 28.5f), new PointF(35.5f, 28.5f), new PointF(32.5f, 25.5f));
+        bool hero = variant == ArtworkVariant.Hero, small = variant == ArtworkVariant.Small;
+        float line = hero ? 1.25f : small ? 2.4f : 1.7f;
+        float detail = hero ? 0.95f : small ? 2.0f : 1.35f;
 
-            using (var backDisc = Shape.Circle(20, 20, 17.5f))
+        if (hero) PaintHeroRear(g, p);
+
+        // Accretion disk
+        using (var disk = Shape.Circle(20f, 20f, small ? 15.2f : 13.2f))
+        {
+            ArtworkInk.Body(g, disk, p);
+            ArtworkInk.Stroke(g, disk, p.Line, line);
+        }
+
+        // Event horizon recess
+        using (var horizon = Shape.Circle(20f, 20f, small ? 9.6f : 8.4f))
+        {
+            ArtworkInk.Fill(g, horizon, p.Recess);
+            ArtworkInk.Stroke(g, horizon, p.Soft, detail);
+        }
+
+        if (!small)
+        {
+            // Four 90°-rotationally symmetric PCB traces (drawn over disk & horizon, under chip)
+            ArtworkInk.Line(g, p.Line, detail, new(6.6f, 4.4f), new(10.6f, 4.4f), new(17.4f, 11.2f), new(17.4f, 16f));
+            ArtworkInk.Line(g, p.Line, detail, new(35.6f, 6.6f), new(35.6f, 10.6f), new(28.8f, 17.4f), new(24f, 17.4f));
+            ArtworkInk.Line(g, p.Line, detail, new(33.4f, 35.6f), new(29.4f, 35.6f), new(22.6f, 28.8f), new(22.6f, 24f));
+            ArtworkInk.Line(g, p.Line, detail, new(4.4f, 33.4f), new(4.4f, 29.4f), new(11.2f, 22.6f), new(16f, 22.6f));
+
+            // Four outer vias (body fill + line stroke + recess hole)
+            foreach (PointF c in new PointF[] { new(4.9f, 4.4f), new(35.6f, 4.9f), new(35.1f, 35.6f), new(4.4f, 35.1f) })
             {
-                ArtworkInk.Fill(g, backDisc, p.Back);
-                ArtworkInk.Stroke(g, backDisc, p.BackLine, 1.0f);
+                using (var via = Shape.Circle(c.X, c.Y, 1.7f))
+                {
+                    ArtworkInk.Body(g, via, p);
+                    ArtworkInk.Stroke(g, via, p.Line, line);
+                }
+                using var hole = Shape.Circle(c.X, c.Y, 0.61f);
+                ArtworkInk.Fill(g, hole, p.Recess);
             }
         }
 
-        float stroke = variant == ArtworkVariant.Small ? 2.4f : 1.7f;
+        float chipSize = small ? 9.6f : 8f;
+        float chipPos = 20f - chipSize / 2f;
 
-        // Outer compression ring
-        using (var outer = Shape.Circle(20, 20, variant == ArtworkVariant.Small ? 15.5f : 14.2f))
+        // Soft glow behind center chip in dark color mode only (never in Light or High Contrast Mono)
+        if (p.Dark && !p.Mono && !p.Glow.IsEmpty)
         {
-            ArtworkInk.Body(g, outer, p);
-            ArtworkInk.Stroke(g, outer, p.Line, stroke);
+            foreach ((float pad, int alpha) in new[] { (2.8f, 16), (1.8f, 26), (0.9f, 40) })
+            {
+                using var halo = Shape.Rect(chipPos - pad, chipPos - pad, chipSize + pad * 2, chipSize + pad * 2, 1.6f + pad * 0.6f);
+                ArtworkInk.Fill(g, halo, Color.FromArgb(alpha, p.Glow));
+            }
         }
 
-        // Inner gravitational recess ring
-        using (var mid = Shape.Circle(20, 20, variant == ArtworkVariant.Small ? 10.2f : 9.4f))
+        // Center chip
+        using (var chip = Shape.Rect(chipPos, chipPos, chipSize, chipSize, 1.6f))
         {
-            ArtworkInk.Fill(g, mid, p.Recess);
-            ArtworkInk.Stroke(g, mid, p.Soft, variant == ArtworkVariant.Small ? 1.8f : 1.2f);
+            ArtworkInk.Key(g, chip, p);
+            ArtworkInk.Stroke(g, chip, p.Line, line);
         }
 
-        // Four radial compression notches (cardinal inward ticks)
-        float tickOuter = variant == ArtworkVariant.Small ? 15.0f : 13.8f;
-        float tickInner = variant == ArtworkVariant.Small ? 10.6f : 9.8f;
-        float tickWidth = variant == ArtworkVariant.Small ? 2.0f : 1.4f;
-        ArtworkInk.Line(g, p.Line, tickWidth, new PointF(20, 20 - tickOuter), new PointF(20, 20 - tickInner));
-        ArtworkInk.Line(g, p.Line, tickWidth, new PointF(20, 20 + tickInner), new PointF(20, 20 + tickOuter));
-        ArtworkInk.Line(g, p.Line, tickWidth, new PointF(20 - tickOuter, 20), new PointF(20 - tickInner, 20));
-        ArtworkInk.Line(g, p.Line, tickWidth, new PointF(20 + tickInner, 20), new PointF(20 + tickOuter, 20));
-
-        // Central bright singularity archive core
-        using (var core = Shape.Circle(20, 20, variant == ArtworkVariant.Small ? 5.6f : 5.0f))
+        if (!small)
         {
-            ArtworkInk.Key(g, core, p);
-            ArtworkInk.Stroke(g, core, p.Line, variant == ArtworkVariant.Small ? 1.8f : 1.4f);
+            using var core = Shape.Rect(18.08f, 18f, 3.84f, 4f, 0.8f);
+            ArtworkInk.Stroke(g, core, p.OnKey, detail);
+        }
+    }
+
+    private static void PaintHeroRear(Graphics g, ArtworkPalette p)
+    {
+        ArtworkInk.Line(g, p.BackLine, 0.8f, new(3.2f, 4.4f), new(0.5f, 4.4f), new(-2.5f, 7.4f), new(-2.5f, 12f));
+        ArtworkInk.Line(g, p.BackLine, 0.8f, new(36.8f, 35.6f), new(39.5f, 35.6f), new(42.5f, 32.6f), new(42.5f, 28f));
+
+        foreach (PointF c in new PointF[] { new(-2.5f, 13.3f), new(42.5f, 26.7f) })
+        {
+            using var via = Shape.Circle(c.X, c.Y, 1.3f);
+            ArtworkInk.Fill(g, via, p.Back);
+            ArtworkInk.Stroke(g, via, p.BackLine, 0.8f);
         }
 
-        if (variant != ArtworkVariant.Small)
-        {
-            // Subtle inner archive highlight dot
-            using var glint = Shape.Circle(18.5f, 18.5f, 1.4f);
-            ArtworkInk.Fill(g, glint, p.OnKey);
-        }
+        using var halo = Shape.Circle(20f, 20f, 17.2f);
+        ArtworkInk.Fill(g, halo, p.Back);
+        ArtworkInk.Stroke(g, halo, p.BackLine, 0.8f);
     }
 }

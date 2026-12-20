@@ -4,7 +4,7 @@ namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
 public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook,
-    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning }
+    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity }
 
 internal static class HubDrawing
 {
@@ -144,6 +144,15 @@ internal static class HubDrawing
                 using (var lid = Rounded(new(3, 4, 18, 5), 1.5f)) g.DrawPath(pen, lid);
                 using (var box = Rounded(new(4.5f, 9, 15, 11), 2)) g.DrawPath(pen, box);
                 g.DrawLine(pen, 10, 13, 14, 13); break;
+            case HubIcon.Singularity:
+                // SG-ART: event horizon disk, center chip and four swirling PCB traces on the 24x24 grid.
+                g.DrawEllipse(pen, 3.5f, 3.5f, 17f, 17f);
+                g.DrawRectangle(pen, 10.25f, 10.25f, 3.5f, 3.5f);
+                g.DrawLines(pen, [new PointF(9f, 3.5f), new PointF(9f, 6f), new PointF(10.6f, 7.6f), new PointF(10.6f, 10.25f)]);
+                g.DrawLines(pen, [new PointF(20.5f, 9f), new PointF(18f, 9f), new PointF(16.4f, 10.6f), new PointF(13.75f, 10.6f)]);
+                g.DrawLines(pen, [new PointF(15f, 20.5f), new PointF(15f, 18f), new PointF(13.4f, 16.4f), new PointF(13.4f, 13.75f)]);
+                g.DrawLines(pen, [new PointF(3.5f, 15f), new PointF(6f, 15f), new PointF(7.6f, 13.4f), new PointF(10.25f, 13.4f)]);
+                break;
             case HubIcon.Contacts:
                 using (var card = Rounded(new(3, 5, 18, 14), 2.5f)) g.DrawPath(pen, card);
                 g.DrawEllipse(pen, 6.8f, 8, 4.4f, 4.4f);
