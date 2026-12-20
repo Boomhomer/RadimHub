@@ -158,6 +158,7 @@ internal sealed class ShellComposition
             SaveMemoir = memoir.SaveForBackup,
             CalendarDraft = () => kalendar.HasUnsavedNote
         };
+        archivist.ArchiveCatalogs = v2.ArchiveCatalogsAsync; // AR-07B: a fresh standard archive for a backup of the media
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Synthetic: false)
         {

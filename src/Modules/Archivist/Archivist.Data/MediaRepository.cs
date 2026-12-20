@@ -78,13 +78,22 @@ public sealed class MediaRepository : IDisposable
         try
         {
             // Held without delete sharing: the folders can be neither renamed nor exchanged for links while they are used.
-            foreach (string place in (string[])[folder, Objects, Hashes, SnapshotFolder, Staging]) _held.Add(FileHandle.Folder(place));
+            foreach (string place in (string[])[folder, Objects, Hashes, SnapshotFolder]) _held.Add(FileHandle.Folder(place));
             var content = SealedJson.Read(ReadSmall(Path.Combine(folder, IndexName)), Format, Version, "Úložiště médií", "repositoryDamaged");
             if (content.Count != 4 || StrictJson.Text(content["id"]) is not { } id || !CatalogSet.IsId(id) || MediaSnapshot.Time(StrictJson.Text(content["createdUtc"])) is not { } created)
                 throw new MigrationException("repositoryDamaged", "Úložiště médií je poškozené nebo není od RadimNexusu.");
             (Id, CreatedUtc) = (id, created);
+            if (Directory.Exists(Staging)) _held.Add(FileHandle.Folder(Staging));
         }
         catch { Dispose(); throw; }
+    }
+
+    /// <summary>The folder for unfinished files is empty between the operations, so a copy of the repository often comes without it. Only a writer needs it.</summary>
+    internal void EnsureStaging()
+    {
+        if (Directory.Exists(Staging)) return;
+        Directory.CreateDirectory(Staging);
+        _held.Add(FileHandle.Folder(Staging));
     }
 
     public string Folder { get; }
@@ -383,7 +392,7 @@ internal sealed class RepositoryLock : IDisposable
     {
         string path = Path.Combine(repository.Folder, MediaRepository.LockName);
         FileStream? file = null;
-        try { file = new(FileHandle.OwnerLock(path), FileAccess.ReadWrite, 1); return new(repository, file, operation); }
+        try { file = new(FileHandle.OwnerLock(path), FileAccess.ReadWrite, 1); repository.EnsureStaging(); return new(repository, file, operation); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             file?.Dispose();

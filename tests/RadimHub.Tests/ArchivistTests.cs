@@ -97,6 +97,9 @@ internal static partial class ArchivistTests
         Ui("AR06C-RV-03: wrapping works with whole characters, the same for NFC and NFD, without a loss or a repetition", ReviewLetters);
         Ui("AR-07A: the settings say where the data are, what is backed up and what the disk answers; nothing is promised or created", SettingsWork);
         Ui("AR-07A: the settings fit in both themes at 1280x860 and 840x600", SettingsLayout);
+        Ui("AR-07B: the media are backed up, checked and restored from the settings, alone and with the catalogues; every failure is said", MediaBackupWork);
+        Ui("AR-07B: a running backup of the media leaves the catalogue free, holds the closing and can be cancelled", MediaBackupRuns);
+        Ui("AR-07B: the backup of the media fits in both themes at 1280x860 and 840x600", MediaBackupLayout);
         Ui("AR-07A: a profile whose last catalogue was replaced by a restore opens the only one, or offers the choice without an error", OpeningAfterRestore);
         Ui("AR07A-RV-03: a damaged or full store refuses a new catalogue and an import at once, with the reason; the restore stays at hand", NewCatalogueRefused);
         Ui("AR07A-RV-02: an unfinished rename is finished from the settings; only when that is not possible its record is set aside after a question", UnfinishedRename);

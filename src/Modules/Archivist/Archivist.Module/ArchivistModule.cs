@@ -7,7 +7,8 @@ namespace RadimHub.Modules.Archivist;
 /// <summary>
 /// Archivist: opens a native catalogue, shows, searches and edits its records and imports an export of PostcardCollector
 /// 1.7.0 (AR-04, AR-05). All rules and all writing belong to <see cref="CatalogStore"/>; the module owns only the screen. AR-07A: the
-/// catalogues are a component of Backup V2 (see <see cref="ArchivistTransfer"/>), the originals are not.
+/// catalogues are a component of Backup V2 (see <see cref="ArchivistTransfer"/>), the originals are not. AR-07B: those may have a
+/// repository of their own, which the user fills by hand, see <see cref="MediaBackup"/>.
 /// </summary>
 public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
 {
@@ -22,6 +23,12 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
     /// <summary>Module whose writes pass the shared restore gate.</summary>
     public ArchivistModule(Func<IDisposable> enterWriter) => _enterWriter = enterWriter;
 
+    /// <summary>
+    /// AR-07B: makes a fresh archive of Backup V2 with the catalogues in a folder chosen by the user and returns its path. Set
+    /// by the host that owns the backups; without it the user picks an archive made in the settings of RadimNexus.
+    /// </summary>
+    public Func<string, CancellationToken, Task<string>>? ArchiveCatalogs { get; set; }
+
     public ModuleInfo Info { get; } = new(Id, "Archivist", "Katalogizace historických pohlednic a dokumentů.", "✉",
         ComponentVersion.Of(typeof(ArchivistModule)), ModuleApi.Version);
 
@@ -32,7 +39,7 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks);
+        _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks) { ArchiveCatalogs = ArchiveCatalogs };
         _screen.ApplyTheme(_theme == HubTheme.Dark);
         if (_frozen) _screen.TryFreeze();
     }

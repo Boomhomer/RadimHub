@@ -6,7 +6,7 @@ Nezávislé review commitu `e04d463` skončilo **NO-GO** se třemi nálezy. Opra
 
 Opakované review commitu `ba277f8` uzavřelo RV-01 a RV-03 a našlo poslední nález RV-04. Jeho oprava AR-07A-REVIEW-FIX-02 je v [kapitole 14](#14-ar-07a-review-fix-02).
 
-Autorský verdikt po opravě: **GO k závěrečnému nezávislému review**. **AR-07B není zahájena** a vyžaduje samostatné schválení.
+**AR-07A je uzavřená.** Závěrečné cílené nezávislé review commitu `520e9ca` skončilo **GO**, nálezy RV-01 až RV-04 jsou uzavřené. Navazuje [AR-07B](ARCHIVIST_AR07B.md), schválená samostatně.
 
 Dokument je pro uživatele (kapitoly 1, 2 a 8), nezávislé review a autora AR-07B.
 
@@ -176,7 +176,7 @@ Profily a syntetická data v kandidátovi zůstaly pro review. Git je nepřená�
 
 ## 12. Omezení a rizika
 
-- **Originály obrázků nejsou nijak zálohované.** Řeší až AR-07B.
+- **Originály obrázků AR-07A nezálohuje.** Řeší je [AR-07B](ARCHIVIST_AR07B.md).
 - Poškozený katalog zastaví celou zálohu, ve které je Archivist vybraný. Jde o záměr: částečná záloha by vypadala jako úplná.
 - Automatické plány je potřeba ručně doplnit o Archivist.
 - Po každém nahrazení zmizí katalogy, které v záloze nejsou. Náhled je počítá jako „odstranit“ a společný mechanismus před obnovou vytvoří bod návratu.
@@ -428,5 +428,5 @@ Snímky jsou v `artifacts/ar07a/evidence`. Git je ani kandidáta nepřenáší.
 - **Hotovo:** A-01 až A-06 a opravy AR07A-RV-01 až RV-04 včetně kandidáta a dokumentace.
 - **Rozpracováno:** nic.
 - **Známé selhání:** `--backup-v2-lab boundary`, starší a nesouvisející, viz kapitola 13.5.
-- **Zbývá mimo AR-07A:** závěrečné nezávislé review, potom samostatné schválení AR-07B.
-- **Další krok:** review této etapy. AR-07B ani AR-08 se bez výslovného souhlasu nezahajují.
+- **Uzavřeno:** závěrečné nezávislé review commitu `520e9ca` skončilo GO, RV-01 až RV-04 jsou uzavřené.
+- **Navazuje:** [AR-07B](ARCHIVIST_AR07B.md). AR-08 se bez výslovného souhlasu nezahajuje.

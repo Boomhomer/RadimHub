@@ -16,6 +16,7 @@ internal sealed partial class ArchivistWorkspace
         _settingsItem.Click += (_, _) => _ = NavigateGuarded(Place.Settings);
         _settingsPage.Choose.Click += (_, _) => ChooseMedia();
         _settingsPage.Resolve.Click += async (_, _) => await ResolveRenamesAsync();
+        BuildMediaBackup();
     }
 
     private void ThemeSettings()
@@ -60,5 +61,9 @@ internal sealed partial class ArchivistWorkspace
         ShowNotice(said.Count == 0 ? "Žádné nedokončené přejmenování tu už není." : string.Join('\n', said), error: left);
     }
 
-    private void ShowSettings() => _settingsPage.Show(_store, _catalog?.Name, CheckMedia);
+    private void ShowSettings()
+    {
+        _settingsPage.Show(_store, _catalog?.Name, CheckMedia);
+        _settingsPage.ShowMedia(_store);
+    }
 }

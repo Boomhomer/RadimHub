@@ -29,10 +29,10 @@ internal static partial class ArchivistTests
             // Before the first catalogue: the page is there, says what is to come and creates nothing.
             var page = OpenSettings(session);
             Check(view.Shown == ArchivistWorkspace.Place.Settings && page.Visible && !Find<Control>(view, "ArchivistEmpty").Visible && !page.Choose.Enabled, "the page without a catalogue");
-            Check(Said(page, "DataState") == "Zatím tu žádný katalog není." && Said(page, "ThumbsState") == "Prázdná" && Said(page, "Mode") == "Jen katalog" && Said(page, "MediaState").Contains("Nejprve otevřete katalog", StringComparison.Ordinal), page.All);
+            Check(Said(page, "DataState") == "Zatím tu žádný katalog není." && Said(page, "ThumbsState") == "Prázdná" && Said(page, "Mode") == "Jen katalog (výchozí)" && Said(page, "MediaState").Contains("Nejprve otevřete katalog", StringComparison.Ordinal), page.All);
             Check(Snapshot(env.Module).Length == 0 && !Directory.Exists(Path.Combine(env.Module, "managed")), "looking at the settings created data");
-            // Nothing here promises the backup of the media.
-            Check(All(page).OfType<ButtonBase>().Single(b => b.Visible) == page.Choose && !All(page).OfType<ComboBox>().Any() && Said(page, "ModeNote").Contains("RadimNexus nezálohuje", StringComparison.Ordinal), "an active choice without its function");
+            // Nothing here promises a backup of the media that nobody turned on.
+            Check(All(page).OfType<ButtonBase>().Single(b => b.Visible) == page.Choose && Said(page, "ModeNote").Contains("RadimNexus nezálohuje", StringComparison.Ordinal), "an active choice without its function");
             Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
             Check(view.Shown == ArchivistWorkspace.Place.Catalog && Find<Control>(view, "ArchivistEmpty").Visible && !page.Visible, "the way back");
 
@@ -76,15 +76,15 @@ internal static partial class ArchivistTests
             Find<ModuleNavigationItem>(view, "ArchivistNavSettings").PerformClick(); session.Settle();
             Check(page.Visible && !view.Editing, $"after the decision: {page.Visible} {view.Editing} {view.Shown} {view.NoticeText}");
         }
-        // A choice of a later version stays stored, but this one says openly that it copies nothing.
+        // A chosen repository that is not there: said openly, nothing is created and the choice stays.
         var store = new CatalogStore(env.Module);
         string target = Path.Combine(env.Root, "zálohy médií");
         Check(store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, target)), "mode B");
         using (var session = new Session(env))
         {
             session.Settle();
-            var page = OpenSettings(session);
-            Check(Said(page, "Mode") == "Katalog a média" && Said(page, "ModeNote").Contains("tato verze ještě neumí", StringComparison.Ordinal) && !Directory.Exists(target), page.All);
+            var page = OpenSettings(session); Pump(() => !page.ReadingMedia);
+            Check(Said(page, "Mode") == "Katalog a média" && Said(page, "RepositoryState").StartsWith("Teď není dostupné", StringComparison.Ordinal) && !Directory.Exists(target), page.All);
             Check(store.MediaBackup.Mode == MediaBackupMode.CatalogAndMedia && Snapshot(photos) == originals, "looking changed the choice");
         }
         // A damaged list of catalogues is explained on the first page and in the settings, and nothing is written over it.

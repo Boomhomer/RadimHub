@@ -8,9 +8,9 @@ namespace RadimHub.Modules.Archivist.UI;
 
 /// <summary>
 /// AR-07A: where Archivist keeps its things on this computer and what of them RadimNexus backs up. The page reads the disk in
-/// the background and changes nothing by itself; the only choice that it offers now is the folder with the originals.
+/// the background and changes nothing by itself. The backup of the media has a part of its own.
 /// </summary>
-internal sealed class SettingsView : Panel
+internal sealed partial class SettingsView : Panel
 {
     private const int Widest = 880; // the greatest width of a settings form by the design standard
     private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
@@ -24,7 +24,7 @@ internal sealed class SettingsView : Panel
     private readonly FluentTextBox _data, _media, _thumbs, _tiles;
     private readonly TableLayoutPanel _renames;
     private readonly Label _renamesState;
-    private readonly Label _dataState, _mediaState, _thumbsState, _tilesState, _mode, _modeNote;
+    private readonly Label _dataState, _mediaState, _thumbsState, _tilesState;
     private readonly ToolTip _tips = new();
     private readonly WorkspaceBackdrop _backdrop;
     private DialogTheme _look = new(true);
@@ -63,12 +63,8 @@ internal sealed class SettingsView : Panel
         Row(media, "Složka", _media, Choose);
         Below(media, _mediaState);
 
-        var backup = Section("Záloha médií");
-        _mode = State("Mode");
-        Row(backup, "Režim", _mode);
-        _modeNote = Line("ModeNote", "");
-        _warnings.Add(_modeNote);
-        Below(backup, _modeNote, whole: true);
+        BuildPending();
+        BuildMedia();
 
         var cache = Section("Mezipaměť");
         _thumbs = Box("Thumbs", "Složka náhledů");
@@ -92,7 +88,7 @@ internal sealed class SettingsView : Panel
     /// <summary>Seen only when a rename of images did not finish (AR07A-RV-02).</summary>
     public FluentButton Resolve { get; } = new() { Name = "ArchivistSettingsResolve", Text = "Vyřešit…", AccessibleName = "Vyřešit nedokončené přejmenování", Size = new(96, 32), Margin = new(8, 2, 0, 2) };
     internal bool Reading { get; private set; }
-    internal string All => string.Join('\n', new[] { _data.Text, _dataState.Text, _media.Text, _mediaState.Text, _mode.Text, _modeNote.Text, _thumbs.Text, _thumbsState.Text, _tiles.Text, _tilesState.Text });
+    internal string All => string.Join('\n', new[] { _data.Text, _dataState.Text, _media.Text, _mediaState.Text, _mode.Text, _modeNote.Text, _pendingState.Text, _repository.Text, _repositoryState.Text, _complete.Text, _paired.Text, _incomplete.Text, _checked.Text, _running.Text, _thumbs.Text, _thumbsState.Text, _tiles.Text, _tilesState.Text });
 
     /// <param name="catalog">The opened catalogue, or null.</param>
     /// <param name="check">Asks the disk about the folder with the originals; it may take long or never end.</param>
@@ -111,11 +107,6 @@ internal sealed class SettingsView : Panel
             : folder == null ? $"Pro katalog „{CatalogText.OneLine(catalog, 60)}“ složka s originály obrázků není nastavená." : "Ověřuji dostupnost…");
         Say(_thumbsState, "Zjišťuji stav…");
         Say(_tilesState, "Zjišťuji stav…");
-        var chosen = store.MediaBackup;
-        _mode.Text = chosen.Mode == MediaBackupMode.CatalogAndMedia ? "Katalog a média" : "Jen katalog";
-        _modeNote.Text = "Původní obrázky RadimNexus nezálohuje, zálohujte si je sami." +
-            (chosen.Mode == MediaBackupMode.CatalogAndMedia ? " Zálohu médií tato verze ještě neumí, proto se teď žádná nevytváří." : "") +
-            " Nastavení platí jen na tomto počítači a obnova zálohy ho nemění.";
         (_thumbs.Text, _tiles.Text) = (store.ThumbnailFolder, store.MapTileFolder);
         Fit();
         Reading = true;
@@ -151,7 +142,7 @@ internal sealed class SettingsView : Panel
     private static string Amount(long bytes) => bytes < 1 << 20 ? $"{Math.Max(1, bytes >> 10).ToString("N0", Czech)} kB" : $"{(bytes / (double)(1 << 20)).ToString("N1", Czech)} MB";
 
     /// <summary>The page is not seen any more; what the disk still answers is thrown away.</summary>
-    public void Stop() { ++_turn; _reading?.Cancel(); Reading = false; }
+    public void Stop() { ++_turn; _reading?.Cancel(); Reading = false; StopMediaReading(); }
 
     private void Say(Label label, string text, bool error = false) { label.Text = text; label.Tag = error; label.ForeColor = error ? _look.Tokens.Error : _look.Tokens.Text; }
 
@@ -166,13 +157,18 @@ internal sealed class SettingsView : Panel
         foreach (var box in Boxes) { box.BackColor = look.Tokens.Raised; box.ForeColor = look.Tokens.Text; box.Accent = look.Accent; }
         look.Apply(Choose, look.Tokens.Panel);
         look.Apply(Resolve, look.Tokens.Panel);
+        foreach (var button in MediaButtons) look.Apply(button, look.Tokens.Panel);
+        foreach (var flow in _flows) flow.BackColor = look.Tokens.Panel;
+        _mode.BackColor = look.Tokens.Raised;
+        _mode.ForeColor = look.Tokens.Text;
+        _mode.Accent = look.Accent;
         PanelScroll.ApplyTheme(this, look.Dark);
         _backdrop.ApplyTheme(look.Dark);
     }
 
     // ---- Form -----------------------------------------------------------------------------------------------------------
 
-    private FluentTextBox[] Boxes => [_data, _media, _thumbs, _tiles];
+    private FluentTextBox[] Boxes => [_data, _media, _repository, _thumbs, _tiles];
     [DllImport("user32.dll")] private static extern bool RedrawWindow(nint window, nint rectangle, nint region, uint flags);
 
     private TableLayoutPanel Section(string title)
@@ -225,6 +221,8 @@ internal sealed class SettingsView : Panel
         // One fixed width: the layout would otherwise measure a text of more columns in a narrower one and leave an empty line.
         foreach (var (label, wide) in _texts) label.MinimumSize = label.MaximumSize = new(wide ? inner : inner - LogicalToDeviceUnits(140), 0);
         _renamesState.MinimumSize = _renamesState.MaximumSize = new(inner - LogicalToDeviceUnits(140 + 112), 0); // the button stands beside it
+        foreach (var label in (Label[])[_pendingState, _running]) label.MinimumSize = label.MaximumSize = new(inner, 0);
+        foreach (var flow in _flows) flow.MaximumSize = new(inner, 0);
         foreach (var box in Boxes) _tips.SetToolTip(box, box.Text);
     }
 

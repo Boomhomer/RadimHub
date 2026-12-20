@@ -229,13 +229,17 @@ internal sealed class V2Live : V2Session
     {
         get
         {
-            string folder = Destination ?? Archives;
-            string day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), prefix = $"RadimNexus-{day}-";
-            int last = !Directory.Exists(folder) ? 0 : Directory.EnumerateFiles(folder, prefix + "*.rhbackup")
-                .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)[prefix.Length..], NumberStyles.None,
-                    CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
-            return Path.Combine(folder, $"{prefix}{last + 1:000}.rhbackup");
+            return NextIn(Destination ?? Archives, "RadimNexus-");
         }
+    }
+
+    private static string NextIn(string folder, string name)
+    {
+        string day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), prefix = $"{name}{day}-";
+        int last = !Directory.Exists(folder) ? 0 : Directory.EnumerateFiles(folder, prefix + "*.rhbackup")
+            .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)[prefix.Length..], NumberStyles.None,
+                CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
+        return Path.Combine(folder, $"{prefix}{last + 1:000}.rhbackup");
     }
 
     internal override Review InspectSelection(string[] ids)
@@ -280,6 +284,27 @@ internal sealed class V2Live : V2Session
         if (result.Local is { State: V2PublicationState.Verified, Receipt: { Completed: true } seal })
             BackupFiles.ForgetCompletedManualV2(Path.GetDirectoryName(Path.GetFullPath(now.File))!, seal);
         return result.Local;
+    }
+
+    /// <summary>
+    /// AR-07B: a fresh standard archive with the catalogues of Archivist only, made by the same export as every manual backup.
+    /// The user chose the folder; it is never an automatic backup, so no retention removes it. A backup of the media reads the
+    /// archive again, which the engine does only from a fixed local NTFS volume, so a removable one is refused here.
+    /// </summary>
+    internal async Task<string> ArchiveCatalogsAsync(string chosen, CancellationToken token)
+    {
+        Check();
+        Ensure(Archives);
+        string folder = Same(chosen, Archives) ? Archives : PrivateFolder(chosen), parent = Path.GetDirectoryName(folder)!;
+        if (Unsupported(parent) is { } refused) throw new InvalidDataException(refused);
+        if (new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Fixed) throw new InvalidDataException("Katalogovou zálohu pro média uložte na pevný disk tohoto počítače. Na výměnné médium ji můžete potom zkopírovat.");
+        RestoreGate.EnsurePrivateRoot(folder);
+        string file = NextIn(folder, "RadimNexus-Archivist-");
+        var result = (await Engine.ExportV2InternalAsync(file, Guid.NewGuid(), [ArchivistModule.Id], token: token).ConfigureAwait(false)).Local;
+        token.ThrowIfCancellationRequested();
+        if (result is not { State: V2PublicationState.Verified, Receipt: { Completed: true } seal }) throw new InvalidDataException("Katalogovou zálohu se nepodařilo vytvořit a ověřit. Zkontrolujte místo na disku (Backup V2 potřebuje aspoň 2 GB volných) a zkuste to znovu.");
+        BackupFiles.ForgetCompletedManualV2(folder, seal);
+        return file;
     }
 
     // ---- Restore ----

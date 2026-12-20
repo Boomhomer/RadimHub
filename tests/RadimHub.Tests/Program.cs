@@ -566,6 +566,7 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             if (args.Length == 2) Run("AR-07A: zálohy, otisk, odmítnutí, obnova do jiného profilu, návrat a starší záloha v Shellu", () => BackupLab.ArchivistRoundTrip(archivistFolder));
+            if (args.Length == 2) Run("AR-07B: záloha médií a společná obnova s katalogy do jiného profilu přes Backup V2", () => BackupLab.ArchivistMediaRoundTrip(archivistFolder));
             foreach (string records in args.Skip(2)) Run($"AR-07A: {records} záznamů", () => BackupLab.ArchivistVolume(archivistFolder, int.Parse(records, System.Globalization.CultureInfo.InvariantCulture)));
         }
         else if (args.Contains("--ui"))

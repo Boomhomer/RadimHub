@@ -113,7 +113,7 @@ Při více počítačích aktualizujte všechny dřív, než začnete používat
 
 ## Katalogy Archivistu (AR-07A, zatím nevydáno)
 
-Záloha V2 obsahuje všechny katalogy Archivistu. **Původní obrázky neobsahuje**, složku s nimi zálohujte zvlášť.
+Záloha V2 obsahuje všechny katalogy Archivistu. **Původní obrázky neobsahuje.** Ty zálohuje Archivist zvlášť, viz [níže](#obrázky-archivistu-ar-07b-zatím-nevydáno).
 
 - **Záloha skončila chybou a zmiňuje katalog Archivistu.** Katalog je poškozený nebo v něm neskončilo přejmenování obrázků. Archiv nevznikl. Nedokončené přejmenování vyřešte podle dalšího bodu. Poškozený katalog obnovte ze starší zálohy, nebo zálohujte ostatní moduly bez Archivistu.
 - **Záloha nebo obnova hlásí nedokončené přejmenování obrázků.** Data se nezměnila. Otevřete Archivist → Nastavení a stiskněte **Vyřešit…**, potom připravte náhled obnovy znovu. Když je odpojená složka s obrázky, nejprve ji připojte.
@@ -124,6 +124,32 @@ Záloha V2 obsahuje všechny katalogy Archivistu. **Původní obrázky neobsahuj
 - **Po obnově na jiném počítači** zvolte v Archivistu znovu složku médií. Nastavení počítače záloha nepřenáší.
 
 Složky `Modules\Archivist\managed` a její soubory ručně nekopírujte ani nepřejmenovávejte. Uspořádání a kontrakty popisuje [AR-07A](ARCHIVIST_AR07A.md).
+
+## Obrázky Archivistu (AR-07B, zatím nevydáno)
+
+Obrázky se nezálohují samy ani v automatickém plánu. Zálohu spouštíte ručně v Archivist → Nastavení → Záloha médií, když je zapnutý režim **Katalog a média**. Úložiště není šifrované.
+
+**Co k sobě patří.** Každá záloha obrázků se váže k jedné katalogové záloze `.rhbackup`. Uchovejte obě. Katalogovou zálohu pro média ukládejte do vlastní složky, ne mezi automatické zálohy, které RadimNexus časem maže.
+
+**Obnova jen obrázků.** Archivist → Nastavení → **Obnovit média…**, vyberte zálohu a pro každou složku novou prázdnou složku. Nic se nepřepisuje. Katalog se k obnovené složce sám nepřipojí, nastavíte ji u něj ručně.
+
+**Obnova katalogů i obrázků, třeba na novém počítači:**
+
+1. V Archivistu vyberte existující úložiště. Jen se připojí, jeho zálohy zůstanou.
+2. **Obnovit média…**, vyberte úplnou zálohu, zapněte **Obnovit společně s katalogy**. Archivist najde odpovídající archiv sám, jinak ho vyberte. Archiv, který k obrázkům nepatří, odmítne.
+3. Po obnově obrázků otevřete Nastavení RadimNexusu → Zálohování → Obnova a obnovte stejný archiv, jen komponentu Archivist, režim **Nahradit**. Nahradí se všechny současné katalogy.
+4. Po restartu potvrďte v Nastavení Archivistu **Připojit…**. Do té doby katalogy obnovené obrázky nepoužívají. Katalogy mezitím neupravujte, jinak už je nejde připojit najednou a složku nastavíte ručně.
+
+**Když něco nesedí:**
+
+- **Chybí odpovídající katalogová záloha.** Najděte soubor `.rhbackup`, jehož název a čas popis zálohy uvádí. Na názvu nezáleží, Archivist pozná pravou podle obsahu. Bez ní obnovíte jen obrázky.
+- **Záloha médií se na konci odmítla.** Během ní se změnil katalog nebo obrázek. Vytvořte novou katalogovou zálohu a spusťte ji znovu, zkopírované obrázky se nekopírují podruhé.
+- **Záloha je neúplná.** Náhled i historie vyjmenují, co v ní chybí. Obrázky z ní obnovíte, společně s katalogy ne.
+- **Obnova neskončila.** V Nastavení je **Dokončit** a **Uklidit…**. Úklid maže jen vlastní nedokončená data. Když už byla část souborů na místě, zůstanou a ve složce přibude `OBNOVA NENÍ ÚPLNÁ.txt`.
+- **Úložiště má poškozená data.** Zprávu ukáže **Ověřit úložiště…**. Vraťte poškozený objekt z kopie úložiště. Když ji nemáte, přesuňte ho mimo úložiště a spusťte zálohu znovu. Pokud originál ještě existuje, uloží se znovu. Poškozené a dotčené zálohy nejde obnovit, ostatní ano.
+- **Složka úložiště chybí.** Připojte disk nebo síť. Nastavení zůstává a nic se nezakládá znovu.
+
+Soubory v úložišti ručně neupravujte ani nemažte. Celou složku můžete zkopírovat jinam, kopie je rovnocenné úložiště. Uspořádání a kontrakty popisuje [AR-07B](ARCHIVIST_AR07B.md).
 
 ## Jednosměrná migrace katalogu XML v14 → v15
 

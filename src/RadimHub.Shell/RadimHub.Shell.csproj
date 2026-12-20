@@ -26,7 +26,7 @@
 </ItemGroup>
 <PropertyGroup Condition="'$(ArchivistCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);ARCHIVIST_CANDIDATE</DefineConstants>
-  <ArchivistCandidateRoot Condition="'$(ArchivistCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\ar07a\data</ArchivistCandidateRoot>
+  <ArchivistCandidateRoot Condition="'$(ArchivistCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\ar07b\data</ArchivistCandidateRoot>
 </PropertyGroup>
 <ItemGroup Condition="'$(ArchivistCandidate)' == 'true'">
   <AssemblyMetadata Include="ArchivistCandidateRoot" Value="$(ArchivistCandidateRoot)" />

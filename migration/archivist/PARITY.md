@@ -56,6 +56,8 @@ Zdroj: PostcardCollector 1.7.0, commit `fd444d55`, čteno ze zdrojů. README a c
 
 **Mimo matici, AR-07a:** 1.7.0 zálohu katalogu neměla, uživatel si ukládal exporty. Nativní modul je součástí Backup V2 (D `BackupTests`, U `SettingsWork`, `SettingsLayout`, `OpeningAfterRestore`, integrační `--archivist-backup`). Původní obrázky v záloze nejsou, viz [AR-07a](../../docs/ARCHIVIST_AR07A.md).
 
+**Mimo matici, AR-07b:** verzovanou zálohu a obnovu originálů 1.7.0 neměla. Je to schválené rozšíření R4, režim B (D `MediaBackupTests`, `MediaRestoreTests`, U `MediaBackupWork`, `MediaBackupRuns`, `MediaBackupLayout`, integrační `--archivist-backup`, kandidát `--archivist-published`), viz [AR-07b](../../docs/ARCHIVIST_AR07B.md). Skutečný NAS NOT RUN.
+
 Stav P-33 až P-36 z AR-06b je v tabulce map níže. Ostatní položky jsou nezahájené.
 
 ## Galerie a hledání

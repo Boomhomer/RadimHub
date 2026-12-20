@@ -270,7 +270,7 @@ Náročnost je orientační na škále projektu do 10, nejde o čas. Číslován
 | **AR-06a** | Náhledy, velké zobrazení, párování, diagnostika, přejmenování podle R3 | Sbírka v řádu GB bez zásahu do originálů, paměť pod stanovenou mezí | AR-05a, R3 | Výkon dekódování | 5 |
 | **AR-06b** | Mapa, výběr polohy, editor směru | P-33 až P-36, podmínky OSM | AR-05a | Vlastní ovládací prvek | 5 |
 | **AR-06c** | Tisk štítků a záznamu | Zkušební strana na skutečné tiskárně do 1 mm | AR-05a | Okraje tiskárny | 4 |
-| **AR-07** | AR-07a: Backup V2 pro katalog a obnova ([hotovo](ARCHIVIST_AR07A.md)). AR-07b: verzovaná záloha médií, neschválena | Obnova na čistém profilu, výpadek při zrcadlení, originály beze změny | AR-04, AR-06a, R4 | Úpravy sdílených stránek zálohy | 5 |
+| **AR-07** | AR-07a: Backup V2 pro katalog a obnova ([hotovo](ARCHIVIST_AR07A.md)). AR-07b: verzovaná záloha médií ([hotovo na syntetických datech](ARCHIVIST_AR07B.md)) | Obnova na čistém profilu, výpadek při zrcadlení, originály beze změny | AR-04, AR-06a, R4 | Úpravy sdílených stránek zálohy | 5 |
 | **AR-08** | Kvalifikace podle matice, místní ověření skutečné sbírky | 47 existujících a 1 částečná položka prošly nebo mají schválenou výjimku | vše | Rozdíly skutečných dat | 4 |
 | **AR-09** | Regrese, verze, vydání | Samostatné schválení | AR-08 | Malé | 2 |
 

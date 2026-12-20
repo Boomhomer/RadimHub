@@ -300,6 +300,7 @@ internal sealed partial class ArchivistWorkspace
     private void SaveLook()
     {
         _remember.Stop();
+        if (_mediaWork.Busy && !_closingGallery) { Remember(); return; } // a size of the cards must not spoil a running backup of the media
         if (!_store.RememberGallery(new(_gallery.Percent, _query.Sort, _gallery.AsList)) && !_closingGallery) Remember(); // a backup or a rename has the catalogues now
     }
 

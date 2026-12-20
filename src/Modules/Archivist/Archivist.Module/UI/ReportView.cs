@@ -48,7 +48,11 @@ internal sealed class ReportView : Panel
         _text.Name = name + "Text";
         _text.AccessibleName = accessibleName;
         _text.ContentsResized += (_, e) => { _content = e.NewRectangle.Height; Fit(); };
-        _text.HandleCreated += (_, _) => Scrollbars(_text, _dark);
+        _text.HandleCreated += (_, _) =>
+        {
+            Scrollbars(_text, _dark);
+            _text.BeginInvoke(() => { if (!IsDisposed) Render(); }); // a text given before the window exists loses its colours and sizes
+        };
         Controls.Add(_text);
         _backdrop = new WorkspaceBackdrop(this, ArchivistModule.Id);
     }

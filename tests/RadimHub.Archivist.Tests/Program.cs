@@ -21,6 +21,7 @@ internal static partial class Program
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
             if (File.Exists(Path.Combine(folder.FullName, "RadimHub.slnx"))) { _kit = Path.Combine(folder.FullName, "migration", "archivist"); break; }
         if (args.Contains("--bench")) { Bench(work); return 0; }
+        if (args.FirstOrDefault(a => a.StartsWith("--bench-media=", StringComparison.Ordinal)) is { } media) { MediaBench(work, int.Parse(media[14..], System.Globalization.CultureInfo.InvariantCulture), 2560L << 20); return 0; } // 2.5 GiB
         if (args.FirstOrDefault(a => a.StartsWith("--save-profile=", StringComparison.Ordinal)) is { } profile) { SaveProfile(work, profile[15..]); return 0; }
 
         (string Name, Action Run)[] tests = [.. DocumentTests, .. ImportTests, .. PathTests, .. MediaTests, .. LegacyTests, .. ReviewTests, .. StoreTests, .. SaveSafetyTests, .. SearchTests, .. EditTests, .. WorkflowTests, .. StatsTests, .. ImageLayerTests, .. MapGeoTests, .. LabelPrintTests, .. BackupTests, .. TurnTests, .. JournalTests, .. MediaBackupTests, .. MediaRestoreTests];

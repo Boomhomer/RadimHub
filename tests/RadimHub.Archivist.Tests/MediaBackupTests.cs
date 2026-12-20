@@ -24,6 +24,7 @@ internal static partial class Program
         ("AR-07B index: used only for an unchanged file outside the window on a drive with exact times", IndexRules),
         ("AR-07B check: damaged, missing, orphaned and unknown things are reported, every object is read once, nothing changes", RepositoryVerified),
         ("AR-07B paths: collisions, leftovers of R3, links and overlaps stop the backup", DangerousPlaces),
+        ("AR-07B status: says what is on the disk now, of the own catalogues only; an archive counts only by its identity", StatusTruth),
         ("AR-07B paths: a repository on a network path, also when it is another name of a local folder", NetworkRepository)
     ];
 
@@ -59,7 +60,7 @@ internal static partial class Program
             return id;
         }
 
-        public string Archive() => ArchiveOf(Profile, At("katalogy", $"z{++_archives}.rhbackup"));
+        public string Archive() => ArchiveOf(Profile, At("katalogy", $"{Path.GetFileName(Profile)}-{++_archives}.rhbackup"));
         public MediaPlan Prepare(string? archive = null, bool full = false, MediaHooks? hooks = null) => MediaBackup.Prepare(Store, Repository, archive ?? Archive(), full, hooks ?? Later);
         public MediaBackupResult Run(MediaPlan plan, bool incomplete = false, MediaHooks? hooks = null, CancellationToken token = default) => MediaBackup.Run(Store, plan, plan.Id, incomplete, hooks ?? Later, null, token);
         public MediaBackupResult Backup(bool full = false) => Run(Prepare(full: full));
@@ -127,6 +128,15 @@ internal static partial class Program
             Refused("notEmpty", () => MediaRepository.Create(At(foreign)));
             Equal(before, Snapshot(At(foreign)), "a foreign folder changed");
         }
+        // A copy made by a tool that leaves out empty folders is still the same repository. Without its contents it is damaged.
+        Directory.CreateDirectory(At("kopie", "objects", "sha256")); Directory.CreateDirectory(At("kopie", "snapshots"));
+        File.Copy(At("nove", "repository.json"), At("kopie", "repository.json"));
+        string copied = Snapshot(At("kopie"));
+        Equal((RepositoryState.Ready, id), (MediaRepository.Look(At("kopie")).State, MediaRepository.Look(At("kopie")).Id), "a copy without the empty folder");
+        Check(Snapshot(At("kopie")) == copied && !Directory.Exists(At("kopie", "staging")), "looking changed the copy");
+        Check(MediaBackup.Verify(Store(), At("kopie")).Healthy, "a check of the copy");
+        Directory.Delete(At("kopie", "snapshots"));
+        Equal(RepositoryState.Damaged, MediaRepository.Look(At("kopie")).State, "a copy without the snapshots");
         byte[] index = File.ReadAllBytes(At("nove", "repository.json"));
         string text = Encoding.UTF8.GetString(index);
         File.WriteAllText(At("nove", "repository.json"), text.Replace(id, new string('a', 32), StringComparison.Ordinal));
@@ -382,7 +392,7 @@ internal static partial class Program
         string fresh = album.Archive(), again = album.Archive();
         var first = album.Run(album.Prepare(fresh)).Snapshot;
         Equal(first.CatalogBackup.Fingerprint, album.Run(album.Prepare(again)).Snapshot.CatalogBackup.Fingerprint, "the same state in two archives");
-        Equal(("z2.rhbackup", fresh), (first.CatalogBackup.HintName, first.CatalogBackup.HintPath), "the hint");
+        Equal(("modul-2.rhbackup", fresh), (first.CatalogBackup.HintName, first.CatalogBackup.HintPath), "the hint");
         // The fingerprint agrees, but it is another backup.
         Check(first.CatalogBackup.Matches(MediaBackup.ReadArchive(fresh)) && !first.CatalogBackup.Matches(MediaBackup.ReadArchive(again)) && !first.CatalogBackup.Matches(MediaBackup.ReadArchive(archive)), "identity");
         Directory.CreateDirectory(At("presunuto"));
@@ -419,7 +429,7 @@ internal static partial class Program
         During("catalogsUnavailable", "finish", () => File.WriteAllText(journal, "{}"), () => File.Delete(journal));
         During("writeBlocked", "finish", () => restoring = true, () => restoring = false);
         File.WriteAllText(journal, "{}");
-        Refused("catalogsUnavailable", () => album.Prepare(At("katalogy", "z1.rhbackup")));
+        Refused("catalogsUnavailable", () => album.Prepare(At("katalogy", "modul-1.rhbackup")));
         File.Delete(journal);
         // The originals: a change before the reading, between it and the end, a new file, another folder, the same length and time.
         Put("foto/a.jpg", "A nové"); Put("foto/b.jpg", "BB nové"); // contents that no earlier attempt has stored, so they are really read
@@ -675,6 +685,46 @@ internal static partial class Program
         Check(album.Backup() is { Snapshot.Complete: true, NewObjects: 1 }, "healed"); // the refused attempts stored the other two
         File.Delete(Path.Combine(album.Repository, "snapshots", new string('b', 32) + ".json"));
         Check(album.Verify().Healthy && album.Store.Local.MediaCheck(MediaRepository.Look(album.Repository).Id!)!.Healthy, "healthy again");
+    }
+
+    private static void StatusTruth()
+    {
+        var album = new Album();
+        Put("foto/a.jpg", "A"); Put("foto/b.jpg", "B"); album.Catalog("K", "foto", "a.jpg", "b.jpg");
+        Equal((RepositoryState.Ready, 0, true), (MediaStatus.Read(album.Store).Look.State, MediaStatus.Read(album.Store).Snapshots.Count, MediaStatus.Read(album.Store).LastComplete == null), "nothing yet");
+        string archive = album.Archive();
+        var complete = album.Run(album.Prepare(archive)).Snapshot;
+        File.Delete(At("foto", "b.jpg"));
+        var partial = album.Run(album.Prepare(), incomplete: true).Snapshot;
+        // Another profile with the same repository has made none of them.
+        var other = new Album("modul2"); Put("foto2/c.jpg", "C"); other.Catalog("Jiný", "foto2", "c.jpg");
+        Check(MediaStatus.Read(other.Store) is { LastComplete: null, LastIncomplete: null, Snapshots.Count: 2 }, "backups of another profile are not its own");
+        var foreign = other.Backup().Snapshot;
+        Check(MediaStatus.Read(album.Store) is { Check: null } read && read.LastComplete?.Id == complete.Id && read.LastIncomplete?.Id == partial.Id && read.Snapshots[0].Snapshot?.Id == foreign.Id, "the last own ones");
+
+        Equal(archive, MediaStatus.FindArchive(album.Store, complete), "the archive at its place");
+        string moved = Path.Combine(New("jinde"), "jiný název.rhbackup");
+        File.Move(archive, moved);
+        Check(MediaStatus.FindArchive(album.Store, complete) == null, "an archive that is gone");
+        // Another one under the same name is not it, neither found nor given by hand.
+        File.Copy(album.Archive(), archive);
+        Check(MediaStatus.FindArchive(album.Store, complete) == null, "another archive of the same name");
+        Refused("notPaired", () => MediaStatus.RememberArchive(album.Store, complete, archive));
+        MediaStatus.RememberArchive(album.Store, complete, moved);
+        Equal(moved, MediaStatus.FindArchive(new CatalogStore(album.Profile), complete), "the one that the user found, also after a restart");
+        File.WriteAllText(moved, "poškozený");
+        Check(MediaStatus.FindArchive(album.Store, complete) == null, "a damaged archive");
+
+        // The result of the check speaks until the next one; a repository that went away hides the old success.
+        File.WriteAllText(album.ObjectAt(Sha("A")), "X");
+        Check(!album.Verify().Healthy && MediaStatus.Read(album.Store).Check is { Healthy: false } note && note.Damaged.Contains(Sha("A")), "the damage is remembered");
+        File.WriteAllText(album.ObjectAt(Sha("A")), "A");
+        Check(album.Verify().Healthy && MediaStatus.Read(album.Store).Check is { Healthy: true }, "repaired");
+        Directory.Move(album.Repository, album.Repository + "-pryc");
+        Check(MediaStatus.Read(album.Store) is { Look.State: RepositoryState.Missing, LastComplete: null, Check: null, Snapshots.Count: 0 }, "a repository that went away");
+
+        Check(MediaStatus.RepositoryProblem(album.Store, New("foto/uvnitř")) != null && MediaStatus.RepositoryProblem(album.Store, New("modul/uvnitř")) != null && MediaStatus.RepositoryProblem(album.Store, At()) != null, "an overlap");
+        Check(MediaStatus.RepositoryProblem(album.Store, New("vedle")) == null && MediaStatus.RepositoryProblem(album.Store, At("neni")) == null, "a free place");
     }
 
     private static void DangerousPlaces()

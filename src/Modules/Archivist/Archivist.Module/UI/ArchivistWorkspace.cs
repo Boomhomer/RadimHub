@@ -16,14 +16,14 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal const int ListMinimum = 240, DetailMinimum = 300, SinglePane = 700;
 
     private readonly CatalogStore _store;
-    private readonly ModuleWork _work;
+    private readonly ModuleWork _work, _mediaWork;
     private readonly ToolTip _tips = new();
     private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly ModuleSidebar _sidebar;
     private readonly ModuleSidebarStack _navigation = new() { Padding = new(0, 4, 0, 0) };
     private readonly ModuleNavigationItem _catalogItem = new("Katalog", "\uE8A9") { Name = "ArchivistNavCatalog" };
     private readonly ModuleNavigationItem _diagnosticsItem = new("Diagnostika", "\uE9D9") { Name = "ArchivistNavDiagnostics" };
-    private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze. Obrázky se nezálohují.", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _footer = new() { Name = "ArchivistDevelopment", Text = "Vývojová verze", Font = new Font("Segoe UI", 9f), UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
     private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
     private readonly TableLayoutPanel _header = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 12, 16, 8) };
     private readonly Label _title = new() { Name = "ArchivistTitle", Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = false, Height = 28, AutoEllipsis = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -58,7 +58,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     public ArchivistWorkspace(CatalogStore store, ITaskService tasks)
     {
         _store = store;
-        _work = new(tasks);
+        (_work, _mediaWork) = (new(tasks), new(tasks));
         _gallery = new(_selection);
         Name = "ArchivistWorkspace";
         SuspendLayout(); // a layout before the controls are in place would use up the automatic scaling
@@ -145,7 +145,8 @@ internal sealed partial class ArchivistWorkspace : UserControl
 
     /// <summary>Why the tab has to stay open, or null.</summary>
     public string? CloseRefusal => _dialog ? "Archivist má otevřené dialogové okno. Dokončete ho nebo zavřete."
-        : _work.Busy ? "Archivist ještě dokončuje operaci s katalogem." : null;
+        : _work.Busy ? "Archivist ještě dokončuje operaci s katalogem."
+        : _mediaWork.Busy ? "Archivist ještě pracuje s médii. Počkejte na konec, nebo operaci přerušte v Nastavení." : null;
 
     /// <summary>Nothing new may start: an operation runs, a dialog waits for its answer, or data are being restored.</summary>
     private bool Blocked => _work.Busy || _dialog || _frozen;
@@ -170,6 +171,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         else if (gone) { if (last != null) ShowNotice($"Naposledy otevřený katalog „{CatalogText.OneLine(last, 60)}“ v tomto profilu už není. Otevřete jiný.", error: false); }
         else if (last != null && names.Count == 0 && _store.Problem == null) ShowNotice($"Naposledy otevřený katalog „{CatalogText.OneLine(last, 60)}“ v tomto profilu už není. Není tu teď žádný katalog.", error: false);
         else if (last != null) await Open(last);
+        if (!IsDisposed && !_frozen) RemindRestore();
     }
 
     /// <summary>
@@ -179,7 +181,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     /// </summary>
     internal bool TryFreeze()
     {
-        if (Blocked || DraftDirty) return false;
+        if (Blocked || _mediaWork.Busy || DraftDirty) return false;
         _frozen = true;
         _openMenu?.Close();
         _rememberLater = _remember.Enabled;
