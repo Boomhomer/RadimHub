@@ -407,4 +407,5 @@ Průběh: první plný běh odhalil dva nepřevedené testy (pořadí patičky, 
   1. Přepracování katalogové karty pohlednice podle nového grafického návrhu. Návrh v repozitáři zatím není; rozsah se schválí samostatně.
   2. Tři nevyřešené nálezy k místům a párování médií z review a praktického testování. Jejich přesné znění v repozitáři zatím zapsané není; doplní se z reportu review před další opravou.
   3. Objasnění změny `Shell/settings.json` v ostrém profilu (zápis 21. 12. 2026 v 15:00:54). Ostatní data ostrého profilu se po 11:09 nezměnila. Testovací kód, který `settings.json` zapisuje, používá izolované kořeny; příčina neověřena.
+  4. Prezentační detail pohlednice podle [schváleného vizuálního návrhu 21. 12. 2026](HERITAGE_DETAIL_DESIGN.md) (nahrazuje rozložení detailu z RV-05). Realizace samostatně ke schválení.
 - Dále platí NOT RUN a známá omezení výše. Vydání 1.2.0 vyžaduje nové nezávislé review, praktické schválení uživatelem, schválení verzí a changelogu.

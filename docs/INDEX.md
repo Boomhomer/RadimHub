@@ -211,6 +211,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [ARCHIVIST_AR09](ARCHIVIST_AR09.md)
 - [ARCHIVIST_AUDIT](ARCHIVIST_AUDIT.md)
 - [ARCHIVIST_ROADMAP](ARCHIVIST_ROADMAP.md)
+- [HERITAGE_DETAIL_DESIGN](HERITAGE_DETAIL_DESIGN.md) – prezentační detail pohlednice, schválený vizuální návrh, nerealizováno
 
 ### Připravované projekty
 
