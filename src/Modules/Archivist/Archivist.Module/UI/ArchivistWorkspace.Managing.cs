@@ -15,7 +15,7 @@ internal sealed partial class ArchivistWorkspace
 
     private const int MostPlaceBytes = 16 << 20;
     private readonly ModuleNavigationItem _collectionsItem = new("Kolekce", "\uE8B7") { Name = "ArchivistNavCollections" };
-    private readonly ModuleNavigationItem _wishlistItem = new("Wishlist", "\uEB51") { Name = "ArchivistNavWishlist" };
+    private readonly ModuleNavigationItem _wishlistItem = new("Hledám", "\uEB51") { Name = "ArchivistNavWishlist" };
     private readonly ModuleNavigationItem _tagsItem = new("Štítky", "\uE8EC") { Name = "ArchivistNavTags" };
     private readonly ModuleNavigationItem _placesItem = new("Místa", "\uE707") { Name = "ArchivistNavPlaces" };
     private readonly ModuleNavigationItem _statsItem = new("Statistiky", "\uE9D2") { Name = "ArchivistNavStats" };
@@ -51,17 +51,14 @@ internal sealed partial class ArchivistWorkspace
 
     private void BuildManaging()
     {
-        _collectionsItem.Click += (_, _) => Navigate(Place.Collections);
-        _wishlistItem.Click += (_, _) => ShowWishlist();
-        _tagsItem.Click += (_, _) => Navigate(Place.Tags);
-        _placesItem.Click += (_, _) => Navigate(Place.Places);
+        _collectionsItem.Click += (_, _) => _ = NavigateGuarded(Place.Collections);
+        _wishlistItem.Click += (_, _) => { if (!Blocked && !_editing) ShowWishlist(); else if (_editing) _ = LeaveForWishlist(); };
+        _tagsItem.Click += (_, _) => _ = NavigateGuarded(Place.Tags);
+        _placesItem.Click += (_, _) => _ = NavigateGuarded(Place.Places);
         _statsItem.Click += (_, _) => _ = NavigateGuarded(Place.Stats);
         _statsView.DrillDownRequested += apply => _ = DrillDownFromStats(apply);
 
         _collections.Tool("ArchivistCollectionNew", "Nová kolekce…", 132, () => _ = NewCollection(), primary: true);
-        _collections.Action("ArchivistCollectionOpen", "Zobrazit záznamy", 136, c => ShowCollection((CollectionInfo)c));
-        _collections.Action("ArchivistCollectionEdit", "Upravit…", 90, c => _ = EditCollection((CollectionInfo)c));
-        _collections.Action("ArchivistCollectionDelete", "Smazat…", 90, c => _ = DeleteCollection((CollectionInfo)c), deletes: true);
 
         _tagOrder = _tagPage.Tool("ArchivistTagOrder", "Podle počtu", 112, () => { _tagsByCount = !_tagsByCount; ShowManager(); });
         _tagPage.Action("ArchivistTagRename", "Přejmenovat…", 120, t => _ = RenameTag((TagInfo)t), t => ((TagInfo)t).Records > 0);
@@ -81,10 +78,10 @@ internal sealed partial class ArchivistWorkspace
         _selectPage.Click += (_, _) => { _selection.Select(PageIds()); _gallery.Invalidate(); ShowFoot(); };
         _acquired.Click += (_, _) => _ = MarkAcquired();
         _source.Click += (_, _) => { if (SourceOf(ShownEntry?.Item) is { } link) Visit(link); };
-        _tips.SetToolTip(_batch, "Upravit vybrané záznamy, přidat je do kolekce nebo do Wishlistu");
+        _tips.SetToolTip(_batch, "Upravit vybrané záznamy, přidat je do kolekce nebo mezi hledané");
         _tips.SetToolTip(_selectPage, "Přidat do výběru jen záznamy zobrazené stránky");
         _tips.SetToolTip(_selectAll, "Vybrat všechny záznamy, které odpovídají hledání a filtrům, na všech stránkách (Ctrl+A)");
-        _tips.SetToolTip(_acquired, "Odebrat z Wishlistu. Poznámka a zdroj zůstanou.");
+        _tips.SetToolTip(_acquired, "Odebrat z hledaných. Poznámka a zdroj zůstanou.");
     }
 
     // ---- Pages ----------------------------------------------------------------------------------------------------------
@@ -95,7 +92,10 @@ internal sealed partial class ArchivistWorkspace
         if (_catalog == null && place != Place.Settings && _place != Place.Settings) return;
         if (_place == Place.Map && place != Place.Map) LeaveMap();
         if (_place == Place.Settings && place != Place.Settings) _settingsPage?.Stop();
+        LeaveCollection();
         bool wishlist = place == Place.Catalog && _place == Place.Catalog && _query.Wanted == true;
+        _paneOpen = false;
+        _aside = _origin = null;
         _place = place;
         ShowManager();
         ShowState();
@@ -106,20 +106,16 @@ internal sealed partial class ArchivistWorkspace
     }
 
     /// <summary>The Wishlist is the gallery of wanted records, so the search, the detail and the bulk changes are the same.</summary>
+    private async Task LeaveForWishlist() { if (await LeaveDraft()) ShowWishlist(); }
+
     internal void ShowWishlist()
     {
         if (_catalog == null) return;
-        if (_place != Place.Catalog) Navigate(Place.Catalog);
+        if (_place != Place.Catalog || _paneOpen || Collection != null) Navigate(Place.Catalog);
         Ask(_query.Reset() with { Wanted = true });
-        ShowNavigation();
+        ShowState();
     }
 
-    private void ShowCollection(CollectionInfo collection)
-    {
-        Navigate(Place.Catalog);
-        Ask(_query.Reset() with { InCollections = [collection.Id] });
-        _gallery.Focus();
-    }
 
     /// <summary>Navigates to a page after deciding any unfinished draft.</summary>
     internal async Task<bool> NavigateGuarded(Place place)
@@ -143,11 +139,11 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowNavigation()
     {
-        bool open = _catalog != null, wishlist = _place == Place.Catalog && _query.Wanted == true;
-        _catalogItem.IsSelected = !open && _place != Place.Settings || _place == Place.Catalog && !wishlist;
+        bool open = _catalog != null, wishlist = _place == Place.Catalog && Collection == null && _query.Wanted == true;
+        _catalogItem.IsSelected = !open && _place != Place.Settings || _place == Place.Catalog && !wishlist && Collection == null;
         _mapItem.IsSelected = open && _place == Place.Map;
         _wishlistItem.IsSelected = open && wishlist;
-        _collectionsItem.IsSelected = open && _place == Place.Collections;
+        _collectionsItem.IsSelected = open && (_place == Place.Collections || Collection != null);
         _tagsItem.IsSelected = open && _place == Place.Tags;
         _placesItem.IsSelected = open && _place == Place.Places;
         _printItem.IsSelected = open && _place == Place.Labels;
@@ -280,7 +276,7 @@ internal sealed partial class ArchivistWorkspace
         menu.Add("ArchivistBatchUncollect", "Odebrat z kolekce…", () => _ = UncollectSelected(), enabled: member);
         menu.Add("ArchivistBatchCover", "Nastavit jako titulní záznam kolekce…", () => _ = CoverSelected(), enabled: member && _selection.Count == 1);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Add("ArchivistBatchWant", "Přidat do Wishlistu…", () => _ = WantSelected(true), enabled: ready);
+        menu.Add("ArchivistBatchWant", "Přidat mezi hledané…", () => _ = WantSelected(true), enabled: ready);
         menu.Add("ArchivistBatchAcquire", "Označit jako získané…", () => _ = WantSelected(false), enabled: ready);
         menu.Items.Add(new ToolStripSeparator());
         menu.Add("ArchivistBatchRenameImages", "Sjednotit názvy obrázků vybraných (R3)…", () => _ = OpenRenameImagesAsync(RenameScope.SelectedRecords), enabled: ready);
@@ -309,7 +305,7 @@ internal sealed partial class ArchivistWorkspace
 
     private CollectionInfo? PickCollection(string title, string ok, string hint, IReadOnlyList<PickCollectionDialog.Choice> choices, out bool created)
     {
-        using var dialog = new PickCollectionDialog(_look, title, hint, choices, ok, _query.InCollections is [var only] ? only : null);
+        using var dialog = new PickCollectionDialog(_look, title, hint, choices, ok, Collection?.Id ?? (_query.InCollections is [var only] ? only : null));
         var result = Ask(dialog);
         created = result == DialogResult.OK && dialog.Chosen is { Collection: null };
         return result == DialogResult.OK ? dialog.Chosen?.Collection : null;
@@ -379,19 +375,19 @@ internal sealed partial class ArchivistWorkspace
         if (await Ready() is not { } open || _selection.Count == 0) return;
         var plan = BulkPlan.Create(SelectedItems(), new() { Wanted = wanted });
         int same = plan.Selected - plan.Changed - plan.Kept;
-        if (plan.Changed == 0) { ShowNotice(wanted ? "Všechny vybrané záznamy už ve Wishlistu jsou." : "Žádný z vybraných záznamů ve Wishlistu není.", error: false); return; }
-        string[] facts = [$"{(wanted ? "Do Wishlistu přibude" : "Z Wishlistu zmizí")} {CatalogText.Records(plan.Changed)}.", .. same > 0 ? [$"{(wanted ? "Už v něm je" : "Není v něm")} {CatalogText.Records(same)}, beze změny."] : Array.Empty<string>(),
+        if (plan.Changed == 0) { ShowNotice(wanted ? "Všechny vybrané záznamy už mezi hledanými jsou." : "Žádný z vybraných záznamů mezi hledanými není.", error: false); return; }
+        string[] facts = [$"{(wanted ? "Na seznam hledaných přibude" : "Ze seznamu hledaných zmizí")} {CatalogText.Records(plan.Changed)}.", .. same > 0 ? [$"{(wanted ? "Už v něm je" : "Není v něm")} {CatalogText.Records(same)}, beze změny."] : Array.Empty<string>(),
             .. plan.Kept > 0 ? [$"{CatalogText.Records(plan.Kept)} má příznak v neobvyklé podobě, zůstane beze změny."] : Array.Empty<string>()];
-        if (Confirm(wanted ? "Přidat do Wishlistu" : "Označit jako získané", Scope(), facts, "Poznámka a zdroj Wishlistu zůstanou, ostatní údaje se nemění.", wanted ? "Přidat" : "Označit", destructive: false))
-            await ApplyPlan(open, plan, "Wishlist", "Ukládám Wishlist");
+        if (Confirm(wanted ? "Přidat mezi hledané" : "Označit jako získané", Scope(), facts, "Poznámka a zdroj hledaného exempláře zůstanou, ostatní údaje se nemění.", wanted ? "Přidat" : "Označit", destructive: false))
+            await ApplyPlan(open, plan, "Hledám", "Ukládám seznam hledaných");
     }
 
     internal async Task MarkAcquired()
     {
         if (ShownEntry is not { } shown || await Ready() is not { } open || _index!.Search.Find(shown.Id) is not { } entry) return;
         var plan = BulkPlan.Create([entry.Item], new() { Wanted = false });
-        if (plan.Changed > 0 && await Change(open, "Wishlist", "Ukládám Wishlist", $"získáno, ID {CatalogText.OneLine(entry.Id, 60)}", c => c.Apply(plan, DateTimeOffset.UtcNow)))
-            ShowNotice($"{CatalogText.Title(entry.Item)} už není ve Wishlistu. Poznámka a zdroj zůstaly v záznamu.", error: false);
+        if (plan.Changed > 0 && await Change(open, "Hledám", "Ukládám seznam hledaných", $"získáno, ID {CatalogText.OneLine(entry.Id, 60)}", c => c.Apply(plan, DateTimeOffset.UtcNow)))
+            ShowNotice($"{CatalogText.Title(entry.Item)} už není mezi hledanými. Poznámka a zdroj zůstaly v záznamu.", error: false);
     }
 
     /// <summary>The stored source of a wanted record, only when it is a web page. Nothing else is ever opened.</summary>
@@ -407,7 +403,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _acquired.Visible = ShownEntry?.Item.IsWishlist == true;
         _source.Visible = SourceOf(ShownEntry?.Item) != null;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
+        BarOrder.Keep(_paneTools, _back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     // ---- Tags -------------------------------------------------------------------------------------------------------------

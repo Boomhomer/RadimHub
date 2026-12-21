@@ -46,8 +46,15 @@ internal sealed class ThumbnailManager : IDisposable
     }
 
     public event Action<string>? Ready;
+    internal event Action? RefreshSource;
 
-    public int CachedBitmapCount => _lru.Count;
+    internal long CachedBytes { get; private set; }
+    internal const long MemoryLimit = 96L * 1024 * 1024;
+    // TryDecodeBitmap detaches into a 32-bit bitmap, so stride is exactly four bytes per pixel.
+    private static long Bytes(Bitmap? bitmap) => bitmap == null ? 0 : 4L * bitmap.Width * bitmap.Height;
+
+    internal bool Pending => _inFlight.Count > 0;
+    public int CachedBitmapCount => _entries.Values.Count(e => e.Bitmap != null);
 
     /// <summary>Cancels all in-flight thumbnail requests (e.g. when switching gallery page or filter), keeping already decoded LRU bitmaps.</summary>
     public void CancelPending()
@@ -63,6 +70,7 @@ internal sealed class ThumbnailManager : IDisposable
     public void InvalidateStamps()
     {
         if (_disposed) return;
+        RefreshSource?.Invoke();
         foreach (var entry in _entries.Values)
             entry.CheckedTickCount = 0;
     }
@@ -75,6 +83,8 @@ internal sealed class ThumbnailManager : IDisposable
             entry.Bitmap?.Dispose();
         _entries.Clear();
         _lru.Clear();
+        CachedBytes = 0;
+        if (!_disposed) RefreshSource?.Invoke();
     }
 
     public static string KeyFor(string catalogName, string? mediaFolder, string relativePath, string? embeddedSignature, int maxEdge) =>
@@ -125,7 +135,9 @@ internal sealed class ThumbnailManager : IDisposable
         if (_inFlight.Add(key))
         {
             var token = _scopeCts.Token;
-            _ = LoadAsync(key, catalogName, mediaFolder, relativePath, embeddedDataUrl, maxEdge, token);
+            // Even a hit on disk reads the stamp, bytes and bitmap before the first incomplete await.
+            // Start the whole lookup off the painting thread, including the fast path.
+            _ = Task.Run(() => LoadAsync(key, catalogName, mediaFolder, relativePath, embeddedDataUrl, maxEdge, token), token);
         }
 
         return (null, ImageLoadStatus.Ready, true);
@@ -156,6 +168,7 @@ internal sealed class ThumbnailManager : IDisposable
         {
             PostUi(() =>
             {
+                if (_disposed || token.IsCancellationRequested) return;
                 _inFlight.Remove(key);
                 if (_entries.TryGetValue(key, out var e)) e.CheckedTickCount = Environment.TickCount64;
             });
@@ -214,7 +227,7 @@ internal sealed class ThumbnailManager : IDisposable
         CommitResultOnUi(key, bmp, status, srcLen, srcTicks, token);
     }
 
-    private static Bitmap? TryDecodeBitmap(DecodedImage result)
+    internal static Bitmap? TryDecodeBitmap(DecodedImage result)
     {
         if (!result.Succeeded || result.Bytes == null) return null;
         try
@@ -234,6 +247,7 @@ internal sealed class ThumbnailManager : IDisposable
             _inFlight.Remove(key);
             if (_entries.TryGetValue(key, out var prev))
             {
+                CachedBytes -= Bytes(prev.Bitmap);
                 prev.Bitmap?.Dispose();
                 if (prev.LruNode != null) _lru.Remove(prev.LruNode);
             }
@@ -247,12 +261,10 @@ internal sealed class ThumbnailManager : IDisposable
                 SourceWriteTicks = srcTicks,
                 CheckedTickCount = Environment.TickCount64
             };
-            if (bmp != null)
-            {
-                entry.LruNode = _lru.AddFirst(key);
-                EvictIfNeeded();
-            }
             _entries[key] = entry;
+            CachedBytes += Bytes(bmp);
+            entry.LruNode = _lru.AddFirst(key);
+            EvictIfNeeded();
             Ready?.Invoke(key);
         }, () => bmp?.Dispose());
     }
@@ -270,12 +282,15 @@ internal sealed class ThumbnailManager : IDisposable
 
     private void EvictIfNeeded()
     {
-        while (_lru.Count > _maxItems && _lru.Last is { } tail)
+        while ((_lru.Count > _maxItems || CachedBytes > MemoryLimit) && _lru.Last is { } tail)
         {
             string victim = tail.Value;
             _lru.RemoveLast();
             if (_entries.Remove(victim, out var entry))
+            {
+                CachedBytes -= Bytes(entry.Bitmap);
                 entry.Bitmap?.Dispose();
+            }
         }
     }
 

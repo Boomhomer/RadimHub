@@ -81,14 +81,19 @@ internal static partial class ArchivistTests
             var search = Find<TextBox>(page, "ArchivistCollectionsSearch");
             search.Text = "ZLUTOUCKE"; Application.DoEvents(); Check(page.Shown.Count() == 1, "search");
             search.Text = "nic takového"; Application.DoEvents();
-            Check(!page.Shown.Any() && Told(page.Detail).StartsWith("Nic nenalezeno", StringComparison.Ordinal) && !Find<Control>(page, "ArchivistCollectionDelete").Visible, "nothing found");
+            Check(!page.Shown.Any() && Told(page.Detail).StartsWith("Nic nenalezeno", StringComparison.Ordinal) && !Find<CollectionPortfolio>(page, "CollectionPortfolio").Controls.OfType<Button>().Any(), "nothing found");
             Key(search, Keys.Escape); Check(page.Shown.Count() == 3, "Esc");
+            void CollectionAction(string action)
+            {
+                using var menu = view.BuildCollectionMenu((CollectionInfo)page.Selected!.Item);
+                Menu(menu, action);
+            }
             Row(page, "Žluťoučké město");
-            asked = Answers(session, Named("Žluté město", "Popis")); Press(view, "ArchivistCollectionEdit"); session.Settle(); asked();
+            asked = Answers(session, Named("Žluté město", "Popis")); CollectionAction("EditCollection"); session.Settle(); asked();
             Check(page.Selected!.First == "Žluté město" && Told(page.Detail).Contains("Popis: Popis", StringComparison.Ordinal), "edited " + Told(page.Detail));
             // The same values and a closed dialog write nothing.
             string before = Catalogs(env);
-            asked = Answers(session, Named("Žluté město", "Popis")); Press(view, "ArchivistCollectionEdit"); session.Settle(); asked();
+            asked = Answers(session, Named("Žluté město", "Popis")); CollectionAction("EditCollection"); session.Settle(); asked();
             asked = Answers(session, On<CollectionDialog>(_ => { })); Press(view, "ArchivistCollectionNew"); session.Settle(); asked();
             Check(before == Catalogs(env), "no change was written");
 
@@ -116,16 +121,16 @@ internal static partial class ArchivistTests
             Check(Members(view, "Vzorov") == "P000007,P000001" && Named(view, "Vzorov").Cover == null && view.Catalog!.Catalog.Items.Count() == 6, "removed");
 
             // From the collection to its records and, after deleting it, back to a question without it.
-            view.Navigate(ArchivistWorkspace.Place.Collections); Row(page, "Vzorov"); Press(view, "ArchivistCollectionOpen"); Answered(session);
-            Check(view.Shown == ArchivistWorkspace.Place.Catalog && view.Selection.Results.Count == 2 && Chips(view).Contains("Vzorov", StringComparison.Ordinal), "records of the collection " + Chips(view));
+            view.Navigate(ArchivistWorkspace.Place.Collections); Row(page, "Vzorov"); CollectionAction("OpenCollection"); Answered(session);
+            Check(view.Shown == ArchivistWorkspace.Place.Catalog && view.Selection.Results.Count == 2 && Find<Label>(view, "ArchivistTitle").Text.Contains("Vzorov", StringComparison.Ordinal) && view.Selection.Results[0].Id == "P000007", "records of the collection " + Chips(view));
             view.Navigate(ArchivistWorkspace.Place.Collections); Row(page, "Vzorov");
             view.Store.Hooks = FailingDisk;
             before = Catalogs(env);
-            asked = Answers(session, Yes); Press(view, "ArchivistCollectionDelete"); session.Settle();
+            asked = Answers(session, Yes); CollectionAction("DeleteCollection"); session.Settle();
             Check(asked().Contains("Členství v ní ztratí 2 záznamy", StringComparison.Ordinal) && before == Catalogs(env) && page.Shown.Any(r => r.First == "Vzorov") && view.NoticeText!.Contains("nepodařilo uložit", StringComparison.Ordinal), "a failed deletion " + view.NoticeText);
             view.Store.Hooks = null;
             asked = Answers(session, On<ConfirmDialog>(d => { Check(ReferenceEquals(d.AcceptButton, Find<FluentButton>(d, "ArchivistConfirmCancel")), "Enter deletes"); Press(d, "ArchivistConfirmOk"); }));
-            Press(view, "ArchivistCollectionDelete"); session.Settle(); asked();
+            CollectionAction("DeleteCollection"); session.Settle(); asked();
             Check(page.Shown.All(r => r.First != "Vzorov") && page.Selected != null && view.Query.Active.Count == 0 && view.Selection.Results.Count == 6, "deleted " + Chips(view));
         }
         using (var session = new Session(env))
@@ -178,6 +183,7 @@ internal static partial class ArchivistTests
             view.Navigate(true); wishlist.PerformClick(); Answered(session);
             Check(view.Gallery.Visible && wishlist.IsSelected && !all.IsSelected && view.Selection.Results.Select(r => r.Id).SequenceEqual(["P000007"]) && view.Selection.Current == "P000007", "the Wishlist");
             Uri? opened = null; view.OpenLink = link => opened = link;
+            Key(view.Gallery, Keys.Enter);
             Press(view, "ArchivistSource"); Check(opened?.AbsoluteUri == "https://example.org/nabidka?id=1&x=2", "source " + opened);
             // The fields in the form; an address that is no web page is stored but never opened.
             view.StartEdit();
@@ -486,7 +492,7 @@ internal static partial class ArchivistTests
                             if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{button.Text} does not fit at {state}");
                         }
                         int search = Find<TextBox>(page, page.Name + "Search").Width;
-                        Check(page.Detail.Height >= 150 * scale && search >= 100 * scale, $"too small at {state}: {page.Detail.Size}, search {search}");
+                        Check((place == ArchivistWorkspace.Place.Collections ? page.Height : page.Detail.Height) >= 150 * scale && search >= 100 * scale, $"too small at {state}: {page.Detail.Size}, search {search}");
                         if (captured) Capture(session.Shell, $"ar05b-{place.ToString().ToLowerInvariant()}-{suffix}");
                     }
                     view.Navigate(false); view.Gallery.Focus(); Key(view.Gallery, Keys.Control | Keys.A); Application.DoEvents();
@@ -513,7 +519,7 @@ internal static partial class ArchivistTests
                 asked = Answers(session, On<ConfirmDialog>(d => Shot(d, "want"))); session.Await(view.WantSelected(true)); asked();
                 asked = Answers(session, On<CollectionDialog>(d => Shot(d, "collection"))); session.Await(view.NewCollection()); asked();
                 view.Navigate(ArchivistWorkspace.Place.Collections); Row(view.CollectionPage, "Vzorov");
-                asked = Answers(session, On<ConfirmDialog>(d => Shot(d, "delete-collection"))); Press(view, "ArchivistCollectionDelete"); asked();
+                asked = Answers(session, On<ConfirmDialog>(d => Shot(d, "delete-collection"))); Menu(view.BuildCollectionMenu((CollectionInfo)view.CollectionPage.Selected!.Item), "DeleteCollection"); asked();
                 view.Navigate(ArchivistWorkspace.Place.Tags); Row(view.TagPage, "kostel");
                 asked = Answers(session, On<RenameTagDialog>(d => { Find<TextBox>(d, "ArchivistRenameTagName").Text = "náměstí"; Shot(d, "rename"); })); Press(view, "ArchivistTagRename"); asked();
                 asked = Answers(session, On<TagStyleDialog>(d => Shot(d, "style"))); Press(view, "ArchivistTagLook"); asked();

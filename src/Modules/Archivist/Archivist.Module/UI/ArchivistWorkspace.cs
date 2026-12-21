@@ -59,6 +59,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _store = store;
         (_work, _mediaWork) = (new(tasks), new(tasks));
         _gallery = new(_selection);
+        _profile = new(_detail) { Dock = DockStyle.Fill };
         Name = "ArchivistWorkspace";
         SuspendLayout(); // a layout before the controls are in place would use up the automatic scaling
         AutoScaleDimensions = new(96, 96);
@@ -79,6 +80,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildEditing();
         BuildManaging();
         BuildMediaLayer();
+        BuildPortfolio();
         BuildMapLayer();
         BuildPrintLayer();
         BuildSettings();
@@ -100,8 +102,8 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _tips.SetToolTip(_menu, "Otevřít, importovat, založit nebo exportovat katalog");
         _tips.SetToolTip(_reload, "Otevřít katalog znovu z disku (F5)");
 
-        _catalogItem.Click += (_, _) => Navigate(false);
-        _diagnosticsItem.Click += (_, _) => Navigate(true);
+        _catalogItem.Click += (_, _) => _ = NavigateGuarded(Place.Catalog);
+        _diagnosticsItem.Click += (_, _) => _ = NavigateGuarded(Place.Diagnostics);
         _menu.Click += (_, _) => ShowMenu();
         _welcomeOpen.Click += async (_, _) => await OpenOther();
         _welcomeImport.Click += (_, _) => ImportFile();
@@ -212,6 +214,16 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         if (Blocked) return base.ProcessCmdKey(ref msg, keyData);
         if (EditingKey(keyData)) return true;
+        if (_paneOpen && !_editing && _place == Place.Catalog && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
+        {
+            ReturnToGallery();
+            return true;
+        }
+        if (Collection != null && !_editing && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
+        {
+            BackToCollections();
+            return true;
+        }
         switch (keyData)
         {
             case Keys.Control | Keys.O: _ = OpenOther(); return true;
@@ -446,7 +458,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
-        if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
+        if (!same) { _collectionId = null; _catalogResults = []; _catalogSelection = []; _catalogCurrent = null; _place = Place.Catalog; _paneOpen = _warningsOnly = false; _aside = _origin = null; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
         ShowDiagnostics();
         ShowMedia();
         _filters.Fill(done.Index.Search);
@@ -491,6 +503,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _diagnostics.Visible = open && _place == Place.Diagnostics;
         ShowLate(ref _settingsPage, MakeSettingsPage, _place == Place.Settings);
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
+        ScopeHeader();
         ArrangePanes();
         ShowTools();
         ShowNavigation();

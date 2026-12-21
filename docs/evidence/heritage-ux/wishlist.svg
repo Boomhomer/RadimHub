@@ -1,0 +1,326 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" font-family="Segoe UI"><title>Heritage · wishlist · Návrh HER-UX-02 – není snímek implementace</title>
+<rect x="0" y="0" width="1280" height="860" rx="0" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<rect x="0" y="52" width="232" height="774" rx="0" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<path d="M19 34V18L37 34V18" stroke="#0078D4" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" fill="none"/>
+<text x="46" y="31" fill="#18243A" font-size="15" font-weight="700" text-anchor="start">Radim</text>
+<text x="90" y="31" fill="#0078D4" font-size="15" font-weight="700" text-anchor="start">Nexus</text>
+<path d="M150 14v24" stroke="#BDC8DC" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="177" y="31" fill="#52617C" font-size="14" font-weight="400" text-anchor="start">⌂   Domů</text>
+<rect x="254" y="9" width="130" height="34" rx="6" fill="#ECF0FA" stroke="none" stroke-width="1"/>
+<rect x="264" y="18" width="18" height="14" rx="2" fill="none" stroke="#B0452A" stroke-width="1"/>
+<path d="M265 20l8 6 8-6" stroke="#B0452A" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="292" y="31" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="start">Heritage</text>
+<text x="361" y="31" fill="#52617C" font-size="16" font-weight="400" text-anchor="start">×</text>
+<rect x="264" y="41" width="110" height="2" rx="6" fill="#B0452A" stroke="none" stroke-width="1"/>
+<text x="1172" y="32" fill="#52617C" font-size="17" font-weight="400" text-anchor="start">☷     ⚙     ⓘ</text>
+<rect x="0" y="826" width="1280" height="34" rx="0" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="20" y="848" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">●   Připraveno</text>
+<text x="718" y="848" fill="#B0452A" font-size="13.33" font-weight="700" text-anchor="middle">Návrh HER-UX-02 – není snímek implementace</text>
+<text x="1146" y="848" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">Běžící úlohy:  0</text>
+<g transform="translate(50 84) scale(1) rotate(-7)">
+<rect x="0" y="0" width="118" height="76" rx="5" fill="#ECF0FA" stroke="#B0452A" stroke-width="2"/>
+</g>
+<g transform="translate(62 92) scale(1) rotate(0)">
+<rect x="0" y="0" width="114" height="68" rx="5" fill="#FFE2D8" stroke="#B0452A" stroke-width="2"/>
+<path d="M59 8v52M11 16h36M11 27h31M11 38h34M11 49h17M68 43h36M68 53h29" stroke="#B0452A" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/>
+<rect x="78" y="8" width="26" height="24" rx="2" fill="none" stroke="#B0452A" stroke-width="2"/>
+<circle cx="81" cy="22" r="10" fill="#B0452A"/>
+</g>
+<path d="M45 163v-9h10M178 83h8v-9" stroke="#B0452A" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<circle cx="45" cy="164" r="3" fill="#B0452A"/>
+<circle cx="186" cy="73" r="3" fill="#B0452A"/>
+<text x="16" y="202" fill="#18243A" font-size="17.33" font-weight="700" text-anchor="start">Heritage</text>
+<text x="16" y="224" fill="#52617C" font-size="12" font-weight="400" text-anchor="start">Katalog pohlednic a dokumentů</text>
+<g transform="translate(26 254) scale(1) rotate(0)">
+<path d="M1 1h7v7H1zM11 1h7v7h-7zM1 11h7v7H1zM11 11h7v7h-7z" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="268" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Katalog</text>
+<g transform="translate(26 300) scale(1) rotate(0)">
+<path d="M1 4l6-3 6 3 5-3v14l-5 3-6-3-6 3zM7 1v14M13 4v14" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="314" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Mapa</text>
+<g transform="translate(26 346) scale(1) rotate(0)">
+<path d="M1 5h17v12H1zM3 2h13M5 9h9" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="360" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Kolekce</text>
+<rect x="14" y="380" width="204" height="42" rx="6" fill="#ECF0FA" stroke="#BDC8DC" stroke-width="1"/>
+<rect x="14" y="386" width="3" height="30" rx="6" fill="#B0452A" stroke="none" stroke-width="1"/>
+<g transform="translate(26 392) scale(1) rotate(0)">
+<path d="M9 17L2 10C-3 3 5-2 9 5C14-2 22 3 17 10Z" stroke="#B0452A" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="406" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="start">Hledám</text>
+<g transform="translate(26 438) scale(1) rotate(0)">
+<path d="M1 10l9-9h8v8l-9 9zM14 5h.2" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="452" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Štítky</text>
+<g transform="translate(26 484) scale(1) rotate(0)">
+<path d="M9 18Q-4 3 9 1Q22 3 9 18M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="498" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Místa</text>
+<g transform="translate(26 530) scale(1) rotate(0)">
+<path d="M4 6V1h11v5M4 14H1V6h17v8h-3M4 11h11v7H4z" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="544" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Tisk štítků</text>
+<g transform="translate(26 576) scale(1) rotate(0)">
+<path d="M1 1v17h17M6 14V9M11 14V4M16 14V7" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="590" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Statistiky</text>
+<g transform="translate(26 622) scale(1) rotate(0)">
+<path d="M1 10h4l3-7 4 13 3-6h3" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="636" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Diagnostika</text>
+<g transform="translate(26 668) scale(1) rotate(0)">
+<path d="M9 1a8 8 0 1 0 .1 0M9 6a3 3 0 1 0 .1 0" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="682" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Nastavení</text>
+<text x="248" y="88" fill="#18243A" font-size="17.33" font-weight="700" text-anchor="start">Hledám do sbírky</text>
+<text x="429" y="87" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">2 exempláře</text>
+<rect x="788" y="64" width="326" height="36" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1"/>
+<text x="800" y="87" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Hledat mezi exempláři…</text>
+<rect x="1124" y="64" width="112" height="36" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="1180" y="87" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="middle">Filtry   ⌄</text>
+<rect x="244" y="124" width="491" height="651" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<rect x="256" y="136" width="467" height="48" rx="6" fill="#B0452A" stroke="none" stroke-width="1"/>
+<text x="489" y="168" fill="#FFFFFF" font-size="21" font-weight="700" text-anchor="middle">WANTED</text>
+<rect x="256" y="196" width="467" height="280" rx="3" fill="#ECF0FA" stroke="none" stroke-width="1"/>
+<g transform="translate(256.16666666666663 196) scale(1.2962962962962963) rotate(0)">
+<rect x="0" y="0" width="360" height="216" rx="0" fill="#fff1d2" stroke="#b19e80" stroke-width="1"/>
+<rect x="7" y="7" width="346" height="187" rx="0" fill="#829eb9" stroke="none" stroke-width="1"/>
+<circle cx="259.2" cy="45" r="24" fill="#ffe6ac"/>
+<path d="M14 24h93.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M26 34h87.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M38 44h81.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M50 54h75.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M7 124L100.80000000000001 56 169.2 99 284.40000000000003 43 353 106V194H7Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#527882"/>
+<path d="M7 151Q144 80 353 130V194H7Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<rect x="7" y="145" width="346" height="49" rx="0" fill="#5c8c96" stroke="none" stroke-width="1"/>
+<g transform="translate(9 119) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="28" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(47 102) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="45" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(85 115) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="32" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(123 98) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="49" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(161 111) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="36" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(199 94) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="53" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(237 107) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="40" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(275 90) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="57" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(313 103) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="44" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(232 21) scale(1) rotate(0)">
+<rect x="0" y="54" width="45" height="83" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<rect x="32" y="54" width="13" height="83" rx="0" fill="#d49b58" stroke="none" stroke-width="1"/>
+<path d="M-3 54L13 31 21 3 28 31 48 54Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M21 0v11M17 5h8" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<circle cx="16" cy="71" r="10" fill="#45433c"/>
+<circle cx="16" cy="71" r="8" fill="#fff1d2"/>
+<path d="M16 65v6l5 3" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+<rect x="5" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="15" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="25" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="11" y="115" width="13" height="22" rx="5" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<path d="M17 162h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M30 165h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M43 168h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M56 171h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M69 174h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M82 177h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M95 180h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M108 183h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M121 186h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<g transform="translate(205 154) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(220 159) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(235 164) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(250 154) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(265 159) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(280 164) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(16 188) scale(1) rotate(0)">
+<path d="M0 0v-65" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -74l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -60l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -46l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -32l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(30 188) scale(1) rotate(0)">
+<path d="M0 0v-55" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -64l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -50l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -36l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -22l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(325 188) scale(1) rotate(0)">
+<path d="M0 0v-55" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -64l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -50l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -36l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -22l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(341 188) scale(1) rotate(0)">
+<path d="M0 0v-65" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -74l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -60l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -46l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -32l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<text x="180" y="209" fill="#45433c" font-size="10" font-weight="600" text-anchor="middle">NÁBŘEŽÍ</text>
+</g>
+<text x="260" y="509" fill="#18243A" font-size="17.33" font-weight="700" text-anchor="start">Vzorov – nábřeží v létě</text>
+<text x="260" y="536" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">P000015   ·   Pohlednice   ·   cca 1924</text>
+<rect x="260" y="553" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="307" y="569.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<rect x="360" y="553" width="78" height="24" rx="6" fill="#ECF0FA" stroke="#BDC8DC" stroke-width="1"/>
+<text x="399" y="569.5" fill="#18243A" font-size="12" font-weight="600" text-anchor="middle">Litografie</text>
+<path d="M260 599h459" stroke="#BDC8DC" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="260" y="632" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">Zdroj</text>
+<text x="366" y="632" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">example.org/vzorov</text>
+<text x="260" y="664" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">Poznámka</text>
+<text x="366" y="664" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Hledám vydání s bílým okrajem.</text>
+<rect x="260" y="716" width="128" height="36" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="324" y="739" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="middle">Otevřít profil</text>
+<rect x="519" y="716" width="200" height="36" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="619" y="739" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="middle">Označit jako získané…</text>
+<rect x="745" y="124" width="491" height="651" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<rect x="757" y="136" width="467" height="48" rx="6" fill="#B0452A" stroke="none" stroke-width="1"/>
+<text x="990" y="168" fill="#FFFFFF" font-size="21" font-weight="700" text-anchor="middle">WANTED</text>
+<rect x="757" y="196" width="467" height="280" rx="3" fill="#ECF0FA" stroke="none" stroke-width="1"/>
+<g transform="translate(972.5 298) scale(1) rotate(0)">
+<rect x="0" y="0" width="36" height="29" rx="3" fill="none" stroke="#52617C" stroke-width="1.5"/>
+<path d="M4 24l9-10 7 6 6-5 6 9" stroke="#52617C" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<circle cx="25" cy="8" r="3" fill="#52617C"/>
+</g>
+<text x="990.5" y="354" fill="#52617C" font-size="13.33" font-weight="600" text-anchor="middle">Bez snímku</text>
+<text x="761" y="509" fill="#18243A" font-size="17.33" font-weight="700" text-anchor="start">Hledaná pohlednice</text>
+<text x="761" y="536" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">P000007   ·   Pohlednice   ·   Vzorov</text>
+<rect x="761" y="553" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="808" y="569.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<path d="M761 599h459" stroke="#BDC8DC" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="761" y="632" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">Zdroj</text>
+<text x="867" y="632" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">example.org/nabidka?id=1&amp;x=2</text>
+<text x="761" y="664" fill="#52617C" font-size="13.33" font-weight="400" text-anchor="start">Poznámka</text>
+<text x="867" y="664" fill="#18243A" font-size="13.33" font-weight="400" text-anchor="start">Nabídka na burze</text>
+<rect x="761" y="716" width="128" height="36" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="825" y="739" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="middle">Otevřít profil</text>
+<rect x="1020" y="716" width="200" height="36" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1"/>
+<text x="1120" y="739" fill="#18243A" font-size="13.33" font-weight="600" text-anchor="middle">Označit jako získané…</text>
+</svg>

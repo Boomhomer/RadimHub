@@ -36,6 +36,14 @@ internal sealed partial class ArchivistWorkspace
     private CatalogQuery _query = new();
     private CancellationTokenSource? _asking;
     private CatalogItem? _shown;
+    private readonly RecordProfile _profile;
+    private readonly RecordProfile _preview = new(null) { Dock = DockStyle.Right, Visible = false };
+    private readonly FluentButton _earlier = new() { Name = "ProfilePrevious", Text = "‹", AccessibleName = "Předchozí záznam", Size = new(42, 34) };
+    private readonly FluentButton _later = new() { Name = "ProfileNext", Text = "›", AccessibleName = "Další záznam", Size = new(42, 34) };
+    private readonly FluentButton _more = new() { Text = "•••", AccessibleName = "Další akce záznamu", Size = new(56, 34) };
+    private readonly Label _scaleText = new() { AutoSize = true, Margin = new(0, 8, 8, 0) };
+    private (string? Id, int Offset, Size Size) _anchor;
+    private string? _origin;
     private bool _showFilters, _paneOpen, _settling, _narrow;
 
     internal GalleryView Gallery => _gallery;
@@ -48,7 +56,7 @@ internal sealed partial class ArchivistWorkspace
     private bool GalleryShown => _index is { Records: > 0 } && _place == Place.Catalog;
 
     /// <summary>In a narrow window the form needs the place of the search, which has nothing to show next to it anyway.</summary>
-    private bool ToolsShown => GalleryShown && !(_narrow && _editing);
+    private bool ToolsShown => GalleryShown && !_paneOpen && !_editing;
 
     private void ShowTools()
     {
@@ -71,7 +79,7 @@ internal sealed partial class ArchivistWorkspace
 
         _tools.ColumnStyles.Add(new(SizeType.Percent, 100));
         _tools.ColumnStyles.Add(new(SizeType.AutoSize));
-        _options.Controls.AddRange([_filterToggle, _sort, _size, _asList]);
+        _options.Controls.AddRange([_filterToggle, _sort, _size, _scaleText, _asList]);
         _tools.Controls.Add(_search, 0, 0); _tools.Controls.Add(_options, 1, 0);
         _foot.Controls.AddRange(FootOrder);
         _left.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -80,12 +88,28 @@ internal sealed partial class ArchivistWorkspace
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.AddRange([_back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source]);
+        _paneTools.Controls.AddRange([_back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.AutoSize)); _pane.RowStyles.Add(new(SizeType.Percent, 100));
-        _pane.RowCount = 3;
-        _pane.Controls.Add(_paneTools, 0, 0); _pane.Controls.Add(_imageStrip, 0, 1); _pane.Controls.Add(_detail, 0, 2);
-        _paneHost.Controls.Add(_editor); _paneHost.Controls.Add(_pane);
+        _pane.RowStyles.Add(new(SizeType.AutoSize));
+        _pane.RowStyles.Add(new(SizeType.Percent, 100));
+        _pane.Controls.Add(_paneTools, 0, 0);
+        _pane.Controls.Add(_profile, 0, 1);
+        _paneHost.Controls.AddRange([_editor, _preview, _pane, _imageStrip]);
+        _imageStrip.Visible = false;
+        _profile.Enlarge += OpenImageViewer;
+        _earlier.Click += (_, _) => Browse(-1);
+        _later.Click += (_, _) => Browse(1);
+        _more.Click += (_, _) =>
+        {
+            if (Blocked || ShownEntry is not { } entry) return;
+            var menu = new ModuleMenu(_look);
+            menu.Add("ProfileLocation", "Poloha…", () => _ = EditGeoForRecordAsync(entry.Id, false));
+            if (_imageStrip.Slots.Count > 0) menu.Add("ProfilePrint", "Tisk…", () => PrintRecord(entry.Id));
+            menu.Add("ProfileDelete", "Smazat…", () => _ = DeleteShown());
+            OpenMenu(menu, _more, new(0, _more.Height), ToolStripDropDownDirection.BelowRight);
+        };
+        _delete.Visible = false;
+        _edit.Primary = true;
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
         _tips.SetToolTip(_size, "Velikost karet");
@@ -103,7 +127,7 @@ internal sealed partial class ArchivistWorkspace
         _filters.Asked += Ask; _chips.Asked += Ask;
         _chips.Emptied += () => _gallery.Focus();
         _sort.SelectedIndexChanged += (_, _) => { if (!_settling) { Remember(); Ask(_query with { Sort = Sorts[_sort.SelectedIndex].Sort }); } };
-        _size.ValueChanged += (_, _) => { if (!_settling) { _gallery.Arrange(_size.Value, _gallery.AsList); Remember(); } };
+        _size.ValueChanged += (_, _) => { if (!_settling) { _gallery.Arrange(_size.Value, _gallery.AsList); ShowLook(); Remember(); } };
         _asList.Click += (_, _) => { _gallery.Arrange(_gallery.Percent, !_gallery.AsList); ShowLook(); Remember(); };
         _remember.Tick += (_, _) => SaveLook();
         _gallery.Picked += (id, toggle, range) => Pick(id, toggle, range);
@@ -120,7 +144,7 @@ internal sealed partial class ArchivistWorkspace
         _next.Click += (_, _) => _gallery.GoToPage(_gallery.Page + 1);
         _selectAll.Click += (_, _) => SelectAll();
         _clear.Click += (_, _) => ClearSelection();
-        _back.Click += (_, _) => { _paneOpen = false; ArrangePanes(); _gallery.Focus(); };
+        _back.Click += (_, _) => ReturnToGallery();
         ShowLook();
     }
 
@@ -138,7 +162,7 @@ internal sealed partial class ArchivistWorkspace
         // A filter chosen before the typed text was asked takes the text along; taking everything off does not.
         if (_typing.Enabled && query.Search == _query.Search && query.Active.Count > 0) query = query with { Search = _search.Text.Trim() };
         _typing.Stop();
-        _aside = null;
+        if (!_paneOpen) _aside = null;
         if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null); // what was said about the last operation is read by now
         _query = query;
         ShowQuery();
@@ -164,18 +188,19 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>The controls say what is being asked.</summary>
     private void ShowQuery()
     {
+        if (_catalog != null && _place == Place.Catalog && Collection == null) _title.Text = _query.Wanted == true ? "Hledám do sbírky" : _catalog.Name;
         _settling = true;
         if (!_typing.Enabled && _search.Text.Trim() != _query.Search) _search.Text = _query.Search;
         _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == _query.Sort);
         _settling = false;
         ShowNavigation();
         _filters.Show(_query);
-        _chips.Show(_index?.Search, _query, ToolsShown);
+        _chips.Show(_index?.Search, _query, ToolsShown && Collection == null);
         ShowToggle();
     }
 
     /// <summary>In a narrow window the filters take the place of the gallery, so the button that leads back says how much is there.</summary>
-    private bool FiltersOnly => _narrow && _showFilters && GalleryShown && !_editing;
+    private bool FiltersOnly => _narrow && _showFilters && ToolsShown;
 
     private void ShowToggle()
     {
@@ -188,10 +213,33 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page, string? goTo = null)
     {
+        var collection = Collection;
+        if (_collectionId != null && collection == null)
+        {
+            _collectionId = null;
+            _catalogResults = [];
+            _catalogSelection = [];
+            _catalogCurrent = null;
+        }
+        if (collection != null)
+        {
+            _catalogResults = results;
+            results = collection.Members.Select(_index!.Search.Find).OfType<CatalogEntry>().ToArray();
+        }
+        _gallery.SetScope(_index!, collection == null && _query.Wanted == true, collection != null);
         _selection.Show(results);
         _selection.Go(goTo);
-        _aside = goTo != null && _selection.IndexOf(goTo) < 0 ? goTo : null;
-        _gallery.Show(_index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
+        if (_paneOpen)
+        {
+            string? keep = goTo ?? _aside;
+            _aside = keep != null && _index!.Search.Find(keep) != null ? keep : null;
+            if (ShownEntry == null) { _paneOpen = false; _origin = null; }
+        }
+        else
+        {
+            _aside = goTo != null && _selection.IndexOf(goTo) < 0 && _index!.Search.Find(goTo) != null ? goTo : null;
+        }
+        _gallery.Show(collection != null ? "Kolekce je prázdná. Přidejte záznamy přes Členství." : _index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
         ShowFoot();
         ShowToggle();
         ShowDetail();
@@ -201,6 +249,8 @@ internal sealed partial class ArchivistWorkspace
 
     /// <summary>The record of the detail. Right after a save it may be one that the filters hide from the gallery.</summary>
     private CatalogEntry? ShownEntry => _index?.Search.Find(_aside ?? _selection.Current);
+    internal string? ShownId => ShownEntry?.Id;
+    internal bool PaneOpen => _paneOpen;
     private string? _aside;
 
     internal void Pick(string id, bool toggle = false, bool range = false)
@@ -221,9 +271,38 @@ internal sealed partial class ArchivistWorkspace
     private void OpenPane()
     {
         if (_editing || ShownEntry == null) return;
-        _paneOpen = _narrow; // a wide window shows both anyway
-        ArrangePanes();
-        _detail.Box.Focus();
+        if (Blocked || Searching) return;
+        _origin = _selection.Current;
+        _anchor = _gallery.CaptureAnchor();
+        _paneOpen = true;
+        _thumbs?.CancelPending();
+        ShowDetail();
+        ShowState();
+        _back.Focus();
+    }
+
+    internal void Browse(int delta)
+    {
+        if (Blocked || !_paneOpen) return;
+        int at = _selection.IndexOf(ShownEntry?.Id);
+        if (at < 0) return;
+        int next = at + delta;
+        if (next < 0 || next >= _selection.Results.Count) return;
+        _aside = _selection.Results[next].Id;
+        ShowDetail();
+    }
+
+    private void ReturnToGallery()
+    {
+        _paneOpen = false;
+        _aside = null;
+        _selection.Go(_origin);
+        ShowState();
+        ShowDetail();
+        _gallery.Focus();
+        if (_selection.IndexOf(_origin) >= 0) _gallery.Restore(_anchor);
+        else _gallery.SelectionMoved();
+        _origin = null;
     }
 
     private void ShowDetail()
@@ -232,6 +311,8 @@ internal sealed partial class ArchivistWorkspace
         UpdateRecordCommands();
         ShowWishlistCommands();
         RefreshRecordImages();
+        _editGeo.Visible = _printRecord.Visible = false;
+        RefreshProfile();
         if (ShownEntry is { } entry)
         {
             if (ReferenceEquals(_shown, entry.Item)) return;
@@ -247,13 +328,28 @@ internal sealed partial class ArchivistWorkspace
         _detail.Show(report);
     }
 
+    private void RefreshProfile()
+    {
+        bool show = _place == Place.Catalog && _paneOpen && !_editing;
+        var entry = ShownEntry;
+        int at = _selection.IndexOf(entry?.Id);
+        _earlier.Enabled = at > 0;
+        _later.Enabled = at >= 0 && at + 1 < _selection.Results.Count;
+        string? folder = _catalog != null && (show || _editing) ? _store.MediaFolder(_catalog.Name) : null;
+        _profile.Present(_catalog, show ? entry : null, _index, folder, _imageService);
+        _preview.Width = Math.Min(LogicalToDeviceUnits(360), _main.Width / 3);
+        bool preview = _editing && _main.Width >= LogicalToDeviceUnits(900) && _editor.Draft?.IsNew == false;
+        _preview.Visible = preview;
+        _preview.Present(_catalog, preview ? entry : null, _index, folder, _imageService);
+    }
+
     private Control[] FootOrder => [_found, _previous, _page, _next, _selectPage, _selectAll, _chosen, _batch, _clear];
 
     private void ShowFoot()
     {
         if (_index == null) return;
         int count = _selection.Results.Count, start = _gallery.Page * GalleryView.PageSize;
-        _found.Text = _query.Active.Count > 0 ? $"Odpovídá {count:N0} z {_index.Records:N0}" : CatalogText.Records(count);
+        _found.Text = Collection == null && _query.Active.Count > 0 ? $"Odpovídá {count:N0} z {_index.Records:N0}" : CatalogText.Records(count);
         bool pages = _gallery.Pages > 1;
         _previous.Visible = _next.Visible = _page.Visible = pages;
         _page.Text = $"{start + 1:N0}–{start + Math.Max(0, _gallery.Count):N0}";
@@ -270,12 +366,25 @@ internal sealed partial class ArchivistWorkspace
         BarOrder.Keep(_foot, FootOrder);
     }
 
-    /// <summary>A narrow window shows either the gallery or the detail, so that both stay readable.</summary>
+    /// <summary>One full working page at a time. In a narrow window wrap the query controls.</summary>
     private void ArrangePanes()
     {
         bool narrow = _main.ClientSize.Width < LogicalToDeviceUnits(SinglePane), empty = _index is { Records: 0 };
-        _split.Panels = empty ? RatioSplitPanels.Second : !narrow ? RatioSplitPanels.Both : _paneOpen || _editing ? RatioSplitPanels.Second : RatioSplitPanels.First;
-        _back.Visible = narrow && !empty;
+        if (ShownEntry == null) _paneOpen = false;
+        _split.Panels = empty || _paneOpen || _editing ? RatioSplitPanels.Second : RatioSplitPanels.First;
+        _back.Visible = !empty;
+        _profile.Visible = !empty;
+        _paneTools.Visible = !empty;
+        _detail.Visible = !empty || !_editing;
+        if (empty && _detail.Parent != _paneHost)
+        {
+            _detail.Dock = DockStyle.Fill;
+            _paneHost.Controls.Add(_detail);
+            _detail.BringToFront();
+        }
+        else if (!empty && _detail.Parent == _paneHost) _profile.AttachReport();
+        _header.Visible = _catalog != null && (_place != Place.Catalog || !(_paneOpen || _editing) || _work.Busy);
+        RefreshProfile();
         if (narrow == _narrow) return;
         _narrow = narrow;
         _tools.SuspendLayout();
@@ -288,6 +397,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowLook()
     {
+        _scaleText.Text = $"{_gallery.Percent} %";
         _asList.Text = _gallery.AsList ? "Karty" : "Seznam";
         _asList.AccessibleName = _gallery.AsList ? "Zobrazit jako karty" : "Zobrazit jako seznam";
         _size.Enabled = !_gallery.AsList;
@@ -318,11 +428,13 @@ internal sealed partial class ArchivistWorkspace
         var tokens = _look.Tokens;
         foreach (Control surface in (Control[])[_tools, _options, _left, _foot, _pane, _paneTools, _paneHost, _size]) surface.BackColor = tokens.Canvas;
         _found.ForeColor = _page.ForeColor = tokens.Muted;
-        _chosen.ForeColor = tokens.Text;
+        _scaleText.ForeColor = _chosen.ForeColor = tokens.Text;
+        _profile.Apply(_look);
+        _preview.Apply(_look);
         _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
         _search.BackColor = _sort.BackColor = tokens.Raised;
         _search.ForeColor = _sort.ForeColor = tokens.Text;
-        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back]) _look.Apply(button, tokens.Canvas);
+        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back, _earlier, _later, _more, _portfolioBack, _membership]) _look.Apply(button, tokens.Canvas);
         _filters.ApplyTheme(_look);
         _chips.ApplyTheme(_look);
         _gallery.ApplyTheme(_look);

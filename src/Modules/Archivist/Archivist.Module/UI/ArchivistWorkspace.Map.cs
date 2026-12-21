@@ -88,10 +88,12 @@ internal sealed partial class ArchivistWorkspace
         {
             _aside = recordId;
         }
-        if (_narrow) _paneOpen = true;
+        _anchor = _gallery.CaptureAnchor();
+        _origin = _selection.Current;
+        _paneOpen = true;
         ShowDetail();
         ShowState();
-        _detail.Box.Focus();
+        _back.Focus();
     }
 
     internal async Task<bool> EditGeoForRecordAsync(string recordId, bool headingMode)

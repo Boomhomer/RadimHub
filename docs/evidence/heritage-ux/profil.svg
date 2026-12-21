@@ -1,0 +1,601 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" font-family="Segoe UI"><title>Heritage · profil · Návrh HER-UX-02 – není snímek implementace</title>
+<rect x="0" y="0" width="1280" height="860" rx="0" fill="#0B1220" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="0" y="52" width="232" height="774" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<path d="M19 34V18L37 34V18" stroke="#62BCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" fill="none"/>
+<text x="46" y="31" fill="#F3F5FF" font-size="15" font-weight="700" text-anchor="start">Radim</text>
+<text x="90" y="31" fill="#62BCFF" font-size="15" font-weight="700" text-anchor="start">Nexus</text>
+<path d="M150 14v24" stroke="#2A3B5C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="177" y="31" fill="#AFBBD3" font-size="14" font-weight="400" text-anchor="start">⌂   Domů</text>
+<rect x="254" y="9" width="130" height="34" rx="6" fill="#17243D" stroke="none" stroke-width="1"/>
+<rect x="264" y="18" width="18" height="14" rx="2" fill="none" stroke="#E9795D" stroke-width="1"/>
+<path d="M265 20l8 6 8-6" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="292" y="31" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Heritage</text>
+<text x="361" y="31" fill="#AFBBD3" font-size="16" font-weight="400" text-anchor="start">×</text>
+<rect x="264" y="41" width="110" height="2" rx="6" fill="#E9795D" stroke="none" stroke-width="1"/>
+<text x="1172" y="32" fill="#AFBBD3" font-size="17" font-weight="400" text-anchor="start">☷     ⚙     ⓘ</text>
+<rect x="0" y="826" width="1280" height="34" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="20" y="848" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">●   Připraveno</text>
+<text x="718" y="848" fill="#E9795D" font-size="13.33" font-weight="700" text-anchor="middle">Návrh HER-UX-02 – není snímek implementace</text>
+<text x="1146" y="848" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Běžící úlohy:  0</text>
+<g transform="translate(50 84) scale(1) rotate(-7)">
+<rect x="0" y="0" width="118" height="76" rx="5" fill="#17243D" stroke="#E9795D" stroke-width="2"/>
+</g>
+<g transform="translate(62 92) scale(1) rotate(0)">
+<rect x="0" y="0" width="114" height="68" rx="5" fill="#502B26" stroke="#E9795D" stroke-width="2"/>
+<path d="M59 8v52M11 16h36M11 27h31M11 38h34M11 49h17M68 43h36M68 53h29" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/>
+<rect x="78" y="8" width="26" height="24" rx="2" fill="none" stroke="#E9795D" stroke-width="2"/>
+<circle cx="81" cy="22" r="10" fill="#E9795D"/>
+</g>
+<path d="M45 163v-9h10M178 83h8v-9" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<circle cx="45" cy="164" r="3" fill="#E9795D"/>
+<circle cx="186" cy="73" r="3" fill="#E9795D"/>
+<text x="16" y="202" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Heritage</text>
+<text x="16" y="224" fill="#AFBBD3" font-size="12" font-weight="400" text-anchor="start">Katalog pohlednic a dokumentů</text>
+<rect x="14" y="242" width="204" height="42" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="14" y="248" width="3" height="30" rx="6" fill="#E9795D" stroke="none" stroke-width="1"/>
+<g transform="translate(26 254) scale(1) rotate(0)">
+<path d="M1 1h7v7H1zM11 1h7v7h-7zM1 11h7v7H1zM11 11h7v7h-7z" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="268" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Katalog</text>
+<g transform="translate(26 300) scale(1) rotate(0)">
+<path d="M1 4l6-3 6 3 5-3v14l-5 3-6-3-6 3zM7 1v14M13 4v14" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="314" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Mapa</text>
+<g transform="translate(26 346) scale(1) rotate(0)">
+<path d="M1 5h17v12H1zM3 2h13M5 9h9" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="360" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Kolekce</text>
+<g transform="translate(26 392) scale(1) rotate(0)">
+<path d="M9 17L2 10C-3 3 5-2 9 5C14-2 22 3 17 10Z" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="406" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Hledám</text>
+<g transform="translate(26 438) scale(1) rotate(0)">
+<path d="M1 10l9-9h8v8l-9 9zM14 5h.2" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="452" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Štítky</text>
+<g transform="translate(26 484) scale(1) rotate(0)">
+<path d="M9 18Q-4 3 9 1Q22 3 9 18M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="498" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Místa</text>
+<g transform="translate(26 530) scale(1) rotate(0)">
+<path d="M4 6V1h11v5M4 14H1V6h17v8h-3M4 11h11v7H4z" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="544" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Tisk štítků</text>
+<g transform="translate(26 576) scale(1) rotate(0)">
+<path d="M1 1v17h17M6 14V9M11 14V4M16 14V7" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="590" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Statistiky</text>
+<g transform="translate(26 622) scale(1) rotate(0)">
+<path d="M1 10h4l3-7 4 13 3-6h3" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="636" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Diagnostika</text>
+<g transform="translate(26 668) scale(1) rotate(0)">
+<path d="M9 1a8 8 0 1 0 .1 0M9 6a3 3 0 1 0 .1 0" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="682" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Nastavení</text>
+<rect x="248" y="64" width="144" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="320" y="87" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">←   Do katalogu</text>
+<text x="414" y="88" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Vzorov – náměstí</text>
+<text x="607" y="87" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">P000001   ·   Pohlednice   ·   cca 1912</text>
+<rect x="944" y="64" width="42" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="965" y="87" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">‹</text>
+<rect x="996" y="64" width="42" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="1017" y="87" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">›</text>
+<rect x="1048" y="64" width="118" height="36" rx="6" fill="#E9795D" stroke="#E9795D" stroke-width="1"/>
+<text x="1107" y="87" fill="#180C0A" font-size="13.33" font-weight="600" text-anchor="middle">Upravit</text>
+<rect x="1176" y="64" width="60" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="1206" y="87" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">•••</text>
+<rect x="244" y="118" width="491" height="344" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="256" y="130" width="467" height="280" rx="3" fill="#17243D" stroke="none" stroke-width="1"/>
+<g transform="translate(256.16666666666663 130) scale(1.2962962962962963) rotate(0)">
+<rect x="0" y="0" width="360" height="216" rx="0" fill="#fff1d2" stroke="#b19e80" stroke-width="1"/>
+<rect x="7" y="7" width="346" height="187" rx="0" fill="#89b7bc" stroke="none" stroke-width="1"/>
+<circle cx="259.2" cy="45" r="24" fill="#ffe6ac"/>
+<path d="M14 24h93.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M26 34h87.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M38 44h81.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M50 54h75.60000000000001" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<path d="M7 124L100.80000000000001 56 169.2 99 284.40000000000003 43 353 106V194H7Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#527882"/>
+<path d="M7 151Q144 80 353 130V194H7Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<rect x="7" y="145" width="346" height="49" rx="0" fill="#d7b887" stroke="none" stroke-width="1"/>
+<g transform="translate(9 119) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="28" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(47 102) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="45" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(85 115) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="32" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(123 98) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="49" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(161 111) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="36" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(199 94) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="53" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(237 107) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="40" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(275 90) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="57" rx="0" fill="#e1ac68" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#ad523a"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="44" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(313 103) scale(1) rotate(0)">
+<rect x="0" y="0" width="37" height="44" rx="0" fill="#d68259" stroke="none" stroke-width="1"/>
+<path d="M0 0l8-14h22l7 14Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#64493d"/>
+<rect x="6" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="6" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="16" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="5" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="18" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+<rect x="26" y="31" width="4" height="8" rx="0" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(128 21) scale(1) rotate(0)">
+<rect x="0" y="54" width="45" height="83" rx="0" fill="#fff1d2" stroke="none" stroke-width="1"/>
+<rect x="32" y="54" width="13" height="83" rx="0" fill="#d49b58" stroke="none" stroke-width="1"/>
+<path d="M-3 54L13 31 21 3 28 31 48 54Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M21 0v11M17 5h8" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<circle cx="16" cy="71" r="10" fill="#45433c"/>
+<circle cx="16" cy="71" r="8" fill="#fff1d2"/>
+<path d="M16 65v6l5 3" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+<rect x="5" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="15" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="25" y="89" width="5" height="14" rx="1" fill="#20474a" stroke="none" stroke-width="1"/>
+<rect x="11" y="115" width="13" height="22" rx="5" fill="#45433c" stroke="none" stroke-width="1"/>
+</g>
+<path d="M17 162h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M30 165h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M43 168h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M56 171h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M69 174h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M82 177h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M95 180h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M108 183h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M121 186h64.8" stroke="#fff1d2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<g transform="translate(205 154) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(220 159) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(235 164) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(250 154) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(265 159) scale(0.7) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(280 164) scale(0.95) rotate(0)">
+<circle cx="0" cy="0" r="2" fill="#45433c"/>
+<path d="M0 4v7M0 10l-2 7M0 10l3 7" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/>
+</g>
+<g transform="translate(16 188) scale(1) rotate(0)">
+<path d="M0 0v-65" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -74l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -60l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -46l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -32l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(30 188) scale(1) rotate(0)">
+<path d="M0 0v-55" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -64l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -50l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -36l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -22l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(325 188) scale(1) rotate(0)">
+<path d="M0 0v-55" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -64l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -50l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -36l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -22l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<g transform="translate(341 188) scale(1) rotate(0)">
+<path d="M0 0v-65" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/>
+<path d="M0 -74l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -60l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+<path d="M0 -46l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#305958"/>
+<path d="M0 -32l-9 24h18Z" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="0" fill="#20474a"/>
+</g>
+<text x="180" y="209" fill="#45433c" font-size="10" font-weight="600" text-anchor="middle">POZDRAV Z VZOROVA</text>
+</g>
+<text x="258" y="442" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Líc   ·   Obrazová strana</text>
+<rect x="593" y="418" width="130" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="658" y="441" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">⊕   Zvětšit</text>
+<rect x="745" y="118" width="491" height="344" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="757" y="130" width="467" height="280" rx="3" fill="#17243D" stroke="none" stroke-width="1"/>
+<g transform="translate(757.1666666666666 130) scale(1.2962962962962963) rotate(0)">
+<rect x="0" y="0" width="360" height="216" rx="0" fill="#fff1d2" stroke="#b19e80" stroke-width="1"/>
+<path d="M180 31V198M196 105h142M196 133h142M196 161h142M196 189h142" stroke="#998b70" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.8" fill="none"/>
+<text x="180" y="20" fill="#45433c" font-size="10" font-weight="700" text-anchor="middle">D O P I S N I C E</text>
+<rect x="294" y="12" width="48" height="59" rx="0" fill="#779487" stroke="#fff1d2" stroke-width="4"/>
+<rect x="299" y="17" width="38" height="49" rx="0" fill="none" stroke="#fff1d2" stroke-width="1"/>
+<circle cx="318" cy="36" r="11" fill="#fff1d2"/>
+<text x="318" y="60" fill="#fff1d2" font-size="11" font-weight="700" text-anchor="middle">5   h</text>
+<g transform="translate(280 54) scale(1) rotate(-17)">
+<circle r="30" fill="none" stroke="#45433c"/>
+<circle r="23" fill="none" stroke="#45433c"/>
+<text x="0" y="3" fill="#45433c" font-size="9" font-weight="700" text-anchor="middle">4. VII. 12</text>
+<text x="0" y="-12" fill="#45433c" font-size="7" font-weight="400" text-anchor="middle">VZOROV</text>
+<path d="M25 0q12 6 23 0t21 0" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M25 6q12 6 23 0t21 0" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<path d="M25 12q12 6 23 0t21 0" stroke="#45433c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+</g>
+<g transform="translate(16 46) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 65) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(105 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(120 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 84) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(105 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 103) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 122) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 141) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(105 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(120 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(16 160) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(105 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(203 100) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(203 128) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+<g transform="translate(203 156) scale(1) rotate(-3)">
+<g transform="translate(0 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(15 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(30 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(45 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(60 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(75 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(90 0) scale(1) rotate(0)">
+<path d="M0 1q14-18 6-5t11 1" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(105 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+<g transform="translate(120 0) scale(1) rotate(0)">
+<path d="M0 0q8-11 5-2t6-2l-4 5 9-3" stroke="#6b6053" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" fill="none"/>
+</g>
+</g>
+</g>
+<text x="759" y="442" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Rub   ·   Adresní strana</text>
+<rect x="1094" y="418" width="130" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="1159" y="441" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">⊕   Zvětšit</text>
+<text x="248" y="500" fill="#F3F5FF" font-size="13.33" font-weight="700" text-anchor="start">Součásti a strany</text>
+<rect x="403" y="477" width="155" height="36" rx="6" fill="#E9795D" stroke="#E9795D" stroke-width="1"/>
+<text x="480.5" y="500" fill="#180C0A" font-size="13.33" font-weight="600" text-anchor="middle">Líc a rub   ·   1–2</text>
+<rect x="568" y="477" width="166" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="651" y="500" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Příloha   ·   strana 3</text>
+<rect x="744" y="477" width="218" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="853" y="500" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Příloha   ·   4 nedostupná</text>
+<rect x="1124" y="477" width="112" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="1180" y="500" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Další   →</text>
+<rect x="244" y="530" width="491" height="276" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="745" y="530" width="491" height="276" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="262" y="564" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Místo a sbírka</text>
+<text x="763" y="564" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Poštovní údaje</text>
+<text x="262" y="597" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Město</text>
+<text x="382" y="597" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Vzorov (Musterstadt)</text>
+<text x="262" y="626" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Lokalita</text>
+<text x="382" y="626" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Náměstí, Vzorová země</text>
+<text x="262" y="655" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">GPS</text>
+<text x="382" y="655" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">50,1234567° N   14,7654321° E</text>
+<text x="262" y="684" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Kolekce</text>
+<text x="382" y="684" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">S0001   ·   Vzorov</text>
+<text x="763" y="597" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Stav</text>
+<text x="883" y="597" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Prošlá poštou, popsaná</text>
+<text x="763" y="626" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Odesláno</text>
+<text x="883" y="626" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">4. července 1912</text>
+<text x="763" y="655" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Známka</text>
+<text x="883" y="655" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Ano, s razítkem</text>
+<path d="M262 708h454M763 682h454" stroke="#2A3B5C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="262" y="735" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Štítky</text>
+<rect x="262" y="751" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="309" y="767.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<rect x="362" y="751" width="59" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="391.5" y="767.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">kostel</text>
+<rect x="427" y="751" width="78" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="466" y="767.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Litografie</text>
+<text x="763" y="713" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Poznámky</text>
+<text x="763" y="743" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Pohled na náměstí před přestavbou věže.</text>
+<text x="763" y="768" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Na rubu je dobře čitelné místní razítko.</text>
+</svg>

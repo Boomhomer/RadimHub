@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" font-family="Segoe UI"><title>Heritage · stitky · Návrh HER-UX-02 – není snímek implementace</title>
+<rect x="0" y="0" width="1280" height="860" rx="0" fill="#0B1220" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="0" y="52" width="232" height="774" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<path d="M19 34V18L37 34V18" stroke="#62BCFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" fill="none"/>
+<text x="46" y="31" fill="#F3F5FF" font-size="15" font-weight="700" text-anchor="start">Radim</text>
+<text x="90" y="31" fill="#62BCFF" font-size="15" font-weight="700" text-anchor="start">Nexus</text>
+<path d="M150 14v24" stroke="#2A3B5C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="177" y="31" fill="#AFBBD3" font-size="14" font-weight="400" text-anchor="start">⌂   Domů</text>
+<rect x="254" y="9" width="130" height="34" rx="6" fill="#17243D" stroke="none" stroke-width="1"/>
+<rect x="264" y="18" width="18" height="14" rx="2" fill="none" stroke="#E9795D" stroke-width="1"/>
+<path d="M265 20l8 6 8-6" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="292" y="31" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Heritage</text>
+<text x="361" y="31" fill="#AFBBD3" font-size="16" font-weight="400" text-anchor="start">×</text>
+<rect x="264" y="41" width="110" height="2" rx="6" fill="#E9795D" stroke="none" stroke-width="1"/>
+<text x="1172" y="32" fill="#AFBBD3" font-size="17" font-weight="400" text-anchor="start">☷     ⚙     ⓘ</text>
+<rect x="0" y="826" width="1280" height="34" rx="0" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="20" y="848" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">●   Připraveno</text>
+<text x="718" y="848" fill="#E9795D" font-size="13.33" font-weight="700" text-anchor="middle">Návrh HER-UX-02 – není snímek implementace</text>
+<text x="1146" y="848" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Běžící úlohy:  0</text>
+<g transform="translate(50 84) scale(1) rotate(-7)">
+<rect x="0" y="0" width="118" height="76" rx="5" fill="#17243D" stroke="#E9795D" stroke-width="2"/>
+</g>
+<g transform="translate(62 92) scale(1) rotate(0)">
+<rect x="0" y="0" width="114" height="68" rx="5" fill="#502B26" stroke="#E9795D" stroke-width="2"/>
+<path d="M59 8v52M11 16h36M11 27h31M11 38h34M11 49h17M68 43h36M68 53h29" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/>
+<rect x="78" y="8" width="26" height="24" rx="2" fill="none" stroke="#E9795D" stroke-width="2"/>
+<circle cx="81" cy="22" r="10" fill="#E9795D"/>
+</g>
+<path d="M45 163v-9h10M178 83h8v-9" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/>
+<circle cx="45" cy="164" r="3" fill="#E9795D"/>
+<circle cx="186" cy="73" r="3" fill="#E9795D"/>
+<text x="16" y="202" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Heritage</text>
+<text x="16" y="224" fill="#AFBBD3" font-size="12" font-weight="400" text-anchor="start">Katalog pohlednic a dokumentů</text>
+<g transform="translate(26 254) scale(1) rotate(0)">
+<path d="M1 1h7v7H1zM11 1h7v7h-7zM1 11h7v7H1zM11 11h7v7h-7z" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="268" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Katalog</text>
+<g transform="translate(26 300) scale(1) rotate(0)">
+<path d="M1 4l6-3 6 3 5-3v14l-5 3-6-3-6 3zM7 1v14M13 4v14" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="314" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Mapa</text>
+<g transform="translate(26 346) scale(1) rotate(0)">
+<path d="M1 5h17v12H1zM3 2h13M5 9h9" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="360" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Kolekce</text>
+<g transform="translate(26 392) scale(1) rotate(0)">
+<path d="M9 17L2 10C-3 3 5-2 9 5C14-2 22 3 17 10Z" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="406" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Hledám</text>
+<rect x="14" y="426" width="204" height="42" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="14" y="432" width="3" height="30" rx="6" fill="#E9795D" stroke="none" stroke-width="1"/>
+<g transform="translate(26 438) scale(1) rotate(0)">
+<path d="M1 10l9-9h8v8l-9 9zM14 5h.2" stroke="#E9795D" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="452" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="start">Štítky</text>
+<g transform="translate(26 484) scale(1) rotate(0)">
+<path d="M9 18Q-4 3 9 1Q22 3 9 18M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="498" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Místa</text>
+<g transform="translate(26 530) scale(1) rotate(0)">
+<path d="M4 6V1h11v5M4 14H1V6h17v8h-3M4 11h11v7H4z" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="544" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Tisk štítků</text>
+<g transform="translate(26 576) scale(1) rotate(0)">
+<path d="M1 1v17h17M6 14V9M11 14V4M16 14V7" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="590" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Statistiky</text>
+<g transform="translate(26 622) scale(1) rotate(0)">
+<path d="M1 10h4l3-7 4 13 3-6h3" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="636" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Diagnostika</text>
+<g transform="translate(26 668) scale(1) rotate(0)">
+<path d="M9 1a8 8 0 1 0 .1 0M9 6a3 3 0 1 0 .1 0" stroke="#AFBBD3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"/>
+</g>
+<text x="55" y="682" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Nastavení</text>
+<text x="248" y="88" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">Štítky</text>
+<rect x="708" y="64" width="390" height="36" rx="6" fill="#0B1220" stroke="#2A3B5C" stroke-width="1"/>
+<text x="720" y="87" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Hledat štítek…</text>
+<rect x="1108" y="64" width="128" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="1172" y="87" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Podle počtu</text>
+<rect x="244" y="122" width="406" height="678" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="660" y="122" width="576" height="678" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="264" y="157" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Název a vzhled</text>
+<text x="545" y="157" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Záznamů</text>
+<rect x="272" y="190" width="58" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="301" y="206.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Dopis</text>
+<text x="583" y="207" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">3</text>
+<rect x="272" y="250" width="74" height="24" rx="6" fill="#FFD590" stroke="#FFD590" stroke-width="1"/>
+<text x="309" y="266.5" fill="#513614" font-size="12" font-weight="600" text-anchor="middle">★  Hory</text>
+<text x="583" y="267" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">7</text>
+<rect x="272" y="310" width="59" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="301.5" y="326.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">kostel</text>
+<text x="583" y="327" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">12</text>
+<rect x="272" y="370" width="78" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="311" y="386.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Litografie</text>
+<text x="583" y="387" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">16</text>
+<rect x="272" y="430" width="60" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="302" y="446.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Mosty</text>
+<text x="583" y="447" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">5</text>
+<rect x="254" y="475" width="385" height="54" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<rect x="254" y="480" width="3" height="44" rx="6" fill="#E9795D" stroke="none" stroke-width="1"/>
+<rect x="272" y="490" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="319" y="506.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<text x="583" y="507" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">24</text>
+<rect x="272" y="550" width="82" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="313" y="566.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Panorama</text>
+<text x="583" y="567" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">7</text>
+<rect x="272" y="610" width="44" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="294" y="626.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Trh</text>
+<text x="583" y="627" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">2</text>
+<rect x="272" y="670" width="46" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="295" y="686.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Věž</text>
+<text x="583" y="687" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">3</text>
+<rect x="272" y="730" width="62" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="303" y="746.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Vzorov</text>
+<text x="583" y="747" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="end">8</text>
+<text x="684" y="161" fill="#F3F5FF" font-size="17.33" font-weight="700" text-anchor="start">náměstí</text>
+<text x="684" y="189" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Přiřazeno ke 24 záznamům</text>
+<rect x="1084" y="142" width="128" height="36" rx="6" fill="#E9795D" stroke="#E9795D" stroke-width="1"/>
+<text x="1148" y="165" fill="#180C0A" font-size="13.33" font-weight="600" text-anchor="middle">Vzhled…</text>
+<path d="M684 216h528" stroke="#2A3B5C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<rect x="684" y="244" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="731" y="260.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<text x="800" y="261" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Uložená definice</text>
+<text x="684" y="315" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Ikona</text>
+<text x="846" y="315" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">⛪</text>
+<text x="684" y="357" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Pozadí</text>
+<text x="846" y="357" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">#1b7f79</text>
+<rect x="811" y="342" width="19" height="19" rx="3" fill="#1b7f79" stroke="#2A3B5C" stroke-width="1"/>
+<text x="684" y="399" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Text</text>
+<text x="846" y="399" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">#ffffff</text>
+<rect x="811" y="384" width="19" height="19" rx="3" fill="#ffffff" stroke="#2A3B5C" stroke-width="1"/>
+<text x="684" y="441" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Okraj</text>
+<text x="846" y="441" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Výchozí</text>
+<text x="684" y="483" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">Stín textu</text>
+<text x="846" y="483" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Výchozí</text>
+<path d="M684 518h528" stroke="#2A3B5C" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" fill="none"/>
+<text x="684" y="558" fill="#F3F5FF" font-size="14" font-weight="700" text-anchor="start">Stejný vzhled na všech záznamech</text>
+<text x="684" y="589" fill="#F3F5FF" font-size="13.33" font-weight="400" text-anchor="start">Katalog, profil, galerie kolekce i hledané exempláře používají</text>
+<text x="684" y="612" fill="#AFBBD3" font-size="13.33" font-weight="400" text-anchor="start">jednu definici. Štítek bez vlastního vzhledu má neutrální barvy.</text>
+<rect x="684" y="638" width="94" height="24" rx="6" fill="#1b7f79" stroke="#1b7f79" stroke-width="1"/>
+<text x="731" y="654.5" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">⛪  náměstí</text>
+<rect x="784" y="638" width="59" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="813.5" y="654.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">kostel</text>
+<rect x="849" y="638" width="78" height="24" rx="6" fill="#17243D" stroke="#2A3B5C" stroke-width="1"/>
+<text x="888" y="654.5" fill="#F3F5FF" font-size="12" font-weight="600" text-anchor="middle">Litografie</text>
+<rect x="684" y="733" width="178" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="773" y="756" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Hledat v katalogu</text>
+<rect x="872" y="733" width="158" height="36" rx="6" fill="#111B2E" stroke="#2A3B5C" stroke-width="1"/>
+<text x="951" y="756" fill="#F3F5FF" font-size="13.33" font-weight="600" text-anchor="middle">Přejmenovat…</text>
+</svg>

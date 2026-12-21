@@ -17,7 +17,7 @@ internal static partial class CatalogText
     private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis");
     private static readonly Dictionary<string, string> Categories = Names("pre1945=Do roku 1945|communist=1945–1989|post1989=Po roce 1989|other=Ostatní");
     private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan");
-    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Ve Wishlistu|wishlistNote=Poznámka k Wishlistu|wishlistSourceUrl=Zdroj (webová adresa)");
+    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Hledám|wishlistNote=Poznámka k hledání|wishlistSourceUrl=Zdroj (webová adresa)");
     private static readonly Dictionary<string, string> Post = Names("isPosted=Odesláno|sentDate=Datum odeslání|hasStamp=Známka|isPostmarked=Razítko|isFilled=Popsáno");
     private static readonly Dictionary<string, string> Place = Names("label=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
     private static readonly Dictionary<string, string> Details = Names("sender=Odesílatel|recipient=Příjemce|sentFrom=Odesláno z|sentDate=Datum odeslání|messageText=Text|pageCount=Počet stran|envelopeIncluded=Obálka přiložena|backNote=Poznámka k rubu|" +
@@ -320,6 +320,10 @@ internal sealed class CatalogIndex
     private readonly NativeCatalog _catalog;
     public IReadOnlyList<CollectionInfo> Collections { get; }
     public IReadOnlyList<TagInfo> Tags => _tags.Value;
+    private Dictionary<string, TagStyle>? _styles;
+    public TagStyle StyleOf(string name) =>
+        (_styles ??= Tags.Where(t => t.HasStyle && !t.Unusual).ToDictionary(t => t.Name, t => t.Style, StringComparer.Ordinal))
+            .GetValueOrDefault(name, TagStyle.None);
     public IReadOnlyList<PlaceEntry> Places => _places.Value;
     public IReadOnlyList<PlaceWarning> PlaceWarnings => _warnings.Value;
     public CatalogStats Stats => _stats.Value;
