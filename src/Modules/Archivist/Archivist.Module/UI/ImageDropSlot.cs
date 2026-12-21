@@ -107,10 +107,10 @@ internal sealed class ImageDropSlot : Control
     public void ApplyTheme(DialogTheme look)
     {
         _look = look;
-        BackColor = look.Tokens.Canvas;
+        BackColor = RecordEditor.Surface(look);
         ForeColor = look.Tokens.Text;
-        look.Apply(_pick, look.Tokens.Canvas);
-        look.Apply(_undo, look.Tokens.Canvas);
+        look.Apply(_pick, BackColor);
+        look.Apply(_undo, BackColor);
         Invalidate();
     }
 
@@ -118,6 +118,8 @@ internal sealed class ImageDropSlot : Control
     private int Line => TextRenderer.MeasureText("Ágj", Font).Height;
     private Rectangle Frame => new(0, Line + Px(4), Width - 1, Math.Max(Px(40), Height - Line - Px(4) - Px(40)));
     public int PreferredHeight => Line + Px(4) + Px(132) + Px(40);
+    /// <summary>The height for a width: the frame keeps roughly the shape of a postcard.</summary>
+    public int HeightFor(int width) => Line + Px(4) + Math.Clamp(width * 3 / 5, Px(132), Px(320)) + Px(40);
 
     private void PlaceButtons()
     {

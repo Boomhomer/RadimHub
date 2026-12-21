@@ -9,6 +9,10 @@ internal sealed partial class ArchivistWorkspace
     private static readonly (string Text, CatalogSort Sort)[] Sorts = [("Podle ID", CatalogSort.Id), ("Nejnovější první", CatalogSort.NewestFirst), ("Nejstarší první", CatalogSort.OldestFirst)];
 
     private readonly TableLayoutPanel _tools = new() { Name = "ArchivistTools", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 0, 16, 4), Visible = false };
+    private readonly TableLayoutPanel _searchRow = new() { Name = "ArchivistSearchRow", AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+    // HER-12-REVIEW-FIX (FIX-02): the selection and the way to clear it are always in the top bar of the gallery.
+    private readonly FlowLayoutPanel _picked = new() { Name = "ArchivistSelectionBar", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
+    private bool _toolsInOneRow = true;
     private readonly FlowLayoutPanel _options = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
     private readonly FluentTextBox _search = new() { Name = "ArchivistSearch", AccessibleName = "Hledat v katalogu", PlaceholderText = "Hledat v názvu, místě, poznámkách, štítcích…", Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new(0, 0, 8, 4) };
     private readonly FluentButton _filterToggle = new() { Name = "ArchivistFilterToggle", Text = "Filtry", Size = new(96, 36), Margin = new(0, 0, 8, 4) };
@@ -26,8 +30,8 @@ internal sealed partial class ArchivistWorkspace
     private readonly Label _page = new() { Name = "ArchivistPage", AutoSize = true, UseMnemonic = false, Margin = new(2, 8, 2, 0) };
     private readonly FluentButton _next = new() { Name = "ArchivistNextPage", Text = "›", AccessibleName = "Další stránka", Size = new(34, 30), Margin = new(2, 2, 10, 2) };
     private readonly FluentButton _selectAll = new() { Name = "ArchivistSelectAll", Text = "Vybrat vše", Size = new(98, 30), Margin = new(2) };
-    private readonly Label _chosen = new() { Name = "ArchivistSelected", AutoSize = true, UseMnemonic = false, Margin = new(6, 8, 4, 0) };
-    private readonly FluentButton _clear = new() { Name = "ArchivistClearSelection", Text = "Zrušit výběr", Size = new(110, 30), Margin = new(2) };
+    private readonly Label _chosen = new() { Name = "ArchivistSelected", AutoSize = true, UseMnemonic = false, Margin = new(0, 10, 8, 0) };
+    private readonly FluentButton _clear = new() { Name = "ArchivistClearSelection", Text = "Zrušit výběr", Size = new(118, 36), Margin = new(0, 0, 0, 4) };
     private readonly TableLayoutPanel _pane = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
     private readonly FlowLayoutPanel _paneTools = new() { Name = "ArchivistDetailTools", AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(13, 0, 6, 0) };
     private readonly FluentButton _back = new() { Name = "ArchivistBack", Text = "‹ Galerie", Size = new(96, 34), Visible = false };
@@ -37,7 +41,6 @@ internal sealed partial class ArchivistWorkspace
     private CancellationTokenSource? _asking;
     private CatalogItem? _shown;
     private readonly RecordProfile _profile;
-    private readonly RecordProfile _preview = new(null) { Dock = DockStyle.Right, Visible = false };
     private readonly FluentButton _earlier = new() { Name = "ProfilePrevious", Text = "‹", AccessibleName = "Předchozí záznam", Size = new(42, 34) };
     private readonly FluentButton _later = new() { Name = "ProfileNext", Text = "›", AccessibleName = "Další záznam", Size = new(42, 34) };
     private readonly FluentButton _more = new() { Text = "•••", AccessibleName = "Další akce záznamu", Size = new(56, 34) };
@@ -65,6 +68,7 @@ internal sealed partial class ArchivistWorkspace
         _split.Visible = _catalog != null && _place == Place.Catalog && !FiltersOnly;
         if (ToolsShown) ShowQuery();
         else ShowNavigation();
+        ArrangeTools();
     }
 
     private void BuildGallery()
@@ -80,8 +84,13 @@ internal sealed partial class ArchivistWorkspace
 
         _tools.ColumnStyles.Add(new(SizeType.Percent, 100));
         _tools.ColumnStyles.Add(new(SizeType.AutoSize));
-        _options.Controls.AddRange([_filterToggle, _sort, _size, _scaleText, _asList]);
-        _tools.Controls.Add(_search, 0, 0); _tools.Controls.Add(_options, 1, 0);
+        _searchRow.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _searchRow.ColumnStyles.Add(new(SizeType.AutoSize));
+        _options.Controls.AddRange([_filterToggle, _sort, _size, _scaleText, _asList, _picked]);
+        _picked.Controls.AddRange([_chosen, _clear]);
+        _searchRow.Controls.Add(_search, 0, 0);
+        _tools.Controls.Add(_searchRow, 0, 0); _tools.Controls.Add(_options, 1, 0);
+        _tools.SizeChanged += (_, _) => ArrangeTools();
         _foot.Controls.AddRange(FootOrder);
         _left.ColumnStyles.Add(new(SizeType.Percent, 100));
         _left.RowStyles.Add(new(SizeType.Percent, 100)); _left.RowStyles.Add(new(SizeType.AutoSize));
@@ -95,7 +104,7 @@ internal sealed partial class ArchivistWorkspace
         _pane.RowStyles.Add(new(SizeType.Percent, 100));
         _pane.Controls.Add(_paneTools, 0, 0);
         _pane.Controls.Add(_profile, 0, 1);
-        _paneHost.Controls.AddRange([_editor, _preview, _pane, _imageStrip]);
+        _paneHost.Controls.AddRange([_editor, _pane, _imageStrip]);
         _imageStrip.Visible = false;
         _profile.Enlarge += OpenImageViewer;
         _earlier.Click += (_, _) => Browse(-1);
@@ -319,7 +328,7 @@ internal sealed partial class ArchivistWorkspace
         {
             if (ReferenceEquals(_shown, entry.Item)) return;
             _shown = entry.Item;
-            _detail.Show(CatalogText.Item(entry.Item, _index));
+            _detailReport = CatalogText.Item(entry.Item, _index);
             return;
         }
         _shown = null;
@@ -327,6 +336,7 @@ internal sealed partial class ArchivistWorkspace
         report.Title(_index.Records == 0 ? "Katalog je prázdný" : "Nic nenalezeno");
         report.Text(_index.Records == 0 ? "První záznam založí tlačítko Nový záznam. Sbírku z PostcardCollectoru 1.7.0 převede Importovat v nabídce Katalog, vždy do nového katalogu."
             : $"Katalog má {CatalogText.Records(_index.Records)}, hledání a filtrům neodpovídá žádný.");
+        _detailReport = report;
         _detail.Show(report);
     }
 
@@ -339,13 +349,9 @@ internal sealed partial class ArchivistWorkspace
         _later.Enabled = at >= 0 && at + 1 < _selection.Results.Count;
         string? folder = _catalog != null && (show || _editing) ? _store.MediaFolder(_catalog.Name) : null;
         _profile.Present(_catalog, show ? entry : null, _index, folder, _imageService);
-        _preview.Width = Math.Min(LogicalToDeviceUnits(360), _main.Width / 3);
-        bool preview = _editing && _main.Width >= LogicalToDeviceUnits(900) && _editor.Draft?.IsNew == false;
-        _preview.Visible = preview;
-        _preview.Present(_catalog, preview ? entry : null, _index, folder, _imageService);
     }
 
-    private Control[] FootOrder => [_found, _previous, _page, _next, _selectPage, _selectAll, _chosen, _batch, _clear];
+    private Control[] FootOrder => [_found, _previous, _page, _next, _selectPage, _selectAll, _batch];
 
     private void ShowFoot()
     {
@@ -362,11 +368,34 @@ internal sealed partial class ArchivistWorkspace
         _selectAll.Width = TextRenderer.MeasureText(_selectAll.Text, Font).Width + LogicalToDeviceUnits(20);
         _selectPage.Visible = pages && PageIds().Any(id => !_selection.Contains(id));
         _batch.Visible = _selection.Count > 0;
-        _chosen.Visible = _clear.Visible = count > 0;
         _clear.Enabled = _selection.Count > 0;
-        _chosen.Text = _selection.Count > 0 ? Scope() : "Vybráno: 0";
+        string chosen = _selection.Count > 0 ? Scope() : "Vybráno: 0";
+        bool longer = chosen.Length != _chosen.Text.Length;
+        _chosen.Text = chosen;
         foreach (var button in (FluentButton[])[_previous, _next, _clear]) _look.Apply(button, _look.Tokens.Canvas);
         BarOrder.Keep(_foot, FootOrder);
+        if (longer) ArrangeTools();
+    }
+
+    /// <summary>
+    /// Search, options and selection in one row when there is room, the selection at its end. Otherwise the selection is
+    /// next to the search and the options go to a second row.
+    /// </summary>
+    private void ArrangeTools()
+    {
+        // Hidden controls say they are not visible: only a bar that is seen can be measured.
+        if (!_tools.Visible || _tools.ClientSize.Width == 0) return;
+        int room = _tools.ClientSize.Width - _tools.Padding.Horizontal;
+        int options = _options.Controls.Cast<Control>().Where(c => c != _picked && c.Visible).Sum(c => c.Width + c.Margin.Horizontal);
+        int need = (_search.Visible ? LogicalToDeviceUnits(260) : 0) + options + _picked.PreferredSize.Width + _picked.Margin.Horizontal;
+        bool one = need <= room;
+        if (one == _toolsInOneRow && _picked.Parent == (one ? (Control)_options : _searchRow)) return;
+        _toolsInOneRow = one;
+        _tools.SuspendLayout();
+        if (one) { _options.Controls.Add(_picked); _options.Controls.SetChildIndex(_picked, _options.Controls.Count - 1); }
+        else _searchRow.Controls.Add(_picked, 1, 0);
+        _tools.SetCellPosition(_options, one ? new(1, 0) : new(0, 1));
+        _tools.ResumeLayout(true);
     }
 
     /// <summary>One full working page at a time. In a narrow window wrap the query controls.</summary>
@@ -378,21 +407,20 @@ internal sealed partial class ArchivistWorkspace
         _back.Visible = !empty;
         _profile.Visible = !empty;
         _paneTools.Visible = !empty;
-        _detail.Visible = !empty || !_editing;
-        if (empty && _detail.Parent != _paneHost)
+        // The text page is only for an empty catalogue; a record has its own profile with sections (FIX-03).
+        bool message = empty && !_editing;
+        if (message && _detail.Parent != _paneHost)
         {
             _detail.Dock = DockStyle.Fill;
             _paneHost.Controls.Add(_detail);
-            _detail.BringToFront();
         }
-        else if (!empty && _detail.Parent == _paneHost) _profile.AttachReport();
+        _detail.Visible = message;
+        if (message) _detail.BringToFront();
         _header.Visible = _catalog != null && (_place != Place.Catalog || !(_paneOpen || _editing) || _work.Busy);
         RefreshProfile();
         if (narrow == _narrow) return;
         _narrow = narrow;
-        _tools.SuspendLayout();
-        _tools.SetCellPosition(_options, narrow ? new(0, 1) : new(1, 0));
-        _tools.ResumeLayout(true);
+        ArrangeTools();
         ShowTools();
     }
 
@@ -429,11 +457,10 @@ internal sealed partial class ArchivistWorkspace
     private void ThemeGallery()
     {
         var tokens = _look.Tokens;
-        foreach (Control surface in (Control[])[_tools, _options, _left, _foot, _pane, _paneTools, _paneHost, _size]) surface.BackColor = tokens.Canvas;
+        foreach (Control surface in (Control[])[_tools, _searchRow, _options, _picked, _left, _foot, _pane, _paneTools, _paneHost, _size]) surface.BackColor = tokens.Canvas;
         _found.ForeColor = _page.ForeColor = tokens.Muted;
         _scaleText.ForeColor = _chosen.ForeColor = tokens.Text;
         _profile.Apply(_look);
-        _preview.Apply(_look);
         _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
         _search.BackColor = _sort.BackColor = tokens.Raised;
         _search.ForeColor = _sort.ForeColor = tokens.Text;

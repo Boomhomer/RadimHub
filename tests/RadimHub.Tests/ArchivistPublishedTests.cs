@@ -291,6 +291,7 @@ internal static partial class ArchivistTests
         for (var folder = new DirectoryInfo(Path.GetDirectoryName(typeof(ArchivistTests).Assembly.Location)!); folder != null; folder = folder.Parent)
             if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
         if (turn is 6 or 7) { AttachHeritage(evidence, turn); return; }
+        if (turn == 12) { AttachHer12Shots(evidence); return; }
         Application.Idle += Idle;
         async void Idle(object? sender, EventArgs e)
         {

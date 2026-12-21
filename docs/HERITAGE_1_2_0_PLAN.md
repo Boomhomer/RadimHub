@@ -291,3 +291,34 @@ Ověřeno na `091ee1f` + tento dokument. Release win-x64, .NET 10, 0 varování.
 2. nezávislé review.
 
 Merge do `main`, vydání, `artifacts/current` a verze vyžadují samostatný souhlas uživatele. Toto je autorské ověření, nikoli nezávislé review.
+
+## HER-12-REVIEW-FIX – opravy po nezávislém review a praktickém testování
+
+### Schválené zadání (uživatel, 21. 12. 2026)
+Výchozí auditovaný commit `45a4a79`, verdikt review **NO-GO**. Všechny bloky v jednom zadání, bez průběžného schvalování. Nepřidávat funkce, neměnit datový model ani architekturu zálohování, zachovat funkční části 1.2.0. Bez merge do `main`, změny verzí a zásahu do `artifacts/current`. Vydání podléhá novému nezávislému review a praktickému schválení uživatelem.
+
+- **FIX-01 Galerie:**
+  - rozložení ID, názvu, metadat a štítků s dostatečnými vnitřními okraji, bez překrývání;
+  - výška karet při všech měřítkách;
+  - prázdný název bez vlastního řádku;
+  - jednotně katalog, kolekce a Hledám.
+- **FIX-02 Zrušení výběru:** tlačítko v horní liště galerie. Tlačítko i počítadlo jsou trvale viditelné; bez výběru je tlačítko neaktivní. Rušení výběru napříč stránkami zůstává.
+- **FIX-03 Detail:**
+  - skutečná vizuální modernizace `RecordProfile` se zachovaným Hero Headerem;
+  - textový ReportView nahrazen sekcemi metadat bez duplicit a bez ztráty údajů;
+  - obrazová plocha efektivně využitá;
+  - žádné oříznutí, jeden svislý posuvník;
+  - navigace a akce zachované.
+- **FIX-04 Editor:**
+  - skutečná vizuální modernizace (hierarchie, sekce, rozestupy, využití plochy);
+  - líc a rub integrované v rozložení;
+  - zachované Drag & Drop, generátor názvů, editační funkce, bezpečnost konceptů a výkon RV-06.
+- **FIX-05 Kvalifikace:**
+  - testy kontrolují skutečně vykreslený obsah: oříznutí, překryvy a duplicity;
+  - krátký i dlouhý záznam, chybějící rub, dlouhý název, více štítků;
+  - světlý i tmavý motiv, DPI 100/125/150/200 %, nejmenší, běžné i maximalizované okno;
+  - cílené regrese Heritage, R3, Backup V2 a výkon editoru.
+- **Předání:**
+  - nový izolovaný kandidát Release x64 (commit, spouštěč, SHA-256);
+  - snímky přímo z kandidáta a porovnání před/po pro galerii, detail a editor;
+  - dokumentace a push.

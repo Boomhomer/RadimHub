@@ -52,10 +52,10 @@ internal static partial class ArchivistTests
             var before = Stored(env, "Sbírka");
             view.Pick(id);
             Key(view.Gallery, Keys.Enter);
-            Check(view.Detail.Visible, id + ": profile did not open");
+            Check(DetailShown(view), id + ": profile did not open");
             Find<FluentButton>(view, "ArchivistEditRecord").PerformClick();
             Application.DoEvents();
-            Check(view.Editing && view.Editor.Visible && !view.Detail.Visible && view.Editor.StatusText == "Beze změn" && !Find<FluentButton>(view, "ArchivistSave").Enabled, id + ": opening is a change " + view.Editor.StatusText);
+            Check(view.Editing && view.Editor.Visible && !DetailShown(view) && view.Editor.StatusText == "Beze změn" && !Find<FluentButton>(view, "ArchivistSave").Enabled, id + ": opening is a change " + view.Editor.StatusText);
             foreach (string field in seen) Check(Input<Control>(session, field).Visible, $"{id}: {field} is not shown");
             foreach (string field in hidden) Check(!Input<Control>(session, field).Visible, $"{id}: {field} is shown");
             CheckForm(view, "just opened " + id, 1);
@@ -73,7 +73,7 @@ internal static partial class ArchivistTests
             int at = before["catalog"]!["postcards"]!.AsArray().ToList().FindIndex(r => (string?)r!["id"] == id);
             string pointer = $"/catalog/postcards/{at}/";
             Check(!view.Editing && view.NoticeText == null && Differences(before, Stored(env, "Sbírka")) == string.Join(' ', new[] { $"Changed:{pointer}{path.Replace('.', '/')}", $"Changed:{pointer}updatedAt" }.Order(StringComparer.Ordinal)), $"{id}: {view.NoticeText} {Differences(before, Stored(env, "Sbírka"))}");
-            Check(view.Selection.Current == id && view.Detail.Visible && view.Detail.Report.ToString().Contains(value.Split('\r')[0], StringComparison.Ordinal) && view.StateText.Contains("uloženo, ID " + id, StringComparison.Ordinal), id + ": the detail after the save " + view.StateText);
+            Check(view.Selection.Current == id && DetailShown(view) && view.DetailReport.ToString().Contains(value.Split('\r')[0], StringComparison.Ordinal) && view.StateText.Contains("uloženo, ID " + id, StringComparison.Ordinal), id + ": the detail after the save " + view.StateText);
             Find<FluentButton>(view, "ArchivistBack").PerformClick();
         }
         Check(view.Catalog!.Origin == CatalogOrigin.Edited && evidence == Snapshot(Held(env)).Split('\n').Where(l => l.Contains(".source.json ", StringComparison.Ordinal) || l.Contains(".import-report.json ", StringComparison.Ordinal)).Aggregate((a, b) => a + b), "the evidence of the import changed");
@@ -159,7 +159,7 @@ internal static partial class ArchivistTests
             var view = session.View;
             session.Dialog<NameDialog>(dialog => { Find<TextBox>(dialog, "ArchivistNameBox").Text = "Nový"; Find<FluentButton>(dialog, "ArchivistNameOk").PerformClick(); });
             session.Await(view.CreateNew());
-            Check(view.Detail.Visible && view.Detail.Report.ToString().Contains("Nový záznam", StringComparison.Ordinal) && !Find<FluentButton>(view, "ArchivistEditRecord").Enabled, "an empty catalogue");
+            Check(DetailShown(view) && view.DetailReport.ToString().Contains("Nový záznam", StringComparison.Ordinal) && !Find<FluentButton>(view, "ArchivistEditRecord").Enabled, "an empty catalogue");
             string before = Snapshot(env.Module);
             // Leaving an untouched form asks nothing, Esc over a filled one asks, and none of it writes or uses up an ID.
             Find<FluentButton>(view, "ArchivistCreate").PerformClick(); Application.DoEvents();
@@ -178,15 +178,15 @@ internal static partial class ArchivistTests
                 type.SelectedIndex = type.Items.Cast<object>().ToList().FindIndex(o => o.ToString() == name);
                 Input<TextBox>(session, "title").Text = name; Input<TextBox>(session, "city").Text = "Brno";
                 Find<FluentButton>(view, "ArchivistSave").PerformClick(); session.Settle();
-                Check(!view.Editing && view.StateText.Contains("nový záznam uložen, ID P00000" + (Array.IndexOf(names, name) + 1), StringComparison.Ordinal) && view.Detail.Report.ToString().StartsWith(name, StringComparison.Ordinal) && view.Selection.Results.Count == Array.IndexOf(names, name) + 1, name + ": " + view.StateText + view.NoticeText);
+                Check(!view.Editing && view.StateText.Contains("nový záznam uložen, ID P00000" + (Array.IndexOf(names, name) + 1), StringComparison.Ordinal) && view.DetailReport.ToString().StartsWith(name, StringComparison.Ordinal) && view.Selection.Results.Count == Array.IndexOf(names, name) + 1, name + ": " + view.StateText + view.NoticeText);
             }
             // Filters that hide the new record: it is said, and its detail is shown anyway.
             Filter(session, "Type", "Faktura");
             Command(session, Keys.Control | Keys.N); Input<TextBox>(session, "title").Text = "Skrytý";
             session.Await(view.SaveDraft());
-            Check(view.Selection.Results.Count == 1 && view.NoticeText?.Contains("neodpovídá", StringComparison.Ordinal) == true && view.Detail.Report.ToString().StartsWith("Skrytý", StringComparison.Ordinal), "hidden by the filter: " + view.NoticeText);
+            Check(view.Selection.Results.Count == 1 && view.NoticeText?.Contains("neodpovídá", StringComparison.Ordinal) == true && view.DetailReport.ToString().StartsWith("Skrytý", StringComparison.Ordinal), "hidden by the filter: " + view.NoticeText);
             view.StartEdit(); Check(view.Editor.Draft?.Id == "P000006", "editing the hidden record"); session.Await(view.LeaveDraft());
-            view.Pick("P000004"); Check(view.Detail.Report.ToString().StartsWith("Faktura", StringComparison.Ordinal), "back in the gallery");
+            view.Pick("P000004"); Check(view.DetailReport.ToString().StartsWith("Faktura", StringComparison.Ordinal), "back in the gallery");
         }
         using (var session = new Session(env))
             Check(session.View.Selection.Results.Select(r => r.Item.Title).SequenceEqual(["Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis", "Skrytý"]) && session.View.Catalog!.Catalog.NextId() == "P000007", "after the restart");
@@ -243,7 +243,7 @@ internal static partial class ArchivistTests
         session.Import(env.Copy("typical.json"), "Sbírka");
         var view = session.View;
         string before = Snapshot(Held(env));
-        void Same(string what) => Check(before == Snapshot(Held(env)) && view.Editing && view.Editor.IsDirty && Input<TextBox>(session, "notes").Text == "koncept" && Input<TextBox>(session, "notes").Enabled && view.Selection.Results.Count == 6 && view.Detail.Report.ToString().Contains("První řádek", StringComparison.Ordinal), what + ": " + view.NoticeText);
+        void Same(string what) => Check(before == Snapshot(Held(env)) && view.Editing && view.Editor.IsDirty && Input<TextBox>(session, "notes").Text == "koncept" && Input<TextBox>(session, "notes").Enabled && view.Selection.Results.Count == 6 && view.DetailReport.ToString().Contains("První řádek", StringComparison.Ordinal), what + ": " + view.NoticeText);
         view.Pick("P000001"); view.StartEdit(); Input<TextBox>(session, "notes").Text = "koncept";
         foreach (var (what, hooks, message) in new (string, OutputHooks, string)[]
         {
@@ -302,7 +302,7 @@ internal static partial class ArchivistTests
             // Deleted: the neighbour takes over, the selection, counts and filters follow.
             view.Pick("P000004"); view.Pick("P000005", toggle: true); Question(yes: true);
             view.Gallery.Focus(); Key(view.Gallery, Keys.Delete); session.Settle();
-            Check(view.Selection is { Count: 1, Current: "P000007" } && view.Selection.Contains("P000004") && view.FoundText == "5 záznamů" && view.StateText.Contains("smazán záznam P000005", StringComparison.Ordinal) && view.Detail.Report.ToString().Contains("P000007", StringComparison.Ordinal), $"after the deletion {view.Selection.Current} {view.Selection.Count} {view.FoundText}");
+            Check(view.Selection is { Count: 1, Current: "P000007" } && view.Selection.Contains("P000004") && view.FoundText == "5 záznamů" && view.StateText.Contains("smazán záznam P000005", StringComparison.Ordinal) && view.DetailReport.ToString().Contains("P000007", StringComparison.Ordinal), $"after the deletion {view.Selection.Current} {view.Selection.Count} {view.FoundText}");
             view.Store.Hooks = new(Step: (step, _) => { if (step == "save") throw new IOException("simulovaná chyba"); });
             session.Await(view.DeleteShown()); Check(view.Selection.Results.Count == 5 && view.NoticeText!.Contains("nepodařilo uložit", StringComparison.Ordinal) && view.Catalog!.Catalog.Collections[0]!["postcardIds"]!.AsArray().Count == 2, "a failed deletion");
             view.Store.Hooks = null;

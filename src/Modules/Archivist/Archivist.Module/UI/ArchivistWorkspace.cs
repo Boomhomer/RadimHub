@@ -37,6 +37,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private readonly Panel _body = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly RatioSplitContainer _split = new() { Dock = DockStyle.Fill, DefaultRatio = .6, Ratio = .6, FirstMinimum = ListMinimum, SecondMinimum = DetailMinimum, SplitterName = "Dělič galerie a detailu" };
     private readonly ReportView _detail = new("ArchivistDetail", "Detail záznamu") { Dock = DockStyle.Fill };
+    private ReportText _detailReport = new();
     private readonly ReportView _diagnostics = new("ArchivistDiagnostics", "Diagnostika katalogu") { Dock = DockStyle.Fill, Visible = false };
     private readonly Panel _empty = new() { Name = "ArchivistEmpty", Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Visible = false };
     private readonly TableLayoutPanel _welcome = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Location = new(16, 16), Margin = Padding.Empty };
@@ -59,7 +60,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _store = store;
         (_work, _mediaWork) = (new(tasks), new(tasks));
         _gallery = new(_selection);
-        _profile = new(_detail) { Dock = DockStyle.Fill };
+        _profile = new() { Dock = DockStyle.Fill };
         Name = "ArchivistWorkspace";
         SuspendLayout(); // a layout before the controls are in place would use up the automatic scaling
         AutoScaleDimensions = new(96, 96);
@@ -125,6 +126,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal bool Busy => _work.Busy;
     internal bool Checking => _checking;
     internal ReportView Detail => _detail;
+    /// <summary>What the detail says: the record that is shown, or why there is none.</summary>
+    internal ReportText DetailReport => _detailReport;
+    internal RecordProfile Profile => _profile;
     internal ReportView Diagnostics => _diagnostics;
     internal string StateText => _state.Text;
     internal string? NoticeText => _notice.Visible ? _noticeText.Text : null;

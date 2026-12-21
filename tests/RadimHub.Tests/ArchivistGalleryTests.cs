@@ -72,7 +72,7 @@ internal static partial class ArchivistTests
         view.Pick("P000640", range: true);
         Check(view.Selection.Count == 631 && view.Selection.Contains("P000010") && view.Selection.Contains("P000333") && !view.Selection.Contains("P000641") && Find<Label>(view, "ArchivistSelected").Text == "Vybráno: 631, z toho mimo tuto stránku 591", "range over three pages " + Find<Label>(view, "ArchivistSelected").Text);
         view.Pick("P000333", toggle: true);
-        Check(view.Selection.Count == 630 && !view.Selection.Contains("P000333") && gallery.Page == 1 && view.Detail.Report.ToString().StartsWith("Záznam číslo 333", StringComparison.Ordinal), "one record out");
+        Check(view.Selection.Count == 630 && !view.Selection.Contains("P000333") && gallery.Page == 1 && view.DetailReport.ToString().StartsWith("Záznam číslo 333", StringComparison.Ordinal), "one record out");
         // Another order and page keep the selection, a filter drops what it hides, and taking it off brings nothing back.
         Find<FluentComboBox>(view, "ArchivistSort").SelectedIndex = 1;
         Answered(session);
@@ -155,7 +155,7 @@ internal static partial class ArchivistTests
         }
         // Nothing found: said in the gallery and in the detail, and one button leads back.
         Filter(session, "Images", "Nenalezené");
-        Check(view.Selection.Results.Count == 0 && view.Detail.Report.ToString().StartsWith("Nic nenalezeno", StringComparison.Ordinal) && view.FoundText == "Odpovídá 0 z 650" && view.Selection.Current == null, "nothing found");
+        Check(view.Selection.Results.Count == 0 && view.DetailReport.ToString().StartsWith("Nic nenalezeno", StringComparison.Ordinal) && view.FoundText == "Odpovídá 0 z 650" && view.Selection.Current == null, "nothing found");
         if (_screenshots != null) Capture(session.Shell, "ar05a-nothing-dark");
         Find<FluentButton>(view, "ArchivistResetFilters").PerformClick(); Application.DoEvents(); Answered(session);
         // The same catalogue read again keeps the question, and typing meanwhile is not lost.
@@ -191,7 +191,7 @@ internal static partial class ArchivistTests
             Key(gallery, Keys.Control | Keys.Home); Key(gallery, Keys.Shift | Keys.Right); Key(gallery, Keys.Shift | Keys.Right); Check(At() == 2 && view.Selection.Count == 3, "Shift extends");
             Key(gallery, Keys.Control | Keys.Space); Check(view.Selection.Count == 2 && !view.Selection.Contains("P000003"), "Ctrl+Space");
             Key(gallery, Keys.Control | Keys.A); Check(view.Selection.Count == 650, "Ctrl+A"); Key(gallery, Keys.Escape); Check(view.Selection.Count == 0, "Esc");
-            Key(gallery, Keys.Enter); Check(view.Detail.Box.Focused, "Enter goes to the detail"); gallery.Focus();
+            Key(gallery, Keys.Enter); Check(view.Profile.Sheet.Focused, "Enter goes to the detail"); gallery.Focus();
 
             // The mouse: one, a range, one more; a double click opens.
             void Click(int index, int wParam = 1) { var place = gallery.Shown(index); SendMessage(gallery.Handle, 0x0201, wParam, (place.Y + place.Height / 2) << 16 | place.X + place.Width / 2); SendMessage(gallery.Handle, 0x0202, 0, (place.Y + place.Height / 2) << 16 | place.X + place.Width / 2); Application.DoEvents(); }
@@ -206,10 +206,10 @@ internal static partial class ArchivistTests
 
             // A narrow window shows one of both, Enter and the button change them.
             session.Shell.Size = session.Shell.MinimumSize; Application.DoEvents();
-            Check(gallery.Visible && !view.Detail.Visible && gallery.Columns >= 2, "narrow: gallery");
-            Key(gallery, Keys.Enter); Check(!gallery.Visible && view.Detail.Visible && view.Detail.Box.Focused && Find<FluentButton>(view, "ArchivistBack").Visible, "narrow: detail");
+            Check(gallery.Visible && !DetailShown(view) && gallery.Columns >= 2, "narrow: gallery");
+            Key(gallery, Keys.Enter); Check(!gallery.Visible && DetailShown(view) && view.Profile.Sheet.Focused && Find<FluentButton>(view, "ArchivistBack").Visible, "narrow: detail");
             Find<FluentButton>(view, "ArchivistBack").PerformClick(); Check(gallery.Visible && gallery.Focused && At() == 2, "narrow: back");
-            session.Shell.Size = new(1180, 780); Application.DoEvents(); Check(gallery.Visible && view.Detail.Visible && !Find<FluentButton>(view, "ArchivistBack").Visible, "wide again");
+            session.Shell.Size = new(1180, 780); Application.DoEvents(); Check(gallery.Visible && DetailShown(view) && !Find<FluentButton>(view, "ArchivistBack").Visible, "wide again");
 
             // The look survives the restart, also when the window is closed right after the change.
             Find<FluentSlider>(view, "ArchivistCardSize").Value = 125; Check(gallery.Percent == 125, "card size");

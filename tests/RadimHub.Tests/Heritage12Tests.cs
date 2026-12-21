@@ -257,8 +257,8 @@ internal static partial class ArchivistTests
         var side0 = Find<PictureBox>(profile, "ProfileSide0");
         var side1 = Find<PictureBox>(profile, "ProfileSide1");
         Check(side0.Visible && !side1.Visible, $"RV-05: missing back must not occupy half the canvas (side0={side0.Visible}, side1={side1.Visible})");
-        Check(Find<Label>(profile, "ProfileHeading").Text.StartsWith("P000001", StringComparison.Ordinal), $"RV-05: Hero header leads with ID, got '{Find<Label>(profile, "ProfileHeading").Text}'");
-        Check(view.Detail.Box.ScrollBars == RichTextBoxScrollBars.None, "RV-05: embedded report has no second vertical scrollbar");
+        Check(Find<Label>(profile, "ProfileEyebrow").Text.StartsWith("P000001", StringComparison.Ordinal), $"RV-05: Hero header leads with ID, got '{Find<Label>(profile, "ProfileEyebrow").Text}'");
+        Check(!All(profile).OfType<ScrollableControl>().Any(c => c.VerticalScroll.Visible) && !All(profile).OfType<TextBoxBase>().Any(), "RV-05: the profile has the only vertical scroll bar");
         Check(Find<FluentButton>(view, "ArchivistDeleteRecordButton").Visible && Find<FluentButton>(view, "ArchivistDeleteRecordButton").Enabled, "RV-05: Delete button accessible in profile");
         Press(view, "ArchivistBack");
         session.Settle();

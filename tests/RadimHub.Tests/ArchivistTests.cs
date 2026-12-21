@@ -39,6 +39,9 @@ internal static partial class ArchivistTests
         Ui("HER-12-C: bulk relink of moved images in the diagnostics (RV-09)", Heritage12Relink);
         Ui("HER-12-C: front and back dropped in the editor, replace, cancel, save, reopen, new record (RV-11)", Heritage12EditorDrop);
         Ui("HER-12-C: the editor with its image places fits at 100–200 % and both themes (RV-11)", Heritage12EditorFits);
+        Ui("HER-12-REVIEW-FIX: gallery cards drawn without overlap or clipping, selection in the top bar, 100–200 %, both themes, three windows (FIX-01, FIX-02, FIX-05)", Her12ReviewGallery);
+        Ui("HER-12-REVIEW-FIX: record profile in sections, every datum once, whole and reachable, 100–200 %, both themes, three windows (FIX-03, FIX-05)", Her12ReviewProfile);
+        Ui("HER-12-REVIEW-FIX: editor in cards with front and back, nothing cut or overlapping, 100–200 %, both themes, three windows (FIX-04, FIX-05)", Her12ReviewEditor);
         Ui("HER-12-B: ISO-2 countries & 1.1.0 compat (RV-07B), places UI (RV-07A), profile hero/scroll (RV-05)", Heritage12CheckpointB);
         Ui("HER-UX-RV-01: profile context after edit, filter hide, order change, cancel and draft guard", HeritageRv01ProfileEditContext);
         Ui("HER-UX-RV-02: browse guard outside results, boundaries, collection and wishlist", HeritageRv02BrowseGuard);
@@ -286,7 +289,7 @@ internal static partial class ArchivistTests
                 ok.PerformClick();
             });
             session.Await(view.CreateNew());
-            Check(view.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created } && view.Selection.Results.Count == 0 && view.Detail.Report.ToString().Contains("prázdný", StringComparison.Ordinal), "empty catalogue");
+            Check(view.Catalog is { Name: "Pokusný", Origin: CatalogOrigin.Created } && view.Selection.Results.Count == 0 && view.DetailReport.ToString().Contains("prázdný", StringComparison.Ordinal), "empty catalogue");
 
             session.Import(env.Copy("typical.json"), "Sbírka", dialog =>
             {
@@ -336,9 +339,9 @@ internal static partial class ArchivistTests
             Choose(view, i);
             Application.DoEvents();
             var row = view.Selection.Results[i];
-            string detail = view.Detail.Report.ToString();
+            string detail = view.DetailReport.ToString();
             Check(detail.Contains(row.Id, StringComparison.Ordinal) && detail.StartsWith(CatalogText.Title(row.Item), StringComparison.Ordinal), "detail of " + row.Id);
-            Check(view.Detail.Box.Text.Contains(row.Id, StringComparison.Ordinal), "the text control does not show the detail");
+            Check(view.DetailReport.Lines.Any(l => l.Value == row.Id), "the detail does not show the ID");
             seen.Add(CatalogText.Type(row.Item));
         }
         Check(seen.SetEquals(["Pohlednice", "Korespondenční lístek", "Fotografie", "Faktura", "Dopis"]), string.Join('|', seen));
@@ -360,7 +363,7 @@ internal static partial class ArchivistTests
                 Application.DoEvents();
                 string shown = view.Gallery.Describe(i);
                 Check(!shown.Any(char.IsControl) && shown.Length < 700, "row " + shown);
-                foreach (var line in view.Detail.Report.Lines) Check(line.Text.Trim().Length > 0 && line.Text.Length < 5000 && line.Value.Length < 5000, "line " + line);
+                foreach (var line in view.DetailReport.Lines) Check(line.Text.Trim().Length > 0 && line.Text.Length < 5000 && line.Value.Length < 5000, "line " + line);
             }
         }
         // The same records without most of their fields or with absurd ones, straight through the presentation.
@@ -508,7 +511,7 @@ internal static partial class ArchivistTests
         Check(view.NoticeText?.Contains("změnily mimo", StringComparison.Ordinal) == true, "the change is not announced: " + view.NoticeText);
         Find<FluentButton>(view, "ArchivistReload").PerformClick();
         session.Settle();
-        Check(view.Catalog!.Origin == CatalogOrigin.Edited && Current(view) == 1 && view.Detail.Report.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
+        Check(view.Catalog!.Origin == CatalogOrigin.Edited && Current(view) == 1 && view.DetailReport.ToString().StartsWith("Změna odjinud", StringComparison.Ordinal) && view.NoticeText == null, "reload: " + view.NoticeText);
         Check(exported == Snapshot(copies[0]), "the exported copy changed");
         // A reload of a damaged file keeps the shown content.
         File.WriteAllText(CatalogFile(env, "Sbírka"), "{");
@@ -631,7 +634,7 @@ internal static partial class ArchivistTests
         Choose(view, 0);
         SendMessage(view.Gallery.Handle, 0x0100, (nint)Keys.Right, 0);
         Application.DoEvents();
-        Check(Current(view) == 1 && view.Detail.Report.ToString().StartsWith(CatalogText.Title(view.Selection.Results[1].Item), StringComparison.Ordinal), "arrow right");
+        Check(Current(view) == 1 && view.DetailReport.ToString().StartsWith(CatalogText.Title(view.Selection.Results[1].Item), StringComparison.Ordinal), "arrow right");
         bool asked = false;
         session.Dialog<OpenDialog>(_ => asked = true);
         Message key = default;
@@ -643,7 +646,7 @@ internal static partial class ArchivistTests
         Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
         Check(!view.Diagnostics.Visible && view.Gallery.Visible, "back to the list");
         Check(view.Gallery.AccessibleName == "Záznamy katalogu" && view.Gallery.AccessibilityObject.GetChildCount() == view.Selection.Results.Count
-            && view.Detail.Box.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
+            && view.Profile.Sheet.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
 
         // Theme keeps the selection; the tab closes and opens a fresh screen over the same catalogue.
         Choose(view, 3);
@@ -708,7 +711,7 @@ internal static partial class ArchivistTests
                         Check(view.Parent!.ClientRectangle.Contains(view.Bounds), $"the workspace exceeds its place at {state}: {view.Bounds} in {view.Parent.ClientSize}, minimum {view.MinimumSize}, {view.Dock}");
                         Control content = diagnostics ? view.Diagnostics : view.Gallery;
                         Check(content.Visible && content.Height >= 150 * scale && content.Width >= 200 * scale, $"the content is too small at {state}: {content.Size}");
-                        if (!diagnostics && view.Detail.Visible) Check(view.Detail.Width >= 200 * scale && view.Detail.Left >= 0, $"the detail is too small at {state}: {view.Detail.Size}");
+                        if (!diagnostics && view.Profile.Visible) Check(view.Profile.Width >= 200 * scale && view.Profile.Left >= 0, $"the detail is too small at {state}: {view.Profile.Size}");
                     }
             view.Navigate(false);
             foreach (Size size in new[] { new Size(1280, 860), session.Shell.MinimumSize, new Size(1700, 860) })
@@ -744,13 +747,23 @@ internal static partial class ArchivistTests
         var editor = view.Editor;
         var fields = Find<Panel>(editor, "ArchivistEditorFields");
         Check(editor.Visible && fields.Height >= 180 * scale && !fields.HorizontalScroll.Visible, $"the form at {state}: {fields.Size}, horizontal bar {fields.HorizontalScroll.Visible}");
-        var shown = fields.Controls[0].Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+        // HER-12-REVIEW-FIX: the fields are in cards; each card is checked inside, the cards against each other.
+        var content = fields.Controls[0];
+        var cards = content.Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+        foreach (var card in cards)
+        {
+            Check(card.Left >= 0 && card.Right <= fields.ClientSize.Width, $"{card.Name} is out at {state}: {card.Bounds} in {fields.ClientSize}");
+            foreach (var other in cards) Check(card == other || !card.Bounds.IntersectsWith(other.Bounds), $"{card.Name} {card.Bounds} overlaps {other.Name} {other.Bounds} at {state}");
+        }
+        var shown = cards.SelectMany(c => c.Name.StartsWith("ArchivistEditorCard.", StringComparison.Ordinal) ? c.Controls.Cast<Control>().Where(x => x.Visible) : [c]).ToArray();
         Check(shown.Length > 15, "fields at " + state);
         foreach (var control in shown)
         {
-            Check(control.Left >= 0 && control.Right <= fields.ClientSize.Width && control.Height > 10, $"{control.Name}{control.Text} is out at {state}: {control.Bounds} in {fields.ClientSize}");
-            foreach (var other in shown) Check(control == other || !control.Bounds.IntersectsWith(other.Bounds), $"{control.Name}{control.Text} {control.Bounds} overlaps {other.Name}{other.Text} {other.Bounds} at {state}");
+            var room = control.Parent!.ClientSize;
+            Check(control.Left >= 0 && control.Right <= room.Width && control.Bottom <= room.Height && control.Height > 10, $"{control.Name}{control.Text} is out at {state}: {control.Bounds} in {room}");
+            foreach (var other in shown) Check(control == other || control.Parent != other.Parent || !control.Bounds.IntersectsWith(other.Bounds), $"{control.Name}{control.Text} {control.Bounds} overlaps {other.Name}{other.Text} {other.Bounds} at {state}");
             if (control is Label { Text.Length: > 0 } label) Check(TextRenderer.MeasureText(label.Text, label.Font, new(label.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height <= label.Height + 2, $"{label.Text} is cut at {state}");
+            if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{button.Text} does not fit at {state}");
         }
         foreach (string name in (string[])["ArchivistSave", "ArchivistCancelEdit", "ArchivistEditorStatus"]) Check(editor.ClientRectangle.Contains(Find<Control>(editor, name).Bounds), name + " is clipped at " + state);
     }
@@ -770,6 +783,9 @@ internal static partial class ArchivistTests
     /// The application is system DPI aware, so every control takes the DPI of the system at its start. Replacing that one
     /// value makes all metrics, the automatic scaling and the text drawn by TextRenderer real. Native text (the detail, text boxes) keeps the size of the physical screen.
     /// </summary>
+    /// <summary>The detail is the profile of a record, or the text page of an empty catalogue.</summary>
+    private static bool DetailShown(ArchivistWorkspace view) => view.Detail.Visible || view.Profile.Visible;
+
     private sealed class SystemDpi : IDisposable
     {
         private static readonly System.Reflection.FieldInfo Field = new[] { typeof(Control).Assembly }.Concat(typeof(Control).Assembly.GetReferencedAssemblies().Select(System.Reflection.Assembly.Load))
