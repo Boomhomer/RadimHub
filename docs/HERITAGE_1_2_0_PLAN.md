@@ -322,3 +322,79 @@ Výchozí auditovaný commit `45a4a79`, verdikt review **NO-GO**. Všechny bloky
   - nový izolovaný kandidát Release x64 (commit, spouštěč, SHA-256);
   - snímky přímo z kandidáta a porovnání před/po pro galerii, detail a editor;
   - dokumentace a push.
+
+### Provedené opravy (commit `1af871c`)
+- **FIX-01 Galerie (`GalleryView`):**
+  - Jeden model rozložení karty (`CardParts`). Podle něj se kreslí, klikání ho zasahuje a ověřují ho testy.
+  - Výška karty je součtem stejných částí včetně vnitřního okraje 12 px ze všech stran.
+  - Příčina původní vady: výška nepočítala horní okraj nad obrázkem. Štítky proto končily 2–3 px od hrany a v Hledám se o 4 px překrývaly s řádkem „Zdroj:“.
+  - Řádek pro název mají karty stránky jen tehdy, když ho má některý záznam. Karta bez vlastního názvu nemá prázdný řádek.
+  - Katalog, kolekce i Hledám používají stejný model.
+- **FIX-02 (`ArchivistWorkspace.Gallery`):**
+  - „Vybráno: N“ a „Zrušit výběr“ jsou trvale v horní liště; bez výběru je tlačítko neaktivní.
+  - V širokém okně jsou na konci řádku voleb. V úzkém jsou vpravo vedle vyhledávání a volby přejdou na druhý řádek.
+  - Lišta se přepočítává jen tehdy, když je vidět, takže návrat z detailu zachová polohu v galerii.
+- **FIX-03 Detail (`RecordProfile`, nový `FactSheet`):**
+  - Hero Header: akcentní pruh, WANTED, ID · typ, název, všechny štítky.
+  - Textový ReportView je nahrazen kartami sekcí kreslenými ze stejného `ReportText`, ve 1–3 sloupcích podle šířky. Dlouhé hodnoty mají celou šířku karty.
+  - Hlavička nic neopakuje: typ, ID a štítky nejsou v sekcích. Zrušeny duplicitní karty „Lokalita a zařazení“ a „Poštovní údaje“.
+  - Obrazová plocha se zvětšuje s oknem.
+  - Je jeden svislý posuvník a výška sekcí je přesně spočtená, takže se nic neořízne. Ctrl+C a kontextová nabídka kopírují celý text.
+  - Textový ReportView zůstává jen pro prázdný katalog.
+- **FIX-04 Editor (`RecordEditor`, `ImageDropSlot`):**
+  - Sekce jsou karty s vlastním povrchem: Obrázky, Základní údaje, Údaje dokumentu, Pošta, Místo a GPS, Hledám, Součásti.
+  - Ve dvou sloupcích (od 900 px) jsou vlevo obrázky, místo a součásti, vpravo údaje; pořadí Tab odpovídá čtení.
+  - Líc a rub jsou v kartě Obrázky s výškou podle šířky. Odstraněn duplicitní náhledový panel vpravo.
+  - Hlavička má akcentní pruh a oddělovače.
+  - Drag & Drop, generátor názvů, koncepty a validace se nezměnily.
+- **FIX-05 Testy:**
+  - `Her12ReviewGallery`, `Her12ReviewProfile`, `Her12ReviewEditor` ověřují matici DPI 100/125/150/200 % × světlý/tmavý motiv × nejmenší / 1280×860 / maximalizované okno.
+  - Kontrolují geometrii i vykreslené pixely: části uvnitř okrajů, nic se nepřekrývá, text se vejde a je skutečně vykreslený, pod obsahem nic není.
+  - Kontrolují také, že každý údaj je v detailu právě jednou, že je jeden posuvník a že je dosažitelný konec detailu i editoru.
+  - Krátký záznam, prázdný název, chybějící rub, dlouhý záznam (9 řádků poznámky, příloha, neznámá pole), dlouhý název s 12 štítky, Hledám, kolekce i nový záznam.
+  - `CheckForm` kontroluje pole uvnitř karet.
+  - Ověřeno, že testy nejsou bezzubé: po dočasném vrácení chybného výpočtu výšky test galerie selhal na „tags … is outside the padding“.
+
+### Ověření (nově naměřeno 21. 12. 2026 na commitu `1af871c`)
+| Oblast | Výsledek |
+| --- | --- |
+| HER-12 A/B/C + 3 nové testy REVIEW-FIX | 10/10 PASS. Galerie: 1 076 karet geometricky, 672 z nich i v pixelech. |
+| HER-UX-03/04/06 (návrat do galerie, kolekce, DPI) | PASS |
+| Plná UI sada Heritage `--archivist` | 85 PASS / 6 FAIL. Všech 6 selhání má shodnou zprávu jako na čistém 1.1.0 (AR-04B seznam 956×721×1,25; AR-05A-01 Enter; AR-05C štítek Wishlist; AR-06A pás; AR-06C tisk; AR-07A cesta zpět). |
+| Datová sada (R3, žurnál, zálohy, obnova, slovník, vazby) | 228/228 PASS |
+| Backup V2 (`--archivist-backup`) | 2/2 PASS |
+| Výkon editoru, 3 000 záznamů | PASS. První otevření 220,82 ms (219,13 / 220,82 / 273,10), opakované 101,32 ms (96,18 / 101,32 / 104,99); dříve 263,48 / 116,72 ms. |
+| Izolovaný kandidát `--archivist-published` | PASS: 4 starty s kódem 0, stejný otisk katalogu `2219347e…1500` |
+
+Průběh: první plný běh odhalil dva nepřevedené testy (pořadí patičky, starý `Detail` po restartu). Druhý běh odhalil skutečnou vadu nové lišty: skrytá lišta se přepočítala na jeden řádek a návrat z detailu změnil výšku galerie. Obojí je opraveno a třetí běh je výše.
+
+### Izolovaný kandidát a snímky
+- Commit: `1af871c`. Spouštěč: `artifacts/her12/review-fix/kandidat/run-candidate.cmd`; druhý profil: `run-candidate-obnova.cmd`.
+- Sestavení: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:ArchivistCandidate=true -p:ArchivistCandidateRoot=D:\Projects\RadimHub-HER12\artifacts\her12\review-fix\kandidat\data -o artifacts/her12/review-fix/kandidat/candidate`.
+- SHA-256:
+  - `RadimHub.Shell.exe` `4f693209b2caa87f66b1464013765aa4dbd52de575871d22245b29cf5951db79`;
+  - `RadimHub.Archivist.dll` `0a7179b219a35d67b4014886c38cf6a545eaa9c2f6bf3f27ae88756bfd2851a8`;
+  - `RadimHub.Archivist.Data.dll` `71dfb9fe3ae26148c63a38686d1ce9ac3cd86736c174a29a9d1e95e5d2fe2773`.
+- Snímky jsou pořízené přímo z kandidátů průchodem 12 publikovaného háčku (`Her12ReviewShots.cs`, syntetická sada `Her12Fixture`). Pokrývají galerii 80/100/140 %, dlouhé karty, detail (krátký, dlouhý + konec, bez rubu, dlouhý název + konec), editor (začátek, konec), kolekci a Hledám ve 3 oknech × 2 motivech.
+  - před (`45a4a79`): `artifacts/her12/review-fix/pred/` (84 snímků);
+  - po (`1af871c`): `artifacts/her12/review-fix/po/` (84 snímků);
+  - porovnání vedle sebe: `artifacts/her12/review-fix/porovnani/` (13 snímků: galerie, Hledám, kolekce, detail, editor).
+- Vizuální kontrola: snímky jsem prohlédl ručně. Na jejich základě opraveno: zúžené vyhledávání v nejmenším okně, dlouhé poznámky v úzkém sloupci, nevyvážené sloupce editoru a příliš široké sekce v maximalizovaném okně.
+
+### Stav předání
+- **Hotovo:** FIX-01 až FIX-05, kandidát, snímky před/po, dokumentace.
+- **NOT RUN:**
+  - skutečný monitor s vyšším DPI (jen emulace 125–200 %; snímky kandidáta jsou při 100 %);
+  - skutečné přetažení z Průzkumníku;
+  - čtečka obrazovky nad novými sekcemi detailu (sekce jsou kreslené a čtečka dostane celý text detailu jako jeden dokument);
+  - nezávislé review.
+- **Ostrý profil:**
+  - V ostrém profilu `%LOCALAPPDATA%\RadimHub` se nezměnila data modulů.
+  - `Shell/settings.json` má čas zápisu 21. 12. 15:00:54, kdy běžela plná UI sada. Testy i kandidát podle kódu používají vlastní izolované cesty a příčinu jsem nedohledal: mohl to být i ruční start aplikace. Neověřeno.
+  - `artifacts/current` ani `main` (`15aaba0`) se nezměnily.
+- **Známá omezení:**
+  - 6 dříve existujících selhání UI sady z 1.1.0 (beze změny).
+  - Enter v galerii dál fokusuje „‹ Galerie“, ne obsah detailu (AR-05A-01 už v 1.1.0).
+  - Při nejmenším okně a velkých kartách je karta vyšší než viditelná plocha galerie. Galerie se posouvá a nic se neořízne.
+- **Verze:** nemění se. Při schváleném vydání platí návrh z kvalifikace výše.
+- **Autorský verdikt:** připraveno k novému nezávislému review a praktickému vyzkoušení kandidáta. Nejde o nezávislé review. Merge, vydání, verze a `artifacts/current` vyžadují souhlas uživatele.
