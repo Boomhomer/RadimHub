@@ -435,5 +435,6 @@ Výchozí stav: větev `feature/heritage-modernization`, checkpoint `0f37d602151
 - Start #1 s izolovaným profilem: okno `RadimNexus · Heritage AR-09 · izolovaný profil`, `.candidate.lock` ověřen, čisté ukončení **`ExitCode = 0`** (**PASS**).
 - Restart #2 s izolovaným profilem: `.candidate.lock` ověřen, čisté ukončení **`ExitCode = 0`** (**PASS**).
 
-#### 5. Autorský verdikt po HER-UX-REVIEW-FIX
-**GO pro opakované nezávislé review a praktické vyzkoušení kandidáta `artifacts/heritage-ux/run-candidate.cmd`.** Zastaveno před merge do `main`, změnou verzí komponent a produkční publikací.
+#### 5. Vydání Heritage 1.1.0 (21. 12. 2026)
+- Schváleno uživatelem k plnému vydání `1.1.0` do `main` a publikaci do `artifacts/current/`.
+- Zvýšena pouze verze dotčené komponenty `RadimHub.Archivist` (`1.0.0` → `1.1.0`, `Shell 0.15.0` a `Archivist.Data` beze změny), aktualizován `src/Modules/Archivist/CHANGELOG.md`, `docs/INDEX.md` a `docs/ROADMAP.md`.

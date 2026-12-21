@@ -50,6 +50,7 @@ internal sealed class RecordProfile : Panel
             _pictures[i].SizeMode = PictureBoxSizeMode.Zoom;
             _pictures[i].Click += (_, _) => _zoom[side].PerformClick();
             _zoom[i].Name = "ProfileZoom" + i;
+            _zoom[i].AccessibleName = i == 0 ? "Zvětšit líc" : "Zvětšit rub";
             _zoom[i].Click += (_, _) =>
             {
                 if (_item != null && Source(side) is { } source) Enlarge?.Invoke(_item.Id, source.Role);
