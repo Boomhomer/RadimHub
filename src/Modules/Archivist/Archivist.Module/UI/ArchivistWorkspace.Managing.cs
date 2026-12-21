@@ -51,10 +51,10 @@ internal sealed partial class ArchivistWorkspace
 
     private void BuildManaging()
     {
-        _collectionsItem.Click += (_, _) => Navigate(Place.Collections);
-        _wishlistItem.Click += (_, _) => ShowWishlist();
-        _tagsItem.Click += (_, _) => Navigate(Place.Tags);
-        _placesItem.Click += (_, _) => Navigate(Place.Places);
+        _collectionsItem.Click += (_, _) => _ = NavigateGuarded(Place.Collections);
+        _wishlistItem.Click += (_, _) => { if (!Blocked && !_editing) ShowWishlist(); else if (_editing) _ = LeaveForWishlist(); };
+        _tagsItem.Click += (_, _) => _ = NavigateGuarded(Place.Tags);
+        _placesItem.Click += (_, _) => _ = NavigateGuarded(Place.Places);
         _statsItem.Click += (_, _) => _ = NavigateGuarded(Place.Stats);
         _statsView.DrillDownRequested += apply => _ = DrillDownFromStats(apply);
 
@@ -96,6 +96,8 @@ internal sealed partial class ArchivistWorkspace
         if (_place == Place.Map && place != Place.Map) LeaveMap();
         if (_place == Place.Settings && place != Place.Settings) _settingsPage?.Stop();
         bool wishlist = place == Place.Catalog && _place == Place.Catalog && _query.Wanted == true;
+        _paneOpen = false;
+        _aside = _origin = null;
         _place = place;
         ShowManager();
         ShowState();
@@ -106,10 +108,12 @@ internal sealed partial class ArchivistWorkspace
     }
 
     /// <summary>The Wishlist is the gallery of wanted records, so the search, the detail and the bulk changes are the same.</summary>
+    private async Task LeaveForWishlist() { if (await LeaveDraft()) ShowWishlist(); }
+
     internal void ShowWishlist()
     {
         if (_catalog == null) return;
-        if (_place != Place.Catalog) Navigate(Place.Catalog);
+        if (_place != Place.Catalog || _paneOpen) Navigate(Place.Catalog);
         Ask(_query.Reset() with { Wanted = true });
         ShowNavigation();
     }
@@ -407,7 +411,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _acquired.Visible = ShownEntry?.Item.IsWishlist == true;
         _source.Visible = SourceOf(ShownEntry?.Item) != null;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
+        BarOrder.Keep(_paneTools, _back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     // ---- Tags -------------------------------------------------------------------------------------------------------------

@@ -35,7 +35,6 @@ internal sealed partial class ArchivistWorkspace
         _thumbs = new ThumbnailManager(this, _thumbCache, _imageService);
 
         _gallery.AttachThumbnails(_thumbs, () => _catalog?.Name ?? "", () => _catalog != null ? _store.MediaFolder(_catalog.Name) : null);
-        _gallery.ImageOpened += (id, role) => OpenImageViewer(id, role);
         _gallery.FilesDropped += files => _ = CreateRecordsFromImagesAsync(files);
 
         _imageStrip.Attach(_thumbs);
@@ -73,10 +72,11 @@ internal sealed partial class ArchivistWorkspace
         }
         string? mediaFolder = _store.MediaFolder(_catalog.Name);
         _imageStrip.Show(entry.Item, _catalog.Name, mediaFolder);
+        _imageStrip.Visible = false;
         _viewImage.Visible = _printRecord.Visible = _imageStrip.Slots.Count > 0;
         _imageActions.Visible = true;
         _editGeo.Visible = true;
-        BarOrder.Keep(_paneTools, _back, _edit, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
+        BarOrder.Keep(_paneTools, _back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     internal void OpenImageViewer(string recordId, string? role = null)

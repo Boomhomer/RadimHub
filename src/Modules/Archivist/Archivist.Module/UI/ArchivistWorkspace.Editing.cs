@@ -82,10 +82,11 @@ internal sealed partial class ArchivistWorkspace
         _editor.Visible = false;
         _editor.End();
         // Back to the detail of what was edited, even if the filters have hidden it meanwhile.
-        if (id != null && _index?.Search.Find(id) != null) { _selection.Go(id); _aside = _selection.IndexOf(id) < 0 ? id : null; _gallery.SelectionMoved(); }
+        if (_paneOpen) _aside = id;
+        else if (id != null && _index?.Search.Find(id) != null) { _selection.Go(id); _aside = _selection.IndexOf(id) < 0 ? id : null; _gallery.SelectionMoved(); }
         ShowDetail();
         ShowState();
-        if (focused) { if (_split.Panels == RatioSplitPanels.Second) _detail.Box.Focus(); else _gallery.Focus(); }
+        if (focused) { if (_split.Panels == RatioSplitPanels.Second) _back.Focus(); else _gallery.Focus(); }
     }
 
     private async Task CancelEdit() { if (!Blocked) await LeaveDraft(); }

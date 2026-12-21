@@ -1,6 +1,6 @@
 # Heritage 1.1.0 – UX Modernization
 
-**Stav:** [HER-UX-01/02 s maketami](#10-návrhový-blok-her-ux-0102-k-rozhodnutí) čeká na schválení. Implementace nezahájena.
+**Stav:** Radim schválil návrhy, architekturu a testovací rozpočet nad `426bcd4`. Probíhá implementace.
 
 **Projekt:** RadimHub / RadimNexus  
 **Výchozí stav:** vydané Heritage 1.0.0 (dříve Archivist)  
@@ -216,7 +216,7 @@ Modernizace je splněna teprve tehdy, když lze nejen potvrdit funkční operace
 
 Návrhový blok níže konkretizuje původní plán po review `80199c1`. Schválení implementace, merge ani vydání z něj nevyplývá.
 
-## 10. Návrhový blok HER-UX-01/02 k rozhodnutí
+## 10. Návrhový blok HER-UX-01/02
 
 Schváleno pouze srovnání, dokumentační grafika a jeden checkpoint. Pro osobní sbírku asi 500 záznamů ve čtyřech kolekcích doporučuji **otevřít kartu do profilu uvnitř modulu**. Příklad práce začíná dvěma vybranými záznamy ve filtrovaném katalogu. Zvětším karty, otevřu Vzorov, přečtu razítko na rubu a vrátím se ke stejnému výběru. Z kolekce se týmž postupem vracím přímo do její galerie.
 
@@ -327,6 +327,12 @@ Při přepnutí ihned vyčistit starou stranu, zrušit token a zvýšit generaci
 
 ## 11. Stav předání
 
-- HER-UX-01/02 připraveno k rozhodnutí na `feature/heritage-modernization` nad `5183879`. Matice a osm SVG jsou v tomto dokumentačním checkpointu. Snímky reference pořízeny, nové snímky 1.0.0 NOT RUN. Grafiku jsem vykreslil v izolovaném prohlížeči a vizuálně zkontroloval. Na jiném počítači stačí pro návrhy Git, lokální snímky a náhledy se nepřenášejí.
-- **Build, funkční testy, výkonnostní testy a vizuální kvalifikace kandidáta — NOT RUN.** Proběhl jen návrhový blok. Snímky reference nejsou kvalifikací Heritage. Implementace nezahájena, bez nového kandidáta, změny verzí či vydání.
-- **STOP před HER-UX-03.** Rozhodnout o vizuálech včetně stránky proti oknu, rozsahu HER-UX-03/04/06 bez rozšíření a o rozpočtu včetně limitů. INDEX až po schválení dokumentace. Merge a vydání vyžadují zvláštní souhlas. Žádná změna main ani artifacts/current.
+Radim po nezávislém review schválil stránku profilu, osm vizuálů a rozsah § 4, 6, 7 a 10 pro HER-UX-03, 04 a 06. Samostatné checkpointy a push jen na feature větev. HER-UX-05, klikací filtr a skrývání štítků mimo rozsah. Zastavit u izolovaného kandidáta před nezávislým review, praktickým vyzkoušením, merge a vydáním. Bez zvýšení verzí.
+
+Upřesnění review jsou závazná. (1) Lišta výběru a stránek má vlastní prostor mimo posuvný obsah. (2) Hledám sdílí měřítko galerie i u kompaktních karet. (3) Ověřit běžné i dvourunové ikony a náhradu nedostupných znaků v nativním UI. (4) Ověřit přeskládání skutečného profilu, editoru a lišt při 840 × 600.
+
+HER-UX-01/02 dokončeno v `426bcd4`. **HER-UX-03** — katalog s vlastní lištou pod viewportem, stránka profilu, režim editoru, náhledy 320/768 a rozpočet LRU. Původní Release modulu z čistých zdrojů 426bcd4 uložen lokálně v `artifacts/heritage-ux/base` pro srovnání. Beze změny datových kontraktů.
+
+- PASS Release testovacího hostitele (7,96 s, bez varování), HER-UX-03 na syntetické sadě 30 exemplářů (obě velikosti, výběr, návrat, poslední karta, další strana, zrušení editoru). PASS cíleně AR-05A-02 filtry, AR-05A-03 pět typů, validace a ukládání, AR-05A-03 selhání zápisu včetně konfliktu. Test typů původně klikal na neviditelné Upravit. Doplněn skutečný vstup Enter a návrat, datové kontroly zachovány. Kontrola návratu nejprve porovnávala výšku včetně dočasné zprávy o importu, kterou otevření editoru odstranilo. Zprávu nyní před měřením zavíráme, kontrola celé kotvy zachována.
+- Vizuálně zkontrolovány nativní snímky `artifacts/heritage-ux/native/her-{gallery,large,profile,editor}-{1280,840}.png`, světlé běžné a tmavé malé okno. Opraven duplicitní pás a malé okno editoru. Oproti SVG je výběr stran v rozbalovacím poli, kompletní čtecí výpis pod souhrnem a pevné Uložit/Zrušit dole.
+- HER-UX-04 následuje. Štítky zatím textově, úplná matice vzhledu, rychlé přepínání, výkon a samostatný kandidát NOT RUN do HER-UX-06.

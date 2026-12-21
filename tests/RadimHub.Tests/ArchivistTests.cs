@@ -31,6 +31,7 @@ internal static partial class ArchivistTests
         string? only = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         void Ui(string name, Action test) { if (only == null || name.Contains(only, StringComparison.Ordinal)) Run(name, test); }
         void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
+        Ui("HER-UX-03: catalogue, profile and editor", HeritagePages);
         Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, a component of the backup", Registration);
         Ui("AR-04D: Home → empty catalogue → import of all five types → detail, diagnostics → restart → the same catalogue", Scenario);
         Ui("AR-04B: every record of the edge-case fixture is shown as it is stored, conflicts and quarantine are listed", StrangeRecords);

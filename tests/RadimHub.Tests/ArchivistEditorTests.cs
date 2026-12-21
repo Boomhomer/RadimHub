@@ -51,6 +51,8 @@ internal static partial class ArchivistTests
         {
             var before = Stored(env, "Sbírka");
             view.Pick(id);
+            Key(view.Gallery, Keys.Enter);
+            Check(view.Detail.Visible, id + ": profile did not open");
             Find<FluentButton>(view, "ArchivistEditRecord").PerformClick();
             Application.DoEvents();
             Check(view.Editing && view.Editor.Visible && !view.Detail.Visible && view.Editor.StatusText == "Beze změn" && !Find<FluentButton>(view, "ArchivistSave").Enabled, id + ": opening is a change " + view.Editor.StatusText);
@@ -72,6 +74,7 @@ internal static partial class ArchivistTests
             string pointer = $"/catalog/postcards/{at}/";
             Check(!view.Editing && view.NoticeText == null && Differences(before, Stored(env, "Sbírka")) == string.Join(' ', new[] { $"Changed:{pointer}{path.Replace('.', '/')}", $"Changed:{pointer}updatedAt" }.Order(StringComparer.Ordinal)), $"{id}: {view.NoticeText} {Differences(before, Stored(env, "Sbírka"))}");
             Check(view.Selection.Current == id && view.Detail.Visible && view.Detail.Report.ToString().Contains(value.Split('\r')[0], StringComparison.Ordinal) && view.StateText.Contains("uloženo, ID " + id, StringComparison.Ordinal), id + ": the detail after the save " + view.StateText);
+            Find<FluentButton>(view, "ArchivistBack").PerformClick();
         }
         Check(view.Catalog!.Origin == CatalogOrigin.Edited && evidence == Snapshot(Held(env)).Split('\n').Where(l => l.Contains(".source.json ", StringComparison.Ordinal) || l.Contains(".import-report.json ", StringComparison.Ordinal)).Aggregate((a, b) => a + b), "the evidence of the import changed");
 

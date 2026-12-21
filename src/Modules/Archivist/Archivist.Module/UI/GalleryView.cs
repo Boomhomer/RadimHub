@@ -12,7 +12,7 @@ namespace RadimHub.Modules.Archivist.UI;
 internal sealed class GalleryView : ScrollableControl
 {
     public const int PageSize = 300, RowHeight = 46;
-    private const int Gap = 10, Edge = 12, CardWidth = 186, BandHeight = 84;
+    private const int Gap = 10, Edge = 12, CardWidth = 300;
     private static readonly string[] Winds = ["S", "SSV", "SV", "VSV", "V", "VJV", "JV", "JJV", "J", "JJZ", "JZ", "ZJZ", "Z", "ZSZ", "SZ", "SSZ"];
 
     private readonly GallerySelection _selection;
@@ -42,10 +42,8 @@ internal sealed class GalleryView : ScrollableControl
 
     /// <summary>The user picked a record: its ID, Ctrl, Shift.</summary>
     public event Action<string, bool, bool>? Picked;
-    /// <summary>Enter or a double click.</summary>
+    /// <summary>Enter or click outside the selection and flip targets.</summary>
     public event Action? Opened;
-    /// <summary>The user requested the full-size image viewer for (recordId, role).</summary>
-    public event Action<string, string>? ImageOpened;
     /// <summary>Image files dropped onto the gallery to create new records.</summary>
     public event Action<string[]>? FilesDropped;
     public event Action? PageChanged;
@@ -82,6 +80,7 @@ internal sealed class GalleryView : ScrollableControl
     public void Arrange(int percent, bool list)
     {
         if (percent == _percent && list == _list) return;
+        _thumbs?.CancelPending();
         (_percent, _list) = (percent, list);
         Measure();
         Reveal();
@@ -131,8 +130,24 @@ internal sealed class GalleryView : ScrollableControl
     private int SmallLine => _smallLine > 0 ? _smallLine : _smallLine = HeightOf(Small);
     private int Usable => Math.Max(1, ClientSize.Width - 2 * Px(Edge));
     internal int Columns => _list ? 1 : Math.Max(1, (Usable + Px(Gap)) / (Px(CardWidth) * _percent / 100 + Px(Gap)));
-    private int Band => Px(BandHeight) * _percent / 100;
-    private int ItemHeight => _list ? Px(RowHeight) : Band + Px(8) + 2 * BoldLine + 3 * (LineHeight + Px(1)) + SmallLine + Px(16);
+    private int ImageWidth => Math.Max(1, Math.Min(Px(ClientSize.Width < Px(760) && _percent <= 100 ? 360 : 512),
+        (Usable - (Columns - 1) * Px(Gap)) / Columns - Px(24)));
+    private int Band => (int)Math.Round(ImageWidth * .6);
+    private int ItemHeight => _list ? Px(RowHeight) : Band + Math.Max(Px(100), BoldLine + LineHeight + Px(60));
+    internal (string? Id, int Offset, Size Size) CaptureAnchor()
+    {
+        int first = First();
+        return (first < Count ? this[first].Id : null, Shown(first).Top, ClientSize);
+    }
+
+    internal void Restore((string? Id, int Offset, Size Size) anchor)
+    {
+        int index = _selection.IndexOf(anchor.Id);
+        if (index < 0 || anchor.Size != ClientSize) { SelectionMoved(); return; }
+        GoToPage(index / PageSize);
+        AutoScrollPosition = new(0, Math.Max(0, Place(index % PageSize).Top - anchor.Offset));
+        Invalidate();
+    }
 
     /// <summary>Of the item in the whole page, regardless of the scroll position.</summary>
     private Rectangle Place(int index)
@@ -180,7 +195,7 @@ internal sealed class GalleryView : ScrollableControl
         if (to != top) { AutoScrollPosition = new(0, Math.Max(0, to)); Invalidate(); }
     }
 
-    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Measure(); Reveal(); }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); _thumbs?.CancelPending(); Measure(); Reveal(); }
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); DropFonts(); Measure(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); DropFonts(); Measure(); }
     protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
@@ -213,7 +228,7 @@ internal sealed class GalleryView : ScrollableControl
         // A step past the edge stays where it is, a whole screen stops at the edge.
         if (e.KeyCode is Keys.PageUp or Keys.PageDown) next = Math.Clamp(next, 0, total - 1);
         else if (e.KeyCode == Keys.Down && next >= total && at / columns < (total - 1) / columns) next = total - 1;
-        if (next >= 0 && next < total) Picked?.Invoke(_selection.Results[next].Id, e.KeyCode == Keys.Space && e.Control, e.Shift);
+        if (next >= 0 && next < total) Picked?.Invoke(_selection.Results[next].Id, e.KeyCode == Keys.Space, e.Shift);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -227,21 +242,13 @@ internal sealed class GalleryView : ScrollableControl
             ToggleFlip(entry.Id);
             return;
         }
-        Picked?.Invoke(entry.Id, (ModifierKeys & Keys.Control) != 0, (ModifierKeys & Keys.Shift) != 0);
-    }
-
-    protected override void OnMouseDoubleClick(MouseEventArgs e)
-    {
-        base.OnMouseDoubleClick(e);
-        if (e.Button != MouseButtons.Left || ModifierKeys != Keys.None || HitTest(e.Location) is not (>= 0 and var at)) return;
-        var entry = this[at];
-        if (!_list && BandRect(Shown(at)).Contains(e.Location))
+        if (ModifierKeys == Keys.None && (_list || !TickRect(Shown(at)).Contains(e.Location)))
         {
-            string role = _flipped.Contains(entry.Id) && entry.HasBack ? "back" : "front";
-            ImageOpened?.Invoke(entry.Id, role);
+            _selection.Go(entry.Id);
+            Opened?.Invoke();
             return;
         }
-        Opened?.Invoke();
+        Picked?.Invoke(entry.Id, !ModifierKeys.HasFlag(Keys.Shift) || ModifierKeys.HasFlag(Keys.Control), ModifierKeys.HasFlag(Keys.Shift));
     }
 
     protected override void OnDragEnter(DragEventArgs drgevent)
@@ -258,17 +265,10 @@ internal sealed class GalleryView : ScrollableControl
             FilesDropped?.Invoke(files);
     }
 
-    private Rectangle BandRect(Rectangle place)
-    {
-        var frame = new Rectangle(place.X + 1, place.Y + 1, place.Width - 3, place.Height - 3);
-        return new Rectangle(frame.X + Px(6), frame.Y + Px(6), frame.Width - Px(12), Band - Px(6));
-    }
+    private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Px(12), ImageWidth, Band);
+    private Rectangle TickRect(Rectangle place) => new(place.Right - Px(34), BandRect(place).Bottom + Px(8), Px(20), Px(20));
+    private Rectangle FlipPillRect(Rectangle place) => new(place.Right - Px(86), BandRect(place).Bottom + Px(7), Px(44), SmallLine + Px(6));
 
-    private Rectangle FlipPillRect(Rectangle place)
-    {
-        var band = BandRect(place);
-        return new Rectangle(band.X + Px(4), band.Y + Px(4), Px(44), SmallLine + Px(6));
-    }
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Hover(HitTest(e.Location)); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover(-1); }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -339,7 +339,7 @@ internal sealed class GalleryView : ScrollableControl
             if (current && Focused)
                 using (var inner = Round(Rectangle.Inflate(frame, -Px(4), -Px(4)), Px(5)))
                 using (var dots = new Pen(text) { DashStyle = DashStyle.Dot }) g.DrawPath(dots, inner);
-            var band = new Rectangle(frame.X + Px(6), frame.Y + Px(6), frame.Width - Px(12), Band - Px(6));
+            var band = BandRect(place);
             using (var fill = new SolidBrush(contrast ? back : Mix(tokens.Raised, _look.Accent, 8))) g.FillRectangle(fill, band);
             bool showingBack = entry.HasBack && _flipped.Contains(entry.Id);
             string activeRole = showingBack ? "back" : "front";
@@ -349,13 +349,13 @@ internal sealed class GalleryView : ScrollableControl
             if (_thumbs != null && slot != null && _catalogName != null)
             {
                 string? emb = slot.Embedded ? StrictJson.Text(item.Raw[showingBack ? "imageBack" : "imageFront"]) : null;
-                var (bmp, status, loading) = _thumbs.GetOrRequest(_catalogName(), _mediaFolder?.Invoke(), slot.Path, emb, ThumbnailCache.GalleryEdge);
+                var (bmp, status, loading) = _thumbs.GetOrRequest(_catalogName(), _mediaFolder?.Invoke(), slot.Path, emb, band.Width <= ThumbnailCache.GalleryEdge ? ThumbnailCache.GalleryEdge : 768);
                 thumbBmp = bmp;
                 if (bmp == null) state = loading ? "Načítám…" : RecordImageStrip.StatusText(status);
             }
             if (thumbBmp != null)
             {
-                RecordImageStrip.DrawAspectFit(g, thumbBmp, Rectangle.Inflate(band, -Px(2), -Px(2)));
+                RecordImageStrip.DrawAspectFit(g, thumbBmp, band);
             }
             else
             {
@@ -378,35 +378,27 @@ internal sealed class GalleryView : ScrollableControl
                 g.SmoothingMode = SmoothingMode.Default;
                 TextRenderer.DrawText(g, showingBack ? "Rub" : "Líc", Small, pill, showingBack ? accent : text, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
-            if (selected)
+            var tick = TickRect(place);
+            if (!selected)
             {
-                int size = Px(20);
-                var tick = new Rectangle(band.Right - size - Px(2), band.Y + Px(2), size, size);
+                using var outline = new Pen(muted);
+                g.DrawRectangle(outline, tick);
+            }
+            else
+            {
+                int size = tick.Width;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var disc = new SolidBrush(accent)) g.FillEllipse(disc, tick);
                 using (var pen = new Pen(contrast ? back : _look.OnAccent, Px(2))) g.DrawLines(pen, [new PointF(tick.X + size * .27f, tick.Y + size * .52f), new(tick.X + size * .44f, tick.Y + size * .7f), new(tick.X + size * .75f, tick.Y + size * .33f)]);
                 g.SmoothingMode = SmoothingMode.Default;
             }
-            int x = frame.X + Px(9), width = Math.Max(1, frame.Width - Px(18)), y = frame.Y + Band + Px(6);
-            TextRenderer.DrawText(g, CatalogText.Title(item), Bold, new Rectangle(x, y, width, 2 * BoldLine), text, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl);
-            // A short title lets the other lines follow at once; the marks keep their place at the bottom.
-            int title = TextRenderer.MeasureText(g, CatalogText.Title(item), Bold, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl).Height;
-            y += Math.Min(title, 2 * BoldLine) + Px(2);
-            foreach (var (value, colour) in new[] { (CatalogText.PlaceAndTime(item), text), (CatalogText.Type(item), muted), (CatalogText.OneLine(string.Join(", ", item.Tags)), muted) })
-            {
-                if (value.Length == 0) continue;
-                TextRenderer.DrawText(g, value, Font, new Rectangle(x, y, width, LineHeight), colour, Line);
-                y += LineHeight + Px(1);
-            }
-            int at = x;
-            y = frame.Bottom - SmallLine - Px(12);
-            foreach (string badge in Badges(entry))
-            {
-                int need = WidthOf(g, badge) + Px(10);
-                if (at + need > x + width) break;
-                Badge(new(at, y, need, SmallLine + Px(4)), badge);
-                at += need + Px(4);
-            }
+            int x = place.X + Px(12), width = Math.Max(1, place.Width - Px(24)), y = band.Bottom + Px(8);
+            TextRenderer.DrawText(g, CatalogText.Title(item), Bold, new Rectangle(x, y, Math.Max(1, width - Px(entry.HasBack ? 84 : 30)), BoldLine), text, Line);
+            y += BoldLine + Px(2);
+            string info = string.Join("   ·   ", new[] { item.Id, CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
+            TextRenderer.DrawText(g, info, Font, new Rectangle(x, y, width, LineHeight), muted, Line);
+            y += LineHeight + Px(4);
+            TextRenderer.DrawText(g, string.Join(", ", item.Tags), Small, new Rectangle(x, y, width, SmallLine), muted, Line);
         }
 
         void Badge(Rectangle box, string badge)
@@ -483,7 +475,7 @@ internal sealed class GalleryView : ScrollableControl
                 return state;
             }
         }
-        public override void DoDefaultAction() { if (Live) { owner.Picked?.Invoke(owner[index].Id, false, false); owner.Opened?.Invoke(); } }
+        public override void DoDefaultAction() { if (Live) { owner._selection.Go(owner[index].Id); owner.Opened?.Invoke(); } }
         public override void Select(AccessibleSelection flags)
         {
             if (!Live) return;
