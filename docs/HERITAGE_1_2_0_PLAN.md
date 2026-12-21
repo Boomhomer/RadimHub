@@ -391,10 +391,20 @@ Průběh: první plný běh odhalil dva nepřevedené testy (pořadí patičky, 
 - **Ostrý profil:**
   - V ostrém profilu `%LOCALAPPDATA%\RadimHub` se nezměnila data modulů.
   - `Shell/settings.json` má čas zápisu 21. 12. 15:00:54, kdy běžela plná UI sada. Testy i kandidát podle kódu používají vlastní izolované cesty a příčinu jsem nedohledal: mohl to být i ruční start aplikace. Neověřeno.
-  - `main` (`15aaba0`) se nezměnil. Na výslovnou žádost uživatele je v `artifacts/current` 21. 12. 2026 běžné (neizolované) sestavení Release win-x64 z `8ad0328` pro praktické vyzkoušení na ostrém profilu: 537 souborů, SHA-256 shodné se sestavením, `RadimHub.Shell.exe` `fc3683eb…736dbb691`. Verze modulů jsou zatím 1.1.0 / Data 1.0.0. Návrat na 1.1.0 je nové sestavení z `main`; data 1.2 čte i 1.1.0 (ověřeno v kvalifikaci).
+  - Na výslovnou žádost uživatele je v `artifacts/current` 21. 12. 2026 běžné (neizolované) sestavení Release win-x64 z `8ad0328` pro praktické vyzkoušení na ostrém profilu: 537 souborů, SHA-256 shodné se sestavením, `RadimHub.Shell.exe` `fc3683eb…736dbb691`. Verze modulů jsou zatím 1.1.0 / Data 1.0.0. Návrat na 1.1.0 je nové sestavení z `main`; data 1.2 čte i 1.1.0 (ověřeno v kvalifikaci).
 - **Známá omezení:**
   - 6 dříve existujících selhání UI sady z 1.1.0 (beze změny).
   - Enter v galerii dál fokusuje „‹ Galerie“, ne obsah detailu (AR-05A-01 už v 1.1.0).
   - Při nejmenším okně a velkých kartách je karta vyšší než viditelná plocha galerie. Galerie se posouvá a nic se neořízne.
 - **Verze:** nemění se. Při schváleném vydání platí návrh z kvalifikace výše.
-- **Autorský verdikt:** připraveno k novému nezávislému review a praktickému vyzkoušení kandidáta. Nejde o nezávislé review. Merge, vydání, verze a `artifacts/current` vyžadují souhlas uživatele.
+- **Autorský verdikt:** připraveno k novému nezávislému review a praktickému vyzkoušení kandidáta. Nejde o nezávislé review.
+
+### Sloučení do `main` (21. 12. 2026)
+- Uživatel schválil sloučení `feature/heritage-1.2` do `main`, a to výslovně **bez schválení produkčního vydání Heritage 1.2.0**.
+- Verze se nemění: Heritage 1.1.0, Data 1.0.0, Shell 0.15.0, bez záznamu v CHANGELOG.
+- Produkční publikace ani aktualizace `artifacts/current` k sloučení nepatří. V `artifacts/current` zůstává uživatelem vyžádané sestavení z `8ad0328`; kód je stejný jako ve sloučené větvi, změnila se jen dokumentace.
+- **Otevřené body před vydáním 1.2.0:**
+  1. Přepracování katalogové karty pohlednice podle nového grafického návrhu. Návrh v repozitáři zatím není; rozsah se schválí samostatně.
+  2. Tři nevyřešené nálezy k místům a párování médií z review a praktického testování. Jejich přesné znění v repozitáři zatím zapsané není; doplní se z reportu review před další opravou.
+  3. Objasnění změny `Shell/settings.json` v ostrém profilu (zápis 21. 12. 2026 v 15:00:54). Ostatní data ostrého profilu se po 11:09 nezměnila. Testovací kód, který `settings.json` zapisuje, používá izolované kořeny; příčina neověřena.
+- Dále platí NOT RUN a známá omezení výše. Vydání 1.2.0 vyžaduje nové nezávislé review, praktické schválení uživatelem, schválení verzí a changelogu.
