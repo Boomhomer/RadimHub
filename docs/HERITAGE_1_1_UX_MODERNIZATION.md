@@ -1,6 +1,7 @@
 # Heritage 1.1.0 – UX Modernization
 
-**Stav:** návrh upravený po review commitu `80199c1`; změny plánu odsouhlaseny, implementace zatím neschválena  
+**Stav:** [HER-UX-01/02 s maketami](#10-návrhový-blok-her-ux-0102-k-rozhodnutí) čeká na schválení. Implementace nezahájena.
+
 **Projekt:** RadimHub / RadimNexus  
 **Výchozí stav:** vydané Heritage 1.0.0 (dříve Archivist)  
 **Cílová verze:** Heritage 1.1.0, až po kvalifikaci a schválení vydání  
@@ -213,11 +214,119 @@ Heritage 1.1.0 má především obnovit a modernizovat kvalitu sběratelského p
 
 Modernizace je splněna teprve tehdy, když lze nejen potvrdit funkční operace, ale i prakticky ověřit, že uživatelsky hlášené nedostatky zmizely bez narušení dosavadní integrity a kompatibility dat.
 
-Tento dokument stanoví plán a návrhové mantinely. Nejde o dokončený audit ani o schválení implementace, merge nebo vydání. Konkrétní proporce karet, vizuální styl, umístění a pořadí ovládacích prvků se rozhodnou v HER-UX-02 na základě skutečných návrhů.
+Návrhový blok níže konkretizuje původní plán po review `80199c1`. Schválení implementace, merge ani vydání z něj nevyplývá.
 
-## 10. Stav předání
+## 10. Návrhový blok HER-UX-01/02 k rozhodnutí
 
-- Dokument upraven podle nezávislého review `80199c1` a následného souhlasu uživatele s opravami plánu.
-- Vývojový kód a verze nezměněny; žádné buildy ani testy pro dokumentační commit nejsou potřeba.
-- Následuje společný návrhový blok HER-UX-01/02 po samostatném zadání; vizuální implementace až po schválení návrhů, rozsahu a testování.
-- Ostrá migrace a nový worktree nejsou schválením tohoto dokumentu autorizovány.
+Schváleno pouze srovnání, dokumentační grafika a jeden checkpoint. Pro osobní sbírku asi 500 záznamů ve čtyřech kolekcích doporučuji **otevřít kartu do profilu uvnitř modulu**. Příklad práce začíná dvěma vybranými záznamy ve filtrovaném katalogu. Zvětším karty, otevřu Vzorov, přečtu razítko na rubu a vrátím se ke stejnému výběru. Z kolekce se týmž postupem vracím přímo do její galerie.
+
+### Co se změnilo
+
+Referenci `fd444d55fcd99ce651bce45f0a8c3390479b8642` jsem ověřil přes GitHub a použil rozbalený archiv mimo RadimHub jen ke čtení. [ui-baseline.js](../migration/archivist/tools/ui-baseline.js) s [typical.json](../migration/archivist/fixtures/typical.json), novým dočasným profilem a portem 8017 pořídil **14 snímků**. Lokálně v `artifacts/heritage-ux/ref/` jsou mj. `gallery.png`, `detail-postcard-P000001.png`, `edit-letter.png` a `wishlist.png`. Kolekce dokládá zdroj reference, nástroj je nefotí.
+
+**Nové snímky 1.0.0 — NOT RUN.** Izolace v [ArchivistCandidate.cs](../src/RadimHub.Shell/ArchivistCandidate.cs) je podmíněná sestavením a pevnými cestami AR-09. Oba profily už existují. Vydaný Shell jsem nespouštěl. Srovnání vychází z kódu nad `1043061`. Starší syntetický výřez rozhraní AR-09 (`ar05b-selected-1280-100-light.png`) posloužil jen pro orientaci v rozložení.
+
+Cesty v tabulce vycházejí z [Archivist.Module/UI](../src/Modules/Archivist/Archivist.Module/UI/) a [Archivist.Data](../src/Modules/Archivist/Archivist.Data/). Zkratka AW označuje soubory `ArchivistWorkspace.*.cs`.
+
+| ID | Koncept 1.7.0 | Zachováno v 1.0.0 | Konkrétní ztráta | Zdroj 1.0.0 | Nutná změna |
+|---|---|---|---|---|---|
+| UX-01 | Přehled, strany a zvlášť editace | Čtecí detail, pás snímků, editor i zoom existují | Detail a editor střídají stejný postranní prostor. Dvě strany se špatně čtou | AW.Gallery, AW.Editing, RecordImageStrip.cs | Nový profil přes pracovní plochu, editor na vyžádání |
+| UX-02 | Odznaky podle názvu a stylu | Definice, počty, úpravy | Karta spojuje názvy v tlumený text | GalleryView.cs, CatalogTags.cs, CatalogText.cs | Jeden způsob malování štítků ve všech pohledech |
+| UX-03 | Měřítko a galerie s výběrem | Filtry, stránkování, 80–140 % | Základ šířky 186, pás 84 px, i při 140 % pás jen asi 118 px | GalleryView.cs, LocalSettings.cs | Uvolnit šířku detailu, škálovat obraz i mřížku |
+| UX-04 | Obálky a vlastní pohled na sbírku (`src/features/collections/view.js`) | Members, Cover, pořadí a změny členství | ManagerView nabízí seznam a zprávu místo obrazového celku | AW.Managing, CatalogCollections.cs | Portfolio a detail nad týmž modelem |
+| UX-05 | Vlastní přehled „Hledám“, v galerii také vodoznak WANTED (`src/features/gallery/render.js:245`) | Zdroj, poznámka, jednotlivé i hromadné získání | Rámeček a text Wishlist snadno splynou s katalogem | GalleryView.cs, AW.Managing | Pruh WANTED mimo obraz, získání přímo na kartě |
+| UX-06 | Prohlížení a akce podle kontextu | Navigace a příkazy jsou dostupné | Současné lišty detailu, výběru a katalogu ubírají místo obsahu | ArchivistWorkspace.cs, AW.Gallery | Jedna hlavní akce režimu, ostatní do nabídky nebo k výběru |
+
+### Doporučená podoba a ovládání
+
+Osm samostatných SVG ukazuje jednu variantu ve dvou motivech. Jde o návrhy klientské plochy 1280 × 860 při 96 DPI. Ilustrace, rozšířená syntetická data, počty i stav výběru jsou ukázkové. Spodní popis návrhu je pouze součást grafiky.
+
+#### Katalog při 100 a 140 % velikosti karet
+
+![Katalog ve světlém motivu se dvěma vybranými kartami](evidence/heritage-ux/katalog.svg)
+
+![Stejný výběr ve větším měřítku v tmavém motivu](evidence/heritage-ux/zvetseni.svg)
+
+Kliknutí na obraz nebo Enter otevře profil. Zaškrtávací plocha nebo mezerník ovládá výběr. Zachovat přes Shift/Ctrl stávající výběrové postupy, režim seznamu a hromadné akce napříč stránkami. Nabídka ••• sdružuje dosavadní příkazy katalogu. Lišta výběru se objeví při výběru. Posuv v druhém obrázku pokračuje dalším řádkem, uvnitř každého rámu se vždy ukáže celý dokument.
+
+#### Profil a editor
+
+![Profil s oběma stranami, přílohou, místem, poštou a poznámkami](evidence/heritage-ux/profil.svg)
+
+**Doporučuji stránku.** AW.Gallery ponechá zdrojový pohled a jeho GallerySelection naživu. Při vstupu uchová druh pohledu a ID kolekce, dotaz včetně filtrů, řazení, režim, měřítko, množinu vybraných ID, aktuální ID, stránku, první viditelné ID s offsetem a fokus. Šipky v záhlaví profilu procházejí výsledky bez přepsání výběru. Zpět, Alt+← nebo Esc vrací fokus původní kartě a přesný posuv, při změně geometrie zajistí viditelnost ID. Po úpravě mimo filtr nebo získání položky použít nejbližší zbývající kartu, případně prázdný pohled. Motiv ani pouhé čtení nezapisují záznam.
+
+**Alternativa k rozhodnutí** je samostatné okno pro porovnání více záznamů vedle sebe. Zdroj zůstane vidět, ale každé okno potřebuje vlastní fokus, zkratky, životnost obrázků a sladění po změně dat. Stránka používá jeden sled Tab a jeden koncept. Pro detail snímku už existuje `ImageViewerForm` se zoomem, posunem, přizpůsobením a přechodem mezi stranami. Esc nejdřív zavře prohlížeč a vrátí fokus ke snímku.
+
+Líc a rub mají každý 467 × 280. Výběr přílohy přepne obrazovou část na pojmenovanou stranu a ponechá přímý návrat k dvojici. Chybějící soubor má stav „Soubor není dostupný“ jako v katalogu, nepřiřazená strana „Bez snímku“ jako v Hledám. Dokument bez médií dostane jediný nízký blok „Dokument bez snímku“ a hned pod ním dostupné údaje. Zoom je dostupný jen pro načtenou stranu. V ••• zůstanou podle dostupnosti obrázky a vazby, mapa, tisk i další současné akce.
+
+![Explicitní úprava s oddíly a jedním konceptem](evidence/heritage-ux/editor.svg)
+
+Přesunout stávající `RecordEditor` do samostatné plochy. Ponechat typová pole, našeptávání míst a štítků, validaci, přidávání součástí a náhledy pouze ke čtení. Připojování souborů zůstane v detailu uloženého záznamu. Uložit (Ctrl+S) se vrací po úspěšném zápisu a opětovném načtení. Zrušit, Esc po uzavření seznamu i odchod z modulu zachovají existující ochrany CancelEdit, LeaveDraft a ochranu při nejistém výsledku uložení. Chyba neodstraní koncept.
+
+#### Kolekce a otevření člena
+
+![Portfolio se dvěma obálkami, chybějící obálkou a prázdnou kolekcí](evidence/heritage-ux/kolekce.svg)
+
+![Vlastní detail s popisem a nabídkou člena](evidence/heritage-ux/detail.svg)
+
+Nová mřížka obálek čte potvrzený Cover. Nevybranou, nedostupnou nebo nerozhodnutou obálku rozlišit textem, bez automatického přepsání. Prázdný detail nabídne Členství. Pod hlavičkou zobrazit členy v uloženém pořadí stejným GalleryView s vlastním výběrem. Profil člena nabídne „Do kolekce“, další návrat obnoví portfolio. Členství zpřístupní stávající přidání z výběru katalogu a odebrání z kolekce. Kontext jednoho člena použije SetCover, nabídka kolekce úpravu názvu a popisu. Zachovat potvrzení, hlášení ztráty obálky a ochranu nerozhodnutých vazeb.
+
+#### Wishlist v české navigaci „Hledám“
+
+![Hledané exempláře se zdrojem, poznámkou a akcí získání](evidence/heritage-ux/wishlist.svg)
+
+Varianta karty nad IsWishlist. WANTED zůstane jako samostatný stav i v katalogu, kolekci a profilu hledaného exempláře. Zkrácený zdroj a poznámku zpřístupnit celé v profilu. Po potvrzeném získání obnovit všechny pohledy, ponechat zdroj a poznámku. Zachovat hromadnou akci.
+
+#### Existující správa štítků
+
+![Vzhled jedné definice a její použití vedle neutrálních štítků](evidence/heritage-ux/stitky.svg)
+
+ManagerView ponechat pro Štítky. Sdílet v rámci modulu kresbu a měření podle `CatalogIndex.Tags` z `DescribeTags()`. `CatalogItem.TagsOf` čte texty pole beze změny, starý řetězec rozdělí čárkami a ořízne. Styl párovat přesně Ordinal, bez převodu velikosti písmen nebo odstranění diakritiky. Normalizace mezer a oddělovačů v `RecordDraft.SplitTags` patří až vstupu v editoru. Při změně definice obnovit index i vykreslení. Přejmenování včetně sloučení a Vzhled dál používají existující dialogy a kontroly.
+
+„náměstí“ používá skutečný klíč fixture, ⛪, #1b7f79 a #ffffff. „kostel“ a „Litografie“ jsou bez definice. „★ Hory“ ilustruje další syntetickou definici. Použít TagStyle včetně dostupného okraje a stínu, ikona nejvýše dvě runy. Chybějící či neplatný styl má neutrální Raised/Text, při slabém kontrastu zachovat barvu ve vzorku a čitelný název vedle. Karta měří jednu řádku s rezervou pro +N, profil zalomí všechny názvy. Výchozí zobrazení zapnuto. **Mimo doporučený rozsah** zůstává klikací filtr, přepínač viditelnosti a další režimy. HER-UX-05 nemá doloženou další obrazovku.
+
+### Podklady pro nativní provedení
+
+Rozměry níže jsou logické px. Stávající hodnoty a navrženou geometrii rozlišuji. SVG schematicky překreslují logo, artwork, ikony a ovládací prvky. V aplikaci použít originální komponenty.
+
+| Zdroj pod `src/` | Převzaté hodnoty |
+|---|---|
+| `RadimHub.Shell/MainForm.cs`, `UI/HubHeader.cs` | Horní řádek 52, položka 34, logo 24 od x=18, Domů a aktivní záložka, stavový řádek 34 |
+| `Shared/Controls/ModuleSidebar.cs` (ModuleLayoutTokens), `ModuleNavigationItem.cs`, ArchivistWorkspace.cs | Sidebar 232, okraj 14, hlavička 186 včetně ilustrace 112, mezera 8, navigace 42 + 4, ikona 19, vnitřní odstup 12 + 10. Segoe UI 13 pt tučně, základ 10 pt, podtitul 9 pt. Záhlaví obsahu 16/12/16/8 |
+| `Shared/Controls/ControlTokens.cs`, `FluentControls.cs`, `FluentSlider.cs` | FluentButton 112 × 36 výchozí, šířka dle textu, pole výšky 36, odsazení 12, rádius 6, fokus 2. Slider výšky 38, dráha 6, poloměr 12 |
+| ControlTokens.For v pořadí Canvas / Panel / Raised / Border / Text / Muted | Light `#F4F6FC #FFFFFF #ECF0FA #BDC8DC #18243A #52617C` · Dark `#0B1220 #111B2E #17243D #2A3B5C #F3F5FF #AFBBD3` |
+| `Shared/VisualIdentity/ModuleIdentity.cs`, `PostcardArtwork.cs`, UI/ArchivistDialog.cs | Archivist, motiv Postcard, akcent a text Light `#B0452A / #FFFFFF`, Dark `#E9795D / #180C0A`. Barvy ilustrací a uživatelských štítků jsou nezávislé |
+
+**Navržená mřížka.** Z 1048 po odečtení sidebaru rezervovat místo na posuv a okraje (GalleryView Edge 12, Gap 10). Na ukázkové šířce mřížky 992 vyjdou tři karty 324 nebo dvě 491. Pro výběr počtu sloupců použít jako cílové minimum 300 × CardPercent / 100, zaokrouhlit počet dolů, nejméně jeden. Zbytek rovnoměrně rozdělit. Snímek odsazený 12, šířka nejvýš 512, výška 60 % šířky zaokrouhlená na px. Při širší buňce centrovat. V detailu kolekce při výšce 860 zkrátit běžný rám ze 180 na 170 kvůli hlavičce. Vždy proporcionálně vměstnat, žádný ořez. Text s výpustkou má plný přístupný název, Enter, viditelný fokus a oddělené oznámení výběru.
+
+| Návrh | Karta | Rám 100 % DPI | Rám 150 % DPI (zaokrouhlení nahoru) | Hrana cache 100 / 150 |
+|---|---|---|---|---|
+| Katalog 100 % | 324 × 280 | 300 × 180 | 450 × 270 | 320 / 768 |
+| Katalog 140 % | 491 × 380 | 467 × 280 | 701 × 420 | 768 / 768 |
+| Obálka | 491 × 338 | 467 × 246 | 701 × 369 | 768 / 768 |
+| Detail kolekce 100 % | 324 × 270 | 300 × 170 | 450 × 255 | 320 / 768 |
+
+Při 840 × 600 zůstane vedle sidebaru 608 px. Lišty zalomit, vedlejší příkazy přesunout do dostupné nabídky. Jedna karta na řádek při 100 a 140 %, u běžné omezit obraz na šířku 360, u velké na 512. V profilu pod 760 px dostupné šířky skládat strany a informace pod sebe, editor do jednoho sloupce se stále dostupným uložením. Navigace a obsah se posouvají nezávisle.
+
+**Náhledy.** Podle delší hrany rámu v pixelech zařízení volit stávajících 320 nebo nových 768 (512 × 1,5). Přidat volbu pouze pro obrazové karty. MapView ponechat 320, RecordImageStrip 640. `ThumbnailCache.ComputeKey` už obsahuje v1, katalog, složku, cestu, délku, čas zápisu a maxEdge. `ThumbnailManager.KeyFor` rozlišuje i podpis vloženého média a maxEdge. Neměnit formát, zachovat revalidaci 1500 ms, invalidaci při změně vazeb a zdroje, regeneraci vadných položek a diskový limit 256 MiB.
+
+Zachovat virtualizaci s PageSize 300, poptávat jen viditelné položky a stávající omezené okolí, rušit staré požadavky při změně stránky, filtru, velikosti a DPI. Bitmapa 768² × 4 zabere až 2,25 MiB, 240 takových až 540 MiB. Doporučuji LRU omezit současně 240 položkami a **96 MiB** podle skutečných rozměrů a stride, tedy asi 42 největších čtverců. Při vyřazení uvolnit bitmapu. Limit nezahrnuje dočasné buffery dekodéru.
+
+**Profil.** Dvě vlastní obrazové plochy, samostatný asynchronní požadavek přes `ArchivistImageService.DecodeFileAsync/DecodeEmbeddedAsync` pro každou zobrazenou stranu v cílové hraně 467/701 px, při změně velikosti přepočítat, strop návrhu 1536 px. Nejvýše dvě aktivní dekódování profilu pod stávajícím omezením služby. Dvě držené 32bitové bitmapy do 18 MiB. Detail otevřít až na vyžádání ve stávajícím prohlížeči (limit 4096). Ponechat limity zdrojů a kontrolu cest. Žádné diskové čtení v Paint ani hromadné načítání originálů.
+
+Při přepnutí ihned vyčistit starou stranu, zrušit token a zvýšit generaci. Na vlákně UI převzít výsledek jen při shodě generace, katalogu, ID, strany, zdroje a velikosti a živém pohledu. Opožděný výsledek, nahrazený obraz i zdroje zavřeného profilu deterministicky uvolnit, včetně neúspěšného předání na UI. Nesdílet vlastnictví s LRU.
+
+### Uzavřený rozpočet k odsouhlasení
+
+1. **Funkce a vzhled.** Jedna izolovaná sada 30 záznamů, 4 kolekce včetně prázdné a nedostupné obálky, dva hledané exempláře. Všechny scénáře § 7 včetně více stran, neexistujícího souboru, dokumentu bez snímku, různých tvarů a dlouhých štítků. Navíc ověřit návrat po změně rozměru, přejmenování/sloučení, nezměněný JSON při čtení, neznámé vlastnosti při uložení a chování při chybě zápisu. Dvě série po 20 rychlých změnách během načítání, žádný cizí snímek, po zavření žádná držená profilová bitmapa. Skutečný izolovaný kandidát, sedm obrazovek § 7 v obou motivech při 1280 × 860 a 840 × 600, navíc větší karty a detail snímku. Klávesnice, fokus, čitelnost, chybové stavy, dostupné další DPI. Emulaci evidovat odděleně.
+2. **Galerie po změně dekódování.** Jedna shodná sada 3 000 syntetických záznamů s různými skeny pro katalog a kolekci. Na stejném stroji, disku, okně 1280 × 860, Release a 100 % DPI nejprve 1.0.0, pak kandidát. Pro každou velikost 100/140 % a verzi tři dvojice běhů. Studený běh s novou prázdnou testovací cache, teplý opakuje trasu ve stejném procesu. Systémovou cache nečistit. V každém běhu otevřít katalog, projet deset obrazovek, změnit stránku, filtrovat, otevřít záznam a vrátit se, totéž nad kolekcí. Zapsat čas do prvních viditelných snímků, p95 odezvy posuvu, filtr, přechod tam/zpět, diskové bajty, počet a bajty bitmap a špičku privátní paměti nad stavem před otevřením. Návrat a výběr přes hranici 300 ověřit i věcně. U 1.0.0 evidovat panel a filtrovaný katalog jako náhradní cestu, samostatný profil ani galerii kolekce jí nepřisuzovat. Ostrost obou velikostí při 100 % a dostupných 150 % ověřit na stejném vzorku.
+3. **Navržená pravidla před měřením.** Zafixovat mediány tří hodnot B pro každou srovnatelnou kombinaci. Kandidát nejvýše 1,5 × B + 250 ms pro otevření a filtr, 1,25 × B + 16 ms pro p95 posuvu. Pro novou galerii kolekce použít jako rozpočet stejnou trasu katalogu 1.0.0 se stejnými členy. Pro nový profil do obou stran použít jako základ otevření stejných dvou stran postupně v prohlížeči 1.0.0, limit 1,5 × B + 250 ms. Návrat do zachované galerie do času teplého filtru B + 100 ms. Medián přírůstku špičky nejvýš B + 128 MiB (96 + 18 MiB a rezerva), samostatně dodržet limity cache po dokončení úklidu. Jde o návrh tolerance na vyšší rozlišení, nikoliv naměřené výsledky. Překročení rozebrat a opravit, změnu limitů znovu schválit.
+4. **Hranice.** Jen cílené regrese dotčených cest. 10 000 pouze při doloženém problému škálování a novém souhlasu. Žádná skutečná migrace, NAS, fyzický tisk ani opakování nedotčených kvalifikací. Finální regrese dle AGENTS.md patří do zvlášť schváleného rozpočtu vydání.
+
+**Odhad zbývající čisté práce** je 8–10 h HER-UX-03, 5–7 h HER-UX-04 a 3–4 h HER-UX-06, celkem **16–21 h** bez čekání, mimořádných oprav a vydání. Největší rizika jsou návrat po změně výsledků, opožděné dekódování a paměť. Přijetí vyžaduje prakticky použitelný nativní kandidát podle schválených vizuálů, splněné scénáře a limity, integritu podle § 6, nezávislé review a Radimovo vyzkoušení. Zachovat JSON, Archivist ID, neznámá pole, vazby, názvy a umístění originálů, R1–R5, Backup V2 a obnovu. Bez změn ostatních modulů, sdíleného UI, schématu či technologického základu.
+
+## 11. Stav předání
+
+- HER-UX-01/02 připraveno k rozhodnutí na `feature/heritage-modernization` nad `5183879`. Matice a osm SVG jsou v tomto dokumentačním checkpointu. Snímky reference pořízeny, nové snímky 1.0.0 NOT RUN. Grafiku jsem vykreslil v izolovaném prohlížeči a vizuálně zkontroloval. Na jiném počítači stačí pro návrhy Git, lokální snímky a náhledy se nepřenášejí.
+- **Build, funkční testy, výkonnostní testy a vizuální kvalifikace kandidáta — NOT RUN.** Proběhl jen návrhový blok. Snímky reference nejsou kvalifikací Heritage. Implementace nezahájena, bez nového kandidáta, změny verzí či vydání.
+- **STOP před HER-UX-03.** Rozhodnout o vizuálech včetně stránky proti oknu, rozsahu HER-UX-03/04/06 bez rozšíření a o rozpočtu včetně limitů. INDEX až po schválení dokumentace. Merge a vydání vyžadují zvláštní souhlas. Žádná změna main ani artifacts/current.
