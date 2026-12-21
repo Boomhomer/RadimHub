@@ -188,13 +188,14 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>The controls say what is being asked.</summary>
     private void ShowQuery()
     {
+        if (_catalog != null && _place == Place.Catalog && Collection == null) _title.Text = _query.Wanted == true ? "Hledám do sbírky" : _catalog.Name;
         _settling = true;
         if (!_typing.Enabled && _search.Text.Trim() != _query.Search) _search.Text = _query.Search;
         _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == _query.Sort);
         _settling = false;
         ShowNavigation();
         _filters.Show(_query);
-        _chips.Show(_index?.Search, _query, ToolsShown);
+        _chips.Show(_index?.Search, _query, ToolsShown && Collection == null);
         ShowToggle();
     }
 
@@ -212,10 +213,17 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page, string? goTo = null)
     {
+        var collection = Collection;
+        if (collection != null)
+        {
+            _catalogResults = results;
+            results = collection.Members.Select(_index!.Search.Find).OfType<CatalogEntry>().ToArray();
+        }
+        _gallery.SetScope(_index!, collection == null && _query.Wanted == true, collection != null);
         _selection.Show(results);
         _selection.Go(goTo);
-        _aside = goTo != null && _selection.IndexOf(goTo) < 0 ? goTo : null;
-        _gallery.Show(_index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
+        _aside = !_paneOpen && goTo != null && _selection.IndexOf(goTo) < 0 ? goTo : null;
+        _gallery.Show(collection != null ? "Kolekce je prázdná. Přidejte záznamy přes Členství." : _index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
         ShowFoot();
         ShowToggle();
         ShowDetail();
@@ -249,7 +257,6 @@ internal sealed partial class ArchivistWorkspace
         _origin = _selection.Current;
         _anchor = _gallery.CaptureAnchor();
         _paneOpen = true;
-        _aside = null;
         _thumbs?.CancelPending();
         ShowDetail();
         ShowState();
@@ -322,7 +329,7 @@ internal sealed partial class ArchivistWorkspace
     {
         if (_index == null) return;
         int count = _selection.Results.Count, start = _gallery.Page * GalleryView.PageSize;
-        _found.Text = _query.Active.Count > 0 ? $"Odpovídá {count:N0} z {_index.Records:N0}" : CatalogText.Records(count);
+        _found.Text = Collection == null && _query.Active.Count > 0 ? $"Odpovídá {count:N0} z {_index.Records:N0}" : CatalogText.Records(count);
         bool pages = _gallery.Pages > 1;
         _previous.Visible = _next.Visible = _page.Visible = pages;
         _page.Text = $"{start + 1:N0}–{start + Math.Max(0, _gallery.Count):N0}";
@@ -407,7 +414,7 @@ internal sealed partial class ArchivistWorkspace
         _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
         _search.BackColor = _sort.BackColor = tokens.Raised;
         _search.ForeColor = _sort.ForeColor = tokens.Text;
-        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back, _earlier, _later, _more]) _look.Apply(button, tokens.Canvas);
+        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back, _earlier, _later, _more, _portfolioBack, _membership]) _look.Apply(button, tokens.Canvas);
         _filters.ApplyTheme(_look);
         _chips.ApplyTheme(_look);
         _gallery.ApplyTheme(_look);

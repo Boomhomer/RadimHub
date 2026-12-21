@@ -80,6 +80,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildEditing();
         BuildManaging();
         BuildMediaLayer();
+        BuildPortfolio();
         BuildMapLayer();
         BuildPrintLayer();
         BuildSettings();
@@ -216,6 +217,11 @@ internal sealed partial class ArchivistWorkspace : UserControl
         if (_paneOpen && !_editing && _place == Place.Catalog && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
         {
             ReturnToGallery();
+            return true;
+        }
+        if (Collection != null && !_editing && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
+        {
+            BackToCollections();
             return true;
         }
         switch (keyData)
@@ -452,7 +458,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
-        if (!same) { _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
+        if (!same) { _collectionId = null; _catalogResults = []; _catalogSelection = []; _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
         ShowDiagnostics();
         ShowMedia();
         _filters.Fill(done.Index.Search);
@@ -497,6 +503,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _diagnostics.Visible = open && _place == Place.Diagnostics;
         ShowLate(ref _settingsPage, MakeSettingsPage, _place == Place.Settings);
         foreach (var place in (Place[])[Place.Collections, Place.Tags, Place.Places]) ManagerOf(place)!.Visible = open && _place == place;
+        ScopeHeader();
         ArrangePanes();
         ShowTools();
         ShowNavigation();

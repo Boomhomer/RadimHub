@@ -6,6 +6,9 @@ namespace RadimHub.Modules.Archivist.UI;
 /// <summary>Read-only page. The two zoom targets own their images, independently of the thumbnail LRU.</summary>
 internal sealed class RecordProfile : Panel
 {
+    private readonly Panel _tags = new();
+    private CatalogIndex? _index;
+    private DialogTheme _theme = new(true);
     private readonly Panel _sheet = new();
     private readonly Label _heading = new() { AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _facts = new() { UseMnemonic = false, Padding = new(12) };
@@ -36,7 +39,8 @@ internal sealed class RecordProfile : Panel
         Margin = Padding.Empty;
         _report = report;
         _heading.Font = _headingFont;
-        _sheet.Controls.AddRange([_heading, _pages, _facts, _post]);
+        _sheet.Controls.AddRange([_heading, _pages, _facts, _post, _tags]);
+        _tags.Paint += (_, e) => { if (_item != null && _index != null) DrawTags(e.Graphics, _tags.Width); };
         if (report != null) { report.Dock = DockStyle.None; _sheet.Controls.Add(report); }
         for (int i = 0; i < 2; i++)
         {
@@ -72,7 +76,9 @@ internal sealed class RecordProfile : Panel
         if (ReferenceEquals(catalog, _catalog) && ReferenceEquals(entry?.Item, _item) && folder == _folder) return;
         Release();
         (_catalog, _item, _folder, _service) = (catalog, entry?.Item, folder, service);
+        _index = entry == null ? null : index;
         _sheet.Visible = _item != null;
+        _tags.Invalidate();
         if (_item == null || index == null || entry == null) { _sources = []; return; }
         var item = _item;
         _sources = RecordImageStrip.ExtractSlots(item);
@@ -83,19 +89,23 @@ internal sealed class RecordProfile : Panel
         _pages.SelectedIndex = _pages.Items.Count > 1 && !_sources.Any(s => s.Role is "front" or "back") ? 1 : 0;
         _changing = false;
         _heading.Text = _report == null ? "Obrázky a součásti" :
-            $"{CatalogText.Title(item)}    ·    {item.Id}    ·    {CatalogText.Type(item)}    ·    {item.Text("year")}";
-        if (_sources.Count == 0) _heading.Text += "    ·    Dokument bez snímku";
+            $"{(item.IsWishlist ? "WANTED    ·    " : "")}{CatalogText.Title(item)}    ·    {item.Id}    ·    {CatalogText.Type(item)}    ·    {item.Text("year")}";
+        if (_sources.Count == 0) _heading.Text = "Dokument bez snímku   ·   " + _heading.Text;
         var collections = index.Collections.Where(c => entry.Collections.Contains(c.Id)).Select(c => c.Code + "  " + c.Name);
         static string Join(params string[] values) => string.Join("   ·   ", values.Where(v => !string.IsNullOrWhiteSpace(v)));
         _facts.Text = "Místo a sbírka\n\n" + Join(item.Text("city"), item.Text("germanName"), item.Text("country")) +
             (item.Position is { } gps ? $"\nGPS   {gps.Latitude:F6}, {gps.Longitude:F6}" : "") +
-            "\n" + string.Join(", ", collections) + "\n" + string.Join(", ", item.Tags);
+            "\n" + string.Join(", ", collections);
         _post.Text = "Poštovní údaje a poznámky\n\n" + Join(item.Text("sentDate"),
             item.Raw["isPosted"]?.ToJsonString() == "true" ? "Prošlá poštou" : "", item.Raw["hasStamp"]?.ToJsonString() == "true" ? "Se známkou" : "",
             item.Raw["isPostmarked"]?.ToJsonString() == "true" ? "S razítkem" : "") + "\n" + item.Text("notes");
+        if (item.IsWishlist) _post.Text = "WANTED   ·   Hledám do sbírky\n\n" + item.Text("wishlistNote") + "\n" + item.Text("wishlistSourceUrl");
         AutoScrollPosition = Point.Empty;
         LayoutPage(true);
     }
+
+    private int DrawTags(Graphics? g, int width) => TagPaint.DrawTags(g, new(0, 0, width, Px(26)),
+        _item!.Tags.ToArray(), _index!.StyleOf, _theme, Font, true);
 
     private void LayoutPage(bool refresh)
     {
@@ -123,6 +133,8 @@ internal sealed class RecordProfile : Panel
         _facts.Visible = _post.Visible = _report != null;
         if (_report != null)
         {
+            _tags.SetBounds(pad, y, width, DrawTags(null, width));
+            y += _tags.Height + gap;
             int height = Px(160);
             _facts.SetBounds(pad, y, half, height);
             if (!wide) y += height + gap;
@@ -200,6 +212,8 @@ internal sealed class RecordProfile : Panel
 
     internal void Apply(DialogTheme theme)
     {
+        _theme = theme;
+        _tags.Invalidate();
         BackColor = theme.Tokens.Canvas;
         ForeColor = theme.Tokens.Text;
         _facts.BackColor = _post.BackColor = theme.Tokens.Panel;

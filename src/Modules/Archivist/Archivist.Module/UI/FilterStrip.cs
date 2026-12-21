@@ -27,7 +27,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
         Padding = new(13, 0, 13, 4);
         Visible = false;
         Add("Type", "Typ dokumentu"); Add("Category", "Období"); Add("Collection", "Kolekce", adds: true); Add("City", "Město", adds: true); Add("Gps", "Poloha GPS");
-        Add("Heading", "Směr pohledu"); Add("Back", "Zadní strana"); Add("Wanted", "Wishlist"); Add("Images", "Obrázky"); Add("Incomplete", "Úplnost údajů");
+        Add("Heading", "Směr pohledu"); Add("Back", "Zadní strana"); Add("Wanted", "Hledám"); Add("Images", "Obrázky"); Add("Incomplete", "Úplnost údajů");
     }
 
     /// <summary>The user changed one of the choices.</summary>
@@ -73,7 +73,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
             YesNo("GPS", "S GPS", "Bez GPS", e => e.HasGps, (q, v) => q with { Gps = v }, q => q.Gps),
             YesNo("Směr", "Se směrem", "Bez směru", e => e.HasHeading, (q, v) => q with { Heading = v }, q => q.Heading),
             YesNo("Rub", "S rubem", "Bez rubu", e => e.HasBack, (q, v) => q with { Back = v }, q => q.Back),
-            YesNo("Wishlist", "Jen wishlist", "Bez wishlistu", e => e.Item.IsWishlist, (q, v) => q with { Wanted = v }, q => q.Wanted),
+            YesNo("Hledám", "Jen hledané", "Bez hledaných", e => e.Item.IsWishlist, (q, v) => q with { Wanted = v }, q => q.Wanted),
             [None("Obrázky: vše", q => q with { Images = null }), .. new[] { (ImageEvidence.Undeclared, "Bez obrázku"), (ImageEvidence.MissingAtImport, "Nenalezené při importu"), (ImageEvidence.Unknown, "Neověřené") }
                 .Select(i => new Option(With(i.Item2, search.Entries.Count(e => e.Images == i.Item1)), q => q with { Images = i.Item1 }, q => q.Images == i.Item1))],
             [None("Údaje: vše", q => q with { Incomplete = false }), new(With("Bez města nebo země", search.Incomplete), q => q with { Incomplete = true }, q => q.Incomplete)]
@@ -135,7 +135,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
             ("gps", "yes") => "S polohou GPS", ("gps", _) => "Bez polohy GPS",
             ("heading", "yes") => "Se směrem pohledu", ("heading", _) => "Bez směru pohledu",
             ("back", "yes") => "Se zadní stranou", ("back", _) => "Bez zadní strany",
-            ("wanted", "yes") => "Jen wishlist", ("wanted", _) => "Bez wishlistu",
+            ("wanted", "yes") => "Jen hledané", ("wanted", _) => "Bez hledaných",
             ("germanName", "yes") => "S německým názvem", ("germanName", _) => "Bez německého názvu",
             ("locationLabel", "yes") => "S popisem místa", ("locationLabel", _) => "Bez popisu místa",
             ("hasTags", "yes") => "Se štítky", ("hasTags", _) => "Bez štítků",

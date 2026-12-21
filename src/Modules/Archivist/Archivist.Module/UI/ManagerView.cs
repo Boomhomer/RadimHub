@@ -1,3 +1,4 @@
+using System.Text;
 using System.Drawing.Drawing2D;
 using RadimHub.Archivist;
 using RadimHub.Controls;
@@ -67,9 +68,19 @@ internal sealed class ManagerView : Panel
         _search.TextChanged += (_, _) => Fill(Selected?.Key);
         _search.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Escape && _search.TextLength > 0) _search.Clear(); else if (e.KeyCode is Keys.Down or Keys.Enter) _list.Focus(); else return;
+            if (e.KeyCode == Keys.Escape && _search.TextLength > 0) _search.Clear(); else if (e.KeyCode is Keys.Down or Keys.Enter) FocusList(); else return;
             e.Handled = e.SuppressKeyPress = true;
         };
+    }
+
+    private CollectionPortfolio? _portfolio;
+    internal void UsePortfolio(CollectionPortfolio portfolio)
+    {
+        _portfolio = portfolio;
+        _split.Panels = RatioSplitPanels.First;
+        _split.First.Padding = Padding.Empty;
+        _list.Visible = false;
+        _split.First.Controls.Add(portfolio);
     }
 
     public ManagerRow? Selected => _list.SelectedItem as ManagerRow;
@@ -130,6 +141,7 @@ internal sealed class ManagerView : Panel
         _list.Items.Clear();
         ManagerRow[] rows = [.. _all.Where(Matches)];
         _list.Items.AddRange(rows);
+        _portfolio?.Fill(rows);
         int at = Array.FindIndex(rows, r => r.Key == key);
         _list.SelectedIndex = at >= 0 ? at : Math.Min(Math.Max(0, before), rows.Length - 1);
         _list.EndUpdate();
@@ -166,21 +178,36 @@ internal sealed class ManagerView : Panel
     /// <summary>While an operation runs, no other one can be started.</summary>
     public void Allow(bool allowed) { if (_allowed == allowed) return; _allowed = allowed; ShowCommands(); }
 
-    public void FocusList() { if (_list.Items.Count > 0) _list.Focus(); else _search.Focus(); }
+    public void FocusList()
+    {
+        if (_portfolio != null && _portfolio.Controls.OfType<Button>().FirstOrDefault() is { } first) first.Focus();
+        else if (_list.Visible && _list.Items.Count > 0) _list.Focus();
+        else _search.Focus();
+    }
 
     private void DrawRow(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0) return;
         var row = (ManagerRow)_list.Items[e.Index];
+        if (row.Item is TagInfo tag)
+        {
+            using var fill = new SolidBrush(e.State.HasFlag(DrawItemState.Selected) ? _look.Tokens.Raised : _look.Tokens.Canvas);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            int pad = LogicalToDeviceUnits(10), h = LogicalToDeviceUnits(28);
+            var box = new Rectangle(e.Bounds.X + pad, e.Bounds.Y + (e.Bounds.Height - h) / 2, Math.Max(1, e.Bounds.Width - LogicalToDeviceUnits(128)), h);
+            TagPaint.DrawTags(e.Graphics, box, [tag.Name], _ => row.Look ?? TagStyle.None, _look, _list.Font, false);
+            TextRenderer.DrawText(e.Graphics, row.Second, _list.Font, new Rectangle(box.Right, box.Y, e.Bounds.Right - box.Right - pad, h), _look.Tokens.Muted,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
+            e.DrawFocusRectangle();
+            return;
+        }
         RowPaint.Draw(e, _list, _look, row.First, row.Second, _bold);
-        if (row.Look is not { } look) return;
-        int height = LogicalToDeviceUnits(24), width = LogicalToDeviceUnits(40);
-        TagPaint.Draw(e.Graphics, new(e.Bounds.Right - width - LogicalToDeviceUnits(10), e.Bounds.Y + (e.Bounds.Height - height) / 2, width, height), look.Icon.Length > 0 ? look.Icon : "Aa", look, _look, _list.Font);
     }
 
     public void ApplyTheme(DialogTheme look)
     {
         _look = look;
+        _portfolio?.Apply(look);
         var tokens = look.Tokens;
         foreach (Control surface in (Control[])[this, _rows, _top, _tools, _split.First, _split.Second, _pane, _actions, _list]) surface.BackColor = tokens.Canvas;
         _list.ForeColor = tokens.Text;
@@ -210,14 +237,57 @@ internal static class BarOrder
 /// <summary>A tag in its stored colours. What is not stored comes from the theme.</summary>
 internal static class TagPaint
 {
+    internal static string Caption(string name, TagStyle style)
+    {
+        // GDI font linking covers Segoe UI Symbol and Emoji. Never let a control or private glyph hide the name.
+        var icon = style.Icon;
+        foreach (Rune rune in icon.EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.OtherNotAssigned or
+                System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.PrivateUse)
+                return "•  " + name;
+        return icon.Length == 0 ? name : icon + "  " + name;
+    }
+
+    internal static int DrawTags(Graphics? g, Rectangle box, string[] names, Func<string, TagStyle> styleOf,
+        DialogTheme look, Font font, bool wrap)
+    {
+        int x = box.X, y = box.Y, gap = Math.Max(3, box.Height / 4);
+        for (int i = 0; i < names.Length; i++)
+        {
+            TagStyle style = styleOf(names[i]);
+            string caption = Caption(names[i], style);
+            int width = Math.Min(box.Width, TextRenderer.MeasureText(caption, font).Width + 2 * gap);
+            if (wrap && x + width > box.Right) { x = box.X; y += box.Height + gap; }
+            if (!wrap && x + width + (i + 1 < names.Length ? 2 * box.Height : 0) > box.Right)
+            {
+                caption = "+" + (names.Length - i);
+                if (g != null) Draw(g, new(x, y, Math.Min(box.Right - x, 2 * box.Height), box.Height), caption, TagStyle.None, look, font);
+                break;
+            }
+            if (g != null) Draw(g, new(x, y, width, box.Height), caption, style, look, font);
+            x += width + gap;
+        }
+        return names.Length == 0 ? 0 : y - box.Y + box.Height;
+    }
+
+    private static double Luminance(Color color)
+    {
+        static double Linear(double c) => c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+        return .2126 * Linear(color.R / 255d) + .7152 * Linear(color.G / 255d) + .0722 * Linear(color.B / 255d);
+    }
+
     public static void Draw(Graphics graphics, Rectangle box, string text, TagStyle style, DialogTheme look, Font font)
     {
         Color Of(string? color, Color other) => color == null ? other : ColorTranslator.FromHtml(color);
         // A stored background without a stored text has to stay readable in both themes.
-        Color text0 = style.Color == null ? look.Tokens.Text : Of(style.Color, default).GetBrightness() > .5f ? Color.Black : Color.White;
+        if (box.Width < 4 || box.Height < 4) return;
+        var bg = Of(style.Color, look.Tokens.Raised);
+        var ink = Of(style.Text, look.Tokens.Text);
+        double a = Luminance(bg) + .05, b = Luminance(ink) + .05;
+        if (Math.Max(a, b) / Math.Min(a, b) < 4.5) ink = a > .229 ? Color.Black : Color.White;
         var mode = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var shape = GalleryView.Round(new(box.X, box.Y, box.Width - 1, box.Height - 1), box.Height / 2))
+        using (var shape = GalleryView.Round(new(box.X, box.Y, box.Width - 1, box.Height - 1), Math.Min(box.Width, box.Height) / 4))
         {
             using var fill = new SolidBrush(Of(style.Color, look.Tokens.Raised));
             using var edge = new Pen(Of(style.Border, look.Tokens.Border));
@@ -227,6 +297,6 @@ internal static class TagPaint
         graphics.SmoothingMode = mode;
         const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
         if (style.Shadow != null) TextRenderer.DrawText(graphics, text, font, new Rectangle(box.X + 1, box.Y + 1, box.Width, box.Height), Of(style.Shadow, Color.Black), flags);
-        TextRenderer.DrawText(graphics, text, font, box, Of(style.Text, text0), flags);
+        TextRenderer.DrawText(graphics, text, font, box, ink, flags);
     }
 }

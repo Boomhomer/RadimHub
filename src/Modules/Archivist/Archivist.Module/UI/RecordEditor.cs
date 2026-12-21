@@ -25,7 +25,7 @@ internal sealed class RecordEditor : Panel
     }
 
     private const int Gap = 12, TwoColumns = 600;
-    private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo"), ("wishlist", "Wishlist")];
+    private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo"), ("wishlist", "Hledám")];
 
     private readonly Label _title = new() { Name = "ArchivistEditorTitle", Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _subtitle = new() { Name = "ArchivistEditorId", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };

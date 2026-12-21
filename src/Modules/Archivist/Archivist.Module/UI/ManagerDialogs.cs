@@ -204,7 +204,7 @@ internal sealed class TagStyleDialog : ArchivistDialog
         preview.Paint += (_, e) =>
         {
             e.Graphics.Clear(look.Tokens.Canvas);
-            string text = (Style.Icon.Length > 0 ? Style.Icon + " " : "") + CatalogText.OneLine(tag.Name, 60);
+            string text = TagPaint.Caption(CatalogText.OneLine(tag.Name, 60), Style);
             int width = Math.Min(preview.Width, TextRenderer.MeasureText(text, Font).Width + LogicalToDeviceUnits(24)), height = Math.Min(preview.Height, LogicalToDeviceUnits(30));
             TagPaint.Draw(e.Graphics, new(0, (preview.Height - height) / 2, width, height), text, Style, look, Font);
         };

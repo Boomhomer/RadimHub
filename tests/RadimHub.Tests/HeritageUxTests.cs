@@ -41,6 +41,7 @@ internal static partial class ArchivistTests
             cards.Add(item);
         }
         data["tagStyles"]!["Hory"] = JsonNode.Parse("""{"color":"#ffd590","textColor":"#513614","icon":"★✿"}""");
+        data["tagStyles"]!["Vzorov"] = JsonNode.Parse("""{"color":"#fff","textColor":"#fff","icon":"\\uE000"}""");
         var groups = data["collections"]!.AsArray();
         groups[0]!["coverPostcardId"] = "P000001";
         groups[0]!["postcardIds"] = new JsonArray(cards.Take(count == 30 ? 12 : count).Reverse().Select(c => c!["id"]!.DeepClone()).ToArray());
@@ -88,6 +89,63 @@ internal static partial class ArchivistTests
         }
         for (int i = 30; i < count; i++) File.Copy(Path.Combine(root, i % 30 + ".jpg"), Path.Combine(root, i + ".jpg"));
         return path;
+    }
+
+    private static void HeritageCollections()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        string media = Path.Combine(env.Root, "media");
+        session.Import(HeritageFixture(media, 30), "Sbírka");
+        var view = session.View;
+        view.Store.SetMediaFolder("Sbírka", media);
+        view.Thumbnails!.ClearMemory();
+        Press(view, "ArchivistDismiss");
+        var gallery = view.Gallery;
+        void Shot(string name)
+        {
+            session.Settle();
+            Pump(() => !view.Thumbnails.Pending);
+            Capture(session.Shell, $"her-{name}-{session.Shell.Width}");
+        }
+        foreach (var size in new Size[] { new(1280,860), new(840,600) })
+        {
+            session.Shell.Size = size;
+            session.Shell.SetTheme(size.Width == 840 ? HubTheme.Dark : HubTheme.Light);
+            view.Navigate(ArchivistWorkspace.Place.Collections);
+            Shot("portfolio");
+            var portfolio = Find<CollectionPortfolio>(view, "CollectionPortfolio");
+            Check(portfolio.Controls.OfType<Button>().Count() == 4, "four covers");
+            Find<Button>(portfolio, "Cover.S0003").PerformClick();
+            Check(gallery.Visible && gallery.Count == 0, "empty collection");
+            Press(view, "PortfolioBack");
+            Find<Button>(portfolio, "Cover.S0001").PerformClick();
+            Check(gallery.Count == 12 && gallery[0].Id == "P000012" && gallery[11].Id == "P000001", "stored member order");
+            view.Pick("P000012");
+            Shot("members");
+            var anchor = gallery.CaptureAnchor();
+            Key(gallery, Keys.Enter);
+            Pump(() => Find<RecordProfile>(view,"RecordProfile").PictureCount == 2);
+            Check(Command(session, Keys.Alt | Keys.Left) && gallery.CaptureAnchor() == anchor && gallery.Count == 12, "member return");
+            Press(view, "PortfolioBack");
+            Check(portfolio.Visible, "portfolio return");
+            view.ShowWishlist();
+            Answered(session);
+            Check(gallery.Count == 2, "wanted filter");
+            var scale = Find<FluentSlider>(view, "ArchivistCardSize");
+            scale.Value = 140;
+            Shot("wanted");
+            scale.Value = 100;
+            Shot("compact");
+            view.Navigate(ArchivistWorkspace.Place.Tags);
+            Row(view.TagPage, "náměstí");
+            Shot("styles");
+        }
+        view.ShowWishlist();
+        Answered(session);
+        view.Pick("P000005");
+        session.Await(view.MarkAcquired());
+        Check(gallery.Count == 1 && view.Catalog!.Catalog.Items.Single(i => i.Id == "P000005").Text("wishlistNote").Length > 0, "acquired");
     }
 
     private static void HeritagePages()

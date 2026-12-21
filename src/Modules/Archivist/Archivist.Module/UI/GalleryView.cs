@@ -23,6 +23,16 @@ internal sealed class GalleryView : ScrollableControl
     private DialogTheme _look = new(true);
     private Font? _bold, _small;
     private int _line, _boldLine, _smallLine;
+    private CatalogIndex? _index;
+    private bool _wanted, _collection;
+    internal event Action<string>? Acquire;
+    internal event Action<string, Point>? MemberMenu;
+
+    internal void SetScope(CatalogIndex index, bool wanted, bool collection)
+    {
+        (_index, _wanted, _collection) = (index, wanted, collection);
+    }
+
     private int _page, _percent = 100, _hot = -1;
     private bool _list;
     private string _message = "";
@@ -132,8 +142,8 @@ internal sealed class GalleryView : ScrollableControl
     internal int Columns => _list ? 1 : Math.Max(1, (Usable + Px(Gap)) / (Px(CardWidth) * _percent / 100 + Px(Gap)));
     private int ImageWidth => Math.Max(1, Math.Min(Px(ClientSize.Width < Px(760) && _percent <= 100 ? 360 : 512),
         (Usable - (Columns - 1) * Px(Gap)) / Columns - Px(24)));
-    private int Band => (int)Math.Round(ImageWidth * .6);
-    private int ItemHeight => _list ? Px(RowHeight) : Band + Math.Max(Px(100), BoldLine + LineHeight + Px(60));
+    private int Band => (int)Math.Round(ImageWidth * .6) - (_collection && _percent == 100 && Columns >= 3 ? Px(10) : 0);
+    private int ItemHeight => _list ? Px(RowHeight) : Band + (_wanted ? Px(128) : 0) + Math.Max(Px(100), BoldLine + LineHeight + Px(60));
     internal (string? Id, int Offset, Size Size) CaptureAnchor()
     {
         int first = First();
@@ -211,6 +221,12 @@ internal sealed class GalleryView : ScrollableControl
         int total = _selection.Results.Count, at = _selection.IndexOf(_selection.Current);
         if (e.Handled || total == 0 || e.Alt) return;
         int start = _page * PageSize, columns = Columns, screen = Math.Max(1, ClientSize.Height / (ItemHeight + (_list ? 0 : Px(Gap)))) * columns;
+        if (_collection && at >= 0 && e.KeyData == (Keys.Shift | Keys.F10))
+        {
+            MemberMenu?.Invoke(_selection.Results[at].Id, Shown(at - start).Location);
+            e.Handled = true;
+            return;
+        }
         int? to = e.KeyCode switch
         {
             Keys.Left => at - 1, Keys.Right => at + 1, Keys.Up => at - columns, Keys.Down => at + columns, Keys.PageUp => at - screen, Keys.PageDown => at + screen,
@@ -235,7 +251,10 @@ internal sealed class GalleryView : ScrollableControl
     {
         base.OnMouseDown(e);
         Focus();
-        if (e.Button != MouseButtons.Left || HitTest(e.Location) is not (>= 0 and var at)) return;
+        if (HitTest(e.Location) is not (>= 0 and var at)) return;
+        if (_collection && e.Button == MouseButtons.Right) { MemberMenu?.Invoke(this[at].Id, e.Location); return; }
+        if (e.Button != MouseButtons.Left) return;
+        if (_wanted && !_list && AcquireBox(Shown(at)).Contains(e.Location)) { Acquire?.Invoke(this[at].Id); return; }
         var entry = this[at];
         if (!_list && entry.HasBack && FlipPillRect(Shown(at)).Contains(e.Location))
         {
@@ -265,7 +284,8 @@ internal sealed class GalleryView : ScrollableControl
             FilesDropped?.Invoke(files);
     }
 
-    private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Px(12), ImageWidth, Band);
+    private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Px(_wanted ? 50 : 12), ImageWidth, Band);
+    private Rectangle AcquireBox(Rectangle place) => new(place.Right - Px(214), place.Bottom - Px(48), Px(202), Px(36));
     private Rectangle TickRect(Rectangle place) => new(place.Right - Px(34), BandRect(place).Bottom + Px(8), Px(20), Px(20));
     private Rectangle FlipPillRect(Rectangle place) => new(place.Right - Px(86), BandRect(place).Bottom + Px(7), Px(44), SmallLine + Px(6));
 
@@ -398,7 +418,25 @@ internal sealed class GalleryView : ScrollableControl
             string info = string.Join("   ·   ", new[] { item.Id, CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
             TextRenderer.DrawText(g, info, Font, new Rectangle(x, y, width, LineHeight), muted, Line);
             y += LineHeight + Px(4);
-            TextRenderer.DrawText(g, string.Join(", ", item.Tags), Small, new Rectangle(x, y, width, SmallLine), muted, Line);
+            if (item.IsWishlist)
+            {
+                var wanted = _wanted ? new Rectangle(x, place.Top + Px(9), width, Px(34)) : new Rectangle(x, y, Px(84), Px(24));
+                using var stamp = new SolidBrush(accent);
+                g.FillRectangle(stamp, wanted);
+                TextRenderer.DrawText(g, "WANTED", Bold, wanted, contrast ? back : _look.OnAccent, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                if (!_wanted) { x += Px(90); width -= Px(90); }
+            }
+            if (_index != null) TagPaint.DrawTags(g, new(x, y, width, Px(24)), item.Tags.ToArray(), _index.StyleOf, _look, Small, false);
+            if (_wanted)
+            {
+                var box = AcquireBox(place);
+                TextRenderer.DrawText(g, "Zdroj:  " + item.Text("wishlistSourceUrl"), Font, new Rectangle(x, box.Y - 2 * LineHeight - Px(10), width, LineHeight), muted, Line);
+                TextRenderer.DrawText(g, "Poznámka:  " + item.Text("wishlistNote"), Font, new Rectangle(x, box.Y - LineHeight - Px(6), width, LineHeight), text, Line);
+                using var border = new Pen(accent);
+                using var button = Round(box, Px(6));
+                g.DrawPath(border, button);
+                TextRenderer.DrawText(g, "Označit jako získané…", Font, box, text, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         }
 
         void Badge(Rectangle box, string badge)
@@ -414,7 +452,7 @@ internal sealed class GalleryView : ScrollableControl
     /// <summary>Short marks in words: what the record has, never a colour alone.</summary>
     internal static IEnumerable<string> Badges(CatalogEntry entry)
     {
-        if (entry.Item.IsWishlist) yield return "Wishlist";
+        if (entry.Item.IsWishlist) yield return "WANTED";
         if (entry.HasGps) yield return "GPS"; else if (entry.HasInvalidGps) yield return "GPS?";
         if (entry.Item.ViewHeading is { } heading) yield return "směr " + Wind(heading);
         if (entry.HasBack) yield return "rub";

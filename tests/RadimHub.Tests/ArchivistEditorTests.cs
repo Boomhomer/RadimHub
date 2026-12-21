@@ -296,7 +296,7 @@ internal static partial class ArchivistTests
             });
             // The question names the record, its collection and cover; a refusal changes nothing.
             view.Pick("P000007"); Question(yes: false);
-            Find<FluentButton>(view, "ArchivistDeleteRecordButton").PerformClick(); session.Settle();
+            view.Gallery.Focus(); Key(view.Gallery, Keys.Delete); session.Settle();
             foreach (string text in (string[])["P000007", "Zmizí z 1 kolekce: „Vzorov“", "Bez titulního záznamu zůstane: „Vzorov“", "Soubory obrázků"]) Check(shown.Contains(text, StringComparison.Ordinal), text + " is not in: " + shown);
             Check(before == Snapshot(Held(env)) && view.Selection.Results.Count == 6, "a refused deletion");
             // Deleted: the neighbour takes over, the selection, counts and filters follow.
