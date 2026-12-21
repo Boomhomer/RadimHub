@@ -284,7 +284,7 @@ internal static partial class ArchivistTests
         using (var session = new Session(env))
         {
             var items = session.View.Catalog!.Catalog.Items.ToArray();
-            Check(items.Length == 650 && items.All(i => i.DocumentType == RecordSchema.Types[1] && i.Text("category") == "pre1945") && items[0].Title.StartsWith("P000001_Mesto_1_Zeme", StringComparison.Ordinal) && items[9].Text("city") == "Zličín", "all pages after the restart " + items[0].Title);
+            Check(items.Length == 650 && items.All(i => i.DocumentType == RecordSchema.Types[1] && i.Text("category") == "pre1945") && items[0].Title == "Město 1 – Korespondenční lístek (1901)" && items[9].Text("city") == "Zličín", "all pages after the restart " + items[0].Title);
         }
     }
 
@@ -446,10 +446,10 @@ internal static partial class ArchivistTests
             Check(changes.Length == 2 && changes.All(d => d.StartsWith("Added:/catalog/postcards/1/components/", StringComparison.Ordinal)), "only additions: " + string.Join(' ', changes));
             Check(Told(view.Detail).Contains("Obálka 2", StringComparison.Ordinal), "detail " + Told(view.Detail));
             // The made title and a type without numbered pages; a new record gets its parts by the save.
-            view.Pick("P000001"); view.StartEdit(); Press(editor, "ArchivistMakeTitle"); Check(Input<TextBox>(session, "title").Text.StartsWith("P000001_Vzorov_", StringComparison.Ordinal), "title " + Input<TextBox>(session, "title").Text);
+            view.Pick("P000001"); view.StartEdit(); view.ShowOverride = _ => DialogResult.OK; Press(editor, "ArchivistMakeTitle"); view.ShowOverride = null; Check(Input<TextBox>(session, "title").Text.StartsWith("Vzorov", StringComparison.Ordinal) && !Input<TextBox>(session, "title").Text.Contains('_'), "title " + Input<TextBox>(session, "title").Text);
             Check(editor.BuildPartMenu().Items.OfType<ToolStripMenuItem>().All(i => i.Name != "ArchivistAddPage"), "a page of a postcard");
             Answer(session, "Discard"); session.Await(view.StartNew());
-            Check(!Find<Control>(editor, "ArchivistAddPart").Visible && !Find<Control>(editor, "ArchivistMakeTitle").Visible && editor.PartsText.Contains("vznikne při uložení", StringComparison.Ordinal), "a new record");
+            Check(!Find<Control>(editor, "ArchivistAddPart").Visible && Find<Control>(editor, "ArchivistMakeTitle").Visible && editor.PartsText.Contains("vznikne při uložení", StringComparison.Ordinal), "a new record");
             session.Await(view.LeaveDraft());
         }
         using (var session = new Session(env)) { session.View.Pick("P000002"); Check(Told(session.View.Detail).Contains("Obálka 2", StringComparison.Ordinal), "after the restart"); }

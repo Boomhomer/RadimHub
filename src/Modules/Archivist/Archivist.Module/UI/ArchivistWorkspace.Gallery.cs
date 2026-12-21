@@ -132,6 +132,7 @@ internal sealed partial class ArchivistWorkspace
         _remember.Tick += (_, _) => SaveLook();
         _gallery.Picked += (id, toggle, range) => Pick(id, toggle, range);
         _gallery.Opened += OpenPane;
+        _gallery.PreviewAsked += (id, role) => OpenImageViewer(id, role);
         _gallery.PageChanged += ShowFoot;
         _gallery.KeyDown += (_, e) =>
         {
@@ -360,9 +361,10 @@ internal sealed partial class ArchivistWorkspace
         _selectAll.Width = TextRenderer.MeasureText(_selectAll.Text, Font).Width + LogicalToDeviceUnits(20);
         _selectPage.Visible = pages && PageIds().Any(id => !_selection.Contains(id));
         _batch.Visible = _selection.Count > 0;
-        _chosen.Visible = _clear.Visible = _selection.Count > 0;
-        _chosen.Text = Scope();
-        foreach (var button in (FluentButton[])[_previous, _next]) _look.Apply(button, _look.Tokens.Canvas);
+        _chosen.Visible = _clear.Visible = count > 0;
+        _clear.Enabled = _selection.Count > 0;
+        _chosen.Text = _selection.Count > 0 ? Scope() : "Vybráno: 0";
+        foreach (var button in (FluentButton[])[_previous, _next, _clear]) _look.Apply(button, _look.Tokens.Canvas);
         BarOrder.Keep(_foot, FootOrder);
     }
 

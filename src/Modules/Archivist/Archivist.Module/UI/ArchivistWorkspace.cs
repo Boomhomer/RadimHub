@@ -219,6 +219,11 @@ internal sealed partial class ArchivistWorkspace : UserControl
             ReturnToGallery();
             return true;
         }
+        if (!_editing && !_paneOpen && _place == Place.Catalog && _selection.Count > 0 && !_search.Focused && keyData == Keys.Escape)
+        {
+            ClearSelection();
+            return true;
+        }
         if (Collection != null && !_editing && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
         {
             BackToCollections();
@@ -250,7 +255,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         menu.Add("ArchivistMenuMedia", "Složka médií…", ChooseMedia, enabled: ready && open);
         menu.Add("ArchivistMenuFromImages", "Založit záznamy z obrázků…", () => _ = CreateRecordsFromImagesAsync(), enabled: ready && open);
         menu.Add("ArchivistMenuMediaDiag", "Diagnostika a párování obrázků…", () => _ = OpenMediaDiagnosticsAsync(), enabled: ready && open);
-        menu.Add("ArchivistMenuRenameImages", "Sjednotit názvy obrázků (R3)…", () => _ = OpenRenameImagesAsync(RenameScope.WholeCatalog), enabled: ready && open);
+        menu.Add("ArchivistMenuRenameImages", "Sjednotit názvy obrázků (R3)…", () => _ = OpenRenameImagesAsync(_paneOpen ? RenameScope.CurrentRecord : _selection.Count > 0 ? RenameScope.SelectedRecords : RenameScope.WholeCatalog), enabled: ready && open);
         menu.Add("ArchivistMenuReload", "Načíst znovu z disku", () => _ = Reload(), "F5", ready && open);
         return menu;
     }

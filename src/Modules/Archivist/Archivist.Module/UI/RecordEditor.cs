@@ -41,7 +41,7 @@ internal sealed class RecordEditor : Panel
     private readonly Label _tagsLabel = new() { Text = "Štítky", AutoSize = false, UseMnemonic = false };
     private readonly TagEditor _tags = new();
     private readonly FlowLayoutPanel _hints = new() { Name = "ArchivistPlaceHints", AccessibleName = "Návrhy míst", Margin = Padding.Empty, Visible = false };
-    private readonly FluentButton _makeTitle = new() { Name = "ArchivistMakeTitle", Text = "Vytvořit" , AccessibleName = "Vytvořit název z ID, města, země, typu a období" };
+    private readonly FluentButton _makeTitle = new() { Name = "ArchivistMakeTitle", Text = "Navrhnout název", AccessibleName = "Navrhnout přirozený název z místa, motivu a období" };
     private readonly Label _partsHeading = new() { Text = "Součásti dokumentu", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
     private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
@@ -87,13 +87,13 @@ internal sealed class RecordEditor : Panel
         _cancel.Click += (_, _) => CancelAsked?.Invoke();
         foreach (string path in (string[])["city", "germanName"])
             _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
-        _makeTitle.Click += (_, _) => { if (BulkPlan.TitleOf(Draft!) is { Length: > 0 } title) _fields.First(f => f.Spec.Path == "title").Input.Text = title; };
+        _makeTitle.Click += (_, _) => SuggestTitle();
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
         _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
         _editLocation.Click += (_, _) => LocationPickerAsked?.Invoke(false);
         _editHeading.Click += (_, _) => LocationPickerAsked?.Invoke(true);
         _clearLocation.Click += (_, _) => { if (Draft is { CanEditLocation: true }) { Draft.SetLocation(null, null); Draft.SetViewHeading(null, null, null); RefreshGeo(); } };
-        _tips.SetToolTip(_makeTitle, "Název z ID, města, země, typu a období, jako v PostcardCollectoru");
+        _tips.SetToolTip(_makeTitle, "Navrhnout přirozený název z dostupného místa, motivu a období (bez ID)");
         _tips.SetToolTip(_editLocation, "Otevřít mapový editor pro zadání nebo úpravu GPS souřadnic");
         _tips.SetToolTip(_editHeading, "Otevřít vizuální editor směru pohledu a výseče");
         _tips.SetToolTip(_clearLocation, "Odstranit GPS souřadnice a směr pohledu z tohoto konceptu");
@@ -106,6 +106,24 @@ internal sealed class RecordEditor : Panel
     public event Action? SaveAsked;
     public event Action? CancelAsked;
     public event Action<bool>? LocationPickerAsked;
+    /// <summary>Asks confirmation before overwriting an existing non-empty value (heading, detail, proposed).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, string, string, bool>? ConfirmOverwrite { get; set; }
+
+    private void SuggestTitle()
+    {
+        if (Draft == null) return;
+        string proposed = BulkPlan.TitleOf(Draft);
+        if (proposed.Length == 0) { ShowStatus("Pro návrh názvu nejprve vyplňte město, místo nebo období."); return; }
+        var input = _fields.First(f => f.Spec.Path == "title").Input;
+        string existing = input.Text.Trim();
+        if (existing.Length > 0 && !string.Equals(existing, proposed, StringComparison.Ordinal))
+        {
+            if (ConfirmOverwrite != null && !ConfirmOverwrite("Přepsat existující název?", $"Stávající název „{CatalogText.OneLine(existing, 80)}“ bude nahrazen návrhem „{CatalogText.OneLine(proposed, 80)}“.", proposed))
+                return;
+        }
+        input.Text = proposed;
+    }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
@@ -487,12 +505,13 @@ internal sealed class RecordEditor : Panel
                     bool wide = !two || field.Spec.Kind == FieldKind.LongText || field.Spec.Path == "title";
                     if (wide && column == 1) { column = 0; y = rowBottom; }
                     int x = edge + (column == 1 ? half + Px(Gap) : 0), width = wide ? full : half, at = y;
-                    bool make = field.Spec.Path == "title" && !Draft.IsNew && !field.Fixed;
+                    bool make = field.Spec.Path == "title" && !field.Fixed;
                     if (field.Label is { } label) at = Text(label, x, at, width, line) + Px(2);
                     int height = field.Spec.Kind switch { FieldKind.LongText => Px(96), FieldKind.Flag => Px(30), _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height) };
-                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : make ? width - Px(102) : width, height);
+                    int makeWidth = Px(136);
+                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : make ? Math.Max(Px(80), width - makeWidth - Px(8)) : width, height);
                     field.Control.TabIndex = tab++;
-                    if (field.Spec.Path == "title") { _makeTitle.Visible = make; _makeTitle.SetBounds(x + width - Px(94), at, Px(94), height); _makeTitle.TabIndex = tab++; }
+                    if (field.Spec.Path == "title") { _makeTitle.Visible = make; _makeTitle.SetBounds(x + width - makeWidth, at, makeWidth, height); _makeTitle.TabIndex = tab++; }
                     at = field.Control.Bottom;
                     if (field.Note.Text.Length > 0) at = Text(field.Note, x, at + Px(2), width, Wrapped(field.Note, width));
                     at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 10);

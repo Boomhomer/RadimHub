@@ -31,6 +31,7 @@ internal sealed partial class ArchivistWorkspace
         _delete.Click += (_, _) => _ = DeleteShown();
         _editor.SaveAsked += () => _ = SaveDraft();
         _editor.CancelAsked += () => _ = CancelEdit();
+        _editor.ConfirmOverwrite = (heading, detail, _) => Confirm(heading, heading, [detail], "Původní hodnotu lze po přepsání upravit ručně nebo vrátit zrušením úpravy.", "Přepsat", destructive: false);
         _gallery.KeyDown += (_, e) => { if (e.KeyData == Keys.Delete && !_editing) { e.Handled = e.SuppressKeyPress = true; _ = DeleteShown(); } };
     }
 
