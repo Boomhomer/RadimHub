@@ -310,7 +310,7 @@ internal static partial class ArchivistTests
             Check(view.Selection.Current == "P000004" && view.Catalog!.Catalog.Collections[0]!["postcardIds"]!.ToJsonString() == "[\"P000001\"]" && view.Catalog.Catalog.Collections[0]!["coverPostcardId"] == null, "collection and cover");
             // The last record of a filter: nothing found, not another catalogue.
             Filter(session, "Type", "Faktura"); session.Await(view.DeleteShown());
-            Check(view.Selection.Results.Count == 0 && view.Selection.Current == null && view.FoundText == "Odpovídá 0 z 3" && !Find<FluentButton>(view, "ArchivistDeleteRecordButton").Enabled && view.Query.Type == "invoice", "the last one of the filter");
+            Check(view.Selection.Results.Count == 0 && view.Selection.Current == null && view.FoundText == "Odpovídá 0 z 3" && view.BuildRecordMenu() == null && view.Query.Type == "invoice", "the last one of the filter");
             view.Navigate(true); Check(view.Diagnostics.Report.ToString().Contains("Smazáno zde: 3 záznamy", StringComparison.Ordinal), "diagnostics");
         }
         using (var session = new Session(env))

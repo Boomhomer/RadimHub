@@ -33,6 +33,8 @@ internal static partial class ArchivistTests
         void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
         if (only == "HER-UX-06-performance") Ui("HER-UX-06-performance", HeritagePerformance);
         if (only == "HER-12-editor-perf") Ui("HER-12-editor-perf", HeritageEditorPerformance);
+        if (only == "HER-DETAIL-perf") Ui("HER-DETAIL-perf", HeritageDetailPerformance);
+        if (only == "HER-DETAIL-host-shots") Ui("HER-DETAIL-host-shots", HeritageDetailHostShots);
         Ui("HER-12-A: gallery cards (RV-04A), title generator (RV-04B), R3 scope (RV-08), clear selection (RV-10), click/dblclick (RV-12)", Heritage12CheckpointA);
         Ui("HER-12-B: visual check of places and profile, 100–200 % DPI, light and dark (RV-05, RV-07A)", Heritage12Visual);
         Ui("HER-12-B: real 1.1.0 round-trip of place country codes (RV-07B)", Heritage12OldVersionRoundTrip);
@@ -40,8 +42,10 @@ internal static partial class ArchivistTests
         Ui("HER-12-C: front and back dropped in the editor, replace, cancel, save, reopen, new record (RV-11)", Heritage12EditorDrop);
         Ui("HER-12-C: the editor with its image places fits at 100–200 % and both themes (RV-11)", Heritage12EditorFits);
         Ui("HER-12-REVIEW-FIX: gallery cards drawn without overlap or clipping, selection in the top bar, 100–200 %, both themes, three windows (FIX-01, FIX-02, FIX-05)", Her12ReviewGallery);
-        Ui("HER-12-REVIEW-FIX: record profile in sections, every datum once, whole and reachable, 100–200 %, both themes, three windows (FIX-03, FIX-05)", Her12ReviewProfile);
         Ui("HER-12-REVIEW-FIX: editor in cards with front and back, nothing cut or overlapping, 100–200 %, both themes, three windows (FIX-04, FIX-05)", Her12ReviewEditor);
+        Ui("HER-DETAIL: every state of the detail fits at 1280×860 and 840×600, 100–200 %, light, dark and emulated high contrast", HeritageDetailLayout);
+        Ui("HER-DETAIL: every value of a record is in the detail or under „Všechna pole záznamu“; the states of the pictures", HeritageDetailContent);
+        Ui("HER-DETAIL: back to the gallery with its context, N z M, sides, zoom, all fields, map, narrow bar, Tab and names", HeritageDetailNavigation);
         Ui("HER-12-B: ISO-2 countries & 1.1.0 compat (RV-07B), places UI (RV-07A), profile hero/scroll (RV-05)", Heritage12CheckpointB);
         Ui("HER-UX-RV-01: profile context after edit, filter hide, order change, cancel and draft guard", HeritageRv01ProfileEditContext);
         Ui("HER-UX-RV-02: browse guard outside results, boundaries, collection and wishlist", HeritageRv02BrowseGuard);
@@ -247,7 +251,7 @@ internal static partial class ArchivistTests
         using var session = new Session(env, open: false);
         var home = All(session.Shell).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == "Archivist");
-        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.1.0", "card " + card.Module.Version);
+        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.2.0", "card " + card.Module.Version);
         Check(home.PlannedCards.All(c => c.Module.Id != "Archivist") && PlannedModules.All.All(p => p.Id != "Archivist"), "the placeholder is still there");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
         var identity = ModuleVisualProfile.For("Archivist");
@@ -646,7 +650,7 @@ internal static partial class ArchivistTests
         Find<ModuleNavigationItem>(view, "ArchivistNavCatalog").PerformClick();
         Check(!view.Diagnostics.Visible && view.Gallery.Visible, "back to the list");
         Check(view.Gallery.AccessibleName == "Záznamy katalogu" && view.Gallery.AccessibilityObject.GetChildCount() == view.Selection.Results.Count
-            && view.Profile.Sheet.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
+            && view.Profile.Info.AccessibleName == "Detail záznamu" && All(view).OfType<FluentButton>().All(b => (b.AccessibleName ?? b.Text).Length > 1), "accessible names");
 
         // Theme keeps the selection; the tab closes and opens a fresh screen over the same catalogue.
         Choose(view, 3);

@@ -56,18 +56,21 @@ internal static partial class ArchivistTests
                     session.Settle();
                     string kind = id == "P000002" ? "kratky" : "dlouhy";
                     Capture(session.Shell, $"her12-detail-{kind}-{tag}");
-                    var scrolls = Descendants(profile).OfType<ScrollableControl>().Where(s => s.Visible && s.VerticalScroll.Visible).ToArray();
+                    var scrolls = Descendants(profile).OfType<ScrollableControl>().Where(s => s != profile.Scroller && s.Visible && s.VerticalScroll.Visible).ToArray();
                     var boxes = Descendants(profile).OfType<TextBoxBase>().Where(b => b.Visible && b is RichTextBox { ScrollBars: not RichTextBoxScrollBars.None } or TextBox { ScrollBars: not ScrollBars.None }).ToArray();
                     Check(scrolls.Length == 0 && boxes.Length == 0, $"RV-05 {tag} {id}: a second vertical scroll ({scrolls.Length + boxes.Length})");
-                    if (id == "P000002") Check(!Find<PictureBox>(profile, "ProfileSide1").Visible, $"RV-05 {tag}: a missing back takes no place");
-                    var heading = Find<Label>(profile, "ProfileHeading");
-                    Check(TextRenderer.MeasureText(heading.Text, heading.Font, new(heading.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height <= heading.Height + 1,
+                    if (id == "P000002") Check(profile.Stage.Cards.Count(c => c.Visible) == 1, $"RV-05 {tag}: a missing back takes no place");
+                    // HER-DETAIL: the heading of the panel, the panel scrolls alone and its end is reachable.
+                    var head = profile.Info.Head;
+                    Check(TextRenderer.MeasureText(head.Heading, head.TitleFont, new(head.TitleBox.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height <= head.TitleBox.Height + 1 && head.TitleBox.Right <= head.Width,
                         $"RV-05 {tag} {id}: the heading is cut off");
-                    profile.AutoScrollPosition = new Point(0, int.MaxValue / 4);
+                    var scroller = profile.Scroller;
+                    scroller.AutoScrollPosition = new Point(0, int.MaxValue / 4);
                     session.Settle();
-                    var last = profile.Controls.Cast<Control>().Where(c => c.Visible).MaxBy(c => c.Bottom)!;
-                    Check(last.Bottom <= profile.ClientSize.Height + 2, $"RV-05 {tag} {id}: the end is not reachable ({last.Name} {last.Bottom} > {profile.ClientSize.Height})");
-                    Check(id == "P000002" || profile.VerticalScroll.Visible, $"RV-05 {tag}: the long record scrolls in the profile");
+                    var last = scroller.Controls.Cast<Control>().Where(c => c.Visible).MaxBy(c => c.Bottom)!;
+                    int inner = profile.Info.Controls.Cast<Control>().Where(c => c.Visible).Max(c => c.Bottom);
+                    Check(last.Bottom <= scroller.ClientSize.Height + 2 && inner <= profile.Info.Height, $"RV-05 {tag} {id}: the end is not reachable ({last.Name} {last.Bottom} > {scroller.ClientSize.Height}, {inner} in {profile.Info.Height})");
+                    Check(id == "P000002" || scroller.VerticalScroll.Visible, $"RV-05 {tag}: the long record scrolls in the profile");
                     if (id == "P000003") Capture(session.Shell, $"her12-detail-dlouhy-konec-{tag}");
                     Press(view, "ArchivistBack");
                     session.Settle();

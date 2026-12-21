@@ -33,8 +33,8 @@ internal sealed partial class ArchivistWorkspace
     private readonly Label _chosen = new() { Name = "ArchivistSelected", AutoSize = true, UseMnemonic = false, Margin = new(0, 10, 8, 0) };
     private readonly FluentButton _clear = new() { Name = "ArchivistClearSelection", Text = "Zrušit výběr", Size = new(118, 36), Margin = new(0, 0, 0, 4) };
     private readonly TableLayoutPanel _pane = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
-    private readonly FlowLayoutPanel _paneTools = new() { Name = "ArchivistDetailTools", AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(13, 0, 6, 0) };
-    private readonly FluentButton _back = new() { Name = "ArchivistBack", Text = "‹ Galerie", Size = new(96, 34), Visible = false };
+    private readonly Panel _paneTools = new RecordBar { Name = "ArchivistDetailTools", Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly FluentButton _back = new() { Name = "ArchivistBack", Text = "‹ Katalog", Size = new(96, 34), Visible = false };
     private readonly System.Windows.Forms.Timer _typing = new() { Interval = 200 };
     private readonly System.Windows.Forms.Timer _remember = new() { Interval = 500 };
     private CatalogQuery _query = new();
@@ -43,7 +43,7 @@ internal sealed partial class ArchivistWorkspace
     private readonly RecordProfile _profile;
     private readonly FluentButton _earlier = new() { Name = "ProfilePrevious", Text = "‹", AccessibleName = "Předchozí záznam", Size = new(42, 34) };
     private readonly FluentButton _later = new() { Name = "ProfileNext", Text = "›", AccessibleName = "Další záznam", Size = new(42, 34) };
-    private readonly FluentButton _more = new() { Text = "•••", AccessibleName = "Další akce záznamu", Size = new(56, 34) };
+    private readonly FluentButton _more = new() { Name = "ProfileMore", Text = "•••", AccessibleName = "Další akce záznamu", Size = new(44, 34) };
     private readonly Label _scaleText = new() { AutoSize = true, Margin = new(0, 8, 8, 0) };
     private (string? Id, int Offset, Size Size) _anchor;
     private string? _origin;
@@ -98,7 +98,6 @@ internal sealed partial class ArchivistWorkspace
         _left.Controls.Add(_gallery, 0, 0); _left.Controls.Add(_foot, 0, 1);
         _split.First.Padding = new(4, 0, 0, 0);
         _split.First.Controls.Add(_left);
-        _paneTools.Controls.AddRange([_back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source]);
         _pane.ColumnStyles.Add(new(SizeType.Percent, 100));
         _pane.RowStyles.Add(new(SizeType.AutoSize));
         _pane.RowStyles.Add(new(SizeType.Percent, 100));
@@ -109,16 +108,6 @@ internal sealed partial class ArchivistWorkspace
         _profile.Enlarge += OpenImageViewer;
         _earlier.Click += (_, _) => Browse(-1);
         _later.Click += (_, _) => Browse(1);
-        _more.Click += (_, _) =>
-        {
-            if (Blocked || ShownEntry is not { } entry) return;
-            var menu = new ModuleMenu(_look);
-            menu.Add("ProfileLocation", "Poloha…", () => _ = EditGeoForRecordAsync(entry.Id, false));
-            if (_imageStrip.Slots.Count > 0) menu.Add("ProfilePrint", "Tisk…", () => PrintRecord(entry.Id));
-            menu.Add("ProfileDelete", "Smazat…", () => _ = DeleteShown());
-            OpenMenu(menu, _more, new(0, _more.Height), ToolStripDropDownDirection.BelowRight);
-        };
-        _delete.Visible = true;
         _edit.Primary = true;
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
@@ -349,6 +338,7 @@ internal sealed partial class ArchivistWorkspace
         _later.Enabled = at >= 0 && at + 1 < _selection.Results.Count;
         string? folder = _catalog != null && (show || _editing) ? _store.MediaFolder(_catalog.Name) : null;
         _profile.Present(_catalog, show ? entry : null, _index, folder, _imageService);
+        ArrangeBar();
     }
 
     private Control[] FootOrder => [_found, _previous, _page, _next, _selectPage, _selectAll, _batch];
@@ -468,5 +458,6 @@ internal sealed partial class ArchivistWorkspace
         _filters.ApplyTheme(_look);
         _chips.ApplyTheme(_look);
         _gallery.ApplyTheme(_look);
+        ThemeDetail();
     }
 }

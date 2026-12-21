@@ -85,6 +85,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         BuildMapLayer();
         BuildPrintLayer();
         BuildSettings();
+        BuildDetail();
         _welcome.Controls.Add(_welcomeTitle); _welcome.Controls.Add(_welcomeText); _welcome.Controls.Add(_welcomeImport); _welcome.Controls.Add(_welcomeNew); _welcome.Controls.Add(_welcomeOpen);
         _empty.Controls.Add(_welcome);
         _body.Controls.AddRange([_split, _mapView, _collections, _tagPage, _placePage, _statsView, _diagnostics, _empty]);

@@ -439,7 +439,6 @@ internal sealed partial class ArchivistWorkspace
     {
         _acquired.Visible = ShownEntry?.Item.IsWishlist == true;
         _source.Visible = SourceOf(ShownEntry?.Item) != null;
-        BarOrder.Keep(_paneTools, _back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     // ---- Tags -------------------------------------------------------------------------------------------------------------

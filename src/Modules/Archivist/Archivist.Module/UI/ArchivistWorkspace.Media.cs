@@ -48,7 +48,7 @@ internal sealed partial class ArchivistWorkspace
         };
 
         _viewImage.Click += (_, _) => { if (ShownEntry is { } entry) OpenImageViewer(entry.Id); };
-        _imageActions.Click += (_, _) => ShowRecordImageMenu();
+        _imageActions.Click += (_, _) => ShowRecordImageMenu(_imageActions);
         _tips.SetToolTip(_viewImage, "Otevřít obrázky záznamu ve velkém prohlížeči");
         _tips.SetToolTip(_imageActions, "Připojit, nahradit nebo odebrat obrazovou vazbu, nebo sjednotit názvy podle R3");
     }
@@ -74,12 +74,14 @@ internal sealed partial class ArchivistWorkspace
             return;
         }
         string? mediaFolder = _store.MediaFolder(_catalog.Name);
+        // HER-DETAIL: the strip only lists the pictures of the record; showing it for a moment would lay out the whole detail twice.
+        _paneHost.SuspendLayout();
         _imageStrip.Show(entry.Item, _catalog.Name, mediaFolder);
         _imageStrip.Visible = false;
+        _paneHost.ResumeLayout(false);
         _viewImage.Visible = _printRecord.Visible = _imageStrip.Slots.Count > 0;
         _imageActions.Visible = true;
         _editGeo.Visible = true;
-        BarOrder.Keep(_paneTools, _back, _earlier, _later, _edit, _more, _delete, _editGeo, _viewImage, _imageActions, _printRecord, _acquired, _source);
     }
 
     internal void OpenImageViewer(string recordId, string? role = null)
@@ -95,7 +97,7 @@ internal sealed partial class ArchivistWorkspace
         Ask(viewer);
     }
 
-    private void ShowRecordImageMenu()
+    private void ShowRecordImageMenu(Control anchor)
     {
         if (_catalog == null || ShownEntry is not { } entry) return;
         bool ready = !Blocked;
@@ -135,7 +137,7 @@ internal sealed partial class ArchivistWorkspace
             menu.Add("ArchivistImgRenameOne", "Sjednotit názvy obrázků tohoto záznamu…", () => _ = OpenRenameImagesAsync(RenameScope.CurrentRecord), enabled: ready);
         }
 
-        OpenMenu(menu, _imageActions, new(0, _imageActions.Height), ToolStripDropDownDirection.BelowRight);
+        OpenMenu(menu, anchor, new(0, anchor.Height), ToolStripDropDownDirection.BelowLeft);
     }
 
     /// <summary>

@@ -101,7 +101,7 @@ internal static partial class ArchivistTests
                         await Shot(page);
                         if (end)
                         {
-                            profile.AutoScrollPosition = new(0, profile.DisplayRectangle.Height);
+                            profile.Scroller.AutoScrollPosition = new(0, profile.Scroller.DisplayRectangle.Height);
                             await Shot(page + "-konec");
                         }
                         Press(view, "ArchivistBack");

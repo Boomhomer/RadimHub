@@ -473,7 +473,7 @@ internal static partial class ArchivistTests
         {
             view.Pick(id); Application.DoEvents();
             var done = Answers(session, On<RecordPrintDialog>(d => { Pump(() => d.Loading.IsCompleted); drive(d); Pump(() => !view.Busy); }));
-            Press(view, "ArchivistPrintRecord");
+            PrintShown(view);
             session.Settle();
             return done;
         }
@@ -513,12 +513,12 @@ internal static partial class ArchivistTests
             Check(!d.Canvas.ShowsPaper && !Find<FluentButton>(d, "ArchivistRecordPrint").Enabled, "the print is off");
         })();
         view.Pick("P000005"); Application.DoEvents();
-        Check(!Find<FluentButton>(view, "ArchivistPrintRecord").Visible, "a record without pictures has no print of them");
+        Check(!Find<FluentButton>(view, "ArchivistPrintRecord").Visible && !Offers(view, "ProfilePrint"), "a record without pictures has no print of them");
 
         // Closed while it is loading, and while it is printing.
         view.Pick("P000001"); Application.DoEvents();
         var closed = Answers(session, On<RecordPrintDialog>(d => d.Close()));
-        Press(view, "ArchivistPrintRecord"); closed();
+        PrintShown(view); closed();
         using (var reached = new ManualResetEventSlim())
         using (var go = new ManualResetEventSlim())
         {

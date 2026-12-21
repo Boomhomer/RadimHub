@@ -1,6 +1,6 @@
 # Heritage – prezentační detail pohlednice
 
-**Schválený vizuální návrh · 21. 12. 2026 · realizace nezahájena**
+**Schválený vizuální návrh · 21. 12. 2026 · realizováno, vydáno v Heritage 1.2.0 (21. 12. 2026)**
 
 Uživatel návrh schválil 21. 12. 2026 beze změn („prezentace v detailu pohlednice je dobrý nápad, všechno se mi líbí“), včetně náhledů součástí pod snímky a zvýrazněných kolekcí pod hlavičkou. Dokument je podklad pro realizaci. Není zadáním etapy, změnou verzí ani souhlasem s implementací; ty se schvalují samostatně podle AGENTS.md.
 
@@ -87,3 +87,55 @@ Ze stávajícího kódu, nic nového:
 - Syntetické záznamy: pohlednice na šířku i na výšku, jen líc, bez snímku, Hledám, vícedílný dopis, chybějící soubor, dlouhý název, mnoho štítků, záznam bez lokality a pošty.
 - Funkčně: návrat do galerie se zachovaným kontextem, listování, zvětšení, přepínač stran, součásti, „Všechna pole záznamu“, klávesnice a čtečka obrazovky.
 - Výkon: otevření detailu nesmí zhoršit dnešní měření profilu z HER-12 o více než 10 %.
+
+## 9. Zadání realizace (schváleno 21. 12. 2026)
+
+Uživatel schválil realizaci tohoto návrhu jako otevřený bod 4 před vydáním Heritage 1.2.0 ([plán 1.2](HERITAGE_1_2_0_PLAN.md#sloučení-do-main-21-12-2026)).
+
+- **Výsledek:** použitelný detail v aplikaci podle maket v § 2, ne prototyp. Ilustrace v maketách jsou zástupné; detail ukazuje skutečné snímky záznamu.
+- **Rozsah (§ 3–6):**
+  - lišta záznamu (‹ Katalog se zachovaným kontextem galerie, popis filtru a ID, „N z M“, Na mapě, Tisk, Upravit, ••• se Smazat… a Poloha…; pod 1000 px Na mapě a Tisk do •••);
+  - obrazová plocha (fyzické karty, přepínač stran, rozložení podle orientace, štítek strany, zvětšení v `ImageViewerForm`, řádek Součásti);
+  - panel údajů s jedním posuvníkem: hlavička, Kolekce, Pošta, Lokalita s mapkou jen z cache dlaždic, Korespondence, Poznámky, patička „Všechna pole záznamu“; sekce bez dat se nezobrazují, chybějící údaj je „neuvedeno“;
+  - stavy: jen líc, bez snímku, Hledám, vícedílný dokument, chybějící soubor;
+  - malé okno 840 × 600.
+- **Hranice:**
+  - žádný údaj nezmizí: co není v sekcích, je ve „Všechna pole záznamu“; čtečka a Ctrl+C dostávají celý text;
+  - beze změny dat, JSON, polí, R3/R4, obrazových vazeb, Backup V2 a ostatních modulů; bez nových závislostí a WebView;
+  - zachovat asynchronní načítání se zrušením a generací, uvolňování bitmap a vlastnictví obrázků mimo LRU;
+  - barvy a rozměry ze stávajících tokenů; nové jen podle tohoto dokumentu; žádné funkce mimo návrh.
+- **Testování (uzavřený rozpočet):**
+  - syntetická data asi 15 záznamů (na šířku, na výšku, jen líc, bez snímku, Hledám, dopis se 4 stranami a obálkou, chybějící soubor, dlouhý název, 8+ štítků, bez lokality a pošty, ve 2 kolekcích);
+  - cílené UI testy: 1280 × 860 a 840 × 600, oba motivy, DPI 100–200 % (emulace), high contrast, návrat s kontextem, listování, přepínač stran, součásti, zvětšení, „Všechna pole“, klávesnice, přístupné názvy;
+  - výkon: otevření a přepnutí detailu, 3 000 záznamů, medián 3, nejvýše o 10 % hůř než před změnou;
+  - regrese jen dotčených cest Heritage; snímky kandidáta v `artifacts/heritage-detail/`.
+- **Git a kandidát:** průběžné commity a push na `feature/heritage-detail` po rozložení a po stavech a malém okně; izolovaný kandidát v `artifacts/heritage-detail/candidate/`. Bez merge, vydání, verzí, changelogu a `artifacts/current`. Odhad 8–12 h.
+
+## 10. Stav předání
+
+- **Výchozí měření výkonu (před změnou, `6f49011`):** HER-12 výkon detailu neměřil, a proto je základem nový harness `HER-DETAIL-perf` na současném detailu (3 000 záznamů, 1280 × 860, 100 %, nový start modulu v každém ze 3 běhů). Dvě opakování: otevření **172,37 / 161,07 ms**, přepnutí na další záznam **172,30 / 170,28 ms** (mediány). Limit +10 % vůči průměru: otevření ≤ 183 ms, přepnutí ≤ 188 ms.
+- **Hotovo (bloky 1–5):** lišta záznamu, obrazová plocha, panel údajů, stavy a malé okno podle § 3–6. Kód: `RecordStage.cs` (plocha snímků), `RecordSheet.cs` (panel údajů), `ArchivistWorkspace.Detail.cs` (lišta a •••), přestavěný `RecordProfile.cs`; `FactSheet` umí skrýt pole zobrazená v sekcích; `IMapTileCache` čte dlaždice jen z disku; `MapView.ShowRecord` pro „Na mapě“.
+- **Zachované kontrakty:** data, JSON, pole, R3/R4, obrazové vazby, Backup V2 a ostatní moduly beze změny; bez nových závislostí. Načítání snímků asynchronní se zrušením a generací, bitmapy detailu se uvolňují při změně záznamu/strany, náhledy kolekcí jdou přes LRU `ThumbnailManager`. Návrat z detailu se vrací na záznam, ze kterého byl otevřen (beze změny proti 1.2), i po listování.
+- **Opraveno během ověření:** výška lišty (TableLayoutPanel bral výchozích 100 px), oříznutý řádek místa, text pásky WANTED mimo pásku, lámání popisků v Lokalitě (mapka vedle řádků jen při dost široké sekci), odkazy přesahující sekci o 1–2 px při 125 %, pořadí Tab (snímky před panelem, skupiny bez akce nejsou zastávkou). Výkon: skrytý pás obrázků se na okamžik zobrazoval a detail se přeskládal dvakrát; plocha při každém přeskládání skrývala a znovu ukazovala karty; profil se při otevření skládal třikrát (560 → 629 → 675 px) – nyní jednou před vykreslením.
+- **Testy (nově naměřeno, syntetická data, izolovaný profil):**
+
+  | Test | Výsledek |
+  |---|---|
+  | `HER-DETAIL: every state … fits` – 9 stavů × 1280 × 860 a 840 × 600 × 100/125/150/200 % (emulace DPI) × světlý/tmavý + emulovaný vysoký kontrast | PASS, 180 stavů |
+  | `HER-DETAIL: every value …` – každý řádek záznamu je v sekci nebo ve „Všechna pole“, čtečka, Ctrl+C, „neuvedeno“, stavy ploch, mapka bez síťového požadavku | PASS, 476 řádků z 15 záznamů |
+  | `HER-DETAIL: back to the gallery …` – návrat (filtr, řazení, výběr, stránka 2 z 650 záznamů, posun), „N z M“, konce, strany, zvětšení, „Všechna pole“, Na mapě, lišta pod 1000 a 700 px, Tab a názvy | PASS |
+  | Regrese dotčených cest: HER-UX-03, HER-UX-04, HER-UX-RV-01/02/03, HER-12-A, HER-12-B (vizuál i ISO), AR-05A-04, AR-05B Wishlist (Získáno), AR-06A prohlížeč, AR-06B mapa → detail, AR-06C tisk z detailu | PASS (13) |
+  | AR-04B, AR-05A-01, AR-06A pás obrázků | FAIL – shodná zpráva jako dříve existující selhání z 1.1.0 (viz [plán 1.2](HERITAGE_1_2_0_PLAN.md)); kód těchto cest se nemění, AR-06C nyní prochází |
+  | `HER-DETAIL-perf` (3 000 záznamů, medián 3, dvě opakování) | PASS: otevření **161,20 / 168,86 ms** (limit 183), přepnutí **123,94 / 135,48 ms** (limit 188) |
+
+  Testy, které hledaly odstraněné prvky starého profilu (`ProfileSide`, `ProfilePages`, `ProfileEyebrow`, `ArchivistSource`, tlačítko Smazat v liště), jsou převedeny na nový detail se stejným ověřovaným chováním; `Her12ReviewProfile` byl nahrazen testy HER-DETAIL.
+- **Odchylky od maket:** detail je užší o postranní panel modulu (232 px), proto panel údajů 40 % šířky (při 1280 asi 412 px místo 487) a dlaždice Pošty ve 2 × 2 místo 4 v řadě; „Získáno“ bez trojtečky (existující akce nemá dialog); nadpisy sekcí bez prostrkání; malé okno ponechává řádek Součásti místo souhrnu v horní řádce; mapka bez dlaždic v cache je schematická; náhledy stran dokumentu jsou ve stejných dlaždicích jako ostatní součásti.
+- **Omezení ověření:** DPI je emulace (`SystemDpi`), ne skutečné nastavení Windows; vysoký kontrast je emulovaný jen pro nové prvky detailu (`DetailLook.ContrastForTests`), sdílené prvky (lišta, `FluentButton`, `FactSheet`) a pozadí plochy nastavené při změně motivu emulací nepokryty; skutečný režim vysokého kontrastu nespuštěn (NOT RUN).
+- **Kandidát (izolovaný, syntetická data):** `artifacts/heritage-detail/candidate/` (spouštěč `run-candidate.cmd`, profil `data/` s 15 syntetickými záznamy z `HerDetailFixture`), sestavený z `8fa71d9` příkazem `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:ArchivistCandidate=true -p:ArchivistCandidateRoot=<repo>\artifacts\heritage-detail\candidate\data -o artifacts/heritage-detail/candidate/candidate`. 537 souborů, SHA-256 v `artifacts/heritage-detail/candidate-sha256.txt`; `RadimHub.Shell.exe` `53815f2e…bc8872a`, `RadimHub.Archivist.dll` `d22dd64b…0bad546`. Git `artifacts/` nepřenáší – na jiném počítači je nutné nové sestavení.
+  - `--archivist-published`: PASS (4 starty s kódem 0, odmítnuté starty bez kořene, stejný otisk katalogu).
+  - Turn 13 (`HerDetailShots.cs`, snímky přímo z kandidáta): PASS, 24 snímků v `artifacts/heritage-detail/evidence/` – detail, na výšku, jen líc, bez snímku, Hledám, chybějící soubor, dlouhý název, vícedílný (strana 2), „Všechna pole“, 840 × 600 a jeho konec, návrat do galerie; světlý i tmavý motiv.
+  - Srovnání s maketami vedle sebe: `artifacts/heritage-detail/porovnani/` (1 detail světlý, 2 tmavý, 3 malé okno, 4 stavy). Snímky UI testů včetně 200 % a emulovaného kontrastu: `artifacts/heritage-detail/ui/`.
+- **Verze:** Heritage (modul) si změna žádá MINOR, nese ji ale plánované vydání 1.2.0; Data 1.0.0 (nové rozhraní `IMapTileCache` jen přidává) a Shell 0.15.0 beze změny. V etapě se verze neměnily; vydáno v Heritage 1.2.0 (Heritage 1.2.0, Data 1.1.0), viz [vydání 1.2.0](HERITAGE_1_2_0_PLAN.md#vydání-heritage-120-21-12-2026).
+- **NOT RUN:** skutečný režim vysokého kontrastu Windows a skutečné DPI (jen emulace), plná UI sada RadimNexusu (mimo schválený rozsah), nezávislé review (Ruby).
+- **Nápady mimo rozsah (neimplementováno):** širší panel údajů nebo užší postranní panel pro 4 dlaždice Pošty v řadě; souhrn součástí v horní řádce malého okna místo řádku Součásti; náhledy stran ve tvaru stránky.
+- **Uzavření:** uživatel 21. 12. 2026 rozhodl o vydání bez nezávislého review (Ruby) a o sloučení do `main` v rámci Heritage 1.2.0. `artifacts/current` se aktualizuje jen na žádost uživatele.

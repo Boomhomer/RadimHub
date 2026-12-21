@@ -132,7 +132,8 @@ internal sealed partial class ArchivistWorkspace
         _portfolioBack.Visible = _membership.Visible = detail;
         if (detail) BarOrder.Keep(_options, _portfolioBack, _membership);
         _search.Visible = _sort.Visible = _filterToggle.Visible = !detail;
-        _back.Text = detail ? "‹ Kolekce" : _query.Wanted == true ? "‹ Hledám" : "‹ Galerie";
+        _back.Text = _backLabel = detail ? "‹ Kolekce" : _query.Wanted == true ? "‹ Hledám" : "‹ Katalog";
+        ArrangeBar();
         if (Collection is { } c)
         {
             _create.Visible = false;

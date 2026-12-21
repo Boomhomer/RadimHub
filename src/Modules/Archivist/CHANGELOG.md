@@ -2,6 +2,23 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.2.0 – 2026-12-21
+
+Prezentační detail záznamu, místa se zeměmi, dohledání přesunutých obrázků a úpravy galerie a editoru. Datový formát se rozšiřuje jen kompatibilně: katalogy z 1.2.0 otevře a uloží i 1.1.0.
+
+- **Prezentační detail:** Pohlednice vlevo jako fyzický předmět (Líc a rub / Jen líc / Jen rub, náhledy součástí, zvětšení), údaje vpravo v přehledných blocích s hlavičkou, kolekcemi a polohou na mapě z uložených dlaždic. Lišta záznamu s návratem do katalogu, listováním ve výběru, Na mapě, Tisk, Upravit a nabídkou •••. Přizpůsobuje se malému oknu, DPI a tmavému motivu.
+- **Galerie a karty:** ID jako hlavní nadpis a vlastní název jako druhý řádek bez prázdného místa, jeden model rozložení karty pro katalog, kolekce i Hledám. Jednoklik otevře zvětšený náhled, dvojklik a Enter detail. „Vybráno: N“ a „Zrušit výběr“ jsou trvale v liště, Esc ruší výběr.
+- **Generátor názvů:** Přirozený popis z místa, motivu a období bez ID a technických kódů, v editoru i v hromadných úpravách.
+- **Místa a země:** Úplný slovník zemí ISO 3166-1 (Unicode CLDR 47, česky a anglicky), země u míst, filtr podle země, detail místa s aliasy a počtem záznamů a „Zobrazit v galerii“.
+- **Obrázky:** Hromadné dohledání přesunutých obrázků pod složkou médií s náhledem a potvrzením. Editor má sekci Obrázky s přetažením líce a rubu. Dialog sjednocení názvů předvolí rozsah a ukazuje počty.
+- **Editor:** Sekce jako karty ve dvou sloupcích a rychlejší otevření.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.1.0):** Slovník zemí, země u míst, plán dohledání obrázků a čtení mapových dlaždic jen z mezipaměti; vše jako kompatibilní rozšíření.
+
+### Známá omezení
+
+- Při ručním sloučení stejnojmenných míst ve verzi 1.1.0 se může ztratit země jednoho z nich.
+- Fyzické přetažení z Průzkumníku Windows, skutečné nastavení DPI a režim vysokého kontrastu Windows nebyly automaticky ověřeny, jen emulovány.
+
 ## 1.1.0 – 2026-12-21
 
 Modernizace sběratelského UX bez změny datového formátu, profilu, záloh ani ostatních modulů.

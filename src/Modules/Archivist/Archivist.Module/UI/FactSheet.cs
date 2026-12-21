@@ -43,18 +43,24 @@ internal sealed class FactSheet : Control
     private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
 
     /// <summary>The sections without what the header above already shows: the title, the type, the ID and the tags.</summary>
-    internal void Show(ReportText report, IReadOnlyCollection<string> shownAbove)
+    internal void Show(ReportText report, IReadOnlyCollection<string> shownAbove) => Show(report, (_, key) => shownAbove.Contains(key));
+
+    /// <summary>
+    /// The sections without what is already shown elsewhere (HER-DETAIL): <paramref name="shown"/> gets the section ("" before
+    /// the first one) and the label of a pair, or „!“ and the text of any other line.
+    /// </summary>
+    internal void Show(ReportText report, Func<string, string, bool> shown)
     {
         _report = report;
         _cards.Clear();
-        string heading = "Identifikace";
+        string heading = "Identifikace", section = "";
         var rows = new List<Row>();
         void Close() { if (rows.Count > 0) _cards.Add(new(heading, rows)); rows = []; }
         foreach (var line in report.Lines)
         {
             if (line.Kind == ReportText.Kind.Title) continue;
-            if (line.Kind == ReportText.Kind.Section) { Close(); heading = line.Text; continue; }
-            if (line.Kind == ReportText.Kind.Pair && shownAbove.Contains(line.Text)) continue;
+            if (line.Kind == ReportText.Kind.Section) { Close(); heading = section = line.Text; continue; }
+            if (shown(section, line.Kind == ReportText.Kind.Pair ? line.Text : "!" + line.Text)) continue;
             rows.Add(new(line.Kind, line.Text, line.Value));
         }
         Close();
