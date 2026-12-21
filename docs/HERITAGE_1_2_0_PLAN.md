@@ -391,7 +391,7 @@ Průběh: první plný běh odhalil dva nepřevedené testy (pořadí patičky, 
 - **Ostrý profil:**
   - V ostrém profilu `%LOCALAPPDATA%\RadimHub` se nezměnila data modulů.
   - `Shell/settings.json` má čas zápisu 21. 12. 15:00:54, kdy běžela plná UI sada. Testy i kandidát podle kódu používají vlastní izolované cesty a příčinu jsem nedohledal: mohl to být i ruční start aplikace. Neověřeno.
-  - `artifacts/current` ani `main` (`15aaba0`) se nezměnily.
+  - `main` (`15aaba0`) se nezměnil. Na výslovnou žádost uživatele je v `artifacts/current` 21. 12. 2026 běžné (neizolované) sestavení Release win-x64 z `8ad0328` pro praktické vyzkoušení na ostrém profilu: 537 souborů, SHA-256 shodné se sestavením, `RadimHub.Shell.exe` `fc3683eb…736dbb691`. Verze modulů jsou zatím 1.1.0 / Data 1.0.0. Návrat na 1.1.0 je nové sestavení z `main`; data 1.2 čte i 1.1.0 (ověřeno v kvalifikaci).
 - **Známá omezení:**
   - 6 dříve existujících selhání UI sady z 1.1.0 (beze změny).
   - Enter v galerii dál fokusuje „‹ Galerie“, ne obsah detailu (AR-05A-01 už v 1.1.0).
