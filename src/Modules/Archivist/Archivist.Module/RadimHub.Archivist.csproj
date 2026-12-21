@@ -2,7 +2,7 @@
   <!-- Shown as Heritage; the project, the namespaces and the module ID keep the original name Archivist. -->
   <PropertyGroup>
     <RootNamespace>RadimHub.Modules.Archivist</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />

@@ -1,6 +1,6 @@
 # Heritage – prezentační detail pohlednice
 
-**Schválený vizuální návrh · 21. 12. 2026 · realizace na `feature/heritage-detail` předána, čeká na nezávislé review**
+**Schválený vizuální návrh · 21. 12. 2026 · realizováno, vydáno v Heritage 1.2.0 (21. 12. 2026)**
 
 Uživatel návrh schválil 21. 12. 2026 beze změn („prezentace v detailu pohlednice je dobrý nápad, všechno se mi líbí“), včetně náhledů součástí pod snímky a zvýrazněných kolekcí pod hlavičkou. Dokument je podklad pro realizaci. Není zadáním etapy, změnou verzí ani souhlasem s implementací; ty se schvalují samostatně podle AGENTS.md.
 
@@ -135,7 +135,7 @@ Uživatel schválil realizaci tohoto návrhu jako otevřený bod 4 před vydán�
   - `--archivist-published`: PASS (4 starty s kódem 0, odmítnuté starty bez kořene, stejný otisk katalogu).
   - Turn 13 (`HerDetailShots.cs`, snímky přímo z kandidáta): PASS, 24 snímků v `artifacts/heritage-detail/evidence/` – detail, na výšku, jen líc, bez snímku, Hledám, chybějící soubor, dlouhý název, vícedílný (strana 2), „Všechna pole“, 840 × 600 a jeho konec, návrat do galerie; světlý i tmavý motiv.
   - Srovnání s maketami vedle sebe: `artifacts/heritage-detail/porovnani/` (1 detail světlý, 2 tmavý, 3 malé okno, 4 stavy). Snímky UI testů včetně 200 % a emulovaného kontrastu: `artifacts/heritage-detail/ui/`.
-- **Verze:** Heritage (modul) si změna žádá MINOR, nese ji ale plánované vydání 1.2.0; Data 1.0.0 (nové rozhraní `IMapTileCache` jen přidává) a Shell 0.15.0 beze změny. Verze ani changelog se v této etapě nemění (neschváleno).
+- **Verze:** Heritage (modul) si změna žádá MINOR, nese ji ale plánované vydání 1.2.0; Data 1.0.0 (nové rozhraní `IMapTileCache` jen přidává) a Shell 0.15.0 beze změny. V etapě se verze neměnily; vydáno v Heritage 1.2.0 (Heritage 1.2.0, Data 1.1.0), viz [vydání 1.2.0](HERITAGE_1_2_0_PLAN.md#vydání-heritage-120-21-12-2026).
 - **NOT RUN:** skutečný režim vysokého kontrastu Windows a skutečné DPI (jen emulace), plná UI sada RadimNexusu (mimo schválený rozsah), nezávislé review (Ruby).
 - **Nápady mimo rozsah (neimplementováno):** širší panel údajů nebo užší postranní panel pro 4 dlaždice Pošty v řadě; souhrn součástí v horní řádce malého okna místo řádku Součásti; náhledy stran ve tvaru stránky.
-- **Doporučený další krok:** nezávislé review detailu (Ruby) na kandidátovi; poté rozhodnutí uživatele o merge do `main`, vydání Heritage 1.2.0 a `artifacts/current`.
+- **Uzavření:** uživatel 21. 12. 2026 rozhodl o vydání bez nezávislého review (Ruby) a o sloučení do `main` v rámci Heritage 1.2.0. `artifacts/current` se aktualizuje jen na žádost uživatele.

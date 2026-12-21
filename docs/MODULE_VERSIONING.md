@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**21. 12. 2026 · [Heritage 1.2.0](HERITAGE_1_2_0_PLAN.md#vydání-heritage-120-21-12-2026)**
+Heritage (`RadimHub.Archivist`) 1.1.0 → **1.2.0** (MINOR za prezentační detail záznamu, místa se zeměmi ISO 3166-1, dohledání přesunutých obrázků, přetažení v editoru a úpravy galerie a editoru), `RadimHub.Archivist.Data` 1.0.0 → **1.1.0** (MINOR za kompatibilní rozšíření: `CountryCatalog`, `countryCode` u míst, `MediaRelinkPlan`, `IMapTileCache`). Datová knihovna nemá vlastní changelog, její změny jsou v changelogu Heritage. Shell 0.15.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **20. 12. 2026 · [Heritage 1.0.0 (AR-09)](ARCHIVIST_AR09.md)**
 Heritage (`RadimHub.Archivist` a jeho datová knihovna `RadimHub.Archivist.Data`, dříve Archivist) 0.0.0 → **1.0.0** (první produkční vydání), Shell 0.14.0 → **0.15.0** (MINOR za aktivní modul Heritage, jeho komponentu v Backup V2 a přibalený changelog; oprava názvu Singularity na stránce záloh), `RadimHub.Contracts` 0.2.0 → **0.3.0** (MINOR za `ITaskService.StartTracked` a typ `WorkResult`, `ModuleApi.Version` zůstává 1), `RadimHub.Core` 0.6.0 → **0.7.0** (MINOR, `TaskService` plní nové rozhraní a `WorkResult` přešel do Contracts). Backup 2.1.0 a Restore 1.1.0 přidávají pouze `InternalsVisibleTo`. Singularity 1.0.0, Mastermind 0.5.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 
