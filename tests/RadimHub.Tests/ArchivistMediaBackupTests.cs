@@ -358,7 +358,7 @@ internal static partial class ArchivistTests
         Check(page.StopMedia.Visible && !page.BackUp.Enabled && !Find<Control>(page, "ArchivistSettingsMode").Enabled && page.Choose.Enabled, "commands during the backup");
         view.Navigate(ArchivistWorkspace.Place.Catalog);
         view.Pick("P000002");
-        Check(!view.Busy && view.Detail.Report.ToString().Contains("Pohlednice 1", StringComparison.Ordinal), "the catalogue waits for the backup");
+        Check(!view.Busy && view.DetailReport.ToString().Contains("Pohlednice 1", StringComparison.Ordinal), "the catalogue waits for the backup");
         view.Navigate(ArchivistWorkspace.Place.Settings);
         page.StopMedia.PerformClick();
         Act(session, running);

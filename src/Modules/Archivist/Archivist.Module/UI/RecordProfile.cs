@@ -3,22 +3,31 @@ using RadimHub.Controls;
 
 namespace RadimHub.Modules.Archivist.UI;
 
-/// <summary>Read-only page. The two zoom targets own their images, independently of the thumbnail LRU.</summary>
+/// <summary>
+/// Read-only page of one record (HER-12-REVIEW-FIX, FIX-03): a header with the title, the ID, the type, the place and the
+/// tags, the images, and all other data in sections below. One vertical scroll bar for everything. The two zoom targets own
+/// their images, independently of the thumbnail LRU.
+/// </summary>
 internal sealed class RecordProfile : Panel
 {
-    private readonly Panel _tags = new();
+    /// <summary>The data that the header shows; the sections below do not repeat them.</summary>
+    internal static readonly string[] ShownAbove = ["Typ dokumentu", "ID", "Štítky"];
+    private readonly Panel _hero = new() { Name = "ProfileHero", Margin = Padding.Empty };
+    private readonly Panel _tags = new() { Name = "ProfileTags", Margin = Padding.Empty };
     private CatalogIndex? _index;
     private DialogTheme _theme = new(true);
-    private readonly Panel _sheet = new();
-    private readonly Label _heading = new() { AutoEllipsis = true, UseMnemonic = false };
-    private readonly Label _facts = new() { UseMnemonic = false, Padding = new(12) };
-    private readonly Label _post = new() { UseMnemonic = false, Padding = new(12) };
+    private readonly Panel _sheet = new() { Location = Point.Empty, Margin = Padding.Empty };
+    private readonly Label _badge = new() { Name = "ProfileWanted", AutoSize = false, UseMnemonic = false, Text = "WANTED", TextAlign = ContentAlignment.MiddleCenter };
+    private readonly Label _eyebrow = new() { Name = "ProfileEyebrow", AutoSize = false, UseMnemonic = false };
+    private readonly Label _heading = new() { Name = "ProfileHeading", AutoSize = false, UseMnemonic = false };
+    private readonly Label _subhead = new() { Name = "ProfileSubheading", AutoSize = false, UseMnemonic = false };
+    private readonly FactSheet _facts = new();
     private readonly FluentComboBox _pages = new() { Name = "ProfilePages", AccessibleName = "Součásti a strany", DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly PictureBox[] _pictures = [new(), new()];
     private readonly FluentButton[] _zoom = [new(), new()];
     private readonly SemaphoreSlim _slots = new(2);
-    private readonly ReportView? _report;
-    private readonly Font _headingFont = new("Segoe UI", 13, FontStyle.Bold);
+    private readonly Font _headingFont = new("Segoe UI", 16, FontStyle.Bold);
+    private readonly Font _eyebrowFont = new("Segoe UI", 9.5f, FontStyle.Bold);
     private CancellationTokenSource? _pending;
     private ArchivistImageService? _service;
     private IReadOnlyList<RecordImageSlot> _sources = [];
@@ -30,19 +39,29 @@ internal sealed class RecordProfile : Panel
     private int _edge;
     private int Px(int n) => LogicalToDeviceUnits(n);
     internal int PictureCount => _pictures.Count(p => p.Image != null);
+    /// <summary>The sections of the data; the screen reader and Ctrl+C get the whole text of the record.</summary>
+    internal FactSheet Sheet => _facts;
+    internal ReportText Report => _facts.Report;
+    internal CatalogItem? Item => _item;
+    /// <summary>How high all tags of the record are at the width of the header.</summary>
+    internal int TagsNeeded => _item == null || _index == null ? 0 : DrawTags(null, _tags.Width);
     internal event Action<string, string>? Enlarge;
 
-    public RecordProfile(ReportView? report)
+    public RecordProfile()
     {
-        Name = report == null ? "EditorPreview" : "RecordProfile";
+        Name = "RecordProfile";
         AutoScroll = true;
         Margin = Padding.Empty;
-        _report = report;
         _heading.Font = _headingFont;
-        _sheet.Controls.AddRange([_heading, _pages, _facts, _post, _tags]);
-        _tags.Visible = report != null;
+        _eyebrow.Font = _badge.Font = _eyebrowFont;
+        _hero.Controls.AddRange([_badge, _eyebrow, _heading, _subhead, _tags]);
+        _hero.Paint += (_, e) =>
+        {
+            using var bar = new SolidBrush(SystemInformation.HighContrast ? SystemColors.WindowText : _theme.Accent);
+            e.Graphics.FillRectangle(bar, 0, 0, Px(4), _hero.Height);
+        };
+        _sheet.Controls.AddRange([_hero, _pages, _facts]);
         _tags.Paint += (_, e) => { if (_item != null && _index != null) DrawTags(e.Graphics, _tags.Width); };
-        if (report != null) { report.Dock = DockStyle.None; _sheet.Controls.Add(report); }
         for (int i = 0; i < 2; i++)
         {
             int side = i;
@@ -63,16 +82,23 @@ internal sealed class RecordProfile : Panel
         VisibleChanged += (_, _) => { if (!Visible) Release(); else LayoutPage(true); };
     }
 
-    internal void AttachReport()
+    private IReadOnlyList<RecordImageSlot> PrimarySides()
     {
-        if (_report == null) return;
-        _report.Dock = DockStyle.None;
-        _sheet.Controls.Add(_report);
+        var front = _sources.FirstOrDefault(s => s.Role == "front");
+        var back = _sources.FirstOrDefault(s => s.Role == "back");
+        if (front != null && back != null) return [front, back];
+        if (front != null) return [front];
+        if (back != null) return [back];
+        return [];
     }
 
-    private RecordImageSlot? Source(int side) => _pages.SelectedIndex > 0
-        ? (side == 0 ? _sources.Where(s => s.Role is not ("front" or "back")).ElementAtOrDefault(_pages.SelectedIndex - 1) : null)
-        : _sources.FirstOrDefault(s => s.Role == (side == 0 ? "front" : "back"));
+    private RecordImageSlot? Source(int side)
+    {
+        if (_pages.SelectedIndex > 0)
+            return side == 0 ? _sources.Where(s => s.Role is not ("front" or "back")).ElementAtOrDefault(_pages.SelectedIndex - 1) : null;
+        var primary = PrimarySides();
+        return side >= 0 && side < primary.Count ? primary[side] : null;
+    }
 
     internal void Present(object? catalog, CatalogEntry? entry, CatalogIndex? index, string? folder, ArchivistImageService? service)
     {
@@ -85,67 +111,90 @@ internal sealed class RecordProfile : Panel
         if (_item == null || index == null || entry == null) { _sources = []; return; }
         var item = _item;
         _sources = RecordImageStrip.ExtractSlots(item);
+        var primary = PrimarySides();
         _changing = true;
         _pages.Items.Clear();
-        _pages.Items.Add("Líc a rub");
+        _pages.Items.Add(primary.Count == 2 ? "Líc a rub" : primary.Count == 1 ? primary[0].Label : "Hlavní snímek");
         foreach (var slot in _sources.Where(s => s.Role is not ("front" or "back"))) _pages.Items.Add(slot.Label);
-        _pages.SelectedIndex = _pages.Items.Count > 1 && !_sources.Any(s => s.Role is "front" or "back") ? 1 : 0;
+        _pages.SelectedIndex = _pages.Items.Count > 1 && primary.Count == 0 ? 1 : 0;
         _changing = false;
-        _heading.Text = _report == null ? "Obrázky a součásti" :
-            $"{(item.IsWishlist ? "WANTED    ·    " : "")}{CatalogText.Title(item)}    ·    {item.Id}    ·    {CatalogText.Type(item)}    ·    {item.Text("year")}";
-        if (_sources.Count == 0) _heading.Text = "Dokument bez snímku   ·   " + _heading.Text;
-        var collections = index.Collections.Where(c => entry.Collections.Contains(c.Id)).Select(c => c.Code + "  " + c.Name);
+
         static string Join(params string[] values) => string.Join("   ·   ", values.Where(v => !string.IsNullOrWhiteSpace(v)));
-        _facts.Text = "Místo a sbírka\n\n" + Join(item.Text("city"), item.Text("germanName"), item.Text("country")) +
-            (item.Position is { } gps ? $"\nGPS   {gps.Latitude:F6}, {gps.Longitude:F6}" : "") +
-            "\n" + string.Join(", ", collections);
-        _post.Text = "Poštovní údaje a poznámky\n\n" + Join(item.Text("sentDate"),
-            item.Raw["isPosted"]?.ToJsonString() == "true" ? "Prošlá poštou" : "", item.Raw["hasStamp"]?.ToJsonString() == "true" ? "Se známkou" : "",
-            item.Raw["isPostmarked"]?.ToJsonString() == "true" ? "S razítkem" : "") + "\n" + item.Text("notes");
-        if (item.IsWishlist) _post.Text = "WANTED   ·   Hledám do sbírky\n\n" + item.Text("wishlistNote") + "\n" + item.Text("wishlistSourceUrl");
+        _badge.Visible = item.IsWishlist;
+        _eyebrow.Text = Join(CatalogText.OneLine(item.Id, 60), CatalogText.Type(item));
+        _heading.Text = CatalogText.Title(item);
+        // Place, time and the rest are in the sections below: the header repeats nothing of them.
+        _subhead.Text = _sources.Count == 0 ? "Dokument bez snímku" : "";
+        _facts.Show(CatalogText.Item(item, index), ShownAbove);
         AutoScrollPosition = Point.Empty;
         LayoutPage(true);
     }
 
-    private int DrawTags(Graphics? g, int width) => TagPaint.DrawTags(g, new(0, 0, width, Px(26)),
+    private int DrawTags(Graphics? g, int width) => TagPaint.DrawTags(g, new(0, 0, width, Math.Max(Px(26), TextRenderer.MeasureText("Ágj", Font).Height + Px(6))),
         _item!.Tags.ToArray(), _index!.StyleOf, _theme, Font, true);
+
+    private static int Wrapped(string text, Font font, int width) =>
+        TextRenderer.MeasureText(text.Length == 0 ? " " : text, font, new(Math.Max(1, width), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height;
 
     private void LayoutPage(bool refresh)
     {
         if (_changing || _item == null || !Visible || Width < 60 || IsDisposed) return;
         _changing = true;
-        int pad = Px(12), gap = Px(10), width = Math.Max(1, Width - SystemInformation.VerticalScrollBarWidth - pad * 2);
+        int pad = Px(16), gap = Px(12), width = Math.Max(1, ClientSize.Width - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth) - pad * 2);
         bool wide = width >= Px(760);
         int half = wide ? (width - gap) / 2 : width;
-        int y = pad;
-        _heading.SetBounds(pad, y, width, Px(32));
-        y += Px(42);
-        int count = _sources.Count == 0 ? 0 : _pages.SelectedIndex > 0 ? 1 : 2;
-        int w = count == 1 ? width : half, h = Math.Min(Px(count == 1 ? 440 : 340), (int)(w * .6));
+        int y = Px(12);
+
+        // The header: a band with the accent edge, everything wraps, nothing is cut off.
+        int heroPad = Px(18), inner = Math.Max(Px(60), width - heroPad - Px(14)), hy = Px(14);
+        int eyebrowH = TextRenderer.MeasureText("Ágj", _eyebrowFont).Height;
+        int ex = heroPad;
+        if (_badge.Visible)
+        {
+            int badgeW = TextRenderer.MeasureText(_badge.Text, _eyebrowFont).Width + Px(16);
+            _badge.SetBounds(ex, hy - Px(2), badgeW, eyebrowH + Px(4));
+            ex += badgeW + Px(10);
+        }
+        _eyebrow.SetBounds(ex, hy, Math.Max(Px(40), heroPad + inner - ex), eyebrowH);
+        hy += eyebrowH + Px(6);
+        int headH = Wrapped(_heading.Text, _headingFont, inner) + Px(2);
+        _heading.SetBounds(heroPad, hy, inner, headH);
+        hy += headH + Px(2);
+        _subhead.Visible = _subhead.Text.Length > 0;
+        if (_subhead.Visible)
+        {
+            int subH = Wrapped(_subhead.Text, Font, inner) + Px(2);
+            _subhead.SetBounds(heroPad, hy, inner, subH);
+            hy += subH + Px(4);
+        }
+        int tagH = DrawTags(null, inner);
+        _tags.Visible = tagH > 0;
+        if (tagH > 0) { _tags.SetBounds(heroPad, hy + Px(6), inner, tagH); hy = _tags.Bottom; }
+        _hero.SetBounds(pad, y, width, hy + Px(16));
+        y = _hero.Bottom + gap;
+
+        // RV-05: a missing back never reserves half the area; a single image gets a centered dominant canvas.
+        int count = _sources.Count == 0 ? 0 : _pages.SelectedIndex > 0 ? 1 : PrimarySides().Count;
+        int w = count == 1 ? Math.Min(width, Px(900)) : half;
+        int tallest = Math.Max(Px(200), ClientSize.Height * 3 / 5);
+        int h = Math.Min(Math.Min(Px(count == 1 ? 560 : 480), tallest), (int)(w * (count == 1 ? .62 : .66)));
         for (int i = 0; i < 2; i++)
         {
             _pictures[i].Visible = _zoom[i].Visible = i < count;
             if (i >= count) continue;
-            int x = pad + (wide ? i * (half + gap) : 0);
+            int x = count == 1 ? pad + (width - w) / 2 : pad + (wide ? i * (half + gap) : 0);
             _pictures[i].SetBounds(x, y, w, h);
-            _zoom[i].SetBounds(x, y + h + Px(4), w, Px(36));
-            if (!wide || i == count - 1) y += h + Px(52);
+            _zoom[i].SetBounds(x, y + h + Px(6), w, Px(34));
+            if (count == 1 || !wide || i == count - 1) y += h + Px(6) + Px(34) + gap;
         }
+
         _pages.Visible = _pages.Items.Count > 1;
-        if (_pages.Visible) { _pages.SetBounds(pad, y, Math.Min(width, Px(440)), Px(36)); y += Px(48); }
-        _facts.Visible = _post.Visible = _report != null;
-        if (_report != null)
-        {
-            _tags.SetBounds(pad, y, width, DrawTags(null, width));
-            y += _tags.Height + gap;
-            int height = Px(160);
-            _facts.SetBounds(pad, y, half, height);
-            if (!wide) y += height + gap;
-            _post.SetBounds(pad + (wide ? half + gap : 0), y, half, height);
-            y += height + gap;
-            _report.SetBounds(pad, y, width, Px(400));
-            y += Px(412);
-        }
+        if (_pages.Visible) { _pages.SetBounds(pad, y, Math.Min(width, Px(440)), Px(36)); y += Px(36) + gap; }
+
+        // All other data in sections, exactly as high as they are: the profile has the only scroll bar.
+        int factsH = _facts.Arrange(width);
+        _facts.SetBounds(pad, y, width, factsH);
+        y += factsH + Px(20);
         _sheet.Size = new(width + pad * 2, y);
         _changing = false;
         int edge = Math.Clamp(w, 1, 1536);
@@ -189,8 +238,8 @@ internal sealed class RecordProfile : Panel
                 _pictures[side].Image = bitmap;
                 bitmap = null;
                 bool ready = _pictures[side].Image != null;
-                _zoom[side].Enabled = ready && _report != null;
-                _zoom[side].Text = source.Label + "   ·   " + (ready ? _report == null ? "Náhled" : "Zvětšit" : RecordImageStrip.StatusText(status));
+                _zoom[side].Enabled = ready;
+                _zoom[side].Text = source.Label + "   ·   " + (ready ? "Zvětšit" : RecordImageStrip.StatusText(status));
             }, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
@@ -216,21 +265,30 @@ internal sealed class RecordProfile : Panel
     internal void Apply(DialogTheme theme)
     {
         _theme = theme;
-        _tags.Invalidate();
-        BackColor = theme.Tokens.Canvas;
-        ForeColor = theme.Tokens.Text;
-        _facts.BackColor = _post.BackColor = theme.Tokens.Panel;
-        _pages.BackColor = theme.Tokens.Raised;
+        var tokens = theme.Tokens;
+        BackColor = _sheet.BackColor = tokens.Canvas;
+        ForeColor = tokens.Text;
+        _hero.BackColor = _tags.BackColor = GalleryView.Mix(tokens.Panel, theme.Accent, theme.Dark ? 10 : 6);
+        foreach (var label in new[] { _eyebrow, _heading, _subhead }) label.BackColor = _hero.BackColor;
+        _heading.ForeColor = tokens.Text;
+        _eyebrow.ForeColor = theme.Ink;
+        _subhead.ForeColor = tokens.Muted;
+        _badge.BackColor = theme.Accent;
+        _badge.ForeColor = theme.OnAccent;
+        _facts.Apply(theme);
+        _pages.BackColor = tokens.Raised;
         _pages.ForeColor = ForeColor;
         _pages.Accent = theme.Accent;
-        foreach (var picture in _pictures) picture.BackColor = theme.Tokens.Raised;
+        foreach (var picture in _pictures) picture.BackColor = tokens.Raised;
         foreach (var button in _zoom) theme.Apply(button, BackColor);
+        _tags.Invalidate();
+        _hero.Invalidate();
         PanelScroll.ApplyTheme(this, theme.Dark);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { Release(); _headingFont.Dispose(); }
+        if (disposing) { Release(); _headingFont.Dispose(); _eyebrowFont.Dispose(); }
         base.Dispose(disposing);
     }
 }

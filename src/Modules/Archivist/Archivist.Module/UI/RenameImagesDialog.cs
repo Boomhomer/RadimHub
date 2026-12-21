@@ -48,14 +48,16 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         _table.Columns.Add("Stav", 110);
         _table.Columns.Add("Poznámka", 200);
 
-        _scopeBox.Items.Add("Celý katalog");
+        int totalRecords = _open.Catalog.Items.Count();
         if (_selectedIds.Count > 0) _scopeBox.Items.Add($"Vybrané záznamy ({_selectedIds.Count:N0})");
-        if (_currentId != null) _scopeBox.Items.Add($"Aktuální záznam ({_currentId})");
+        _scopeBox.Items.Add($"Celý katalog ({totalRecords:N0})");
+        if (_currentId != null) _scopeBox.Items.Add($"Aktuální záznam ({_currentId}, 1)");
 
         int wantIdx = initialScope switch
         {
             RenameScope.CurrentRecord when _currentId != null => _scopeBox.Items.Count - 1,
-            RenameScope.SelectedRecords when _selectedIds.Count > 0 => 1,
+            RenameScope.SelectedRecords when _selectedIds.Count > 0 => 0,
+            RenameScope.WholeCatalog => _selectedIds.Count > 0 ? 1 : 0,
             _ => 0
         };
         _scopeBox.SelectedIndex = Math.Clamp(wantIdx, 0, _scopeBox.Items.Count - 1);

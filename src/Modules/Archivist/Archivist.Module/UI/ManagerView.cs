@@ -25,7 +25,7 @@ internal sealed class ManagerView : Panel
     private readonly TableLayoutPanel _pane = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
     private readonly FlowLayoutPanel _actions = new() { AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(13, 0, 6, 0) };
     private readonly List<(FluentButton Button, Func<object, bool> When, bool Deletes)> _commands = [];
-    private readonly List<FluentButton> _toolOrder = [];
+    private readonly List<Control> _toolOrder = [], _filters = [];
     private readonly ReportView _detail;
     private readonly Font _bold = new("Segoe UI", 10f, FontStyle.Bold);
     private IReadOnlyList<ManagerRow> _all = [];
@@ -94,6 +94,16 @@ internal sealed class ManagerView : Panel
         var button = Button(_tools, name, text, width, click, primary, new(0, 0, 6, 4), 36);
         _toolOrder.Add(button);
         return button;
+    }
+
+    /// <summary>A filter of the list (such as a combo box), shown over the list so that the search keeps its width.</summary>
+    public void ListFilter(Control control)
+    {
+        control.Dock = DockStyle.Top;
+        control.Margin = Padding.Empty;
+        _split.First.Controls.Add(control);
+        _list.BringToFront();
+        _filters.Add(control);
     }
 
     /// <summary>A button for the chosen row. The first usable one also answers to Enter, the deleting one to Delete.</summary>
@@ -170,7 +180,8 @@ internal sealed class ManagerView : Panel
             button.Enabled = _allowed;
             _look.Apply(button, _look.Tokens.Canvas);
         }
-        foreach (var button in _toolOrder) { button.Enabled = _allowed; _look.Apply(button, _look.Tokens.Canvas); }
+        foreach (var control in _filters) control.Enabled = _allowed;
+        foreach (var control in _toolOrder) { control.Enabled = _allowed; if (control is FluentButton button) _look.Apply(button, _look.Tokens.Canvas); }
         BarOrder.Keep(_tools, _toolOrder);
         BarOrder.Keep(_actions, [.. _commands.Select(c => c.Button)]);
     }

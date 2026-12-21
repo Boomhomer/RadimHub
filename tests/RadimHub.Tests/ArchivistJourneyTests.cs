@@ -82,7 +82,7 @@ internal static partial class ArchivistTests
                 Find<FluentButton>(dialog, "ArchivistMediaClose").PerformClick();
             });
             view.ChooseMedia();
-            view.Navigate(false); view.Pick("P000003"); Check(view.Detail.Report.ToString().StartsWith("Portrét", StringComparison.Ordinal) && watch.ElapsedMilliseconds < 3000, $"the window waited {watch.ElapsedMilliseconds} ms");
+            view.Navigate(false); view.Pick("P000003"); Check(view.DetailReport.ToString().StartsWith("Portrét", StringComparison.Ordinal) && watch.ElapsedMilliseconds < 3000, $"the window waited {watch.ElapsedMilliseconds} ms");
             answer.Set();
             for (int i = 0; i < 20; i++) { Thread.Sleep(10); Application.DoEvents(); }
             Check(view.Store.MediaFolder("Sbírka") == photos, "a choice nobody waited for was stored");
@@ -117,7 +117,7 @@ internal static partial class ArchivistTests
             Find<TextBox>(view, "ArchivistSearch").Text = "vzorov"; Answered(session);
             Check(view.Selection.Results.Count >= 1 && view.Selection.Results.All(r => r.Item.DocumentType == "postcard") && Chips(view).Split('|').Length == 3, "filters " + Chips(view));
             view.Pick("P000001");
-            Check(view.Detail.Report.ToString().Contains("P000001", StringComparison.Ordinal), "detail");
+            Check(view.DetailReport.ToString().Contains("P000001", StringComparison.Ordinal), "detail");
             Command(session, Keys.Control | Keys.E);
             Input<TextBox>(session, "notes").Text = "Upraveno v průchodu";
             Command(session, Keys.Control | Keys.S); session.Settle();
@@ -138,8 +138,8 @@ internal static partial class ArchivistTests
         {
             var view = session.View;
             Check(view.Catalog is { Name: "Sbírka", Origin: CatalogOrigin.Edited } && view.Selection.Results.Select(r => r.Id).SequenceEqual(["P000001", "P000002", "P000003", "P000005", "P000007", "P000008"]), "after the restart " + string.Join(' ', view.Selection.Results.Select(r => r.Id)));
-            view.Pick("P000001"); Check(view.Detail.Report.ToString().Contains("Upraveno v průchodu", StringComparison.Ordinal), "the edited one");
-            view.Pick("P000008"); Check(view.Detail.Report.ToString().StartsWith("Nová pohlednice", StringComparison.Ordinal), "the new one");
+            view.Pick("P000001"); Check(view.DetailReport.ToString().Contains("Upraveno v průchodu", StringComparison.Ordinal), "the edited one");
+            view.Pick("P000008"); Check(view.DetailReport.ToString().StartsWith("Nová pohlednice", StringComparison.Ordinal), "the new one");
         }
         // The whole catalogue: take back the three known changes and nothing else may differ.
         var after = Stored(env, "Sbírka");

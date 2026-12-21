@@ -146,6 +146,7 @@ internal sealed partial class ArchivistWorkspace
             if (_place == Place.Catalog && _query.Wanted == true) _title.Text = "Hledám do sbírky";
             if (_place == Place.Collections) _title.Text = "Kolekce";
             if (_place == Place.Tags) _title.Text = "Štítky";
+            if (_place == Place.Places) _title.Text = "Místa";
         }
     }
 }

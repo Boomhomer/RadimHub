@@ -109,26 +109,79 @@ public sealed class BulkPlan
         }
     }
 
-    /// <summary>The title that 1.7.0 makes from the ID, the city, the country, the type and the period, as it names image files.</summary>
+    /// <summary>
+    /// Natural descriptive title from available place, motif/type and period, without ID, underscores or technical codes (RV-04B).
+    /// Returns an empty string when no descriptive fields are present.
+    /// </summary>
     public static string TitleOf(RecordDraft draft, string? id = null)
     {
-        string type = draft.Type switch { "correspondenceCard" => "listek", "letter" => "dopis", "photograph" => "fotografie", "invoice" => "faktura", _ => "" };
-        return string.Join('_', new[] { id ?? draft.Id ?? "", draft.Text("city"), draft.Text("country"), type, draft.Text("category") }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Part).Where(p => p.Length > 0));
-
-        static string Part(string text)
+        static string Clean(string? value)
         {
-            string plain;
-            try { plain = text.Trim().Normalize(NormalizationForm.FormD); } catch (ArgumentException) { plain = text.Trim(); }
-            var part = new StringBuilder();
-            bool space = false;
-            foreach (char c in plain)
-            {
-                if (char.IsWhiteSpace(c)) { if (!space) part.Append('_'); space = true; continue; }
-                space = false;
-                if (char.IsAsciiLetterOrDigit(c) || c is '_' or '-') part.Append(c);
-            }
-            return part.ToString();
+            if (string.IsNullOrWhiteSpace(value)) return "";
+            return string.Join(' ', value.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }
+
+        string city = Clean(draft.Text("city"));
+        string place = Clean(draft.Text(RecordSchema.Place + "label"));
+        if (place.Length == 0 && draft.Type == "photograph") place = Clean(draft.Text(RecordSchema.Details + "photoPlace"));
+        string country = Clean(draft.Text("country"));
+
+        string subject = draft.Type switch
+        {
+            "invoice" => Clean(draft.Text(RecordSchema.Details + "subject")),
+            "photograph" => FirstLine(draft.Text(RecordSchema.Details + "sceneDescription"), 60),
+            _ => ""
+        };
+        if (subject.Length == 0 && draft.Type == "invoice") subject = Clean(draft.Text(RecordSchema.Details + "issuerCompany"));
+
+        string typeLabel = draft.Type switch
+        {
+            "correspondenceCard" => "Korespondenční lístek",
+            "letter" => "Dopis",
+            "photograph" => "Fotografie",
+            "invoice" => "Faktura",
+            _ => ""
+        };
+
+        var headParts = new List<string>(3);
+        if (city.Length > 0) headParts.Add(city);
+        else if (country.Length > 0 && place.Length == 0) headParts.Add(country);
+
+        if (place.Length > 0 && !place.Equals(city, StringComparison.OrdinalIgnoreCase)) headParts.Add(place);
+        if (subject.Length > 0 && !headParts.Any(p => p.Equals(subject, StringComparison.OrdinalIgnoreCase))) headParts.Add(subject);
+        else if (typeLabel.Length > 0 && headParts.Count < 2) headParts.Add(typeLabel);
+
+        string period = Clean(draft.Text("year"));
+        if (period.Length == 0)
+            period = draft.Text("category").Trim() switch
+            {
+                "pre1945" => "před 1945",
+                "post1945" => "po 1945",
+                "unknown" or "" => "",
+                var other => Clean(other)
+            };
+
+        string head = string.Join(" – ", headParts);
+        if (head.Length == 0) return period;
+        return period.Length > 0 ? $"{head} ({period})" : head;
+
+        static string FirstLine(string? value, int maxLen)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "";
+            int nl = value.IndexOfAny(['\r', '\n']);
+            string line = Clean(nl >= 0 ? value[..nl] : value);
+            return line.Length <= maxLen ? line : line[..maxLen].TrimEnd();
+        }
+    }
+
+    /// <summary>Recognizes legacy 1.7.0 generated titles matching "^&lt;ID&gt;_" without spaces or diacritics.</summary>
+    public static bool IsLegacyGeneratedTitle(string? id, string? title)
+    {
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title)) return false;
+        if (!title.StartsWith(id + "_", StringComparison.Ordinal) || title.Length <= id.Length + 1) return false;
+        foreach (char c in title)
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) return false;
+        return true;
     }
 }
 

@@ -171,4 +171,63 @@ internal static partial class ArchivistTests
             }
         }
     }
+
+    private static void HeritageEditorPerformance()
+    {
+        string evidence = _screenshots ?? Path.Combine(Path.GetTempPath(), "radimhub-her12-perf");
+        Directory.CreateDirectory(evidence);
+        string media = Path.Combine(evidence, "media-3000");
+        string fixture = Path.Combine(media, "fixture.json");
+        if (!File.Exists(fixture)) fixture = HeritageFixture(media, 3000);
+
+        var firstRuns = new List<double>();
+        var repeatRuns = new List<double>();
+        using var env = new Env();
+        // Import once into isolated profile so each cold module start opens the same 3 000-record catalogue.
+        using (var prep = new Session(env, size: new(1280, 860)))
+        {
+            prep.Import(fixture, "Sbírka");
+            prep.View.Store.SetMediaFolder("Sbírka", media);
+        }
+
+        for (int run = 1; run <= 3; run++)
+        {
+            using var session = new Session(env, size: new(1280, 860));
+            var view = session.View;
+            Pump(() => view.Catalog != null && !view.Busy && view.Selection.Results.Count == 3000, "catalogue loaded");
+            view.Pick("P000001");
+            session.Settle();
+
+            // 1. First open after module start
+            var sw = Stopwatch.StartNew();
+            view.StartEdit();
+            view.Editor.Refresh();
+            Application.DoEvents();
+            sw.Stop();
+            double firstMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2);
+            string firstTiming = view.LastEditorTiming;
+            firstRuns.Add(firstMs);
+            Check(view.Editing, "editor opened on first run");
+
+            // Close and reopen on another record (repeated open)
+            session.Await(view.LeaveDraft());
+            view.Pick("P000002");
+            session.Settle();
+
+            sw.Restart();
+            view.StartEdit();
+            view.Editor.Refresh();
+            Application.DoEvents();
+            sw.Stop();
+            double repeatMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2);
+            repeatRuns.Add(repeatMs);
+            Check(view.Editing, "editor opened on repeat run");
+            session.Await(view.LeaveDraft());
+            Console.WriteLine($"run={run} firstMs={firstMs:F2} [{firstTiming}] repeatMs={repeatMs:F2} [{view.LastEditorTiming}]");
+        }
+
+        firstRuns.Sort();
+        repeatRuns.Sort();
+        Console.WriteLine($"MEDIAN firstMs={firstRuns[1]:F2} repeatMs={repeatRuns[1]:F2} (first=[{string.Join(", ", firstRuns)}] repeat=[{string.Join(", ", repeatRuns)}])");
+    }
 }

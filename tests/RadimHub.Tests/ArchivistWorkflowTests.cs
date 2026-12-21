@@ -23,6 +23,7 @@ internal static partial class ArchivistTests
 
     private static string Rows(ManagerView page) => string.Join(" | ", page.Shown.Select(r => $"{r.First}: {r.Second}"));
     private static string Told(ReportView view) => view.Report.ToString();
+    private static string Told(ArchivistWorkspace view) => view.DetailReport.ToString();
     private static void Menu(ModuleMenu menu, string name) { var item = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Name == name); Check(item.Enabled, name + " is not offered"); item.PerformClick(); Application.DoEvents(); }
 
     /// <summary>The dialogs that come one after another, each with its own answer. A dialog that nobody expected fails the test.</summary>
@@ -106,13 +107,13 @@ internal static partial class ArchivistTests
             Check(offered == "Přidá 1 záznam, už obsahuje 1|Přidá 2 záznamy|Přidá 2 záznamy|Založí kolekci a přidá do ní 2 záznamy", offered);
             asked = Answers(session, Pick("Vzorov")); session.Await(view.CollectSelected()); asked();
             Check(Members(view, "Vzorov") == "P000007,P000001,P000003" && view.NoticeText!.Contains("přibylo: 1 záznam", StringComparison.Ordinal) && view.Selection.Count == 2, "added " + view.NoticeText);
-            Check(Told(view.Detail).Contains("S0001: Vzorov", StringComparison.Ordinal), "membership in the detail " + Told(view.Detail));
+            Check(Told(view).Contains("S0001: Vzorov", StringComparison.Ordinal), "membership in the detail " + Told(view));
             asked = Answers(session, Pick(null), Named("Nová z výběru")); session.Await(view.CollectSelected()); asked();
             Check(Members(view, "Nová z výběru") == "P000001,P000003", "a new one with its members");
             // Cover: only one selected confirmed member.
             Check(!view.BuildBatchMenu().Items.OfType<ToolStripMenuItem>().Single(i => i.Name == "ArchivistBatchCover").Enabled, "a cover of two records");
             view.Pick("P000003"); asked = Answers(session, Pick("Vzorov")); Menu(view.BuildBatchMenu(), "ArchivistBatchCover"); session.Settle(); asked();
-            Check(Named(view, "Vzorov").Cover == "P000003" && Told(view.Detail).Contains("titulní záznam", StringComparison.Ordinal), "cover");
+            Check(Named(view, "Vzorov").Cover == "P000003" && Told(view).Contains("titulní záznam", StringComparison.Ordinal), "cover");
             // Removing says that the cover goes too; a refusal keeps everything.
             before = Catalogs(env);
             asked = Answers(session, Pick("Vzorov"), No); session.Await(view.UncollectSelected());
@@ -190,7 +191,7 @@ internal static partial class ArchivistTests
             Check(Input<CheckBox>(session, "wishlist").Checked && Input<TextBox>(session, "wishlistSourceUrl").Text.StartsWith("https://", StringComparison.Ordinal), "fields");
             Input<TextBox>(session, "wishlistNote").Text = "Žádaná cena 120 Kč"; Input<TextBox>(session, "wishlistSourceUrl").Text = "file:///C:/Windows/notepad.exe";
             session.Await(view.SaveDraft());
-            Check(!Find<Control>(view, "ArchivistSource").Visible && ArchivistWorkspace.SourceOf(view.Selection.Results[0].Item) == null && Told(view.Detail).Contains("Žádaná cena 120 Kč", StringComparison.Ordinal), "a local address is offered to open");
+            Check(!Find<Control>(view, "ArchivistSource").Visible && ArchivistWorkspace.SourceOf(view.Selection.Results[0].Item) == null && Told(view).Contains("Žádaná cena 120 Kč", StringComparison.Ordinal), "a local address is offered to open");
             var before = Stored(env, "Sbírka");
             Press(view, "ArchivistAcquired"); session.Settle();
             string changes = string.Join(' ', Differences(before, Stored(env, "Sbírka")).Split(' ').Where(d => !d.EndsWith("/updatedAt", StringComparison.Ordinal)));
@@ -198,7 +199,7 @@ internal static partial class ArchivistTests
             Check(view.Selection.Results.Count == 0 && view.NoticeText!.Contains("Poznámka a zdroj zůstaly", StringComparison.Ordinal), "acquired " + view.NoticeText);
             all.PerformClick(); Answered(session);
             Check(view.Query.Wanted == null && view.Selection.Results.Count == 6 && all.IsSelected, "back to the catalogue");
-            view.Pick("P000007"); Check(Told(view.Detail).Contains("Žádaná cena", StringComparison.Ordinal), "the note after acquiring");
+            view.Pick("P000007"); Check(Told(view).Contains("Žádaná cena", StringComparison.Ordinal), "the note after acquiring");
             // Several at once; what is already there is counted and stays.
             view.Pick("P000001"); view.Pick("P000002", toggle: true);
             var asked = Answers(session, Yes); session.Await(view.WantSelected(true)); asked();
@@ -284,7 +285,7 @@ internal static partial class ArchivistTests
         using (var session = new Session(env))
         {
             var items = session.View.Catalog!.Catalog.Items.ToArray();
-            Check(items.Length == 650 && items.All(i => i.DocumentType == RecordSchema.Types[1] && i.Text("category") == "pre1945") && items[0].Title.StartsWith("P000001_Mesto_1_Zeme", StringComparison.Ordinal) && items[9].Text("city") == "Zličín", "all pages after the restart " + items[0].Title);
+            Check(items.Length == 650 && items.All(i => i.DocumentType == RecordSchema.Types[1] && i.Text("category") == "pre1945") && items[0].Title == "Město 1 – Korespondenční lístek (1901)" && items[9].Text("city") == "Zličín", "all pages after the restart " + items[0].Title);
         }
     }
 
@@ -350,7 +351,7 @@ internal static partial class ArchivistTests
             // Searching goes to the catalogue; the gallery, the detail and the form know the new name.
             Press(page, "ArchivistTagSearch"); Answered(session);
             Check(view.Gallery.Visible && view.Query.Search == "náměstí" && view.Selection.Results.Count == 2, "search of the tag " + view.Selection.Results.Count);
-            view.Pick("P000001"); Check(Told(view.Detail).Contains("náměstí", StringComparison.Ordinal), "detail");
+            view.Pick("P000001"); Check(Told(view).Contains("náměstí", StringComparison.Ordinal), "detail");
             view.StartEdit(); Check(All(view.Editor).OfType<TagEditor>().Single().Shown.Contains("náměstí"), "form"); session.Await(view.LeaveDraft());
             view.Navigate(ArchivistWorkspace.Place.Tags); Row(page, "náměstí");
             asked = Answers(session, On<TagStyleDialog>(d => Press(d, "ArchivistTagStyleReset"))); Press(page, "ArchivistTagLook"); session.Settle(); asked(); Check(page.Selected!.Look == null, "reset");
@@ -373,7 +374,7 @@ internal static partial class ArchivistTests
                 Press(d, "ArchivistPlaceOk");
             });
             Find<ModuleNavigationItem>(view, "ArchivistNavPlaces").PerformClick();
-            Check(page.Visible && Rows(page) == "Vzorov: Musterstadt · Vzorow, Vzorov u Příkladova" && !Find<Control>(page, "ArchivistPlaceWarnings").Visible, Rows(page));
+            Check(page.Visible && Rows(page).StartsWith("Vzorov: Musterstadt · Vzorow, Vzorov u Příkladova", StringComparison.Ordinal) && !Find<Control>(page, "ArchivistPlaceWarnings").Visible, Rows(page));
             var asked = Answers(session, On<PlaceDialog>(d =>
             {
                 var save = Find<FluentButton>(d, "ArchivistPlaceOk");
@@ -383,12 +384,12 @@ internal static partial class ArchivistTests
             }));
             Press(page, "ArchivistPlaceNew"); session.Settle(); asked();
             foreach (var (czech, german) in new[] { ("Žďár", "Saar"), ("Příkladov", "Beispielstadt"), ("Příkladov", "Beispielsdorf") }) { asked = Answers(session, Fill(czech, german)); Press(page, "ArchivistPlaceNew"); session.Settle(); asked(); }
-            Check(page.Shown.Count() == 4 && page.Selected!.Second == "Beispielsdorf", Rows(page));
+            Check(page.Shown.Count() == 4 && page.Selected!.Second.StartsWith("Beispielsdorf", StringComparison.Ordinal), Rows(page));
             // The warning: aliases after a question; the records do not change.
             Press(page, "ArchivistPlaceWarnings");
             Check(page.Shown.Count() == 1 && page.Selected!.First == "Příkladov: více německých názvů" && Find<Control>(page, "ArchivistWarningAlias").Visible && !Find<Control>(page, "ArchivistPlaceDelete").Visible, Rows(page));
             asked = Answers(session, Yes); Press(page, "ArchivistWarningAlias"); session.Settle(); asked();
-            Check(page.Shown.Count() == 3 && page.Shown.Any(r => r.Second == "Beispielstadt · Beispielsdorf") && !Find<Control>(page, "ArchivistPlaceWarnings").Visible, "aliases " + Rows(page));
+            Check(page.Shown.Count() == 3 && page.Shown.Any(r => r.Second.StartsWith("Beispielstadt · Beispielsdorf", StringComparison.Ordinal)) && !Find<Control>(page, "ArchivistPlaceWarnings").Visible, "aliases " + Rows(page));
             asked = Answers(session, Fill("Příkladov", "Musterdorf")); Press(page, "ArchivistPlaceNew"); session.Settle(); asked();
             Press(page, "ArchivistPlaceWarnings"); string files = Catalogs(env);
             asked = Answers(session, No); Press(page, "ArchivistWarningUnify"); session.Settle(); asked(); Check(files == Catalogs(env), "refused");
@@ -444,15 +445,15 @@ internal static partial class ArchivistTests
             Press(editor, "ArchivistSave"); session.Settle();
             string[] changes = [.. Differences(before, Stored(env, "Sbírka")).Split(' ').Where(d => !d.EndsWith("/updatedAt", StringComparison.Ordinal))];
             Check(changes.Length == 2 && changes.All(d => d.StartsWith("Added:/catalog/postcards/1/components/", StringComparison.Ordinal)), "only additions: " + string.Join(' ', changes));
-            Check(Told(view.Detail).Contains("Obálka 2", StringComparison.Ordinal), "detail " + Told(view.Detail));
+            Check(Told(view).Contains("Obálka 2", StringComparison.Ordinal), "detail " + Told(view));
             // The made title and a type without numbered pages; a new record gets its parts by the save.
-            view.Pick("P000001"); view.StartEdit(); Press(editor, "ArchivistMakeTitle"); Check(Input<TextBox>(session, "title").Text.StartsWith("P000001_Vzorov_", StringComparison.Ordinal), "title " + Input<TextBox>(session, "title").Text);
+            view.Pick("P000001"); view.StartEdit(); view.ShowOverride = _ => DialogResult.OK; Press(editor, "ArchivistMakeTitle"); view.ShowOverride = null; Check(Input<TextBox>(session, "title").Text.StartsWith("Vzorov", StringComparison.Ordinal) && !Input<TextBox>(session, "title").Text.Contains('_'), "title " + Input<TextBox>(session, "title").Text);
             Check(editor.BuildPartMenu().Items.OfType<ToolStripMenuItem>().All(i => i.Name != "ArchivistAddPage"), "a page of a postcard");
             Answer(session, "Discard"); session.Await(view.StartNew());
-            Check(!Find<Control>(editor, "ArchivistAddPart").Visible && !Find<Control>(editor, "ArchivistMakeTitle").Visible && editor.PartsText.Contains("vznikne při uložení", StringComparison.Ordinal), "a new record");
+            Check(!Find<Control>(editor, "ArchivistAddPart").Visible && Find<Control>(editor, "ArchivistMakeTitle").Visible && editor.PartsText.Contains("vznikne při uložení", StringComparison.Ordinal), "a new record");
             session.Await(view.LeaveDraft());
         }
-        using (var session = new Session(env)) { session.View.Pick("P000002"); Check(Told(session.View.Detail).Contains("Obálka 2", StringComparison.Ordinal), "after the restart"); }
+        using (var session = new Session(env)) { session.View.Pick("P000002"); Check(Told(session.View).Contains("Obálka 2", StringComparison.Ordinal), "after the restart"); }
     }
 
     private static void WorkflowLayout()
@@ -500,7 +501,15 @@ internal static partial class ArchivistTests
                     foreach (Control control in foot.Controls)
                         if (control.Visible) Check(foot.ClientRectangle.Contains(control.Bounds) && (control is not FluentButton || TextRenderer.MeasureText(control.Text, control.Font).Width <= control.Width), $"{control.Name} {control.Bounds} is clipped in the foot {foot.ClientSize} at {size} ×{scale}");
                     var names = foot.Controls.Cast<Control>().Select(c => c.Name).ToList();
-                    Check(names.IndexOf("ArchivistSelected") < names.IndexOf("ArchivistBatch") && names.IndexOf("ArchivistBatch") < names.IndexOf("ArchivistClearSelection") && names[0] == "ArchivistFound", "the order of the foot " + string.Join(' ', names));
+                    Check(names[0] == "ArchivistFound" && names.Contains("ArchivistBatch") && !names.Contains("ArchivistClearSelection"), "the order of the foot " + string.Join(' ', names));
+                    // HER-12-REVIEW-FIX (FIX-02): the selection and its clearing are in the top bar, whole.
+                    var tools = Find<Control>(view, "ArchivistTools");
+                    foreach (string name in (string[])["ArchivistSelected", "ArchivistClearSelection"])
+                    {
+                        var control = Find<Control>(view, name);
+                        var bounds = tools.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+                        Check(control.Visible && tools.ClientRectangle.Contains(bounds), $"{name} {bounds} is clipped in the top bar {tools.ClientSize} at {size} ×{scale}");
+                    }
                     if (captured) Capture(session.Shell, $"ar05b-selected-{suffix}");
                 }
             foreach (HubTheme theme in Enum.GetValues<HubTheme>())

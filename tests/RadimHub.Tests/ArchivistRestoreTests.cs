@@ -225,7 +225,7 @@ internal static partial class ArchivistTests
         {
             view.Ask(new()); Pump(() => !view.Searching);
             view.Pick("P000001");
-            string card = view.Gallery.AccessibilityObject.GetChild(0)!.Name!, detail = view.Detail.Report.ToString();
+            string card = view.Gallery.AccessibilityObject.GetChild(0)!.Name!, detail = view.DetailReport.ToString();
             Filter(session, "Images", "Nenalezené při importu");
             return [card, detail, string.Join(' ', All(Find<Control>(view, "ArchivistChips")).Select(c => c.Text)), string.Join(' ', view.Selection.Results.Select(x => x.Id))];
         }

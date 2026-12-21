@@ -12,13 +12,15 @@ namespace RadimHub.Modules.Archivist.UI;
 internal sealed class GalleryView : ScrollableControl
 {
     public const int PageSize = 300, RowHeight = 46;
-    private const int Gap = 10, Edge = 12, CardWidth = 300;
+    private const int Gap = 10, Edge = 12, CardWidth = 300, CardPadding = 12;
     private static readonly string[] Winds = ["S", "SSV", "SV", "VSV", "V", "VJV", "JV", "JJV", "J", "JJZ", "JZ", "ZJZ", "Z", "ZSZ", "SZ", "SSZ"];
 
     private readonly GallerySelection _selection;
     private readonly HashSet<string> _flipped = new(StringComparer.Ordinal);
     private ThumbnailManager? _thumbs;
     private readonly System.Windows.Forms.Timer _redraw = new() { Interval = 32 };
+    private readonly System.Windows.Forms.Timer _clickTimer = new();
+    private string? _pendingPreviewId, _pendingPreviewRole;
     private Func<string>? _catalogName;
     private Func<string?>? _mediaFolder;
     private DialogTheme _look = new(true);
@@ -53,8 +55,10 @@ internal sealed class GalleryView : ScrollableControl
 
     /// <summary>The user picked a record: its ID, Ctrl, Shift.</summary>
     public event Action<string, bool, bool>? Picked;
-    /// <summary>Enter or click outside the selection and flip targets.</summary>
+    /// <summary>Enter or double-click opens the record profile/detail (R-12).</summary>
     public event Action? Opened;
+    /// <summary>Single-click on a card (after double-click interval) opens enlarged image preview (R-12).</summary>
+    public event Action<string, string>? PreviewAsked;
     /// <summary>Image files dropped onto the gallery to create new records.</summary>
     public event Action<string[]>? FilesDropped;
     public event Action? PageChanged;
@@ -67,6 +71,14 @@ internal sealed class GalleryView : ScrollableControl
         // Coalesce bursts of disk hits. During large-card scrolling even the last
         // completion can occur mid-frame. Let the input queue drain before painting again.
         _redraw.Tick += (_, _) => Flush();
+        _clickTimer.Tick += (_, _) =>
+        {
+            _clickTimer.Stop();
+            string? id = _pendingPreviewId, role = _pendingPreviewRole;
+            _pendingPreviewId = _pendingPreviewRole = null;
+            if (IsDisposed || !Visible || id == null || _selection.IndexOf(id) < 0) return;
+            PreviewAsked?.Invoke(id, role ?? "front");
+        };
         _thumbs.Ready += _ =>
         {
             if (IsDisposed || !Visible) return;
@@ -102,9 +114,16 @@ internal sealed class GalleryView : ScrollableControl
         Invalidate();
     }
 
+    internal void CancelPendingClick()
+    {
+        _clickTimer.Stop();
+        _pendingPreviewId = _pendingPreviewRole = null;
+    }
+
     public void Arrange(int percent, bool list)
     {
         if (percent == _percent && list == _list) return;
+        CancelPendingClick();
         _thumbs?.CancelPending();
         (_percent, _list) = (percent, list);
         Measure();
@@ -115,6 +134,7 @@ internal sealed class GalleryView : ScrollableControl
     /// <param name="page">A page to show, or null to follow the current record.</param>
     public void Show(string message, int? page = null)
     {
+        CancelPendingClick();
         _thumbs?.CancelPending();
         _message = message;
         int current = _selection.IndexOf(_selection.Current);
@@ -158,7 +178,77 @@ internal sealed class GalleryView : ScrollableControl
     private int ImageWidth => Math.Max(1, Math.Min(Px(ClientSize.Width < Px(760) && _percent <= 100 ? 360 : 512),
         (Usable - (Columns - 1) * Px(Gap)) / Columns - Px(24)));
     private int Band => (int)Math.Round(ImageWidth * .6) - (_collection && _percent == 100 && Columns >= 3 ? Px(10) : 0);
-    private int ItemHeight => _list ? Px(RowHeight) : Band + (_wanted ? Px(128) : 0) + Math.Max(Px(100), BoldLine + LineHeight + Px(60));
+    // HER-12-REVIEW-FIX: one card model for drawing, hit testing and tests. The height is the sum of the same parts that
+    // Parts places, inner padding included, so nothing touches the frame at any scale or card size.
+    private int Pad => Px(CardPadding);
+    private int HeaderHeight => Math.Max(BoldLine, Px(26));
+    private int TagHeight => Math.Max(Px(24), SmallLine + Px(6));
+    private int WantedHeader => Math.Max(Px(34), BoldLine + Px(10));
+    private int AcquireHeight => Math.Max(Px(36), LineHeight + Px(14));
+    private int ItemHeight => _list ? Px(RowHeight) : Pad + (_wanted ? WantedHeader + Px(8) : 0) + Band + Px(10) + HeaderHeight
+        + (Titled ? Px(2) + LineHeight : 0) + Px(2) + LineHeight + Px(8) + TagHeight
+        + (_wanted ? Px(8) + LineHeight + Px(2) + LineHeight + Px(10) + AcquireHeight : 0) + Pad;
+
+    private IReadOnlyList<CatalogEntry>? _titledResults;
+    private int _titledPage = -1;
+    private bool _titled;
+    /// <summary>Whether a card of this page has a title of its own: only then the cards have a line for it.</summary>
+    private bool Titled
+    {
+        get
+        {
+            if (ReferenceEquals(_titledResults, _selection.Results) && _titledPage == _page) return _titled;
+            (_titledResults, _titledPage) = (_selection.Results, _page);
+            _titled = false;
+            for (int i = 0; i < Count && !_titled; i++) _titled = OwnTitle(this[i].Item).Length > 0;
+            return _titled;
+        }
+    }
+
+    internal static string OwnTitle(CatalogItem item)
+    {
+        string title = CatalogText.OneLine(item.Text("title"));
+        return title.Equals(item.Id, StringComparison.OrdinalIgnoreCase) ? "" : title;
+    }
+
+    /// <summary>Where each part of a card is. Empty rectangles are parts the card does not have.</summary>
+    internal readonly record struct CardParts(Rectangle Card, Rectangle Inner, Rectangle WantedHeader, Rectangle Band, Rectangle Id,
+        Rectangle Flip, Rectangle Tick, Rectangle Title, Rectangle Info, Rectangle Stamp, Rectangle Tags, Rectangle Source, Rectangle Note, Rectangle Acquire);
+
+    private CardParts Parts(Rectangle place, CatalogEntry entry)
+    {
+        var item = entry.Item;
+        var inner = Rectangle.Inflate(place, -Pad, -Pad);
+        int x = inner.X, width = Math.Max(1, inner.Width);
+        var header = _wanted ? new Rectangle(x, inner.Y, width, WantedHeader) : Rectangle.Empty;
+        var band = BandRect(place);
+        int y = band.Bottom + Px(10);
+        var tick = new Rectangle(inner.Right - Px(20), y + (HeaderHeight - Px(20)) / 2, Px(20), Px(20));
+        int pillHeight = SmallLine + Px(6), pillWidth = Math.Max(Px(44), TextWidth(Small, "Rub") + Px(18));
+        var flip = entry.HasBack ? new Rectangle(tick.X - Px(10) - pillWidth, y + (HeaderHeight - pillHeight) / 2, pillWidth, pillHeight) : Rectangle.Empty;
+        int idRight = (entry.HasBack ? flip.X : tick.X) - Px(8);
+        var id = new Rectangle(x, y + (HeaderHeight - BoldLine) / 2, Math.Max(1, idRight - x), BoldLine);
+        y += HeaderHeight;
+        var title = Rectangle.Empty;
+        if (OwnTitle(item).Length > 0) { title = new(x, y + Px(2), width, LineHeight); y = title.Bottom; }
+        var info = new Rectangle(x, y + Px(2), width, LineHeight);
+        y = info.Bottom + Px(8);
+        var stamp = item.IsWishlist && !_wanted ? new Rectangle(x, y, Math.Min(width, TextWidth(Bold, "WANTED") + Px(20)), TagHeight) : Rectangle.Empty;
+        int tagsX = stamp.IsEmpty ? x : stamp.Right + Px(6);
+        var tags = new Rectangle(tagsX, y, Math.Max(1, inner.Right - tagsX), TagHeight);
+        Rectangle source = Rectangle.Empty, note = Rectangle.Empty, acquire = Rectangle.Empty;
+        if (_wanted)
+        {
+            acquire = new(Math.Max(x, inner.Right - Px(202)), inner.Bottom - AcquireHeight, Math.Min(width, Px(202)), AcquireHeight);
+            note = new(x, acquire.Y - Px(10) - LineHeight, width, LineHeight);
+            source = new(x, note.Y - Px(2) - LineHeight, width, LineHeight);
+        }
+        return new(place, inner, header, band, id, flip, tick, title, info, stamp, tags, source, note, acquire);
+    }
+
+    internal CardParts CardLayout(int index) => Parts(Shown(index), this[index]);
+
+    internal static string Info(CatalogItem item) => string.Join("   ·   ", new[] { CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
     internal (string? Id, int Offset, Size Size) CaptureAnchor()
     {
         int first = First();
@@ -232,6 +322,7 @@ internal sealed class GalleryView : ScrollableControl
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        CancelPendingClick();
         base.OnKeyDown(e);
         int total = _selection.Results.Count, at = _selection.IndexOf(_selection.Current);
         if (e.Handled || total == 0 || e.Alt) return;
@@ -266,43 +357,72 @@ internal sealed class GalleryView : ScrollableControl
     {
         base.OnMouseDown(e);
         Focus();
-        if (HitTest(e.Location) is not (>= 0 and var at)) return;
-        if (_collection && e.Button == MouseButtons.Right) { MemberMenu?.Invoke(this[at].Id, e.Location); return; }
-        if (e.Button != MouseButtons.Left) return;
-        if (_wanted && !_list && AcquireBox(Shown(at)).Contains(e.Location)) { Acquire?.Invoke(this[at].Id); return; }
+        if (HitTest(e.Location) is not (>= 0 and var at)) { CancelPendingClick(); return; }
+        if (_collection && e.Button == MouseButtons.Right) { CancelPendingClick(); MemberMenu?.Invoke(this[at].Id, e.Location); return; }
+        if (e.Button != MouseButtons.Left) { CancelPendingClick(); return; }
+        if (_wanted && !_list && Parts(Shown(at), this[at]).Acquire.Contains(e.Location)) { CancelPendingClick(); Acquire?.Invoke(this[at].Id); return; }
         var entry = this[at];
-        if (!_list && entry.HasBack && FlipPillRect(Shown(at)).Contains(e.Location))
+        if (!_list && entry.HasBack && Parts(Shown(at), entry).Flip.Contains(e.Location))
         {
+            CancelPendingClick();
             ToggleFlip(entry.Id);
             return;
         }
-        if (ModifierKeys == Keys.None && (_list || !TickRect(Shown(at)).Contains(e.Location)))
+        if (ModifierKeys == Keys.None && (_list || !Parts(Shown(at), this[at]).Tick.Contains(e.Location)))
         {
             _selection.Go(entry.Id);
-            Opened?.Invoke();
+            Invalidate();
+            if (e.Clicks >= 2)
+            {
+                CancelPendingClick();
+                Opened?.Invoke();
+                return;
+            }
+            _pendingPreviewId = entry.Id;
+            _pendingPreviewRole = entry.HasBack && _flipped.Contains(entry.Id) ? "back" : "front";
+            _clickTimer.Stop();
+            _clickTimer.Interval = Math.Max(150, SystemInformation.DoubleClickTime);
+            _clickTimer.Start();
             return;
         }
+        CancelPendingClick();
         Picked?.Invoke(entry.Id, !ModifierKeys.HasFlag(Keys.Shift) || ModifierKeys.HasFlag(Keys.Control), ModifierKeys.HasFlag(Keys.Shift));
     }
+
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) CancelPendingClick(); }
+    protected override void OnLeave(EventArgs e) { base.OnLeave(e); CancelPendingClick(); }
+
+    /// <summary>RV-11: while files are dragged over the gallery it says that they make new records, not a side of a record.</summary>
+    internal const string DropText = "Pustit sem = založit nové záznamy (jeden obrázek, jeden záznam). Líc nebo rub záznamu připojíte v editoru.";
+    private bool _dropping;
+    internal bool Dropping => _dropping;
 
     protected override void OnDragEnter(DragEventArgs drgevent)
     {
         base.OnDragEnter(drgevent);
         if (drgevent.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+        {
             drgevent.Effect = DragDropEffects.Copy;
+            _dropping = true;
+            Invalidate();
+        }
     }
+
+    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); if (_dropping) { _dropping = false; Invalidate(); } }
 
     protected override void OnDragDrop(DragEventArgs drgevent)
     {
         base.OnDragDrop(drgevent);
+        if (_dropping) { _dropping = false; Invalidate(); }
         if (drgevent.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             FilesDropped?.Invoke(files);
     }
 
-    private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Px(_wanted ? 50 : 12), ImageWidth, Band);
-    private Rectangle AcquireBox(Rectangle place) => new(place.Right - Px(214), place.Bottom - Px(48), Px(202), Px(36));
-    private Rectangle TickRect(Rectangle place) => new(place.Right - Px(34), BandRect(place).Bottom + Px(8), Px(20), Px(20));
-    private Rectangle FlipPillRect(Rectangle place) => new(place.Right - Px(86), BandRect(place).Bottom + Px(7), Px(44), SmallLine + Px(6));
+    private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Pad + (_wanted ? WantedHeader + Px(8) : 0), ImageWidth, Band);
+    internal bool HasPendingClick => _clickTimer.Enabled;
+    internal Rectangle CardTickRect(int index) => CardLayout(index).Tick;
+    internal Rectangle CardFlipRect(int index) => CardLayout(index).Flip;
+    internal void SimulateMouseDown(MouseEventArgs e) => OnMouseDown(e);
 
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Hover(HitTest(e.Location)); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover(-1); }
@@ -314,6 +434,7 @@ internal sealed class GalleryView : ScrollableControl
 
     private const TextFormatFlags Line = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
 
+    private static int TextWidth(Font font, string text) => TextRenderer.MeasureText(text, font, new(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
     private int WidthOf(Graphics g, string text) => TextRenderer.MeasureText(g, text, Small, new(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
 
     private int _lastTop;
@@ -339,6 +460,17 @@ internal sealed class GalleryView : ScrollableControl
             if (place.Top > e.ClipRectangle.Bottom) break;
             if (place.IntersectsWith(e.ClipRectangle)) Draw(e.Graphics, place, i);
         }
+        if (_dropping) DrawDropHint(e.Graphics);
+    }
+
+    private void DrawDropHint(Graphics g)
+    {
+        var tokens = _look.Tokens;
+        int height = TextRenderer.MeasureText(g, DropText, Font, new(Math.Max(1, ClientSize.Width - Px(48)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Px(24);
+        var band = new Rectangle(Px(12), Px(12), Math.Max(1, ClientSize.Width - Px(24)), height);
+        using (var fill = new SolidBrush(Mix(tokens.Raised, _look.Accent, 30))) g.FillRectangle(fill, band);
+        using (var pen = new Pen(_look.Accent, Px(2)) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, band);
+        TextRenderer.DrawText(g, DropText, Font, Rectangle.Inflate(band, -Px(12), -Px(6)), tokens.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
     }
 
     private void Draw(Graphics g, Rectangle place, int index)
@@ -364,8 +496,12 @@ internal sealed class GalleryView : ScrollableControl
                 Badge(new(right, place.Y + (place.Height - SmallLine - Px(4)) / 2, width - Px(4), SmallLine + Px(4)), badge);
             }
             int left = place.X + Px(Edge), room = Math.Max(1, right - left - Px(8)), top = place.Y + (place.Height - BoldLine - LineHeight) / 2;
-            TextRenderer.DrawText(g, CatalogText.Title(item), Bold, new Rectangle(left, top, room, BoldLine), text, Line);
-            TextRenderer.DrawText(g, string.Join(" · ", new[] { CatalogText.PlaceAndTime(item), CatalogText.Type(item), CatalogText.OneLine(item.Id, 60) }.Where(p => p.Length > 0)), Font, new Rectangle(left, top + BoldLine, room, LineHeight), muted, Line);
+            string customTitle = CatalogText.OneLine(item.Text("title"));
+            string heading = customTitle.Length > 0 && !customTitle.Equals(item.Id, StringComparison.OrdinalIgnoreCase)
+                ? $"{CatalogText.OneLine(item.Id, 60)} — {customTitle}"
+                : CatalogText.OneLine(item.Id, 60);
+            TextRenderer.DrawText(g, heading, Bold, new Rectangle(left, top, room, BoldLine), text, Line);
+            TextRenderer.DrawText(g, string.Join(" · ", new[] { CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(p => p.Length > 0)), Font, new Rectangle(left, top + BoldLine, room, LineHeight), muted, Line);
             if (current && Focused) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(place, -Px(2), -Px(1)), text, back);
         }
 
@@ -383,7 +519,8 @@ internal sealed class GalleryView : ScrollableControl
             if (current && Focused)
                 using (var inner = Round(Rectangle.Inflate(frame, -Px(4), -Px(4)), Px(5)))
                 using (var dots = new Pen(text) { DashStyle = DashStyle.Dot }) g.DrawPath(dots, inner);
-            var band = BandRect(place);
+            var parts = Parts(place, entry);
+            var band = parts.Band;
             using (var fill = new SolidBrush(contrast ? back : Mix(tokens.Raised, _look.Accent, 8))) g.FillRectangle(fill, band);
             bool showingBack = entry.HasBack && _flipped.Contains(entry.Id);
             string activeRole = showingBack ? "back" : "front";
@@ -422,7 +559,7 @@ internal sealed class GalleryView : ScrollableControl
             }
             if (entry.HasBack)
             {
-                var pill = FlipPillRect(place);
+                var pill = parts.Flip;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var shape = Round(pill, Px(4)))
                 {
@@ -434,7 +571,7 @@ internal sealed class GalleryView : ScrollableControl
                 g.SmoothingMode = SmoothingMode.Default;
                 TextRenderer.DrawText(g, showingBack ? "Rub" : "Líc", Small, pill, showingBack ? accent : text, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
-            var tick = TickRect(place);
+            var tick = parts.Tick;
             if (!selected)
             {
                 using var outline = new Pen(muted);
@@ -448,26 +585,21 @@ internal sealed class GalleryView : ScrollableControl
                 using (var pen = new Pen(contrast ? back : _look.OnAccent, Px(2))) g.DrawLines(pen, [new PointF(tick.X + size * .27f, tick.Y + size * .52f), new(tick.X + size * .44f, tick.Y + size * .7f), new(tick.X + size * .75f, tick.Y + size * .33f)]);
                 g.SmoothingMode = SmoothingMode.Default;
             }
-            int x = place.X + Px(12), width = Math.Max(1, place.Width - Px(24)), y = band.Bottom + Px(8);
-            TextRenderer.DrawText(g, CatalogText.Title(item), Bold, new Rectangle(x, y, Math.Max(1, width - Px(entry.HasBack ? 84 : 30)), BoldLine), text, Line);
-            y += BoldLine + Px(2);
-            string info = string.Join("   ·   ", new[] { item.Id, CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
-            TextRenderer.DrawText(g, info, Font, new Rectangle(x, y, width, LineHeight), muted, Line);
-            y += LineHeight + Px(4);
-            if (item.IsWishlist)
+            TextRenderer.DrawText(g, CatalogText.OneLine(item.Id, 60), Bold, parts.Id, text, Line);
+            if (!parts.Title.IsEmpty) TextRenderer.DrawText(g, OwnTitle(item), Font, parts.Title, text, Line);
+            TextRenderer.DrawText(g, Info(item), Font, parts.Info, muted, Line);
+            foreach (var wanted in new[] { parts.WantedHeader, parts.Stamp }.Where(r => !r.IsEmpty))
             {
-                var wanted = _wanted ? new Rectangle(x, place.Top + Px(9), width, Px(34)) : new Rectangle(x, y, Px(84), Px(24));
                 using var stamp = new SolidBrush(accent);
                 g.FillRectangle(stamp, wanted);
                 TextRenderer.DrawText(g, "WANTED", Bold, wanted, contrast ? back : _look.OnAccent, Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                if (!_wanted) { x += Px(90); width -= Px(90); }
             }
-            if (_index != null) TagPaint.DrawTags(g, new(x, y, width, Px(24)), item.Tags.ToArray(), _index.StyleOf, _look, Small, false);
+            if (_index != null) TagPaint.DrawTags(g, parts.Tags, item.Tags.ToArray(), _index.StyleOf, _look, Small, false);
             if (_wanted)
             {
-                var box = AcquireBox(place);
-                TextRenderer.DrawText(g, "Zdroj:  " + item.Text("wishlistSourceUrl"), Font, new Rectangle(x, box.Y - 2 * LineHeight - Px(10), width, LineHeight), muted, Line);
-                TextRenderer.DrawText(g, "Poznámka:  " + item.Text("wishlistNote"), Font, new Rectangle(x, box.Y - LineHeight - Px(6), width, LineHeight), text, Line);
+                var box = parts.Acquire;
+                TextRenderer.DrawText(g, "Zdroj:  " + item.Text("wishlistSourceUrl"), Font, parts.Source, muted, Line);
+                TextRenderer.DrawText(g, "Poznámka:  " + item.Text("wishlistNote"), Font, parts.Note, text, Line);
                 using var border = new Pen(accent);
                 using var button = Round(box, Px(6));
                 g.DrawPath(border, button);
@@ -508,7 +640,7 @@ internal sealed class GalleryView : ScrollableControl
         return path;
     }
 
-    protected override void Dispose(bool disposing) { if (disposing) { _redraw.Dispose(); DropFonts(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { _clickTimer.Stop(); _clickTimer.Dispose(); _redraw.Dispose(); DropFonts(); } base.Dispose(disposing); }
 
     // ---- Accessibility ------------------------------------------------------------------------------------------------
 

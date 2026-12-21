@@ -8,34 +8,42 @@ namespace RadimHub.Modules.Archivist.UI;
 /// Native media diagnostics and manual relinking dialog (AR-06A-07).
 /// Reuses <see cref="DiskInventory"/> and <see cref="Concordance"/> from AR-03.
 /// Never auto-selects among multiple matches; every link change requires explicit user choice and confirmation.
+/// Heritage 1.2.0 RV-09: the list also previews the unambiguous repairs of <see cref="MediaRelinkPlan"/>, which are stored
+/// together after one confirmation. Files are never moved, renamed or deleted.
 /// </summary>
 internal sealed class MediaDiagnosticsDialog : ArchivistDialog
 {
-    private readonly OpenCatalog _open;
+    private readonly Func<OpenCatalog?> _current;
     private readonly string _mediaFolder;
     private readonly Func<string, string, string, Task<bool>> _relinkAsync;
+    private readonly Func<MediaRelinkPlan, Task<int?>> _relinkAllAsync;
     private readonly Label _summary = new() { Name = "ArchivistDiagSummary", AutoSize = true, UseMnemonic = false, Margin = new(0, 0, 0, 8) };
     private readonly ListView _list = new() { Name = "ArchivistDiagList", View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false, Dock = DockStyle.Fill };
     private readonly ListBox _candidates = new() { Name = "ArchivistDiagCandidates", Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly Label _candTitle = new() { Text = "Navržené shody (vyberte ručně):", AutoSize = true, UseMnemonic = false, Margin = new(0, 8, 0, 4) };
     private readonly FluentButton _apply = new() { Name = "ArchivistDiagApply", Text = "Přiřadit vybraný soubor", Size = new(186, 34), Primary = true, Enabled = false };
+    private readonly FluentButton _relinkAll = new() { Name = "ArchivistDiagRelinkAll", Text = "Opravit jednoznačné", Size = new(176, 34), Enabled = false };
     private readonly FluentButton _rescan = new() { Name = "ArchivistDiagRescan", Text = "Zkontrolovat znovu", Size = new(156, 34) };
     private readonly FluentButton _close = new() { Name = "ArchivistDiagClose", Text = "Zavřít", Size = new(86, 34), DialogResult = DialogResult.OK };
     private Concordance? _concordance;
+    private MediaRelinkPlan? _plan;
     private SlotResult[] _problems = [];
     private CancellationTokenSource? _cts;
 
-    public MediaDiagnosticsDialog(DialogTheme look, OpenCatalog open, string mediaFolder, Func<string, string, string, Task<bool>> relinkAsync)
-        : base("ArchivistMediaDiagnostics", "Diagnostika a párování obrázků", look, new(860, 560), sizable: true)
+    /// <param name="current">The catalogue as it is now; every repair saves a new version of it.</param>
+    /// <param name="relinkAllAsync">Asks for the confirmation and stores the repairs of a plan; gives their number, or null when nothing was saved.</param>
+    public MediaDiagnosticsDialog(DialogTheme look, Func<OpenCatalog?> current, string mediaFolder, Func<string, string, string, Task<bool>> relinkAsync, Func<MediaRelinkPlan, Task<int?>> relinkAllAsync)
+        : base("ArchivistMediaDiagnostics", "Diagnostika a párování obrázků", look, new(900, 560), sizable: true)
     {
-        _open = open;
+        _current = current;
         _mediaFolder = mediaFolder;
         _relinkAsync = relinkAsync;
+        _relinkAllAsync = relinkAllAsync;
 
         _list.Columns.Add("Záznam", 90);
         _list.Columns.Add("Strana / součást", 130);
-        _list.Columns.Add("Stav", 140);
-        _list.Columns.Add("Uložená cesta / soubor", 240);
+        _list.Columns.Add("Stav", 170);
+        _list.Columns.Add("Uložená cesta / soubor", 230);
         _list.Columns.Add("Kandidáti", 180);
 
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
@@ -50,7 +58,7 @@ internal sealed class MediaDiagnosticsDialog : ArchivistDialog
         body.Controls.Add(_candidates, 0, 3);
 
         var actions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Anchor = AnchorStyles.Right, WrapContents = false, Padding = new(0, 8, 0, 0) };
-        actions.Controls.AddRange([_close, _apply, _rescan]);
+        actions.Controls.AddRange([_close, _apply, _relinkAll, _rescan]);
 
         Row(body, fill: true);
         Row(actions);
@@ -60,18 +68,21 @@ internal sealed class MediaDiagnosticsDialog : ArchivistDialog
         look.Apply(_list);
         look.Apply(_candidates);
         body.BackColor = actions.BackColor = t.Canvas;
-        foreach (var b in (FluentButton[])[_apply, _rescan, _close]) look.Apply(b, t.Canvas);
+        foreach (var b in (FluentButton[])[_apply, _relinkAll, _rescan, _close]) look.Apply(b, t.Canvas);
 
         _list.SelectedIndexChanged += (_, _) => ShowCandidates();
         _candidates.SelectedIndexChanged += (_, _) => _apply.Enabled = SelectedSlot != null && _candidates.SelectedItem is string;
         _rescan.Click += (_, _) => _ = ScanAsync();
         _apply.Click += async (_, _) => await ApplySelectedAsync();
+        _relinkAll.Click += async (_, _) => await RelinkAllAsync();
 
         Shown += (_, _) => _ = ScanAsync();
         Ready();
     }
 
     internal Concordance? LastConcordance => _concordance;
+    internal MediaRelinkPlan? Plan => _plan;
+    internal string Summary => _summary.Text;
     internal bool Working => _cts != null;
     private SlotResult? SelectedSlot => _list.SelectedIndices.Count == 1 ? _problems[_list.SelectedIndices[0]] : null;
 
@@ -83,43 +94,53 @@ internal sealed class MediaDiagnosticsDialog : ArchivistDialog
         var token = _cts.Token;
 
         _summary.Text = "Kontroluji obrazovou složku a vazby katalogu…";
-        _apply.Enabled = _rescan.Enabled = false;
+        _apply.Enabled = _rescan.Enabled = _relinkAll.Enabled = false;
+        _plan = null;
         _list.Items.Clear();
         _candidates.Items.Clear();
 
         try
         {
-            var concordance = await Task.Run(() =>
+            var open = _current() ?? throw new InvalidOperationException("Katalog není otevřený.");
+            var (concordance, plan) = await Task.Run(() =>
             {
-                var disk = DiskInventory.Scan(_mediaFolder, token);
-                return Concordance.Build(_open.Catalog, disk, browser: null);
+                var built = Concordance.Build(open.Catalog, DiskInventory.Scan(_mediaFolder, token), browser: null);
+                return (built, MediaRelinkPlan.From(built));
             }, token);
 
             if (IsDisposed || token.IsCancellationRequested) return;
-            _concordance = concordance;
+            (_concordance, _plan) = (concordance, plan);
+            var fixes = plan.Fixes.ToDictionary(f => f.Slot);
 
             int present = concordance.Slots.Count(s => s.Disk == "present");
             int missing = concordance.Slots.Count(s => s.Disk == "absent");
             int invalid = concordance.Slots.Count(s => s.Disk == "invalid");
-            int ambiguous = concordance.Slots.Count(s => s.Disk != "present" && CandidatesOf(s).Length > 1);
             int orphans = concordance.OrphanFiles.Count;
 
-            _summary.Text = string.Create(CultureInfo.GetCultureInfo("cs-CZ"),
-                $"V pořádku: {present:N0} · Chybějící: {missing:N0} · Nejednoznačné shody: {ambiguous:N0} · Neplatné cesty: {invalid:N0} · Nepřiřazené soubory ve složce: {orphans:N0}");
+            var cs = CultureInfo.GetCultureInfo("cs-CZ");
+            _summary.Text = string.Create(cs,
+                $"V pořádku: {present:N0} · Chybějící: {missing:N0} · Neplatné cesty: {invalid:N0} · Nepřiřazené soubory ve složce: {orphans:N0}") + Environment.NewLine +
+                (plan.Broken == 0 ? "Žádnou vazbu není třeba opravovat." : string.Create(cs,
+                $"Jednoznačně opravitelné: {plan.Fixes.Count:N0} · Nejednoznačné: {plan.Ambiguous:N0} · Shoda už použitá jinde: {plan.Taken:N0} · Bez shody: {plan.NotFound:N0}"));
+            _relinkAll.Text = plan.Fixes.Count > 0 ? string.Create(cs, $"Opravit jednoznačné ({plan.Fixes.Count:N0})…") : "Opravit jednoznačné";
+            _relinkAll.Width = Math.Max(LogicalToDeviceUnits(176), TextRenderer.MeasureText(_relinkAll.Text, _relinkAll.Font).Width + LogicalToDeviceUnits(28));
+            _relinkAll.Enabled = plan.Fixes.Count > 0;
 
             _problems = [.. concordance.Slots.Where(s => s.Disk is "absent" or "invalid" || s.Flags.Contains("sharedPath"))];
             _list.BeginUpdate();
             foreach (var p in _problems)
             {
                 var cands = CandidatesOf(p);
-                string statusText = p.Disk == "invalid" ? "Neplatná cesta"
+                var fix = fixes.GetValueOrDefault(p.Slot);
+                string statusText = fix != null ? (fix.Match == RelinkMatch.Content ? "Oprava podle obsahu" : "Oprava podle názvu")
+                    : p.Disk == "invalid" ? "Neplatná cesta"
                     : p.Disk == "absent" ? (cands.Length > 1 ? $"Nejednoznačné ({cands.Length})" : cands.Length == 1 ? "Nalezena 1 shoda" : "Chybí soubor")
                     : "Sdílený soubor";
                 var lvi = new ListViewItem(p.Slot.RecordId);
                 lvi.SubItems.Add(StableImageNaming.DescribeRole(p.Slot));
                 lvi.SubItems.Add(statusText);
                 lvi.SubItems.Add(p.Slot.Path.Length > 0 ? p.Slot.Path : p.Slot.FileName);
-                lvi.SubItems.Add(cands.Length > 0 ? string.Join(", ", cands.Take(2)) + (cands.Length > 2 ? $" (+{cands.Length - 2})" : "") : "—");
+                lvi.SubItems.Add(fix != null ? "→ " + fix.NewPath : cands.Length > 0 ? string.Join(", ", cands.Take(2)) + (cands.Length > 2 ? $" (+{cands.Length - 2})" : "") : "—");
                 _list.Items.Add(lvi);
             }
             _list.EndUpdate();
@@ -152,6 +173,18 @@ internal sealed class MediaDiagnosticsDialog : ArchivistDialog
         bool ok = await _relinkAsync(slot.Slot.RecordId, slot.Slot.Role, chosenRel);
         if (ok && !IsDisposed) await ScanAsync();
         else if (!IsDisposed) _rescan.Enabled = true;
+    }
+
+    private async Task RelinkAllAsync()
+    {
+        if (_plan is not { Fixes.Count: > 0 } plan) return;
+        var cs = CultureInfo.GetCultureInfo("cs-CZ");
+        _apply.Enabled = _rescan.Enabled = _relinkAll.Enabled = false;
+        int? done = await _relinkAllAsync(plan);
+        if (IsDisposed) return;
+        if (done != null) await ScanAsync();
+        else { _rescan.Enabled = true; _relinkAll.Enabled = true; }
+        if (done is { } count && !IsDisposed) _summary.Text = string.Create(cs, $"Opraveno vazeb: {count:N0}.") + Environment.NewLine + _summary.Text;
     }
 
     private static string[] CandidatesOf(SlotResult result) =>

@@ -138,6 +138,21 @@ internal sealed partial class ArchivistWorkspace
         OpenMenu(menu, _imageActions, new(0, _imageActions.Height), ToolStripDropDownDirection.BelowRight);
     }
 
+    /// <summary>
+    /// The stable name, or when a file of that name is already there (the side is being replaced), the first free
+    /// "name-2", "name-3"… An original is never overwritten; the copy that cannot take the stable name stays recognisable.
+    /// </summary>
+    internal static string FreeName(string mediaFolder, string stable)
+    {
+        string stem = Path.GetFileNameWithoutExtension(stable), ext = Path.GetExtension(stable);
+        for (int i = 1; i < 1000; i++)
+        {
+            string name = i == 1 ? stable : $"{stem}-{i}{ext}";
+            if (!Path.Exists(Path.Combine(mediaFolder, name))) return name;
+        }
+        return stable; // the copy then refuses with its own message
+    }
+
     internal async Task<bool> AttachImageToSlotAsync(string recordId, string role, string? directFilePath = null)
     {
         if (await Ready() is not { } open) return false;
@@ -176,7 +191,7 @@ internal sealed partial class ArchivistWorkspace
         MediaFileAttachment.AttachedFile attached;
         try
         {
-            string stableName = StableImageNaming.ForNewFile(recordId, role, compId, pageId, Path.GetFileName(file));
+            string stableName = FreeName(mediaFolder, StableImageNaming.ForNewFile(recordId, role, compId, pageId, Path.GetFileName(file)));
             attached = MediaFileAttachment.ResolveOrCopy(mediaFolder, file, stableName);
         }
         catch (Exception ex)
@@ -285,7 +300,7 @@ internal sealed partial class ArchivistWorkspace
             return;
         }
 
-        using var dialog = new MediaDiagnosticsDialog(_look, open, mediaFolder, async (recordId, role, relPath) =>
+        using var dialog = new MediaDiagnosticsDialog(_look, () => _catalog, mediaFolder, async (recordId, role, relPath) =>
         {
             if (_catalog == null) return false;
             string name = Path.GetFileName(relPath.Replace('/', Path.DirectorySeparatorChar));
@@ -293,6 +308,27 @@ internal sealed partial class ArchivistWorkspace
                 c => c.SetSlotImage(recordId, role, relPath, name, name, DateTimeOffset.UtcNow));
             if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
             return ok;
+        }, async plan =>
+        {
+            // RV-09: an unfinished renaming of images (R3) decides the paths first; nothing is relinked meanwhile.
+            if (_catalog == null) return null;
+            if (ImageRenameEngine.HasPendingJournal(_catalog))
+            {
+                ShowNotice("Nejprve je třeba dokončit přerušené přejmenování obrázků (Katalog → Přejmenovat obrázky…). Vazby se zatím nezměnily.");
+                return null;
+            }
+            int content = plan.Fixes.Count(f => f.Match == RelinkMatch.Content);
+            if (!Confirm("Oprava obrazových vazeb", "Opravit jednoznačně nalezené obrázky?",
+                [
+                    $"Uloží se nové relativní cesty u {plan.Fixes.Count:N0} obrázků: {content:N0} podle stejného obsahu, {plan.Fixes.Count - content:N0} podle jediného souboru stejného názvu ve složce médií.",
+                    $"Beze změny zůstanou nejednoznačné ({plan.Ambiguous:N0}), už použité ({plan.Taken:N0}) a nenalezené ({plan.NotFound:N0}) vazby; ty lze spárovat ručně."
+                ],
+                "Soubory se nepřesouvají, nepřejmenovávají ani nemažou. Mění se jen vazby v katalogu; platné vazby zůstávají.", "Opravit vazby", destructive: false)) return null;
+            int done = 0;
+            var now = DateTimeOffset.UtcNow;
+            bool ok = await Change(_catalog, "Oprava obrazových vazeb", "Ukládám opravené obrazové vazby", "obrazové vazby opraveny", c => done = plan.Apply(c, now));
+            if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
+            return ok ? done : null;
         });
         Ask(dialog);
     }

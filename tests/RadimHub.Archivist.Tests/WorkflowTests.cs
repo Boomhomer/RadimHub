@@ -14,7 +14,7 @@ internal static partial class Program
         ("Bulk: only empty fields, tags, type and titles; the preview says exactly what happens", BulkChanges),
         ("Bulk: one batch is whole or nothing: cancel, no space, an outside change, a missing record, an invalid value", BulkFailures),
         ("Bulk: unusual values are kept and counted; the place copies follow as with one record", BulkUnusual),
-        ("Titles: made from the ID, the city, the country, the type and the period as in 1.7.0", TitlesMade),
+        ("Titles: a natural description of the place, the type and the period without the ID (RV-04B); old 1.7.0 titles are recognised", TitlesMade),
         ("Tags: overview, rename and merge by the exact text; similar names are never merged by themselves", TagRename),
         ("Tags: the look keeps unknown members, goes with the name and can be removed", TagStyles),
         ("Places: add, edit, delete; unusual entries stay and records do not change", PlaceLife),
@@ -186,7 +186,7 @@ internal static partial class Program
         plan = PlanOf(open.Catalog, new() { City = "Žďár", Type = "letter", Titles = true }, "P000001", "P000002");
         Equal("2/2 documentType:1:1 city:2:2 title:2:2 kept 0", Told(plan), "overwriting");
         open = Store().Commit(open, c => c.Apply(plan, Noon));
-        Equal("P000001_Zdar_Vzorova_zeme_dopis_other", Item(open.Catalog, "P000001").Title, "title of the new values");
+        Equal("Žďár – Náměstí (cca 1912)", Item(open.Catalog, "P000001").Title, "title of the new values (RV-04B: natural format)");
         Check(Item(open.Catalog, "P000001").Components.Count() == 1 && new BulkEdit { City = "  " }.IsEmpty && !edit.IsEmpty, "parts stay");
     }
 
@@ -226,10 +226,11 @@ internal static partial class Program
     private static void TitlesMade()
     {
         string Title(string json) => BulkPlan.TitleOf(DraftOf(json));
-        Equal("P000012_Ceska_Lipa_Ceska_republika_pre1945", Title("""{"id":"P000012","documentType":"postcard","city":" Česká  Lípa ","country":"Česká republika","category":"pre1945"}"""), "a postcard has no type");
-        Equal("P1_listek", Title("""{"id":"P1","documentType":"correspondenceCard"}"""), "empty parts are left out");
-        Equal("P1_Usti-nad-Labem_dopis", Title("""{"id":"P1","documentType":"letter","city":"Ústí-nad-Labem","country":"???"}"""), "other characters");
-        Equal("P1 P1_fotografie P1_faktura", Title("""{"id":"P1","documentType":"blueprint"}""") + " " + Title("""{"id":"P1","documentType":"photograph"}""") + " " + Title("""{"id":"P1","documentType":"invoice"}"""), "types");
+        Equal("Česká Lípa (před 1945)", Title("""{"id":"P000012","documentType":"postcard","city":" Česká  Lípa ","country":"Česká republika","category":"pre1945"}"""), "a postcard has no type, spaces are cleaned, the period is spoken");
+        Equal("Korespondenční lístek", Title("""{"id":"P1","documentType":"correspondenceCard"}"""), "empty parts are left out");
+        Equal("Ústí-nad-Labem – Dopis", Title("""{"id":"P1","documentType":"letter","city":"Ústí-nad-Labem","country":"???"}"""), "the text is kept as written");
+        Equal("|Fotografie|Faktura", Title("""{"id":"P1","documentType":"blueprint"}""") + "|" + Title("""{"id":"P1","documentType":"photograph"}""") + "|" + Title("""{"id":"P1","documentType":"invoice"}"""), "types; nothing to say gives no title");
+        Check(BulkPlan.IsLegacyGeneratedTitle("P000012", "P000012_Ceska_Lipa_Ceska_republika_pre1945") && !BulkPlan.IsLegacyGeneratedTitle("P000012", "Česká Lípa (před 1945)"), "an old generated title is recognised");
     }
 
     private static string Told(TagImpact i) => $"{i.Records}/{i.Both}/{i.Existing}/{i.Kept}";
@@ -282,7 +283,7 @@ internal static partial class Program
         Equal("Added:/catalog/placeDictionary/items/2", Changes(before, OnDisk()), "added");
         Check(open.Catalog.Places[1] is { Czech: "Česká Lípa", Aliases: ["Lipa"] } made && made.Id.StartsWith($"place_{Noon.ToUnixTimeMilliseconds()}_", StringComparison.Ordinal), "the entry");
         before = OnDisk();
-        open = Store().Commit(open, c => c.EditPlace(c.Places[0], "Příkladov", "Beispielstadt", ["Beispiel", "Bsp"]));
+        open = Store().Commit(open, c => c.EditPlace(c.Places[0], "Příkladov", "Beispielstadt", ["Beispiel", "Bsp"], c.Places[0].CountryCode));
         Equal("""Changed:/catalog/placeDictionary/items/1/aliases""", Sorted(Changes(before, OnDisk()).Split(' ').Select(c => c.Split("/aliases")[0] + "/aliases").Distinct()).Replace("Added", "Changed", StringComparison.Ordinal).Split(' ')[0], "only the aliases");
         Equal("doplněk", (string?)OnDisk()["catalog"]!["placeDictionary"]!["items"]![1]!["note"], "an unknown member");
         Refused("place", () => Store().Commit(open, c => c.AddPlace("česká lípa", "böhmisch leipa", [], Noon)));

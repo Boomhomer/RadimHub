@@ -21,13 +21,44 @@ internal sealed class RecordEditor : Panel
         public Control Input { get; } = input;
         /// <summary>A problem of the value, or why it cannot be edited.</summary>
         public Label Note { get; } = note;
-        public bool Shown, Fixed;
+        public bool Shown, Fixed, Filled;
+        public int StandardItems;
     }
 
-    private const int Gap = 12, TwoColumns = 600;
+    private const int Gap = 12, TwoColumns = 520, WideEditor = 900, CardPad = 18;
     private static readonly (string Group, string Title)[] Groups = [("basic", "Základní údaje"), ("document", "Údaje dokumentu"), ("post", "Pošta"), ("place", "Místo"), ("wishlist", "Hledám")];
 
-    private readonly Label _title = new() { Name = "ArchivistEditorTitle", Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
+    /// <summary>HER-12-REVIEW-FIX (FIX-04): one section of the form, a card with its own surface, so that the rounded fields inside have the right corners.</summary>
+    private sealed class EditorCard : Panel
+    {
+        public EditorCard(string name)
+        {
+            Name = "ArchivistEditorCard." + name;
+            Margin = Padding.Empty;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Color Border { get; set; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? BackColor);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var shape = GalleryView.Round(new(0, 0, Width - 1, Height - 1), LogicalToDeviceUnits(8));
+            using (var fill = new SolidBrush(BackColor)) g.FillPath(fill, shape);
+            using var edge = new Pen(Border);
+            g.DrawPath(edge, shape);
+        }
+    }
+
+    private static readonly string[] CardNames = ["media", "basic", "document", "post", "place", "wishlist", "parts"];
+    private readonly Dictionary<string, EditorCard> _cards = CardNames.ToDictionary(n => n, n => new EditorCard(n), StringComparer.Ordinal);
+    /// <summary>The surface of the cards, for the controls on them.</summary>
+    internal static Color Surface(DialogTheme look) => SystemInformation.HighContrast ? SystemColors.Window : look.Tokens.Panel;
+
+    private readonly Label _title = new() { Name = "ArchivistEditorTitle", Font = new Font("Segoe UI", 14f, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _subtitle = new() { Name = "ArchivistEditorId", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
     private readonly Panel _scroll = new() { Name = "ArchivistEditorFields", Margin = Padding.Empty };
     private readonly Panel _content = new() { Margin = Padding.Empty };
@@ -41,7 +72,7 @@ internal sealed class RecordEditor : Panel
     private readonly Label _tagsLabel = new() { Text = "Štítky", AutoSize = false, UseMnemonic = false };
     private readonly TagEditor _tags = new();
     private readonly FlowLayoutPanel _hints = new() { Name = "ArchivistPlaceHints", AccessibleName = "Návrhy míst", Margin = Padding.Empty, Visible = false };
-    private readonly FluentButton _makeTitle = new() { Name = "ArchivistMakeTitle", Text = "Vytvořit" , AccessibleName = "Vytvořit název z ID, města, země, typu a období" };
+    private readonly FluentButton _makeTitle = new() { Name = "ArchivistMakeTitle", Text = "Navrhnout název", AccessibleName = "Navrhnout přirozený název z místa, motivu a období" };
     private readonly Label _partsHeading = new() { Text = "Součásti dokumentu", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
     private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
@@ -51,6 +82,8 @@ internal sealed class RecordEditor : Panel
     private readonly FluentButton _editLocation = new() { Name = "ArchivistEditLocation", Text = "Vybrat na mapě…" };
     private readonly FluentButton _editHeading = new() { Name = "ArchivistEditHeading", Text = "Směr pohledu…" };
     private readonly FluentButton _clearLocation = new() { Name = "ArchivistClearLocation", Text = "Odebrat GPS" };
+    private readonly Label _imagesHeading = new() { Text = "Obrázky", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly ImageDropSlot _front = new("front", "Líc"), _back = new("back", "Rub");
     private ModuleMenu? _partMenu;
     private IReadOnlyList<PlaceEntry> _places = [];
     private IReadOnlyList<Facet> _cities = [];
@@ -59,7 +92,14 @@ internal sealed class RecordEditor : Panel
     private readonly Label _kept = new() { Name = "ArchivistEditorKept", AutoSize = false, UseMnemonic = false };
     private readonly ToolTip _tips = new();
     private DialogTheme _look = new(true);
-    private bool _loading, _arranging, _ready;
+    private bool _loading, _arranging, _ready, _layoutDirty = true, _suppressArrange;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool SuppressArrange
+    {
+        get => _suppressArrange;
+        set { _suppressArrange = value; if (!value && _layoutDirty) Arrange(); }
+    }
+    private int _typeStandardCount, _lineHeight, _strongHeight, _lastArrangedWidth;
 
     public RecordEditor()
     {
@@ -67,16 +107,26 @@ internal sealed class RecordEditor : Panel
         AccessibleName = "Úprava záznamu";
         Margin = Padding.Empty;
         Visible = false;
-        _content.Controls.Add(_typeLabel); _content.Controls.Add(_type);
+        foreach (string name in CardNames) _content.Controls.Add(_cards[name]);
+        _cards["basic"].Controls.AddRange([_typeLabel, _type]);
+        _cards["media"].Controls.AddRange([_imagesHeading, _front, _back]);
+        foreach (var slot in Slots)
+        {
+            slot.FileOffered += Offer;
+            slot.PickAsked += s => { if (Refused() == false && PickImage?.Invoke() is { } file) Offer(s, file); };
+            slot.Changed += () => { if (Draft != null) ShowStatus(null); };
+        }
         foreach (var (group, title) in Groups)
         {
             var heading = new Label { Text = title, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
             _headings.Add(group, heading);
-            _content.Controls.Add(heading);
+            _cards[group].Controls.Add(heading);
             foreach (var spec in RecordSchema.All.Where(f => f.Group == group)) _fields.Add(Create(spec));
-            if (group == "basic") { _content.Controls.Add(_tagsLabel); _content.Controls.Add(_tags); }
+            if (group == "basic") _cards[group].Controls.AddRange([_tagsLabel, _tags, _hints, _makeTitle]);
         }
-        _content.Controls.AddRange([_hints, _makeTitle, _geoHeading, _geoSummary, _editLocation, _editHeading, _clearLocation, _partsHeading, _parts, _addPart, _undoParts, _kept]);
+        _cards["place"].Controls.AddRange([_geoHeading, _geoSummary, _editLocation, _editHeading, _clearLocation]);
+        _cards["parts"].Controls.AddRange([_partsHeading, _parts, _addPart, _undoParts]);
+        _content.Controls.Add(_kept);
         _scroll.Controls.Add(_content);
         Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
         PanelScroll.Attach(_scroll);
@@ -87,30 +137,91 @@ internal sealed class RecordEditor : Panel
         _cancel.Click += (_, _) => CancelAsked?.Invoke();
         foreach (string path in (string[])["city", "germanName"])
             _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
-        _makeTitle.Click += (_, _) => { if (BulkPlan.TitleOf(Draft!) is { Length: > 0 } title) _fields.First(f => f.Spec.Path == "title").Input.Text = title; };
+        _makeTitle.Click += (_, _) => SuggestTitle();
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
         _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
         _editLocation.Click += (_, _) => LocationPickerAsked?.Invoke(false);
         _editHeading.Click += (_, _) => LocationPickerAsked?.Invoke(true);
         _clearLocation.Click += (_, _) => { if (Draft is { CanEditLocation: true }) { Draft.SetLocation(null, null); Draft.SetViewHeading(null, null, null); RefreshGeo(); } };
-        _tips.SetToolTip(_makeTitle, "Název z ID, města, země, typu a období, jako v PostcardCollectoru");
+        _tips.SetToolTip(_makeTitle, "Navrhnout přirozený název z dostupného místa, motivu a období (bez ID)");
         _tips.SetToolTip(_editLocation, "Otevřít mapový editor pro zadání nebo úpravu GPS souřadnic");
         _tips.SetToolTip(_editHeading, "Otevřít vizuální editor směru pohledu a výseče");
         _tips.SetToolTip(_clearLocation, "Odstranit GPS souřadnice a směr pohledu z tohoto konceptu");
         _tips.SetToolTip(_save, "Uložit záznam (Ctrl+S nebo Ctrl+Enter)"); _tips.SetToolTip(_cancel, "Ukončit úpravu bez uložení (Esc)");
-        _scroll.SizeChanged += (_, _) => Arrange();
+        _scroll.SizeChanged += (_, _) => { if (_scroll.Width != _lastArrangedWidth || _layoutDirty) { _layoutDirty = true; Arrange(); } };
         _scroll.HorizontalScroll.Enabled = false;
         _ready = true;
+    }
+
+    // ---- Images (RV-11) ---------------------------------------------------------------------------------------------------
+
+    private ImageDropSlot[] Slots => [_front, _back];
+    internal ImageDropSlot FrontSlot => _front;
+    internal ImageDropSlot BackSlot => _back;
+    /// <summary>The sides chosen in this edit. They are stored with the record only after it is saved.</summary>
+    public IReadOnlyList<(string Role, string File)> PendingImages => [.. Slots.Where(s => s.Pending != null).Select(s => (s.Role, s.Pending!))];
+    /// <summary>Why no image can be chosen now (no media folder), or null.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string?>? ImageRefusal { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string?>? PickImage { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, bool, CancellationToken, Task<Bitmap?>>? LoadPreview { get => _front.LoadPreview; set => _front.LoadPreview = _back.LoadPreview = value; }
+
+    private bool? Refused()
+    {
+        if (Draft == null || _locked) return null;
+        if (ImageRefusal?.Invoke() is not { } reason) return false;
+        ShowStatus(reason, error: true);
+        return true;
+    }
+
+    private void Offer(ImageDropSlot slot, string file)
+    {
+        if (Refused() != false) return;
+        string? now = slot.Pending != null ? Path.GetFileName(slot.Pending) : slot.Stored;
+        if (now != null && ConfirmOverwrite != null && !ConfirmOverwrite($"Nahradit {slot.Caption.ToLowerInvariant()}?",
+            $"Obrázek „{CatalogText.OneLine(now, 60)}“ nahradí „{CatalogText.OneLine(Path.GetFileName(file), 60)}“. Původní soubor zůstane na disku beze změny.", file)) return;
+        slot.Accept(file);
+    }
+
+    private void BeginImages(CatalogItem? item)
+    {
+        var declared = item == null ? [] : MediaSlot.Declared(item).Where(s => !s.IsMainDocumentMirror).ToArray();
+        foreach (var slot in Slots)
+        {
+            var stored = declared.FirstOrDefault(d => d.Role == slot.Role);
+            string? name = stored == null ? null : stored.FileName.Length > 0 ? stored.FileName : stored.Path.Length > 0 ? Path.GetFileName(stored.Path.Replace('\\', '/').Split('/')[^1]) : "obrázek vložený v katalogu";
+            slot.Begin(name, stored is { Path.Length: > 0 } ? stored.Path : null);
+        }
     }
 
     public event Action? SaveAsked;
     public event Action? CancelAsked;
     public event Action<bool>? LocationPickerAsked;
+    /// <summary>Asks confirmation before overwriting an existing non-empty value (heading, detail, proposed).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, string, string, bool>? ConfirmOverwrite { get; set; }
+
+    private void SuggestTitle()
+    {
+        if (Draft == null) return;
+        string proposed = BulkPlan.TitleOf(Draft);
+        if (proposed.Length == 0) { ShowStatus("Pro návrh názvu nejprve vyplňte město, místo nebo období."); return; }
+        var input = _fields.First(f => f.Spec.Path == "title").Input;
+        string existing = input.Text.Trim();
+        if (existing.Length > 0 && !string.Equals(existing, proposed, StringComparison.Ordinal))
+        {
+            if (ConfirmOverwrite != null && !ConfirmOverwrite("Přepsat existující název?", $"Stávající název „{CatalogText.OneLine(existing, 80)}“ bude nahrazen návrhem „{CatalogText.OneLine(proposed, 80)}“.", proposed))
+                return;
+        }
+        input.Text = proposed;
+    }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
     /// <summary>Also a tag that is typed but not added yet is unfinished work.</summary>
-    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending);
+    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || _front.Pending != null || _back.Pending != null);
     public string StatusText => _status.Text;
     public bool ListOpen => _type.DroppedDown || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
 
@@ -155,9 +266,11 @@ internal sealed class RecordEditor : Panel
         }
         input.Name = id;
         input.AccessibleName = name;
-        if (label != null) _content.Controls.Add(label);
-        _content.Controls.Add(control);
-        _content.Controls.Add(note);
+        control.Visible = false;
+        var card = _cards[spec.Group];
+        if (label != null) { label.Visible = false; card.Controls.Add(label); }
+        card.Controls.Add(control);
+        card.Controls.Add(note);
         return new(spec, label, control, input, note);
 
         void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); if (spec.Path is "city" or "germanName" && !_picking) ShowHints(spec.Path, text); } }
@@ -174,28 +287,55 @@ internal sealed class RecordEditor : Panel
         ClearHints();
         _loading = true;
         SuspendLayout();
+        _content.SuspendLayout();
         try
         {
             _title.Text = item == null ? "Nový záznam" : "Úprava: " + CatalogText.Title(item);
             _subtitle.Text = item == null ? "ID dostane až při uložení." : "ID " + CatalogText.OneLine(item.Id);
-            _type.Items.Clear();
+            if (_typeStandardCount == 0)
+            {
+                foreach (string known170 in RecordSchema.Types) _type.Items.Add(new Item(CatalogText.TypeName(known170), known170));
+                _typeStandardCount = _type.Items.Count;
+            }
+            while (_type.Items.Count > _typeStandardCount) _type.Items.RemoveAt(_type.Items.Count - 1);
             string type = draft.Type;
-            foreach (string known170 in RecordSchema.Types) _type.Items.Add(new Item(CatalogText.TypeName(known170), known170));
-            bool usual = RecordSchema.Types.Contains(type);
-            if (!usual) _type.Items.Add(new Item(type.Length == 0 ? "Neuveden" : $"Neznámý typ „{CatalogText.OneLine(type, 60)}“", type));
-            _type.SelectedIndex = usual ? RecordSchema.Types.ToList().IndexOf(type) : _type.Items.Count - 1;
+            int typeIndex = -1;
+            for (int i = 0; i < RecordSchema.Types.Count; i++) if (RecordSchema.Types[i] == type) { typeIndex = i; break; }
+            if (typeIndex < 0)
+            {
+                _type.Items.Add(new Item(type.Length == 0 ? "Neuveden" : $"Neznámý typ „{CatalogText.OneLine(type, 60)}“", type));
+                typeIndex = _type.Items.Count - 1;
+            }
+            _type.SelectedIndex = typeIndex;
             _type.Enabled = draft.CanEdit("documentType");
-            foreach (var field in _fields) Fill(field);
+            // RV-06: Only fill fields belonging to the active document type; hidden fields stay unmaterialized until ChangeType().
+            var shown = RecordSchema.For(type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (var field in _fields)
+            {
+                field.Shown = shown.Contains(field.Spec.Path);
+                if (field.Shown) { Fill(field); field.Filled = true; }
+                else
+                {
+                    field.Filled = false;
+                    if (field.Control.Visible) field.Control.Visible = false;
+                    if (field.Label is { Visible: true } lbl) lbl.Visible = false;
+                    if (field.Note.Visible) field.Note.Visible = false;
+                }
+            }
             _tags.Begin(draft, known);
-            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Obrázky lze připojit v detailu záznamu." : CatalogText.Kept(item);
+            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Líc a rub připojíte v oddílu Obrázky přetažením nebo výběrem souboru." : CatalogText.Kept(item);
+            BeginImages(item);
+            ShowGeo();
+            ShowParts();
         }
-        finally { _loading = false; ResumeLayout(); }
-        ShowType();
+        finally { _content.ResumeLayout(false); _loading = false; ResumeLayout(false); }
+        _layoutDirty = true;
+        Arrange();
         _scroll.AutoScrollPosition = Point.Empty;
         ShowStatus(null);
     }
 
-    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); }
+    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); foreach (var slot in Slots) slot.End(); }
 
     // ---- Places and parts -----------------------------------------------------------------------------------------------
 
@@ -257,12 +397,13 @@ internal sealed class RecordEditor : Panel
         bool had = _hints.Controls.Count > 0;
         ClearHints();
         _hintsFor = path;
-        foreach (var place in PlaceDictionary.Suggest(text, _places, _cities).Where(p => p.City != Draft!.Text("city") || p.German != null && p.German != Draft.Text("germanName")))
+        foreach (var place in PlaceDictionary.Suggest(text, _places, _cities).Where(p => p.City != Draft!.Text("city") || p.German != null && p.German != Draft.Text("germanName") || p.CountryCode != null && CountryCatalog.Find(p.CountryCode)?.CzechName != Draft.Text("country")))
         {
-            string name = CatalogText.OneLine(place.City, 60) + (place.German is { Length: > 0 } german ? " – " + CatalogText.OneLine(german, 60) : "");
+            string countryTag = place.CountryCode != null ? $" ({place.CountryCode})" : "";
+            string name = CatalogText.OneLine(place.City, 54) + (place.German is { Length: > 0 } german ? " – " + CatalogText.OneLine(german, 54) : "") + countryTag;
             var chip = new FluentButton { Text = name, AccessibleName = "Doplnit " + name, UseMnemonic = false, Height = Px(30), Margin = new(0, 0, Px(6), Px(6)) };
             chip.Width = TextRenderer.MeasureText(name, Font).Width + Px(22);
-            _look.Apply(chip, _look.Tokens.Canvas);
+            _look.Apply(chip, Surface(_look));
             chip.Click += (_, _) => BeginInvoke(() => Fill(place));
             _hints.Controls.Add(chip);
         }
@@ -271,11 +412,28 @@ internal sealed class RecordEditor : Panel
         void Fill(PlaceSuggestion place)
         {
             if (Draft == null) return;
+            string? countryName = CountryCatalog.Find(place.CountryCode)?.CzechName;
             _picking = true;
             try
             {
-                foreach (var (target, value) in new[] { ("city", place.City), ("germanName", place.German) })
-                    if (value != null && _fields.First(f => f.Spec.Path == target) is { Fixed: false } field) field.Input.Text = value;
+                if (_fields.First(f => f.Spec.Path == "city") is { Fixed: false } cityField)
+                    cityField.Input.Text = place.City;
+
+                foreach (var (target, label, proposed) in new[] { ("germanName", "německý název", place.German), ("country", "zemi", countryName) })
+                {
+                    if (string.IsNullOrWhiteSpace(proposed)) continue;
+                    var field = _fields.First(f => f.Spec.Path == target);
+                    if (field.Fixed) continue;
+                    string existing = field.Input.Text.Trim();
+                    if (existing.Length == 0 || string.Equals(existing, proposed, StringComparison.Ordinal))
+                    {
+                        field.Input.Text = proposed;
+                    }
+                    else if (ConfirmOverwrite != null && ConfirmOverwrite($"Přepsat {label}?", $"Pole již obsahuje „{CatalogText.OneLine(existing, 80)}“. Nahradit hodnotou ze slovníku „{CatalogText.OneLine(proposed, 80)}“?", proposed))
+                    {
+                        field.Input.Text = proposed;
+                    }
+                }
             }
             finally { _picking = false; }
             _fields.First(f => f.Spec.Path == path).Input.Focus();
@@ -328,9 +486,13 @@ internal sealed class RecordEditor : Panel
                 if (flag == null && text.Length > 0 && !field.Fixed) note = $"Uloženo jako „{CatalogText.OneLine(text, 60)}“.";
                 break;
             case ComboBox combo:
-                combo.Items.Clear();
-                if (spec.Kind == FieldKind.TriState) combo.Items.AddRange([new Item("Není známo", "unknown"), new Item("Ano", "yes"), new Item("Ne", "no")]);
-                else combo.Items.AddRange([.. spec.Choices.Select(c => new Item(CatalogText.Choice(spec.Path, c), c))]);
+                if (field.StandardItems == 0)
+                {
+                    if (spec.Kind == FieldKind.TriState) combo.Items.AddRange([new Item("Není známo", "unknown"), new Item("Ano", "yes"), new Item("Ne", "no")]);
+                    else combo.Items.AddRange([.. spec.Choices.Select(c => new Item(CatalogText.Choice(spec.Path, c), c))]);
+                    field.StandardItems = combo.Items.Count;
+                }
+                while (combo.Items.Count > field.StandardItems) combo.Items.RemoveAt(combo.Items.Count - 1);
                 int at = spec.Kind == FieldKind.TriState ? draft.Flag(spec.Path) switch { true => 1, false => 2, _ => text.Length == 0 ? 0 : -1 } : Array.IndexOf(spec.Choices, text);
                 if (at < 0)
                 {
@@ -357,9 +519,19 @@ internal sealed class RecordEditor : Panel
     private void ShowType()
     {
         var shown = RecordSchema.For(Draft!.Type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        foreach (var field in _fields) field.Shown = shown.Contains(field.Spec.Path);
+        _loading = true;
+        try
+        {
+            foreach (var field in _fields)
+            {
+                field.Shown = shown.Contains(field.Spec.Path);
+                if (field.Shown && !field.Filled) { Fill(field); field.Filled = true; }
+            }
+        }
+        finally { _loading = false; }
         ShowGeo();
         ShowParts();
+        _layoutDirty = true;
         Arrange();
     }
 
@@ -382,7 +554,7 @@ internal sealed class RecordEditor : Panel
         if (_fields.FirstOrDefault(f => f.Spec.Path == problems[0].Path) is { } first)
         {
             // A problem in a field of another type can only be repaired when the field is seen.
-            if (!first.Shown) { first.Shown = true; Arrange(); }
+            if (!first.Shown) { if (!first.Filled) { _loading = true; try { Fill(first); first.Filled = true; } finally { _loading = false; } } first.Shown = true; _layoutDirty = true; Arrange(); }
             first.Input.Focus();
             _scroll.ScrollControlIntoView(first.Control);
             _scroll.ScrollControlIntoView(first.Note);
@@ -429,56 +601,83 @@ internal sealed class RecordEditor : Panel
     {
         base.OnLayout(e);
         if (!_ready || ClientSize.Width == 0) return;
-        int edge = Px(16), width = Math.Max(1, ClientSize.Width - edge - Px(8)), foot = Px(34), line = TextRenderer.MeasureText("Ág", Font).Height;
-        _title.SetBounds(edge, Px(8), width, Px(28));
-        _subtitle.SetBounds(edge, Px(36), width, line + Px(2));
-        int top = Px(36) + line + Px(8), bottom = ClientSize.Height - foot - Px(16);
+        int edge = Px(16), mark = Px(16), width = Math.Max(1, ClientSize.Width - edge - mark - Px(8)), foot = Px(34), line = TextRenderer.MeasureText("Ág", Font).Height;
+        int titleH = TextRenderer.MeasureText("Ág", _title.Font).Height + Px(2);
+        _title.SetBounds(edge + mark, Px(10), width, titleH);
+        _subtitle.SetBounds(edge + mark, _title.Bottom, width, line + Px(2));
+        int top = _subtitle.Bottom + Px(12), bottom = ClientSize.Height - foot - Px(18);
         _scroll.SetBounds(0, top, ClientSize.Width, Math.Max(1, bottom - top));
-        _save.SetBounds(ClientSize.Width - Px(12) - Px(92), bottom + Px(8), Px(92), foot);
-        _cancel.SetBounds(_save.Left - Px(8) - Px(88), bottom + Px(8), Px(88), foot);
-        _status.SetBounds(edge, bottom + Px(2), Math.Max(1, _cancel.Left - edge - Px(6)), Math.Max(foot, 2 * line + Px(2)));
+        _save.SetBounds(ClientSize.Width - Px(16) - Px(92), bottom + Px(10), Px(92), foot);
+        _cancel.SetBounds(_save.Left - Px(8) - Px(88), bottom + Px(10), Px(88), foot);
+        _status.SetBounds(edge, bottom + Px(4), Math.Max(1, _cancel.Left - edge - Px(6)), Math.Max(foot, 2 * line + Px(2)));
+        Invalidate();
     }
 
-    /// <summary>Places the fields below each other, short ones in two columns when there is room. The order of Tab is the order of reading.</summary>
+    /// <summary>The accent mark of the header and the rules that close the scrolled form above and below.</summary>
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (!_ready) return;
+        bool contrast = SystemInformation.HighContrast;
+        using (var bar = new SolidBrush(contrast ? SystemColors.WindowText : _look.Accent)) e.Graphics.FillRectangle(bar, Px(16), _title.Top + Px(2), Px(4), _subtitle.Bottom - _title.Top - Px(4));
+        using var rule = new Pen(contrast ? SystemColors.WindowText : _look.Tokens.Border);
+        e.Graphics.DrawLine(rule, Px(16), _scroll.Top - 1, ClientSize.Width - Px(16), _scroll.Top - 1);
+        e.Graphics.DrawLine(rule, Px(16), _scroll.Bottom, ClientSize.Width - Px(16), _scroll.Bottom);
+    }
+
+    protected override void OnFontChanged(EventArgs e) { _lineHeight = _strongHeight = 0; base.OnFontChanged(e); }
+    protected override void OnDpiChangedAfterParent(EventArgs e) { _lineHeight = _strongHeight = 0; base.OnDpiChangedAfterParent(e); }
+
+    /// <summary>
+    /// HER-12-REVIEW-FIX (FIX-04): the form in cards. In a wide editor the images and the parts have their own column on the
+    /// left and the data are on the right; otherwise everything is below each other, the images first. Inside a card the
+    /// short fields are in two columns when there is room. The order of Tab is the order of reading.
+    /// </summary>
     private void Arrange()
     {
-        if (!_ready || _arranging || Draft == null || _scroll.ClientSize.Width == 0) return;
+        if (!_ready || _arranging || _loading || _suppressArrange || Draft == null || _scroll.ClientSize.Width == 0) return;
         _arranging = true;
+        _lastArrangedWidth = _scroll.Width;
+        _layoutDirty = false;
         _content.SuspendLayout();
         try
         {
             // The place of the scroll bar is always left free, so the fields do not move when it appears.
-            int edge = Px(16), room = Math.Max(1, _scroll.Width - SystemInformation.VerticalScrollBarWidth), full = Math.Max(Px(120), room - edge - Px(6)), y = Px(2), tab = 0;
-            int line = TextRenderer.MeasureText("Ágj", Font).Height, strong = TextRenderer.MeasureText("Ágj", _headings["basic"].Font).Height;
-            int Text(Label label, int x, int at, int width, int height) { label.SetBounds(x, at, width, height); return at + height; }
-            int Wrapped(Label label, int width) => TextRenderer.MeasureText(label.Text, label.Font, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height + Px(2);
-            int Hints(int at)
+            int room = Math.Max(1, _scroll.Width - SystemInformation.VerticalScrollBarWidth), outer = Px(16), gap = Px(14), pad = Px(CardPad);
+            int width = Math.Max(Px(160), room - outer - Px(8));
+            bool columns = width >= Px(WideEditor);
+            int left = columns ? Math.Clamp(width * 2 / 5, Px(360), Px(560)) : width, right = columns ? width - left - gap : width;
+            int line = _lineHeight > 0 ? _lineHeight : _lineHeight = TextRenderer.MeasureText("Ágj", Font).Height;
+            int strong = _strongHeight > 0 ? _strongHeight : _strongHeight = TextRenderer.MeasureText("Ágj", _headings["basic"].Font).Height;
+            int tab = 0;
+            int Text(Label label, int x, int at, int w, int height)
             {
-                int x = 0, height = Px(36);
-                foreach (Control chip in _hints.Controls)
-                {
-                    chip.Width = Math.Min(chip.Width, full);
-                    if (x > 0 && x + chip.Width > full) { x = 0; height += Px(36); }
-                    x += chip.Width + Px(6);
-                }
-                _hints.Visible = true;
-                _hints.SetBounds(edge, at - Px(4), full + Px(6), height);
-                _hints.TabIndex = tab++;
-                return at - Px(4) + height + Px(2);
+                var r = new Rectangle(x, at, w, height);
+                if (label.Bounds != r) label.Bounds = r;
+                return at + height;
             }
-            bool two = full >= Px(TwoColumns);
-            int half = (full - Px(Gap)) / 2;
-            y = Text(_typeLabel, edge, y, full, line) + Px(2);
-            _type.SetBounds(edge, y, two ? half : full, _type.Height); _type.TabIndex = tab++; y = _type.Bottom + Px(Gap);
-            foreach (var (group, _) in Groups)
+            int Wrapped(Label label, int w) => TextRenderer.MeasureText(label.Text, label.Font, new(w, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height + Px(2);
+
+            // Fields of one group inside a card, from y; returns the bottom.
+            int Fields(string group, int y, int full)
             {
-                var fields = _fields.Where(f => f.Spec.Group == group).ToArray();
-                var heading = _headings[group];
-                // The form is arranged also before it is seen, when no control says that it is visible.
-                bool any = heading.Visible = fields.Any(f => f.Shown);
-                if (any) y = Text(heading, edge, y + Px(4), full, strong) + Px(6);
-                int column = 0, rowBottom = y;
-                foreach (var field in fields)
+                bool two = full >= Px(TwoColumns);
+                int half = (full - Px(Gap)) / 2, column = 0, rowBottom = y;
+                int Hints(int at)
+                {
+                    int x = 0, height = Px(36);
+                    foreach (Control chip in _hints.Controls)
+                    {
+                        chip.Width = Math.Min(chip.Width, full);
+                        if (x > 0 && x + chip.Width > full) { x = 0; height += Px(36); }
+                        x += chip.Width + Px(6);
+                    }
+                    _hints.Visible = true;
+                    _hints.SetBounds(pad, at - Px(4), full + Px(6), height);
+                    _hints.TabIndex = tab++;
+                    return at - Px(4) + height + Px(2);
+                }
+                foreach (var field in _fields.Where(f => f.Spec.Group == group))
                 {
                     field.Control.Visible = field.Shown;
                     if (field.Label != null) field.Label.Visible = field.Shown;
@@ -486,54 +685,127 @@ internal sealed class RecordEditor : Panel
                     if (!field.Shown) continue;
                     bool wide = !two || field.Spec.Kind == FieldKind.LongText || field.Spec.Path == "title";
                     if (wide && column == 1) { column = 0; y = rowBottom; }
-                    int x = edge + (column == 1 ? half + Px(Gap) : 0), width = wide ? full : half, at = y;
-                    bool make = field.Spec.Path == "title" && !Draft.IsNew && !field.Fixed;
-                    if (field.Label is { } label) at = Text(label, x, at, width, line) + Px(2);
-                    int height = field.Spec.Kind switch { FieldKind.LongText => Px(96), FieldKind.Flag => Px(30), _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height) };
-                    field.Control.SetBounds(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(width, field.Control.PreferredSize.Width) : make ? width - Px(102) : width, height);
+                    int x = pad + (column == 1 ? half + Px(Gap) : 0), w = wide ? full : half, at = y;
+                    bool make = field.Spec.Path == "title" && !field.Fixed;
+                    if (field.Label is { } label) at = Text(label, x, at, w, line) + Px(4);
+                    int height = field.Spec.Kind switch { FieldKind.LongText => Px(104), FieldKind.Flag => Px(30), _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height) };
+                    int makeWidth = Px(146);
+                    var bounds = new Rectangle(x, at, field.Spec.Kind == FieldKind.Flag ? Math.Min(w, field.Control.PreferredSize.Width) : make ? Math.Max(Px(80), w - makeWidth - Px(8)) : w, height);
+                    if (field.Control.Bounds != bounds) field.Control.Bounds = bounds;
                     field.Control.TabIndex = tab++;
-                    if (field.Spec.Path == "title") { _makeTitle.Visible = make; _makeTitle.SetBounds(x + width - Px(94), at, Px(94), height); _makeTitle.TabIndex = tab++; }
+                    if (field.Spec.Path == "title")
+                    {
+                        if (_makeTitle.Visible != make) _makeTitle.Visible = make;
+                        var mk = new Rectangle(x + w - makeWidth, at, makeWidth, height);
+                        if (_makeTitle.Bounds != mk) _makeTitle.Bounds = mk;
+                        _makeTitle.TabIndex = tab++;
+                    }
                     at = field.Control.Bottom;
-                    if (field.Note.Text.Length > 0) at = Text(field.Note, x, at + Px(2), width, Wrapped(field.Note, width));
-                    at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 10);
+                    if (field.Note.Text.Length > 0) at = Text(field.Note, x, at + Px(2), w, Wrapped(field.Note, w));
+                    at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 12);
                     rowBottom = column == 1 ? Math.Max(rowBottom, at) : at;
                     if (wide || column == 1) { column = 0; y = rowBottom; } else column = 1;
                     // Below the row with the city and its German name, or right below the typed one of them.
                     if (_hints.Controls.Count > 0 && column == 0 && (two ? field.Spec.Path == "germanName" : field.Spec.Path == _hintsFor)) y = rowBottom = Hints(y);
                 }
-                if (column == 1) y = rowBottom;
-                if (group != "basic") continue;
-                y = Text(_tagsLabel, edge, y, full, line) + Px(2);
-                _tags.TabIndex = tab++;
-                _tags.Location = new(edge, y);
-                _tags.Fit(full);
-                y = _tags.Bottom + Px(10);
+                return column == 1 ? rowBottom : y;
             }
-            if (_hints.Controls.Count == 0) _hints.Visible = false;
-            y = Text(_geoHeading, edge, y + Px(4), full, strong) + Px(4);
-            y = Text(_geoSummary, edge, y, full, Wrapped(_geoSummary, full)) + Px(6);
-            if (_geoCanEdit)
+
+            // One card: its heading, its body from the given top, its height.
+            int Card(string name, Label heading, int x, int y, int w, Func<int, int, int> body)
             {
-                int gx = edge, gy = y, gh = Px(34);
-                void PlaceGeoBtn(FluentButton btn, bool show, int w)
-                {
-                    if (!show) return;
-                    if (gx > edge && gx + w > edge + full) { gx = edge; gy += gh + Px(6); }
-                    btn.SetBounds(gx, gy, w, gh);
-                    btn.TabIndex = tab++;
-                    gx += w + Px(8);
-                }
-                PlaceGeoBtn(_editLocation, true, Px(142));
-                PlaceGeoBtn(_editHeading, _geoHasGps, Px(124));
-                PlaceGeoBtn(_clearLocation, _geoHasGps, Px(108));
-                y = gy + gh + Px(8);
+                var card = _cards[name];
+                card.TabIndex = tab++;
+                int full = Math.Max(Px(80), w - 2 * pad);
+                int at = Text(heading, pad, pad, full, strong) + Px(10);
+                int bottom = body(at, full) + pad - Px(10);
+                var bounds = new Rectangle(x, y, w, Math.Max(bottom, at + Px(4)));
+                if (card.Bounds != bounds) card.Bounds = bounds;
+                return bounds.Bottom;
             }
-            y = Text(_partsHeading, edge, y + Px(4), full, strong) + Px(6);
-            y = Text(_parts, edge, y, full, Wrapped(_parts, full)) + Px(6);
-            _addPart.SetBounds(edge, y, Px(148), Px(34)); _addPart.TabIndex = tab++;
-            _undoParts.SetBounds(_addPart.Right + Px(8), y, Px(122), Px(34)); _undoParts.TabIndex = tab++;
-            if (Draft.CanAddComponents) y = _addPart.Bottom + Px(6);
-            y = Text(_kept, edge, y + Px(8), full, Wrapped(_kept, full)) + Px(12);
+
+            int Media(int at, int full)
+            {
+                bool side = !columns && full >= Px(TwoColumns);
+                int w = side ? (full - Px(Gap)) / 2 : full, h = _front.HeightFor(w);
+                var front = new Rectangle(pad, at, w, h);
+                var back = side ? new Rectangle(pad + w + Px(Gap), at, w, h) : new Rectangle(pad, at + h + Px(Gap), w, h);
+                if (_front.Bounds != front) _front.Bounds = front;
+                if (_back.Bounds != back) _back.Bounds = back;
+                _front.TabIndex = tab++; _back.TabIndex = tab++;
+                return back.Bottom + Px(12);
+            }
+
+            int Basic(int at, int full)
+            {
+                at = Text(_typeLabel, pad, at, full, line) + Px(4);
+                _type.SetBounds(pad, at, full >= Px(TwoColumns) ? (full - Px(Gap)) / 2 : full, _type.Height); _type.TabIndex = tab++;
+                at = Fields("basic", _type.Bottom + Px(14), full);
+                at = Text(_tagsLabel, pad, at, full, line) + Px(4);
+                _tags.TabIndex = tab++;
+                _tags.Location = new(pad, at);
+                _tags.Fit(full);
+                return _tags.Bottom + Px(12);
+            }
+
+            int Place(int at, int full)
+            {
+                at = Fields("place", at, full);
+                at = Text(_geoHeading, pad, at + Px(2), full, strong) + Px(4);
+                at = Text(_geoSummary, pad, at, full, Wrapped(_geoSummary, full)) + Px(8);
+                if (_geoCanEdit)
+                {
+                    int gx = pad, gy = at, gh = Px(34);
+                    void Button(FluentButton button, bool show, int w)
+                    {
+                        if (!show) return;
+                        if (gx > pad && gx + w > pad + full) { gx = pad; gy += gh + Px(6); }
+                        button.SetBounds(gx, gy, w, gh);
+                        button.TabIndex = tab++;
+                        gx += w + Px(8);
+                    }
+                    Button(_editLocation, true, Px(142));
+                    Button(_editHeading, _geoHasGps, Px(124));
+                    Button(_clearLocation, _geoHasGps, Px(108));
+                    at = gy + gh + Px(12);
+                }
+                return at;
+            }
+
+            int Parts(int at, int full)
+            {
+                at = Text(_parts, pad, at, full, Wrapped(_parts, full)) + Px(8);
+                _addPart.SetBounds(pad, at, Px(148), Px(34)); _addPart.TabIndex = tab++;
+                _undoParts.SetBounds(_addPart.Right + Px(8), at, Px(122), Px(34)); _undoParts.TabIndex = tab++;
+                return Draft.CanAddComponents ? _addPart.Bottom + Px(12) : at;
+            }
+
+            foreach (string group in (string[])["document", "post", "wishlist"])
+                _cards[group].Visible = _headings[group].Visible = _fields.Any(f => f.Spec.Group == group && f.Shown);
+            _headings["basic"].Visible = _headings["place"].Visible = true;
+            var data = new List<(string Name, Label Heading, Func<int, int, int> Body)>
+            {
+                ("basic", _headings["basic"], Basic),
+                ("document", _headings["document"], (at, full) => Fields("document", at, full)),
+                ("post", _headings["post"], (at, full) => Fields("post", at, full)),
+                ("place", _headings["place"], Place),
+                ("wishlist", _headings["wishlist"], (at, full) => Fields("wishlist", at, full)),
+            };
+            // In reading order, which is also the order of Tab. With two columns the images, the place and the parts are on
+            // the left, the data of the record on the right, so that both columns end at about the same height.
+            int y = Px(4), x = outer, leftBottom = y, rightBottom = y;
+            void Put(string name, Label heading, Func<int, int, int> body, bool onLeft)
+            {
+                if (!columns) leftBottom = Card(name, heading, x, leftBottom, width, body) + gap;
+                else if (onLeft) leftBottom = Card(name, heading, x, leftBottom, left, body) + gap;
+                else rightBottom = Card(name, heading, x + left + gap, rightBottom, right, body) + gap;
+            }
+            Put("media", _imagesHeading, Media, true);
+            foreach (var (name, heading, body) in data) if (_cards[name].Visible) Put(name, heading, body, name == "place");
+            Put("parts", _partsHeading, Parts, true);
+            if (_hints.Controls.Count == 0) _hints.Visible = false;
+            y = Math.Max(leftBottom, rightBottom);
+            y = Text(_kept, x + Px(4), y, width - Px(8), Wrapped(_kept, width - Px(8))) + Px(12);
             _content.Bounds = new(_scroll.AutoScrollPosition.X, _scroll.AutoScrollPosition.Y, room, y);
         }
         finally { _content.ResumeLayout(false); _arranging = false; }
@@ -550,10 +822,13 @@ internal sealed class RecordEditor : Panel
         _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
         foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
         _typeLabel.ForeColor = _tagsLabel.ForeColor = tokens.Muted;
-        _partsHeading.ForeColor = _geoHeading.ForeColor = look.Ink;
+        _partsHeading.ForeColor = _geoHeading.ForeColor = _imagesHeading.ForeColor = look.Ink;
+        foreach (var slot in Slots) slot.ApplyTheme(look);
         _parts.ForeColor = _geoSummary.ForeColor = tokens.Text;
-        _hints.BackColor = tokens.Canvas;
-        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, tokens.Canvas);
+        var surface = Surface(look);
+        foreach (var card in _cards.Values) { card.BackColor = surface; card.Border = SystemInformation.HighContrast ? SystemColors.WindowText : tokens.Border; card.Invalidate(); }
+        _hints.BackColor = surface;
+        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, surface);
         Paint(_type);
         foreach (var field in _fields)
         {
@@ -563,11 +838,12 @@ internal sealed class RecordEditor : Panel
         }
         _tags.ApplyTheme(look);
         PanelScroll.ApplyTheme(_scroll, look.Dark);
+        Invalidate();
         if (Draft != null) ShowStatus(null); else UpdateButtons();
 
         void Paint(Control control)
         {
-            control.BackColor = control is CheckBox ? tokens.Canvas : tokens.Raised;
+            control.BackColor = control is CheckBox ? Surface(look) : tokens.Raised;
             control.ForeColor = tokens.Text;
             if (control is IAccentControl accent) accent.Accent = look.Accent;
             if (control is FramedBox framed) framed.ApplyTheme(look);
@@ -577,7 +853,7 @@ internal sealed class RecordEditor : Panel
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [_title.Font, _geoHeading.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
+        Font[] fonts = [_title.Font, _geoHeading.Font, _partsHeading.Font, _imagesHeading.Font, .. _headings.Values.Select(h => h.Font)];
         if (disposing) { _tips.Dispose(); _partMenu?.Dispose(); }
         base.Dispose(disposing);
         if (disposing) foreach (var font in fonts) font.Dispose();
@@ -672,7 +948,7 @@ internal sealed class TagEditor : Panel
     {
         (_draft, _known, _asText) = (draft, known, false);
         _loading = true; _add.Clear(); _loading = false;
-        Build();
+        Build(notifyResize: false);
     }
 
     public void End() { _draft = null; _loading = true; _add.Clear(); _loading = false; }
@@ -695,62 +971,70 @@ internal sealed class TagEditor : Panel
         Changed?.Invoke();
     }
 
-    private void Build()
+    private void Build(bool notifyResize = true)
     {
         if (_draft == null) return;
-        Clear(_chips);
-        var tags = _draft.Tags;
-        bool list = _draft.TagsStored == TagsShape.List;
-        for (int i = 0; i < tags.Count; i++)
+        _chips.SuspendLayout();
+        try
         {
-            int index = i;
-            string tag = tags[i];
-            Chip(_chips, CatalogText.OneLine(tag, 60) + "  ✕", "Odebrat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
+            Clear(_chips);
+            var tags = _draft.Tags;
+            bool list = _draft.TagsStored == TagsShape.List;
+            for (int i = 0; i < tags.Count; i++)
             {
-                _draft.RemoveTag(index);
-                Build();
-                if (_chips.Controls.Count > 0) _chips.Controls[Math.Min(index, _chips.Controls.Count - 1)].Focus(); else _add.Focus();
-                Changed?.Invoke();
-            });
+                int index = i;
+                string tag = tags[i];
+                Chip(_chips, CatalogText.OneLine(tag, 60) + "  ✕", "Odebrat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
+                {
+                    _draft.RemoveTag(index);
+                    Build();
+                    if (_chips.Controls.Count > 0) _chips.Controls[Math.Min(index, _chips.Controls.Count - 1)].Focus(); else _add.Focus();
+                    Changed?.Invoke();
+                });
+            }
+            if (!list) foreach (Control chip in _chips.Controls) chip.Enabled = false;
+            _note.Text = _draft.TagsStored switch
+            {
+                TagsShape.OldText => "Štítky jsou uložené postaru jako jeden text. Upravit je půjde po převodu na seznam; jednotlivé štítky se přitom nezmění ani nesloučí.",
+                TagsShape.Unusual => $"Štítky mají neobvyklou podobu {CatalogText.OneLine(_draft.Text("tags"), 60)}. Zachová se beze změny.",
+                _ => _draft.TagsMixed ? "Seznam obsahuje i hodnoty, které nejsou text. Zůstanou, kde jsou." : ""
+            };
+            _note.Visible = _note.Text.Length > 0;
+            _convert.Visible = _draft.TagsStored == TagsShape.OldText;
+            bool fits = _draft.TagsFitText;
+            if (!fits) _asText = false;
+            _mode.Text = _asText ? "Jednotlivě" : "Jako text";
+            _mode.AccessibleName = _asText ? "Upravovat štítky jednotlivě" : "Upravovat štítky jako text oddělený čárkami";
+            _mode.Enabled = fits;
+            _loading = true; _text.Text = string.Join(", ", tags); _loading = false;
+            _chips.Visible = !_asText && tags.Count > 0;
+            _add.Visible = _addButton.Visible = list && !_asText;
+            _mode.Visible = list;
+            _text.Visible = _asText;
         }
-        if (!list) foreach (Control chip in _chips.Controls) chip.Enabled = false;
-        _note.Text = _draft.TagsStored switch
-        {
-            TagsShape.OldText => "Štítky jsou uložené postaru jako jeden text. Upravit je půjde po převodu na seznam; jednotlivé štítky se přitom nezmění ani nesloučí.",
-            TagsShape.Unusual => $"Štítky mají neobvyklou podobu {CatalogText.OneLine(_draft.Text("tags"), 60)}. Zachová se beze změny.",
-            _ => _draft.TagsMixed ? "Seznam obsahuje i hodnoty, které nejsou text. Zůstanou, kde jsou." : ""
-        };
-        _note.Visible = _note.Text.Length > 0;
-        _convert.Visible = _draft.TagsStored == TagsShape.OldText;
-        bool fits = _draft.TagsFitText;
-        if (!fits) _asText = false;
-        _mode.Text = _asText ? "Jednotlivě" : "Jako text";
-        _mode.AccessibleName = _asText ? "Upravovat štítky jednotlivě" : "Upravovat štítky jako text oddělený čárkami";
-        _mode.Enabled = fits;
-        _loading = true; _text.Text = string.Join(", ", tags); _loading = false;
-        _chips.Visible = !_asText && tags.Count > 0;
-        _add.Visible = _addButton.Visible = list && !_asText;
-        _mode.Visible = list;
-        _text.Visible = _asText;
-        BuildSuggestions();
+        finally { _chips.ResumeLayout(false); }
+        BuildSuggestions(notifyResize);
     }
 
-    private void BuildSuggestions()
+    private void BuildSuggestions(bool notifyResize = true)
     {
-        Clear(_suggestions);
-        string typed = _add.Text.Split(',', ';')[^1];
-        if (!_asText && _draft != null)
-            foreach (string tag in _draft.SuggestTags(typed, _known, Suggested))
-                Chip(_suggestions, "+ " + CatalogText.OneLine(tag, 60), "Přidat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
-                {
-                    int last = _add.Text.LastIndexOfAny([',', ';']);
-                    Add((last < 0 ? "" : _add.Text[..(last + 1)]) + tag);
-                    _add.Focus();
-                });
-        _suggestions.Visible = _suggestions.Controls.Count > 0;
-        Theme();
-        Fit(_width);
-        Resized?.Invoke();
+        _suggestions.SuspendLayout();
+        try
+        {
+            Clear(_suggestions);
+            string typed = _add.Text.Split(',', ';')[^1];
+            if (!_asText && _draft != null)
+                foreach (string tag in _draft.SuggestTags(typed, _known, Suggested))
+                    Chip(_suggestions, "+ " + CatalogText.OneLine(tag, 60), "Přidat štítek " + CatalogText.OneLine(tag, 60), tag, () =>
+                    {
+                        int last = _add.Text.LastIndexOfAny([',', ';']);
+                        Add((last < 0 ? "" : _add.Text[..(last + 1)]) + tag);
+                        _add.Focus();
+                    });
+            _suggestions.Visible = _suggestions.Controls.Count > 0;
+        }
+        finally { _suggestions.ResumeLayout(false); }
+        if (notifyResize) { Fit(_width); Resized?.Invoke(); }
     }
 
     private static void Clear(Control panel) { foreach (Control old in panel.Controls.Cast<Control>().ToArray()) { panel.Controls.Remove(old); old.Dispose(); } }
@@ -759,6 +1043,7 @@ internal sealed class TagEditor : Panel
     {
         var chip = new FluentButton { Text = text, AccessibleName = spoken, Tag = tag, UseMnemonic = false, Height = LogicalToDeviceUnits(30), Margin = new(0, 0, LogicalToDeviceUnits(6), LogicalToDeviceUnits(6)) };
         chip.Width = TextRenderer.MeasureText(text, Font).Width + LogicalToDeviceUnits(22);
+        _look.Apply(chip, RecordEditor.Surface(_look));
         chip.Click += (_, _) => BeginInvoke(click);
         panel.Controls.Add(chip);
     }
@@ -808,9 +1093,9 @@ internal sealed class TagEditor : Panel
     private void Theme()
     {
         var tokens = _look.Tokens;
-        BackColor = _chips.BackColor = _suggestions.BackColor = _note.BackColor = tokens.Canvas;
+        BackColor = _chips.BackColor = _suggestions.BackColor = _note.BackColor = RecordEditor.Surface(_look);
         _note.ForeColor = tokens.Muted;
         foreach (var box in (FluentTextBox[])[_add, _text]) { box.BackColor = tokens.Raised; box.ForeColor = tokens.Text; box.Accent = _look.Accent; }
-        foreach (var button in _chips.Controls.OfType<FluentButton>().Concat(_suggestions.Controls.OfType<FluentButton>()).Append(_addButton).Append(_mode).Append(_convert)) _look.Apply(button, tokens.Canvas);
+        foreach (var button in _chips.Controls.OfType<FluentButton>().Concat(_suggestions.Controls.OfType<FluentButton>()).Append(_addButton).Append(_mode).Append(_convert)) _look.Apply(button, RecordEditor.Surface(_look));
     }
 }

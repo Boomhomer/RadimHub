@@ -37,6 +37,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     private readonly Panel _body = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly RatioSplitContainer _split = new() { Dock = DockStyle.Fill, DefaultRatio = .6, Ratio = .6, FirstMinimum = ListMinimum, SecondMinimum = DetailMinimum, SplitterName = "Dělič galerie a detailu" };
     private readonly ReportView _detail = new("ArchivistDetail", "Detail záznamu") { Dock = DockStyle.Fill };
+    private ReportText _detailReport = new();
     private readonly ReportView _diagnostics = new("ArchivistDiagnostics", "Diagnostika katalogu") { Dock = DockStyle.Fill, Visible = false };
     private readonly Panel _empty = new() { Name = "ArchivistEmpty", Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Visible = false };
     private readonly TableLayoutPanel _welcome = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Location = new(16, 16), Margin = Padding.Empty };
@@ -59,7 +60,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         _store = store;
         (_work, _mediaWork) = (new(tasks), new(tasks));
         _gallery = new(_selection);
-        _profile = new(_detail) { Dock = DockStyle.Fill };
+        _profile = new() { Dock = DockStyle.Fill };
         Name = "ArchivistWorkspace";
         SuspendLayout(); // a layout before the controls are in place would use up the automatic scaling
         AutoScaleDimensions = new(96, 96);
@@ -125,6 +126,9 @@ internal sealed partial class ArchivistWorkspace : UserControl
     internal bool Busy => _work.Busy;
     internal bool Checking => _checking;
     internal ReportView Detail => _detail;
+    /// <summary>What the detail says: the record that is shown, or why there is none.</summary>
+    internal ReportText DetailReport => _detailReport;
+    internal RecordProfile Profile => _profile;
     internal ReportView Diagnostics => _diagnostics;
     internal string StateText => _state.Text;
     internal string? NoticeText => _notice.Visible ? _noticeText.Text : null;
@@ -219,6 +223,11 @@ internal sealed partial class ArchivistWorkspace : UserControl
             ReturnToGallery();
             return true;
         }
+        if (!_editing && !_paneOpen && _place == Place.Catalog && _selection.Count > 0 && !_search.Focused && keyData == Keys.Escape)
+        {
+            ClearSelection();
+            return true;
+        }
         if (Collection != null && !_editing && keyData is Keys.Escape or (Keys.Alt | Keys.Left))
         {
             BackToCollections();
@@ -250,7 +259,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
         menu.Add("ArchivistMenuMedia", "Složka médií…", ChooseMedia, enabled: ready && open);
         menu.Add("ArchivistMenuFromImages", "Založit záznamy z obrázků…", () => _ = CreateRecordsFromImagesAsync(), enabled: ready && open);
         menu.Add("ArchivistMenuMediaDiag", "Diagnostika a párování obrázků…", () => _ = OpenMediaDiagnosticsAsync(), enabled: ready && open);
-        menu.Add("ArchivistMenuRenameImages", "Sjednotit názvy obrázků (R3)…", () => _ = OpenRenameImagesAsync(RenameScope.WholeCatalog), enabled: ready && open);
+        menu.Add("ArchivistMenuRenameImages", "Sjednotit názvy obrázků (R3)…", () => _ = OpenRenameImagesAsync(_paneOpen ? RenameScope.CurrentRecord : _selection.Count > 0 ? RenameScope.SelectedRecords : RenameScope.WholeCatalog), enabled: ready && open);
         menu.Add("ArchivistMenuReload", "Načíst znovu z disku", () => _ = Reload(), "F5", ready && open);
         return menu;
     }
