@@ -204,4 +204,41 @@ Bez reálných uživatelských dat v testech, bez změny ID, R3/R4, formátu obr
   - `AR-07A settings (the way back)`.
 
   Kód těchto cest 1.2.0 nemění a 1.1.0 celou UI sadu nikdy nespouštěla.
-- **Zbývající kroky:** Checkpoint C (`RV-09`, `RV-11`), společná kvalifikace (plná regrese, závěrečné měření) a izolovaný kandidát. Na jiném počítači je potřeba nové sestavení. Pro round-trip test je potřeba `artifacts/her12/heritage-1.1.0` s DLL 1.1.0, nebo `HERITAGE_110_DLLS`.
+- Pro round-trip test je potřeba `artifacts/her12/heritage-1.1.0` s DLL 1.1.0 (zkopírované z vydaného 1.1.0), nebo `HERITAGE_110_DLLS`.
+
+### Checkpoint C – Přesunuté obrázky a přetažení v editoru (HOTOVO, autorské ověření)
+- **RV-09 (hromadné propojení):** nový `MediaRelinkPlan` v `Archivist.Data` (`MediaRelink.cs`) staví jen nad existující `Concordance` a `DiskInventory` (rekurzivně pod kořenem médií), nový skener ani index nevznikl. Pravidla:
+  - opravuje se jen vazba s diskem `absent`/`invalid`;
+  - přednost má jediný kandidát se stejným obsahem; jinak stačí název, ale jen když pod kořenem žádný jiný soubor toho názvu není;
+  - nejednoznačný kandidát, kandidát už použitý jinou vazbou (nebo neobrázek) a soubor, o který by se dělily dvě vazby, zůstávají k ručnímu párování;
+  - zrcadlená strana hlavního dokumentu následuje líc;
+  - `Apply` zapíše nové cesty v jednom katalogovém zápisu; vazbu změněnou od náhledu přeskočí; původní název zůstává.
+
+  Soubory se nikdy nepřesouvají, nepřejmenovávají ani nemažou. V `MediaDiagnosticsDialog` je náhled přímo v seznamu (stav „Oprava podle názvu/obsahu“, cíl „→ cesta“), souhrn opravitelných, nejednoznačných, použitých a nenalezených vazeb a tlačítko „Opravit jednoznačné (N)…“ s potvrzením. Disk se čte jen při kontrole v dialogu, nikdy při vykreslování karet. Při nedokončeném přejmenování R3 (žurnál) se nic nezapíše.
+  - **Omezení:** obsah chybějícího souboru aplikace bez exportu prohlížeče nezná. V diagnostice nativního katalogu proto rozhoduje jednoznačný název; shoda obsahem se uplatní, když je otisk znám (ověřeno testem s exportem prohlížeče).
+  - **Opravená vada:** dialog po ručním spárování kontroloval znovu katalog z doby svého otevření, takže opravená vazba se dál ukazovala jako chybějící. Teď kontroluje aktuální verzi.
+- **RV-11 (přetažení v editoru):** editor má nahoře sekci „Obrázky“ se dvěma cílovými plochami Líc a Rub (`ImageDropSlot`) u nových i existujících záznamů.
+  - Každá plocha ukazuje uložený obrázek, okamžitý náhled nového souboru, „Vybrat soubor…“ jako alternativu a „Vrátit“. Přijme právě jeden podporovaný obrázek.
+  - Nahrazení vyplněné strany vyžaduje potvrzení.
+  - Soubor se jen zapamatuje: koncept je neuložený a zrušení nic nezapíše ani nezkopíruje.
+  - Po uložení záznamu se strany připojí jedním zápisem stávající cestou R3 (`MediaFileAttachment.ResolveOrCopy`, stabilní název, nikdy nepřepsat). Kopie, kterou se nepodaří propojit, se v oznámení jmenuje.
+  - Galerie během tažení souborů ukazuje pruh „Pustit sem = založit nové záznamy… Líc nebo rub záznamu připojíte v editoru.“
+  - **Opravená vada:** nahrazení strany, jejíž soubor už nese stabilní název (`P000001_front.jpg`), končilo chybou „už existuje“. Platilo to i pro „Připojit / nahradit“ v detailu. Nyní se použije první volný název `…-2.jpg` a originál zůstane.
+  - Možné nechtěné záznamy z dřívějšího přetažení na galerii v reálném katalogu uživatele: **NOT RUN**. Reálná data se v této etapě nečtou; ověří uživatel prakticky.
+  - **Fyzické přetažení z Průzkumníku Windows: NOT RUN.** Automat nemůže řídit skutečné OLE přetažení. Testy volají stejné obsluhy `OnDragEnter`/`OnDragDrop` se skutečným `DataObject` (`FileDrop`), jaký předává Průzkumník. Praktické ověření přetažení líce a rubu předávám uživateli.
+- **Testy Checkpointu C (Release win-x64, 0 varování, nově naměřeno):**
+
+  | Test | Výsledek |
+  | --- | --- |
+  | Datová sada | 228/228 PASS (+2 RV-09) |
+  | `RV-09 plan` | PASS. Obsah má přednost, jediný název stačí; dvojice názvů, použitý soubor a soubor pro dvě vazby se neopravují; neznámý disk nic nenabídne. |
+  | `RV-09 repair` | PASS. Přejmenovaná podsložka, neplatná absolutní cesta, duplicitní název, chybějící soubor; jeden zápis; soubory beze změny (hash stromu); restart; zastaralý plán; R3 po opravě zachová bajty. |
+  | `HER-12-C: bulk relink` (UI) | PASS. Náhled v seznamu, zrušení nic nemění, potvrzení, nová kontrola nad aktuálním katalogem, uložení po znovuotevření úložiště, soubory beze změny. |
+  | `HER-12-C: front and back dropped` (UI) | PASS. Pruh nad galerií, uložený líc s náhledem, odmítnutí neobrázku a více souborů, rub bez otázky, náhrada líce s potvrzením (Ne/Ano), zrušení bez stopy, uložení (stabilní názvy, starý líc zůstal, originály beze změny, přesná kopie), znovuotevření, nový záznam přes „Vybrat soubor…“, odmítnutí bez složky médií. |
+  | `HER-12-C: the editor fits` (UI) | PASS. Formulář editoru se 100/125/150/200 %, 1280 × 860 i minimální okno, světlý i tmavý motiv. Tento test je nový, protože AR-04B končí na dříve existující chybě dřív, než formulář zkontroluje. |
+  | `--archivist-backup` | 2/2 PASS (Checkpoint B; RV-09/RV-11 Backup V2 nemění, zapisují běžným katalogovým zápisem) |
+  | Plná UI sada `--archivist` | 81 PASS / 6 FAIL |
+  | Výkon editoru (`HER-12-editor-perf`) | První otevření **263,48 ms** (261,60 / 263,48 / 326,90), opakované **116,72 ms** (114,30 / 116,72 / 118,05). PASS. |
+
+  Všech 6 selhání plné UI sady má stejnou zprávu jako na čistém 1.1.0 (viz Checkpoint B). Regrese 1.2.0 v plné sadě nejsou.
+- Vizuální kontrola: náhled diagnostiky před a po opravě, editor s novými obrázky, pruh nad galerií, editor při 100 % a 150 % ve světlém i tmavém motivu. Snímky jsou v ignorovaném `artifacts/her12/shots-c/` a prohlédl jsem je ručně. Opraven oříznutý text stavu v seznamu diagnostiky.

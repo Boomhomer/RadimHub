@@ -33,6 +33,25 @@ internal sealed partial class ArchivistWorkspace
         _editor.CancelAsked += () => _ = CancelEdit();
         _editor.ConfirmOverwrite = (heading, detail, _) => Confirm(heading, heading, [detail], "Původní hodnotu lze po přepsání upravit ručně nebo vrátit zrušením úpravy.", "Přepsat", destructive: false);
         _gallery.KeyDown += (_, e) => { if (e.KeyData == Keys.Delete && !_editing) { e.Handled = e.SuppressKeyPress = true; _ = DeleteShown(); } };
+        // RV-11: the sides of the edited record.
+        _editor.ImageRefusal = () => _catalog is { } open && !string.IsNullOrWhiteSpace(_store.MediaFolder(open.Name)) ? null : "Nejprve nastavte složku médií katalogu v nabídce Katalog → Složka médií…";
+        _editor.PickImage = () =>
+        {
+            _dialog = true;
+            try { return (PickImageFiles ?? AskImages)(this, false)?.FirstOrDefault(); }
+            finally { _dialog = false; }
+        };
+        _editor.LoadPreview = async (path, relative, token) =>
+        {
+            string? folder = relative ? _catalog is { } open ? _store.MediaFolder(open.Name) : null : Path.GetDirectoryName(path);
+            string file = relative ? path : Path.GetFileName(path);
+            if (_imageService is not { } images) return null;
+            var decoded = await images.DecodeFileAsync(folder, file, LogicalToDeviceUnits(360), false, token);
+            if (!decoded.Succeeded) return null;
+            using var stream = new MemoryStream(decoded.Bytes!);
+            using var image = Image.FromStream(stream);
+            return new Bitmap(image);
+        };
     }
 
     private bool EditingKey(Keys key)
@@ -63,6 +82,46 @@ internal sealed partial class ArchivistWorkspace
     }
 
     internal string LastEditorTiming { get; private set; } = "";
+    private string? _savedId;
+
+    /// <summary>
+    /// RV-11: stores the sides chosen in the editor after the record is saved, by the same path as the detail (R3: a file
+    /// outside the media folder is copied under a stable name, nothing is overwritten), in one change. A copy that could not
+    /// be linked is named, so nothing stays behind unseen.
+    /// </summary>
+    private async Task<bool> AttachSidesAsync(string recordId, IReadOnlyList<(string Role, string File)> files)
+    {
+        if (await Ready() is not { } open) { ShowNotice("Záznam je uložený, obrázky se ale teď připojit nepodařilo. Připojte je v detailu záznamu.", error: true); return false; }
+        string? mediaFolder = _store.MediaFolder(open.Name);
+        if (string.IsNullOrWhiteSpace(mediaFolder)) { ShowNotice("Záznam je uložený. Obrázky připojíte po nastavení složky médií (Katalog → Složka médií…).", error: true); return false; }
+        var attached = new List<(string Role, MediaFileAttachment.AttachedFile File)>();
+        try
+        {
+            foreach (var (role, file) in files)
+                attached.Add((role, MediaFileAttachment.ResolveOrCopy(mediaFolder, file, FreeName(mediaFolder, StableImageNaming.ForNewFile(recordId, role, null, null, Path.GetFileName(file))))));
+        }
+        catch (Exception error)
+        {
+            ShowNotice($"Záznam je uložený, obrázek se ale nepodařilo připojit: {error.Message}{Copies()}", error: true);
+            return false;
+        }
+        var now = DateTimeOffset.UtcNow;
+        bool ok = await Change(open, "Připojení obrázků", "Ukládám vazby obrázků", files.Count == 1 ? "obrázek připojen" : "obrázky připojeny",
+            c => { foreach (var (role, file) in attached) c.SetSlotImage(recordId, role, file.RelativePath, file.FileName, file.OriginalName, now); });
+        if (ok)
+        {
+            _thumbs?.ClearMemory();
+            _gallery.Invalidate();
+            RefreshRecordImages();
+            var copied = attached.Where(a => a.File.CopiedIntoMediaFolder).Select(a => $"„{a.File.FileName}“").ToArray();
+            ShowNotice($"Záznam {recordId}: {(files.Count == 1 ? "obrázek připojen" : "líc i rub připojeny")}." + (copied.Length > 0 ? $" Do složky médií zkopírováno pod stabilním názvem: {string.Join(", ", copied)}." : ""), error: false);
+        }
+        else ShowNotice($"Záznam je uložený, vazby obrázků ne.{Copies()}", error: true);
+        return ok;
+
+        string Copies() => attached.Where(a => a.File.CopiedIntoMediaFolder).Select(a => a.File.RelativePath).ToArray() is { Length: > 0 } copies
+            ? $" Kopie ve složce médií bez vazby: {string.Join(", ", copies)}." : "";
+    }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
@@ -159,8 +218,17 @@ internal sealed partial class ArchivistWorkspace
     {
         if (!_editing || Blocked || _catalog is not { } open || !_editor.IsDirty || !_editor.Check()) return false;
         var draft = _editor.Draft!;
-        if (!draft.IsDirty) { _editor.ShowStatus(null); return false; } // an added tag that was already there
+        var images = _editor.PendingImages;
+        if (!draft.IsDirty && images.Count == 0) { _editor.ShowStatus(null); return false; } // an added tag that was already there
+        if (!draft.IsDirty && !draft.IsNew)
+        {
+            // RV-11: only the images change; the record stays as it is.
+            string kept = draft.Id!;
+            CloseEditor();
+            return await AttachSidesAsync(kept, images);
+        }
         var query = _query;
+        _savedId = null;
         _editor.Lock(true);
         _editor.ShowStatus("Ukládám…");
         bool saved = await Run("Uložení záznamu", "Ukládám záznam", (token, _) =>
@@ -171,11 +239,13 @@ internal sealed partial class ArchivistWorkspace
         }, done =>
         {
             _last = (draft.IsNew ? "nový záznam uložen, ID " : "uloženo, ID ") + CatalogText.OneLine(done.Id, 60);
+            _savedId = done.Id;
             _editor.Lock(false);
             CloseEditor();
             ShowCatalog(done.Loaded, done.Id);
             if (_selection.IndexOf(done.Id) < 0) ShowNotice("Záznam je uložený, ale neodpovídá hledání nebo filtrům. V galerii se ukáže po jejich zrušení.", error: false);
         });
+        if (saved && images.Count > 0 && !IsDisposed && _savedId is { } savedId) return await AttachSidesAsync(savedId, images);
         if (saved || IsDisposed) return saved;
         _editor.Lock(false);
         // The draft is on the disk and only its display failed. Kept open it would offer to be saved once more.

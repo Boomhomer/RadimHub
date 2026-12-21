@@ -52,6 +52,8 @@ internal sealed class RecordEditor : Panel
     private readonly FluentButton _editLocation = new() { Name = "ArchivistEditLocation", Text = "Vybrat na mapě…" };
     private readonly FluentButton _editHeading = new() { Name = "ArchivistEditHeading", Text = "Směr pohledu…" };
     private readonly FluentButton _clearLocation = new() { Name = "ArchivistClearLocation", Text = "Odebrat GPS" };
+    private readonly Label _imagesHeading = new() { Text = "Obrázky", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly ImageDropSlot _front = new("front", "Líc"), _back = new("back", "Rub");
     private ModuleMenu? _partMenu;
     private IReadOnlyList<PlaceEntry> _places = [];
     private IReadOnlyList<Facet> _cities = [];
@@ -76,6 +78,13 @@ internal sealed class RecordEditor : Panel
         Margin = Padding.Empty;
         Visible = false;
         _content.Controls.Add(_typeLabel); _content.Controls.Add(_type);
+        _content.Controls.AddRange([_imagesHeading, _front, _back]);
+        foreach (var slot in Slots)
+        {
+            slot.FileOffered += Offer;
+            slot.PickAsked += s => { if (Refused() == false && PickImage?.Invoke() is { } file) Offer(s, file); };
+            slot.Changed += () => { if (Draft != null) ShowStatus(null); };
+        }
         foreach (var (group, title) in Groups)
         {
             var heading = new Label { Text = title, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
@@ -111,6 +120,49 @@ internal sealed class RecordEditor : Panel
         _ready = true;
     }
 
+    // ---- Images (RV-11) ---------------------------------------------------------------------------------------------------
+
+    private ImageDropSlot[] Slots => [_front, _back];
+    internal ImageDropSlot FrontSlot => _front;
+    internal ImageDropSlot BackSlot => _back;
+    /// <summary>The sides chosen in this edit. They are stored with the record only after it is saved.</summary>
+    public IReadOnlyList<(string Role, string File)> PendingImages => [.. Slots.Where(s => s.Pending != null).Select(s => (s.Role, s.Pending!))];
+    /// <summary>Why no image can be chosen now (no media folder), or null.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string?>? ImageRefusal { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string?>? PickImage { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, bool, CancellationToken, Task<Bitmap?>>? LoadPreview { get => _front.LoadPreview; set => _front.LoadPreview = _back.LoadPreview = value; }
+
+    private bool? Refused()
+    {
+        if (Draft == null || _locked) return null;
+        if (ImageRefusal?.Invoke() is not { } reason) return false;
+        ShowStatus(reason, error: true);
+        return true;
+    }
+
+    private void Offer(ImageDropSlot slot, string file)
+    {
+        if (Refused() != false) return;
+        string? now = slot.Pending != null ? Path.GetFileName(slot.Pending) : slot.Stored;
+        if (now != null && ConfirmOverwrite != null && !ConfirmOverwrite($"Nahradit {slot.Caption.ToLowerInvariant()}?",
+            $"Obrázek „{CatalogText.OneLine(now, 60)}“ nahradí „{CatalogText.OneLine(Path.GetFileName(file), 60)}“. Původní soubor zůstane na disku beze změny.", file)) return;
+        slot.Accept(file);
+    }
+
+    private void BeginImages(CatalogItem? item)
+    {
+        var declared = item == null ? [] : MediaSlot.Declared(item).Where(s => !s.IsMainDocumentMirror).ToArray();
+        foreach (var slot in Slots)
+        {
+            var stored = declared.FirstOrDefault(d => d.Role == slot.Role);
+            string? name = stored == null ? null : stored.FileName.Length > 0 ? stored.FileName : stored.Path.Length > 0 ? Path.GetFileName(stored.Path.Replace('\\', '/').Split('/')[^1]) : "obrázek vložený v katalogu";
+            slot.Begin(name, stored is { Path.Length: > 0 } ? stored.Path : null);
+        }
+    }
+
     public event Action? SaveAsked;
     public event Action? CancelAsked;
     public event Action<bool>? LocationPickerAsked;
@@ -136,7 +188,7 @@ internal sealed class RecordEditor : Panel
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
     /// <summary>Also a tag that is typed but not added yet is unfinished work.</summary>
-    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending);
+    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || _front.Pending != null || _back.Pending != null);
     public string StatusText => _status.Text;
     public bool ListOpen => _type.DroppedDown || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
 
@@ -237,7 +289,8 @@ internal sealed class RecordEditor : Panel
                 }
             }
             _tags.Begin(draft, known);
-            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Obrázky lze připojit přetažením nebo v detailu záznamu." : CatalogText.Kept(item);
+            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Líc a rub připojíte nahoře přetažením nebo výběrem souboru." : CatalogText.Kept(item);
+            BeginImages(item);
             ShowGeo();
             ShowParts();
         }
@@ -248,7 +301,7 @@ internal sealed class RecordEditor : Panel
         ShowStatus(null);
     }
 
-    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); }
+    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); foreach (var slot in Slots) slot.End(); }
 
     // ---- Places and parts -----------------------------------------------------------------------------------------------
 
@@ -566,6 +619,15 @@ internal sealed class RecordEditor : Panel
             int half = (full - Px(Gap)) / 2;
             y = Text(_typeLabel, edge, y, full, line) + Px(2);
             _type.SetBounds(edge, y, two ? half : full, _type.Height); _type.TabIndex = tab++; y = _type.Bottom + Px(Gap);
+            // RV-11: one place per side, next to each other when there is room.
+            y = Text(_imagesHeading, edge, y + Px(4), full, strong) + Px(6);
+            int slotHeight = _front.PreferredHeight;
+            var frontBounds = new Rectangle(edge, y, two ? half : full, slotHeight);
+            var backBounds = two ? new Rectangle(edge + half + Px(Gap), y, half, slotHeight) : new Rectangle(edge, y + slotHeight + Px(Gap), full, slotHeight);
+            if (_front.Bounds != frontBounds) _front.Bounds = frontBounds;
+            if (_back.Bounds != backBounds) _back.Bounds = backBounds;
+            _front.TabIndex = tab++; _back.TabIndex = tab++;
+            y = _back.Bottom + Px(Gap);
             foreach (var (group, _) in Groups)
             {
                 var fields = _fields.Where(f => f.Spec.Group == group).ToArray();
@@ -654,7 +716,8 @@ internal sealed class RecordEditor : Panel
         _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
         foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
         _typeLabel.ForeColor = _tagsLabel.ForeColor = tokens.Muted;
-        _partsHeading.ForeColor = _geoHeading.ForeColor = look.Ink;
+        _partsHeading.ForeColor = _geoHeading.ForeColor = _imagesHeading.ForeColor = look.Ink;
+        foreach (var slot in Slots) slot.ApplyTheme(look);
         _parts.ForeColor = _geoSummary.ForeColor = tokens.Text;
         _hints.BackColor = tokens.Canvas;
         foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, tokens.Canvas);
@@ -681,7 +744,7 @@ internal sealed class RecordEditor : Panel
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [_title.Font, _geoHeading.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
+        Font[] fonts = [_title.Font, _geoHeading.Font, _partsHeading.Font, _imagesHeading.Font, .. _headings.Values.Select(h => h.Font)];
         if (disposing) { _tips.Dispose(); _partMenu?.Dispose(); }
         base.Dispose(disposing);
         if (disposing) foreach (var font in fonts) font.Dispose();

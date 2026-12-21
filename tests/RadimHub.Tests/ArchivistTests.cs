@@ -36,6 +36,9 @@ internal static partial class ArchivistTests
         Ui("HER-12-A: gallery cards (RV-04A), title generator (RV-04B), R3 scope (RV-08), clear selection (RV-10), click/dblclick (RV-12)", Heritage12CheckpointA);
         Ui("HER-12-B: visual check of places and profile, 100–200 % DPI, light and dark (RV-05, RV-07A)", Heritage12Visual);
         Ui("HER-12-B: real 1.1.0 round-trip of place country codes (RV-07B)", Heritage12OldVersionRoundTrip);
+        Ui("HER-12-C: bulk relink of moved images in the diagnostics (RV-09)", Heritage12Relink);
+        Ui("HER-12-C: front and back dropped in the editor, replace, cancel, save, reopen, new record (RV-11)", Heritage12EditorDrop);
+        Ui("HER-12-C: the editor with its image places fits at 100–200 % and both themes (RV-11)", Heritage12EditorFits);
         Ui("HER-12-B: ISO-2 countries & 1.1.0 compat (RV-07B), places UI (RV-07A), profile hero/scroll (RV-05)", Heritage12CheckpointB);
         Ui("HER-UX-RV-01: profile context after edit, filter hide, order change, cancel and draft guard", HeritageRv01ProfileEditContext);
         Ui("HER-UX-RV-02: browse guard outside results, boundaries, collection and wishlist", HeritageRv02BrowseGuard);

@@ -322,16 +322,28 @@ internal sealed class GalleryView : ScrollableControl
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) CancelPendingClick(); }
     protected override void OnLeave(EventArgs e) { base.OnLeave(e); CancelPendingClick(); }
 
+    /// <summary>RV-11: while files are dragged over the gallery it says that they make new records, not a side of a record.</summary>
+    internal const string DropText = "Pustit sem = založit nové záznamy (jeden obrázek, jeden záznam). Líc nebo rub záznamu připojíte v editoru.";
+    private bool _dropping;
+    internal bool Dropping => _dropping;
+
     protected override void OnDragEnter(DragEventArgs drgevent)
     {
         base.OnDragEnter(drgevent);
         if (drgevent.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+        {
             drgevent.Effect = DragDropEffects.Copy;
+            _dropping = true;
+            Invalidate();
+        }
     }
+
+    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); if (_dropping) { _dropping = false; Invalidate(); } }
 
     protected override void OnDragDrop(DragEventArgs drgevent)
     {
         base.OnDragDrop(drgevent);
+        if (_dropping) { _dropping = false; Invalidate(); }
         if (drgevent.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             FilesDropped?.Invoke(files);
     }
@@ -380,6 +392,17 @@ internal sealed class GalleryView : ScrollableControl
             if (place.Top > e.ClipRectangle.Bottom) break;
             if (place.IntersectsWith(e.ClipRectangle)) Draw(e.Graphics, place, i);
         }
+        if (_dropping) DrawDropHint(e.Graphics);
+    }
+
+    private void DrawDropHint(Graphics g)
+    {
+        var tokens = _look.Tokens;
+        int height = TextRenderer.MeasureText(g, DropText, Font, new(Math.Max(1, ClientSize.Width - Px(48)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Px(24);
+        var band = new Rectangle(Px(12), Px(12), Math.Max(1, ClientSize.Width - Px(24)), height);
+        using (var fill = new SolidBrush(Mix(tokens.Raised, _look.Accent, 30))) g.FillRectangle(fill, band);
+        using (var pen = new Pen(_look.Accent, Px(2)) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, band);
+        TextRenderer.DrawText(g, DropText, Font, Rectangle.Inflate(band, -Px(12), -Px(6)), tokens.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
     }
 
     private void Draw(Graphics g, Rectangle place, int index)
