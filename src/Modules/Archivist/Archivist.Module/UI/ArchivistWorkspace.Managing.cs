@@ -28,6 +28,9 @@ internal sealed partial class ArchivistWorkspace
     private readonly FluentButton _acquired = new() { Name = "ArchivistAcquired", Text = "Získáno", Size = new(84, 34) };
     private readonly FluentButton _source = new() { Name = "ArchivistSource", Text = "Otevřít zdroj", Size = new(112, 34) };
     private FluentButton _tagOrder = null!, _placeWarnings = null!, _placeFile = null!;
+    private FluentComboBox _placeCountryFilter = null!;
+    private string? _placeCountryCode; // null = all, "" = without country, ISO-2 = specific country
+    private bool _fillingPlaceFilter;
     private Place _place;
     private bool _tagsByCount, _warningsOnly;
 
@@ -65,10 +68,27 @@ internal sealed partial class ArchivistWorkspace
         _tagPage.Action("ArchivistTagLook", "Vzhled…", 90, t => _ = EditTagStyle((TagInfo)t), t => !((TagInfo)t).Unusual);
         _tagPage.Action("ArchivistTagSearch", "Hledat v katalogu", 138, t => { Navigate(Place.Catalog); Ask(_query.Reset() with { Search = ((TagInfo)t).Name.Trim() }); }, t => ((TagInfo)t).Records > 0);
 
+        _placeCountryFilter = new FluentComboBox { Name = "ArchivistPlaceCountryFilter", AccessibleName = "Filtrovat místa podle země", DropDownStyle = ComboBoxStyle.DropDownList, Width = 172 };
+        _placeCountryFilter.SelectedIndexChanged += (_, _) =>
+        {
+            if (_fillingPlaceFilter) return;
+            _placeCountryCode = (_placeCountryFilter.SelectedItem as PlaceCountryFilterItem)?.Code;
+            ShowManager();
+        };
+        _placePage.ListFilter(_placeCountryFilter);
         _placePage.Tool("ArchivistPlaceNew", "Nové místo…", 112, () => _ = EditPlace(null), primary: true);
         _placeWarnings = _placePage.Tool("ArchivistPlaceWarnings", "Upozornění", 128, () => { _warningsOnly = !_warningsOnly; ShowManager(); _placePage.FocusList(); });
         _placeFile = _placePage.Tool("ArchivistPlaceFile", "Soubor ▾", 88, ShowPlaceMenu);
         _placePage.Action("ArchivistPlaceEdit", "Upravit…", 90, p => _ = EditPlace((PlaceEntry)p), p => p is PlaceEntry);
+        _placePage.Action("ArchivistPlaceShowRecords", "Zobrazit v galerii", 142, p =>
+        {
+            var place = (PlaceEntry)p;
+            // The same records as the count in the list: the city filter of the gallery, never a full-text search.
+            string folded = CatalogSearch.Fold(place.Czech);
+            string[] cities = [.. _index!.Search.Entries.Where(e => CatalogSearch.Fold(e.CityLabel) == folded).Select(e => e.CityKey).Distinct(StringComparer.Ordinal)];
+            Navigate(Place.Catalog);
+            Ask(_query.Reset() with { Cities = cities });
+        }, p => p is PlaceEntry pe && _index != null && _index.Search.Entries.Any(e => CatalogSearch.Fold(e.CityLabel) == CatalogSearch.Fold(pe.Czech)));
         _placePage.Action("ArchivistPlaceDelete", "Smazat…", 90, p => _ = DeletePlace((PlaceEntry)p), p => p is PlaceEntry, deletes: true);
         _placePage.Action("ArchivistWarningUnify", "Sjednotit…", 100, w => _ = SettleWarning((PlaceWarning)w, asAliases: false), w => w is PlaceWarning);
         _placePage.Action("ArchivistWarningAlias", "Na aliasy…", 100, w => _ = SettleWarning((PlaceWarning)w, asAliases: true), w => w is PlaceWarning);
@@ -178,8 +198,24 @@ internal sealed partial class ArchivistWorkspace
                 if (warnings.Count == 0) _warningsOnly = false;
                 _placeWarnings.Text = _warningsOnly ? "Všechna místa" : $"Upozornění ({warnings.Count:N0})";
                 _placeWarnings.Visible = warnings.Count > 0;
+                RefreshPlaceCountryFilter(index);
+                var countsByCity = index.Search.Entries.GroupBy(e => CatalogSearch.Fold(e.CityLabel), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+                IEnumerable<PlaceEntry> filteredPlaces = index.Places;
+                if (_placeCountryCode == "") filteredPlaces = filteredPlaces.Where(p => p.CountryCode == null);
+                else if (_placeCountryCode != null) filteredPlaces = filteredPlaces.Where(p => string.Equals(p.CountryCode, _placeCountryCode, StringComparison.OrdinalIgnoreCase));
                 _placePage.Show(_warningsOnly ? [.. warnings.Select(w => new ManagerRow(w.Id, CatalogText.WarningTitle(w), CatalogText.WarningLine(w), w))]
-                    : [.. index.Places.OrderBy(p => p.Czech, order).ThenBy(p => p.German, order).ThenBy(p => p.Index).Select(p => new ManagerRow(p.Id + "|" + p.Czech + "|" + p.German, CatalogText.OneLine(p.Czech, 120), CatalogText.OneLine(p.German, 120) + (p.Aliases.Count > 0 ? " · " + CatalogText.OneLine(string.Join(", ", p.Aliases), 120) : ""), p))], p => CatalogText.PlaceEntry(p, _index!), select);
+                    : [.. filteredPlaces.OrderBy(p => p.Czech, order).ThenBy(p => p.German, order).ThenBy(p => p.CountryCode ?? "", StringComparer.Ordinal).ThenBy(p => p.Index).Select(p =>
+                    {
+                        int used = countsByCity.GetValueOrDefault(CatalogSearch.Fold(p.Czech));
+                        string cc = p.CountryCode != null ? $" [{p.CountryCode}]" : "";
+                        string sub = string.Join(" · ", new[]
+                        {
+                            CatalogText.OneLine(p.German, 100),
+                            p.Aliases.Count > 0 ? CatalogText.OneLine(string.Join(", ", p.Aliases), 80) : "",
+                            used > 0 ? CatalogText.Records(used) : ""
+                        }.Where(s => s.Length > 0));
+                        return new ManagerRow(p.Id + "|" + p.Czech + "|" + p.German + "|" + (p.CountryCode ?? ""), CatalogText.OneLine(p.Czech, 110) + cc, sub, p);
+                    })], p => CatalogText.PlaceEntry(p, _index!), select);
                 break;
             case Place.Map:
                 ShowMap();
@@ -439,19 +475,48 @@ internal sealed partial class ArchivistWorkspace
         OpenMenu(menu, _placeFile, new(_placeFile.Width, _placeFile.Height), ToolStripDropDownDirection.BelowLeft);
     }
 
+    private sealed record PlaceCountryFilterItem(string? Code, string Label) { public override string ToString() => Label; }
+
+    private void RefreshPlaceCountryFilter(CatalogIndex index)
+    {
+        _fillingPlaceFilter = true;
+        try
+        {
+            _placeCountryFilter.BackColor = _look.Tokens.Raised;
+            _placeCountryFilter.ForeColor = _look.Tokens.Text;
+            _placeCountryFilter.Accent = _look.Accent;
+            _placeCountryFilter.Items.Clear();
+            _placeCountryFilter.Items.Add(new PlaceCountryFilterItem(null, $"Všechny země ({index.Places.Count:N0})"));
+            int without = index.Places.Count(p => p.CountryCode == null);
+            if (without > 0) _placeCountryFilter.Items.Add(new PlaceCountryFilterItem("", $"Bez země ({without:N0})"));
+            foreach (var g in index.Places.Where(p => p.CountryCode != null).GroupBy(p => p.CountryCode!, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var info = CountryCatalog.Find(g.Key);
+                string label = info != null ? $"{info.Code} – {info.CzechName} ({g.Count():N0})" : $"{g.Key} ({g.Count():N0})";
+                _placeCountryFilter.Items.Add(new PlaceCountryFilterItem(g.Key, label));
+            }
+            int pick = 0;
+            for (int i = 0; i < _placeCountryFilter.Items.Count; i++)
+                if (_placeCountryFilter.Items[i] is PlaceCountryFilterItem item && item.Code == _placeCountryCode) { pick = i; break; }
+            _placeCountryFilter.SelectedIndex = pick;
+            _placeCountryCode = (_placeCountryFilter.SelectedItem as PlaceCountryFilterItem)?.Code;
+        }
+        finally { _fillingPlaceFilter = false; }
+    }
+
     private async Task EditPlace(PlaceEntry? place)
     {
         if (await Ready() is not { } open) return;
-        using var dialog = new PlaceDialog(_look, place, (czech, german) => open.Catalog.PlaceProblem(czech, german, place));
+        using var dialog = new PlaceDialog(_look, place, (czech, german, countryCode) => open.Catalog.PlaceProblem(czech, german, place, countryCode));
         if (Ask(dialog) != DialogResult.OK) return;
-        var (czech, german, aliases) = (dialog.Czech, dialog.German, dialog.Aliases);
+        var (czech, german, aliases, countryCode) = (dialog.Czech, dialog.German, dialog.Aliases, dialog.CountryCode);
         if (place == null) _warningsOnly = false;
         string? key = null;
         await Change(open, "Slovník míst", "Ukládám slovník míst", "slovník míst uložen", c =>
         {
-            if (place == null) c.AddPlace(czech, german, aliases, DateTimeOffset.UtcNow); else c.EditPlace(place, czech, german, aliases);
+            if (place == null) c.AddPlace(czech, german, aliases, DateTimeOffset.UtcNow, countryCode); else c.EditPlace(place, czech, german, aliases, countryCode);
             var saved = place == null ? c.Places[^1] : c.Places.First(p => p.Index == place.Index);
-            key = saved.Id + "|" + saved.Czech + "|" + saved.German;
+            key = saved.Id + "|" + saved.Czech + "|" + saved.German + "|" + (saved.CountryCode ?? "");
         }, () => key);
     }
 

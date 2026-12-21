@@ -205,6 +205,7 @@ internal static partial class ArchivistTests
             Application.DoEvents();
             sw.Stop();
             double firstMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2);
+            string firstTiming = view.LastEditorTiming;
             firstRuns.Add(firstMs);
             Check(view.Editing, "editor opened on first run");
 
@@ -222,7 +223,7 @@ internal static partial class ArchivistTests
             repeatRuns.Add(repeatMs);
             Check(view.Editing, "editor opened on repeat run");
             session.Await(view.LeaveDraft());
-            Console.WriteLine($"run={run} firstMs={firstMs:F2} repeatMs={repeatMs:F2}");
+            Console.WriteLine($"run={run} firstMs={firstMs:F2} [{firstTiming}] repeatMs={repeatMs:F2} [{view.LastEditorTiming}]");
         }
 
         firstRuns.Sort();

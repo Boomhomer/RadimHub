@@ -101,6 +101,7 @@ internal static partial class BackupLab
                 c.Root["budoucnost"] = new System.Text.Json.Nodes.JsonObject { ["neznámé"] = 1 };
                 c.SetPrintSettings(LabelSettings.Default with { OffsetX = 7.5 });
                 c.SetPrinted([c.Items.First().Id], true, DateTimeOffset.UnixEpoch);
+                c.AddPlace("Frýdlant", "Friedland", [], DateTimeOffset.UnixEpoch, "CZ"); // Heritage 1.2.0 RV-07B: the country of a place
             });
             var two = store.CreateEmpty("Druhý katalog");
             store.Commit(two, c => { var draft = RecordDraft.New(); draft.SetText("title", "Vlastní záznam"); c.Add(draft, DateTimeOffset.UnixEpoch); });
@@ -248,6 +249,7 @@ internal static partial class BackupLab
         }
         Kept("po obnově");
         Require(SameFiles(expected, ArchivistFiles(target)), "přesná shoda obnovených katalogů");
+        Require(Directory.GetFiles(target.Root).Select(File.ReadAllText).Any(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"""countryCode"":\s*""CZ""")), "země místa po obnově (RV-07B)");
         Require(CatalogSnapshot.OfStore(targetModule).Fingerprint == identity.Snapshot.Fingerprint, "otisk obnoveného profilu");
         Require(target.Names().Count == 2 && target.Open("Příbor – pohlednice").Id == ids[0] && target.MediaFolder("Příbor – pohlednice") == null && target.Gallery == new GalleryPreferences(120, CatalogSort.NewestFirst, true), "identita, vzhled a nenastavená složka médií");
         mine = File.ReadAllBytes(workspace); // opening a catalogue notes it as the last one

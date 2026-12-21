@@ -84,11 +84,13 @@ internal static partial class CatalogText
             case PlaceEntry place:
                 report.Title(OneLine(place.Czech, 120));
                 report.Pair("Německy", OneLine(place.German));
+                report.Pair("Současná země", CountryCatalog.Find(place.CountryCode) is { } country
+                    ? $"{country.Code} – {country.CzechName} ({country.EnglishName})"
+                    : "Neurčeno");
                 report.Pair("Další názvy", place.Aliases.Count == 0 ? "Žádné" : OneLine(string.Join(", ", place.Aliases), LongValue));
-                var used = index.Search.Entries.Where(e => CatalogSearch.Fold(e.CityLabel) == CatalogSearch.Fold(place.Czech)).ToArray();
-                report.Pair("Použití", used.Length == 0 ? "Žádný záznam nemá toto město" : $"{Records(used.Length)} s tímto městem");
-                report.Muted("Slovník napovídá při psaní města. Jeho úprava ani smazání položky už uložené záznamy nemění.");
-                List(report, "Záznamy", used);
+                int usedCount = index.Search.Entries.Count(e => CatalogSearch.Fold(e.CityLabel) == CatalogSearch.Fold(place.Czech));
+                report.Pair("Související záznamy", usedCount == 0 ? "Žádný záznam nemá toto město" : Records(usedCount));
+                report.Muted("Slovník napovídá při psaní města a doplňuje prázdnou zemi a německý název. Jeho úprava ani smazání uložené záznamy nemění.");
                 break;
             case PlaceWarning warning:
                 report.Title(WarningTitle(warning));

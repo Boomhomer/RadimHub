@@ -87,7 +87,7 @@ internal static partial class ArchivistTests
         Find<FluentButton>(view, "ArchivistSelectAll").PerformClick();
         Check(view.Selection.Count == 650 && !Find<FluentButton>(view, "ArchivistSelectAll").Visible, "all on all pages");
         Find<FluentButton>(view, "ArchivistClearSelection").PerformClick();
-        Check(view.Selection.Count == 0 && view.Selection.Current != null && !Find<Label>(view, "ArchivistSelected").Visible, "clearing");
+        Check(view.Selection.Count == 0 && view.Selection.Current != null && Find<Label>(view, "ArchivistSelected") is { Visible: true, Text: "Vybráno: 0" } && !Find<FluentButton>(view, "ArchivistClearSelection").Enabled, "clearing (RV-10: the counter stays, clearing is disabled)");
         // Painting does not collect handles.
         gallery.Update();
         int before = GetGuiResources(System.Diagnostics.Process.GetCurrentProcess().Handle, 0);

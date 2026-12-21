@@ -5,9 +5,9 @@ using System.Text.Json.Nodes;
 namespace RadimHub.Archivist;
 
 /// <param name="Index">The position in the stored list, which is how an entry is addressed.</param>
-public sealed record PlaceEntry(int Index, string Id, string Czech, string German, IReadOnlyList<string> Aliases)
+public sealed record PlaceEntry(int Index, string Id, string Czech, string German, IReadOnlyList<string> Aliases, string? CountryCode = null)
 {
-    internal string Signature => PlaceDictionary.Signature(Czech, German);
+    internal string Signature => PlaceDictionary.Signature(Czech, German, CountryCode);
 }
 
 public enum PlaceWarningKind { MoreGerman, MoreCzech, SimilarGerman, SimilarCzech }
@@ -34,7 +34,8 @@ public sealed record PlaceImport(int Add, int Extend, int Skipped, int Ignored)
 }
 
 /// <param name="German">The German name that goes with the city, or null when the suggestion comes from the records only.</param>
-public sealed record PlaceSuggestion(string City, string? German);
+/// <param name="CountryCode">Optional ISO 3166-1 alpha-2 country code from the place dictionary (RV-07B).</param>
+public sealed record PlaceSuggestion(string City, string? German, string? CountryCode = null);
 
 /// <summary>Comparing and reading of places, the same as in 1.7.0.</summary>
 public static class PlaceDictionary
@@ -42,7 +43,13 @@ public static class PlaceDictionary
     internal static string Key(string text) => CatalogSearch.Fold(text).Trim();
     /// <summary>One space between words, none around.</summary>
     internal static string Clean(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-    internal static string Signature(string czech, string german) => Clean(czech).ToLowerInvariant() + "::" + Clean(german).ToLowerInvariant();
+    internal static string Signature(string czech, string german, string? countryCode = null)
+    {
+        string norm = CountryCatalog.NormalizeCode(countryCode) ?? "";
+        return norm.Length > 0
+            ? Clean(czech).ToLowerInvariant() + "::" + Clean(german).ToLowerInvariant() + "::" + norm
+            : Clean(czech).ToLowerInvariant() + "::" + Clean(german).ToLowerInvariant();
+    }
 
     /// <summary>Aliases without repetitions and without the two names.</summary>
     public static IReadOnlyList<string> Aliases(IEnumerable<string> texts, string czech, string german)
@@ -52,7 +59,7 @@ public static class PlaceDictionary
     }
 
     internal static PlaceEntry? Read(JsonNode? node, int index) => node is JsonObject item && Clean(StrictJson.Text(item["cz"]) ?? "") is { Length: > 0 } cz && Clean(StrictJson.Text(item["de"]) ?? "") is { Length: > 0 } de
-        ? new(index, StrictJson.Text(item["id"]) ?? "", cz, de, Aliases(Texts(item["aliases"]), cz, de)) : null;
+        ? new(index, StrictJson.Text(item["id"]) ?? "", cz, de, Aliases(Texts(item["aliases"]), cz, de), CountryCatalog.NormalizeCode(StrictJson.Text(item["countryCode"]))) : null;
 
     private static IEnumerable<string> Texts(JsonNode? aliases) => aliases is JsonArray list ? list.Select(StrictJson.Text).OfType<string>() : (StrictJson.Text(aliases) ?? "").Split(',');
 
@@ -62,8 +69,8 @@ public static class PlaceDictionary
         string text = Key(typed);
         if (text.Length == 0) return [];
         var paired = places.Select(p => Key(p.Czech)).ToHashSet(StringComparer.Ordinal);
-        var all = places.Select(p => (Names: (string[])[Key(p.Czech), Key(p.German), .. p.Aliases.Select(Key)], Offer: new PlaceSuggestion(p.Czech, p.German)))
-            .Concat(cities.Where(c => c.Key.Length > 0 && !paired.Contains(Key(c.Label))).Select(c => (Names: (string[])[Key(c.Label)], Offer: new PlaceSuggestion(c.Label, null)))).ToArray();
+        var all = places.Select(p => (Names: (string[])[Key(p.Czech), Key(p.German), .. p.Aliases.Select(Key)], Offer: new PlaceSuggestion(p.Czech, p.German, p.CountryCode)))
+            .Concat(cities.Where(c => c.Key.Length > 0 && !paired.Contains(Key(c.Label))).Select(c => (Names: (string[])[Key(c.Label)], Offer: new PlaceSuggestion(c.Label, null, null)))).ToArray();
         return [.. all.Where(a => a.Names.Any(n => n.StartsWith(text, StringComparison.Ordinal))).Concat(all.Where(a => a.Names.Any(n => n.Contains(text, StringComparison.Ordinal)))).Select(a => a.Offer).Distinct().Take(limit)];
     }
 
@@ -143,42 +150,55 @@ public sealed partial class NativeCatalog
     }
 
     /// <param name="except">The entry that is being edited.</param>
-    public string? PlaceProblem(string czech, string german, PlaceEntry? except = null)
+    public string? PlaceProblem(string czech, string german, PlaceEntry? except = null, string? countryCode = null)
     {
         if (PlaceDictionary.Clean(czech).Length == 0) return "Zadejte český název.";
         if (PlaceDictionary.Clean(german).Length == 0) return "Zadejte německý název.";
         if (!RecordDraft.IsWhole(czech) || !RecordDraft.IsWhole(german)) return "Název obsahuje neúplný znak. Napište ho znovu.";
-        string signature = PlaceDictionary.Signature(czech, german);
-        return signature != except?.Signature && Places.Any(p => p.Signature == signature) ? "Tato dvojice už ve slovníku je." : null;
+        if (!string.IsNullOrWhiteSpace(countryCode) && CountryCatalog.NormalizeCode(countryCode) == null) return "Neplatný ISO-2 kód země.";
+        string signature = PlaceDictionary.Signature(czech, german, countryCode);
+        return signature != except?.Signature && Places.Any(p => p.Signature == signature) ? "Tato položka už ve slovníku je." : null;
     }
 
-    public void AddPlace(string czech, string german, IEnumerable<string> aliases, DateTimeOffset now)
+    public void AddPlace(string czech, string german, IEnumerable<string> aliases, DateTimeOffset now, string? countryCode = null)
     {
-        if (PlaceProblem(czech, german) is { } problem) throw new MigrationException("place", problem);
-        Append("", PlaceDictionary.Clean(czech), PlaceDictionary.Clean(german), aliases, now);
+        if (PlaceProblem(czech, german, countryCode: countryCode) is { } problem) throw new MigrationException("place", problem);
+        Append("", PlaceDictionary.Clean(czech), PlaceDictionary.Clean(german), aliases, now, CountryCatalog.NormalizeCode(countryCode));
     }
 
-    private void Append(string id, string czech, string german, IEnumerable<string> aliases, DateTimeOffset now)
+    private void Append(string id, string czech, string german, IEnumerable<string> aliases, DateTimeOffset now, string? countryCode = null)
     {
         var items = EditablePlaces();
         var used = items.OfType<JsonObject>().Select(i => StrictJson.Text(i["id"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
         while (string.IsNullOrWhiteSpace(id) || used.Contains(id)) id = string.Create(CultureInfo.InvariantCulture, $"place_{now.ToUnixTimeMilliseconds()}_{Guid.NewGuid().ToString("N")[..6]}");
-        items.Add((JsonNode)new JsonObject { ["id"] = id, ["cz"] = czech, ["de"] = german, ["aliases"] = TextList(PlaceDictionary.Aliases(aliases, czech, german)) });
+        var obj = new JsonObject { ["id"] = id, ["cz"] = czech, ["de"] = german, ["aliases"] = TextList(PlaceDictionary.Aliases(aliases, czech, german)) };
+        if (CountryCatalog.NormalizeCode(countryCode) is { } cc) obj["countryCode"] = cc;
+        items.Add((JsonNode)obj);
     }
+
+    // RV-07B: the optional country travels with the exported dictionary; 1.7.0 and 1.1.0 read only the names and ignore it.
+    private static JsonObject WithCountry(JsonObject item, string? code) { if (code != null) item["countryCode"] = code; return item; }
 
     private static JsonArray TextList(IEnumerable<string> texts) => new([.. texts.Select(t => (JsonNode)t)]);
 
     private JsonObject Place(PlaceEntry entry) => PlaceItems is { } items && entry.Index < items.Count && PlaceDictionary.Read(items[entry.Index], entry.Index) is { } now && now.Id == entry.Id && now.Signature == entry.Signature
         ? items[entry.Index]!.AsObject() : throw new MigrationException("recordMissing", "Položka slovníku se mezitím změnila. Nic nebylo uloženo.");
 
-    public void EditPlace(PlaceEntry entry, string czech, string german, IEnumerable<string> aliases)
+    /// <param name="countryCode">Required on purpose: a caller that does not know the country passes <c>entry.CountryCode</c>, so that it is never removed by accident.</param>
+    public void EditPlace(PlaceEntry entry, string czech, string german, IEnumerable<string> aliases, string? countryCode)
     {
-        if (PlaceProblem(czech, german, entry) is { } problem) throw new MigrationException("place", problem);
+        if (PlaceProblem(czech, german, entry, countryCode) is { } problem) throw new MigrationException("place", problem);
         var item = Place(entry);
         (czech, german) = (PlaceDictionary.Clean(czech), PlaceDictionary.Clean(german));
         if (czech != entry.Czech) item["cz"] = czech;
         if (german != entry.German) item["de"] = german;
         SetAliases(item, entry, PlaceDictionary.Aliases(aliases, czech, german));
+        string? norm = CountryCatalog.NormalizeCode(countryCode);
+        if (norm != entry.CountryCode)
+        {
+            if (norm != null) item["countryCode"] = norm;
+            else item.Remove("countryCode");
+        }
     }
 
     // Members that are no text were never shown, so they stay behind the new ones.
@@ -248,7 +268,7 @@ public sealed partial class NativeCatalog
         var own = Places.GroupBy(p => p.Signature, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         foreach (var entry in import.Entries)
             if (own.TryGetValue(entry.Signature, out var known)) SetAliases(Place(known), known, PlaceDictionary.Aliases(known.Aliases.Concat(entry.Aliases), known.Czech, known.German));
-            else Append(entry.Id, entry.Czech, entry.German, entry.Aliases, now);
+            else Append(entry.Id, entry.Czech, entry.German, entry.Aliases, now, entry.CountryCode);
         foreach (string id in import.Warnings) IgnorePlaceWarning(id);
     }
 
@@ -256,7 +276,7 @@ public sealed partial class NativeCatalog
     public byte[] ExportPlaces() => StrictJson.Write(new JsonObject
     {
         ["version"] = 1,
-        ["items"] = new JsonArray([.. Places.Select(p => (JsonNode)new JsonObject { ["id"] = p.Id, ["cz"] = p.Czech, ["de"] = p.German, ["aliases"] = TextList(p.Aliases) })]),
+        ["items"] = new JsonArray([.. Places.Select(p => (JsonNode)WithCountry(new JsonObject { ["id"] = p.Id, ["cz"] = p.Czech, ["de"] = p.German, ["aliases"] = TextList(p.Aliases) }, p.CountryCode))]),
         ["ignoredWarnings"] = TextList(IgnoredPlaceWarnings)
     });
 }

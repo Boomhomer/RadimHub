@@ -34,6 +34,9 @@ internal static partial class ArchivistTests
         if (only == "HER-UX-06-performance") Ui("HER-UX-06-performance", HeritagePerformance);
         if (only == "HER-12-editor-perf") Ui("HER-12-editor-perf", HeritageEditorPerformance);
         Ui("HER-12-A: gallery cards (RV-04A), title generator (RV-04B), R3 scope (RV-08), clear selection (RV-10), click/dblclick (RV-12)", Heritage12CheckpointA);
+        Ui("HER-12-B: visual check of places and profile, 100–200 % DPI, light and dark (RV-05, RV-07A)", Heritage12Visual);
+        Ui("HER-12-B: real 1.1.0 round-trip of place country codes (RV-07B)", Heritage12OldVersionRoundTrip);
+        Ui("HER-12-B: ISO-2 countries & 1.1.0 compat (RV-07B), places UI (RV-07A), profile hero/scroll (RV-05)", Heritage12CheckpointB);
         Ui("HER-UX-RV-01: profile context after edit, filter hide, order change, cancel and draft guard", HeritageRv01ProfileEditContext);
         Ui("HER-UX-RV-02: browse guard outside results, boundaries, collection and wishlist", HeritageRv02BrowseGuard);
         Ui("HER-UX-RV-03: collection context, mutations, deletion, cover change and catalog restore", HeritageRv03CollectionContext);

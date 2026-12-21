@@ -155,4 +155,53 @@ Bez reálných uživatelských dat v testech, bez změny ID, R3/R4, formátu obr
 - **RV-10 (Zrušení výběru):** Stávající počítadlo `ArchivistSelected` a tlačítko `ArchivistClearSelection` viditelné v liště galerie u všech pohledů, `Esc` v kontextu galerie ruší výběr napříč stránkami (`ArchivistWorkspace.Gallery.cs`, `ArchivistWorkspace.cs`).
 - **RV-12 (Interakce karet, R-12):** Jednoklik (opožděný o `SystemInformation.DoubleClickTime`) otevírá zvětšený náhled `ImageViewerForm`, dvojklik a `Enter` otevírají profil; čekající akce se ruší při změně kontextu, klávese, pravém kliku, checkboxu a přepínači stran (`GalleryView.cs`, `ArchivistWorkspace.Gallery.cs`).
 - **Testy Checkpointu A (Release `win-x64`):** `HER-12-A` (**PASS**), `HER-UX` (**6/6 PASS**), `AR-05B: bulk changes` (**PASS**), `AR-05B: parts` (**PASS**), `AR-05B: the pages` (**PASS**); 0 varování.
-- **Zbývající kroky:** Checkpoint B (`RV-07B`, `RV-07A`, `RV-05`, `RV-06`), Checkpoint C (`RV-09`, `RV-11`), společná kvalifikace a izolovaný kandidát.
+
+### Převzetí po Gemini (Claude, 21. 12. 2026)
+- Výchozí stav: `HEAD` = `origin/feature/heritage-1.2` = `5e1aa21`, v pracovním stromu necommitnutá rozpracovaná práce Gemini (14 souborů, Checkpoint B). Strom se 2,5 min neměnil a žádný proces Gemini neběžel. Patch WIP byl před navázáním zazálohován do ignorovaného `artifacts/her12/gemini-wip/`. Práce na něj navazuje, nic nebylo resetováno.
+- Kontrola integrace Checkpointu A: funkce zůstávají; jediná doložená vada je viz níže (zastaralé testy vůči RV-04B/RV-10, ne kód).
+
+### Checkpoint B – Místa, detail a výkon editoru (HOTOVO, autorské ověření)
+- **RV-07B (ISO-2):** `CountryCatalog` v `Archivist.Data` obsahuje úplný ISO 3166-1 alpha-2 (249 kódů) s českými a anglickými názvy z **Unicode CLDR 47** (`cldr-json` 47.0.0, `cldr-localenames-full`, `territories.json` pro `cs` a `en`). Mimo seznam jsou pseudo- a nadnárodní kódy CLDR (AC, CP, DG, EA, EU, EZ, IC, QO, TA, UN, XA, XB, XK, ZZ). Licence Unicode License v3 je v `src/Modules/Archivist/Archivist.Data/UNICODE-LICENSE.txt` a kopíruje se do výstupu jako `licenses/Heritage-CLDR-UNICODE-LICENSE.txt`. **Aktualizace:** stáhnout `cldr-json`, spustit `python tools/heritage-countries/generate.py <složka cldr-json> <verze>`; skript přepíše jen blok mezi značkami `// <cldr>` a `// </cldr>`.
+  - Slovník míst má nepovinné `countryCode`. Hledá se podle CZ/EN názvu i kódu. Homonyma se rozlišují zemí (`Frýdlant [CZ]` / `Frýdlant [DE]`), neznámá země zůstane prázdná. Export/import slovníku zemi přenáší. `EditPlace` má zemi jako povinný argument, aby ji úprava omylem nesmazala.
+  - Výběr místa v editoru doplní prázdnou zemi a německý název. Konflikt s vyplněnou hodnotou vyžaduje potvrzení, ruční i volný vstup zůstává. Změna slovníku záznamy nepřepisuje.
+  - **Skutečný round-trip s 1.1.0** (`HER-12-B: real 1.1.0 round-trip`): DLL 1.1.0 (`15aaba0`) načtené v samostatném `AssemblyLoadContext` otevřou katalog 1.2.0 se zeměmi, upraví jedno místo, přidají nové a uloží. 1.2.0 pak potvrdí zachované `countryCode` a JSON-shodné nedotčené položky. **PASS.**
+  - **Známé omezení 1.1.0:** 1.1.0 nezná zemi, takže při ručním sloučení dvou stejnojmenných míst v 1.1.0 může zemi homonyma ztratit. Data se neztratí jinak a 1.2.0 to nijak neovlivní.
+  - **Backup V2:** do `--archivist-backup` (AR-07A round-trip) přidáno místo s `countryCode`. Záloha → obnova do jiného profilu je bajtově shodná a země zůstává. **PASS** (AR-07A i AR-07B).
+- **RV-07A (Místa):** hlavička „Místa“, master/detail, hledání, filtr země nad seznamem (`ArchivistPlaceCountryFilter`), kompaktní řádky CZ/DE názvu a země. Detail ukazuje aliasy, „Současná země“ a počet záznamů. „Zobrazit v galerii“ nastaví filtr města (ne fulltext), počet výsledků odpovídá záznamům daného města.
+- **RV-05 (Detail):** stávající hero hlavička bez nové komponenty: výrazné ID, nepovinný název (dlouhý se zalamuje, nekončí výpustkou), místo/období/štítky, navigace a akce bez duplicit. Dominantní obrázek drží poměr stran a chybějící rub nezabírá polovinu plochy. Detail má jeden hlavní svislý posuvník a spodní část se neořezává.
+- **RV-06 (Výkon editoru):** příčinou byla plná synchronní výstavba a rozvržení všech polí. Pole se teď plní líně, rozvržení se odkládá (`_layoutDirty`, `SuppressArrange`). Stejný harness (`--only=HER-12-editor-perf`, Release win-x64, 3 000 záznamů, 1280 × 860, 100 %, medián 3), nové měření na tomto počítači:
+
+  | Měření | Baseline (převzato od Gemini) | 1.2.0 (nově změřeno) | Cíl | Výsledek |
+  | --- | ---: | ---: | ---: | --- |
+  | První otevření | 692,14 ms | **251,85 ms** (250,49 / 251,85 / 302,16) | ≤ 500 ms | PASS |
+  | Opakované otevření | 531,37 ms | **119,24 ms** (103,43 / 119,24 / 134,48) | ≤ 200 ms | PASS |
+
+  Závěrečné přeměření proběhne v kvalifikaci.
+- **Vizuální kontrola** (`HER-12-B: visual check`): Místa a krátký/dlouhý detail (začátek a konec po posunu) při 100/125/150/200 % emulovaného DPI ve světlém i tmavém motivu. Automaticky ověřeno: žádný druhý svislý posuvník, skrytý chybějící rub, neořezaný nadpis, dosažitelný konec. Screenshoty jsem prohlédl ručně. **NOT RUN:** skutečný monitor s vysokým DPI. Text `RichTextBox` se při emulaci DPI neškáluje a ikony navigace se kreslí nepřesně. Jde o artefakt emulace; kód navigace je stejný jako v 1.1.0.
+- **Opravy při převzetí:**
+  - Filtr země v horní liště Míst zúžil při 840 × 600 hledání na 32 px (regrese vůči 1.1.0, `AR-05B: the pages and dialogs fit`). Filtr je proto nad seznamem.
+  - Test `AR-05A-01: pages of 300` očekával skryté počítadlo výběru. RV-10 ho záměrně ponechává viditelné („Vybráno: 0“, „Zrušit výběr“ neaktivní), takže test byl upraven.
+  - Dva datové testy očekávaly formát názvů 1.7.0 (`ID_mesto_…`). **Rozhodnutí RV-04B:** hromadná akce „Názvy“ používá nový přirozený formát stejně jako editor; staré názvy rozpozná `IsLegacyGeneratedTitle` a automaticky je nepřepisuje.
+- **Testy Checkpointu B (Release win-x64, 0 varování, nově naměřeno):**
+
+  | Sada | Výsledek |
+  | --- | --- |
+  | `HER-12` (A, B ×3) | 4/4 PASS |
+  | Datová sada `RadimHub.Archivist.Tests` | 226/226 PASS |
+  | `AR-05B` | 9/9 PASS |
+  | `AR-05A-01` | 1 PASS, 1 FAIL (dříve existující, viz níže) |
+  | `--archivist-backup` | 2/2 PASS |
+  | Plná UI sada `--archivist` před opravami | 78 PASS / 8 FAIL |
+
+  Všech 8 selhání jsem pustil i na čistém 1.1.0 (`main` `15aaba0`). Dvě byly regrese 1.2.0 a jsou opravené (viz výše).
+
+  **Dříve existující selhání (selhávají stejně v 1.1.0):**
+  - `AR-04B nothing is clipped` (seznam při 956 × 721 × 1,25);
+  - `AR-05A-01 keyboard… Enter goes to the detail`;
+  - `AR-05C` stats drill-down (štítek „Jen hledané“);
+  - `AR-06A image strip layout`;
+  - `AR-06C front and back… ArchivistPrintRecord`;
+  - `AR-07A settings (the way back)`.
+
+  Kód těchto cest 1.2.0 nemění a 1.1.0 celou UI sadu nikdy nespouštěla.
+- **Zbývající kroky:** Checkpoint C (`RV-09`, `RV-11`), společná kvalifikace (plná regrese, závěrečné měření) a izolovaný kandidát. Na jiném počítači je potřeba nové sestavení. Pro round-trip test je potřeba `artifacts/her12/heritage-1.1.0` s DLL 1.1.0, nebo `HERITAGE_110_DLLS`.

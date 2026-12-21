@@ -234,17 +234,23 @@ internal sealed class TagStyleDialog : ArchivistDialog
     public TagStyle Style { get; private set; } = TagStyle.None;
 }
 
-/// <summary>One entry of the dictionary of places.</summary>
+/// <summary>One entry of the dictionary of places (RV-07B: optional ISO-2 country).</summary>
 internal sealed class PlaceDialog : ArchivistDialog
 {
-    private readonly FluentTextBox _czech, _german, _aliases;
+    private sealed record CountryChoice(string? Code, string Label) { public override string ToString() => Label; }
 
-    public PlaceDialog(DialogTheme look, PlaceEntry? place, Func<string, string, string?> problem) : base("ArchivistPlace", place == null ? "Nové místo" : "Upravit místo", look, new(460, 332), sizable: false)
+    private readonly FluentTextBox _czech, _german, _aliases, _countrySearch;
+    private readonly FluentComboBox _country;
+
+    public PlaceDialog(DialogTheme look, PlaceEntry? place, Func<string, string, string?, string?> problem) : base("ArchivistPlace", place == null ? "Nové místo" : "Upravit místo", look, new(460, 444), sizable: false)
     {
         _czech = Box("ArchivistPlaceCzech", "Český název", place?.Czech ?? "");
         _german = Box("ArchivistPlaceGerman", "Německý název", place?.German ?? "");
         _aliases = Box("ArchivistPlaceAliases", "Další názvy oddělené čárkou", string.Join(", ", place?.Aliases ?? []));
-        foreach (var box in (FluentTextBox[])[_czech, _german, _aliases]) { box.MaxLength = 10_000; box.Margin = new(0, 0, 0, 8); }
+        _countrySearch = Box("ArchivistPlaceCountrySearch", "Hledat zemi podle kódu nebo názvu", "");
+        _countrySearch.PlaceholderText = "Filtrovat zemi (ISO-2, česky, anglicky)…";
+        _country = new FluentComboBox { Name = "ArchivistPlaceCountry", AccessibleName = "Současná země (ISO-2)", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new(0, 0, 0, 8), BackColor = look.Tokens.Raised, ForeColor = look.Tokens.Text, Accent = look.Accent };
+        foreach (var box in (FluentTextBox[])[_czech, _german, _aliases, _countrySearch]) { box.MaxLength = 10_000; box.Margin = new(0, 0, 0, 6); }
         var wrong = Note("");
         wrong.Name = "ArchivistPlaceProblem";
         wrong.ForeColor = look.Tokens.Error;
@@ -253,12 +259,39 @@ internal sealed class PlaceDialog : ArchivistDialog
         var cancel = new FluentButton { Text = "Zrušit", DialogResult = DialogResult.Cancel };
         Row(Note("Český název", muted: false)); Row(_czech);
         Row(Note("Německý název", muted: false)); Row(_german);
+        Row(Note("Současná země (nepovinné, ISO-2)", muted: false)); Row(_countrySearch); Row(_country);
         Row(Note("Další názvy, oddělené čárkou", muted: false)); Row(_aliases);
         Row(wrong, fill: true);
         Buttons(save, cancel);
         AcceptButton = save; CancelButton = cancel;
         Shown += (_, _) => { _czech.Focus(); _czech.SelectAll(); };
+        CountryCode = place?.CountryCode;
         var (stored, storedText) = (place?.Aliases ?? [], _aliases.Text);
+        bool fillingCountries = false;
+        void FillCountries(string? selectedCode)
+        {
+            fillingCountries = true;
+            _country.BeginUpdate();
+            try
+            {
+                _country.Items.Clear();
+                _country.Items.Add(new CountryChoice(null, "(neurčeno)"));
+                var matches = CountryCatalog.Search(_countrySearch.Text);
+                int pick = 0;
+                foreach (var c in matches)
+                {
+                    int idx = _country.Items.Add(new CountryChoice(c.Code, $"{c.Code} – {c.CzechName} ({c.EnglishName})"));
+                    if (selectedCode != null && c.Code.Equals(selectedCode, StringComparison.OrdinalIgnoreCase)) pick = idx;
+                }
+                if (selectedCode != null && pick == 0 && CountryCatalog.Find(selectedCode) is { } current)
+                    pick = _country.Items.Add(new CountryChoice(current.Code, $"{current.Code} – {current.CzechName} ({current.EnglishName})"));
+                _country.SelectedIndex = pick;
+            }
+            finally { _country.EndUpdate(); fillingCountries = false; }
+        }
+        FillCountries(CountryCode);
+        _countrySearch.TextChanged += (_, _) => FillCountries(CountryCode);
+        _country.SelectedIndexChanged += (_, _) => { if (!fillingCountries && _country.SelectedItem is CountryChoice ch) { CountryCode = ch.Code; Check(); } };
         foreach (var box in (FluentTextBox[])[_czech, _german, _aliases]) box.TextChanged += (_, _) => Check();
         Check();
         Ready();
@@ -267,7 +300,7 @@ internal sealed class PlaceDialog : ArchivistDialog
         {
             // Untouched names stay as they are, also one that contains a comma itself.
             (Czech, German, Aliases) = (_czech.Text, _german.Text, _aliases.Text == storedText ? stored : _aliases.Text.Split(','));
-            string? text = problem(Czech, German);
+            string? text = problem(Czech, German, CountryCode);
             save.Enabled = text == null;
             wrong.Text = Czech.Trim().Length + German.Trim().Length > 0 ? text ?? "" : "";
         }
@@ -275,5 +308,6 @@ internal sealed class PlaceDialog : ArchivistDialog
 
     public string Czech { get; private set; } = "";
     public string German { get; private set; } = "";
+    public string? CountryCode { get; private set; }
     public IReadOnlyList<string> Aliases { get; private set; } = [];
 }

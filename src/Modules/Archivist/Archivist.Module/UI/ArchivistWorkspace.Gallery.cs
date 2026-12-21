@@ -63,7 +63,8 @@ internal sealed partial class ArchivistWorkspace
         _tools.Visible = ToolsShown;
         _filters.Visible = ToolsShown && _showFilters;
         _split.Visible = _catalog != null && _place == Place.Catalog && !FiltersOnly;
-        ShowQuery();
+        if (ToolsShown) ShowQuery();
+        else ShowNavigation();
     }
 
     private void BuildGallery()
@@ -108,7 +109,7 @@ internal sealed partial class ArchivistWorkspace
             menu.Add("ProfileDelete", "Smazat…", () => _ = DeleteShown());
             OpenMenu(menu, _more, new(0, _more.Height), ToolStripDropDownDirection.BelowRight);
         };
-        _delete.Visible = false;
+        _delete.Visible = true;
         _edit.Primary = true;
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");

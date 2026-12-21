@@ -62,15 +62,51 @@ internal sealed partial class ArchivistWorkspace
         ShowEditor(RecordDraft.New(), null);
     }
 
+    internal string LastEditorTiming { get; private set; } = "";
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    private const int WmSetRedraw = 0x000B;
+
     private void ShowEditor(RecordDraft draft, CatalogItem? item)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         _editing = true;
         if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null);
-        _editor.Begin(draft, item, _index!.Search.AllTags, _index.Places, _index.Search.Cities);
-        _editor.Visible = true;
-        _pane.Visible = false;
-        ShowState();
+        // RV-06: Suppress intermediate Win32 repaints and layout passes so editor opens in a single pass.
+        bool redrawOff = IsHandleCreated;
+        if (redrawOff) SendMessage(Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
+        SuspendLayout();
+        _main.SuspendLayout();
+        _paneHost.SuspendLayout();
+        _editor.SuppressArrange = true;
+        double tBegin, tVis, tState, tResume;
+        try
+        {
+            _editor.Begin(draft, item, _index!.Search.AllTags, _index.Places, _index.Search.Cities);
+            tBegin = sw.Elapsed.TotalMilliseconds;
+            _pane.Visible = false;
+            _editor.Visible = true;
+            tVis = sw.Elapsed.TotalMilliseconds;
+            ShowState();
+            tState = sw.Elapsed.TotalMilliseconds;
+        }
+        finally
+        {
+            _paneHost.ResumeLayout(true);
+            _main.ResumeLayout(true);
+            ResumeLayout(true);
+            _editor.SuppressArrange = false;
+            if (redrawOff)
+            {
+                SendMessage(Handle, WmSetRedraw, new IntPtr(1), IntPtr.Zero);
+                Invalidate(true);
+            }
+        }
+        tResume = sw.Elapsed.TotalMilliseconds;
         _editor.FocusFirst();
+        double tFocus = sw.Elapsed.TotalMilliseconds;
+        LastEditorTiming = $"begin={tBegin:F1} vis={tVis - tBegin:F1} state={tState - tVis:F1} resume={tResume - tState:F1} focus={tFocus - tResume:F1}";
     }
 
     private void CloseEditor()
