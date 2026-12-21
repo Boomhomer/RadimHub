@@ -46,6 +46,7 @@ internal sealed class ThumbnailManager : IDisposable
     }
 
     public event Action<string>? Ready;
+    internal event Action? RefreshSource;
 
     internal long CachedBytes { get; private set; }
     internal const long MemoryLimit = 96L * 1024 * 1024;
@@ -69,6 +70,7 @@ internal sealed class ThumbnailManager : IDisposable
     public void InvalidateStamps()
     {
         if (_disposed) return;
+        RefreshSource?.Invoke();
         foreach (var entry in _entries.Values)
             entry.CheckedTickCount = 0;
     }
@@ -82,6 +84,7 @@ internal sealed class ThumbnailManager : IDisposable
         _entries.Clear();
         _lru.Clear();
         CachedBytes = 0;
+        if (!_disposed) RefreshSource?.Invoke();
     }
 
     public static string KeyFor(string catalogName, string? mediaFolder, string relativePath, string? embeddedSignature, int maxEdge) =>
@@ -132,7 +135,9 @@ internal sealed class ThumbnailManager : IDisposable
         if (_inFlight.Add(key))
         {
             var token = _scopeCts.Token;
-            _ = LoadAsync(key, catalogName, mediaFolder, relativePath, embeddedDataUrl, maxEdge, token);
+            // Even a hit on disk reads the stamp, bytes and bitmap before the first incomplete await.
+            // Start the whole lookup off the painting thread, including the fast path.
+            _ = Task.Run(() => LoadAsync(key, catalogName, mediaFolder, relativePath, embeddedDataUrl, maxEdge, token), token);
         }
 
         return (null, ImageLoadStatus.Ready, true);
@@ -163,6 +168,7 @@ internal sealed class ThumbnailManager : IDisposable
         {
             PostUi(() =>
             {
+                if (_disposed || token.IsCancellationRequested) return;
                 _inFlight.Remove(key);
                 if (_entries.TryGetValue(key, out var e)) e.CheckedTickCount = Environment.TickCount64;
             });

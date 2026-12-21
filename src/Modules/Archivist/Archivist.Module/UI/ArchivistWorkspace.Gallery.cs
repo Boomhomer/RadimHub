@@ -38,8 +38,8 @@ internal sealed partial class ArchivistWorkspace
     private CatalogItem? _shown;
     private readonly RecordProfile _profile;
     private readonly RecordProfile _preview = new(null) { Dock = DockStyle.Right, Visible = false };
-    private readonly FluentButton _earlier = new() { Text = "‹", AccessibleName = "Předchozí záznam", Size = new(42, 34) };
-    private readonly FluentButton _later = new() { Text = "›", AccessibleName = "Další záznam", Size = new(42, 34) };
+    private readonly FluentButton _earlier = new() { Name = "ProfilePrevious", Text = "‹", AccessibleName = "Předchozí záznam", Size = new(42, 34) };
+    private readonly FluentButton _later = new() { Name = "ProfileNext", Text = "›", AccessibleName = "Další záznam", Size = new(42, 34) };
     private readonly FluentButton _more = new() { Text = "•••", AccessibleName = "Další akce záznamu", Size = new(56, 34) };
     private readonly Label _scaleText = new() { AutoSize = true, Margin = new(0, 8, 8, 0) };
     private (string? Id, int Offset, Size Size) _anchor;

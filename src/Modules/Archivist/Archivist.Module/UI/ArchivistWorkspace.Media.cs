@@ -15,6 +15,7 @@ internal sealed partial class ArchivistWorkspace
     private ArchivistImageService? _imageService;
     private ThumbnailCache? _thumbCache;
     private ThumbnailManager? _thumbs;
+    private string? _galleryFolder;
     private readonly RecordImageStrip _imageStrip = new();
     private readonly FluentButton _viewImage = new() { Name = "ArchivistViewImage", Text = "Zobrazit", Size = new(86, 34), Visible = false };
     private readonly FluentButton _imageActions = new() { Name = "ArchivistImageActions", Text = "Obrázky ▾", AccessibleName = "Správa obrázků záznamu", Size = new(104, 34), Visible = false };
@@ -34,7 +35,9 @@ internal sealed partial class ArchivistWorkspace
         _thumbCache = new ThumbnailCache(moduleDir, _imageService);
         _thumbs = new ThumbnailManager(this, _thumbCache, _imageService);
 
-        _gallery.AttachThumbnails(_thumbs, () => _catalog?.Name ?? "", () => _catalog != null ? _store.MediaFolder(_catalog.Name) : null);
+        // Take a fresh settings snapshot on catalog/folder changes and window activation, never per painted card.
+        _thumbs.RefreshSource += () => _galleryFolder = _catalog != null ? _store.MediaFolder(_catalog.Name) : null;
+        _gallery.AttachThumbnails(_thumbs, () => _catalog?.Name ?? "", () => _galleryFolder);
         _gallery.FilesDropped += files => _ = CreateRecordsFromImagesAsync(files);
 
         _imageStrip.Attach(_thumbs);

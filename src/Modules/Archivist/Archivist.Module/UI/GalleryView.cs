@@ -18,6 +18,7 @@ internal sealed class GalleryView : ScrollableControl
     private readonly GallerySelection _selection;
     private readonly HashSet<string> _flipped = new(StringComparer.Ordinal);
     private ThumbnailManager? _thumbs;
+    private readonly System.Windows.Forms.Timer _redraw = new() { Interval = 32 };
     private Func<string>? _catalogName;
     private Func<string?>? _mediaFolder;
     private DialogTheme _look = new(true);
@@ -63,7 +64,21 @@ internal sealed class GalleryView : ScrollableControl
         _thumbs = thumbs;
         _catalogName = catalogName;
         _mediaFolder = mediaFolder;
-        _thumbs.Ready += _ => { if (!IsDisposed) Invalidate(); };
+        // Coalesce bursts of disk hits. During large-card scrolling even the last
+        // completion can occur mid-frame. Let the input queue drain before painting again.
+        _redraw.Tick += (_, _) => Flush();
+        _thumbs.Ready += _ =>
+        {
+            if (IsDisposed || !Visible) return;
+            if (thumbs.Pending || Environment.TickCount64 < _scrollUntil) _redraw.Start();
+            else Flush();
+        };
+
+        void Flush()
+        {
+            _redraw.Stop();
+            Invalidate();
+        }
     }
 
     public bool IsFlipped(string id) => _flipped.Contains(id);
@@ -301,8 +316,17 @@ internal sealed class GalleryView : ScrollableControl
 
     private int WidthOf(Graphics g, string text) => TextRenderer.MeasureText(g, text, Small, new(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
 
+    private int _lastTop;
+    private long _scrollUntil;
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (e.ClipRectangle.Contains(ClientRectangle)) _redraw.Stop();
+        if (_lastTop != AutoScrollPosition.Y)
+        {
+            _lastTop = AutoScrollPosition.Y;
+            if (!_list && Count > 0 && BandRect(Shown(0)).Width > ThumbnailCache.GalleryEdge)
+                _scrollUntil = Environment.TickCount64 + 40;
+        }
         base.OnPaint(e);
         if (Count <= 0)
         {
@@ -375,7 +399,19 @@ internal sealed class GalleryView : ScrollableControl
             }
             if (thumbBmp != null)
             {
-                RecordImageStrip.DrawAspectFit(g, thumbBmp, band);
+                if (band.Width <= ThumbnailCache.GalleryEdge)
+                    RecordImageStrip.DrawAspectFit(g, thumbBmp, band);
+                else
+                {
+                    // Large thumbnails are already sampled at 768 px. Avoid a bicubic pass
+                    // over each full image on every scroll, including partly visible rows.
+                    double ratio = Math.Min((double)band.Width / thumbBmp.Width, (double)band.Height / thumbBmp.Height);
+                    int w = Math.Max(1, (int)Math.Round(thumbBmp.Width * ratio)), h = Math.Max(1, (int)Math.Round(thumbBmp.Height * ratio));
+                    var mode = g.InterpolationMode;
+                    g.InterpolationMode = InterpolationMode.Bilinear;
+                    g.DrawImage(thumbBmp, band.X + (band.Width - w) / 2, band.Y + (band.Height - h) / 2, w, h);
+                    g.InterpolationMode = mode;
+                }
             }
             else
             {
@@ -472,7 +508,7 @@ internal sealed class GalleryView : ScrollableControl
         return path;
     }
 
-    protected override void Dispose(bool disposing) { if (disposing) DropFonts(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { _redraw.Dispose(); DropFonts(); } base.Dispose(disposing); }
 
     // ---- Accessibility ------------------------------------------------------------------------------------------------
 

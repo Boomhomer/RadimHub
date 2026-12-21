@@ -66,7 +66,7 @@ internal sealed partial class ArchivistWorkspace
         if (_catalog == null || _index?.Search.Find(collection.Cover) is not { } entry ||
             RecordImageStrip.ExtractSlots(entry.Item).FirstOrDefault(s => s.Role == "front") is not { } slot)
             return (null, "Titulní snímek není dostupný");
-        var (image, status, loading) = _thumbs!.GetOrRequest(_catalog.Name, _store.MediaFolder(_catalog.Name),
+        var (image, status, loading) = _thumbs!.GetOrRequest(_catalog.Name, _galleryFolder,
             slot.RelativePath, slot.EmbeddedDataUrl, 768);
         return (image, loading ? "Načítám…" : "Titulní snímek · " + RecordImageStrip.StatusText(status));
     }

@@ -40,11 +40,13 @@ internal sealed class RecordProfile : Panel
         _report = report;
         _heading.Font = _headingFont;
         _sheet.Controls.AddRange([_heading, _pages, _facts, _post, _tags]);
+        _tags.Visible = report != null;
         _tags.Paint += (_, e) => { if (_item != null && _index != null) DrawTags(e.Graphics, _tags.Width); };
         if (report != null) { report.Dock = DockStyle.None; _sheet.Controls.Add(report); }
         for (int i = 0; i < 2; i++)
         {
             int side = i;
+            _pictures[i].Name = "ProfileSide" + i;
             _pictures[i].SizeMode = PictureBoxSizeMode.Zoom;
             _pictures[i].Click += (_, _) => _zoom[side].PerformClick();
             _zoom[i].Name = "ProfileZoom" + i;

@@ -290,6 +290,7 @@ internal static partial class ArchivistTests
         string data = Environment.GetEnvironmentVariable(DataVariable)!, before = Path.Combine(evidence, "before-restart.txt");
         for (var folder = new DirectoryInfo(Path.GetDirectoryName(typeof(ArchivistTests).Assembly.Location)!); folder != null; folder = folder.Parent)
             if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
+        if (turn is 6 or 7) { AttachHeritage(evidence, turn); return; }
         Application.Idle += Idle;
         async void Idle(object? sender, EventArgs e)
         {

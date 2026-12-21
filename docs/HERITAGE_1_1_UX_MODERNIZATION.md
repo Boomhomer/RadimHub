@@ -341,4 +341,56 @@ HER-UX-01/02 dokončeno v `426bcd4`. **HER-UX-03** — katalog s vlastní lišto
 
 - PASS Release 7,11 s. HER-UX-04 ve skutečném Shellu při 1280 × 860 Light a 840 × 600 Dark, viz `native/her-{portfolio,members,wanted,compact,styles}-*.png`. Vizuálně ověřeny obálky, členové, návrat, kompaktní i velké WANTED, ⛪ a ★✿. Opraveno překreslení ostatních řádků definic při malování jedné položky.
 - PASS cíleně AR-05B kolekce a titulní člen, nerozhodnuté vazby, Wishlist včetně zdroje, hromadné změny, přejmenování/sloučení a vzhled. AR-05A-04 odmítnutí i potvrzení smazání PASS. Staré ovládání skrytých tlačítek ve scénářích odstranění a kolekcí bylo po změně navigace nedostupné. Ověření nyní používá Delete, vstup do profilu a nabídku obálky, kontroluje uložené pořadí i datové dopady.
-- HER-UX-05 mimo rozsah. Zbývá HER-UX-06 včetně úplné matice vzhledu, rychlého přepínání, výkonu a kandidáta (NOT RUN).
+- Checkpoint HER-UX-04 `2d76f09055b953539ae984f3458ad60d201e4527` ověřen na originu.
+
+**HER-UX-06 (kvalifikace, 3 000 záznamů vs. 1.0.0 a izolovaný kandidát) — HOTOVO.**
+
+#### 1. Splnění čtyř připomínek review
+1. **Spodní lišta mimo viewport:** V `GalleryView` má stránkovací a výběrová lišta vlastní prostor mimo posuvný obsah; ověřeno v katalogu, detailu kolekce i Hledám pro 100 % a 140 % v obou velikostech okna (poslední kartu lze celou odsunout nad lištu).
+2. **Hledám (Wishlist) sdílí měřítko galerie:** Ověřeno jak při 140 % (`her-wanted-*.png`), tak v kompaktnějším režimu 100 % (`her-compact-*.png`) včetně `WANTED` mimo snímek, zdroje a poznámky.
+3. **Nativní vykreslení ikon štítků ve WinForms:** Ověřeny běžné (`⛪`), dvourunové (`★✿`) i nedefinované/fallback (`• Vzorov`, `kostel`, `Litografie`) znaky v `her-gallery-*`, `her-profile-*` a `her-styles-*` s čitelným kontrastem.
+4. **Adaptivní rozložení 840 × 600:** Ověřeno na skutečných nativních snímcích kandidáta (`her-*-840-{Light,Dark}.png`): jedna karta na řádek, profil skládá líc a rub pod sebe (`her-reverse-840-*`), editor jednosloupcový se stále viditelným `Uložit`/`Zrušit` (`her-editor-840-*`).
+
+#### 2. Funkční, vizuální a kandidátní ověření (Release `win-x64`)
+- **Build `RadimHub.Tests` (Release):** **PASS** (0 varování, 0 chyb).
+- **Cílené regrese `HER-UX-03`, `HER-UX-04`, `AR-05A/05B`:** **PASS** (viz výše + opakované ověření nad finálním stavem HER-UX-06).
+- **Skutečný izolovaný kandidát (`artifacts/heritage-ux/candidate/RadimHub.Shell.exe`, spouštěč `artifacts/heritage-ux/run-candidate.cmd`):**
+  - Odmítnutí bez `RADIMHUB_AR09_ROOT`: **`ExitCode = 64`** (**PASS**).
+  - Běh 1 (`published/turn-6.txt`): **PASS** — všech 7 hlavních obrazovek v Light i Dark při `1280 × 860` a `840 × 600` (36 nativních snímků v `artifacts/heritage-ux/published/`), větší karty (`322 × 279` @ 100 %, `488 × 378` @ 140 %), detail snímku `ImageViewerForm` (`her-viewer.png`), chybějící/nepřiřazená média (`her-missing-P000006.png`, `her-missing-P000007.png`), 2 × 20 rychlých přepnutí během načítání profilu bez cizího snímku a s `0` drženými profilovými bitmapami po zavření, nezměněný `catalog.json` při čtení, zachování neznámého pole `extraField` po uložení.
+  - Běh 2 / restart (`published/turn-7.txt`): **PASS** — restart kandidáta ověřil trvalé uložení i zachování neznámého pole a `.candidate.lock` v `artifacts/heritage-ux/data`.
+  - Vizuální kontrola reprezentativních snímků provedena přímo nad skutečnými PNG kandidáta (`her-gallery-1280-Light`, `her-large-1280-Dark`, `her-profile-1280-Dark`, `her-editor-840-Light`, `her-portfolio-1280-Light`, `her-members-1280-Light`, `her-wanted-840-Dark`, `her-styles-1280-Dark`).
+
+#### 3. Reprezentativní výkon (3 000 syntetických záznamů, Release `win-x64`, `1280 × 860`, 100 % DPI, medián 3 běhů)
+
+Základ 1.0.0 měřen na čisté sestavě `426bcd4` (`artifacts/heritage-ux/base`); u 1.0.0 odpovídá `profile` postupnému otevření obou stran v `ImageViewerForm` a `collection` otevření téže kolekce ve filtrovaném katalogu.
+
+| Scénář | Metrika | Základ 1.0.0 (B) | Limit § 10 | Kandidát | Stav |
+|---|---|---:|---:|---:|---|
+| **100 % studená** | Otevření / filtr (ms) | 443,31 / 300,97 | 914,97 / 701,46 | **209,35 / 184,10** | **PASS** |
+| | Posuv p95 / kolekce p95 (ms) | 19,18 / 16,30 | 39,98 / 36,38 | **18,45 / 23,23** | **PASS** |
+| | Profil obě strany / kolekce (ms) | 236,47 / 158,82 | 604,71 / 488,23 | **141,96 / 264,63** | **PASS** |
+| | Špička priv. paměti (MiB) / LRU | 44,02 / 71 bm (21,5 MiB) | ≤ 172,02 / ≤ 240 bm, 96 MiB | **53,68 / 146 bm (36,2 MiB)** | **PASS** |
+| **100 % teplá** | Otevření / filtr / návrat (ms) | 100,41 / 108,98 / — | 400,62 / 413,47 / 208,98 | **84,51 / 125,43 / 152,86** | **PASS** |
+| | Posuv p95 / kolekce p95 (ms) | 17,27 / 11,80 | 37,59 / 30,75 | **24,67 / 24,30** | **PASS** |
+| | Profil / kolekce (ms) | 229,44 / 153,47 | 594,16 / 480,21 | **147,61 / 146,93** | **PASS** |
+| | Špička priv. paměti (MiB) | 5,61 | ≤ 133,61 | **1,18** | **PASS** |
+| **140 % studená** | Otevření / filtr (ms) | 368,66 / 295,34 | 802,99 / 693,01 | **347,98 / 216,11** | **PASS** |
+| | Posuv p95 / kolekce p95 (ms) | 16,48 / 11,17 | 36,60 / 29,96 | **12,61 / 12,56** | **PASS** |
+| | Profil obě strany / kolekce (ms) | 222,29 / 155,45 | 583,44 / 483,18 | **148,89 / 394,89** | **PASS** |
+| | Špička priv. paměti (MiB) / LRU | 41,68 / 63 bm (19,5 MiB) | ≤ 169,68 / ≤ 240 bm, 96 MiB | **157,01 / 66 bm (94,3 MiB)** | **PASS** |
+| **140 % teplá** | Otevření / filtr / návrat (ms) | 99,07 / 105,21 / — | 398,61 / 407,82 / 205,21 | **78,28 / 104,15 / 121,70** | **PASS** |
+| | Posuv p95 / kolekce p95 (ms) | 11,82 / 11,23 | 30,78 / 30,04 | **21,42 / 18,66** | **PASS** |
+| | Profil / kolekce (ms) | 220,76 / 148,50 | 581,14 / 472,75 | **133,01 / 142,02** | **PASS** |
+| | Špička priv. paměti (MiB) | 7,59 | ≤ 135,59 | **5,54** | **PASS** |
+
+Disková cache: `1,11 MiB` (100 %) a `1,55 MiB` (140 %) z limitu `256 MiB`. Výběr přes hranici 300 položek ověřen v každém běhu (`selection across page boundary`).
+
+#### 4. Neprovedené, převzaté a mimo rozsah
+- **HER-UX-05**, klikací filtr štítků, skrývání štítků, redesign statistik/mapy/tisku/nastavení: **MIMO ROZSAH**.
+- **Fyzické 150 % DPI** (zařízení běželo na 96 DPI / 100 %): **NOT RUN** (100 % DPI a 768 px hrana pro 140 % ověřeny nativně).
+- **10 000 záznamů**, ostrý katalog, skutečný NAS, fyzický tisk a plošná regrese celého RadimHubu: **NOT RUN** (dle § 10 / AGENTS.md až před samostatně schváleným vydáním 1.1.0; nedotčené části Backup V2/Mapy/Tisku/Statistik převzaty z 1.0.0).
+- **Známé odchylky od SVG maket:** Výběr příloh/stran v profilu je v rozbalovacím poli místo řady tlačítek; pod souhrnem profilu je zachován úplný čtecí výpis; tlačítka `Uložit`/`Zrušit` v editoru jsou pevně ukotvena dole; v hlavičce detailu kolekce je ID titulního záznamu místo opakovaného náhledu.
+- **Reprodukovatelnost důkazů (mimo Git):** `artifacts/heritage-ux/published/*.png` (36 snímků), `artifacts/heritage-ux/perf/{base,modern,large}.json` a `her-{before,after}-{100,140}.png`, spouštěč kandidáta `artifacts/heritage-ux/run-candidate.cmd`.
+
+#### 5. Autorský verdikt
+**GO pro nezávislé review a Radimovo praktické vyzkoušení izolovaného kandidáta `artifacts/heritage-ux/run-candidate.cmd`.** Práce je zastavena před merge do `main`, zvýšením verze na `1.1.0` a produkční publikací.

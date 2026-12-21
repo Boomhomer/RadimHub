@@ -31,6 +31,8 @@ internal static partial class ArchivistTests
         string? only = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--only=", StringComparison.Ordinal))?[7..];
         void Ui(string name, Action test) { if (only == null || name.Contains(only, StringComparison.Ordinal)) Run(name, test); }
         void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
+        if (only == "HER-UX-06-performance") Ui("HER-UX-06-performance", HeritagePerformance);
+        Ui("HER-UX-06-DPI", HeritageDpi);
         Ui("HER-UX-04: portfolio, collection, wishlist and tag definitions", HeritageCollections);
         Ui("HER-UX-03: catalogue, profile and editor", HeritagePages);
         Ui("AR-04A: one active card instead of the placeholder, own identity, unreleased version, a component of the backup", Registration);

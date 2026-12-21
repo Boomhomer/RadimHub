@@ -41,7 +41,7 @@ internal static partial class ArchivistTests
             cards.Add(item);
         }
         data["tagStyles"]!["Hory"] = JsonNode.Parse("""{"color":"#ffd590","textColor":"#513614","icon":"★✿"}""");
-        data["tagStyles"]!["Vzorov"] = JsonNode.Parse("""{"color":"#fff","textColor":"#fff","icon":"\\uE000"}""");
+        data["tagStyles"]!["Vzorov"] = JsonNode.Parse("""{"color":"#fff","textColor":"#fff","icon":"\uE000"}""");
         var groups = data["collections"]!.AsArray();
         groups[0]!["coverPostcardId"] = "P000001";
         groups[0]!["postcardIds"] = new JsonArray(cards.Take(count == 30 ? 12 : count).Reverse().Select(c => c!["id"]!.DeepClone()).ToArray());
@@ -89,6 +89,33 @@ internal static partial class ArchivistTests
         }
         for (int i = 30; i < count; i++) File.Copy(Path.Combine(root, i % 30 + ".jpg"), Path.Combine(root, i + ".jpg"));
         return path;
+    }
+
+    private static void HeritageDpi()
+    {
+        using var dpi = new SystemDpi(1.5f);
+        using var env = new Env();
+        using var session = new Session(env, size: new(1920, 1290));
+        string media = Path.Combine(env.Root, "media");
+        session.Import(HeritageFixture(media, 30), "Sbírka");
+        var view = session.View;
+        view.Store.SetMediaFolder("Sbírka", media);
+        view.Thumbnails!.ClearMemory();
+        Press(view, "ArchivistDismiss");
+        var gallery = view.Gallery;
+        view.Pick("P000001");
+        foreach (int percent in new[] { 100, 140 })
+        {
+            Find<FluentSlider>(view, "ArchivistCardSize").Value = percent;
+            session.Settle();
+            gallery.Refresh();
+            Pump(() => !view.Thumbnails.Pending);
+            Console.WriteLine($"emulated {gallery.DeviceDpi} dpi {percent}% {gallery.Shown(0).Size}");
+            Capture(session.Shell, $"her-dpi-{percent}");
+        }
+        Key(gallery, Keys.Enter);
+        Pump(() => Find<RecordProfile>(view,"RecordProfile").PictureCount == 2);
+        Capture(session.Shell, "her-dpi-profile");
     }
 
     private static void HeritageCollections()
