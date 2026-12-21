@@ -137,3 +137,22 @@ Celkem orientačně 27–48 hodin čisté práce. Plánovací odhad, nikoli gara
 
 ## Hranice
 Bez reálných uživatelských dat v testech, bez změny ID, R3/R4, formátu obrazových vazeb nebo architektury Backup V2. Pouze nezbytné kompatibilní rozšíření slovníku míst. Bez dalších funkcí. Cíle výkonu a odhad náročnosti jsou návrhové, příčina zpomalení dosud nezměřena. Plán není implementace ani povolení k vydání.
+
+---
+
+## Stav předání (implementace `feature/heritage-1.2`, worktree `D:\Projects\RadimHub-HER12`)
+
+### Výchozí audit a baseline měření (před změnami)
+- **Kompatibilita `placeDictionary` s 1.1.0:** `NativeCatalog.EditPlace()` i `NativeCatalog.Write` v 1.1.0 modifikují přímo existující `JsonObject` položky jen na klíčích `cz`, `de`, `aliases`; novou nepovinnou vlastnost `countryCode` tedy 1.1.0 beze ztráty zachovává (bude doloženo přímým round-trip testem v RV-07B).
+- **Výchozí výkon editoru (`HER-12-editor-perf`, Release `win-x64`, 3 000 záznamů, `1280 × 860`, 100 % DPI, medián 3 běhů):**
+  - První otevření po startu modulu: **`692,14 ms`** (`[556,62; 692,14; 733,76]`) — nad cílem `≤ 500 ms`.
+  - Opakované otevření: **`531,37 ms`** (`[430,61; 531,37; 567,27]`) — nad cílem `≤ 200 ms`.
+
+### Checkpoint A – Galerie a interakce (HOTOVO)
+- **RV-04A (Katalogové karty):** ID jako hlavní tučný nadpis, volitelný vlastní název jako druhý řádek bez rezervovaného prostoru při prázdném názvu, metadata bez duplicitního ID, zachované štítky; jednotně katalog, kolekce, Wishlist i režim seznamu (`GalleryView.cs`).
+- **RV-04B (Generátor názvů):** `BulkPlan.TitleOf` modernizován na přirozený popis z místa, motivu/typu a období bez ID, podtržítek a technických kódů (vč. převodu `pre1945`/`post1945`); společný pro editor („Navrhnout název“ s potvrzením přepsání, dostupný i u nových záznamů) i hromadné úpravy; přidána detekce `BulkPlan.IsLegacyGeneratedTitle`; R3 beze změny (`BulkEdit.cs`, `RecordEditor.cs`, `ArchivistWorkspace.Editing.cs`).
+- **RV-08 (Dialog R3):** Vybrané záznamy první a předvolené při nenulovém výběru, jinak Celý katalog, z detailu Aktuální záznam; všechny rozsahy zobrazují počty (`RenameImagesDialog.cs`, `ArchivistWorkspace.cs`).
+- **RV-10 (Zrušení výběru):** Stávající počítadlo `ArchivistSelected` a tlačítko `ArchivistClearSelection` viditelné v liště galerie u všech pohledů, `Esc` v kontextu galerie ruší výběr napříč stránkami (`ArchivistWorkspace.Gallery.cs`, `ArchivistWorkspace.cs`).
+- **RV-12 (Interakce karet, R-12):** Jednoklik (opožděný o `SystemInformation.DoubleClickTime`) otevírá zvětšený náhled `ImageViewerForm`, dvojklik a `Enter` otevírají profil; čekající akce se ruší při změně kontextu, klávese, pravém kliku, checkboxu a přepínači stran (`GalleryView.cs`, `ArchivistWorkspace.Gallery.cs`).
+- **Testy Checkpointu A (Release `win-x64`):** `HER-12-A` (**PASS**), `HER-UX` (**6/6 PASS**), `AR-05B: bulk changes` (**PASS**), `AR-05B: parts` (**PASS**), `AR-05B: the pages` (**PASS**); 0 varování.
+- **Zbývající kroky:** Checkpoint B (`RV-07B`, `RV-07A`, `RV-05`, `RV-06`), Checkpoint C (`RV-09`, `RV-11`), společná kvalifikace a izolovaný kandidát.
