@@ -292,6 +292,7 @@ internal static partial class ArchivistTests
             if (Directory.Exists(Path.Combine(folder.FullName, "migration", "archivist", "fixtures"))) { _fixtures = Path.Combine(folder.FullName, "migration", "archivist", "fixtures"); break; }
         if (turn is 6 or 7) { AttachHeritage(evidence, turn); return; }
         if (turn == 12) { AttachHer12Shots(evidence); return; }
+        if (turn == 13) { AttachHerDetailShots(evidence); return; }
         Application.Idle += Idle;
         async void Idle(object? sender, EventArgs e)
         {

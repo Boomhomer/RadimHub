@@ -191,7 +191,7 @@ internal static partial class ArchivistTests
             Key(gallery, Keys.Control | Keys.Home); Key(gallery, Keys.Shift | Keys.Right); Key(gallery, Keys.Shift | Keys.Right); Check(At() == 2 && view.Selection.Count == 3, "Shift extends");
             Key(gallery, Keys.Control | Keys.Space); Check(view.Selection.Count == 2 && !view.Selection.Contains("P000003"), "Ctrl+Space");
             Key(gallery, Keys.Control | Keys.A); Check(view.Selection.Count == 650, "Ctrl+A"); Key(gallery, Keys.Escape); Check(view.Selection.Count == 0, "Esc");
-            Key(gallery, Keys.Enter); Check(view.Profile.Sheet.Focused, "Enter goes to the detail"); gallery.Focus();
+            Key(gallery, Keys.Enter); Check(view.Profile.Info.Focused, "Enter goes to the detail"); gallery.Focus();
 
             // The mouse: one, a range, one more; a double click opens.
             void Click(int index, int wParam = 1) { var place = gallery.Shown(index); SendMessage(gallery.Handle, 0x0201, wParam, (place.Y + place.Height / 2) << 16 | place.X + place.Width / 2); SendMessage(gallery.Handle, 0x0202, 0, (place.Y + place.Height / 2) << 16 | place.X + place.Width / 2); Application.DoEvents(); }
@@ -207,7 +207,7 @@ internal static partial class ArchivistTests
             // A narrow window shows one of both, Enter and the button change them.
             session.Shell.Size = session.Shell.MinimumSize; Application.DoEvents();
             Check(gallery.Visible && !DetailShown(view) && gallery.Columns >= 2, "narrow: gallery");
-            Key(gallery, Keys.Enter); Check(!gallery.Visible && DetailShown(view) && view.Profile.Sheet.Focused && Find<FluentButton>(view, "ArchivistBack").Visible, "narrow: detail");
+            Key(gallery, Keys.Enter); Check(!gallery.Visible && DetailShown(view) && view.Profile.Info.Focused && Find<FluentButton>(view, "ArchivistBack").Visible, "narrow: detail");
             Find<FluentButton>(view, "ArchivistBack").PerformClick(); Check(gallery.Visible && gallery.Focused && At() == 2, "narrow: back");
             session.Shell.Size = new(1180, 780); Application.DoEvents(); Check(gallery.Visible && DetailShown(view) && !Find<FluentButton>(view, "ArchivistBack").Visible, "wide again");
 

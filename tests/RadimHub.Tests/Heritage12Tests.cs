@@ -254,12 +254,12 @@ internal static partial class ArchivistTests
         Key(view.Gallery, Keys.Enter);
         session.Settle();
         var profile = Find<RecordProfile>(view, "RecordProfile");
-        var side0 = Find<PictureBox>(profile, "ProfileSide0");
-        var side1 = Find<PictureBox>(profile, "ProfileSide1");
-        Check(side0.Visible && !side1.Visible, $"RV-05: missing back must not occupy half the canvas (side0={side0.Visible}, side1={side1.Visible})");
-        Check(Find<Label>(profile, "ProfileEyebrow").Text.StartsWith("P000001", StringComparison.Ordinal), $"RV-05: Hero header leads with ID, got '{Find<Label>(profile, "ProfileEyebrow").Text}'");
-        Check(!All(profile).OfType<ScrollableControl>().Any(c => c.VerticalScroll.Visible) && !All(profile).OfType<TextBoxBase>().Any(), "RV-05: the profile has the only vertical scroll bar");
-        Check(Find<FluentButton>(view, "ArchivistDeleteRecordButton").Visible && Find<FluentButton>(view, "ArchivistDeleteRecordButton").Enabled, "RV-05: Delete button accessible in profile");
+        // HER-DETAIL: the cards of the stage instead of the picture boxes, the badges of the header, Delete in •••.
+        int cards = profile.Stage.Cards.Count(c => c.Visible);
+        Check(cards == 1 && profile.Stage.Prompt.Visible && profile.Stage.Prompt.Width < profile.Stage.Cards[0].Width / 2, $"RV-05: missing back must not occupy half the canvas (cards={cards}, prompt={profile.Stage.Prompt.Bounds})");
+        Check(profile.Info.Head.AccessibleDescription!.Contains("ID P000001", StringComparison.Ordinal), $"RV-05: the header names the ID, got '{profile.Info.Head.AccessibleDescription}'");
+        Check(!All(profile).OfType<ScrollableControl>().Any(c => c != profile.Scroller && c.VerticalScroll.Visible) && !All(profile).OfType<TextBoxBase>().Any(), "RV-05: the profile has the only vertical scroll bar");
+        Check(Offers(view, "ProfileDelete"), "RV-05: Delete accessible in the detail");
         Press(view, "ArchivistBack");
         session.Settle();
     }

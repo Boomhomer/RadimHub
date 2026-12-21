@@ -210,11 +210,11 @@ internal static partial class ArchivistTests
             Key(gallery, Keys.Enter);
             Pump(() => profile.PictureCount == 2, "front/back decode");
             Capture(session.Shell, $"her-profile-{size.Width}");
-            var pages = Find<FluentComboBox>(profile, "ProfilePages");
-            Check(pages.Items.Count == 2, "component page");
-            pages.SelectedIndex = 1;
+            // HER-DETAIL: the parts of the record are tiles under the pictures instead of a list.
+            Check(profile.Stage.Views.Count == 2 && profile.Stage.Tiles.Count == 2, "component page");
+            profile.Stage.Go(1);
             Pump(() => profile.PictureCount == 1);
-            pages.SelectedIndex = 0;
+            profile.Stage.Go(0);
             Pump(() => profile.PictureCount == 2);
             view.StartEdit();
             Application.DoEvents();

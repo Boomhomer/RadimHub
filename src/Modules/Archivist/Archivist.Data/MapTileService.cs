@@ -13,6 +13,13 @@ public interface IMapTileProvider : IDisposable
     Task<byte[]?> GetTileAsync(int z, int x, int y, CancellationToken token = default);
 }
 
+/// <summary>A provider that can also answer from what it already has, without any request (HER-DETAIL: the small map of a record).</summary>
+public interface IMapTileCache
+{
+    /// <summary>The tile from the disk cache, also an expired one, or null. Never asks the server.</summary>
+    byte[]? CachedTile(int z, int x, int y);
+}
+
 /// <summary>
 /// OpenStreetMap tile client compliant with the OSM Tile Usage Policy (AR-06B-02, RV-03):
 /// - Fixed application User-Agent, no Referer header.
@@ -24,7 +31,7 @@ public interface IMapTileProvider : IDisposable
 ///   their metadata and regenerated; a server that keeps sending a corrupt tile is asked again only after a growing pause.
 /// - Offline degradation returns valid stale tiles or null.
 /// </summary>
-public sealed class OsmMapTileService : IMapTileProvider
+public sealed class OsmMapTileService : IMapTileProvider, IMapTileCache
 {
     public const string UserAgentProduct = "RadimNexus-Heritage";
     public static readonly string UserAgentVersion = typeof(OsmMapTileService).Assembly.GetName().Version!.ToString(3);
@@ -65,6 +72,17 @@ public sealed class OsmMapTileService : IMapTileProvider
     /// <summary>Reads and decodes on a worker thread, whatever thread asks.</summary>
     public Task<byte[]?> GetTileAsync(int z, int x, int y, CancellationToken token = default) =>
         token.IsCancellationRequested ? Task.FromResult<byte[]?>(null) : Task.Run(() => GetTileCoreAsync(z, x, y, token), CancellationToken.None);
+
+    public byte[]? CachedTile(int z, int x, int y)
+    {
+        if (z < GeoMath.MinZoom || z > GeoMath.MaxZoom) return null;
+        int maxIndex = 1 << z;
+        if (y < 0 || y >= maxIndex) return null;
+        x = ((x % maxIndex) + maxIndex) % maxIndex;
+        string file = Path.Combine(_cacheRoot, z.ToString(CultureInfo.InvariantCulture), x.ToString(CultureInfo.InvariantCulture), $"{y}.png");
+        try { return ReadCached(file, file + ".meta.json", _clock(), out _, out _); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     private async Task<byte[]?> GetTileCoreAsync(int z, int x, int y, CancellationToken token)
     {

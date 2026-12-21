@@ -139,6 +139,16 @@ internal sealed class MapView : UserControl
 
     public void CancelPendingWork() => _canvas.CancelTileRequests();
 
+    /// <summary>HER-DETAIL „Na mapě“: the record in the middle of the map with its card, as when its point is clicked.</summary>
+    internal bool ShowRecord(string recordId)
+    {
+        if (_index?.Search.Find(recordId) is not { } entry || !entry.HasGps || entry.Item.Position is not { } at) return false;
+        var marker = new MapMarker(entry.Id, at.Latitude, at.Longitude, entry.Item.ViewHeading, entry.Item.ViewFov, entry.Item.ViewRange, CatalogText.Title(entry.Item));
+        _canvas.CenterOn(at.Latitude, at.Longitude, Math.Max(_canvas.ZoomLevel, 15));
+        OnMarkersSelected([marker]);
+        return true;
+    }
+
     private void ClearSelection()
     {
         _selectedEntry = null;

@@ -180,18 +180,18 @@ internal static partial class ArchivistTests
             session.Import(env.Copy("typical.json"), "Sbírka");
             var view = session.View;
             ModuleNavigationItem wishlist = Find<ModuleNavigationItem>(view, "ArchivistNavWishlist"), all = Find<ModuleNavigationItem>(view, "ArchivistNavCatalog");
-            view.Pick("P000001"); Check(!Find<Control>(view, "ArchivistAcquired").Visible && !Find<Control>(view, "ArchivistSource").Visible, "commands of a record that is not wanted");
+            view.Pick("P000001"); Check(!Find<Control>(view, "ArchivistAcquired").Visible && !Offers(view, "ProfileSource"), "commands of a record that is not wanted");
             view.Navigate(true); wishlist.PerformClick(); Answered(session);
             Check(view.Gallery.Visible && wishlist.IsSelected && !all.IsSelected && view.Selection.Results.Select(r => r.Id).SequenceEqual(["P000007"]) && view.Selection.Current == "P000007", "the Wishlist");
             Uri? opened = null; view.OpenLink = link => opened = link;
             Key(view.Gallery, Keys.Enter);
-            Press(view, "ArchivistSource"); Check(opened?.AbsoluteUri == "https://example.org/nabidka?id=1&x=2", "source " + opened);
+            Menu(view.BuildRecordMenu()!, "ProfileSource"); Check(opened?.AbsoluteUri == "https://example.org/nabidka?id=1&x=2", "source " + opened);
             // The fields in the form; an address that is no web page is stored but never opened.
             view.StartEdit();
             Check(Input<CheckBox>(session, "wishlist").Checked && Input<TextBox>(session, "wishlistSourceUrl").Text.StartsWith("https://", StringComparison.Ordinal), "fields");
             Input<TextBox>(session, "wishlistNote").Text = "Žádaná cena 120 Kč"; Input<TextBox>(session, "wishlistSourceUrl").Text = "file:///C:/Windows/notepad.exe";
             session.Await(view.SaveDraft());
-            Check(!Find<Control>(view, "ArchivistSource").Visible && ArchivistWorkspace.SourceOf(view.Selection.Results[0].Item) == null && Told(view).Contains("Žádaná cena 120 Kč", StringComparison.Ordinal), "a local address is offered to open");
+            Check(!Offers(view, "ProfileSource") && ArchivistWorkspace.SourceOf(view.Selection.Results[0].Item) == null && Told(view).Contains("Žádaná cena 120 Kč", StringComparison.Ordinal), "a local address is offered to open");
             var before = Stored(env, "Sbírka");
             Press(view, "ArchivistAcquired"); session.Settle();
             string changes = string.Join(' ', Differences(before, Stored(env, "Sbírka")).Split(' ').Where(d => !d.EndsWith("/updatedAt", StringComparison.Ordinal)));
