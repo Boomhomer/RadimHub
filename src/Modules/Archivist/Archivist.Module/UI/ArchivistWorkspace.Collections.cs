@@ -109,10 +109,13 @@ internal sealed partial class ArchivistWorkspace
         if (_collectionId == null) return;
         _collectionId = null;
         _selection.Reset();
-        ShowResults(_catalogResults, null, _catalogCurrent);
+        IReadOnlyList<CatalogEntry> results = _index != null ? _index.Search.Run(_query) : _catalogResults;
+        string? current = _catalogCurrent != null && results.Any(e => e.Id == _catalogCurrent) ? _catalogCurrent : null;
+        ShowResults(results, null, current);
         _selection.Select(_catalogSelection.Where(id => _selection.IndexOf(id) >= 0));
         _catalogResults = [];
         _catalogSelection = [];
+        _catalogCurrent = null;
         ShowFoot();
     }
 

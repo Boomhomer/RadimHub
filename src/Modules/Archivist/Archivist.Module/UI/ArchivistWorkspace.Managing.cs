@@ -305,7 +305,7 @@ internal sealed partial class ArchivistWorkspace
 
     private CollectionInfo? PickCollection(string title, string ok, string hint, IReadOnlyList<PickCollectionDialog.Choice> choices, out bool created)
     {
-        using var dialog = new PickCollectionDialog(_look, title, hint, choices, ok, _query.InCollections is [var only] ? only : null);
+        using var dialog = new PickCollectionDialog(_look, title, hint, choices, ok, Collection?.Id ?? (_query.InCollections is [var only] ? only : null));
         var result = Ask(dialog);
         created = result == DialogResult.OK && dialog.Chosen is { Collection: null };
         return result == DialogResult.OK ? dialog.Chosen?.Collection : null;

@@ -62,14 +62,16 @@ internal static partial class ArchivistTests
         view.Gallery.Invalidate();
         Application.DoEvents();
 
-        // Wait for thumbnails to load asynchronously
-        Pump(() => view.Thumbnails!.CachedBitmapCount >= 2);
-        Check(view.ImageStrip.Visible && view.ImageStrip.Slots.Count == 3, $"detail strip shows front+back+component (got {view.ImageStrip.Slots.Count})");
+        // Wait for gallery front thumbnail to load asynchronously (HER-UX-03 hides the side strip while the gallery is open)
+        Pump(() => view.Thumbnails!.CachedBitmapCount >= 1);
+        Check(view.ImageStrip.Slots.Count == 3, $"detail strip shows front+back+component (got {view.ImageStrip.Slots.Count})");
 
         // Front/Back flip on gallery card (P-04)
         Check(!view.Gallery.IsFlipped("P000001"), "starts on front");
         view.Gallery.ToggleFlip("P000001");
         Check(view.Gallery.IsFlipped("P000001"), "flipped to back");
+        view.Gallery.Refresh();
+        Pump(() => view.Thumbnails!.CachedBitmapCount >= 2);
         view.Gallery.ToggleFlip("P000001");
 
         // Open full-size ImageViewerForm, test zoom & slot switch & rapid reopen/close

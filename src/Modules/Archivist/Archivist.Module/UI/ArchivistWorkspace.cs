@@ -458,7 +458,7 @@ internal sealed partial class ArchivistWorkspace : UserControl
     {
         bool same = _catalog?.Name == done.Open.Name, changed = _query != done.Query && same;
         (_catalog, _index) = (done.Open, done.Index);
-        if (!same) { _collectionId = null; _catalogResults = []; _catalogSelection = []; _place = Place.Catalog; _paneOpen = _warningsOnly = false; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
+        if (!same) { _collectionId = null; _catalogResults = []; _catalogSelection = []; _catalogCurrent = null; _place = Place.Catalog; _paneOpen = _warningsOnly = false; _aside = _origin = null; _query = done.Query; _selection.Reset(); _gallery.ResetFlips(); _thumbs?.ClearMemory(); }
         ShowDiagnostics();
         ShowMedia();
         _filters.Fill(done.Index.Search);

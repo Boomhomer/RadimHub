@@ -162,7 +162,7 @@ internal sealed partial class ArchivistWorkspace
         // A filter chosen before the typed text was asked takes the text along; taking everything off does not.
         if (_typing.Enabled && query.Search == _query.Search && query.Active.Count > 0) query = query with { Search = _search.Text.Trim() };
         _typing.Stop();
-        _aside = null;
+        if (!_paneOpen) _aside = null;
         if (_notice.Visible && _noticeText.Tag is false) ShowNotice(null); // what was said about the last operation is read by now
         _query = query;
         ShowQuery();
@@ -214,6 +214,13 @@ internal sealed partial class ArchivistWorkspace
     private void ShowResults(IReadOnlyList<CatalogEntry> results, int? page, string? goTo = null)
     {
         var collection = Collection;
+        if (_collectionId != null && collection == null)
+        {
+            _collectionId = null;
+            _catalogResults = [];
+            _catalogSelection = [];
+            _catalogCurrent = null;
+        }
         if (collection != null)
         {
             _catalogResults = results;
@@ -222,7 +229,16 @@ internal sealed partial class ArchivistWorkspace
         _gallery.SetScope(_index!, collection == null && _query.Wanted == true, collection != null);
         _selection.Show(results);
         _selection.Go(goTo);
-        _aside = !_paneOpen && goTo != null && _selection.IndexOf(goTo) < 0 ? goTo : null;
+        if (_paneOpen)
+        {
+            string? keep = goTo ?? _aside;
+            _aside = keep != null && _index!.Search.Find(keep) != null ? keep : null;
+            if (ShownEntry == null) { _paneOpen = false; _origin = null; }
+        }
+        else
+        {
+            _aside = goTo != null && _selection.IndexOf(goTo) < 0 && _index!.Search.Find(goTo) != null ? goTo : null;
+        }
         _gallery.Show(collection != null ? "Kolekce je prázdná. Přidejte záznamy přes Členství." : _index!.Records == 0 ? "Katalog je zatím prázdný." : "Hledání a filtrům neodpovídá žádný záznam.\nUpravte podmínky nebo je zrušte tlačítkem Zrušit vše.", page);
         ShowFoot();
         ShowToggle();
@@ -233,6 +249,8 @@ internal sealed partial class ArchivistWorkspace
 
     /// <summary>The record of the detail. Right after a save it may be one that the filters hide from the gallery.</summary>
     private CatalogEntry? ShownEntry => _index?.Search.Find(_aside ?? _selection.Current);
+    internal string? ShownId => ShownEntry?.Id;
+    internal bool PaneOpen => _paneOpen;
     private string? _aside;
 
     internal void Pick(string id, bool toggle = false, bool range = false)
@@ -263,10 +281,12 @@ internal sealed partial class ArchivistWorkspace
         _back.Focus();
     }
 
-    private void Browse(int delta)
+    internal void Browse(int delta)
     {
         if (Blocked || !_paneOpen) return;
-        int next = _selection.IndexOf(ShownEntry?.Id) + delta;
+        int at = _selection.IndexOf(ShownEntry?.Id);
+        if (at < 0) return;
+        int next = at + delta;
         if (next < 0 || next >= _selection.Results.Count) return;
         _aside = _selection.Results[next].Id;
         ShowDetail();

@@ -32,6 +32,9 @@ internal static partial class ArchivistTests
         void Ui(string name, Action test) { if (only == null || name.Contains(only, StringComparison.Ordinal)) Run(name, test); }
         void Run(string name, Action test) => run(name, () => { using var context = new RadimNexusTests.UiContext(); test(); });
         if (only == "HER-UX-06-performance") Ui("HER-UX-06-performance", HeritagePerformance);
+        Ui("HER-UX-RV-01: profile context after edit, filter hide, order change, cancel and draft guard", HeritageRv01ProfileEditContext);
+        Ui("HER-UX-RV-02: browse guard outside results, boundaries, collection and wishlist", HeritageRv02BrowseGuard);
+        Ui("HER-UX-RV-03: collection context, mutations, deletion, cover change and catalog restore", HeritageRv03CollectionContext);
         Ui("HER-UX-06-DPI", HeritageDpi);
         Ui("HER-UX-04: portfolio, collection, wishlist and tag definitions", HeritageCollections);
         Ui("HER-UX-03: catalogue, profile and editor", HeritagePages);

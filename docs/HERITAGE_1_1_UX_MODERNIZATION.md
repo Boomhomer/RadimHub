@@ -394,3 +394,46 @@ Disková cache: `1,11 MiB` (100 %) a `1,55 MiB` (140 %) z limitu `256 MiB`. Výb
 
 #### 5. Autorský verdikt
 **GO pro nezávislé review a Radimovo praktické vyzkoušení izolovaného kandidáta `artifacts/heritage-ux/run-candidate.cmd`.** Práce je zastavena před merge do `main`, zvýšením verze na `1.1.0` a produkční publikací.
+
+---
+
+### HER-UX-REVIEW-FIX (cílené opravy po statickém review a autorská kontrola diffu)
+
+Výchozí stav: větev `feature/heritage-modernization`, checkpoint `0f37d6021519cfc0bd091189c581d53d3ad3b768`, základ `main` `1043061`.
+
+#### 1. Stav nálezů RV-01 až RV-03
+
+| Nález | Stav | Příčina | Oprava | Dotčené soubory a testy |
+|---|---|---|---|---|
+| **RV-01 – Kontext profilu po editaci** | **CONFIRMED / FIXED** | V `ShowResults()` bylo `_aside` nastaveno jen při `!_paneOpen`; při uložení z otevřeného profilu záznamu, který přestal odpovídat filtru, spadlo `_aside` na `null` a profil tiše přepnul na jiný záznam (`_selection.Current`), navíc se nezobrazilo upozornění o skrytí filtrem (`if (_aside != null)`). V `CloseEditor()` přepsalo zrušení nového konceptu (`id == null`) platné `_aside` na `null`. V `Ask()` nulovalo `_aside` i při otevřeném profilu. | V `ShowResults()` při `_paneOpen` zachováváme `goTo ?? _aside`, pokud záznam stále existuje v `_index`, a při `ShownEntry == null` profil čistě zavřeme. V `SaveDraft()` zobrazujeme upozornění dle `_selection.IndexOf(done.Id) < 0`. V `CloseEditor()` zachováváme platné `_aside` při zrušení nového konceptu. V `Ask()` nulujeme `_aside` jen při `!_paneOpen`. | `ArchivistWorkspace.Gallery.cs`, `ArchivistWorkspace.Editing.cs`; test `HER-UX-RV-01` (**PASS**). |
+| **RV-02 – Navigace mimo výsledky** | **CONFIRMED / FIXED** *(obranná kontrola)* | V `Browse(int delta)` se počítalo `int next = _selection.IndexOf(ShownEntry?.Id) + delta;` bez kontroly `at < 0`. Při `at == -1` by přímé volání `Browse(+1)` skočilo na `Results[0]`. Tlačítka `ProfilePrevious` a `ProfileNext` jsou už v `RefreshProfile()` při `at < 0` zakázaná, takže přes UI tlačítka nebyla cesta dosažitelná; šlo o chybějící obrannou kontrolu pro přímé/budoucí volající. | Doplněna explicitní kontrola `int at = _selection.IndexOf(ShownEntry?.Id); if (at < 0) return;` před výpočtem `next`. | `ArchivistWorkspace.Gallery.cs`; test `HER-UX-RV-02` (**PASS**). |
+| **RV-03 – Kontext kolekce** | **CONFIRMED / FIXED** | `LeaveCollection()` předávalo do `ShowResults()` uložené `_catalogResults` bez přepočtu vůči aktuálnímu `_index` a `_query`, nečistilo `_catalogCurrent` a mohlo předat smazané `_catalogCurrent` jako `goTo` (únik neexistujícího ID do `_aside`). Při přepnutí katalogu (`!same` v `ShowCatalog()`) se navíc nečistily `_catalogCurrent`, `_aside` a `_origin`. Chyběl úklid `_collectionId`, pokud otevřená kolekce přestala existovat. | `LeaveCollection()` přepočítává čerstvé výsledky přes `_index.Search.Run(_query)`, ověřuje existenci `_catalogCurrent` v čerstvých výsledcích a vždy nuluje `_catalogCurrent = null`. `ShowResults()` uklízí neexistující `_collectionId`. `ShowCatalog(!same)` nuluje `_catalogCurrent`, `_aside` a `_origin`. `PickCollection()` předvybírá otevřenou `Collection?.Id`. | `ArchivistWorkspace.Collections.cs`, `ArchivistWorkspace.Gallery.cs`, `ArchivistWorkspace.cs`, `ArchivistWorkspace.Managing.cs`; test `HER-UX-RV-03` (**PASS**). |
+
+#### 2. Doplňková autorská kontrola celého diffu (`1043061..HEAD`)
+
+*(Autorská kontrola, nenahrazuje nezávislé review.)*
+
+- **Životní cyklus bitmap a rušení asynchronních požadavků:** `RecordProfile` (generační čítač, zrušení `_pending`, deterministický `Dispose` v `Release()` i `finally` v `LoadSide`), `ThumbnailManager` (LRU 240 / 96 MiB dle skutečných rozměrů, `Dispose` vyřazených/zrušených bitmap, dekódování mimo `Paint`), `GalleryView._redraw.Dispose()` — bez zjištěných vad.
+- **Přepínání katalogů:** nalezen a opraven chybějící reset `_catalogCurrent`, `_aside` a `_origin` v `ShowCatalog(!same)` (`ArchivistWorkspace.cs`), pokryto testem `HER-UX-RV-03`.
+- **Zastaralé aserce v dřívějších testech po HER-UX-03/04:** `ArchivistWorkflowTests.WorkflowLayout()` kontroloval výšku skrytého `ManagerView.Detail` na stránce Kolekce (nahrazeno `CollectionPortfolio`) a `ArchivistImageTests.ImageGalleryViewerAndWorkflow()` předpokládal viditelný boční `_imageStrip` v režimu galerie; obě aserce aktualizovány na schválené chování HER-UX-03/04 bez oslabení datových či funkčních kontrol.
+
+#### 3. Výsledky cíleného ověření (Release `win-x64`)
+
+- **Build `RadimHub.Tests` (Release):** **PASS** (0 varování, 0 chyb).
+- **`--archivist --only=HER-UX`:** **6/6 PASS** (`HER-UX-RV-01`, `HER-UX-RV-02`, `HER-UX-RV-03`, `HER-UX-06-DPI`, `HER-UX-04`, `HER-UX-03`).
+- **`--archivist --only=AR-05A-03` (editor, koncepty, neobvyklé záznamy, selhání zápisu):** **5/5 PASS**.
+- **`--archivist --only=AR-05A-04` (mazání):** **1/1 PASS**.
+- **`--archivist --only=AR-05B` (kolekce, Wishlist, hromadné úpravy, koncepty, štítky, místa, součásti/strany, rozvržení):** **9/9 PASS**.
+- **`--archivist --only=AR-06A: gallery thumbnails` (náhledy, líc/rub, prohlížeč, zakládání z obrázků, diagnostika, R3, ochrana konceptu):** **1/1 PASS**.
+- **Výkon 3 000 záznamů a 36 vizuálních snímků:** **PŘEVZATO z HER-UX-06 (`0f37d60`)** — opravy nemění obrazovou vrstvu, dekódování, cache, vykreslování ani rozložení obrazovek.
+- **Fyzické 150 % DPI, 10 000 záznamů, plošná regrese, ostrý katalog / NAS:** **NOT RUN** (mimo rozpočet opravné etapy).
+
+#### 4. Izolovaný kandidát (`artifacts/heritage-ux/candidate/RadimHub.Shell.exe`)
+
+- Přestaven v Release `win-x64` s `-p:ArchivistCandidate=true -p:ArchivistCandidateRoot=D:\Projects\RadimHub\artifacts\heritage-ux\data`, spouštěč `artifacts/heritage-ux/run-candidate.cmd` zachován.
+- Odmítnutí bez `RADIMHUB_AR09_ROOT`: **`ExitCode = 64`** (**PASS**).
+- Start #1 s izolovaným profilem: okno `RadimNexus · Heritage AR-09 · izolovaný profil`, `.candidate.lock` ověřen, čisté ukončení **`ExitCode = 0`** (**PASS**).
+- Restart #2 s izolovaným profilem: `.candidate.lock` ověřen, čisté ukončení **`ExitCode = 0`** (**PASS**).
+
+#### 5. Autorský verdikt po HER-UX-REVIEW-FIX
+**GO pro opakované nezávislé review a praktické vyzkoušení kandidáta `artifacts/heritage-ux/run-candidate.cmd`.** Zastaveno před merge do `main`, změnou verzí komponent a produkční publikací.

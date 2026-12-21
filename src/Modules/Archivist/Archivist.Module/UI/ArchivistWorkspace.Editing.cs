@@ -82,7 +82,11 @@ internal sealed partial class ArchivistWorkspace
         _editor.Visible = false;
         _editor.End();
         // Back to the detail of what was edited, even if the filters have hidden it meanwhile.
-        if (_paneOpen) _aside = id;
+        if (_paneOpen)
+        {
+            if (id != null && _index?.Search.Find(id) != null) _aside = id;
+            else if (_aside != null && _index?.Search.Find(_aside) == null) _aside = null;
+        }
         else if (id != null && _index?.Search.Find(id) != null) { _selection.Go(id); _aside = _selection.IndexOf(id) < 0 ? id : null; _gallery.SelectionMoved(); }
         ShowDetail();
         ShowState();
@@ -133,7 +137,7 @@ internal sealed partial class ArchivistWorkspace
             _editor.Lock(false);
             CloseEditor();
             ShowCatalog(done.Loaded, done.Id);
-            if (_aside != null) ShowNotice("Záznam je uložený, ale neodpovídá hledání nebo filtrům. V galerii se ukáže po jejich zrušení.", error: false);
+            if (_selection.IndexOf(done.Id) < 0) ShowNotice("Záznam je uložený, ale neodpovídá hledání nebo filtrům. V galerii se ukáže po jejich zrušení.", error: false);
         });
         if (saved || IsDisposed) return saved;
         _editor.Lock(false);

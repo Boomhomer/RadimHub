@@ -229,4 +229,279 @@ internal static partial class ArchivistTests
             gallery.AutoScrollPosition = Point.Empty;
         }
     }
+
+    private static void HeritageRv01ProfileEditContext()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        string media = Path.Combine(env.Root, "media");
+        session.Import(HeritageFixture(media, 12), "Sbírka");
+        var view = session.View;
+        var gallery = view.Gallery;
+        var search = Find<FluentTextBox>(view, "ArchivistSearch");
+        var earlier = Find<FluentButton>(view, "ProfilePrevious");
+        var later = Find<FluentButton>(view, "ProfileNext");
+
+        // 1. Filter to records matching "Most přes údolí" (P000003 and P000009), open profile on P000003.
+        search.Text = "Most přes údolí";
+        Key(search, Keys.Enter);
+        Answered(session);
+        Check(gallery.Count == 2 && gallery[0].Id == "P000003", $"filtered count {gallery.Count}");
+        view.Pick("P000003");
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        Check(view.PaneOpen && view.ShownId == "P000003", "profile opened on P000003");
+
+        // 2. Edit title so P000003 no longer matches "Most přes údolí" and save from open profile.
+        view.StartEdit();
+        Find<FluentTextBox>(view.Editor, "ArchivistEdit.title").Text = "Krajina bez shody";
+        var save1 = view.SaveDraft();
+        session.Await(save1);
+        Check(save1.Result, "save from profile succeeded");
+        Check(view.PaneOpen && view.ShownId == "P000003", $"RV-01: profile must stay on edited P000003, got {view.ShownId}");
+        Check(view.NoticeText?.Contains("neodpovídá", StringComparison.Ordinal) == true, $"RV-01: hidden-by-filter notice must be visible, got {view.NoticeText}");
+        Check(!earlier.Enabled && !later.Enabled, "RV-01: earlier/later disabled when shown record is outside filter");
+
+        // 3. Return to gallery: origin P000003 is no longer in filter, so nearest surviving (P000009) takes over.
+        Press(view, "ArchivistBack");
+        session.Settle();
+        Check(!view.PaneOpen && gallery.Visible && view.Selection.Current == "P000009", $"return to gallery after filter hide: {view.Selection.Current}");
+
+        // 4. Clear filter, sort by title A-Z, open profile on first record, browse to second, verify unsaved guard and order-changing save.
+        search.Text = "";
+        Key(search, Keys.Enter);
+        Answered(session);
+        view.Ask(view.Query with { Sort = RadimHub.Archivist.CatalogSort.OldestFirst });
+        Answered(session);
+        Check(gallery.Count == 12, "all 12 records after clearing filter");
+        string originId = gallery[0].Id;
+        string secondId = gallery[1].Id;
+        view.Pick(originId);
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        view.Browse(1);
+        Check(view.ShownId == secondId, $"browsed to {secondId}, got {view.ShownId}");
+
+        // 4a. Unsaved draft guard: Cancel keeps draft open; No discards draft and stays on secondId.
+        view.StartEdit();
+        Find<FluentTextBox>(view.Editor, "ArchivistEdit.title").Text = "Rozpracovaná změna";
+        view.ShowOverride = _ => DialogResult.Cancel;
+        var leaveCancel = view.LeaveDraft();
+        session.Await(leaveCancel);
+        Check(!leaveCancel.Result, "Cancel keeps dirty draft");
+        Check(view.Editing, "still editing after Cancel");
+        view.ShowOverride = _ => DialogResult.No;
+        var leaveNo = view.LeaveDraft();
+        session.Await(leaveNo);
+        Check(leaveNo.Result, "No discards dirty draft");
+        view.ShowOverride = null;
+        Check(!view.Editing && view.PaneOpen && view.ShownId == secondId, $"cancel edit keeps profile on {secondId}, got {view.ShownId}");
+
+        // 4b. Cancel a NEW draft started from profile: profile must still stay on secondId.
+        session.Await(view.StartNew());
+        Check(view.Editing && view.Editor.Draft!.IsNew, "new draft started");
+        var leaveNew = view.LeaveDraft();
+        session.Await(leaveNew);
+        Check(leaveNew.Result, "leave clean new draft");
+        Check(!view.Editing && view.PaneOpen && view.ShownId == secondId, $"cancel new draft keeps profile on {secondId}, got {view.ShownId}");
+
+        // 4c. Edit secondId and save: profile stays on secondId, navigation continues from secondId, return restores originId.
+        view.StartEdit();
+        Find<FluentTextBox>(view.Editor, "ArchivistEdit.title").Text = "Upravený název v profilu";
+        var saveOrder = view.SaveDraft();
+        session.Await(saveOrder);
+        Check(saveOrder.Result, "save profile edit");
+        Check(view.PaneOpen && view.ShownId == secondId && view.Catalog!.Catalog.Items.Single(i => i.Id == secondId).Text("title") == "Upravený název v profilu",
+            $"profile stays on {secondId} after save, got {view.ShownId}");
+        view.Browse(1);
+        Check(view.ShownId == gallery[2].Id, $"Browse(+1) after save advances to {gallery[2].Id}, got {view.ShownId}");
+        Press(view, "ArchivistBack");
+        session.Settle();
+        Check(!view.PaneOpen && view.Selection.Current == originId, $"return to gallery restores valid origin {originId}, got {view.Selection.Current}");
+    }
+
+    private static void HeritageRv02BrowseGuard()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        string media = Path.Combine(env.Root, "media");
+        session.Import(HeritageFixture(media, 12), "Sbírka");
+        var view = session.View;
+        var gallery = view.Gallery;
+        var search = Find<FluentTextBox>(view, "ArchivistSearch");
+        var earlier = Find<FluentButton>(view, "ProfilePrevious");
+        var later = Find<FluentButton>(view, "ProfileNext");
+
+        // 1. Out-of-results record: IndexOf(ShownId) == -1 => Browse(+1) and Browse(-1) must NOT jump to Results[0].
+        search.Text = "Most přes údolí";
+        Key(search, Keys.Enter);
+        Answered(session);
+        view.Pick("P000003");
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        view.StartEdit();
+        Find<FluentTextBox>(view.Editor, "ArchivistEdit.title").Text = "Mimo filtr";
+        var saveHide = view.SaveDraft();
+        session.Await(saveHide);
+        Check(saveHide.Result, "save hides record from filter");
+        Check(view.ShownId == "P000003" && view.Selection.IndexOf("P000003") < 0, "P000003 is shown outside results");
+        Check(!earlier.Enabled && !later.Enabled, "buttons disabled outside results");
+        view.Browse(1);
+        Check(view.ShownId == "P000003", $"RV-02: Browse(+1) outside results must not jump to Results[0], got {view.ShownId}");
+        view.Browse(-1);
+        Check(view.ShownId == "P000003", $"RV-02: Browse(-1) outside results must stay on P000003, got {view.ShownId}");
+
+        // 2. Single-result filter: both buttons disabled, Browse does nothing.
+        Press(view, "ArchivistBack");
+        session.Settle();
+        Check(gallery.Count == 1 && gallery[0].Id == "P000009", "single remaining result");
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        Check(!earlier.Enabled && !later.Enabled, "single result disables both buttons");
+        view.Browse(1);
+        view.Browse(-1);
+        Check(view.ShownId == "P000009", "single result stays on P000009");
+        Press(view, "ArchivistBack");
+        session.Settle();
+
+        // 3. Empty results: profile does not open.
+        search.Text = "neexistujici-retezec-xyz";
+        Key(search, Keys.Enter);
+        Answered(session);
+        Check(gallery.Count == 0, "empty results");
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        Check(!view.PaneOpen, "empty results cannot open profile");
+
+        // 4. Normal catalog boundaries: first and last record.
+        search.Text = "";
+        Key(search, Keys.Enter);
+        Answered(session);
+        view.Pick(gallery[0].Id);
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        Check(!earlier.Enabled && later.Enabled, "first record button states");
+        view.Browse(-1);
+        Check(view.ShownId == gallery[0].Id, "Browse(-1) at start stays on first");
+        view.Browse(1);
+        Check(view.ShownId == gallery[1].Id && earlier.Enabled, "Browse(+1) advances to second");
+        Press(view, "ArchivistBack");
+        session.Settle();
+        view.Pick(gallery[gallery.Count - 1].Id);
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        Check(earlier.Enabled && !later.Enabled, "last record button states");
+        view.Browse(1);
+        Check(view.ShownId == gallery[gallery.Count - 1].Id, "Browse(+1) at end stays on last");
+        Press(view, "ArchivistBack");
+        session.Settle();
+
+        // 5. Collection navigation preserves stored order.
+        view.Navigate(ArchivistWorkspace.Place.Collections);
+        session.Settle();
+        Find<Button>(Find<CollectionPortfolio>(view, "CollectionPortfolio"), "Cover.S0001").PerformClick();
+        session.Settle();
+        Check(gallery.Count == 12 && gallery[0].Id == "P000012" && gallery[1].Id == "P000011", "collection order");
+        view.Pick("P000012");
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        view.Browse(1);
+        Check(view.ShownId == "P000011", $"collection Browse(+1) expected P000011, got {view.ShownId}");
+        Press(view, "ArchivistBack");
+        session.Settle();
+
+        // 6. Wishlist navigation works and returns cleanly.
+        view.ShowWishlist();
+        Answered(session);
+        Check(gallery.Count == 2, $"wishlist count {gallery.Count}");
+        string w0 = gallery[0].Id, w1 = gallery[1].Id;
+        view.Pick(w0);
+        Key(gallery, Keys.Enter);
+        session.Settle();
+        view.Browse(1);
+        Check(view.ShownId == w1 && earlier.Enabled && !later.Enabled, $"wishlist Browse(+1) expected {w1}, got {view.ShownId}");
+        Press(view, "ArchivistBack");
+        session.Settle();
+        Check(!view.PaneOpen && view.Selection.Current == w0, "wishlist return restores origin");
+    }
+
+    private static void HeritageRv03CollectionContext()
+    {
+        using var env = new Env();
+        using var session = new Session(env, size: new(1280, 860));
+        string media = Path.Combine(env.Root, "media");
+        session.Import(HeritageFixture(media, 12), "Sbírka");
+        var view = session.View;
+        var gallery = view.Gallery;
+
+        // 1. In Catalog, select P000001, P000002, P000003 with P000002 as current.
+        view.Pick("P000001");
+        view.Pick("P000003", toggle: true);
+        view.Pick("P000002", toggle: true);
+        Check(view.Selection.Count == 3 && view.Selection.Current == "P000002", "initial catalog selection");
+
+        // 2. Open Collection S0001 from portfolio.
+        view.Navigate(ArchivistWorkspace.Place.Collections);
+        session.Settle();
+        Find<Button>(Find<CollectionPortfolio>(view, "CollectionPortfolio"), "Cover.S0001").PerformClick();
+        session.Settle();
+        Check(gallery.Count == 12 && gallery[0].Id == "P000012", "collection S0001 opened");
+
+        // 3. Edit P000012 inside collection.
+        view.Pick("P000012");
+        view.StartEdit();
+        Find<FluentTextBox>(view.Editor, "ArchivistEdit.title").Text = "Upravený člen kolekce";
+        var saveMember = view.SaveDraft();
+        session.Await(saveMember);
+        Check(saveMember.Result, "edit member inside collection");
+        Check(gallery.Count == 12 && gallery[0].Id == "P000012", "member order preserved after edit");
+
+        // 4. Change cover to P000010 inside collection.
+        view.Pick("P000010");
+        view.ShowOverride = form =>
+        {
+            if (form is PickCollectionDialog) return DialogResult.OK;
+            return DialogResult.OK;
+        };
+        session.Await(view.CoverSelected());
+        view.ShowOverride = null;
+        Check(view.Catalog!.Catalog.Collections.First(c => c!["code"]?.GetValue<string>() == "S0001")!["coverPostcardId"]?.GetValue<string>() == "P000010", "cover updated to P000010");
+
+        // 5. Remove P000001 from collection membership.
+        view.Pick("P000001");
+        view.ShowOverride = _ => DialogResult.OK;
+        session.Await(view.UncollectSelected());
+        view.ShowOverride = null;
+        Check(gallery.Count == 11 && view.Selection.IndexOf("P000001") < 0, "P000001 removed from collection");
+
+        // 6. Delete P000002 (which was _catalogCurrent AND in _catalogSelection!).
+        view.Pick("P000002");
+        view.ShowOverride = _ => DialogResult.OK;
+        session.Await(view.DeleteShown());
+        view.ShowOverride = null;
+        Check(gallery.Count == 10 && view.Selection.IndexOf("P000002") < 0, "P000002 deleted inside collection");
+
+        // 7. Return to portfolio, then to Catalog.
+        Press(view, "PortfolioBack");
+        session.Settle();
+        Check(Find<CollectionPortfolio>(view, "CollectionPortfolio").Visible, "returned to portfolio");
+        view.Navigate(ArchivistWorkspace.Place.Catalog);
+        session.Settle();
+
+        // 8. Verify restored catalog matches current index & query, with NO stale or deleted IDs.
+        Check(gallery.Count == 11, $"RV-03: catalog must have 11 surviving records, got {gallery.Count}");
+        Check(view.Selection.IndexOf("P000002") < 0, "RV-03: deleted P000002 must not be in catalog results");
+        Check(view.Selection.IndexOf("P000001") >= 0, "RV-03: uncollected P000001 must still be in catalog");
+        Check(view.Catalog!.Catalog.Items.Single(i => i.Id == "P000012").Text("title") == "Upravený člen kolekce", "edited title persisted");
+        Check(!view.Selection.Contains("P000002"), "RV-03: deleted P000002 must not be in restored selection");
+        Check(view.Selection.Contains("P000001") && view.Selection.Contains("P000003") && view.Selection.Count == 2,
+            $"RV-03: surviving selection must be P000001+P000003, got {string.Join(",", view.Selection.Ids)}");
+        Check(view.Selection.Current != "P000002" && view.ShownId != "P000002",
+            $"RV-03: deleted _catalogCurrent must not leak into Current/ShownId, got Current={view.Selection.Current}, Shown={view.ShownId}");
+
+        // 9. Catalog switch isolation: open a second catalog and verify clean state.
+        session.Import(HeritageFixture(Path.Combine(env.Root, "media2"), 4), "Druhý");
+        Check(view.Catalog!.Name == "Druhý" && !view.PaneOpen && gallery.Count == 4 && view.Selection.Count == 0,
+            "catalog switch resets pane, collection and selection cleanly");
+    }
 }

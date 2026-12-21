@@ -492,7 +492,7 @@ internal static partial class ArchivistTests
                             if (control is FluentButton button) Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{button.Text} does not fit at {state}");
                         }
                         int search = Find<TextBox>(page, page.Name + "Search").Width;
-                        Check(page.Detail.Height >= 150 * scale && search >= 100 * scale, $"too small at {state}: {page.Detail.Size}, search {search}");
+                        Check((place == ArchivistWorkspace.Place.Collections ? page.Height : page.Detail.Height) >= 150 * scale && search >= 100 * scale, $"too small at {state}: {page.Detail.Size}, search {search}");
                         if (captured) Capture(session.Shell, $"ar05b-{place.ToString().ToLowerInvariant()}-{suffix}");
                     }
                     view.Navigate(false); view.Gallery.Focus(); Key(view.Gallery, Keys.Control | Keys.A); Application.DoEvents();
