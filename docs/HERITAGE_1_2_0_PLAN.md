@@ -1,8 +1,35 @@
 # Heritage 1.2.0 – plán vydání
 
-Výchozí stav: Heritage 1.1.0. Cíl: dokončení UX modernizace, geografický slovník a výkon editoru. Zachovat plynulost současné aplikace. Jeden opravný balík, jedna vývojová větev, společná kvalifikace a vydání po schválení.
+Výchozí stav: Heritage 1.1.0 (`main` `15aaba0`). Cíl: dokončení UX modernizace, geografický slovník a výkon editoru. Zachovat plynulost současné aplikace. Jeden opravný balík, jedna vývojová větev (`feature/heritage-1.2`, již existuje), společná kvalifikace a vydání po schválení.
 
-Stav: schválený rozsah po praktickém testování 1.1.0; 11 implementačních bloků. Navigace a běžná práce jsou podle uživatele plynulé.
+Stav: schválený rozsah po praktickém testování 1.1.0; 11 implementačních bloků. Navigace a běžná práce jsou podle uživatele plynulé. Plán doplněn po nezávislém review commitu `47cae1c` (ověření proti kódu `15aaba0`, viz § Ověřený výchozí stav).
+
+## Ověřený výchozí stav (review `47cae1c`)
+
+Review ověřilo bloky proti kódu `15aaba0`. Několik bloků je menších, než plán předpokládal, nebo jde o novou funkci místo regrese:
+
+| Blok | Zjištění v kódu | Dopad na rozsah |
+| --- | --- | --- |
+| RV-04B | `BulkPlan.TitleOf` (`BulkEdit.cs`) skládá název podle 1.7.0 jako `ID_mesto_zeme_typ_obdobi` bez diakritiky a mezer. Používá ho tlačítko editoru a hromadné „Názvy“ v `BulkPlan`. Stabilní názvy souborů R3 jsou samostatný mechanismus (`CatalogMediaChanges`). | Nový generátor nesmí změnit R3. Staré generované názvy jsou rozpoznatelné vzorem „začíná ID a podtržítkem, neobsahuje mezery ani diakritiku“. |
+| RV-05 | Akce `_delete` („Smazat…“) existuje v liště editace, v galerii je skrytá. Potvrzení dělá `DeleteDialog`. | Jde o umístění akce v profilu, ne o novou operaci. |
+| RV-07B | `PlaceEntry` (Czech, German, Aliases) v `placeDictionary` verze 1 kód země nemá. | Rozšíření dat slovníku míst. Platí podmínky kompatibility v RV-07B. |
+| RV-09 | `MediaDiagnosticsDialog` už buduje rekurzivní `DiskInventory` a `Concordance` s kandidáty `sameName`/`sameContent` a umožňuje ruční propojení po jednom. | Doplnit jen hromadné propojení jednoznačných kandidátů s náhledem. Nový skener ani index nevytvářet. |
+| RV-10 | Tlačítko „Zrušit výběr“ (`ArchivistClearSelection`) i počítadlo `_chosen` existují v patičce galerie, ale jsou viditelné jen při nenulovém výběru. Ctrl+A vybírá vše. | Jde o umístění a objevitelnost a o doplnění Esc, ne o nový model výběru. |
+| RV-11 | Přetažení souborů zpracovává jen `GalleryView`: vytvoří z obrázků **nové záznamy** (`CreateRecordsFromImagesAsync`). `RecordEditor` ani `RecordImageStrip` přetažení nepodporují. | Nejde o regresi editoru, ale o novou funkci. Ověřit, zda pokus uživatele nevytvořil nechtěné záznamy (přetažení na galerii). |
+| RV-12 | Dnes jednoklik na kartu otevře profil (schváleno v 1.1.0), přepínač líc/rub je na kartě, Enter otevře profil a `ImageViewerForm` už existuje. | Změna schváleného chování 1.1.0. Viz rozhodnutí R-12 níže. |
+
+## Povinný rozsah a volitelné položky (AGENTS.md § 0)
+
+| Kategorie | Obsah |
+| --- | --- |
+| Povinné | RV-04A, RV-04B (bez hromadného vyčištění), RV-05, RV-06, RV-07A, RV-07B, RV-08, RV-09 (hromadné propojení jednoznačných shod), RV-10, RV-11, RV-12 podle rozhodnutí R-12. |
+| Užitečná rozšíření (jen po schválení) | Hromadné generování názvů s náhledem, jednorázové vyčištění starých generovaných názvů, přetažení do dalších součástí vícedílných dokumentů. |
+| Volitelné nápady | Cokoli dalšího nalezeného během práce: evidovat, neimplementovat. |
+
+## Rozhodnutí k potvrzení před implementací
+
+- **R-12 Jednoklik vs. dvojklik.** Požadavek „jednoklik náhled, dvojklik detail“ znamená, že jednoklik musí počkat na systémový interval dvojkliku (výchozí 500 ms), jinak by dvojklik nejdřív otevřel náhled. Každý jednoklik tak bude o tento interval opožděný. Alternativa podle Průzkumníku: jednoklik vybere a zaostří kartu, dvojklik nebo Enter otevře detail, mezerník nebo tlačítko lupy na kartě otevře náhled. Uživatel zvolí jednu variantu; bez volby platí původní požadavek s opožděným jednoklikem.
+- **R-11 Rozsah přetažení.** Povinné je přetažení na líc a rub v editoru. Přetažení na galerii (nové záznamy) zůstává beze změny, ale musí být zřetelně odlišené (popisek cíle při tažení).
 
 ## RV-04A – Katalogové karty
 - Varianta B: ID jako hlavní nadpis, nepovinný vlastní název jako druhý řádek, bez rezervovaného prostoru při prázdném názvu.
@@ -14,20 +41,21 @@ Stav: schválený rozsah po praktickém testování 1.1.0; 11 implementačních 
 - Zachovat a modernizovat existující generátor; tlačítko Navrhnout název.
 - Přirozený popis z dostupného místa, motivu a období, bez ID, podtržítek a technických kódů. Vynechat prázdné údaje, nevymýšlet hodnoty.
 - Ruční editace výsledku; potvrzení přepsání existujícího názvu.
-- Prověřit všechny uživatele BulkPlan.TitleOf včetně hromadných operací; případné hromadné generování s náhledem.
-- Staré generované názvy neměnit automaticky. Prověřit rozlišitelnost od ručních názvů a předložit návrh jednorázového vyčištění; nevytvářet migrační nástroj.
+- Prověřit všechny uživatele `BulkPlan.TitleOf` včetně hromadné akce „Názvy“; ta musí po změně používat nový formát nebo být výslovně zachována se starým (rozhodnout a zdokumentovat). Hromadné generování s náhledem je užitečné rozšíření.
+- Generátor názvů záznamů nesmí ovlivnit stabilní názvy souborů R3.
+- Staré generované názvy neměnit automaticky. Rozpoznání: vzor `^<ID>_` bez mezer a diakritiky. Předložit počet takových záznamů a návrh jednorázového vyčištění; nevytvářet migrační nástroj.
 
 ## RV-05 – Detail pohlednice
 - Profesionální prezentační rozložení: dominantní obrazová plocha, zachování poměru stran, efektivní líc/rub/další součásti; chybějící rub nezabírá polovinu plochy.
 - Zachovat a modernizovat existující Hero Header: výrazné ID, nepovinný název, lokalita, období, štítky, navigace a hlavní akce. Kompaktní výška; odstranit duplicity.
 - Opravit oříznutí spodního panelu: využít celou dostupnou výšku, jeden hlavní vertikální scrollbar, všechny údaje dosažitelné, přepočet při změně velikosti. Ověřit DPI 100/125/150/200 % a krátké i dlouhé záznamy.
-- Prověřit dostupnost akce smazání záznamu v detailu a stávající potvrzovací dialog; neměnit pravidla mazání souborů bez schválení.
+- Zpřístupnit existující akci „Smazat…“ i v detailu se stávajícím `DeleteDialog`; neměnit pravidla mazání souborů bez schválení.
 - Logické skupiny lokality, zařazení, poštovních údajů, poznámek a ostatních existujících metadat.
 - Zachovat všechny funkce a dostupnost údajů. Světlý/tmavý motiv, DPI a malé okno.
 
 ## RV-06 – Výkon editoru
-- Změřit konstrukci, načítání slovníků, dat a médií, layout a první použitelné vykreslení; rozlišit první a opakované otevření.
-- Optimalizovat podle zjištěných příčin, nikoli naslepo. Cíl první otevření <=500 ms, opakované <=200 ms; doložit prostředí, metodiku, výsledky před/po a odchylky.
+- Změřit konstrukci, načítání slovníků, dat a médií, layout a první použitelné vykreslení; rozlišit první otevření po startu modulu a opakované otevření. Použít měřicí harness z HER-UX-06, stejný stroj a syntetický katalog 3 000 záznamů.
+- Optimalizovat podle zjištěných příčin, nikoli naslepo. Cíl první otevření ≤ 500 ms, opakované ≤ 200 ms (medián ze tří běhů); doložit prostředí, metodiku, výsledky před/po a odchylky. Nesplnění cíle s doloženou příčinou předložit uživateli; cíl neměnit potichu.
 - Zachovat izolaci draftů, validaci, ukládání, zrušení, přepínání záznamů a katalogů. Žádné zastaralé údaje ani blokování UI.
 
 ## RV-07A – Místa
@@ -37,44 +65,75 @@ Stav: schválený rozsah po praktickém testování 1.1.0; 11 implementačních 
 - Zachovat stávající funkce slovníku.
 
 ## RV-07B – ISO-2 a integrace
-- Kompletní offline číselník ISO 3166-1 alpha-2, české a anglické názvy, zdroj a verze dat; sdílený referenční zdroj bez serveru.
+- Kompletní offline číselník ISO 3166-1 alpha-2, české a anglické názvy. Zdroj dat s licencí povolující redistribuci, doporučeně Unicode CLDR (Unicode License v3), s uvedenou verzí, licencí a postupem aktualizace. Názvy nepřebírat z Wikipedie ani jiných zdrojů s nejasnou licencí. Data uložit v modulu Heritage (Archivist.Data); sdílenou knihovnu vytvořit jen při doložené potřebě dalšího modulu a po schválení.
 - Místo má nepovinný ISO-2 kód současné geografické příslušnosti. Vyhledávání zemí podle kódu a názvů, filtrování a rozlišení stejnojmenných míst.
 - Výběr místa doplní zemi a dostupný německý název do prázdných polí editoru. Konflikt s existující hodnotou vyžaduje potvrzení; ruční zadání zůstává možné. Pozdější změna slovníku nepřepisuje uložené záznamy.
-- Audit existujícího schématu před implementací; minimální kompatibilní rozšíření, neznámé země ponechat neurčené, žádné hádání. Ověřit migraci, opakované otevření, Backup V2 a obnovu.
+- Minimální kompatibilní rozšíření: nová nepovinná vlastnost položky `placeDictionary` (např. `countryCode`) bez změny verze sekce, pokud ji starší verze bezpečně zachovává. Neznámé země ponechat neurčené, žádné hádání.
+- Povinné testy kompatibility: katalog upravený verzí 1.2.0 otevřený a uložený verzí 1.1.0 nesmí ztratit `countryCode` ani jiná data (zachování neznámých vlastností). Pokud 1.1.0 vlastnost nezachová, zastavit a předložit návrh. Dále opakované otevření, Backup V2 a obnova.
 
 ## RV-08 – Dialog R3
 - Existující výběr: vybrané záznamy první a předvolené. Bez výběru celý katalog; z detailu aktuální záznam. Zobrazit počty rozsahů.
 - Zachovat náhled, potvrzení, kontrolu kolizí, žurnál, zotavení, obrazové vazby a mechanismus R3. Nezaměňovat generátor názvů záznamů s přejmenováním souborů.
 
 ## RV-09 – Dohledávání přesunutých obrázků
-- Nejprve audit existujícího párování a rekurzivního dohledávání; pokud již funguje, pouze kvalifikovat. Scénář: ruční sloučení či reorganizace podsložek při zachování kořenové složky a názvů souborů.
-- Dohledat chybějící vazby rekurzivně pod kořenem; jednoznačné shody podle názvu a dostupných identifikačních údajů. Aktualizovat relativní cesty bezpečným katalogovým zápisem. Platné vazby neměnit.
-- Hromadná kontrola a oprava; návrhově náhled před zápisem, souhrn opravených, nenalezených a nejednoznačných vazeb. Při duplicitách nehádat; nepřesouvat, nepřejmenovávat ani nemazat fyzické soubory.
-- Bez opakovaného skenování disku při vykreslování karet; využít existující index/párování, pokud je vhodné. Ověřit přetrvání opravy po restartu, souběh s R3 a zálohu/obnovu. Testovat pouze syntetické soubory.
+- Vycházet z existujícího `MediaDiagnosticsDialog`, `DiskInventory` a `Concordance` (rekurzivní soupis pod kořenem a kandidáti `sameName`/`sameContent` už existují). Nový skener ani index nevytvářet.
+- Doplnit hromadné propojení: jen sloty s právě jedním kandidátem; shoda obsahem (`sameContent`) má přednost, samotná shoda názvem je jednoznačná jen tehdy, když jiný soubor stejného názvu pod kořenem neexistuje. Náhled před zápisem, souhrn opravených, nenalezených a nejednoznačných vazeb.
+- Aktualizovat relativní cesty stávajícím bezpečným katalogovým zápisem. Platné vazby neměnit. Při duplicitách nehádat; nepřesouvat, nepřejmenovávat ani nemazat fyzické soubory.
+- Bez skenování disku při vykreslování karet. Ověřit přetrvání opravy po restartu, souběh s R3 a zálohu/obnovu. Testovat pouze syntetické soubory, včetně scénáře přejmenované podsložky.
 
 ## RV-10 – Zrušení výběru
-- Viditelné tlačítko Zrušit výběr v liště galerie, počítadlo výběru, návaznost na existující Vybrat vše. Zrušit výběr napříč stránkami, aktualizovat stav karet a dostupnost hromadných akcí.
+- Existující tlačítko „Zrušit výběr“ a počítadlo výběru přesunout nebo zviditelnit tak, aby byly dostupné z lišty galerie vedle „Vybrat vše“; nevytvářet druhé tlačítko ani paralelní model výběru. Zrušit výběr napříč stránkami, aktualizovat stav karet a dostupnost hromadných akcí.
 - Jednotně katalog, kolekce a Wishlist. Esc pouze v kontextu galerie, bez konfliktu s dialogy, náhledem nebo editací.
-- Ověřit výběr přes více stránek, filtry a následný dialog R3; nevytvářet paralelní model výběru.
+- Ověřit výběr přes více stránek, filtry a následný dialog R3.
 
 ## RV-11 – Drag & Drop v editoru
-- Potenciální regrese: uživatel nedokázal spolehlivě zopakovat přetažení. Audit existující implementace, opravit pouze chybějící nebo vadné chování.
-- Oddělené cílové plochy líc/rub, okamžitý náhled, alternativní výběr souboru, potvrzení nahrazení. Nové i existující záznamy a další součásti vícedílných dokumentů.
-- Uložení vazeb až po potvrzení editace; zrušení nesmí poškodit původní soubory ani ponechat nežádoucí změny. Zachovat R3 a stávající pravidla práce s médii.
+- Nová funkce editoru (viz Ověřený výchozí stav). Prověřit, zda praktický pokus uživatele nevytvořil přetažením na galerii nechtěné záznamy; případně je vypsat, nemazat automaticky.
+- Oddělené cílové plochy líc/rub v editoru, okamžitý náhled, alternativní výběr souboru, potvrzení nahrazení. Nové i existující záznamy. Další součásti vícedílných dokumentů jsou užitečné rozšíření.
+- Soubor mimo složku médií se zpracuje stávající cestou R3 (`CatalogMediaChanges`: kopie se stabilním názvem, nikdy nepřepsat). Uložení vazeb až po potvrzení editace; zrušení nesmí poškodit původní soubory ani ponechat nežádoucí změny nebo osiřelé kopie bez záznamu v reportu.
+- Při tažení zřetelně odlišit cíl: galerie = nové záznamy, editor = strana záznamu.
 - Skutečný UI test přetažení z Průzkumníku Windows, líc i rub, nahrazení, uložení, zrušení, opětovné otevření; pouhá existence handleru nestačí. Pokud prostředí neumožní fyzický test, označit NOT RUN a předat k praktickému ověření.
 
 ## RV-12 – Interakce katalogových karet
-- Jednoklik na kartu otevře zvětšený náhled pohlednice; dvojklik otevře detail záznamu. Náhled umožní přepnutí líc/rub a zavření Esc.
-- Kliknutí na checkbox pouze mění výběr; pravé tlačítko otevře kontextovou nabídku. Jednotně katalog, kolekce a Wishlist.
-- Rozlišit jednoklik a dvojklik podle systémového intervalu; dvojklik nesmí nejprve otevřít náhled. Zrušit čekající akci při změně kontextu. Ověřit rychlé klikání, navigaci, chybějící snímky a interakci s výběrem.
+- Podle rozhodnutí R-12. Výchozí požadavek: jednoklik na kartu otevře zvětšený náhled pohlednice (využít `ImageViewerForm`), dvojklik otevře detail záznamu. Náhled umožní přepnutí líc/rub a zavření Esc. Enter dál otevírá detail.
+- Kliknutí na checkbox a přepínač líc/rub na kartě pouze mění výběr, resp. stranu; pravé tlačítko otevře kontextovou nabídku. Jednotně katalog, kolekce a Wishlist.
+- Rozlišit jednoklik a dvojklik podle systémového intervalu; dvojklik nesmí nejprve otevřít náhled. Zrušit čekající akci při změně kontextu. Ověřit rychlé klikání, navigaci, chybějící snímky, interakci s výběrem a přístupnost (klávesnice, čtečka obrazovky).
+- Změnu chování proti 1.1.0 uvést v changelogu.
 
 ## Pořadí realizace a kvalifikace
-1. Audit aktuálního main, AGENTS.md, schématu a měření editoru; izolovaná větev navržená jako feature/heritage-1.2.
+1. Krátké ověření aktuálního `main`, AGENTS.md, schématu a výchozí měření editoru na existující větvi `feature/heritage-1.2`. Bez samostatného auditního reportu; výsledky zapsat do tohoto dokumentu.
 2. RV-04A/B, RV-10, RV-08 a RV-12 jako související úpravy galerie; RV-07B datový základ před RV-07A a finální integrací editoru.
-3. RV-05, RV-07A, RV-09 a RV-11 podle výsledku auditu; dokončení RV-06 včetně měření výsledné verze.
-4. Společná kvalifikace: cílené funkční testy, regresní testy Heritage, R3, záloha/obnova, kompatibilita dat, navigace, výkon na syntetickém katalogu 3000 záznamů, vizuální důkazy světlý/tmavý motiv a různé DPI/velikosti.
+3. RV-05, RV-07A, RV-09 a RV-11; dokončení RV-06 včetně měření výsledné verze.
+4. Společná kvalifikace: cílené funkční testy, regresní testy Heritage, R3, záloha/obnova, kompatibilita dat (včetně otevření v 1.1.0), navigace, výkon na syntetickém katalogu 3 000 záznamů, vizuální důkazy světlý/tmavý motiv a různé DPI/velikosti.
 5. Doložit akceptaci každého bloku, skutečné UI testy interakcí a přetažení, screenshoty detailu a míst, měření editoru před/po, testy přesunutých médií a obnovy. Rozlišit PASS/FAIL/NOT RUN; neoznačovat neprovedené testy jako úspěšné.
 6. Izolovaný Release x64 kandidát, autorské předání a nezávislé review. Praktické ověření uživatelem. Teprve po výslovném souhlasu vydání 1.2.0, verze/changelog, merge a produkční sestavení dle AGENTS.md.
+
+Checkpoint commity a push na `feature/heritage-1.2` po krocích 2, 3 a 5, pokud jsou schváleny v zadání etapy.
+
+## Testovací rozpočet
+
+- Funkční sada: přibližně 30 syntetických záznamů se 4 kolekcemi, líc/rub/další součásti, chybějící média, Wishlist, stylované štítky, místa s ISO-2 i bez něj a stejnojmenná místa.
+- Přesunutá média: syntetický kořen s přejmenovanou podsložkou, jednoznačnými shodami názvem i obsahem a duplicitním názvem.
+- Výkon: katalog 3 000 záznamů s harnessem HER-UX-06; galerie jen regresně proti výsledkům 1.1.0, editor s měřením před/po. Test 10 000 jen při doloženém problému a schváleném rozšíření.
+- Kompatibilita: katalog upravený 1.2.0 otevřený a uložený 1.1.0; Backup V2 záloha a obnova.
+- Závěrečná regrese podle AGENTS.md je součástí kroku 4.
+
+## Orientační odhad náročnosti
+
+| Bloky | Odhad čisté práce |
+| --- | ---: |
+| RV-04A, RV-04B, RV-10, RV-12 | 5–9 h |
+| RV-05 | 4–6 h |
+| RV-06 | 2–5 h (závisí na zjištěné příčině) |
+| RV-07A, RV-07B | 6–10 h |
+| RV-08, RV-09 | 3–6 h |
+| RV-11 | 2–4 h |
+| Kvalifikace, kandidát, předání | 5–8 h |
+
+Celkem orientačně 27–48 hodin čisté práce. Plánovací odhad, nikoli garance; nezahrnuje čekání na schválení a nečekané vady.
+
+## Akceptace
+
+1.2.0 je připravena k review, pokud jsou všechny povinné bloky funkční ve skutečném nativním kandidátovi, rozhodnutí R-12 je implementováno podle volby uživatele, cíle RV-06 jsou splněny nebo jejich nesplnění je doloženo a schváleno, kompatibilita dat s 1.1.0 a Backup V2 je ověřena a výsledky jsou zdokumentovány s rozlišením PASS/FAIL/NOT RUN.
 
 ## Hranice
 Bez reálných uživatelských dat v testech, bez změny ID, R3/R4, formátu obrazových vazeb nebo architektury Backup V2. Pouze nezbytné kompatibilní rozšíření slovníku míst. Bez dalších funkcí. Cíle výkonu a odhad náročnosti jsou návrhové, příčina zpomalení dosud nezměřena. Plán není implementace ani povolení k vydání.
