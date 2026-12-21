@@ -242,3 +242,52 @@ Bez reálných uživatelských dat v testech, bez změny ID, R3/R4, formátu obr
 
   Všech 6 selhání plné UI sady má stejnou zprávu jako na čistém 1.1.0 (viz Checkpoint B). Regrese 1.2.0 v plné sadě nejsou.
 - Vizuální kontrola: náhled diagnostiky před a po opravě, editor s novými obrázky, pruh nad galerií, editor při 100 % a 150 % ve světlém i tmavém motivu. Snímky jsou v ignorovaném `artifacts/her12/shots-c/` a prohlédl jsem je ručně. Opraven oříznutý text stavu v seznamu diagnostiky.
+
+### Kvalifikace a izolovaný kandidát (autorské ověření, 21. 12. 2026)
+Ověřeno na `091ee1f` + tento dokument. Release win-x64, .NET 10, 0 varování. Všechny výsledky jsou nově naměřené na tomto počítači, pokud není uvedeno jinak.
+
+| Oblast | Výsledek |
+| --- | --- |
+| RV-04A, RV-04B, RV-08, RV-10, RV-12 (`HER-12-A`: karty, generátor názvů, rozsah R3, zrušení výběru, jednoklik/dvojklik, zrušení čekajícího náhledu) | PASS |
+| RV-07B, RV-07A, RV-05 (`HER-12-B` ×3 včetně skutečného round-tripu s 1.1.0 a vizuálu 100–200 %) | PASS |
+| RV-09, RV-11 (`HER-12-C` ×3) | PASS |
+| RV-06 výkon editoru, 3 000 záznamů | PASS (263,48 / 116,72 ms, cíle 500 / 200 ms) |
+| Datová sada Heritage (R3, žurnál, záloha, obnova médií, slovník, migrace, vazby) | 228/228 PASS |
+| Plná UI sada Heritage | 81 PASS / 6 FAIL. Všech 6 jsou dříve existující selhání 1.1.0 se shodnou zprávou. |
+| Backup V2 + Shell (`--archivist-backup`, se zemí místa) | 2/2 PASS |
+| Kompatibilita s 1.1.0 (skutečné DLL 1.1.0: otevření, úprava, uložení) | PASS |
+| Izolovaný kandidát (`--archivist-published`) | PASS |
+
+**Izolovaný kandidát:**
+- Umístění: `artifacts/her12/kandidat/candidate/RadimHub.Shell.exe`.
+- Sestavení: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:ArchivistCandidate=true -p:ArchivistCandidateRoot=D:\Projects\RadimHub-HER12\artifacts\her12\kandidat\data -o artifacts/her12/kandidat/candidate`.
+- Spouštěče: `artifacts/her12/kandidat/run-candidate.cmd` (profil `data`) a `run-candidate-obnova.cmd` (profil `data-obnova`).
+- Bez profilu nebo s cizí cestou EXE skončí kódem 64 (7 variant, PASS).
+- Proběhly 4 starty se syntetickými daty (130 záznamů s obrázky). Ověřeny zálohy médií, společná obnova do druhého profilu, restart EXE a nové starty obou profilů. Všechny skončily kódem 0, otisk katalogu je stejný, `.candidate.lock` se uvolnil a originály mají stejné SHA-256.
+- Ostrý profil `%LOCALAPPDATA%\RadimHub` se nezměnil: poslední zápis je starší než sestavení kandidáta. `artifacts/current` ani reálná data se nepoužila.
+- SHA-256: `RadimHub.Shell.exe` `F2925225…F95F`, `RadimHub.Archivist.dll` `CB29D7FC…083B`, `RadimHub.Archivist.Data.dll` `2BFC163F…2DA6`.
+- Kandidát není produkční vydání. Na jiném počítači je ho nutné sestavit znovu (`artifacts/` se nepřenáší).
+
+**NOT RUN:**
+- skutečné přetažení z Průzkumníku Windows (líc, rub, nahrazení);
+- skutečný monitor s vyšším DPI (jen emulace 125–200 %);
+- 10 000 záznamů (bez schválení);
+- kontrola, zda dřívější přetažení na galerii vytvořilo v reálném katalogu nechtěné záznamy;
+- nezávislé review (provede Ruby).
+
+**Známá omezení a zbývající vady:**
+- 6 dříve existujících selhání UI sady z 1.1.0 (AR-04B seznam při 956 × 721 × 1,25; AR-05A-01 Enter; AR-05C štítek Wishlist; AR-06A pás obrázků; AR-06C tisk záznamu; AR-07A cesta zpět). Mimo rozsah 1.2.0; doporučuji samostatný úklid testů.
+- Při ručním sloučení stejnojmenných míst v 1.1.0 se může ztratit země homonyma.
+- RV-09 v nativní diagnostice rozhoduje jednoznačným názvem, protože obsah chybějícího souboru není znám.
+- Ikony navigace a text `RichTextBox` se při emulaci DPI kreslí nepřesně (artefakt emulace, kód stejný jako v 1.1.0).
+
+**Verze:** nemění se, vydání schváleno nebylo. Při schváleném vydání:
+- `RadimHub.Archivist` 1.1.0 → **1.2.0** (nové funkce);
+- `RadimHub.Archivist.Data` 1.0.0 → **1.1.0** (slovník zemí, `countryCode`, `MediaRelinkPlan`; kompatibilní rozšíření);
+- Shell 0.15.0 beze změny (`ArchivistCandidate` je jen přepínač sestavení).
+
+**Autorský verdikt: CONDITIONAL GO** pro nezávislé review a praktické vyzkoušení izolovaného kandidáta. Podmínky před vydáním:
+1. praktické ověření přetažení z Průzkumníku a zobrazení na skutečném displeji s vyšším DPI;
+2. nezávislé review.
+
+Merge do `main`, vydání, `artifacts/current` a verze vyžadují samostatný souhlas uživatele. Toto je autorské ověření, nikoli nezávislé review.
