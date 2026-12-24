@@ -12,6 +12,7 @@ internal sealed class MediaBackupDialog : ArchivistDialog
     private readonly CatalogStore _store;
     private readonly ModuleWork _work;
     private readonly string _repository;
+    private readonly ICatalogBackupBridge? _bridge;
     private readonly FluentTextBox _archive;
     private readonly FluentButton _create = new() { Name = "ArchivistMediaBackupCreate", Text = "Vytvořit novou…", Size = new(138, 34), Margin = new(8, 1, 0, 0) };
     private readonly FluentButton _pick = new() { Name = "ArchivistMediaBackupPick", Text = "Vybrat…", Size = new(96, 34), Margin = new(8, 1, 0, 0) };
@@ -24,24 +25,34 @@ internal sealed class MediaBackupDialog : ArchivistDialog
     private bool _closing;
 
     /// <param name="create">Makes a fresh archive in a folder; null when the host does not offer it.</param>
-    public MediaBackupDialog(DialogTheme look, CatalogStore store, ModuleWork work, string repository, Func<string, CancellationToken, Task<string>>? create, Func<IWin32Window, string?> pickFolder, Func<IWin32Window, string?> pickArchive)
+    /// <param name="bridge">HER-13-02: automatic Shell Backup V2 bridge. When present, manual catalog archive controls are omitted.</param>
+    public MediaBackupDialog(DialogTheme look, CatalogStore store, ModuleWork work, string repository, Func<string, CancellationToken, Task<string>>? create, Func<IWin32Window, string?> pickFolder, Func<IWin32Window, string?> pickArchive, ICatalogBackupBridge? bridge = null)
         : base("ArchivistMediaBackup", "Záloha médií", look, new(760, 560), sizable: true)
     {
-        (_store, _work, _repository) = (store, work, repository);
+        (_store, _work, _repository, _bridge) = (store, work, repository, bridge);
         MinimumSize = new(620, 480);
         _archive = Box("ArchivistMediaBackupArchive", "Katalogová záloha", "");
         _archive.ReadOnly = true;
         _archive.PlaceholderText = "Záloha katalogů, ke které obrázky patří";
         _archive.Dock = DockStyle.Fill;
-        _status = Note(create == null ? "Vyberte aktuální zálohu RadimNexusu, která obsahuje Heritage." : "Obrázky se ukládají ke konkrétnímu stavu katalogů. Vytvořte novou katalogovou zálohu, nebo vyberte aktuální.");
+        _status = Note(bridge != null
+            ? "Kontroluji spárování s katalogovou zálohou RadimNexusu…"
+            : create == null ? "Vyberte aktuální zálohu RadimNexusu, která obsahuje Heritage." : "Obrázky se ukládají ke konkrétnímu stavu katalogů. Vytvořte novou katalogovou zálohu, nebo vyberte aktuální.");
         _status.Name = "ArchivistMediaBackupStatus";
         _status.Margin = new(0, 6, 0, 2);
-        Row(Note("Katalogová záloha", muted: false));
-        var pair = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Margin = Padding.Empty };
-        pair.ColumnStyles.Add(new(SizeType.Percent, 100)); pair.ColumnStyles.Add(new(SizeType.AutoSize)); pair.ColumnStyles.Add(new(SizeType.AutoSize));
-        pair.Controls.Add(_archive, 0, 0); pair.Controls.Add(_create, 1, 0); pair.Controls.Add(_pick, 2, 0);
-        _create.Visible = create != null;
-        Row(pair);
+        if (bridge == null)
+        {
+            Row(Note("Katalogová záloha", muted: false));
+            var pair = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Margin = Padding.Empty };
+            pair.ColumnStyles.Add(new(SizeType.Percent, 100)); pair.ColumnStyles.Add(new(SizeType.AutoSize)); pair.ColumnStyles.Add(new(SizeType.AutoSize));
+            pair.Controls.Add(_archive, 0, 0); pair.Controls.Add(_create, 1, 0); pair.Controls.Add(_pick, 2, 0);
+            _create.Visible = create != null;
+            Row(pair);
+        }
+        else
+        {
+            _archive.Visible = _create.Visible = _pick.Visible = false;
+        }
         Row(_status);
         Row(_full);
         Row(_summary, fill: true);
@@ -53,20 +64,28 @@ internal sealed class MediaBackupDialog : ArchivistDialog
         foreach (var box in (FluentCheckBox[])[_full, _accept]) { box.BackColor = look.Tokens.Canvas; box.ForeColor = look.Tokens.Text; box.Accent = look.Accent; }
         _summary.ApplyTheme(look.Tokens with { Canvas = look.Tokens.Panel }, look.Ink, look.Dark);
         var first = new ReportText();
-        first.Muted(MediaText.KeepArchive);
+        first.Muted(bridge != null
+            ? "Katalogy spravuje zálohování RadimNexusu (Backup V2). Heritage zde zálohuje pouze originální mediální soubory a spáruje je s katalogovou zálohou."
+            : MediaText.KeepArchive);
         first.Muted(MediaText.ManualOnly + " " + MediaText.NotEncrypted);
         _summary.Show(first);
         _create.Click += async (_, _) => { if (pickFolder(this) is { } folder) await Create(create!, folder); };
         _pick.Click += async (_, _) => { if (pickArchive(this) is { } path) await Analyze(path); };
-        _full.CheckedChanged += async (_, _) => { if (_archive.TextLength > 0 && !_work.Busy) await Analyze(_archive.Text); };
+        _full.CheckedChanged += async (_, _) =>
+        {
+            if (_work.Busy) return;
+            if (_bridge != null) await AnalyzeAutomatic();
+            else if (_archive.TextLength > 0) await Analyze(_archive.Text);
+        };
         _accept.CheckedChanged += (_, _) => UpdateCommands();
         _run.Click += (_, _) => { if (Plan != null && (Plan.Complete || _accept.Checked)) DialogResult = DialogResult.OK; };
         _cancel.Click += (_, _) => Close();
         SizeChanged += (_, _) => FitStatus();
-        ActiveControl = create != null ? _create : _pick;
+        ActiveControl = bridge != null ? _run : create != null ? _create : _pick;
         UpdateCommands();
         Ready();
         FitStatus();
+        if (bridge != null) Shown += async (_, _) => await AnalyzeAutomatic();
     }
 
     /// <summary>The plan that is on the screen. Null until one was prepared.</summary>
@@ -77,6 +96,33 @@ internal sealed class MediaBackupDialog : ArchivistDialog
     internal bool Working => _work.Busy;
 
     private void FitStatus() => _status.MaximumSize = new(Math.Max(1, ClientSize.Width - LogicalToDeviceUnits(34)), 0);
+
+    internal async Task AnalyzeAutomatic()
+    {
+        if (_bridge == null) return;
+        bool full = _full.Checked;
+        await Run("Náhled zálohy médií", "Ověřuji vazbu na katalogovou zálohu RadimNexusu", (token, progress) =>
+        {
+            string fp = MediaBackup.CurrentFingerprint(_store, token);
+            var match = _bridge.FindMatchingArchiveAsync(fp, token).GetAwaiter().GetResult();
+            MediaPlan plan = match != null
+                ? MediaBackup.Prepare(_store, _repository, match.ArchivePath, full, progress, token)
+                : MediaBackup.PreparePending(_store, _repository, full, progress, token);
+            return (plan, match, MediaText.Plan(plan));
+        }, done =>
+        {
+            Plan = done.plan;
+            _summary.Show(done.Item3);
+            string pairText = done.match != null
+                ? $"Spárováno s katalogovou zálohou RadimNexusu z {MediaText.When(done.match.CreatedUtc)}" + (done.match.IsManaged ? " (automatická záloha bude chráněna před promazáním)." : ".")
+                : "Katalog se od poslední zálohy RadimNexusu změnil — při spuštění se nejprve automaticky vytvoří katalogová záloha přes Backup V2 Shellu.";
+            string completeness = done.plan.Files == 0 && !done.plan.Complete
+                ? "Není dostupný žádný originál, takže není co zálohovat."
+                : done.plan.Complete ? "Záloha médií bude úplná."
+                : "Záloha médií nebude úplná. Odstraňte překážky a náhled obnovte, nebo neúplnou zálohu výslovně potvrďte.";
+            Say(pairText + " " + completeness, problem: !done.plan.Complete);
+        });
+    }
 
     internal async Task Create(Func<string, CancellationToken, Task<string>> create, string folder)
     {

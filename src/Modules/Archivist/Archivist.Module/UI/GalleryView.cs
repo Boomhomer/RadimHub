@@ -478,14 +478,33 @@ internal sealed class GalleryView : ScrollableControl
         TextRenderer.DrawText(g, DropText, Font, Rectangle.Inflate(band, -Px(12), -Px(6)), tokens.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
     }
 
+    /// <summary>HER-13-01: subtle collector crimson tint for WANTED cards (never alarm red, preserves contrast in both themes).</summary>
+    internal static Color WantedTint(bool dark) => dark ? Color.FromArgb(165, 58, 66) : Color.FromArgb(185, 52, 62);
+
+    internal static Color WantedCardBack(DialogTheme look, bool selected, bool hot)
+    {
+        var tokens = look.Tokens;
+        var tint = WantedTint(look.Dark);
+        if (selected) return Mix(Mix(tokens.Panel, tint, look.Dark ? 20 : 11), look.Accent, 22);
+        if (hot) return Mix(tokens.Raised, tint, look.Dark ? 26 : 16);
+        return Mix(tokens.Panel, tint, look.Dark ? 20 : 11);
+    }
+
     private void Draw(Graphics g, Rectangle place, int index)
     {
         var entry = this[index];
         var tokens = _look.Tokens;
-        bool selected = _selection.Contains(entry.Id), current = entry.Id == _selection.Current, contrast = SystemInformation.HighContrast;
-        Color back = contrast ? selected ? SystemColors.Highlight : SystemColors.Window : selected ? Mix(tokens.Panel, _look.Accent, 22) : index == _hot || _list && current ? tokens.Raised : _list ? tokens.Canvas : tokens.Panel;
-        Color text = contrast ? selected ? SystemColors.HighlightText : SystemColors.WindowText : tokens.Text, muted = contrast ? text : tokens.Muted, accent = contrast ? text : _look.Accent;
         var item = entry.Item;
+        bool isWanted = _wanted || item.IsWishlist;
+        bool selected = _selection.Contains(entry.Id), current = entry.Id == _selection.Current, contrast = SystemInformation.HighContrast;
+        Color back = contrast
+            ? selected ? SystemColors.Highlight : SystemColors.Window
+            : isWanted && !_list
+                ? WantedCardBack(_look, selected, index == _hot)
+                : selected ? Mix(tokens.Panel, _look.Accent, 22) : index == _hot || _list && current ? tokens.Raised : _list ? tokens.Canvas : tokens.Panel;
+        if (!contrast && isWanted && _list)
+            back = Mix(back, WantedTint(_look.Dark), _look.Dark ? 12 : 8);
+        Color text = contrast ? selected ? SystemColors.HighlightText : SystemColors.WindowText : tokens.Text, muted = contrast ? text : tokens.Muted, accent = contrast ? text : _look.Accent;
         if (_list) DrawRow(); else DrawCard();
 
         void DrawRow()
@@ -518,7 +537,10 @@ internal sealed class GalleryView : ScrollableControl
             {
                 using (var fill = new SolidBrush(back)) g.FillPath(fill, shape);
                 // Selection: a filled card with a tick. The current record: a thick frame, and a second line while the keyboard is here.
-                using var edge = new Pen(current || selected ? accent : tokens.Border, current ? Px(2) : 1);
+                Color borderColor = current || selected
+                    ? accent
+                    : !contrast && isWanted ? Mix(tokens.Border, WantedTint(_look.Dark), _look.Dark ? 35 : 30) : tokens.Border;
+                using var edge = new Pen(borderColor, current ? Px(2) : 1);
                 g.DrawPath(edge, shape);
             }
             if (current && Focused)
@@ -526,7 +548,8 @@ internal sealed class GalleryView : ScrollableControl
                 using (var dots = new Pen(text) { DashStyle = DashStyle.Dot }) g.DrawPath(dots, inner);
             var parts = Parts(place, entry);
             var band = parts.Band;
-            using (var fill = new SolidBrush(contrast ? back : Mix(tokens.Raised, _look.Accent, 8))) g.FillRectangle(fill, band);
+            Color bandBack = contrast ? back : isWanted ? Mix(tokens.Raised, WantedTint(_look.Dark), _look.Dark ? 14 : 9) : Mix(tokens.Raised, _look.Accent, 8);
+            using (var fill = new SolidBrush(bandBack)) g.FillRectangle(fill, band);
             bool showingBack = entry.HasBack && _flipped.Contains(entry.Id);
             string activeRole = showingBack ? "back" : "front";
             var slot = MediaSlot.Declared(item).FirstOrDefault(s => s.Role == activeRole);

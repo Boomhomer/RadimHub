@@ -40,7 +40,14 @@ public sealed record MediaStatus(RepositoryLook Look, IReadOnlyList<SnapshotEntr
     /// Looks for the archive of Backup V2 that belongs to a snapshot at the places where it was seen. What is found there is
     /// verified by its BackupId and fingerprint, so another archive of the same name is never taken for it. Null when it is not there.
     /// </summary>
-    public static string? FindArchive(CatalogStore store, MediaSnapshot snapshot, CancellationToken token = default)
+    public static string? FindArchive(CatalogStore store, MediaSnapshot snapshot, CancellationToken token = default) =>
+        FindArchive(store, snapshot, null, token);
+
+    /// <summary>
+    /// HER-13-02: looks for the paired Backup V2 archive in remembered locations and then via the Shell's Backup V2 bridge
+    /// (managed automatic backups and manual V2 archives), verifying BackupId and Fingerprint.
+    /// </summary>
+    public static string? FindArchive(CatalogStore store, MediaSnapshot snapshot, ICatalogBackupBridge? bridge, CancellationToken token = default)
     {
         foreach (string? place in (string?[])[store.Local.MediaArchive(snapshot.CatalogBackup.BackupId), snapshot.CatalogBackup.HintPath])
         {
@@ -48,6 +55,20 @@ public sealed record MediaStatus(RepositoryLook Look, IReadOnlyList<SnapshotEntr
             if (place is not { Length: > 2 } || place[1] != ':' || !Path.IsPathFullyQualified(place) || !File.Exists(place)) continue;
             try { if (snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(place, token))) return place; }
             catch (MigrationException) { }
+        }
+        if (bridge != null)
+        {
+            try
+            {
+                var found = bridge.FindArchiveByIdAsync(snapshot.CatalogBackup.BackupId, snapshot.CatalogBackup.Fingerprint, token).GetAwaiter().GetResult();
+                if (found != null && File.Exists(found.ArchivePath) && snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(found.ArchivePath, token)))
+                {
+                    store.Local.SetMediaArchive(snapshot.CatalogBackup.BackupId, found.ArchivePath);
+                    return found.ArchivePath;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }
         }
         return null;
     }

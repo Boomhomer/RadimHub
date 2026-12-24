@@ -14,6 +14,7 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private readonly ModuleWork _work;
     private readonly string _repository;
     private readonly MediaStatus _status;
+    private readonly ICatalogBackupBridge? _bridge;
     private readonly Font _bold = new("Segoe UI", 10f, FontStyle.Bold);
     private readonly ListBox _snapshots, _targets;
     private readonly ReportView _report = new("ArchivistMediaRestoreReport", "Popis zálohy a náhled obnovy") { Dock = DockStyle.Fill };
@@ -29,10 +30,10 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private readonly Dictionary<string, string> _chosen = new(StringComparer.Ordinal);
     private bool _closing, _filling;
 
-    public MediaRestoreDialog(DialogTheme look, CatalogStore store, ModuleWork work, MediaStatus status, Func<IWin32Window, string?> pickFolder, Func<IWin32Window, string?> pickArchive)
+    public MediaRestoreDialog(DialogTheme look, CatalogStore store, ModuleWork work, MediaStatus status, Func<IWin32Window, string?> pickFolder, Func<IWin32Window, string?> pickArchive, ICatalogBackupBridge? bridge = null)
         : base("ArchivistMediaRestore", "Obnova médií", look, new(780, 560), sizable: true)
     {
-        (_store, _work, _status, _repository) = (store, work, status, status.Look.Folder!);
+        (_store, _work, _status, _repository, _bridge) = (store, work, status, status.Look.Folder!, bridge);
         MinimumSize = new(660, 520);
         _snapshots = List("ArchivistMediaRestoreSnapshots", "Zálohy médií", 48);
         _targets = List("ArchivistMediaRestoreTargets", "Cílové složky", 44);
@@ -157,7 +158,7 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private async Task FindArchive()
     {
         if (Current is not { } snapshot) return;
-        await Run("Hledání katalogové zálohy", "Hledám katalogovou zálohu", (token, _) => MediaStatus.FindArchive(_store, snapshot, token), path =>
+        await Run("Hledání katalogové zálohy", "Hledám katalogovou zálohu", (token, _) => MediaStatus.FindArchive(_store, snapshot, _bridge, token), path =>
         {
             _archive.Text = path ?? "";
             if (path == null) Say($"Chybí odpovídající katalogová záloha „{CatalogText.OneLine(snapshot.CatalogBackup.HintName, 80)}“. Vyberte ji, pokud je jinde. Bez ní jde obnovit jen obrázky.", problem: true);

@@ -48,7 +48,7 @@ internal sealed partial class SettingsView : Panel
         _dataState = State("DataState");
         Row(catalogues, "Složka", _data);
         Below(catalogues, _dataState);
-        Below(catalogues, Line("DataBackup", "Katalogy se zálohují spolu s RadimNexusem, pokud je v záloze vybraný modul Heritage."), whole: true);
+        Below(catalogues, Line("DataBackup", "Katalogy zálohuje, plánuje a obnovuje RadimNexus (Nastavení RadimNexusu › Zálohování). Heritage spravuje níže pouze zálohy originálních mediálních souborů."), whole: true);
 
         _renames = Section("Nedokončené přejmenování obrázků");
         _renames.Visible = false;

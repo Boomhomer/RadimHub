@@ -2,6 +2,16 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.3.0 – 2026-12-24
+
+Revize zálohování médií (R4), vizuální odlišení karet WANTED a vyčištění prázdných obrazových vazeb. Formát katalogu, mediálního úložiště i kontejneru Backup V2 zůstávají plně zpětně kompatibilní.
+
+- **Wishlist (`WANTED` karty):** Jemné sběratelské červené tónování pozadí celé karty `WANTED` v katalogu i v pohledu *Hledám* pro světlý i tmavý motiv při zachování banneru `WANTED`, štítků, výběru, hover a režimu vysokého kontrastu.
+- **Odebrání obrázku a vyčištění prázdných vazeb:** V editoru záznamu přidáno tlačítko `Odebrat` u Líce i Rubu (s možností `Vrátit`; soubory na disku nikdy nemaže). V `Diagnostika a párování obrázků…` přibyla detekce nepropojených prázdných vazeb bez souboru a akce `Vyčistit prázdné vazby` s potvrzením.
+- **Revize zálohování R4:** Odstraněna nutnost ručně vytvářet či hledat katalogový archiv `.rhbackup` při zálohování médií. Heritage automaticky vyhledá kompatibilní katalogovou zálohu RadimNexusu (Backup V2) nebo si ji před zálohou médií nechá vytvořit službou Shellu, a spárované spravované archivy automaticky chrání před retencí připnutím.
+- **Přehlednější nastavení záloh:** Jasné rozdělení odpovědností (katalogy zálohuje a obnovuje RadimNexus, Heritage spravuje pouze originální média), automatické dohledání spárovaného katalogového archivu při kontrole i obnově.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.2.0):** Kompatibilní rozšíření `ICatalogBackupBridge`, `CatalogBackupMatch`, `MediaBackup.PreparePending` / `CurrentFingerprint` a `MediaStatus.FindArchive` přes můstek Shellu.
+
 ## 1.2.1 – 2026-12-24
 
 Pět cílených vylepšení na základě praktického používání 1.2.0, bez změny datového formátu, profilu ani ostatních modulů.

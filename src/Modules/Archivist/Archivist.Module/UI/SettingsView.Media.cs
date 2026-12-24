@@ -97,7 +97,7 @@ internal sealed partial class SettingsView
     }
 
     /// <summary>Reads the choice of this computer at once and the repository in the background.</summary>
-    public async void ShowMedia(CatalogStore store)
+    public async void ShowMedia(CatalogStore store, ICatalogBackupBridge? bridge = null)
     {
         int turn = ++_mediaTurn;
         _asking?.Cancel();
@@ -144,9 +144,12 @@ internal sealed partial class SettingsView
             Fit();
             if (known && status.LastComplete is { } last)
             {
-                string? archive = await Task.Run(() => MediaStatus.FindArchive(store, last, asking.Token));
+                string? archive = await Task.Run(() => MediaStatus.FindArchive(store, last, bridge, asking.Token));
                 if (IsDisposed || turn != _mediaTurn) return;
-                Say(_paired, archive != null ? $"Záloha katalogů z {MediaText.When(last.CatalogBackup.CreatedUtc)} je dostupná:\n{archive}"
+                Say(_paired, archive != null
+                    ? bridge != null
+                        ? $"Spárováno s katalogovou zálohou z {MediaText.When(last.CatalogBackup.CreatedUtc)} ({Path.GetFileName(archive)}) · dostupná v RadimNexusu"
+                        : $"Záloha katalogů z {MediaText.When(last.CatalogBackup.CreatedUtc)} je dostupná:\n{archive}"
                     : $"Chybí odpovídající katalogová záloha „{CatalogText.OneLine(last.CatalogBackup.HintName, 80)}“. Obrázky obnovíte samostatně, společně s katalogy ne, dokud ji nenajdete.", error: archive == null);
                 Fit();
             }

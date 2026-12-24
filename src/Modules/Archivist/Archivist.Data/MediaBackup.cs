@@ -11,10 +11,10 @@ public sealed record MediaPlanRoot(string Id, string Folder, string? Parent, int
 /// <summary>What a backup would do, shown to the user before anything is written. A confirmation belongs to exactly this plan.</summary>
 public sealed class MediaPlan
 {
-    internal MediaPlan(MediaRepository repository, string archivePath, ArchivedCatalogs archive, MediaSources sources, bool full, long newBytes, int reusable, bool exact)
+    internal MediaPlan(MediaRepository repository, string archivePath, ArchivedCatalogs archive, MediaSources sources, bool full, long newBytes, int reusable, bool exact, bool needsCatalogBackup = false)
     {
-        (RepositoryFolder, RepositoryId, ArchivePath, Sources, ReadEverything, NewBytes, Reusable, NewBytesExact) = (repository.Folder, repository.Id, archivePath, sources, full, newBytes, reusable, exact);
-        CatalogBackup = new(archive.BackupId, archive.CreatedUtc, archive.Snapshot.Fingerprint, Path.GetFileName(archivePath), archivePath);
+        (RepositoryFolder, RepositoryId, ArchivePath, Sources, ReadEverything, NewBytes, Reusable, NewBytesExact, NeedsCatalogBackup) = (repository.Folder, repository.Id, archivePath, sources, full, newBytes, reusable, exact, needsCatalogBackup);
+        CatalogBackup = new(archive.BackupId, archive.CreatedUtc, archive.Snapshot.Fingerprint, archivePath.Length > 0 ? Path.GetFileName(archivePath) : "", archivePath);
         FreeSpace = MediaPlace.Free(repository.Folder, repository.Hooks);
         Id = StrictJson.Sha256(Encoding.UTF8.GetBytes($"{RepositoryId}\n{RepositoryFolder}\n{archive.BackupId:N}\n{archive.Snapshot.Fingerprint}\n{full}\n{sources.Signature}"));
         Catalogs = [.. sources.Catalogs.Select(c => new MediaCatalogEntry(c.Id, c.Name, sources.RootOf(c), c.Links.Count, c.WithoutPath))];
@@ -27,6 +27,8 @@ public sealed class MediaPlan
     public string RepositoryId { get; }
     public string ArchivePath { get; }
     public CatalogBackupReference CatalogBackup { get; }
+    /// <summary>HER-13-02: true when no matching Shell catalog backup exists yet and one will be created via Shell Backup V2 right before media backup runs.</summary>
+    public bool NeedsCatalogBackup { get; }
     internal MediaSources Sources { get; }
     public bool ReadEverything { get; }
     /// <summary>The objects can be held from their verification to the end, see <see cref="MediaRepository.HoldsObjects"/>.</summary>
@@ -88,6 +90,44 @@ public static class MediaBackup
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new MigrationException("archiveUnavailable", "Katalogovou zálohu nelze přečíst. Musí ležet na místním disku NTFS a nesmí ji používat jiný program.", error); }
     }
 
+    /// <summary>HER-13-02: reads the current fingerprint of all catalogues under a short hold without writing anything.</summary>
+    public static string CurrentFingerprint(CatalogStore store, CancellationToken token = default)
+    {
+        using (store.Hold(out var now, token)) return now.Fingerprint;
+    }
+
+    /// <summary>
+    /// HER-13-02: prepares a media extent preview when no matching Shell catalog archive exists yet.
+    /// Cannot be passed directly to <see cref="Run"/>; the caller must first create a Shell catalog archive and call <see cref="Prepare"/>.
+    /// </summary>
+    public static MediaPlan PreparePending(CatalogStore store, string repositoryFolder, bool readEverything = false, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
+    {
+        using var repository = MediaRepository.Open(repositoryFolder);
+        IReadOnlyList<SourceCatalog> scope;
+        CatalogSnapshot now;
+        using (store.Hold(out now, token))
+            scope = MediaSources.Scope(store, token);
+        ApartFolder[] apart = [new("úložiště záloh médií", repository.Folder, true), new("data programu RadimNexus", MediaPlace.Profile(store.ModuleDirectory), true)];
+        if (MediaPlace.Overlap(repository.Folder, apart[1].Folder)) throw new MigrationException("overlap", "Úložiště médií se překrývá s daty programu. Zvolte pro něj jinou složku.");
+        var sources = new MediaSources(scope, apart, token, count => progress?.Report(new("Procházím složky médií", count, 0, 0, 0)));
+        token.ThrowIfCancellationRequested();
+
+        var index = new MediaIndex(store.ModuleDirectory, repository.Hooks);
+        var there = repository.Inventory(token);
+        var counted = new HashSet<string>(StringComparer.Ordinal);
+        long bytes = 0;
+        int reusable = 0;
+        bool exact = true;
+        foreach (var file in sources.Files)
+            if (!readEverything && index.Find(Folder(sources, file), file.Path, file.Facts) is { } sha)
+            {
+                if (there.ContainsKey(sha)) reusable++; else if (counted.Add(sha)) bytes += file.Facts.Length;
+            }
+            else { exact = false; bytes += file.Facts.Length; }
+        var placeholder = new ArchivedCatalogs(Guid.Empty, DateTimeOffset.UtcNow, "", now);
+        return new(repository, "", placeholder, sources, readEverything, bytes, reusable, exact, needsCatalogBackup: true);
+    }
+
     public static MediaPlan Prepare(CatalogStore store, string repositoryFolder, string archivePath, bool readEverything = false, IProgress<MediaProgress>? progress = null, CancellationToken token = default) =>
         Prepare(store, repositoryFolder, archivePath, readEverything, null, progress, token);
 
@@ -136,6 +176,7 @@ public static class MediaBackup
 
     internal static MediaBackupResult Run(CatalogStore store, MediaPlan plan, string confirmedPlanId, bool acceptIncomplete, MediaHooks? hooks, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
     {
+        if (plan.NeedsCatalogBackup) throw new MigrationException("notPaired", "Nejprve je potřeba vytvořit katalogovou zálohu v RadimNexusu.");
         if (confirmedPlanId != plan.Id) throw new MigrationException("planMismatch", "Potvrzený náhled nesouhlasí. Připravte ho znovu.");
         if (!plan.Complete && !acceptIncomplete) throw new MigrationException("incomplete", "Záloha by nebyla úplná. Odstraňte překážky z náhledu, nebo neúplnou zálohu výslovně potvrďte.");
         if (!plan.Complete && plan.Files == 0) throw new MigrationException("nothingToBackUp", "Není dostupný žádný originál, takže není co zálohovat.");

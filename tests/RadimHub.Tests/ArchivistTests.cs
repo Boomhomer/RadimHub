@@ -35,6 +35,8 @@ internal static partial class ArchivistTests
         if (only == "HER-12-editor-perf") Ui("HER-12-editor-perf", HeritageEditorPerformance);
         if (only == "HER-DETAIL-perf") Ui("HER-DETAIL-perf", HeritageDetailPerformance);
         if (only == "HER-DETAIL-host-shots") Ui("HER-DETAIL-host-shots", HeritageDetailHostShots);
+        Ui("HER-13-01/01B: WANTED card tinting, editor image removal, diagnostics empty binding cleanup", Heritage13WishlistAndCleanup);
+        Ui("HER-13-02: R4 backup revision, Shell Backup V2 bridge, retention pinning, restore & compatibility", Heritage13MediaBackupRevision);
         Ui("HER-12-A: gallery cards (RV-04A), title generator (RV-04B), R3 scope (RV-08), clear selection (RV-10), click/dblclick (RV-12)", Heritage12CheckpointA);
         Ui("HER-12-1: R3 filters & subset execution, high-res >100MP decode, ID gap reuse, country hints, card click zones", Heritage121Notes);
         Ui("HER-12-B: visual check of places and profile, 100–200 % DPI, light and dark (RV-05, RV-07A)", Heritage12Visual);
@@ -252,7 +254,7 @@ internal static partial class ArchivistTests
         using var session = new Session(env, open: false);
         var home = All(session.Shell).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == "Archivist");
-        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.2.1", "card " + card.Module.Version);
+        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.3.0", "card " + card.Module.Version);
         Check(home.PlannedCards.All(c => c.Module.Id != "Archivist") && PlannedModules.All.All(p => p.Id != "Archivist"), "the placeholder is still there");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
         var identity = ModuleVisualProfile.For("Archivist");

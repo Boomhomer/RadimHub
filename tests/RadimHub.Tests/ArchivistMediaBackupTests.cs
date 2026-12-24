@@ -31,6 +31,7 @@ internal static partial class ArchivistTests
         File.WriteAllText(json, new JsonObject { ["version"] = "1.7.0", ["postcards"] = cards }.ToJsonString());
         session.Import(json, name);
         session.View.Store.SetMediaFolder(name, photos);
+        session.View.CatalogBackups = null; // AR-07B legacy manual-archive flow; HER-13-02 tests the new Shell bridge flow
         return photos;
     }
 

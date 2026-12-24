@@ -160,6 +160,8 @@ internal sealed class RecordEditor : Panel
     internal ImageDropSlot BackSlot => _back;
     /// <summary>The sides chosen in this edit. They are stored with the record only after it is saved.</summary>
     public IReadOnlyList<(string Role, string File)> PendingImages => [.. Slots.Where(s => s.Pending != null).Select(s => (s.Role, s.Pending!))];
+    /// <summary>HER-13-01B: sides marked for unlinking on save (never deletes files on disk).</summary>
+    public IReadOnlyList<string> PendingRemovals => [.. Slots.Where(s => s.PendingRemove).Select(s => s.Role)];
     /// <summary>Why no image can be chosen now (no media folder), or null.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<string?>? ImageRefusal { get; set; }
@@ -191,7 +193,11 @@ internal sealed class RecordEditor : Panel
         foreach (var slot in Slots)
         {
             var stored = declared.FirstOrDefault(d => d.Role == slot.Role);
-            string? name = stored == null ? null : stored.FileName.Length > 0 ? stored.FileName : stored.Path.Length > 0 ? Path.GetFileName(stored.Path.Replace('\\', '/').Split('/')[^1]) : "obrázek vložený v katalogu";
+            string? name = stored == null ? null
+                : stored.FileName.Length > 0 ? stored.FileName
+                : stored.Path.Length > 0 ? Path.GetFileName(stored.Path.Replace('\\', '/').Split('/')[^1])
+                : stored.Embedded ? "obrázek vložený v katalogu"
+                : "prázdná vazba bez souboru";
             slot.Begin(name, stored is { Path.Length: > 0 } ? stored.Path : null);
         }
     }
@@ -221,7 +227,7 @@ internal sealed class RecordEditor : Panel
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
     /// <summary>Also a tag that is typed but not added yet is unfinished work.</summary>
-    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || _front.Pending != null || _back.Pending != null);
+    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || _front.Pending != null || _back.Pending != null || _front.PendingRemove || _back.PendingRemove);
     public string StatusText => _status.Text;
     public bool ListOpen => _type.DroppedDown || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
 

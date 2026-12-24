@@ -92,7 +92,9 @@ internal static class MediaText
         text.Pair("Nově se zapíše", plan.NewBytesExact ? Size(plan.NewBytes) : $"nejvýš {Size(plan.NewBytes)}, přesně se to ukáže až po přečtení");
         text.Pair("Volné místo", plan.FreeSpace is { } free ? Size(free) : "nejde zjistit");
         text.Pair("Čtení", plan.ReadEverything ? "s ověřením obsahu: přečtou se všechny originály a ověří se i všechny objekty, které záloha použije" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
-        text.Pair("Katalogová záloha", $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
+        text.Pair("Katalogová záloha", plan.NeedsCatalogBackup
+            ? "vytvoří se automaticky přes Backup V2 RadimNexusu před zálohováním médií"
+            : $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
         if (plan is { ReadEverything: true, HoldsObjects: false }) text.Muted("Úložiště je v síti. Heritage v něm nepozná, jestli se přečtený objekt ještě před koncem zálohy nezměnil, proto zálohu neoznačí za úplně ověřenou. Jistotu o obsahu dá Ověřit úložiště.");
         if (plan.FreeSpace is { } space && space < plan.NewBytes) text.Warning("Místa nemusí být dost. Záloha se zastaví dřív, než by něco vzniklo jen zčásti.");
         if (!plan.Complete)

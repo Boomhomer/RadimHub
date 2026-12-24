@@ -166,7 +166,8 @@ internal sealed class ShellComposition
             SaveMemoir = memoir.SaveForBackup,
             CalendarDraft = () => kalendar.HasUnsavedNote
         };
-        archivist.ArchiveCatalogs = v2.ArchiveCatalogsAsync; // AR-07B: a fresh standard archive for a backup of the media
+        archivist.ArchiveCatalogs = v2.ArchiveCatalogsAsync; // AR-07B: fallback for manual archive creation
+        archivist.CatalogBackups = v2; // HER-13-02: automatic Shell Backup V2 pairing & retention pin protection
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Synthetic: false)
         {
