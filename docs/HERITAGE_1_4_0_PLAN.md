@@ -3,7 +3,7 @@
 **Stav:** schválený směr, implementační plán k realizaci  
 **Projekt:** RadimHUB / Heritage (Archivist)  
 **Navržená větev:** `feature/heritage-1.4`  
-**Výchozí stav:** skutečně dokončená a ověřená 1.3.0; výchozí commit se zapíše při zahájení.  
+**Výchozí stav:** vydaná a ověřená Heritage 1.3.0 / Shell 0.15.1 (`main` @ `3ad0a23`, zahrnující WANTED tint, odebrání obrázku v editoru, vyčištění prázdných vazeb v Diagnostice a revizi R4 přes `ICatalogBackupBridge`).  
 **Cíl:** rozšířit katalog historických pohlednic na katalog různých fyzických sbírkových předmětů bez zhoršení každodenní práce s pohlednicemi.
 
 ## 1. Princip produktu
@@ -59,6 +59,7 @@ Katalogový záznam
 ```
 
 - Zachovat existující ID záznamu, ID součásti a ID strany. Po změně pořadí nesmí vzniknout nová identita stránky.
+- Titulní reference, pending operace v editoru, náhledy i doménové mutace musí adresovat stranu výhradně stabilní dvojicí `(componentId, pageId)` (kterou již nese `MediaSlot.PartId`), nikoliv pozičním indexem `components/{i}/pages/{j}`, který se při přesunu nebo odebrání stran posouvá.
 - Oddělit stabilní ID, uživatelský popisek a pořadí. Číslo vytištěné na stránce může být římské, alfanumerické nebo zcela chybět; neodvozovat z něj interní identitu.
 - Rozlišovat roli (obálka, strana, panel, desky, detail, celkový scan...), fyzickou stranu (líc/rub nebo A/B, případně neurčeno) a pořadí.
 - U leporela používat stabilní identitu fyzického panelu a jednoznačnou vazbu jeho líce a rubu. Strany lze ukládat jako dvě stránky se společnou identitou panelu; nevytvářet druhý nezávislý seznam obrázků.
@@ -118,9 +119,9 @@ Rozšířit registr typů, lokalizaci a podmíněná pole editoru. Neklonovat ce
 
 Pro vícestránkové typy nabídnout pracovní plochu:
 - kompaktní společné údaje předmětu;
-- navigovatelný seznam nebo filmový pás se stránkami, jejich stavem, pořadím a náhledy;
+- navigovatelný seznam nebo filmový pás se stránkami, jejich stavem, pořadím a náhledy — implementovaný jako **virtualizovaný owner-drawn ovládací prvek** (stejně jako `GalleryView`), aby ani 100–300 stran nevytvářelo stovky WinForms `Control`ů a nevyčerpávalo GDI/USER handly;
 - velký náhled aktivní strany;
-- kontextové akce přidat před/za, nahradit, přejmenovat popisek, změnit roli, označit chybějící fyzickou stranu, přesunout, zvolit jako titulní snímek a odebrat vazbu;
+- kontextové akce přidat před/za, nahradit, přejmenovat popisek, změnit roli, označit chybějící fyzickou stranu, přesunout, zvolit jako titulní snímek a odebrat obrazovou vazbu (navazuje na tlačítko `Odebrat` z 1.3.0; odpojí vazbu bez smazání souboru na disku a nezaměňuje se za chybějící fyzickou stranu);
 - u leporela možnost přidat panel s jednou nebo dvěma stranami;
 - vícenásobný výběr, přesuny drag & drop i tlačítky/klávesnicí.
 
@@ -148,14 +149,14 @@ Pro běžnou pohlednici zůstává jednoduchý editor líce a rubu, včetně exi
 - Žádné interní klíče, technické příznaky ani opakované údaje v běžném detailu. Diagnostiku zobrazovat samostatnou akcí.
 - Použít stávající vizuální jazyk Heritage a navázat na případný redesign detailu dokončený před 1.4.0.
 - Jednoznačné scrollování a dostupné ovládání také v malém okně; bez překryvu nebo oříznutého konce.
-- Jedno kliknutí v galerii otevře rychlý zvětšený náhled titulního snímku, dvojklik detail. Zachovat výběr karet a ESC.
+- Zachovat klikací zóny karet zavedené v 1.2.1: jednoklik na oblast obrázku okamžitě otevře zvětšený náhled titulního snímku, jednoklik do prostoru pod obrázkem vybere kartu a dvojklik otevře detail. Zachovat výběr karet a `Esc`.
 
 ### Režimy
 
 1. **Líc/rub** – nezměněný rychlý režim pohlednic a fotografií.
 2. **Jedna stránka** – předchozí/další, aktuální pozice, náhledový pás, klávesy šipek, zoom/pan, přizpůsobení oknu.
 3. **Dvoustrana** – podle pořadí fyzického dokumentu, samostatná přední/zadní obálka, volitelná úvodní levá/pravá pozice. Chybějící strana má jasný placeholder; nepárovat přes ni nesprávné strany.
-4. **Leporelo** – přepínač panel / rozvinutý pás; přepínání stran A/B, vodorovný posuv, zoom, přechod na konkrétní panel. Pořadí rubu odpovídá zvolené fyzické orientaci (explicitně uložená volba nebo přehledné mapování), nikoli otočení či zrcadlení skenu. Zachovat mezery mezi panely a skutečný poměr stran. Volitelný celkový sken zobrazit vedle režimu virtuálního pásu, pokud existuje.
+4. **Leporelo** – přepínač panel / rozvinutý pás (virtualizovaný owner-drawn pás bez vytváření stovek dětských ovládacích prvků); přepínání stran A/B, vodorovný posuv, zoom, přechod na konkrétní panel. Pořadí rubu odpovídá zvolené fyzické orientaci (explicitně uložená volba nebo přehledné mapování), nikoli otočení či zrcadlení skenu. Zachovat mezery mezi panely a skutečný poměr stran. Volitelný celkový sken zobrazit vedle režimu virtuálního pásu, pokud existuje.
 5. **Přílohy** – přístup k obálce, podacím lístkům a detailním skenům bez narušení hlavní sekvence.
 
 Virtuální pás skládá dostupné snímky pro prohlížení; není to automatické sešívání obrazových dat. Chybějící panel zůstane viditelný na správném místě. Nevyrábět nový originál ani neodhadovat chybějící obsah.
@@ -170,7 +171,7 @@ Na začátku připravit kompaktní grafické návrhy detailu leporela (panel, ro
 
 - Jeden předmět = jedna karta. Titulní snímek odpovídá zvolené obálce/panelu.
 - Vedle stávajících štítků stručný údaj pouze u relevantních typů: např. „12 stran“ nebo „6 panelů“. Nezahlcovat kartu podrobnými počty skenů. ID zůstává, ruční název se zobrazuje jen dle současných pravidel.
-- Stejná karta v katalogu, kolekcích a Hledám; zachovat jemný červený WANTED tint z 1.3.0, pokud je implementován.
+- Stejná karta v katalogu, kolekcích a Hledám; zachovat jemný červený WANTED tint vydaný v 1.3.0.
 - Filtr podle typu včetně nových typů; hledání ve společných i relevantních typových metadatech. Vyhledávání celého textu uvnitř snímků není součástí této verze.
 - Přidat nebo upravit statistiky podle typu; počty fyzických předmětů, evidovaných stran/panelů a připojených snímků držet odděleně.
 - Zachovat stávající kolekce, štítky, filtry místa a země, dávkové změny a původní statistiky bez změny významu.
@@ -183,14 +184,14 @@ Na začátku připravit kompaktní grafické návrhy detailu leporela (panel, ro
 
 ### Identita a názvy
 
-- Názvy se odvozují od ID záznamu, součásti a stabilní identity strany/panelu; lidské pořadí je samostatné pole.
-- Návrh čitelných názvů (ilustrační, přesný kontrakt zvolit po auditu současné konvence):
+- Názvy se odvozují od ID záznamu (`Pxxxxxx`), součásti a stabilní identity strany/panelu podle již schválené konvence R3 (`{ID}_front.{ext}`, `{ID}_back.{ext}`, `{ID}_{componentId}_{pageId}.{ext}`); lidské pořadí (`pageOrder`) je samostatné pole a není součástí názvu souboru.
+- Ilustrační příklady v platné konvenci R3 (bez zavádění druhého vzoru `HER-`):
 ```text
-HER-00428_cover.jpg
-HER-00428_page_001.jpg
-HER-00428_panel_001_front.jpg
-HER-00428_panel_001_back.jpg
-HER-00428_overview_front.jpg
+P000428_main_cover.jpg
+P000428_main_page-1.jpg
+P000428_main_panel-1-a.jpg
+P000428_main_panel-1-b.jpg
+P000428_overview-1_front.jpg
 ```
 - Číslo ve stabilním názvu nesmí vyžadovat přejmenování všech souborů při každé změně pořadí. Pokud by současná konvence takové číslo chápala jako pořadí, použít stabilní identifikátor; popisky v UI jsou nezávislé.
 - Zachovat stávající pravidla pro pohlednice, součásti a strany, včetně existujícího nástroje Sjednotit názvy obrázků. Při výběru záznamů přednostně nabídnout vybrané.
@@ -199,7 +200,7 @@ HER-00428_overview_front.jpg
 ### Diagnostika
 
 - Všechny obrazové sloty nových typů zahrnout do inventury, diagnostiky, ručního spárování a bezpečného hromadného dohledání přesunutých obrázků.
-- Jednoznačně rozlišit záměrně nedigitalizovanou nebo fyzicky chybějící stránku od nefunkční cesty k připojenému souboru.
+- Jednoznačně rozlišit záměrně nedigitalizovanou nebo fyzicky chybějící stránku od nefunkční cesty k připojenému souboru i od rozbité/prázdné vazby po importu. Akce `Vyčistit prázdné vazby` z 1.3.0 nesmí nikdy mazat záměrně evidované nenaskenované nebo fyzicky chybějící strany vícestránkového dokumentu.
 - Automatické přiřazení pouze pro jednoznačný, úplný a aktuální výsledek; při chybě inventury, více kandidátech nebo změně souboru nic neopravovat automaticky.
 - Při sdíleném souboru mezi záznamy či stranami respektovat všechny reference; nevytvářet nebezpečné implicitní kopie a mazání.
 - Zachovat existující média mimo katalogovou strukturu podle stávajících pravidel inventury a záloh.
@@ -216,7 +217,7 @@ HER-00428_overview_front.jpg
 
 ## 9. Výkon, bezpečnost a ověření UX
 
-- Lazy loading náhledů, dekódování plného snímku pouze podle potřeby, omezená cache a korektní uvolnění obrazových prostředků při navigaci a zavření.
+- Lazy loading náhledů, virtualizovaný owner-drawn filmový pás a rozvinutý pás leporela (dekódování a držení jen viditelných náhledů + malého okolí), dekódování plného snímku pouze podle potřeby, omezená cache a korektní uvolnění obrazových prostředků při navigaci a zavření.
 - Velké dokumenty nesmí blokovat celý UI thread. Při načítání zobrazit nevtíravý stav, umožnit přerušení a zahodit výsledky pro již neaktivní stránku.
 - Soubory s neplatným formátem, nepřístupnou cestou či extrémní velikostí bezpečně odmítnout nebo zobrazit srozumitelnou chybu. Nepřepisovat originály, nepřijímat traversal mimo schválený kořen.
 - Změřit baseline před implementací a stejný scénář po ní: katalog s 3 000 a 10 000 záznamy, mix typů, pohlednice a dokument se 100–300 snímky, první a opakované otevření editoru/prohlížeče. Zapsat prostředí, velikosti snímků a jednotlivé výsledky.
@@ -249,7 +250,11 @@ Použít syntetická nebo výslovně poskytnutá testovací data, přednostně k
 | D — kvalifikace | Kompletní kandidát | Release build, testovací protokol, skutečné screenshoty, nezávislé review a praktické vyzkoušení |
 | E — vydání | Až po explicitním schválení | Aktualizace verzí, changelog, merge do main, produkční build podle AGENTS.md |
 
-Checkpointy jsou části jedné implementační etapy, ne pouze samostatné návrhy. Pokud není nutné rozhodnutí uživatele, plynule navázat na další blok. Při neshodě návrhu či hrozbě ztráty dat zastavit dotčenou práci; neobcházet bránu.
+Checkpointy jsou části jedné implementační etapy, ne pouze samostatné návrhy. Vzhledem k rozsahu etapy jsou doporučeny dvě krátké rozhodovací zastávky před plynulým pokračováním:
+- **Po Bloku A:** schválit přesný JSON kontrakt, adresaci `(componentId, pageId)`, stabilní R3 názvy a doloženou zpětnou kompatibilitu se 1.3.0.
+- **Po Bloku B:** vizuálně zkontrolovat reálný editor a prohlížeč leporela + brožury před napojením statistik, R3 a záloh v Bloku C.
+
+Při neshodě návrhu či hrozbě ztráty dat zastavit dotčenou práci; neobcházet bránu.
 
 ### Pravidla práce v repozitáři
 
