@@ -1,0 +1,299 @@
+# Heritage 1.4.0 — Multi-page Documents
+
+**Stav:** schválený směr, implementační plán k realizaci  
+**Projekt:** RadimHUB / Heritage (Archivist)  
+**Navržená větev:** `feature/heritage-1.4`  
+**Výchozí stav:** skutečně dokončená a ověřená 1.3.0; výchozí commit se zapíše při zahájení.  
+**Cíl:** rozšířit katalog historických pohlednic na katalog různých fyzických sbírkových předmětů bez zhoršení každodenní práce s pohlednicemi.
+
+## 1. Princip produktu
+
+- Jeden fyzický sbírkový předmět = jeden katalogový záznam, jedno neměnné ID, jedna sada společných metadat.
+- Jeden předmět může mít libovolný rozumný počet uspořádaných stran, panelů a doplňkových skenů v mezích ověřených stávajícím úložištěm.
+- Záznam může vzniknout ještě před naskenováním předmětu. Chybějící fyzická strana není totéž co nenaskenovaná strana nebo nedostupný soubor.
+- Typ dokumentu určuje výchozí strukturu, viditelná pole a vhodný způsob prohlížení, nikoliv oddělené úložiště.
+- Katalog má nadále stejnou rychlou galerii a jednoduchý režim líc/rub pro pohlednice.
+- Předměty lze evidovat v katalogu, kolekcích i seznamu Hledám (WANTED).
+- Obrázky jsou hlavní obsah: detail se musí chovat jako karta sbírkového předmětu, ne jako výpis databázových polí.
+
+### Podporované typy
+
+| Typ | Kód (návrh nových kódů) | Výchozí struktura | Prohlížení |
+|---|---|---|---|
+| Pohlednice | postcard | Líc, rub | Stávající rychlý náhled, líc/rub |
+| Fotografie | photograph | Líc, volitelný rub | Stávající režim |
+| Korespondenční lístek | correspondenceCard | Líc, rub | Stávající režim |
+| Dopis | letter | Číslované strany + volitelná obálka / přílohy | Stránky |
+| Faktura | invoice | Číslované strany | Stránky |
+| Brožura | booklet | Přední obálka, stránky, případně vnitřní obálky, zadní obálka | Jedna / dvě stránky |
+| Leporelo | accordionFold | Panely jedné či obou stran, případně samostatná obálka | Panel / rozvinutý pás |
+| Kniha | book | Přední a zadní desky, stránky, volitelně předsádky | Jedna / dvě stránky |
+| Vícestránkový dokument | multipageDocument | Uspořádané stránky a volitelné přílohy | Stránky |
+
+Nové kódy jsou návrhové; při implementaci se schválí a zafixují v kontraktu. Zachovat stávající kódy a jejich význam. Nepřejmenovávat staré typy ani plošně nepřevádět jejich záznamy.
+
+## 2. Výchozí technické zjištění
+
+Kontrola dostupného kódu repozitáře Boomhomer/RadimHub ukázala:
+- [RecordDraft.cs / RecordSchema](https://github.com/Boomhomer/RadimHub/blob/main/src/Modules/Archivist/Archivist.Data/RecordDraft.cs): existuje typově řízený formulář, `components[]` a `pages[]`, výchozí líc/rub, přídavné součásti a číslované strany dopisu/faktury.
+- [LegacyContract.cs](https://github.com/Boomhomer/RadimHub/blob/main/src/Modules/Archivist/Archivist.Data/LegacyContract.cs): původní kontrakt obsahuje pět typů, identitu součásti a strany, pořadí a odkazy na obrazová data.
+- [DATA_CONTRACT.md](https://github.com/Boomhomer/RadimHub/blob/main/migration/archivist/DATA_CONTRACT.md): legacy normalizace má specifická pravidla, která mohou přepisovat výchozí pořadí a vazbu na imageSlot.
+
+Tato zjištění nejsou plným auditem větve 1.3.0. Před zahájením samostatně projít aktuální nativní čtení/zápis, legacy import, navigaci mezi stránkami, přiřazování souborů, R3 operace, export, diagnostiku, zálohy i případné další specializované typy. Legacy kontrakt pro import původní aplikace nesmí být bezdůvodně přepsán tak, aby deklaroval nové typy jako vlastnosti původního formátu.
+
+## 3. HER-14-01 — Univerzální model vícestránkového předmětu
+
+### Identita a struktura
+
+Rozšířit existující hierarchii:
+
+```text
+Katalogový záznam
+├── společná metadata a metadata konkrétního typu
+├── součásti (components[])
+│   ├── hlavní dokument
+│   │   └── uspořádané strany (pages[])
+│   ├── obálka / přebal (volitelné)
+│   └── přílohy / doplňkové skeny (volitelné)
+└── reference na titulní snímek
+```
+
+- Zachovat existující ID záznamu, ID součásti a ID strany. Po změně pořadí nesmí vzniknout nová identita stránky.
+- Oddělit stabilní ID, uživatelský popisek a pořadí. Číslo vytištěné na stránce může být římské, alfanumerické nebo zcela chybět; neodvozovat z něj interní identitu.
+- Rozlišovat roli (obálka, strana, panel, desky, detail, celkový scan...), fyzickou stranu (líc/rub nebo A/B, případně neurčeno) a pořadí.
+- U leporela používat stabilní identitu fyzického panelu a jednoznačnou vazbu jeho líce a rubu. Strany lze ukládat jako dvě stránky se společnou identitou panelu; nevytvářet druhý nezávislý seznam obrázků.
+- U celé rozložené strany leporela umožnit volitelný celkový sken jako samostatnou doplňkovou přílohu. Nemusí nahrazovat jednotlivé panely ani se započítávat jako další fyzický panel.
+- Pro líc/rub u původních typů zachovat jejich dosavadní vazbu na obrazová pole. Nová vrstva má sjednotit přístup, ne duplikovat ukládání.
+- Titulní snímek referencuje existující stranu stabilním ID. Po odstranění zvoleného snímku použít transparentní výchozí náhradu (přední obálka, první dostupná hlavní strana, případně placeholder).
+- Strukturu i souborové vazby měnit prostřednictvím jedné autoritativní doménové služby. Žádné ad hoc kopírování JSON do UI.
+
+### Evidence úplnosti
+
+| Oblast | Stavy |
+|---|---|
+| Fyzická existence stránky/panelu | Přítomný / chybí / neznámý |
+| Fyzický stav | Neurčeno / bez zaznamenané vady / poškozený |
+| Digitalizace | Bez skenu / naskenováno (odvozeno z vazby) |
+| Dostupnost média | Dostupný / nedostupný / neověřený / nejednoznačný (diagnostika) |
+
+- Umožnit volitelnou poznámku ke konkrétní straně/panelu (např. utržený roh, chybějící strana 7).
+- Volitelný údaj o očekávaném počtu stran či panelů; odlišit od skutečně evidovaného počtu.
+- Neznámý počet je platný stav. Heritage nesmí tvrdit, že je exemplář kompletní, pouze proto, že má naskenované všechny dosud vložené stránky.
+- Počet fyzických panelů počítat podle jejich identity; šest oboustranných panelů znamená šest panelů, nikoliv dvanáct.
+
+### Kompatibilita a migrace
+
+- Upřednostnit aditivní rozšíření existujícího formátu. Přesný způsob verzování vychází z auditu aktuálního formátu katalogu.
+- Stávající katalogy otevírat bez automatické nevratné migrace a bez samovolného přepisování souborů. Při nutné migraci provést kontrolu a ověřenou zálohu, migraci bezpečně transakčně a opakovatelně.
+- Testovat neznámá pole, zachování dat, staré záznamy s více stránkami, legacy import i neznámé typy.
+- Zpětná kompatibilita nesmí být pouhým tvrzením o otevření katalogu: ověřit, že předchozí stabilní verze při uložení nesmaže nové stránky, pořadí, role či vazby. Pokud bezpečný round-trip nelze zajistit, před zveřejněním zavést rozpoznatelnou ochranu proti nebezpečnému otevření/zápisu starým klientem (podle možností již existujícího formátu); jinak nová data do produkce nepouštět. Vždy doložit postup bezpečného návratu na starší verzi z předmigrační zálohy.
+- Neměnit ID stávajících záznamů, členství v kolekcích, štítky, WANTED ani ručně nastavené názvy.
+
+**Akceptace:** Starý katalog se v nové verzi korektně načte, běžné editace nemění nesouvisející data, nové předměty projdou uložením/restartem beze ztrát a pořadí neovlivní obrazové vazby.
+
+## 4. HER-14-02 — Typy a metadata
+
+Rozšířit registr typů, lokalizaci a podmíněná pole editoru. Neklonovat celý formulář pro každý typ.
+
+| Pole | Brožura | Leporelo | Kniha | Obecný dokument |
+|---|---|---|---|---|
+| Autor, vydavatel, místo vydání | volitelné | volitelné | volitelné | dle potřeby |
+| Rok/období, místo, země, poznámka | ano | ano | ano | ano |
+| Jazyk, edice, náklad (je-li znám) | volitelné | volitelné | volitelné | volitelné |
+| Rozměry zavřeného předmětu | volitelné | volitelné | volitelné | volitelné |
+| Rozměry v rozloženém stavu | — | volitelné | — | — |
+| Očekávaný počet stran/panelů | strany | panely | strany | strany |
+| Provedení / vazba / způsob skládání | volitelné | harmonika / jiné / neurčeno | volitelné | — |
+
+- Stav exempláře a poznámky jsou použitelné i u původních typů; nevyžadovat doplňování nových polí.
+- Nový typ je dostupný při vytvoření záznamu i v editaci. Změna typu existujícího záznamu s médii musí mít srozumitelný náhled změn a zachovat strany/soubory; pokud není možné bezpečné mapování, změnu zastavit.
+- Automatický generátor názvu respektuje typ, místo a rok; zůstává na vyžádání, nepřepisuje ruční název bez potvrzení. Přejmenování souborů je samostatná funkce.
+- Číselník míst/zemí zůstává jednotný.
+
+**Akceptace:** každý nový typ lze vytvořit, upravit, najít a zobrazit; nepatřičná pole nejsou ve formuláři viditelná, data jiných typů se však ztrátově nemažou.
+
+## 5. HER-14-03 — Editor obrazových příloh
+
+### Rozhraní
+
+Pro vícestránkové typy nabídnout pracovní plochu:
+- kompaktní společné údaje předmětu;
+- navigovatelný seznam nebo filmový pás se stránkami, jejich stavem, pořadím a náhledy;
+- velký náhled aktivní strany;
+- kontextové akce přidat před/za, nahradit, přejmenovat popisek, změnit roli, označit chybějící fyzickou stranu, přesunout, zvolit jako titulní snímek a odebrat vazbu;
+- u leporela možnost přidat panel s jednou nebo dvěma stranami;
+- vícenásobný výběr, přesuny drag & drop i tlačítky/klávesnicí.
+
+Pro běžnou pohlednici zůstává jednoduchý editor líce a rubu, včetně existujícího přetažení souboru do konkrétního slotu.
+
+### Hromadný import a řazení
+
+- Přetažení více obrázků z Průzkumníku nebo výběr více souborů v dialogu přidá snímky do jednoho editovaného záznamu.
+- Před potvrzením zobrazit náhled navrženého pořadí, cílových stran a duplicit. Výchozí přirozené řazení názvů (2 před 10), ručně upravitelné; nespoléhat na pořadí dodané Průzkumníkem.
+- U oboustranného leporela umožnit zvolit sérii A, sérii B nebo střídavé přiřazení a vždy zobrazit mapování konkrétních panelů. Nepředpokládat automaticky směr rubu.
+- Přetahování na konkrétní slot znamená připojit/nahradit podle jeho stavu; přetahování na seznam znamená přidat; stávající přetažení na samotnou katalogovou galerii zůstává jasně označeno jako tvorba nových záznamů.
+- Archivovat až po potvrzeném uložení, v souladu se stávajícím bezpečným tokem médií. Zrušení editoru nesmí měnit katalog ani originály či zanechávat nové trvalé soubory.
+- Při selhání importu/uložení vrátit katalog i nové spravované kopie do konzistentního stavu; existující originály se nepřepisují ani nemažou.
+- Odebrání vazby nebo strany není automatické fyzické smazání souboru. Destruktivní akce neprovádět implicitně.
+
+**Akceptace:** jedno šestipanelové leporelo lze vytvořit z dvanácti snímků najednou; po ručním přesunu, nahrazení, vložení a restartu souhlasí pořadí, objektové identity a otisky původních souborů. Ověřit i zrušení, konflikty a neplatné soubory.
+
+## 6. HER-14-04 — Detail a specializované prohlížeče
+
+### Společný vizuální princip
+
+- Kompaktní hlavička s názvem, ID, typem a důležitými štítky; v centru samotný předmět.
+- V širokém okně obrazová pracovní plocha a přiměřeně široký panel stručných metadat, v úzkém okně skládání pod sebe.
+- Velké snímky bez zbytečně vysokých prázdných bloků. Zachovat poměr stran, neřezat původní obraz.
+- Žádné interní klíče, technické příznaky ani opakované údaje v běžném detailu. Diagnostiku zobrazovat samostatnou akcí.
+- Použít stávající vizuální jazyk Heritage a navázat na případný redesign detailu dokončený před 1.4.0.
+- Jednoznačné scrollování a dostupné ovládání také v malém okně; bez překryvu nebo oříznutého konce.
+- Jedno kliknutí v galerii otevře rychlý zvětšený náhled titulního snímku, dvojklik detail. Zachovat výběr karet a ESC.
+
+### Režimy
+
+1. **Líc/rub** – nezměněný rychlý režim pohlednic a fotografií.
+2. **Jedna stránka** – předchozí/další, aktuální pozice, náhledový pás, klávesy šipek, zoom/pan, přizpůsobení oknu.
+3. **Dvoustrana** – podle pořadí fyzického dokumentu, samostatná přední/zadní obálka, volitelná úvodní levá/pravá pozice. Chybějící strana má jasný placeholder; nepárovat přes ni nesprávné strany.
+4. **Leporelo** – přepínač panel / rozvinutý pás; přepínání stran A/B, vodorovný posuv, zoom, přechod na konkrétní panel. Pořadí rubu odpovídá zvolené fyzické orientaci (explicitně uložená volba nebo přehledné mapování), nikoli otočení či zrcadlení skenu. Zachovat mezery mezi panely a skutečný poměr stran. Volitelný celkový sken zobrazit vedle režimu virtuálního pásu, pokud existuje.
+5. **Přílohy** – přístup k obálce, podacím lístkům a detailním skenům bez narušení hlavní sekvence.
+
+Virtuální pás skládá dostupné snímky pro prohlížení; není to automatické sešívání obrazových dat. Chybějící panel zůstane viditelný na správném místě. Nevyrábět nový originál ani neodhadovat chybějící obsah.
+
+### Kvalita vizuálu
+
+Na začátku připravit kompaktní grafické návrhy detailu leporela (panel, rozvinutý pás), brožury a editoru, včetně realisticky zaplněného záznamu. Návrhy jsou součástí implementační etapy, nikoliv její konečný výstup. Porovnání před/po musí používat skutečně spuštěný izolovaný kandidát. Nestačí zkontrolovat existenci ovládacích prvků nebo pouze syntetické minimální záznamy.
+
+**Akceptace:** uživatel na reálném rozměru okna snadno pozná typ a předmět, většinu obrazové plochy zabírají snímky, procházení funguje i při chybějících stranách a bez načítání všech plných skenů do paměti.
+
+## 7. HER-14-05 — Galerie, kolekce, hledání, statistiky
+
+- Jeden předmět = jedna karta. Titulní snímek odpovídá zvolené obálce/panelu.
+- Vedle stávajících štítků stručný údaj pouze u relevantních typů: např. „12 stran“ nebo „6 panelů“. Nezahlcovat kartu podrobnými počty skenů. ID zůstává, ruční název se zobrazuje jen dle současných pravidel.
+- Stejná karta v katalogu, kolekcích a Hledám; zachovat jemný červený WANTED tint z 1.3.0, pokud je implementován.
+- Filtr podle typu včetně nových typů; hledání ve společných i relevantních typových metadatech. Vyhledávání celého textu uvnitř snímků není součástí této verze.
+- Přidat nebo upravit statistiky podle typu; počty fyzických předmětů, evidovaných stran/panelů a připojených snímků držet odděleně.
+- Zachovat stávající kolekce, štítky, filtry místa a země, dávkové změny a původní statistiky bez změny významu.
+- Tisk/export katalogové karty musí znát nové typy a titulní snímek; automatické sazby celé knihy nebo brožury jsou mimo rozsah.
+- Prověřit výběr titulního snímku kolekce z vícestránkového záznamu.
+
+**Akceptace:** například jedna brožura s deseti skeny a jedno oboustranné leporelo se šesti panely jsou dva předměty v galerii a statistikách, nikoliv 22 předmětů. Vše funguje i bez skenů.
+
+## 8. HER-14-06 — Média, názvy, diagnostika a zálohy
+
+### Identita a názvy
+
+- Názvy se odvozují od ID záznamu, součásti a stabilní identity strany/panelu; lidské pořadí je samostatné pole.
+- Návrh čitelných názvů (ilustrační, přesný kontrakt zvolit po auditu současné konvence):
+```text
+HER-00428_cover.jpg
+HER-00428_page_001.jpg
+HER-00428_panel_001_front.jpg
+HER-00428_panel_001_back.jpg
+HER-00428_overview_front.jpg
+```
+- Číslo ve stabilním názvu nesmí vyžadovat přejmenování všech souborů při každé změně pořadí. Pokud by současná konvence takové číslo chápala jako pořadí, použít stabilní identifikátor; popisky v UI jsou nezávislé.
+- Zachovat stávající pravidla pro pohlednice, součásti a strany, včetně existujícího nástroje Sjednotit názvy obrázků. Při výběru záznamů přednostně nabídnout vybrané.
+- Nástroj musí zkontrolovat kolize, nepřepsat existující nesouvisející soubory, mít náhled a potvrzení, zachovat přípony a používat stávající transakční/žurnálovaný mechanismus R3.
+
+### Diagnostika
+
+- Všechny obrazové sloty nových typů zahrnout do inventury, diagnostiky, ručního spárování a bezpečného hromadného dohledání přesunutých obrázků.
+- Jednoznačně rozlišit záměrně nedigitalizovanou nebo fyzicky chybějící stránku od nefunkční cesty k připojenému souboru.
+- Automatické přiřazení pouze pro jednoznačný, úplný a aktuální výsledek; při chybě inventury, více kandidátech nebo změně souboru nic neopravovat automaticky.
+- Při sdíleném souboru mezi záznamy či stranami respektovat všechny reference; nevytvářet nebezpečné implicitní kopie a mazání.
+- Zachovat existující média mimo katalogovou strukturu podle stávajících pravidel inventury a záloh.
+
+### Zálohy a obnova
+
+- Navázat na skutečně vydaný mechanismus 1.3.0: Shell spravuje katalogové zálohy, Heritage spravuje obrazová data v rozsahu schváleného návrhu a ověřeného formátu.
+- Zálohovat všechny nové součásti a obrazové sloty, nejen první obrázek/titulní snímek. Zajistit obnovu pořadí, oboustranných panelů, úplnosti a titulní reference.
+- Neměnit svévolně formát Backup V2 ani bezpečnostní vazby mezi katalogovou a mediální zálohou.
+- Zajistit stejnou konzistenci při souběhu importu, přejmenování, zálohování a obnovy. Obnovu vyzkoušet v druhém izolovaném profilu.
+- Před/po porovnat SHA-256 originálů a kontrolovat úplnost referencí. Náhledy jsou odvoditelná cache, ne náhrada originálů.
+
+**Akceptace:** obnovený vícestránkový předmět zobrazuje správné strany, všechny dostupné originály mají stejné otisky a chybějící stránky zůstávají správně označené.
+
+## 9. Výkon, bezpečnost a ověření UX
+
+- Lazy loading náhledů, dekódování plného snímku pouze podle potřeby, omezená cache a korektní uvolnění obrazových prostředků při navigaci a zavření.
+- Velké dokumenty nesmí blokovat celý UI thread. Při načítání zobrazit nevtíravý stav, umožnit přerušení a zahodit výsledky pro již neaktivní stránku.
+- Soubory s neplatným formátem, nepřístupnou cestou či extrémní velikostí bezpečně odmítnout nebo zobrazit srozumitelnou chybu. Nepřepisovat originály, nepřijímat traversal mimo schválený kořen.
+- Změřit baseline před implementací a stejný scénář po ní: katalog s 3 000 a 10 000 záznamy, mix typů, pohlednice a dokument se 100–300 snímky, první a opakované otevření editoru/prohlížeče. Zapsat prostředí, velikosti snímků a jednotlivé výsledky.
+- Zachovat cíle 1.2.0 pro otevření editoru běžné pohlednice na 3 000 záznamech (první otevření do 500 ms, opakované do 200 ms, pokud jsou podmínky srovnatelné). U vícestránkových režimů stanovit měřitelný rozpočet v checkpointu A po měření; oddělit zobrazení UI a dostupnost plného snímku.
+- Ověřit světlý/tmavý motiv, 100/125/150/200 % DPI, minimální, běžné (1280×800) a maximalizované okno, dlouhé názvy, horizontální i vertikální originály, klávesnici a skutečné drag & drop z Průzkumníku. Minimum okna vychází ze stávajícího Shellu.
+- Na velkém displeji zkontrolovat skutečné využití plochy, nejen absence technických překryvů. Ruční vizuální kontrola je samostatná schvalovací podmínka.
+
+### Zkušební exempláře
+
+| Fixture | Obsah a hraniční stav |
+|---|---|
+| Stará běžná pohlednice | Líc/rub, pouze líc, bez média, WANTED |
+| Starý dopis/faktura | Více stran, obálka/příloha, zachování starých vazeb |
+| Brožura | Obálky, 8 stran, rozložené dvojstrany, chybějící strana |
+| Leporelo | 6 panelů × 2 strany, obrácený směr rubu, různé poměry stran |
+| Neúplné leporelo | Chybějící panel, nenaskenovaný rub, nedostupný soubor, celkový scan |
+| Kniha | 100–300 snímků, nečíslované stránky, dlouhý název, různé velikosti souborů |
+| Obecný dokument | Neznámý očekávaný počet, ruční pořadí, bez obálky |
+| Poruchové scénáře | Duplicita, kolize, zrušení, selhání I/O, zamčený soubor, souběh, obnova |
+
+Použít syntetická nebo výslovně poskytnutá testovací data, přednostně kopii uživatelova leporela pro praktickou akceptaci. Nikdy automaticky nesahat do jeho ostré sbírky.
+
+## 10. Implementační checkpointy
+
+| Blok | Rozsah | Výstup / rozhodovací brána |
+|---|---|---|
+| A — kontrakt a základ | HER-14-01 + HER-14-02, audit závislostí, baseline, grafické mockupy | Schéma, datové testy, prokázaná kompatibilita, potvrzené UX řešení |
+| B — pracovní tok | HER-14-03 + HER-14-04 | Funkční editor, specializované prohlížeče, ukázkové předměty, předběžná UX a výkonová kontrola |
+| C — integrace | HER-14-05 + HER-14-06 | Galerie, statistiky, média, přejmenování, diagnostika, backup/restore a regresní testy |
+| D — kvalifikace | Kompletní kandidát | Release build, testovací protokol, skutečné screenshoty, nezávislé review a praktické vyzkoušení |
+| E — vydání | Až po explicitním schválení | Aktualizace verzí, changelog, merge do main, produkční build podle AGENTS.md |
+
+Checkpointy jsou části jedné implementační etapy, ne pouze samostatné návrhy. Pokud není nutné rozhodnutí uživatele, plynule navázat na další blok. Při neshodě návrhu či hrozbě ztráty dat zastavit dotčenou práci; neobcházet bránu.
+
+### Pravidla práce v repozitáři
+
+1. Přečíst aktuální AGENTS.md, ověřit stav Git, worktrees, výchozí commit a případnou práci dalších nástrojů.
+2. Pro etapu použít stávající pracovní kořen a schválenou pracovní větev; nový worktree či klon pouze s výslovným souhlasem uživatele. Nevyměňovat sdílený checkout pod jiným agentem.
+3. Každý dokončený checkpoint doložit buildem a cílenými testy, aktualizací tohoto plánu, samostatným commitem a ověřeným pushem.
+4. Na konci spustit datové/UI testy a regresi Backup V2 v rozsahu výslovně schváleném uživatelem podle AGENTS.md, zaznamenat přesné příkazy, výsledky a čas. Případná dřívější selhání ověřit na skutečném baseline, ne pouze přejmenovat na známý stav.
+5. Kandidát v izolovaném profilu (např. `artifacts/her14/kandidat/run-candidate.cmd`); ověřit identitu buildu, SHA-256, čistý start, restart, uložení a obnovu. Žádný zápis do ostrého profilu včetně nastavení Shellu.
+6. Autorské ověření není nezávislé review. Evidovat PASS / FAIL / NOT RUN a důvod, neoznačovat neprovedené testy jako úspěšné.
+7. Bez souhlasu neměnit main, produkční `artifacts/current`, ostrá data ani nevydávat verzi. Konkrétní čísla sdílených knihoven určit až dle zasažených kontraktů a repozitářových pravidel.
+
+## 11. Definice hotového vydání
+
+- [ ] Všechny nové typy lze vytvořit a procházet.
+- [ ] Leporelo podporuje skutečné fyzické panely, obě strany, orientaci, rozvinutý pás a chybějící panely.
+- [ ] Brožura a kniha fungují v jedno-/dvoustránkovém režimu.
+- [ ] Model zachovává identitu a pořadí při editaci, rušení, restartu a obnově.
+- [ ] Galerie zobrazuje jedinou kartu předmětu; počty objektů, panelů, stran a médií jsou správné.
+- [ ] Stávající pohlednice a ostatní typy nevyžadují převod, přeučení workflow ani nové povinné údaje.
+- [ ] Přejmenování, R3 operace, relink, diagnostika, zálohy a obnova pokrývají všechny relevantní sloty.
+- [ ] Kompatibilita starších verzí nebo bezpečná blokace nekompatibilního zápisu je doložena.
+- [ ] Testy integrity, chybových stavů, výkonu a vizuálu mají doložené výsledky.
+- [ ] Kandidát je prokazatelně izolovaný a odpovídá kvalifikovanému kódu.
+- [ ] Nezávislé review nemá nevyřešené blokující nálezy; praktická kontrola uživatelem zahrnuje reálné leporelo a běžnou pohlednici.
+- [ ] Produkční vydání schváleno uživatelem.
+
+## 12. Mimo rozsah 1.4.0
+
+Aby se etapa nerozrostla mimo schválený cíl, odložit:
+- OCR, automatický přepis textu, AI klasifikaci nebo překlad;
+- automatické sešívání a perspektivní korekce skenů;
+- import/export celých vícestránkových PDF/DjVu a automatický rozklad těchto souborů (1.4.0 pracuje s obrazovými přílohami v aktuálně podporovaných formátech);
+- automatické generování kompletních elektronických brožur, 3D animace rozevírání knih a simulaci fyziky papíru;
+- redesign celého Shellu, nový samostatný databázový systém, nový obecný správce souborů, nové zálohovací formáty bez prokázané potřeby.
+
+## 13. Návrhová rozhodnutí k potvrzení
+
+1. Jednotný model součástí a stran, nikoliv samostatná tabulka nebo úložiště pro každý typ.
+2. Kniha je součástí 1.4.0 se stejnou základní funkcionalitou jako brožura; velké dokumenty jsou součástí výkonové kvalifikace.
+3. Fyzická úplnost, poškození a dostupnost skenu se evidují odděleně.
+4. Řazení je nezávislé na identitě strany a stabilním názvu souboru.
+5. Přesné nové kódy typů, datová reprezentace panelu, formát verzování a názvy se zafixují v checkpointu A po ověření 1.3.0.
+6. Cílem je plná implementace až po izolovaného kandidáta; žádné automatické vydání.
+
+## Stav předání
+
+Plán vytvořen. Implementace, migrace, testy a kandidát zatím nebyly provedeny. Dokument je podkladem pro budoucí implementační prompt; před zahájením potvrdit konkrétní technický rozsah, testovací rozpočet (včetně větších benchmarků) a akceptaci podle AGENTS.md.
