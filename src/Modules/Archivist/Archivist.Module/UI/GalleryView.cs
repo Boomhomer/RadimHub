@@ -357,36 +357,40 @@ internal sealed class GalleryView : ScrollableControl
     {
         base.OnMouseDown(e);
         Focus();
-        if (HitTest(e.Location) is not (>= 0 and var at)) { CancelPendingClick(); return; }
-        if (_collection && e.Button == MouseButtons.Right) { CancelPendingClick(); MemberMenu?.Invoke(this[at].Id, e.Location); return; }
-        if (e.Button != MouseButtons.Left) { CancelPendingClick(); return; }
-        if (_wanted && !_list && Parts(Shown(at), this[at]).Acquire.Contains(e.Location)) { CancelPendingClick(); Acquire?.Invoke(this[at].Id); return; }
+        CancelPendingClick();
+        if (HitTest(e.Location) is not (>= 0 and var at)) return;
         var entry = this[at];
-        if (!_list && entry.HasBack && Parts(Shown(at), entry).Flip.Contains(e.Location))
+        if (_collection && e.Button == MouseButtons.Right) { MemberMenu?.Invoke(entry.Id, e.Location); return; }
+        if (e.Button != MouseButtons.Left) return;
+        var place = Shown(at);
+        if (!_list)
         {
-            CancelPendingClick();
-            ToggleFlip(entry.Id);
-            return;
-        }
-        if (ModifierKeys == Keys.None && (_list || !Parts(Shown(at), this[at]).Tick.Contains(e.Location)))
-        {
-            _selection.Go(entry.Id);
-            Invalidate();
-            if (e.Clicks >= 2)
+            var parts = Parts(place, entry);
+            if (_wanted && parts.Acquire.Contains(e.Location)) { Acquire?.Invoke(entry.Id); return; }
+            if (entry.HasBack && parts.Flip.Contains(e.Location)) { ToggleFlip(entry.Id); return; }
+            if (parts.Tick.Contains(e.Location))
             {
-                CancelPendingClick();
-                Opened?.Invoke();
+                Picked?.Invoke(entry.Id, true, ModifierKeys.HasFlag(Keys.Shift));
                 return;
             }
-            _pendingPreviewId = entry.Id;
-            _pendingPreviewRole = entry.HasBack && _flipped.Contains(entry.Id) ? "back" : "front";
-            _clickTimer.Stop();
-            _clickTimer.Interval = Math.Max(150, SystemInformation.DoubleClickTime);
-            _clickTimer.Start();
+            // Image area: single-click opens enlarged preview immediately (without double-click delay).
+            if (ModifierKeys == Keys.None && BandRect(place).Contains(e.Location))
+            {
+                _selection.Go(entry.Id);
+                Invalidate();
+                string role = entry.HasBack && _flipped.Contains(entry.Id) ? "back" : "front";
+                PreviewAsked?.Invoke(entry.Id, role);
+                return;
+            }
+        }
+        // Space below the image (or list row): single-click selects, double-click opens detail.
+        if (e.Clicks >= 2 && ModifierKeys == Keys.None)
+        {
+            _selection.Go(entry.Id);
+            Opened?.Invoke();
             return;
         }
-        CancelPendingClick();
-        Picked?.Invoke(entry.Id, !ModifierKeys.HasFlag(Keys.Shift) || ModifierKeys.HasFlag(Keys.Control), ModifierKeys.HasFlag(Keys.Shift));
+        Picked?.Invoke(entry.Id, ModifierKeys.HasFlag(Keys.Control), ModifierKeys.HasFlag(Keys.Shift));
     }
 
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) CancelPendingClick(); }
@@ -420,6 +424,7 @@ internal sealed class GalleryView : ScrollableControl
 
     private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Pad + (_wanted ? WantedHeader + Px(8) : 0), ImageWidth, Band);
     internal bool HasPendingClick => _clickTimer.Enabled;
+    internal Rectangle CardBandRect(int index) => BandRect(Shown(index));
     internal Rectangle CardTickRect(int index) => CardLayout(index).Tick;
     internal Rectangle CardFlipRect(int index) => CardLayout(index).Flip;
     internal void SimulateMouseDown(MouseEventArgs e) => OnMouseDown(e);

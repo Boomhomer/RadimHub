@@ -19,10 +19,14 @@ public sealed partial class NativeCatalog
     private JsonArray? Removed => Root["removed"] as JsonArray;
 
     /// <summary>Adds the draft as a new record and returns its new ID.</summary>
-    public string Add(RecordDraft draft, DateTimeOffset now)
+    public string Add(RecordDraft draft, DateTimeOffset now, string? mediaFolder = null)
     {
         if (!draft.IsNew) throw new ArgumentException("The draft belongs to an existing record.", nameof(draft));
-        string id = NextId();
+        return AddWithId(draft, NextId(mediaFolder), now);
+    }
+
+    internal string AddWithId(RecordDraft draft, string id, DateTimeOffset now)
+    {
         Records.Add((JsonNode)draft.Build(id, now));
         return id;
     }
@@ -33,28 +37,44 @@ public sealed partial class NativeCatalog
         ?? throw new MigrationException("recordMissing", "Záznam už v katalogu není. Nic nebylo uloženo.");
 
     /// <summary>
-    /// The number after the highest one that was ever used here: by records, in the quarantine, as an original or conflicting
-    /// ID, in a link, in an image key or by a deleted record. Numbers are not used again, unlike in 1.7.0, where an orphaned
-    /// image could so become the picture of another record.
+    /// Lowest unused P-series ID (reusing gaps from deleted records) that does not collide with any active record,
+    /// collection link, open conflict, quarantine entry, or existing Pxxxxxx_* file in <paramref name="mediaFolder"/>.
     /// </summary>
-    public string NextId()
+    public string NextId(string? mediaFolder = null) => NextFreeIds(1, mediaFolder)[0];
+
+    /// <summary>Returns <paramref name="count"/> lowest free P-series IDs in ascending order, reusing safe gaps.</summary>
+    public IReadOnlyList<string> NextFreeIds(int count, string? mediaFolder = null)
+    {
+        if (count <= 0) return [];
+        var reserved = CollectReservedIds(mediaFolder);
+        var result = new List<string>(count);
+        long candidate = 1;
+        while (result.Count < count)
+        {
+            string id = "P" + candidate.ToString("D6", CultureInfo.InvariantCulture);
+            candidate++;
+            if (reserved.Add(id)) result.Add(id);
+        }
+        return result;
+    }
+
+    private HashSet<string> CollectReservedIds(string? mediaFolder)
     {
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        long highest = 0;
         void Reserve(JsonNode? value)
         {
             if (StrictJson.Kind(value) is not (JsonValueKind.String or JsonValueKind.Number)) return;
             string text = LegacyContract.Trim(StrictJson.Text(value) ?? value!.ToJsonString());
-            reserved.Add(text);
-            Count(text, wholeText: true);
+            if (text.Length > 0) reserved.Add(text);
         }
-        void Count(string text, bool wholeText)
+        void ReservePrefix(string text)
         {
             if (text.Length < 2 || text[0] is not ('P' or 'p')) return;
             int digits = text.AsSpan(1).IndexOfAnyExceptInRange('0', '9');
-            if (digits < 0) digits = text.Length - 1; else if (wholeText || text[digits + 1] != '_') return;
-            // A longer number is not from this series; it only must not be given twice.
-            if (digits is >= 1 and <= 9) highest = Math.Max(highest, long.Parse(text.AsSpan(1, digits), NumberStyles.None, CultureInfo.InvariantCulture));
+            if (digits < 0) digits = text.Length - 1;
+            else if (text[digits + 1] != '_') return;
+            if (digits is >= 1 and <= 9)
+                reserved.Add("P" + long.Parse(text.AsSpan(1, digits), NumberStyles.None, CultureInfo.InvariantCulture).ToString("D6", CultureInfo.InvariantCulture));
         }
         void Links(JsonNode? collection)
         {
@@ -66,18 +86,35 @@ public sealed partial class NativeCatalog
         foreach (var item in Items)
         {
             Reserve(item.Raw["id"]);
-            foreach (var slot in MediaSlot.Declared(item)) { Count(slot.Key, wholeText: false); Count(slot.ThumbKey, wholeText: false); }
+            foreach (var slot in MediaSlot.Declared(item)) { ReservePrefix(slot.Key); ReservePrefix(slot.ThumbKey); }
         }
         foreach (var collection in Collections) Links(collection);
-        foreach (var identity in Identities.OfType<JsonObject>()) { Reserve(identity["id"]); Reserve(identity["originalId"]); }
-        foreach (var conflict in Conflicts.OfType<JsonObject>()) { Reserve(conflict["value"]); foreach (var candidate in conflict["candidates"] as JsonArray ?? []) Reserve(candidate); }
+        foreach (var conflict in Conflicts.OfType<JsonObject>())
+        {
+            if (StrictJson.Text(conflict["state"]) != "open") continue;
+            Reserve(conflict["value"]);
+            foreach (var candidate in conflict["candidates"] as JsonArray ?? []) Reserve(candidate);
+        }
         foreach (var entry in SetAside.OfType<JsonObject>())
-            foreach (var value in entry["value"] is JsonArray list ? list : [entry["value"]?.DeepClone()]) { Links(value); Reserve(value is JsonObject item ? item["id"] : value); }
-        foreach (var entry in Removed?.OfType<JsonObject>() ?? []) Reserve(entry["id"]);
-        foreach (var key in Media?["orphanBrowserKeys"] as JsonArray ?? []) Count(StrictJson.Text(key) ?? "", wholeText: false);
-        string id;
-        do id = "P" + (++highest).ToString("D6", CultureInfo.InvariantCulture); while (reserved.Contains(id));
-        return id;
+            foreach (var value in entry["value"] is JsonArray list ? list : [entry["value"]?.DeepClone()])
+            {
+                Links(value);
+                Reserve(value is JsonObject item ? item["id"] : value);
+            }
+        foreach (var key in Media?["orphanBrowserKeys"] as JsonArray ?? []) ReservePrefix(StrictJson.Text(key) ?? "");
+
+        // Protect against colliding with existing Pxxxxxx_* files on disk when media folder is attached.
+        if (!string.IsNullOrWhiteSpace(mediaFolder) && Directory.Exists(mediaFolder))
+        {
+            try
+            {
+                var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+                foreach (string file in Directory.EnumerateFiles(mediaFolder, "P*_*", opts))
+                    ReservePrefix(Path.GetFileName(file));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return reserved;
     }
 
     // ---- Collections --------------------------------------------------------------------------------------------------

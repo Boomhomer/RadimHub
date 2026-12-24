@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace RadimHub.Archivist;
 
 /// <summary>Specification for creating one new record from an image file.</summary>
-public sealed record NewImageRecordSpec(string Title, string RelativePath, string FileName, string OriginalName);
+public sealed record NewImageRecordSpec(string Title, string RelativePath, string FileName, string OriginalName, string? PreferredId = null);
 
 /// <summary>
 /// Image binding mutations on <see cref="NativeCatalog"/>. Every mutation runs inside <see cref="CatalogStore.Commit"/>
@@ -110,15 +110,17 @@ public sealed partial class NativeCatalog
         return false;
     }
 
-    /// <summary>Creates one new postcard record per valid image spec, assigning monotonic IDs.</summary>
-    public IReadOnlyList<string> AddRecordsFromImages(IReadOnlyList<NewImageRecordSpec> specs, DateTimeOffset now)
+    /// <summary>Creates one new postcard record per valid image spec, assigning lowest free P-series IDs.</summary>
+    public IReadOnlyList<string> AddRecordsFromImages(IReadOnlyList<NewImageRecordSpec> specs, DateTimeOffset now, string? mediaFolder = null)
     {
         var created = new List<string>(specs.Count);
         foreach (var spec in specs)
         {
             var draft = RecordDraft.New();
             if (!string.IsNullOrWhiteSpace(spec.Title)) draft.SetText("title", spec.Title.Trim());
-            string id = Add(draft, now);
+            string id = !string.IsNullOrWhiteSpace(spec.PreferredId) && !CollectReservedIds(null).Contains(spec.PreferredId)
+                ? AddWithId(draft, spec.PreferredId, now)
+                : Add(draft, now, mediaFolder);
             SetSlotImage(id, "front", spec.RelativePath, spec.FileName, spec.OriginalName, now);
             created.Add(id);
         }

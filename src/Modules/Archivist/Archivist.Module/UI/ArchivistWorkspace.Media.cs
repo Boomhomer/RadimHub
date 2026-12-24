@@ -257,19 +257,19 @@ internal sealed partial class ArchivistWorkspace
 
         var specs = new List<NewImageRecordSpec>();
         int skipped = 0;
-        string nextIdPreview = open.Catalog.NextId();
-        long seq = long.TryParse(nextIdPreview.AsSpan(1), out long parsed) ? parsed : 1;
+        var freeIds = open.Catalog.NextFreeIds(files.Length, mediaFolder);
+        int idIdx = 0;
 
         foreach (string f in files)
         {
             try
             {
-                string idGuess = $"P{seq:D6}";
+                string idGuess = freeIds[idIdx];
                 string stable = StableImageNaming.ForNewFile(idGuess, "front", null, null, Path.GetFileName(f));
                 var attached = MediaFileAttachment.ResolveOrCopy(mediaFolder, f, stable);
                 string title = Path.GetFileNameWithoutExtension(attached.OriginalName);
-                specs.Add(new(title, attached.RelativePath, attached.FileName, attached.OriginalName));
-                seq++;
+                specs.Add(new(title, attached.RelativePath, attached.FileName, attached.OriginalName, idGuess));
+                idIdx++;
             }
             catch (Exception) { skipped++; }
         }
