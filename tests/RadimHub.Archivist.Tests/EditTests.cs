@@ -229,18 +229,18 @@ internal static partial class Program
     {
         static string Next(string json) => FromJson(json).NextId();
         Equal("P000001", NativeCatalog.CreateEmpty().NextId(), "first");
-        Equal("P000013", Next("""{"postcards":[{"id":"P000001"},{"id":"P000012"}]}"""), "gaps are not filled");
-        Equal("P000001", Next("""{"postcards":[{"id":"PC-12"},{"id":"X5"}]}"""), "another series"); Equal("P000008", Next("""{"postcards":[{"id":"P7"}]}"""), "a short number");
-        Equal("P000031", Next("""{"postcards":[{"id":"P000001"},"P000030"]}"""), "a text in the quarantine");
-        Equal("P000041", Next("""{"postcards":[{"id":"P000001"},{"id":"P000040"},{"id":"P000040"}]}"""), "a repeated original ID; the one assigned instead is out of the series");
-        Equal("P000051", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","postcardIds":["P000050"]}]}"""), "a dangling link");
-        Equal("P000061", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","coverPostcardId":"p000060 ","postcardIds":[]}]}"""), "a similar link");
-        Equal("P000071", Next("""{"postcards":[{"id":"P000001","imageFrontKey":"P000070_front"}]}"""), "an image key of another record");
-        Equal("P000001", Next("""{"postcards":[{"id":"P99999999999999"}]}"""), "a number out of the series"); Equal("P1000000", Next("""{"postcards":[{"id":"P999999"}]}"""), "over six digits");
-        Equal("P000081", Next("""{"postcards":[{"id":"P000001"}],"collections":["P000080"]}"""), "a set aside collection");
+        Equal("P000002", Next("""{"postcards":[{"id":"P000001"},{"id":"P000012"}]}"""), "Heritage 1.2.1 fills lowest free gap");
+        Equal("P000001", Next("""{"postcards":[{"id":"PC-12"},{"id":"X5"}]}"""), "another series"); Equal("P000001", Next("""{"postcards":[{"id":"P7"}]}"""), "lowest free before short number");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001"},"P000002"]}"""), "a text in the quarantine is reserved");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001"},{"id":"P000002"},{"id":"P000002"}]}"""), "a repeated original ID is reserved");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","postcardIds":["P000002"]}]}"""), "a dangling link is reserved");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","coverPostcardId":"p000002 ","postcardIds":[]}]}"""), "a similar cover link is reserved");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001","imageFrontKey":"P000002_front"}]}"""), "an image key of another record is reserved");
+        Equal("P000001", Next("""{"postcards":[{"id":"P99999999999999"}]}"""), "a number out of the series");
+        Equal("P000003", Next("""{"postcards":[{"id":"P000001"}],"collections":["P000002"]}"""), "a set aside collection is reserved");
         var catalog = FromJson("""{"postcards":[{"id":"P000001"},{"id":"P000002"}]}""");
         catalog.Delete("P000002", Noon);
-        Equal("P000003 P000003", catalog.NextId() + " " + NativeCatalog.Load(catalog.ToBytes()).NextId(), "deleted, also after a restart");
+        Equal("P000002 P000002", catalog.NextId() + " " + NativeCatalog.Load(catalog.ToBytes()).NextId(), "deleted gap is reused, also after a restart");
         // Two windows: the second one is refused and gets another number after it opened the catalogue again.
         var first = Store().CreateEmpty("Katalog"); var second = Store().Open("Katalog");
         Store().Commit(first, c => c.Add(RecordDraft.New(), Noon));

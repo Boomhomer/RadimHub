@@ -11,12 +11,13 @@ namespace RadimHub.Modules.Archivist.UI;
 /// </summary>
 internal sealed class ImageDropSlot : Control
 {
-    private readonly FluentButton _pick, _undo;
+    private readonly FluentButton _pick, _remove, _undo;
     private DialogTheme _look = new(true);
     private Bitmap? _preview;
     private CancellationTokenSource? _loading;
     private bool _hover;
     private string _state = "";
+    private string? _storedPath;
 
     public ImageDropSlot(string role, string caption)
     {
@@ -29,16 +30,20 @@ internal sealed class ImageDropSlot : Control
         DoubleBuffered = true;
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
         _pick = new() { Name = Name + ".pick", Text = "Vybrat soubor…", AccessibleName = caption + ": vybrat soubor" };
-        _undo = new() { Name = Name + ".undo", Text = "Vrátit", AccessibleName = caption + ": vrátit nový obrázek", Visible = false };
+        _remove = new() { Name = Name + ".remove", Text = "Odebrat", AccessibleName = caption + ": odebrat obrázek", Visible = false };
+        _undo = new() { Name = Name + ".undo", Text = "Vrátit", AccessibleName = caption + ": vrátit změnu obrázku", Visible = false };
         _pick.Click += (_, _) => PickAsked?.Invoke(this);
+        _remove.Click += (_, _) => RequestRemove();
         _undo.Click += (_, _) => { Clear(); Changed?.Invoke(); };
-        Controls.AddRange([_pick, _undo]);
+        Controls.AddRange([_pick, _remove, _undo]);
     }
 
     public string Role { get; }
     public string Caption { get; }
     /// <summary>The file that will be stored with the record, or null.</summary>
     public string? Pending { get; private set; }
+    /// <summary>HER-13-01B: true when the user chose to unlink the stored image on save (never deletes disk file).</summary>
+    public bool PendingRemove { get; private set; }
     /// <summary>The name of the stored image, or null when the record has none.</summary>
     public string? Stored { get; private set; }
     internal string State => _state;
@@ -58,23 +63,36 @@ internal sealed class ImageDropSlot : Control
     public void Begin(string? stored, string? storedPath)
     {
         Stored = stored;
+        _storedPath = storedPath;
         Pending = null;
+        PendingRemove = false;
         Show(storedPath, relative: true);
     }
 
-    public void End() { Pending = null; Stored = null; _loading?.Cancel(); SetPreview(null); }
+    public void End() { Pending = null; PendingRemove = false; Stored = null; _storedPath = null; _loading?.Cancel(); SetPreview(null); }
 
     public void Accept(string file)
     {
         Pending = file;
+        PendingRemove = false;
         Show(file, relative: false);
+        Changed?.Invoke();
+    }
+
+    internal void RequestRemove()
+    {
+        if (Stored == null || PendingRemove) return;
+        Pending = null;
+        PendingRemove = true;
+        Show(null, relative: true);
         Changed?.Invoke();
     }
 
     private void Clear()
     {
         Pending = null;
-        Show(null, relative: true);
+        PendingRemove = false;
+        Show(_storedPath, relative: true);
     }
 
     private void Show(string? path, bool relative)
@@ -82,8 +100,10 @@ internal sealed class ImageDropSlot : Control
         _loading?.Cancel();
         _loading = null;
         SetPreview(null);
-        _undo.Visible = Pending != null;
+        _remove.Visible = Stored != null && Pending == null && !PendingRemove;
+        _undo.Visible = Pending != null || PendingRemove;
         _state = Pending != null ? $"Nový: {CatalogText.OneLine(Path.GetFileName(Pending), 60)} · připojí se po uložení"
+            : PendingRemove ? "Obrázek se po uložení odpojí (soubor na disku zůstane)"
             : Stored != null ? $"Uloženo: {CatalogText.OneLine(Stored, 60)}"
             : $"Přetáhněte sem obrázek pro {Caption.ToLowerInvariant()}";
         AccessibleDescription = _state;
@@ -110,6 +130,7 @@ internal sealed class ImageDropSlot : Control
         BackColor = RecordEditor.Surface(look);
         ForeColor = look.Tokens.Text;
         look.Apply(_pick, BackColor);
+        look.Apply(_remove, BackColor);
         look.Apply(_undo, BackColor);
         Invalidate();
     }
@@ -125,6 +146,7 @@ internal sealed class ImageDropSlot : Control
     {
         int y = Height - Px(34);
         _pick.SetBounds(0, y, Px(128), Px(34));
+        _remove.SetBounds(_pick.Right + Px(6), y, Px(84), Px(34));
         _undo.SetBounds(_pick.Right + Px(6), y, Px(76), Px(34));
     }
 

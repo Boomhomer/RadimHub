@@ -213,19 +213,39 @@ internal sealed partial class ArchivistWorkspace
 
     private async Task PickAfterDraft(string id) { if (!_work.Busy && await LeaveDraft()) Pick(id); }
 
+    private async Task<bool> ClearSidesAsync(string recordId, IReadOnlyList<string> roles)
+    {
+        if (roles.Count == 0) return true;
+        if (await Ready() is not { } open) { ShowNotice("Záznam je uložený, vazbu obrázku se ale teď odpojit nepodařilo.", error: true); return false; }
+        var now = DateTimeOffset.UtcNow;
+        bool ok = await Change(open, "Odpojení obrázku", "Odpojuji obrazovou vazbu", roles.Count == 1 ? "obrázek odpojen" : "obrázky odpojeny",
+            c => { foreach (string role in roles) c.ClearSlotImage(recordId, role, now); });
+        if (ok)
+        {
+            _thumbs?.ClearMemory();
+            _gallery.Invalidate();
+            RefreshRecordImages();
+            ShowNotice($"Záznam {recordId}: {(roles.Count == 1 ? "obrazová vazba odpojena" : "obrazové vazby odpojeny")} (soubory na disku zůstaly beze změny).", error: false);
+        }
+        return ok;
+    }
+
     /// <returns>True when the draft is on the disk.</returns>
     internal async Task<bool> SaveDraft()
     {
         if (!_editing || Blocked || _catalog is not { } open || !_editor.IsDirty || !_editor.Check()) return false;
         var draft = _editor.Draft!;
         var images = _editor.PendingImages;
-        if (!draft.IsDirty && images.Count == 0) { _editor.ShowStatus(null); return false; } // an added tag that was already there
+        var removals = _editor.PendingRemovals;
+        if (!draft.IsDirty && images.Count == 0 && removals.Count == 0) { _editor.ShowStatus(null); return false; } // an added tag that was already there
         if (!draft.IsDirty && !draft.IsNew)
         {
-            // RV-11: only the images change; the record stays as it is.
+            // RV-11 / HER-13-01B: only the images change; the record stays as it is.
             string kept = draft.Id!;
             CloseEditor();
-            return await AttachSidesAsync(kept, images);
+            bool cleared = removals.Count == 0 || await ClearSidesAsync(kept, removals);
+            bool attached = images.Count == 0 || await AttachSidesAsync(kept, images);
+            return cleared && attached;
         }
         var query = _query;
         _savedId = null;
@@ -246,7 +266,12 @@ internal sealed partial class ArchivistWorkspace
             ShowCatalog(done.Loaded, done.Id);
             if (_selection.IndexOf(done.Id) < 0) ShowNotice("Záznam je uložený, ale neodpovídá hledání nebo filtrům. V galerii se ukáže po jejich zrušení.", error: false);
         });
-        if (saved && images.Count > 0 && !IsDisposed && _savedId is { } savedId) return await AttachSidesAsync(savedId, images);
+        if (saved && (removals.Count > 0 || images.Count > 0) && !IsDisposed && _savedId is { } savedId)
+        {
+            bool cleared = removals.Count == 0 || await ClearSidesAsync(savedId, removals);
+            bool attached = images.Count == 0 || await AttachSidesAsync(savedId, images);
+            return cleared && attached;
+        }
         if (saved || IsDisposed) return saved;
         _editor.Lock(false);
         // The draft is on the disk and only its display failed. Kept open it would offer to be saved once more.

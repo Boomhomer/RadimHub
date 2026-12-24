@@ -331,6 +331,27 @@ internal sealed partial class ArchivistWorkspace
             bool ok = await Change(_catalog, "Oprava obrazových vazeb", "Ukládám opravené obrazové vazby", "obrazové vazby opraveny", c => done = plan.Apply(c, now));
             if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
             return ok ? done : null;
+        }, async emptySlots =>
+        {
+            if (_catalog == null || emptySlots.Count == 0) return null;
+            if (ImageRenameEngine.HasPendingJournal(_catalog))
+            {
+                ShowNotice("Nejprve je třeba dokončit přerušené přejmenování obrázků (Katalog → Přejmenovat obrázky…). Vazby se zatím nezměnily.");
+                return null;
+            }
+            string sample = string.Join(", ", emptySlots.Take(6).Select(s => $"{s.RecordId} ({StableImageNaming.DescribeRole(s)})"));
+            if (emptySlots.Count > 6) sample += $" a dalších {emptySlots.Count - 6}";
+            if (!Confirm("Vyčistit prázdné vazby", $"Odstranit {emptySlots.Count:N0} prázdných obrazových vazeb?",
+                [
+                    $"Z katalogu se odstraní nepropojené vazby bez cesty k souboru: {sample}.",
+                    "Vložené obrázky ani platné vazby na soubory zůstanou beze změny."
+                ],
+                "Žádný soubor na disku se nemaže ani nemění.", "Vyčistit vazby", destructive: false)) return null;
+            var now = DateTimeOffset.UtcNow;
+            bool ok = await Change(_catalog, "Vyčištění prázdných vazeb", "Odstraňuji prázdné obrazové vazby", "prázdné vazby vyčištěny",
+                c => { foreach (var slot in emptySlots) c.ClearSlotImage(slot.RecordId, slot.Role, now); });
+            if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
+            return ok ? emptySlots.Count : null;
         });
         Ask(dialog);
     }

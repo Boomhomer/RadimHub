@@ -13,6 +13,9 @@ internal sealed partial class ArchivistWorkspace
     /// <summary>Makes a fresh archive of Backup V2 in a folder, see <see cref="ArchivistModule.ArchiveCatalogs"/>.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<string, CancellationToken, Task<string>>? ArchiveCatalogs { get; set; }
+    /// <summary>HER-13-02: automatic Shell Backup V2 bridge (find, create, pin against retention).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal ICatalogBackupBridge? CatalogBackups { get; set; }
     /// <summary>Test seam instead of the system dialog.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<IWin32Window, string?>? PickArchive { get; set; }
@@ -33,7 +36,7 @@ internal sealed partial class ArchivistWorkspace
         page.PendingOff.Click += (_, _) => _ = GiveUpRestoreAsync();
     }
 
-    private void ShowMediaSettings() { if (!IsDisposed && _place == Place.Settings) SettingsPage.ShowMedia(_store); }
+    private void ShowMediaSettings() { if (!IsDisposed && _place == Place.Settings) SettingsPage.ShowMedia(_store, CatalogBackups); }
 
     /// <summary>A restore that waits must not be forgotten after the restart that follows a restore of the catalogues.</summary>
     private void RemindRestore()
@@ -112,12 +115,33 @@ internal sealed partial class ArchivistWorkspace
         if (_remember.Enabled) SaveLook(); // a late note of the gallery would change the catalogues during the backup
         MediaPlan plan;
         bool incomplete;
-        using (var dialog = new MediaBackupDialog(_look, _store, _mediaWork, repository, ArchiveCatalogs, PickFolder ?? AskArchiveFolder, PickArchive ?? AskArchive))
+        var bridge = CatalogBackups;
+        using (var dialog = new MediaBackupDialog(_look, _store, _mediaWork, repository, ArchiveCatalogs, PickFolder ?? AskArchiveFolder, PickArchive ?? AskArchive, bridge))
         {
             if (Ask(dialog) != DialogResult.OK || dialog.Plan is not { } shown) { ShowMediaSettings(); return; }
             (plan, incomplete) = (shown, dialog.AcceptIncomplete);
         }
-        await RunMedia("Záloha médií", "Zálohuji média", (token, progress) => MediaBackup.Run(_store, plan, plan.Id, incomplete, progress, token), MediaText.Done,
+        await RunMedia("Záloha médií", "Zálohuji média", (token, progress) =>
+        {
+            var effectivePlan = plan;
+            if (effectivePlan.NeedsCatalogBackup)
+            {
+                if (bridge == null) throw new MigrationException("notPaired", "Nejprve je potřeba vytvořit katalogovou zálohu v RadimNexusu.");
+                progress.Report(new("Vytvářím katalogovou zálohu v RadimNexusu", 0, 0, 0, 0));
+                var created = bridge.CreateCatalogArchiveAsync(token).GetAwaiter().GetResult();
+                if (!string.Equals(created.Fingerprint, effectivePlan.CatalogBackup.Fingerprint, StringComparison.Ordinal))
+                    throw new MigrationException("notPaired", "Katalog se od přípravy náhledu změnil. Zálohu médií spusťte znovu.");
+                effectivePlan = MediaBackup.Prepare(_store, repository, created.ArchivePath, effectivePlan.ReadEverything, progress, token);
+                if (!effectivePlan.Complete && !incomplete)
+                    throw new MigrationException("incomplete", "Stav souborů se od náhledu změnil a záloha by nebyla úplná. Spusťte ji znovu.");
+            }
+            if (bridge != null)
+            {
+                progress.Report(new("Chráním spárovanou katalogovou zálohu", 0, 0, 0, 0));
+                bridge.ProtectArchiveAsync(effectivePlan.CatalogBackup.BackupId, token).GetAwaiter().GetResult();
+            }
+            return MediaBackup.Run(_store, effectivePlan, effectivePlan.Id, incomplete, progress, token);
+        }, MediaText.Done,
             () => "Záloha médií byla přerušena a nevznikla. Předchozí zálohy zůstaly beze změny.");
     }
 
@@ -149,7 +173,7 @@ internal sealed partial class ArchivistWorkspace
         if (MediaBlocked || SettingsPage.Media is not { Look.State: RepositoryState.Ready } status || !await LeaveDraft() || MediaBlocked) return;
         MediaRestorePlan plan;
         bool accept;
-        using (var dialog = new MediaRestoreDialog(_look, _store, _mediaWork, status, PickFolder ?? AskTarget, PickArchive ?? AskArchive))
+        using (var dialog = new MediaRestoreDialog(_look, _store, _mediaWork, status, PickFolder ?? AskTarget, PickArchive ?? AskArchive, CatalogBackups))
         {
             if (Ask(dialog) != DialogResult.OK || dialog.Plan is not { } shown) { ShowMediaSettings(); return; }
             (plan, accept) = (shown, dialog.AcceptUnknownSpace);

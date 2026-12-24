@@ -35,7 +35,7 @@ namespace RadimHub.Shell.BackupV2;
 /// </list>
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed class V2Live : V2Session
+internal sealed partial class V2Live : V2Session
 {
     /// <summary>The one managed profile of a data root (the evidence also binds its directory identity).</summary>
     internal static readonly Guid Profile = new("3f6c2a8e-91d4-4b7e-a0c5-5e2d8b17c946");

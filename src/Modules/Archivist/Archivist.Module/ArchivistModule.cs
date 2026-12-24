@@ -30,6 +30,12 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
     /// </summary>
     public Func<string, CancellationToken, Task<string>>? ArchiveCatalogs { get; set; }
 
+    /// <summary>
+    /// HER-13-02: automatic bridge to Shell Backup V2 stores (managed automatic backups and manual V2 archives),
+    /// eliminating manual archive picking in Heritage and pinning paired managed archives against retention.
+    /// </summary>
+    public ICatalogBackupBridge? CatalogBackups { get; set; }
+
     public ModuleInfo Info { get; } = new(Id, "Heritage", "Katalogizace historických pohlednic a dokumentů.", "✉",
         ComponentVersion.Of(typeof(ArchivistModule)), ModuleApi.Version);
 
@@ -40,7 +46,11 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks) { ArchiveCatalogs = ArchiveCatalogs };
+        _screen = new ArchivistWorkspace(new CatalogStore(context.DataDirectory, _enterWriter), context.Tasks)
+        {
+            ArchiveCatalogs = ArchiveCatalogs,
+            CatalogBackups = CatalogBackups
+        };
         _screen.ApplyTheme(_theme == HubTheme.Dark);
         if (_frozen) _screen.TryFreeze();
     }
