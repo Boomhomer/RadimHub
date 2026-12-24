@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**24. 12. 2026 · [Heritage 1.3.0](HERITAGE_1_3_0_PLAN.md)**
+Heritage (`RadimHub.Archivist`) 1.2.1 → **1.3.0** (MINOR za tónování karet WANTED, odebrání obrázku v editoru a vyčištění prázdných obrazových vazeb v Diagnostice, a revizi zálohování médií R4 s automatickým napojením na Backup V2 Shellu), `RadimHub.Archivist.Data` 1.1.1 → **1.2.0** (MINOR za `ICatalogBackupBridge`, `CatalogBackupMatch`, `MediaBackup.PreparePending`/`CurrentFingerprint` a `MediaStatus.FindArchive`), Shell 0.15.0 → **0.15.1** (PATCH za implementaci `ICatalogBackupBridge` ve `V2Live` a připnutí spárovaných spravovaných archivů proti retenci). `RadimHub.Contracts` (`ModuleApi.Version = 1`), `RadimHub.Backup` a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **24. 12. 2026 · Heritage 1.2.1**
 Heritage (`RadimHub.Archivist`) 1.2.0 → **1.2.1** (PATCH za filtry a výběrové spouštění v dialogu sjednocení názvů R3, navýšení limitů dekódování velkých skenů na 256 MiB / 300 MP / 40 000 px, obsazování děr v číselné řadě ID s ochranou souborů na disku, našeptávání zemí ISO 3166-1 v editoru a rozdělení klikacích zón karet v galerii), `RadimHub.Archivist.Data` 1.1.0 → **1.1.1** (PATCH za kompatibilní úpravy `ArchivistImageService`, `CatalogChanges` a `ImageRenamePlan.Subset`). Shell 0.15.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 

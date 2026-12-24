@@ -254,7 +254,7 @@ internal static partial class ArchivistTests
         using var session = new Session(env, open: false);
         var home = All(session.Shell).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == "Archivist");
-        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.2.1", "card " + card.Module.Version);
+        Check(card.Module.Name == "Heritage" && card.Module.Version == "1.3.0", "card " + card.Module.Version);
         Check(home.PlannedCards.All(c => c.Module.Id != "Archivist") && PlannedModules.All.All(p => p.Id != "Archivist"), "the placeholder is still there");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Postcard && card.VisualProfile.Icon == HubIcon.Postcard, "identity");
         var identity = ModuleVisualProfile.For("Archivist");

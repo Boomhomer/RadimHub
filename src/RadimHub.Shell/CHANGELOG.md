@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 0.15.1 – 2026-12-24
+
+- Napojení modulu Heritage 1.3.0 na existující Backup V2 úložiště Shellu (`ICatalogBackupBridge` ve `V2Live`): automatické dohledání nebo vytvoření spárované katalogové zálohy a připnutí spárovaných spravovaných archivů proti automatické retenci bez změny formátu Backup V2 ani smluvního API.
+
 ## 0.15.0 – 2026-12-20
 
 - Nový modul Heritage 1.0.0 (dříve připravovaný jako Archivist) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn.
