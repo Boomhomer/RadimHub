@@ -55,6 +55,9 @@ public sealed class ImageRenamePlan
         OtherConflictCount = items.Count(i => i.Status is RenameItemStatus.SharedFileConflict or RenameItemStatus.InvalidSourcePath or RenameItemStatus.InvalidTargetName or RenameItemStatus.UnstablePartId or RenameItemStatus.EmbeddedOrNoPath);
     }
 
+    /// <summary>Creates an execution sub-plan containing only the chosen validated items from this plan.</summary>
+    public ImageRenamePlan Subset(IReadOnlyList<ImageRenameItem> items) => new(items);
+
     /// <summary>Builds a strictly read-only preview of R3 filename unification for the requested scope.</summary>
     /// <param name="scopeRecordIds">Null for the entire catalogue, or a set of record IDs for single/selected scope.</param>
     public static ImageRenamePlan Build(NativeCatalog catalog, string mediaFolder, IReadOnlySet<string>? scopeRecordIds = null)

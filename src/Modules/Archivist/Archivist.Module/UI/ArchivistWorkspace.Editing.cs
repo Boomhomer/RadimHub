@@ -231,10 +231,11 @@ internal sealed partial class ArchivistWorkspace
         _savedId = null;
         _editor.Lock(true);
         _editor.ShowStatus("Ukládám…");
+        string? mediaFolder = draft.IsNew ? _store.MediaFolder(open.Name) : null;
         bool saved = await Run("Uložení záznamu", "Ukládám záznam", (token, _) =>
         {
             string id = draft.Id ?? "";
-            var written = _store.Commit(open, c => { if (draft.IsNew) id = c.Add(draft, DateTimeOffset.UtcNow); else c.Edit(draft, DateTimeOffset.UtcNow); }, token);
+            var written = _store.Commit(open, c => { if (draft.IsNew) id = c.Add(draft, DateTimeOffset.UtcNow, mediaFolder); else c.Edit(draft, DateTimeOffset.UtcNow); }, token);
             return (Loaded: PrepareWritten(written, query), Id: id);
         }, done =>
         {

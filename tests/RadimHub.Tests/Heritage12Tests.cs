@@ -109,7 +109,7 @@ internal static partial class ArchivistTests
         Check(!gallery.HasPendingClick && !view.PaneOpen && gallery.IsFlipped(gallery[0].Id), "RV-12: flip pill click must not schedule preview or open profile");
         gallery.ToggleFlip(gallery[0].Id); // reset to front
 
-        // 3) Single-click schedules preview timer; double-click cancels timer and opens profile directly (never opens viewer!)
+        // 3) Image area click opens preview immediately; below-image single-click selects, double-click opens profile
         int viewerOpens = 0;
         view.ShowOverride = form =>
         {
@@ -117,27 +117,20 @@ internal static partial class ArchivistTests
             return DialogResult.Cancel;
         };
         var card0 = gallery.Shown(0);
-        int cx = card0.X + card0.Width / 2, cy = card0.Y + 40;
-        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 1, cx, cy, 0));
-        Check(gallery.HasPendingClick && !view.PaneOpen && viewerOpens == 0, "RV-12: single click schedules delayed preview");
-        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 2, cx, cy, 0));
+        var band0 = gallery.CardBandRect(0);
+        int imgX = band0.X + band0.Width / 2, imgY = band0.Y + band0.Height / 2;
+        int belowX = card0.X + 20, belowY = band0.Bottom + 18;
+        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 1, imgX, imgY, 0));
+        Check(viewerOpens == 1 && !view.PaneOpen, $"RV-12: image click opens preview immediately (viewerOpens={viewerOpens})");
+
+        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 1, belowX, belowY, 0));
+        Check(viewerOpens == 1 && !view.PaneOpen && view.Selection.Contains(gallery[0].Id), "RV-12: below-image single click selects only");
+
+        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 2, belowX, belowY, 0));
         session.Settle();
-        Check(!gallery.HasPendingClick && view.PaneOpen && viewerOpens == 0, $"RV-12: double click cancels preview and opens profile (viewerOpens={viewerOpens})");
+        Check(view.PaneOpen && viewerOpens == 1, $"RV-12: below-image double click opens profile without viewer (viewerOpens={viewerOpens})");
         Press(view, "ArchivistBack");
         session.Settle();
-
-        // 4) Single-click without second click fires ImageViewerForm after system double-click interval
-        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 1, cx, cy, 0));
-        Check(gallery.HasPendingClick, "RV-12: single click timer armed");
-        Pump(() => viewerOpens == 1, "RV-12: single click opens enlarged image preview");
-        Check(!view.PaneOpen && viewerOpens == 1, "RV-12: single click opened viewer without opening profile");
-
-        // 5) Context change cancels pending single-click (switching to Collections before timer fires)
-        gallery.SimulateMouseDown(new MouseEventArgs(MouseButtons.Left, 1, cx, cy, 0));
-        Check(gallery.HasPendingClick, "RV-12: timer armed before context switch");
-        view.Navigate(ArchivistWorkspace.Place.Collections);
-        session.Settle();
-        Check(!gallery.HasPendingClick && viewerOpens == 1, "RV-12: context switch cancels pending preview");
         view.ShowOverride = null;
     }
 

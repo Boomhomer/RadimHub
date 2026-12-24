@@ -17,15 +17,22 @@ internal sealed class RenameImagesDialog : ArchivistDialog
     private readonly string _mediaFolder;
     private readonly string? _currentId;
     private readonly IReadOnlyList<string> _selectedIds;
-    private readonly FluentComboBox _scopeBox = new() { Name = "ArchivistRenameScope", DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
+    private readonly FluentComboBox _scopeBox = new() { Name = "ArchivistRenameScope", DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+    private readonly FluentComboBox _statusFilter = new() { Name = "ArchivistRenameStatusFilter", AccessibleName = "Filtrovat podle stavu", DropDownStyle = ComboBoxStyle.DropDownList, Width = 215 };
+    private readonly FluentTextBox _searchBox = new() { Name = "ArchivistRenameSearch", AccessibleName = "Hledat v tabulce", PlaceholderText = "Hledat ID, název, složku…", Width = 210 };
     private readonly Label _summary = new() { Name = "ArchivistRenameSummary", AutoSize = true, UseMnemonic = false, Margin = new(0, 6, 0, 8) };
-    private readonly ListView _table = new() { Name = "ArchivistRenameTable", View = View.Details, FullRowSelect = true, GridLines = false, Dock = DockStyle.Fill };
+    private readonly ListView _table = new() { Name = "ArchivistRenameTable", View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, GridLines = false, Dock = DockStyle.Fill };
     private readonly ProgressBar _progress = new() { Name = "ArchivistRenameProgress", Dock = DockStyle.Bottom, Height = 8, Visible = false, Maximum = 100 };
     private readonly Label _resultLabel = new() { Name = "ArchivistRenameResult", AutoSize = true, UseMnemonic = false, Visible = false, Margin = new(0, 6, 0, 4) };
-    private readonly FluentButton _execute = new() { Name = "ArchivistRenameExecute", Text = "Sjednotit názvy", Size = new(148, 34), Primary = true, Enabled = false };
+    private readonly FluentButton _execute = new() { Name = "ArchivistRenameExecute", Text = "Sjednotit názvy", Size = new(196, 34), Primary = true, Enabled = false };
     private readonly FluentButton _cancelBtn = new() { Name = "ArchivistRenameCancel", Text = "Zavřít", Size = new(96, 34), DialogResult = DialogResult.Cancel };
 
+    private sealed record StatusFilterChoice(string Key, string Label) { public override string ToString() => Label; }
+
     private ImageRenamePlan? _plan;
+    private IReadOnlyList<ImageRenameItem> _filteredItems = [];
+    private string _activeStatusKey = "all";
+    private bool _fillingFilter;
     private CancellationTokenSource? _cts;
     private bool _running;
 
@@ -62,9 +69,11 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         };
         _scopeBox.SelectedIndex = Math.Clamp(wantIdx, 0, _scopeBox.Items.Count - 1);
 
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        var scopeLbl = new Label { Text = "Rozsah:", AutoSize = true, UseMnemonic = false, Margin = new(0, 7, 8, 0), ForeColor = look.Tokens.Text };
-        top.Controls.AddRange([scopeLbl, _scopeBox]);
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        var scopeLbl = new Label { Text = "Rozsah:", AutoSize = true, UseMnemonic = false, Margin = new(0, 7, 6, 0), ForeColor = look.Tokens.Text };
+        var filterLbl = new Label { Text = "Stav:", AutoSize = true, UseMnemonic = false, Margin = new(12, 7, 6, 0), ForeColor = look.Tokens.Text };
+        _searchBox.Margin = new(12, 0, 0, 0);
+        top.Controls.AddRange([scopeLbl, _scopeBox, filterLbl, _statusFilter, _searchBox]);
 
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         body.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -87,13 +96,21 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         var t = look.Tokens;
         top.BackColor = body.BackColor = actions.BackColor = t.Canvas;
         _summary.ForeColor = _resultLabel.ForeColor = t.Text;
-        _scopeBox.Accent = look.Accent;
-        _scopeBox.BackColor = t.Raised;
-        _scopeBox.ForeColor = t.Text;
+        _scopeBox.Accent = _statusFilter.Accent = _searchBox.Accent = look.Accent;
+        _scopeBox.BackColor = _statusFilter.BackColor = _searchBox.BackColor = t.Raised;
+        _scopeBox.ForeColor = _statusFilter.ForeColor = _searchBox.ForeColor = t.Text;
         look.Apply(_table);
         foreach (var b in (FluentButton[])[_execute, _cancelBtn]) look.Apply(b, t.Canvas);
 
         _scopeBox.SelectedIndexChanged += (_, _) => BuildPreview();
+        _statusFilter.SelectedIndexChanged += (_, _) =>
+        {
+            if (_fillingFilter) return;
+            _activeStatusKey = (_statusFilter.SelectedItem as StatusFilterChoice)?.Key ?? "all";
+            ApplyFilters();
+        };
+        _searchBox.TextChanged += (_, _) => ApplyFilters();
+        _table.SelectedIndexChanged += (_, _) => UpdateExecuteState();
         _execute.Click += async (_, _) => await RunExecutionAsync();
         _cancelBtn.Click += (_, _) => { if (_running) _cts?.Cancel(); else Close(); };
 
@@ -102,6 +119,13 @@ internal sealed class RenameImagesDialog : ArchivistDialog
     }
 
     internal ImageRenamePlan? CurrentPlan => _plan;
+    internal IReadOnlyList<ImageRenameItem> FilteredItems => _filteredItems;
+    internal IReadOnlyList<ImageRenameItem> TargetReadyItems()
+    {
+        if (_table.SelectedItems.Count > 0)
+            return [.. _table.SelectedItems.Cast<ListViewItem>().Select(l => l.Tag as ImageRenameItem).OfType<ImageRenameItem>().Where(i => i.Status == RenameItemStatus.Ready)];
+        return [.. _filteredItems.Where(i => i.Status == RenameItemStatus.Ready)];
+    }
 
     private IReadOnlySet<string>? ActiveScopeIds()
     {
@@ -113,6 +137,26 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         return null;
     }
 
+    private void PopulateStatusFilter(ImageRenamePlan plan)
+    {
+        _fillingFilter = true;
+        try
+        {
+            int conflicts = plan.CollisionCount + plan.OtherConflictCount;
+            _statusFilter.Items.Clear();
+            _statusFilter.Items.Add(new StatusFilterChoice("all", $"Vše ({plan.Items.Count:N0})"));
+            _statusFilter.Items.Add(new StatusFilterChoice("ready", $"Připraveno ({plan.ReadyCount:N0})"));
+            _statusFilter.Items.Add(new StatusFilterChoice("conflicts", $"Konflikty a kolize ({conflicts:N0})"));
+            _statusFilter.Items.Add(new StatusFilterChoice("missing", $"Chybí soubor ({plan.MissingCount:N0})"));
+            _statusFilter.Items.Add(new StatusFilterChoice("canonical", $"Již správně ({plan.AlreadyCanonicalCount:N0})"));
+            int idx = 0;
+            for (int i = 0; i < _statusFilter.Items.Count; i++)
+                if (_statusFilter.Items[i] is StatusFilterChoice ch && ch.Key == _activeStatusKey) { idx = i; break; }
+            _statusFilter.SelectedIndex = idx;
+        }
+        finally { _fillingFilter = false; }
+    }
+
     private void BuildPreview()
     {
         if (_running) return;
@@ -121,13 +165,50 @@ internal sealed class RenameImagesDialog : ArchivistDialog
         try
         {
             _plan = ImageRenamePlan.Build(_open.Catalog, _mediaFolder, ActiveScopeIds());
-            _summary.Text = string.Create(CultureInfo.GetCultureInfo("cs-CZ"),
-                $"Připraveno k přejmenování: {_plan.ReadyCount:N0} · Již správně: {_plan.AlreadyCanonicalCount:N0} · Kolize: {_plan.CollisionCount:N0} · Chybějící: {_plan.MissingCount:N0} · Ostatní konflikty: {_plan.OtherConflictCount:N0}");
+            PopulateStatusFilter(_plan);
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            _plan = null;
+            _filteredItems = [];
+            _execute.Enabled = false;
+            _summary.Text = "Náhled se nepodařilo sestavit: " + ex.Message;
+        }
+    }
 
-            _table.BeginUpdate();
-            foreach (var item in _plan.Items)
+    private void ApplyFilters()
+    {
+        if (_running || _plan == null) return;
+        string q = _searchBox.Text.Trim();
+        IEnumerable<ImageRenameItem> seq = _plan.Items;
+        seq = _activeStatusKey switch
+        {
+            "ready" => seq.Where(i => i.Status == RenameItemStatus.Ready),
+            "conflicts" => seq.Where(i => i.Status is RenameItemStatus.TargetExistsCollision or RenameItemStatus.BatchCollision or RenameItemStatus.SharedFileConflict or RenameItemStatus.InvalidSourcePath or RenameItemStatus.InvalidTargetName or RenameItemStatus.UnstablePartId or RenameItemStatus.EmbeddedOrNoPath),
+            "missing" => seq.Where(i => i.Status == RenameItemStatus.MissingFile),
+            "canonical" => seq.Where(i => i.Status == RenameItemStatus.AlreadyCanonical),
+            _ => seq
+        };
+        if (q.Length > 0)
+        {
+            seq = seq.Where(i =>
+                i.RecordId.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.SideLabel.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.CurrentFileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.ProposedFileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.DirectoryRelative.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.Reason.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+        _filteredItems = [.. seq];
+
+        _table.BeginUpdate();
+        try
+        {
+            _table.Items.Clear();
+            foreach (var item in _filteredItems)
             {
-                var lvi = new ListViewItem(item.RecordId);
+                var lvi = new ListViewItem(item.RecordId) { Tag = item };
                 lvi.SubItems.Add(item.SideLabel);
                 lvi.SubItems.Add(item.CurrentFileName);
                 lvi.SubItems.Add(item.ProposedFileName);
@@ -136,22 +217,38 @@ internal sealed class RenameImagesDialog : ArchivistDialog
                 lvi.SubItems.Add(item.Reason);
                 _table.Items.Add(lvi);
             }
-            _table.EndUpdate();
-            _execute.Enabled = _plan.ReadyCount > 0;
         }
-        catch (Exception ex)
-        {
-            _plan = null;
-            _execute.Enabled = false;
-            _summary.Text = "Náhled se nepodařilo sestavit: " + ex.Message;
-        }
+        finally { _table.EndUpdate(); }
+        UpdateExecuteState();
+    }
+
+    private void UpdateExecuteState()
+    {
+        if (_plan == null) { _execute.Enabled = false; return; }
+        var targets = TargetReadyItems();
+        bool filtered = _activeStatusKey != "all" || _searchBox.Text.Trim().Length > 0;
+        bool manualSelection = _table.SelectedItems.Count > 0;
+        string filterNote = filtered ? $" · Zobrazeno: {_filteredItems.Count:N0} z {_plan.Items.Count:N0}" : "";
+        string selNote = manualSelection ? $" · Ručně vybráno: {_table.SelectedItems.Count:N0} (připraveno: {targets.Count:N0})" : "";
+        _summary.Text = string.Create(CultureInfo.GetCultureInfo("cs-CZ"),
+            $"Připraveno: {_plan.ReadyCount:N0} · Již správně: {_plan.AlreadyCanonicalCount:N0} · Kolize: {_plan.CollisionCount:N0} · Chybí: {_plan.MissingCount:N0} · Ostatní: {_plan.OtherConflictCount:N0}{filterNote}{selNote}");
+        _execute.Text = manualSelection
+            ? $"Sjednotit vybrané ({targets.Count:N0})"
+            : filtered ? $"Sjednotit vyfiltrované ({targets.Count:N0})" : $"Sjednotit názvy ({targets.Count:N0})";
+        _execute.Width = Math.Max(LogicalToDeviceUnits(164), TextRenderer.MeasureText(_execute.Text, _execute.Font).Width + LogicalToDeviceUnits(28));
+        _execute.Enabled = !_running && targets.Count > 0;
     }
 
     private async Task RunExecutionAsync()
     {
-        if (_running || _plan == null || _plan.ReadyCount == 0) return;
+        if (_running || _plan == null) return;
+        var targets = TargetReadyItems();
+        if (targets.Count == 0) return;
+        var execPlan = targets.Count == _plan.ReadyCount && _filteredItems.Count == _plan.Items.Count && _table.SelectedItems.Count == 0
+            ? _plan
+            : _plan.Subset(targets);
         _running = true;
-        _execute.Enabled = _scopeBox.Enabled = false;
+        _execute.Enabled = _scopeBox.Enabled = _statusFilter.Enabled = _searchBox.Enabled = false;
         _cancelBtn.Text = "Přerušit";
         _cancelBtn.DialogResult = DialogResult.None;
         _progress.Value = 0;
@@ -161,7 +258,7 @@ internal sealed class RenameImagesDialog : ArchivistDialog
 
         try
         {
-            ExecutionResult = await Task.Run(() => ImageRenameEngine.Execute(_store, _open, _mediaFolder, _plan, progress, _cts.Token));
+            ExecutionResult = await Task.Run(() => ImageRenameEngine.Execute(_store, _open, _mediaFolder, execPlan, progress, _cts.Token));
             if (IsDisposed) return;
             _resultLabel.Text = ExecutionResult.SummaryMessage;
             _resultLabel.Visible = true;

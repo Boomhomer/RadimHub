@@ -38,12 +38,14 @@ public sealed record DecodedImage(
 /// </summary>
 public sealed class ArchivistImageService : IDisposable
 {
-    /// <summary>Maximum accepted original file size (100 MiB) to protect memory.</summary>
-    public const long MaxFileBytes = 100L * 1024 * 1024;
-    /// <summary>Maximum accepted image pixel count (100 MP) before decoding.</summary>
-    public const long MaxSourcePixels = 100_000_000L;
-    /// <summary>Maximum accepted width or height (25 000 px) before decoding.</summary>
-    public const int MaxSourceDimension = 25_000;
+    /// <summary>Maximum accepted original file size (256 MiB) to support high-res document scans while protecting memory.</summary>
+    public const long MaxFileBytes = 256L * 1024 * 1024;
+    /// <summary>Maximum accepted image pixel count (300 MP) before decoding.</summary>
+    public const long MaxSourcePixels = 300_000_000L;
+    /// <summary>Maximum accepted width or height (40 000 px) before decoding.</summary>
+    public const int MaxSourceDimension = 40_000;
+    /// <summary>Threshold above which full-resolution non-downscaled decodes are serialized to avoid RAM spikes.</summary>
+    public const long LargeDecodePixels = 80_000_000L;
     /// <summary>Maximum accepted embedded data: URL payload (16 MiB).</summary>
     public const int MaxEmbeddedBytes = 16 * 1024 * 1024;
     /// <summary>Supported file extensions (lowercase, with leading dot).</summary>
@@ -52,6 +54,7 @@ public sealed class ArchivistImageService : IDisposable
         ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif"
     };
 
+    private static readonly SemaphoreSlim LargeDecodeGate = new(1, 1);
     private readonly SemaphoreSlim _gate;
 
     public ArchivistImageService(int? maxConcurrency = null)
@@ -207,55 +210,66 @@ public sealed class ArchivistImageService : IDisposable
             if (w == 0 || h == 0)
                 return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Obrázek má nulové rozměry.");
             if (w > MaxSourceDimension || h > MaxSourceDimension || (long)w * h > MaxSourcePixels)
-                return DecodedImage.Failed(ImageLoadStatus.TooLarge, string.Create(CultureInfo.InvariantCulture, $"Rozměry obrázku ({w}×{h}) přesahují povolený limit."));
+                return DecodedImage.Failed(ImageLoadStatus.TooLarge, string.Create(CultureInfo.InvariantCulture,
+                    $"Rozměry obrázku ({w}×{h}, {(long)w * h / 1_000_000.0:0.0} MP, {sourceBytes / (1024.0 * 1024.0):0.0} MB) přesahují limit ({MaxSourceDimension} px / {MaxSourcePixels / 1_000_000L} MP)."));
 
             token.ThrowIfCancellationRequested();
             stream.Position = 0;
 
             var settings = new MagickReadSettings();
-            if (info.Format is MagickFormat.Jpeg or MagickFormat.Jpg && maxEdge > 0 && Math.Max(w, h) > maxEdge * 2)
+            bool jpegDownscaled = info.Format is MagickFormat.Jpeg or MagickFormat.Jpg && maxEdge > 0 && Math.Max(w, h) > maxEdge * 2;
+            if (jpegDownscaled)
                 settings.SetDefine(MagickFormat.Jpeg, "size", $"{maxEdge * 2}x{maxEdge * 2}");
 
-            bool damaged = false;
-            using var image = new MagickImage();
-            if (print) image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
-            image.Read(stream, settings);
-            if (damaged) return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Soubor obrázku je poškozený nebo neúplný.");
-            token.ThrowIfCancellationRequested();
-
-            // Apply EXIF orientation so rotated scans/photos display upright.
-            image.AutoOrient();
-            int srcW = (int)image.Width;
-            int srcH = (int)image.Height;
-            // The decoder of JPEG may have returned a smaller picture; the print tells the resolution of the original.
-            if (print) (srcW, srcH) = srcW >= srcH == w >= h ? ((int)w, (int)h) : ((int)h, (int)w);
-
-            // Normalize to sRGB for consistent desktop display.
-            if (image.ColorSpace != ColorSpace.sRGB)
-                image.ColorSpace = ColorSpace.sRGB;
-
-            if (maxEdge > 0 && (image.Width > maxEdge || image.Height > maxEdge))
+            bool needsLargeGate = !jpegDownscaled && (long)w * h > LargeDecodePixels;
+            if (needsLargeGate) LargeDecodeGate.Wait(token);
+            try
             {
-                var geom = new MagickGeometry((uint)maxEdge, (uint)maxEdge) { IgnoreAspectRatio = false, Greater = true };
-                image.Resize(geom);
+                bool damaged = false;
+                using var image = new MagickImage();
+                if (print) image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
+                image.Read(stream, settings);
+                if (damaged) return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Soubor obrázku je poškozený nebo neúplný.");
+                token.ThrowIfCancellationRequested();
+
+                // Apply EXIF orientation so rotated scans/photos display upright.
+                image.AutoOrient();
+                int srcW = (int)image.Width;
+                int srcH = (int)image.Height;
+                // The decoder of JPEG may have returned a smaller picture; the print tells the resolution of the original.
+                if (print || jpegDownscaled) (srcW, srcH) = srcW >= srcH == w >= h ? ((int)w, (int)h) : ((int)h, (int)w);
+
+                // Normalize to sRGB for consistent desktop display.
+                if (image.ColorSpace != ColorSpace.sRGB)
+                    image.ColorSpace = ColorSpace.sRGB;
+
+                if (maxEdge > 0 && (image.Width > maxEdge || image.Height > maxEdge))
+                {
+                    var geom = new MagickGeometry((uint)maxEdge, (uint)maxEdge) { IgnoreAspectRatio = false, Greater = true };
+                    image.Resize(geom);
+                }
+
+                token.ThrowIfCancellationRequested();
+                image.Strip(); // Drop EXIF/ICC from derived display/thumbnail bytes.
+
+                if (print)
+                {
+                    if (image.HasAlpha) { image.BackgroundColor = MagickColors.White; image.Alpha(AlphaAction.Remove); image.Alpha(AlphaAction.Off); }
+                    image.ColorType = ColorType.TrueColor;
+                    image.Format = MagickFormat.Bmp3;
+                    return new DecodedImage(ImageLoadStatus.Ready, image.ToByteArray(), (int)image.Width, (int)image.Height, srcW, srcH, sourceBytes);
+                }
+                bool usePng = preferPng && image.HasAlpha;
+                image.Format = usePng ? MagickFormat.Png : MagickFormat.Jpeg;
+                if (!usePng) image.Quality = (uint)(preferPng ? 92 : 84);
+
+                byte[] output = image.ToByteArray();
+                return new DecodedImage(ImageLoadStatus.Ready, output, (int)image.Width, (int)image.Height, srcW, srcH, sourceBytes);
             }
-
-            token.ThrowIfCancellationRequested();
-            image.Strip(); // Drop EXIF/ICC from derived display/thumbnail bytes.
-
-            if (print)
+            finally
             {
-                if (image.HasAlpha) { image.BackgroundColor = MagickColors.White; image.Alpha(AlphaAction.Remove); image.Alpha(AlphaAction.Off); }
-                image.ColorType = ColorType.TrueColor;
-                image.Format = MagickFormat.Bmp3;
-                return new DecodedImage(ImageLoadStatus.Ready, image.ToByteArray(), (int)image.Width, (int)image.Height, srcW, srcH, sourceBytes);
+                if (needsLargeGate) LargeDecodeGate.Release();
             }
-            bool usePng = preferPng && image.HasAlpha;
-            image.Format = usePng ? MagickFormat.Png : MagickFormat.Jpeg;
-            if (!usePng) image.Quality = (uint)(preferPng ? 92 : 84);
-
-            byte[] output = image.ToByteArray();
-            return new DecodedImage(ImageLoadStatus.Ready, output, (int)image.Width, (int)image.Height, srcW, srcH, sourceBytes);
         }
         catch (OperationCanceledException) { return DecodedImage.Failed(ImageLoadStatus.Cancelled); }
         catch (MagickException) { return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Obrázek je poškozený nebo nepodporovaný."); }

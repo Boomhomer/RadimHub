@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**24. 12. 2026 · Heritage 1.2.1**
+Heritage (`RadimHub.Archivist`) 1.2.0 → **1.2.1** (PATCH za filtry a výběrové spouštění v dialogu sjednocení názvů R3, navýšení limitů dekódování velkých skenů na 256 MiB / 300 MP / 40 000 px, obsazování děr v číselné řadě ID s ochranou souborů na disku, našeptávání zemí ISO 3166-1 v editoru a rozdělení klikacích zón karet v galerii), `RadimHub.Archivist.Data` 1.1.0 → **1.1.1** (PATCH za kompatibilní úpravy `ArchivistImageService`, `CatalogChanges` a `ImageRenamePlan.Subset`). Shell 0.15.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **21. 12. 2026 · [Heritage 1.2.0](HERITAGE_1_2_0_PLAN.md#vydání-heritage-120-21-12-2026)**
 Heritage (`RadimHub.Archivist`) 1.1.0 → **1.2.0** (MINOR za prezentační detail záznamu, místa se zeměmi ISO 3166-1, dohledání přesunutých obrázků, přetažení v editoru a úpravy galerie a editoru), `RadimHub.Archivist.Data` 1.0.0 → **1.1.0** (MINOR za kompatibilní rozšíření: `CountryCatalog`, `countryCode` u míst, `MediaRelinkPlan`, `IMapTileCache`). Datová knihovna nemá vlastní changelog, její změny jsou v changelogu Heritage. Shell 0.15.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 

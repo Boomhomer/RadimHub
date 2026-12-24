@@ -135,7 +135,7 @@ internal sealed class RecordEditor : Panel
         _tags.Resized += Arrange;
         _save.Click += (_, _) => SaveAsked?.Invoke();
         _cancel.Click += (_, _) => CancelAsked?.Invoke();
-        foreach (string path in (string[])["city", "germanName"])
+        foreach (string path in (string[])["city", "germanName", "country"])
             _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
         _makeTitle.Click += (_, _) => SuggestTitle();
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
@@ -273,7 +273,7 @@ internal sealed class RecordEditor : Panel
         card.Controls.Add(note);
         return new(spec, label, control, input, note);
 
-        void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); if (spec.Path is "city" or "germanName" && !_picking) ShowHints(spec.Path, text); } }
+        void Typed(string text) { if (!_loading) { Draft!.SetText(spec.Path, text); Touched(spec.Path); if (spec.Path is "city" or "germanName" or "country" && !_picking) ShowHints(spec.Path, text); } }
     }
 
     // ---- The draft ------------------------------------------------------------------------------------------------------
@@ -391,12 +391,32 @@ internal sealed class RecordEditor : Panel
         _hintsFor = "";
     }
 
-    /// <summary>Pairs of the dictionary and cities of the catalogue for the typed text. Nothing is filled in by itself.</summary>
+    /// <summary>Pairs of the dictionary/cities or offline ISO-2 countries for the typed text. Nothing is filled in by itself.</summary>
     private void ShowHints(string path, string text)
     {
         bool had = _hints.Controls.Count > 0;
         ClearHints();
         _hintsFor = path;
+        if (path == "country")
+        {
+            string trimmed = text.Trim();
+            if (trimmed.Length > 0)
+            {
+                string current = Draft!.Text("country").Trim();
+                foreach (var country in CountryCatalog.Search(trimmed).Where(c => !c.CzechName.Equals(current, StringComparison.OrdinalIgnoreCase)).Take(8))
+                {
+                    string name = $"{country.Code} – {country.CzechName}";
+                    var chip = new FluentButton { Text = name, AccessibleName = "Doplnit zemi " + country.CzechName, UseMnemonic = false, Height = Px(30), Margin = new(0, 0, Px(6), Px(6)) };
+                    chip.Width = TextRenderer.MeasureText(name, Font).Width + Px(22);
+                    _look.Apply(chip, Surface(_look));
+                    string targetName = country.CzechName;
+                    chip.Click += (_, _) => BeginInvoke(() => FillCountry(targetName));
+                    _hints.Controls.Add(chip);
+                }
+            }
+            if (had || _hints.Controls.Count > 0) Arrange();
+            return;
+        }
         foreach (var place in PlaceDictionary.Suggest(text, _places, _cities).Where(p => p.City != Draft!.Text("city") || p.German != null && p.German != Draft.Text("germanName") || p.CountryCode != null && CountryCatalog.Find(p.CountryCode)?.CzechName != Draft.Text("country")))
         {
             string countryTag = place.CountryCode != null ? $" ({place.CountryCode})" : "";
@@ -408,6 +428,21 @@ internal sealed class RecordEditor : Panel
             _hints.Controls.Add(chip);
         }
         if (had || _hints.Controls.Count > 0) Arrange();
+
+        void FillCountry(string countryName)
+        {
+            if (Draft == null) return;
+            _picking = true;
+            try
+            {
+                if (_fields.First(f => f.Spec.Path == "country") is { Fixed: false } countryField)
+                    countryField.Input.Text = countryName;
+            }
+            finally { _picking = false; }
+            _fields.First(f => f.Spec.Path == "country").Input.Focus();
+            ClearHints();
+            Arrange();
+        }
 
         void Fill(PlaceSuggestion place)
         {
@@ -705,8 +740,10 @@ internal sealed class RecordEditor : Panel
                     at += Px(field.Spec.Kind == FieldKind.Flag ? 4 : 12);
                     rowBottom = column == 1 ? Math.Max(rowBottom, at) : at;
                     if (wide || column == 1) { column = 0; y = rowBottom; } else column = 1;
-                    // Below the row with the city and its German name, or right below the typed one of them.
-                    if (_hints.Controls.Count > 0 && column == 0 && (two ? field.Spec.Path == "germanName" : field.Spec.Path == _hintsFor)) y = rowBottom = Hints(y);
+                    // Below the row with the city/German name or country/year, or right below the typed field in 1-column mode.
+                    bool placeHintsHere = _hintsFor is "city" or "germanName" && (two ? field.Spec.Path == "germanName" : field.Spec.Path == _hintsFor);
+                    bool countryHintsHere = _hintsFor == "country" && (two ? field.Spec.Path == "year" : field.Spec.Path == "country");
+                    if (_hints.Controls.Count > 0 && column == 0 && (placeHintsHere || countryHintsHere)) y = rowBottom = Hints(y);
                 }
                 return column == 1 ? rowBottom : y;
             }

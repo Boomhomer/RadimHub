@@ -2,6 +2,17 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.2.1 – 2026-12-24
+
+Pět cílených vylepšení na základě praktického používání 1.2.0, bez změny datového formátu, profilu ani ostatních modulů.
+
+- **Dialog sjednocení názvů obrázků (R3):** Přidán filtr stavu (`Vše`, `Připraveno`, `Konflikty a kolize`, `Chybí soubor`, `Již správně` s počty), textové vyhledávání a vícenásobný výběr řádků. Tlačítko sjednocení zpracuje ručně vybrané připravené řádky, jinak všechny aktuálně vyfiltrované připravené řádky.
+- **Obrázky ve velkém rozlišení:** Navýšeny limity dekódování (`256 MiB`, `300 MP`, `40 000 px`), serializace plného dekódování nad `80 MP` proti špičkám paměti a konkrétní diagnostika rozměrů při překročení limitu.
+- **Obsazování děr v číselné řadě ID:** Nové záznamy (ručně i dávkově z obrázků) obsazují nejnižší volné `P000001..` po smazaných záznamech při zachování ochrany aktivních záznamů, kolekcí, konfliktů, karantény i existujících souborů `Pxxxxxx_*` ve složce médií.
+- **Našeptávání země v editoru:** Pole `Země` při ručním psaní přednabízí návrhy z offline číselníku ISO 3166-1 (kód, český i anglický název bez diakritiky) se zachováním možnosti volného vlastního textu.
+- **Klikací zóny karet v galerii:** Jednoklik na oblast obrázku okamžitě otevře zvětšený náhled; prostor pod obrázkem jednoklikem vybere kartu a dvojklikem otevře detail (jednotně v katalogu, kolekcích i Hledám).
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.1.1):** Kompatibilní rozšíření limitů dekódování, obsazování děr v ID (`NextId`/`NextFreeIds`) a výběru podmnožiny plánu R3 (`ImageRenamePlan.Subset`).
+
 ## 1.2.0 – 2026-12-21
 
 Prezentační detail záznamu, místa se zeměmi, dohledání přesunutých obrázků a úpravy galerie a editoru. Datový formát se rozšiřuje jen kompatibilně: katalogy z 1.2.0 otevře a uloží i 1.1.0.
