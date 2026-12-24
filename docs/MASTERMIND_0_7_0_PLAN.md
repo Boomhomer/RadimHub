@@ -1,0 +1,147 @@
+# Mastermind 0.7.0 — Document Management (MM-DM)
+
+**Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
+**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; implementace nezahájena.  
+**Základ:** vydaný Mastermind 0.6.0; skutečný SHA a verze komponent ověřit při zahájení.  
+**Navržená větev:** `feature/mastermind-document-management` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
+**Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
+
+Schváleno je zpracování a uložení plánu; konkrétní implementační a testovací rozpočet, volitelné položky a zahájení etapy podléhají souhlasu dle AGENTS.md. Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst ze skutečného výsledku, nepředpokládat dosud nerealizované schéma.
+
+## 1. Uživatelský scénář a cíl
+
+Radim pracuje na několika mapách zároveň, potřebuje přejít z architektury aplikace do roadmapy pomocí dokumentového tabu, najít mapu podle obsahu, uspořádat vlastní knihovnu a otevřít externí .mmind bez vytváření kopie. Hotový projekt archivuje, z koše případně obnoví špatně odebranou vlastní mapu. Při zavření nebo pádu neztratí změny ani jednu z otevřených map.
+
+**Nutné:** více otevřených map, bezpečné relace a zotavení, podskupiny, štítky dokumentů, seznam/dlaždice s miniaturami, hledání napříč knihovnou, archiv a koš, evidence externích map, volitelná uživatelem iniciovaná asociace .mmind ve Windows.
+**Užitečné, ale volitelné ke schválení:** zálohování `workspace.json` v Backup V2 s volbou obnovy bez preferencí; přesná pravidla perzistence stavu tabů.  
+**Mimo rozsah:** automatická obnova všech otevřených map po restartu jako povinnost, automatické mazání koše, cloud, sdílení map, paralelní editace mezi uživateli, synchronizace NAS, redesign Shellu, nové importní/exportní formáty 0.8.0. Nový typ dokumentu nebo vyšší limity velikosti/knihovny nejsou součástí bez schválení.
+
+## 2. Výchozí technické zjištění (0.5.0, aktualizovat v A)
+
+- [Workspace.cs](../src/Modules/Mastermind/Workspace.cs) drží jednu `History`, výběr, `Viewport`, geometrii a společné ovládací prvky; [Workspace.Files.cs](../src/Modules/Mastermind/Workspace.Files.cs) má jediný `source`, `draft`, timer 5000 ms, zotavovací cestu a Save/Confirm/PrepareClose/TryFreeze/Thaw.
+- [Workspace.Documents.cs](../src/Modules/Mastermind/Workspace.Documents.cs) naviguje uvnitř dokumentu a přes odkazy; ty nesmí při přechodu mezi mapami zahodit jiné relace.
+- [Library.cs](../src/Modules/Mastermind/Library.cs): `LibraryEntry(Path, Group, Favorite, Opened)`, vyhledávání podle názvu, atomický zápis katalogu, validace unikátních cest. [ManagedMaps.cs](../src/Modules/Mastermind/ManagedMaps.cs): spravovaná složka `managed/maps`, limit 63 map; externí plná cesta odlišena od relativního jména spravované mapy.
+- [MapFile.cs](../src/Modules/Mastermind/MapFile.cs) validuje aktuální .mmind v5, limit 16 MiB, revize zdroje prostřednictvím SHA-256, ochrana před přepsáním konfliktu. [MastermindTransfer.cs](../src/Modules/Mastermind/MastermindTransfer.cs) používá `mastermind.maps`, validuje členy a reference při záloze i selektivní obnově.
+- [WorkspaceLayout.cs](../src/Modules/Mastermind/WorkspaceLayout.cs): `workspace.json` schéma 1, mimo spravovaný adresář a mimo Backup V2; chrání soubor nezávislou revizí. Ověřit jeho stav po 0.6.0.
+- Skutečné požadavky Shellu na aktivaci modulu, jedinou instanci, startovní argumenty, závěr životního cyklu a zmrazení prověřit v A.
+
+Nepřepisovat celý Workspace; oddělit pouze stav, který se musí lišit pro jednotlivé dokumenty, a zachovat jeden editor a autoritativní doménové příkazy.
+
+## 3. MM-DM-01 — Dokumentová relace, navigace a identita
+
+### Tři úrovně
+
+| Úroveň | Umístění a význam |
+|---|---|
+| Shell | Jedna záložka modulu Mastermind |
+| Mastermind | Horní řádek otevřených dokumentů, knihovna, nový/otevřít |
+| Aktivní mapa | Stávající spodní záložky listů, plátno, inspektor a nástroje |
+
+- Kompaktní taby map s názvem, indikátorem dirty/zotavení a zavírací akcí. Přepnutí uloží či uzavře rozpracovanou inline editaci korektním příkazem a aktivuje vlastní historii, výběr, aktivní list, zoom/posun a případné stavy dokumentové navigace. Společný motiv aplikace a layout panelů zůstávají globální pro modul.
+- Stav relace obsahuje `History`, aktuální Map, identitu relace, Source/Revision, dirty/recovery stav, aktivní list a bezcenné UI cache oddělené od zdroje dat. Jeden aktivní renderer; neklonovat celý Workspace pro každý tab. Neaktivní relace mohou uvolnit odvozenou geometrii a bitmapy, nesmí ztratit editace či Undo/Redo.
+- Totožnost souboru porovnávat normalizovanou podporovanou cestou a bezpečně zjištěnou identitou, pokud ji současná I/O vrstva poskytuje; respektovat case-insensitive Windows a alias stejného souboru. Dokument GUID není náhradou cesty: dvě nezávislé fyzické kopie mohou sdílet ID. Při konfliktu identity nepovolovat druhého zapisovatele pro tentýž fyzický soubor; u různých kopií se shodným ID zobrazit vysvětlení a bezpečnou volbu.
+- Otevřít již otevřenou mapu znamená aktivovat existující relaci. Nové okno/tabs nejsou samostatné zápisové procesy.
+- Ctrl+S ukládá pouze aktivní mapu; Ctrl+Tab přepíná dokumenty, Ctrl+W zavírá aktivní dokument, pokud to nekoliduje s etablovanými Shell zkratkami (vyřešit v A); zkratky nekradou fokus editoru poznámek či textových polí. Nabídnout přístupné ovládání myší i klávesnicí.
+- Interní odkaz na jiný dokument jej otevře/aktivuje a přejde na stabilní ID listu a uzlu. Při nedostupném cíli nezavře výchozí mapu ani nenahradí její editor.
+- Přiměřený počet otevřených relací stanovit v A na základě skutečného scénáře, nikoli neomezené držení map v paměti. Při limitu žádné automatické zavírání dirty dokumentů.
+
+**Akceptace:** tři současně otevřené mapy, jedna nová bez souboru a dvě uložené; změny historie a výběru jsou nezávislé. Otevírání téže cesty, navigace odkazy a Ctrl+S nezamění cílový dokument.
+
+## 4. MM-DM-02 — Ukládání, konflikt, zotavení, lifecycle
+
+- Převést dosavadní Save/Confirm/Source/Revision a zotavovací mechanismus na per-relaci. Zachovat stávající ochranu proti neplatné revizi a zápisu během zmrazení. Nevytvářet druhý mechanismus ukládání map.
+- Oddělené zotavovací kopie identifikované stabilní relací a odpovídající revizí původního zdroje. Přesné umístění a index zotavení zvolit po auditu současného recovery.mmind; zajistit zpětné čtení staré zotavovací kopie nebo jasný nedestruktivní import. Nevyměňovat přílohy či cestu při přepnutí aktivního tabu.
+- Timer nebo plánovač vytváří zotavení pro všechny dirty relace, ne pouze právě aktivní. Serializovat souběh save/autosave/close/backup; dokončený starší snapshot nesmí přepsat novější ani vyčistit dirty stav novějšího.
+- Pokud storage selže, původní dokument a poslední ověřená zotavovací kopie zůstanou dostupné. Čistou recovery odstranit pouze po potvrzeném bezpečném save/discard konkrétní relace; ne při ukončení jiné mapy.
+- Při restartu nabídnout jednotlivé zotavitelné dokumenty s identitou, časem a konfliktním stavem; otevření zotavené kopie neznamená automatický overwrite originálu. Automatické znovuotevření všech čistých tabů není podmínkou.
+- Změnu externího souboru detekovat před zápisem, nabídnout reload (s ochranou neuložené práce), Uložit jako nebo explicitní bezpečné řešení stávajícího konfliktu. Save As za stejnou cestu řídit stávajícími pravidly ochrany souboru; při kolizi nedovolit tiché přepsání.
+- Zavření dokumentu, modulu či celé aplikace: projít dirty relace, nabídnout Uložit / Neukládat / Zrušit, případně schválenou hromadnou volbu. Selže-li uložení jedné mapy, ponechat ji otevřenou, neztratit další. Při Zrušit zůstat v modulu; už úspěšně uložené mapy zůstávají platné.
+- Restore gate/Knihovna: během obnovy nelze zapisovat, spouštět destruktivní operace ani nechtěně autosave přes obnovený zdroj. Koordinovat Freeze/Thaw a revize všech otevřených dokumentů; při nahrazení dat bezpečně zneplatnit staré zapisovací relace před novými akcemi.
+
+**Akceptace:** simulovat pád se dvěma dirty mapami, nedostupný soubor a konflikt revize. Zotavit každou správnou relaci bez změny původních SHA-256. Ověřit zrušení zavření i neúspěšný zápis a souběh se zálohou.
+
+## 5. MM-DM-03 — Knihovna dokumentů a hledání
+
+- Zachovat existující `library.json` a jeho metadata map/uživatelských grafických prostředků z 0.6.0; rozšířit o stabilní identitu položky (nezávislou na jméně, cestě, skupině a GUID fyzického dokumentu), typ spravovaná/externí, skupinu, tagy, aktivní/archiv/koš a potřebné katalogové údaje.
+- Podskupiny logické, ne fyzické přesouvání souboru při každém přeřazení. Jednoduchá hierarchie se stabilními ID a ochranou proti cyklu. Převod plochých názvů skupin deterministicky při migraci; zachovat původní názvy a členství. Přesun/rename skupiny nemění GUID dokumentu a cestu uloženého souboru.
+- Navigace: Všechny, Naposledy otevřené, Oblíbené, Skupiny, Archiv, Koš; zřetelně oddělit galerii šablon od knihovny dokumentů. Štítky dokumentu nejsou štítky jeho jednotlivých uzlů. Seznam/dlaždice lze přepnout, s názvem, skupinou, štítky, dostupností a stavem; žádné výplňové údaje.
+- Miniatury skutečného listu (výchozí první vhodný list) pomocí existující Geometry/Renderer, bez editorové mřížky a výběru. Lazy načtení, omezená cache svázaná s revizí/identitou, placeholder při chybě; invalidace po uložení nebo externí změně. Neexportovat cache do Backup V2.
+- Hledání napříč knihovnou: metadata a text v dostupných mapách (název, list, text uzlu, podtitulek, štítky, textový stav, poznámky a textová vlastní pole). Nevytěžovat obsah binárních příloh ani nespouštět soubory. V A zvolit jednoduchý index/cache odvozený od revizí, nikoliv nový databázový engine. Výsledky nesou ID mapy/listu/uzlu, kliknutí otevře správnou relaci a naviguje, při zastaralém výsledku bezpečně aktualizuje.
+- Externí soubory: zřetelný stav nedostupný/neověřený/poškozený, neodstraňovat automaticky. Vzdálené nebo nedostupné cesty neblokují UI; zkoumat pouze skutečně uživatelem přidané reference, zachovat dosavadní povolené úložné cesty. Neoznačovat NAS jako kvalifikovaný, pokud nebyl skutečně testován.
+
+**Akceptace:** existující knihovna se beze ztráty načte, lze vytvořit dvě úrovně skupin, přidat štítky, přepnout dlaždice, najít uzel druhé mapy a otevřít výsledek; při chybějících mapách se zbytek knihovny načte.
+
+## 6. MM-DM-04 — Správa map, archiv, koš a externí odkazy
+
+| Operace | Chování |
+|---|---|
+| Přejmenovat | Identita zůstává; změna názvu a případná změna fyzické cesty musí být explicitní a konzistentní |
+| Přesunout do skupiny | Pouze metadata |
+| Duplikovat | Nový dokument/identity a správně přemapované vnitřní reference; původní nezměněn |
+| Archivovat | Skryje z aktivního seznamu, zachová všechna data, umožní návrat |
+| Koš | Obnovitelně odebere interně spravovaný dokument; zachová média, GUID, metadata a původní skupinu |
+| Obnovit z koše | Bez přepsání stejnojmenné mapy, při kolizi nabídnout bezpečný cíl |
+| Odstranit externí odkaz | Odebere pouze položku katalogu, nikdy původní soubor |
+| Přidat existující | Záměrně rozlišit spravovanou kopii vs. odkaz; zachovat zdroj |
+
+- U interních map preferovat logický stav v katalogu, který ponechá platný soubor uvnitř spravované kolekce a umožní znovupoužití stávajícího Backup V2. Skryté či smazané položky se nesmí samovolně objevit mezi aktivními mapami. Fyzický přesun pouze při konkrétní nutnosti a s bezpečným protokolem.
+- Otevřený dokument archivovat/přejmenovat/odstranit jen po bezpečném vyřešení jeho relace a revize; změna cesty aktualizuje Source i katalogový lokátor, neodvozuje se z názvu. Při chybě zápisu metadata a soubor zůstanou konzistentní; neprovádět neatomický trik mazáním originálu.
+- Nevratné odstranění pouze úmyslně z koše po potvrzení s konkrétním názvem a upozorněním, že archiv není záloha. Nikdy automatické či časové pročišťování, dokud uživatel nechválí politiku. Chránit sdílené nebo cizí soubory, fyzické odstranění výhradně v ověřeném spravovaném prostoru; zachovat data při chybě.
+- Zahrnutí koše do zálohy: navržený jednoduchý výchozí režim zálohuje veškeré platné spravované mapy včetně archivu/koše a metadata stavu; koš se po obnově neobjeví jako aktivní. Externí reference zůstávají metadata; jejich originál není automaticky součástí backupu. Zahrnutí a zálohovou politiku potvrdit v A, neplést s celkovou zálohou Shellu jiných dat.
+
+**Akceptace:** přidat spravovanou kopii i externí odkaz, archivovat/vrátit, přesunout do koše, obnovit při kolizi, ověřit zachování originálních SHA-256 a členství. Chybná akce nad externím odkazem neodstraní fyzický soubor.
+
+## 7. MM-DM-05 — Windows asociace a Backup V2
+
+### Asociace .mmind
+
+- Volitelná uživatelem iniciovaná registrace v uživatelském kontextu bez administrátorských práv, pokud Windows umožní; respektovat aktuální výchozí aplikaci a systémový výběr uživatele. Nepřepisovat chráněnou UserChoice ani cizí asociace. Přidat srozumitelnou akci nastavit/odstranit pouze vlastní registraci a vlastní dokumentovou ikonu.
+- Portable režim musí fungovat bez zápisu registru. Před registrací prověřit stávající podporované cesty a spustitelný soubor; nespojovat asociaci s dočasným kandidátem. Registry a spuštění testovat nejprve fake adapterem / izolovaným explicitně povoleným scénářem, skutečnou registraci pouze po souhlasu.
+- Otevření z Průzkumníku předá jednu validovanou cestu bezpečně již běžícímu Shellu, aktivuje Mastermind/relevantní tab, případně při startu otevře modul po inicializaci profilu. Ověřit quoting, mezery, více argumentů, chybějící či poškozený dokument a nebezpečné cesty. Neinterpretovat předanou cestu jako příkaz ani nepouštět další proces pro payload.
+- Pokud stávající Shell neumí předat dokument, navrhnout minimální cílený integrační bod. Případná změna sdíleného lifecycle/IPC vyžaduje doloženou potřebu a výslovný souhlas, nikoli redesign.
+
+### Záloha/obnova
+
+- Aktualizovat modulový `MastermindTransfer` podle skutečného formátu knihovny 0.6.0 a nových metadat skupin/archivu/koše. Zůstat u stávajícího Backup V2, zachovat ochrany validace a selektivní obnovy. Pro knihovnu s referencemi nepovolovat kandidát s chybějícím povinným spravovaným členem.
+- Šablony, palety, vlastní ikony a přílohy z 0.6.0 nesmí v důsledku změny knihovny zmizet. Externí odkazy bez místních binárních dat se obnovují jako odkazy; cílový profil musí jasně rozlišovat jejich dostupnost. Uživatelův skutečný externí soubor se bez povolení nemění.
+- Volitelně zálohovat `workspace.json` jako oddělenou preferenci, ne jako podmínku obnovy map. Pokud uživatel schválí: použít existující verzovanou DocumentFile a modulový backup/restore adaptér, číst zálohu bez této preference, validovat schema, nedotknout se lokální preference pokud není obnovována, zmrazit zápisy a korektně obnovit stav. Jinak zůstane preference lokální.
+- Formát map zbytečně nezvyšovat, pokud změněna jen knihovna či relace. Verze knihovny/recovery se řídí jejich samostatnými kontrakty; při starých čtečích hrozících ztrátou nových polí prokázat round-trip nebo bezpečné odmítnutí. V A prověřit, zda současný čteč knihovny ignoruje neznámé položky; neprohlásit kompatibilitu bez zápisového testu. Případná nekompatibilita vyžaduje ochranu a bezpečný rollback z předmigrační zálohy.
+
+## 8. Checkpointy a navržený testovací rozpočet
+
+| Blok | Obsah | Brána |
+|---|---|---|
+| A — audit | Lifecycle, formát knihovny/recovery, Backup V2 po 0.6.0, UX tabů a knihovny, autoritativní identita | baseline, rozhodnutí o optional workspace backup a asociaci |
+| B — relace | MM-DM-01/02 | 3 mapy, dirty, konflikt, zrušení a recovery |
+| C — knihovna | MM-DM-03/04 | podskupiny, hledání, archiv/koš/externí metadata |
+| D — integrace | MM-DM-05, vizuál, kvalifikace | Windows otevření, obnova, izolovaný kandidát |
+
+Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uzlů s více listy a přílohou, knihovna cca 20 spravovaných map (včetně koše/archivu) a 3 externí reference, z toho jedna nedostupná. Ověřit import z reálného starého `library.json` a backup před změnou, obnovu do druhého profilu, chybu zápisu/kolizi, skutečný případ dvou zotavených map. Výkon: čas přepnutí dokumentu, zobrazení knihovny a hledání stejné fixture; miniatury se nesmí generovat celé synchronně. Nezvyšovat skutečné limity na základě stresu nesouvisejícího s používáním. UI světlo/tma, malé/běžné/max okno, 100/150 % DPI, více tabů a dlouhé názvy. Navržený čas cílených testů 5–10 min/blok, závěrečné relevantní ověření do 15 min bez buildu; fyzický NAS nebo skutečnou registraci vyžádat pouze podle schváleného scénáře, kompletní relevantní regrese před vydáním dle AGENTS.md. Rozpočet před zahájením potvrdit.
+
+## 9. Definition of Done
+
+- [ ] Relace dokumentů jsou nezávislé včetně dirty, historie, listů, recovery a konfliktu.
+- [ ] Správa skupin, štítků, náhledů, vyhledávání, archivu/koše funguje nad stejnou knihovnou.
+- [ ] Smazání externího odkazu nikdy nesmaže originál; koš je obnovitelný a kolize bezpečné.
+- [ ] Asociace .mmind funguje na žádost uživatele, portable varianta bez registrace zůstává.
+- [ ] Knihovna, mapy a grafické prostředky přežijí backup/restore bez ztrát; optional workspace backup jen pokud schválen.
+- [ ] Ověřená kompatibilita, izolovaný kandidát a skutečná vizuální i funkční kontrola.
+
+## Práce, předání a vydání
+
+- Před zahájením přečíst aktuální AGENTS.md a relevantní dokumentaci, ověřit Git status, vzdálenou větev, baseline a že jiný agent v projektu nepracuje. Bez schválení nevytvářet worktree/klon ani neprovádět pull.
+- Po schválení zadání realizovat bloky plynule. Každý dokončený blok sestavit, cíleně ověřit a dokumentovat v tomto souboru; commit/push na pracovní větev pouze v rámci odsouhlaseného oprávnění. Nepřidávat nové funkce či zátěžové testy mimo rozpočet bez souhlasu.
+- Při známém riziku ztráty dat zastavit dotčenou práci; běžné vady uvnitř rozsahu samostatně opravit a cíleně ověřit. Neopakovat plošnou kvalifikaci po každé kosmetické opravě.
+- Na konci doložit Release win-x64, skutečně spuštěný izolovaný kandidát v `artifacts/mm-dm/candidate` s identitou buildu, snímky reálného UI, přehled PASS/FAIL/NOT RUN, případná omezení a postup regenerace. Nezapisovat do ostrého profilu ani nepoužít ostré mapy pro poruchové testy. Respektovat schválené postupy pro `artifacts/current` a kandidáty podle aktuálního AGENTS.md.
+- Autorské ověření nenahrazuje nezávislé review. Praktické vyzkoušení a schválení vydání jsou samostatné brány; kompletní relevantní regrese před vydáním dle AGENTS.md a odsouhlaseného rozpočtu. Verze, CHANGELOG, main a produkční build měnit až při schváleném vydání. Čísla sdílených komponent určit podle skutečného diffu; bez zbytečných změn.
+- Žádné automatické vydání ani rozsah navíc. Nové RH-ID přidělit jen v souladu s roadmapou, nikoliv v tomto plánu.
+
+## Stav předání
+
+| Oblast | Stav |
+|---|---|
+| Plán MM-DM | Připraven |
+| Implementace, migrace, testy | NOT STARTED |
+| Kandidát, nezávislé review, vydání | NOT RUN |
+
+**Další krok:** potvrdit rozsah a časový rozpočet před zahájením etapy. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
