@@ -143,11 +143,16 @@ public sealed class CatalogEntry
             item.Text("country"), item.Text("year"), item.Text("germanName"), string.Join(' ', item.Tags), item.Text("notes"), item.Text("wishlistNote"), item.Text("wishlistSourceUrl")]) text.Append(' ').Append(part);
         if (item.Raw["location"] is JsonObject location)
             foreach (string field in (string[])["label", "city", "region", "countryCode"]) if (StrictJson.Text(location[field]) is { } value) text.Append(' ').Append(value.Trim());
+        if (item.Raw["documentDetails"] is JsonObject details)
+            foreach (string field in (string[])["author", "publisher", "publicationPlace", "edition", "bindingOrFormat"]) if (StrictJson.Text(details[field]) is { } value) text.Append(' ').Append(value.Trim());
+        DocumentSummaryBadge = RecordSchema.IsMultiPageType(item.DocumentType) ? DocumentStructure.Read(item).SummaryBadge : "";
         Haystack = CatalogSearch.Fold(text.ToString());
     }
 
     public CatalogItem Item { get; }
     public string Id => Item.Id;
+    /// <summary>HER-14-05: concise structural badge for multi-page types (e.g. "6 panelů", "12 stran"); empty for postcards.</summary>
+    public string DocumentSummaryBadge { get; }
     /// <summary>The position in the file.</summary>
     public int Order { get; }
     public ImageEvidence Images { get; }
@@ -205,7 +210,7 @@ public sealed class CatalogSearch
         Cities = [.. entries.GroupBy(e => e.CityKey, StringComparer.Ordinal).Select(g => new Facet(g.Key,
                 g.GroupBy(e => e.CityLabel, StringComparer.Ordinal).OrderByDescending(l => l.Count()).ThenBy(l => l.Key, StringComparer.Ordinal).First().Key, g.Count()))
             .OrderByDescending(f => f.Count).ThenBy(f => f.Label, StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), ignoreCase: true)).ThenBy(f => f.Key, StringComparer.Ordinal)];
-        Types = [.. LegacyContract.Types.Append(OtherType).Select(t => new Facet(t, t, entries.Count(e => TypeOf(e.Item) == t))).Where(f => f.Key != OtherType || f.Count > 0)];
+        Types = [.. RecordSchema.Types.Append(OtherType).Select(t => new Facet(t, t, entries.Count(e => TypeOf(e.Item) == t))).Where(f => f.Key != OtherType || f.Count > 0)];
         var periods = entries.GroupBy(e => e.Item.Text("category"), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         Categories = [.. Periods.Concat(periods.Keys.Where(k => !Periods.Contains(k) && k.Length > 0).Order(StringComparer.Ordinal)).Append("").Select(k => new Facet(k, k, periods.GetValueOrDefault(k))).Where(f => f.Key.Length > 0 || f.Count > 0)];
         Collections = [.. catalog.Collections.OfType<JsonObject>().Select(c => StrictJson.Text(c["id"])!).Zip(catalog.Collections.OfType<JsonObject>(), (id, c) =>
@@ -240,7 +245,7 @@ public sealed class CatalogSearch
 
     public CatalogEntry? Find(string? id) => id != null && _byId.TryGetValue(id, out var entry) ? entry : null;
 
-    public static string TypeOf(CatalogItem item) => item.IsKnownType ? item.DocumentType : OtherType;
+    public static string TypeOf(CatalogItem item) => item.IsKnownNativeType ? item.DocumentType : OtherType;
 
     /// <summary>An exact 4-digit year as in 1.7.0 getPostcardYearNumber, or null.</summary>
     public static int? YearOf(string? text)

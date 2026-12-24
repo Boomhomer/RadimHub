@@ -28,18 +28,22 @@ public sealed record MediaSlot(string RecordId, string Role, string Key, string 
             }
         }
         if (item.Raw["components"] is not JsonArray components) yield break;
+        var coverRef = DocumentStructure.ReadCoverRef(item.Raw);
         for (int i = 0; i < components.Count; i++)
         {
             if (components[i] is not JsonObject component || component["pages"] is not JsonArray pages) continue;
             bool isMainDoc = StrictJson.Text(component["componentType"]) == "mainDocument";
+            string compId = StrictJson.Text(component["id"]) ?? "";
             for (int j = 0; j < pages.Count; j++)
             {
                 if (pages[j] is not JsonObject page) continue;
                 string? legacyField = StrictJson.Text(page["legacyImageField"]);
+                string pageId = StrictJson.Text(page["id"]) ?? "";
                 string pagePath = LegacyContract.Trim(StrictJson.Text(page["relativePath"]) ?? "");
-                bool isMirror = isMainDoc && (
+                bool isMirror = (isMainDoc && (
                     (legacyField == "imageFront" && frontPath.Length > 0 && string.Equals(pagePath, frontPath, StringComparison.OrdinalIgnoreCase)) ||
-                    (legacyField == "imageBack" && backPath.Length > 0 && string.Equals(pagePath, backPath, StringComparison.OrdinalIgnoreCase)));
+                    (legacyField == "imageBack" && backPath.Length > 0 && string.Equals(pagePath, backPath, StringComparison.OrdinalIgnoreCase))))
+                    || (coverRef.HasValue && coverRef.Value.ComponentId == compId && coverRef.Value.PageId == pageId && frontPath.Length > 0 && string.Equals(pagePath, frontPath, StringComparison.OrdinalIgnoreCase));
                 if (Slot(item.Id, $"components/{i}/pages/{j}", page, "image", "imageKey", "imageThumbKey", "relativePath", "fileName", "originalName",
                     new JsonArray(component["id"]?.DeepClone(), page["id"]?.DeepClone()), isMirror) is { } slot) yield return slot;
             }
