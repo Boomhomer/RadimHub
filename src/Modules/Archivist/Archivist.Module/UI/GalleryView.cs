@@ -248,7 +248,7 @@ internal sealed class GalleryView : ScrollableControl
 
     internal CardParts CardLayout(int index) => Parts(Shown(index), this[index]);
 
-    internal static string Info(CatalogItem item) => string.Join("   ·   ", new[] { CatalogText.Type(item), CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
+    internal static string Info(CatalogItem item, string? badge = null) => string.Join("   ·   ", new[] { CatalogText.Type(item), badge ?? "", CatalogText.PlaceAndTime(item) }.Where(v => v.Length > 0));
     internal (string? Id, int Offset, Size Size) CaptureAnchor()
     {
         int first = First();
@@ -615,7 +615,7 @@ internal sealed class GalleryView : ScrollableControl
             }
             TextRenderer.DrawText(g, CatalogText.OneLine(item.Id, 60), Bold, parts.Id, text, Line);
             if (!parts.Title.IsEmpty) TextRenderer.DrawText(g, OwnTitle(item), Font, parts.Title, text, Line);
-            TextRenderer.DrawText(g, Info(item), Font, parts.Info, muted, Line);
+            TextRenderer.DrawText(g, Info(item, entry.DocumentSummaryBadge), Font, parts.Info, muted, Line);
             foreach (var wanted in new[] { parts.WantedHeader, parts.Stamp }.Where(r => !r.IsEmpty))
             {
                 using var stamp = new SolidBrush(accent);

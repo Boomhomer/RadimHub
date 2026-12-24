@@ -301,4 +301,12 @@ Aby se etapa nerozrostla mimo schválený cíl, odložit:
 
 ## Stav předání
 
-Plán vytvořen. Implementace, migrace, testy a kandidát zatím nebyly provedeny. Dokument je podkladem pro budoucí implementační prompt; před zahájením potvrdit konkrétní technický rozsah, testovací rozpočet (včetně větších benchmarků) a akceptaci podle AGENTS.md.
+Implementace bloků A–D na větvi `feature/heritage-1.4` (worktree `D:\Projects\RadimHub-HER14`) je dokončena a kvalifikována (bez merge do `main`, bez navyšování produkčních verzí a bez zásahu do `artifacts/current`):
+
+- **Blok A (`HER-14-01` + `HER-14-02`):** univerzální datový model (`DocumentStructure.cs`, `CatalogDocumentStructureChanges.cs`), stabilní adresace `(componentId, pageId)` (`PageRef`), 4 nové typy (`booklet`, `accordionFold`, `book`, `multipageDocument`) s metadaty a českou lokalizací (`RecordDraft.cs`, `CatalogText.cs`), 1.3.0 zpětná kompatibilita (`imageFrontRelativePath` cover sync + mirror guard v `Media.cs`).
+- **Blok B (`HER-14-03` + `HER-14-04`):** virtualizovaný owner-drawn filmový pás (`PageFilmstripView.cs`, 0 dětských WinForms `Control`ů), editor stran a panelů (`MultiPageEditorDialog.cs`, přirozené hromadné řazení, panely A+B, stavy existence/poškození/poznámka, titulní snímek, nedestruktivní odebrání) a specializovaný prohlížeč (`MultiPageViewerDialog.cs`: Jedna stránka, Dvoustrana, Leporelo – rozvinutý pás A/B s orientací rubu, Přílohy).
+- **Blok C (`HER-14-05` + `HER-14-06`):** zkrácený badge počtu stran/panelů na kartě v galerii (`GalleryView.cs`), oddělené počty fyzických předmětů / stran / panelů / skenů ve statistikách (`CatalogStats.cs`), hledání v nových metadatech (`CatalogSearch.cs`), nulové falešné hlášení záměrně nenaskenovaných/chybějících stran v Diagnostice.
+- **Blok D (Kvalifikace a kandidát):** Release `win-x64` build 0 varování / 0 chyb; `HER-14` **PASS**, `HER-13-01/01B` **PASS**, `HER-13-02` **PASS**, `HER-12-A` **PASS**, `HER-12-1` **PASS**; 120stránková kniha ve virtualizovaném filmovém pásu `< 250 ms` s 0 dětskými ovládacími prvky; vizuální kontrola snímků `artifacts/her14-shots/` **PASS**; izolovaný kandidát `artifacts/heritage-1.4.0/run-candidate.cmd` ověřen (guard `64`, start + `.candidate.lock` + čisté ukončení `0`, restart `0`).
+- **Neprovedeno (NOT RUN):** velkoobjemový benchmark 3 000 / 10 000 záznamů, fyzické drag & drop z Průzkumníku Windows a přenositelnost na čistém Windows bez SDK.
+
+**Autorský verdikt:** **GO** pro nezávislé review a praktické vyzkoušení kandidáta před případným vydáním Heritage 1.4.0.

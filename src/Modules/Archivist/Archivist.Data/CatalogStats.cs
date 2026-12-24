@@ -63,6 +63,10 @@ public sealed class CatalogStats
     // History
     public IReadOnlyList<StatBucket> ByCategory { get; }
     public IReadOnlyList<StatBucket> ByDocumentType { get; }
+    /// <summary>HER-14-05: separate totals for multi-page physical units and attached scans (never conflated with TotalRecords).</summary>
+    public int TotalDocumentPages { get; }
+    public int TotalAccordionPanels { get; }
+    public int TotalAttachedScans { get; }
     public int DatedTotal { get; }
     public IReadOnlyList<StatBucket> TopYears { get; }
     public int OtherYearsCount { get; }
@@ -101,12 +105,24 @@ public sealed class CatalogStats
         int wishlist = 0, incomplete = 0, posted = 0, notPosted = 0, unknownPosted = 0;
         int withGps = 0, withDe = 0, withoutTags = 0, withoutCity = 0, withoutLocLabel = 0, withoutCat = 0;
         int dated = 0, before1918 = 0, between1918And1945 = 0, after1945 = 0;
+        int totalDocPages = 0, totalPanels = 0, totalScans = 0;
         DatedExtreme? oldest = null, newest = null;
 
         foreach (var entry in entries)
         {
             token.ThrowIfCancellationRequested();
             var item = entry.Item;
+            if (RecordSchema.IsMultiPageType(item.DocumentType))
+            {
+                var ov = DocumentStructure.Read(item);
+                if (ov.IsAccordion) totalPanels += ov.Panels.Count;
+                else totalDocPages += ov.MainPages.Count;
+                totalScans += ov.ScannedCount;
+            }
+            else
+            {
+                totalScans += MediaSlot.Declared(item).Count(s => !s.IsMainDocumentMirror && (s.Path.Length > 0 || s.Embedded));
+            }
 
             if (item.IsWishlist) wishlist++;
             if (entry.Incomplete) incomplete++;
@@ -196,6 +212,9 @@ public sealed class CatalogStats
             .OrderByDescending(b => b.Count).ThenBy(b => b.Key, Czech).ThenBy(b => b.Key, StringComparer.Ordinal)];
 
         TotalDocumentTypes = docTypes.Count;
+        TotalDocumentPages = totalDocPages;
+        TotalAccordionPanels = totalPanels;
+        TotalAttachedScans = totalScans;
         ByDocumentType = [.. docTypes
             .Select(kv => new StatBucket(kv.Key, kv.Key, kv.Value))
             .OrderByDescending(b => b.Count).ThenBy(b => b.Key, Czech).ThenBy(b => b.Key, StringComparer.Ordinal)];

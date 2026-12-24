@@ -76,6 +76,7 @@ internal sealed class RecordEditor : Panel
     private readonly Label _partsHeading = new() { Text = "Součásti dokumentu", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
     private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
+    private readonly FluentButton _managePages = new() { Name = "ArchivistManagePages", Text = "Strany a panely…", AccessibleName = "Spravovat strany a panely dokumentu", Visible = false };
     private readonly FluentButton _undoParts = new() { Name = "ArchivistUndoParts", Text = "Vrátit přidané" };
     private readonly Label _geoHeading = new() { Text = "Poloha a směr pohledu (GPS)", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     private readonly Label _geoSummary = new() { Name = "ArchivistEditorGeo", AutoSize = false, UseMnemonic = false };
@@ -125,7 +126,7 @@ internal sealed class RecordEditor : Panel
             if (group == "basic") _cards[group].Controls.AddRange([_tagsLabel, _tags, _hints, _makeTitle]);
         }
         _cards["place"].Controls.AddRange([_geoHeading, _geoSummary, _editLocation, _editHeading, _clearLocation]);
-        _cards["parts"].Controls.AddRange([_partsHeading, _parts, _addPart, _undoParts]);
+        _cards["parts"].Controls.AddRange([_partsHeading, _parts, _addPart, _managePages, _undoParts]);
         _content.Controls.Add(_kept);
         _scroll.Controls.Add(_content);
         Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
@@ -139,6 +140,7 @@ internal sealed class RecordEditor : Panel
             _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
         _makeTitle.Click += (_, _) => SuggestTitle();
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
+        _managePages.Click += (_, _) => ManagePagesAsked?.Invoke();
         _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
         _editLocation.Click += (_, _) => LocationPickerAsked?.Invoke(false);
         _editHeading.Click += (_, _) => LocationPickerAsked?.Invoke(true);
@@ -204,6 +206,7 @@ internal sealed class RecordEditor : Panel
 
     public event Action? SaveAsked;
     public event Action? CancelAsked;
+    public event Action? ManagePagesAsked;
     public event Action<bool>? LocationPickerAsked;
     /// <summary>Asks confirmation before overwriting an existing non-empty value (heading, detail, proposed).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -501,6 +504,7 @@ internal sealed class RecordEditor : Panel
             : draft.Components.Count == 0 ? "Záznam zatím nemá uložené žádné součásti."
             : string.Join("\n", draft.Components.Take(CatalogText.OtherFields).Select(CatalogText.Part).Select(p => $"{p.Type}: {p.Text}")) + (draft.Components.Count > CatalogText.OtherFields ? $"\n… a dalších {draft.Components.Count - CatalogText.OtherFields}" : "");
         _addPart.Visible = draft.CanAddComponents;
+        _managePages.Visible = !draft.IsNew && RecordSchema.IsMultiPageType(draft.Type);
         _undoParts.Visible = _partsAdded;
     }
 
@@ -818,9 +822,11 @@ internal sealed class RecordEditor : Panel
             int Parts(int at, int full)
             {
                 at = Text(_parts, pad, at, full, Wrapped(_parts, full)) + Px(8);
-                _addPart.SetBounds(pad, at, Px(148), Px(34)); _addPart.TabIndex = tab++;
-                _undoParts.SetBounds(_addPart.Right + Px(8), at, Px(122), Px(34)); _undoParts.TabIndex = tab++;
-                return Draft.CanAddComponents ? _addPart.Bottom + Px(12) : at;
+                int x = pad;
+                if (_addPart.Visible) { _addPart.SetBounds(x, at, Px(148), Px(34)); _addPart.TabIndex = tab++; x = _addPart.Right + Px(8); }
+                if (_managePages.Visible) { _managePages.SetBounds(x, at, Px(152), Px(34)); _managePages.TabIndex = tab++; x = _managePages.Right + Px(8); }
+                if (_undoParts.Visible) { _undoParts.SetBounds(x, at, Px(122), Px(34)); _undoParts.TabIndex = tab++; }
+                return (_addPart.Visible || _managePages.Visible || _undoParts.Visible) ? at + Px(34) + Px(12) : at;
             }
 
             foreach (string group in (string[])["document", "post", "wishlist"])
@@ -871,7 +877,7 @@ internal sealed class RecordEditor : Panel
         var surface = Surface(look);
         foreach (var card in _cards.Values) { card.BackColor = surface; card.Border = SystemInformation.HighContrast ? SystemColors.WindowText : tokens.Border; card.Invalidate(); }
         _hints.BackColor = surface;
-        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, surface);
+        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_managePages).Append(_undoParts)) look.Apply(button, surface);
         Paint(_type);
         foreach (var field in _fields)
         {
