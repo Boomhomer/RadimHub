@@ -1,5 +1,15 @@
 # Mastermind
 
+## 0.6.1 – 2026-12-25
+
+Opravné vydání po nezávislém review etapy **Graphics & Styles (`MM-GS-RF`, `MM-RV-01` až `MM-RV-06`)**:
+
+- **Zachování lokálních stylů při změně motivu (`MM-RV-01`):** `MapTheme.Apply()` nyní standardně zachovává lokální výjimky (`preserveLocalOverrides = true`) i pravidla úrovní, větví a palet ze všech UI vstupů; vyčištění lokálního formátování je vyhrazeno pro explicitní potvrzenou akci `Obnovit styly listu…`.
+- **Transakční knihovna ikon/šablon a Backup V2 (`MM-RV-02`):** vlastní ikony a šablony jsou ukládány do kompaktních kontejnerů `icons.mmassets` a `templates.mmassets` v `managed/maps` (plně v limitu 64 souborů `CollectionSnapshot` v Backup V2 i při 128 ikonách), kontrola velikosti probíhá před čtením souboru, kapacita a deduplikace se vyhodnocují před zápisem za společným zámkem s rollbackem při selhání zápisu katalogu.
+- **Migrace starších v1–v5 map na dědění (`MM-RV-03`):** při přechodu starších uzlů na dědění (změna motivu, palety, větve nebo úrovně) se jejich původní explicitní odchylky převádějí do `LocalStyle` bez ztráty formátování a bez změny schématu (zůstává v6).
+- **Správa vlastních palet a presetů (`MM-RV-04`):** přidány dialogy `PaletteManagerDialog` a `PresetManagerDialog` (vytvoření, odvození kopie, úprava barev a pořadí, přejmenování, odstranění, ochrana továrních položek) a ukládání vlastních presetů vztahů přímo z inspektoru.
+- **Smíšený výběr a hromadné formátování (`MM-RV-05`):** ovládací prvky inspektoru aplikují přímo cílený `StyleOverride` na všechny vybrané uzly (i když zvolená hodnota shodná s primárním uzlem) bez zásahu do ostatních vlastností; přidána explicitní indikace smíšených vlastností a rozsah `Celá mapa`.
+
 ## 0.6.0 – 2026-12-25
 
 Etapa **Graphics & Styles (MM-GS)**:

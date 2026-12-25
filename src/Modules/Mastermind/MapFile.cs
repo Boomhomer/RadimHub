@@ -39,6 +39,36 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         LocalStoragePath.Require(path);
     }
 
+    internal static byte[] SerializeTemplateBytes(Map map)
+    {
+        map.Validate();
+        var images = Images(map);
+        var attachments = UniqueAttachments(map);
+        var icons = UniqueIcons(map);
+        byte[] bytes = Pack(map, images, attachments, icons, null);
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var entry = zip.CreateEntry("map.json").Open()) entry.Write(bytes);
+            foreach (var n in images)
+            {
+                using var image = zip.CreateEntry(ImagePath(n.Id), CompressionLevel.NoCompression).Open();
+                image.Write(n.Picture!.Bytes);
+            }
+            foreach (var (sha, data) in attachments)
+            {
+                using var att = zip.CreateEntry(AttachmentPath(sha), CompressionLevel.NoCompression).Open();
+                att.Write(data);
+            }
+            foreach (var (sha, data) in icons)
+            {
+                using var ic = zip.CreateEntry(IconPath(sha), CompressionLevel.NoCompression).Open();
+                ic.Write(data);
+            }
+        }
+        return ms.ToArray();
+    }
+
     internal static MapFile ReadTemplate(string path)
     {
         Local(path, ".mmtemplate");

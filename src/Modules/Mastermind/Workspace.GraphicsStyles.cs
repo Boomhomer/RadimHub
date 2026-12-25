@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
-internal enum StyleEditScope { Node, Branch, Level }
+internal enum StyleEditScope { Node, Branch, Level, Map }
 
 internal sealed partial class Workspace
 {
@@ -125,6 +125,74 @@ internal sealed partial class Workspace
     private IEnumerable<BranchPalette> AllPalettes() =>
         BranchPalette.BuiltIn.Concat(library.Palettes ?? []);
 
+    internal void ApplyThemeToDocument(MapTheme theme, bool clearLocalOverrides = false)
+    {
+        if (clearLocalOverrides)
+        {
+            if (MessageBox.Show(this,
+                "Použít motiv a odstranit všechny lokální úpravy formátování uzlů na tomto listu?",
+                "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+        }
+        Apply(theme.Apply(Document, preserveLocalOverrides: !clearLocalOverrides), true);
+    }
+
+    internal void ClearAllLocalOverridesWithConfirm()
+    {
+        bool anyLocal = Document.Nodes.Any(n => n.LocalStyle is { IsEmpty: false } || !n.InheritStyle);
+        if (!anyLocal)
+        {
+            notice = "Všechny uzly již dědí styl";
+            UpdateStatus();
+            return;
+        }
+        if (MessageBox.Show(this,
+            "Odstranit individuální formátování všech uzlů na aktuálním listu a obnovit děděný styl motivu?",
+            "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        var theme = Document.Theme ?? MapTheme.Blue;
+        Apply(theme.Apply(Document, preserveLocalOverrides: false), true);
+    }
+
+    internal bool ImportCustomIconFromFile(string sourcePath)
+    {
+        byte[] bytes = ManagedMaps.ReadValidatedIconFileBytes(sourcePath);
+        string baseName = Path.GetFileNameWithoutExtension(sourcePath);
+        library = managed.ImportCustomIconTransactional(bytes, baseName, enterWriter, out _, out _);
+        RefreshSidebarGroups();
+        return true;
+    }
+
+    internal bool DeleteCustomIconFromLibrary(string sha256)
+    {
+        try
+        {
+            library = managed.DeleteCustomIconTransactional(sha256, enterWriter);
+            RefreshSidebarGroups();
+            return true;
+        }
+        catch (Exception ex) when (MapFile.Expected(ex))
+        {
+            Warn($"Vlastní ikonu nelze odstranit.\n{ex.Message}");
+            return false;
+        }
+    }
+
+    internal bool DeleteCustomTemplateFromLibrary(string id, string fileName)
+    {
+        try
+        {
+            library = managed.DeleteCustomTemplateTransactional(id, fileName, enterWriter);
+            RefreshSidebarGroups();
+            return true;
+        }
+        catch (Exception ex) when (MapFile.Expected(ex))
+        {
+            Warn($"Vlastní šablonu nelze odstranit.\n{ex.Message}");
+            return false;
+        }
+    }
+
     internal void OpenIconGallery()
     {
         if (selected.Count == 0) return;
@@ -136,6 +204,8 @@ internal sealed partial class Workspace
             managed,
             () => library,
             change => ChangeLibrary(change),
+            ImportCustomIconFromFile,
+            DeleteCustomIconFromLibrary,
             current,
             darkTheme,
             accent);
@@ -165,7 +235,8 @@ internal sealed partial class Workspace
             var tops = Document.Tops(selected);
             var branchIds = Document.Branches(tops);
             var topSet = tops.ToHashSet();
-            Apply(Document.Change(branchIds, n =>
+            var migrated = StyleResolver.MigrateLegacyNodes(Document, branchIds);
+            Apply(migrated.Change(branchIds, n =>
             {
                 if (topSet.Contains(n.Id))
                 {
@@ -175,7 +246,7 @@ internal sealed partial class Workspace
                         BranchStyle = (n.BranchStyle ?? new StyleOverride()).Merge(ov)
                     };
                 }
-                return n.InheritStyle ? n : n with { InheritStyle = true };
+                return n;
             }));
             return;
         }
@@ -193,8 +264,22 @@ internal sealed partial class Workspace
                 existing.OrderBy(kv => kv.Key).Select(kv => new LevelStyleRule(kv.Key, kv.Value)).ToArray(),
                 Document.StyleRules?.Palette);
             var affected = Document.Nodes.Where(n => depths.Contains(NodeDepth(Document, n.Id))).Select(n => n.Id).ToArray();
-            var next = Document.Change(affected, n => n.InheritStyle ? n : n with { InheritStyle = true }) with { StyleRules = rules };
-            Apply(next);
+            var migrated = StyleResolver.MigrateLegacyNodes(Document, affected);
+            Apply(migrated with { StyleRules = rules });
+            return;
+        }
+
+        if (styleScope == StyleEditScope.Map)
+        {
+            var migrated = StyleResolver.MigrateLegacyNodes(Document);
+            var curTheme = migrated.Theme ?? MapTheme.Blue;
+            var updatedTheme = curTheme with
+            {
+                Root = ov.ApplyTo(curTheme.Root),
+                Main = ov.ApplyTo(curTheme.Main),
+                Topic = ov.ApplyTo(curTheme.Topic)
+            };
+            Apply(migrated with { Theme = updatedTheme });
         }
     }
 
@@ -243,9 +328,8 @@ internal sealed partial class Workspace
     internal void ApplyBranchPalette(BranchPalette? palette)
     {
         var rules = new SheetStyleRules(Document.StyleRules?.Levels ?? [], palette);
-        var next = Document.Change(Document.Nodes.Select(n => n.Id),
-            n => n.InheritStyle ? n : n with { InheritStyle = true })
-            with { StyleRules = rules.IsEmpty ? null : rules };
+        var migrated = StyleResolver.MigrateLegacyNodes(Document);
+        var next = migrated with { StyleRules = rules.IsEmpty ? null : rules };
         Apply(next);
     }
 
@@ -259,6 +343,12 @@ internal sealed partial class Workspace
     {
         if (selected.Count == 0 || !scene.Boxes.TryGetValue(Primary, out var box)) return;
         if (AskName("Vlastní preset uzlu", "Název presetu") is not { } name) return;
+        if (StylePreset.BuiltInNodePresets.Concat(StylePreset.BuiltInRelationPresets)
+            .Any(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Warn($"Název „{name}“ patří továrnímu presetu a nelze jej přepsat.");
+            return;
+        }
         var baseStyle = (Document.Theme ?? MapTheme.Blue).Topic;
         var diff = StyleOverride.Diff(baseStyle, box.ResolvedStyle);
         if (diff.IsEmpty) diff = StyleOverride.FromFullStyle(box.ResolvedStyle);
@@ -267,6 +357,43 @@ internal sealed partial class Workspace
         if ((library.Presets ?? []).Any(Same) && MessageBox.Show(this, $"Nahradit preset „{name}“?", "Mastermind",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         ChangeLibrary(l => l with { Presets = [.. (l.Presets ?? []).Where(p => !Same(p)), preset] });
+        SyncInspector();
+    }
+
+    internal void SaveRelationAsPreset()
+    {
+        if (selectedRelation is not { } rel) return;
+        if (AskName("Vlastní preset vztahu", "Název presetu") is not { } name) return;
+        if (StylePreset.BuiltInNodePresets.Concat(StylePreset.BuiltInRelationPresets)
+            .Any(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Warn($"Název „{name}“ patří továrnímu presetu a nelze jej přepsat.");
+            return;
+        }
+        var preset = new StylePreset(name, PresetTarget.Relation,
+            RelationColor: rel.Color, RelationThickness: rel.Thickness, RelationStroke: rel.Stroke, RelationArrows: rel.Arrows);
+        bool Same(StylePreset p) => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase);
+        if ((library.Presets ?? []).Any(Same) && MessageBox.Show(this, $"Nahradit preset „{name}“?", "Mastermind",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        ChangeLibrary(l => l with { Presets = [.. (l.Presets ?? []).Where(p => !Same(p)), preset] });
+        SyncInspector();
+    }
+
+    internal void ManageCustomPalettes()
+    {
+        Finish();
+        CommitInspectorContent();
+        using var dlg = new PaletteManagerDialog(() => library, change => ChangeLibrary(change), darkTheme);
+        dlg.ShowDialog(this);
+        SyncInspector();
+    }
+
+    internal void ManageCustomPresets()
+    {
+        Finish();
+        CommitInspectorContent();
+        using var dlg = new PresetManagerDialog(() => library, change => ChangeLibrary(change), darkTheme);
+        dlg.ShowDialog(this);
         SyncInspector();
     }
 
@@ -387,7 +514,7 @@ internal sealed partial class Workspace
         using var dlg = new TemplateGalleryDialog(
             managed,
             () => library,
-            change => ChangeLibrary(change),
+            DeleteCustomTemplateFromLibrary,
             darkTheme,
             ModuleIdentityForMastermind());
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.CreatedMap == null) return;
@@ -404,19 +531,8 @@ internal sealed partial class Workspace
         try
         {
             var templateMap = MapTemplates.CreateTemplateFromMap(Document, dlg.Options);
-            string id = Guid.NewGuid().ToString("N");
-            string fileName = managed.WriteCustomTemplate(templateMap, id);
-            var entry = new LibraryTemplateEntry(id, dlg.TemplateName, dlg.TemplateCategory, fileName, DateTimeOffset.UtcNow);
-            if (!ChangeLibrary(l =>
-            {
-                if ((l.Templates?.Length ?? 0) >= ManagedMaps.TemplateLimit)
-                    throw new InvalidDataException($"Knihovna pojme nejvýše {ManagedMaps.TemplateLimit} vlastních šablon.");
-                return l with { Templates = [.. (l.Templates ?? []), entry] };
-            }))
-            {
-                try { managed.DeleteCustomTemplate(fileName); } catch { }
-                return;
-            }
+            library = managed.SaveCustomTemplateTransactional(templateMap, dlg.TemplateName, dlg.TemplateCategory, enterWriter, out _);
+            RefreshSidebarGroups();
             notice = $"Šablona „{dlg.TemplateName}“ uložena";
             UpdateStatus();
         }
@@ -425,4 +541,8 @@ internal sealed partial class Workspace
             Warn($"Šablonu nelze uložit.\n{ex.Message}");
         }
     }
+
+    internal void ApplyForTest(Map map) => Apply(map);
+    internal void SelectNodesForTest(params Guid[] ids) => SelectNodes(ids);
+    internal void UndoForTest() => Travel(false);
 }

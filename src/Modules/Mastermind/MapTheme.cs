@@ -16,14 +16,18 @@ internal sealed record MapTheme(int Background, Style Root, Style Main, Style To
         return new(map.Background, root, main, topic);
     }
 
-    public Map Apply(Map map, bool preserveLocalOverrides = false) => map.Change(map.Nodes.Select(n => n.Id),
-        n => n with
-        {
-            Style = n.Id == map.RootId ? Root : n.ParentId == map.RootId ? Main : Topic,
-            InheritStyle = true,
-            LocalStyle = preserveLocalOverrides ? n.LocalStyle : null
-        })
-        with { Background = Background, Theme = this };
+    public Map Apply(Map map, bool preserveLocalOverrides = true)
+    {
+        var source = preserveLocalOverrides ? StyleResolver.MigrateLegacyNodes(map) : map;
+        return source.Change(source.Nodes.Select(n => n.Id),
+            n => n with
+            {
+                Style = n.Id == source.RootId ? Root : n.ParentId == source.RootId ? Main : Topic,
+                InheritStyle = true,
+                LocalStyle = preserveLocalOverrides ? n.LocalStyle : null
+            })
+            with { Background = Background, Theme = this };
+    }
 
     public static MapTheme Blue { get; } = From(Map.New());
 

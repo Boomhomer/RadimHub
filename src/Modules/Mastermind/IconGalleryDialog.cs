@@ -9,6 +9,8 @@ internal sealed class IconGalleryDialog : Form
     private readonly ManagedMaps store;
     private readonly Func<Library> readLibrary;
     private readonly Func<Func<Library, Library>, bool> updateLibrary;
+    private readonly Func<string, bool> importIconFromFile;
+    private readonly Func<string, bool> deleteIconFromLibrary;
     private readonly bool dark;
     private readonly Color accent;
 
@@ -24,6 +26,8 @@ internal sealed class IconGalleryDialog : Form
         ManagedMaps store,
         Func<Library> readLibrary,
         Func<Func<Library, Library>, bool> updateLibrary,
+        Func<string, bool> importIconFromFile,
+        Func<string, bool> deleteIconFromLibrary,
         NodeIcon? currentIcon,
         bool dark,
         Color accent)
@@ -31,6 +35,8 @@ internal sealed class IconGalleryDialog : Form
         this.store = store;
         this.readLibrary = readLibrary;
         this.updateLibrary = updateLibrary;
+        this.importIconFromFile = importIconFromFile;
+        this.deleteIconFromLibrary = deleteIconFromLibrary;
         this.dark = dark;
         this.accent = accent;
         SelectedIcon = currentIcon;
@@ -96,22 +102,8 @@ internal sealed class IconGalleryDialog : Form
         if (open.ShowDialog(this) != DialogResult.OK) return;
         try
         {
-            byte[] bytes = File.ReadAllBytes(open.FileName);
-            string baseName = Path.GetFileNameWithoutExtension(open.FileName);
-            var validated = IconLibrary.LoadAndValidatePng(bytes, baseName);
-            store.WriteCustomIcon(validated);
-            var entry = new LibraryIconEntry(validated.Sha256, validated.Name, validated.Width, validated.Height);
-            if (updateLibrary(l =>
-            {
-                var existing = (l.CustomIcons ?? []).FirstOrDefault(i => i.Sha256 == entry.Sha256);
-                if (existing != null) return l;
-                if ((l.CustomIcons?.Length ?? 0) >= ManagedMaps.IconLimit)
-                    throw new InvalidDataException($"Knihovna pojme nejvýše {ManagedMaps.IconLimit} vlastních ikon.");
-                return l with { CustomIcons = [.. (l.CustomIcons ?? []), entry] };
-            }))
-            {
+            if (importIconFromFile(open.FileName))
                 RebuildGrid();
-            }
         }
         catch (Exception ex) when (MapFile.Expected(ex))
         {
@@ -125,15 +117,8 @@ internal sealed class IconGalleryDialog : Form
             $"Odebrat vlastní ikonu „{entry.Name}“ z knihovny?\nExistující mapy, které ji již obsahují, zůstanou nezměněny.",
             "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
-        if (updateLibrary(l => l with
-        {
-            CustomIcons = (l.CustomIcons ?? []).Where(i => i.Sha256 != entry.Sha256).ToArray(),
-            FavoriteIcons = (l.FavoriteIcons ?? []).Where(k => k != "custom:" + entry.Sha256).ToArray()
-        }))
-        {
-            try { store.DeleteCustomIcon(entry.Sha256); } catch { }
+        if (deleteIconFromLibrary(entry.Sha256))
             RebuildGrid();
-        }
     }
 
     private void RebuildGrid()

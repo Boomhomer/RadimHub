@@ -1,0 +1,42 @@
+# Mastermind 0.6.1 – Graphics & Styles Review Fix (`MM-GS-RF`)
+
+**Datum:** 25. 12. 2026  
+**Výchozí stav:** Mastermind `0.6.0` na `main` (`5a44dbd`), Shell `0.15.1`, Heritage `1.4.0`  
+**Cílová verze:** Mastermind `0.6.1` (Shell, Heritage i ostatní moduly beze změny)
+
+---
+
+## 1. Přehled nálezů a provedených oprav
+
+| Nález | Priorita | Stav | Příčina a provedená oprava | Ověření |
+|---|---|---|---|---|
+| **MM-RV-01** | Vysoká | **FIXED** | `MapTheme.Apply()` měl výchozí `preserveLocalOverrides = false` a UI jej nevolalo s `true`. Výchozí parametr změněn na `preserveLocalOverrides = true`, sjednocena aplikační cesta `Workspace.ApplyThemeToDocument()` ze všech vstupních bodů (toolbar popup, fallback menu, inspektor) se zachováním `LocalStyle`, pravidel úrovní, větví i palet. Přidána explicitní potvrzená akce `Obnovit styly listu…`. | `MM-RV-01` PASS (reálný `Workspace` → `ApplyThemeToDocument(MapTheme.Night)` + save/reload + PNG export) |
+| **MM-RV-02** | Vysoká | **FIXED** | Vlastní PNG ikona se zapisovala na disk před kontrolou kapacity `IconLimit = 128` a mimo writer zámek; navíc ukládání 128 samostatných souborů `i-*.png` do `managed/maps` by překročilo 64-souborový limit `RadimHub.Restore.CollectionSnapshot` v Backup V2. Zavedena kontrola velikosti před čtením (`ReadValidatedIconFileBytes`), kompaktní kontejnery `icons.mmassets` a `templates.mmassets` (max 2 soubory v `managed/maps`, plně v souladu s limitem 64 souborů `CollectionSnapshot` bez oslabení Backup V2), atomické transakční metody `ImportCustomIconTransactional` / `SaveCustomTemplateTransactional` / `Delete*Transactional` za společným writer zámkem s rollbackem při selhání zápisu katalogu a nedestruktivní diagnostika `DiagnoseAssets()`. | `MM-RV-02` PASS (128 unikátních ikon, odmítnutí 129. bez osiřelých souborů, duplicita při 128/128, simulované selhání `IOException` u ikon i šablon s rollbackem, kontrola velikosti před čtením, Backup V2 `MastermindTransfer.ReadRevision()`, zachování ikon v existujících mapách) |
+| **MM-RV-03** | Vysoká | **FIXED** | Přepnutí starších v1–v5 uzlů (`InheritStyle = false`) na dědění při změně palety, větve, úrovně nebo motivu mohlo zahodit jejich původní explicitní odchylky. Zaveden `StyleResolver.ResolveInheritedBaseMap()` a `StyleResolver.MigrateLegacyNodes()`, které před přepnutím na `InheritStyle = true` převedou rozdíly oproti tehdejšímu základu do `LocalStyle` bez změny schématu (zůstává v6). | `MM-RV-03` PASS (autentická v5 mapa s individuálním formátováním + aplikace palety + změna motivu) |
+| **MM-RV-04** | Střední | **FIXED** | Doplněna plná správa vlastních stylů: `PaletteManagerDialog` (vytvoření, odvození kopie, úprava barev a pořadí, uložení, odstranění, ochrana továrních palet) a `PresetManagerDialog` (přejmenování, odstranění, ochrana továrních presetů) + ukládání vlastních presetů vztahů (`SaveRelationAsPreset`) přímo z inspektoru. Kompatibilita `.mmstyle.json` a Backup V2 zachována. | `MM-RV-04` PASS (uložení, načtení, `.mmstyle.json` round-trip, ochrana továrních názvů) |
+| **MM-RV-05** | Střední | **FIXED** | `Workspace.Inspector.cs` odvozoval `StyleOverride` přes `Diff(primaryBox.ResolvedStyle, ...)`, takže nastavení hodnoty shodné s primárním uzlem nezměnilo ostatní vybrané uzly. Všechny ovládací prvky inspektoru nyní předávají přímo cílený `StyleOverride` pro právě měněnou vlastnost; doplněna explicitní indikace konkrétních smíšených vlastností a 4. rozsah `Celá mapa`. | `MM-RV-05` PASS (výběr 3 uzlů s různými barvami a tvary, aplikace barvy primárního uzlu aktualizuje všechny 3 bez změny tvarů, 1 Undo krok vrací všechny 3) |
+| **MM-RV-06** | Střední | **FIXED** | Doplněna regresní sada `MM-GS-RF` nad reálnými aplikačními cestami, vygenerovány reálné snímky editoru (Light/Dark, 1280×860 a 840×600) v `docs/evidence/mastermind-061/` a aktualizována dokumentace vydání. | `MM-RV-06` PASS (4 snímky vygenerovány a vizuálně zkontrolovány) |
+
+---
+
+## 2. Výsledky testů a kvalifikace (Release `win-x64`)
+
+- **Build:** `RadimHub.Mastermind`, `RadimHub.Shell`, `RadimHub.Tests` — **0 chyb, 0 varování**.
+- **`--mastermind-gs-rf`:** **5/5 PASS** (`MM-RV-01`, `MM-RV-02`, `MM-RV-03`, `MM-RV-04 & MM-RV-05`, `MM-RV-06` snímky).
+- **`--mastermind-gs` (MM-GS-01 až MM-GS-04):** **4/4 PASS**.
+- **`--mastermind-nc` (MM-NC-01, 02, 03, 05, REVIEW):** **5/5 PASS**.
+- **`--mastermind-ds`:** **6/6 PASS**.
+- **`--mastermind-model`:** **1/1 PASS**.
+- **Výkon 200 uzlů (0.6.0 baseline potvrzena):** `theme+palette+geometry = 3 ms`.
+- **Vizuální důkazy:** [docs/evidence/mastermind-061/](evidence/mastermind-061/) (`editor-light-1280x860.png`, `editor-dark-1280x860.png`, `editor-light-840x600.png`, `editor-dark-840x600.png`).
+
+### Neprovedené testy a známá omezení (`NOT RUN`)
+- **Skutečný 150 % DPI monitor:** `NOT RUN` (ověřeno logické škálování WinForms na lokálním monitoru 100 % DPI; test na fyzickém 150 % monitoru nebyl proveden).
+- **Plošná regrese nesouvisejících modulů a interaktivní `LiveShell` UI Backup V2 běh v 0.6.1:** `NOT RUN` v tomto běhu (v 0.6.0 `MM-GS-05` prošel, ale `LiveShell.Dispose()` po zamrazené obnově otevírá modální `MessageBox` ve sdílené uživatelské relaci; integrita Backup V2 0.6.1 s kontejnery `icons.mmassets` / `templates.mmassets` byla ověřena přímo nad `MastermindTransfer` a `CollectionSnapshot` včetně 128 ikon).
+- **Nezávislé review:** Autorská kvalifikace nenahrazuje nezávislé review.
+
+---
+
+## 3. Autorský verdikt
+
+**GO** pro uzavření Mastermind `0.6.1` a připravenost základu pro zahájení Mastermind `0.7.0`.

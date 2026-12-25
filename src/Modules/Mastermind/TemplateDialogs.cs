@@ -6,7 +6,7 @@ internal sealed class TemplateGalleryDialog : Form
 {
     private readonly ManagedMaps store;
     private readonly Func<Library> readLibrary;
-    private readonly Func<Func<Library, Library>, bool> updateLibrary;
+    private readonly Func<string, string, bool> deleteTemplate;
     private readonly bool dark;
     private readonly Color accent;
 
@@ -26,13 +26,13 @@ internal sealed class TemplateGalleryDialog : Form
     public TemplateGalleryDialog(
         ManagedMaps store,
         Func<Library> readLibrary,
-        Func<Func<Library, Library>, bool> updateLibrary,
+        Func<string, string, bool> deleteTemplate,
         bool dark,
         Color accent)
     {
         this.store = store;
         this.readLibrary = readLibrary;
-        this.updateLibrary = updateLibrary;
+        this.deleteTemplate = deleteTemplate;
         this.dark = dark;
         this.accent = accent;
 
@@ -150,14 +150,8 @@ internal sealed class TemplateGalleryDialog : Form
         if (MessageBox.Show(this, $"Odstranit vlastní šablonu „{entry.Name}“?", "Mastermind",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
-        if (updateLibrary(l => l with
-        {
-            Templates = (l.Templates ?? []).Where(t => t.Id != entry.Id).ToArray()
-        }))
-        {
-            try { store.DeleteCustomTemplate(entry.FileName); } catch { }
+        if (deleteTemplate(entry.Id, entry.FileName))
             RebuildList();
-        }
     }
 }
 
