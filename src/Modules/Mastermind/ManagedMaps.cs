@@ -193,16 +193,17 @@ internal sealed class ManagedMaps(string directory)
             return false;
 
         // Crash-recovery path: if a valid, complete library.mmpack ALREADY exists alongside leftover legacy files,
-        // verify it first and clean up ONLY the legacy files that are already verified inside library.mmpack.
+        // verify it first and clean up ONLY legacy files whose full SHA-256 content matches the verified pack.
         if (packExists)
         {
             try
             {
                 Library verifiedPack;
+                Dictionary<string, string> packHashes;
                 using (var fs = File.OpenRead(LibraryPackFile))
-                    verifiedPack = ValidateLibraryPackStream(fs, out _);
+                    verifiedPack = ValidateLibraryPackStreamWithHashes(fs, out packHashes);
 
-                CleanupVerifiedLegacySources(verifiedPack, jsonExists);
+                CleanupVerifiedLegacySources(verifiedPack, packHashes, jsonExists);
                 return true;
             }
             catch (Exception ex) when (MapFile.Expected(ex))
@@ -254,66 +255,109 @@ internal sealed class ManagedMaps(string directory)
         // 3. Write library.mmpack atomically
         WriteLibraryPackAtomic(lib, packEntries);
 
-        // 4. Verify the newly written library.mmpack before deleting ANY original file
+        // 4. Verify the newly written library.mmpack and compute full SHA-256 of every entry before deleting ANY original file
+        Library verifiedNewPack;
+        Dictionary<string, string> newPackHashes;
         using (var verifyFs = File.OpenRead(LibraryPackFile))
-            _ = ValidateLibraryPackStream(verifyFs, out _);
+            verifiedNewPack = ValidateLibraryPackStreamWithHashes(verifyFs, out newPackHashes);
 
-        // 5. Remove ONLY the original library.json and verified migrated source files (never touch unknown/orphan files)
-        foreach (var file in migratedFilesToDelete.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (File.Exists(file)) File.Delete(file);
-        }
-        string legIconsArch = Path.Combine(Folder, LegacyIconsArchive);
-        if (File.Exists(legIconsArch) && AllArchiveEntriesMigrated(legIconsArch, packEntries, "icons/"))
-            File.Delete(legIconsArch);
-        string legTplsArch = Path.Combine(Folder, LegacyTemplatesArchive);
-        if (File.Exists(legTplsArch) && AllArchiveEntriesMigrated(legTplsArch, packEntries, "templates/"))
-            File.Delete(legTplsArch);
-        if (File.Exists(LibraryFile)) File.Delete(LibraryFile);
+        // 5. Remove ONLY original files whose full SHA-256 content is proven identical to verified library.mmpack
+        CleanupVerifiedLegacySources(verifiedNewPack, newPackHashes, removeLegacyJson: true);
 
         return true;
     }
 
-    private void CleanupVerifiedLegacySources(Library verifiedPack, bool removeLegacyJson)
+    internal static Library ValidateLibraryPackStreamWithHashes(Stream input, out Dictionary<string, string> entryHashes)
+    {
+        var lib = ValidateLibraryPackStream(input, out var entries, retainBytes: true);
+        entryHashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (entries != null)
+        {
+            foreach (var kv in entries)
+                entryHashes[kv.Key] = AttachmentRules.ComputeSha256(kv.Value);
+        }
+        return lib;
+    }
+
+    private static string ComputeFileSha256(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs)).ToLowerInvariant();
+    }
+
+    private void CleanupVerifiedLegacySources(Library verifiedPack, Dictionary<string, string> packEntryHashes, bool removeLegacyJson)
     {
         foreach (var icon in verifiedPack.CustomIcons ?? [])
         {
-            string p32 = Path.Combine(Folder, LegacyIconFileName32(icon.Sha256));
-            if (File.Exists(p32)) File.Delete(p32);
-            string p64 = Path.Combine(Folder, LegacyIconFileName64(icon.Sha256));
-            if (File.Exists(p64)) File.Delete(p64);
+            if (!packEntryHashes.TryGetValue(IconPackEntry(icon.Sha256), out var expectedHash)) continue;
+            foreach (string candidate in new[] { Path.Combine(Folder, LegacyIconFileName32(icon.Sha256)), Path.Combine(Folder, LegacyIconFileName64(icon.Sha256)) })
+            {
+                if (File.Exists(candidate) && string.Equals(ComputeFileSha256(candidate), expectedHash, StringComparison.Ordinal))
+                    File.Delete(candidate);
+            }
         }
         foreach (var tpl in verifiedPack.Templates ?? [])
         {
+            if (!packEntryHashes.TryGetValue(TemplatePackEntry(tpl.FileName), out var expectedHash)) continue;
             string tp = Path.Combine(Folder, tpl.FileName);
-            if (File.Exists(tp)) File.Delete(tp);
+            if (File.Exists(tp) && string.Equals(ComputeFileSha256(tp), expectedHash, StringComparison.Ordinal))
+                File.Delete(tp);
         }
         string legIconsArch = Path.Combine(Folder, LegacyIconsArchive);
-        if (File.Exists(legIconsArch))
-        {
-            var expected = (verifiedPack.CustomIcons ?? []).Select(i => $"{i.Sha256}.png").ToHashSet(StringComparer.Ordinal);
-            if (ArchiveSubsetOf(legIconsArch, expected)) File.Delete(legIconsArch);
-        }
+        if (File.Exists(legIconsArch) && AllArchiveEntriesContentMatch(legIconsArch, packEntryHashes, "icons/"))
+            File.Delete(legIconsArch);
         string legTplsArch = Path.Combine(Folder, LegacyTemplatesArchive);
-        if (File.Exists(legTplsArch))
-        {
-            var expected = (verifiedPack.Templates ?? []).Select(t => t.FileName).ToHashSet(StringComparer.Ordinal);
-            if (ArchiveSubsetOf(legTplsArch, expected)) File.Delete(legTplsArch);
-        }
+        if (File.Exists(legTplsArch) && AllArchiveEntriesContentMatch(legTplsArch, packEntryHashes, "templates/"))
+            File.Delete(legTplsArch);
+
         if (removeLegacyJson && File.Exists(LibraryFile))
-            File.Delete(LibraryFile);
+        {
+            bool contentMatches = false;
+            try
+            {
+                if (packEntryHashes.TryGetValue(Catalogue, out var packJsonHash)
+                    && string.Equals(ComputeFileSha256(LibraryFile), packJsonHash, StringComparison.Ordinal))
+                {
+                    contentMatches = true;
+                }
+                else
+                {
+                    var diskLib = Library.Read(LibraryFile);
+                    if (diskLib.SerializeValidatedBytes().AsSpan().SequenceEqual(verifiedPack.SerializeValidatedBytes()))
+                        contentMatches = true;
+                }
+            }
+            catch (Exception ex) when (MapFile.Expected(ex))
+            {
+                contentMatches = false;
+            }
+            if (contentMatches)
+                File.Delete(LibraryFile);
+        }
     }
 
-    private static bool ArchiveSubsetOf(string archivePath, HashSet<string> expectedNames)
+    private static bool AllArchiveEntriesContentMatch(string archivePath, Dictionary<string, string> packEntryHashes, string prefix)
     {
-        using var zip = ZipFile.OpenRead(archivePath);
-        return zip.Entries.All(e => expectedNames.Contains(e.FullName));
-    }
-
-    private static bool AllArchiveEntriesMigrated(string archivePath, Dictionary<string, byte[]> packEntries, string prefix)
-    {
-        using var zip = ZipFile.OpenRead(archivePath);
-        return zip.Entries.All(e => packEntries.ContainsKey(prefix + e.FullName));
+        try
+        {
+            using var zip = ZipFile.OpenRead(archivePath);
+            if (zip.Entries.Count == 0) return false;
+            foreach (var e in zip.Entries)
+            {
+                if (!packEntryHashes.TryGetValue(prefix + e.FullName, out var expectedHash))
+                    return false;
+                if (e.Length <= 0 || e.Length > MapFile.Limit)
+                    return false;
+                byte[] bytes = ReadBoundedEntry(e, MapFile.Limit);
+                if (!string.Equals(AttachmentRules.ComputeSha256(bytes), expectedHash, StringComparison.Ordinal))
+                    return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (MapFile.Expected(ex))
+        {
+            return false;
+        }
     }
 
     private byte[]? TryReadLegacyIconBytes(string sha256, out string? loosePath)
@@ -652,13 +696,14 @@ internal sealed class ManagedMaps(string directory)
             }
         }
 
-        // Report any leftover loose legacy files without deleting them
+        // Report any leftover loose legacy files or conflicting library.json without deleting them
         foreach (var path in Directory.EnumerateFiles(Folder))
         {
             string name = Path.GetFileName(path);
             if (ValidLegacyIconFileName(name) || ValidTemplateName(name)
                 || name.Equals(LegacyIconsArchive, StringComparison.OrdinalIgnoreCase)
-                || name.Equals(LegacyTemplatesArchive, StringComparison.OrdinalIgnoreCase))
+                || name.Equals(LegacyTemplatesArchive, StringComparison.OrdinalIgnoreCase)
+                || (File.Exists(LibraryPackFile) && name.Equals(Catalogue, StringComparison.OrdinalIgnoreCase)))
                 orphan.Add(name);
         }
         return (missing.Order().ToArray(), orphan.Order().ToArray());

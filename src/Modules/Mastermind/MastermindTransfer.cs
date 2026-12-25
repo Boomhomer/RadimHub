@@ -98,6 +98,57 @@ public static class MastermindTransfer
         throw new InvalidDataException("Neplatná položka úložiště Mastermind.");
     }
 
+    private static CustomIconRef ValidateLegacyIconStream(string name, Stream input)
+    {
+        if (input.Length is <= 0 or > CustomIconRef.MaxBytes)
+            throw new InvalidDataException("Neplatná velikost vlastní ikony v záloze.");
+        byte[] bytes = new byte[input.Length];
+        input.ReadExactly(bytes);
+        var validated = IconLibrary.LoadAndValidatePng(bytes, "ikona");
+        string expectedHex = name.Substring(2, name.Length - 6);
+        if (!validated.Sha256.StartsWith(expectedHex, StringComparison.Ordinal))
+            throw new InvalidDataException("Obsah vlastní ikony v záloze neodpovídá jejímu SHA-256.");
+        return validated;
+    }
+
+    private static void ValidateLegacyBackupConsistency(
+        Library library,
+        Dictionary<string, CustomIconRef> verifiedIcons,
+        HashSet<string> verifiedTemplates)
+    {
+        var consumedIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in library.CustomIcons ?? [])
+        {
+            string name32 = ManagedMaps.LegacyIconFileName32(entry.Sha256);
+            string name64 = ManagedMaps.LegacyIconFileName64(entry.Sha256);
+            bool has32 = verifiedIcons.TryGetValue(name32, out var icon32);
+            bool has64 = verifiedIcons.TryGetValue(name64, out var icon64);
+            if (has32 && has64)
+                throw new InvalidDataException($"Záloha obsahuje nejednoznačnou duplicitní ikonu pro „{entry.Name}“.");
+            if (!has32 && !has64)
+                throw new InvalidDataException($"V záloze chybí vlastní ikona „{entry.Name}“.");
+            var actual = has32 ? icon32! : icon64!;
+            string matchedName = has32 ? name32 : name64;
+            if (!string.Equals(actual.Sha256, entry.Sha256, StringComparison.Ordinal))
+                throw new InvalidDataException($"Vlastní ikona „{entry.Name}“ v záloze má neshodné úplné SHA-256.");
+            if (actual.Width != entry.Width || actual.Height != entry.Height)
+                throw new InvalidDataException($"Vlastní ikona „{entry.Name}“ v záloze má neshodné rozměry ({actual.Width}×{actual.Height} vs. {entry.Width}×{entry.Height}).");
+            consumedIcons.Add(matchedName);
+        }
+        if (consumedIcons.Count != verifiedIcons.Count)
+            throw new InvalidDataException("Záloha obsahuje osiřelé nebo neevidované soubory vlastních ikon.");
+
+        var consumedTemplates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tpl in library.Templates ?? [])
+        {
+            if (!verifiedTemplates.Contains(tpl.FileName))
+                throw new InvalidDataException($"V záloze chybí vlastní šablona „{tpl.Name}“.");
+            consumedTemplates.Add(tpl.FileName);
+        }
+        if (consumedTemplates.Count != verifiedTemplates.Count)
+            throw new InvalidDataException("Záloha obsahuje osiřelé nebo neevidované soubory vlastních šablon.");
+    }
+
     private static void ValidateBackupMemberStream(string name, Stream input, IReadOnlyCollection<string> allNames)
     {
         if (name == ManagedMaps.Catalogue)
@@ -113,14 +164,7 @@ public static class MastermindTransfer
         }
         if (ManagedMaps.ValidLegacyIconFileName(name))
         {
-            if (input.Length is <= 0 or > CustomIconRef.MaxBytes)
-                throw new InvalidDataException("Neplatná velikost vlastní ikony v záloze.");
-            byte[] bytes = new byte[input.Length];
-            input.ReadExactly(bytes);
-            var validated = IconLibrary.LoadAndValidatePng(bytes, "ikona");
-            string expectedHex = name.Substring(2, name.Length - 6);
-            if (!validated.Sha256.StartsWith(expectedHex, StringComparison.Ordinal))
-                throw new InvalidDataException("Obsah vlastní ikony v záloze neodpovídá jejímu SHA-256.");
+            _ = ValidateLegacyIconStream(name, input);
             return;
         }
         _ = MapFile.Read(input);
@@ -209,16 +253,39 @@ public static class MastermindTransfer
         {
             var names = RequireSelection(candidates, mode);
             if (resolutions.Count != 0) throw new InvalidDataException("Mastermind nepodporuje volby sloučení.");
+            Library? legacyLibrary = null;
+            var verifiedLegacyIcons = new Dictionary<string, CustomIconRef>(StringComparer.OrdinalIgnoreCase);
+            var verifiedLegacyTemplates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < candidates.Count; i++)
             {
                 string fileName = names[i];
                 await candidates[i].ReadAsync((file, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
-                    ValidateBackupMemberStream(fileName, file, names);
+                    if (fileName == ManagedMaps.Catalogue)
+                    {
+                        legacyLibrary = Library.Read(file);
+                        ValidateReferences(legacyLibrary, names, fromPack: false);
+                    }
+                    else if (ManagedMaps.ValidLegacyIconFileName(fileName))
+                    {
+                        verifiedLegacyIcons[fileName] = ValidateLegacyIconStream(fileName, file);
+                    }
+                    else if (ManagedMaps.ValidTemplateName(fileName))
+                    {
+                        _ = MapFile.Read(file);
+                        verifiedLegacyTemplates.Add(fileName);
+                    }
+                    else
+                    {
+                        ValidateBackupMemberStream(fileName, file, names);
+                    }
                     return Task.FromResult(true);
                 }, token).ConfigureAwait(false);
             }
+            if (legacyLibrary != null)
+                ValidateLegacyBackupConsistency(legacyLibrary, verifiedLegacyIcons, verifiedLegacyTemplates);
             var original = CollectionSnapshot.Read(this, LivePath, token);
             var entries = original.Members.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var incoming = names.ToHashSet(StringComparer.OrdinalIgnoreCase);

@@ -52,6 +52,8 @@ Po nezávislém review `0.6.1` (původní návrh dvou souborů `icons.mmassets` 
   - Plnou kapacitu **63 map + 128 ikon + 32 šablon současně** + skutečný Backup V2 publish & restore + shodu SHA-256: **PASS**
   - Odmítnutí 129. ikony beze změny SHA-256 `library.mmpack`: **PASS**
   - Odmítnutí chybějící položky uvnitř `library.mmpack` při čtení i zálohování: **PASS**
+  - **`FIX-01` (nedestruktivní úklid podle úplného SHA-256):** `CleanupVerifiedLegacySources()` a `AllArchiveEntriesContentMatch()` před odstraněním každého původního souboru, archivu i `library.json` porovnávají úplný 64-znakový SHA-256 proti ověřenému obsahu `library.mmpack`; konfliktní soubory se stejným názvem, konfliktní katalog i konfliktní archiv zůstávají zachovány a diagnostikovány v `DiagnoseAssets()` — **PASS**
+  - **`FIX-02` (úplná křížová validace starších záloh 0.6.0 v `PlanDiskAsync`):** `ValidateLegacyBackupConsistency()` před jakoukoli změnou cílového profilu porovnává skutečné úplné SHA-256, rozměry `Width×Height`, platnost PNG i 1:1 jednoznačnost vazeb mezi `library.json` a soubory `i-*.png` / `t-*.mmtemplate`; zálohy s neshodným SHA-256, neshodnými rozměry nebo chybějícím prostředkem jsou odmítnuty už v `Preview` bez zásahu do cílového profilu — **PASS**
   - Kompletní `--mastermind-gs` (5/5), `--mastermind-gs-rf` (4/4), `--mastermind-ds` (6/6), `--mastermind-model` (1/1): **PASS** (200 uzlů: **2 ms**).
 
 ---
