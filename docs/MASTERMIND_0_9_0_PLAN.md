@@ -48,6 +48,8 @@ Nutné: šest nových diagramových variant, Vector Design Kit, bezpečný SVG i
 
 ### A. SVG podklady pro implementaci (hlavní vizuální zadání uživatele)
 
+**Společný zdroj:** [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) je autoritativní pro znovupoužitelné tovární ikony a vizuální tokeny. V Mastermind 0.6.1 je 48 existujících SKPath ikon; v A zmapovat původ, stabilní ID a význam, převést vhodné vlastní geometrie na společný kanonický SVG zdroj nebo z něj generovat ekvivalentní geometrii. Staré mapy musí zachovat vzhled a ID. Specifické diagramové tvary, motivy a makety 0.9.0 zůstávají v modulovém Kitu; běžné ikony se nevytvářejí dvakrát. Memoir 0.2/0.3 může využít stejné podklady. První skutečný konzument připraví jen potřebnou společnou sadu podle schváleného pořadí; nevytvářet runtime framework bez doložené potřeby ani neblokovat jedno vydání na druhém. Uživatelské ikony, šablony a přílohy nadále náleží jednotlivým modulovým úložištím. Sdílená změna vyžaduje ověření skutečných konzumentů.
+
 Před implementací UI a nových vizuálních prvků připravit původní vektorové referenční podklady do `docs/design/mastermind-090/`. SVG není jen exportní formát; zde jde především o návrhové podklady pro implementujícího agenta. Nejde o hotové assety v okamžiku schválení plánu.
 
 | Sada | Obsah |
@@ -159,7 +161,7 @@ Navržený rozpočet: do 10 minut cílených testů na implementační checkpoin
 | Oblast | Stav |
 |---|---|
 | Produktový směr a dokumentace 0.9.0 | Připraveny 25. 12. 2026 |
-| SVG Vector Design Kit — skutečné SVG soubory | NOT STARTED; součást checkpointu A |
+| SVG Vector Design Kit — skutečné SVG soubory | NOT STARTED; součást checkpointu A, běžné ikony a tokeny podle [sdíleného Design Kitu](RADIMNEXUS_DESIGN_KIT.md) |
 | Technický kontrakt a implementace | NOT STARTED; závisí na dokončeném 0.8.0 a schválení |
 | Testy, kandidát, vydání | NOT RUN |
 

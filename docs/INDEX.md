@@ -18,7 +18,7 @@ Aktualizace Mastermind 25. 12. 2026. Aktuální vydání: Shell 0.15.1 s Heritag
 | Pathfinder | Vydáno 1.17.0 (15. 12. 2026) s Controls 0.5.0, PF-A až PF-D sloučeny do `main`. Další na řadě Scribe. | [Rozsah a předání](PATHFINDER_MODERNIZATION.md) |
 | System Tray RH-071 | Vydáno 14. 12. 2026 včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. | [Rozsah, ověření a předání](SYSTEM_TRAY_RH071.md) |
 | ADX RH-072 | Vydáno 13. 12. 2026 včetně RH-061 a RH-069. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. | [Rozsah](ADAPTIVE_DESKTOP_EXPERIENCE.md), [Domů](ADX_01.md), [InfoCenter](ADX_02.md), [vydání a ověření](ADX_03.md) |
-| Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`. | [Etapa a stav předání](MEMOIR_RH079.md) |
+| Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`; aktuální patch 0.1.1 (artwork). Plány 0.2.0–0.5.0 připraveny, implementace nezahájena. | [0.2.0 Editor](MEMOIR_0_2_0_PLAN.md), [0.3.0 Rich Content](MEMOIR_0_3_0_PLAN.md), [0.4.0 Knowledge](MEMOIR_0_4_0_PLAN.md), [0.5.0 Calendar](MEMOIR_0_5_0_PLAN.md), [etapa RH-079](MEMOIR_RH079.md) |
 | Calendar CAL-EVT | Vydáno 17. 12. 2026 včetně R02. Přímá manipulace a opakování zůstávají v roadmapě. | [Etapa](CALENDAR_CAL_EVT.md), [návod a migrace](KALENDAR.md#návod) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
@@ -50,6 +50,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [ARCHITECTURE](ARCHITECTURE.md)
 - [DATA_STORAGE](DATA_STORAGE.md)
 - [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
+- [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) — sdílené tovární SVG podklady, návrh a integrační pravidla
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
 - [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), schválený směr, nezahájeno
@@ -81,6 +82,10 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 ### Memoir
 
 - [MEMOIR_RH079](MEMOIR_RH079.md)
+- [MEMOIR_0_2_0_PLAN](MEMOIR_0_2_0_PLAN.md)
+- [MEMOIR_0_3_0_PLAN](MEMOIR_0_3_0_PLAN.md)
+- [MEMOIR_0_4_0_PLAN](MEMOIR_0_4_0_PLAN.md)
+- [MEMOIR_0_5_0_PLAN](MEMOIR_0_5_0_PLAN.md)
 
 ### Pathfinder a dřívější Rozcestník
 

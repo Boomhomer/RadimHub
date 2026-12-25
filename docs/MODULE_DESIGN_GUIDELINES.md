@@ -346,3 +346,7 @@ se kvůli nim profily ani produkční moduly před jejich skutečným zadáním.
 
 Konkrétní implementaci, výsledky testů a screenshoty této etapy popisuje
 [sjednocení identity Rozcestníku](MODULE_VISUAL_IDENTITY.md).
+
+## Navazující plán společných grafických podkladů
+
+[RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) rozpracovává společný kanonický zdroj SVG ikon a vizuálních tokenů pro Mastermind a Memoir, další moduly při jejich schválených etapách. Jde o budoucí plán, nikoli plošnou povinnost upravit stávající moduly nebo jejich artwork. Do schválení konkrétního rozšíření platí dosavadní standardy a existující Contracts/Controls/VisualIdentity.

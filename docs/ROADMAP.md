@@ -97,7 +97,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Vydáno 0.10.0 + ImageProcessing 0.3.0 (18. 12. 2026, [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01 a kapacitní limity uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Existující | Další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
-| Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Následující návrhové etapy 0.2.0–0.5.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0) i **MM-GS Graphics & Styles (0.6.0 + review fix 0.6.1)** dokončeny a sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md)) | **Vydáno 0.6.1** (Shell 0.15.1 beze změny); další etapa 0.7.0 nezahájena |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -541,7 +541,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování — **hotovo, uzavřeno a vydáno 25. 12. 2026 jako Mastermind 0.6.0 + review fix 0.6.1, sloučeno do `main`** ([plán](MASTERMIND_0_6_0_PLAN.md), [review fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md)) | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace; volitelné zálohování workspace.json v Backup V2 | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
-| 0.9.0 | Advanced Diagrams & Visual Design (MM-AVD): šest nových diagramových variant, SVG Vector Design Kit jako návrhové podklady, bezpečný SVG import, osm motivů a palet, editor motivů, tvary a spojnice, 12 nových šablon; plán připraven, implementace nezahájena ([plán](MASTERMIND_0_9_0_PLAN.md)) | 8/10 |
+| 0.9.0 | Advanced Diagrams & Visual Design (MM-AVD): šest nových diagramových variant, SVG Vector Design Kit jako návrhové podklady, sdílený [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md), bezpečný SVG import, osm motivů a palet, editor motivů, tvary a spojnice, 12 nových šablon; plán připraven, implementace nezahájena ([plán](MASTERMIND_0_9_0_PLAN.md)) | 8/10 |
 
 První doporučená etapa je 0.3.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru); volitelné zálohování workspace.json v 0.7.0 společně se správou dokumentů (zachovat čitelnost starších záloh a možnost obnovit mapy bez preferencí). Do vydání 0.7.0 zůstává workspace.json lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
 
@@ -647,6 +647,19 @@ Obrázky a přílohy, kreslení a ruční poznámky, tabulky, checklisty, odkazy
 3. MEM-03 – praktické dokončení a vydání.
 
 Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → SPB-V2-CLEANUP → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
+
+### Memoir – produktový plán 0.2.0–0.5.0 (25. 12. 2026)
+
+Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje. Aktuální patch 0.1.1 (artwork, 16. 12. 2026) zůstává beze změny. Každá etapa navazuje na skutečně vydaný předchozí stav.
+
+| Cílová verze | Rozsah | Náročnost |
+|---|---|---:|
+| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
+| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
+| 0.4.0 | Knowledge Management (MEM-KM): sekce, podstránky, štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
+| 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
+
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. První skutečný konzument připraví jen nutnou společnou sadu, bez plošného redesignu a bez nové aplikace/modulu. Pořadí Mastermind 0.9.0 a Memoir 0.2.0 není závislost vydání; sdílené podklady připravit v prvním příslušném checkpointu. 
 
 ### Budoucí rozšíření: Memoir – Calendar Integration
 
