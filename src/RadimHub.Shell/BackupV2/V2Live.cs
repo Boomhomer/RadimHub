@@ -406,9 +406,8 @@ internal sealed partial class V2Live : V2Session
         {
             var result = await _lifecycle.ApplyAsync(plan.SelectedComponents, _editors, ShellComposition.DrainTimeout,
                 (restore, ct) => restore.ApplyV2(plan, confirmed, ct), r => r.Transaction, token).ConfigureAwait(false);
-            // After a commit the restart follows; after a block or deferral this session writes nothing more.
-            if (result.Transaction.RequiresRecovery) Block();
-            else if (result.Transaction.Outcome == RestoreOutcome.Committed) Work.Blocked = true;
+            // After a commit, block or deferral this session writes nothing more; retire settings immediately so a manual close never prompts.
+            if (result.Transaction.RequiresRecovery || result.Transaction.Outcome == RestoreOutcome.Committed) Block();
             return result;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && _editors.Refusal is { } guidance)

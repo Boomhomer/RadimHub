@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.8 · aktualizace 25. 12. 2026 · S-A1, S-A2, S-B a S-B-REVIEW-FIX (SB-RV-01 až SB-RV-03) dokončeny · čeká na opakované nezávislé review a schválení S-D1**  
+**Revize 1.0 · aktualizace 25. 12. 2026 · S-A1, S-A2, S-B, S-B-REVIEW-FIX i FINAL-A až FINAL-D dokončeny · připraveno k nezávislému review a rozhodnutí o vydání Shell 1.0.0**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.8 doplňuje **opravnou etapu S-B-REVIEW-FIX** nad commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nálezy `SB-RV-01`, `SB-RV-02`, `SB-RV-03` po nezávislém review S-B s verdiktem `CONDITIONAL GO`). Všechny uvedené testy představují **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nebyly měněny. **S-D1** a **S-D2** vyžadují samostatné schválení.
+> Aktualizace revize 1.0 uzavírá závěrečnou etapu **PLAT / FINAL** (`FINAL-A` `SB-RV-01B`, `FINAL-B` `S-D1`, `FINAL-C` `S-D2`, `FINAL-D` úplná regrese 26/26 sad, měření M1–M3 v reálné smyčce `Application.Run(form)` a izolovaný self-contained kandidát Release `win-x64`). Všechny uvedené testy a měření představují **autorskou kvalifikaci**, nikoli nezávislé review. **Sekce 11 (změna verzí `.csproj`, changelogy, merge do `main`, publikace `artifacts/current`) nebyla zahájena** a čeká na nezávislé review a výslovné schválení uživatele.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -764,12 +764,161 @@ Nad referenčním commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nezávisl
 - **`PLAT-F11` opraveno v `RadimHub.Shell`:** `ChangelogCatalog.Components()` doplněn o `ArchiveProcessing` a `Archivist.Data` + popis `ImageProcessing` aktualizován pro Prism/Heritage/Synapse; již vydaná `Singularity` (`ArchiveTool`) vyřazena z `PlannedModules.All` (aktualizován i `RadimNexusTests.cs` → **81/81 PASS**).
 - **`PLAT-F10` (`*Candidate.cs`):** ponecháno jako **`DEFER`** (nebylo měněno).
 
+### 14.4 Checkpoint FINAL-D – Závěrečná úplná regrese, výkonnostní ověření a izolovaný kandidát
+
+#### Nález odhalený během D2 a okamžitě opravený v `V2Live.ApplyAsync`
+- Během závěrečné regrese `RadimHub.Tests --mastermind-nc` (scénář `MastermindNcBackupTests`, který provede `v2.ApplyAsync` → `RestoreOutcome.Committed` a poté zavře okno přes `Form.Close()` bez volání `RestartAsync()`) byla odhalena skutečná produkční vada v `src/RadimHub.Shell/BackupV2/V2Live.cs:409-411`: po `RestoreOutcome.Committed` se nastavilo jen `Work.Blocked = true`, ale nezavolalo se `Block()` (`settings.Retire()`). Protože `RecoveryLifecycle` po commitu okamžitě trvale zablokuje `EnterWriter()`, ruční zavření okna (`X` nebo `Form.Close()`) vedlo v `MainForm.ClosingAsync` k zbytečnému pokusu o zápis `settings.json` a k modálnímu dialogu *„Nastavení nebylo uloženo – Zápis nastavení je zablokovaný probíhající nebo dokončenou obnovou dat.“*
+- **Oprava:** v `src/RadimHub.Shell/BackupV2/V2Live.cs` se nyní `Block()` (tj. `Work.Blocked = true` + `settings.Retire()`) volá ihned i pro `RestoreOutcome.Committed`. Po opravě prošlo celé `FINAL-D` sestavení i všech 26 regresních sad bez jediného modálního dialogu či pádu.
+
+#### D1 – Čisté Release sestavení (`win-x64`)
+- `dotnet build RadimHub.slnx -c Release --no-incremental --disable-build-servers`: **PASS (`0` chyb, `0` varování, `72,96 s`)**.
+- `dotnet build tests/RadimHub.Backup.Compatibility.Tests/RadimHub.Backup.Compatibility.Tests.csproj -c Release --no-incremental --disable-build-servers`: **PASS (`0` chyb, `0` varování, `33,96 s`)**.
+- Inkrementální sestavení obou po opravě `V2Live.cs` před během D2: **PASS (`0` chyb, `0` varování)**.
+
+#### D2 – Kompletní závěrečná regrese (Release `win-x64`, pracovní kořen na `D:`, **26 / 26 sad PASS, 0 FAIL, 0 SKIP**)
+
+| # | Testovací sada | Výsledek | Čas | Počet / rozsah |
+| --- | --- | --- | --- | --- |
+| 1 | `RadimHub.Tests` (výchozí headless) | **PASS** | `4,98 s` | `81 / 81` (Core, Lifecycle, `RN-01`–`RN-04`, `ModuleDesign`, Branding, `PlannedModules`, Backup/Restore, Storage, Versions) |
+| 2 | `RadimHub.Tests --plat-sb1` | **PASS** | `13,12 s` | `18 / 18` (`PLAT-F01`, `PLAT-F04`, `SB-RV-01`, `SB-RV-02`, `SB-RV-01B`) |
+| 3 | `RadimHub.Tests --plat-sb2` | **PASS** | `1,71 s` | `6 / 6` izolovaných dětských procesů (`PLAT-F02` sdílený `ImageRuntime` Magick.NET) |
+| 4 | `RadimHub.Tests --plat-sb3` | **PASS** | `28,27 s` | `7 / 7` (`PLAT-F03` `TasksDialog`, `PLAT-F05`, `PLAT-F09`, `SB-RV-03` v `Application.Run`) |
+| 5 | `RadimHub.Tests --plat-sd1` | **PASS** | `18,39 s` | `7 / 7` skupin (`16` scénářů S-D1 + plný Backup V2 & Restore round-trip všech 8 modulů včetně Heritage R4, Mastermind `library.mmpack` a 4-členného Prism setu) |
+| 6 | `RadimHub.Tests --settings-shell` | **PASS** | `2,47 s` | `7 / 7` (`ShellSettingsStore`, `homeLayout`, motiv, kompatibilita) |
+| 7 | `RadimHub.Tests --settings-rozcestnik` | **PASS** | `4,88 s` | `14 / 14` (Pathfinder adaptér, V1/V2 registrace, odmítnutí V1 paměťového náhledu Heritage) |
+| 8 | `RadimHub.Tests --settings-integration` | **PASS** | `16,66 s` | `15 / 15` (plánovač, `ManagedSchedule` na `D:`, životní cyklus obnovy) |
+| 9 | `RadimHub.Tests --settings-xml-restore` | **PASS** | `61,92 s` | `62 / 62` (Synapse obnova, crash recovery, transakce) |
+| 10 | `RadimHub.Tests --mastermind-nc` | **PASS** | `7,91 s` | `6 / 6` (Node Content 0.5.0, přílohy, Backup V2 round-trip, `NC-R01`–`NC-R04`) |
+| 11 | `RadimHub.Tests --mastermind-ds` | **PASS** | `0,76 s` | `6 / 6` (Diagram Structures 0.4.0) |
+| 12 | `RadimHub.Tests --mastermind-gs` | **PASS** | `2,68 s` | `5 / 5` (Graphics & Styles 0.6.0, 200 uzlů) |
+| 13 | `RadimHub.Tests --mastermind-gs-rf` | **PASS** | `9,50 s` | `4 / 4` (Mastermind 0.6.1 review fixy `MM-RV-01`–`MM-RV-06`) |
+| 14 | `RadimHub.Tests --mastermind-gs-storage` | **PASS** | `9,08 s` | `1 / 1` (migrace 0.6.0 → `library.mmpack`, 63+128+32 Backup V2 round-trip, `FIX-01`/`FIX-02`) |
+| 15 | `RadimHub.Backup.Tests` | **PASS** | `155,54 s` | `34 / 34` (V2 engine, manifesty, limity, retence, snímky komponent) |
+| 16 | `RadimHub.Backup.Compatibility.Tests` | **PASS** | `13,19 s` | `PASS` (5 produkčních adaptérů, V1/V2, Prism 1–3, Calendar 1–2, `CAL-R07`/`R09`, Synapse crash recovery) |
+| 17 | `RadimHub.Profiles.Tests` | **PASS** | `15,93 s` | `14 / 14` (knihovny profilů, migrace, zamčení) |
+| 18 | `RadimHub.Kalendar.Tests` | **PASS** | `7,71 s` | `85 / 85` (Calendar 0.8.0, `CAL-EVT`, `CAL-VIS`) |
+| 19 | `RadimHub.ImageProcessing.Tests` | **PASS** | `8,03 s` | `180 / 180` (Prism obrazový engine, preflight, limity, formáty, XMP) |
+| 20 | `RadimHub.ImageBatch.Tests` | **PASS** | `28,10 s` | `42 / 42` (dávkové zpracování Prism, `C3` zrušení) |
+| 21 | `RadimHub.ImageDownloading.Tests` | **PASS** | `139,19 s` | `PASS` (Synapse downloader, SVG, 1 000 řízených požadavků) |
+| 22 | `RadimHub.XmlProcessing.Tests` | **PASS** | `1,62 s` | `PASS` (kanonizace, porovnání, izolovaná paměť a timeout) |
+| 23 | `RadimHub.XmlFeeds.Tests (check)` | **PASS** | `36,09 s` | `8 / 8` (katalog, akvizice, ZIP/GZIP, HTTP/TLS, DPAPI, crash recovery, `XmlWorker` IPC watchdog) |
+| 24 | `RadimHub.ArchiveProcessing.Tests` | **PASS** | `9,15 s` | `45 / 45` (Singularity 1.0.0 ZIP/ZIP64, žurnál v2, path traversal, symlinky/hardlinky, Deflate probe) |
+| 25 | `RadimHub.Restore.Tests` | **PASS** | `305,65 s` | `51 / 51` (transakční obnova V1/V2, ukončování procesů v každém kroku, `Managed`, `Retention`, `RemovalCrash`, `QualificationIsolation`) |
+| 26 | `RadimHub.Archivist.Tests` | **PASS** | `422,60 s` | `228 / 228` (`0 failed, 0 skipped` – Heritage 1.4.0, R3, R4, tisk, mapy, obrazová vrstva, vícestránkové dokumenty) |
+
+**Explicitně `NOT RUN` (neprovedeno v tomto běhu, nesmí být vydáváno za `PASS`):**
+- Interaktivní desktopové UI sady přebírající fokus uživatele, fyzickou systémovou schránku nebo `PrintWindow` ve sdílené Windows relaci (`--radimnexus` okenní část, `--module-design` okenní část, `--settings-composition`, `--settings-modernization`, `--memoir`, `--archivist`, `--singularity`, `--backup-v2-lab live`, `--mastermind-clipboard`).
+- Fyzické přepínání DPI (`125 % / 150 % / 200 %`) na reálném monitoru a přenositelnost na čistém fyzickém Windows bez .NET SDK.
+- Mnohagigabajtové dlouhodobé benchmarky Heritage (3 000 / 10 000 záznamů) a velkoobjemové ZIP64 / 27-benchmarkové sady Singularity (**převzaty platné důkazy** z uzavřených etap `AR-05C-REVIEW-FIX` a `SINGULARITY_AT_C`, jejichž jádro se neměnilo).
+- Vizuální offscreen snímky (`docs/evidence/plat-sb/*.png` a `docs/evidence/plat-sd1/*.png`, celkem 11 PNG) jsou **převzaty z S-B3 a FINAL-B** (od té doby se měnila jen 1 řádka nevizuální logiky v `V2Live.ApplyAsync`).
+
+#### D3 – Výkonnostní ověření v reálné WinForms smyčce `Application.Run(form)` (Release `win-x64`)
+
+Měřeno v čisté smyčce `Application.Run(form)` s `Control.CheckForIllegalCrossThreadCalls = true` (bez `Application.DoEvents()` artefaktu z S-A2; bez jediného cross-thread či Win32 selhání):
+
+| Scénář / Metrika | Baseline S-A2 (`1f7dead`) | Výsledek FINAL-D (`Application.Run`) | Hodnocení |
+| --- | --- | --- | --- |
+| **M1 – Studený start Shellu (běh 1)** | `1 657 ms` | `1 729 ms` | V běžném rozptylu studeného startu |
+| **M1 – Teplý start Shellu (běhy 2–5: medián / rozsah)** | `462 ms` (`437–505 ms`) | **`426,5 ms`** (`421–450 ms`, celkový medián `432 ms`) | **Lepší než baseline (`-7,7 %`)** |
+| **M1 – Paměť a handly po startu (teplé běhy)** | WS `73,96 MB`, Priv `21,38 MB`, GDI `61`, USER `69` | WS **`72,21 MB`**, Priv **`20,83 MB`**, GDI **`59`**, USER **`70`** | Stabilní / mírně úspornější |
+| **M1 – Lazy loading všech 8 modulů** | `0 / 8` inicializovaných | **`0 / 8` inicializovaných** (všech 5 běhů) | **100 % potvrzeno** |
+| **M2 – 1. otevření (Synapse / Heritage / Mastermind / Prism / Singularity)** | `2 141 / 849 / 3 243 / 734 / 630 ms` | **`1 801 / 538 / 2 682 / 620 / 453 ms`** | Rychlejší u všech 5 modulů |
+| **M2 – Návrat na Mastermind (20 cyklů: medián / max)** | `651 ms` / `668 ms` | **`22 ms` / `28 ms`** | **29,6× rychlejší** (cíl `< 100 ms` s velkou rezervou) |
+| **M2 – Návrat ostatních 4 modulů (medián / max)** | Synapse `40/43`, Heritage `30/34`, Prism `77/82`, Singularity `74/79 ms` | Synapse **`18/25`**, Heritage **`9/15`**, Prism **`18/22`**, Singularity **`51/58 ms`** | Rychlejší u všech 5 modulů |
+| **M2 – 5× zavření a znovuotevření (cyklus 1 → cyklus 5)** | USER `728 → 785` (`+71` od 1. otevření, `+14,2/cyklus`) | GDI `155 → 155` (**`0`**), USER `717 → 717` (**`0`**), `ComboLBox` `99 → 99` (**`0`**) | **Lineární únik zcela odstraněn**; po zavření všech 5 karet `ComboLBox = 0 (delta = 0)`, `GDI = 96`, `USER = 86` |
+| **M3 – Klidový běh Shellu (30 s): `StatusBar.Layouts` / `Paints`** | `192` / `192` (`6,40/s`) | **`0` / `0` (`0,00/s`)** | **Cíl `0` splněn** |
+| **M3 – Klidové CPU (30 s)** | `750,0 ms` (`2,50 %` jednoho jádra) | **`46,9 ms` (`0,16 %` jednoho jádra)** | **16× nižší zatížení CPU** |
+| **M4 – Dvoufázové ukončení (`PLAT-F01`) a `StartTracked` (`PLAT-F04`)** | 2s short-circuit, ztráta konceptu, přepis hlášky | **PASS (`18 / 18 --plat-sb1`)** | Uzavřeno včetně `SB-RV-01/02/01B` |
+| **M5 – Sdílený Magick.NET `34 000 × 10` PNG (oba směry)** | Heritage bez policy; Prism-first FAIL | **PASS (`6 / 6 --plat-sb2`)** | Deterministická `policymap` `40 000 px` + Prism `32 768 px` |
+
+#### D4 – Izolovaný self-contained Release `win-x64` kandidát
+- **Umístění kandidáta (gitignored):** `D:\Projects\RadimHub\artifacts\plat-final\candidate\`
+- **Spouštěč s izolovaným profilem:** `D:\Projects\RadimHub\artifacts\plat-final\run-candidate.cmd` (nastavuje `RADIMHUB_AT_C_ROOT=%~dp0data`, profil v `D:\Projects\RadimHub\artifacts\plat-final\data\`, samostatné single-instance GUID `e1f9a2b7-4c3d-4a8e-9b52-6d0f3a1c8e24` – nekoliduje s produkčním RadimNexusem a při přímém spuštění bez launcheru bezpečně skončí s kódem `64`).
+- **Ověření kandidáta:**
+  - Přímé spuštění bez `RADIMHUB_AT_C_ROOT`: `ExitCode = 64` (fail-closed izolace potvrzena).
+  - Start 1 → otevření okna (`7 208 ms`, studený self-contained) → zdvořilé `WM_CLOSE` → **`ExitCode = 0`**.
+  - Restart (Start 2) → otevření okna (`2 255 ms`) → zdvořilé `WM_CLOSE` → **`ExitCode = 0`**.
+  - Izolovaný profil `artifacts\plat-final\data\Shell\settings.json` vytvořen (`True`); přibalený `XmlWorker\RadimHub.XmlWorker.exe` přítomen (`True`).
+  - Produkční `%LOCALAPPDATA%\RadimHub`: **`PROD_UNTOUCHED = True`** (0 změněných souborů či časových razítek).
+  - Funkční ověření všech 8 modulů, `TasksDialog`, Backup V2, ručního uvolnění automatických záloh a read-only Recovery diagnostiky podloženo úplnou regresí D2 (`26/26 PASS`).
+- **Kontrolní součty SHA-256 publikovaného kandidáta:**
+  - `RadimHub.Shell.exe` (`218 624 B`): `675F106BEC1B2E566E2EA07D85F33ABDCD910DB7BF998D41913CDD271901AB18`
+  - `RadimHub.Shell.dll` (`1 785 344 B`): `AF777A8177283A4891FE6B91B52B5C790FBDE61C9C551C90590265DCD12F000E`
+  - `RadimHub.Core.dll` (`61 952 B`): `A9585A1C380F83945C1A1235A67ED5CD297B605138E3D18869F12D943CBB5539`
+  - `RadimHub.Contracts.dll` (`18 944 B`): `DB4CC18C7DC2DC137554F7C6B12CBB847F72DDD11C77B120AFACE4891B4E8D98`
+  - `RadimHub.Backup.dll` (`388 608 B`): `6F661C272A612718906EBE1A3C636A1D121BB87CC8BAF51290D36F18B677679B`
+  - `RadimHub.Restore.dll` (`251 392 B`): `437A6D5009D2A4A5BF107D1BC7673BC108087D30EE602A7729349BEFA7C52B52`
+  - `RadimHub.Integration.dll` (`54 784 B`): `8E2A75572163A894B229FFD9910C22CE809148DF1D01C76FCE856CB9CB5BD52B`
+  - `RadimHub.ImageProcessing.dll` (`418 304 B`): `90B03CCCDDBA0D878AC86A8E39A2D032E48DC22B6BC3860A19C53DBFC1188DE3`
+  - `XmlWorker\RadimHub.XmlWorker.exe` (`162 816 B`): `83989691B49AB9BA58D03BE4B6815347C9898DC2FE12BF73CB97557DA3EBB790`
+
 ---
 
-## 15. Stav předání – průběžně během PLAT / FINAL (25. 12. 2026)
+## 15. Závěrečný souhrn PLAT / FINAL a vyhodnocení připravenosti na Shell 1.0.0
 
-- **S-A1 (`1f7dead`), S-A2 (`0081d18`), S-B (`fb3170e`, `c28b2a5`, `78e1ab1`), S-B-REVIEW-FIX (`1c7799d`):** **HOTOVO**.
-- **FINAL-A (`727710a`, `SB-RV-01B`), FINAL-B (`662f53b`, `S-D1`):** **HOTOVO**.
-- **FINAL-C (`S-D2` – stabilizace testů, pravidla `Contracts`, dokumentace a `PLAT-F11`):** **HOTOVO** (commit v tomto kroku; Release `RadimHub.slnx` 0 chyb / 0 varování).
-- **FINAL-D (úplná závěrečná regrese, měření v reálné smyčce `Application.Run`, izolovaný kandidát a vyhodnocení Shell 1.0.0):** **NÁSLEDUJE**.
-- **S-C, `PLAT-F10`:** **`DEFER`**. Verze, `main`, `artifacts/current` ani ostrá data nebyly měněny.
+### 15.1 Souhrn všech nálezů PLAT a stavu etap
+
+| Identifikátor | Priorita | Oblast | Konečný stav |
+| --- | --- | --- | --- |
+| **PLAT-F01** + `SB-RV-01/02/01B` | **P0** | Nedestruktivní dvoufázové ukončování všech 8 modulů + Memoir Domů + Backup V2, atomická bariéra `TryEnterShutdown`/`AbortShutdownAdmission`, stavový automat `ShutdownState`, `V2Live.ApplyAsync` okamžité `Block()` na `Committed` | **UZAVŘENO (`S-B1`, `S-B-RF`, `FINAL-A`, `FINAL-D`)** |
+| **PLAT-F02** | **P0** | Sdílený `ImageRuntime` (Magick.NET `policymap` 40 000 px, `Thread=1`, `map=0`) pro Prism, Heritage i Synapse/MapTile | **UZAVŘENO (`S-B2`)** |
+| **PLAT-F03** | **P1** | Živý centrální `TasksDialog` s bezpečným rušením a ochranou kritických zápisů | **UZAVŘENO (`S-B3`)** |
+| **PLAT-F04** | **P1** | `StartTracked` v Prismu a Singularity (přesné rozlišení `Completed`/`Canceled`/`Failed`) | **UZAVŘENO (`S-B1`)** |
+| **PLAT-F05** | **P1** | Revizní čítač `TaskService.Version` + eliminace 150ms klidového překreslování stavové lišty (`192 → 0`) | **UZAVŘENO (`S-B3`)** |
+| **PLAT-F06** | **P1** | Stabilizace všech 5 selhání testovací infrastruktury z S-A2 (`Restore.Tests`, `--settings-integration`, `Archivist.Tests/EditTests`, `--settings-rozcestnik`, `RN-03.1`, `ArchiveProcessing.Tests`, `XmlFeeds.Tests`) | **UZAVŘENO (`FINAL-C`)** |
+| **PLAT-F07** | **P1** | Závazná pravidla kompatibility `RadimHub.Contracts` v1 v `docs/MODULE_VERSIONING.md` | **UZAVŘENO (`FINAL-C`)** |
+| **PLAT-F08** | **P1** | Read-only Recovery diagnostika v Nastavení (`R09-F01`, `R08-F01`), ruční uvolnění starších automatických záloh (`P-06` varianta B), uzavření `Q04-F03` a `G07-OBS01` | **UZAVŘENO (`FINAL-B`)** |
+| **PLAT-F09** + `SB-RV-03` | **P1** | Návrat Mastermindu (`651 ms → 22 ms`), deterministické uvolnění 7 nepřipojených `FluentComboBox`ů v Synapse (`+71 → 0` USER handlů), prokázání chyby `Application.DoEvents` harnessu a regrese v reálné `Application.Run` | **UZAVŘENO (`S-B3`, `S-B-RF`)** |
+| **PLAT-F11** | **P2** | Synchronizace `ChangelogCatalog`, `PlannedModules`, `ARCHITECTURE.md`, `DATA_STORAGE.md`, `INDEX.md`, `ROADMAP.md` | **UZAVŘENO (`FINAL-C`)** |
+| **PLAT-F12, F14** | **P2** | Obranné stráže a stávající návrhové kontrakty | **KEEP / UZAVŘENO** |
+| **S-C (`PLAT-F13`)** | **P2** | Sjednocování `ImageDownloading`/`FileNaming`, nový logovací framework, backlog RH-012/014/039 | **`DEFER`** (schváleno vynechat) |
+| **PLAT-F10** | **P2** | Konsolidace 6 historických `*Candidate.cs` v `RadimHub.Shell` | **`DEFER`** (ponecháno mimo FINAL) |
+
+**Otevřené nálezy P0 / P1:** **0**.
+
+### 15.2 Kompatibilita dat a bezpečnostní invarianty
+- **Žádná změna formátu dat ani schématu** v žádném z 8 modulů ani v Backup V2 (`AutomaticEvidence` v2 beze změny; `library.mmpack` Mastermindu 0.6.1 beze změny; Heritage R3 a R4 beze změny).
+- **Bezpečnost automatických záloh:** automatické mazání zůstává vypnuté; ruční uvolnění je výhradně uživatelem potvrzené, chrání připnuté zálohy, Heritage R4 párované archivy (dvojitá obrana), poslední ověřenou úplnou zálohu aktivního plánu, aktivní Recovery i cizí soubory a používá zotavitelný write-ahead protokol pod `automatic.lock`.
+- **Recovery diagnostika:** čistě read-only mimo UI vlákno, bez vytváření `restore.lock`, bez automatického `Recover()` či odemčení `Blocked`, export bez soukromých dat a s odmítnutím zápisu do `Recovery` či datového kořene.
+- **Kontrakty:** `RadimHub.Contracts` zůstává na `0.3.0` (`ModuleApi.Version = 1`), zero breaking changes.
+
+### 15.3 Zbývající omezení a neprovedené testy
+- Fyzické interaktivní testy ve sdílené relaci Windows (skutečná schránka `--mastermind-clipboard`, okenní focus sady `--radimnexus`/`--module-design`/`--memoir`/`--archivist`/`--singularity`/`--backup-v2-lab live`, fyzické přepínání DPI 125/150/200 %) a test přenositelnosti na čistém Windows bez .NET SDK zůstávají **`NOT RUN`**.
+- `RadimHub.ImageDownloading.csproj` nemá explicitní `<Version>` ani `CHANGELOG.md` (nebyl v PLAT měněn; doporučeno doplnit při příští změně komponenty).
+- Konsolidace `*Candidate.cs` (`PLAT-F10`) a blok `S-C` zůstávají vědomě `DEFER`.
+
+### 15.4 Matice verzí komponent (návrh pro sekci 11 – **zatím NEAPLIKOVÁNO**)
+
+Všechny soubory `.csproj` a `CHANGELOG.md` na větvi `feature/platform-modernization` stále obsahují výchozí verze z `main`. Následující tabulka rozlišuje skutečně změněné projekty (`git diff --stat origin/main...HEAD -- src/`) od nedotčených:
+
+| Komponenta | Aktuální verze (`main`) | Doporučená verze pro vydání | Typ změny | Odůvodnění |
+| --- | --- | --- | --- | --- |
+| **`RadimHub.Shell`** | `0.15.1` | **`1.0.0`** *(nebo `0.16.0`)* | **MAJOR milník** *(nebo MINOR)* | Splňuje všechna 4 kritéria Shell 1.0.0 (viz § 15.5); pokud uživatel zvolí konzervativní předstupeň, pak `0.16.0` |
+| **`RadimHub.Core`** | `0.7.0` | **`0.8.0`** | **MINOR** | Aditivní API v `TaskService` (`TryEnterShutdown`, `AbortShutdownAdmission`, `IsStopping`, `Version`) |
+| **`RadimHub.Backup`** | `2.1.0` | **`2.2.0`** | **MINOR** | Aditivní interní API `AutomaticBackups.ManualCleanup` (plánování a transakční ruční uvolnění) |
+| **`RadimHub.ImageProcessing`** | `0.3.0` | **`0.4.0`** | **MINOR** | Veřejný `ImageRuntime.EnsureInitialized()`, `NativeMaxDimension = 40 000`, `BMP3`/`HEIF` allowlist |
+| **`RadimHub.Restore`** | `1.1.0` | **`1.1.1`** | **PATCH** | Oprava `RestoreCoordinator.ExportDiagnostic` pro nelokální legacy cíle |
+| **`RadimHub.Integration`** | `2.1.0` | **`2.1.1`** | **PATCH** | Interní read-only přístup ke `Gate`/`Coordinator` v `RecoveryLifecycle` |
+| **`ImageConverter.Module` (Prism)** | `0.10.0` | **`0.10.1`** | **PATCH** | Přechod na `StartTracked` (`PLAT-F04`) a integrace bezpečného shutdownu (`PLAT-F01`) |
+| **`RadimHub.ArchiveTool` (Singularity)** | `1.0.0` | **`1.0.1`** | **PATCH** | Přechod na `StartTracked` (`PLAT-F04`) a integrace bezpečného shutdownu (`PLAT-F01`) |
+| **`RadimHub.Archivist.Data`** | `1.3.0` | **`1.3.1`** | **PATCH** | Napojení na sdílený `ImageRuntime.EnsureInitialized()` + PNG IHDR preflight (`PLAT-F02`) |
+| **`RadimHub.Archivist` (Heritage)** | `1.4.0` | **`1.4.1`** | **PATCH** | Integrace bezpečného shutdownu (`HasUnsavedChanges`, `SaveForAppCloseAsync`, `DiscardForAppClose`) |
+| **`RadimHub.Mastermind`** | `0.6.1` | **`0.6.2`** | **PATCH** | Optimalizace návratu `SetVisibleCore` (`PLAT-F09`) a shutdown helpers (`PLAT-F01`) |
+| **`RadimHub.XmlFeedExplorer` (Synapse)** | `0.7.1` | **`0.7.2`** | **PATCH** | Deterministické uvolnění 7 nepřipojených `FluentComboBox`ů a menu (`PLAT-F09`) + shutdown helper |
+| **`RadimHub.Kalendar` (Calendar)** | `0.8.0` | **`0.8.1`** | **PATCH** | Shutdown helpers (`SaveForAppClose`, `DiscardForAppClose` – `PLAT-F01`) |
+| *Nedotčené komponenty (12 projektů)* | beze změny | **beze změny** | — | `Contracts 0.3.0`, `Controls 0.6.0`, `Storage 1.0.0`, `Profiles 1.1.0`, `FileNaming 1.1.0`, `ImageDownloading (none)`, `ArchiveProcessing 1.0.0`, `XmlProcessing 0.3.0`, `XmlFeeds 0.4.0`, `XmlWorker 0.4.0`, `Pathfinder 1.17.1`, `Memoir 0.1.1` |
+
+### 15.5 Samostatné vyhodnocení 4 povinných kritérií Shell 1.0.0
+
+| # | Povinné kritérium Shell 1.0.0 | Stav | Doložený důkaz |
+| --- | --- | --- | --- |
+| **1** | **Nula otevřených P0 a P1 nálezů (včetně bezpečného ukončování a Backup/Restore nálezů § 7)** | **SPLNĚNO** | Všech 9 P0/P1 nálezů (`PLAT-F01`–`F09`), všechny 4 review nálezy (`SB-RV-01/02/03/01B`), historické `Q04-F03`/`G07-OBS01`/`P-06`/`R08-F01`/`R09-F01` i nález `V2Live.ApplyAsync` jsou uzavřeny a regresně ověřeny. |
+| **2** | **Jedna úplná závěrečná regrese Shellu a všech 8 modulů nad finální revizí bez neznámých/souvisejících FAIL** | **SPLNĚNO** | D1 clean Release build (`0` chyb, `0` varování) + D2 úplná regrese **26 / 26 sad PASS (`0` FAIL, `0` SKIP)** pokrývající Shell, všech 8 modulů i všechny sdílené knihovny; zbývající interaktivní/fyzické testy transparentně označeny `NOT RUN`. |
+| **3** | **Stabilní a zdokumentovaný kontrakt `RadimHub.Contracts` v1** | **SPLNĚNO** | `ModuleApi.Version = 1` (`RadimHub.Contracts 0.3.0`) beze změny a bez breaking changes; závazná pravidla kompatibility a fail-closed chování `ModuleHost` zapsána v `docs/MODULE_VERSIONING.md`. |
+| **4** | **Prokázaná stabilita startu, paměti, handlů a klidového běhu** | **SPLNĚNO** | D3 v reálné `Application.Run(form)`: teplý start `426,5 ms` (`LazyInitCount = 0/8`), návrat Mastermindu `22 ms` (`-96,6 %`), `5×` close/reopen delta `0` GDI/`0` USER/`0` `ComboLBox`, klid 30 s `0` layoutů/`0` překreslení a `0,16 %` CPU; kandidát D4 start/restart/čistý exit `0`, `PROD_UNTOUCHED = True`. |
+
+### 15.6 Autorský verdikt k nezávislému review (před sekcí 11)
+
+- **Autorský verdikt:** **`GO`** (k nezávislému review a následnému uživatelskému rozhodnutí o vydání **Shell 1.0.0** v sekci 11).
+- **Podmínka vydání:** Toto je **autorská kvalifikace**, nikoli nezávislé review. Změny verzí (`.csproj`, `CHANGELOG.md`), merge do `main` a publikace `artifacts/current` nebyly provedeny a vyžadují **nezávislé review** a **výslovné schválení uživatele**.
+- **Pracovní větev:** `feature/platform-modernization` (ověřeno `LOCAL == REMOTE` v závěrečném commitu FINAL-D).
