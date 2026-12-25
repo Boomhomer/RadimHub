@@ -358,7 +358,7 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 | RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
 | RH-038 | Extrakce textu a OCR | Odloženo |
 
-[Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je od 25. 12. 2026 připraven k posouzení; rozsah není schválen a implementace nezahájena.
+[Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je připraven; 25. 12. 2026 schválen jen prototyp PDF-A, implementace nezahájena.
 
 První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Chování ověřit proti skutečnému skriptu a vzorku štítků. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
 

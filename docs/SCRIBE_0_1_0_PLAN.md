@@ -1,12 +1,12 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; R2 a R5 rozhodnuty 25. 12. 2026, zbytek čeká na schválení; implementace nezahájena.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7), práce nezahájena; PDF-B a PDF-C neschváleny.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Tento dokument není souhlasem se zahájením. Podle AGENTS.md § 0 Radim nejprve schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
+Schválen je pouze blok PDF-A podle [zadání níže](#zadání-pdf-a-schváleno-25-12-2026). Podle AGENTS.md § 0 Radim před PDF-B a PDF-C schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
 
 **Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Nic z tohoto návrhu nebylo sestaveno ani změřeno.
 
@@ -120,6 +120,19 @@ Roadmapa odhaduje první verzi na 4–5/10 a 5–7 bloků. Bez užitečných roz
 
 PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud vzorky ukážou podstatný rozdíl kvality, práce se zastaví a rozhodne se o variantě C.
 
+### Zadání PDF-A (schváleno 25. 12. 2026)
+
+Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, nikoli modul.
+
+1. Vyžádat od Radima Python skript a asi 10 vzorových štítků. Uložit je jen lokálně do ignorovaného `artifacts/`, nikdy necommitovat. Zapsat skutečné DPI, kvalitu, názvy, tvar časové složky a zacházení s chybami.
+2. Vytvořit samostatný konzolový projekt `tests/RadimHub.PdfEngine.Probe` s připnutým `bblanchon.PDFium.Win32`. PDFium běží přímo v procesu sondy. Shell, ostatní moduly ani `PlannedModules` se nemění.
+3. Převést vzorky na JPEG přes stávající ImageProcessing a porovnat je s výstupem skriptu: počet, názvy a rozměry; kvalitu posoudí Radim vedle sebe.
+4. Ověřit syntetická PDF: více stránek s otočením, anotace a vyplněný formulář, poškozený soubor, soubor s heslem, nadměrná stránka. Zaznamenat i případný pád procesu jako podklad pro R4.
+5. Sepsat licence PDFium a jeho součástí, které musí být v distribuci. Balíček je neobsahuje.
+6. Připravit maketu hlavní plochy a návrh akcentu a motivu, světlou i tmavou.
+
+**Hotovo, když** Radim porovnal obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Commit a push na `feature/scribe` jen se souhlasem Radima podle AGENTS.md.
+
 ## 7. Testování a review
 
 | Sada | Data |
@@ -161,7 +174,7 @@ PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud vzo
 | R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
 | R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
 | R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
-| R7 | Schvaluješ renderer A a zahájení PDF-A? | Ano, nejprve jen PDF-A. PDF-B a PDF-C potvrdit podle výsledku. |
+| R7 | Schvaluješ renderer A a zahájení PDF-A? | **ROZHODNUTO 25. 12. 2026:** PDF-A schváleno s rendererem A v procesu. PDF-B a PDF-C potvrdit podle výsledku. |
 
 Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není třeba rozhodovat.
 
@@ -170,9 +183,9 @@ Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není tř
 | Oblast | Stav |
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
-| Rozhodnutí R2, R5 | ROZHODNUTO 25. 12. 2026 |
-| Rozhodnutí R1, R3, R4, R6, R7 | OTEVŘENO |
+| Rozhodnutí R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
+| Rozhodnutí R1, R3, R4, R6 | OTEVŘENO, R4 po PDF-A |
 | Prototyp, implementace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** Radim rozhodne zbývající body, především R7 (zahájení PDF-A). Do té doby se nezačíná ani prototyp.
+**Další krok:** agent ve VS Code provede PDF-A podle zadání v § 6.
