@@ -59,6 +59,8 @@ internal static partial class BackupLab
             Test03_RestoreLegacy060BackupAndNew061RoundTrip(Path.Combine(root, "s03-legacy-backup"));
             Test04_FullCapacity63Maps128Icons32TemplatesBackupRestore(Path.Combine(root, "s04-full-capacity"));
             Test05_ContainerIntegrityCorruptionRejected(Path.Combine(root, "s05-integrity"));
+            Test06_Fix01NonDestructiveCleanupConflicts(Path.Combine(root, "s06-fix01-conflicts"));
+            Test07_Fix02LegacyBackupCrossValidationRejectedBeforeApply(Path.Combine(root, "s07-fix02-legacy-validation"));
         }
         finally
         {
@@ -387,6 +389,156 @@ internal static partial class BackupLab
         catch { backupRejected = true; }
         Require(backupRejected, "Backup V2 capture must reject library.mmpack with missing icon entry");
         Console.WriteLine("  [STORAGE-03] Missing entry inside library.mmpack safely rejected PASS");
+    }
+
+    private static void Test06_Fix01NonDestructiveCleanupConflicts(string dir)
+    {
+        var store = new ManagedMaps(dir);
+        store.EnsureStore();
+        byte[] realPng = MakeStoragePng(24, 24, SKColors.DodgerBlue);
+        byte[] conflictPng = MakeStoragePng(24, 24, SKColors.Crimson);
+        var lib = store.ImportCustomIconTransactional(realPng, "RealIcon", null, out var entry, out _);
+
+        string loosePath = Path.Combine(store.Folder, ManagedMaps.LegacyIconFileName32(entry.Sha256));
+
+        // 1. Matching content -> safely removed
+        File.WriteAllBytes(loosePath, realPng);
+        store.MigrateLegacyStorageIfNeeded();
+        Require(!File.Exists(loosePath), "FIX-01: identical loose icon file should be cleaned up");
+
+        // 2. Different content under the SAME filename -> preserved and diagnosed!
+        File.WriteAllBytes(loosePath, conflictPng);
+        string conflictSha = FileSha256(loosePath);
+        store.MigrateLegacyStorageIfNeeded();
+        Require(File.Exists(loosePath) && FileSha256(loosePath) == conflictSha, "FIX-01: conflicting loose icon with different bytes MUST NOT be deleted");
+        var (_, orphans1) = store.DiagnoseAssets();
+        Require(orphans1.Contains(Path.GetFileName(loosePath)), "FIX-01: conflicting loose icon must be diagnosed");
+
+        // 3. Conflicting library.json next to valid library.mmpack -> preserved and diagnosed!
+        var conflictLib = lib with { Themes = [new NamedTheme("KonfliktniMotiv", MapTheme.Night)] };
+        string legacyJsonPath = Path.Combine(store.Folder, ManagedMaps.Catalogue);
+        conflictLib.Write(legacyJsonPath, store.Parent);
+        string conflictJsonSha = FileSha256(legacyJsonPath);
+        store.MigrateLegacyStorageIfNeeded();
+        Require(File.Exists(legacyJsonPath) && FileSha256(legacyJsonPath) == conflictJsonSha, "FIX-01: conflicting library.json MUST NOT be deleted");
+        var (_, orphans2) = store.DiagnoseAssets();
+        Require(orphans2.Contains(ManagedMaps.Catalogue), "FIX-01: conflicting library.json must be diagnosed");
+
+        // 4. Conflicting icons.mmassets archive (same entry name, different content) -> preserved and diagnosed!
+        string legArchPath = Path.Combine(store.Folder, ManagedMaps.LegacyIconsArchive);
+        using (var z = ZipFile.Open(legArchPath, ZipArchiveMode.Create))
+        {
+            using var es = z.CreateEntry($"{entry.Sha256}.png").Open();
+            es.Write(conflictPng, 0, conflictPng.Length);
+        }
+        string conflictArchSha = FileSha256(legArchPath);
+        store.MigrateLegacyStorageIfNeeded();
+        Require(File.Exists(legArchPath) && FileSha256(legArchPath) == conflictArchSha, "FIX-01: conflicting icons.mmassets archive MUST NOT be deleted");
+        var (_, orphans3) = store.DiagnoseAssets();
+        Require(orphans3.Contains(ManagedMaps.LegacyIconsArchive), "FIX-01: conflicting icons.mmassets must be diagnosed");
+
+        // 5. Repeated migration keeps all conflicting artifacts intact and library.mmpack valid
+        store.MigrateLegacyStorageIfNeeded();
+        Require(File.Exists(loosePath) && File.Exists(legacyJsonPath) && File.Exists(legArchPath), "FIX-01: repeated migration must not delete conflicting files");
+        Require(store.ReadCustomIconBytes(entry.Sha256)!.SequenceEqual(realPng), "FIX-01: verified library.mmpack content must remain intact");
+        Console.WriteLine("  [FIX-01] Non-destructive SHA-256 content-verified cleanup & conflict preservation PASS");
+    }
+
+    private static void Test07_Fix02LegacyBackupCrossValidationRejectedBeforeApply(string dir)
+    {
+        // Seed destination profile with existing data that must remain untouched on rejected restore previews
+        var dstRoot = new LiveRoot(Path.Combine(dir, "dst-untouched"));
+        var dstStore = new ManagedMaps(dstRoot.Paths.ModuleDirectory(MastermindModule.Id));
+        dstStore.EnsureStore();
+        string dstMapPath = Path.Combine(dstStore.Folder, "CilovaMapa.mmind");
+        MapFile.Write(dstMapPath, Map.New(), null, staging: dstStore.Parent);
+        dstStore.WriteLibrary(Library.Empty.Remember("CilovaMapa.mmind"));
+        string dstMapShaBefore = FileSha256(dstMapPath);
+        string dstLibShaBefore = FileSha256(Path.Combine(dstStore.Folder, ManagedMaps.Catalogue));
+
+        byte[] png24 = MakeStoragePng(24, 24, SKColors.MediumSeaGreen);
+        var realIcon = IconLibrary.LoadAndValidatePng(png24, "TestIcon");
+        string iconFile32 = ManagedMaps.LegacyIconFileName32(realIcon.Sha256);
+
+        string BuildBadLegacyArchive(string caseName, Library catalog, bool includeIconFile)
+        {
+            string srcDir = Path.Combine(dir, "src-" + caseName);
+            var sStore = new ManagedMaps(srcDir);
+            sStore.EnsureStore();
+            catalog.Write(Path.Combine(sStore.Folder, ManagedMaps.Catalogue), sStore.Parent);
+            var memberNames = new List<string> { ManagedMaps.Catalogue };
+            if (includeIconFile)
+            {
+                File.WriteAllBytes(Path.Combine(sStore.Folder, iconFile32), png24);
+                memberNames.Add(iconFile32);
+            }
+            string archivePath = Path.Combine(dir, $"bad-{caseName}.rhbackup");
+            var adapter = BackupAdapter.Create(MastermindModule.Id, 1, _ => ValueTask.FromResult(new { Storage = "maps" }), _ => { })
+                .WithFiles(token =>
+                {
+                    var streams = new List<FileStream>();
+                    var files = new List<BinaryBackupFile>();
+                    foreach (var name in memberNames)
+                    {
+                        string p = Path.Combine(sStore.Folder, name);
+                        var s = BackupContentReader.OpenStableFile(p);
+                        streams.Add(s);
+                        string digest = DiskTransaction.Hash(s, token);
+                        s.Position = 0;
+                        string fid = name == ManagedMaps.Catalogue ? "library" : Path.GetFileNameWithoutExtension(name);
+                        files.Add(new(fid, name, s.Length, LocalBackupFile.Identify(s.SafeFileHandle, p), digest, Deflate: name == ManagedMaps.Catalogue));
+                    }
+                    return ValueTask.FromResult(BinaryBackupSnapshot.Create(
+                        sStore.Folder,
+                        JsonSerializer.SerializeToElement(new { storage = "maps" }),
+                        files, [],
+                        new ActionDisposable(() => { foreach (var s in streams) s.Dispose(); }),
+                        () => true));
+                });
+            var engine = new BackupEngine(new BackupRegistry([adapter]));
+            using var outStream = File.Create(archivePath);
+            _ = Pumped(() => engine.WriteV2CandidateAsync(outStream, [MastermindModule.Id], CancellationToken.None));
+            return archivePath;
+        }
+
+        // Case 1: Full SHA-256 mismatch (same first 32 hex chars as filename, different tail 32 hex chars)
+        string fakeTailSha = realIcon.Sha256[..32] + new string('0', 32);
+        if (fakeTailSha == realIcon.Sha256) fakeTailSha = realIcon.Sha256[..32] + new string('f', 32);
+        string archBadSha = BuildBadLegacyArchive("sha-mismatch",
+            Library.Empty with { CustomIcons = [new LibraryIconEntry(fakeTailSha, "BadSha", 24, 24)] }, includeIconFile: true);
+
+        // Case 2: Dimension mismatch (library claims 64x64, actual PNG is 24x24)
+        string archBadDims = BuildBadLegacyArchive("dim-mismatch",
+            Library.Empty with { CustomIcons = [new LibraryIconEntry(realIcon.Sha256, "BadDims", 64, 64)] }, includeIconFile: true);
+
+        // Case 3: Missing icon file referenced in library.json
+        string archMissing = BuildBadLegacyArchive("missing-icon",
+            Library.Empty with { CustomIcons = [new LibraryIconEntry(realIcon.Sha256, "Missing", 24, 24)] }, includeIconFile: false);
+
+        using (var dstShell = new HeadlessV2(dstRoot))
+        {
+            var v2 = dstShell.V2;
+            foreach (var (label, arch) in new[] { ("sha-mismatch", archBadSha), ("dim-mismatch", archBadDims), ("missing-icon", archMissing) })
+            {
+                var imported = Pumped(() => v2.ImportAsync(arch, CancellationToken.None));
+                Require(imported is { State: V2PublicationState.Verified, Receipt.FileName: not null }, $"Import failed for {label}");
+                string archived = Path.Combine(v2.Archives, imported.Receipt!.FileName!);
+                _ = Pumped(() => v2.Verify(archived, CancellationToken.None));
+                bool rejected = false;
+                try
+                {
+                    var plan = Pumped(() => v2.Preview(archived, [MastermindModule.Id], RestoreMode.Replace, false, []));
+                    Pumped(async () => { await plan.DisposeAsync(); return true; });
+                }
+                catch { rejected = true; }
+                Require(rejected, $"FIX-02: inconsistent legacy 0.6.0 backup ({label}) MUST be rejected during Preview");
+            }
+        }
+
+        // Verify destination profile is 100% untouched after all 3 rejected restore attempts
+        Require(FileSha256(dstMapPath) == dstMapShaBefore, "FIX-02: destination map was altered after rejected restore");
+        Require(FileSha256(Path.Combine(dstStore.Folder, ManagedMaps.Catalogue)) == dstLibShaBefore, "FIX-02: destination library.json was altered after rejected restore");
+        Console.WriteLine("  [FIX-02] Legacy 0.6.0 backup cross-validation (SHA-256, dims, missing) rejected before apply PASS");
     }
 
     private sealed class ActionDisposable(Action dispose) : IDisposable
