@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using RadimHub.Backup;
 using RadimHub.Restore;
 
@@ -6,13 +7,18 @@ namespace RadimHub.Mastermind;
 internal sealed class ManagedMaps(string directory)
 {
     internal const string Catalogue = "library.json";
+    internal const string IconsArchive = "icons.mmassets";
+    internal const string TemplatesArchive = "templates.mmassets";
     internal const int MapLimit = 63;
+    internal const int CollectionFileLimit = 64;
     internal const int TemplateLimit = 32;
     internal const int IconLimit = 128;
 
     public string Parent => Path.Combine(directory, "managed");
     public string Folder => Path.Combine(Parent, "maps");
     private string LibraryFile => Path.Combine(Folder, Catalogue);
+    private string IconsArchivePath => Path.Combine(Folder, IconsArchive);
+    private string TemplatesArchivePath => Path.Combine(Folder, TemplatesArchive);
     private string LegacyLibrary => Path.Combine(directory, Catalogue);
 
     public static bool ValidName(string name) =>
@@ -26,13 +32,7 @@ internal sealed class ManagedMaps(string directory)
         && name.Length == 2 + 32 + 11
         && Guid.TryParseExact(name.AsSpan(2, 32), "N", out _);
 
-    public static bool ValidIconName(string name) =>
-        name.StartsWith("i-", StringComparison.Ordinal)
-        && name.EndsWith(".png", StringComparison.Ordinal)
-        && name.Length == 2 + 32 + 4
-        && name.AsSpan(2, 32).IndexOfAnyExcept("0123456789abcdef") == -1;
-
-    public static string IconFileName(string sha256) => $"i-{sha256[..32]}.png";
+    public static string IconEntryName(string sha256) => $"{sha256}.png";
     public static string TemplateFileName(string id) => $"t-{id}.mmtemplate";
 
     public bool Contains(string path) => Path.GetDirectoryName(Path.GetFullPath(path)) is { } parent &&
@@ -42,12 +42,6 @@ internal sealed class ManagedMaps(string directory)
         StringComparison.OrdinalIgnoreCase);
 
     public string Resolve(string reference) => ValidName(reference) ? Path.Combine(Folder, reference) : reference;
-    public string ResolveIcon(string sha256) => Path.Combine(Folder, IconFileName(sha256));
-    public string ResolveTemplate(string fileName)
-    {
-        if (!ValidTemplateName(fileName)) throw new InvalidDataException("Neplatný název souboru šablony.");
-        return Path.Combine(Folder, fileName);
-    }
 
     public string Reference(string path) => Contains(path) && ValidName(Path.GetFileName(path))
         ? Path.GetFileName(path) : path;
@@ -84,45 +78,6 @@ internal sealed class ManagedMaps(string directory)
         library.Write(LibraryFile, Parent);
     }
 
-    public byte[]? ReadCustomIconBytes(string sha256)
-    {
-        if (!AttachmentRules.IsValidSha256(sha256)) return null;
-        string path = ResolveIcon(sha256);
-        LocalStoragePath.Require(path);
-        if (!File.Exists(path)) return null;
-        var bytes = File.ReadAllBytes(path);
-        return bytes.Length <= CustomIconRef.MaxBytes && AttachmentRules.ComputeSha256(bytes) == sha256 ? bytes : null;
-    }
-
-    public bool WriteCustomIcon(CustomIconRef icon)
-    {
-        if (icon.Bytes == null || !icon.Valid) throw new InvalidDataException("Neplatná vlastní ikona.");
-        EnsureStore();
-        string path = ResolveIcon(icon.Sha256);
-        LocalStoragePath.Require(path);
-        if (File.Exists(path)) return false;
-        string temp = Path.Combine(Parent, $"{Guid.NewGuid():N}.tmp");
-        LocalStoragePath.Require(temp);
-        using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        try
-        {
-            output.Write(icon.Bytes);
-            output.Flush(true);
-            output.Dispose();
-            File.Move(temp, path, true);
-            return true;
-        }
-        finally { output.Dispose(); if (File.Exists(temp)) File.Delete(temp); }
-    }
-
-    public void DeleteCustomIcon(string sha256)
-    {
-        if (!AttachmentRules.IsValidSha256(sha256)) return;
-        string path = ResolveIcon(sha256);
-        LocalStoragePath.Require(path);
-        if (File.Exists(path)) File.Delete(path);
-    }
-
     public static byte[] ReadValidatedIconFileBytes(string sourceFilePath)
     {
         if (string.IsNullOrWhiteSpace(sourceFilePath))
@@ -135,10 +90,34 @@ internal sealed class ManagedMaps(string directory)
         return File.ReadAllBytes(sourceFilePath);
     }
 
-    /// <summary>
-    /// Atomically validates capacity, deduplicates, writes icon file and updates library.json under a single writer lease.
-    /// On catalog write failure, removes only a file newly created by this operation.
-    /// </summary>
+    public byte[]? ReadCustomIconBytes(string sha256)
+    {
+        if (!AttachmentRules.IsValidSha256(sha256)) return null;
+        if (!File.Exists(IconsArchivePath)) return null;
+        LocalStoragePath.Require(IconsArchivePath);
+        try
+        {
+            using var zip = ZipFile.OpenRead(IconsArchivePath);
+            var entry = zip.GetEntry(IconEntryName(sha256));
+            if (entry == null || entry.Length is <= 0 or > CustomIconRef.MaxBytes) return null;
+            using var s = entry.Open();
+            var bytes = new byte[entry.Length];
+            s.ReadExactly(bytes);
+            return AttachmentRules.ComputeSha256(bytes) == sha256 ? bytes : null;
+        }
+        catch (Exception ex) when (MapFile.Expected(ex))
+        {
+            return null;
+        }
+    }
+
+    public void WriteCustomIcon(CustomIconRef icon)
+    {
+        if (icon.Bytes == null || !icon.Valid) throw new InvalidDataException("Neplatná vlastní ikona.");
+        EnsureStore();
+        UpdateArchiveAtomic(IconsArchivePath, dict => dict[IconEntryName(icon.Sha256)] = icon.Bytes);
+    }
+
     public Library ImportCustomIconTransactional(
         byte[] pngBytes,
         string displayName,
@@ -154,9 +133,8 @@ internal sealed class ManagedMaps(string directory)
         var existing = (current.CustomIcons ?? []).FirstOrDefault(i => i.Sha256 == validated.Sha256);
         if (existing != null)
         {
-            // Ensure file exists on disk if previously missing, without consuming another capacity slot
             if (ReadCustomIconBytes(existing.Sha256) == null)
-                WriteCustomIcon(validated);
+                UpdateArchiveAtomic(IconsArchivePath, dict => dict[IconEntryName(validated.Sha256)] = validated.Bytes!);
             entry = existing;
             deduplicated = true;
             return current;
@@ -165,10 +143,14 @@ internal sealed class ManagedMaps(string directory)
         if ((current.CustomIcons?.Length ?? 0) >= IconLimit)
             throw new InvalidDataException($"Knihovna pojme nejvýše {IconLimit} vlastních ikon.");
 
+        if (!File.Exists(IconsArchivePath) && CountManagedEntries() >= CollectionFileLimit)
+            throw new InvalidDataException("Spravovaná složka dosáhla maximálního počtu položek zálohy.");
+
         entry = new LibraryIconEntry(validated.Sha256, validated.Name, validated.Width, validated.Height);
         var next = current with { CustomIcons = [.. (current.CustomIcons ?? []), entry] };
 
-        bool createdNewFile = WriteCustomIcon(validated);
+        byte[]? previousArchive = File.Exists(IconsArchivePath) ? File.ReadAllBytes(IconsArchivePath) : null;
+        UpdateArchiveAtomic(IconsArchivePath, dict => dict[IconEntryName(validated.Sha256)] = validated.Bytes!);
         try
         {
             if (writeLibraryOverride != null) writeLibraryOverride(next);
@@ -178,10 +160,7 @@ internal sealed class ManagedMaps(string directory)
         }
         catch
         {
-            if (createdNewFile)
-            {
-                try { DeleteCustomIcon(validated.Sha256); } catch { }
-            }
+            RestoreArchiveBytes(IconsArchivePath, previousArchive);
             throw;
         }
     }
@@ -197,8 +176,36 @@ internal sealed class ManagedMaps(string directory)
             FavoriteIcons = (current.FavoriteIcons ?? []).Where(k => k != "custom:" + sha256).ToArray()
         };
         WriteLibrary(next);
-        try { DeleteCustomIcon(sha256); } catch { }
+        try
+        {
+            UpdateArchiveAtomic(IconsArchivePath, dict => dict.Remove(IconEntryName(sha256)));
+        }
+        catch { }
         return next;
+    }
+
+    public string WriteCustomTemplate(Map template, string id)
+    {
+        EnsureStore();
+        string fileName = TemplateFileName(id);
+        byte[] bytes = MapFile.SerializeTemplateBytes(template);
+        UpdateArchiveAtomic(TemplatesArchivePath, dict => dict[fileName] = bytes);
+        return fileName;
+    }
+
+    public Map ReadCustomTemplate(string fileName)
+    {
+        if (!ValidTemplateName(fileName)) throw new InvalidDataException("Neplatný název souboru šablony.");
+        if (!File.Exists(TemplatesArchivePath)) throw new FileNotFoundException("Archiv vlastních šablon neexistuje.", TemplatesArchivePath);
+        LocalStoragePath.Require(TemplatesArchivePath);
+        using var zip = ZipFile.OpenRead(TemplatesArchivePath);
+        var entry = zip.GetEntry(fileName) ?? throw new InvalidDataException($"Vlastní šablona „{fileName}“ nebyla nalezena.");
+        if (entry.Length is <= 0 or > MapFile.Limit) throw new InvalidDataException("Neplatná velikost vlastní šablony.");
+        using var s = entry.Open();
+        using var ms = new MemoryStream((int)entry.Length);
+        s.CopyTo(ms);
+        ms.Position = 0;
+        return MapFile.Read(ms, recovery: false).Map;
     }
 
     public Library SaveCustomTemplateTransactional(
@@ -215,12 +222,17 @@ internal sealed class ManagedMaps(string directory)
         if ((current.Templates?.Length ?? 0) >= TemplateLimit)
             throw new InvalidDataException($"Knihovna pojme nejvýše {TemplateLimit} vlastních šablon.");
 
+        if (!File.Exists(TemplatesArchivePath) && CountManagedEntries() >= CollectionFileLimit)
+            throw new InvalidDataException("Spravovaná složka dosáhla maximálního počtu položek zálohy.");
+
         string id = Guid.NewGuid().ToString("N");
         string fileName = TemplateFileName(id);
         entry = new LibraryTemplateEntry(id, name, category, fileName, DateTimeOffset.UtcNow);
         var next = current with { Templates = [.. (current.Templates ?? []), entry] };
 
-        WriteCustomTemplate(template, id);
+        byte[] templateBytes = MapFile.SerializeTemplateBytes(template);
+        byte[]? previousArchive = File.Exists(TemplatesArchivePath) ? File.ReadAllBytes(TemplatesArchivePath) : null;
+        UpdateArchiveAtomic(TemplatesArchivePath, dict => dict[fileName] = templateBytes);
         try
         {
             if (writeLibraryOverride != null) writeLibraryOverride(next);
@@ -229,7 +241,7 @@ internal sealed class ManagedMaps(string directory)
         }
         catch
         {
-            try { DeleteCustomTemplate(fileName); } catch { }
+            RestoreArchiveBytes(TemplatesArchivePath, previousArchive);
             throw;
         }
     }
@@ -244,61 +256,102 @@ internal sealed class ManagedMaps(string directory)
             Templates = (current.Templates ?? []).Where(t => t.Id != id).ToArray()
         };
         WriteLibrary(next);
-        try { DeleteCustomTemplate(fileName); } catch { }
+        try
+        {
+            UpdateArchiveAtomic(TemplatesArchivePath, dict => dict.Remove(fileName));
+        }
+        catch { }
         return next;
     }
 
-    /// <summary>
-    /// Non-destructive diagnostic check for missing or orphaned icon/template files in managed/maps.
-    /// Never deletes user data automatically.
-    /// </summary>
-    public (string[] MissingFiles, string[] OrphanFiles) DiagnoseAssets()
+    public (string[] MissingAssets, string[] OrphanAssets) DiagnoseAssets()
     {
         if (!RestoreGate.Exists(Folder)) return ([], []);
         var lib = ReadLibrary();
-        var diskFiles = Directory.EnumerateFileSystemEntries(Folder)
-            .Select(Path.GetFileName)
-            .Where(n => n != null)
-            .Select(n => n!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var referencedIcons = (lib.CustomIcons ?? []).Select(i => IconFileName(i.Sha256)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var referencedTemplates = (lib.Templates ?? []).Select(t => t.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
         var missing = new List<string>();
-        foreach (var f in referencedIcons.Concat(referencedTemplates))
-            if (!diskFiles.Contains(f)) missing.Add(f);
-
         var orphan = new List<string>();
-        foreach (var f in diskFiles)
-        {
-            if (ValidIconName(f) && !referencedIcons.Contains(f)) orphan.Add(f);
-            else if (ValidTemplateName(f) && !referencedTemplates.Contains(f)) orphan.Add(f);
-        }
+
+        var refIcons = (lib.CustomIcons ?? []).Select(i => IconEntryName(i.Sha256)).ToHashSet(StringComparer.Ordinal);
+        var diskIcons = ReadArchiveEntryNames(IconsArchivePath);
+        foreach (var r in refIcons) if (!diskIcons.Contains(r)) missing.Add($"icons:{r}");
+        foreach (var d in diskIcons) if (!refIcons.Contains(d)) orphan.Add($"icons:{d}");
+
+        var refTpls = (lib.Templates ?? []).Select(t => t.FileName).ToHashSet(StringComparer.Ordinal);
+        var diskTpls = ReadArchiveEntryNames(TemplatesArchivePath);
+        foreach (var r in refTpls) if (!diskTpls.Contains(r)) missing.Add($"templates:{r}");
+        foreach (var d in diskTpls) if (!refTpls.Contains(d)) orphan.Add($"templates:{d}");
+
         return (missing.Order().ToArray(), orphan.Order().ToArray());
     }
 
-    public string WriteCustomTemplate(Map template, string id)
+    private static HashSet<string> ReadArchiveEntryNames(string archivePath)
     {
-        EnsureStore();
-        string fileName = TemplateFileName(id);
-        string path = ResolveTemplate(fileName);
-        MapFile.WriteTemplate(path, template, Parent);
-        return fileName;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        if (!File.Exists(archivePath)) return set;
+        using var zip = ZipFile.OpenRead(archivePath);
+        foreach (var e in zip.Entries) set.Add(e.FullName);
+        return set;
     }
 
-    public Map ReadCustomTemplate(string fileName)
+    private int CountManagedEntries() =>
+        RestoreGate.Exists(Folder) ? Directory.EnumerateFileSystemEntries(Folder).Count() : 0;
+
+    private void UpdateArchiveAtomic(string archivePath, Action<Dictionary<string, byte[]>> mutate)
     {
-        string path = ResolveTemplate(fileName);
-        return MapFile.ReadTemplate(path).Map;
+        LocalStoragePath.Require(archivePath);
+        var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (File.Exists(archivePath))
+        {
+            using var zip = ZipFile.OpenRead(archivePath);
+            foreach (var e in zip.Entries)
+            {
+                using var s = e.Open();
+                var buf = new byte[e.Length];
+                s.ReadExactly(buf);
+                map[e.FullName] = buf;
+            }
+        }
+        mutate(map);
+        if (map.Count == 0)
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+            return;
+        }
+        string temp = Path.Combine(Parent, $"{Guid.NewGuid():N}.tmp");
+        LocalStoragePath.Require(temp);
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    foreach (var kv in map.OrderBy(k => k.Key, StringComparer.Ordinal))
+                    {
+                        using var es = zip.CreateEntry(kv.Key, CompressionLevel.NoCompression).Open();
+                        es.Write(kv.Value, 0, kv.Value.Length);
+                    }
+                }
+                output.Flush(true);
+            }
+            File.Move(temp, archivePath, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    public void DeleteCustomTemplate(string fileName)
+    private void RestoreArchiveBytes(string archivePath, byte[]? previousBytes)
     {
-        if (!ValidTemplateName(fileName)) return;
-        string path = ResolveTemplate(fileName);
-        LocalStoragePath.Require(path);
-        if (File.Exists(path)) File.Delete(path);
+        try
+        {
+            if (previousBytes == null)
+            {
+                if (File.Exists(archivePath)) File.Delete(archivePath);
+                return;
+            }
+            string temp = Path.Combine(Parent, $"{Guid.NewGuid():N}.rollback.tmp");
+            File.WriteAllBytes(temp, previousBytes);
+            File.Move(temp, archivePath, overwrite: true);
+        }
+        catch { }
     }
 
     public void RequireSavePath(string path)
@@ -307,7 +360,7 @@ internal sealed class ManagedMaps(string directory)
         if (!Contains(path) || !ValidName(Path.GetFileName(path)))
             throw new InvalidDataException("Ve spravované složce použijte 1 až 60 písmen bez diakritiky, číslic nebo pomlček. Název začněte písmenem nebo číslicí.");
         EnsureStore();
-        if (!File.Exists(path) && Directory.EnumerateFiles(Folder, "*.mmind").Count() >= MapLimit)
-            throw new InvalidDataException($"Spravovaná složka pojme {MapLimit} map. Zvolte soubor mimo ni nebo uvolněte místo.");
+        if (!File.Exists(path) && (Directory.EnumerateFiles(Folder, "*.mmind").Count() >= MapLimit || CountManagedEntries() >= CollectionFileLimit))
+            throw new InvalidDataException($"Spravovaná složka pojme nejvýše {MapLimit} map (celkem {CollectionFileLimit} souborů včetně knihovny). Zvolte soubor mimo ni nebo uvolněte místo.");
     }
 }

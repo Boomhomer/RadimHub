@@ -557,6 +557,18 @@ internal static class Program
             Run("Mastermind MM-GS-04 šablony a plovoucí paleta", MastermindGraphicsStylesTests.RunBlock04TemplatesAndFloatingPalette);
             Run("Mastermind MM-GS-05 Backup V2 s ikonami/šablonami a 200-uzlový výkon", MastermindGraphicsStylesTests.RunBlock05BackupAndPerformance);
         }
+        else if (args.Length >= 1 && args[0] == "--mastermind-gs-rf")
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("MM-RV-01 zachování lokálních stylů při změně motivu", MastermindReviewFixTests.RunRv01PreserveLocalStyles);
+            Run("MM-RV-02 integrita knihovny ikon (128/129, duplicita, rollback, Backup V2)", MastermindReviewFixTests.RunRv02IconStoreIntegrityAndBackup);
+            Run("MM-RV-03 migrace dědění starších v5 map", MastermindReviewFixTests.RunRv03LegacyV5InheritanceMigration);
+            Run("MM-RV-04 a MM-RV-05 vlastní palety/presety a smíšený výběr", MastermindReviewFixTests.RunRv04AndRv05CustomStylesAndMixedSelection);
+            int capIdx = Array.IndexOf(args, "--screenshots");
+            if (capIdx >= 0 && capIdx + 1 < args.Length)
+                Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
+        }
         else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

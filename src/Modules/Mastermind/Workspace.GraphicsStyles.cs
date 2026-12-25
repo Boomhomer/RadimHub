@@ -541,4 +541,8 @@ internal sealed partial class Workspace
             Warn($"Šablonu nelze uložit.\n{ex.Message}");
         }
     }
+
+    internal void ApplyForTest(Map map) => Apply(map);
+    internal void SelectNodesForTest(params Guid[] ids) => SelectNodes(ids);
+    internal void UndoForTest() => Travel(false);
 }

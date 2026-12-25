@@ -131,5 +131,6 @@ Navržené testy: 3 malé mapy (10–25 uzlů, více listů, vztahy a přílohy)
 | Implementace, migrace v6, Backup V2 | DONE (`MM-GS-01` až `MM-GS-05`) |
 | Kvalifikace (`MM-GS`, `MM-NC`, `MM-DS`, `MM-MODEL`) | PASS (18/18, 0 varování, 200 uzlů: 3 ms) |
 | Vydání Mastermind `0.6.0` na `main` a `artifacts/current` | RELEASED (25. 12. 2026) |
+| Review fix `0.6.1` (`MM-GS-RF`, `MM-RV-01` až `MM-RV-06`) | RELEASED (25. 12. 2026, [report](MASTERMIND_0_6_1_REVIEW_FIX.md)) |
 
-**Další krok:** etapa 0.6.0 je uzavřena a vydána.
+**Další krok:** etapa 0.6.0 včetně opravného vydání `0.6.1` je uzavřena a vydána.

@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**25. 12. 2026 · [Mastermind 0.6.1 – Graphics & Styles Review Fix (MM-GS-RF)](MASTERMIND_0_6_1_REVIEW_FIX.md)**
+Mastermind (`RadimHub.Mastermind`) 0.6.0 → **0.6.1** (PATCH za opravy `MM-RV-01` až `MM-RV-06`: výchozí zachování lokálních výjimek při změně motivu, transakční kontejnery `icons.mmassets` a `templates.mmassets` v `managed/maps` kompatibilní s limitem 64 souborů Backup V2 i při 128 ikonách, bezeztrátovou migraci dědění u starších v1–v5 map, správu vlastních palet a presetů uzlů i vztahů, přímé aplikace `StyleOverride` pro smíšený výběr a doplněnou kvalifikaci). Shell 0.15.1, Heritage 1.4.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **25. 12. 2026 · [Mastermind 0.6.0 – Graphics & Styles (MM-GS)](MASTERMIND_0_6_0_PLAN.md)**
 Mastermind (`RadimHub.Mastermind`) 0.5.0 → **0.6.0** (MINOR za knihovnu 48 vektorových ikon a import vlastních PNG ikon, 8 továrních motivů, 6 palet větví, 8 presetů uzlů a 3 presety vztahů, balíčky stylů `.mmstyle.json`, per-property dědění stylů `StyleResolver` napříč všemi strukturami, 8 továrních a vlastní šablony, nefokusovatelnou plovoucí paletu, schéma `.mmind` v6 a rozšíření modulového adaptéru Backup V2 o vlastní ikony a šablony). Shell 0.15.1 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 

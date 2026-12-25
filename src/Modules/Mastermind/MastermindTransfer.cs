@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using RadimHub.Backup;
@@ -9,6 +10,8 @@ public static class MastermindTransfer
 {
     private const string Target = "mastermind.maps";
     private const string LibraryId = "library";
+    private const string IconsId = "icons";
+    private const string TemplatesId = "templates";
     private sealed record Payload(string Storage);
     private static readonly Payload Format = new("maps");
 
@@ -29,16 +32,14 @@ public static class MastermindTransfer
 
     private static void ValidateNames(IReadOnlyCollection<string> names)
     {
-        int maps = 0, templates = 0, icons = 0;
+        int maps = 0;
         foreach (string n in names)
         {
-            if (n == ManagedMaps.Catalogue) continue;
+            if (n is ManagedMaps.Catalogue or ManagedMaps.IconsArchive or ManagedMaps.TemplatesArchive) continue;
             if (ManagedMaps.ValidName(n)) { maps++; continue; }
-            if (ManagedMaps.ValidTemplateName(n)) { templates++; continue; }
-            if (ManagedMaps.ValidIconName(n)) { icons++; continue; }
             throw new InvalidDataException("Spravovaná složka Mastermind obsahuje nepodporované položky.");
         }
-        if (maps > ManagedMaps.MapLimit || templates > ManagedMaps.TemplateLimit || icons > ManagedMaps.IconLimit
+        if (maps > ManagedMaps.MapLimit || names.Count > ManagedMaps.CollectionFileLimit
             || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
             throw new InvalidDataException("Spravovaná složka Mastermind překračuje povolené limity nebo obsahuje duplicity.");
     }
@@ -49,35 +50,58 @@ public static class MastermindTransfer
         var missingMap = library.Maps.FirstOrDefault(e => ManagedMaps.ValidName(e.Path) && !present.Contains(e.Path));
         if (missingMap != null)
             throw new InvalidDataException($"Spravovaná mapa „{missingMap.Name}“ chybí. Vraťte soubor nebo odeberte položku z knihovny.");
-        var missingTemplate = (library.Templates ?? []).FirstOrDefault(t => !present.Contains(t.FileName));
-        if (missingTemplate != null)
-            throw new InvalidDataException($"Spravovaná šablona „{missingTemplate.Name}“ chybí.");
-        var missingIcon = (library.CustomIcons ?? []).FirstOrDefault(i => !present.Contains(ManagedMaps.IconFileName(i.Sha256)));
-        if (missingIcon != null)
-            throw new InvalidDataException($"Vlastní ikona „{missingIcon.Name}“ chybí ve spravovaném úložišti.");
+        if ((library.Templates?.Length ?? 0) > 0 && !present.Contains(ManagedMaps.TemplatesArchive))
+            throw new InvalidDataException("Archiv vlastních šablon Mastermind chybí.");
+        if ((library.CustomIcons?.Length ?? 0) > 0 && !present.Contains(ManagedMaps.IconsArchive))
+            throw new InvalidDataException("Archiv vlastních ikon Mastermind chybí.");
     }
 
     private static string FileId(string name)
     {
         if (name == ManagedMaps.Catalogue) return LibraryId;
+        if (name == ManagedMaps.IconsArchive) return IconsId;
+        if (name == ManagedMaps.TemplatesArchive) return TemplatesId;
         if (ManagedMaps.ValidName(name)) return "m-" + Path.GetFileNameWithoutExtension(name);
-        if (ManagedMaps.ValidTemplateName(name)) return "t-" + name.Substring(2, 32);
-        if (ManagedMaps.ValidIconName(name)) return "i-" + name.Substring(2, 32);
         throw new InvalidDataException("Neplatná položka úložiště Mastermind.");
     }
 
     private static void ValidateManagedFile(string name, Stream input)
     {
-        if (ManagedMaps.ValidIconName(name))
+        if (name == ManagedMaps.IconsArchive)
         {
-            if (input.Length is <= 0 or > CustomIconRef.MaxBytes)
-                throw new InvalidDataException("Neplatná velikost vlastní ikony.");
-            byte[] bytes = new byte[input.Length];
-            input.ReadExactly(bytes);
-            var validated = IconLibrary.LoadAndValidatePng(bytes, "ikona");
-            string expectedPrefix = name.Substring(2, 32);
-            if (!validated.Sha256.StartsWith(expectedPrefix, StringComparison.Ordinal))
-                throw new InvalidDataException("Obsah vlastní ikony neodpovídá jejímu SHA-256.");
+            using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            if (zip.Entries.Count > ManagedMaps.IconLimit)
+                throw new InvalidDataException("Archiv vlastních ikon překračuje povolený počet položek.");
+            foreach (var e in zip.Entries)
+            {
+                if (!e.FullName.EndsWith(".png", StringComparison.Ordinal) || e.FullName.Length != 68
+                    || !AttachmentRules.IsValidSha256(e.FullName[..64])
+                    || e.Length is <= 0 or > CustomIconRef.MaxBytes)
+                    throw new InvalidDataException("Neplatná položka v archivu vlastních ikon.");
+                using var es = e.Open();
+                var bytes = new byte[e.Length];
+                es.ReadExactly(bytes);
+                var validated = IconLibrary.LoadAndValidatePng(bytes, "ikona");
+                if (validated.Sha256 != e.FullName[..64])
+                    throw new InvalidDataException("Obsah vlastní ikony neodpovídá jejímu SHA-256.");
+            }
+            return;
+        }
+        if (name == ManagedMaps.TemplatesArchive)
+        {
+            using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            if (zip.Entries.Count > ManagedMaps.TemplateLimit)
+                throw new InvalidDataException("Archiv vlastních šablon překračuje povolený počet položek.");
+            foreach (var e in zip.Entries)
+            {
+                if (!ManagedMaps.ValidTemplateName(e.FullName) || e.Length is <= 0 or > MapFile.Limit)
+                    throw new InvalidDataException("Neplatná položka v archivu vlastních šablon.");
+                using var es = e.Open();
+                using var ms = new MemoryStream((int)e.Length);
+                es.CopyTo(ms);
+                ms.Position = 0;
+                _ = MapFile.Read(ms);
+            }
             return;
         }
         _ = MapFile.Read(input);
@@ -139,12 +163,10 @@ public static class MastermindTransfer
         public string MemberName(string logicalId)
         {
             if (logicalId == LibraryId) return ManagedMaps.Catalogue;
+            if (logicalId == IconsId) return ManagedMaps.IconsArchive;
+            if (logicalId == TemplatesId) return ManagedMaps.TemplatesArchive;
             if (logicalId.StartsWith("m-", StringComparison.Ordinal) && ManagedMaps.ValidName(logicalId[2..] + ".mmind"))
                 return logicalId[2..] + ".mmind";
-            if (logicalId.StartsWith("t-", StringComparison.Ordinal) && ManagedMaps.ValidTemplateName(logicalId + ".mmtemplate"))
-                return logicalId + ".mmtemplate";
-            if (logicalId.StartsWith("i-", StringComparison.Ordinal) && ManagedMaps.ValidIconName(logicalId + ".png"))
-                return logicalId + ".png";
             throw new InvalidDataException("Neplatná položka zálohy Mastermind.");
         }
 
