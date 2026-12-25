@@ -229,7 +229,7 @@ internal sealed partial class Workspace
         }
         while (themeMenu.Items.Count > 0) themeMenu.Items[0].Dispose();
         void Add(string name, MapTheme theme) => themeMenu.Items.Add(name.Replace("&", "&&"),
-            null, (_, _) => Apply(theme.Apply(Document), true));
+            null, (_, _) => ApplyThemeToDocument(theme));
         foreach (var (name, theme) in MapTheme.BuiltIn) Add(name, theme);
         themeMenu.Items.Add(new ToolStripSeparator());
         foreach (var item in library.Themes) Add(item.Name, item.Theme);

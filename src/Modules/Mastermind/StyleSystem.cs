@@ -316,6 +316,106 @@ internal static class StyleResolver
         return result;
     }
 
+    public static Dictionary<Guid, Style> ResolveInheritedBaseMap(Sheet sheet)
+    {
+        var result = new Dictionary<Guid, Style>(sheet.Nodes.Length);
+        var byId = sheet.Nodes.ToDictionary(n => n.Id);
+        var theme = sheet.Theme ?? MapTheme.Blue;
+        var levelMap = sheet.StyleRules?.Levels?.ToDictionary(l => l.Depth, l => l.Style);
+        var palette = sheet.StyleRules?.Palette;
+
+        var mainBranchOrder = sheet.Nodes
+            .Where(n => n.ParentId == sheet.RootId)
+            .OrderBy(n => n.Order)
+            .Select((n, idx) => (n.Id, idx))
+            .ToDictionary(x => x.Id, x => x.idx);
+
+        var chain = new List<Node>(16);
+        foreach (var node in sheet.Nodes)
+        {
+            chain.Clear();
+            var cur = node;
+            int guard = 0;
+            while (cur != null && guard++ < 260)
+            {
+                chain.Add(cur);
+                cur = cur.ParentId is Guid pid && byId.TryGetValue(pid, out var p) ? p : null;
+            }
+            int depth = chain[^1].Id == sheet.RootId ? chain.Count - 1 : chain.Count;
+
+            Style resolved = node.Id == sheet.RootId
+                ? theme.Root
+                : depth == 1
+                    ? theme.Main
+                    : theme.Topic;
+
+            if (palette != null && palette.Colors.Length > 0 && chain[^1].Id == sheet.RootId && chain.Count >= 2)
+            {
+                var mainBranchNode = chain[^2];
+                if (mainBranchOrder.TryGetValue(mainBranchNode.Id, out int branchIdx))
+                {
+                    int color = palette.Colors[branchIdx % palette.Colors.Length];
+                    if (depth == 1 && palette.ColorMainBranches)
+                    {
+                        resolved = resolved with
+                        {
+                            Fill = color,
+                            Line = color,
+                            Ink = Renderer.IsDarkColor(color) ? 0xffffff : 0x111827
+                        };
+                    }
+                    else if (depth >= 2 && palette.TintSubtopics)
+                    {
+                        resolved = resolved with { Line = color, Border = color };
+                    }
+                }
+            }
+
+            if (levelMap != null && levelMap.TryGetValue(depth, out var levelOv))
+                resolved = levelOv.ApplyTo(resolved);
+
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                if (chain[i].BranchStyle is { IsEmpty: false } bOv)
+                    resolved = bOv.ApplyTo(resolved);
+            }
+
+            result[node.Id] = resolved;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Converts legacy non-inheriting nodes (v1-v5, InheritStyle == false) to InheritStyle = true
+    /// while preserving all explicit visual differences from the current inherited base as LocalStyle.
+    /// </summary>
+    public static Node MigrateLegacyNodeToInherit(Node node, Style currentInheritedBase)
+    {
+        if (node.InheritStyle) return node;
+        var effective = node.LocalStyle != null ? node.LocalStyle.ApplyTo(node.Style) : node.Style;
+        var diff = StyleOverride.Diff(currentInheritedBase, effective);
+        return node with
+        {
+            InheritStyle = true,
+            LocalStyle = diff.IsEmpty ? null : diff
+        };
+    }
+
+    public static Map MigrateLegacyNodes(Map map, IEnumerable<Guid>? subset = null)
+    {
+        var ids = subset?.ToHashSet();
+        if (!map.Nodes.Any(n => !n.InheritStyle && (ids == null || ids.Contains(n.Id))))
+            return map;
+        var baseMap = ResolveInheritedBaseMap(map.Active);
+        return map with
+        {
+            Nodes = map.Nodes.Select(n =>
+                !n.InheritStyle && (ids == null || ids.Contains(n.Id)) && baseMap.TryGetValue(n.Id, out var b)
+                    ? MigrateLegacyNodeToInherit(n, b)
+                    : n).ToArray()
+        };
+    }
+
     public static Style ResolveNode(Sheet sheet, Guid nodeId)
     {
         var all = ResolveSheet(sheet);

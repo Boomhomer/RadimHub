@@ -94,13 +94,13 @@ internal sealed class ManagedMaps(string directory)
         return bytes.Length <= CustomIconRef.MaxBytes && AttachmentRules.ComputeSha256(bytes) == sha256 ? bytes : null;
     }
 
-    public void WriteCustomIcon(CustomIconRef icon)
+    public bool WriteCustomIcon(CustomIconRef icon)
     {
         if (icon.Bytes == null || !icon.Valid) throw new InvalidDataException("Neplatná vlastní ikona.");
         EnsureStore();
         string path = ResolveIcon(icon.Sha256);
         LocalStoragePath.Require(path);
-        if (File.Exists(path)) return;
+        if (File.Exists(path)) return false;
         string temp = Path.Combine(Parent, $"{Guid.NewGuid():N}.tmp");
         LocalStoragePath.Require(temp);
         using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -110,6 +110,7 @@ internal sealed class ManagedMaps(string directory)
             output.Flush(true);
             output.Dispose();
             File.Move(temp, path, true);
+            return true;
         }
         finally { output.Dispose(); if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -120,6 +121,161 @@ internal sealed class ManagedMaps(string directory)
         string path = ResolveIcon(sha256);
         LocalStoragePath.Require(path);
         if (File.Exists(path)) File.Delete(path);
+    }
+
+    public static byte[] ReadValidatedIconFileBytes(string sourceFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(sourceFilePath))
+            throw new InvalidDataException("Nebyla vybrána cesta ke souboru ikony.");
+        LocalStoragePath.Require(sourceFilePath);
+        var info = new FileInfo(sourceFilePath);
+        if (!info.Exists) throw new FileNotFoundException("Soubor ikony neexistuje.", sourceFilePath);
+        if (info.Length <= 0 || info.Length > CustomIconRef.MaxBytes)
+            throw new InvalidDataException($"Vlastní ikona musí být PNG soubor o velikosti nejvýše {CustomIconRef.MaxBytes / 1024} KiB.");
+        return File.ReadAllBytes(sourceFilePath);
+    }
+
+    /// <summary>
+    /// Atomically validates capacity, deduplicates, writes icon file and updates library.json under a single writer lease.
+    /// On catalog write failure, removes only a file newly created by this operation.
+    /// </summary>
+    public Library ImportCustomIconTransactional(
+        byte[] pngBytes,
+        string displayName,
+        Func<IDisposable?>? enterWriter,
+        out LibraryIconEntry entry,
+        out bool deduplicated,
+        Action<Library>? writeLibraryOverride = null)
+    {
+        var validated = IconLibrary.LoadAndValidatePng(pngBytes, displayName);
+        using var lease = enterWriter?.Invoke();
+        EnsureStore();
+        var current = ReadLibrary();
+        var existing = (current.CustomIcons ?? []).FirstOrDefault(i => i.Sha256 == validated.Sha256);
+        if (existing != null)
+        {
+            // Ensure file exists on disk if previously missing, without consuming another capacity slot
+            if (ReadCustomIconBytes(existing.Sha256) == null)
+                WriteCustomIcon(validated);
+            entry = existing;
+            deduplicated = true;
+            return current;
+        }
+
+        if ((current.CustomIcons?.Length ?? 0) >= IconLimit)
+            throw new InvalidDataException($"Knihovna pojme nejvýše {IconLimit} vlastních ikon.");
+
+        entry = new LibraryIconEntry(validated.Sha256, validated.Name, validated.Width, validated.Height);
+        var next = current with { CustomIcons = [.. (current.CustomIcons ?? []), entry] };
+
+        bool createdNewFile = WriteCustomIcon(validated);
+        try
+        {
+            if (writeLibraryOverride != null) writeLibraryOverride(next);
+            else WriteLibrary(next);
+            deduplicated = false;
+            return next;
+        }
+        catch
+        {
+            if (createdNewFile)
+            {
+                try { DeleteCustomIcon(validated.Sha256); } catch { }
+            }
+            throw;
+        }
+    }
+
+    public Library DeleteCustomIconTransactional(string sha256, Func<IDisposable?>? enterWriter)
+    {
+        using var lease = enterWriter?.Invoke();
+        EnsureStore();
+        var current = ReadLibrary();
+        var next = current with
+        {
+            CustomIcons = (current.CustomIcons ?? []).Where(i => i.Sha256 != sha256).ToArray(),
+            FavoriteIcons = (current.FavoriteIcons ?? []).Where(k => k != "custom:" + sha256).ToArray()
+        };
+        WriteLibrary(next);
+        try { DeleteCustomIcon(sha256); } catch { }
+        return next;
+    }
+
+    public Library SaveCustomTemplateTransactional(
+        Map template,
+        string name,
+        string category,
+        Func<IDisposable?>? enterWriter,
+        out LibraryTemplateEntry entry,
+        Action<Library>? writeLibraryOverride = null)
+    {
+        using var lease = enterWriter?.Invoke();
+        EnsureStore();
+        var current = ReadLibrary();
+        if ((current.Templates?.Length ?? 0) >= TemplateLimit)
+            throw new InvalidDataException($"Knihovna pojme nejvýše {TemplateLimit} vlastních šablon.");
+
+        string id = Guid.NewGuid().ToString("N");
+        string fileName = TemplateFileName(id);
+        entry = new LibraryTemplateEntry(id, name, category, fileName, DateTimeOffset.UtcNow);
+        var next = current with { Templates = [.. (current.Templates ?? []), entry] };
+
+        WriteCustomTemplate(template, id);
+        try
+        {
+            if (writeLibraryOverride != null) writeLibraryOverride(next);
+            else WriteLibrary(next);
+            return next;
+        }
+        catch
+        {
+            try { DeleteCustomTemplate(fileName); } catch { }
+            throw;
+        }
+    }
+
+    public Library DeleteCustomTemplateTransactional(string id, string fileName, Func<IDisposable?>? enterWriter)
+    {
+        using var lease = enterWriter?.Invoke();
+        EnsureStore();
+        var current = ReadLibrary();
+        var next = current with
+        {
+            Templates = (current.Templates ?? []).Where(t => t.Id != id).ToArray()
+        };
+        WriteLibrary(next);
+        try { DeleteCustomTemplate(fileName); } catch { }
+        return next;
+    }
+
+    /// <summary>
+    /// Non-destructive diagnostic check for missing or orphaned icon/template files in managed/maps.
+    /// Never deletes user data automatically.
+    /// </summary>
+    public (string[] MissingFiles, string[] OrphanFiles) DiagnoseAssets()
+    {
+        if (!RestoreGate.Exists(Folder)) return ([], []);
+        var lib = ReadLibrary();
+        var diskFiles = Directory.EnumerateFileSystemEntries(Folder)
+            .Select(Path.GetFileName)
+            .Where(n => n != null)
+            .Select(n => n!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var referencedIcons = (lib.CustomIcons ?? []).Select(i => IconFileName(i.Sha256)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var referencedTemplates = (lib.Templates ?? []).Select(t => t.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var missing = new List<string>();
+        foreach (var f in referencedIcons.Concat(referencedTemplates))
+            if (!diskFiles.Contains(f)) missing.Add(f);
+
+        var orphan = new List<string>();
+        foreach (var f in diskFiles)
+        {
+            if (ValidIconName(f) && !referencedIcons.Contains(f)) orphan.Add(f);
+            else if (ValidTemplateName(f) && !referencedTemplates.Contains(f)) orphan.Add(f);
+        }
+        return (missing.Order().ToArray(), orphan.Order().ToArray());
     }
 
     public string WriteCustomTemplate(Map template, string id)
