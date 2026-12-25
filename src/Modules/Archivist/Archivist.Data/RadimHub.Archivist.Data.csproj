@@ -2,7 +2,7 @@
   <!-- AR-03: catalogue, migration and media checks of the Heritage module (ID Archivist), shared with the command line tool. -->
   <PropertyGroup>
     <RootNamespace>RadimHub.Archivist</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>

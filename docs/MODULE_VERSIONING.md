@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**25. 12. 2026 · [Heritage 1.4.0](HERITAGE_1_4_0_PLAN.md)**
+Heritage (`RadimHub.Archivist`) 1.3.0 → **1.4.0** (MINOR za vícestránkové dokumenty: Brožura, Leporelo, Kniha a Vícestránkový dokument, virtualizovaný editor stran/panelů, specializovaný prohlížeč s dvoustranou a rozvinutým pásem leporela, integraci do galerie, vyhledávání, statistik a diagnostiky), `RadimHub.Archivist.Data` 1.2.0 → **1.3.0** (MINOR za `DocumentStructure`, `PageRef`, autoritativní mutace struktury, rozšíření `RecordSchema`, `CatalogSearch` a `CatalogStats`). Shell 0.15.1 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **24. 12. 2026 · [Heritage 1.3.0](HERITAGE_1_3_0_PLAN.md)**
 Heritage (`RadimHub.Archivist`) 1.2.1 → **1.3.0** (MINOR za tónování karet WANTED, odebrání obrázku v editoru a vyčištění prázdných obrazových vazeb v Diagnostice, a revizi zálohování médií R4 s automatickým napojením na Backup V2 Shellu), `RadimHub.Archivist.Data` 1.1.1 → **1.2.0** (MINOR za `ICatalogBackupBridge`, `CatalogBackupMatch`, `MediaBackup.PreparePending`/`CurrentFingerprint` a `MediaStatus.FindArchive`), Shell 0.15.0 → **0.15.1** (PATCH za implementaci `ICatalogBackupBridge` ve `V2Live` a připnutí spárovaných spravovaných archivů proti retenci). `RadimHub.Contracts` (`ModuleApi.Version = 1`), `RadimHub.Backup` a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 
