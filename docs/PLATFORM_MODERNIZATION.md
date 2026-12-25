@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.7 · aktualizace 25. 12. 2026 · S-A1, S-A2 a S-B (S-B1, S-B2, S-B3) dokončeny · čeká na nezávislé review S-B a schválení S-D1**  
+**Revize 0.8 · aktualizace 25. 12. 2026 · S-A1, S-A2, S-B a S-B-REVIEW-FIX (SB-RV-01 až SB-RV-03) dokončeny · čeká na opakované nezávislé review a schválení S-D1**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.7 uzavírá **implementační etapu S-B** (checkpointy **S-B1**: `PLAT-F01` + `PLAT-F04`, **S-B2**: `PLAT-F02`, **S-B3**: `PLAT-F03` + `PLAT-F05` + `PLAT-F09`). Všechny uvedené testy a měření představují **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nebyly měněny. **S-D1** a **S-D2** vyžadují samostatné schválení po nezávislém review S-B.
+> Aktualizace revize 0.8 doplňuje **opravnou etapu S-B-REVIEW-FIX** nad commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nálezy `SB-RV-01`, `SB-RV-02`, `SB-RV-03` po nezávislém review S-B s verdiktem `CONDITIONAL GO`). Všechny uvedené testy představují **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nebyly měněny. **S-D1** a **S-D2** vyžadují samostatné schválení.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -670,11 +670,30 @@ dotnet build tests\RadimHub.Tests\RadimHub.Tests.csproj -c Release
 #### Vedlejší pozorování z profilování (mimo rozsah S-B, evidováno pro informaci)
 - Při rychlém přepnutí ze Synapse na jiný modul ještě **před** dokončením prvního asynchronního otevření katalogu (`ExplorerWorkspace.InitializeAsync` + `OverviewSection.ShowSnapshot`) byl v syntetickém stress harnessu (`Sa2Bench` s `Opacity=0` a `Application.DoEvents` smyčkou) pozorován ojedinělý `Win32Exception (1400)` v `ExplorerWorkspace.OnVisibleChanged -> Control.CreateHandle`. Po dokončení inicializace katalogu proběhlo všech 20 přepnutí i 5 cyklů zavření/znovuotevření bez chyby. Evidováno k prověření při budoucí údržbě Synapse/S-D2, není měněno mimo rozsah S-B.
 
+### 13.4 Opravná etapa S-B-REVIEW-FIX (`SB-RV-01` až `SB-RV-03`, 25. 12. 2026)
+
+Nad referenčním commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nezávislé review S-B: `CONDITIONAL GO`) byly uzavřeny všechny tři nálezy:
+
+| Nález | Priorita | Příčina | Oprava a dotčené komponenty | Stav |
+| --- | --- | --- | --- | --- |
+| **`SB-RV-01`** | **P0** | Kontrola aktivních úloh v `MainForm.RunShutdownPhaseAAsync` nebyla atomická vůči registraci nových úloh (`Start`/`StartTracked`) mezi asynchronním ukládáním/rozhodováním a `TaskService.StopAsync`; nově zahájená kritická záloha Backup V2 mohla být následně zrušena nebo mohlo dojít k zahození konceptů. | Do `src/RadimHub.Core/TaskService.cs` přidána atomická primitiva `TryEnterShutdown(out WorkInfo[] activeTasks, Func<WorkInfo, bool>? shouldBlock)` + `AbortShutdownAdmission()` + `IsStopping` pod existujícím zámkem `_gate`. V `src/RadimHub.Shell/MainForm.cs` zaveden krok **A4**: nejprve atomicky ověří neexistenci aktivních/dokončovaných úloh a zapečetí příjem nových úloh (`_stopping = true`), teprve poté (po kontrole blokátorů) případně zahodí koncepty (`DiscardDirtyEditors`) a přejde do nevratné fáze B. Během asynchronního ukládání (A2/A3) zůstává příjem úloh otevřený; při pozdně vzniklé kritické úloze se tato úloha nikdy nezruší, koncepty se nezahodí a příjem úloh zůstane otevřený. Při odmítnutí nebo výjimce `AbortShutdownAdmission()` obnoví plný provoz. | **OPRAVENO** |
+| **`SB-RV-02`** | **P1** | Příznak `_closing` se v `MainForm.ClosingAsync` nastavoval až po `RunShutdownPhaseAAsync`, takže opakovaný `Close()` nebo `ExitFromTray()` během asynchronního ukládání či otevřeného dialogu mohl spustit druhou kontrolní fázi A. | V `src/RadimHub.Shell/MainForm.cs` zaveden explicitní stavový automat `ShutdownState` (`Idle`, `PreparingPhaseA`, `WaitingForTasks`, `ShuttingDownPhaseB`, `ShutdownFailedRetryable`, `ReadyToDispose`) nastavený na `PreparingPhaseA` před prvním `await`/dialogem. Duplicitní `Close()` i souběžný `ExitFromTray()` během `PreparingPhaseA` se bezpečně ignorují; během `ShuttingDownPhaseB` se sloučí do `_closeRetryRequested`; výjimka ve fázi A zaručeně odemkne stav i `TaskService` a zobrazí hlášku; `EnsureWindowVisibleForShutdown()` umožňuje zobrazení dialogu/hlášky během `PreparingPhaseA` bez otevření `RestoreWindow()` externím akcím; řízený restart `CloseWithoutSavingAsync()` odmítne souběh během aktivní fáze A a v klidu přeskočí fázi A. | **OPRAVENO** |
+| **`SB-RV-03`** | **P1** | Izolovaná reprodukce s `Control.CheckForIllegalCrossThreadCalls = true` a sledováním `SynchronizationContext.Current` **prokázala, že `Win32Exception (1400)` vznikala výhradně v měřicím harnessu `Sa2Bench`**, který používal `form.Show()` + těsnou smyčku `Application.DoEvents()` **bez `Application.Run()`**. `Application.DoEvents()` v .NET WinForms odinstalovával `WindowsFormsSynchronizationContext` zpět na základní `SynchronizationContext` (ThreadPool), takže pokračování `ExplorerWorkspace.RefreshAsync` po `await Task.Run` běželo na worker vlákně a vytvářelo Win32 HWNDs z cizího vlákna. V reálné produkční smyčce `Application.Run(form)` zůstává `WindowsFormsSynchronizationContext` trvale aktivní – všech 120 rychlých 15ms přepnutí i všechny životní cykly Synapse prošly bez jediné cross-thread nebo Win32 chyby. | **Produkční kód Synapse ponechán beze zbytečných zásahů** (příčina prokázána v měřicím harnessu). Do `tests/RadimHub.Tests/PlatformSb3Tests.cs` přidány 2 nové trvalé regresní testy v reálné smyčce `Application.Run` s `Control.CheckForIllegalCrossThreadCalls = true` (`SB-RV-03.1`, `SB-RV-03.2`), pokrývající všech 7 požadovaných scénářů: okamžité přepnutí během inicializace, 48 rychlých přepnutí, zavření záložky během inicializace, zrušení inicializace, znovuotevření, ukončení Shellu během inicializace a ověření `0` uniklých `ComboLBox` HWND. | **VYSVĚTLENO A OVĚŘENO (chyba harnessu, produkce čistá)** |
+
+#### Autorské ověření S-B-REVIEW-FIX (Release `win-x64`, 0 chyb, 0 varování)
+| Sada | Výsledek | Rozsah |
+| --- | --- | --- |
+| `RadimHub.Tests --plat-sb1` | **PASS (16/16)** | Všech 9 původních S-B1 testů + 3 deterministické `SB-RV-01` (kritická úloha při async ukládání, Backup V2 při volbě zahodit koncepty bez jejich zahození, atomická bariéra `TryEnterShutdown`/`AbortShutdownAdmission` + hranice přechodu) + 4 deterministické `SB-RV-02` (dvojité zavření při async save i v dialogu, souběžný `ExitFromTray`, výjimka ve fázi A + obnova, řízený restart `CloseWithoutSavingAsync`) |
+| `RadimHub.Tests --plat-sb3` | **PASS (7/7)** | Všech 5 původních S-B3 testů (`TasksDialog`, `0` klidových layout/paint stavové lišty, návrat Mastermindu `< 150 ms`, Synapse `0` `ComboLBox` úniků) + 2 nové `SB-RV-03` testy v reálné smyčce `Application.Run` s `CheckForIllegalCrossThreadCalls = true` (všech 7 scénářů životního cyklu Synapse) |
+| `RadimHub.Tests` (výchozí headless) | **PASS (81/81)** | Plná regrese `TaskService`, `ModuleHost`, `LifecycleTests`, `RN-02.1`, `Backup V2`, `Storage`, `Core` |
+| `RadimHub.Tests --plat-sb2` / `ImageProcessing` / `Archivist` | **Převzato z S-B2/S-B3** | Oprava `S-B-REVIEW-FIX` se nedotkla obrazového enginu, `Archivist` ani `Mastermind` |
+| `RadimHub.Restore.Tests` (plná mnohaminutová sada) / manuální GUI testy se schránkou a fokusem | **NOT RUN** | `RadimHub.Restore` nebyl měněn; řízený restart `CloseWithoutSavingAsync` a ochrana kritických úloh ověřeny v `--plat-sb1` a výchozím headless běhu |
+
 ---
 
-## 14. Stav předání – po S-B (25. 12. 2026)
+## 14. Stav předání – po S-B-REVIEW-FIX (25. 12. 2026)
 
 - **S-A1 (`1f7dead`), S-A2 (`0081d18`):** **HOTOVO**.
-- **S-B (`PLAT-F01` až `PLAT-F05`, `PLAT-F09`):** **HOTOVO** na větvi `feature/platform-modernization` (checkpointy **S-B1** `fb3170e`, **S-B2** `c28b2a5`, **S-B3** v tomto commitu). Veškeré testy a měření jsou **autorské ověření**, nikoli nezávislé review.
-- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED** (čekají na nezávislé review S-B a schválení uživatele).
-- **Autorský verdikt k připravenosti na nezávislé review S-B a navazující S-D1:** **`GO`** (všechny schválené položky `PLAT-F01`–`PLAT-F05` a obě cílené položky `PLAT-F09` jsou implementovány, deterministicky ověřeny v Release `win-x64` s 0 varováními, bez změn kontraktů, verzí, `main`, `artifacts/current` ani ostrých dat). Nezahajovat S-D1 bez nezávislého review a souhlasu uživatele.
+- **S-B (`fb3170e`, `c28b2a5`, `78e1ab1`) + S-B-REVIEW-FIX (`SB-RV-01` až `SB-RV-03` v tomto commitu):** **HOTOVO** na větvi `feature/platform-modernization`. Veškeré testy a měření jsou **autorské ověření**, nikoli nezávislé review.
+- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED** (čekají na závěrečné nezávislé review S-B-REVIEW-FIX a schválení uživatele).
+- **Autorský verdikt k připravenosti na nezávislé review a navazující S-D1:** **`GO`** (všechny tři nálezy `SB-RV-01`–`SB-RV-03` jsou vyřešeny a deterministicky ověřeny v Release `win-x64` s 0 varováními, všechny výkonnostní i funkční výsledky S-B zachovány; bez změn kontraktů, verzí, `main`, `artifacts/current` ani ostrých dat). Nezahajovat S-D1 bez nezávislého review a souhlasu uživatele.

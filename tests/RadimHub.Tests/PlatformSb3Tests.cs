@@ -35,6 +35,8 @@ internal static class PlatformSb3Tests
         run("SB3-F05.1: Idle status bar performs 0 layouts and 0 paints while active task progress updates smoothly", TestIdleStatusBarZeroRepaints);
         run("SB3-F09.1: Mastermind tab return preserves state/selection/dirty/resize and stays fast (<150 ms)", TestMastermindReturnPreservesState);
         run("SB3-F09.2: Synapse 5x CloseAsync/reopen leaks 0 ComboLBox HWNDs and keeps USER handles bounded", TestSynapseCloseReopenHandleStability);
+        run("SB-RV-03.1: Synapse immediate & rapid switching during catalog init in real Application.Run (CheckCrossThread=true)", TestRv03SynapseRapidSwitchInRealLoop);
+        run("SB-RV-03.2: Synapse close during init, reopen, cancel init, and Shell shutdown during init (real Application.Run)", TestRv03SynapseCloseCancelReopenAndShutdown);
         if (!string.IsNullOrWhiteSpace(screenshotDir))
         {
             run("SB3-F03.Visual: Capture TasksDialog screenshots (Light/Dark, standard & compact)", () =>
@@ -334,6 +336,166 @@ internal static class PlatformSb3Tests
             tasks.Dispose();
         }
         finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    // -------------------------------------------------------------------------
+    // SB-RV-03: Synapse lifecycle during catalog initialization under REAL Application.Run
+    // with Control.CheckForIllegalCrossThreadCalls = true (distinguishing production from DoEvents harness).
+    // -------------------------------------------------------------------------
+
+    private static void TestRv03SynapseRapidSwitchInRealLoop()
+    {
+        bool prevCheck = Control.CheckForIllegalCrossThreadCalls;
+        Control.CheckForIllegalCrossThreadCalls = true;
+        string root = CreateTempRoot();
+        Exception? failure = null;
+        try
+        {
+            var (form, host, tasks) = BuildShell(root);
+            string[] mods = ["XmlFeedExplorer", "Archivist", "ImageConverter", "ArchiveTool"];
+            using var stepTimer = new System.Windows.Forms.Timer { Interval = 20 };
+            int step = 0;
+            const int totalSteps = 48; // 12 rapid cycles across all 4 modules while Synapse initializes asynchronously
+            bool sawCrossThread = false;
+
+            void OnFirstChance(object? _, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+            {
+                if (e.Exception is System.ComponentModel.Win32Exception w32 && w32.NativeErrorCode == 1400)
+                    failure ??= w32;
+                else if (e.Exception is InvalidOperationException ioe &&
+                    (ioe.Message.Contains("vlákn", StringComparison.OrdinalIgnoreCase) ||
+                     ioe.Message.Contains("cross-thread", StringComparison.OrdinalIgnoreCase)))
+                {
+                    sawCrossThread = true;
+                    failure ??= ioe;
+                }
+            }
+
+            AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+            try
+            {
+                form.Shown += (_, _) =>
+                {
+                    // Immediately open Synapse and switch away on the very next call before catalog init finishes
+                    form.OpenModule("XmlFeedExplorer");
+                    form.OpenModule("Archivist");
+                    stepTimer.Start();
+                };
+                stepTimer.Tick += (_, _) =>
+                {
+                    if (failure is not null || step >= totalSteps)
+                    {
+                        stepTimer.Stop();
+                        form.Close();
+                        return;
+                    }
+                    try
+                    {
+                        form.OpenModule(mods[step % mods.Length]);
+                        step++;
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                        stepTimer.Stop();
+                        form.Close();
+                    }
+                };
+                Application.Run(form);
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+                host.Dispose();
+                tasks.Dispose();
+            }
+
+            Check(!sawCrossThread, $"Cross-thread UI violation in real Application.Run: {failure}");
+            Check(failure is null, $"Unexpected exception during rapid Synapse switching in real Application.Run: {failure}");
+            Check(step == totalSteps, $"Expected all {totalSteps} rapid switches to complete, got {step}");
+        }
+        finally
+        {
+            Control.CheckForIllegalCrossThreadCalls = prevCheck;
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    private static void TestRv03SynapseCloseCancelReopenAndShutdown()
+    {
+        bool prevCheck = Control.CheckForIllegalCrossThreadCalls;
+        Control.CheckForIllegalCrossThreadCalls = true;
+        string root = CreateTempRoot();
+        Exception? failure = null;
+        try
+        {
+            // Scenario A: Close tab during init -> Cancel init if busy -> Reopen -> Close cleanly -> 0 leaked ComboLBox
+            var (form, host, tasks) = BuildShell(root);
+            int lboxBefore = CountComboLBoxWindows();
+
+            form.Shown += async (_, _) =>
+            {
+                try
+                {
+                    form.OpenModule("XmlFeedExplorer");
+                    var closeDuringInit = await host.CloseAsync("XmlFeedExplorer");
+                    if (!closeDuringInit.Closed)
+                    {
+                        foreach (var w in tasks.Snapshot.Where(x => x.ModuleId == "XmlFeedExplorer" && x.State == WorkState.Running))
+                            tasks.Cancel(w.Id);
+                        var sw = Stopwatch.StartNew();
+                        while (tasks.Snapshot.Any(x => x.ModuleId == "XmlFeedExplorer" && x.State == WorkState.Running) && sw.ElapsedMilliseconds < 8000)
+                            await Task.Delay(25);
+                        closeDuringInit = await host.CloseAsync("XmlFeedExplorer");
+                        Check(closeDuringInit.Closed, $"Synapse close after canceling init failed: {closeDuringInit.Reason}");
+                    }
+                    form.ShowHome();
+
+                    form.OpenModule("XmlFeedExplorer");
+                    var swReopen = Stopwatch.StartNew();
+                    while (tasks.Snapshot.Any(x => x.ModuleId == "XmlFeedExplorer" && x.State == WorkState.Running) && swReopen.ElapsedMilliseconds < 10000)
+                        await Task.Delay(25);
+                    var screen = host.Open("XmlFeedExplorer");
+                    Check(!screen.IsDisposed && screen.IsHandleCreated, "Reopened Synapse workspace must have a valid handle");
+
+                    var close2 = await host.CloseAsync("XmlFeedExplorer");
+                    Check(close2.Closed, $"Reopened Synapse close failed: {close2.Reason}");
+                    form.ShowHome();
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { form.Close(); }
+            };
+            Application.Run(form);
+            host.Dispose();
+            tasks.Dispose();
+            Check(failure is null, $"SB-RV-03 Scenario A failed: {failure}");
+
+            GC.Collect(2, GCCollectionMode.Forced, true); GC.WaitForPendingFinalizers(); GC.Collect(2, GCCollectionMode.Forced, true);
+            int lboxAfter = CountComboLBoxWindows();
+            Check(lboxAfter - lboxBefore == 0, $"Leaked ComboLBox HWNDs after cancel/reopen: before={lboxBefore}, after={lboxAfter}");
+
+            // Scenario B: Close Shell (MainForm.Close()) immediately during Synapse initialization
+            var (form2, host2, tasks2) = BuildShell(root);
+            form2.Shown += (_, _) =>
+            {
+                try
+                {
+                    form2.OpenModule("XmlFeedExplorer");
+                    form2.Close();
+                }
+                catch (Exception ex) { failure = ex; form2.Close(); }
+            };
+            Application.Run(form2);
+            host2.Dispose();
+            tasks2.Dispose();
+            Check(failure is null, $"SB-RV-03 Scenario B (Shell close during Synapse init) failed: {failure}");
+            Check(form2.IsDisposed, "Shell must dispose cleanly when closed during Synapse initialization");
+        }
+        finally
+        {
+            Control.CheckForIllegalCrossThreadCalls = prevCheck;
+            try { Directory.Delete(root, true); } catch { }
+        }
     }
 
     internal static void CaptureTasksDialogScreenshots(string directory)

@@ -22,6 +22,8 @@ public sealed class TaskService : ITaskService, IDisposable
     private bool _stopping;
     /// <summary>Monotonically increasing revision incremented on every task creation, progress change, cancellation, or completion.</summary>
     public long Version => Volatile.Read(ref _version);
+    /// <summary>True once shutdown task-admission closure has been acquired.</summary>
+    public bool IsStopping { get { lock (_gate) return _stopping; } }
     public IReadOnlyList<WorkInfo> Snapshot
     { get { lock (_gate) return _entries.Values.Select(entry => entry.Info).ToArray(); } }
     public bool IsQuiescent
@@ -209,6 +211,39 @@ public sealed class TaskService : ITaskService, IDisposable
             if (dispose) entry.Cancellation.Dispose();
         }
     }
+    /// <summary>
+    /// Atomically closes new task admission for an imminent application shutdown if no blocking active tasks exist (SB-RV-01).
+    /// Checked and sealed under the same lock as <see cref="Start"/>/<see cref="StartTracked"/> so no task (such as a scheduled
+    /// Backup V2 run) can register between the check and shutdown transition.
+    /// </summary>
+    public bool TryEnterShutdown(out WorkInfo[] activeTasks, Func<WorkInfo, bool>? shouldBlock = null)
+    {
+        lock (_gate)
+        {
+            WorkInfo[] active = _entries.Values
+                .Where(entry => !entry.Finished || (entry.CancellationRequested && !entry.CancellationFinished.Task.IsCompleted))
+                .Select(entry => entry.Info)
+                .ToArray();
+            WorkInfo[] blocking = shouldBlock is null ? active : active.Where(shouldBlock).ToArray();
+            if (blocking.Length > 0)
+            {
+                activeTasks = blocking;
+                return false;
+            }
+            _stopping = true;
+            activeTasks = [];
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Reopens task admission if a prepared shutdown is aborted before irreversible Phase B begins (SB-RV-01).
+    /// </summary>
+    public void AbortShutdownAdmission()
+    {
+        lock (_gate) _stopping = false;
+    }
+
     public async Task<bool> StopAsync(TimeSpan timeout)
     {
         Entry[] request;

@@ -44,7 +44,18 @@ public sealed class MainForm : Form
     internal TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(2);
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal LoginStartup? LoginStartup { get; set; }
-    private bool _waitingForTasksToClose;
+    private enum ShutdownState
+    {
+        Idle,
+        PreparingPhaseA,
+        WaitingForTasks,
+        ShuttingDownPhaseB,
+        ShutdownFailedRetryable,
+        ReadyToDispose
+    }
+
+    private ShutdownState _shutdownState = ShutdownState.Idle;
+    private bool _waitingForTasksToClose => _shutdownState == ShutdownState.WaitingForTasks;
     private CancellationTokenSource? _waitCloseCts;
     private string? _stickyNotice;
     private bool _stickyNoticeWarning;
@@ -193,7 +204,8 @@ public sealed class MainForm : Form
 
     internal bool RestoreWindow()
     {
-        if (_closing || IsDisposed || Disposing) return false;
+        if (_closing || _shutdownState is ShutdownState.PreparingPhaseA or ShutdownState.ShuttingDownPhaseB or ShutdownState.ReadyToDispose ||
+            IsDisposed || Disposing) return false;
         _startHidden = false;
         if (WindowState == FormWindowState.Minimized) WindowState = _restoreState;
         if (!Visible) Show();
@@ -201,8 +213,28 @@ public sealed class MainForm : Form
         return Enabled && IsWindowEnabled(Handle);
     }
 
+    private void EnsureWindowVisibleForShutdown()
+    {
+        if (IsDisposed || Disposing) return;
+        _startHidden = false;
+        if (WindowState == FormWindowState.Minimized) WindowState = _restoreState;
+        if (!Visible) Show();
+        Activate();
+    }
+
     private void ExitFromTray()
     {
+        if (_shutdownState is ShutdownState.PreparingPhaseA or ShutdownState.ShuttingDownPhaseB)
+        {
+            try
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = _restoreState;
+                if (!Visible) Show();
+                Activate();
+            }
+            catch { }
+            return;
+        }
         if (!RestoreWindow()) return;
         _exitRequested = true;
         try { Close(); }
@@ -649,8 +681,8 @@ public sealed class MainForm : Form
 
     internal void CancelWaitingToClose()
     {
-        if (!_waitingForTasksToClose) return;
-        _waitingForTasksToClose = false;
+        if (_shutdownState != ShutdownState.WaitingForTasks) return;
+        _shutdownState = ShutdownState.Idle;
         _waitCloseCts?.Cancel();
         _waitCloseCts?.Dispose();
         _waitCloseCts = null;
@@ -759,8 +791,10 @@ public sealed class MainForm : Form
     /// </summary>
     internal Task<bool> CloseWithoutSavingAsync()
     {
-        if (_canClose) return Task.FromResult(true);
-        if (_closing || IsDisposed) return Task.FromResult(false);
+        if (_canClose || _shutdownState == ShutdownState.ReadyToDispose) return Task.FromResult(true);
+        if (_closing || _shutdownState is ShutdownState.PreparingPhaseA or ShutdownState.ShuttingDownPhaseB || IsDisposed)
+            return Task.FromResult(false);
+        if (_shutdownState == ShutdownState.WaitingForTasks) CancelWaitingToClose();
         var completion = _closeWithoutSaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Close();
         return completion.Task;
@@ -768,46 +802,83 @@ public sealed class MainForm : Form
 
     private async void ClosingAsync(object? sender, FormClosingEventArgs e)
     {
-        if (_canClose) return;
+        if (_canClose || _shutdownState == ShutdownState.ReadyToDispose) return;
         e.Cancel = true;
-        if (_closing) { _closeRetryRequested = true; return; }
+
+        // SB-RV-02: re-entrancy guard before any await or prompt.
+        // While preparing Phase A, ignore duplicate close requests so dialogs/saves never double-fire.
+        if (_shutdownState == ShutdownState.PreparingPhaseA) return;
+        // While Phase B is actively draining, coalesce a retry request in case Phase B times out.
+        if (_shutdownState == ShutdownState.ShuttingDownPhaseB || _closing) { _closeRetryRequested = true; return; }
+
         if (_tray.Close && e.CloseReason == CloseReason.UserClosing && !_exitRequested &&
-            !_shutdownRequested && _closeWithoutSaving is null && !_waitingForTasksToClose)
+            _shutdownState == ShutdownState.Idle && _closeWithoutSaving is null)
         {
             Hide();
             return;
         }
-        if (_waitingForTasksToClose)
+        if (_shutdownState == ShutdownState.WaitingForTasks)
         {
             CancelWaitingToClose();
         }
 
-        // Phase A (PLAT-F01): non-destructive checks and user decisions BEFORE irreversible shutdown.
-        if (_closeWithoutSaving is null && !_shutdownRequested)
+        bool admissionSealed = false;
+        // Phase A (PLAT-F01 / SB-RV-01 / SB-RV-02): non-destructive checks and user decisions BEFORE irreversible shutdown.
+        if (_closeWithoutSaving is null && _shutdownState == ShutdownState.Idle)
         {
-            if (ShutdownPlan is { } plan)
+            _shutdownState = ShutdownState.PreparingPhaseA;
+            _closing = true;
+            try
             {
-                if (!await RunShutdownPhaseAAsync(plan))
+                if (ShutdownPlan is { } plan)
                 {
-                    _exitRequested = false;
-                    return;
+                    (bool proceed, admissionSealed) = await RunShutdownPhaseAAsync(plan);
+                    if (!proceed)
+                    {
+                        if (admissionSealed) { _tasks.AbortShutdownAdmission(); admissionSealed = false; }
+                        if (_shutdownState == ShutdownState.PreparingPhaseA) _shutdownState = ShutdownState.Idle;
+                        _closing = false;
+                        _exitRequested = false;
+                        return;
+                    }
+                }
+                else
+                {
+                    if (_settings is not null && !_settings.ConfirmDraft())
+                    {
+                        _shutdownState = ShutdownState.Idle;
+                        _closing = false;
+                        _exitRequested = false;
+                        return;
+                    }
+                    if (PrepareEditorsClose is { } prepare && await prepare() is { } reason)
+                    {
+                        _shutdownState = ShutdownState.Idle;
+                        _closing = false;
+                        _exitRequested = false;
+                        RestoreWindow();
+                        ShowStickyNotice(reason, warning: true);
+                        return;
+                    }
                 }
             }
-            else
+            catch (Exception exception)
             {
-                if (_settings is not null && !_settings.ConfirmDraft()) { _exitRequested = false; return; }
-                if (PrepareEditorsClose is { } prepare && await prepare() is { } reason)
-                {
-                    _exitRequested = false;
-                    RestoreWindow();
-                    ShowStickyNotice(reason, warning: true);
-                    return;
-                }
+                System.Diagnostics.Debug.WriteLine(exception);
+                if (admissionSealed) { _tasks.AbortShutdownAdmission(); admissionSealed = false; }
+                _shutdownState = ShutdownState.Idle;
+                _closing = false;
+                _exitRequested = false;
+                string err = "Příprava ukončení selhala: " + exception.Message;
+                try { RestoreWindow(); ShowStickyNotice(err, warning: true); ShutdownPlan?.NotifyRefusal(err); }
+                catch { }
+                return;
             }
         }
 
-        // Phase B (PLAT-F01): managed shutdown with guaranteed flag recovery and reliable retry.
+        // Phase B (PLAT-F01): irreversible managed shutdown with guaranteed flag recovery and reliable retry.
         ClearStickyNotice();
+        _shutdownState = ShutdownState.ShuttingDownPhaseB;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         // MEM-02: notes typed on Home are saved even when the Memoir tab was never opened (the host stops opened modules only).
@@ -828,6 +899,7 @@ public sealed class MainForm : Form
                 _closeWithoutSaving?.TrySetResult(false);
                 _closeWithoutSaving = null;
                 // Always reset _closing and Enabled before UI updates so a retry Close() can never be permanently trapped.
+                _shutdownState = ShutdownState.ShutdownFailedRetryable;
                 _closing = false;
                 Enabled = true;
                 _workspace.Enabled = false;
@@ -857,13 +929,15 @@ public sealed class MainForm : Form
                 _home.Data.Stop();
                 _host.Dispose(); _tasks.Dispose();
                 _canClose = true;
+                _shutdownState = ShutdownState.ReadyToDispose;
+                _closing = false;
                 BeginInvoke((Action)Close); // Let the current canceled FormClosing finish first.
                 _closeWithoutSaving?.TrySetResult(true);
             }
         }
     }
 
-    private async Task<bool> RunShutdownPhaseAAsync(ShellShutdownPlan plan)
+    private async Task<(bool Proceed, bool AdmissionSealed)> RunShutdownPhaseAAsync(ShellShutdownPlan plan)
     {
         // Step A1: non-destructive check of active TaskService jobs and blocking module dialogs/operations.
         WorkInfo[] running = _tasks.Snapshot.Where(w => w.State == WorkState.Running).ToArray();
@@ -874,17 +948,17 @@ public sealed class MainForm : Form
         if (running.Length > 0 || blockers.Count > 0)
         {
             bool hasCritical = running.Any(ShellShutdownPlan.IsCriticalTask);
-            RestoreWindow();
+            EnsureWindowVisibleForShutdown();
             ShutdownWorkChoice choice = plan.ChooseWorkAction(new ShutdownWorkPrompt(running, blockers, hasCritical));
             if (choice == ShutdownWorkChoice.KeepWorking)
             {
                 ShowStickyNotice("Ukončení odloženo – můžete pokračovat v práci.", warning: false);
-                return false;
+                return (false, false);
             }
             if (choice == ShutdownWorkChoice.WaitForCompletion)
             {
                 StartWaitForWorkThenClose(plan);
-                return false;
+                return (false, false);
             }
             if (choice == ShutdownWorkChoice.CancelAndExit)
             {
@@ -893,7 +967,7 @@ public sealed class MainForm : Form
                     string refusal = "Kritický zápis nebo otevřené blokující okno nelze násilně přerušit. Počkejte na dokončení.";
                     ShowStickyNotice(refusal, warning: true);
                     plan.NotifyRefusal(refusal);
-                    return false;
+                    return (false, false);
                 }
                 foreach (WorkInfo work in running) _tasks.Cancel(work.Id);
                 ShowStickyNotice("Ruším běžící úlohy před ukončením…", warning: false, durationMs: 0);
@@ -902,71 +976,95 @@ public sealed class MainForm : Form
                     _tasks.Snapshot.Any(w => w.State == WorkState.Running))
                 {
                     await Task.Delay(50);
-                    if (IsDisposed) return false;
+                    if (IsDisposed) return (false, false);
                 }
                 if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
                 {
                     string stillRunning = "Některé úlohy se ještě bezpečně ukončují. Počkejte na jejich doběh a ukončete RadimNexus znovu.";
                     ShowStickyNotice(stillRunning, warning: true);
                     plan.NotifyRefusal(stillRunning);
-                    return false;
+                    return (false, false);
                 }
                 ClearStickyNotice();
             }
         }
 
         // Step A2: flush auto-saved stores (Memoir tab + Home, Prism working draft, Synapse workspace) before any discard decision.
-        if (_settings is not null && !_settings.ConfirmDraft()) return false;
+        // Task admission stays open here so async save routines can execute normally.
+        if (_settings is not null && !_settings.ConfirmDraft()) return (false, false);
         if (await plan.FlushAutoSavedAsync() is { } autoErr)
         {
-            RestoreWindow();
+            EnsureWindowVisibleForShutdown();
             ShowStickyNotice(autoErr, warning: true);
             plan.NotifyRefusal(autoErr);
-            return false;
+            return (false, false);
         }
 
         // Step A3: inspect all interactive unsaved editors non-destructively in one unified decision.
+        bool discardPending = false;
         IReadOnlyList<string> dirty = plan.InspectDirtyEditors();
         if (dirty.Count > 0)
         {
-            RestoreWindow();
+            EnsureWindowVisibleForShutdown();
             ShutdownDraftChoice draftChoice = plan.ChooseDraftAction(new ShutdownDraftPrompt(dirty));
             if (draftChoice == ShutdownDraftChoice.KeepWorking)
             {
                 ShowStickyNotice("Ukončení zrušeno – neuložené změny zůstávají zachovány.", warning: false);
-                return false;
+                return (false, false);
             }
             if (draftChoice == ShutdownDraftChoice.SaveAllAndExit)
             {
                 if (await plan.SaveDirtyEditorsAsync() is { } saveErr)
                 {
-                    RestoreWindow();
+                    EnsureWindowVisibleForShutdown();
                     ShowStickyNotice(saveErr, warning: true);
                     plan.NotifyRefusal(saveErr);
-                    return false;
+                    return (false, false);
                 }
             }
             else if (draftChoice == ShutdownDraftChoice.DiscardAllAndExit)
             {
-                // Re-verify no new running work or critical operation started while the prompt was shown.
-                if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
-                {
-                    string busyErr = "Během potvrzení začala nová operace. Neuložené změny nebyly zahozeny; ukončete RadimNexus po jejím dokončení.";
-                    ShowStickyNotice(busyErr, warning: true);
-                    plan.NotifyRefusal(busyErr);
-                    return false;
-                }
-                plan.DiscardDirtyEditors();
+                // Do NOT discard yet! Defer until Step A4 atomically seals task admission.
+                discardPending = true;
             }
         }
 
-        return true;
+        // Step A4 (SB-RV-01): atomically check for any newly started tasks and seal TaskService admission
+        // BEFORE discarding drafts or transitioning to irreversible Phase B.
+        if (!_tasks.TryEnterShutdown(out WorkInfo[] lateTasks))
+        {
+            bool lateCritical = lateTasks.Any(ShellShutdownPlan.IsCriticalTask);
+            string lateErr = lateCritical
+                ? "Během přípravy ukončení začala kritická operace (zálohování nebo obnova) a nelze ji automaticky přerušit. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení."
+                : "Během přípravy ukončení začala nová úloha. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení.";
+            EnsureWindowVisibleForShutdown();
+            ShowStickyNotice(lateErr, warning: true);
+            plan.NotifyRefusal(lateErr);
+            return (false, false);
+        }
+
+        // Verify no synchronous UI blocker appeared while sealing admission.
+        if (plan.CheckBlockers().Count > 0 || _settings?.IsBusy == true)
+        {
+            _tasks.AbortShutdownAdmission();
+            string blockerErr = "Během přípravy ukončení se otevřelo blokující okno nebo operace. Neuložené změny zůstávají zachovány.";
+            EnsureWindowVisibleForShutdown();
+            ShowStickyNotice(blockerErr, warning: true);
+            plan.NotifyRefusal(blockerErr);
+            return (false, false);
+        }
+
+        // Admission is now atomically closed with 0 running tasks and 0 blockers: safe to discard drafts if requested.
+        if (discardPending)
+            plan.DiscardDirtyEditors();
+
+        return (true, true);
     }
 
     private async void StartWaitForWorkThenClose(ShellShutdownPlan plan)
     {
         CancelWaitingToClose();
-        _waitingForTasksToClose = true;
+        _shutdownState = ShutdownState.WaitingForTasks;
         var cts = _waitCloseCts = new CancellationTokenSource();
         ShowStickyNotice("Čekám na dokončení běžících úloh před ukončením…", warning: false, durationMs: 0);
         try
@@ -977,7 +1075,7 @@ public sealed class MainForm : Form
                 bool anyBlocker = plan.CheckBlockers().Count > 0 || _settings?.IsBusy == true;
                 if (!anyRunning && !anyBlocker)
                 {
-                    _waitingForTasksToClose = false;
+                    _shutdownState = ShutdownState.Idle;
                     _waitCloseCts = null;
                     cts.Dispose();
                     ClearStickyNotice();

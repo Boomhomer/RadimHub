@@ -31,6 +31,13 @@ internal static partial class PlatformSbTests
         run("S-B1 F01: exit from System Tray respects active work prompt", F01SystemTrayExit);
         run("S-B1 F04: real Singularity ZIP operations report accurate StartTracked WorkResult", F04SingularityStartTracked);
         run("S-B1 F04: real Prism ImageBatchTaskService operations report accurate StartTracked WorkResult", F04PrismStartTracked);
+        run("SB-RV-01.1: critical task starting during async editor save is never canceled and blocks shutdown", SbRv01CriticalTaskDuringAsyncSave);
+        run("SB-RV-01.2: Backup V2 starting during draft Discard decision prevents discarding drafts", SbRv01BackupDuringDraftDiscard);
+        run("SB-RV-01.3: task registration at exact shutdown transition is atomically refused and refusal reopens admission", SbRv01AtomicAdmissionBoundaryAndReopen);
+        run("SB-RV-02.1: double Close() during async save and open draft dialog does not duplicate Phase A", SbRv02DoubleCloseDuringSaveAndPrompt);
+        run("SB-RV-02.2: concurrent System Tray Exit during Phase A is safely ignored", SbRv02ConcurrentTrayExitDuringPhaseA);
+        run("SB-RV-02.3: exception in Phase A resets state cleanly and allows subsequent Close()", SbRv02ExceptionInPhaseARecovers);
+        run("SB-RV-02.4: controlled restart CloseWithoutSavingAsync skips Phase A and rejects during active Phase A", SbRv02ControlledRestart);
     }
 
     private static void Check(bool cond, string msg = "S-B assertion failed")
@@ -79,6 +86,21 @@ internal static partial class PlatformSbTests
         form.Opacity = 0;
         form.ShutdownTimeout = TimeSpan.FromMilliseconds(400);
         return form;
+    }
+
+    private static (MainForm form, ModuleHost host, TaskService tasks, string links) BuildShell(string root)
+    {
+        var form = CreateOffscreenShell(root, out var host, out var tasks, out var links,
+            out _, out _, out _, out _, out _, out _, out _);
+        return (form, host, tasks, links);
+    }
+
+    private static void ShowOffscreen(MainForm form)
+    {
+        bool shown = false;
+        form.Shown += (_, _) => shown = true;
+        form.Show();
+        Pump(() => shown);
     }
 
     private sealed class TempDir : IDisposable
@@ -516,5 +538,472 @@ internal static partial class PlatformSbTests
             Check(snap3.State == WorkState.Completed, $"Published Prism item with late cancel must stay Completed, got {snap3.State}");
         else
             Check(snap3.State == WorkState.Canceled, $"Pre-publish canceled Prism batch must be Canceled, got {snap3.State}");
+    }
+
+    // -------------------------------------------------------------------------
+    // SB-RV-01: Atomic shutdown admission gate over TaskService (P0)
+    // -------------------------------------------------------------------------
+
+    private static void SbRv01CriticalTaskDuringAsyncSave()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        using var critGate = new ManualResetEventSlim();
+        using var critStarted = new ManualResetEventSlim();
+        bool critWasCanceled = false;
+        Guid critId = Guid.Empty;
+        string? refusal = null;
+        int saveCalls = 0;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+            InspectDirtyEditors = () => saveCalls == 0 ? ["Heritage"] : [],
+            SaveDirtyEditorsAsync = async () =>
+            {
+                saveCalls++;
+                // Deterministically start a critical Backup V2 task while async editor save is in flight
+                await Task.Yield();
+                critId = tasks.StartTracked(BackupComponentIds.Shell, "Automatická záloha Backup V2", (ct, _) =>
+                {
+                    critStarted.Set();
+                    try
+                    {
+                        critGate.Wait(ct);
+                        return Task.FromResult(new WorkResult(WorkState.Completed, "Záloha V2 uložena."));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        critWasCanceled = true;
+                        return Task.FromResult(new WorkResult(WorkState.Canceled, "Zrušeno"));
+                    }
+                });
+                critStarted.Wait(5000);
+                return null;
+            },
+            DiscardDirtyEditors = () => throw new InvalidOperationException("Discard must not be called on SaveAllAndExit"),
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ => ShutdownDraftChoice.SaveAllAndExit,
+            NotifyRefusal = msg => refusal = msg
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => refusal is not null);
+
+            Check(!form.IsDisposed, "Form must remain open when critical task started during async save");
+            Check(!tasks.IsStopping, "TaskService admission must remain open after refusal");
+            Check(!critWasCanceled, "Critical Backup V2 task MUST NOT be canceled");
+            Check(tasks.Snapshot.Single(w => w.Id == critId).State == WorkState.Running, "Critical task must still be running");
+            Check(refusal!.Contains("kritická operace"), $"Expected critical refusal text, got '{refusal}'");
+
+            // Refusal must still allow registering a regular task
+            Guid extraId = tasks.Start("ImageConverter", "Běžná úloha po odmítnutí", (_, _) => Task.CompletedTask);
+            tasks.WaitForCompletionAsync(extraId).GetAwaiter().GetResult();
+
+            // Completing the critical task allows clean close afterward
+            critGate.Set();
+            tasks.WaitForCompletionAsync(critId).GetAwaiter().GetResult();
+            Check(tasks.Snapshot.Single(w => w.Id == critId).State == WorkState.Completed, "Critical task must finish Completed");
+
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+        finally
+        {
+            critGate.Set();
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv01BackupDuringDraftDiscard()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        using var backupGate = new ManualResetEventSlim();
+        using var backupStarted = new ManualResetEventSlim();
+        bool backupCanceled = false;
+        Guid backupId = Guid.Empty;
+        int discardCalls = 0;
+        string? refusal = null;
+        bool triggerBackupInPrompt = true;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+            InspectDirtyEditors = () => ["Mastermind", "Kalendář"],
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () => discardCalls++,
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ =>
+            {
+                if (triggerBackupInPrompt)
+                {
+                    triggerBackupInPrompt = false;
+                    // Scheduled automatic backup starts while user is deciding in the draft prompt
+                    backupId = tasks.StartTracked(BackupComponentIds.Shell, "Naplánovaná záloha Backup V2", (ct, _) =>
+                    {
+                        backupStarted.Set();
+                        try
+                        {
+                            backupGate.Wait(ct);
+                            return Task.FromResult(new WorkResult(WorkState.Completed, "OK"));
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            backupCanceled = true;
+                            return Task.FromResult(new WorkResult(WorkState.Canceled, "Zrušeno"));
+                        }
+                    });
+                    backupStarted.Wait(5000);
+                }
+                return ShutdownDraftChoice.DiscardAllAndExit;
+            },
+            NotifyRefusal = msg => refusal = msg
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => refusal is not null);
+
+            Check(!form.IsDisposed, "Form must stay open when Backup V2 starts during draft decision");
+            Check(discardCalls == 0, $"Drafts MUST NOT be discarded when Backup V2 started (discardCalls={discardCalls})");
+            Check(!backupCanceled, "Scheduled Backup V2 MUST NOT be canceled");
+            Check(!tasks.IsStopping, "Task admission must stay open after refusal");
+
+            // After Backup V2 finishes, retrying Close() discards and exits cleanly
+            backupGate.Set();
+            tasks.WaitForCompletionAsync(backupId).GetAwaiter().GetResult();
+            Check(tasks.Snapshot.Single(w => w.Id == backupId).State == WorkState.Completed, "Backup V2 must complete cleanly");
+
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(discardCalls == 1, $"Drafts should be discarded exactly once on clean retry (got {discardCalls})");
+        }
+        finally
+        {
+            backupGate.Set();
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv01AtomicAdmissionBoundaryAndReopen()
+    {
+        // 1) Unit-level atomic barrier test on TaskService.TryEnterShutdown vs concurrent Start
+        using (var ts = new TaskService())
+        {
+            using var gate = new ManualResetEventSlim();
+            using var started = new ManualResetEventSlim();
+            Guid id = ts.Start(BackupComponentIds.Shell, "Kritický zápis", (ct, _) => { started.Set(); gate.Wait(ct); return Task.CompletedTask; });
+            started.Wait(5000);
+
+            Check(!ts.TryEnterShutdown(out var active) && active.Length == 1 && active[0].Id == id,
+                "TryEnterShutdown must fail while active task exists");
+            Check(!ts.IsStopping, "Failed TryEnterShutdown must leave admission open");
+
+            gate.Set();
+            ts.WaitForCompletionAsync(id).GetAwaiter().GetResult();
+
+            Check(ts.TryEnterShutdown(out var none) && none.Length == 0 && ts.IsStopping,
+                "TryEnterShutdown must atomically seal admission when quiescent");
+
+            bool refused = false;
+            try { ts.Start("ArchiveTool", "Pozdní úloha", (_, _) => Task.CompletedTask); }
+            catch (InvalidOperationException) { refused = true; }
+            Check(refused, "Task registration after TryEnterShutdown must throw InvalidOperationException");
+
+            // AbortShutdownAdmission reopens registration cleanly
+            ts.AbortShutdownAdmission();
+            Check(!ts.IsStopping, "AbortShutdownAdmission must reopen admission");
+            Guid afterId = ts.Start("ArchiveTool", "Úloha po zrušení ukončení", (_, _) => Task.CompletedTask);
+            ts.WaitForCompletionAsync(afterId).GetAwaiter().GetResult();
+        }
+
+        // 2) Shell integration: task registration attempt right at the transition boundary (after Step A4 seal) is refused
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        bool lateTaskRejectedAtBoundary = false;
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+            InspectDirtyEditors = () => ["Mastermind"],
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () =>
+            {
+                // At DiscardDirtyEditors, Step A4 has already atomically sealed TaskService admission!
+                Check(tasks.IsStopping, "TaskService admission must already be sealed before DiscardDirtyEditors");
+                try { tasks.Start(BackupComponentIds.Shell, "Souběžná záloha na hranici", (_, _) => Task.CompletedTask); }
+                catch (InvalidOperationException) { lateTaskRejectedAtBoundary = true; }
+            },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ => ShutdownDraftChoice.DiscardAllAndExit,
+            NotifyRefusal = _ => { }
+        };
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(lateTaskRejectedAtBoundary, "Concurrent task at exact transition boundary must be rejected atomically");
+        }
+        finally
+        {
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SB-RV-02: Re-entrant Close() state machine (P1)
+    // -------------------------------------------------------------------------
+
+    private static void SbRv02DoubleCloseDuringSaveAndPrompt()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        var flushGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int flushCalls = 0, promptCalls = 0, saveCalls = 0;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () =>
+            {
+                flushCalls++;
+                return flushGate.Task;
+            },
+            InspectDirtyEditors = () => ["Kalendář"],
+            ChooseDraftAction = _ =>
+            {
+                promptCalls++;
+                // Trigger duplicate Close() while inside confirmation dialog!
+                form.Close();
+                form.Close();
+                return ShutdownDraftChoice.SaveAllAndExit;
+            },
+            SaveDirtyEditorsAsync = () =>
+            {
+                saveCalls++;
+                return saveGate.Task;
+            },
+            DiscardDirtyEditors = () => throw new InvalidOperationException("Must not discard"),
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            NotifyRefusal = _ => { }
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            // First close enters PreparingPhaseA and awaits FlushAutoSavedAsync
+            form.Close();
+            Pump(() => flushCalls == 1);
+
+            // Fire duplicate Close() requests during FlushAutoSavedAsync
+            form.Close();
+            form.Close();
+            Application.DoEvents();
+            Check(flushCalls == 1, $"Duplicate Close() during FlushAutoSavedAsync must be ignored (flushCalls={flushCalls})");
+
+            // Release flush -> enters ChooseDraftAction (which itself calls Close() twice) -> enters SaveDirtyEditorsAsync
+            flushGate.SetResult(null);
+            Pump(() => saveCalls == 1);
+            Check(promptCalls == 1, $"Duplicate Close() during draft dialog must be ignored (promptCalls={promptCalls})");
+
+            // Fire duplicate Close() during SaveDirtyEditorsAsync
+            form.Close();
+            Application.DoEvents();
+            Check(saveCalls == 1, $"Duplicate Close() during SaveDirtyEditorsAsync must be ignored (saveCalls={saveCalls})");
+
+            // Finish save -> clean shutdown
+            saveGate.SetResult(null);
+            Pump(() => form.IsDisposed);
+            Check(flushCalls == 1 && promptCalls == 1 && saveCalls == 1, "Phase A steps must run exactly once");
+        }
+        finally
+        {
+            flushGate.TrySetResult(null);
+            saveGate.TrySetResult(null);
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv02ConcurrentTrayExitDuringPhaseA()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        var flushGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int flushCalls = 0, promptCalls = 0;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => { flushCalls++; return flushGate.Task; },
+            InspectDirtyEditors = () => ["Mastermind"],
+            ChooseDraftAction = _ => { promptCalls++; return ShutdownDraftChoice.KeepWorking; },
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () => { },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            NotifyRefusal = _ => { }
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => flushCalls == 1);
+
+            // Simulate concurrent System Tray "Ukončit RadimNexus" while Phase A is awaiting flush
+            var exitFromTray = typeof(MainForm).GetMethod("ExitFromTray",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            exitFromTray.Invoke(form, null);
+            Application.DoEvents();
+            Check(flushCalls == 1, $"Concurrent ExitFromTray during Phase A must not re-enter (flushCalls={flushCalls})");
+
+            // First attempt declines (KeepWorking)
+            flushGate.SetResult(null);
+            var closingField = typeof(MainForm).GetField("_closing",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Pump(() => promptCalls == 1 && !(bool)closingField.GetValue(form)!);
+            Application.DoEvents();
+            Check(!form.IsDisposed, "Form must remain open after KeepWorking");
+
+            // Subsequent close with clean editors succeeds!
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = () => [],
+                FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+                InspectDirtyEditors = () => [],
+                SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+                DiscardDirtyEditors = () => { },
+                ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+                ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+                NotifyRefusal = _ => { }
+            };
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+        finally
+        {
+            flushGate.TrySetResult(null);
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv02ExceptionInPhaseARecovers()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        bool shouldThrow = true;
+        string? refusal = null;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = async () =>
+            {
+                await Task.Yield();
+                if (shouldThrow) throw new InvalidOperationException("Simulovaná chyba přípravy");
+                return null;
+            },
+            InspectDirtyEditors = () => [],
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () => { },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+            NotifyRefusal = msg => refusal = msg
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => refusal is not null);
+            Application.DoEvents();
+
+            Check(!form.IsDisposed, "Form must remain alive after Phase A exception");
+            Check(!tasks.IsStopping, "TaskService admission must remain open after Phase A exception");
+            var closingField = typeof(MainForm).GetField("_closing",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Check((bool)closingField.GetValue(form)! == false, "_closing must be reset to false after Phase A exception");
+
+            // Subsequent close succeeds cleanly
+            shouldThrow = false;
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+        finally
+        {
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv02ControlledRestart()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        var flushGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int phaseACalls = 0;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => { phaseACalls++; return flushGate.Task; },
+            InspectDirtyEditors = () => ["Mastermind"],
+            ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () => { },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            NotifyRefusal = _ => { }
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            // 1) While Phase A is active, CloseWithoutSavingAsync must return false (no concurrent shutdown)
+            form.Close();
+            Pump(() => phaseACalls == 1);
+            var blockedRestart = form.CloseWithoutSavingAsync();
+            Check(blockedRestart.IsCompleted && !blockedRestart.Result,
+                "CloseWithoutSavingAsync must return false while Phase A is already active");
+
+            // Finish Phase A with KeepWorking
+            flushGate.SetResult(null);
+            var closingField = typeof(MainForm).GetField("_closing",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Pump(() => !(bool)closingField.GetValue(form)!);
+
+            // 2) Now CloseWithoutSavingAsync skips Phase A (no prompt!) and completes with true
+            int callsBefore = phaseACalls;
+            var restartTask = form.CloseWithoutSavingAsync();
+            Pump(() => restartTask.IsCompleted && form.IsDisposed);
+            Check(restartTask.Result, "Controlled restart CloseWithoutSavingAsync must succeed");
+            Check(phaseACalls == callsBefore, "Controlled restart must skip Phase A prompts");
+        }
+        finally
+        {
+            flushGate.TrySetResult(null);
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
     }
 }
