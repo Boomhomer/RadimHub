@@ -1,11 +1,19 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Schválený směr, revize 0.2 · schváleno uživatelem 19. 12. 2026 · etapa nezahájena**  
+**Revize 0.3 · aktualizace 25. 12. 2026 · původní směr schválen 19. 12. 2026 · S-A1 připraven, etapa nezahájena**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Schválen je směr, pořadí a struktura etapy 3. Není to doklad zjištěných vad, kvalifikace ani schválených verzí. Audit kódu ani testy dosud neproběhly. Etapa se nezahajuje před vydáním Archivistu 1.0.0; S-A2 a každý implementační blok vyžadují samostatný souhlas s rozsahem a rozpočtem.
+> Aktualizace plánu reflektuje stav `main` k 25. 12. 2026, nikoli výsledek S-A1 ani novou kvalifikaci. Podmínka vydání Heritage 1.0.0 a Mastermindu 0.5.0 je splněna; úplná regrese RadimHubu není v předání 0.5.0 doložena. S-A1 je nejbližší krok, bez sestavení. S-A2 a každý implementační blok nadále vyžadují samostatný souhlas s rozsahem a rozpočtem; nezahajovat automaticky.
 
-## 0. Změny oproti revizi 0.1
+## 0. Změny revize 0.3 oproti revizi 0.2
+
+- Výchozí stav: Shell 0.15.1, Core 0.7.0, Contracts 0.3.0, Heritage 1.4.0, Mastermind 0.6.1 a Singularity 1.0.0 na `main` (zdrojové verze, nikoli ověření lokálního `artifacts/current`).
+- S-A1 již nečeká na vydání uvedených modulů. Chybějící důkaz úplné regrese zůstává podmínkou S-A2; nový rozsah ověření nebo výjimku schválí uživatel.
+- KEEP pro již zavedené základy: ADX, System Tray, Backup V2, TaskService/StartTracked, optimalizaci Prismu, Heritage R4 a Mastermind `library.mmpack`. Audit posuzuje jen mezery, reálné konzumenty a integrační rizika; KEEP není důkaz kvalifikace všech cest.
+- Odstraněna zastaralá cílová verze Shell 0.14.0; předběžně 0.16.0 při MINOR změně, 0.15.2 při PATCH, nebo bez vydání při nulové změně. 1.0.0 výhradně podle § 7 a schválení.
+- Odděleny budoucí produktové etapy a Design Kit od PLAT; nezakládají povinné rozšíření Shellu.
+
+### Historické změny revize 0.2 oproti revizi 0.1
 
 | Oblast | Revize 0.1 | Revize 0.2 |
 | --- | --- | --- |
@@ -38,28 +46,31 @@ RadimHub je hobby projekt pro jednoho uživatele. Rozhodující jsou užitek, be
 
 ### 2.1 Podklady
 
-Čteno 19. 12. 2026, pouze čtením, bez sestavení:
+Aktualizace 25. 12. 2026, čtení GitHubu, bez sestavení a testů; výchozí `main` na `851e77e`. Ověřené verze přímo z dostupných csproj (Shell, Core, Contracts, Mastermind); zbývající uvedené verze a výsledky dle [MODULE_VERSIONING](MODULE_VERSIONING.md), [INDEX](INDEX.md), vydávacích dokumentů a vybraných zdrojových souborů. S-A1 provede úplnou inventuru.
 
-- `main` na `cb4ef95` (záznam vydání Mastermindu 0.4.0): [ROADMAP.md](https://github.com/Boomhomer/RadimHub/blob/main/docs/ROADMAP.md), [AGENTS.md](https://github.com/Boomhomer/RadimHub/blob/main/AGENTS.md).
-- `feature/archivist-audit` na `517ac49`: [ARCHIVIST_ROADMAP.md](https://github.com/Boomhomer/RadimHub/blob/feature/archivist-audit/docs/ARCHIVIST_ROADMAP.md).
+### 2.2 Aktuální výchozí stav a rozhodnutí o již realizovaných funkcích
 
-### 2.2 Ověřená fakta
-
-| Tvrzení | Stav | Zdroj |
+| Oblast | Doložený stav | Dopad na PLAT |
 | --- | --- | --- |
-| Shell 0.13.0, Core 0.6.0, Contracts 0.2.0 | Ověřeno v csproj | `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts` |
-| Tabulka verzí v ROADMAP (Shell 0.6.1) je historický základ 11. 12. 2026, nikoli aktuální stav | Ověřeno | ROADMAP, „Historický základ 11. 12. 2026“; autoritativní jsou csproj |
-| Calendar 0.8.0, Mastermind 0.4.0, Prism 0.10.0, ImageProcessing 0.3.0 vydány | Podle ROADMAP; csproj ověří S-A1 | ROADMAP, aktuální stav |
-| Mastermind: plošná regrese naplánována před 0.5.0 | Ověřeno | ROADMAP, MM-DS |
-| TaskService existuje | Ověřeno | `src/RadimHub.Core/TaskService.cs` |
-| Backup V2 je jediný systém záloh; ADX a System Tray vydány | Ověřeno | ROADMAP, SPB-V2-CLEANUP, RH-071 |
-| Limit 64 souborů | Upřesněno: jde o plochý adresář `CollectionSnapshot` v Restore (např. Prism `assets/blobs`). Nezaměňovat s V1 `BackupFormat.ComponentCount = 64` (komponent) | BACKUP_FORMAT_V2_05, BACKUP_FORMAT_V2_07B_FINAL, `BackupFormat.cs` |
-| Archivist: AR-00 až AR-05a hotovy na syntetických datech, AR-05a čeká na review, AR-05b až AR-09 neschváleny, R1/R2 pracovní předpoklad | Ověřeno na `517ac49` | ARCHIVIST_ROADMAP.md |
-| Další volné RH-ID | RH-082 (pro tuto etapu se nepoužije) | ROADMAP |
+| Shell / Core / Contracts | 0.15.1 / 0.7.0 / 0.3.0; Module API v1 dle [verzování](MODULE_VERSIONING.md) | Základ pro audit, nevytvářet novou infrastrukturu bez nálezu |
+| TaskService | Existuje, `TaskService.StartTracked` v kódu; `ITaskService.StartTracked`, `WorkResult` zavedeny při AR-09 | KEEP infrastrukturu; S-B posoudí pokrytí, cancel/commit a životní cyklus |
+| Domů, nastavení, InfoCenter, tray | [ADX](ADX_03.md), [SET](SETTINGS_MODERNIZATION.md), [System Tray](SYSTEM_TRAY_RH071.md) vydány | KEEP; žádný nový redesign ani duplicita těchto funkcí |
+| Prism 0.10.0 / ImageProcessing 0.3.0 | [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md), PF-01 zrychleno o 61,2–71,9 % | KEEP; měřit regresi dotčené společné cesty, nikoli znovu optimalizovat editor |
+| Heritage 1.4.0 / Data 1.3.0 | [AR-09](ARCHIVIST_AR09.md) vydáno, [1.4.0](HERITAGE_1_4_0_PLAN.md) vícestránkové dokumenty | KEEP modely, editory a vlastníky dat; zohlednit pracovní koncepty, více stran, paměť a původní média |
+| Heritage 1.3.0, R4 | [HER-13-02](HERITAGE_1_3_0_PLAN.md): Shell zálohuje katalog v Backup V2; Heritage zálohuje originály samostatně, `ICatalogBackupBridge` spojuje dvojici a chrání spárované archivy proti retenci | KEEP rozdělení odpovědnosti; ověřit hranice a obnovitelnost, žádná druhá záloha katalogu ani nové kopírování originálů |
+| Mastermind 0.5.0–0.6.1 | [MM-NC](MASTERMIND_NODE_CONTENT.md), [MM-GS](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF](MASTERMIND_0_6_1_REVIEW_FIX.md) | KEEP schéma v6, styly a modulové úložiště; posoudit neuložené dokumenty a bezpečnou deaktivaci/obnovu |
+| Mastermind a Backup V2 | `ManagedMaps.cs` a `MastermindTransfer.cs`: `library.mmpack`, migrace a kontrola starších záloh; report dokládá headless round-trip 63 map + 128 ikon + 32 šablon = 64 souborů | KEEP limit i modulový kontejner; nevracet se k dvojici `*.mmassets`, neměnit formát V2 ani limit bez nového doloženého blokátoru |
+| Singularity 1.0.0 / ArchiveProcessing 1.0.0 | [AT-C](SINGULARITY_AT_C.md), vlastní dlouhé úlohy a žurnál zotavení | Posoudit bezpečné zavření a přerušení vedle Prismu, zachovat žurnál |
+| Calendar 0.8.0, Memoir 0.1.1 | Vydáno podle ROADMAP a INDEX; Memoir již má Backup V2 a připnuté poznámky na Domů | KEEP; zohlednit editace a existující integrační cesty |
+| Backup V2 | Jediný systém, [CLEANUP](SPB_V2_CLEANUP.md) vydán; limit 64 souborů se týká `CollectionSnapshot`, nikoli komponent V1 | KEEP; rozlišit historická pozorování a nevyřešené případy (§ 2.3) |
+| Kvalifikace | [MM-NC § 8](MASTERMIND_NODE_CONTENT.md#8-final--release-050-20-12-2026--released) uvádí cílené sady, ne úplnou regresi RadimHubu; [HER-14](HERITAGE_1_4_0_PLAN.md) rovněž nedokládá úplnou závěrečnou regresi a některé fyzické testy | NEOVĚŘENO – bez automatického PASS či opakování starých testů; S-A1 navrhne způsob uzavření mezery |
+| Design Kit | [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) návrh, bez implementace | Samostatný produktový plán, první konzument Memoir 0.2.0 nebo Mastermind 0.9.0; není branou PLAT |
+
+KEEP znamená převzít zavedené chování a neopakovat implementaci; neznamená nezávislé ověření ani uzavření neznámých vad. Historické výjimky a NOT RUN zůstávají platné v příslušných dokumentech.
 
 ### 2.3 Evidované otevřené položky převzaté do etapy 3
 
-S-A1 je převezme a ověří jejich aktuální stav; nezakládá je znovu.
+S-A1 je převezme a ověří jejich aktuální stav; nezakládá je znovu. U starých nálezů Backup V2 jsou v ROADMAP vedle historických otevřených záznamů uvedeny i interní opravy (Q04-F03, G07-OBS01). Ani starý stav OPEN, ani autorské FIXED nepřebírat bez ověření konečné cesty a rozhodnutí o uzavření. U P-06 a R09-F01/R08-F01 zohlednit vydanou automatiku, retenci, obnovu a provozní dokumentaci; nepředpokládat nutnost nové implementace.
 
 | Položka | Oblast | Cílový blok |
 | --- | --- | --- |
@@ -77,16 +88,16 @@ S-A1 je převezme a ověří jejich aktuální stav; nezakládá je znovu.
 | Synapse a oblíbené Pathfinderu bez bezpečného čtecího rozhraní (RN-03.1) | Shell/Integration | S-A posoudit |
 | PF-01 – vyřešeno v Prismu 0.10.0 (zrychlení 61,2–71,9 %) | Prism | Zachovat, nereimplementovat |
 
-## 3. Pořadí realizace (schváleno 19. 12. 2026)
+## 3. Pořadí realizace (aktualizace 25. 12. 2026)
 
-1. **Archivist až do vydání 1.0.0 – nejvyšší priorita.** Etapy AR-05b až AR-09 se schvalují postupně podle vlastního plánu Archivistu. Nutné integrační opravy společné infrastruktury řešit v příslušné etapě Archivistu, ne v etapě 3.
-2. **Mastermind 0.5.0 včetně úplné regrese.** Výsledek regrese slouží jako kvalifikovaný výchozí stav a seznam známých selhání pro S-A2.
-3. **S-A – audit** nad čistým `main` po vydání Archivistu 1.0.0 a Mastermindu 0.5.0: S-A1 statická inventura, S-A2 výchozí měření.
-4. **Schválené implementační bloky S-B, S-C, S-D1** podle skutečných výsledků auditu; bez nálezu se blok vynechá.
-5. **S-D2 – závěrečná kvalifikace a vydání.**
-6. **Vydání Shellu: 1.0.0 při splnění podmínek § 7, jinak 0.14.0.**
+1. **Heritage 1.0.0** – vydáno 20. 12., nyní 1.4.0: milník splněn.
+2. **Mastermind 0.5.0** – vydáno 20. 12., nyní 0.6.1: milník verze splněn, úplná regrese celého RadimHubu pro původní bránu nedoložena.
+3. **S-A1 – aktuální priorita:** statická inventura na aktuálním čistém `main`, bez buildů a změn kódu. Zkontrolovat rozsah dosavadních testů, známé a nedoložené výsledky a navrhnout přiměřený způsob doplnění regresního základu na současných verzích.
+4. **S-A2 – výchozí měření:** po S-A1, schválení rozpočtu a doložení původní regresní podmínky nebo explicitním rozhodnutí uživatele o její náhradě/výjimce. Historický 0.5.0 bez důvodu znovu nesestavovat.
+5. **S-B, S-C, S-D1:** jen samostatně schválené bloky podle CHANGE / KEEP / DEFER.
+6. **S-D2:** nezávislé review, jedna závěrečná úplná regrese a izolovaný kandidát. Vydání Shellu dle § 7.
 
-Etapa 3 nemění kontrakty, na kterých souběžně pracuje Archivist nebo Mastermind. Do vydání Archivistu 1.0.0 se nic z tohoto dokumentu nezahajuje.
+PLAT má nyní přednost před novými velkými produktovými etapami. Plány Mastermind 0.7–0.9, Heritage (další vydání), Memoir 0.2–0.5 a Design Kit zůstávají samostatné a nejsou součástí tohoto rozsahu. Design Kit připraví první skutečný konzument ve své etapě; nevytvářet kvůli němu samostatnou povinnou infrastrukturu Shellu. Bez souhlasu žádný souběžný vývoj ani změna kontraktů.
 
 ## 4. Priority
 
@@ -119,7 +130,7 @@ Implementačních bloků (S-B, S-C, S-D1) je nejvýše 3–4 včetně případn�
 - Projekty, skutečné verze z csproj, veřejné kontrakty, závislosti, vlastníci dat a konfigurací, služby a jejich konzumenti.
 - Aktuální stav položek z § 2.3; nezakládat duplicitní epiky ani ID.
 - Životní cyklus modulů podle kódu: inicializace, registrace, aktivace, deaktivace, návrat, uvolnění zdrojů, zavření, obnovení profilu.
-- Persistence, Backup V2, Restore, Storage, Profiles a Integration včetně externích dat, transakčních hranic a rozpracovaných editorů; začlenění Archivistu 1.0.0 a jeho AR-07.
+- Persistence, Backup V2, Restore, Storage, Profiles a Integration včetně externích dat, transakčních hranic a rozpracovaných editorů; začlenění Heritage 1.4.0 (AR-07, HER-13/R4, HER-14) a Mastermind 0.6.1 (storage/restore).
 - TaskService, Controls, VisualIdentity, ImageProcessing, ImageDownloading, FileNaming, logování a diagnostika. Identifikovat konkrétní opakování, nikoli pouze podobné názvy.
 - Verze .NET a závislostí; případný upgrade doložit a schválit samostatně. Žádné hromadné upgrady.
 - Inventura testů a návrh rozpočtu S-A2 a S-D2.
@@ -130,7 +141,7 @@ Implementačních bloků (S-B, S-C, S-D1) je nejvýše 3–4 včetně případn�
 
 ### 5.2 S-A2 – výchozí měření (nutné, samostatný souhlas)
 
-- Spustit až po S-A1 a po úplné regresi Mastermindu 0.5.0. Známá selhání z regrese převzít jako výchozí seznam.
+- Spustit až po S-A1 a doložení regresní podmínky dle § 3, případně schváleném náhradním rozsahu či výjimce. Převzít pouze doložená známá selhání a platné výsledky; nová měření provádět na aktuální revizi.
 - Měřit Shell a reprezentativní moduly: studený a teplý start, první otevření, návrat, paměť po opakovaném přepínání, GDI/USER objekty a handly, odezva při dlouhé úloze.
 - Rozsah a čas podle návrhu z S-A1 a schválení dle AGENTS.md § 0 bod 4.
 
@@ -167,11 +178,11 @@ Shell a životní cyklus:
 
 ### 5.5 S-D1 – data, bezpečné výstupy a obnovitelnost (P0 při doložené vadě)
 
-- Ověřit, co záloha skutečně obsahuje u všech vydaných modulů včetně Archivistu 1.0.0, a že přehled odpovídá realitě; rozlišit spravovaná data, dokumenty mimo profil, externí originály, regenerovatelnou cache a nastavení.
-- Převzít výsledek AR-07, neopakovat jeho implementaci. Řešit pouze doložený společný problém.
+- Ověřit, co záloha skutečně obsahuje u všech vydaných modulů včetně Heritage 1.4.0, Mastermind 0.6.1 a Singularity 1.0.0, a že přehled odpovídá realitě; rozlišit spravovaná data, dokumenty mimo profil, externí originály, regenerovatelnou cache a nastavení.
+- Převzít AR-07 a HER-13/R4: Shell spravuje katalogové zálohy, Heritage samostatný paket originálů. Prověřit jejich párování, retenci, obnovu při chybějících médiích a skutečnou prezentaci rozsahu. Neopakovat implementaci R4. Řešit pouze doložený společný problém.
 - Uzavřít nebo předložit k přijetí otevřené položky Q04-F03, G07-OBS01, P-06 a R09-F01/R08-F01.
 - Ochrana proti přepsání změněných dokumentů, neuložené editory před obnovou, správné obnovení profilových nastavení.
-- Limit 64 souborů v `CollectionSnapshot` porovnat s reálnými daty a kvalifikovanými scénáři; nezvyšovat, pokud postačuje oddělená verzovaná záloha médií Archivistu. Formát V2 nepřepisovat bez nutnosti.
+- Limit 64 souborů v `CollectionSnapshot` zachovat. Mastermind 0.6.1 ho nyní splňuje s `library.mmpack`; Heritage má oddělený paket médií. Při dotčení cesty ověřit kompatibilitu starších záloh, migraci, retenci a plnou kvalifikovanou kapacitu, jinak převzít platné výsledky. Formát V2 ani limit neměnit bez konkrétního nového blokátoru a souhlasu.
 - Atomické uložení a zotavení na společných cestách: chyba zápisu, odpojené médium, nedostatek místa. Starší zálohy zůstanou čitelné, nebo budou mít explicitně schválený migrační postup.
 
 **Akceptace:** uživatel ví, co se zálohuje; obnova nezničí nezálohovaná data; žádný modul neztratí rozepsanou práci bez rozhodnutí uživatele. Pokud AR-07 problém již řeší, blok se omezí na ověření nebo se vynechá.
@@ -181,7 +192,7 @@ Shell a životní cyklus:
 - Před regresí upravit dva evidované nestabilní testy (RN-03.1, `--module-design`), aby nezkreslovaly výsledek; jinak je výslovně vést jako známá nesouvisející selhání.
 - Integrační průchod přes všechny vydané moduly, společné služby, profily, Restore, System Tray a běžné dlouhé úlohy.
 - Nezávislé review změn a oprava skutečných vad uvnitř schváleného rozsahu; žádné nové funkce pod záminkou vydání.
-- Jedna závěrečná úplná regrese nad finální revizí. Regrese Mastermindu 0.5.0 slouží jako srovnávací základ, nikoli jako důkaz nové platformy.
+- Jedna závěrečná úplná regrese nad finální revizí. Doložené regresní výsledky před změnami slouží jako srovnávací základ, nikoli jako důkaz nové platformy.
 - Izolovaný publikovaný Windows x64 kandidát: profil, normální start, restart a čisté ukončení.
 - Vyhodnotit kritéria Shellu 1.0.0 (§ 7). Uživatel vyzkouší kandidáta a rozhodne o verzích, merge, produkčním sestavení a případných výjimkách.
 
@@ -217,13 +228,13 @@ Orientačně: S-A1 30–60 minut; S-A2 podle schváleného návrhu; cílená kon
 3. **Bezpečné zavření:** ověřeno ukončení aplikace při běžící úloze a s neuloženým editorem bez tiché ztráty dat.
 4. **Regrese:** jedna úplná regrese nad finální revizí bez neznámých selhání.
 
-Není-li kterákoli podmínka splněna, vydá se **Shell 0.14.0** podle dosavadního verzovacího postupu; 1.0.0 se přesune na pozdější vydání.
+Není-li kterákoli podmínka splněna, 1.0.0 se přesune na pozdější vydání. Je-li standardní vydávací brána splněna, verzi určit podle skutečného rozsahu vůči aktuální 0.15.1: předběžně **0.16.0** (MINOR), **0.15.2** (PATCH) nebo bez změny verze, pokud audit nevyústí v implementaci. Nejde o předem schválené číslo vydání.
 
-Případné vydání Shellu 0.14.0 není zjednodušenou variantou. Podléhá stejným standardním podmínkám bezpečného vydání jako každé jiné vydání: schválený rozsah, nezávislé review, schválená regrese bez neznámých či souvisejících selhání (výjimky jen s odůvodněním a souhlasem uživatele), izolovaný publikovaný kandidát s odděleným profilem, obnovitelný předchozí build a samostatný souhlas s verzemi, merge do `main` a aktualizací `artifacts/current`. Čtyři kritéria výše jsou dodatečnou podmínkou pouze pro číslo 1.0.0.
+Případné vydání Shellu 0.x není zjednodušenou variantou. Podléhá stejným standardním podmínkám bezpečného vydání jako každé jiné vydání: schválený rozsah, nezávislé review, schválená regrese bez neznámých či souvisejících selhání (výjimky jen s odůvodněním a souhlasem uživatele), izolovaný publikovaný kandidát s odděleným profilem, obnovitelný předchozí build a samostatný souhlas s verzemi, merge do `main` a aktualizací `artifacts/current`. Čtyři kritéria výše jsou dodatečnou podmínkou pouze pro číslo 1.0.0.
 
 ### Další pravidla
 
-- Každá služba a modul mají vlastní verzi; zvyšovat podle skutečné změny, ne podle čísla Shellu. Zachovat schválené verze Archivistu.
+- Každá služba a modul mají vlastní verzi; zvyšovat podle skutečné změny, ne podle čísla Shellu. Zachovat schválené verze Heritage a dalších modulů.
 - Větev pro schválenou práci: `feature/platform-modernization` (nebo existující větev etapy 3, pokud ji S-A1 najde). Před zahájením ověřit aktuální `main` a čistotu.
 - Nikdy nepoužívat ostrý profil pro vývojové ani destruktivní testy. Kandidát má oddělený profil, zálohy i umístění publikace. Nečíst skutečný katalog a média bez výslovného souhlasu.
 - Žádný merge do `main`, bump produkčních verzí ani zásah do `artifacts/current` bez samostatného schválení. Zachovat obnovitelný předchozí build; neslibovat downgrade po nevratné migraci.
@@ -260,4 +271,12 @@ Provedeno 19. 12. 2026 jedním dokumentačním commitem po schválení revize 0.
 - Shell 1.0.0 je podmíněn čtyřmi kritérii, jinak Shell 0.14.0; i vydání 0.14.0 podléhá standardním podmínkám bezpečného vydání (§ 7).
 - Revize 0.2 je schválena jako závazný směr etapy 3; úpravy dokumentace podle § 9 provedeny.
 
-**Nezahajuje se:** nic z etapy 3 před vydáním Archivistu 1.0.0. S-A2 a každý implementační blok vyžadují samostatný souhlas s rozsahem a rozpočtem.
+**Historická podmínka zahájení (revize 0.2):** před vydáním Archivistu 1.0.0 nic z etapy 3; milník je nyní splněn. Aktuální brány a pořadí viz § 3 a § 11. S-A2 a každý implementační blok nadále vyžadují samostatný souhlas s rozsahem a rozpočtem.
+
+
+## 11. Stav předání – revize 0.3 (25. 12. 2026)
+
+- Dokumentační aktualizace: současné verze, předpoklady, KEEP již vydané infrastruktury a integračních řešení, vztah k produktovým plánům. ROADMAP a INDEX sladěny.
+- S-A1, S-A2, S-B, S-C, S-D1, S-D2: **NOT STARTED**. Žádné nové nálezy S-A1, testy, měření, změny aplikace ani sestavení. Výsledky starších etap jsou evidované, nikoli nově ověřené.
+- Nejbližší krok: S-A1 pouze čtením podle § 5.1. Po výsledku předložit rozhodnutí CHANGE / KEEP / DEFER a rozpočet, včetně řešení nedoložené předchozí úplné regrese. Nezahajovat S-A2/implementaci bez souhlasu.
+- Produkční verze, ostrá data a `artifacts/current` beze změny. Revize plánu nemění vydávací brány, nezavádí nové RH-ID.
