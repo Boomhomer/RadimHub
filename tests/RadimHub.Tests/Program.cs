@@ -583,6 +583,13 @@ internal static class Program
         {
             return PlatformSb2Tests.RunChildMode(sb2Mode, sb2Dir);
         }
+        else if (args.Contains("--plat-sb3"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int capIdx = Array.IndexOf(args, "--screenshots");
+            PlatformSb3Tests.RegisterSb3(Run, capIdx >= 0 && capIdx + 1 < args.Length ? args[capIdx + 1] : null);
+        }
         else if (args is ["--mastermind-gs-storage"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

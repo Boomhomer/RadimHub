@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.6 · aktualizace 25. 12. 2026 · S-A1 a S-A2 dokončeny · probíhá implementace S-B (checkpointy S-B1 a S-B2 dokončeny)**  
+**Revize 0.7 · aktualizace 25. 12. 2026 · S-A1, S-A2 a S-B (S-B1, S-B2, S-B3) dokončeny · čeká na nezávislé review S-B a schválení S-D1**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.6 zaznamenává **implementační etapu S-B** (checkpointy **S-B1**: `PLAT-F01` + `PLAT-F04`, **S-B2**: `PLAT-F02`), schválenou uživatelem po S-A2. Výsledky jsou **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nejsou touto etapou měněny.
+> Aktualizace revize 0.7 uzavírá **implementační etapu S-B** (checkpointy **S-B1**: `PLAT-F01` + `PLAT-F04`, **S-B2**: `PLAT-F02`, **S-B3**: `PLAT-F03` + `PLAT-F05` + `PLAT-F09`). Všechny uvedené testy a měření představují **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nebyly měněny. **S-D1** a **S-D2** vyžadují samostatné schválení po nezávislém review S-B.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -614,11 +614,67 @@ Syntetický platný PNG obraz **`34 000 × 10 px`** (`340 000` pixelů – bezpe
 | `RadimHub.ImageDownloading.Tests` | **PASS (9/9)** | Plná regrese Synapse downloader, SVG rasterizer, 1 000 řízených požadavků |
 | `RadimHub.Archivist.Tests` | **225 PASS / 3 historické FAIL** | Všechny obrazové, mapové (`OsmMapTileService`), tiskové (`AR-06C`), TIFF/AVIF/HEIC (`AR-08B`), R3 a R4 testy **PASS**; jediné 3 FAIL jsou známé pre-existující S-A2 testy v `EditTests.cs` (odloženo do S-D2) |
 
+### 13.3 Checkpoint S-B3 – Správa úloh (`PLAT-F03`), klidová stavová lišta (`PLAT-F05`) a cílený výkon/prostředky (`PLAT-F09`)
+
+#### Implementované změny
+- **`PLAT-F03` – Živý centrální přehled úloh (`src/RadimHub.Shell/UI/TasksDialog.cs`, `MainForm.cs`, `HubStatusBar.cs`):**
+  - Statický read-only textový dialog `HubStatusBar.ShowDetails` nahrazen živě aktualizovaným dialogem `TasksDialog` („Stav a úlohy RadimNexusu“) napojeným přímo na stávající `TaskService` (bez persistentní historie úloh a bez nového notifikačního systému).
+  - Jednotný vstupní bod ze všech 6 míst: tlačítko podrobností stavové lišty, tlačítko `ShellTasks` v hlavičce, odkaz na Domů, InfoCenter, System Tray („Přehled úloh“) a dotaz při zavření zaneprázdněné záložky.
+  - Řadí aktivní úlohy (`Running`) nahoře a nedávné dokončené/zrušené/chybné pod nimi; mapuje lidské názvy modulů (`Prism`, `Singularity`, `Heritage`, `Synapse`, `Zálohování a nastavení`, `Obnova dat`), zobrazuje průběh/výsledek a úplný neuseknutý detail/chybu (`StatusDetailsText`).
+  - Bezpečné zrušení běžící úlohy (`CancelTaskButton` → `ITaskService.Cancel`); u kritických zápisů (`Backup V2` / `RecoveryLifecycle`) je tlačítko zakázané s explicitním vysvětlením.
+  - Živá aktualizace časovačem `200 ms` řízeným revizním čítačem `TaskService.Version` – nebliká, aktualizuje řádky in-place a zachovává výběr vybrané úlohy i klávesnicovou navigaci (`Esc` zavře dialog).
+  - Vizuálně ověřeno v Dark/Light motivu pro standardní (`740 × 490`) i kompaktní (`640 × 430` pro `840 × 600`) rozvržení (`docs/evidence/plat-sb/tasks-*.png`).
+- **`PLAT-F05` – Eliminace klidového překreslování stavové lišty (`TaskService.cs`, `HubStatusBar.cs`, `MainForm.cs`):**
+  - Do `TaskService` doplněn atomický revizní čítač `Version` (inkrementován při startu, změně pokroku, chybě, dokončení a zrušení úlohy).
+  - `MainForm.RefreshStatus()` porovnává podpis `(taskVersion, stickyActive, stickyText, stickyWarning, openTabs, faultedCount)` a v klidu se okamžitě vrací bez alokací snapshotu či textů.
+  - `HubStatusBar.SetStatus()` obsahuje striktní kontrolu shody všech parametrů a vyvolává `PerformLayout()`/`Invalidate()` pouze při skutečné změně.
+- **`PLAT-F09` – Cílený výkon a vlastnictví prostředků (podloženo profilováním):**
+  - **Část A – Návratová latence Mastermindu (`651 ms` → `94 ms`):** Profilování prokázalo, že `100 %` zdržení (`560–723 ms`, `231` událostí `Layout`) vznikalo synchronně uvnitř `Workspace.Visible = true` kaskádou vnořených `TableLayoutPanel`/`AutoSize` panelů v podstromu `inspector` (`307` ovládacích prvků), zatímco zbytek modulu trval `1–2 ms`. Oprava v `src/Modules/Mastermind/Workspace.cs` (`SetVisibleCore`) dočasně pozastaví layout podstromu `inspector` při návratu na již vytvořenou záložku (a provede jeden čistý `PerformLayout`, pouze pokud se mezitím změnila velikost nebo DPI), doplněno o vynechání redundantního `PerformLayout`/`MinimumSize` při přepínání karet v `MainForm.OpenModule`. Stav otevřené mapy, výběr, zoom, pan, dirty stav i resize při skryté záložce zůstávají plně zachovány.
+  - **Část B – Růst USER handlů při zavírání/znovuotevírání karet (`+71` → `+1`):** Per-modulové profilování prokázalo, že `Archivist` (`0`), `Mastermind` (`0`), `ImageConverter` (`-2`) a `ArchiveTool` (`0`) neunikají, zatímco celý nárůst (`+71` USER handlů za 5 cyklů = `+14,2/cyklus`) pocházel výhradně z modulu **Synapse (`XmlFeedExplorer`)** – konkrétně ze **7 nepřipojených `FluentComboBox`ů** (`ComboLBox` HWNDs) a přidružených nepřipojených `ExplorerGrid`ů/`ContextMenuStrip`ů v `QualitySection.cs` (duplicity vs. kvalita) a `HistorySection.cs` (`valueMode`), plus neuvolňovaných `ContextMenuStrip`ů v `SearchRecordPane.cs` a `XmlTreePane.cs`. Všechny doplněny do deterministického `Dispose(bool)` bez jakýchkoli `GC.Collect()` obejití v produkčním kódu.
+
+#### Srovnání metrik M2, M3, M4, M5 – Před (S-A2) vs. Po (S-B)
+| Scénář / Metrika | Před (S-A2) | Po (S-B) | Poznámka |
+| --- | --- | --- | --- |
+| **M3 – Klidová stavová lišta (30 s): `Layouts` / `Paints`** | `192` / `192` (`6,40/s`) | **`0` / `0` (`0,00/s`)** | Cíl `0` splněn |
+| **M3 – Klidové CPU (30 s)** | `750,0 ms` (`2,50 %` jádra) | **`187,5 ms` (`0,62 %` jádra)** | 4× nižší zatížení |
+| **M2 – Návrat na Mastermind (20 cyklů): medián / max** | `651 ms` / `668 ms` | **`94 ms` / `104 ms`** | 6,9× rychlejší; cíl `< 100 ms` splněn; `FirstOpen` beze změny (`3 286 ms` vs. `3 243 ms`) |
+| **M2 – 5× `CloseAsync` + reopen (5 modulů): USER handly** | `714 → 728 → 785` (`+71`, `+14,2/cyklus`) | **`714 → 699 → 715` (`+1` celkem)** | `0` uniklých `ComboLBox` HWND; lineární únik odstraněn |
+| **M2 – 5× `CloseAsync` + reopen: Private Bytes** | `47,4 → 59,4 → 73,2 MB` | `45,7 → 60,4 → 76,2 MB` | Zůstává běžná nativní retence hald (.NET/SkiaSharp/SQLite) bez úniku Win32 handlů; bez `GC.Collect` v produkci |
+| **M4 – Dvoufázové ukončení (`F01`) a `StartTracked` (`F04`)** | 2s short-circuit, ztráta konceptu, přepis hlášky, `Start=>Canceled` | **PASS (9/9 `--plat-sb1`)** | Nedestruktivní dvoufázový close, přilnavá hláška, ochrana Backup V2, přesný `WorkResult` |
+| **M5 – Sdílený Magick.NET (`34 000 × 10` PNG, oba směry)** | Heritage-first bez policy; Prism-first FAIL | **PASS (6/6 `--plat-sb2`)** | Aktivní `policymap` (`40 000 px`, `Thread=1`) v obou pořadích i se Synapse/MapTile; Prism `32 768 px` zachován |
+
+#### Autorské ověření S-B3 a celková regrese S-B (Release `win-x64`)
+| Sada | Výsledek | Rozsah |
+| --- | --- | --- |
+| `RadimHub.Tests --plat-sb1` | **PASS (9/9)** | `PLAT-F01`, `PLAT-F04` |
+| `RadimHub.Tests --plat-sb2` | **PASS (6/6)** | `PLAT-F02` (6 izolovaných dětských procesů) |
+| `RadimHub.Tests --plat-sb3 --screenshots <dir>` | **PASS (6/6)** | `PLAT-F03` (`TasksDialog` live, Cancel, kritické úlohy, prázdný stav, 4 PNG snímky), `PLAT-F05` (`0` klidových layout/paint), `PLAT-F09` (Mastermind stav/resize/latence, Synapse `0` `ComboLBox` úniků) |
+| `RadimHub.Tests` (výchozí headless) | **PASS (81/81)** | Plná regrese Core, Lifecycle, Backup V2, Restore, Storage, Scheduler, TaskService |
+| `RadimHub.ImageProcessing.Tests` | **PASS (180/180)** | Plná regrese obrazového enginu |
+| `RadimHub.ImageBatch.Tests` | **PASS (42/42)** | Plná regrese Prism batch & C3 cancellation |
+| `RadimHub.ImageDownloading.Tests` | **PASS (9/9)** | Plná regrese Synapse downloader & SVG |
+| `RadimHub.Tests --mastermind-gs-rf` | **PASS (4/4)** | Regrese Mastermind 0.6.1 stylů a knihovny |
+| `RadimHub.Tests --mastermind-gs-storage` | **PASS (1/1)** | Regrese Mastermind `library.mmpack` & Backup V2 round-trip |
+| `RadimHub.Kalendar.Tests` | **PASS (85/85)** | Plná regrese Kalendáře |
+| `RadimHub.Archivist.Tests` | **225 PASS / 3 historické FAIL** | Všechny obrazové, mapové, tiskové, R3/R4 testy **PASS**; 3 známé S-A2 `EditTests.cs` položky (odloženo do S-D2) |
+| Interaktivní manuální GUI testy s převzetím fokusu / schránky | **NOT RUN** | Ověřeno deterministicky bez převzetí fokusu (`Opacity=0`, offscreen `DrawToBitmap`) |
+
+#### Reprodukovatelné spuštění regresí a měření S-B
+```powershell
+dotnet build tests\RadimHub.Tests\RadimHub.Tests.csproj -c Release
+.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --plat-sb1
+.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --plat-sb2
+.\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.exe --plat-sb3 --screenshots artifacts\plat-sb\visual
+```
+
+#### Vedlejší pozorování z profilování (mimo rozsah S-B, evidováno pro informaci)
+- Při rychlém přepnutí ze Synapse na jiný modul ještě **před** dokončením prvního asynchronního otevření katalogu (`ExplorerWorkspace.InitializeAsync` + `OverviewSection.ShowSnapshot`) byl v syntetickém stress harnessu (`Sa2Bench` s `Opacity=0` a `Application.DoEvents` smyčkou) pozorován ojedinělý `Win32Exception (1400)` v `ExplorerWorkspace.OnVisibleChanged -> Control.CreateHandle`. Po dokončení inicializace katalogu proběhlo všech 20 přepnutí i 5 cyklů zavření/znovuotevření bez chyby. Evidováno k prověření při budoucí údržbě Synapse/S-D2, není měněno mimo rozsah S-B.
+
 ---
 
-## 14. Stav předání – po S-B2 (25. 12. 2026)
+## 14. Stav předání – po S-B (25. 12. 2026)
 
 - **S-A1 (`1f7dead`), S-A2 (`0081d18`):** **HOTOVO**.
-- **S-B1 (`fb3170e` – `PLAT-F01`, `PLAT-F04`), S-B2 (`PLAT-F02`):** **HOTOVO** na větvi `feature/platform-modernization` (autorské ověření).
-- **S-B3 (`PLAT-F03`, `PLAT-F05`, `PLAT-F09`):** **V REALIZACI** v rámci schváleného bloku S-B.
-- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED**.
+- **S-B (`PLAT-F01` až `PLAT-F05`, `PLAT-F09`):** **HOTOVO** na větvi `feature/platform-modernization` (checkpointy **S-B1** `fb3170e`, **S-B2** `c28b2a5`, **S-B3** v tomto commitu). Veškeré testy a měření jsou **autorské ověření**, nikoli nezávislé review.
+- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED** (čekají na nezávislé review S-B a schválení uživatele).
+- **Autorský verdikt k připravenosti na nezávislé review S-B a navazující S-D1:** **`GO`** (všechny schválené položky `PLAT-F01`–`PLAT-F05` a obě cílené položky `PLAT-F09` jsou implementovány, deterministicky ověřeny v Release `win-x64` s 0 varováními, bez změn kontraktů, verzí, `main`, `artifacts/current` ani ostrých dat). Nezahajovat S-D1 bez nezávislého review a souhlasu uživatele.

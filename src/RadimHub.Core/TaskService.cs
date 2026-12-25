@@ -18,7 +18,10 @@ public sealed class TaskService : ITaskService, IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Entry> _entries = [];
     private readonly HashSet<string> _suspended = new(StringComparer.OrdinalIgnoreCase);
+    private long _version;
     private bool _stopping;
+    /// <summary>Monotonically increasing revision incremented on every task creation, progress change, cancellation, or completion.</summary>
+    public long Version => Volatile.Read(ref _version);
     public IReadOnlyList<WorkInfo> Snapshot
     { get { lock (_gate) return _entries.Values.Select(entry => entry.Info).ToArray(); } }
     public bool IsQuiescent
@@ -55,6 +58,7 @@ public sealed class TaskService : ITaskService, IDisposable
                 _entries.Remove(old);
             var entry = new Entry { Info = new(Guid.NewGuid(), name, moduleId, WorkState.Running, null, null) };
             _entries.Add(entry.Info.Id, entry);
+            Interlocked.Increment(ref _version);
             entry.Completion = Task.Run(async () =>
             {
                 WorkState finalState;
@@ -65,7 +69,14 @@ public sealed class TaskService : ITaskService, IDisposable
                     {
                         lock (_gate)
                             if (entry.Info.State == WorkState.Running && double.IsFinite(value))
-                                entry.Info = entry.Info with { Progress = Math.Clamp(value, 0, 1) };
+                            {
+                                double clamped = Math.Clamp(value, 0, 1);
+                                if (entry.Info.Progress is not double prev || Math.Abs(prev - clamped) > 0.0005)
+                                {
+                                    entry.Info = entry.Info with { Progress = clamped };
+                                    Interlocked.Increment(ref _version);
+                                }
+                            }
                     })).ConfigureAwait(false);
                     finalState = result?.State ??
                         (entry.Cancellation.IsCancellationRequested ? WorkState.Canceled : WorkState.Completed);
@@ -80,7 +91,11 @@ public sealed class TaskService : ITaskService, IDisposable
                 catch (Exception exception)
                 {
                     finalState = WorkState.Failed;
-                    lock (_gate) entry.Info = entry.Info with { Error = exception.Message };
+                    lock (_gate)
+                    {
+                        entry.Info = entry.Info with { Error = exception.Message };
+                        Interlocked.Increment(ref _version);
+                    }
                 }
                 if (result is not null)
                 {
@@ -102,6 +117,7 @@ public sealed class TaskService : ITaskService, IDisposable
                         Error = result is null ? entry.Info.Error : finalState == WorkState.Failed ? result.Detail : null
                     };
                     entry.Finished = true;
+                    Interlocked.Increment(ref _version);
                     dispose = !entry.CancellationRequested || entry.CancellationFinished.Task.IsCompleted;
                 }
                 if (dispose) entry.Cancellation.Dispose();
@@ -164,6 +180,7 @@ public sealed class TaskService : ITaskService, IDisposable
             if (entry.CancellationRequested) return true;
             // This reservation pins the CTS until asynchronous callbacks have finished.
             entry.CancellationRequested = true;
+            Interlocked.Increment(ref _version);
         }
         _ = RequestCancellationAsync(entry);
         return true;
@@ -175,8 +192,11 @@ public sealed class TaskService : ITaskService, IDisposable
         {
             lock (_gate)
                 if (entry.Detail is null)
+                {
                     entry.Info = entry.Info with
                     { State = entry.Finished ? WorkState.Failed : entry.Info.State, Error = "Zrušení úlohy: " + exception.Message };
+                    Interlocked.Increment(ref _version);
+                }
         }
         finally
         {

@@ -49,6 +49,12 @@ public sealed class MainForm : Form
     private string? _stickyNotice;
     private bool _stickyNoticeWarning;
     private long _stickyNoticeUntilTick;
+    private long _lastStatusTaskVersion = -1;
+    private bool _lastStatusStickyActive;
+    private string? _lastStatusStickyText;
+    private bool _lastStatusStickyWarning;
+    private int _lastStatusOpenTabs = -1;
+    private int _lastStatusFaulted = -1;
     internal void RequireVisibleStartup() => _startHidden = false;
     private HubTheme _theme;
     // The stored home layout ID (RN-03.1); an unknown well-formed ID of a newer build is kept until the user picks another.
@@ -87,6 +93,7 @@ public sealed class MainForm : Form
         _header.CloseOthersRequested += id => _ = CloseModulesAsync(_header.TabOrder.Where(other => other != id).ToArray());
         _header.CloseAllRequested += () => _ = CloseModulesAsync(_header.TabOrder);
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
+        _statusBar.ShowTasksHandler = ShowTasksDialog;
         _host.ActivationRequested += ActivateModule;
         SettingsLoad loaded = settingsStore.Load();
         _tray = loaded.Settings.Tray ?? new();
@@ -281,9 +288,11 @@ public sealed class MainForm : Form
     {
         if (_closing || _shutdownRequested) return;
         HideSettings();
-        foreach (Control control in _workspace.Controls) control.Visible = false;
-        _desktop.Visible = true; _desktop.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
-        MinimumSize = new Size(840, 600);
+        foreach (Control control in _workspace.Controls)
+            if (control.Visible != (control == _desktop)) control.Visible = control == _desktop;
+        _desktop.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
+        var homeMin = new Size(840, 600);
+        if (MinimumSize != homeMin) MinimumSize = homeMin;
     }
     public void OpenModule(string id)
     {
@@ -293,12 +302,15 @@ public sealed class MainForm : Form
         try
         {
             UserControl screen = _host.Open(id);
-            if (!_workspace.Controls.Contains(screen)) { screen.Dock = DockStyle.Fill; _workspace.Controls.Add(screen); }
-            foreach (Control control in _workspace.Controls) control.Visible = control == screen;
+            bool added = !_workspace.Controls.Contains(screen);
+            if (added) { screen.Dock = DockStyle.Fill; _workspace.Controls.Add(screen); }
+            foreach (Control control in _workspace.Controls)
+                if (control.Visible != (control == screen)) control.Visible = control == screen;
             screen.BringToFront();
-            PerformLayout();
-            MinimumSize = new Size(Math.Max(840, screen.MinimumSize.Width + Width - _workspace.ClientSize.Width),
+            if (added) PerformLayout();
+            var nextMin = new Size(Math.Max(840, screen.MinimumSize.Width + Width - _workspace.ClientSize.Width),
                 Math.Max(600, screen.MinimumSize.Height + Height - _workspace.ClientSize.Height));
+            if (MinimumSize != nextMin) MinimumSize = nextMin;
             ModuleInfo info = _host.Available.Single(module => module.Id == id);
             _header.ShowModule(info);
             _statusBar.SetModule(info);
@@ -646,20 +658,72 @@ public sealed class MainForm : Form
         RefreshStatus();
     }
 
-    private void RefreshStatus()
+    private string ResolveModuleDisplayName(string moduleId)
+    {
+        if (string.Equals(moduleId, Backup.BackupComponentIds.Shell, StringComparison.OrdinalIgnoreCase))
+            return "Zálohování a nastavení";
+        if (string.Equals(moduleId, Integration.RecoveryLifecycle.ControlOwnerId, StringComparison.OrdinalIgnoreCase))
+            return "Obnova dat";
+        foreach (ModuleInfo info in _host.Available)
+            if (string.Equals(info.Id, moduleId, StringComparison.OrdinalIgnoreCase))
+                return info.Name;
+        return string.IsNullOrWhiteSpace(moduleId) ? "RadimNexus" : moduleId;
+    }
+
+    internal TasksDialog CreateTasksDialog() => new(
+        _tasks,
+        ResolveModuleDisplayName,
+        () =>
+        {
+            bool active = _stickyNotice is not null && Environment.TickCount64 < _stickyNoticeUntilTick;
+            return active ? (_stickyNotice, _stickyNoticeWarning) : (null, false);
+        },
+        ShellPalette.For(_theme),
+        Font);
+
+    internal void ShowTasksDialog()
+    {
+        if (IsDisposed) return;
+        using var dialog = CreateTasksDialog();
+        dialog.ShowDialog(this);
+        RefreshStatus(force: true);
+    }
+
+    private void RefreshStatus() => RefreshStatus(force: false);
+
+    private void RefreshStatus(bool force)
     {
         if (_shutdownRequested)
         {
             if (!_closing) ShowShutdownStatus();
             return;
         }
+        bool stickyActive = _stickyNotice is not null && Environment.TickCount64 < _stickyNoticeUntilTick;
+        if (!stickyActive) _stickyNotice = null;
+        long taskVersion = _tasks.Version;
+        int openTabs = _header.TabOrder.Count(id => id != HubHeader.SettingsId);
+        int faultedCount = _host.FaultedModules.Count;
+        if (!force &&
+            taskVersion == _lastStatusTaskVersion &&
+            stickyActive == _lastStatusStickyActive &&
+            _stickyNotice == _lastStatusStickyText &&
+            _stickyNoticeWarning == _lastStatusStickyWarning &&
+            openTabs == _lastStatusOpenTabs &&
+            faultedCount == _lastStatusFaulted)
+            return;
+
+        _lastStatusTaskVersion = taskVersion;
+        _lastStatusStickyActive = stickyActive;
+        _lastStatusStickyText = _stickyNotice;
+        _lastStatusStickyWarning = _stickyNoticeWarning;
+        _lastStatusOpenTabs = openTabs;
+        _lastStatusFaulted = faultedCount;
+
         IReadOnlyList<WorkInfo> jobs = _tasks.Snapshot;
         WorkInfo[] running = jobs.Where(job => job.State == WorkState.Running).ToArray();
         WorkInfo? last = jobs.LastOrDefault();
         string details = string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
         bool failed = jobs.Any(job => job.State == WorkState.Failed);
-        bool stickyActive = _stickyNotice is not null && Environment.TickCount64 < _stickyNoticeUntilTick;
-        if (!stickyActive) _stickyNotice = null;
         string state = stickyActive ? _stickyNotice! : running.Length > 0 ? "Pracuji" : failed ? "Chyba úlohy" : "Připraveno";
         bool warning = stickyActive ? _stickyNoticeWarning : failed;
         _statusBar.SetStatus(state, running.Length,
@@ -669,7 +733,7 @@ public sealed class MainForm : Form
         // The home overview reuses this snapshot (RN-03.1): no second timer, no second task query.
         WorkInfo? lastFailed = jobs.LastOrDefault(job => job.State == WorkState.Failed);
         WorkInfo? first = running.FirstOrDefault();
-        _home.SetOverview(new ShellOverview(state, warning, _host.Available.Count, _header.TabOrder.Count(id => id != HubHeader.SettingsId), _host.FaultedModules,
+        _home.SetOverview(new ShellOverview(state, warning, _host.Available.Count, openTabs, _host.FaultedModules,
             running.Length, first?.Name, first?.Progress is double progress ? (int)Math.Round(progress * 100) : null,
             lastFailed is null ? null : WorkSummary(lastFailed), details.Length > 0));
     }

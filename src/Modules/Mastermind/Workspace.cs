@@ -56,6 +56,8 @@ internal sealed partial class Workspace : UserControl
     private readonly Func<IDisposable>? enterWriter;
     private bool frozen, recoveryInitialized;
     private Bitmap? canvasBuffer;
+    private Size lastVisibleInspectorSize;
+    private int lastVisibleInspectorDpi;
 
     private bool IsLibraryShown => outerSplit.Panels != RatioSplitPanels.Second;
     private bool IsInspectorShown => innerSplit.Panels != RatioSplitPanels.First;
@@ -525,6 +527,46 @@ internal sealed partial class Workspace : UserControl
         docSubtitle.Text = source == null ? "Neuložená mapa" : (managed.Contains(source.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu");
         UpdateCanvasChromeStatus();
         SyncToolbarState();
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        // PLAT-F09: returning to an already-open Mastermind tab otherwise cascades ~230 nested
+        // TableLayoutPanel/AutoSize layout passes (~600 ms) inside the inspector subtree.
+        if (value && IsHandleCreated && inspector.IsHandleCreated)
+        {
+            SuspendLayoutTree(inspector);
+            try { base.SetVisibleCore(value); }
+            finally
+            {
+                ResumeLayoutTree(inspector);
+                if (inspector.Size != lastVisibleInspectorSize || DeviceDpi != lastVisibleInspectorDpi)
+                {
+                    inspector.PerformLayout();
+                    lastVisibleInspectorSize = inspector.Size;
+                    lastVisibleInspectorDpi = DeviceDpi;
+                }
+            }
+            return;
+        }
+        base.SetVisibleCore(value);
+        if (value && inspector.IsHandleCreated)
+        {
+            lastVisibleInspectorSize = inspector.Size;
+            lastVisibleInspectorDpi = DeviceDpi;
+        }
+    }
+
+    private static void SuspendLayoutTree(Control root)
+    {
+        root.SuspendLayout();
+        foreach (Control child in root.Controls) SuspendLayoutTree(child);
+    }
+
+    private static void ResumeLayoutTree(Control root)
+    {
+        foreach (Control child in root.Controls) ResumeLayoutTree(child);
+        root.ResumeLayout(false);
     }
 
     protected override void Dispose(bool disposing)

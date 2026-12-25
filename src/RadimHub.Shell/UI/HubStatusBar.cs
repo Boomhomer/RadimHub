@@ -40,6 +40,13 @@ public sealed class HubStatusBar : UserControl
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private string _details = "";
     private bool _warning;
+    private bool _statusInitialized;
+    private string _lastState = "";
+    private int _lastRunning = -1;
+    private string _lastTask = "";
+    /// <summary>Optional delegate injected by MainForm to open the live central task overview (PLAT-F03).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action? ShowTasksHandler { get; set; }
     public HubStatusBar()
     {
         Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
@@ -49,15 +56,49 @@ public sealed class HubStatusBar : UserControl
     }
     public void SetStatus(string state, int running, string task, string details, bool warning = false)
     {
-        StateLabel.Text = state; _count.Text = "Běžící úlohy: " + running;
-        _task.Text = task; _details = details; _warning = warning;
-        StateLabel.AccessibleName = state; _task.AccessibleName = task;
-        _detailsButton.Enabled = !string.IsNullOrEmpty(details);
-        _detailsButton.AccessibleDescription = details;
-        // SET-R08: the bar shows one line each; the tooltip has the whole text (the task's own message, not every job).
-        _tips.SetToolTip(StateLabel, state); _tips.SetToolTip(_task, task.Length > 0 ? task : details);
-        StateLabel.ForeColor = warning ? _palette.Error : _palette.Text;
-        PerformLayout(); Invalidate();
+        if (_statusInitialized && state == _lastState && running == _lastRunning && task == _lastTask &&
+            details == _details && warning == _warning)
+            return;
+        bool layoutAffected = !_statusInitialized || string.IsNullOrEmpty(task) != string.IsNullOrEmpty(_lastTask);
+        bool warningChanged = !_statusInitialized || warning != _warning;
+        bool stateChanged = !_statusInitialized || state != _lastState;
+        bool taskChanged = !_statusInitialized || task != _lastTask;
+        bool detailsChanged = !_statusInitialized || details != _details;
+        bool runningChanged = !_statusInitialized || running != _lastRunning;
+
+        _statusInitialized = true;
+        _lastState = state;
+        _lastRunning = running;
+        _lastTask = task;
+        _details = details;
+        _warning = warning;
+
+        if (stateChanged)
+        {
+            StateLabel.Text = state;
+            StateLabel.AccessibleName = state;
+            _tips.SetToolTip(StateLabel, state);
+        }
+        if (runningChanged) _count.Text = "Běžící úlohy: " + running;
+        if (taskChanged)
+        {
+            _task.Text = task;
+            _task.AccessibleName = task;
+        }
+        if (taskChanged || detailsChanged)
+        {
+            _tips.SetToolTip(_task, task.Length > 0 ? task : details);
+        }
+        if (detailsChanged)
+        {
+            _detailsButton.Enabled = !string.IsNullOrEmpty(details);
+            _detailsButton.AccessibleDescription = details;
+        }
+        if (warningChanged)
+            StateLabel.ForeColor = warning ? _palette.Error : _palette.Text;
+
+        if (layoutAffected) PerformLayout();
+        if (layoutAffected || warningChanged) Invalidate();
     }
     /// <summary>Shows the active module's name and version, or nothing when no module is active.</summary>
     public void SetModule(ModuleInfo? module)
@@ -103,9 +144,14 @@ public sealed class HubStatusBar : UserControl
         using var dot = new SolidBrush(_warning ? _palette.Error : _palette.Accent);
         e.Graphics.FillEllipse(dot, 24 * s, (Height - 6 * s) / 2, 6 * s, 6 * s);
     }
-    /// <summary>Opens the full task and status overview; shared by the status bar and the header (RN-02).</summary>
+    /// <summary>Opens the full task and status overview; shared by the status bar, header, InfoCenter and Tray (RN-02, PLAT-F03).</summary>
     internal void ShowDetails()
     {
+        if (ShowTasksHandler is { } open)
+        {
+            open();
+            return;
+        }
         using var dialog = new Form { Text = "Stav a úlohy RadimNexusu", StartPosition = FormStartPosition.CenterParent,
             Size = new Size(680, 420), MinimumSize = new Size(400, 260), BackColor = _palette.Canvas,
             Font = Font, AutoScaleMode = AutoScaleMode.Dpi, MinimizeBox = false };
