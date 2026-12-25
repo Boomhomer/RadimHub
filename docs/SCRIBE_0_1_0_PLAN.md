@@ -122,7 +122,7 @@ PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud kva
 
 ### Zadání PDF-A (schváleno 25. 12. 2026)
 
-Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, nikoli modul.
+Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, které potřebují skutečný Windows, spustí Radim s agentem na PC. Výsledkem je podklad pro rozhodnutí, nikoli modul.
 
 1. Použít několik PDF, která Radim vybere (stačí 3 až 5, ideálně energetické štítky). Uložit je jen lokálně do ignorovaného `artifacts/`, nikdy necommitovat. Pokud je nedodá, použít syntetická PDF a uvést, že skutečné štítky nebyly ověřeny.
 2. Vytvořit samostatný konzolový projekt `tests/RadimHub.PdfEngine.Probe` s připnutým `bblanchon.PDFium.Win32`. PDFium běží přímo v procesu sondy. Shell, ostatní moduly ani `PlannedModules` se nemění.
@@ -131,7 +131,7 @@ Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, ni
 5. Sepsat licence PDFium a jeho součástí, které musí být v distribuci. Balíček je neobsahuje.
 6. Připravit maketu hlavní plochy a návrh akcentu a motivu, světlou i tmavou.
 
-**Hotovo, když** Radim posoudil obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Commit a push na `feature/scribe` jen se souhlasem Radima podle AGENTS.md.
+**Hotovo, když** Radim posoudil obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Pracovní větev je `claude/project-thread-7fbvyk`.
 
 ## 7. Testování a review
 
@@ -188,4 +188,4 @@ Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není tř
 | Prototyp, implementace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** agent ve VS Code provede PDF-A podle zadání v § 6.
+**Další krok:** dokončit PDF-A podle zadání v § 6 a ověřit jej na Windows.
