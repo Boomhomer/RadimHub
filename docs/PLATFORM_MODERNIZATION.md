@@ -704,11 +704,44 @@ Nad referenčním commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nezávisl
   - `RadimHub.Tests --plat-sb1`: **PASS (18/18)** – 16 původních S-B1/SB-RV-01/02 testů + 2 nové deterministické testy `SB-RV-01B.1` (výjimka v závěrečné kontrole blokátorů po `TryEnterShutdown()`) a `SB-RV-01B.2` (výjimka v `DiscardDirtyEditors()` po `TryEnterShutdown()`), oba ověřují uvolnění příjmu nových úloh, úspěšné provedení nové úlohy po odmítnutém shutdownu a funkční opakované `Close()` se zapečetěným příjmem.
   - `RadimHub.Tests` (výchozí headless): **PASS (81/81)** – `TaskService`, `ModuleHost`, `LifecycleTests`, `Backup V2`, `Restore`, `Storage`, `Core`.
 
+### 14.2 Checkpoint FINAL-B – S-D1: Diagnostika Recovery a bezpečné ruční uvolnění kapacity automatických záloh (`PLAT-F08`)
+
+#### D1-A – Read-only diagnostika Recovery v Nastavení (`Diagnostika a úložiště`)
+- **`src/RadimHub.Integration/RecoveryLifecycle.cs`**, **`src/RadimHub.Shell/ShellRecoveryDiagnostics.cs`**, **`src/RadimHub.Shell/UI/SettingsWorkspace.cs`**, **`src/RadimHub.Shell/ShellComposition.cs`:**
+  - Do existující stránky `Nastavení › Zálohování a údržba › Diagnostika a úložiště` přidána sekce **`Stav obnovy (Recovery)`** nad existujícími `RestoreCoordinator.Diagnose()`, `RecoveryArtifacts.Inspect()` a `RestoreCoordinator.ExportDiagnostic()`.
+  - Čtení probíhá čistě read-only mimo UI vlákno (`Task.Run`): nikdy nevolá `Recover()`, nevytváří `restore.lock`, nezískává zámky editorů, neprovádí automatické odemčení `Blocked` ani nucené mazání.
+  - Zobrazuje aktuální stav (`Čistý (Clean)`, `Dočasně odloženo (Deferred)`, `Zablokováno (Blocked)`), počty dostupných bodů návratu (`completed-…` a ověřených V2 archivů), nedokončené operace (`pending`, `active`, `staging-…`), nezařazené položky a srozumitelný český postup v souladu s `docs/RECOVERY_OPERATIONS.md`.
+  - Tlačítko **`Exportovat diagnostiku…`** ukládá pouze bezpečná diagnostická metadata (stavové kódy, počty artefaktů, u ověřeného žurnálu přímo `RestoreCoordinator.ExportDiagnostic` s ověřenými otisky), bez soukromého obsahu dokumentů, uživatelských jmen či cest; odmítá export do složky `Recovery` i do datové složky RadimNexusu.
+  - Současně odstraněna nalezená produkční chyba v `src/RadimHub.Restore/RestoreCoordinator.Diagnostics.cs`: `ExportDiagnostic` při kontrole překryvu registrovaných cílů v produkční kompozici bezpečně kontroluje cíle se skutečnou cestou na disku (a nevyvolává falešnou výjimku `A verified store location is required.` u neaktivních legacy cílů).
+
+#### D1-B – Bezpečné ruční uvolnění kapacity automatických záloh (`PLAT-F08` / `P-06` varianta B)
+- **`src/RadimHub.Backup/AutomaticBackups.ManualCleanup.cs`** (rozšíření stávajícího `AutomaticBackups`, **beze změny formátu Backup V2**):
+  - `PlanManualCleanup(...)` (read-only): vyhodnotí všechny spravované automatické zálohy, označí důvod ochrany každé položky, určí uvolnitelné starší zálohy a vypočítá revizní pečeť `PlanSeal`.
+  - `ExecuteManualCleanupAsync(...)`: pod zámkem `automatic.lock` a sdílenou branou Backup/Restore znovu ověří revizi evidence, `PlanSeal`, stav ochrany i identitu/SHA-256/receipt každého archivu; při souběžné změně vyvolá `ManualCleanupStalePlanException` (`RestorePlanChangedException`) bez smazání jediného souboru; maže výhradně přes stávající write-ahead protokol Backup V2 (`Deleting` intent → `LocalBackupFile.DeleteOwned` → `.removed` důkaz → `FinishRemoval`), plně zotavitelný přes `RecoverRemovalAsync`; po uvolnění kapacity odstraní případný `BudgetHold`, takže následující automatický cyklus ihned pokračuje.
+  - **Tvrdé ochranné invarianty (vynucené v UI i pod zámkem v enginu):** nikdy nelze odstranit připnuté zálohy (`Pinned`), katalogové zálohy spárované s mediální zálohou Heritage R4 (dvojitá ochrana: `Pinned` z `ProtectArchiveAsync` + kontrola snapshotů Heritage), poslední ověřenou úplnou zálohu aktivního plánu, zálohy při aktivním Recovery nebo nedokončené transakci/odstraňování, historické/nečíslované zálohy, body návratu (`Recovery\completed-*`), ruční zálohy (`archives\`), neznámé soubory ani originály uživatele.
+- **`src/RadimHub.Shell/BackupV2/ManualCleanupDialog.cs`**, **`DraftPage.Simple.cs`**, **`V2Session.cs`**, **`V2Live.cs`:**
+  - Do stránky `Automatické zálohy` přidáno tlačítko **`Uvolnit starší automatické zálohy…`** spouštějící dialog se seznamem záloh (datum, velikost, ověření, stav/ochrana, komponenty), živým náhledem přesného dopadu (počet mazaných záloh, uvolněné místo, zbývající zálohy) a povinným explicitním potvrzením.
+  - `V2Live.ReadPlan()` ihned rozliší dosažení limitu `Count` i `Budget`/`Hold` a jasně navede na ruční uvolnění bez jakéhokoli automatického mazání.
+
+#### D1-C – Audit a uzavření historických nálezů Backup V2 / Restore
+| Historický nález | Původní stav | Ověřený aktuální stav v kódu | Závěr S-D1 |
+| --- | --- | --- | --- |
+| **`Q04-F03`** (pozdní ověřená operace po změně revize plánu) | Interně opraveno v `5cb72ca` (`HistoricalRevision`, ochrana dat a rezervace), čekalo na ověření konečné cesty | `AutomaticBackups.Capture.cs` (`DecideManagedAsync` + `RecordAsync` s `HistoricalRevision`), `DraftPage.Managed.cs` (`Reconcile` / `Retain`), chráněno i v `ManualCleanup` jako `HistoricalOrUnordered` | **UZAVŘENO** (ověřená funkční cesta beze ztráty dat, bez nutnosti reimplementace) |
+| **`G07-OBS01`** (pozdní `Reconcile` nesmí přepsat aktuálnost/kadenci/chybový stav) | Interně opraveno v `5cb72ca`, čekalo na potvrzení | `AutomaticBackups.Capture.cs` (`RecordAsync` odděluje `priorRevision != null` od aktuálního progressu a kadence) | **UZAVŘENO** (ověřeno v kódu, beze změn) |
+| **`P-06`** (politika limitů `Count`/`Budget`, piny, ochrana poslední kopie a obsluha zaplněné kapacity bez tichého mazání) | Otevřeno v produkci kvůli absenci živé retence (zastavení bez úklidu) | Uzavřeno schválenou **variantou B**: automatické mazání zůstává vypnuté, doplněno bezpečné ruční uvolnění starších nepřipnutých záloh (`ManualCleanupDialog` + `AutomaticBackups.ManualCleanup.cs`) při zachování všech limitů, pinů, Heritage R4, `Sequence` a ochrany poslední ověřené zálohy aktivního plánu | **UZAVŘENO (varianta B)** |
+| **`R08-F01`** (inventář `RecoveryArtifacts` nezahrnoval diskové členy V2) | Interně opraveno (`423976d`: `VerifiedV2Archive`, `Cleanup.Never`), bez produkčního přehledu | `RecoveryArtifacts.Inspect` plně ověřuje V2 diskové členy i `CollectionSnapshot`, výsledek je nyní čitelný v produkční sekci `Stav obnovy (Recovery)` bez jakéhokoli mazání | **UZAVŘENO** |
+| **`R09-F01`** (`Blocked`/`Deferred` bez eskalační cesty v produkčním UI) | Interně opraveno v enginu (`44a0767`: `Diagnose`, `ExportDiagnostic`, runbook), bez produkční obrazovky | Napojeno do produkční stránky `Nastavení › Diagnostika a úložiště › Stav obnovy (Recovery)` s read-only zobrazením `Clean`/`Deferred`/`Blocked`, českým návodem dle `docs/RECOVERY_OPERATIONS.md` a bezpečným exportem diagnostiky | **UZAVŘENO** |
+
+#### D1-D a D1-E – Autorské ověření a vizuální kontrola S-D1 (Release `win-x64`, 0 chyb, 0 varování)
+- **`RadimHub.Tests --plat-sd1`:** **PASS (7/7 skupin / 16 akceptačních scénářů + integrace všech 8 modulů)** – pokrývá vyčerpání `Count` a `Budget`, read-only Recovery diagnostiku (`Clean`/`Deferred`/`Blocked` + bezpečný export + odmítnutí exportu do `Recovery`), náhled/zrušení/smazání v `ManualCleanupDialog`, tvrdou ochranu `Pinned` / Heritage R4 / poslední ověřené úplné zálohy aktivního plánu / aktivního Recovery / neznámých souborů, zneplatnění zastaralého plánu, souběh s plánovačem (`automatic.lock`), přerušení mazání před i po fyzickém smazání + zotavení + obnovení dalšího automatického cyklu, integritu SHA-256 všech chráněných archivů a plný Backup V2 & Restore round-trip všech 8 modulů + Shell (včetně Mastermind, Heritage a samostatného 4-členného Prism setu dle CLOSE FIN-6).
+- **Vizuální kontrola (`docs/evidence/plat-sd1/*.png`, offscreen `DrawToBitmap`):** ověřeno v Light/Dark pro `840×600`, `1040×680` a `1280×860` (plná kapacita, připnuté + Heritage R4 + poslední záloha + náhled dopadu, prázdný stav, Recovery `Clean`/`Blocked`/`Deferred`); po kontrole dotaženy šířky tlačítek bez ořezu textu a sjednoceny popisky ochrany.
+
 ---
 
 ## 15. Stav předání – průběžně během PLAT / FINAL (25. 12. 2026)
 
 - **S-A1 (`1f7dead`), S-A2 (`0081d18`), S-B (`fb3170e`, `c28b2a5`, `78e1ab1`), S-B-REVIEW-FIX (`1c7799d`):** **HOTOVO**.
-- **FINAL-A (`SB-RV-01B`):** **HOTOVO** (commit v tomto kroku, `--plat-sb1` 18/18 PASS, výchozí headless 81/81 PASS).
-- **FINAL-B (`S-D1`), FINAL-C (`S-D2`), FINAL-D (úplná regrese a kandidát):** **PROBÍHÁ**.
+- **FINAL-A (`727710a`, `SB-RV-01B`):** **HOTOVO**.
+- **FINAL-B (`S-D1` – Recovery diagnostika + ruční uvolnění automatických záloh):** **HOTOVO** (commit v tomto kroku, `--plat-sd1` PASS, výchozí headless 81/81 PASS, 7 vizuálních snímků ověřeno).
+- **FINAL-C (`S-D2`), FINAL-D (úplná regrese a kandidát):** **PROBÍHÁ**.
 - **S-C:** **`DEFER`** (vynechán). Verze, `main`, `artifacts/current` ani ostrá data nebyly měněny.

@@ -92,8 +92,18 @@ public sealed partial class RestoreCoordinator
         if (report.Operation == null || report.Steps.Length == 0) throw new InvalidDataException("No verified journal.");
         using var root = new PrivateBackupDirectory(privateDirectory);
         foreach (var target in planner.RegisteredTargets)
-            if (Overlaps(root.Path, target is IDiskTransactionTarget disk ? disk.LivePath : MemoryPath(target)))
+        {
+            string? targetPath = target switch
+            {
+                IDiskTransactionTarget disk => disk.LivePath,
+                DocumentRestoreTarget document => document.FilePath,
+                IReadOnlyPreviewCapacity { LivePath: { } livePath } => livePath,
+                _ when Path.IsPathFullyQualified(target.StorageIdentity) => target.StorageIdentity,
+                _ => null
+            };
+            if (targetPath is not null && Overlaps(root.Path, targetPath))
                 throw new InvalidDataException("A restore target is not a diagnostic destination.");
+        }
         if (Overlaps(root.Path, gate.Root)) throw new InvalidDataException("Recovery root is not an export destination.");
         string path = Path.Combine(root.Path, $"diagnostic-{Guid.NewGuid():N}.json");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(report, new JsonSerializerOptions

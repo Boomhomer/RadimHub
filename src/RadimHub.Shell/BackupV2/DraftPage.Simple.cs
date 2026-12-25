@@ -1,5 +1,6 @@
 using System.Globalization;
 using RadimHub.Backup;
+using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
@@ -29,13 +30,25 @@ internal sealed partial class DraftPage
     private FluentTextBox? _intervalValue, _budgetValue;
     private Label? _status, _saveResult, _intervalLabel;
     private Control? _intervalRow;
-    private HubButton? _save;
+    private HubButton? _save, _cleanup;
     private bool _keep, _syncingInterval, _edited, _syncingUnits;
 
     private void BeginSimple()
     {
         Section("Stav", HubIcon.Shield);
         _status = Info("Zjišťuji stav…", "autoStatus");
+        _cleanup = Action("autoCleanup", "Uvolnit starší automatické zálohy…", OpenManualCleanup);
+        Actions(_cleanup);
+        Hint("Starší automatické zálohy se nikdy nemažou samy. Zde můžete po kontrole dopadu bezpečně uvolnit vybrané starší nepřipnuté zálohy.");
+    }
+
+    private async void OpenManualCleanup()
+    {
+        if (Context.Work.Busy || Context.Work.Blocked) return;
+        var theme = BackColor.GetBrightness() < 0.5f ? HubTheme.Dark : HubTheme.Light;
+        using var dialog = new ManualCleanupDialog(Context, theme);
+        dialog.ShowDialog(FindForm());
+        if (!IsDisposed) await RefreshStatus();
     }
 
     private void InitToggle()

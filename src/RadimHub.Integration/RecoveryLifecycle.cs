@@ -67,6 +67,8 @@ public sealed class RecoveryLifecycle
     }
 
     public RestorePlanner Planner { get; }
+    internal RestoreGate Gate => _gate;
+    internal RestoreCoordinator Coordinator => _restore;
     public bool CanRestore { get { lock (_state) return _started && _applyEnabled && !_blocked && !_operating && !_restartRequired; } }
 
     internal RestoreResult RecoverBeforeEditors()

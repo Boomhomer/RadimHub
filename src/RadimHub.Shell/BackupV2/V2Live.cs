@@ -453,6 +453,32 @@ internal sealed partial class V2Live : V2Session
         return new(Engine, Managed);
     }
 
+    private protected override bool IsRecoveryPending() => PendingEvidence();
+
+    private protected override IReadOnlySet<Guid>? CollectHeritageProtectedIds(CancellationToken token)
+    {
+        try
+        {
+            string archivistDir = _paths.ModuleDirectory(ArchivistModule.Id);
+            if (!Directory.Exists(archivistDir)) return null;
+            var store = new CatalogStore(archivistDir);
+            string? folder = store.MediaBackup.Folder;
+            if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal))
+                return null;
+            var status = MediaStatus.Read(store, token);
+            if (status.Snapshots.Count == 0) return null;
+            var ids = new HashSet<Guid>();
+            foreach (var entry in status.Snapshots)
+            {
+                if (entry.Snapshot is { CatalogBackup.BackupId: Guid bid } && bid != Guid.Empty)
+                    ids.Add(bid);
+            }
+            return ids.Count > 0 ? ids : null;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return null; }
+    }
+
     // Read only the existing local evidence. Never create a managed profile or inspect mirror destinations.
     internal (string Status, DateTimeOffset? Verified) ReadAutomaticStatus()
     {
@@ -498,11 +524,14 @@ internal sealed partial class V2Live : V2Session
             text.Append("\nPoslední ověřená záloha  •  ").Append(last is { } l ? Local(l) : "zatím žádná");
             if (progress is { Policy.Enabled: true } p)
             {
+                bool countReached = !AutomaticBackups.CountAllows(state, p, null);
+                bool budgetReached = AutomaticBackups.CaptureLimit(state, p.Policy) <= 0;
                 string? pause = state.Capture != null || state.Deleting != null ? "přerušená operace čeká na zotavení (Pokročilé možnosti)"
                     : AutomaticBackups.Blocked(state, p.Policy.Id) || p.NeedsDecision ? "čeká na vaše rozhodnutí (Pokročilé možnosti)"
                     : p.Failures >= 4 ? "opakované chyby, čeká na vaše rozhodnutí (Pokročilé možnosti)"
                     : AutomaticBackups.ClockAnomaly(p, now) ? "změnil se systémový čas, zkontrolujte jej"
-                    : p.Hold is { } hold ? $"dosažen limit počtu nebo prostoru; další pokus nejdříve {Local(hold.Until)}. Starší zálohy se nemažou."
+                    : p.Hold is { } hold ? $"dosažen limit počtu nebo prostoru; další pokus nejdříve {Local(hold.Until)}. Starší zálohy se automaticky nemažou – místo můžete uvolnit tlačítkem Uvolnit starší automatické zálohy…"
+                    : countReached || budgetReached ? "dosažen limit počtu nebo prostoru; další automatické zálohy se nevytvářejí. Starší zálohy se automaticky nemažou – místo můžete uvolnit tlačítkem Uvolnit starší automatické zálohy…"
                     : null;
                 DateTimeOffset? next = p.Retry ?? (p.Verified is { } v ? v + TimeSpan.FromHours(p.Policy.Hours) : null);
                 text.Append("\nDalší běh  •  ").Append(pause is not null ? "pozastaveno" : next is { } n && n > now ? Local(n) : "při nejbližší kontrole");

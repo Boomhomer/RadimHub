@@ -172,6 +172,8 @@ internal sealed class ShellComposition
         var adapters = new SettingsAdapters([], Synthetic: false)
         {
             StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory, Paths.Root),
+            ReadRecoveryDiagnostics = () => ShellRecoveryDiagnostics.Read(Lifecycle),
+            ExportRecoveryDiagnostics = (folder, snapshot) => ShellRecoveryDiagnostics.ExportSafeDiagnostic(Lifecycle, snapshot, folder),
             DataRoot = Paths.Root,
             V2Pages = v2.Pages,
             V2Work = v2.Attach

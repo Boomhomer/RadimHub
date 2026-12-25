@@ -20,6 +20,12 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
     /// <summary>The read-only size overview of the Storage page (SPB-09); null in a synthetic host.</summary>
     internal Func<StorageUsage>? StorageUsage { get; init; }
 
+    /// <summary>PLAT-S-D1: read-only Recovery diagnostics over RestoreCoordinator.Diagnose and RecoveryArtifacts.</summary>
+    internal Func<RecoveryDiagnosticsSnapshot>? ReadRecoveryDiagnostics { get; init; }
+
+    /// <summary>PLAT-S-D1: safe read-only Recovery diagnostic export (status codes &amp; verified fingerprints only).</summary>
+    internal Func<string, RecoveryDiagnosticsSnapshot, string>? ExportRecoveryDiagnostics { get; init; }
+
     /// <summary>SET-05: the data root shown and opened from Diagnostika a úložiště; null in a synthetic host.</summary>
     internal string? DataRoot { get; init; }
 
@@ -73,9 +79,15 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly Func<Control>?[] _lazy;
     private SettingsAbout? _about;
     private Func<StorageUsage>? _measureUsage;
+    private Func<RecoveryDiagnosticsSnapshot>? _readRecovery;
+    private Func<string, RecoveryDiagnosticsSnapshot, string>? _exportRecovery;
+    private RecoveryDiagnosticsSnapshot? _lastRecovery;
+    private SettingsInfo? _recoveryInfo;
+    private Label? _recoveryDetails, _recoveryGuidance, _recoveryExportResult;
+    private HubButton? _exportRecoveryButton;
     private MetricTiles _metrics = null!;
     private StorageBars? _bars;
-    private bool _measuring, _syncing;
+    private bool _measuring, _measuringRecovery, _syncing;
     private HubTheme _theme;
     private int _section;
 
@@ -329,6 +341,26 @@ internal sealed class SettingsWorkspace : UserControl
         page.BeginDetails("SettingsRuntimeDetails", "Podrobnosti o běhu");
         runtime = page.Note("", "SettingsRuntime");
         page.EndDetails();
+        if (adapters?.ReadRecoveryDiagnostics is { } readRecovery)
+        {
+            _readRecovery = readRecovery;
+            _exportRecovery = adapters.ExportRecoveryDiagnostics;
+            page.Section("Stav obnovy (Recovery)", HubIcon.Shield, "SettingsRecoverySection");
+            var recoveryStatus = page.Info("Stav obnovy se zjistí po otevření této stránky (pouze čtení).", "SettingsRecoveryStatus");
+            _recoveryInfo = (SettingsInfo)recoveryStatus.Parent!;
+            _recoveryDetails = page.Note("", "SettingsRecoveryDetailsText");
+            _exportRecoveryButton = SettingsPage.Action("SettingsExportRecoveryDiagnostics", "Exportovat diagnostiku…", ExportRecoveryDiagnosticsUi);
+            _exportRecoveryButton.MinimumSize = new(196, 34);
+            _exportRecoveryButton.Visible = _exportRecovery is not null;
+            _exportRecoveryButton.Enabled = false;
+            var refreshRecovery = SettingsPage.Action("SettingsRecoveryMeasure", "Ověřit stav obnovy", () => _ = MeasureRecoveryAsync());
+            refreshRecovery.MinimumSize = new(164, 34);
+            page.Actions(refreshRecovery, _exportRecoveryButton);
+            _recoveryExportResult = page.Hint("Diagnostika obnovy je pouze pro čtení: nic neodemyká, nespouští zotavení ani nemaže soubory. Export neobsahuje soukromý obsah dokumentů.", "SettingsRecoveryExportResult");
+            page.BeginDetails("SettingsRecoveryGuidanceDetails", "Bezpečný postup při potížích s obnovou");
+            _recoveryGuidance = page.Note(ShellRecoveryDiagnostics.CleanGuidance, "SettingsRecoveryGuidance");
+            page.EndDetails();
+        }
         page.Section("Úložiště", HubIcon.Storage);
         page.Hint(adapters switch
         {
@@ -345,7 +377,7 @@ internal sealed class SettingsWorkspace : UserControl
             page.Add(_bars);
             usage = page.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
         }
-        var refresh = SettingsPage.Action("SettingsStorageMeasure", "Obnovit", () => { UpdateDiagnostics(); _ = MeasureUsageAsync(); });
+        var refresh = SettingsPage.Action("SettingsStorageMeasure", "Obnovit", () => { UpdateDiagnostics(); _ = MeasureUsageAsync(); _ = MeasureRecoveryAsync(); });
         var open = SettingsPage.Action("SettingsOpenData", "Otevřít datovou složku", OpenDataFolder);
         open.Visible = adapters?.DataRoot is not null;
         var copy = SettingsPage.Action("SettingsCopyDiagnostics", "Kopírovat diagnostiku", CopyDiagnostics);
@@ -363,6 +395,7 @@ internal sealed class SettingsWorkspace : UserControl
             if (!page.Visible) return;
             UpdateDiagnostics();
             _ = MeasureUsageAsync();
+            _ = MeasureRecoveryAsync();
         };
         return page;
     }
@@ -379,6 +412,7 @@ internal sealed class SettingsWorkspace : UserControl
     {
         string text = "RadimNexus – diagnostika" + Environment.NewLine + AboutDialog.ComponentDetails + Environment.NewLine +
             _diagnostics.Text + Environment.NewLine + _runtime.Text +
+            (_lastRecovery is { } recovery ? Environment.NewLine + recovery.Summary : "") +
             (_usage is { } usage ? Environment.NewLine + usage.Text : "") +
             (_dataRoot is { } root ? Environment.NewLine + "Datová složka: " + root : "");
         return Sanitize(text);
@@ -502,6 +536,82 @@ internal sealed class SettingsWorkspace : UserControl
             }
             finally { _syncing = false; }
             UpdateLayoutState();
+        }
+    }
+
+    /// <summary>PLAT-S-D1: reads Recovery diagnostics off the UI thread (strictly read-only).</summary>
+    internal async Task<RecoveryDiagnosticsSnapshot?> MeasureRecoveryAsync()
+    {
+        if (_readRecovery is not { } read || _recoveryInfo is null || _measuringRecovery) return _lastRecovery;
+        _measuringRecovery = true;
+        _recoveryInfo.Warning = false;
+        _recoveryInfo.Message.Text = "Čtu stav složky obnovy (pouze čtení)…";
+        if (_exportRecoveryButton is not null) _exportRecoveryButton.Enabled = false;
+        RecoveryDiagnosticsSnapshot? snapshot = null;
+        try
+        {
+            snapshot = await Task.Run(read);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException)
+        {
+            snapshot = null;
+        }
+        finally { _measuringRecovery = false; }
+        if (_recoveryInfo.IsDisposed) return snapshot;
+        _lastRecovery = snapshot;
+        if (snapshot is null)
+        {
+            _recoveryInfo.Warning = true;
+            _recoveryInfo.Message.Text = "Stav obnovy se nyní nepodařilo přečíst. Zkuste to znovu později.";
+            if (_recoveryDetails is not null) _recoveryDetails.Text = "";
+            if (_recoveryGuidance is not null) _recoveryGuidance.Text = ShellRecoveryDiagnostics.UnavailableGuidance;
+            if (_exportRecoveryButton is not null) _exportRecoveryButton.Enabled = false;
+            return null;
+        }
+        BindRecoverySnapshot(snapshot);
+        return snapshot;
+    }
+
+    /// <summary>Binds a Recovery snapshot directly into the maintenance view (also used for visual verification).</summary>
+    internal void BindRecoverySnapshot(RecoveryDiagnosticsSnapshot snapshot)
+    {
+        _lastRecovery = snapshot;
+        if (_recoveryInfo is null || _recoveryInfo.IsDisposed) return;
+        _recoveryInfo.Warning = snapshot.Status != RecoveryStatusKind.Clean;
+        _recoveryInfo.Message.Text = $"Stav obnovy (Recovery): {snapshot.StatusLabel}  •  ověřeno {snapshot.CheckedUtc.ToLocalTime():d. M. yyyy HH:mm}";
+        if (_recoveryDetails is not null) _recoveryDetails.Text = snapshot.Summary;
+        if (_recoveryGuidance is not null) _recoveryGuidance.Text = snapshot.Guidance;
+        if (_exportRecoveryButton is not null) _exportRecoveryButton.Enabled = _exportRecovery is not null;
+    }
+
+    internal string ExportRecoveryDiagnosticsToFolder(string folder)
+    {
+        if (_exportRecovery is null) throw new InvalidOperationException("Export diagnostiky obnovy není dostupný.");
+        var snapshot = _lastRecovery ?? _readRecovery?.Invoke() ?? throw new InvalidOperationException("Stav obnovy není načten.");
+        string exported = _exportRecovery(folder, snapshot);
+        if (_recoveryExportResult is { IsDisposed: false })
+            _recoveryExportResult.Text = "Diagnostika obnovy uložena: " + exported;
+        return exported;
+    }
+
+    private void ExportRecoveryDiagnosticsUi()
+    {
+        if (_exportRecovery is null || _lastRecovery is null) return;
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Vyberte složku pro export read-only diagnostiky obnovy",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        try
+        {
+            ExportRecoveryDiagnosticsToFolder(dialog.SelectedPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            if (_recoveryExportResult is { IsDisposed: false })
+                _recoveryExportResult.Text = "Export diagnostiky se nezdařil: " + ex.Message;
         }
     }
 
