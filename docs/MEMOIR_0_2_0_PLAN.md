@@ -1,13 +1,110 @@
 # Memoir 0.2.0 — Editor & Workspace (MEM-EW)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** produktový směr a implementační návrh připraveny 25. 12. 2026; implementace nezahájena.  
+**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; implementace nezahájena.  
 **Základ:** vydaný Memoir 0.1.1 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
 **Navržená větev:** `feature/memoir-editor-workspace`; pouze existující pracovní kořen.  
 **Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Cílový rozsah 0.2.0 (MEM-EW): moderní pracovní prostředí a profesionální psaní. Dokumentace není souhlasem se zahájením implementace, změnou obchodních priorit ani vydáním. Technický návrh, rozpočet, funkční akceptaci a případné volitelné položky potvrdit před zahájením.
+Cílový rozsah 0.2.0 (MEM-EW): moderní pracovní prostředí a profesionální psaní. Rozsah, testy a akceptace jsou schválené níže; vydání se schvaluje samostatně.
 
+
+## Schválený rozsah 0.2.0 (25. 12. 2026)
+
+Radim 25. 12. 2026 schválil rozsah, testy a akceptaci níže. Kde se liší od původního návrhu MEM-EW dále v dokumentu, platí tato část. Porovnáno s kódem Memoiru 0.1.1 na `main` 4d0aa1a. Schválení nezahrnuje průběžný commit a push implementace ani vydání.
+
+### S1. Záměr
+
+Jeden uživatel, lokální poznámky, řádově jednotky bloků, desítky stránek a nejvýš asi 30 poznámek na stránce. Typický scénář: napsat formátovanou stránku shora dolů, přidat k ní checklist a lístek, přepnout na nástěnku, rozmístit poznámky a vrátit se zpět, aniž se cokoli ztratí.
+
+### S2. Co ukázalo porovnání plánu s kódem
+
+| Zjištění | Důsledek pro 0.2.0 |
+|---|---|
+| `MemoirDocument.FromJson` neznámá pole tiše ignoruje. Verze 0.1.1 by nové údaje ve schématu 1 při dalším uložení zahodila. | **Je nutné schéma 2.** Verze 0.1.1 vyšší schéma už dnes odmítne a soubor nepřepíše, takže downgrade je bezpečný bez další práce. |
+| Záloha má `PayloadVersion = 1` a neznámá pole odmítá. | Payload 2 s převodem z verze 1. `BackupAdapter.Create` už převod umí a Calendar jej používá; stejný převod musí použít i obnova. Backup ani Restore není třeba měnit. |
+| `NoteBlock.ApplyColors` obarví při každé změně motivu a při každém obnovení pohledu celý text jednou barvou. | Barva textu by zmizela. Tuto část je nutné změnit dřív, než se barvy přidají. |
+| Stejná metoda volá `ClearUndo`. Spouští ji i návrat na záložku Memoiru (`VisibleChanged`). | Historie psaní se dnes ztrácí při pouhém přepnutí záložky. Obnovení pohledu nesmí nezměněný text přebarvovat. |
+| `ToggleStyle` použije při smíšeném výběru výchozí písmo editoru. | Tučné by srovnalo i různé velikosti, tedy nadpisy. Formátování musí měnit jen zvolenou vlastnost (`EM_SETCHARFORMAT` s maskou). |
+| `RichTextBox` nemá v .NET vlastnost pro číslovaný seznam. | Malé volání `EM_SETPARAFORMAT`. Nový textový engine není potřeba. |
+| Pořadí v `page.Notes` je pořadí vzniku a poloha X/Y se ukládá zvlášť. | Pořadí v seznamu lze použít přímo jako čtecí pořadí. Nové pole není potřeba a poloha na nástěnce zůstane nedotčená. |
+| Domů používá stejný `NoteBlock` a řadí připnuté poznámky podle dokumentu. | Checklist bude na Domů fungovat přímo. Přerovnání stránky změní i pořadí na Domů. |
+
+### S3. Schválený rozsah
+
+**Nutné**
+
+1. **Dva režimy stránky.** Nástěnka jako dosud. Stránka jako svislý sloupec přes rozumnou šířku, výška poznámky se řídí obsahem, řazení nahoru/dolů tlačítkem i klávesnicí. Režim se pamatuje u každé stránky; stávající stránky zůstanou nástěnkou a nové začnou jako Stránka.
+2. **Checklist** jako třetí typ poznámky. Položky mají ID, text a stav; Enter přidá další, mezerník zaškrtne, položky lze řadit. Hledání prochází i jejich text. Funguje také na Domů.
+3. **Formátování:** tři úrovně textu (nadpis, podnadpis, text), velikost, barva textu a zvýraznění z pevné palety čitelné ve světlém i tmavém motivu, odrážky, číslování, zarovnání. Odkaz `http/https` se otevře přes Ctrl+klik. Vkládání zůstává jen jako prostý text.
+4. **Undo/Redo.** Při psaní nativní historie editoru. Pro přidání, smazání, přesun, velikost, barvu, řazení a checklist historie stránky v paměti, do ukončení aplikace. Smazání poznámky půjde vrátit; mazání stránek a bloků zůstává s potvrzením.
+5. **Pracovní plocha:** sbalitelné panely bloků a stránek, soustředěný režim, zapamatované rozložení. Ukládá se do samostatného malého souboru mimo poznámky a mimo zálohu.
+6. **Přesun a kopie poznámky** na jinou stránku. Přesun zachová ID a připnutí, kopie dostane nové ID a připnutá nebude.
+7. **Schéma 2 a payload 2**, viz bod S5.
+
+**Užitečné, součást rozsahu:** přichytávání k mřížce na nástěnce, zapínatelné.
+
+**Volitelné, odloženo:** výběr více poznámek se zarovnáním a rovnoměrnými rozestupy, zoom, pravý inspektor, nový společný katalog ikon Design Kit. Zarovnání a rozestupy jsou v původním Definition of Done, jejich odložení je tedy skutečná změna plánu.
+
+**Mimo rozsah:** média, přílohy, tabulky, kreslení, šablony, historie verzí, vazba na Calendar, změny Shellu.
+
+### S4. Kam patří odložené nápady
+
+Návrh zařazení. Zapsáno také v [ROADMAP](ROADMAP.md). Každá verze se dál schvaluje samostatně.
+
+| Nápad | Kam | Proč |
+|---|---|---|
+| Výběr více poznámek, zarovnání a rovnoměrné rozestupy | 0.2.1 (pracovně) | Naváže na mřížku a historii změn z 0.2.0. Hromadná akce pak bude jeden krok Zpět. |
+| Zoom nástěnky | 0.2.1 (pracovně) | Samostatná úprava zobrazení, uložené polohy se nemění. |
+| Pravý inspektor | 0.3.0 | Smysl získá s obrázky a tabulkami, které mají více vlastností. |
+| Společný katalog ikon Design Kit | 0.3.0, nebo Mastermind 0.9.0 | Podle toho, co přijde dřív. |
+
+Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze změny obsahu, jen 0.3.0 přibere uvedené položky.
+
+### S5. Data
+
+- `schema: 2`. Stránka dostane `mode` (`board`/`page`, chybějící znamená `board`), poznámka typ `checklist` a `items[]` s `id`, `text`, `done`. U checklistu se `text` odvozuje z položek kvůli hledání.
+- ID položek jsou jedinečná jako ostatní ID. Návrh limitu: 500 položek na checklist, 1 000 znaků na položku.
+- Čte se schéma 1 i 2. Pouhé otevření soubor nepřepíše; schéma 2 vznikne až prvním uložením změny.
+- **Po prvním uložení už soubor neotevře k úpravám Memoir 0.1.1.** Před aktualizací proto udělat Backup V2. Automatická kopie starého souboru není součástí rozsahu.
+- Payload 1 se při obnově převede na 2. Starší RadimNexus zálohu s payloadem 2 u Memoiru odmítne.
+
+### S6. Postup
+
+Každý blok končí použitelnou aplikací.
+
+| Blok | Obsah |
+|---|---|
+| A | Dvě makety (Stránka a Nástěnka, světlo/tma) ke schválení. Schéma 2, payload 2 a převod. |
+| B | Režimy, řazení, přesun a kopie, panely, soustředěný režim, mřížka. |
+| C | Oprava přebarvování a Undo, potom formátování, checklist a historie stránky. |
+| D | Domů, zálohy, závěrečné ověření a kandidát. |
+
+V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na současném `ApplyColors`.
+
+### S7. Testování
+
+- Izolovaný profil, syntetická data: 3 bloky, 10 stránek, 20 různých poznámek a jedna stránka s 30 poznámkami. Starý soubor schématu 1 s připnutou poznámkou.
+- Nejvýš 10 minut cíleného ověření na blok a 15 minut na závěr, bez sestavení. Spouštět `RadimHub.Tests --memoir` a nové testy.
+- Nové testy: převod 1 → 2 a odmítnutí vyššího schématu, přepínání režimů beze změny polohy, checklist po restartu a na Domů, smíšené formátování, barvy po změně motivu, Undo/Redo včetně přepnutí záložky, selhání zápisu, záloha a obnova payloadu 1 i 2 včetně sloučení.
+- Snímky skutečného editoru: světlo/tma, běžné a minimální okno, 100 a 150 % DPI.
+- Bez benchmarků. Plná regrese jednou před vydáním podle AGENTS.md; je součástí schváleného rozsahu.
+
+### S8. Akceptace
+
+- [ ] Hlavní scénář z bodu S1 projde v aplikaci včetně restartu, bez ztráty obsahu, polohy i pořadí.
+- [ ] Soubor z 0.1.1 se otevře se všemi poznámkami, polohami a připnutím. Neúspěšný zápis zachová poslední platný soubor.
+- [ ] Formátování mění jen zvolenou vlastnost a barvy přežijí změnu motivu.
+- [ ] Undo/Redo vrátí každou operaci z bodu S3.4 jedním krokem a historie přežije přepnutí režimu i záložky.
+- [ ] Checklist jde upravit v Memoiru i na Domů nad stejnými daty.
+- [ ] Záloha 0.1.1 i nová záloha se obnoví nahrazením i sloučením.
+- [ ] Vzhled odpovídá schváleným maketám.
+
+### S9. Co bylo při plánování ověřeno
+
+Přečten kód Memoiru, jeho testy a rozhraní záloh. Současný `main` se sestaví v Release bez varování. Testy Memoiru při plánování neproběhly a zjištění v bodě S2 vycházejí ze čtení kódu, ne ze spuštěné aplikace.
+
+# Původní návrh MEM-EW
 
 ## 1. Výchozí stav a cíl
 
@@ -54,7 +151,7 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 ## Definition of Done
 
 - [ ] Reálný editor obou režimů odpovídá odsouhlaseným vizuálním podkladům.
-- [ ] Formátování, checklisty, přesuny, zarovnání a Undo/Redo fungují bez změny nesouvisejících vlastností.
+- [ ] Formátování, checklisty, přesuny a Undo/Redo fungují bez změny nesouvisejících vlastností.
 - [ ] Staré dokumenty, nové poznámky i připnutí přežijí načtení, ukládání a zálohu/obnovu; downgrade je bezpečný.
 - [ ] Ověřená odezva, skutečné UI snímky, relevantní regrese a kandidát.
 
@@ -72,7 +169,8 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 | Oblast | Stav |
 |---|---|
 | Plán MEM-EW | Připraven 25. 12. 2026 |
+| Rozsah, testy a akceptace | Schváleno 25. 12. 2026 |
 | Implementace, migrace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** potvrdit konkrétní technický rozsah a testovací rozpočet před zahájením. 
+**Další krok:** blok A podle bodu S6, tedy makety Stránky a Nástěnky ke schválení, schéma 2 a payload 2. 

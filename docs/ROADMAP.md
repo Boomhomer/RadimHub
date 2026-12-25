@@ -656,8 +656,9 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
-| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
-| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
+| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo; **rozsah schválen 25. 12. 2026**, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
+| 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky; návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
+| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor a společný katalog ikon Design Kit, pokud ho dřív nepřipraví Mastermind 0.9.0 ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
 | 0.4.0 | Knowledge Management (MEM-KM): sekce, podstránky, štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
 | 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
 
