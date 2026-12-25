@@ -239,7 +239,21 @@ internal static partial class Program
             throw new InvalidOperationException("accepted: " + what);
         }
         static JsonObject File0(JsonObject r) => r["files"]![0]!.AsObject();
-        Bad("version", r => r["version"] = 2, "newerFormat");
+        Bad("version 3", r => r["version"] = 3, "newerFormat");
+        Bad("version 0", r => r["version"] = 0, "newerFormat");
+        Bad("v1 without catalogBackup", r => r["catalogBackup"] = null);
+        Bad("v2 with catalogBackup", r => r["version"] = 2);
+        // Valid v2 independent manifest (catalogBackup: null) round-trips byte-for-byte
+        {
+            var v2Root = StrictJson.Parse(good).AsObject();
+            v2Root.Remove("checksum");
+            v2Root["version"] = MediaSnapshot.IndependentVersion;
+            v2Root["catalogBackup"] = null;
+            byte[] v2Bytes = SealedJson.Write(v2Root);
+            var v2Snap = MediaSnapshot.Read(v2Bytes);
+            Check(v2Snap.IsIndependent && v2Snap.ManifestVersion == 2 && v2Snap.CatalogBackup == null, "v2 independent snapshot");
+            Check(v2Snap.ToBytes().AsSpan().SequenceEqual(v2Bytes), "v2 round-trip bytes");
+        }
         Bad("an unknown field", r => r["navic"] = 1);
         Bad("a missing field", r => r.Remove("totals"));
         Bad("the flag of completeness", r => r["complete"] = true);
@@ -391,8 +405,8 @@ internal static partial class Program
         Refused("catalogsChanged", () => album.Run(plan));
         string fresh = album.Archive(), again = album.Archive();
         var first = album.Run(album.Prepare(fresh)).Snapshot;
-        Equal(first.CatalogBackup.Fingerprint, album.Run(album.Prepare(again)).Snapshot.CatalogBackup.Fingerprint, "the same state in two archives");
-        Equal(("modul-2.rhbackup", fresh), (first.CatalogBackup.HintName, first.CatalogBackup.HintPath), "the hint");
+        Equal(first.CatalogBackup!.Fingerprint, album.Run(album.Prepare(again)).Snapshot.CatalogBackup!.Fingerprint, "the same state in two archives");
+        Equal(("modul-2.rhbackup", fresh), (first.CatalogBackup!.HintName, first.CatalogBackup!.HintPath), "the hint");
         // The fingerprint agrees, but it is another backup.
         Check(first.CatalogBackup.Matches(MediaBackup.ReadArchive(fresh)) && !first.CatalogBackup.Matches(MediaBackup.ReadArchive(again)) && !first.CatalogBackup.Matches(MediaBackup.ReadArchive(archive)), "identity");
         Directory.CreateDirectory(At("presunuto"));

@@ -88,7 +88,7 @@ internal sealed partial class SettingsView : Panel
     /// <summary>Seen only when a rename of images did not finish (AR07A-RV-02).</summary>
     public FluentButton Resolve { get; } = new() { Name = "ArchivistSettingsResolve", Text = "Vyřešit…", AccessibleName = "Vyřešit nedokončené přejmenování", Size = new(96, 32), Margin = new(8, 2, 0, 2) };
     internal bool Reading { get; private set; }
-    internal string All => string.Join('\n', new[] { _data.Text, _dataState.Text, _media.Text, _mediaState.Text, _mode.Text, _modeNote.Text, _pendingState.Text, _repository.Text, _repositoryState.Text, _complete.Text, _paired.Text, _incomplete.Text, _checked.Text, _running.Text, _thumbs.Text, _thumbsState.Text, _tiles.Text, _tilesState.Text });
+    internal string All => string.Join('\n', new[] { _data.Text, _dataState.Text, _media.Text, _mediaState.Text, _modeNote.Text, _pendingState.Text, _repository.Text, _repositoryState.Text, _complete.Text, _paired.Text, _incomplete.Text, _checked.Text, _running.Text, _thumbs.Text, _thumbsState.Text, _tiles.Text, _tilesState.Text });
 
     /// <param name="catalog">The opened catalogue, or null.</param>
     /// <param name="check">Asks the disk about the folder with the originals; it may take long or never end.</param>
@@ -159,9 +159,6 @@ internal sealed partial class SettingsView : Panel
         look.Apply(Resolve, look.Tokens.Panel);
         foreach (var button in MediaButtons) look.Apply(button, look.Tokens.Panel);
         foreach (var flow in _flows) flow.BackColor = look.Tokens.Panel;
-        _mode.BackColor = look.Tokens.Raised;
-        _mode.ForeColor = look.Tokens.Text;
-        _mode.Accent = look.Accent;
         PanelScroll.ApplyTheme(this, look.Dark);
         _backdrop.ApplyTheme(look.Dark);
     }

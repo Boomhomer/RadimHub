@@ -24,6 +24,12 @@ public interface ICatalogBackupBridge
     /// <summary>Protects a paired Shell managed archive from automatic retention (pins it in ManagedIndex). Manual archives are already protected.</summary>
     Task<bool> ProtectArchiveAsync(Guid backupId, CancellationToken token = default);
 
-    /// <summary>Locates a paired Shell Backup V2 archive by BackupId and Fingerprint across Shell's managed and manual stores.</summary>
+    /// <summary>Locates a paired Shell Backup V2 archive by BackupId and Fingerprint across Shell's managed and manual stores (legacy v1 R4).</summary>
     Task<CatalogBackupMatch?> FindArchiveByIdAsync(Guid backupId, string fingerprint, CancellationToken token = default);
+
+    /// <summary>
+    /// HER-142-01: strictly read-only lookup of the newest verified Shell Backup V2 archive containing Heritage catalogues
+    /// across managed and manual stores, for backup age-mismatch diagnostics only. Never creates or modifies any archive.
+    /// </summary>
+    Task<CatalogBackupMatch?> FindLatestArchiveAsync(CancellationToken token = default) => Task.FromResult<CatalogBackupMatch?>(null);
 }

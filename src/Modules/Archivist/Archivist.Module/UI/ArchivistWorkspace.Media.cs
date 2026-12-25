@@ -89,11 +89,12 @@ internal sealed partial class ArchivistWorkspace
         if (_catalog == null || _imageService == null || Blocked) return;
         var entry = _index?.Search.Find(recordId);
         if (entry == null) return;
+        var context = GalleryViewerContext.FromSelection(_selection.Results, entry);
         var slots = RecordImageStrip.ExtractSlots(entry.Item);
-        if (slots.Count == 0) { ShowNotice("Vybraný záznam nemá žádný přiřazený obrázek.", error: false); return; }
-        int start = role != null ? Math.Max(0, slots.FindIndex(s => s.Role == role)) : 0;
+        if (slots.Count == 0 && context.Count <= 1) { ShowNotice("Vybraný záznam nemá žádný přiřazený obrázek.", error: false); return; }
+        int start = role != null && slots.Count > 0 ? Math.Max(0, slots.FindIndex(s => s.Role == role)) : 0;
         string? mediaFolder = _store.MediaFolder(_catalog.Name);
-        using var viewer = new ImageViewerForm(_look, _imageService, mediaFolder, CatalogText.Title(entry.Item), slots, start);
+        using var viewer = new ImageViewerForm(_look, _imageService, mediaFolder, CatalogText.Title(entry.Item), slots, start, context);
         Ask(viewer);
     }
 

@@ -19,7 +19,7 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private readonly ListBox _snapshots, _targets;
     private readonly ReportView _report = new("ArchivistMediaRestoreReport", "Popis zálohy a náhled obnovy") { Dock = DockStyle.Fill };
     private readonly FluentButton _folder = new() { Name = "ArchivistMediaRestoreFolder", Text = "Vybrat složku…", Size = new(130, 34), Margin = new(8, 0, 0, 0), Anchor = AnchorStyles.Top };
-    private readonly FluentCheckBox _together = new() { Name = "ArchivistMediaRestoreTogether", Text = "Obnovit společně s katalogy", AutoSize = true, Margin = new(0, 2, 8, 0) };
+    private readonly FluentCheckBox _together = new() { Name = "ArchivistMediaRestoreTogether", Text = "Obnovit společně se starší spárovanou zálohou katalogů (R4 v1)", AutoSize = true, Margin = new(0, 2, 8, 0) };
     private readonly FluentTextBox _archive;
     private readonly FluentButton _pick = new() { Name = "ArchivistMediaRestoreArchive", Text = "Vybrat…", AccessibleName = "Vybrat katalogovou zálohu", Size = new(96, 34), Margin = new(8, 1, 0, 0) };
     private readonly Label _state;
@@ -31,7 +31,7 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private bool _closing, _filling;
 
     public MediaRestoreDialog(DialogTheme look, CatalogStore store, ModuleWork work, MediaStatus status, Func<IWin32Window, string?> pickFolder, Func<IWin32Window, string?> pickArchive, ICatalogBackupBridge? bridge = null)
-        : base("ArchivistMediaRestore", "Obnova médií", look, new(780, 560), sizable: true)
+        : base("ArchivistMediaRestore", "Obnova galerie (média)", look, new(780, 560), sizable: true)
     {
         (_store, _work, _status, _repository, _bridge) = (store, work, status, status.Look.Folder!, bridge);
         MinimumSize = new(660, 520);
@@ -132,7 +132,10 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
         {
             _report.Show(MediaText.Snapshot(entry, _status.Check));
             if (entry.Snapshot is { } s) { _targets.Items.AddRange([.. s.Trees]); if (_targets.Items.Count > 0) _targets.SelectedIndex = 0; }
-            Say(entry.Snapshot == null ? "Tuhle zálohu nejde použít. Ostatní tím nejsou dotčené." : entry.Snapshot.Complete ? "Vyberte novou prázdnou složku pro každou zálohovanou složku." : "Záloha je neúplná: obrázky z ní obnovíte, společně s katalogy ne.", entry.Snapshot == null);
+            Say(entry.Snapshot == null ? "Tuhle zálohu nejde použít. Ostatní tím nejsou dotčené."
+                : entry.Snapshot.IsIndependent ? "Vyberte novou prázdnou složku pro každou zálohovanou složku galerie."
+                : entry.Snapshot.Complete ? "Vyberte novou prázdnou složku pro každou zálohovanou složku (starší spárovaná R4 v1 záloha)."
+                : "Záloha je neúplná: obrázky z ní obnovíte, společně s katalogy ne.", entry.Snapshot == null);
         }
         UpdateCommands();
     }
@@ -157,11 +160,11 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
 
     private async Task FindArchive()
     {
-        if (Current is not { } snapshot) return;
+        if (Current is not { CatalogBackup: { } paired } snapshot) return;
         await Run("Hledání katalogové zálohy", "Hledám katalogovou zálohu", (token, _) => MediaStatus.FindArchive(_store, snapshot, _bridge, token), path =>
         {
             _archive.Text = path ?? "";
-            if (path == null) Say($"Chybí odpovídající katalogová záloha „{CatalogText.OneLine(snapshot.CatalogBackup.HintName, 80)}“. Vyberte ji, pokud je jinde. Bez ní jde obnovit jen obrázky.", problem: true);
+            if (path == null) Say($"Chybí odpovídající katalogová záloha „{CatalogText.OneLine(paired.HintName, 80)}“. Vyberte ji, pokud je jinde. Bez ní jde obnovit jen obrázky.", problem: true);
             else Say("Katalogová záloha je na svém místě a k obrázkům patří.");
         });
     }
@@ -220,10 +223,13 @@ internal sealed class MediaRestoreDialog : ArchivistDialog
     private void UpdateCommands()
     {
         bool ready = !_work.Busy && Current != null;
+        bool legacyPaired = Current is { IsIndependent: false, Complete: true };
         _snapshots.Enabled = _targets.Enabled = !_work.Busy;
         _folder.Enabled = ready && _targets.SelectedIndex >= 0;
-        _together.Enabled = ready && Current!.Complete;
-        _archive.Visible = _pick.Visible = _together.Checked;
+        _together.Visible = legacyPaired;
+        _together.Enabled = ready && legacyPaired;
+        if (!legacyPaired && _together.Checked) { _filling = true; _together.Checked = false; _archive.Text = ""; _filling = false; }
+        _archive.Visible = _pick.Visible = legacyPaired && _together.Checked;
         _pick.Enabled = ready;
         _check.Enabled = ready && _chosen.Count == _targets.Items.Count && (!_together.Checked || _archive.TextLength > 0);
         _space.Visible = Plan is { SpaceUnknown: true };

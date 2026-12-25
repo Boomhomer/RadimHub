@@ -191,20 +191,15 @@ internal static partial class ArchivistTests
         var bridge = new SyntheticCatalogBridge(engine, archivesDir, managedDir, profileId);
         view.CatalogBackups = bridge;
 
-        // --- Scenario 1: First media backup when NO Shell catalog archive exists yet ---
-        using (var dlg = new MediaBackupDialog(new DialogTheme(true), view.Store, new ModuleWork(new RadimHub.Core.TaskService()), repoDir, null, _ => null, _ => null, bridge))
+        // --- Scenario 1: Independent gallery backup dialog (HER-142-01) when NO Shell catalog archive exists yet ---
+        using (var dlg = new MediaBackupDialog(new DialogTheme(true), view.Store, new ModuleWork(new RadimHub.Core.TaskService()), repoDir, bridge))
         {
             dlg.Show(session.Shell);
             for (int i = 0; i < 80 && dlg.Plan == null; i++) { Application.DoEvents(); Thread.Sleep(25); }
-            Check(dlg.Plan != null && dlg.Plan.NeedsCatalogBackup, $"First backup should require automatic Shell catalog archive (plan={dlg.Plan != null}, needs={dlg.Plan?.NeedsCatalogBackup}, status='{dlg.StatusText}')");
-            Check(!All(dlg).Any(c => c.Name is "ArchivistMediaBackupCreate" or "ArchivistMediaBackupPick"),
-                "Manual archive picker controls must be omitted when Shell bridge is active");
+            Check(dlg.Plan != null && dlg.Plan.IsIndependent, $"Independent gallery plan expected (plan={dlg.Plan != null}, indep={dlg.Plan?.IsIndependent}, status='{dlg.StatusText}')");
+            Check(!All(dlg).Any(c => c.Name is "ArchivistMediaBackupCreate" or "ArchivistMediaBackupPick" or "ArchivistMediaBackupArchive"),
+                "Manual archive picker controls must be omitted in independent gallery backup");
             if (_screenshots != null) Capture(dlg, "her13-after-mediabackup-dialog-dark");
-            // Verify MediaBackup.Run refuses NeedsCatalogBackup directly
-            bool refusedPending = false;
-            try { MediaBackup.Run(view.Store, dlg.Plan!, dlg.Plan!.Id, false); }
-            catch (MigrationException ex) when (ex.Code == "notPaired") { refusedPending = true; }
-            Check(refusedPending, "MediaBackup.Run must refuse NeedsCatalogBackup plan");
             dlg.Close();
         }
 

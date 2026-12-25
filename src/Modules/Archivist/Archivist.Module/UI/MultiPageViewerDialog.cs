@@ -13,12 +13,16 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
 {
     public enum ViewMode { Single, Spread, AccordionStrip, Attachments }
 
-    private readonly DocumentOverview _overview;
+    private DocumentOverview _overview;
+    private readonly GalleryViewerContext? _context;
     private readonly string _catalogName;
     private readonly string? _mediaFolder;
     private readonly ThumbnailManager? _thumbs;
     private readonly ArchivistImageService? _imageService;
 
+    private readonly FluentButton _btnPrevRecord = new() { Name = "ViewerPrevRecord", Text = "« Záznam", AccessibleName = "Předchozí záznam (Ctrl+šipka vlevo)", Size = new(104, 30) };
+    private readonly FluentButton _btnNextRecord = new() { Name = "ViewerNextRecord", Text = "Záznam »", AccessibleName = "Další záznam (Ctrl+šipka vpravo)", Size = new(104, 30) };
+    private readonly Label _recordPosition = new() { Name = "ViewerRecordPosition", AutoSize = true, UseMnemonic = false, Margin = new(8, 6, 8, 0) };
     private readonly FluentButton _btnSingle = new() { Name = "ViewerModeSingle", Text = "Jedna stránka", Size = new(122, 32) };
     private readonly FluentButton _btnSpread = new() { Name = "ViewerModeSpread", Text = "Dvoustrana", Size = new(106, 32) };
     private readonly FluentButton _btnStrip = new() { Name = "ViewerModeStrip", Text = "Rozvinutý pás", Size = new(122, 32) };
@@ -43,19 +47,26 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
         string catalogName,
         string? mediaFolder,
         ThumbnailManager? thumbs,
-        ArchivistImageService? imageService)
+        ArchivistImageService? imageService,
+        GalleryViewerContext? context = null)
         : base("ArchivistMultiPageViewer", $"{title} — prohlížeč dokumentu", look, new(1100, 720), sizable: true)
     {
-        (_overview, _catalogName, _mediaFolder, _thumbs, _imageService) = (overview, catalogName, mediaFolder, thumbs, imageService);
+        (_overview, _context, _catalogName, _mediaFolder, _thumbs, _imageService) = (overview, context, catalogName, mediaFolder, thumbs, imageService);
         MinimumSize = new(820, 560);
         _filmstrip.Attach(thumbs);
         _filmstrip.ApplyTheme(look);
         _canvas.ApplyTheme(look);
 
-        _btnSpread.Visible = overview.IsSpreadCapable;
-        _btnStrip.Visible = overview.IsAccordion;
-        _btnSideSwitch.Visible = overview.IsAccordion;
-        _btnAttachments.Visible = overview.AttachmentPages.Count > 0;
+        if (_context != null)
+        {
+            var recordBar = new FlowLayoutPanel { Name = "ViewerRecordBar", Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 0, 0, 6), BackColor = look.Tokens.Canvas };
+            recordBar.Controls.AddRange([_btnPrevRecord, _recordPosition, _btnNextRecord]);
+            Row(recordBar);
+            _recordPosition.ForeColor = look.Tokens.Text;
+            foreach (var b in (FluentButton[])[_btnPrevRecord, _btnNextRecord]) look.Apply(b, look.Tokens.Canvas);
+            _btnPrevRecord.Click += (_, _) => MoveRecord(-1);
+            _btnNextRecord.Click += (_, _) => MoveRecord(+1);
+        }
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 0, 0, 6) };
         bar.Controls.AddRange([_btnSingle, _btnSpread, _btnStrip, _btnSideSwitch, _btnAttachments, _btnPrev, _btnNext, _position]);
@@ -82,20 +93,64 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
         _filmstrip.CurrentChanged += i => { _index = i; Render(); };
 
         KeyPreview = true;
-        KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Left) { Step(-1); e.Handled = true; }
-            else if (e.KeyCode == Keys.Right) { Step(+1); e.Handled = true; }
-        };
-
-        _mode = overview.IsAccordion ? ViewMode.AccordionStrip : overview.IsSpreadCapable ? ViewMode.Spread : ViewMode.Single;
-        SetMode(_mode);
+        LoadOverview(overview, context?.CurrentTitle ?? title);
         Ready();
     }
 
     internal ViewMode Mode => _mode;
     internal int ActiveIndex => _index;
     internal bool AccordionSideB => _accordionSideB;
+    internal int RecordIndex => _context?.Index ?? 0;
+    internal int RecordCount => _context?.Count ?? 1;
+    internal string? CurrentRecordId => _context?.Current.Id;
+    internal string RecordPositionText => _recordPosition.Text;
+    internal bool CanPreviousRecord => _btnPrevRecord.Enabled;
+    internal bool CanNextRecord => _btnNextRecord.Enabled;
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Control | Keys.Left: MoveRecord(-1); return true;
+            case Keys.Control | Keys.Right: MoveRecord(+1); return true;
+            case Keys.Left: Step(-1); return true;
+            case Keys.Right: Step(+1); return true;
+            default: return base.ProcessCmdKey(ref msg, keyData);
+        }
+    }
+
+    internal bool MoveRecord(int delta)
+    {
+        if (_context == null || !_context.Move(delta)) return false;
+        var entry = _context.Current;
+        LoadOverview(DocumentStructure.Read(entry.Item), _context.CurrentTitle);
+        return true;
+    }
+
+    private void LoadOverview(DocumentOverview overview, string title)
+    {
+        _overview = overview;
+        _accordionSideB = false;
+        _btnSideSwitch.Text = "Strana A";
+        _btnSpread.Visible = overview.IsSpreadCapable;
+        _btnStrip.Visible = overview.IsAccordion;
+        _btnSideSwitch.Visible = overview.IsAccordion;
+        _btnAttachments.Visible = overview.AttachmentPages.Count > 0;
+        if (_context != null)
+        {
+            _btnPrevRecord.Enabled = _context.CanPrevious;
+            _btnNextRecord.Enabled = _context.CanNext;
+            _recordPosition.Text = $"{_context.PositionText} · {title}";
+            Text = $"{title} ({_context.PositionText}) — prohlížeč dokumentu";
+            foreach (var b in (FluentButton[])[_btnPrevRecord, _btnNextRecord]) Look.Apply(b, Look.Tokens.Canvas);
+        }
+        else
+        {
+            Text = $"{title} — prohlížeč dokumentu";
+        }
+        _mode = overview.IsAccordion ? ViewMode.AccordionStrip : overview.IsSpreadCapable ? ViewMode.Spread : ViewMode.Single;
+        SetMode(_mode);
+    }
 
     internal void SetMode(ViewMode mode)
     {

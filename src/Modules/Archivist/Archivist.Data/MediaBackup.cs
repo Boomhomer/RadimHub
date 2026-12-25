@@ -11,12 +11,13 @@ public sealed record MediaPlanRoot(string Id, string Folder, string? Parent, int
 /// <summary>What a backup would do, shown to the user before anything is written. A confirmation belongs to exactly this plan.</summary>
 public sealed class MediaPlan
 {
-    internal MediaPlan(MediaRepository repository, string archivePath, ArchivedCatalogs archive, MediaSources sources, bool full, long newBytes, int reusable, bool exact, bool needsCatalogBackup = false)
+    internal MediaPlan(MediaRepository repository, string archivePath, ArchivedCatalogs? archive, MediaSources sources, bool full, long newBytes, int reusable, bool exact, bool needsCatalogBackup = false)
     {
         (RepositoryFolder, RepositoryId, ArchivePath, Sources, ReadEverything, NewBytes, Reusable, NewBytesExact, NeedsCatalogBackup) = (repository.Folder, repository.Id, archivePath, sources, full, newBytes, reusable, exact, needsCatalogBackup);
-        CatalogBackup = new(archive.BackupId, archive.CreatedUtc, archive.Snapshot.Fingerprint, archivePath.Length > 0 ? Path.GetFileName(archivePath) : "", archivePath);
+        CatalogBackup = archive == null ? null : new(archive.BackupId, archive.CreatedUtc, archive.Snapshot.Fingerprint, archivePath.Length > 0 ? Path.GetFileName(archivePath) : "", archivePath);
         FreeSpace = MediaPlace.Free(repository.Folder, repository.Hooks);
-        Id = StrictJson.Sha256(Encoding.UTF8.GetBytes($"{RepositoryId}\n{RepositoryFolder}\n{archive.BackupId:N}\n{archive.Snapshot.Fingerprint}\n{full}\n{sources.Signature}"));
+        string pairKey = archive == null ? "independent" : $"{archive.BackupId:N}\n{archive.Snapshot.Fingerprint}";
+        Id = StrictJson.Sha256(Encoding.UTF8.GetBytes($"{RepositoryId}\n{RepositoryFolder}\n{pairKey}\n{full}\n{sources.Signature}"));
         Catalogs = [.. sources.Catalogs.Select(c => new MediaCatalogEntry(c.Id, c.Name, sources.RootOf(c), c.Links.Count, c.WithoutPath))];
         var files = sources.Files.ToLookup(f => f.Root);
         Roots = [.. sources.Roots.Select(r => new MediaPlanRoot(r.Id, r.Folder, r.Parent, files[r.Id].Count(), files[r.Id].Sum(f => f.Facts.Length), r.Problem == null))];
@@ -26,8 +27,11 @@ public sealed class MediaPlan
     public string RepositoryFolder { get; }
     public string RepositoryId { get; }
     public string ArchivePath { get; }
-    public CatalogBackupReference CatalogBackup { get; }
-    /// <summary>HER-13-02: true when no matching Shell catalog backup exists yet and one will be created via Shell Backup V2 right before media backup runs.</summary>
+    /// <summary>Paired Backup V2 catalog archive for legacy v1 plans; null for independent gallery backups (HER-142-01).</summary>
+    public CatalogBackupReference? CatalogBackup { get; }
+    /// <summary>True when this plan creates an independent v2 gallery snapshot without any Backup V2 catalog archive.</summary>
+    public bool IsIndependent => CatalogBackup == null;
+    /// <summary>Legacy HER-13-02 flag (always false for independent gallery plans).</summary>
     public bool NeedsCatalogBackup { get; }
     internal MediaSources Sources { get; }
     public bool ReadEverything { get; }
@@ -97,8 +101,40 @@ public static class MediaBackup
     }
 
     /// <summary>
-    /// HER-13-02: prepares a media extent preview when no matching Shell catalog archive exists yet.
-    /// Cannot be passed directly to <see cref="Run"/>; the caller must first create a Shell catalog archive and call <see cref="Prepare"/>.
+    /// HER-142-01: prepares an independent gallery backup plan (version 2 manifest, no Backup V2 catalog archive required).
+    /// Backs up only original media files of all catalogues, excluding generated thumbnails and caches.
+    /// </summary>
+    public static MediaPlan PrepareIndependent(CatalogStore store, string repositoryFolder, bool readEverything = false, IProgress<MediaProgress>? progress = null, CancellationToken token = default) =>
+        PrepareIndependent(store, repositoryFolder, readEverything, null, progress, token);
+
+    internal static MediaPlan PrepareIndependent(CatalogStore store, string repositoryFolder, bool readEverything, MediaHooks? hooks, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
+    {
+        using var repository = MediaRepository.Open(repositoryFolder, hooks);
+        IReadOnlyList<SourceCatalog> scope;
+        using (store.Hold(out _, token))
+            scope = MediaSources.Scope(store, token);
+        var apart = ApartIndependent(store, repository.Folder);
+        if (MediaPlace.Overlap(repository.Folder, apart[1].Folder)) throw new MigrationException("overlap", "Úložiště médií se překrývá s daty programu. Zvolte pro něj jinou složku.");
+        var sources = new MediaSources(scope, apart, token, count => progress?.Report(new("Procházím složky médií", count, 0, 0, 0)));
+        token.ThrowIfCancellationRequested();
+
+        var index = new MediaIndex(store.ModuleDirectory, repository.Hooks);
+        var there = repository.Inventory(token);
+        var counted = new HashSet<string>(StringComparer.Ordinal);
+        long bytes = 0;
+        int reusable = 0;
+        bool exact = true;
+        foreach (var file in sources.Files)
+            if (!readEverything && index.Find(Folder(sources, file), file.Path, file.Facts) is { } sha)
+            {
+                if (there.ContainsKey(sha)) reusable++; else if (counted.Add(sha)) bytes += file.Facts.Length;
+            }
+            else { exact = false; bytes += file.Facts.Length; }
+        return new(repository, "", archive: null, sources, readEverything, bytes, reusable, exact);
+    }
+
+    /// <summary>
+    /// HER-13-02 legacy helper: prepares a media extent preview when no matching Shell catalog archive exists yet.
     /// </summary>
     public static MediaPlan PreparePending(CatalogStore store, string repositoryFolder, bool readEverything = false, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
     {
@@ -163,6 +199,9 @@ public static class MediaBackup
             else { exact = false; bytes += file.Facts.Length; }
         return new(repository, archivePath, archive, sources, readEverything, bytes, reusable, exact);
     }
+
+    private static ApartFolder[] ApartIndependent(CatalogStore store, string repository) =>
+        [new("úložiště záloh médií", repository, true), new("data programu RadimNexus", MediaPlace.Profile(store.ModuleDirectory), true)];
 
     private static ApartFolder[] Apart(CatalogStore store, string repository, string archive) =>
         [new("úložiště záloh médií", repository, true), new("data programu RadimNexus", MediaPlace.Profile(store.ModuleDirectory), true), new("složka s katalogovou zálohou", Path.GetDirectoryName(archive)!, false)];
@@ -468,7 +507,8 @@ public static class MediaBackup
         {
             Report("Kontroluji, že se nic nezměnilo");
             repository.Hooks.At("finish", "");
-            if (!plan.CatalogBackup.Matches(ReadArchive(plan.ArchivePath, token))) throw new MigrationException("notPaired", "Soubor katalogové zálohy se během zálohování vyměnil. Záloha médií nevznikla, připravte náhled znovu.");
+            if (plan.CatalogBackup is { } paired && !paired.Matches(ReadArchive(plan.ArchivePath, token)))
+                throw new MigrationException("notPaired", "Soubor katalogové zálohy se během zálohování vyměnil. Záloha médií nevznikla, připravte náhled znovu.");
             var there = repository.Inventory(token);
             foreach (var file in files) if (!there.TryGetValue(file.Sha256, out long length) || length != file.Length) throw MediaRepository.DamagedObjectFound(file.Sha256, there.ContainsKey(file.Sha256) ? "length" : "missing");
             if (plan.ReadEverything) VerifyAgain(files.Select(f => (f.Sha256, f.Length)).DistinctBy(f => f.Sha256));
@@ -476,8 +516,10 @@ public static class MediaBackup
                 plan.Sources.Roots.Select(r => new MediaRootEntry(r.Id, Label(r.Folder), r.Parent, r.Below)), files, plan.Exceptions);
             using (store.Hold(out var now, token))
             {
-                if (now.Fingerprint != plan.CatalogBackup.Fingerprint) throw new MigrationException("catalogsChanged", "Katalogy se během zálohy změnily, proto záloha médií nevznikla. Zkopírované obrázky zůstaly v úložišti a příště se nekopírují. Vytvořte novou katalogovou zálohu a spusťte zálohu médií znovu.");
-                var sources = new MediaSources([.. plan.Sources.Catalogs.Select(c => c with { Folder = store.Local.MediaFolder(c.Id) })], Apart(store, repository.Folder, plan.ArchivePath), token);
+                if (plan.CatalogBackup is { } pairedAgain && now.Fingerprint != pairedAgain.Fingerprint)
+                    throw new MigrationException("catalogsChanged", "Katalogy se během zálohy změnily, proto záloha médií nevznikla. Zkopírované obrázky zůstaly v úložišti a příště se nekopírují. Vytvořte novou katalogovou zálohu a spusťte zálohu médií znovu.");
+                var apart = plan.IsIndependent ? ApartIndependent(store, repository.Folder) : Apart(store, repository.Folder, plan.ArchivePath);
+                var sources = new MediaSources([.. plan.Sources.Catalogs.Select(c => c with { Folder = store.Local.MediaFolder(c.Id) })], apart, token);
                 if (sources.Signature != plan.Sources.Signature) throw Changed(plan.Sources.Difference(sources));
                 repository.Hooks.At("manifest", "");
                 token.ThrowIfCancellationRequested(); // the last moment when a cancellation can still prevent the snapshot
