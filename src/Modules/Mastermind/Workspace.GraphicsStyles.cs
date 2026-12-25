@@ -343,6 +343,12 @@ internal sealed partial class Workspace
     {
         if (selected.Count == 0 || !scene.Boxes.TryGetValue(Primary, out var box)) return;
         if (AskName("Vlastní preset uzlu", "Název presetu") is not { } name) return;
+        if (StylePreset.BuiltInNodePresets.Concat(StylePreset.BuiltInRelationPresets)
+            .Any(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Warn($"Název „{name}“ patří továrnímu presetu a nelze jej přepsat.");
+            return;
+        }
         var baseStyle = (Document.Theme ?? MapTheme.Blue).Topic;
         var diff = StyleOverride.Diff(baseStyle, box.ResolvedStyle);
         if (diff.IsEmpty) diff = StyleOverride.FromFullStyle(box.ResolvedStyle);
@@ -351,6 +357,43 @@ internal sealed partial class Workspace
         if ((library.Presets ?? []).Any(Same) && MessageBox.Show(this, $"Nahradit preset „{name}“?", "Mastermind",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         ChangeLibrary(l => l with { Presets = [.. (l.Presets ?? []).Where(p => !Same(p)), preset] });
+        SyncInspector();
+    }
+
+    internal void SaveRelationAsPreset()
+    {
+        if (selectedRelation is not { } rel) return;
+        if (AskName("Vlastní preset vztahu", "Název presetu") is not { } name) return;
+        if (StylePreset.BuiltInNodePresets.Concat(StylePreset.BuiltInRelationPresets)
+            .Any(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Warn($"Název „{name}“ patří továrnímu presetu a nelze jej přepsat.");
+            return;
+        }
+        var preset = new StylePreset(name, PresetTarget.Relation,
+            RelationColor: rel.Color, RelationThickness: rel.Thickness, RelationStroke: rel.Stroke, RelationArrows: rel.Arrows);
+        bool Same(StylePreset p) => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase);
+        if ((library.Presets ?? []).Any(Same) && MessageBox.Show(this, $"Nahradit preset „{name}“?", "Mastermind",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        ChangeLibrary(l => l with { Presets = [.. (l.Presets ?? []).Where(p => !Same(p)), preset] });
+        SyncInspector();
+    }
+
+    internal void ManageCustomPalettes()
+    {
+        Finish();
+        CommitInspectorContent();
+        using var dlg = new PaletteManagerDialog(() => library, change => ChangeLibrary(change), darkTheme);
+        dlg.ShowDialog(this);
+        SyncInspector();
+    }
+
+    internal void ManageCustomPresets()
+    {
+        Finish();
+        CommitInspectorContent();
+        using var dlg = new PresetManagerDialog(() => library, change => ChangeLibrary(change), darkTheme);
+        dlg.ShowDialog(this);
         SyncInspector();
     }
 
