@@ -1,12 +1,85 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; implementace nezahájena.  
-**Základ:** vydaný Mastermind 0.6.0; skutečný SHA a verze komponent ověřit při zahájení.  
-**Navržená větev:** `feature/mastermind-document-management` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
+**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); implementace nezahájena.  
+**Základ:** vydaný Mastermind 0.6.2; skutečný SHA a verze komponent ověřit při zahájení.  
+**Navržená větev:** `feature/mastermind-document-management` (schválena; pouze ve stávajícím pracovním kořeni).  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schváleno je zpracování a uložení plánu; konkrétní implementační a testovací rozpočet, volitelné položky a zahájení etapy podléhají souhlasu dle AGENTS.md. Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst ze skutečného výsledku, nepředpokládat dosud nerealizované schéma.
+Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst ze skutečného výsledku, nepředpokládat dosud nerealizované schéma.
+
+## 0. Schválené zadání (25. 12. 2026)
+
+Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Kde se oddíly 1 až 9 liší, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
+
+### Co udělat
+
+#### 1. Více otevřených map
+- Horní záložky map s názvem, označením neuložených změn a zavřením. Nejvýš 8 najednou; při dosažení limitu nic nezavírej automaticky, jen to oznam.
+- Každá mapa má vlastní historii, výběr, aktivní list, zoom a posun, zdrojový soubor, revizi a stav uložení. Editor a renderer zůstávají jedny, neklonuj celý `Workspace`.
+- Otevření už otevřeného souboru aktivuje jeho záložku. Uložit jako do souboru otevřeného v jiné záložce odmítni.
+- Totožnost souboru určuje fyzická cesta bez ohledu na velikost písmen, ne GUID dokumentu; dvě kopie mohou mít stejný GUID.
+- Odkaz do jiné mapy ji otevře nebo aktivuje. Pokud cíl není dostupný, výchozí mapa zůstane beze změny.
+- Zkratky: Ctrl+PageUp/PageDown přepíná mapy, Ctrl+F4 zavírá mapu, Ctrl+S ukládá jen aktivní. Ctrl+Tab, Ctrl+W a Ctrl+číslice zůstávají Shellu.
+
+#### 2. Ukládání a zotavení
+- Samostatná zotavovací kopie pro každou neuloženou mapu, i neaktivní. Starší kopie nesmí přepsat novější.
+- Kopii odstraň až po úspěšném uložení nebo zahození právě té mapy. Starou `recovery.mmind` načti bez ztráty.
+- Po pádu nabídni každou mapu zvlášť včetně času a případného konfliktu. Originál nikdy nepřepiš automaticky.
+- Při zavření projdi všechny neuložené mapy (Uložit / Neukládat / Zrušit). Selhání jedné mapy nesmí ztratit ostatní.
+- Zmrazení při obnově a ukončení Shellu musí platit pro všechny otevřené mapy.
+
+#### 3. Knihovna a hledání
+- Podskupiny se stabilním ID a ochranou proti cyklu; stávající názvy skupin převeď beze ztrát. Přesun do skupiny nemění soubor.
+- Štítky map (oddělené od štítků uzlů), pohledy Všechny, Naposledy otevřené, Oblíbené, Skupiny, Archiv a Koš.
+- Přepínání seznam/dlaždice. Miniatury skutečného listu načítej postupně, s omezenou cache mimo zálohu.
+- Hledání v názvech map a listů, textech a podtitulcích uzlů, štítcích, stavu, poznámkách a vlastních polích. Neprohledávej obsah příloh. Kliknutí otevře mapu na nalezeném uzlu.
+- Nedostupná nebo poškozená mapa nesmí zablokovat zbytek knihovny ani UI.
+
+#### 4. Archiv, koš a externí mapy
+- Archiv a koš jsou stav v katalogu; soubor zůstává ve spravované složce a v Backup V2.
+- Obnova z koše při shodě názvu nic nepřepíše. Trvalé smazání jen ručně z koše, po potvrzení s názvem mapy, a jen uvnitř spravované složky.
+- Odebrání externí mapy smaže pouze položku katalogu, nikdy soubor.
+- Přidání existující mapy rozlišuje spravovanou kopii a odkaz. Přejmenování a duplikace podle plánu, oddíl 6.
+- Otevřenou mapu nejdřív bezpečně vyřeš, teprve potom ji archivuj, přejmenuj nebo smaž.
+
+#### 5. Backup V2
+- Záloha a obnova zachová skupiny, štítky, archiv, koš, vlastní ikony, šablony a palety. Zálohy z 0.5.0 až 0.6.2 zůstanou obnovitelné.
+
+### Co není součástí
+
+- Otevírání `.mmind` z Průzkumníka (asociace Windows): **nápad do budoucna**, zapsáno v `docs/ROADMAP.md`. Shell je jednoinstanční, ale `OnStartupNextInstance` předané argumenty zatím ignoruje, takže bude potřeba malá úprava Shellu.
+- Zálohování `workspace.json`: také nápad do budoucna.
+- Automatické znovuotevření záložek, automatické čištění koše, nové formáty 0.8.0, zvyšování limitů a změny Shellu.
+
+### Technická zjištění z kódu
+
+- `Workspace.cs` a `Workspace.Files.cs` drží jedinou `history`, `source`, `draft` a `recovery.mmind`. Na jedné mapě stojí i `HasUnsavedChanges`, `SaveForAppClose`, `DiscardForAppClose`, `PrepareClose`, `TryFreeze`, `Thaw` a `WriteDraft`; všechny musí projít celou sadu map.
+- Katalog je buď `library.json`, nebo `library.mmpack` (při vlastních ikonách či šablonách). Nová pole musí fungovat v obou.
+- `Library.Read` neznámá pole tiše ignoruje, takže 0.6.2 by při zápisu zahodila skupiny i stav koše. Před převodem ulož ověřenou kopii původního katalogu. Nedávej ji do `managed/maps`: `MastermindTransfer.ValidateLiveNames` tam cizí soubory odmítne a záloha by selhala.
+- Limit 63 spravovaných map zůstává a zahrnuje i archiv a koš. V UI to srozumitelně oznam.
+- Dnešní „Odebrat z knihovny“ nechá spravovaný soubor na disku bez položky. Takové soubory nemaž; pokud nějaké existují, uveď je v předání.
+
+### Testy
+
+- Data: 3 otevřené mapy po 10–30 uzlech, jedna s 200 uzly, více listy a přílohou, knihovna s 20 spravovanými mapami (včetně archivu a koše) a 3 externí odkazy, z toho 1 nedostupný. Nepoužívej Radimův ostrý profil ani jeho mapy.
+- Po každém bloku cílené testy do 10 minut, na konci dotčené testy Mastermindu a Backup V2 do 15 minut bez sestavení. Plnou regresi nespouštěj, patří před vydání.
+- Povinná vizuální kontrola: světlý a tmavý motiv, malé a maximalizované okno, 100 % a 150 % DPI, více záložek, dlouhé názvy. Co neověříš, označ NOT RUN.
+
+### Hotovo, když
+
+- [ ] Tři mapy (dvě uložené, jedna nová) fungují nezávisle a Ctrl+S uloží jen aktivní.
+- [ ] Po simulovaném pádu se obnoví dvě neuložené mapy a SHA-256 originálů se nezmění.
+- [ ] Konflikt revize, selhání zápisu a zrušení zavření nezpůsobí ztrátu dat.
+- [ ] Knihovna z 0.6.2 se převede beze ztrát v obou podobách katalogu.
+- [ ] Fungují dvě úrovně skupin, štítky, dlaždice a hledání, které otevře uzel v jiné mapě.
+- [ ] Archiv, koš i obnova při shodě názvů nezmění obsah map; odebrání externího odkazu nesmaže soubor.
+- [ ] Záloha a obnova do druhého profilu projde na Windows a mapy z koše se neobjeví mezi aktivními.
+- [ ] Vizuální kontrola je hotová a plán obsahuje „Stav předání“ s výsledky PASS / FAIL / NOT RUN.
+
+### Oprávnění
+
+Schváleny jsou průběžné commity a push na pracovní větev a otevření pull requestu. Sloučení do `main`, zvýšení verze, CHANGELOG a vydání schvaluje Radim zvlášť. Při nutné změně rozsahu nebo riziku ztráty dat se zastav a zeptej se.
 
 ## 1. Uživatelský scénář a cíl
 
@@ -123,8 +196,8 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 - [ ] Relace dokumentů jsou nezávislé včetně dirty, historie, listů, recovery a konfliktu.
 - [ ] Správa skupin, štítků, náhledů, vyhledávání, archivu/koše funguje nad stejnou knihovnou.
 - [ ] Smazání externího odkazu nikdy nesmaže originál; koš je obnovitelný a kolize bezpečné.
-- [ ] Asociace .mmind funguje na žádost uživatele, portable varianta bez registrace zůstává.
-- [ ] Knihovna, mapy a grafické prostředky přežijí backup/restore bez ztrát; optional workspace backup jen pokud schválen.
+- Asociace .mmind není součástí 0.7.0 (nápad do budoucna, oddíl 0).
+- [ ] Knihovna, mapy a grafické prostředky přežijí backup/restore bez ztrát; záloha `workspace.json` není součástí 0.7.0.
 - [ ] Ověřená kompatibilita, izolovaný kandidát a skutečná vizuální i funkční kontrola.
 
 ## Práce, předání a vydání
@@ -140,8 +213,8 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 
 | Oblast | Stav |
 |---|---|
-| Plán MM-DM | Připraven |
+| Plán MM-DM | Připraven, rozsah, testy a akceptace schváleny 25. 12. 2026 |
 | Implementace, migrace, testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** potvrdit rozsah a časový rozpočet před zahájením etapy. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+**Další krok:** zahájit implementaci podle oddílu 0. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
