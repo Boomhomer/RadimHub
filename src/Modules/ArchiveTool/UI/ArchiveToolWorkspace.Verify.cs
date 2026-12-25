@@ -139,7 +139,7 @@ internal sealed partial class ArchiveToolWorkspace
                 }
             }
             return list;
-        });
+        }, ClassifyVerifyResults);
 
         if (ran != null) results.AddRange(ran);
         var sb = new System.Text.StringBuilder();

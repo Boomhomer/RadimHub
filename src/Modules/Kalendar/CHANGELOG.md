@@ -1,5 +1,9 @@
 # Kalendář – změny
 
+## 0.8.1 – 2026-12-25
+
+- **Bezpečné ukončování Shellu (`PLAT-F01`):** doplněna jednotná integrace pro uložení nebo zahození rozepsané poznámky při dvoufázovém zavírání RadimNexusu.
+
 ## 0.8.0 – 2026-12-18
 
 - CAL-VIS: pokročilá vizualizace událostí se zachováním rozdělené týdenní plochy a datového formátu (schéma 1–3 i Zálohy V2 beze změny).

@@ -673,6 +673,8 @@ internal sealed class SearchRecordPane : UserControl
         if(disposing)
         {
             ClearImage();
+            _tree.ContextMenuStrip?.Dispose();
+            _xml.ContextMenuStrip?.Dispose();
             if(!_tabs.TabPages.Contains(_parameterPage)) _parameterPage.Dispose();
         }
         base.Dispose(disposing);

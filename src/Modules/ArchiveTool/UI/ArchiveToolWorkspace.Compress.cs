@@ -364,7 +364,7 @@ internal sealed partial class ArchiveToolWorkspace
             var states = arr.Select(r => r.Status).Distinct().ToArray();
             var status = states.Length switch { 0 => Outcome.Skipped, 1 => states[0], _ => Outcome.Partial };
             return new Batch(status, arr);
-        });
+        }, batch => ClassifyBatchResults(batch.Jobs));
 
         if (batch == null) return null;
         var sb = new System.Text.StringBuilder();

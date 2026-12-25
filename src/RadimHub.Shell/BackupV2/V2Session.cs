@@ -123,6 +123,47 @@ internal abstract class V2Session
 
     private int _managing;
 
+    /// <summary>Optional Heritage R4 paired catalog archive IDs for defense-in-depth protection in manual cleanup.</summary>
+    private protected virtual IReadOnlySet<Guid>? CollectHeritageProtectedIds(CancellationToken token) => null;
+
+    /// <summary>True when pending/active Recovery evidence blocks managed cleanup.</summary>
+    private protected virtual bool IsRecoveryPending() => false;
+
+    internal ManualCleanupPlan PlanManualCleanup(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var owner = ManagedOwner();
+        if (!RestoreGate.Exists(Path.Combine(Managed, ".managed-migration.commit")))
+            return new(ProfileId, 0, "", BlockedGlobally: false, GlobalBlockReason: null, CapacityBlocked: false,
+                CapacitySummary: "Evidence automatických záloh zatím neexistuje.", TotalBytes: 0,
+                TotalBudgetBytes: AutomaticEvidence.TotalBudget, FreeDiskBytes: 0, Items: []);
+        var heritageProtected = CollectHeritageProtectedIds(token);
+        return owner.PlanManualCleanup(ProfileId, heritageProtected, IsRecoveryPending());
+    }
+
+    internal async Task<ManualCleanupResult> ExecuteManualCleanupAsync(
+        ManualCleanupPlan plan,
+        IReadOnlyCollection<Guid> selectedIds,
+        CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref _managing, 1) != 0) throw new ManagedBusyException();
+        try
+        {
+            var owner = ManagedOwner();
+            var heritageProtected = CollectHeritageProtectedIds(token);
+            return await owner.ExecuteManualCleanupAsync(ProfileId, plan, selectedIds, heritageProtected, IsRecoveryPending, token)
+                .ConfigureAwait(false);
+        }
+        catch (ManualCleanupStalePlanException)
+        {
+            throw new RestorePlanChangedException();
+        }
+        finally
+        {
+            Volatile.Write(ref _managing, 0);
+        }
+    }
+
     internal ManagedView ReadManaged(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

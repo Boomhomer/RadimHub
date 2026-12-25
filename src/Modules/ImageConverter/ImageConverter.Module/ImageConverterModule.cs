@@ -79,6 +79,10 @@ public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
             else Release();
         }
     }
+    /// <summary>Non-destructive check of open advanced settings, running batch or CSV export (PLAT-F01).</summary>
+    public string? BlockingCloseReason => _screen?.BlockingCloseReason
+        ?? (_batches is { IsQuiescent: false } ? "Prism zpracovává dávku obrázků." : null);
+
     /// <summary>Tab close (RN-02.1): the workspace saves its draft or refuses; see <see cref="ConverterWorkspace.PrepareClose"/>.</summary>
     public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen?.PrepareClose());
 

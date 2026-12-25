@@ -1,5 +1,9 @@
 # Image Converter
 
+## 0.10.1 – 2026-12-25
+
+- Přechod úloh konverze na `ITaskService.StartTracked` s přesným stavem dokončení/zrušení/chyby (`PLAT-F04`) a integrace s dvoufázovým bezpečným ukončováním Shellu (`PLAT-F01`).
+
 ## 0.10.0 – 2026-12-18
 
 Etapa **PRISM-PC (Performance & Capacity)**:

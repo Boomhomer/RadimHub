@@ -569,6 +569,34 @@ internal static class Program
             if (capIdx >= 0 && capIdx + 1 < args.Length)
                 Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
         }
+        else if (args is ["--plat-sb1"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            PlatformSbTests.RegisterSb1(Run);
+        }
+        else if (args is ["--plat-sb2"])
+        {
+            PlatformSb2Tests.RegisterSb2(Run);
+        }
+        else if (args is ["--plat-sb2-child", var sb2Mode, var sb2Dir])
+        {
+            return PlatformSb2Tests.RunChildMode(sb2Mode, sb2Dir);
+        }
+        else if (args.Contains("--plat-sb3"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int capIdx = Array.IndexOf(args, "--screenshots");
+            PlatformSb3Tests.RegisterSb3(Run, capIdx >= 0 && capIdx + 1 < args.Length ? args[capIdx + 1] : null);
+        }
+        else if (args.Contains("--plat-sd1"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int capIdx = Array.IndexOf(args, "--screenshots");
+            PlatformSd1Tests.RegisterSd1(Run, capIdx >= 0 && capIdx + 1 < args.Length ? args[capIdx + 1] : null);
+        }
         else if (args is ["--mastermind-gs-storage"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

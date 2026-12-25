@@ -1,5 +1,9 @@
 # RadimHub.Integration
 
+## 2.1.1 – 2026-12-25
+
+- Interní read-only přístup k `Gate` a `Coordinator` v `RecoveryLifecycle` pro neinvazivní diagnostiku stavu obnovy v Nastavení Shellu (`PLAT / S-D1`).
+
 ## 2.1.0 – 2026-12-14
 
 - Záloha a obnova skupiny Okno přenášejí minimalizaci, zavření do systémové oblasti a skrytý start. Spuštění po přihlášení zůstává místní.

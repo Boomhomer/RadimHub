@@ -112,7 +112,8 @@ internal static partial class Program
         Check(strange.Type == "blueprint" && RecordSchema.For("blueprint").All(f => f.Group is "basic" or "wishlist"), "unknown type");
         strange.SetText("title", "x"); strange.SetType("letter"); strange.SetType("blueprint");
         Equal("title", string.Join(' ', strange.Changed), "the unknown type was replaced");
-        Equal("16 20 23 18 21", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
+        // Heritage 1.2.0 added the ISO-2 country field to each classic document type.
+        Equal("17 21 24 19 22", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
     }
 
     private static void DraftUnusual()
@@ -217,12 +218,13 @@ internal static partial class Program
             static string Labels(JsonNode? part) => $"{part!["label"]}: " + string.Join(", ", part["pages"]!.AsArray().Take(2).Select(p => $"{p!["pageLabel"]}/{p["pageOrder"]}/{p["imageSlot"]}"));
             if (reference.FirstOrDefault(r => (string?)r!["documentType"] == type && r["components"] is JsonArray { Count: > 0 }) is { } known) Equal(Labels(known["components"]![0]), Labels(record.Raw["components"]![0]), "parts of " + type);
         }
-        Equal("P000001 P000002 P000003 P000004 P000005", string.Join(' ', open.Catalog.Items.Select(i => i.Id)), "IDs");
-        Equal(5, new CatalogSearch(open.Catalog).Entries.Count(e => e.Images == ImageEvidence.Undeclared), "no image is claimed");
+        // Heritage 1.4.0 expanded RecordSchema.Types to 9 document types (5 classic + 4 multi-page types).
+        Equal("P000001 P000002 P000003 P000004 P000005 P000006 P000007 P000008 P000009", string.Join(' ', open.Catalog.Items.Select(i => i.Id)), "IDs");
+        Equal(RecordSchema.Types.Count, new CatalogSearch(open.Catalog).Entries.Count(e => e.Images == ImageEvidence.Undeclared), "no image is claimed");
         // A failed save uses no ID up: the next one is the same.
         var once = RecordDraft.New(); once.SetText("title", "x");
         Check(CaughtAny(() => Store(new(Step: (step, _) => { if (step == "save") throw new IOException("simulated"); })).Commit(open, c => c.Add(once, Noon))) is not null, "the failure was not reported");
-        Equal(("P000006", 5), (Store().Open("Katalog").Catalog.NextId(), open.Catalog.Records.Count), "the ID was used up");
+        Equal(("P000010", RecordSchema.Types.Count), (Store().Open("Katalog").Catalog.NextId(), open.Catalog.Records.Count), "the ID was used up");
     }
 
     private static void NewIds()
@@ -232,7 +234,8 @@ internal static partial class Program
         Equal("P000002", Next("""{"postcards":[{"id":"P000001"},{"id":"P000012"}]}"""), "Heritage 1.2.1 fills lowest free gap");
         Equal("P000001", Next("""{"postcards":[{"id":"PC-12"},{"id":"X5"}]}"""), "another series"); Equal("P000001", Next("""{"postcards":[{"id":"P7"}]}"""), "lowest free before short number");
         Equal("P000003", Next("""{"postcards":[{"id":"P000001"},"P000002"]}"""), "a text in the quarantine is reserved");
-        Equal("P000003", Next("""{"postcards":[{"id":"P000001"},{"id":"P000002"},{"id":"P000002"}]}"""), "a repeated original ID is reserved");
+        // Heritage 1.2.1 gap-reuse contract: reassigned duplicate original IDs in identities are reusable when no active record/link/file holds them.
+        Equal("P000002", Next("""{"postcards":[{"id":"P000001"},{"id":"P000002"},{"id":"P000002"}]}"""), "reassigned duplicate original ID leaves reusable gap in 1.2.1");
         Equal("P000003", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","postcardIds":["P000002"]}]}"""), "a dangling link is reserved");
         Equal("P000003", Next("""{"postcards":[{"id":"P000001"}],"collections":[{"id":"c","coverPostcardId":"p000002 ","postcardIds":[]}]}"""), "a similar cover link is reserved");
         Equal("P000003", Next("""{"postcards":[{"id":"P000001","imageFrontKey":"P000002_front"}]}"""), "an image key of another record is reserved");

@@ -379,7 +379,7 @@ internal sealed partial class ArchiveToolWorkspace
             using var session = ZipSession.Open(info.Path, codePage: info.CodePage, token: ct);
             var plan = Extraction.Plan(session, target, ids, Conflict.Number);
             return plan.RunWithRecovery(_recovery, u => report(u.Phase, u.Bytes, u.Entries, null), ct);
-        });
+        }, ClassifySingleResult);
 
         if (res != null)
         {

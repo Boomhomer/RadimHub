@@ -2,6 +2,11 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.4.1 – 2026-12-25
+
+- Napojení datové a obrazové vrstvy (`Archivist.Data` 1.3.1) na sdílenou bezpečnou inicializaci ImageMagicku (`ImageRuntime.EnsureInitialized()` + PNG IHDR preflight, `PLAT-F02`) – odstraněn konflikt pořadí otevření Prism ↔ Heritage u velkých snímků do `40 000 px`.
+- Integrace editoru a tisku Heritage do nedestruktivního dvoufázového ukončování Shellu (`HasUnsavedChanges`, `SaveForAppCloseAsync`, `DiscardForAppClose`, `PLAT-F01`).
+
 ## 1.4.0 – 2026-12-25
 
 Vícestránkové sbírkové předměty (brožury, leporela, knihy a vícestránkové dokumenty) nad jednotným datovým modelem bez narušení rychlého workflow pro pohlednice.

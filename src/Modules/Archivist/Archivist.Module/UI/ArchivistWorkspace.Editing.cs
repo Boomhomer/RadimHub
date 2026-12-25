@@ -304,6 +304,24 @@ internal sealed partial class ArchivistWorkspace
         }) && focused) _gallery.Focus();
     }
 
+    internal bool HasUnsavedChanges => DraftDirty;
+
+    /// <summary>Saves unsaved record draft and print settings without interactive prompt (unified app close, PLAT-F01).</summary>
+    internal async Task<bool> SaveForAppCloseAsync()
+    {
+        if (CloseRefusal is not null) return false;
+        if (_editing && _editor.IsDirty && !await SaveDraft()) return false;
+        if (_printPage?.SettingsDirty == true && !await SavePrintSettings()) return false;
+        return !DraftDirty;
+    }
+
+    /// <summary>Discards unsaved draft and print settings after explicit user confirmation (PLAT-F01).</summary>
+    internal void DiscardForAppClose()
+    {
+        if (_editing) CloseEditor();
+        _printPage?.RevertSettings();
+    }
+
     /// <summary>Before the tab or the application closes. Returns why it has to wait, or null.</summary>
     internal async Task<string?> PrepareCloseAsync()
     {

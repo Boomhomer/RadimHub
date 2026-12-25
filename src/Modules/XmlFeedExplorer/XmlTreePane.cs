@@ -155,6 +155,7 @@ internal sealed class XmlTreePane : UserControl
             }
         };
         _tree.ContextMenuStrip = new ContextMenuStrip();
+        Disposed += (_, _) => _tree.ContextMenuStrip?.Dispose();
         _tree.ContextMenuStrip.Items.Add("Rozbalit uzel", null, (_, _) => ExpandSelection());
         _tree.ContextMenuStrip.Items.Add("Sbalit vše", null, (_, _) => _tree.CollapseAll());
         if (mapping)

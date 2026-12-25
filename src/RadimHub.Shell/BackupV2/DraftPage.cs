@@ -56,8 +56,8 @@ internal sealed partial class DraftPage : V2Page
         _count = Field("count", live ? "Nejvýše záloh" : "Počet nepřipnutých záloh (1–4 096)");
         if (live) Tip(_count, "1 až 4 096 záloh. Po dosažení počtu se další automatické zálohy nevytvářejí; starší se nemažou.");
         _budget = live ? BudgetRow() : Field("budget", "Strop plánu v MiB (1–32 768)");
-        if (live) Hint("Po dosažení počtu záloh nebo limitu prostoru se plán zastaví a další zálohy nevytváří, dokud nastavení " +
-            "nezměníte. Starší zálohy se automaticky nemažou.", "autoStopNote");
+        if (live) Hint("Po dosažení počtu záloh nebo limitu prostoru se plán zastaví a další zálohy nevytváří. Starší zálohy " +
+            "se automaticky nemažou – místo můžete uvolnit výše tlačítkem Uvolnit starší automatické zálohy… nebo upravit limit plánu.", "autoStopNote");
         _feedback = (live ? Hint("", "feedback") : Note("", "feedback"));
         if (live) EndSimple();
         _incomplete = Option("incomplete", "Připustit chybějící rozložení Calendaru");

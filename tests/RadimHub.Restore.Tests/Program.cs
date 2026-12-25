@@ -48,9 +48,31 @@ internal static class Program
             RunChild(childRoot, scenario);
             return 3;
         }
-        if (args.Length == 0 || !Directory.Exists(args[0]) ||
-            (args.Length != 1 && (args.Length < 3 || args[1] != "--only"))) return 2;
-        string workDirectory = args[0];
+        string? workDirectory = null;
+        if (args.Length >= 1 && Directory.Exists(args[0]))
+        {
+            if (args.Length != 1 && (args.Length < 3 || args[1] != "--only")) return 2;
+            workDirectory = args[0];
+        }
+        else if (args.Length == 0 || (args.Length >= 2 && args[0] == "--only"))
+        {
+            string? envRoot = Environment.GetEnvironmentVariable("RADIMHUB_TEST_WORKDIR");
+            if (!string.IsNullOrWhiteSpace(envRoot))
+            {
+                Directory.CreateDirectory(envRoot);
+                workDirectory = envRoot;
+                if (args.Length >= 2 && args[0] == "--only")
+                    args = [workDirectory, .. args];
+            }
+        }
+        if (workDirectory is null) return 2;
+        long freeBytes = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(workDirectory))!).AvailableFreeSpace;
+        const long minRequiredBytes = 3L * 1024 * 1024 * 1024;
+        if (freeBytes < minRequiredBytes)
+        {
+            Console.WriteLine($"NOT RUN / BLOCKED BY ENVIRONMENT: working root '{workDirectory}' has only {freeBytes / (1024.0 * 1024 * 1024):0.2} GiB free (minimum {minRequiredBytes / (1024 * 1024 * 1024)} GiB required; set RADIMHUB_TEST_WORKDIR or pass a directory on a volume with sufficient space).");
+            return 3;
+        }
         (string Name, Func<string, Task> Run)[] tests =
         [
             ("Selective replacement and merge", Selective),
@@ -111,22 +133,33 @@ internal static class Program
                 return 2;
             }
         }
+        string runRoot = Path.Combine(workDirectory, "run-" + Guid.NewGuid().ToString("N"));
+        if (OperatingSystem.IsWindows()) RestoreGate.EnsurePrivateRoot(runRoot);
+        else Directory.CreateDirectory(runRoot);
         int failures = 0;
-        foreach (var test in tests)
+        try
         {
-            string root = Path.Combine(workDirectory, "restore-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(root);
-            try
+            foreach (var test in tests)
             {
-                await test.Run(root);
-                Console.WriteLine("PASS: " + test.Name);
+                string root = Path.Combine(runRoot, "restore-" + Guid.NewGuid().ToString("N"));
+                if (OperatingSystem.IsWindows()) RestoreGate.EnsurePrivateRoot(root);
+                else Directory.CreateDirectory(root);
+                try
+                {
+                    await test.Run(root);
+                    Console.WriteLine("PASS: " + test.Name);
+                }
+                catch (Exception error)
+                {
+                    failures++;
+                    Console.WriteLine($"FAIL: {test.Name}\n{error}");
+                }
+                finally { Directory.Delete(root, recursive: true); }
             }
-            catch (Exception error)
-            {
-                failures++;
-                Console.WriteLine($"FAIL: {test.Name}\n{error}");
-            }
-            finally { Directory.Delete(root, recursive: true); }
+        }
+        finally
+        {
+            try { Directory.Delete(runRoot, recursive: true); } catch { }
         }
         Console.WriteLine($"RESULT: {tests.Length - failures} passed, {failures} failed");
         return failures == 0 ? 0 : 1;

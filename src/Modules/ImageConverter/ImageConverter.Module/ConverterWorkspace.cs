@@ -534,6 +534,14 @@ internal sealed partial class ConverterWorkspace : UserControl
     /// advanced settings, a running batch or CSV export keep the tab open, and the working draft is saved first. A draft
     /// that cannot be saved (for example invalid settings) keeps the tab open with the reason; nothing is discarded.
     /// </summary>
+    /// <summary>Non-destructive blocker check for two-phase application close (PLAT-F01).</summary>
+    internal string? BlockingCloseReason =>
+        _stopping ? "Prism se právě ukončuje."
+        : _advancedOpen ? "Nejdříve zavřete rozšířená nastavení Prismu."
+        : BatchRunning || !_batches.IsQuiescent || _csvJob is not null
+            ? "Prism zpracovává dávku nebo export CSV."
+        : null;
+
     internal string? PrepareClose()
     {
         if (_stopping) return "Prism se právě ukončuje.";

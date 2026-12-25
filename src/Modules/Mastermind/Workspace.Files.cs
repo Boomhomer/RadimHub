@@ -64,6 +64,32 @@ internal sealed partial class Workspace
         };
     }
 
+    /// <summary>Non-destructive dirty check for two-phase application close (PLAT-F01).</summary>
+    internal bool HasUnsavedChanges
+    {
+        get
+        {
+            Finish();
+            CommitInspectorContent();
+            return history.Dirty;
+        }
+    }
+
+    internal bool SaveForAppClose()
+    {
+        if (!HasUnsavedChanges) return true;
+        if (!Save(false)) return false;
+        ClearDraft();
+        history.MarkSaved();
+        return true;
+    }
+
+    internal void DiscardForAppClose()
+    {
+        ClearDraft();
+        history.MarkSaved();
+    }
+
     internal bool PrepareClose()
     {
         if (!Confirm()) return false;

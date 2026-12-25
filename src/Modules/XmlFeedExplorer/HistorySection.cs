@@ -372,7 +372,15 @@ internal sealed partial class HistorySection : ExplorerSectionView
     }
     protected override void Dispose(bool disposing)
     {
-        if(disposing) {leaseCheck.Dispose();if(valueMode) chart.Dispose();}
+        if (disposing)
+        {
+            leaseCheck.Dispose();
+            if (valueMode)
+            {
+                chart.Dispose();
+                if (state.Parent is null && !state.IsDisposed) state.Dispose();
+            }
+        }
         base.Dispose(disposing);
     }
 

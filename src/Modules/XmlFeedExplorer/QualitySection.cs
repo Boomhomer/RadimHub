@@ -649,7 +649,15 @@ internal sealed class QualitySection : ExplorerSectionView
     }
     protected override void Dispose(bool disposing)
     {
-        if(disposing) leaseCheck.Dispose();
+        if (disposing)
+        {
+            leaseCheck.Dispose();
+            // PLAT-F09: controls created for the opposite mode (duplicates vs quality) are never added to Controls,
+            // so base.Dispose would skip them and leak native ComboLBox/USER handles and ContextMenuStrips.
+            Control[] optional = [duplicateKind, rule, field, severity, certainty, dimension, groups, members, aggregates];
+            foreach (Control control in optional)
+                if (control.Parent is null && !control.IsDisposed) control.Dispose();
+        }
         base.Dispose(disposing);
     }
 

@@ -1,5 +1,9 @@
 # RadimHub.ImageProcessing
 
+## 0.4.0 – 2026-12-25
+
+- Veřejný jednotný inicializátor `ImageRuntime.EnsureInitialized()` sdílený mezi Prismem, Heritage i Synapse (`PLAT-F02`): společná bezpečnostní politika ImageMagicku (`policymap`, `Thread=1`, `map=0`, zakázané delegáty/filtry/`@*`) se stropem `NativeMaxDimension = 40 000` (pro Heritage) a zachováním aplikačních limitů Prismu (`32 768 px`) i Synapse (`16 384 px`) nezávisle na pořadí otevření modulů; doplněno povolení kodeků `BMP3` a `HEIF`.
+
 ## 0.3.0 – 2026-12-18
 
 Etapa **PRISM-PC (Performance & Capacity)**:

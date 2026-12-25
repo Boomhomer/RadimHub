@@ -86,6 +86,18 @@ public sealed class ArchivistModule : IModule, IModuleWorkspaceClose
         _screen?.ApplyTheme(theme == HubTheme.Dark);
     }
 
+    /// <summary>Non-destructive check of active dialogs or catalog/media work blocking close (PLAT-F01).</summary>
+    public string? BlockingCloseReason => _screen?.CloseRefusal;
+
+    /// <summary>Non-destructive check of unsaved record draft or print settings (PLAT-F01).</summary>
+    public bool HasUnsavedChanges => _screen is { HasUnsavedChanges: true };
+
+    /// <summary>Saves unsaved Heritage drafts without prompting again during unified two-phase app close (PLAT-F01).</summary>
+    public Task<bool> SaveForAppCloseAsync() => _screen?.SaveForAppCloseAsync() ?? Task.FromResult(true);
+
+    /// <summary>Discards unsaved Heritage drafts only after explicit unified user confirmation (PLAT-F01).</summary>
+    public void DiscardForAppClose() => _screen?.DiscardForAppClose();
+
     /// <summary>An unfinished draft is asked about, both before the tab and before the whole application closes.</summary>
     public Task<string?> PrepareCloseAsync() => _screen?.PrepareCloseAsync() ?? Task.FromResult<string?>(null);
 

@@ -172,6 +172,8 @@ internal sealed class ShellComposition
         var adapters = new SettingsAdapters([], Synthetic: false)
         {
             StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), BackupDirectory, Paths.Root),
+            ReadRecoveryDiagnostics = () => ShellRecoveryDiagnostics.Read(Lifecycle),
+            ExportRecoveryDiagnostics = (folder, snapshot) => ShellRecoveryDiagnostics.ExportSafeDiagnostic(Lifecycle, snapshot, folder),
             DataRoot = Paths.Root,
             V2Pages = v2.Pages,
             V2Work = v2.Attach
@@ -189,8 +191,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.PrepareEditorsClose = async () => await kalendar.PrepareCloseAsync() ?? await mastermind.PrepareCloseAsync() ?? await archiveTool.PrepareCloseAsync() ??
-            await archivist.PrepareCloseAsync();
+        form.ShutdownPlan = CreateShutdownPlan(form, image, xml, kalendar, memoir, mastermind, archiveTool, archivist);
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE
@@ -208,6 +209,64 @@ internal sealed class ShellComposition
             return "Pracovní nastavení Prismu nelze uložit: " + problem + " Opravte ho v modulu a akci opakujte.";
         return await xml.SaveDraftForRestoreAsync() is { } unsaved ? unsaved + " Chvíli počkejte a akci opakujte." : null;
     }
+
+    /// <summary>
+    /// Builds the unified non-destructive two-phase shutdown plan across all 8 modules and Memoir Home notes (PLAT-F01).
+    /// </summary>
+    internal static ShellShutdownPlan CreateShutdownPlan(
+        MainForm form,
+        ImageConverterModule image,
+        XmlFeedExplorerModule xml,
+        KalendarModule kalendar,
+        MemoirModule memoir,
+        MastermindModule mastermind,
+        ArchiveToolModule archiveTool,
+        ArchivistModule archivist) => new()
+    {
+        CheckBlockers = () =>
+        {
+            var blockers = new List<string>();
+            if (image.BlockingCloseReason is { } prismReason) blockers.Add(prismReason);
+            if (xml.BlockingCloseReason is { } xmlReason) blockers.Add(xmlReason);
+            if (archiveTool.IsRunning) blockers.Add("Singularity právě provádí archivní operaci.");
+            if (archivist.BlockingCloseReason is { } archReason) blockers.Add(archReason);
+            return blockers;
+        },
+        FlushAutoSavedAsync = async () =>
+        {
+            if (memoir.SaveForBackup() is { } memoirErr) return "Poznámky Memoiru se nepodařilo uložit: " + memoirErr;
+            if (image.SaveDraftForRestore() is { } prismErr) return "Pracovní nastavení Prismu se nepodařilo uložit: " + prismErr;
+            if (await xml.SaveDraftForRestoreAsync() is { } xmlErr) return "Pracovní nastavení Synapse se nepodařilo uložit: " + xmlErr;
+            return null;
+        },
+        InspectDirtyEditors = () =>
+        {
+            var dirty = new List<string>();
+            if (kalendar.HasUnsavedNote) dirty.Add("Calendar");
+            if (mastermind.HasUnsavedChanges) dirty.Add("Mastermind");
+            if (archivist.HasUnsavedChanges) dirty.Add("Heritage");
+            return dirty;
+        },
+        SaveDirtyEditorsAsync = async () =>
+        {
+            if (kalendar.HasUnsavedNote && kalendar.SaveForAppClose() is { } calErr)
+                return "Calendar: " + calErr;
+            if (mastermind.HasUnsavedChanges && !mastermind.SaveForAppClose())
+                return "Mastermind: změny mapy se nepodařilo uložit.";
+            if (archivist.HasUnsavedChanges && !await archivist.SaveForAppCloseAsync())
+                return "Heritage: rozepsaný záznam nebo nastavení tisku se nepodařilo uložit.";
+            return null;
+        },
+        DiscardDirtyEditors = () =>
+        {
+            kalendar.DiscardForAppClose();
+            mastermind.DiscardForAppClose();
+            archivist.DiscardForAppClose();
+        },
+        ChooseWorkAction = prompt => ShellShutdownPlan.DefaultWorkDialog(form, prompt),
+        ChooseDraftAction = prompt => ShellShutdownPlan.DefaultDraftDialog(form, prompt),
+        NotifyRefusal = reason => MessageBox.Show(form, reason, "Ukončení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    };
 
     private BackupEngine Backup => _backup ??= new BackupEngine(Registry.Backups, timeProvider: null, Lifecycle.EnterWriter);
     private BackupEngine? _backup;

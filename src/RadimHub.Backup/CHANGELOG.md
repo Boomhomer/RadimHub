@@ -1,5 +1,9 @@
 # RadimHub.Backup
 
+## 2.2.0 – 2026-12-25
+
+- Doplněno bezpečné ruční uvolňování starších automatických záloh (`AutomaticBackups.ManualCleanup` – read-only plánování s revizní pečetí `PlanSeal` a transakční provedení pod `automatic.lock` a write-ahead protokolem `Removal` beze změny formátu Backup V2; `PLAT-F08` / `P-06` varianta B). Automatické mazání zůstává vypnuté; připnuté zálohy, Heritage R4 párované archivy a poslední ověřená záloha aktivního plánu zůstávají tvrdě chráněné.
+
 ## 2.1.0 – 2026-12-16
 
 - Ruční záloha V2 smí mít cíl a obnova zdroj i na místním výměnném médiu (USB flash disk, paměťová karta) naformátovaném NTFS; kontroly soukromé složky, ACL, identity souborů, přesměrování a transakční publikace platí beze změny. FAT/exFAT, síťová umístění a automatické zálohy na výměnné médium se dál odmítají.

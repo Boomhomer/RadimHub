@@ -1,5 +1,15 @@
 # RadimHub Shell
 
+## 1.0.0 – 2026-12-25
+
+Milník modernizace platformy RadimNexus (etapa 3 / RH-010 / PLAT):
+
+- **Nedestruktivní dvoufázové ukončování (`PLAT-F01`, `SB-RV-01/02/01B`):** sjednocená kontrola běžících úloh, kritických zápisů Backup V2 / obnovy, neuložených editorů všech 8 modulů a poznámek Memoiru na Domů před nevratným ukončením; odstraněn dvousekundový short-circuit i přepisování stavových hlášek; opraveno okamžité vyřazení `ShellSettingsStore` při `RestoreOutcome.Committed` v `V2Live.ApplyAsync`.
+- **Živý přehled úloh (`PLAT-F03`):** centrální dialog `Stav a úlohy RadimNexusu` (`TasksDialog`) s živým průběhem, bezpečným rušením neběžících kritických zápisů a sjednoceným vstupem z hlavičky, stavové lišty, Domů, InfoCentra i System Tray.
+- **Nulové klidové překreslování (`PLAT-F05`):** revizní podpis stavové lišty snížil klidové překreslování ze 192 na 0 za 30 s a klidové CPU na ~0,16 % jednoho jádra.
+- **Diagnostika Recovery a ruční uvolnění automatických záloh (`PLAT-F08`, `P-06` varianta B):** read-only karta `Stav obnovy (Recovery)` v Nastavení s bezpečným exportem diagnostiky a dialog `Uvolnit starší automatické zálohy…` s tvrdou ochranou připnutých záloh, Heritage R4 a poslední ověřené zálohy aktivního plánu.
+- **Konzistence přehledů (`PLAT-F11`):** doplněny `ArchiveProcessing` a `Archivist.Data` v „O aplikaci“, vyřazena vydaná Singularity z `PlannedModules`.
+
 ## 0.15.1 – 2026-12-24
 
 - Napojení modulu Heritage 1.3.0 na existující Backup V2 úložiště Shellu (`ICatalogBackupBridge` ve `V2Live`): automatické dohledání nebo vytvoření spárované katalogové zálohy a připnutí spárovaných spravovaných archivů proti automatické retenci bez změny formátu Backup V2 ani smluvního API.

@@ -1,5 +1,14 @@
 # Nezávislé verzování
 
+**25. 12. 2026 · [RadimNexus – Shell 1.0.0 (PLAT / RH-010)](PLATFORM_MODERNIZATION.md)**
+Milník modernizace platformy (etapa 3: S-A1, S-A2, S-B1–B3, S-B-REVIEW-FIX, FINAL-A až FINAL-D; S-C a `PLAT-F10` odloženo `DEFER`):
+- **Shell (`RadimHub.Shell`)** 0.15.1 → **1.0.0** (MAJOR milník: splněna všechna 4 kritéria Shell 1.0.0 – dvoufázové nedestruktivní ukončování všech 8 modulů a Memoiru, živý `TasksDialog`, nulové klidové překreslování stavové lišty, read-only Recovery diagnostika, ruční uvolnění starších automatických záloh `P-06` varianta B, okamžité vyřazení `ShellSettingsStore` při `RestoreOutcome.Committed`, konzistence „O aplikaci“ a `PlannedModules`).
+- **Core (`RadimHub.Core`)** 0.7.0 → **0.8.0** (MINOR: atomická shutdown bariéra `TryEnterShutdown`/`AbortShutdownAdmission`/`IsStopping` a revizní čítač `Version` v `TaskService`).
+- **Backup (`RadimHub.Backup`)** 2.1.0 → **2.2.0** (MINOR: `AutomaticBackups.ManualCleanup` nad stávajícím formátem Backup V2).
+- **ImageProcessing (`RadimHub.ImageProcessing`)** 0.3.0 → **0.4.0** (MINOR: sdílený `ImageRuntime.EnsureInitialized()`, `NativeMaxDimension = 40 000`, `BMP3`/`HEIF` allowlist).
+- **PATCH (`+0.0.1`) dotčených komponent:** `RadimHub.Restore` 1.1.0 → **1.1.1**, `RadimHub.Integration` 2.1.0 → **2.1.1**, `ImageConverter.Module` (Prism) 0.10.0 → **0.10.1**, `RadimHub.ArchiveTool` (Singularity) 1.0.0 → **1.0.1**, `RadimHub.Archivist.Data` 1.3.0 → **1.3.1**, `RadimHub.Archivist` (Heritage) 1.4.0 → **1.4.1**, `RadimHub.Mastermind` 0.6.1 → **0.6.2**, `RadimHub.XmlFeedExplorer` (Synapse) 0.7.1 → **0.7.2**, `RadimHub.Kalendar` (Calendar) 0.8.0 → **0.8.1**.
+- **Beze změny (12 projektů):** `Contracts` 0.3.0 (`ModuleApi.Version = 1`), `Controls` 0.6.0, `Storage` 1.0.0, `Profiles` 1.1.0, `FileNaming` 1.1.0, `ImageDownloading` (bez `<Version>`), `ArchiveProcessing` 1.0.0, `XmlProcessing` 0.3.0, `XmlFeeds` 0.4.0, `XmlWorker` 0.4.0, `Rozcestnik` (Pathfinder) 1.17.1, `Memoir` 0.1.1.
+
 **25. 12. 2026 · [Mastermind 0.6.1 – Graphics & Styles Review Fix (MM-GS-RF)](MASTERMIND_0_6_1_REVIEW_FIX.md)**
 Mastermind (`RadimHub.Mastermind`) 0.6.0 → **0.6.1** (PATCH za opravy `MM-RV-01` až `MM-RV-06`: výchozí zachování lokálních výjimek při změně motivu, transakční kontejnery `icons.mmassets` a `templates.mmassets` v `managed/maps` kompatibilní s limitem 64 souborů Backup V2 i při 128 ikonách, bezeztrátovou migraci dědění u starších v1–v5 map, správu vlastních palet a presetů uzlů i vztahů, přímé aplikace `StyleOverride` pro smíšený výběr a doplněnou kvalifikaci). Shell 0.15.1, Heritage 1.4.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 
@@ -106,3 +115,37 @@ Rozcestník 1.11.0 finalizuje schválenou vizuální identitu: modulovou značku
 velký artwork, pozadí brand panelu a režimy Hero / Background / Compact nad
 jediným geometrickým modelem. Původní tray ikona a veškeré datové a funkční
 chování zůstávají zachované; samostatný Rozcestník se nepřečísluje.
+
+---
+
+## Pravidla kompatibility `RadimHub.Contracts` (PLAT-F07)
+
+Knihovna `RadimHub.Contracts` (`src/RadimHub.Contracts/Modules.cs`) tvoří jediný veřejný kontrakt mezi Shellem/Core a všemi integrovanými moduly. Všechny moduly i Shell jsou sestavovány a vydávány v jednom repozitáři, ale hranice `Contracts` podléhá závazným pravidlům stability:
+
+### 1. Stabilní povrch Module API v1 (`ModuleApi.Version = 1`)
+Stabilní veřejný povrch tvoří:
+- **Identita a životní cyklus:** `IModule` (`Info`, `Screen`, `Initialize(ModuleContext)`, `ApplyTheme(HubTheme)`, `ShutdownAsync(CancellationToken)`, `IDisposable`), `ModuleInfo`, `ModuleContext`, `ModuleApi.Version`, `ComponentVersion.Of(Type)`.
+- **Volitelné rozšiřující kontrakty:** `IModuleActivationSource` (aktivace ze systémové oblasti / externího podnětu), `IModuleWorkspaceClose` (`PrepareCloseAsync`, `CloseAsync` pro zavírání záložky modulu bez ukončení instance).
+- **Služba úloh na pozadí:** `ITaskService` (`Snapshot`, `Start`, `StartTracked` s defaultní implementací, `Cancel`), `WorkInfo`, `WorkResult`, `WorkState`.
+- **Vzhled:** `HubTheme` (`Dark`, `Light`), `ThemeColors`.
+
+### 2. Pravidla aditivních změn (v rámci API v1)
+- **Povolené aditivní změny (`MINOR` verze `RadimHub.Contracts`, `ModuleApi.Version` zůstává `1`):**
+  - Přidání nového volitelného rozhraní (např. `IModuleWorkspaceClose`), které stávající moduly nemusí implementovat.
+  - Přidání nové metody na existující rozhraní **výhradně s výchozí (default interface) implementací** (jako `ITaskService.StartTracked`), která zachová plnou binární i zdrojovou kompatibilitu pro všechny implementátory.
+  - Přidání nového samostatného veřejného datového typu (`record`/`enum`/helper), aniž se změní signatury stávajících typů.
+- **Zakázané nekompatibilní změny bez zvýšení `ModuleApi.Version`:**
+  - Odebrání, přejmenování nebo změna signatury jakékoli veřejné metody, vlastnosti, konstruktoru primárního `record`u nebo hodnoty `enum` (včetně přečíslování existujících hodnot `enum`).
+  - Přidání povinného (bez defaultní implementace) člena do `IModule`, `ITaskService`, `IModuleActivationSource` nebo `IModuleWorkspaceClose`.
+  - Změna sémantiky `ShutdownAsync` (vždy dostává `CancellationToken.None` pro bezpečný úklid), `Lifetime` tokenu nebo `WorkResult`.
+
+### 3. Zdrojová a binární kompatibilita a verzování `RadimHub.Contracts`
+- **PATCH** (`0.3.x`): oprava dokumentace, interní oprava v těle pomocné metody bez změny veřejného povrchu a bez změny chování volajících.
+- **MINOR** (`0.x.0`, po stabilizaci `1.x.0`): výhradně zpětně kompatibilní aditivní rozšíření podle § 2; všechny stávající moduly se musí přeložit a fungovat bez úprav.
+- **MAJOR** (`x.0.0` po 1.0): každá nekompatibilní změna veřejného kontraktu; vyžaduje současné zvýšení `ModuleApi.Version` a samostatné schválení uživatele.
+- **Stabilizace `1.0.0`:** přechod `RadimHub.Contracts` na `1.0.0` podléhá samostatnému rozhodnutí při finálním vydání Shell 1.0.0; samotné zapsání těchto pravidel verzi `RadimHub.Contracts` nemění.
+
+### 4. Kdy zvýšit `ModuleApi.Version` a chování `ModuleHost` při neshodě
+- `ModuleApi.Version` se zvyšuje (`1 → 2`) **pouze tehdy**, když se změní povinný kontrakt `IModule` nebo chování životního cyklu tak, že starší modul nelze bezpečně hostovat beze změny.
+- Při registraci v `ModuleHost` (`src/RadimHub.Core/ModuleHost.cs`) hostitel ověřuje `module.Info.ApiVersion == ModuleApi.Version` pro každý registrovaný modul.
+- **Fail-closed při neshodě:** pokud jakýkoli modul hlásí odlišnou hodnotu `ApiVersion`, konstruktor `ModuleHost` okamžitě vyvolá `InvalidOperationException("Nekompatibilní API modulu.")` a aplikaci s nekompatibilním modulem nespustí. Není dovoleno tiché přeskakování ani pokus o spuštění nekompatibilního modulu.

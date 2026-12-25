@@ -1,5 +1,10 @@
 # Mastermind
 
+## 0.6.2 – 2026-12-25
+
+- **Rychlý návrat na kartu Mastermind (`PLAT-F09`):** optimalizace `Workspace.SetVisibleCore` (dočasné pozastavení redundantní kaskády layoutu inspektoru při návratu na již vytvořenou záložku) zrychlila přepnutí zpět na Mastermind z `651 ms` na `22 ms` bez vlivu na stav plátna či změnu velikosti.
+- **Bezpečné ukončování Shellu (`PLAT-F01`):** doplněna jednotná integrace pro uložení nebo zahození neuložené mapy při zavírání RadimNexusu.
+
 ## 0.6.1 – 2026-12-25
 
 Opravné vydání po nezávislém review etapy **Graphics & Styles (`MM-GS-RF`, `MM-RV-01` až `MM-RV-06`)**:
