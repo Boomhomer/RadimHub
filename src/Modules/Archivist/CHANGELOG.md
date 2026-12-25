@@ -2,6 +2,16 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.5.0 – 2026-12-25
+
+Nezávislá záloha galerie (`HER-142-01`) a plynulá navigace mezi záznamy v otevřeném prohlížeči (`Continuous Gallery Viewer`). Formát Backup V2 i starší R4 zálohy (`version: 1`) zůstávají plně zachované a obnovitelné.
+
+- **Nezávislá záloha galerie (`HER-142-01`):** Oddělení uživatelského rozhraní i skutečných zálohovacích procesů. Katalogy Heritage zálohuje a obnovuje výhradně RadimNexus (Backup V2); Heritage samostatně zálohuje, ověřuje a obnovuje pouze originální obrazová média bez generovaných náhledů a mezipaměti.
+- **Zjednodušené nastavení a dialogy záloh:** Odstraněn přepínač režimu („Jen katalog“ / „Katalog a média“), ruční výběr/vytváření katalogového archivu v Heritage i automatické vyvolávání Backup V2 z Heritage. Doplněna pouze read-only diagnostika rozdílu stáří záloh (katalog vs. galerie) a bezpečná migrace/ignorování starého pole `mediaBackup.mode` v `workspace.json`.
+- **Bezpečné samostatné připojení a plná kompatibilita R4 v1:** Nové nezávislé zálohy galerie používají manifest R4 `version: 2` (`catalogBackup: null`) se SHA-256 integritou. Připojení obnovené složky médií ke katalogu ověří obsah a vazby a při jakémkoliv nesouladu operaci odmítne beze změny katalogu. Starší spárované R4 `v1` manifesty se nikdy nepřepisují, zůstávají čitelné i obnovitelné a jejich připnuté `.rhbackup` archivy v Backup V2 zůstávají chráněné.
+- **Continuous Gallery Viewer:** V otevřeném prohlížeči (`ImageViewerForm` i `MultiPageViewerDialog`) přidána navigace předchozí/další záznam tlačítky a klávesami `Ctrl+Left` / `Ctrl+Right`, zobrazení názvu záznamu a pozice (`12 / 148`) v aktuálním filtrovaném a seřazeném výsledku (katalog, kolekce, Hledám), neaktivní hranice bez zacyklení, samostatná navigace líc/rub a stran/panelů (`Left`/`Right`), asynchronní přednačítání sousedních náhledů mimo UI vlákno a bezpečné zobrazení záznamů bez médií či s chybějícím souborem.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.4.0):** R4 manifest `version: 2` (`catalogBackup: null`) se striktním oddělením v1/v2, `MediaBackup.PrepareIndependent`, `MediaConnection.CheckStandalone` / `ConnectStandalone`, `ICatalogBackupBridge.FindLatestArchiveAsync`, `CatalogStore.MediaBackupFolder` / `SetMediaBackupFolder`.
+
 ## 1.4.1 – 2026-12-25
 
 - Napojení datové a obrazové vrstvy (`Archivist.Data` 1.3.1) na sdílenou bezpečnou inicializaci ImageMagicku (`ImageRuntime.EnsureInitialized()` + PNG IHDR preflight, `PLAT-F02`) – odstraněn konflikt pořadí otevření Prism ↔ Heritage u velkých snímků do `40 000 px`.
