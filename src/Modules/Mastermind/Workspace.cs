@@ -360,6 +360,7 @@ internal sealed partial class Workspace : UserControl
         inspectorStructureGallery?.ApplyTheme(dark, accent);
         popupThemeGallery?.ApplyTheme(dark, accent);
         inspectorThemeGallery?.ApplyTheme(dark, accent);
+        floatingPalette?.ApplyTheme(dark, accent);
         SyncInspector();
         SyncToolbarState();
     }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using RadimHub.Restore;
 
 namespace RadimHub.Mastermind;
@@ -11,10 +12,25 @@ internal sealed record LibraryEntry(string Path, string Group, bool Favorite, Da
 
 internal sealed record NamedTheme(string Name, MapTheme Theme);
 
+internal sealed record LibraryTemplateEntry(string Id, string Name, string Category, string FileName, DateTimeOffset Created)
+{
+    [JsonIgnore]
+    public bool Valid => !string.IsNullOrWhiteSpace(Id) && Id.Length == 32 && Guid.TryParseExact(Id, "N", out _)
+        && !string.IsNullOrWhiteSpace(Name) && Name.Length <= 80 && !Name.Any(char.IsControl)
+        && Category is { Length: <= 48 } && !Category.Any(char.IsControl)
+        && ManagedMaps.ValidTemplateName(FileName);
+}
+
 internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
 {
     private const int Limit = 4 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new() { IgnoreReadOnlyProperties = true };
+
+    public string[] FavoriteIcons { get; init; } = [];
+    public LibraryIconEntry[] CustomIcons { get; init; } = [];
+    public BranchPalette[] Palettes { get; init; } = [];
+    public StylePreset[] Presets { get; init; } = [];
+    public LibraryTemplateEntry[] Templates { get; init; } = [];
 
     public static Library Empty { get; } = new([], []);
 
@@ -34,6 +50,18 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
         Maps = Maps.Select(e => e.Path.Equals(entry.Path, StringComparison.OrdinalIgnoreCase) ? entry : e).ToArray()
     };
 
+    public Library ToggleFavoriteIcon(string key)
+    {
+        var list = (FavoriteIcons ?? []).ToList();
+        int idx = list.FindIndex(k => string.Equals(k, key, StringComparison.Ordinal));
+        if (idx >= 0) list.RemoveAt(idx);
+        else if (list.Count < 128) list.Add(key);
+        return this with { FavoriteIcons = list.ToArray() };
+    }
+
+    public bool IsFavoriteIcon(string key) =>
+        (FavoriteIcons ?? []).Any(k => string.Equals(k, key, StringComparison.Ordinal));
+
     public static Library Read(string path)
     {
         LocalStoragePath.Require(path);
@@ -51,6 +79,14 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
         if (input.Length > Limit) throw new InvalidDataException("Knihovna je příliš velká.");
         var library = JsonSerializer.Deserialize<Library>(input, Options)
             ?? throw new InvalidDataException("Knihovna je prázdná.");
+        library = library with
+        {
+            FavoriteIcons = library.FavoriteIcons ?? [],
+            CustomIcons = library.CustomIcons ?? [],
+            Palettes = library.Palettes ?? [],
+            Presets = library.Presets ?? [],
+            Templates = library.Templates ?? []
+        };
         library.Validate();
         return library;
     }
@@ -66,6 +102,30 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
             || Themes.Any(t => t?.Name is not { Length: > 0 and <= 80 } || !names.Add(t.Name)
                 || t.Theme is not { Valid: true }))
             throw new InvalidDataException("Neplatná knihovna map nebo motivů.");
+
+        if ((FavoriteIcons?.Length ?? 0) > 128
+            || (FavoriteIcons ?? []).Any(k => string.IsNullOrWhiteSpace(k) || k.Length > 96 || k.Any(char.IsControl)))
+            throw new InvalidDataException("Neplatné oblíbené ikony v knihovně.");
+
+        var iconShas = new HashSet<string>(StringComparer.Ordinal);
+        if ((CustomIcons?.Length ?? 0) > ManagedMaps.IconLimit
+            || (CustomIcons ?? []).Any(i => i is not { Valid: true } || !iconShas.Add(i.Sha256)))
+            throw new InvalidDataException("Neplatné vlastní ikony v knihovně.");
+
+        var paletteNames = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        if ((Palettes?.Length ?? 0) > 64
+            || (Palettes ?? []).Any(p => p is not { Valid: true } || !paletteNames.Add(p.Name)))
+            throw new InvalidDataException("Neplatné palety v knihovně.");
+
+        var presetNames = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        if ((Presets?.Length ?? 0) > 64
+            || (Presets ?? []).Any(p => p is not { Valid: true } || !presetNames.Add(p.Name)))
+            throw new InvalidDataException("Neplatné presety v knihovně.");
+
+        var tplFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if ((Templates?.Length ?? 0) > ManagedMaps.TemplateLimit
+            || (Templates ?? []).Any(t => t is not { Valid: true } || !tplFiles.Add(t.FileName)))
+            throw new InvalidDataException("Neplatné šablony v knihovně.");
     }
 
     public void Write(string path, string? staging = null, bool overwrite = true)

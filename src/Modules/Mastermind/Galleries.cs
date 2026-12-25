@@ -379,9 +379,7 @@ internal sealed class ThemeGallery : Panel
                 idx++;
             }
 
-            AddCard("Modrý", MapTheme.Blue, false);
-            AddCard("Lesní", MapTheme.Forest, false);
-            AddCard("Noční", MapTheme.Night, false);
+            foreach (var (name, theme) in MapTheme.BuiltIn) AddCard(name, theme, false);
             foreach (var item in customThemes) AddCard(item.Name, item.Theme, true);
         }
         finally { cards.ResumeLayout(); }

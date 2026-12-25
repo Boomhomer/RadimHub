@@ -142,7 +142,7 @@ internal static partial class Renderer
         {
             if (b.Node.ParentId is not Guid id) continue;
             var a = scene.Boxes[id];
-            var style = b.Node.Style;
+            var style = b.ResolvedStyle;
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = ColorOf(style.Line);
             paint.StrokeWidth = style.Thickness;
@@ -306,7 +306,7 @@ internal static partial class Renderer
         foreach (var box in scene.Boxes.Values)
         {
             var n = box.Node;
-            var s = n.Style;
+            var s = box.ResolvedStyle;
             var r = box.Bounds;
             void ShapeAt(SKRect rect)
             {
@@ -385,10 +385,26 @@ internal static partial class Renderer
                 canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear));
                 top += 108f;
             }
-            if (card.BadgesText.Length > 0)
+            if (card.ShowGraphicIcon || card.BadgesText.Length > 0)
             {
+                const float iconSize = 18f;
+                const float iconGap = 6f;
                 using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 15.5f);
-                canvas.DrawText(card.BadgesText, r.MidX, top + 18f, SKTextAlign.Center, badgeFont, paint);
+                float textW = card.BadgesText.Length > 0 ? badgeFont.MeasureText(card.BadgesText) : 0f;
+                float totalW = (card.ShowGraphicIcon ? iconSize : 0f) + (card.ShowGraphicIcon && textW > 0 ? iconGap : 0f) + textW;
+                float bx = r.MidX - totalW / 2f;
+                if (card.ShowGraphicIcon && n.GraphicIcon != null)
+                {
+                    var iconRect = SKRect.Create(bx, top + 3f, iconSize, iconSize);
+                    IconLibrary.DrawNodeIcon(canvas, n.GraphicIcon, iconRect, ColorOf(s.Ink));
+                    bx += iconSize + iconGap;
+                }
+                if (card.BadgesText.Length > 0)
+                {
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = ColorOf(s.Ink);
+                    canvas.DrawText(card.BadgesText, bx, top + 18f, SKTextAlign.Left, badgeFont, paint);
+                }
                 top += 26f;
             }
             float y = top + box.LineHeight / 2f - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;

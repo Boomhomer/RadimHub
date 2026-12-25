@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**25. 12. 2026 · [Mastermind 0.6.0 – Graphics & Styles (MM-GS)](MASTERMIND_0_6_0_PLAN.md)**
+Mastermind (`RadimHub.Mastermind`) 0.5.0 → **0.6.0** (MINOR za knihovnu 48 vektorových ikon a import vlastních PNG ikon, 8 továrních motivů, 6 palet větví, 8 presetů uzlů a 3 presety vztahů, balíčky stylů `.mmstyle.json`, per-property dědění stylů `StyleResolver` napříč všemi strukturami, 8 továrních a vlastní šablony, nefokusovatelnou plovoucí paletu, schéma `.mmind` v6 a rozšíření modulového adaptéru Backup V2 o vlastní ikony a šablony). Shell 0.15.1 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **25. 12. 2026 · [Heritage 1.4.0](HERITAGE_1_4_0_PLAN.md)**
 Heritage (`RadimHub.Archivist`) 1.3.0 → **1.4.0** (MINOR za vícestránkové dokumenty: Brožura, Leporelo, Kniha a Vícestránkový dokument, virtualizovaný editor stran/panelů, specializovaný prohlížeč s dvoustranou a rozvinutým pásem leporela, integraci do galerie, vyhledávání, statistik a diagnostiky), `RadimHub.Archivist.Data` 1.2.0 → **1.3.0** (MINOR za `DocumentStructure`, `PageRef`, autoritativní mutace struktury, rozšíření `RecordSchema`, `CatalogSearch` a `CatalogStats`). Shell 0.15.1 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 

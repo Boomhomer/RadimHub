@@ -29,21 +29,59 @@ public static class MastermindTransfer
 
     private static void ValidateNames(IReadOnlyCollection<string> names)
     {
-        if (names.Count > ManagedMaps.MapLimit + 1 || names.Any(n => n != ManagedMaps.Catalogue && !ManagedMaps.ValidName(n))
-            || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
+        int maps = 0, templates = 0, icons = 0;
+        foreach (string n in names)
+        {
+            if (n == ManagedMaps.Catalogue) continue;
+            if (ManagedMaps.ValidName(n)) { maps++; continue; }
+            if (ManagedMaps.ValidTemplateName(n)) { templates++; continue; }
+            if (ManagedMaps.ValidIconName(n)) { icons++; continue; }
             throw new InvalidDataException("Spravovaná složka Mastermind obsahuje nepodporované položky.");
+        }
+        if (maps > ManagedMaps.MapLimit || templates > ManagedMaps.TemplateLimit || icons > ManagedMaps.IconLimit
+            || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
+            throw new InvalidDataException("Spravovaná složka Mastermind překračuje povolené limity nebo obsahuje duplicity.");
     }
 
     private static void ValidateReferences(Library library, IEnumerable<string> names)
     {
         var present = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missing = library.Maps.FirstOrDefault(e => ManagedMaps.ValidName(e.Path) && !present.Contains(e.Path));
-        if (missing != null)
-            throw new InvalidDataException($"Spravovaná mapa „{missing.Name}“ chybí. Vraťte soubor nebo odeberte položku z knihovny.");
+        var missingMap = library.Maps.FirstOrDefault(e => ManagedMaps.ValidName(e.Path) && !present.Contains(e.Path));
+        if (missingMap != null)
+            throw new InvalidDataException($"Spravovaná mapa „{missingMap.Name}“ chybí. Vraťte soubor nebo odeberte položku z knihovny.");
+        var missingTemplate = (library.Templates ?? []).FirstOrDefault(t => !present.Contains(t.FileName));
+        if (missingTemplate != null)
+            throw new InvalidDataException($"Spravovaná šablona „{missingTemplate.Name}“ chybí.");
+        var missingIcon = (library.CustomIcons ?? []).FirstOrDefault(i => !present.Contains(ManagedMaps.IconFileName(i.Sha256)));
+        if (missingIcon != null)
+            throw new InvalidDataException($"Vlastní ikona „{missingIcon.Name}“ chybí ve spravovaném úložišti.");
     }
 
-    private static string FileId(string name) => name == ManagedMaps.Catalogue ? LibraryId :
-        "m-" + Path.GetFileNameWithoutExtension(name);
+    private static string FileId(string name)
+    {
+        if (name == ManagedMaps.Catalogue) return LibraryId;
+        if (ManagedMaps.ValidName(name)) return "m-" + Path.GetFileNameWithoutExtension(name);
+        if (ManagedMaps.ValidTemplateName(name)) return "t-" + name.Substring(2, 32);
+        if (ManagedMaps.ValidIconName(name)) return "i-" + name.Substring(2, 32);
+        throw new InvalidDataException("Neplatná položka úložiště Mastermind.");
+    }
+
+    private static void ValidateManagedFile(string name, Stream input)
+    {
+        if (ManagedMaps.ValidIconName(name))
+        {
+            if (input.Length is <= 0 or > CustomIconRef.MaxBytes)
+                throw new InvalidDataException("Neplatná velikost vlastní ikony.");
+            byte[] bytes = new byte[input.Length];
+            input.ReadExactly(bytes);
+            var validated = IconLibrary.LoadAndValidatePng(bytes, "ikona");
+            string expectedPrefix = name.Substring(2, 32);
+            if (!validated.Sha256.StartsWith(expectedPrefix, StringComparison.Ordinal))
+                throw new InvalidDataException("Obsah vlastní ikony neodpovídá jejímu SHA-256.");
+            return;
+        }
+        _ = MapFile.Read(input);
+    }
 
     private static BinaryBackupSnapshot Capture(ManagedMaps store, CancellationToken token)
     {
@@ -67,7 +105,7 @@ public static class MastermindTransfer
                 if (name == ManagedMaps.Catalogue)
                     ValidateReferences(Library.Read(input), names);
                 else
-                    _ = MapFile.Read(input);
+                    ValidateManagedFile(name, input);
                 input.Position = 0;
                 var digest = DiskTransaction.Hash(input, token);
                 files.Add(new(FileId(name), name, input.Length,
@@ -103,6 +141,10 @@ public static class MastermindTransfer
             if (logicalId == LibraryId) return ManagedMaps.Catalogue;
             if (logicalId.StartsWith("m-", StringComparison.Ordinal) && ManagedMaps.ValidName(logicalId[2..] + ".mmind"))
                 return logicalId[2..] + ".mmind";
+            if (logicalId.StartsWith("t-", StringComparison.Ordinal) && ManagedMaps.ValidTemplateName(logicalId + ".mmtemplate"))
+                return logicalId + ".mmtemplate";
+            if (logicalId.StartsWith("i-", StringComparison.Ordinal) && ManagedMaps.ValidIconName(logicalId + ".png"))
+                return logicalId + ".png";
             throw new InvalidDataException("Neplatná položka zálohy Mastermind.");
         }
 
@@ -130,12 +172,13 @@ public static class MastermindTransfer
             if (resolutions.Count != 0) throw new InvalidDataException("Mastermind nepodporuje volby sloučení.");
             for (int i = 0; i < candidates.Count; i++)
             {
-                bool catalogue = names[i] == ManagedMaps.Catalogue;
+                string fileName = names[i];
+                bool catalogue = fileName == ManagedMaps.Catalogue;
                 await candidates[i].ReadAsync((file, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     if (catalogue) ValidateReferences(Library.Read(file), names);
-                    else _ = MapFile.Read(file);
+                    else ValidateManagedFile(fileName, file);
                     return Task.FromResult(true);
                 }, token).ConfigureAwait(false);
             }

@@ -547,6 +547,16 @@ internal static class Program
             Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
             Run("Mastermind MM-NC-REVIEW regrese (NC-R01 až NC-R04)", MastermindNodeContentTests.RunReviewRegressions);
         }
+        else if (args is ["--mastermind-gs"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-GS-01 ikony, PNG import, v6 a export", MastermindGraphicsStylesTests.RunBlock01Icons);
+            Run("Mastermind MM-GS-02 motivy, palety, presety a balíček stylů", MastermindGraphicsStylesTests.RunBlock02ThemesPalettesPresets);
+            Run("Mastermind MM-GS-03 dědění stylů, přesun větví, Undo/Redo a v5 kompatibilita", MastermindGraphicsStylesTests.RunBlock03StyleInheritanceAndCompat);
+            Run("Mastermind MM-GS-04 šablony a plovoucí paleta", MastermindGraphicsStylesTests.RunBlock04TemplatesAndFloatingPalette);
+            Run("Mastermind MM-GS-05 Backup V2 s ikonami/šablonami a 200-uzlový výkon", MastermindGraphicsStylesTests.RunBlock05BackupAndPerformance);
+        }
         else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

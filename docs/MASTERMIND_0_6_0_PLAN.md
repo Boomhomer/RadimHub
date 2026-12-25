@@ -1,12 +1,22 @@
 # Mastermind 0.6.0 — Graphics & Styles (MM-GS)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; implementace nezahájena.  
-**Základ:** vydaný Mastermind 0.5.0; skutečný SHA a verze komponent ověřit při zahájení.  
-**Navržená větev:** `feature/mastermind-graphics-styles` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
+**Stav:** schváleno k implementaci a přímému vydání po kvalifikaci (25. 12. 2026); rozhodnutí z technického review zapracována níže.  
+**Základ:** vydaný Mastermind 0.5.0 na `main` (`d193d32`).  
+**Větev:** `feature/mastermind-graphics-styles`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065](MASTERMIND_RH065.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schváleno je zpracování a uložení plánu; konkrétní implementační a testovací rozpočet, volitelné položky a zahájení etapy podléhají souhlasu podle AGENTS.md. Cílem je funkční kandidát, nikoli pouze mockup. Dokument je autoritativní návrh rozsahu pro budoucí zadání, nikoliv report o hotové implementaci.
+### Schválená technická rozhodnutí (25. 12. 2026)
+
+- **Schéma `.mmind` v6:** Zavedeno aditivně (`CurrentVersion = 6`); v1–v5 se čtou beze změny a odmítají v6 pole/položky (`icons/{sha256}`).
+- **Tovární ikony (48 ks):** Čisté vektorové `SKPath` přímo v kódu (6 kategorií × 8 ikon: Stav, Priority, Myšlenky, Plánování, Technologie, Organizace); původních 6 hodnot enumu `Symbol` zachováno beze změny.
+- **Vlastní ikony:** Pouze validovaný **PNG** (max 256 KiB, max 512×512 px, deduplikace přes `icons/{sha256}` v `.mmind`). SVG explicitně odloženo (bez nové externí knihovny).
+- **Tovární knihovna:** 8 motivů (stávající 3 + 5 nových), 6 palet větví, 8 presetů uzlů + 3 presety vztahů, 8 továrních šablon.
+- **Výměna stylů:** Verzovaný UTF-8 JSON balíček (`.mmstyle.json`) s přísnou validací a náhledem konfliktů.
+- **Dědění stylů:** Aditivní `StyleOverride` (nullable vlastnosti) + jednotný `StyleResolver` sdílený mezi geometrií, vykreslováním a exportem; staré v1–v5 mapy zachovávají svůj explicitní vzhled.
+- **Backup V2:** Rozšíření pouze modulového adaptéru `MastermindTransfer` o knihovní prostředky/šablony v `managed/maps` bez zásahu do sdíleného Backup/Restore enginu a bez snížení kvóty 63 map.
+- **Plovoucí paleta:** Nefokusovatelný overlay/control (`Selectable = false`), který nekrade klávesový fokus plátnu.
+- **Vydání:** Po dokončení a kvalifikaci vydat rovnou do `main` + `artifacts/current` a uklidit dočasné větve/složky.
 
 ## 1. Uživatelský scénář a cíl
 
@@ -117,8 +127,9 @@ Navržené testy: 3 malé mapy (10–25 uzlů, více listů, vztahy a přílohy)
 
 | Oblast | Stav |
 |---|---|
-| Plán MM-GS | Připraven |
-| Implementace, migrace, testy | NOT STARTED |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| Plán MM-GS | Schválen a zapracován (25. 12. 2026) |
+| Implementace, migrace v6, Backup V2 | DONE (`MM-GS-01` až `MM-GS-05`) |
+| Kvalifikace (`MM-GS`, `MM-NC`, `MM-DS`, `MM-MODEL`) | PASS (18/18, 0 varování, 200 uzlů: 3 ms) |
+| Vydání Mastermind `0.6.0` na `main` a `artifacts/current` | RELEASED (25. 12. 2026) |
 
-**Další krok:** potvrdit rozsah a časový rozpočet před zahájením etapy. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+**Další krok:** etapa 0.6.0 je uzavřena a vydána.

@@ -17,6 +17,7 @@ internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Nam
 {
     public GraphicObject[] Graphics { get; init; } = [];
     public ViewMode ViewMode { get; init; } = ViewMode.Standard;
+    public SheetStyleRules? StyleRules { get; init; }
 }
 
 internal sealed partial record Map
@@ -26,10 +27,11 @@ internal sealed partial record Map
     public Relation[] Relations { get; init; } = [];
     public GraphicObject[] Graphics { get; init; } = [];
     public ViewMode ViewMode { get; init; } = ViewMode.Standard;
+    public SheetStyleRules? StyleRules { get; init; }
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics, ViewMode = ViewMode };
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics, ViewMode = ViewMode, StyleRules = StyleRules };
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -39,7 +41,7 @@ internal sealed partial record Map
         var sheet = Others.Single(s => s.SheetId == id);
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
             Nodes = sheet.Nodes, Relations = sheet.Relations, Graphics = sheet.Graphics, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
-            ViewMode = sheet.ViewMode,
+            ViewMode = sheet.ViewMode, StyleRules = sheet.StyleRules,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 

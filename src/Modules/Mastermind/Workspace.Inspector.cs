@@ -179,6 +179,29 @@ internal sealed partial class Workspace
         themeGrid.Controls.Add(saveThemeBtn);
         themeGrid.SetColumnSpan(saveThemeBtn, 2);
 
+        canvasPaletteCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30,
+            AccessibleName = "Paleta větví"
+        };
+        canvasPaletteCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing) return;
+            var all = AllPalettes().ToArray();
+            var chosen = canvasPaletteCombo.SelectedIndex <= 0 ? null : all[canvasPaletteCombo.SelectedIndex - 1];
+            ApplyBranchPalette(chosen);
+        };
+        AddLabeledRow(themeGrid, "Paleta větví", canvasPaletteCombo);
+
+        var stylePkgRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 2) };
+        var expStyleBtn = new FluentButton { Text = "Export stylů…", AutoSize = true, Height = 28 };
+        var impStyleBtn = new FluentButton { Text = "Import stylů…", AutoSize = true, Height = 28 };
+        expStyleBtn.Click += (_, _) => ExportStylePackage();
+        impStyleBtn.Click += (_, _) => ImportStylePackage();
+        stylePkgRow.Controls.AddRange([expStyleBtn, impStyleBtn]);
+        themeGrid.Controls.Add(stylePkgRow);
+        themeGrid.SetColumnSpan(stylePkgRow, 2);
+
         // Background & grid section
         var bgGrid = CreateSection(ctxCanvas, "Pozadí a plocha", out _);
         canvasBgSwatch = new ColorSwatchButton { AccessibleName = "Plátno" };
@@ -274,7 +297,11 @@ internal sealed partial class Workspace
 
         void SetStyle(Func<Style, Style> change)
         {
-            if (!syncing && selected.Count > 0) Apply(Document.Change(selected, n => n with { Style = change(n.Style) }));
+            if (syncing || selected.Count == 0 || !scene.Boxes.TryGetValue(Primary, out var pBox)) return;
+            var baseStyle = pBox.ResolvedStyle;
+            var updated = change(baseStyle);
+            var diff = StyleOverride.Diff(baseStyle, updated);
+            if (!diff.IsEmpty) ApplyStyleOverrideToSelection(diff);
         }
 
         void AddChoice(TableLayoutPanel grid, string label, string[] items, Func<Style, int> read, Func<Style, int, Style> write)
@@ -308,8 +335,68 @@ internal sealed partial class Workspace
             AddLabeledRow(grid, label, sw);
         }
 
+        // Section 0: Icon, Preset & Style Inheritance (MM-GS)
+        var gsGrid = CreateSection(ctxNodes, "Ikona, preset a dědění", out _, topDivider: false);
+
+        nodeIconButton = new FluentButton { Text = "Vybrat ikonu…", Dock = DockStyle.Fill, Height = 30, AccessibleName = "Knihovna ikon" };
+        nodeIconButton.Click += (_, _) => OpenIconGallery();
+        AddLabeledRow(gsGrid, "Graf. ikona", nodeIconButton);
+
+        nodePresetCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30,
+            AccessibleName = "Preset uzlu"
+        };
+        nodePresetCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing || nodePresetCombo.SelectedIndex <= 0) return;
+            var all = AllNodePresets().ToArray();
+            int idx = nodePresetCombo.SelectedIndex - 1;
+            if (idx >= 0 && idx < all.Length) ApplyNodePreset(all[idx]);
+        };
+        AddLabeledRow(gsGrid, "Preset", nodePresetCombo);
+
+        styleScopeCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30,
+            AccessibleName = "Rozsah úprav stylu"
+        };
+        styleScopeCombo.Items.AddRange(["Vybraný uzel", "Celá větev", "Celá úroveň"]);
+        styleScopeCombo.SelectedIndex = 0;
+        styleScopeCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            styleScope = styleScopeCombo.SelectedIndex switch
+            {
+                1 => StyleEditScope.Branch,
+                2 => StyleEditScope.Level,
+                _ => StyleEditScope.Node
+            };
+        };
+        AddLabeledRow(gsGrid, "Rozsah stylu", styleScopeCombo);
+
+        var gsActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 2, 0, 2) };
+        resetInheritedBtn = new FluentButton { Text = "Obnovit dědění", AutoSize = true, Height = 28 };
+        resetInheritedBtn.Click += (_, _) => ResetInheritedStyle();
+        var savePresetBtn = new FluentButton { Text = "Uložit preset…", AutoSize = true, Height = 28 };
+        savePresetBtn.Click += (_, _) => SaveSelectionAsPreset();
+        copyFormatBtn = new FluentButton { Text = "Kopírovat styl", AutoSize = true, Height = 28 };
+        copyFormatBtn.Click += (_, _) => CopyNodeFormatting();
+        pasteFormatBtn = new FluentButton { Text = "Vložit styl", AutoSize = true, Height = 28, Enabled = false };
+        pasteFormatBtn.Click += (_, _) => PasteNodeFormatting();
+        gsActions.Controls.AddRange([resetInheritedBtn, savePresetBtn, copyFormatBtn, pasteFormatBtn]);
+        gsGrid.Controls.Add(gsActions);
+        gsGrid.SetColumnSpan(gsActions, 2);
+
+        mixedStyleHint = new Label
+        {
+            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 2),
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Italic), Visible = false
+        };
+        gsGrid.Controls.Add(mixedStyleHint);
+        gsGrid.SetColumnSpan(mixedStyleHint, 2);
+
         // Section 1: Node Appearance
-        var lookGrid = CreateSection(ctxNodes, "Vzhled uzlu", out _, topDivider: false);
+        var lookGrid = CreateSection(ctxNodes, "Vzhled uzlu", out _);
         AddChoice(lookGrid, "Tvar", ["Zaoblený", "Obdélník", "Kapsle", "Elipsa"], s => (int)s.Shape, (s, i) => s with { Shape = (Shape)i });
         AddSwatch(lookGrid, "Výplň", s => s.Fill, (s, v) => s with { Fill = v });
         AddNumber(lookGrid, "Krytí (%)", 0, 100, s => s.Opacity, (s, v) => s with { Opacity = v });
@@ -509,6 +596,20 @@ internal sealed partial class Workspace
         relationArrows.Items.AddRange(["Bez šipky", "Na začátku", "Na konci", "Na obou koncích"]);
         relationArrows.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { Arrows = (ArrowEnds)relationArrows.SelectedIndex });
         AddLabeledRow(grid, "Šipky", relationArrows);
+
+        relationPresetCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30,
+            AccessibleName = "Preset vztahu"
+        };
+        relationPresetCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing || relationPresetCombo.SelectedIndex <= 0) return;
+            var all = AllRelationPresets().ToArray();
+            int idx = relationPresetCombo.SelectedIndex - 1;
+            if (idx >= 0 && idx < all.Length) EditRelation(all[idx].ApplyToRelation);
+        };
+        AddLabeledRow(grid, "Preset vztahu", relationPresetCombo);
 
         var swapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
         swapBtn.Click += (_, _) => ReverseSelectedRelation();
@@ -737,6 +838,10 @@ internal sealed partial class Workspace
                 relationWidth.Input.Value = rel.Thickness;
                 relationStroke.SelectedIndex = (int)rel.Stroke;
                 relationArrows.SelectedIndex = (int)rel.Arrows;
+                relationPresetCombo.Items.Clear();
+                relationPresetCombo.Items.Add("Použít preset…");
+                foreach (var rp in AllRelationPresets()) relationPresetCombo.Items.Add(rp.Name);
+                relationPresetCombo.SelectedIndex = 0;
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
@@ -758,6 +863,14 @@ internal sealed partial class Workspace
                 canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
+                canvasPaletteCombo.Items.Clear();
+                canvasPaletteCombo.Items.Add("Bez palety větví");
+                var allPalettes = AllPalettes().ToArray();
+                foreach (var pal in allPalettes) canvasPaletteCombo.Items.Add(pal.Name);
+                int palIdx = Document.StyleRules?.Palette == null
+                    ? 0
+                    : Array.FindIndex(allPalettes, p => p.Name.Equals(Document.StyleRules.Palette.Name, StringComparison.CurrentCultureIgnoreCase)) + 1;
+                canvasPaletteCombo.SelectedIndex = Math.Max(0, palIdx);
                 RefreshInspectorGalleries();
                 contentBoundNodeId = null;
                 contentTextDirty = false;
@@ -776,8 +889,26 @@ internal sealed partial class Workspace
                 contentSection.Visible = !multi;
 
                 var primaryBox = scene.Boxes[Primary];
-                var style = primaryBox.Node.Style;
+                var style = primaryBox.ResolvedStyle;
                 foreach (var bind in styleBindings) bind(style);
+
+                nodeIconButton.Text = primaryBox.Node.GraphicIcon != null
+                    ? $"Ikona: {primaryBox.Node.GraphicIcon.AccessibleLabel}…"
+                    : "Vybrat ikonu…";
+                nodePresetCombo.Items.Clear();
+                nodePresetCombo.Items.Add("Použít preset…");
+                foreach (var pr in AllNodePresets()) nodePresetCombo.Items.Add(pr.Name);
+                nodePresetCombo.SelectedIndex = 0;
+                styleScopeCombo.SelectedIndex = styleScope switch
+                {
+                    StyleEditScope.Branch => 1,
+                    StyleEditScope.Level => 2,
+                    _ => 0
+                };
+                pasteFormatBtn.Enabled = copiedNodeStyle != null;
+                bool mixedStyles = multi && selected.Select(id => scene.Boxes.TryGetValue(id, out var bx) ? bx.ResolvedStyle : style).Distinct().Count() > 1;
+                mixedStyleHint.Visible = mixedStyles;
+                if (mixedStyles) mixedStyleHint.Text = "Smíšené hodnoty ve výběru — úprava změní jen zvolenou vlastnost.";
 
                 bool branchSupported = StructureRules.SupportsBranchLayout(Document.Layout);
                 var primaryBranch = primaryBox.Node.BranchLayout;
@@ -828,7 +959,11 @@ internal sealed partial class Workspace
                 SyncNodeContentSections(multi);
             }
         }
-        finally { syncing = false; }
+        finally
+        {
+            syncing = false;
+            UpdateFloatingPalette();
+        }
     }
 
     private void UpdateImagePreview(Picture? pic)

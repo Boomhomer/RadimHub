@@ -148,14 +148,23 @@ internal sealed partial class Workspace
         void AddItem(string text, Action run) => fileMenu.Items.Add(text, null, (_, _) => { Finish(); run(); });
         AddItem("Nová mapa\tCtrl+N", () => Replace(false));
         var templates = new ToolStripMenuItem("Nová ze šablony");
-        templates.DropDownItems.Add("Plán projektu", null, (_, _) => { Finish(); NewTemplate(MapTemplates.Plan); });
-        templates.DropDownItems.Add("Porada", null, (_, _) => { Finish(); NewTemplate(MapTemplates.Meeting); });
+        templates.DropDownItems.Add("Galerie šablon…", null, (_, _) => { Finish(); ShowTemplateGallery(); });
+        templates.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var bt in MapTemplates.BuiltIn)
+        {
+            var create = bt.Create;
+            templates.DropDownItems.Add(bt.Name, null, (_, _) => { Finish(); NewTemplate(create); });
+        }
         fileMenu.Items.Add(templates);
+        AddItem("Uložit jako šablonu…", SaveCurrentAsTemplate);
         AddItem("Otevřít…\tCtrl+O", () => Replace(true));
         AddItem("Knihovna map…", ShowLibrary);
         fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Uložit\tCtrl+S", () => Save(false));
         AddItem("Uložit jako…\tCtrl+Shift+S", () => Save(true));
+        fileMenu.Items.Add(new ToolStripSeparator());
+        AddItem("Exportovat balíček stylů…", ExportStylePackage);
+        AddItem("Importovat balíček stylů…", ImportStylePackage);
         fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Export listu do PNG…", () => ExportSheet(false));
         AddItem("Export listu do PDF…", () => ExportSheet(true));
@@ -221,9 +230,7 @@ internal sealed partial class Workspace
         while (themeMenu.Items.Count > 0) themeMenu.Items[0].Dispose();
         void Add(string name, MapTheme theme) => themeMenu.Items.Add(name.Replace("&", "&&"),
             null, (_, _) => Apply(theme.Apply(Document), true));
-        Add("Modrý", MapTheme.Blue);
-        Add("Lesní", MapTheme.Forest);
-        Add("Noční", MapTheme.Night);
+        foreach (var (name, theme) in MapTheme.BuiltIn) Add(name, theme);
         themeMenu.Items.Add(new ToolStripSeparator());
         foreach (var item in library.Themes) Add(item.Name, item.Theme);
         themeMenu.Items.Add("Uložit vlastní motiv…", null, (_, _) => SaveCustomTheme());

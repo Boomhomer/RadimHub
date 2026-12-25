@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
-internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren, NodeCardMetrics Card)
+internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect Bounds, bool HasChildren, NodeCardMetrics Card, Style ResolvedStyle)
 {
     private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Typefaces = new();
 
@@ -22,9 +22,9 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     public static SKFont FontFor(Style s) =>
         new(TypefaceFor(s.Family, s.Bold, s.Italic), s.Size) { Subpixel = true, LinearMetrics = true };
 
-    public static Box Measure(Node n, bool children, ViewMode viewMode = ViewMode.Standard)
+    public static Box Measure(Node n, bool children, ViewMode viewMode = ViewMode.Standard, Style? resolvedStyle = null)
     {
-        var s = n.Style;
+        var s = resolvedStyle ?? n.Style;
         using var font = FontFor(s);
         var lines = new List<string>();
         foreach (var paragraph in n.Text.ReplaceLineEndings("\n").Split('\n'))
@@ -51,15 +51,15 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
         }
         float height = font.Spacing;
         float titleWidth = Math.Max(32, lines.Max(l => font.MeasureText(l)));
-        var card = NodeCardLayout.Measure(n, viewMode, titleWidth);
+        var card = NodeCardLayout.Measure(n, viewMode, titleWidth, s);
         float w = card.RequiredContentWidth + 2 * s.Padding + s.Weight + 8;
         float h = height * lines.Count + 2 * s.Padding + s.Weight + card.TopExtraHeight + card.BottomExtraHeight;
         if (s.Shape == Shape.Ellipse) { w *= 1.42f; h *= 1.42f; }
         if (s.Shape == Shape.Capsule) w += h * .65f;
-        return new(n, lines.ToArray(), height, SKRect.Create(w, h), children, card);
+        return new(n, lines.ToArray(), height, SKRect.Create(w, h), children, card, s);
     }
 
-    public float Radius => Node.Style.Shape switch
+    public float Radius => ResolvedStyle.Shape switch
     {
         Shape.Rectangle => 0, Shape.Capsule => Math.Min(Bounds.Height, Bounds.Width) / 2, _ => 12
     };
@@ -68,7 +68,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     {
         if (!Bounds.Contains(p)) return false;
         float x = Math.Abs(p.X - Bounds.MidX), y = Math.Abs(p.Y - Bounds.MidY);
-        if (Node.Style.Shape == Shape.Ellipse)
+        if (ResolvedStyle.Shape == Shape.Ellipse)
             return Math.Pow(2 * x / Bounds.Width, 2) + Math.Pow(2 * y / Bounds.Height, 2) <= 1;
         return Math.Pow(Math.Max(0, x - Bounds.Width / 2 + Radius), 2)
             + Math.Pow(Math.Max(0, y - Bounds.Height / 2 + Radius), 2) <= Radius * Radius;
@@ -78,6 +78,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
 internal sealed partial class Geometry
 {
     public Dictionary<Guid, Box> Boxes { get; } = [];
+    public Dictionary<Guid, Style> ResolvedStyles { get; } = [];
     public HashSet<Guid> Hanging { get; } = [];
     public Dictionary<Guid, Structure> EffectiveLayouts { get; } = [];
     public List<SpineGuide> Spines { get; } = [];
@@ -204,10 +205,12 @@ internal sealed partial class Geometry
             return sum;
         }
 
+        ResolvedStyles = StyleResolver.ResolveSheet(map.Active);
         // Measure all boxes once so we can pick the optimal hanging depth for wide Organization charts.
         void MeasureBoxes(Node n)
         {
-            var box = Box.Measure(n, children.Contains(n.Id), map.ViewMode);
+            var resolved = ResolvedStyles.TryGetValue(n.Id, out var rs) ? rs : n.Style;
+            var box = Box.Measure(n, children.Contains(n.Id), map.ViewMode, resolved);
             Boxes.Add(n.Id, box);
             foreach (var child in Visible(n)) MeasureBoxes(child);
         }

@@ -8,6 +8,7 @@ internal sealed record TagPill(string Text, int? ColorRgb, float Width, int Row,
 internal sealed record NodeCardMetrics(
     ViewMode Mode,
     bool ShowPicture,
+    bool ShowGraphicIcon,
     string BadgesText,
     string[] SubtitleLines,
     float SubtitleFontSize,
@@ -59,20 +60,23 @@ internal static class NodeCardLayout
         return string.Join("  ", parts);
     }
 
-    public static NodeCardMetrics Measure(Node n, ViewMode mode, float titleWidth)
+    public static NodeCardMetrics Measure(Node n, ViewMode mode, float titleWidth, Style? resolvedStyle = null)
     {
-        var s = n.Style;
+        var s = resolvedStyle ?? n.Style;
         bool showPic = mode != ViewMode.Compact && n.Picture != null;
+        bool showGraphicIcon = n.GraphicIcon != null;
         string badges = BuildBadges(n, mode);
-        float topExtra = (showPic ? 108f : 0f) + (badges.Length > 0 ? 26f : 0f);
+        bool hasTopBadgeRow = showGraphicIcon || badges.Length > 0;
+        float topExtra = (showPic ? 108f : 0f) + (hasTopBadgeRow ? 26f : 0f);
 
         float reqWidth = Math.Max(32f, titleWidth);
         if (showPic) reqWidth = Math.Max(reqWidth, 168f);
         if (badges.Length > 0) reqWidth = Math.Max(reqWidth, 166f);
+        else if (showGraphicIcon) reqWidth = Math.Max(reqWidth, 40f);
 
         if (mode == ViewMode.Compact)
         {
-            return new NodeCardMetrics(mode, false, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
+            return new NodeCardMetrics(mode, false, showGraphicIcon, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
         }
 
         // Fast path for legacy / plain nodes in Standard mode -> exact 0.4.0 dimensions
@@ -80,7 +84,7 @@ internal static class NodeCardLayout
             || n.Progress.HasValue || (mode == ViewMode.Expanded && (n.Fields.Length > 0 || n.Attachments.Length > 0 || n.InternalLink != null));
         if (!hasRichContent)
         {
-            return new NodeCardMetrics(mode, showPic, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
+            return new NodeCardMetrics(mode, showPic, showGraphicIcon, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
         }
 
         float maxCardWidth = mode == ViewMode.Expanded ? Math.Max(280f, Math.Max(reqWidth, s.Size * 15f)) : Math.Max(230f, Math.Max(reqWidth, s.Size * 12f));
@@ -212,7 +216,7 @@ internal static class NodeCardLayout
         }
 
         return new NodeCardMetrics(
-            mode, showPic, badges, subLines, subFontSize, subLineHeight,
+            mode, showPic, showGraphicIcon, badges, subLines, subFontSize, subLineHeight,
             pills.ToArray(), tagRows, showStatusRow, statusText, n.Progress,
             fieldRows.ToArray(), fieldsOverflow, footerLines.ToArray(),
             reqWidth, topExtra, bottomExtra);
