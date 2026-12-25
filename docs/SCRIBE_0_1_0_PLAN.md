@@ -1,0 +1,175 @@
+# Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
+
+**Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; rozsah neschválen, implementace nezahájena.  
+**Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
+**Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
+**Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
+
+Tento dokument není souhlasem se zahájením. Podle AGENTS.md § 0 Radim nejprve schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
+
+**Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Nic z tohoto návrhu nebylo sestaveno ani změřeno.
+
+## 1. Záměr a uživatelský scénář
+
+Radim má dávku PDF, typicky energetických štítků, a potřebuje z každé stránky obrázek JPEG. Dnes k tomu používá vlastní Python skript **[O, roadmapa]**. Scribe jej má nahradit uvnitř RadimNexusu:
+
+1. Přetáhne soubory nebo složku do Scribe.
+2. Ponechá výchozí profil Energetické štítky a stiskne **Převést**.
+3. Vidí průběh a výsledek každého PDF. Vadný soubor nezastaví ostatní.
+4. Otevře výstupní složku.
+
+Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, převážně jednostránkových, z místního disku. Skript ani vzorky nejsou v repozitáři **[O]**, proto je nutné skutečný objem i chování potvrdit (R1).
+
+## 2. Rozsah první verze
+
+### Nutné
+
+| Položka | Zdůvodnění |
+| --- | --- |
+| Dávka PDF → JPEG, každá stránka zvlášť (RH-007) | Jediný účel první verze |
+| Vestavěný profil Energetické štítky | Shoda s dosavadním výstupem |
+| Vlastní profily (RH-008): DPI, formát, kvalita | Společný základ RH-050 existuje **[O]**, profil nesmí být natvrdo v kódu |
+| Průběh, zrušení, výsledek po souborech, otevření výstupu | Bez toho nelze dávku prakticky používat |
+| Zachování zdrojových PDF a existujících souborů | Ochrana uživatelských dat |
+
+### Užitečné, jen s výslovným souhlasem
+
+- Výstup PNG vedle JPEG. ImageProcessing jej umí **[O]**, přibude volba v UI a testy.
+- Výběr stránek (například jen první stránka).
+- Náhled vybrané stránky před převodem.
+
+### Volitelné nápady a pozdější verze
+
+Extrakce vložených obrázků (RH-035), obrázky → PDF (RH-036), slučování a organizace stránek (RH-037), extrakce textu a OCR (RH-038), WebP/AVIF/TIFF, sledované složky (RH-041), předání výsledku do Prismu (RH-014).
+
+### Mimo rozsah
+
+Úpravy a podepisování PDF, zadávání hesel, vyplňování formulářů, převod do Wordu, tisk, síťové stahování, automatické mazání zdrojů, změny ostatních modulů. PDF chráněné heslem se rozpozná a odmítne s vysvětlením.
+
+## 3. Podporovaný převod
+
+| Vlastnost | Návrh pro profil Energetické štítky | Podklad |
+| --- | --- | --- |
+| Vstup | `.pdf`, ověřený otevřením v rendereru, nikoli jen příponou | návrh |
+| Výstup | JPEG, RGB, bílý podklad | roadmapa **[O]** |
+| Rozlišení | 200 DPI; stránka A4 má zhruba 1654 × 2339 px | roadmapa **[O]** |
+| Kvalita | 90, progresivní, optimalizovaný | roadmapa **[O]**, viz rozpor níže |
+| Názvy | `base.jpg`, další stránky `base_2.jpg`, `base_3.jpg` | roadmapa **[O]** |
+| Umístění | nová časová složka pro každou dávku | roadmapa **[O]**, přesný tvar názvu a výchozí umístění **[P]** |
+| Otočení stránky | respektuje údaj v PDF | **[P]** |
+| Anotace | vykreslí se | **[P]** |
+| Vyplněná pole formulářů | ověřit v PDF-A, PDFium pro ně má samostatné volání | **[P]** |
+
+Dvě zjištění, která musí návrh vyřešit:
+
+- **Rozpor v kvalitě.** Roadmapa uvádí kvalitu 90, ale existující `ImageConversionPresets.EnergyLabel` má 80 **[O]** a stejnou hodnotu má kontrakt Harvesteru **[O]**. Scribe dostane vlastní profil a sdílený preset se nezmění, protože jej používá Prism. Správnou hodnotu určí Radim (R2).
+- **Kolize názvů.** Druhá stránka `stitek.pdf` i první stránka `stitek_2.pdf` by daly `stitek_2.jpg`. Totéž hrozí u stejných názvů z různých složek. Scribe proto naplánuje všechny názvy předem a kolidující výstup označí ` (2)`, nic nepřepíše. Tento tvar je návrh **[P]**.
+
+## 4. Výběr rendereru
+
+Stav balíčků a licencí byl načten z NuGetu 25. 12. 2026. Následující tabulka není právní posudek.
+
+| Kandidát | Licence | Pro | Proti |
+| --- | --- | --- | --- |
+| **A. PDFium přímo**, `bblanchon.PDFium.Win32` 162.0.8230 | Balíček deklaruje Apache-2.0 | Udržovaný (21. 12. 2026), žádná spravovaná závislost, `pdfium.dll` x64 má 7,9 MB, varianta bez V8 | Vlastní úzká vrstva P/Invoke; balíček neobsahuje texty licencí, je nutné je doplnit |
+| **B. `PDFtoImage` 6.1.0** (obal nad PDFium) | MIT | Hotové API v C# | Vyžaduje SkiaSharp 4.159.0 a vyšší, ale Mastermind připíná přesně 3.119.4. Verze 5.2.0 žádá 3.119.1, má však starší PDFium 139 |
+| **C. `Windows.Data.Pdf`** | Součást Windows | Žádná nová knihovna k distribuci | WinRT vyžaduje změnu cílového frameworku; méně kontroly nad vykreslením; výsledek závisí na verzi Windows **[P]** |
+| **D. `Docnet.Core` 2.6.0** | MIT | Jednoduchý obal nad PDFium | Poslední vydání ze září 2023, tedy i staré PDFium |
+| **E. `MuPDF.NET` 4.3.0** | Artifex Community License, jen nekomerční užití | Kvalitní renderer | Nevhodné, pokud štítky slouží k práci; mnoho závislostí |
+| **F. `Ghostscript.NET` 1.3.8** | AGPL nebo komerční | Osvědčený renderer | Podmínky AGPL nejsou pro tento účel přiměřené |
+
+**Doporučení: A.** Potřebná část API je malá (otevřít, počet a rozměr stránek, vykreslit do bitmapy, uvolnit). Nevzniká kolize se SkiaSharp Mastermindu ani závislost na údržbě obalu. Verze se připne přesně a uzamkne v lock souboru jako u stávajících knihoven. Varianta C je záloha, pokud by PDFium v prototypu nevyhovělo.
+
+**Pro pozdější verze:** RH-036 lze řešit přes SkiaSharp, který již v Mastermindu PDF zapisuje **[O]**. Pozor na PDFsharp: 6.2.4 je pod MIT, ale 6.5.0 a novější pod AGPL-3.0. Pro text (RH-038) připadá v úvahu PdfPig 0.1.16 (Apache-2.0).
+
+**Zdroje:** [PDFium.Win32](https://www.nuget.org/packages/bblanchon.PDFium.Win32) a [jeho sestavení](https://github.com/bblanchon/pdfium-binaries), [PDFtoImage](https://www.nuget.org/packages/PDFtoImage), [Windows.Data.Pdf](https://learn.microsoft.com/uwp/api/Windows.Data.Pdf.PdfPage), [Docnet.Core](https://www.nuget.org/packages/docnet.core), [MuPDF.NET](https://github.com/ArtifexSoftware/MuPDF.NET), [Ghostscript.NET](https://github.com/ArtifexSoftware/Ghostscript.NET), [PDFsharp](https://github.com/empira/PDFsharp).
+
+## 5. Technický návrh a začlenění do Shellu
+
+```
+RadimHub.Shell
+  -> src/Modules/PdfConverter/RadimHub.PdfConverter.csproj   (modul, WinForms)
+       -> Contracts, Controls, Storage, Profiles, Backup, Restore, ImageProcessing
+       -> src/RadimHub.PdfProcessing                         (net10.0, bez WinForms)
+            -> bblanchon.PDFium.Win32 [připnutá verze]
+```
+
+- **Shell.** Modul se registruje v `ShellComposition` jako ostatní. Neaktivní karta v `PlannedModules` má ID `PdfConverter` a skutečný modul se stejným ID ji nahradí automaticky; položku pak smazat **[O]**. Domů už ID řadí mezi Pracovní nástroje **[O]**. `IModule` ani verze API 1 se nemění. Upraví se testy, které placeholder očekávají.
+- **Tok stránky.** PDFium vykreslí stránku do bitmapy v paměti, ta se předá jako stream do `ImageProcessor.ConvertAsync`. Samotné PDF do obrazového enginu nikdy nevstoupí **[O, kontrakt ImageProcessing]**. Dávkový engine Prismu pracuje jen se soubory **[O]**, Scribe proto řídí malou vlastní dávku a sdílené dávkové API se nerozšiřuje.
+- **Souběh.** PDFium není vláknově bezpečné, v procesu smí běžet jediné volání najednou **[O, `fpdfview.h`]**. Vykresluje proto jedno vlákno a paralelně běží jen kódování JPEG, nejvýše dvě operace a s omezeným počtem stránek v paměti. Skript zpracovává soubory paralelně, takže zrychlení proti němu nelze slíbit.
+- **Umístění rendereru.** Doporučeno přímo v procesu aplikace, je to nejjednodušší. Riziko: pád nativní knihovny na poškozeném PDF ukončí celý RadimNexus včetně neuložené práce v jiných modulech. Oddělený proces podle vzoru `XmlWorker` riziko odstraní, ale přidá zhruba jeden blok práce **[P]**. Rozhodnutí R4.
+- **Údaj DPI v souboru.** Engine dnes rozlišení do výstupu nezapisuje, nastavení pro ně v něm není **[O]**. Počet pixelů bude správný, ale hlavička nemusí obsahovat 200 DPI. Je-li údaj potřeba, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
+- **Úlohy.** Dávka běží přes `ITaskService.StartTracked`. Zrušení se projeví mezi stránkami, hotové soubory zůstanou a úloha skončí až po skutečném dokončení.
+- **Zápis.** Soubor vzniká pod dočasným jménem ve výstupní složce a po dokončení se přejmenuje bez přepsání. Při chybě se dočasný soubor smaže.
+- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Limit velikosti PDF a počtu stránek navrhne PDF-A podle vzorků.
+- **Data.** Profily přes `RadimHub.Profiles`, zápis přes `EnterWriter()` a účast v Backup V2 podle vzoru Singularity. Do zálohy patří profily a nastavení, nikoli PDF ani obrázky.
+- **UI.** Vlevo `ModuleSidebar` s profilem a volbami, uprostřed seznam PDF se stavem a počtem stránek, nahoře **Přidat**, **Převést**, **Zrušit** a **Otevřít výstup**. Výsledek dávky se zapíše i do textového logu ve výstupní složce. Použijí se sdílené Controls, `WorkspaceBackdrop`, oba motivy a ikona PDF z `FileTypeIcons`. Modul potřebuje vlastní akcent a motiv; návrh vznikne v PDF-A jako maketa ke schválení.
+
+## 6. Bloky práce
+
+Roadmapa odhaduje první verzi na 4–5/10 a 5–7 bloků. Bez užitečných rozšíření lze cílit na spodní hranici **[P]**.
+
+| Checkpoint | Obsah | Výstup |
+| --- | --- | --- |
+| PDF-A | Porovnání se skriptem a vzorky, malý prototyp PDFium, soupis licencí, maketa UI a artworku | Rozhodnutí GO/NO-GO k rendereru; Radim porovná obrázky |
+| PDF-B | `RadimHub.PdfProcessing`: vykreslení, dávka, názvy, chyby, zrušení, cílené testy | Knihovna bez UI |
+| PDF-C | Modul, profily, Backup V2, registrace v Shellu, vizuální kontrola, kandidát | Použitelný modul v aplikaci |
+
+PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud vzorky ukážou podstatný rozdíl kvality, práce se zastaví a rozhodne se o variantě C.
+
+## 7. Testování a review
+
+| Sada | Data |
+| --- | --- |
+| Shoda se skriptem | 10 skutečných štítků od Radima; stejné názvy a rozměry v pixelech (odchylka nejvýše 1 px), kvalita posouzená vedle sebe |
+| Více stránek | 1 syntetické PDF s 20 stránkami, jedna otočená |
+| Chyby | poškozené PDF, PDF s heslem, prázdný soubor, soubor s příponou `.pdf` a jiným obsahem, nadměrná stránka |
+| Názvy | diakritika, dlouhá cesta, stejné názvy ze dvou složek, dvojice `stitek.pdf` a `stitek_2.pdf` |
+| Dávka | 100 kopií vzorků: průběh, zrušení uprostřed, zavření aplikace během práce, paměť; čas jen orientačně |
+| Data | uložení a načtení profilu, záloha a obnova v izolovaném profilu |
+| UI | světlý a tmavý motiv, běžné a minimální okno, logické 100/150 % DPI, klávesnice |
+
+- Skutečné štítky zůstanou mimo veřejný repozitář, testy v něm použijí jen syntetická PDF.
+- Navržený rozpočet **[P]**: do 10 minut cílených testů na blok a do 15 minut závěrečného ověření, bez sestavení.
+- Regrese: testy registrace a karet Domů v Shellu. Pokud R3 změní ImageProcessing, sestavit jeho konzumenty a otestovat novou volbu; Prism, Heritage a Synapse se jinak nedotýká.
+- Kompletní regresi před vydáním AGENTS.md vyžaduje. Její spuštění nebo výjimku schvaluje Radim (R6).
+- Vše testuje Windows x64. Bez rozsáhlých benchmarků.
+
+## 8. Akceptační kritéria
+
+- [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může použít místo výstupu skriptu.
+- [ ] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
+- [ ] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
+- [ ] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
+- [ ] Aplikace během dávky reaguje a jde bezpečně zavřít.
+- [ ] Vlastní profil přežije restart i zálohu a obnovu.
+- [ ] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
+- [ ] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
+
+**Vydání po schválení:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.1.0 (nový modul), případně ImageProcessing MINOR podle R3. Aktualizovat CHANGELOG, MODULE_VERSIONING, ARCHITECTURE, ROADMAP a INDEX. Merge, push do `main` a publikace až na výslovný pokyn.
+
+## 9. Rozhodnutí pro Radima
+
+| # | Otázka | Doporučení |
+| --- | --- | --- |
+| R1 | Dodáš Python skript a asi 10 vzorových štítků? | Ano, bez nich nelze doložit shodu. Předat mimo veřejný repozitář. |
+| R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | 90, pokud ji skript skutečně používá. |
+| R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | Jen pokud jej něco dalšího čte. Jinak ImageProcessing neměnit. |
+| R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
+| R5 | Která užitečná rozšíření z § 2 zahrnout? | Žádné; PNG je první kandidát na 0.2.0. |
+| R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
+| R7 | Schvaluješ renderer A a zahájení PDF-A? | Ano, nejprve jen PDF-A. PDF-B a PDF-C potvrdit podle výsledku. |
+
+Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není třeba rozhodovat.
+
+## Stav předání
+
+| Oblast | Stav |
+| --- | --- |
+| Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
+| Rozhodnutí R1–R7 | OTEVŘENO |
+| Prototyp, implementace a testy | NOT STARTED |
+| Kandidát, nezávislé review, vydání | NOT RUN |
+
+**Další krok:** Radim rozhodne R1–R7. Do té doby se nezačíná ani prototyp.
