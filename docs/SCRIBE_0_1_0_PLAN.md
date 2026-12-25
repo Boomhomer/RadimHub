@@ -1,7 +1,7 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; rozsah neschválen, implementace nezahájena.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; R2 a R5 rozhodnuty 25. 12. 2026, zbytek čeká na schválení; implementace nezahájena.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -29,19 +29,21 @@ Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, p�
 | --- | --- |
 | Dávka PDF → JPEG, každá stránka zvlášť (RH-007) | Jediný účel první verze |
 | Vestavěný profil Energetické štítky | Shoda s dosavadním výstupem |
-| Vlastní profily (RH-008): DPI, formát, kvalita | Společný základ RH-050 existuje **[O]**, profil nesmí být natvrdo v kódu |
+| Vlastní profily (RH-008) s nastavitelnou kvalitou JPEG a DPI | Rozhodnutí Radima 25. 12. 2026 (R2); společný základ RH-050 existuje **[O]** |
 | Průběh, zrušení, výsledek po souborech, otevření výstupu | Bez toho nelze dávku prakticky používat |
 | Zachování zdrojových PDF a existujících souborů | Ochrana uživatelských dat |
 
-### Užitečné, jen s výslovným souhlasem
+### Užitečné, odloženo do dalších verzí (R5)
 
-- Výstup PNG vedle JPEG. ImageProcessing jej umí **[O]**, přibude volba v UI a testy.
+- Výstup PNG vedle JPEG. ImageProcessing jej umí **[O]**, přibude volba v UI a testy. Pro 0.1.0 stačí JPEG.
 - Výběr stránek (například jen první stránka).
 - Náhled vybrané stránky před převodem.
 
-### Volitelné nápady a pozdější verze
+### Další verze
 
-Extrakce vložených obrázků (RH-035), obrázky → PDF (RH-036), slučování a organizace stránek (RH-037), extrakce textu a OCR (RH-038), WebP/AVIF/TIFF, sledované složky (RH-041), předání výsledku do Prismu (RH-014).
+**Návrh pro 0.2.0: obrázky → PDF (RH-036).** Radim se na opačný směr ptal 25. 12. 2026. Základ: více obrázků do jednoho PDF v nastaveném pořadí, nebo každý obrázek zvlášť; velikost stránky podle obrázku nebo A4. Podrobný rozsah se schválí samostatně. Převod dokumentů Office do PDF v tom není, vyžadoval by jinou technologii.
+
+**Bez zařazení:** extrakce vložených obrázků (RH-035), slučování a organizace stránek (RH-037), extrakce textu a OCR (RH-038), WebP/AVIF/TIFF, sledované složky (RH-041), předání výsledku do Prismu (RH-014).
 
 ### Mimo rozsah
 
@@ -54,7 +56,7 @@ Extrakce vložených obrázků (RH-035), obrázky → PDF (RH-036), slučování
 | Vstup | `.pdf`, ověřený otevřením v rendereru, nikoli jen příponou | návrh |
 | Výstup | JPEG, RGB, bílý podklad | roadmapa **[O]** |
 | Rozlišení | 200 DPI; stránka A4 má zhruba 1654 × 2339 px | roadmapa **[O]** |
-| Kvalita | 90, progresivní, optimalizovaný | roadmapa **[O]**, viz rozpor níže |
+| Kvalita | nastavitelná v profilu, výchozí 90; progresivní, optimalizovaný | rozhodnutí R2, výchozí hodnota z roadmapy **[O]** |
 | Názvy | `base.jpg`, další stránky `base_2.jpg`, `base_3.jpg` | roadmapa **[O]** |
 | Umístění | nová časová složka pro každou dávku | roadmapa **[O]**, přesný tvar názvu a výchozí umístění **[P]** |
 | Otočení stránky | respektuje údaj v PDF | **[P]** |
@@ -63,7 +65,7 @@ Extrakce vložených obrázků (RH-035), obrázky → PDF (RH-036), slučování
 
 Dvě zjištění, která musí návrh vyřešit:
 
-- **Rozpor v kvalitě.** Roadmapa uvádí kvalitu 90, ale existující `ImageConversionPresets.EnergyLabel` má 80 **[O]** a stejnou hodnotu má kontrakt Harvesteru **[O]**. Scribe dostane vlastní profil a sdílený preset se nezmění, protože jej používá Prism. Správnou hodnotu určí Radim (R2).
+- **Rozdílná kvalita.** Roadmapa uvádí 90, ale existující `ImageConversionPresets.EnergyLabel` má 80 **[O]** a stejnou hodnotu má kontrakt Harvesteru **[O]**. Rozhodnuto (R2): kvalita je volba profilu, žádná hodnota není pevná. Scribe má vlastní profil a sdílený preset se nemění, protože jej používá Prism.
 - **Kolize názvů.** Druhá stránka `stitek.pdf` i první stránka `stitek_2.pdf` by daly `stitek_2.jpg`. Totéž hrozí u stejných názvů z různých složek. Scribe proto naplánuje všechny názvy předem a kolidující výstup označí ` (2)`, nic nepřepíše. Tento tvar je návrh **[P]**.
 
 ## 4. Výběr rendereru
@@ -154,10 +156,10 @@ PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud vzo
 | # | Otázka | Doporučení |
 | --- | --- | --- |
 | R1 | Dodáš Python skript a asi 10 vzorových štítků? | Ano, bez nich nelze doložit shodu. Předat mimo veřejný repozitář. |
-| R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | 90, pokud ji skript skutečně používá. |
+| R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | **ROZHODNUTO 25. 12. 2026:** nastavitelná v profilu. Výchozí 90 je návrh. |
 | R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | Jen pokud jej něco dalšího čte. Jinak ImageProcessing neměnit. |
 | R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
-| R5 | Která užitečná rozšíření z § 2 zahrnout? | Žádné; PNG je první kandidát na 0.2.0. |
+| R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
 | R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
 | R7 | Schvaluješ renderer A a zahájení PDF-A? | Ano, nejprve jen PDF-A. PDF-B a PDF-C potvrdit podle výsledku. |
 
@@ -168,8 +170,9 @@ Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není tř
 | Oblast | Stav |
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
-| Rozhodnutí R1–R7 | OTEVŘENO |
+| Rozhodnutí R2, R5 | ROZHODNUTO 25. 12. 2026 |
+| Rozhodnutí R1, R3, R4, R6, R7 | OTEVŘENO |
 | Prototyp, implementace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** Radim rozhodne R1–R7. Do té doby se nezačíná ani prototyp.
+**Další krok:** Radim rozhodne zbývající body, především R7 (zahájení PDF-A). Do té doby se nezačíná ani prototyp.
