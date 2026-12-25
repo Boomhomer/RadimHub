@@ -360,7 +360,7 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 
 [Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je připraven; 25. 12. 2026 schválen jen prototyp PDF-A, implementace nezahájena.
 
-První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Chování ověřit proti skutečnému skriptu a vzorku štítků. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
+První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Podle rozhodnutí z 25. 12. 2026 se shoda s původním skriptem neověřuje. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
 
 ### Synapse (XML Feed Explorer)
 | ID | Požadavek | Stav |

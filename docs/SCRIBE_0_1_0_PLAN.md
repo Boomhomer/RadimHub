@@ -12,14 +12,14 @@ Schválen je pouze blok PDF-A podle [zadání níže](#zadání-pdf-a-schváleno
 
 ## 1. Záměr a uživatelský scénář
 
-Radim má dávku PDF, typicky energetických štítků, a potřebuje z každé stránky obrázek JPEG. Dnes k tomu používá vlastní Python skript **[O, roadmapa]**. Scribe jej má nahradit uvnitř RadimNexusu:
+Radim má dávku PDF, typicky energetických štítků, a potřebuje z každé stránky obrázek JPEG. Scribe to má umět přímo v RadimNexusu. Původní Python skript, ze kterého vycházela roadmapa, není podkladem ani měřítkem (rozhodnutí Radima 25. 12. 2026, R1); výchozí hodnoty určuje tento plán:
 
 1. Přetáhne soubory nebo složku do Scribe.
 2. Ponechá výchozí profil Energetické štítky a stiskne **Převést**.
 3. Vidí průběh a výsledek každého PDF. Vadný soubor nezastaví ostatní.
 4. Otevře výstupní složku.
 
-Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, převážně jednostránkových, z místního disku. Skript ani vzorky nejsou v repozitáři **[O]**, proto je nutné skutečný objem i chování potvrdit (R1).
+Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, převážně jednostránkových, z místního disku. Skutečný objem se upřesní při používání.
 
 ## 2. Rozsah první verze
 
@@ -28,7 +28,7 @@ Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, p�
 | Položka | Zdůvodnění |
 | --- | --- |
 | Dávka PDF → JPEG, každá stránka zvlášť (RH-007) | Jediný účel první verze |
-| Vestavěný profil Energetické štítky | Shoda s dosavadním výstupem |
+| Vestavěný profil Energetické štítky | Obvyklé použití bez nastavování |
 | Vlastní profily (RH-008) s nastavitelnou kvalitou JPEG a DPI | Rozhodnutí Radima 25. 12. 2026 (R2); společný základ RH-050 existuje **[O]** |
 | Průběh, zrušení, výsledek po souborech, otevření výstupu | Bez toho nelze dávku prakticky používat |
 | Zachování zdrojových PDF a existujících souborů | Ochrana uživatelských dat |
@@ -58,7 +58,7 @@ Předpokládané použití **[P]**: jednotky až nízké stovky PDF v dávce, p�
 | Rozlišení | 200 DPI; stránka A4 má zhruba 1654 × 2339 px | roadmapa **[O]** |
 | Kvalita | nastavitelná v profilu, výchozí 90; progresivní, optimalizovaný | rozhodnutí R2, výchozí hodnota z roadmapy **[O]** |
 | Názvy | `base.jpg`, další stránky `base_2.jpg`, `base_3.jpg` | roadmapa **[O]** |
-| Umístění | nová časová složka pro každou dávku | roadmapa **[O]**, přesný tvar názvu a výchozí umístění **[P]** |
+| Umístění | nová časová složka pro každou dávku | roadmapa **[O]**, návrh názvu `Scribe_2026-12-25_22-30-00`, výchozí umístění vedle prvního zdroje **[P]** |
 | Otočení stránky | respektuje údaj v PDF | **[P]** |
 | Anotace | vykreslí se | **[P]** |
 | Vyplněná pole formulářů | ověřit v PDF-A, PDFium pro ně má samostatné volání | **[P]** |
@@ -99,12 +99,12 @@ RadimHub.Shell
 
 - **Shell.** Modul se registruje v `ShellComposition` jako ostatní. Neaktivní karta v `PlannedModules` má ID `PdfConverter` a skutečný modul se stejným ID ji nahradí automaticky; položku pak smazat **[O]**. Domů už ID řadí mezi Pracovní nástroje **[O]**. `IModule` ani verze API 1 se nemění. Upraví se testy, které placeholder očekávají.
 - **Tok stránky.** PDFium vykreslí stránku do bitmapy v paměti, ta se předá jako stream do `ImageProcessor.ConvertAsync`. Samotné PDF do obrazového enginu nikdy nevstoupí **[O, kontrakt ImageProcessing]**. Dávkový engine Prismu pracuje jen se soubory **[O]**, Scribe proto řídí malou vlastní dávku a sdílené dávkové API se nerozšiřuje.
-- **Souběh.** PDFium není vláknově bezpečné, v procesu smí běžet jediné volání najednou **[O, `fpdfview.h`]**. Vykresluje proto jedno vlákno a paralelně běží jen kódování JPEG, nejvýše dvě operace a s omezeným počtem stránek v paměti. Skript zpracovává soubory paralelně, takže zrychlení proti němu nelze slíbit.
+- **Souběh.** PDFium není vláknově bezpečné, v procesu smí běžet jediné volání najednou **[O, `fpdfview.h`]**. Vykresluje proto jedno vlákno a paralelně běží jen kódování JPEG, nejvýše dvě operace a s omezeným počtem stránek v paměti.
 - **Umístění rendereru.** Doporučeno přímo v procesu aplikace, je to nejjednodušší. Riziko: pád nativní knihovny na poškozeném PDF ukončí celý RadimNexus včetně neuložené práce v jiných modulech. Oddělený proces podle vzoru `XmlWorker` riziko odstraní, ale přidá zhruba jeden blok práce **[P]**. Rozhodnutí R4.
 - **Údaj DPI v souboru.** Engine dnes rozlišení do výstupu nezapisuje, nastavení pro ně v něm není **[O]**. Počet pixelů bude správný, ale hlavička nemusí obsahovat 200 DPI. Je-li údaj potřeba, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
 - **Úlohy.** Dávka běží přes `ITaskService.StartTracked`. Zrušení se projeví mezi stránkami, hotové soubory zůstanou a úloha skončí až po skutečném dokončení.
 - **Zápis.** Soubor vzniká pod dočasným jménem ve výstupní složce a po dokončení se přejmenuje bez přepsání. Při chybě se dočasný soubor smaže.
-- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Limit velikosti PDF a počtu stránek navrhne PDF-A podle vzorků.
+- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Limit velikosti PDF a počtu stránek navrhne PDF-A.
 - **Data.** Profily přes `RadimHub.Profiles`, zápis přes `EnterWriter()` a účast v Backup V2 podle vzoru Singularity. Do zálohy patří profily a nastavení, nikoli PDF ani obrázky.
 - **UI.** Vlevo `ModuleSidebar` s profilem a volbami, uprostřed seznam PDF se stavem a počtem stránek, nahoře **Přidat**, **Převést**, **Zrušit** a **Otevřít výstup**. Výsledek dávky se zapíše i do textového logu ve výstupní složce. Použijí se sdílené Controls, `WorkspaceBackdrop`, oba motivy a ikona PDF z `FileTypeIcons`. Modul potřebuje vlastní akcent a motiv; návrh vznikne v PDF-A jako maketa ke schválení.
 
@@ -114,34 +114,34 @@ Roadmapa odhaduje první verzi na 4–5/10 a 5–7 bloků. Bez užitečných roz
 
 | Checkpoint | Obsah | Výstup |
 | --- | --- | --- |
-| PDF-A | Porovnání se skriptem a vzorky, malý prototyp PDFium, soupis licencí, maketa UI a artworku | Rozhodnutí GO/NO-GO k rendereru; Radim porovná obrázky |
+| PDF-A | Malý prototyp PDFium, převod ukázkových PDF, soupis licencí, maketa UI a artworku | Rozhodnutí GO/NO-GO k rendereru; Radim posoudí obrázky |
 | PDF-B | `RadimHub.PdfProcessing`: vykreslení, dávka, názvy, chyby, zrušení, cílené testy | Knihovna bez UI |
 | PDF-C | Modul, profily, Backup V2, registrace v Shellu, vizuální kontrola, kandidát | Použitelný modul v aplikaci |
 
-PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud vzorky ukážou podstatný rozdíl kvality, práce se zastaví a rozhodne se o variantě C.
+PDF-A je krátká zkouška před závazkem, nikoli dokončená funkce. Pokud kvalita obrázků nevyhoví, práce se zastaví a rozhodne se o variantě C.
 
 ### Zadání PDF-A (schváleno 25. 12. 2026)
 
 Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, nikoli modul.
 
-1. Vyžádat od Radima Python skript a asi 10 vzorových štítků. Uložit je jen lokálně do ignorovaného `artifacts/`, nikdy necommitovat. Zapsat skutečné DPI, kvalitu, názvy, tvar časové složky a zacházení s chybami.
+1. Použít několik PDF, která Radim vybere (stačí 3 až 5, ideálně energetické štítky). Uložit je jen lokálně do ignorovaného `artifacts/`, nikdy necommitovat. Pokud je nedodá, použít syntetická PDF a uvést, že skutečné štítky nebyly ověřeny.
 2. Vytvořit samostatný konzolový projekt `tests/RadimHub.PdfEngine.Probe` s připnutým `bblanchon.PDFium.Win32`. PDFium běží přímo v procesu sondy. Shell, ostatní moduly ani `PlannedModules` se nemění.
-3. Převést vzorky na JPEG přes stávající ImageProcessing a porovnat je s výstupem skriptu: počet, názvy a rozměry; kvalitu posoudí Radim vedle sebe.
+3. Převést je na JPEG přes stávající ImageProcessing s výchozími hodnotami z § 3 (200 DPI, kvalita 90). Ověřit počet, názvy a rozměry; čitelnost drobného textu a barvy posoudí Radim proti PDF otevřenému v běžném prohlížeči.
 4. Ověřit syntetická PDF: více stránek s otočením, anotace a vyplněný formulář, poškozený soubor, soubor s heslem, nadměrná stránka. Zaznamenat i případný pád procesu jako podklad pro R4.
 5. Sepsat licence PDFium a jeho součástí, které musí být v distribuci. Balíček je neobsahuje.
 6. Připravit maketu hlavní plochy a návrh akcentu a motivu, světlou i tmavou.
 
-**Hotovo, když** Radim porovnal obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Commit a push na `feature/scribe` jen se souhlasem Radima podle AGENTS.md.
+**Hotovo, když** Radim posoudil obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Commit a push na `feature/scribe` jen se souhlasem Radima podle AGENTS.md.
 
 ## 7. Testování a review
 
 | Sada | Data |
 | --- | --- |
-| Shoda se skriptem | 10 skutečných štítků od Radima; stejné názvy a rozměry v pixelech (odchylka nejvýše 1 px), kvalita posouzená vedle sebe |
+| Kvalita a rozměry | 3 až 5 PDF od Radima; názvy podle § 3, rozměry podle DPI a velikosti stránky (odchylka nejvýše 1 px), vzhled posouzený proti PDF v prohlížeči |
 | Více stránek | 1 syntetické PDF s 20 stránkami, jedna otočená |
 | Chyby | poškozené PDF, PDF s heslem, prázdný soubor, soubor s příponou `.pdf` a jiným obsahem, nadměrná stránka |
 | Názvy | diakritika, dlouhá cesta, stejné názvy ze dvou složek, dvojice `stitek.pdf` a `stitek_2.pdf` |
-| Dávka | 100 kopií vzorků: průběh, zrušení uprostřed, zavření aplikace během práce, paměť; čas jen orientačně |
+| Dávka | 100 kopií ukázkových PDF: průběh, zrušení uprostřed, zavření aplikace během práce, paměť; čas jen orientačně |
 | Data | uložení a načtení profilu, záloha a obnova v izolovaném profilu |
 | UI | světlý a tmavý motiv, běžné a minimální okno, logické 100/150 % DPI, klávesnice |
 
@@ -153,7 +153,7 @@ Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, ni
 
 ## 8. Akceptační kritéria
 
-- [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může použít místo výstupu skriptu.
+- [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
 - [ ] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
 - [ ] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
 - [ ] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
@@ -168,7 +168,7 @@ Provádí agent ve VS Code na Windows. Výsledkem je podklad pro rozhodnutí, ni
 
 | # | Otázka | Doporučení |
 | --- | --- | --- |
-| R1 | Dodáš Python skript a asi 10 vzorových štítků? | Ano, bez nich nelze doložit shodu. Předat mimo veřejný repozitář. |
+| R1 | Je potřeba původní Python skript? | **ROZHODNUTO 25. 12. 2026:** ne. Scribe vzniká bez něj, shoda s ním se neověřuje. |
 | R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | **ROZHODNUTO 25. 12. 2026:** nastavitelná v profilu. Výchozí 90 je návrh. |
 | R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | Jen pokud jej něco dalšího čte. Jinak ImageProcessing neměnit. |
 | R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
@@ -183,8 +183,8 @@ Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není tř
 | Oblast | Stav |
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
-| Rozhodnutí R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
-| Rozhodnutí R1, R3, R4, R6 | OTEVŘENO, R4 po PDF-A |
+| Rozhodnutí R1, R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
+| Rozhodnutí R3, R4, R6 | OTEVŘENO, R4 po PDF-A |
 | Prototyp, implementace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
