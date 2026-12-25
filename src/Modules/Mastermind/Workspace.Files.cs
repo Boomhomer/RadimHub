@@ -3,17 +3,13 @@ namespace RadimHub.Mastermind;
 internal sealed partial class Workspace
 {
     private const string Filter = "Mapy Mastermind (*.mmind)|*.mmind";
-    private readonly string recovery;
-    private Source? source, draft;
     private string notice = "";
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
-
-    private void Warn(string message) => MessageBox.Show(this, message, "Mastermind",
-        MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
     private bool Save(bool saveAs)
     {
         CommitInspectorContent();
+        if (!saveAs && source is { } current && current.Conflicts()) return ResolveConflict(current);
         try
         {
             string path;
@@ -28,12 +24,13 @@ internal sealed partial class Workspace
                     OverwritePrompt = false, FileName = source == null ? "Mapa.mmind" : Path.GetFileName(source.Path) };
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
                 path = Path.GetFullPath(dialog.FileName);
-                if (path.Equals(recovery, StringComparison.OrdinalIgnoreCase))
+                if (RecoveryFiles.Is(directory, path))
                     throw new IOException("Zvolte jinou cestu než zotavovací kopii.");
+                if (FindSession(path) is { } open && open != active)
+                    throw new IOException("Tento soubor je otevřený v jiné záložce. Zvolte jiný název, nebo ji nejdřív zavřete.");
                 expected = MapFile.Revision(path);
-                if (expected != null && MessageBox.Show(this, $"Přepsat existující soubor?\n{path}",
-                    "Uložit jako", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-                    != DialogResult.Yes) return false;
+                if (expected != null && Ask($"Přepsat existující soubor?\n{path}", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
             }
             else { path = source.Path; expected = source.Revision; }
             using (enterWriter?.Invoke())
@@ -42,7 +39,7 @@ internal sealed partial class Workspace
                 source = MapFile.Write(path, Document, expected, staging: managed.Contains(path) ? managed.Parent : null);
             }
             history.MarkSaved();
-            ClearDraft();
+            ClearDraft(active);
             ChangeLibrary(l => l.Remember(managed.Reference(path)), notify: false);
             UpdateStatus();
             return true;
@@ -50,13 +47,37 @@ internal sealed partial class Workspace
         catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); return false; }
     }
 
+    /// <summary>Soubor se od otevření změnil nebo zmizel. Nic se nepřepíše bez rozhodnutí uživatele.</summary>
+    private bool ResolveConflict(Source current)
+    {
+        if (!File.Exists(current.Path))
+            return Ask($"Soubor není na původním místě nebo je nedostupný:\n{current.Path}\n\nUložit mapu jako nový soubor?",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK && Save(true);
+        switch (Ask($"Soubor mezitím změnil jiný program:\n{current.Path}\n\nAno: uložit vaši verzi jako nový soubor."
+            + "\nNe: načíst verzi z disku a zahodit vaše změny.\nZrušit: zatím nic neměnit.",
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning))
+        {
+            case DialogResult.Yes: return Save(true);
+            case DialogResult.No:
+                try
+                {
+                    var map = MapFile.Read(current.Path, out var next).Map;
+                    ClearDraft(active);
+                    LoadMap(map, next, false);
+                    return true;
+                }
+                catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); return false; }
+            default: return false;
+        }
+    }
+
+    /// <summary>Vyřeší neuložené změny aktivní mapy. „Neukládat“ samo nic nezahodí, to dělá až volající.</summary>
     private bool Confirm()
     {
         Finish();
         CommitInspectorContent();
         if (!history.Dirty) return true;
-        return MessageBox.Show(this, $"Uložit změny v mapě {title.Text}?", "Mastermind",
-            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+        return Ask($"Uložit změny v mapě {DisplayName(active)}?", MessageBoxButtons.YesNoCancel) switch
         {
             DialogResult.Yes => Save(false),
             DialogResult.No => true,
@@ -71,30 +92,52 @@ internal sealed partial class Workspace
         {
             Finish();
             CommitInspectorContent();
-            return history.Dirty;
+            return sessions.Any(s => s.History.Dirty);
         }
     }
 
     internal bool SaveForAppClose()
     {
         if (!HasUnsavedChanges) return true;
-        if (!Save(false)) return false;
-        ClearDraft();
-        history.MarkSaved();
+        var original = active;
+        foreach (var session in sessions.Where(s => s.History.Dirty).ToArray())
+        {
+            Activate(session);
+            if (!Save(false)) return false;
+        }
+        Activate(original);
         return true;
     }
 
     internal void DiscardForAppClose()
     {
-        ClearDraft();
-        history.MarkSaved();
+        foreach (var session in sessions) Discard(session);
+        UpdateStatus();
     }
 
+    private void Discard(MapSession session)
+    {
+        ClearDraft(session);
+        session.History.MarkSaved();
+    }
+
+    /// <summary>
+    /// Projde všechny neuložené mapy. Zahození se provede až po rozhodnutí o poslední z nich, aby Zrušit nic neztratilo.
+    /// </summary>
     internal bool PrepareClose()
     {
-        if (!Confirm()) return false;
-        ClearDraft();
-        history.MarkSaved();
+        if (!HasUnsavedChanges) return true;
+        var original = active;
+        var discarded = new List<MapSession>();
+        foreach (var session in sessions.Where(s => s.History.Dirty).ToArray())
+        {
+            Activate(session);
+            if (!Confirm()) return false;
+            if (session.History.Dirty) discarded.Add(session);
+        }
+        foreach (var session in discarded) Discard(session);
+        Activate(original);
+        UpdateStatus();
         return true;
     }
 
@@ -102,7 +145,7 @@ internal sealed partial class Workspace
     {
         Finish();
         CommitInspectorContent();
-        if (history.Dirty) return false;
+        if (sessions.Any(s => s.History.Dirty)) return false;
         frozen = true;
         Enabled = false;
         timer.Stop();
@@ -118,41 +161,37 @@ internal sealed partial class Workspace
 
     private void Replace(bool open)
     {
-        if (!open) { NewTemplate(Map.New, false); return; }
+        if (!open) { OpenSession(Map.New(), null, false, keepUntouched: true); return; }
         using var dialog = new OpenFileDialog { Filter = Filter, InitialDirectory = managed.Folder };
         if (dialog.ShowDialog(this) == DialogResult.OK) OpenMap(dialog.FileName);
     }
 
-    private void NewTemplate(Func<Map> create, bool dirty = true)
-    {
-        if (!Confirm()) return;
-        ClearDraft();
-        LoadMap(create(), null, dirty);
-    }
+    private void NewTemplate(Func<Map> create) => OpenSession(create(), null, true);
 
-    private void OpenMap(string path)
+    /// <summary>Otevře soubor nebo přejde na jeho záložku.</summary>
+    internal bool OpenMap(string path)
     {
-        if (path.Equals(recovery, StringComparison.OrdinalIgnoreCase))
+        if (RecoveryFiles.Is(directory, path))
         {
             Warn("Zotavovací kopii otevírá Mastermind při spuštění.");
-            return;
+            return false;
         }
-        if (!Confirm()) return;
         try
         {
-            var map = MapFile.Read(path, out var next).Map;
-            ClearDraft();
-            LoadMap(map, next, false);
+            if (FindSession(path) is { } open) Activate(open);
+            else if (!OpenSession(MapFile.Read(path, out var next).Map, next, false)) return false;
             ChangeLibrary(l => l.Remember(managed.Reference(path)), notify: false);
+            return true;
         }
-        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); return false; }
     }
 
+    /// <summary>Nahradí obsah aktivní záložky.</summary>
     internal void LoadMap(Map map, Source? origin, bool recovered)
     {
         map.Validate();
         source = origin;
-        history = new(map, recovered);
+        active.History = new(map, recovered);
         selectedRelation = null;
         selectedGraphic = null;
         selected.Clear();
@@ -164,23 +203,46 @@ internal sealed partial class Workspace
     {
         recoveryInitialized = true;
         timer.Tick += (_,_) => WriteDraft();
-        if (!File.Exists(recovery)) return;
+        string[] copies = RecoveryFiles.Existing(directory);
+        MapSession? first = null;
+        for (int i = 0; i < copies.Length; i++)
+        {
+            if (sessions.Count >= MaxOpenMaps && !active.Untouched) break;
+            if (Recover(copies[i], copies.Length > 1 ? $" ({i + 1} z {copies.Length})" : "")) first ??= active;
+        }
+        if (first != null) Activate(first);
+    }
+
+    /// <summary>Nabídne jednu zotavovací kopii. Originál se nemění; obnovená mapa zůstává neuložená.</summary>
+    private bool Recover(string copy, string position)
+    {
         try
         {
-            var file = MapFile.Read(recovery, out draft, true);
-            bool conflict = file.Original?.Conflicts() == true;
-            var note = conflict ? "Originál se změnil nebo chybí. Obnovenou mapu uložte jako nový soubor."
-                : file.Original?.Path ?? "Nová mapa";
-            if (MessageBox.Show("Obnovit rozpracovanou mapu?\n" + note + "\nVolba Ne kopii odstraní.",
-                "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                LoadMap(file.Map, conflict ? null : file.Original, true);
-            else ClearDraft();
+            var file = MapFile.Read(copy, out var draft, true);
+            var origin = file.Original;
+            bool conflict = origin?.Conflicts() == true || origin != null && FindSession(origin.Path) != null;
+            string root = file.Map.Sheets.First().Nodes[0].Text.ReplaceLineEndings(" ");
+            var answer = Ask($"Obnovit rozpracovanou mapu?{position}\n\n{origin?.Path ?? "Nová neuložená mapa"}"
+                + $"\nTéma: {(root.Length > 80 ? root[..80] + "…" : root)}\nUloženo: {File.GetLastWriteTime(copy):g}"
+                + (conflict ? "\n\nPůvodní soubor se mezitím změnil nebo chybí. Obnovenou mapu uložte jako nový soubor." : "")
+                + "\n\nAno: obnovit. Ne: kopii trvale odstranit. Zrušit: zeptat se příště.", MessageBoxButtons.YesNoCancel);
+            if (answer == DialogResult.No)
+            {
+                using var writes = enterWriter?.Invoke();
+                if (!draft.Conflicts()) File.Delete(copy);
+                return false;
+            }
+            if (answer != DialogResult.Yes || !OpenSession(file.Map, conflict ? null : origin, true)) return false;
+            active.Recovery = copy;
+            active.Draft = draft;
+            active.Drafted = file.Map;
+            return true;
         }
         catch (Exception e) when (MapFile.Expected(e))
         {
-            draft = null;
             notice = "Zotavení nedostupné";
-            Warn($"Zotavovací kopii nelze načíst. Zůstane zachovaná.\n{e.Message}");
+            Warn($"Zotavovací kopii nelze načíst. Zůstane zachovaná.\n{copy}\n{e.Message}");
+            return false;
         }
     }
 
@@ -188,9 +250,10 @@ internal sealed partial class Workspace
     {
         if (frozen) return;
         if (history.Dirty) timer.Start();
-        else if (draft != null) ClearDraft();
+        else if (active.Draft != null) ClearDraft(active);
     }
 
+    /// <summary>Zapíše zotavovací kopie všech neuložených map, včetně rozepsaného textu v aktivní mapě.</summary>
     internal void WriteDraft()
     {
         timer.Stop();
@@ -201,32 +264,48 @@ internal sealed partial class Workspace
             snapshot = Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = graphicField.Text } : g).ToArray() };
         else if (editing is { } field && !editingGraphic && field.Text != scene.Boxes[editId].Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
-        else if (!history.Dirty && ReferenceEquals(snapshot, Document)) return;
-        try
+        bool wrote = false, failed = false;
+        foreach (var session in sessions)
         {
-            using var writes = enterWriter?.Invoke();
-            Directory.CreateDirectory(Path.GetDirectoryName(recovery)!);
-            draft = MapFile.Write(recovery, snapshot, draft?.Revision, source);
-            notice = "Zotavovací kopie uložena";
+            var map = session == active ? snapshot : session.Document;
+            if (!session.History.Dirty && ReferenceEquals(map, session.Document) || ReferenceEquals(map, session.Drafted)) continue;
+            wrote = true;
+            failed |= !WriteDraft(session, map);
         }
-        catch (Exception e) when (MapFile.Expected(e)) {
-            notice = "Zotavení selhalo – uložte mapu ručně";
-            timer.Start();
-        }
+        if (!wrote) return;
+        notice = failed ? "Zotavení selhalo – uložte mapu ručně" : "Zotavovací kopie uložena";
+        if (failed) timer.Start();
         UpdateStatus();
     }
 
-    private void ClearDraft()
+    private bool WriteDraft(MapSession session, Map map)
     {
-        timer.Stop();
-        notice = "";
-        if (draft == null) return;
         try
         {
             using var writes = enterWriter?.Invoke();
-            if (draft.Conflicts()) notice = "Kopie se změnila, ponechána na disku";
-            else File.Delete(recovery);
-            draft = null;
+            Directory.CreateDirectory(directory);
+            session.Draft = MapFile.Write(session.Recovery, map, session.Draft?.Revision, session.Source);
+            session.Drafted = map;
+            return true;
+        }
+        catch (Exception e) when (MapFile.Expected(e)) { return false; }
+    }
+
+    private void ClearDraft(MapSession session)
+    {
+        notice = "";
+        session.Drafted = null;
+        if (session.Draft == null) return;
+        try
+        {
+            using var writes = enterWriter?.Invoke();
+            if (session.Draft.Conflicts())
+            {
+                notice = "Kopie se změnila, ponechána na disku";
+                session.Recovery = RecoveryFiles.Free(directory, sessions.Select(s => s.Recovery));
+            }
+            else File.Delete(session.Recovery);
+            session.Draft = null;
         }
         catch (Exception e) when (MapFile.Expected(e)) { notice = "Kopii nelze odstranit"; }
     }

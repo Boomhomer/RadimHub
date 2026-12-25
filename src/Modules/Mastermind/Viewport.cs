@@ -10,6 +10,13 @@ internal sealed class Viewport
     public SKPoint World(Point p) => new((p.X - Origin.X) / Scale, (p.Y - Origin.Y) / Scale);
     public void Pan(float x, float y) => Origin += new SKPoint(x, y);
 
+    /// <summary>Vrátí uložené přiblížení a střed pohledu, i když se plocha mezitím zvětšila nebo zmenšila.</summary>
+    public void Restore(float scale, SKPoint center, Point middle)
+    {
+        Scale = scale;
+        Origin = new(middle.X - center.X * scale, middle.Y - center.Y * scale);
+    }
+
     public void Zoom(Point cursor, float factor)
     {
         var anchor = World(cursor);

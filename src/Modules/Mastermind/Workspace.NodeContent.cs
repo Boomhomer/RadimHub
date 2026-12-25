@@ -851,24 +851,31 @@ internal sealed partial class Workspace
             return false;
         }
         string resolved = managed.Resolve(link.DocumentLocator);
+        bool SameDocument(Map target)
+        {
+            if (target.DocumentId == expectedDocId) return true;
+            if (!silent) Warn("Soubor na odkazované cestě má jinou identitu dokumentu než původní cíl. Otevření bylo zamítnuto.");
+            return false;
+        }
         try
         {
             RadimHub.Restore.LocalStoragePath.Require(resolved);
-            if (!File.Exists(resolved))
+            if (FindSession(resolved) is { } open)
             {
-                if (!silent) Warn($"Odkazovaný dokument není dostupný:\n{resolved}");
-                return false;
+                if (!SameDocument(open.Document)) return false;
+                Activate(open);
             }
-            var targetFile = MapFile.Read(resolved, out var nextSource);
-            if (targetFile.Map.DocumentId != expectedDocId)
+            else
             {
-                if (!silent) Warn("Soubor na odkazované cestě má jinou identitu dokumentu než původní cíl. Otevření bylo zamítnuto.");
-                return false;
+                if (!File.Exists(resolved))
+                {
+                    if (!silent) Warn($"Odkazovaný dokument není dostupný:\n{resolved}");
+                    return false;
+                }
+                var targetFile = MapFile.Read(resolved, out var nextSource);
+                if (!SameDocument(targetFile.Map) || !OpenSession(targetFile.Map, nextSource, false)) return false;
+                ChangeLibrary(l => l.Remember(managed.Reference(resolved)), notify: false);
             }
-            if (!Confirm()) return false;
-            ClearDraft();
-            LoadMap(targetFile.Map, nextSource, false);
-            ChangeLibrary(l => l.Remember(managed.Reference(resolved)), notify: false);
 
             if (link.TargetNodeId is Guid tid)
             {

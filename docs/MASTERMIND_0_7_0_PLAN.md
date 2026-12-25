@@ -218,7 +218,21 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 | Oblast | Stav |
 |---|---|
 | Plán MM-DM | Připraven, rozsah, testy a akceptace schváleny 25. 12. 2026 |
-| Implementace, migrace, testy | NOT STARTED |
+| Blok B: záložky, relace, ukládání, zotavení | ROZPRACOVÁNO, kód napsán, nesestaveno a netestováno |
+| Blok C: knihovna, hledání, archiv, koš | NOT STARTED |
+| Blok D: Backup V2, vizuální kontrola, dotčené testy | NOT RUN |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** zahájit implementaci podle oddílu 0. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+**Přerušeno 25. 12. 2026 (commit `WIP:`), pokračuje se 26. 12.** Projekt teď nejde sestavit: chybí metoda `DisplayName(MapSession)`, která vrátí název mapy z knihovny, jinak název souboru bez přípony.
+
+Rozhodnutí pro navázání:
+
+- Zotavovací kopie: `recovery.mmind` (shodně s 0.6.2), další mapy `recovery-2.mmind` atd.
+- Test, který přes reflexi čte pole `history` ve `Workspace`, upravit: je z něj vlastnost.
+- Knihovna: číslo schématu 2, stabilní ID položek a skupin odvozené z cesty a názvu, stav aktivní/archiv/koš, štítky, volitelný název. Přejmenování mění jen název v knihovně, soubor a odkazy na něj zůstanou.
+- Kopie původního katalogu před převodem patří mimo `managed/maps`.
+- Trvalé smazání: nejdřív položka z katalogu, potom soubor; při chybě položku vrátit.
+- Uložit jako nesmí přepsat soubor mapy z archivu nebo koše. Otevření mapy z koše nabídne její obnovení.
+- Kontroly na Windows: připravit seznam testů, který Radim po stažení větve předá agentovi na PC.
+
+**Další krok:** doplnit `DisplayName`, sestavit a ověřit blok B, potom blok C. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.

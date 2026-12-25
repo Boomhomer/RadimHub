@@ -163,6 +163,8 @@ internal sealed partial class Workspace
         AddItem("Uložit\tCtrl+S", () => Save(false));
         AddItem("Uložit jako…\tCtrl+Shift+S", () => Save(true));
         fileMenu.Items.Add(new ToolStripSeparator());
+        AddItem("Zavřít mapu\tCtrl+F4", () => CloseSession(active));
+        fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Exportovat balíček stylů…", ExportStylePackage);
         AddItem("Importovat balíček stylů…", ImportStylePackage);
         fileMenu.Items.Add(new ToolStripSeparator());
