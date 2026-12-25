@@ -110,7 +110,10 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
     public static Map New()
     {
         var root = new Node(Guid.NewGuid(), null, 0, "Centrální téma",
-            Style.Main(0) with { Fill = 0x182e53, Size = 24, Padding = 21, Shape = Shape.Capsule });
+            Style.Main(0) with { Fill = 0x182e53, Size = 24, Padding = 21, Shape = Shape.Capsule })
+        {
+            InheritStyle = true
+        };
         return new(Guid.NewGuid(), Guid.NewGuid(), root.Id, [root]);
     }
 

@@ -29,7 +29,10 @@ internal sealed record MapTheme(int Background, Style Root, Style Main, Style To
             with { Background = Background, Theme = this };
     }
 
-    public static MapTheme Blue { get; } = From(Map.New());
+    public static MapTheme Blue { get; } = new(0xf6f8fc,
+        Style.Main(0) with { Fill = 0x182e53, Size = 24, Padding = 21, Shape = Shape.Capsule },
+        Style.Main(0),
+        new Style());
 
     public static MapTheme Forest { get; } = new(0xf0f6ee,
         Style.Main(0) with { Fill = 0x214732, Shape = Shape.Capsule, Size = 24 },

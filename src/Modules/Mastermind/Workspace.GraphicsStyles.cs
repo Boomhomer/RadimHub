@@ -26,7 +26,11 @@ internal sealed partial class Workspace
     private void BuildFloatingPalette()
     {
         floatingPalette = new FloatingPalette();
-        floatingPalette.FillPicked += rgb => ApplyStyleOverrideToSelection(new StyleOverride { Fill = rgb });
+        floatingPalette.FillPicked += rgb => ApplyStyleOverrideToSelection(new StyleOverride
+        {
+            Fill = rgb,
+            Ink = Renderer.IsDarkColor(rgb) ? 0xffffff : 0x1e293b
+        });
         floatingPalette.CustomFillRequested += () =>
         {
             if (selected.Count == 0 || !scene.Boxes.TryGetValue(Primary, out var b)) return;

@@ -11,7 +11,7 @@ internal sealed class FloatingPalette : Control
 {
     private readonly record struct PaletteItem(string Id, string Tooltip, Rectangle Bounds, int? SwatchRgb = null, string? Label = null);
 
-    private static readonly int[] QuickFills = [0xffffff, 0xeff6ff, 0xf0fdf4, 0xfffbeb, 0xfef2f2, 0xf5f3ff];
+    private static readonly int[] QuickFills = [0xffffff, 0x2563eb, 0x16a34a, 0xd97706, 0xdc2626, 0x7c3aed];
     private PaletteItem[] items = [];
     private int hoveredIndex = -1;
     private bool dark;
