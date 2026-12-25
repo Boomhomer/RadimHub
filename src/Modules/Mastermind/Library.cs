@@ -128,11 +128,17 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
             throw new InvalidDataException("Neplatné šablony v knihovně.");
     }
 
-    public void Write(string path, string? staging = null, bool overwrite = true)
+    internal byte[] SerializeValidatedBytes()
     {
         Validate();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Options);
         if (bytes.Length > Limit) throw new InvalidDataException("Knihovna je příliš velká.");
+        return bytes;
+    }
+
+    public void Write(string path, string? staging = null, bool overwrite = true)
+    {
+        var bytes = SerializeValidatedBytes();
         LocalStoragePath.Require(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = Path.Combine(staging ?? Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");

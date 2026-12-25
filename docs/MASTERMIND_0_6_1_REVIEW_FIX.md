@@ -37,6 +37,25 @@
 
 ---
 
-## 3. Autorský verdikt
+## 3. Oprava úložiště a Backup V2 (`MM-GS-RF-STORAGE`, 25. 12. 2026)
 
-**GO** pro uzavření Mastermind `0.6.1` a připravenost základu pro zahájení Mastermind `0.7.0`.
+Po nezávislém review `0.6.1` (původní návrh dvou souborů `icons.mmassets` + `templates.mmassets`) byly odstraněny všechny vady `STORAGE-01` až `STORAGE-05` bez zásahu do sdíleného `RadimHub.Backup` / `RadimHub.Restore` a beze změny verze (`0.6.1`):
+
+- **Jediný atomický kontejner `library.mmpack` (`STORAGE-04`):** Pokud knihovna obsahuje vlastní ikony nebo šablony, jsou `library.json`, `icons/{sha256}.png` i `templates/t-{id}.mmtemplate` uloženy v jediném atomicky vyměňovaném ZIP kontejneru `library.mmpack` (`LogicalId = "library-pack"`). Tím se v `managed/maps` zachovává **plná kapacita 63 spravovaných map + 128 vlastních ikon + 32 vlastních šablon současně** (celkem přesně `64` souborů v `managed/maps` = 63× `*.mmind` + 1× `library.mmpack`, plně v limitu `CollectionSnapshot`). Bez vlastních binárních aktiv zůstává prostý `library.json`.
+- **Migrace 0.6.0 → 0.6.1 a zotavení po přerušení (`STORAGE-01`):** `ManagedMaps.MigrateLegacyStorageIfNeeded()` pod společným writer zámkem rozpozná úložiště 0.6.0 (`library.json` + `i-*.png` / `t-*.mmtemplate`) i smíšené stavy, ověří obsah a SHA-256 každé položky, zapíše a přečtením ověří nový `library.mmpack` a teprve poté odstraní ověřené zdrojové soubory (neznámé/osiřelé soubory nikdy nemaže). Opakované spuštění je idempotentní; přerušení před úklidem i poškozený neúplný `library.mmpack` se bezpečně zotaví.
+- **Zpětná kompatibilita Backup V2 (`STORAGE-02`):** `MastermindTransfer.MapsTarget` nadále přijímá a validuje starší logické ID záloh 0.5.0 i 0.6.0 (`library`, `m-*`, `i-*`, `t-*`) i nové `library-pack`. Po obnově zálohy 0.6.0 do čistého profilu se data bez ztráty zmigrují do `library.mmpack`.
+- **Úplná 1:1 validace kontejneru (`STORAGE-03`):** `ManagedMaps.ValidateLibraryPackStream()` ověřuje bezpečnost cest, absenci duplicit, omezenou rozbalenou velikost, 1:1 úplnost všech ikon a šablon vůči `library.json`, platnost PNG + přesnou shodu SHA-256 a `MapFile.Read` pro každou šablonu — při čtení, migraci, Backup V2 `Capture` i při obnově (`PlanDiskAsync`).
+- **Skutečný headless Backup V2 round-trip (`STORAGE-05`):** Nová sada `--mastermind-gs-storage` (`MastermindStorageTests.cs`) bez otevírání modálních UI oken ověřila:
+  - Upgrade 0.6.0 → 0.6.1 + idempotenci: **PASS**
+  - Přerušení migrace (validní pack + zbytky i poškozený pack + neporušené zdroje): **PASS**
+  - Skutečnou obnovu zálohy 0.6.0 do čistého profilu + upgrade: **PASS**
+  - Plnou kapacitu **63 map + 128 ikon + 32 šablon současně** + skutečný Backup V2 publish & restore + shodu SHA-256: **PASS**
+  - Odmítnutí 129. ikony beze změny SHA-256 `library.mmpack`: **PASS**
+  - Odmítnutí chybějící položky uvnitř `library.mmpack` při čtení i zálohování: **PASS**
+  - Kompletní `--mastermind-gs` (5/5), `--mastermind-gs-rf` (4/4), `--mastermind-ds` (6/6), `--mastermind-model` (1/1): **PASS** (200 uzlů: **2 ms**).
+
+---
+
+## 4. Autorský verdikt
+
+**GO** pro produkční nasazení Mastermind `0.6.1` a připravenost základu pro zahájení Mastermind `0.7.0`.

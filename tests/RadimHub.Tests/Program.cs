@@ -569,6 +569,12 @@ internal static class Program
             if (capIdx >= 0 && capIdx + 1 < args.Length)
                 Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
         }
+        else if (args is ["--mastermind-gs-storage"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Mastermind MM-GS-RF-STORAGE (migrace 0.6.0, zpětná kompatibilita záloh, 63+128+32 Backup V2 round-trip, integrita)", BackupLab.RunMastermindStorageSuite);
+        }
         else if (args is ["--mastermind-nc-qualify", var ncQualifyFolder])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

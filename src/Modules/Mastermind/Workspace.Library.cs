@@ -109,7 +109,11 @@ internal sealed partial class Workspace
 
         host.Controls.AddRange([listWrap, libraryFooter, libraryFilterPanel, libraryHeader]);
 
-        try { library = managed.ReadLibrary(); }
+        try
+        {
+            if (!frozen) managed.MigrateLegacyStorageIfNeeded(enterWriter);
+            library = managed.ReadLibrary();
+        }
         catch (Exception e) when (MapFile.Expected(e)) { notice = "Knihovnu nelze načíst"; }
         RefreshSidebarGroups();
     }

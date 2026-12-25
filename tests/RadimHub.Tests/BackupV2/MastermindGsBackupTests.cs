@@ -23,17 +23,17 @@ internal static partial class BackupLab
             png = data.ToArray();
         }
         var icon = IconLibrary.LoadAndValidatePng(png, "BackupIkona");
-        string tplId = Guid.NewGuid().ToString("N");
         string tplFile;
         string archive;
 
-        using (var sourceShell = new LiveShell(source))
+        using (var sourceShell = new HeadlessV2(source))
         {
             var v2 = sourceShell.V2;
             sourceStore.EnsureStore();
-            sourceStore.WriteCustomIcon(icon);
+            sourceStore.ImportCustomIconTransactional(png, "BackupIkona", null, out _, out _);
             var tpl = MapTemplates.CreateTemplateFromMap(MapTemplates.Plan(), new TemplateExportOptions([]));
-            tplFile = sourceStore.WriteCustomTemplate(tpl, tplId);
+            sourceStore.SaveCustomTemplateTransactional(tpl, "Moje šablona", "Plánování", null, out var tplEntry);
+            tplFile = tplEntry.FileName;
 
             var map = Map.New();
             map = map.Add(map.RootId, default, out var c1).Change([c1], n => n with
@@ -44,15 +44,14 @@ internal static partial class BackupLab
             string mapPath = Path.Combine(sourceStore.Folder, "ProjektGS.mmind");
             MapFile.Write(mapPath, map, null, staging: sourceStore.Parent);
 
-            var lib = Library.Empty with
+            var cur = sourceStore.ReadLibrary();
+            var lib = cur with
             {
                 Maps = [new LibraryEntry("ProjektGS.mmind", "Práce", true, DateTimeOffset.UtcNow)],
                 Themes = [new NamedTheme("Můj motiv", MapTheme.Sand)],
                 FavoriteIcons = ["builtin:status-check", "custom:" + icon.Sha256],
-                CustomIcons = [new LibraryIconEntry(icon.Sha256, icon.Name, icon.Width, icon.Height)],
                 Palettes = [new BranchPalette("Moje paleta", [0x123456, 0x654321])],
-                Presets = [new StylePreset("Můj preset", PresetTarget.Node, new StyleOverride { Fill = 0xeeeeee })],
-                Templates = [new LibraryTemplateEntry(tplId, "Moje šablona", "Plánování", tplFile, DateTimeOffset.UtcNow)]
+                Presets = [new StylePreset("Můj preset", PresetTarget.Node, new StyleOverride { Fill = 0xeeeeee })]
             };
             sourceStore.WriteLibrary(lib);
 
@@ -62,7 +61,7 @@ internal static partial class BackupLab
             Require(published.State == V2PublicationState.Verified && File.Exists(archive), "Publikace zálohy MM-GS musí být Verified");
         }
 
-        using (var targetShell = new LiveShell(destination))
+        using (var targetShell = new HeadlessV2(destination))
         {
             var v2 = targetShell.V2;
             var imported = Pumped(() => v2.ImportAsync(archive, CancellationToken.None));

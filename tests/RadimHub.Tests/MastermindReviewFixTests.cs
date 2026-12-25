@@ -122,8 +122,8 @@ internal static class MastermindReviewFixTests
             Require(rejected129, "129th unique icon must be rejected");
             var (missing1, orphan1) = store.DiagnoseAssets();
             Require(missing1.Length == 0 && orphan1.Length == 0, $"Orphan/missing after 129th rejection: missing={missing1.Length}, orphan={orphan1.Length}");
-            using (var z = ZipFile.OpenRead(Path.Combine(store.Folder, ManagedMaps.IconsArchive)))
-                Require(z.Entries.Count == ManagedMaps.IconLimit, $"Icons archive must contain exactly {ManagedMaps.IconLimit} entries");
+            using (var z = ZipFile.OpenRead(Path.Combine(store.Folder, ManagedMaps.LibraryPack)))
+                Require(z.Entries.Count == ManagedMaps.IconLimit + 1, $"Library pack must contain exactly {ManagedMaps.IconLimit} icons + library.json");
 
             // 3. Duplicate icon at full capacity (128/128) succeeds cleanly
             store.ImportCustomIconTransactional(firstPng, "Duplicita", null, out var dupEntry, out bool wasDedup);
@@ -147,7 +147,7 @@ internal static class MastermindReviewFixTests
             }
             catch (IOException) { threwIo = true; }
             Require(threwIo, "Simulated IOException must propagate");
-            Require(!File.Exists(Path.Combine(failStore.Folder, ManagedMaps.IconsArchive)), "Failed catalog write must roll back newly created icons archive");
+            Require(!File.Exists(Path.Combine(failStore.Folder, ManagedMaps.LibraryPack)), "Failed catalog write must not create library.mmpack");
             var (mFail, oFail) = failStore.DiagnoseAssets();
             Require(mFail.Length == 0 && oFail.Length == 0, "Fail-store must have zero orphans after rollback");
 
@@ -160,7 +160,7 @@ internal static class MastermindReviewFixTests
             }
             catch (IOException) { threwTplIo = true; }
             Require(threwTplIo, "Simulated template IOException must propagate");
-            Require(!File.Exists(Path.Combine(failStore.Folder, ManagedMaps.TemplatesArchive)), "Failed template catalog write must roll back templates archive");
+            Require(!File.Exists(Path.Combine(failStore.Folder, ManagedMaps.LibraryPack)), "Failed template catalog write must not create library.mmpack");
 
             // 7. Oversized file rejected before reading full bytes into memory
             string hugePath = Path.Combine(root, "huge.png");
