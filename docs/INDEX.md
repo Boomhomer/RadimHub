@@ -53,7 +53,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) — sdílené tovární SVG podklady, návrh a integrační pravidla
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
-- [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), schválený směr, nezahájeno
+- [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), revize 0.3 (25. 12. 2026), aktuální priorita S-A1, nezahájeno; Shell 1.0.0 podmíněn kvalifikací, výchozí Shell 0.15.1
 - [RADIMHUB_BRANDING](RADIMHUB_BRANDING.md)
 - [RADIMNEXUS](RADIMNEXUS.md)
 - [RH-050_QUALIFICATION](RH-050_QUALIFICATION.md)
