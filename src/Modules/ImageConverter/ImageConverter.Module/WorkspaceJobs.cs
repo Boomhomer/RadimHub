@@ -65,7 +65,7 @@ internal sealed class WorkspaceJobs(ITaskService tasks, CancellationToken lifeti
     {
         if (_stopping || lifetime.IsCancellationRequested) throw new InvalidOperationException("Modul se ukončuje.");
         var job = new Job<T>(dispose ?? (_ => { }));
-        job.Id = tasks.Start("ImageConverter", name, async (token, progress) =>
+        job.Id = tasks.StartTracked("ImageConverter", name, async (token, progress) =>
         {
             await job.Assigned.Task.ConfigureAwait(false);
             try
@@ -74,11 +74,26 @@ internal sealed class WorkspaceJobs(ITaskService tasks, CancellationToken lifeti
                 {
                     T value = await operation(token, progress).ConfigureAwait(false);
                     job.Value = value; job.HasValue = true;
-                    if (failure?.Invoke(value) is { } message) throw new InvalidOperationException(message);
-                    token.ThrowIfCancellationRequested();
+                    if (failure?.Invoke(value) is { } message)
+                    {
+                        job.Error = new InvalidOperationException(message);
+                        return new WorkResult(WorkState.Failed, message);
+                    }
+                    // If the operation completed and committed its output without throwing OCE, late cancellation does not
+                    // turn a published result into Canceled (PLAT-F04).
+                    return new WorkResult(WorkState.Completed, "Dokončeno.");
                 }
             }
-            catch (Exception e) { job.Error = e; throw; }
+            catch (OperationCanceledException e) when (token.IsCancellationRequested)
+            {
+                job.Error = e;
+                return new WorkResult(WorkState.Canceled, "Operace byla zrušena.");
+            }
+            catch (Exception e)
+            {
+                job.Error = e;
+                return new WorkResult(WorkState.Failed, e.Message);
+            }
             finally { job.Done.TrySetResult(); }
         });
         _jobs.Add(job); job.Assigned.SetResult(); return job;

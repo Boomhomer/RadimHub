@@ -311,7 +311,7 @@ internal sealed partial class ArchiveToolWorkspace
             }
 
             return (results, resolvedPages);
-        });
+        }, pair => ClassifyBatchResults(pair.results.Select(x => x.Result).ToArray()));
 
         if (executed.results != null)
         {

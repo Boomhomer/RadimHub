@@ -24,6 +24,12 @@ public sealed class MastermindModule(Func<IDisposable>? enterWriter = null) : IM
         workspace?.Theme(value == HubTheme.Dark);
     }
 
+    public bool HasUnsavedChanges => workspace is { HasUnsavedChanges: true };
+
+    public bool SaveForAppClose() => workspace is null || workspace.SaveForAppClose();
+
+    public void DiscardForAppClose() => workspace?.DiscardForAppClose();
+
     public Task<string?> PrepareCloseAsync() => Task.FromResult(workspace?.PrepareClose() == false
         ? "Mastermind má neuložené změny." : null);
 

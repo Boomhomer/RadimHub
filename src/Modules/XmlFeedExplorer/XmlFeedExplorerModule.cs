@@ -131,6 +131,13 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource, IM
     /// keeps the tab open; a pending change of the workspace settings is saved first, and when it stays unsaved the tab stays
     /// open. Running reads, searches and updates are TaskService work, which the host checks before this call.
     /// </summary>
+    /// <summary>Non-destructive check of open modal dialogs before application close (PLAT-F01).</summary>
+    public string? BlockingCloseReason =>
+        _screen is not null && _shutdown is null && _freeze is null &&
+        Application.OpenForms.Cast<Form>().Any(form => form.Modal && form.Visible)
+            ? "Modul Synapse má otevřené okno, které může obsahovat neuloženou práci. Nejdříve ho zavřete."
+            : null;
+
     public async Task<string?> PrepareCloseAsync()
     {
         if (_screen is not { } screen || _shutdown is not null || _freeze is not null) return null;

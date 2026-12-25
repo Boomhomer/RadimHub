@@ -39,7 +39,16 @@ public sealed class MainForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<Task<string?>>? PrepareEditorsClose { get; set; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal ShellShutdownPlan? ShutdownPlan { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(2);
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal LoginStartup? LoginStartup { get; set; }
+    private bool _waitingForTasksToClose;
+    private CancellationTokenSource? _waitCloseCts;
+    private string? _stickyNotice;
+    private bool _stickyNoticeWarning;
+    private long _stickyNoticeUntilTick;
     internal void RequireVisibleStartup() => _startHidden = false;
     private HubTheme _theme;
     // The stored home layout ID (RN-03.1); an unknown well-formed ID of a newer build is kept until the user picks another.
@@ -612,6 +621,31 @@ public sealed class MainForm : Form
             Appearance = _appearance == new HomeAppearance() ? null : _appearance,
             Cards = _home.Options == new HomeCards() ? null : _home.Options };
     }
+    private void ShowStickyNotice(string message, bool warning = true, int durationMs = 6000)
+    {
+        _stickyNotice = message;
+        _stickyNoticeWarning = warning;
+        _stickyNoticeUntilTick = durationMs <= 0 ? long.MaxValue : Environment.TickCount64 + durationMs;
+        RefreshStatus();
+    }
+
+    private void ClearStickyNotice()
+    {
+        _stickyNotice = null;
+        _stickyNoticeUntilTick = 0;
+    }
+
+    internal void CancelWaitingToClose()
+    {
+        if (!_waitingForTasksToClose) return;
+        _waitingForTasksToClose = false;
+        _waitCloseCts?.Cancel();
+        _waitCloseCts?.Dispose();
+        _waitCloseCts = null;
+        ClearStickyNotice();
+        RefreshStatus();
+    }
+
     private void RefreshStatus()
     {
         if (_shutdownRequested)
@@ -624,15 +658,18 @@ public sealed class MainForm : Form
         WorkInfo? last = jobs.LastOrDefault();
         string details = string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
         bool failed = jobs.Any(job => job.State == WorkState.Failed);
-        string state = running.Length > 0 ? "Pracuji" : failed ? "Chyba úlohy" : "Připraveno";
+        bool stickyActive = _stickyNotice is not null && Environment.TickCount64 < _stickyNoticeUntilTick;
+        if (!stickyActive) _stickyNotice = null;
+        string state = stickyActive ? _stickyNotice! : running.Length > 0 ? "Pracuji" : failed ? "Chyba úlohy" : "Připraveno";
+        bool warning = stickyActive ? _stickyNoticeWarning : failed;
         _statusBar.SetStatus(state, running.Length,
             last is null ? "Vše je připraveno k práci" : WorkSummary(last),
-            details, failed);
+            details, warning);
         _header.SetTasks(running.Length, failed, details.Length > 0);
         // The home overview reuses this snapshot (RN-03.1): no second timer, no second task query.
         WorkInfo? lastFailed = jobs.LastOrDefault(job => job.State == WorkState.Failed);
         WorkInfo? first = running.FirstOrDefault();
-        _home.SetOverview(new ShellOverview(state, failed, _host.Available.Count, _header.TabOrder.Count(id => id != HubHeader.SettingsId), _host.FaultedModules,
+        _home.SetOverview(new ShellOverview(state, warning, _host.Available.Count, _header.TabOrder.Count(id => id != HubHeader.SettingsId), _host.FaultedModules,
             running.Length, first?.Name, first?.Progress is double progress ? (int)Math.Round(progress * 100) : null,
             lastFailed is null ? null : WorkSummary(lastFailed), details.Length > 0));
     }
@@ -671,44 +708,76 @@ public sealed class MainForm : Form
         e.Cancel = true;
         if (_closing) { _closeRetryRequested = true; return; }
         if (_tray.Close && e.CloseReason == CloseReason.UserClosing && !_exitRequested &&
-            !_shutdownRequested && _closeWithoutSaving is null)
+            !_shutdownRequested && _closeWithoutSaving is null && !_waitingForTasksToClose)
         {
             Hide();
             return;
         }
-        if (_closeWithoutSaving is null && !_shutdownRequested && _settings is not null && !_settings.ConfirmDraft()) return;
-        if (_closeWithoutSaving is null && !_shutdownRequested && PrepareEditorsClose is { } prepare &&
-            await prepare() is { } reason)
+        if (_waitingForTasksToClose)
         {
-            _exitRequested = false;
-            RestoreWindow();
-            _status.Text = reason;
-            return;
+            CancelWaitingToClose();
         }
+
+        // Phase A (PLAT-F01): non-destructive checks and user decisions BEFORE irreversible shutdown.
+        if (_closeWithoutSaving is null && !_shutdownRequested)
+        {
+            if (ShutdownPlan is { } plan)
+            {
+                if (!await RunShutdownPhaseAAsync(plan))
+                {
+                    _exitRequested = false;
+                    return;
+                }
+            }
+            else
+            {
+                if (_settings is not null && !_settings.ConfirmDraft()) { _exitRequested = false; return; }
+                if (PrepareEditorsClose is { } prepare && await prepare() is { } reason)
+                {
+                    _exitRequested = false;
+                    RestoreWindow();
+                    ShowStickyNotice(reason, warning: true);
+                    return;
+                }
+            }
+        }
+
+        // Phase B (PLAT-F01): managed shutdown with guaranteed flag recovery and reliable retry.
+        ClearStickyNotice();
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         // MEM-02: notes typed on Home are saved even when the Memoir tab was never opened (the host stops opened modules only).
         _homeNotes?.Module.StopNotes();
-        bool stopped = false;
+        bool tasksStopped = false, hostStopped = false;
         try
         {
-            stopped = await _tasks.StopAsync(TimeSpan.FromSeconds(2)) &&
-                await _host.ShutdownAsync(TimeSpan.FromSeconds(2));
+            tasksStopped = await _tasks.StopAsync(ShutdownTimeout);
+            if (tasksStopped)
+                hostStopped = await _host.ShutdownAsync(ShutdownTimeout);
         }
         catch (Exception exception) { System.Diagnostics.Debug.WriteLine(exception); }
         finally
         {
+            bool stopped = tasksStopped && hostStopped;
             if (!stopped)
             {
                 _closeWithoutSaving?.TrySetResult(false);
                 _closeWithoutSaving = null;
-                ShowShutdownStatus();
-                Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
+                // Always reset _closing and Enabled before UI updates so a retry Close() can never be permanently trapped.
+                _closing = false;
+                Enabled = true;
+                _workspace.Enabled = false;
+                _homeButton.Enabled = false;
                 foreach (HubTab tab in _header.Tabs) tab.Enabled = false;
+                try { ShowShutdownStatus(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
                 // Close can be vetoed while the tray initiated it from a hidden window.
-                Show();
-                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-                Activate();
+                try
+                {
+                    Show();
+                    if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                    Activate();
+                }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
                 _timer.Start();
                 if (_closeRetryRequested)
                 {
@@ -729,6 +798,135 @@ public sealed class MainForm : Form
             }
         }
     }
+
+    private async Task<bool> RunShutdownPhaseAAsync(ShellShutdownPlan plan)
+    {
+        // Step A1: non-destructive check of active TaskService jobs and blocking module dialogs/operations.
+        WorkInfo[] running = _tasks.Snapshot.Where(w => w.State == WorkState.Running).ToArray();
+        var blockers = plan.CheckBlockers().ToList();
+        if (_settings?.IsBusy == true && running.Length == 0)
+            blockers.Add("Nastavení provádí operaci.");
+
+        if (running.Length > 0 || blockers.Count > 0)
+        {
+            bool hasCritical = running.Any(ShellShutdownPlan.IsCriticalTask);
+            RestoreWindow();
+            ShutdownWorkChoice choice = plan.ChooseWorkAction(new ShutdownWorkPrompt(running, blockers, hasCritical));
+            if (choice == ShutdownWorkChoice.KeepWorking)
+            {
+                ShowStickyNotice("Ukončení odloženo – můžete pokračovat v práci.", warning: false);
+                return false;
+            }
+            if (choice == ShutdownWorkChoice.WaitForCompletion)
+            {
+                StartWaitForWorkThenClose(plan);
+                return false;
+            }
+            if (choice == ShutdownWorkChoice.CancelAndExit)
+            {
+                if (hasCritical || blockers.Count > 0)
+                {
+                    string refusal = "Kritický zápis nebo otevřené blokující okno nelze násilně přerušit. Počkejte na dokončení.";
+                    ShowStickyNotice(refusal, warning: true);
+                    plan.NotifyRefusal(refusal);
+                    return false;
+                }
+                foreach (WorkInfo work in running) _tasks.Cancel(work.Id);
+                ShowStickyNotice("Ruším běžící úlohy před ukončením…", warning: false, durationMs: 0);
+                var drainSw = System.Diagnostics.Stopwatch.StartNew();
+                while (drainSw.Elapsed < ShutdownTimeout &&
+                    _tasks.Snapshot.Any(w => w.State == WorkState.Running))
+                {
+                    await Task.Delay(50);
+                    if (IsDisposed) return false;
+                }
+                if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
+                {
+                    string stillRunning = "Některé úlohy se ještě bezpečně ukončují. Počkejte na jejich doběh a ukončete RadimNexus znovu.";
+                    ShowStickyNotice(stillRunning, warning: true);
+                    plan.NotifyRefusal(stillRunning);
+                    return false;
+                }
+                ClearStickyNotice();
+            }
+        }
+
+        // Step A2: flush auto-saved stores (Memoir tab + Home, Prism working draft, Synapse workspace) before any discard decision.
+        if (_settings is not null && !_settings.ConfirmDraft()) return false;
+        if (await plan.FlushAutoSavedAsync() is { } autoErr)
+        {
+            RestoreWindow();
+            ShowStickyNotice(autoErr, warning: true);
+            plan.NotifyRefusal(autoErr);
+            return false;
+        }
+
+        // Step A3: inspect all interactive unsaved editors non-destructively in one unified decision.
+        IReadOnlyList<string> dirty = plan.InspectDirtyEditors();
+        if (dirty.Count > 0)
+        {
+            RestoreWindow();
+            ShutdownDraftChoice draftChoice = plan.ChooseDraftAction(new ShutdownDraftPrompt(dirty));
+            if (draftChoice == ShutdownDraftChoice.KeepWorking)
+            {
+                ShowStickyNotice("Ukončení zrušeno – neuložené změny zůstávají zachovány.", warning: false);
+                return false;
+            }
+            if (draftChoice == ShutdownDraftChoice.SaveAllAndExit)
+            {
+                if (await plan.SaveDirtyEditorsAsync() is { } saveErr)
+                {
+                    RestoreWindow();
+                    ShowStickyNotice(saveErr, warning: true);
+                    plan.NotifyRefusal(saveErr);
+                    return false;
+                }
+            }
+            else if (draftChoice == ShutdownDraftChoice.DiscardAllAndExit)
+            {
+                // Re-verify no new running work or critical operation started while the prompt was shown.
+                if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
+                {
+                    string busyErr = "Během potvrzení začala nová operace. Neuložené změny nebyly zahozeny; ukončete RadimNexus po jejím dokončení.";
+                    ShowStickyNotice(busyErr, warning: true);
+                    plan.NotifyRefusal(busyErr);
+                    return false;
+                }
+                plan.DiscardDirtyEditors();
+            }
+        }
+
+        return true;
+    }
+
+    private async void StartWaitForWorkThenClose(ShellShutdownPlan plan)
+    {
+        CancelWaitingToClose();
+        _waitingForTasksToClose = true;
+        var cts = _waitCloseCts = new CancellationTokenSource();
+        ShowStickyNotice("Čekám na dokončení běžících úloh před ukončením…", warning: false, durationMs: 0);
+        try
+        {
+            while (!cts.IsCancellationRequested && !IsDisposed && !_shutdownRequested)
+            {
+                bool anyRunning = _tasks.Snapshot.Any(w => w.State == WorkState.Running);
+                bool anyBlocker = plan.CheckBlockers().Count > 0 || _settings?.IsBusy == true;
+                if (!anyRunning && !anyBlocker)
+                {
+                    _waitingForTasksToClose = false;
+                    _waitCloseCts = null;
+                    cts.Dispose();
+                    ClearStickyNotice();
+                    _exitRequested = true;
+                    try { Close(); }
+                    finally { _exitRequested = false; }
+                    return;
+                }
+                await Task.Delay(100, cts.Token);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_resourcesDisposed)
@@ -736,6 +934,9 @@ public sealed class MainForm : Form
             if (!_host.CanDispose)
                 throw new InvalidOperationException("Nejdříve dokončete řízené ukončení okna přes Close().");
             _resourcesDisposed = true;
+            _waitCloseCts?.Cancel();
+            _waitCloseCts?.Dispose();
+            _waitCloseCts = null;
             TrayIcon.Visible = false;
             TrayIcon.Dispose();
             _trayMenu.Dispose();

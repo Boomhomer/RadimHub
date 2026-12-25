@@ -55,6 +55,8 @@ public sealed class ArchiveToolModule : IModule, IModuleWorkspaceClose
         _screen?.ApplyTheme(theme == HubTheme.Dark);
     }
 
+    public bool IsRunning => _screen is { IsRunning: true };
+
     public Task<string?> PrepareCloseAsync()
     {
         if (_screen is { IsRunning: true })

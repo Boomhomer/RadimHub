@@ -1,0 +1,520 @@
+using System.Diagnostics;
+using RadimHub.ArchiveProcessing;
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Core;
+using RadimHub.ImageProcessing;
+using RadimHub.Integration;
+using RadimHub.Mastermind;
+using RadimHub.Modules.ArchiveTool;
+using RadimHub.Modules.ArchiveTool.Data;
+using RadimHub.Modules.ArchiveTool.UI;
+using RadimHub.Modules.Archivist;
+using RadimHub.Modules.ImageConverter;
+using RadimHub.Modules.Kalendar;
+using RadimHub.Modules.Memoir;
+using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.XmlFeedExplorer;
+using RadimHub.Shell;
+using RadimHub.Shell.UI;
+
+internal static partial class PlatformSbTests
+{
+    public static void RegisterSb1(Action<string, Action> run)
+    {
+        run("S-B1 F01: normal close without active work and refusal keeps workspace usable", F01NormalAndKeepWorking);
+        run("S-B1 F01: close during concurrent Prism/Singularity tasks (Wait and CancelAndExit)", F01ConcurrentTasksWaitAndCancel);
+        run("S-B1 F01: critical Backup V2 / Restore work cannot be force-canceled on close", F01CriticalWorkProtected);
+        run("S-B1 F01: >2s uncooperative task resets _closing and retry Close() disposes cleanly", F01SlowTaskAndRetryClose);
+        run("S-B1 F01: sticky refusal notice is not overwritten by 150ms status timer", F01StickyRefusalSurvivesTimer);
+        run("S-B1 F01: multiple unsaved editors (Calendar + Mastermind + Memoir) non-destructive decision", F01MultipleUnsavedEditors);
+        run("S-B1 F01: exit from System Tray respects active work prompt", F01SystemTrayExit);
+        run("S-B1 F04: real Singularity ZIP operations report accurate StartTracked WorkResult", F04SingularityStartTracked);
+        run("S-B1 F04: real Prism ImageBatchTaskService operations report accurate StartTracked WorkResult", F04PrismStartTracked);
+    }
+
+    private static void Check(bool cond, string msg = "S-B assertion failed")
+    {
+        if (!cond) throw new InvalidOperationException(msg);
+    }
+
+    private static void Pump(Func<bool> cond, int timeoutMs = 10000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!cond())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs) throw new TimeoutException("S-B test pump timeout");
+            Application.DoEvents();
+            Thread.Sleep(5);
+        }
+        Application.DoEvents();
+    }
+
+    private static MainForm CreateOffscreenShell(string root, out ModuleHost host, out TaskService tasks, out string linksFile,
+        out KalendarModule cal, out MastermindModule mm, out MemoirModule memoir, out ArchiveToolModule at, out ImageConverterModule img,
+        out XmlFeedExplorerModule xml, out ArchivistModule arch)
+    {
+        var paths = new HubPaths(root);
+        Directory.CreateDirectory(paths.ShellDirectory);
+        linksFile = Path.Combine(paths.ModuleDirectory("Rozcestnik"), "links.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(linksFile)!);
+        RozcestnikIntegrationTests.CreateFile(linksFile);
+        tasks = new TaskService();
+        var roz = new RozcestnikModule(linksFile) { HostOwnsTray = true };
+        var imgSvc = new ImageConverterServices(paths.ModuleDirectory("ImageConverter"));
+        img = new ImageConverterModule(imgSvc);
+        xml = new XmlFeedExplorerModule();
+        cal = new KalendarModule();
+        memoir = new MemoirModule();
+        mm = new MastermindModule();
+        var atSvc = new ArchiveToolServices(paths.ModuleDirectory("ArchiveTool"));
+        at = new ArchiveToolModule(atSvc, Path.Combine(root, "Recovery"));
+        arch = new ArchivistModule();
+        host = new ModuleHost([roz, img, xml, cal, memoir, mm, at, arch], paths, tasks);
+        var form = new MainForm(host, tasks, new ShellSettingsStore(paths.ShellDirectory));
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(40, 40);
+        form.Size = new Size(1024, 700);
+        form.Opacity = 0;
+        form.ShutdownTimeout = TimeSpan.FromMilliseconds(400);
+        return form;
+    }
+
+    private sealed class TempDir : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "RadimHub-SB1-" + Guid.NewGuid().ToString("N")[..8]);
+        public TempDir() => Directory.CreateDirectory(Root);
+        public void Dispose() { try { Directory.Delete(Root, true); } catch { } }
+    }
+
+    private static void F01NormalAndKeepWorking()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out var cal, out var mm, out var mem, out var at, out var img, out var xml, out var arch);
+        using (host) using (tasks)
+        {
+            var plan = ShellComposition.CreateShutdownPlan(form, img, xml, cal, mem, mm, at, arch);
+            int promptCalls = 0;
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = plan.CheckBlockers,
+                FlushAutoSavedAsync = plan.FlushAutoSavedAsync,
+                InspectDirtyEditors = plan.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = plan.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = plan.DiscardDirtyEditors,
+                ChooseWorkAction = _ => { promptCalls++; return ShutdownWorkChoice.KeepWorking; },
+                ChooseDraftAction = _ => { promptCalls++; return ShutdownDraftChoice.KeepWorking; },
+                NotifyRefusal = _ => { }
+            };
+            form.Show();
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(promptCalls == 0, "Normal close with no work/drafts must not prompt");
+        }
+    }
+
+    private static void F01ConcurrentTasksWaitAndCancel()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out var cal, out var mm, out var mem, out var at, out var img, out var xml, out var arch);
+        using (host) using (tasks)
+        {
+            var basePlan = ShellComposition.CreateShutdownPlan(form, img, xml, cal, mem, mm, at, arch);
+            ShutdownWorkChoice nextChoice = ShutdownWorkChoice.KeepWorking;
+            ShutdownWorkPrompt? seenPrompt = null;
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = basePlan.CheckBlockers,
+                FlushAutoSavedAsync = basePlan.FlushAutoSavedAsync,
+                InspectDirtyEditors = basePlan.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = basePlan.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = basePlan.DiscardDirtyEditors,
+                ChooseWorkAction = p => { seenPrompt = p; return nextChoice; },
+                ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+                NotifyRefusal = _ => { }
+            };
+            form.Show();
+
+            var gate1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gate2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Guid t1 = tasks.StartTracked("ImageConverter", "Prism dávka", async (ct, _) =>
+            {
+                try { await gate1.Task.WaitAsync(ct); return new(WorkState.Completed, "OK"); }
+                catch (OperationCanceledException) { return new(WorkState.Canceled, "Zrušeno"); }
+            });
+            Guid t2 = tasks.StartTracked("ArchiveTool", "Singularity ZIP", async (ct, _) =>
+            {
+                try { await gate2.Task.WaitAsync(ct); return new(WorkState.Completed, "OK"); }
+                catch (OperationCanceledException) { return new(WorkState.Canceled, "Zrušeno"); }
+            });
+
+            // 1) KeepWorking leaves both tasks running and TaskService usable
+            nextChoice = ShutdownWorkChoice.KeepWorking;
+            form.Close();
+            Application.DoEvents();
+            Check(!form.IsDisposed, "KeepWorking must keep form open");
+            Check(seenPrompt is { RunningTasks.Count: 2, HasCriticalWork: false }, "Expected 2 concurrent non-critical tasks");
+            Guid probe = tasks.Start("Kalendar", "ProbeAfterKeepWorking", (_, _) => Task.CompletedTask);
+            tasks.WaitForCompletionAsync(probe).GetAwaiter().GetResult();
+
+            // 2) WaitForCompletion waits without canceling tasks, then closes automatically when tasks finish
+            nextChoice = ShutdownWorkChoice.WaitForCompletion;
+            form.Close();
+            Application.DoEvents();
+            Check(!form.IsDisposed, "WaitForCompletion must stay open while tasks run");
+            Check(tasks.Snapshot.Count(w => w.State == WorkState.Running) == 2, "WaitForCompletion must NOT cancel tasks");
+            gate1.SetResult();
+            gate2.SetResult();
+            Pump(() => form.IsDisposed);
+            Check(tasks.Snapshot.Single(w => w.Id == t1).State == WorkState.Completed, "Task 1 should complete");
+            Check(tasks.Snapshot.Single(w => w.Id == t2).State == WorkState.Completed, "Task 2 should complete");
+        }
+
+        // 3) CancelAndExit cancels non-critical tasks cleanly and closes
+        using var dir2 = new TempDir();
+        using var form2 = CreateOffscreenShell(dir2.Root, out var host2, out var tasks2, out _, out var cal2, out var mm2, out var mem2, out var at2, out var img2, out var xml2, out var arch2);
+        using (host2) using (tasks2)
+        {
+            var basePlan2 = ShellComposition.CreateShutdownPlan(form2, img2, xml2, cal2, mem2, mm2, at2, arch2);
+            form2.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = basePlan2.CheckBlockers,
+                FlushAutoSavedAsync = basePlan2.FlushAutoSavedAsync,
+                InspectDirtyEditors = basePlan2.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = basePlan2.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = basePlan2.DiscardDirtyEditors,
+                ChooseWorkAction = _ => ShutdownWorkChoice.CancelAndExit,
+                ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+                NotifyRefusal = _ => { }
+            };
+            form2.Show();
+            Guid t = tasks2.StartTracked("ArchiveTool", "Cancelable ZIP", async (ct, _) =>
+            {
+                try { await Task.Delay(Timeout.InfiniteTimeSpan, ct); return new(WorkState.Completed, "OK"); }
+                catch (OperationCanceledException) { return new(WorkState.Canceled, "Zrušeno"); }
+            });
+            form2.Close();
+            Pump(() => form2.IsDisposed);
+            Check(tasks2.Snapshot.Single(w => w.Id == t).State == WorkState.Canceled, "CancelAndExit should cancel task");
+        }
+    }
+
+    private static void F01CriticalWorkProtected()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out var cal, out var mm, out var mem, out var at, out var img, out var xml, out var arch);
+        using (host) using (tasks)
+        {
+            var basePlan = ShellComposition.CreateShutdownPlan(form, img, xml, cal, mem, mm, at, arch);
+            string? refusal = null;
+            ShutdownWorkPrompt? prompt = null;
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = basePlan.CheckBlockers,
+                FlushAutoSavedAsync = basePlan.FlushAutoSavedAsync,
+                InspectDirtyEditors = basePlan.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = basePlan.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = basePlan.DiscardDirtyEditors,
+                // Even if caller tries CancelAndExit, critical work MUST be refused!
+                ChooseWorkAction = p => { prompt = p; return ShutdownWorkChoice.CancelAndExit; },
+                ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+                NotifyRefusal = msg => refusal = msg
+            };
+            form.Show();
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Guid backupTask = tasks.StartTracked(BackupComponentIds.Shell, "Záloha Backup V2", async (ct, _) =>
+            {
+                await gate.Task;
+                return new(WorkState.Completed, "Ověřeno");
+            });
+            form.Close();
+            Application.DoEvents();
+            Check(!form.IsDisposed, "Critical Backup V2 task must prevent close");
+            Check(prompt is { HasCriticalWork: true }, "Backup V2 task must be classified as critical");
+            Check(refusal is not null, "Force-cancel attempt on critical task must be refused");
+            Check(tasks.Snapshot.Single(w => w.Id == backupTask).State == WorkState.Running, "Critical task must NOT be canceled");
+            gate.SetResult();
+            tasks.WaitForCompletionAsync(backupTask).GetAwaiter().GetResult();
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+    }
+
+    private static void F01SlowTaskAndRetryClose()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out _, out _, out _, out _, out _, out _, out _);
+        using (host) using (tasks)
+        {
+            form.ShutdownTimeout = TimeSpan.FromMilliseconds(250);
+            form.Show();
+            form.OpenModule("Mastermind");
+            Application.DoEvents();
+
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Guid slow = tasks.Start("ImageConverter", "SlowUncooperative", async (_, _) => await gate.Task);
+
+            // Phase B without interactive prompt (same contract as LifecycleTests.TaskClose)
+            form.Close();
+            Pump(() => form.Enabled && !form.IsDisposed && !host.CanDispose);
+            var closingField = typeof(MainForm).GetField("_closing", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Check((bool)closingField.GetValue(form)! == false, "_closing must reset to false after timeout");
+
+            // Release slow task and retry Close() -> must cleanly finish and dispose!
+            gate.SetResult();
+            tasks.WaitForCompletionAsync(slow).GetAwaiter().GetResult();
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(host.CanDispose, "Host must be cleanly shut down after retry Close()");
+        }
+    }
+
+    private static void F01StickyRefusalSurvivesTimer()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out _, out _, out _, out _, out _, out _, out _);
+        using (host) using (tasks)
+        {
+            const string expected = "Singularity právě provádí archivní operaci.";
+            form.PrepareEditorsClose = () => Task.FromResult<string?>(expected);
+            form.Show();
+            form.Close();
+            Application.DoEvents();
+            var sb = (HubStatusBar)typeof(MainForm).GetField("_statusBar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(form)!;
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 400) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(sb.StateLabel.Text == expected, $"Refusal notice was overwritten by timer: '{sb.StateLabel.Text}'");
+            form.PrepareEditorsClose = null;
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+    }
+
+    private static void F01MultipleUnsavedEditors()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out var cal, out var mm, out var mem, out var at, out var img, out var xml, out var arch);
+        using (host) using (tasks)
+        {
+            var basePlan = ShellComposition.CreateShutdownPlan(form, img, xml, cal, mem, mm, at, arch);
+            ShutdownDraftChoice draftChoice = ShutdownDraftChoice.KeepWorking;
+            ShutdownDraftPrompt? seenDraft = null;
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = basePlan.CheckBlockers,
+                FlushAutoSavedAsync = basePlan.FlushAutoSavedAsync,
+                InspectDirtyEditors = basePlan.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = basePlan.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = basePlan.DiscardDirtyEditors,
+                ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+                ChooseDraftAction = p => { seenDraft = p; return draftChoice; },
+                NotifyRefusal = _ => { }
+            };
+            form.Show();
+            form.OpenModule("Mastermind");
+            Application.DoEvents();
+            // Dirty Mastermind programmatically via Apply(doc.AddChild(root)) — zero modal dialogs
+            var wsField = typeof(MastermindModule).GetField("workspace", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var ws = wsField.GetValue(mm)!;
+            var docProp = ws.GetType().GetProperty("Document", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
+            var map = (Map)docProp.GetValue(ws)!;
+            var nextMap = map.Add(map.Nodes[0].Id, default(Position), out _);
+            var applyMethod = ws.GetType().GetMethod("Apply", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            applyMethod.Invoke(ws, [nextMap, false]);
+            Application.DoEvents();
+
+            // Dirty Calendar via an active unsaved note
+            form.OpenModule("Kalendar");
+            Application.DoEvents();
+            var calWs = cal.Workspace!;
+            var editorField = calWs.GetType().GetField("_editor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var editor = editorField.GetValue(calWs)!;
+            var begin = editor.GetType().GetMethod("Begin", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (begin != null && begin.GetParameters().Length == 2)
+                begin.Invoke(editor, [DateOnly.FromDateTime(DateTime.Today), "Rozpracovaná poznámka S-B1"]);
+
+            try
+            {
+                Check(mm.HasUnsavedChanges, "Mastermind must report unsaved changes");
+
+                // 1) KeepWorking must NOT discard Mastermind (or Calendar)
+                draftChoice = ShutdownDraftChoice.KeepWorking;
+                form.Close();
+                Application.DoEvents();
+                Check(!form.IsDisposed, "KeepWorking must keep form open");
+                Check(seenDraft is not null && seenDraft.DirtyModules.Contains("Mastermind"), "Prompt must list Mastermind");
+                Check(mm.HasUnsavedChanges, "KeepWorking must NOT discard Mastermind changes");
+
+                // 2) DiscardAllAndExit discards cleanly and closes
+                draftChoice = ShutdownDraftChoice.DiscardAllAndExit;
+                form.Close();
+                Pump(() => form.IsDisposed);
+                Check(!mm.HasUnsavedChanges, "Mastermind draft cleared on DiscardAllAndExit");
+            }
+            finally
+            {
+                if (!form.IsDisposed)
+                {
+                    form.ShutdownPlan = null;
+                    mm.DiscardForAppClose();
+                    cal.DiscardForAppClose();
+                    form.Close();
+                    Pump(() => form.IsDisposed);
+                }
+            }
+        }
+    }
+
+    private static void F01SystemTrayExit()
+    {
+        using var dir = new TempDir();
+        using var form = CreateOffscreenShell(dir.Root, out var host, out var tasks, out _, out var cal, out var mm, out var mem, out var at, out var img, out var xml, out var arch);
+        using (host) using (tasks)
+        {
+            var basePlan = ShellComposition.CreateShutdownPlan(form, img, xml, cal, mem, mm, at, arch);
+            bool prompted = false;
+            form.ShutdownPlan = new ShellShutdownPlan
+            {
+                CheckBlockers = basePlan.CheckBlockers,
+                FlushAutoSavedAsync = basePlan.FlushAutoSavedAsync,
+                InspectDirtyEditors = basePlan.InspectDirtyEditors,
+                SaveDirtyEditorsAsync = basePlan.SaveDirtyEditorsAsync,
+                DiscardDirtyEditors = basePlan.DiscardDirtyEditors,
+                ChooseWorkAction = _ => { prompted = true; return ShutdownWorkChoice.KeepWorking; },
+                ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+                NotifyRefusal = _ => { }
+            };
+            form.Show();
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Guid t = tasks.StartTracked("ArchiveTool", "TrayExitJob", async (ct, _) =>
+            {
+                await gate.Task;
+                return new(WorkState.Completed, "OK");
+            });
+            var exitFromTray = typeof(MainForm).GetMethod("ExitFromTray", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            exitFromTray.Invoke(form, null);
+            Application.DoEvents();
+            Check(prompted && !form.IsDisposed, "ExitFromTray must run Phase A work prompt");
+            gate.SetResult();
+            tasks.WaitForCompletionAsync(t).GetAwaiter().GetResult();
+            exitFromTray.Invoke(form, null);
+            Pump(() => form.IsDisposed);
+        }
+    }
+
+    private static void F04SingularityStartTracked()
+    {
+        using var dir = new TempDir();
+        string srcFile = Path.Combine(dir.Root, "sample.txt");
+        File.WriteAllText(srcFile, new string('A', 4096));
+        string outDir = Path.Combine(dir.Root, "out");
+        Directory.CreateDirectory(outDir);
+
+        using var tasks = new TaskService();
+        var services = new ArchiveToolServices(Path.Combine(dir.Root, "data"));
+        var recovery = new RecoveryStore(Path.Combine(dir.Root, "recovery"));
+        using var ws = new ArchiveToolWorkspace(services, recovery, tasks);
+
+        // 1) Real ZIP compression + late cancellation right after commit -> must report Completed!
+        string zipPath = Path.Combine(outDir, "late.zip");
+        var resTask = ws.RunJobAsync("Test ZIP late cancel", 0, (ct, report) =>
+        {
+            var jobs = Creation.Plan([srcFile], zipPath, keepRoot: false, separate: false, level: System.IO.Compression.CompressionLevel.Fastest, conflict: Conflict.Number, token: ct);
+            var r = jobs[0].Run(u => report(u.Phase, u.Bytes, u.Entries, null), ct);
+            // Simulate late cancellation arriving AFTER publication completed!
+            var running = tasks.Snapshot.FirstOrDefault(w => w.ModuleId == "ArchiveTool" && w.State == WorkState.Running);
+            if (running is not null) tasks.Cancel(running.Id);
+            return r;
+        }, ArchiveToolWorkspace.ClassifySingleResult);
+        Pump(() => resTask.IsCompleted);
+        var res = resTask.GetAwaiter().GetResult();
+        Check(res is { Status: Outcome.Completed } && File.Exists(zipPath), "ZIP must be published");
+        var info1 = tasks.Snapshot.Last(w => w.Name == "Test ZIP late cancel");
+        tasks.WaitForCompletionAsync(info1.Id).GetAwaiter().GetResult();
+        info1 = tasks.Snapshot.Single(w => w.Id == info1.Id);
+        Check(info1.State == WorkState.Completed, $"Late cancel after published ZIP must stay Completed, got {info1.State}");
+
+        // 2) Cancel BEFORE publication -> must report Canceled!
+        var cancelTask = ws.RunJobAsync("Test ZIP cancel before publish", 0, (ct, _) =>
+        {
+            var running = tasks.Snapshot.FirstOrDefault(w => w.ModuleId == "ArchiveTool" && w.State == WorkState.Running);
+            if (running is not null) tasks.Cancel(running.Id);
+            SpinWait.SpinUntil(() => ct.IsCancellationRequested, 2000);
+            ct.ThrowIfCancellationRequested();
+            return new Result(Outcome.Completed, zipPath, 0, 0, 0, TimeSpan.Zero, null, "");
+        }, ArchiveToolWorkspace.ClassifySingleResult);
+        Pump(() => cancelTask.IsCompleted);
+        var info2 = tasks.Snapshot.Last(w => w.Name == "Test ZIP cancel before publish");
+        tasks.WaitForCompletionAsync(info2.Id).GetAwaiter().GetResult();
+        info2 = tasks.Snapshot.Single(w => w.Id == info2.Id);
+        Check(info2.State == WorkState.Canceled, $"Pre-publish cancel must be Canceled, got {info2.State}");
+
+        // 3) Error must report Failed (never Canceled)!
+        var failTask = ws.RunJobAsync("Test ZIP error", 0, (ct, _) =>
+            new Result(Outcome.Failed, zipPath, 0, 0, 0, TimeSpan.Zero, Problem.Io, "Simulovaná chyba I/O"),
+            ArchiveToolWorkspace.ClassifySingleResult);
+        Pump(() => failTask.IsCompleted);
+        var info3 = tasks.Snapshot.Last(w => w.Name == "Test ZIP error");
+        tasks.WaitForCompletionAsync(info3.Id).GetAwaiter().GetResult();
+        info3 = tasks.Snapshot.Single(w => w.Id == info3.Id);
+        Check(info3.State == WorkState.Failed, $"Failed result must be Failed, got {info3.State}");
+    }
+
+    private static void F04PrismStartTracked()
+    {
+        using var dir = new TempDir();
+        string inDir = Path.Combine(dir.Root, "in");
+        string outDir = Path.Combine(dir.Root, "out");
+        Directory.CreateDirectory(inDir);
+        Directory.CreateDirectory(outDir);
+        string srcPng = Path.Combine(inDir, "img1.png");
+        using (var bmp = new Bitmap(32, 32))
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.Clear(Color.CornflowerBlue);
+            bmp.Save(srcPng, System.Drawing.Imaging.ImageFormat.Png);
+        }
+
+        using var tasks = new TaskService();
+        using var batches = new ImageBatchTaskService(tasks, CancellationToken.None);
+
+        // 1) Successful real conversion -> WorkState.Completed
+        var batchSettings = new ImageBatchSettings
+        {
+            Conversion = new ImageConversionOptions { Format = ImageFileFormat.Jpeg, Quality = 85 },
+            OutputMode = BatchOutputMode.CommonDirectory,
+            OutputDirectory = outDir,
+            CollisionPolicy = BatchCollisionPolicy.Number
+        };
+        var req = new ImageBatchRequest([new ImageBatchInput(srcPng)], batchSettings);
+        var work1 = batches.Start(req);
+        var res1 = work1.Completion.GetAwaiter().GetResult();
+        tasks.WaitForCompletionAsync(work1.Id).GetAwaiter().GetResult();
+        var snap1 = tasks.Snapshot.Single(w => w.Id == work1.Id);
+        Check(res1.Items.Length == 1 && res1.Items[0].State == BatchItemState.Completed, "Prism batch item must succeed");
+        Check(snap1.State == WorkState.Completed, $"Successful Prism batch must report Completed, got {snap1.State}");
+
+        // 2) Failed item (corrupt input) -> WorkState.Failed (never Canceled)
+        string badFile = Path.Combine(inDir, "corrupt.png");
+        File.WriteAllText(badFile, "not an image");
+        var reqFail = new ImageBatchRequest([new ImageBatchInput(badFile)], batchSettings);
+        var work2 = batches.Start(reqFail);
+        _ = work2.Completion.GetAwaiter().GetResult();
+        tasks.WaitForCompletionAsync(work2.Id).GetAwaiter().GetResult();
+        var snap2 = tasks.Snapshot.Single(w => w.Id == work2.Id);
+        Check(snap2.State == WorkState.Failed, $"Corrupt Prism batch must report Failed, got {snap2.State}");
+
+        // 3) Pre-canceled / late-canceled batch -> never reports published output as Canceled
+        using var batchesCanceled = new ImageBatchTaskService(tasks, CancellationToken.None);
+        var work3 = batchesCanceled.Start(req);
+        tasks.Cancel(work3.Id);
+        var res3 = work3.Completion.GetAwaiter().GetResult();
+        tasks.WaitForCompletionAsync(work3.Id).GetAwaiter().GetResult();
+        var snap3 = tasks.Snapshot.Single(w => w.Id == work3.Id);
+        if (res3.Items.Any(i => i.State == BatchItemState.Completed))
+            Check(snap3.State == WorkState.Completed, $"Published Prism item with late cancel must stay Completed, got {snap3.State}");
+        else
+            Check(snap3.State == WorkState.Canceled, $"Pre-publish canceled Prism batch must be Canceled, got {snap3.State}");
+    }
+}

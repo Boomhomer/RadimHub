@@ -569,6 +569,12 @@ internal static class Program
             if (capIdx >= 0 && capIdx + 1 < args.Length)
                 Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
         }
+        else if (args is ["--plat-sb1"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            PlatformSbTests.RegisterSb1(Run);
+        }
         else if (args is ["--mastermind-gs-storage"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

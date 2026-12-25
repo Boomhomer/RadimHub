@@ -455,6 +455,7 @@ internal sealed class SettingsWorkspace : UserControl
         ShowSection(0);
         _navigation[0].Focus();
     }
+    internal bool IsBusy => _work.Busy;
     internal bool ConfirmDraft() => true;
     internal bool CanLeave() => !_work.Busy && ConfirmDraft();
 

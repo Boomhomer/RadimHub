@@ -51,6 +51,12 @@ public sealed class KalendarModule : IModule, IModuleWorkspaceClose
     /// </summary>
     public bool HasUnsavedNote => _screen is { IsDisposed: false } screen && screen.HasUnsavedNote;
 
+    /// <summary>Commits an unsaved note/event without interactive prompt (unified app close, PLAT-F01).</summary>
+    public string? SaveForAppClose() => _screen is { IsDisposed: false } screen ? screen.SaveForAppClose() : null;
+
+    /// <summary>Discards an unsaved note/event after explicit user confirmation (PLAT-F01).</summary>
+    public void DiscardForAppClose() { if (_screen is { IsDisposed: false } screen) screen.DiscardForAppClose(); }
+
     /// <summary>
     /// Volá se na UI vlákně před obnovou dat. Vrátí null, pokud editor obsahuje neuložený
     /// text; ten zůstane beze změny. Uvolnění zámku (Dispose) po neprovedené obnově zápis

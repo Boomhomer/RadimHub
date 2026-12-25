@@ -1408,6 +1408,10 @@ internal sealed class KalendarWorkspace : UserControl
     /// v editoru beze změny; uživatel ho musí nejdřív dokončit nebo zrušit.
     /// </summary>
     /// <summary>SPB-V2-CLEANUP-00: jen čtení – editor obsahuje rozepsaný neuložený text.</summary>
+    internal string? SaveForAppClose() => !HasUnsavedNote || TryCommit(false) ? null : NoticeText ?? "Rozpracovaný záznam nelze uložit.";
+
+    internal void DiscardForAppClose() { if (_editor.Active) CloseEditor(); }
+
     internal bool HasUnsavedNote => _editor.Active && _editor.HasContent;
 
     internal bool TryFreezeForRestore()

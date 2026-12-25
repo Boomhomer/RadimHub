@@ -219,8 +219,10 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         _jobCancel.Enabled = false;
     }
 
-    /// <summary>Runs at most one archive operation at a time off the UI thread through <see cref="ITaskService"/>.</summary>
-    internal async Task<T?> RunJobAsync<T>(string title, long knownTotalBytes, Func<CancellationToken, Action<Phase, long, int, string?>, T> work)
+    /// <summary>Runs at most one archive operation at a time off the UI thread through <see cref="ITaskService.StartTracked"/>.</summary>
+    internal async Task<T?> RunJobAsync<T>(string title, long knownTotalBytes,
+        Func<CancellationToken, Action<Phase, long, int, string?>, T> work,
+        Func<T, WorkResult>? classify = null)
     {
         if (_running) return default;
         _running = true;
@@ -233,7 +235,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         UpdateActionButtons();
 
         var tcs = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _activeTaskId = _tasks.Start("ArchiveTool", title, (ct, taskProgress) => Task.Run(() =>
+        // TaskService.StartCore already executes on a background thread; no nested Task.Run needed (PLAT-F04).
+        _activeTaskId = _tasks.StartTracked("ArchiveTool", title, (ct, taskProgress) =>
         {
             void Report(Phase phase, long bytes, int entries, string? note)
             {
@@ -260,19 +263,23 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
             try
             {
                 T result = work(ct, Report);
+                WorkResult tracked = classify is not null
+                    ? classify(result)
+                    : new WorkResult(WorkState.Completed, "Dokončeno.");
                 tcs.TrySetResult(result);
+                return Task.FromResult(tracked);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 tcs.TrySetCanceled(ct);
-                throw;
+                return Task.FromResult(new WorkResult(WorkState.Canceled, "Operace byla zrušena před dokončením."));
             }
             catch (Exception ex)
             {
                 tcs.TrySetException(ex);
-                throw;
+                return Task.FromResult(new WorkResult(WorkState.Failed, ex.Message));
             }
-        }, CancellationToken.None));
+        });
 
         try
         {
@@ -300,6 +307,50 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
                 _ = RefreshRecoveryBannerAsync();
             }
         }
+    }
+
+    internal static WorkResult ClassifySingleResult(Result r) => r.Status switch
+    {
+        Outcome.Completed => new(WorkState.Completed, $"Dokončeno ({r.Entries:N0} pol.)."),
+        Outcome.Partial => new(WorkState.Completed, string.IsNullOrWhiteSpace(r.Detail) ? "Částečně dokončeno." : r.Detail),
+        Outcome.Skipped => new(WorkState.Completed, string.IsNullOrWhiteSpace(r.Detail) ? "Přeskočeno." : r.Detail),
+        Outcome.Cancelled => new(WorkState.Canceled, string.IsNullOrWhiteSpace(r.Detail) ? "Operace byla zrušena." : r.Detail),
+        _ => new(WorkState.Failed, string.IsNullOrWhiteSpace(r.Detail) ? "Operace selhala." : r.Detail)
+    };
+
+    internal static WorkResult ClassifyBatchResults(IReadOnlyList<Result> results)
+    {
+        if (results.Count == 0) return new(WorkState.Completed, "Žádné položky ke zpracování.");
+        int completed = results.Count(r => r.Status is Outcome.Completed or Outcome.Partial);
+        int skipped = results.Count(r => r.Status == Outcome.Skipped);
+        int cancelled = results.Count(r => r.Status == Outcome.Cancelled);
+        int failed = results.Count(r => r.Status is Outcome.Failed or Outcome.Rejected);
+        if (failed > 0)
+            return new(WorkState.Failed, completed > 0
+                ? $"Částečně dokončeno: {completed} z {results.Count}, chyby: {failed}{(cancelled > 0 ? $", zrušeno: {cancelled}" : "")}."
+                : $"Selhalo ({failed} z {results.Count}).");
+        if (completed > 0 && cancelled > 0)
+            return new(WorkState.Completed, $"Částečně dokončeno: {completed} z {results.Count} (zrušeno: {cancelled}).");
+        if (completed == 0 && skipped == 0 && cancelled > 0)
+            return new(WorkState.Canceled, "Operace byla zrušena před publikováním výstupu.");
+        return new(WorkState.Completed, skipped > 0
+            ? $"Dokončeno: {completed}, přeskočeno: {skipped}."
+            : $"Dokončeno ({completed}).");
+    }
+
+    internal static WorkResult ClassifyVerifyResults(IReadOnlyList<(string Archive, bool Ok, string Summary)> results)
+    {
+        if (results.Count == 0) return new(WorkState.Completed, "Žádné archivy k ověření.");
+        int ok = results.Count(r => r.Ok);
+        int cancelled = results.Count(r => !r.Ok && r.Summary.StartsWith("Zrušeno", StringComparison.OrdinalIgnoreCase));
+        int failed = results.Count - ok - cancelled;
+        if (failed > 0)
+            return new(WorkState.Failed, $"Ověřeno {ok} z {results.Count}, chyby: {failed}{(cancelled > 0 ? $", zrušeno: {cancelled}" : "")}.");
+        if (ok > 0 && cancelled > 0)
+            return new(WorkState.Completed, $"Částečně ověřeno: {ok} z {results.Count} (zrušeno: {cancelled}).");
+        if (ok == 0 && cancelled > 0)
+            return new(WorkState.Canceled, "Ověření bylo zrušeno.");
+        return new(WorkState.Completed, $"Ověřeno bez chyby ({ok}).");
     }
 
     private void UpdateActionButtons()

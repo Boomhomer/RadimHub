@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.5 · aktualizace 25. 12. 2026 · původní směr schválen 19. 12. 2026 · S-A1 a S-A2 dokončeny, čeká na nezávislé review a schválení S-B**  
+**Revize 0.6 · aktualizace 25. 12. 2026 · S-A1 a S-A2 dokončeny · probíhá implementace S-B (checkpoint S-B1 dokončen)**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.5 doplňuje **autorské výsledky etapy S-A2** (Release `win-x64` regresní základ a izolovaná měření M1–M5 nad referenčním commitem `1f7deadacf62a9cf3bf24156c848658d40d7358f`, bez změn produkčního kódu). Nejde o nezávislé review. **S-B** a navazující bloky vyžadují samostatné schválení uživatele; implementaci nezahajovat automaticky.
+> Aktualizace revize 0.6 zaznamenává **implementační etapu S-B** (checkpoint **S-B1**: `PLAT-F01` + `PLAT-F04`), schválenou uživatelem po S-A2. Výsledky jsou **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nejsou touto etapou měněny.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -555,9 +555,41 @@ Syntetický platný PNG obraz **`34 000 × 10 px`** (`340 000` pixelů – bezpe
 
 ---
 
-## 13. Stav předání – po S-A2 (25. 12. 2026)
+## 13. Implementační etapa S-B (25. 12. 2026)
 
-- **S-A1 (statický audit):** **HOTOVO** (`1f7dead`).
-- **S-A2 (regresní základ a výchozí měření M1–M5):** **HOTOVO** na větvi `feature/platform-modernization`. Změněn výhradně tento dokument (`docs/PLATFORM_MODERNIZATION.md`, revize 0.5); produkční kód, testy v repozitáři, verze, `main`, `artifacts/current` i ostrá data zůstávají **beze změny**. Dočasný měřicí harness je izolován mimo repozitář. Výsledky S-A2 jsou **autorské ověření**, nikoli nezávislé review.
-- **S-B, S-D1, S-D2:** **NOT STARTED** (čekají na nezávislé review S-A2 a schválení rozsahu S-B). **S-C:** **`DEFER`** (vynechán).
-- **Nejbližší krok:** nezávislé review výsledků S-A2 a schválení zahájení implementačního bloku **S-B** (`PLAT-F01` až `PLAT-F05` + cílené 2 položky `PLAT-F09`). Nezahajovat S-B bez výslovného souhlasu.
+### 13.1 Checkpoint S-B1 – Bezpečné ukončování (`PLAT-F01`) a správnost úloh (`PLAT-F04`)
+
+#### Implementované změny
+- **`PLAT-F01` – Nedestruktivní dvoufázové ukončování (`MainForm.ClosingAsync`, `ShellShutdown.cs`, `ShellComposition.cs`):**
+  - **Fáze A (kontrola a rozhodnutí před nevratným shutdownem):**
+    - Zjišťuje aktivní úlohy v `TaskService` (vč. rozlišení kritických zápisů `Backup V2` / `RecoveryLifecycle` podle `IsCriticalTask`), aktivní blokátory modulů (`Heritage`, `Prism`, `Synapse`, `Singularity`, `Nastavení`) a modální okna.
+    - Uživatel dostane srozumitelné volby podle skutečného stavu (`Počkat na dokončení a zavřít`, `Přerušit zrušitelné úlohy a zavřít` – nikdy u kritického zápisu, `Pokračovat v práci`).
+    - Zkontroluje neuložené koncepty a rozpracované editory **všech relevantních modulů** (`Mastermind`, `Heritage`, `Kalendář`) a bezpečně dosynchronizuje auto-save poznámky `Memoiru` (vč. připnuté nástěnky na Domů) i `Nastavení`.
+    - Rozhodnutí o uložení/zahození neuložených změn probíhá jednotně až po shromáždění všech dotčených editorů – odmítnutí v libovolném kroku nezahodí koncept jiného modulu ani nedeaktivuje `TaskService`.
+  - **Fáze B (řízené ukončení a opakovatelnost):**
+    - Odstraněn problematický 2s short-circuit (`await _tasks.StopAsync(...) && await _host.ShutdownAsync(...)`) v `MainForm.ClosingAsync`.
+    - Bezpečný kooperační režim „počkat na dokončení“ (`StartWaitForWorkThenClose`) nesmí blokovat okno ani při doběhu delším než 2 s a umožňuje pokračovat v práci nebo zavřít po dokončení.
+    - Zaručený reset `_closing = false` a `Enabled = true` při odmítnutí i timeoutu zajišťuje funkční opakovaný pokus o `Close()`.
+    - Zavedena přilnavá stavová zpráva (`ShowStickyNotice` / `ClearStickyNotice`), kterou nepřepisuje 150ms časovač `RefreshStatus()`.
+    - Zachována kompatibilita System Tray (`ExitFromTray`) i ochrany `Backup V2` / `Restore`.
+- **`PLAT-F04` – Přechod Prismu a Singularity na `ITaskService.StartTracked`:**
+  - `src/Modules/ArchiveTool/UI/ArchiveToolWorkspace.cs` (+ `Compress.cs`, `Extract.cs`, `Verify.cs`, `Browse.cs`): `RunJobAsync<T>` převedeno z `_tasks.Start` + vnořeného `Task.Run` na `_tasks.StartTracked` bez redundantního `Task.Run`, s přesnou klasifikací výsledku (`ClassifySingleResult`, `ClassifyBatchResults`, `ClassifyVerifyResults` – `Completed` po již publikovaném výstupu i při pozdním zrušení, `Canceled` při zrušení před publikací, `Failed` při selhání).
+  - `src/Modules/ImageConverter/ImageConverter.Module/ImageBatchTaskService.cs` a `WorkspaceJobs.cs`: převedeno na `_tasks.StartTracked` s klasifikací dávkových výsledků (`Completed` / `Canceled` / `Failed`) bez dodatečného přepsání dokončených výstupů na `Canceled`.
+- **Kontrakty a verze:** `RadimHub.Contracts` beze změny (`ModuleApi.Version` zachována), verze komponent nezměněny.
+
+#### Autorské ověření S-B1 (Release `win-x64`, izolované syntetické profily)
+| Sada | Výsledek | Rozsah |
+| --- | --- | --- |
+| `RadimHub.Tests --plat-sb1` | **PASS (9/9)** | Běžné zavření + zrušení; souběžné úlohy Prism/Singularity (čekání i zrušení); kritický zápis Backup V2 (zákaz nuceného přerušení); úloha > 2 s + korektní opakované zavření; přilnavá hláška proti 150ms timeru (400 ms); kombinace dvou neuložených editorů bez ztráty při odmítnutí; System Tray; reálný `StartTracked` Singularity ZIP (dokončení, pozdní zrušení po commitu, zrušení předem, selhání); reálný `StartTracked` Prism batch (dokončení, selhání, zrušení) |
+| `RadimHub.Tests` (výchozí headless) | **PASS (81/81)** | Plná regrese Core, Lifecycle, Backup V2, Restore, Storage, Scheduler, TaskService |
+| `RadimHub.ImageBatch.Tests` | **PASS (42/42)** | Regrese dávkového zpracování Prismu včetně C3 `TaskService` zrušení a rollbacku |
+| Interaktivní manuální GUI dialogy ve sdílené relaci | **NOT RUN** | Ověřeno deterministicky bez převzetí fokusu přes testovací seamy `ShutdownPlan` v izolovaném okně (`Opacity = 0, ShowInTaskbar = false`) |
+
+---
+
+## 14. Stav předání – po S-B1 (25. 12. 2026)
+
+- **S-A1 (`1f7dead`), S-A2 (`0081d18`):** **HOTOVO**.
+- **S-B1 (`PLAT-F01`, `PLAT-F04`):** **HOTOVO** na větvi `feature/platform-modernization` (autorské ověření).
+- **S-B2 (`PLAT-F02`), S-B3 (`PLAT-F03`, `PLAT-F05`, `PLAT-F09`):** **V REALIZACI** v rámci schváleného bloku S-B.
+- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED**.
