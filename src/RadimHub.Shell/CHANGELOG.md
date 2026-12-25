@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 1.0.1 – 2026-12-25
+
+- **Heritage 1.5.0 (`HER-142-01`, varianta A):** odpojeno přímé spouštění Backup V2 z modulu Heritage (`archivist.ArchiveCatalogs`) tak, aby zálohování katalogů Heritage spouštěl výhradně Shell a Heritage zálohoval jen galerii médií. Do `V2Live.Heritage` přidána pouze read-only metoda `FindLatestArchiveAsync` pro diagnostiku stáří poslední katalogové zálohy v Backup V2; ochrana starších připnutých R4 `v1` archivů a formát Backup V2 zůstávají beze změny.
+
 ## 1.0.0 – 2026-12-25
 
 Milník modernizace platformy RadimNexus (etapa 3 / RH-010 / PLAT):

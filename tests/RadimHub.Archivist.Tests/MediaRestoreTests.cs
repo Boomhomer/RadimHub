@@ -359,7 +359,7 @@ internal static partial class Program
         string tree = targets[snapshot.Place(snapshot.Catalogs.Single(c => c.Id == first).Root!).Tree];
         Equal((tree, Path.Combine(tree, "dopisy"), null), (restarted.MediaFolder("K"), restarted.MediaFolder("Dopisy"), restarted.MediaFolder("Bez médií")), "the new folders");
         Equal("C", File.ReadAllText(Path.Combine(restarted.MediaFolder("L")!, "c.jpg")), "a link works");
-        Check(MediaRestore.Pending(restarted) == null && CatalogSnapshot.OfStore(second.Profile).Fingerprint == snapshot.CatalogBackup.Fingerprint, "closed, with the fingerprint of the archive");
+        Check(MediaRestore.Pending(restarted) == null && CatalogSnapshot.OfStore(second.Profile).Fingerprint == snapshot.CatalogBackup!.Fingerprint, "closed, with the fingerprint of the archive");
         Refused("nothingToConnect", () => MediaConnection.Check(restarted));
     }
 

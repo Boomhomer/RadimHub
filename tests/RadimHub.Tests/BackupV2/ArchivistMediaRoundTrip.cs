@@ -45,7 +45,7 @@ internal static partial class BackupLab
                 }
             var plan = MediaBackup.Prepare(store, repository, archive);
             snapshot = MediaBackup.Run(store, plan, plan.Id, false).Snapshot;
-            Require(snapshot is { Complete: true, Files.Count: 3 } && snapshot.CatalogBackup.BackupId == Identity(archive)!.BackupId, "úplná záloha médií");
+            Require(snapshot is { Complete: true, Files.Count: 3 } && snapshot.CatalogBackup!.BackupId == Identity(archive)!.BackupId, "úplná záloha médií");
             // The next state of both. The earlier pair stays whole, and its archive does not fit the newer one.
             store.Commit(open, c => c.Items.First().Set("title", "Novější"));
             File.WriteAllText(Path.Combine(photos, "P000001_front.jpg"), "synthetic newer");
@@ -82,7 +82,7 @@ internal static partial class BackupLab
         var back = reopened.Open("Sbírka");
         Require(reopened.MediaFolder("Sbírka") == restored && MediaRestore.Pending(reopened) == null && back.Catalog.Items.First().Title == "A", "připojení");
         Require(MediaSlot.Declared(back.Catalog).All(slot => File.Exists(Path.Combine(restored, slot.Path!))), "vazby vedou na soubory");
-        Require(CatalogSnapshot.OfStore(destination.Paths.ModuleDirectory(ArchivistModule.Id)).Fingerprint == snapshot.CatalogBackup.Fingerprint, "shodný otisk");
+        Require(CatalogSnapshot.OfStore(destination.Paths.ModuleDirectory(ArchivistModule.Id)).Fingerprint == snapshot.CatalogBackup!.Fingerprint, "shodný otisk");
         Require(Directory.GetFiles(restored, "*", SearchOption.AllDirectories).All(f => File.GetLastWriteTimeUtc(f) == new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc)), "časy");
         Require(Tree(repository) == stored && MediaBackup.Verify(store, repository).Healthy, "úložiště zůstalo beze změny a v pořádku");
     }
@@ -141,8 +141,8 @@ internal static partial class BackupLab
         MediaSnapshot[] snapshots;
         using (var open = MediaRepository.Open(repository)) snapshots = [.. open.Snapshots().Select(s => s.Snapshot ?? throw new InvalidDataException(s.Problem))];
         var files = Directory.GetFiles(archives, "RadimNexus-Archivist-*.rhbackup", SearchOption.AllDirectories).ToDictionary(f => Identity(f)!.BackupId);
-        var pairs = snapshots.Where(s => s.Complete && files.ContainsKey(s.CatalogBackup.BackupId)).ToArray();
-        Require(pairs.Length >= 2 && pairs.All(s => Identity(files[s.CatalogBackup.BackupId])!.Snapshot.Fingerprint == s.CatalogBackup.Fingerprint), $"dřívější dvojice záloh: {pairs.Length} z {snapshots.Length}");
+        var pairs = snapshots.Where(s => s.Complete && s.CatalogBackup != null && files.ContainsKey(s.CatalogBackup.BackupId)).ToArray();
+        Require(pairs.Length >= 2 && pairs.All(s => Identity(files[s.CatalogBackup!.BackupId])!.Snapshot.Fingerprint == s.CatalogBackup!.Fingerprint), $"dřívější dvojice záloh: {pairs.Length} z {snapshots.Length}");
         using (var shell = new LiveShell(upgraded))
         {
             string archive = Pumped(() => Task.Run(() => shell.V2.ArchiveCatalogsAsync(archives, CancellationToken.None)));
@@ -155,7 +155,7 @@ internal static partial class BackupLab
         Seed(other, "Ponechat Calendar", HubTheme.Dark);
         var target = new CatalogStore(otherModule);
         var pair = pairs[0];
-        string old = files[pair.CatalogBackup.BackupId];
+        string old = files[pair.CatalogBackup!.BackupId];
         using (var shell = new LiveShell(other))
         {
             var plan = MediaRestore.Prepare(target, repository, pair.Id, pair.Trees.ToDictionary(t => t.Id, _ => restored), old);
@@ -166,7 +166,7 @@ internal static partial class BackupLab
         var connection = MediaConnection.Check(reopened);
         Require(connection.Problems.Count == 0, "kontrola před připojením: " + string.Join(", ", connection.Problems));
         MediaConnection.Connect(reopened, connection);
-        Require(CatalogSnapshot.OfStore(otherModule).Fingerprint == pair.CatalogBackup.Fingerprint && reopened.MediaFolder("Sbírka") == restored && MediaRestore.Pending(reopened) == null, "obnovený katalog a připojená média");
+        Require(CatalogSnapshot.OfStore(otherModule).Fingerprint == pair.CatalogBackup!.Fingerprint && reopened.MediaFolder("Sbírka") == restored && MediaRestore.Pending(reopened) == null, "obnovený katalog a připojená média");
         Require(Tree(photos) == originals, "originály beze změny");
     }
 }

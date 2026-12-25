@@ -166,8 +166,9 @@ internal sealed class ShellComposition
             SaveMemoir = memoir.SaveForBackup,
             CalendarDraft = () => kalendar.HasUnsavedNote
         };
-        archivist.ArchiveCatalogs = v2.ArchiveCatalogsAsync; // AR-07B: fallback for manual archive creation
-        archivist.CatalogBackups = v2; // HER-13-02: automatic Shell Backup V2 pairing & retention pin protection
+        // HER-142-01: Heritage never triggers Shell Backup V2 (ArchiveCatalogs stays null); CatalogBackups is used
+        // read-only for backup age diagnostics and legacy v1 R4 archive lookup.
+        archivist.CatalogBackups = v2;
         scheduler.Managed = () => v2.CheckScheduledAsync(() => Lifecycle.CanRestore);
         var adapters = new SettingsAdapters([], Synthetic: false)
         {

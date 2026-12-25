@@ -26,7 +26,6 @@ internal sealed partial class ArchivistWorkspace
 
     private void BuildMediaBackup(SettingsView page)
     {
-        page.ModeChosen += mode => _ = ChooseModeAsync(mode);
         page.ChooseRepository.Click += (_, _) => _ = ChooseRepositoryAsync();
         page.BackUp.Click += (_, _) => _ = BackUpMediaAsync();
         page.Verify.Click += (_, _) => _ = VerifyMediaAsync();
@@ -74,16 +73,6 @@ internal sealed partial class ArchivistWorkspace
         return !failed;
     }
 
-    /// <summary>The choice only is stored. Nothing is copied, moved or deleted by it.</summary>
-    internal async Task ChooseModeAsync(MediaBackupMode mode)
-    {
-        var chosen = _store.MediaBackup;
-        if (!MediaBlocked)
-            if (mode == MediaBackupMode.CatalogAndMedia && chosen.Folder == null) { await ChooseRepositoryAsync(); return; }
-            else if (!_store.SetMediaBackup(chosen with { Mode = mode })) ShowNotice("Nastavení se nepodařilo uložit. Platí dosavadní volba.");
-        ShowMediaSettings();
-    }
-
     internal async Task ChooseRepositoryAsync()
     {
         string? folder = null;
@@ -94,60 +83,42 @@ internal sealed partial class ArchivistWorkspace
         }
         RepositoryLook? look = null;
         string? problem = null;
-        if (folder == null || !await RunMedia("Kontrola úložiště médií", "Kontroluji vybranou složku", (_, _) => (MediaRepository.Look(folder), MediaStatus.RepositoryProblem(_store, folder)), found => { (look, problem) = found; return null; }, () => "Přerušeno, nastavení se nezměnilo.")) { ShowMediaSettings(); return; }
+        if (folder == null || !await RunMedia("Kontrola úložiště galerie", "Kontroluji vybranou složku", (_, _) => (MediaRepository.Look(folder), MediaStatus.RepositoryProblem(_store, folder)), found => { (look, problem) = found; return null; }, () => "Přerušeno, nastavení se nezměnilo.")) { ShowMediaSettings(); return; }
         if (problem == null && look!.State is not (RepositoryState.Empty or RepositoryState.Ready)) problem = MediaText.Refusal(look.State);
         if (problem != null) { SettingsPage.ShowRunning(MediaSaid = problem, busy: false, error: true); ShowMediaSettings(); return; }
         string where = look!.Folder!;
         bool ready = look.State == RepositoryState.Ready;
-        if (_frozen || !Confirm("Úložiště médií", ready ? "Připojit existující úložiště" : "Založit úložiště v prázdné složce", ready
+        if (_frozen || !Confirm("Úložiště záloh galerie", ready ? "Připojit existující úložiště" : "Založit úložiště v prázdné složce", ready
                 ? [where, $"Úložiště založené {MediaText.When(look.CreatedUtc!.Value)} se jen připojí. Jeho zálohy zůstanou, i když vznikly na jiném počítači."]
-                : [where, "Heritage v ní založí vlastní strukturu. Zálohu potom spustíte sami, teď se nic nekopíruje."], MediaText.NotEncrypted, ready ? "Připojit" : "Založit", destructive: false)) { ShowMediaSettings(); return; }
-        await RunMedia("Úložiště médií", ready ? "Připojuji úložiště" : "Zakládám úložiště", (_, _) =>
+                : [where, "Heritage v ní založí vlastní strukturu pro originální obrázky (galerii). Katalog se sem nezálohuje."], MediaText.NotEncrypted, ready ? "Připojit" : "Založit", destructive: false)) { ShowMediaSettings(); return; }
+        await RunMedia("Úložiště galerie", ready ? "Připojuji úložiště" : "Zakládám úložiště", (_, _) =>
         {
             if (!ready) MediaRepository.Create(where).Dispose();
-            return _store.SetMediaBackup(new(MediaBackupMode.CatalogAndMedia, where)) ? true : throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní volba.");
-        }, _ => ready ? "Úložiště je připojené." : "Úložiště je založené. Zálohu spustíte tlačítkem Zálohovat média.", () => "Přerušeno, nastavení se nezměnilo.");
+            return _store.SetMediaBackupFolder(where) ? true : throw new MigrationException("settingsFailed", "Nastavení se nepodařilo uložit. Platí dosavadní volba.");
+        }, _ => ready ? "Úložiště galerie je připojené." : "Úložiště galerie je založené. Zálohu spustíte tlačítkem Zálohovat galerii.", () => "Přerušeno, nastavení se nezměnilo.");
     }
 
     internal async Task BackUpMediaAsync()
     {
-        if (MediaBlocked || _store.MediaBackup is not { Mode: MediaBackupMode.CatalogAndMedia, Folder: { } repository } || !await LeaveDraft() || MediaBlocked) return;
-        if (_remember.Enabled) SaveLook(); // a late note of the gallery would change the catalogues during the backup
+        if (MediaBlocked || _store.MediaBackupFolder is not { } repository || !await LeaveDraft() || MediaBlocked) return;
+        if (_remember.Enabled) SaveLook();
         MediaPlan plan;
         bool incomplete;
-        var bridge = CatalogBackups;
-        using (var dialog = new MediaBackupDialog(_look, _store, _mediaWork, repository, ArchiveCatalogs, PickFolder ?? AskArchiveFolder, PickArchive ?? AskArchive, bridge))
+        using (var dialog = new MediaBackupDialog(_look, _store, _mediaWork, repository, CatalogBackups))
         {
             if (Ask(dialog) != DialogResult.OK || dialog.Plan is not { } shown) { ShowMediaSettings(); return; }
             (plan, incomplete) = (shown, dialog.AcceptIncomplete);
         }
-        await RunMedia("Záloha médií", "Zálohuji média", (token, progress) =>
-        {
-            var effectivePlan = plan;
-            if (effectivePlan.NeedsCatalogBackup)
-            {
-                if (bridge == null) throw new MigrationException("notPaired", "Nejprve je potřeba vytvořit katalogovou zálohu v RadimNexusu.");
-                progress.Report(new("Vytvářím katalogovou zálohu v RadimNexusu", 0, 0, 0, 0));
-                var created = bridge.CreateCatalogArchiveAsync(token).GetAwaiter().GetResult();
-                if (!string.Equals(created.Fingerprint, effectivePlan.CatalogBackup.Fingerprint, StringComparison.Ordinal))
-                    throw new MigrationException("notPaired", "Katalog se od přípravy náhledu změnil. Zálohu médií spusťte znovu.");
-                effectivePlan = MediaBackup.Prepare(_store, repository, created.ArchivePath, effectivePlan.ReadEverything, progress, token);
-                if (!effectivePlan.Complete && !incomplete)
-                    throw new MigrationException("incomplete", "Stav souborů se od náhledu změnil a záloha by nebyla úplná. Spusťte ji znovu.");
-            }
-            if (bridge != null)
-            {
-                progress.Report(new("Chráním spárovanou katalogovou zálohu", 0, 0, 0, 0));
-                bridge.ProtectArchiveAsync(effectivePlan.CatalogBackup.BackupId, token).GetAwaiter().GetResult();
-            }
-            return MediaBackup.Run(_store, effectivePlan, effectivePlan.Id, incomplete, progress, token);
-        }, MediaText.Done,
-            () => "Záloha médií byla přerušena a nevznikla. Předchozí zálohy zůstaly beze změny.");
+        // HER-142-01: strictly independent gallery backup – never invokes Shell Backup V2 or creates any .rhbackup archive.
+        await RunMedia("Záloha galerie", "Zálohuji originály galerie", (token, progress) =>
+            MediaBackup.Run(_store, plan, plan.Id, incomplete, progress, token),
+            MediaText.Done,
+            () => "Záloha galerie byla přerušena a nevznikla. Předchozí zálohy zůstaly beze změny.");
     }
 
     internal async Task VerifyMediaAsync()
     {
-        if (MediaBlocked || _store.MediaBackup.Folder is not { } repository) return;
+        if (MediaBlocked || _store.MediaBackupFolder is not { } repository) return;
         if (!Confirm("Ověřit úložiště", "Přečíst a ověřit celý obsah úložiště?", ["Heritage přečte všechny záznamy záloh a každý uložený objekt jednou a porovná ho s jeho SHA-256. U velkého úložiště nebo v síti to může trvat dlouho.",
             "Zálohovat do úložiště mezitím nepůjde, s katalogy pracovat můžete."], "Ověření nic neopravuje ani nemaže.", "Ověřit", destructive: false)) return;
         RepositoryCheck? check = null;
@@ -190,7 +161,38 @@ internal sealed partial class ArchivistWorkspace
             return $"Obrázky jsou obnovené: {MediaText.Files(done.Files)}, {MediaText.Size(done.Bytes)}." + (!done.StateSaved ? " " + MediaText.RestoreNotNoted : done.Coordinated ? " Teď obnovte katalogy v Nastavení RadimNexusu a po restartu potvrďte Připojit." : "")
                 + (done.InexactTimes > 0 ? $" Přesný původní čas nemá: {MediaText.Files(done.InexactTimes)}." : "") + (done.Foreign.Count > 0 ? $" Cizích souborů v cíli: {done.Foreign.Count}." : "");
         }, () => MediaText.RestoreStopped(MediaRestore.Pending(_store)), done => !done.StateSaved);
-        if (result != null) Report("Obnova médií", MediaText.Done(result, archive));
+        if (result != null)
+        {
+            if (!result.Coordinated && result.StateSaved && result.Targets.Count > 0 && !IsDisposed && !Blocked && _place == Place.Settings)
+            {
+                using var doneDialog = new MediaReportDialog(_look, "Obnova galerie", MediaText.Done(result, archive), "Ověřit a připojit…", allowed: true);
+                if (Ask(doneDialog) == DialogResult.OK)
+                    await ConnectStandaloneRestoreAsync(result);
+            }
+            else
+            {
+                Report("Obnova galerie", MediaText.Done(result, archive));
+            }
+        }
+    }
+
+    /// <summary>HER-142-01 (req #6): verifies restored files against current catalogue links and connects only when every link matches.</summary>
+    internal async Task ConnectStandaloneRestoreAsync(MediaRestoreResult result)
+    {
+        if (MediaBlocked || IsDisposed) return;
+        var targets = result.Targets.ToDictionary(t => t.Root, t => t.Folder, StringComparer.Ordinal);
+        MediaConnection? connection = null;
+        if (!await RunMedia("Kontrola obnovených médií", "Kontroluji shodu obnovených souborů s katalogy",
+                (token, progress) => MediaConnection.CheckStandalone(_store, result.Snapshot, targets, progress, token),
+                found => { connection = found; return null; },
+                () => "Kontrola byla přerušena, nic se nepřipojilo.") || IsDisposed || Blocked || connection == null) return;
+        using (var dialog = new MediaReportDialog(_look, "Připojit obnovená média", MediaText.Connection(connection, standalone: true), "Připojit", connection.Problems.Count == 0))
+            if (Ask(dialog) != DialogResult.OK) return;
+        if (!await RunMedia("Připojení obnovených médií", "Připojuji složky", (token, _) => { MediaConnection.ConnectStandalone(_store, connection, token); return true; },
+                _ => "Katalogy teď používají obnovené složky médií.", () => "Přerušeno, nic se nepřipojilo.") || IsDisposed) return;
+        _thumbs?.ClearMemory();
+        _gallery.Invalidate();
+        if (_place == Place.Settings) ShowSettings();
     }
 
     /// <summary>Goes on with a restore that did not end, or connects the folders of a coordinated one.</summary>

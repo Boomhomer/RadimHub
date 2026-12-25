@@ -128,4 +128,54 @@ internal sealed partial class V2Live : ICatalogBackupBridge
 
         return null;
     }
+
+    public async Task<CatalogBackupMatch?> FindLatestArchiveAsync(CancellationToken token = default)
+    {
+        CatalogBackupMatch? best = null;
+
+        // 1. Inspect managed automatic backups (newest first, read-only).
+        if (Directory.Exists(Managed))
+        {
+            try
+            {
+                var state = new AutomaticBackups(Engine, Managed).InspectManaged(Profile);
+                foreach (var item in state.Backups
+                    .Where(b => b.Complete && b.Format == 2 && b.Payloads.Any(p => p.Id.Equals(ArchivistModule.Id, StringComparison.OrdinalIgnoreCase)))
+                    .OrderByDescending(b => b.PublishedUtc ?? DateTimeOffset.MinValue))
+                {
+                    token.ThrowIfCancellationRequested();
+                    string path = Path.Combine(Managed, item.Name);
+                    if (!File.Exists(path)) continue;
+                    try
+                    {
+                        var archived = await ArchivedCatalogs.ReadAsync(path, token).ConfigureAwait(false);
+                        if (archived != null && (best == null || archived.CreatedUtc > best.CreatedUtc))
+                            best = new(archived.BackupId, path, archived.CreatedUtc, archived.Snapshot.Fingerprint, IsManaged: true, IsPinned: item.Pinned);
+                        if (best != null) break; // sorted newest first
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception) { }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }
+        }
+
+        // 2. Inspect manual/published V2 archives (newest first, read-only).
+        foreach (string path in Published.Reverse())
+        {
+            token.ThrowIfCancellationRequested();
+            if (!File.Exists(path)) continue;
+            try
+            {
+                var archived = await ArchivedCatalogs.ReadAsync(path, token).ConfigureAwait(false);
+                if (archived != null && (best == null || archived.CreatedUtc > best.CreatedUtc))
+                    best = new(archived.BackupId, path, archived.CreatedUtc, archived.Snapshot.Fingerprint, IsManaged: false, IsPinned: true);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }
+        }
+
+        return best;
+    }
 }

@@ -177,7 +177,13 @@ public sealed class CatalogStore
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>R4: the mode of the media backup on this computer. A new profile starts with the catalogue only.</summary>
+    /// <summary>HER-142-01: configured gallery backup repository folder on this computer, ignoring any removed legacy mode flag.</summary>
+    public string? MediaBackupFolder => _settings.MediaBackupFolder;
+
+    /// <summary>HER-142-01: remembers the gallery backup repository folder without touching any files or catalogues.</summary>
+    public bool SetMediaBackupFolder(string? folder) => _settings.SetMediaBackupFolder(folder);
+
+    /// <summary>Legacy R4 settings view kept for compatibility; UI uses <see cref="MediaBackupFolder"/> directly.</summary>
     public MediaBackupSettings MediaBackup => _settings.MediaBackup;
 
     /// <summary>Remembers the choice. It starts nothing and neither copies, moves nor removes anything, see <see cref="MediaBackup"/>.</summary>

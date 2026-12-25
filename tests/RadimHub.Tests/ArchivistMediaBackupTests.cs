@@ -59,13 +59,13 @@ internal static partial class ArchivistTests
     private static string Saved(Form dialog) => ((MediaReportDialog)dialog).View.Report.ToString();
     private static void Examine(MediaRestoreDialog dialog) { var check = dialog.Check(); Pump(() => check.IsCompleted); }
 
-    /// <summary>The way through the dialog of the backup: a fresh archive in a folder, the preview and the confirmation.</summary>
+    /// <summary>The way through the independent gallery backup dialog (HER-142-01): preview and confirmation.</summary>
     private static Action<Form> TakeBackup(Session session, string folder, Action<MediaBackupDialog>? look = null) => form =>
     {
+        _ = (session, folder);
         var dialog = (MediaBackupDialog)form;
-        var made = dialog.Create(session.View.ArchiveCatalogs!, folder);
-        Pump(() => made.IsCompleted);
-        Check(dialog.Plan != null, "no plan: " + dialog.StatusText);
+        Pump(() => !dialog.Working && dialog.Plan != null);
+        Check(dialog.Plan != null && dialog.Plan.IsIndependent, "no independent plan: " + dialog.StatusText);
         look?.Invoke(dialog);
         Find<FluentButton>(dialog, "ArchivistMediaBackupRun").PerformClick();
     };
@@ -83,7 +83,7 @@ internal static partial class ArchivistTests
             photos = MediaSample(env, session);
             originals = Snapshot(photos);
             var page = OpenSettings(session);
-            Check(Said(page, "Mode") == "Jen katalog (výchozí)" && !page.BackUp.Visible && Said(page, "ModeNote").Contains("nezálohuje", StringComparison.Ordinal), "C: " + page.All);
+            Check(!All(page).Any(c => c.Name == "ArchivistSettingsMode") && !page.BackUp.Visible && Said(page, "ModeNote").Contains("pouze originální obrázky", StringComparison.Ordinal), "Initial: " + page.All);
 
             // Where a repository must not be: nothing is stored and nothing is written there.
             foreach (var (folder, reason) in new[] { (foreign, "jiné soubory"), (Path.Combine(photos, "Praha"), "překrývat se složkou originálů"), (env.Module, "v datech programu") })
@@ -91,29 +91,29 @@ internal static partial class ArchivistTests
                 string before = Snapshot(folder);
                 view.PickFolder = _ => folder;
                 Dialogs(session);
-                Act(session, view.ChooseModeAsync(MediaBackupMode.CatalogAndMedia));
-                Check(view.MediaSaid!.Contains(reason, StringComparison.Ordinal) && view.Store.MediaBackup == MediaBackupSettings.Default && Snapshot(folder) == before, $"{folder}: {view.MediaSaid}");
+                Act(session, view.ChooseRepositoryAsync());
+                Check(view.MediaSaid!.Contains(reason, StringComparison.Ordinal) && view.Store.MediaBackupFolder == null && Snapshot(folder) == before, $"{folder}: {view.MediaSaid}");
             }
-            // Refusing the question changes nothing either, not even the shown mode.
+            // Refusing the question changes nothing either.
             view.PickFolder = _ => repository;
             Dialogs(session, Press("ArchivistConfirmCancel"));
-            Act(session, view.ChooseModeAsync(MediaBackupMode.CatalogAndMedia));
-            Check(!Directory.EnumerateFileSystemEntries(repository).Any() && Said(page, "Mode").StartsWith("Jen katalog", StringComparison.Ordinal), "refused");
+            Act(session, view.ChooseRepositoryAsync());
+            Check(!Directory.EnumerateFileSystemEntries(repository).Any() && view.Store.MediaBackupFolder == null, "refused");
             Dialogs(session, Press("ArchivistConfirmOk"));
-            Act(session, view.ChooseModeAsync(MediaBackupMode.CatalogAndMedia));
-            Check(Said(page, "Mode") == "Katalog a média" && Said(page, "RepositoryState").StartsWith("Dostupné", StringComparison.Ordinal) && Said(page, "LastComplete") == "Nikdy" && Said(page, "Checked").StartsWith("Ještě neproběhlo", StringComparison.Ordinal), page.All);
-            Check(Said(page, "ModeNote").Contains("Automatický plán", StringComparison.Ordinal) && Said(page, "ModeNote").Contains("není šifrovaný", StringComparison.Ordinal), page.All);
+            Act(session, view.ChooseRepositoryAsync());
+            Check(view.Store.MediaBackupFolder == repository && Said(page, "RepositoryState").StartsWith("Dostupné", StringComparison.Ordinal) && Said(page, "LastComplete") == "Nikdy" && Said(page, "Checked").StartsWith("Ještě neproběhlo", StringComparison.Ordinal), page.All);
+            Check(Said(page, "ModeNote").Contains("Backup V2", StringComparison.Ordinal) && Said(page, "ModeNote").Contains("není šifrovaný", StringComparison.Ordinal), page.All);
 
-            // The first backup with a fresh archive of the catalogues, and the second one that writes no content.
+            // Independent gallery backup without creating any .rhbackup archive, and repeated backup writing 0 new objects.
             Dialogs(session, TakeBackup(session, archives, dialog =>
             {
                 string text = dialog.Summary.ToString();
-                Check(dialog.Plan!.Complete && text.Contains("Z toho nespárované", StringComparison.Ordinal) && text.Contains("Volné místo", StringComparison.Ordinal) && text.Contains("není šifrovaný", StringComparison.Ordinal), text);
+                Check(dialog.Plan!.Complete && dialog.Plan.IsIndependent && text.Contains("Z toho nespárované", StringComparison.Ordinal) && text.Contains("Volné místo", StringComparison.Ordinal) && text.Contains("není šifrovaný", StringComparison.Ordinal), text);
             }));
             Act(session, view.BackUpMediaAsync());
             Check(view.MediaSaid!.StartsWith("Záloha médií je hotová", StringComparison.Ordinal) && Said(page, "LastComplete").Contains("5 souborů", StringComparison.Ordinal), view.MediaSaid + page.All);
-            firstArchive = Directory.GetFiles(archives, "*.rhbackup", SearchOption.AllDirectories).Single();
-            Check(Said(page, "Paired").Contains(firstArchive, StringComparison.Ordinal) && Said(page, "LastIncomplete") == "Žádná", page.All);
+            Check(Directory.GetFiles(archives, "*.rhbackup", SearchOption.AllDirectories).Length == 0, "Independent gallery backup must not create any .rhbackup archive");
+            Check(Said(page, "LastIncomplete") == "Žádná", page.All);
             Check(Snapshot(photos) == originals, "the originals changed");
             Dialogs(session, TakeBackup(session, archives));
             Act(session, view.BackUpMediaAsync());
@@ -134,22 +134,12 @@ internal static partial class ArchivistTests
             File.WriteAllBytes(lost, kept);
             File.SetLastWriteTimeUtc(lost, Taken);
 
-            // A change of the mode deletes nothing and leaves the history and the restore at hand.
-            string stored = Snapshot(repository);
-            Act(session, view.ChooseModeAsync(MediaBackupMode.CatalogOnly));
-            Check(Snapshot(repository) == stored && !page.BackUp.Enabled && page.RestoreMedia.Enabled && page.Verify.Enabled && Said(page, "LastComplete") == complete, "C again: " + page.All);
-            Act(session, view.ChooseModeAsync(MediaBackupMode.CatalogAndMedia));
-            Check(Snapshot(repository) == stored && page.BackUp.Enabled, "B again");
-
-            // A repository that went away, and an archive that went away: nothing of it is shown as a success.
+            // A repository that went away: nothing of it is shown as a success.
             Directory.Move(repository, repository + " x");
             view.Navigate(ArchivistWorkspace.Place.Catalog); OpenSettings(session); Pump(() => !page.ReadingMedia);
             Check(Said(page, "RepositoryState").StartsWith("Teď není dostupné", StringComparison.Ordinal) && Said(page, "LastComplete") == "Teď nejde zjistit." && !page.BackUp.Enabled && !page.RestoreMedia.Enabled, page.All);
             Directory.Move(repository + " x", repository);
-            Directory.Move(archives, archives + " x");
-            view.Navigate(ArchivistWorkspace.Place.Catalog); OpenSettings(session); Pump(() => !page.ReadingMedia);
-            Check(Said(page, "Paired").StartsWith("Chybí odpovídající katalogová záloha", StringComparison.Ordinal) && Find<Label>(page, "ArchivistSettingsPaired").Tag is true && Said(page, "LastComplete") == complete, page.All);
-            Directory.Move(archives + " x", archives);
+            firstArchive = "";
         }
 
         // Another session: the check, then a restore from the history.
@@ -409,8 +399,8 @@ internal static partial class ArchivistTests
                     if (state != "zaloha") continue;
                     Dialogs(session, form =>
                     {
-                        var work = ((MediaBackupDialog)form).Analyze(Directory.GetFiles(archives, "*.rhbackup", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Last());
-                        Pump(() => work.IsCompleted);
+                        var dlg = (MediaBackupDialog)form;
+                        Pump(() => !dlg.Working && dlg.Plan != null);
                         Inspect(form, "zaloha", look);
                         Find<FluentButton>(form, "ArchivistMediaBackupCancel").PerformClick();
                     });

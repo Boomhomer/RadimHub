@@ -49,21 +49,22 @@ public sealed record MediaStatus(RepositoryLook Look, IReadOnlyList<SnapshotEntr
     /// </summary>
     public static string? FindArchive(CatalogStore store, MediaSnapshot snapshot, ICatalogBackupBridge? bridge, CancellationToken token = default)
     {
-        foreach (string? place in (string?[])[store.Local.MediaArchive(snapshot.CatalogBackup.BackupId), snapshot.CatalogBackup.HintPath])
+        if (snapshot.CatalogBackup is not { } paired) return null;
+        foreach (string? place in (string?[])[store.Local.MediaArchive(paired.BackupId), paired.HintPath])
         {
             // The path in a manifest may come from another computer; only a place on a drive of this one is looked at.
             if (place is not { Length: > 2 } || place[1] != ':' || !Path.IsPathFullyQualified(place) || !File.Exists(place)) continue;
-            try { if (snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(place, token))) return place; }
+            try { if (paired.Matches(MediaBackup.ReadArchive(place, token))) return place; }
             catch (MigrationException) { }
         }
         if (bridge != null)
         {
             try
             {
-                var found = bridge.FindArchiveByIdAsync(snapshot.CatalogBackup.BackupId, snapshot.CatalogBackup.Fingerprint, token).GetAwaiter().GetResult();
-                if (found != null && File.Exists(found.ArchivePath) && snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(found.ArchivePath, token)))
+                var found = bridge.FindArchiveByIdAsync(paired.BackupId, paired.Fingerprint, token).GetAwaiter().GetResult();
+                if (found != null && File.Exists(found.ArchivePath) && paired.Matches(MediaBackup.ReadArchive(found.ArchivePath, token)))
                 {
-                    store.Local.SetMediaArchive(snapshot.CatalogBackup.BackupId, found.ArchivePath);
+                    store.Local.SetMediaArchive(paired.BackupId, found.ArchivePath);
                     return found.ArchivePath;
                 }
             }
@@ -76,7 +77,8 @@ public sealed record MediaStatus(RepositoryLook Look, IReadOnlyList<SnapshotEntr
     /// <summary>An archive that the user found. It is remembered only when it really belongs to the snapshot.</summary>
     public static void RememberArchive(CatalogStore store, MediaSnapshot snapshot, string path, CancellationToken token = default)
     {
-        if (!snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(path, token))) throw new MigrationException("notPaired", "Vybraná katalogová záloha k těmto obrázkům nepatří. Vyberte tu, se kterou záloha médií vznikla.");
-        store.Local.SetMediaArchive(snapshot.CatalogBackup.BackupId, path);
+        if (snapshot.CatalogBackup is not { } paired || !paired.Matches(MediaBackup.ReadArchive(path, token)))
+            throw new MigrationException("notPaired", "Vybraná katalogová záloha k těmto obrázkům nepatří. Vyberte tu, se kterou záloha médií vznikla.");
+        store.Local.SetMediaArchive(paired.BackupId, path);
     }
 }

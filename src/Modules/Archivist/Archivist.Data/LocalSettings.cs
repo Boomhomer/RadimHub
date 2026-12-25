@@ -93,7 +93,13 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     internal string? Last => StrictJson.Text(Read()["catalog"]);
     internal bool Remember(string name) => Last == name || Write(note => note["catalog"] = name);
 
-    /// <summary>Anything that is not exactly a known choice means the default, so damage can never switch the media backup on.</summary>
+    /// <summary>
+    /// HER-142-01 (req #8): reads the configured media backup folder while safely ignoring any legacy "mode" value
+    /// ("catalogOnly", "catalogAndMedia", or unknown) without crashing or losing other settings.
+    /// </summary>
+    internal string? MediaBackupFolder => StrictJson.Text((Read()["mediaBackup"] as JsonObject)?["folder"]) is { } path && Path.IsPathFullyQualified(path) ? path : null;
+
+    /// <summary>Legacy-compatible view: when a valid folder is configured, reports it regardless of removed mode flags.</summary>
     internal MediaBackupSettings MediaBackup
     {
         get
@@ -105,6 +111,18 @@ internal sealed class LocalSettings(string path, Func<IDisposable?> enter)
     }
 
     private const string ModeB = "catalogAndMedia", ModeC = "catalogOnly";
+
+    internal bool SetMediaBackupFolder(string? folder)
+    {
+        if (folder != null && !Path.IsPathFullyQualified(folder))
+            throw new ArgumentException("Záloha médií vyžaduje úplnou cestu ke složce.", nameof(folder));
+        return Write(note =>
+        {
+            if (note["mediaBackup"] is not JsonObject backup) note["mediaBackup"] = backup = [];
+            backup.Remove("mode"); // HER-142-01: clean up removed legacy mode flag without touching other keys
+            if (folder == null) backup.Remove("folder"); else backup["folder"] = folder;
+        });
+    }
 
     internal bool SetMediaBackup(MediaBackupSettings value)
     {

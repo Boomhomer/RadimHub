@@ -87,10 +87,11 @@ internal sealed partial class ArchivistWorkspace
     internal async Task OpenMultiPageViewerAsync(string recordId)
     {
         if (await Ready() is not { } open) return;
-        var item = open.Catalog.Items.FirstOrDefault(i => i.Id == recordId);
-        if (item == null) return;
-        var overview = DocumentStructure.Read(item);
-        using var dialog = new MultiPageViewerDialog(_look, overview, CatalogText.Title(item), open.Name, _store.MediaFolder(open.Name), _thumbs, _imageService);
+        var entry = _index?.Search.Find(recordId);
+        if (entry == null) return;
+        var context = GalleryViewerContext.FromSelection(_selection.Results, entry);
+        var overview = DocumentStructure.Read(entry.Item);
+        using var dialog = new MultiPageViewerDialog(_look, overview, CatalogText.Title(entry.Item), open.Name, _store.MediaFolder(open.Name), _thumbs, _imageService, context);
         Ask(dialog);
     }
 

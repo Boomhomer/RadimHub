@@ -83,25 +83,72 @@ internal static class MediaText
         }
     }
 
-    public static ReportText Plan(MediaPlan plan)
+    public static (string Text, bool Warn) CatalogAgeDiagnostic(CatalogStore store, MediaSnapshot? lastMedia, ICatalogBackupBridge bridge, CancellationToken token)
+    {
+        CatalogBackupMatch? latest;
+        string? currentFp = null;
+        try
+        {
+            latest = bridge.FindLatestArchiveAsync(token).GetAwaiter().GetResult();
+            try { currentFp = MediaBackup.CurrentFingerprint(store, token); } catch (Exception) { }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return ("Stav katalogové zálohy v Backup V2 se nepodařilo přečíst.", true); }
+
+        if (latest == null)
+            return ("Katalog zatím nemá zálohu v Backup V2 RadimNexusu (vytvořte ji v Nastavení RadimNexusu › Zálohování). Pouze diagnostika.", true);
+
+        bool catalogChanged = currentFp != null && !string.Equals(latest.Fingerprint, currentFp, StringComparison.Ordinal);
+        string kind = latest.IsManaged ? "automatická" : "ruční";
+        if (lastMedia == null)
+            return ($"Poslední záloha katalogu ({kind}): {When(latest.CreatedUtc)}" + (catalogChanged ? " · katalog se od ní změnil." : " · odpovídá aktuálnímu katalogu.") + " Pouze diagnostika.", catalogChanged);
+
+        TimeSpan diff = (lastMedia.CreatedUtc - latest.CreatedUtc).Duration();
+        bool ageMismatch = diff > TimeSpan.FromHours(1) || catalogChanged;
+        string note = $"Poslední záloha katalogu ({kind}): {When(latest.CreatedUtc)}";
+        if (ageMismatch)
+            note += catalogChanged
+                ? " · katalog se od zálohy změnil (rozdíl oproti záloze galerie – pouze diagnostika, zálohy jsou nezávislé)."
+                : $" · rozdíl stáří oproti záloze galerie ({FormatAgeDiff(diff)} – pouze diagnostika, zálohy jsou nezávislé).";
+        else
+            note += " · časově blízká záloze galerie (pouze diagnostika, zálohy jsou nezávislé).";
+        return (note, ageMismatch);
+    }
+
+    private static string FormatAgeDiff(TimeSpan diff) => diff.TotalDays >= 1
+        ? CatalogText.Count((long)Math.Round(diff.TotalDays), "den", "dny", "dní")
+        : CatalogText.Count(Math.Max(1, (long)Math.Round(diff.TotalHours)), "hodina", "hodiny", "hodin");
+
+    public static ReportText Plan(MediaPlan plan, CatalogBackupMatch? latestCatalog = null, string? currentCatalogFingerprint = null)
     {
         var text = new ReportText();
-        text.Title(plan.Complete ? "Náhled zálohy" : "Náhled neúplné zálohy");
+        text.Title(plan.Complete ? "Náhled zálohy galerie" : "Náhled neúplné zálohy galerie");
         text.Pair("Originály", $"{Files(plan.Files)} · {Size(plan.Bytes)}");
         text.Pair("Z toho nespárované", plan.Unpaired == 0 ? "žádné" : $"{Files(plan.Unpaired)} bez záznamu v katalogu, v záloze budou také");
         text.Pair("Nově se zapíše", plan.NewBytesExact ? Size(plan.NewBytes) : $"nejvýš {Size(plan.NewBytes)}, přesně se to ukáže až po přečtení");
         text.Pair("Volné místo", plan.FreeSpace is { } free ? Size(free) : "nejde zjistit");
         text.Pair("Čtení", plan.ReadEverything ? "s ověřením obsahu: přečtou se všechny originály a ověří se i všechny objekty, které záloha použije" : "rychlé: nezměněné originály se znovu nečtou, obsah uložených objektů se neověřuje");
-        text.Pair("Katalogová záloha", plan.NeedsCatalogBackup
-            ? "vytvoří se automaticky přes Backup V2 RadimNexusu před zálohováním médií"
-            : $"{CatalogText.OneLine(plan.CatalogBackup.HintName, 100)} · {When(plan.CatalogBackup.CreatedUtc)}, odpovídá katalogům");
+        if (plan.IsIndependent)
+        {
+            text.Pair("Rozsah", "pouze originální obrázky (galerie), bez náhledů a mezipaměti; katalog řeší Backup V2 RadimNexusu");
+            if (latestCatalog == null)
+                text.Warning("Diagnostika: v Backup V2 RadimNexusu zatím nebyla nalezena katalogová záloha Heritage. Záloha galerie proběhne nezávisle; katalog zazálohujte v Nastavení RadimNexusu.");
+            else if (currentCatalogFingerprint != null && !string.Equals(latestCatalog.Fingerprint, currentCatalogFingerprint, StringComparison.Ordinal))
+                text.Muted($"Diagnostika: poslední záloha katalogu v Backup V2 je z {When(latestCatalog.CreatedUtc)} a katalog se od ní změnil (pouze informace – zálohy jsou nezávislé).");
+            else
+                text.Pair("Katalog (Backup V2)", $"poslední záloha z {When(latestCatalog.CreatedUtc)} (pouze diagnostika)");
+        }
+        else if (plan.CatalogBackup is { } paired)
+        {
+            text.Pair("Katalogová záloha", $"{CatalogText.OneLine(paired.HintName, 100)} · {When(paired.CreatedUtc)}, odpovídá katalogům");
+        }
         if (plan is { ReadEverything: true, HoldsObjects: false }) text.Muted("Úložiště je v síti. Heritage v něm nepozná, jestli se přečtený objekt ještě před koncem zálohy nezměnil, proto zálohu neoznačí za úplně ověřenou. Jistotu o obsahu dá Ověřit úložiště.");
         if (plan.FreeSpace is { } space && space < plan.NewBytes) text.Warning("Místa nemusí být dost. Záloha se zastaví dřív, než by něco vzniklo jen zčásti.");
         if (!plan.Complete)
         {
             text.Section("Co v záloze nebude");
             Exceptions(text, plan.Exceptions, r => plan.Roots.First(p => p.Id == r).Folder, c => Name(plan.Catalogs.First(k => k.Id == c).Name));
-            text.Muted("Neúplná záloha zůstane navždy označená jako neúplná. Dostupné obrázky z ní obnovíte, katalog a obrázky společně ne.");
+            text.Muted("Neúplná záloha zůstane navždy označená jako neúplná. Dostupné obrázky z ní obnovíte samostatně.");
         }
         text.Section("Složky médií");
         if (plan.Roots.Count == 0) text.Muted("Žádný katalog nemá nastavenou složku médií.");
@@ -116,7 +163,7 @@ internal static class MediaText
         }
         text.Section("Než začnete");
         text.Muted(NotEncrypted);
-        text.Muted("Během zálohy můžete v Heritage pracovat, ale když změníte katalog, záloha se na konci odmítne. Změny obrázků z jiných programů Heritage pozná také, okamžitý snímek celého disku ale neumí.");
+        text.Muted("Během zálohy můžete v Heritage pracovat. Změny obrázků nebo složek během čtení Heritage pozná a zálohu bezpečně odmítne, aby nevznikl nekonzistentní záznam.");
         return text;
     }
 
@@ -152,9 +199,14 @@ internal static class MediaText
 
     private static void Archive(ReportText text, MediaSnapshot s)
     {
-        text.Pair("Katalogová záloha", $"{CatalogText.OneLine(s.CatalogBackup.HintName, 100)} · {When(s.CatalogBackup.CreatedUtc)}");
-        text.Pair("ID zálohy", s.CatalogBackup.BackupId.ToString("D"));
-        text.Pair("Otisk katalogů", s.CatalogBackup.Fingerprint[..16] + "…");
+        if (s.CatalogBackup is not { } paired)
+        {
+            text.Pair("Typ zálohy", "samostatná záloha galerie (v2, nezávislá na katalogové záloze Backup V2)");
+            return;
+        }
+        text.Pair("Katalogová záloha (R4 v1)", $"{CatalogText.OneLine(paired.HintName, 100)} · {When(paired.CreatedUtc)}");
+        text.Pair("ID zálohy", paired.BackupId.ToString("D"));
+        text.Pair("Otisk katalogů", paired.Fingerprint[..16] + "…");
     }
 
     public static ReportText Plan(MediaRestorePlan plan)
@@ -252,17 +304,22 @@ internal static class MediaText
         return text;
     }
 
-    public static ReportText Connection(MediaConnection connection)
+    public static ReportText Connection(MediaConnection connection, bool standalone = false)
     {
         var text = new ReportText();
         text.Title(connection.Problems.Count == 0 ? "Připojit obnovená média" : "Média nejde připojit");
-        text.Pair("Katalogy", "odpovídají spárované záloze");
+        text.Pair("Katalogy", standalone
+            ? connection.Problems.Count == 0 ? "všechny obrazové vazby katalogů souhlasí s obnovenými soubory" : "nalezen nesoulad vazeb – původní vazby ani složky se nepřepíší"
+            : "odpovídají spárované záloze");
         text.Pair("Ověřeno", Files(connection.Files) + (connection.Problems.Count == 0 ? ", všechny v pořádku" : $", problémů {connection.Problems.Count.ToString("N0", Czech)}"));
         if (connection.Problems.Count > 0)
         {
             text.Section("Problémy");
-            foreach (var p in connection.Problems.Take(Listed)) text.Warning($"{CatalogText.OneLine(p.Path, 160)} · {(p.Kind == "content" ? "jiný obsah než v záloze" : "chybí nebo nejde přečíst")}");
-            text.Text("Obnovte média znovu do jiné prázdné složky.");
+            foreach (var p in connection.Problems.Take(Listed))
+                text.Warning($"{CatalogText.OneLine(p.Path, 160)} · {(p.Kind switch { "content" => "jiný obsah než v záloze", "catalogMismatch" => "nesoulad katalogu", _ => "chybí nebo nejde přečíst" })}");
+            text.Text(standalone
+                ? "Obnovené soubory zůstávají na disku beze změny; žádné vazby katalogu ani stávající složky médií nebyly přepsány. Pokud chcete použít obnovenou složku ručně, nastavte ji u konkrétního katalogu a spusťte Diagnostiku médií."
+                : "Obnovte média znovu do jiné prázdné složky.");
         }
         text.Section("Složky médií");
         foreach (var row in connection.Rows) text.Text($"{Name(row.Name)} · {Links(row.Links)}\n   dosud: {row.Before ?? "nenastavena"}\n   nově: {row.After ?? "beze změny, katalog je bez médií"}");

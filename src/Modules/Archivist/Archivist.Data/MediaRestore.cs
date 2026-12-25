@@ -166,8 +166,9 @@ public static class MediaRestore
     /// <summary>The media belong to the archive only by its BackupId and fingerprint, they are complete, and no rename waits for its recovery.</summary>
     private static void RequireCoordinated(CatalogStore store, MediaSnapshot snapshot, string archivePath, CancellationToken token)
     {
+        if (snapshot.CatalogBackup is not { } paired) throw new MigrationException("notPaired", "Tahle záloha médií je samostatná záloha galerie bez vazby na katalogovou zálohu. Obnovte obrázky samostatně.");
         if (!snapshot.Complete) throw new MigrationException("incomplete", "Tahle záloha médií není úplná, proto z ní nejde obnovit katalogy a obrázky společně. Obrázky obnovte samostatně, nebo vyberte úplnou zálohu.");
-        if (!snapshot.CatalogBackup.Matches(MediaBackup.ReadArchive(archivePath, token))) throw new MigrationException("notPaired", "Vybraná katalogová záloha k těmto obrázkům nepatří. Vyberte tu, se kterou záloha médií vznikla.");
+        if (!paired.Matches(MediaBackup.ReadArchive(archivePath, token))) throw new MigrationException("notPaired", "Vybraná katalogová záloha k těmto obrázkům nepatří. Vyberte tu, se kterou záloha médií vznikla.");
         try { PendingRenames.RequireNone(store.Set); }
         catch (PendingRenameException error) { throw new MigrationException("pendingRename", error.Message, error); }
     }
@@ -696,12 +697,112 @@ public sealed class MediaConnection
             }
             rows.Add(new(catalog.Id, catalog.Name, catalog.Folder, after, catalog.Links.Count));
         }
-        return new(pending.Operation, snapshot.CatalogBackup.Fingerprint, rows, problems, snapshot.Files.Count);
+        return new(pending.Operation, snapshot.CatalogBackup!.Fingerprint, rows, problems, snapshot.Files.Count);
+    }
+
+    /// <summary>
+    /// HER-142-01 (req #6): read-only verification before connecting independently restored media folders to current catalogues.
+    /// Verifies SHA-256 of every restored file and checks every link of every matching catalogue; any mismatch, missing file,
+    /// or catalogue not represented in the snapshot is reported as a problem so links and working folders are never silently overwritten.
+    /// </summary>
+    public static MediaConnection CheckStandalone(CatalogStore store, MediaSnapshot snapshot, IReadOnlyDictionary<string, string> targetFolders, IProgress<MediaProgress>? progress = null, CancellationToken token = default)
+    {
+        IReadOnlyList<SourceCatalog> scope;
+        string fingerprint;
+        using (store.Hold(out var now, token))
+        {
+            fingerprint = now.Fingerprint;
+            scope = MediaSources.Scope(store, token);
+        }
+
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var problems = new List<ConnectionProblem>();
+        byte[] buffer = new byte[1 << 20];
+        int done = 0;
+        long bytes = 0;
+        var folders = snapshot.Trees.ToDictionary(t => t.Id, t => targetFolders.TryGetValue(t.Id, out string? f) ? f : "", StringComparer.Ordinal);
+        var roots = new Dictionary<string, MediaRoot>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var (tree, folder) in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder)) throw new MigrationException("targetMissing", "Chybí cílová složka pro obnovená média.");
+                try { roots[tree] = MediaRoot.Open(folder); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new MigrationException("unavailable", $"Složka s obnovenými médii „{folder}“ není dostupná.", error); }
+            }
+            foreach (var file in snapshot.Files)
+            {
+                token.ThrowIfCancellationRequested();
+                var (tree, path) = snapshot.Place(file);
+                try
+                {
+                    using var stream = roots[tree].OpenRead(path);
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    for (int count; (count = stream.Read(buffer)) > 0; progress?.Report(new("Kontroluji obnovené soubory", done, snapshot.Files.Count, bytes += count, snapshot.Bytes))) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, count); }
+                    if (Convert.ToHexStringLower(hash.GetHashAndReset()) != file.Sha256) problems.Add(new(folders[tree], path, "content"));
+                    else present.Add(MediaSources.At(folders[tree], path));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problems.Add(new(folders[tree], path, "missing")); }
+                done++;
+            }
+        }
+        finally { foreach (var root in roots.Values) root.Dispose(); }
+
+        var snapshotCatalogs = snapshot.Catalogs.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var rows = new List<ConnectionRow>();
+        foreach (var catalog in scope)
+        {
+            if (!snapshotCatalogs.TryGetValue(catalog.Id, out var snapCat))
+            {
+                if (catalog.Links.Count > 0)
+                    problems.Add(new(catalog.Folder ?? "", $"Katalog „{catalog.Name}“ v této záloze galerie chybí.", "catalogMismatch"));
+                rows.Add(new(catalog.Id, catalog.Name, catalog.Folder, null, catalog.Links.Count));
+                continue;
+            }
+            string? after = null;
+            if (snapCat.Root != null)
+            {
+                var (tree, folder) = snapshot.Place(snapCat.Root);
+                after = folder.Length == 0 ? folders[tree] : MediaSources.At(folders[tree], folder);
+                foreach (var link in catalog.Links)
+                {
+                    if (link.Path == null || (!present.Contains(MediaSources.At(after, link.Path)) &&
+                        problems.All(p => !MediaSources.At(p.Folder, p.Path).Equals(MediaSources.At(after, link.Path), StringComparison.OrdinalIgnoreCase))))
+                        problems.Add(new(after, link.Path ?? link.Link, "missing"));
+                }
+            }
+            else if (catalog.Links.Count > 0)
+            {
+                problems.Add(new("", $"Katalog „{catalog.Name}“ má obrazové vazby, ale v záloze galerie nemá složku médií.", "catalogMismatch"));
+            }
+            rows.Add(new(catalog.Id, catalog.Name, catalog.Folder, after, catalog.Links.Count));
+        }
+        return new("standalone:" + snapshot.Id, fingerprint, rows, problems, snapshot.Files.Count);
+    }
+
+    /// <summary>
+    /// HER-142-01 (req #6): connects independently restored folders to catalogues ONLY when <see cref="CheckStandalone"/>
+    /// found zero problems and the catalogues did not change meanwhile. Never modifies catalogue files or links.
+    /// </summary>
+    public static void ConnectStandalone(CatalogStore store, MediaConnection confirmed, CancellationToken token = default)
+    {
+        if (!confirmed.Operation.StartsWith("standalone:", StringComparison.Ordinal))
+            throw new MigrationException("planMismatch", "Potvrzený náhled nesouhlasí. Připravte kontrolu znovu.");
+        if (confirmed.Problems.Count > 0)
+            throw new MigrationException("connectionDamaged", "Obnovené soubory nesouhlasí s vazbami katalogů, proto se nepřipojily. Původní nastavení i katalogy zůstaly beze změny.");
+        using (store.Hold(out var now, token))
+            if (now.Fingerprint != confirmed.Fingerprint)
+                throw new MigrationException("notPaired", "Katalogy se od kontroly změnily. Připojení zkontrolujte znovu.");
+        var targets = confirmed.Rows.Where(r => r.After != null).ToDictionary(r => r.Catalog, r => r.After!, StringComparer.Ordinal);
+        if (targets.Count == 0) return;
+        foreach (var (catalogId, folder) in targets)
+            if (!store.Local.SetMediaFolder(catalogId, folder))
+                throw new MigrationException("settingsFailed", "Nastavení složek médií se nepodařilo uložit.");
     }
 
     private static void RequireSame(CatalogSnapshot now, MediaSnapshot snapshot)
     {
-        if (now.Fingerprint != snapshot.CatalogBackup.Fingerprint)
+        if (snapshot.CatalogBackup == null || now.Fingerprint != snapshot.CatalogBackup.Fingerprint)
             throw new MigrationException("notPaired", "Katalogy v tomto profilu nejsou ty ze spárované zálohy. Nejdřív je obnovte v Nastavení RadimNexusu, potom se vraťte sem. Pokud jste je po obnově už upravili, nastavte složky médií u katalogů ručně.");
     }
 
