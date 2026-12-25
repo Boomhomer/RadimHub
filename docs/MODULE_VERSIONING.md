@@ -106,3 +106,37 @@ Rozcestník 1.11.0 finalizuje schválenou vizuální identitu: modulovou značku
 velký artwork, pozadí brand panelu a režimy Hero / Background / Compact nad
 jediným geometrickým modelem. Původní tray ikona a veškeré datové a funkční
 chování zůstávají zachované; samostatný Rozcestník se nepřečísluje.
+
+---
+
+## Pravidla kompatibility `RadimHub.Contracts` (PLAT-F07)
+
+Knihovna `RadimHub.Contracts` (`src/RadimHub.Contracts/Modules.cs`) tvoří jediný veřejný kontrakt mezi Shellem/Core a všemi integrovanými moduly. Všechny moduly i Shell jsou sestavovány a vydávány v jednom repozitáři, ale hranice `Contracts` podléhá závazným pravidlům stability:
+
+### 1. Stabilní povrch Module API v1 (`ModuleApi.Version = 1`)
+Stabilní veřejný povrch tvoří:
+- **Identita a životní cyklus:** `IModule` (`Info`, `Screen`, `Initialize(ModuleContext)`, `ApplyTheme(HubTheme)`, `ShutdownAsync(CancellationToken)`, `IDisposable`), `ModuleInfo`, `ModuleContext`, `ModuleApi.Version`, `ComponentVersion.Of(Type)`.
+- **Volitelné rozšiřující kontrakty:** `IModuleActivationSource` (aktivace ze systémové oblasti / externího podnětu), `IModuleWorkspaceClose` (`PrepareCloseAsync`, `CloseAsync` pro zavírání záložky modulu bez ukončení instance).
+- **Služba úloh na pozadí:** `ITaskService` (`Snapshot`, `Start`, `StartTracked` s defaultní implementací, `Cancel`), `WorkInfo`, `WorkResult`, `WorkState`.
+- **Vzhled:** `HubTheme` (`Dark`, `Light`), `ThemeColors`.
+
+### 2. Pravidla aditivních změn (v rámci API v1)
+- **Povolené aditivní změny (`MINOR` verze `RadimHub.Contracts`, `ModuleApi.Version` zůstává `1`):**
+  - Přidání nového volitelného rozhraní (např. `IModuleWorkspaceClose`), které stávající moduly nemusí implementovat.
+  - Přidání nové metody na existující rozhraní **výhradně s výchozí (default interface) implementací** (jako `ITaskService.StartTracked`), která zachová plnou binární i zdrojovou kompatibilitu pro všechny implementátory.
+  - Přidání nového samostatného veřejného datového typu (`record`/`enum`/helper), aniž se změní signatury stávajících typů.
+- **Zakázané nekompatibilní změny bez zvýšení `ModuleApi.Version`:**
+  - Odebrání, přejmenování nebo změna signatury jakékoli veřejné metody, vlastnosti, konstruktoru primárního `record`u nebo hodnoty `enum` (včetně přečíslování existujících hodnot `enum`).
+  - Přidání povinného (bez defaultní implementace) člena do `IModule`, `ITaskService`, `IModuleActivationSource` nebo `IModuleWorkspaceClose`.
+  - Změna sémantiky `ShutdownAsync` (vždy dostává `CancellationToken.None` pro bezpečný úklid), `Lifetime` tokenu nebo `WorkResult`.
+
+### 3. Zdrojová a binární kompatibilita a verzování `RadimHub.Contracts`
+- **PATCH** (`0.3.x`): oprava dokumentace, interní oprava v těle pomocné metody bez změny veřejného povrchu a bez změny chování volajících.
+- **MINOR** (`0.x.0`, po stabilizaci `1.x.0`): výhradně zpětně kompatibilní aditivní rozšíření podle § 2; všechny stávající moduly se musí přeložit a fungovat bez úprav.
+- **MAJOR** (`x.0.0` po 1.0): každá nekompatibilní změna veřejného kontraktu; vyžaduje současné zvýšení `ModuleApi.Version` a samostatné schválení uživatele.
+- **Stabilizace `1.0.0`:** přechod `RadimHub.Contracts` na `1.0.0` podléhá samostatnému rozhodnutí při finálním vydání Shell 1.0.0; samotné zapsání těchto pravidel verzi `RadimHub.Contracts` nemění.
+
+### 4. Kdy zvýšit `ModuleApi.Version` a chování `ModuleHost` při neshodě
+- `ModuleApi.Version` se zvyšuje (`1 → 2`) **pouze tehdy**, když se změní povinný kontrakt `IModule` nebo chování životního cyklu tak, že starší modul nelze bezpečně hostovat beze změny.
+- Při registraci v `ModuleHost` (`src/RadimHub.Core/ModuleHost.cs`) hostitel ověřuje `module.Info.ApiVersion == ModuleApi.Version` pro každý registrovaný modul.
+- **Fail-closed při neshodě:** pokud jakýkoli modul hlásí odlišnou hodnotu `ApiVersion`, konstruktor `ModuleHost` okamžitě vyvolá `InvalidOperationException("Nekompatibilní API modulu.")` a aplikaci s nekompatibilním modulem nespustí. Není dovoleno tiché přeskakování ani pokus o spuštění nekompatibilního modulu.

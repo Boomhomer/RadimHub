@@ -221,7 +221,7 @@ internal static partial class RadimNexusTests
         using var context = new UiContext();
         var time = new FakeTime(DateTimeOffset.UnixEpoch, TimeSpan.FromHours(1));
         time.Local(2026, 12, 6, 21, 53);
-        Rectangle screen = Screen.PrimaryScreen!.Bounds;
+        Rectangle screen = Screen.PrimaryScreen!.WorkingArea;
         foreach (int count in new[] { 4, 9 })
         {
             var (window, home) = AdaptiveHome(time, count);
@@ -593,7 +593,7 @@ internal static partial class RadimNexusTests
     private static void LayoutScreenshots(string directory)
     {
         Directory.CreateDirectory(directory);
-        Rectangle screen = Screen.PrimaryScreen!.Bounds;
+        Rectangle screen = Screen.PrimaryScreen!.WorkingArea;
         var sizes = new[] { (840, 600), (1280, 720), (1920, 1080), (2560, 1440) }
             .Where(size => size.Item1 <= screen.Width && size.Item2 <= screen.Height).ToArray();
         var report = new List<string> { "Synthetic test data: Calendar notes and the backup state are synthetic (HomeSources.Synthetic)." };

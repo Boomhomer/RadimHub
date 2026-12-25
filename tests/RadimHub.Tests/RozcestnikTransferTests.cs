@@ -375,7 +375,8 @@ internal static class RozcestnikTransferTests
         using var fixture = new Fixture();
         int forms = Application.OpenForms.Count;
         var registry = new ComponentRegistry(HubComponents.Providers(fixture.Target, fixture.TargetLinks));
-        Check(registry.Backups.DefaultSelection.SequenceEqual(HubComponents.Required), "Default export selection");
+        Check(HubComponents.Required.All(id => registry.Backups.DefaultSelection.Contains(id, StringComparer.Ordinal)), "Default export selection missing required component");
+        Check(registry.Backups.DefaultSelection.Contains(RadimHub.Modules.ArchiveTool.ArchiveToolModule.Id, StringComparer.Ordinal), "Default export selection missing Singularity");
         var lifecycle = new RecoveryLifecycle(fixture.Gate, registry, HubComponents.Required, fixture.Tasks, enableRestore: true);
         Check(RecoveryStartup.Start(lifecycle, () => new object()).Result.Outcome == RestoreOutcome.Clean && lifecycle.CanRestore,
             "Complete registration must allow restore");
@@ -394,9 +395,11 @@ internal static class RozcestnikTransferTests
         var planner = new RestorePlanner(new BackupEngine(registry.Backups), Targets(registry), RestorePlanners(registry));
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         {
-            var plan = planner.Preview(backup, HubComponents.Required, mode);
-            Check(plan.Preview.Count == StoreCount && plan.CanApply, "Preview must cover all ten stores without conflicts");
+            var plan = planner.Preview(backup, V1CompatibleComponents, mode);
+            Check(plan.Preview.Count == StoreCount && plan.CanApply, $"Preview must cover all {StoreCount} V1-compatible stores without conflicts (got {plan.Preview.Count})");
         }
+        // Heritage (Archivist) intentionally requires disk-based Backup V2 restore and refuses legacy V1 in-memory preview.
+        Throws<InvalidOperationException>(() => planner.Preview(backup, [RadimHub.Modules.Archivist.ArchivistModule.Id], RestoreMode.Replace));
         string empty = Path.Combine(fixture.Root, "empty-export.json");
         new BackupEngine(registry.Backups).ExportManualAsync(empty).GetAwaiter().GetResult();
         Check(!Directory.Exists(fixture.Target.Root) && !Directory.Exists(Path.GetDirectoryName(fixture.TargetLinks)),
@@ -464,7 +467,7 @@ internal static class RozcestnikTransferTests
         File.Delete(CalendarTransfer.FilePath(CalendarDirectory(fixture.Target))); // Absence must be restored too.
         byte[] backup = fixture.ExportAll();
         var before = fixture.Snapshot();
-        var plan = fixture.Lifecycle.Planner.Preview(backup, HubComponents.Required, RestoreMode.Replace);
+        var plan = fixture.Lifecycle.Planner.Preview(backup, V1CompatibleComponents, RestoreMode.Replace);
         Check(plan.CanApply && plan.Preview.Count == StoreCount);
         RestoreResult result;
         // shell.settings is applied last; its held document lock fails publication after the other real adapters applied.
@@ -476,16 +479,20 @@ internal static class RozcestnikTransferTests
         Check(after.Count == before.Count && before.All(entry => after.TryGetValue(entry.Key, out var bytes) && bytes.AsSpan().SequenceEqual(entry.Value)),
             "Rollback did not restore every real store exactly");
         Check(!File.Exists(CalendarTransfer.FilePath(CalendarDirectory(fixture.Target))), "Originally missing calendar was not removed");
-        Check(fixture.Apply(fixture.Lifecycle.Planner.Preview(backup, HubComponents.Required, RestoreMode.Replace)).Outcome ==
+        Check(fixture.Apply(fixture.Lifecycle.Planner.Preview(backup, V1CompatibleComponents, RestoreMode.Replace)).Outcome ==
             RestoreOutcome.Committed, "Restore after release must commit");
     }
 
     // ----- Helpers -----
 
-    // Shell settings and schedule, Rozcestník, Image Converter, both XML Feed Explorer targets and Kalendář.
-    // IC-D (RH-026) added the ninth store, the graphic asset library of Prism (imageconverter.assets).
-    // RH-077 CAL-S1 added the tenth, the Calendar layout preferences (kalendar.workspace, workspace.json).
-    private const int StoreCount = 10;
+    // Shell settings and schedule, Rozcestník, Image Converter (3), XML Feed Explorer (2), Kalendář (2) and Memoir (1).
+    // Mastermind and Heritage (Archivist) use disk-based Backup V2 restore rather than legacy V1 in-memory preview.
+    private static readonly string[] V1CompatibleComponents =
+    [
+        BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter,
+        BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir
+    ];
+    private const int StoreCount = 11;
 
     private static IEnumerable<IComponentRestorePlanner> RestorePlanners(ComponentRegistry registry) =>
         (IEnumerable<IComponentRestorePlanner>)typeof(ComponentRegistry).GetProperty("RestorePlanners",

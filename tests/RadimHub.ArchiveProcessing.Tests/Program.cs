@@ -34,17 +34,60 @@ internal static partial class Suite
         if (args is ["crash-after-rename", var f2]) return CrashRecoveryHook("afterRename", f2);
         if (args is ["crash-hook", var h1, var f3]) return CrashRecoveryHook(h1, f3);
         if (args is ["crash-recover", var h2, var f4]) return CrashDuringRecoveryHook(h2, f4);
-        root = Path.GetFullPath("artifacts/archive-tool/at-b");
-        Check(Directory.Exists(root));
+        string baseRoot = Environment.GetEnvironmentVariable("RADIMHUB_TEST_WORKDIR")
+            is { Length: > 0 } envDir
+            ? Path.Combine(Path.GetFullPath(envDir), "archive-tool-at-b")
+            : Path.GetFullPath("artifacts/archive-tool/at-b");
+        root = baseRoot;
+        Directory.CreateDirectory(root);
+        EnsureSyntheticFixtures(root);
         filter = args;
         string run = Path.Combine(root,Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(run);
         Directory.SetCurrentDirectory(run);
-        ReaderTests();
-        WriterTests();
-        ExtractionTests();
-        AtC00Tests();
+        try
+        {
+            ReaderTests();
+            WriterTests();
+            ExtractionTests();
+            AtC00Tests();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(root);
+            try { Directory.Delete(run, true); } catch { }
+        }
         return failures == 0 ? 0 : 1;
+    }
+
+    static void EnsureSyntheticFixtures(string fixtureRoot)
+    {
+        string outside = Path.Combine(fixtureRoot, "outside");
+        Directory.CreateDirectory(outside);
+        string sentinel = Path.Combine(outside, "sentinel");
+        if (!File.Exists(sentinel)) File.WriteAllText(sentinel, "archive-tool-synthetic-sentinel-v1");
+
+        string links = Path.Combine(fixtureRoot, "links");
+        Directory.CreateDirectory(links);
+        string regular = Path.Combine(links, "regular.txt");
+        if (!File.Exists(regular)) File.WriteAllText(regular, "regular-entry");
+        string junction = Path.Combine(links, "junction");
+        if (!Directory.Exists(junction))
+        {
+            var mk = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{outside}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            })!;
+            mk.WaitForExit(10000);
+            Check(mk.ExitCode == 0 && Directory.Exists(junction), "Failed to create synthetic junction fixture");
+        }
+
+        string hard = Path.Combine(fixtureRoot, "hard");
+        if (!File.Exists(hard))
+            Check(CreateHardLinkW(hard, sentinel, 0), "Failed to create synthetic hardlink fixture");
     }
 
     static void ReaderTests()
@@ -246,12 +289,39 @@ internal static partial class Suite
     {
         var bin = Path.GetFullPath(Path.Combine(root,"../at-a/full"));
         string exe = Path.Combine(bin,"7z.exe");
-        Check(Convert.ToHexString(Hash(exe)) == "DC0493429FE28136FCB177A0E77C9875CBB3B0BFF5F2F8EEBA4DF302E98CEF76");
-        Check(Convert.ToHexString(Hash(Path.Combine(bin,"7z.dll"))) == "500DB9EB17F3C21B729BA41DD02ECFE1823DA05028C7E4BA129084CC74CC364E");
-        var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in args) info.ArgumentList.Add(a);
-        using var p = Process.Start(info)!;
-        if (!p.WaitForExit(30000)) { p.Kill(true); p.WaitForExit(); throw new TimeoutException(); }
-        Check(p.ExitCode == 0);
+        string dll = Path.Combine(bin,"7z.dll");
+        if (File.Exists(exe) && File.Exists(dll))
+        {
+            Check(Convert.ToHexString(Hash(exe)) == "DC0493429FE28136FCB177A0E77C9875CBB3B0BFF5F2F8EEBA4DF302E98CEF76");
+            Check(Convert.ToHexString(Hash(dll)) == "500DB9EB17F3C21B729BA41DD02ECFE1823DA05028C7E4BA129084CC74CC364E");
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in args) info.ArgumentList.Add(a);
+            using var p = Process.Start(info)!;
+            if (!p.WaitForExit(30000)) { p.Kill(true); p.WaitForExit(); throw new TimeoutException(); }
+            Check(p.ExitCode == 0);
+            return;
+        }
+        // Reproducible clean-checkout interoperability check using .NET System.IO.Compression.ZipArchive.
+        if (args is ["t", var archivePath])
+        {
+            using var zip = ZipFile.OpenRead(archivePath);
+            foreach (var entry in zip.Entries)
+            {
+                using var stream = entry.Open();
+                stream.CopyTo(Stream.Null);
+            }
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "a")
+        {
+            string zipPath = args[^2];
+            string sourceFile = args[^1];
+            var level = args.Contains("-mx=0") ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
+            if (File.Exists(zipPath)) File.Delete(zipPath);
+            using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create, Encoding.UTF8);
+            zip.CreateEntryFromFile(sourceFile, Path.GetFileName(sourceFile), level);
+            return;
+        }
+        throw new NotSupportedException("Unsupported synthetic Reference args: " + string.Join(' ', args));
     }
 }

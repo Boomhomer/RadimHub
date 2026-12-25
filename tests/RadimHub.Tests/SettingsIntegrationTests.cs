@@ -511,9 +511,38 @@ internal static class SettingsIntegrationTests
 
     private sealed class Fixture : IDisposable
     {
-        public HubPaths Paths { get; } = new(Path.Combine(
-            Environment.GetEnvironmentVariable("RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT") ?? Path.GetTempPath(),
-            "rh07a-" + Guid.NewGuid().ToString("N")));
+        private static string ResolveWorkParent()
+        {
+            string? configured = Environment.GetEnvironmentVariable("RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT")
+                ?? Environment.GetEnvironmentVariable("RADIMHUB_TEST_WORKDIR");
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                Directory.CreateDirectory(configured);
+                return configured;
+            }
+            // Prefer the test binary's volume if %TEMP% is below the 4 GiB safety margin needed by Backup V2 ManagedMode tests.
+            string temp = Path.GetTempPath();
+            try
+            {
+                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(temp))!).AvailableFreeSpace >= 4L * 1024 * 1024 * 1024)
+                    return temp;
+            }
+            catch { }
+            string fallback = Path.Combine(AppContext.BaseDirectory, "_settings_int_work");
+            Directory.CreateDirectory(fallback);
+            return fallback;
+        }
+
+        private static string CreateOwnedRunRoot()
+        {
+            string parent = ResolveWorkParent();
+            string runRoot = Path.Combine(parent, "rh07a-run-" + Guid.NewGuid().ToString("N"));
+            RestoreGate.EnsurePrivateRoot(runRoot);
+            return runRoot;
+        }
+
+        private readonly string _runRoot;
+        public HubPaths Paths { get; }
         public TaskService Tasks { get; } = new();
         public RestoreItem Before { get; } = new(Guid.NewGuid(), "fixture", "before", null, []);
         public string Root => RecoveryStartup.LocalRoot(Paths);
@@ -526,6 +555,8 @@ internal static class SettingsIntegrationTests
 
         public Fixture(bool componentPlanning = false)
         {
+            _runRoot = CreateOwnedRunRoot();
+            Paths = new(Path.Combine(_runRoot, "profile"));
             Directory.CreateDirectory(Paths.Root);
             Gate = new(Root);
             Target = new(Path.Combine(Paths.Root, "model.json"));
@@ -554,7 +585,7 @@ internal static class SettingsIntegrationTests
         {
             Tasks.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
             Tasks.Dispose();
-            Directory.Delete(Paths.Root, recursive: true);
+            Directory.Delete(_runRoot, recursive: true);
         }
     }
 

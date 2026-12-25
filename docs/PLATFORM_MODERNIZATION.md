@@ -736,12 +736,40 @@ Nad referenčním commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nezávisl
 - **`RadimHub.Tests --plat-sd1`:** **PASS (7/7 skupin / 16 akceptačních scénářů + integrace všech 8 modulů)** – pokrývá vyčerpání `Count` a `Budget`, read-only Recovery diagnostiku (`Clean`/`Deferred`/`Blocked` + bezpečný export + odmítnutí exportu do `Recovery`), náhled/zrušení/smazání v `ManualCleanupDialog`, tvrdou ochranu `Pinned` / Heritage R4 / poslední ověřené úplné zálohy aktivního plánu / aktivního Recovery / neznámých souborů, zneplatnění zastaralého plánu, souběh s plánovačem (`automatic.lock`), přerušení mazání před i po fyzickém smazání + zotavení + obnovení dalšího automatického cyklu, integritu SHA-256 všech chráněných archivů a plný Backup V2 & Restore round-trip všech 8 modulů + Shell (včetně Mastermind, Heritage a samostatného 4-členného Prism setu dle CLOSE FIN-6).
 - **Vizuální kontrola (`docs/evidence/plat-sd1/*.png`, offscreen `DrawToBitmap`):** ověřeno v Light/Dark pro `840×600`, `1040×680` a `1280×860` (plná kapacita, připnuté + Heritage R4 + poslední záloha + náhled dopadu, prázdný stav, Recovery `Clean`/`Blocked`/`Deferred`); po kontrole dotaženy šířky tlačítek bez ořezu textu a sjednoceny popisky ochrany.
 
+### 14.3 Checkpoint FINAL-C – S-D2: Stabilizace testů, kontrakty a dokumentace (`PLAT-F06`, `PLAT-F07`, `PLAT-F11`)
+
+#### C1 – Stabilizace všech 5 známých selhání testovací infrastruktury z S-A2 (`PLAT-F06`)
+Žádná z oprav neoslabila produkční bezpečnostní kontroly; všechny cílily na příčinu v testovacím harnessu a zastaralé smluvní aserce:
+1. **`RadimHub.Restore.Tests` a `RadimHub.Tests --settings-integration` (volné místo a privátní ACL na pracovním disku):**
+   - `tests/RadimHub.Restore.Tests/Program.cs` podporuje `RADIMHUB_TEST_WORKDIR`, ověřuje předem dostatek volného místa (`>= 3 GiB`, při nedostatku ukončí běh explicitním `NOT RUN / BLOCKED BY ENVIRONMENT` s kódem `3` místo falešného `PASS`) a zakládá privátní běhový kořen přes `RestoreGate.EnsurePrivateRoot`, takže `QualificationWorkspace.CreateSynthetic` (`exclusive: true`) prochází deterministicky i mimo `C:\Users\...\Temp` (např. na `D:`).
+   - `tests/RadimHub.Tests/SettingsIntegrationTests.cs` respektuje `RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT` / `RADIMHUB_TEST_WORKDIR` (s fallbackem na svazek pracovního stromu při `< 4 GiB` na `%TEMP%`) a zakládá privátní běhový kořen přes `RestoreGate.EnsurePrivateRoot`.
+   - Ověřeno: `--settings-integration` **15/15 PASS**, `RadimHub.Restore.Tests --only Managed Retention RemovalCrash QualificationIsolation` **4/4 PASS** (úplný běh všech 51 scénářů zařazen do `FINAL-D`).
+2. **`RadimHub.Archivist.Tests/EditTests.cs` (3 zastaralé aserce po schválených vydáních Heritage 1.2.0 / 1.2.1 / 1.4.0):**
+   - Produkční kód Heritage ponechán beze změny; v `EditTests.cs` aktualizovány pouze 3 zastaralé smluvní aserce (počty polí `17 21 24 19 22` pro 5 klasických typů po přidání ISO-2 pole země, všech 9 typů dokumentů `RecordSchema.Types` → `P000001..P000009` + další `P000010`, a znovuvyužití volného ID `P000002` podle pravidla obsazování děr Heritage 1.2.1).
+   - Ověřeno: `RadimHub.Archivist.Tests` **228 passed, 0 failed, 0 skipped**.
+3. **`RadimHub.Tests --settings-rozcestnik` (`RozcestnikTransferTests.cs` – legacy V1 paměťový test vs. Heritage V2):**
+   - Registrace `HubComponents.Required` doplněna o vydanou `Singularity` (`ArchiveTool`); legacy V1 paměťové testy `ReadOnlyPreview` a `PartialFailure` zúženy na V1-kompatibilní složky (`V1CompatibleComponents`, `StoreCount = 11` včetně `Memoir`) a doplněna explicitní aserce, že `Heritage` nadále bezpečně odmítá starý paměťový V1 náhled (`Heritage vyžaduje diskovou obnovu Backup V2.`).
+   - Ověřeno: `--settings-rozcestnik` **14/14 PASS**.
+4. **`RN-03.1` (`RadimNexusAdaptiveTests.cs`, `RadimNexusLayoutsTests.cs` – tvrdý strop rozlišení obrazovky):**
+   - Pevné hranice `2560 × 1440` / `Bounds` nahrazeny skutečnou pracovní plochou obrazovky (`Screen.PrimaryScreen!.WorkingArea`) bez oslabení geometrických, DPI nebo překryvových asercí. Headless část `RN-03.1` ověřena v defaultním `RadimHub.Tests` (**81/81 PASS**); viditelná okenní část zůstává `NOT RUN` ve sdílené Windows relaci bez přebírání fokusu.
+5. **`RadimHub.ArchiveProcessing.Tests` a `RadimHub.XmlFeeds.Tests`:**
+   - `tests/RadimHub.ArchiveProcessing.Tests/Program.cs` deterministicky generuje syntetické fixtures (`outside/sentinel`, junction `mklink /J`, regular file, hardlink `CreateHardLinkW`) za běhu a v `Reference(...)` má bezpečný fallback na referenční `.NET System.IO.Compression.ZipArchive`, pokud není přítomno volitelné `7z.exe`. Ověřeno: **45/45 PASS (exit 0)**.
+   - `RadimHub.XmlFeeds.Tests` ověřen v CLI režimu `check` proti sestavenému `RadimHub.XmlWorker.exe`: **8/8 PASS (exit 0)**.
+
+#### C2 – Závazná pravidla kompatibility `RadimHub.Contracts` (`PLAT-F07`)
+- Do `docs/MODULE_VERSIONING.md` doplněna závazná sekce **Pravidla kompatibility `RadimHub.Contracts` (`PLAT-F07`)**: stabilní rozhraní, typy a sémantika (`IModule`, `ModuleInfo`, `ModuleApi.Version = 1`, `IModuleServices`, `ITaskService`, `ICloseableModule`, `IHomeCardContributor`, `IRestoreAwareModule`, `ICatalogBackupBridge`, `HubTheme`, `HubIcon`), pravidla aditivní vs. breaking změny (`MAJOR`/`MINOR`/`PATCH` a inkrement `ModuleApi.Version`) a fail-closed chování `ModuleHost` při neshodě `ApiVersion`. Verze `RadimHub.Contracts` zůstává `0.3.0`.
+
+#### C3 – Synchronizace dokumentace a vyřešení `PLAT-F11` (`PLAT-F10` nadále `DEFER`)
+- Aktualizovány `docs/ARCHITECTURE.md`, `docs/DATA_STORAGE.md`, `docs/INDEX.md` a `docs/ROADMAP.md` pro všech 8 vydaných modulů, skutečný graf `ProjectReference`, dvoufázový shutdown (`PLAT-F01`), sdílený `ImageRuntime` (`PLAT-F02`), `TaskService`/`TasksDialog` (`PLAT-F03`), ruční uvolnění automatických záloh (`PLAT-F08`) a read-only Recovery diagnostiku.
+- **`PLAT-F11` opraveno v `RadimHub.Shell`:** `ChangelogCatalog.Components()` doplněn o `ArchiveProcessing` a `Archivist.Data` + popis `ImageProcessing` aktualizován pro Prism/Heritage/Synapse; již vydaná `Singularity` (`ArchiveTool`) vyřazena z `PlannedModules.All` (aktualizován i `RadimNexusTests.cs` → **81/81 PASS**).
+- **`PLAT-F10` (`*Candidate.cs`):** ponecháno jako **`DEFER`** (nebylo měněno).
+
 ---
 
 ## 15. Stav předání – průběžně během PLAT / FINAL (25. 12. 2026)
 
 - **S-A1 (`1f7dead`), S-A2 (`0081d18`), S-B (`fb3170e`, `c28b2a5`, `78e1ab1`), S-B-REVIEW-FIX (`1c7799d`):** **HOTOVO**.
-- **FINAL-A (`727710a`, `SB-RV-01B`):** **HOTOVO**.
-- **FINAL-B (`S-D1` – Recovery diagnostika + ruční uvolnění automatických záloh):** **HOTOVO** (commit v tomto kroku, `--plat-sd1` PASS, výchozí headless 81/81 PASS, 7 vizuálních snímků ověřeno).
-- **FINAL-C (`S-D2`), FINAL-D (úplná regrese a kandidát):** **PROBÍHÁ**.
-- **S-C:** **`DEFER`** (vynechán). Verze, `main`, `artifacts/current` ani ostrá data nebyly měněny.
+- **FINAL-A (`727710a`, `SB-RV-01B`), FINAL-B (`662f53b`, `S-D1`):** **HOTOVO**.
+- **FINAL-C (`S-D2` – stabilizace testů, pravidla `Contracts`, dokumentace a `PLAT-F11`):** **HOTOVO** (commit v tomto kroku; Release `RadimHub.slnx` 0 chyb / 0 varování).
+- **FINAL-D (úplná závěrečná regrese, měření v reálné smyčce `Application.Run`, izolovaný kandidát a vyhodnocení Shell 1.0.0):** **NÁSLEDUJE**.
+- **S-C, `PLAT-F10`:** **`DEFER`**. Verze, `main`, `artifacts/current` ani ostrá data nebyly měněny.

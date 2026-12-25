@@ -1,47 +1,32 @@
-# Vlastnictví dat
+# Vlastnictví dat RadimNexus (RadimHub)
 
-Kořen je %LOCALAPPDATA%\\RadimHub.
-Shell používá Shell/settings.json (schéma 1). Moduly dostávají adresáře
-Modules/&lt;ID modulu&gt; (Rozcestnik, ImageConverter, XmlFeedExplorer, Kalendar, Memoir), vytvářené
-při inicializaci. XML Feed Explorer v něm drží SQLite katalog, snapshoty a
-indexy; popis je v [úložišti XML feedů](XML_FEED_STORAGE.md). Před prvním
-otevřením novější verze modulu katalog zazálohujte, migrace schématu je jednosměrná.
-Kalendář ukládá všechny poznámky do `Modules/Kalendar/calendar.json` (schéma 1)
-stejným bezpečným zápisem jako Shell: poškozený, neznámý nebo externě změněný
-soubor nepřepíše a zablokuje zápis. Zálohu a obnovu popisuje [Kalendář](KALENDAR.md).
-Od RH-077 CAL-S1 (nevydáno) čte Kalendář schéma 1 i 2. Schéma 2 přidává volitelný
-čas (`start` HH:mm a `durationMinutes`) a víceřádkový `detail`; soubor, který je
-nikdy nepoužil, zůstává bajtově shodný se schématem 1. Po prvním přechodu zůstává
-soubor trvale ve schématu 2. Převod existujícího souboru vytvoří a ověří přesnou kopii
-původních bajtů v `Modules/Kalendar/migration/calendar.json.<guid>.pre-migration`.
-Starší sestavení soubor schématu 2 neotevřou pro zápis a nezmění ho.
-Preference rozložení jsou zvlášť v `Modules/Kalendar/workspace.json` (vlastní schéma 1,
-`weekPercent` 20–80, výchozí 35); nečitelný soubor se nepřepisuje a poznámky neblokuje.
-Podrobnosti: [Calendar RH-077](CALENDAR_RH077.md#12-realizace-cal-s1).
-Memoir (od verze 0.1.0, vydáno 14. 12. 2026) ukládá bloky, stránky a poznámky do `Modules/Memoir/memoir.json` (schéma 1) stejným
-bezpečným zápisem; poškozený nebo novější soubor otevře jen pro čtení. Od MEM-02 nese poznámka volitelné `pinned`
-(zapisuje se jen `true`, soubor bez připnutí zůstává bajtově shodný). Zobrazení nástěnky na Domů je v
-`Shell/settings.json` (`appearance.notes`, výchozí vypnuto se nezapisuje). Memoir je samostatná komponenta Backup V2
-(sdílený registr komponent používá i interní formát V1 testů), preference nástěnky putuje v komponentě Shell; podrobnosti v
-[Memoir RH-079](MEMOIR_RH079.md#mem-02c--backup-v2-a-obnova).
-Omezení: ruční záloha V2 a obnova napřed uloží rozpracované změny, automatické zálohy V2 zachytí uložený soubor
-(autosave 800 ms). Downgrade: sestavení MEM-01 zahodí `pinned`, Shell 0.8.0 vynechá `appearance.notes`.
-Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
+Výchozí kořen uživatelských dat je `%LOCALAPPDATA%\RadimHub`. Všechny produkční zápisy chráněných úložišť procházejí sdílenou branou obnovy (`RecoveryLifecycle.EnterWriter`) a bezpečným atomickým zápisem (`DocumentFile` – dočasný soubor ve stejné složce, `WriteThrough`, `Flush(true)`, ověření revize/SHA-256 před nahrazením, `File.Move`). Poškozený, neznámý nebo externě změněný soubor se nikdy automaticky nepřepisuje.
 
-Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.
-Poslední modul se neukládá. Nedostupnou pozici po změně monitorů Shell přesune na primární monitor.
+## Přehled vlastníků dat (Shell a 8 vydaných modulů)
 
-Čtení rozlišuje neexistenci a chybu. Neplatné, poškozené, neznámé či zamčené nastavení
-zablokuje zápis a zobrazí upozornění; dočasné výchozí nastavení se přes originál neuloží.
-Oprava vyžaduje opravit/obnovit soubor a restartovat aplikaci. Automatické opravy či migrace nejsou.
+| Komponenta | Umístění dat | Hlavní soubory a formát | Backup V2 | Poznámka k externím datům |
+| --- | --- | --- | --- | --- |
+| **Shell** | `Shell/` | `settings.json` (schéma 1), stav a předvolby plánu | Ano (`Shell`) | Motiv, okno, tray, rozložení Domů, připnuté poznámky (`appearance.notes`) |
+| **Pathfinder** (`Rozcestnik`) | `%LOCALAPPDATA%\Rozcestnik\` *(historická výjimka)* | `links.json` (schéma 4 pod sdíleným singleton mutexem) | Ano (`Rozcestnik`, lokální V2 cíl) | Cílové soubory a složky odkazů zůstávají mimo zálohu |
+| **Prism** (`ImageConverter`) | `Modules/ImageConverter/` | `profiles/`, `workspace.json` (v2), `assets/` (`library.json`, `blobs/`, `library.lock`), `worklist.json` (v3, provozní) | Ano (`ImageConverter`, payload v3; 4-členná V2 disková sada pro Replace) | Zdrojové a převedené obrázky uživatele ani `worklist.json` se nezálohují |
+| **Synapse** (`XmlFeedExplorer`) | `Modules/XmlFeedExplorer/` | `library/feed.db` (SQLite v15, jednosměrná migrace z v14), `snapshots/`, `indexes/`, `workspace.json` | Ano (`XmlFeedExplorer`, jen ruční záloha se souhlasem nad volným textem) | Ochranné kopie před migrací v14→v15 v `Recovery/catalog-migration` |
+| **Calendar** (`Kalendar`) | `Modules/Kalendar/` | `calendar.json` (schéma 1–3, monotónní převod), `workspace.json` (v1), `migration/` (ochranné kopie) | Ano (`Kalendar`, payload v2, oba cíle) | Rozepsaný koncept není součástí zálohy |
+| **Memoir** (`Memoir`) | `Modules/Memoir/` | `memoir.json` (schéma 1, volitelné `pinned` od MEM-02) | Ano (`Memoir`) | Autosave 800 ms; ruční záloha a obnova nejprve uloží rozpracovaný text |
+| **Mastermind** (`Mastermind`) | `Modules/Mastermind/` | `managed/maps/` (`*.mmind` v1–v6, `library.json`, transakční kontejner `library.mmpack` pro vlastní ikony a šablony), `workspace.json` | Ano (`Mastermind`, disková kolekce V2; zpětně čte i starší zálohy 0.6.0) | Samostatné externí `.mmind` soubory a cíle externích odkazů zůstávají mimo zálohu |
+| **Singularity** (`ArchiveTool`) | `Modules/ArchiveTool/` | `profiles/` (`compress` a `extract` profily v1), `Recovery/ArchiveTool/` (průběžný žurnál extrakce v2) | Ano (`ArchiveTool`, pouze profily) | Vstupní data, výsledné ZIP archivy, rozbalené složky ani žurnály se nezálohují |
+| **Heritage** (`Archivist`) | `Modules/Archivist/` | `managed/catalogs/` (`catalog.json`, `source.json`, `import-report.json`, `preferences.json`, `places.json`, žurnál přejmenování R3), lokální `workspace.json` (cesty složek médií na tomto PC), cache náhledů a mapových dlaždic | Ano (`Archivist`, katalogy bez originálních obrázků; pouze režim Nahradit) | Originální obrázky spravuje oddělené mediální úložiště R4; spárované katalogové archivy jsou chráněny pinem (`ProtectArchiveAsync`) |
 
-Zápis používá unikátní dočasný soubor ve stejné složce, WriteThrough, Flush(true)
-a následné File.Move. První vytvoření nesmí přepsat mezitím vzniklý soubor.
-U existujícího souboru se před nahrazením porovnává SHA-256 načtených bajtů.
-Neřeší to absolutně závod s externím procesem mezi poslední kontrolou a nahrazením
-ani fyzický výpadek úložiště. Zálohování a víceprocesové zamykání jsou budoucí práce.
+## Globální zálohy a obnova (Backup V2 a Recovery)
 
-Integrovaný Rozcestník je výjimka: po otevření používá původní
-%LOCALAPPDATA%\Rozcestnik\links.json (schéma 4), pod původním singleton mutexem.
-Žádná data se nekopírují a starší schémata se bez schválení nemigrují.
-Podrobnosti a omezení Windows relace: ROZCESTNIK_INTEGRATION.md.
+| Složka | Obsah a správa |
+| --- | --- |
+| `Backups/V2/archives/` | Ruční a importované ověřené archivy `.rhbackup` (vlastní soukromá NTFS ACL). |
+| `Backups/V2/managed/` | Evidence automatických záloh V2 (`automatic-state.json`, `.managed-*`, `automatic.lock`, archivy `radimhub-auto-*.rhbackup`). Starší zálohy se nikdy nemažou automaticky; uvolňují se výhradně ručně přes `Uvolnit starší automatické zálohy…` s tvrdou ochranou připnutých archivů, Heritage R4 a poslední ověřené úplné zálohy aktivního plánu. |
+| `Backups/V2/stage/` | Dočasné přípravy náhledů obnovy V2. |
+| `Backups/Automatic/` | Historické V1 soubory (od SPB-V2-CLEANUP se nevytvářejí, nečtou ani nemažou). |
+| `Recovery/` | Soukromá NTFS složka obnovy (`restore.lock`, `pending/`, `active/`, `staging-*`, dokončené body návratu `completed-*`, `catalog-migration/`, `ArchiveTool/`). Read-only stav a bezpečný export diagnostiky zobrazuje `Nastavení › Zálohování a údržba › Diagnostika a úložiště`. Provozní postupy viz [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md). |
+
+## Politika ochrany dat
+- Záloha V2 ani ruční uvolnění automatických záloh nikdy nemodifikují ani nemažou originální soubory uživatele mimo vymezená úložiště.
+- Obnova dat (Restore) zmrazí dotčené editory, odvodní úlohy a při commitu vynutí řízený restart aplikace, aby zastaralá instance nemohla přepsat obnovená data.
+- Složka `Recovery` vyžaduje soukromá oprávnění NTFS (aktuální uživatel + SYSTEM) na místním pevném disku bez symbolických odkazů a junction; RadimNexus oprávnění nikdy tiše nepřepisuje.

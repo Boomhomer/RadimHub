@@ -95,11 +95,12 @@ internal static partial class RadimNexusTests
                 foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
                 {
                     home.ApplyPalette(ShellPalette.For(theme));
+                    Rectangle area = Screen.PrimaryScreen!.WorkingArea;
                     // Logical home areas of the brief's windows (header 56 px, status 34 px, a maximized window caption).
                     foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
                     foreach (var (width, height) in new[] { (824, 506), (1264, 551), (1904, 911), (2544, 1271), (3424, 1271), (520, 640) })
                     {
-                        if (width * scale > 2560 || height * scale > 1440) continue; // the test window cannot exceed the screen
+                        if (width * scale > area.Width || height * scale > area.Height) continue; // the test window cannot exceed WorkingArea
                         window.ClientSize = new((int)(width * scale), (int)(height * scale));
                         home.ScaleOverride = scale; home.AutoScrollPosition = Point.Empty; home.PerformLayout(); UiEvents();
                         string state = $"{theme} {count} {scale:P0} {width}×{height}";
