@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.6 · aktualizace 25. 12. 2026 · S-A1 a S-A2 dokončeny · probíhá implementace S-B (checkpoint S-B1 dokončen)**  
+**Revize 0.6 · aktualizace 25. 12. 2026 · S-A1 a S-A2 dokončeny · probíhá implementace S-B (checkpointy S-B1 a S-B2 dokončeny)**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.6 zaznamenává **implementační etapu S-B** (checkpoint **S-B1**: `PLAT-F01` + `PLAT-F04`), schválenou uživatelem po S-A2. Výsledky jsou **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nejsou touto etapou měněny.
+> Aktualizace revize 0.6 zaznamenává **implementační etapu S-B** (checkpointy **S-B1**: `PLAT-F01` + `PLAT-F04`, **S-B2**: `PLAT-F02`), schválenou uživatelem po S-A2. Výsledky jsou **autorské ověření**, nikoli nezávislé review. Verze komponent, `main`, `artifacts/current` ani ostrá data nejsou touto etapou měněny.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -585,11 +585,40 @@ Syntetický platný PNG obraz **`34 000 × 10 px`** (`340 000` pixelů – bezpe
 | `RadimHub.ImageBatch.Tests` | **PASS (42/42)** | Regrese dávkového zpracování Prismu včetně C3 `TaskService` zrušení a rollbacku |
 | Interaktivní manuální GUI dialogy ve sdílené relaci | **NOT RUN** | Ověřeno deterministicky bez převzetí fokusu přes testovací seamy `ShutdownPlan` v izolovaném okně (`Opacity = 0, ShowInTaskbar = false`) |
 
+### 13.2 Checkpoint S-B2 – Sdílený bezpečný obrazový engine (`PLAT-F02`)
+
+#### Implementované změny
+- **`src/RadimHub.ImageProcessing/EngineRuntime.cs`:**
+  - Zaveden veřejný thread-safe vstupní bod `ImageRuntime.EnsureInitialized()` (s fast-path `Volatile.Read` bez zámku po inicializaci a `ImageRuntime.IsInitialized`) a konstanta `ImageRuntime.NativeMaxDimension = 40_000`.
+  - Jednorázová procesová inicializace `policymap` a `ResourceLimits` nastavena deterministicky na strop `40 000 × 40 000 px`, `Thread = 1`, `map = 0`, `delegate/filter/path = none`, omezené `Memory`/`Disk`/`Area`/`ListLength`/`MaxProfileSize`/`MaxMemoryRequest` a allowlist kodeků `{JPEG,PNG,WEBP,HEIC,HEIF,AVIF,TIFF,BMP,BMP3,GIF}` (doplněno `BMP3` pro tisk Heritage `DecodeForPrintAsync` a `HEIF`). Globální limity se po startu nikdy dynamicky nemění.
+  - Zachován strop Prismu `ImageProcessingLimits.DefaultMaxDimension = 32_768` ve vrstvě `Validation` / `Preflight` i přísnější request limity Synapse (`ImageDownloading`).
+- **`src/Modules/Archivist/Archivist.Data/ArchivistImageService.cs` a `MapTileService.cs`:**
+  - Oba přímí konzumenti Magick.NET volají `ImageRuntime.EnsureInitialized()` před prvním nativním voláním (`MagickImageInfo` / `MagickImage`).
+  - V `ArchivistImageService.DecodeStreamCore` doplněn lehký managed PNG IHDR preflight a klasifikace nativních výjimek limitů (`IsLimitException`), takže obrazy nad `40 000 px` jsou deterministicky odmítnuty jako `ImageLoadStatus.TooLarge` (nikoli `UnsupportedOrCorrupt`).
+- **Kontrakty a závislosti:** Žádné nové knihovny, žádné slučování konverzní pipeline Prismu do Heritage, `RadimHub.Contracts` beze změny.
+
+#### Srovnání M5 – Před (S-A2) vs. Po (S-B2)
+| Scénář (samostatné procesy, syntetické PNG `34 000 × 10`) | Před (S-A2) | Po (S-B2) |
+| --- | --- | --- |
+| Heritage první → `ResourceLimits.Width` / `policymap` | `144 115 188 075 855 871` (neomezená výchozí politika!) | **`40 000` (aktivní `policymap`, `Thread = 1`, `map = 0`)** |
+| Prism první → Heritage dekódování `34 000 × 10` | **FAIL** (`UnsupportedOrCorrupt`, strop `32 768`) | **PASS** (`Succeeded = True`, `34 000 × 10` dekódováno) |
+| Synapse první → Heritage dekódování `34 000 × 10` | Neověřeno / závislé na pořadí | **PASS** (Synapse limit `16 384` zachován, Heritage `34 000 × 10` projde) |
+| Prism limit `32 768` vs. `32 769` / `34 000` | `32 768` OK, `> 32 768` odmítnuto | **Zachováno** (`32 768` PASS, `32 769` i `34 000` odmítnuto `ResourceLimit`) |
+| Heritage limit `40 000` vs. `40 001` | `40 000` OK, `40 001` `TooLarge` (jen při neinicializovaném Magick) | **Deterministicky `40 000` PASS, `40 001` `TooLarge` v obou pořadích** |
+
+#### Autorské ověření S-B2 (Release `win-x64`)
+| Sada | Výsledek | Rozsah |
+| --- | --- | --- |
+| `RadimHub.Tests --plat-sb2` | **PASS (6/6)** | 6 izolovaných dětských procesů: Heritage první (vč. `Bmp3` tisku + Prism 32 768 limit), Prism první → Heritage `34 000 × 10`, Synapse první → Heritage `34 000 × 10`, `OsmMapTileService` první + odmítnutí poškozené dlaždice, hraniční rozměry (`40 000/40 001`, `32 768/32 769`, poškozené vstupy, blokovaný SVG coder v `policymap`), souběh Heritage + Prism + ověření nezměněného SHA-256 originálů Heritage |
+| `RadimHub.ImageProcessing.Tests` | **PASS (180/180)** | Plná regrese konverze, preflightu, limitů, TIFF/AVIF/WebP/PNG/JPEG/BMP/GIF, XMP, rozpočtu RAM/disku |
+| `RadimHub.ImageDownloading.Tests` | **PASS (9/9)** | Plná regrese Synapse downloader, SVG rasterizer, 1 000 řízených požadavků |
+| `RadimHub.Archivist.Tests` | **225 PASS / 3 historické FAIL** | Všechny obrazové, mapové (`OsmMapTileService`), tiskové (`AR-06C`), TIFF/AVIF/HEIC (`AR-08B`), R3 a R4 testy **PASS**; jediné 3 FAIL jsou známé pre-existující S-A2 testy v `EditTests.cs` (odloženo do S-D2) |
+
 ---
 
-## 14. Stav předání – po S-B1 (25. 12. 2026)
+## 14. Stav předání – po S-B2 (25. 12. 2026)
 
 - **S-A1 (`1f7dead`), S-A2 (`0081d18`):** **HOTOVO**.
-- **S-B1 (`PLAT-F01`, `PLAT-F04`):** **HOTOVO** na větvi `feature/platform-modernization` (autorské ověření).
-- **S-B2 (`PLAT-F02`), S-B3 (`PLAT-F03`, `PLAT-F05`, `PLAT-F09`):** **V REALIZACI** v rámci schváleného bloku S-B.
+- **S-B1 (`fb3170e` – `PLAT-F01`, `PLAT-F04`), S-B2 (`PLAT-F02`):** **HOTOVO** na větvi `feature/platform-modernization` (autorské ověření).
+- **S-B3 (`PLAT-F03`, `PLAT-F05`, `PLAT-F09`):** **V REALIZACI** v rámci schváleného bloku S-B.
 - **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED**.

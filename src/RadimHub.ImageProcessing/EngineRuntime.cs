@@ -6,6 +6,28 @@ using ImageMagick.Configuration;
 
 namespace RadimHub.ImageProcessing;
 
+/// <summary>
+/// Process-wide initialization entry point for the shared native Magick.NET engine.
+/// Every direct Magick.NET consumer (Prism, Heritage, Synapse) must call <see cref="EnsureInitialized"/>
+/// before its first native call so the security policymap, thread ceiling, and resource limits are
+/// configured deterministically once regardless of module activation order.
+/// </summary>
+public static class ImageRuntime
+{
+    /// <summary>
+    /// Process-wide native width/height ceiling configured once at startup (40 000 px).
+    /// Covers Heritage high-resolution scans (up to 40 000 px) while Prism (32 768 px) and Synapse
+    /// enforce their own stricter request limits in managed validation and preflight.
+    /// </summary>
+    public const int NativeMaxDimension = 40_000;
+
+    /// <summary>Indicates whether the shared Magick.NET runtime has been initialized in this process.</summary>
+    public static bool IsInitialized => EngineRuntime.IsInitialized;
+
+    /// <summary>Initializes the shared native Magick.NET runtime safely and idempotently (thread-safe).</summary>
+    public static void EnsureInitialized() => EngineRuntime.EnsureInitialized();
+}
+
 internal static class EngineRuntime
 {
     private const string Prefix = "RadimHub.ImageProcessing-";
@@ -19,6 +41,8 @@ internal static class EngineRuntime
     private static string? _cache;
     private static FileStream? _ownerLock;
 
+    internal static bool IsInitialized => Volatile.Read(ref _root) is not null;
+
     internal static string Root
     {
         get { EnsureInitialized(); return _root!; }
@@ -31,6 +55,7 @@ internal static class EngineRuntime
 
     internal static void EnsureInitialized()
     {
+        if (Volatile.Read(ref _root) is not null) return;
         Validation.Require(OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64,
             ImageErrorCode.UnsupportedPlatform, "Obrazový engine vyžaduje Windows a 64bitový x64 proces.");
         lock (Gate)
@@ -46,8 +71,6 @@ internal static class EngineRuntime
                     1, FileOptions.DeleteOnClose);
                 string config = Path.Combine(root, "config"), cache = Path.Combine(root, "cache");
                 Directory.CreateDirectory(config); Directory.CreateDirectory(cache);
-                _root = root;
-                _cache = cache;
 
                 NativeCeilings ceilings = Budget.ConfigureFromHost();
                 ulong memBytes = (ulong)ceilings.MemoryBytes;
@@ -55,20 +78,21 @@ internal static class EngineRuntime
                 long memMiB = Math.Max(256, ceilings.MemoryBytes / (1024L * 1024));
                 long diskMiB = Math.Max(256, ceilings.DiskBytes / (1024L * 1024));
 
+                int nativeMaxDimension = Math.Max(ImageProcessingLimits.DefaultMaxDimension, ImageRuntime.NativeMaxDimension);
                 var files = ConfigurationFiles.Default;
                 files.Policy.Data = $$"""
                     <policymap>
                       <policy domain="delegate" rights="none" pattern="*" />
                       <policy domain="filter" rights="none" pattern="*" />
                       <policy domain="coder" rights="none" pattern="*" />
-                      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,HEIC,AVIF,TIFF,BMP,GIF}" />
+                      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,HEIC,HEIF,AVIF,TIFF,BMP,BMP3,GIF}" />
                       <policy domain="coder" rights="read" pattern="XC" />
                       <policy domain="path" rights="none" pattern="@*" />
                       <policy domain="resource" name="map" value="0" />
                       <policy domain="resource" name="memory" value="{{memMiB.ToString(CultureInfo.InvariantCulture)}}MiB" />
                       <policy domain="resource" name="disk" value="{{diskMiB.ToString(CultureInfo.InvariantCulture)}}MiB" />
-                      <policy domain="resource" name="width" value="{{ImageProcessingLimits.DefaultMaxDimension.ToString(CultureInfo.InvariantCulture)}}" />
-                      <policy domain="resource" name="height" value="{{ImageProcessingLimits.DefaultMaxDimension.ToString(CultureInfo.InvariantCulture)}}" />
+                      <policy domain="resource" name="width" value="{{nativeMaxDimension.ToString(CultureInfo.InvariantCulture)}}" />
+                      <policy domain="resource" name="height" value="{{nativeMaxDimension.ToString(CultureInfo.InvariantCulture)}}" />
                       <policy domain="resource" name="list-length" value="{{ImageProcessingLimits.DefaultMaxFrames.ToString(CultureInfo.InvariantCulture)}}" />
                     </policymap>
                     """;
@@ -78,13 +102,15 @@ internal static class EngineRuntime
                 ResourceLimits.Memory = memBytes;
                 ResourceLimits.Disk = diskBytes;
                 ResourceLimits.Area = memBytes;
-                ResourceLimits.Width = ImageProcessingLimits.DefaultMaxDimension;
-                ResourceLimits.Height = ImageProcessingLimits.DefaultMaxDimension;
+                ResourceLimits.Width = (ulong)nativeMaxDimension;
+                ResourceLimits.Height = (ulong)nativeMaxDimension;
                 ResourceLimits.Thread = 1;
                 ResourceLimits.ListLength = ImageProcessingLimits.DefaultMaxFrames;
                 ResourceLimits.MaxProfileSize = (ulong)ImageProcessingLimits.DefaultMaxProfileBytes;
                 ResourceLimits.MaxMemoryRequest = memBytes;
                 _ownerLock = ownerLock;
+                Volatile.Write(ref _cache, cache);
+                Volatile.Write(ref _root, root);
                 AppDomain.CurrentDomain.ProcessExit += (_, _) =>
                 {
                     try { _ownerLock?.Dispose(); } catch { }

@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using ImageMagick;
+using RadimHub.ImageProcessing;
 
 namespace RadimHub.Archivist;
 
@@ -204,6 +206,17 @@ public sealed class ArchivistImageService : IDisposable
         token.ThrowIfCancellationRequested();
         try
         {
+            ImageRuntime.EnsureInitialized();
+            // Managed PNG IHDR preflight so oversized dimensions (>40 000 px) are classified as TooLarge
+            // even before libpng enforces ImageMagick's native user limit with a generic "Invalid IHDR data" error.
+            if (TryReadPngDimensions(stream, out uint pngW, out uint pngH))
+            {
+                if (pngW == 0 || pngH == 0)
+                    return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Obrázek má nulové rozměry.");
+                if (pngW > MaxSourceDimension || pngH > MaxSourceDimension || (long)pngW * pngH > MaxSourcePixels)
+                    return DecodedImage.Failed(ImageLoadStatus.TooLarge, string.Create(CultureInfo.InvariantCulture,
+                        $"Rozměry obrázku ({pngW}×{pngH}, {(long)pngW * pngH / 1_000_000.0:0.0} MP, {sourceBytes / (1024.0 * 1024.0):0.0} MB) přesahují limit ({MaxSourceDimension} px / {MaxSourcePixels / 1_000_000L} MP)."));
+            }
             // Preflight header inspection before full pixel decode to guard against decompression bombs.
             var info = new MagickImageInfo(stream);
             uint w = info.Width, h = info.Height;
@@ -272,8 +285,38 @@ public sealed class ArchivistImageService : IDisposable
             }
         }
         catch (OperationCanceledException) { return DecodedImage.Failed(ImageLoadStatus.Cancelled); }
+        catch (MagickException ex) when (IsLimitException(ex))
+        {
+            return DecodedImage.Failed(ImageLoadStatus.TooLarge,
+                $"Rozměry nebo paměťová náročnost obrázku přesahují povolený limit ({MaxSourceDimension} px / {MaxSourcePixels / 1_000_000L} MP).");
+        }
         catch (MagickException) { return DecodedImage.Failed(ImageLoadStatus.UnsupportedOrCorrupt, "Obrázek je poškozený nebo nepodporovaný."); }
     }
+
+    private static bool TryReadPngDimensions(Stream stream, out uint width, out uint height)
+    {
+        width = 0; height = 0;
+        if (!stream.CanSeek) return false;
+        long pos = stream.Position;
+        try
+        {
+            Span<byte> hdr = stackalloc byte[24];
+            if (stream.ReadAtLeast(hdr, 24, throwOnEndOfStream: false) < 24) return false;
+            ReadOnlySpan<byte> sig = [137, 80, 78, 71, 13, 10, 26, 10];
+            if (!hdr[..8].SequenceEqual(sig)) return false;
+            if (BinaryPrimitives.ReadUInt32BigEndian(hdr[8..12]) != 13 || !hdr[12..16].SequenceEqual("IHDR"u8)) return false;
+            width = BinaryPrimitives.ReadUInt32BigEndian(hdr[16..20]);
+            height = BinaryPrimitives.ReadUInt32BigEndian(hdr[20..24]);
+            return true;
+        }
+        finally { stream.Position = pos; }
+    }
+
+    private static bool IsLimitException(MagickException ex) =>
+        ex is MagickResourceLimitErrorException or MagickCacheErrorException ||
+        ex.Message.Contains("exceeds limit", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("exceeds user limit", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("cache resources exhausted", StringComparison.OrdinalIgnoreCase);
 
     public void Dispose() => _gate.Dispose();
 }

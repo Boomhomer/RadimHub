@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using ImageMagick;
+using RadimHub.ImageProcessing;
 
 namespace RadimHub.Archivist;
 
@@ -178,6 +179,7 @@ public sealed class OsmMapTileService : IMapTileProvider, IMapTileCache
         if (format is not ("png" or "jpg")) return false; // what the map can draw
         try
         {
+            ImageRuntime.EnsureInitialized();
             var settings = new MagickReadSettings { Format = format == "png" ? MagickFormat.Png : MagickFormat.Jpeg };
             var info = new MagickImageInfo(data, settings);
             if (info.Width is 0 or > MaxTileEdge || info.Height is 0 or > MaxTileEdge) return false;

@@ -575,6 +575,14 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             PlatformSbTests.RegisterSb1(Run);
         }
+        else if (args is ["--plat-sb2"])
+        {
+            PlatformSb2Tests.RegisterSb2(Run);
+        }
+        else if (args is ["--plat-sb2-child", var sb2Mode, var sb2Dir])
+        {
+            return PlatformSb2Tests.RunChildMode(sb2Mode, sb2Dir);
+        }
         else if (args is ["--mastermind-gs-storage"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
