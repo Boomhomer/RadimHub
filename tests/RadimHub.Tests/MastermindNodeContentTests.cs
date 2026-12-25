@@ -131,7 +131,7 @@ internal static class MastermindNodeContentTests
             string v5Path = Path.Combine(tempDir, "sample-v5.mmind");
             MapFile.Write(v5Path, history.Current, null);
             var loaded = MapFile.Read(v5Path, out _);
-            Check(loaded.Version == 5, "Saved version must be 5");
+            Check(loaded.Version == MapFile.CurrentVersion, $"Saved version must be {MapFile.CurrentVersion}");
             var ln = loaded.Map.Nodes.Single(n => n.Id == childId);
             Check(ln.Subtitle == "Podrobný podtitulek projektu" && ln.Tags.SequenceEqual(tags)
                 && ln.Status == "Hotovo" && ln.Progress == 100 && ln.Fields.SequenceEqual(fields),
@@ -150,7 +150,7 @@ internal static class MastermindNodeContentTests
                     {
                         using var r = new StreamReader(inp);
                         using var w = new StreamWriter(outp, new UTF8Encoding(false));
-                        w.Write(r.ReadToEnd().Replace("\"version\":5", "\"version\":99"));
+                        w.Write(r.ReadToEnd().Replace($"\"version\":{MapFile.CurrentVersion}", "\"version\":99"));
                     }
                     else inp.CopyTo(outp);
                 }
@@ -731,12 +731,13 @@ internal static class MastermindNodeContentTests
             }
 
             // Explicit nulls in v4 (would previously trigger NRE before Validate!)
-            AssertCorruptRejected("v4-null-others", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"others\":[]", "\"others\":null"));
-            AssertCorruptRejected("v4-null-subtitle", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":null"));
-            AssertCorruptRejected("v4-null-tags", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"tags\":[]", "\"tags\":null"));
-            AssertCorruptRejected("v4-null-fields", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"fields\":[]", "\"fields\":null"));
-            AssertCorruptRejected("v4-null-attachments", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"attachments\":[]", "\"attachments\":null"));
-            AssertCorruptRejected("v4-with-v5-subtitle", j => j.Replace("\"version\":5", "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":\"Zakázáno ve v4\""));
+            string curVerToken = $"\"version\":{MapFile.CurrentVersion}";
+            AssertCorruptRejected("v4-null-others", j => j.Replace(curVerToken, "\"version\":4").Replace("\"others\":[]", "\"others\":null"));
+            AssertCorruptRejected("v4-null-subtitle", j => j.Replace(curVerToken, "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":null"));
+            AssertCorruptRejected("v4-null-tags", j => j.Replace(curVerToken, "\"version\":4").Replace("\"tags\":[]", "\"tags\":null"));
+            AssertCorruptRejected("v4-null-fields", j => j.Replace(curVerToken, "\"version\":4").Replace("\"fields\":[]", "\"fields\":null"));
+            AssertCorruptRejected("v4-null-attachments", j => j.Replace(curVerToken, "\"version\":4").Replace("\"attachments\":[]", "\"attachments\":null"));
+            AssertCorruptRejected("v4-with-v5-subtitle", j => j.Replace(curVerToken, "\"version\":4").Replace("\"subtitle\":\"\"", "\"subtitle\":\"Zakázáno ve v4\""));
 
             // Explicit nulls in v5
             AssertCorruptRejected("v5-null-others", j => j.Replace("\"others\":[]", "\"others\":null"));

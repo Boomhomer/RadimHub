@@ -161,7 +161,8 @@ internal sealed partial class Workspace
             finally { suppressFinishOnLostFocus = false; }
         };
         canvas.Controls.Add(focusExitPill);
-        canvas.Resize += (_, _) => { PositionFocusPill(); UpdateMinimap(); };
+        BuildFloatingPalette();
+        canvas.Resize += (_, _) => { PositionFocusPill(); UpdateMinimap(); UpdateFloatingPalette(); };
         PositionFocusPill();
         UpdateMinimap();
 

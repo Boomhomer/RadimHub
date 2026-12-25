@@ -177,11 +177,12 @@ internal sealed partial class Geometry
                 spineLeftX = minJunctionX - IshikawaTailPad;
             }
 
+            var rootStyle = ResolvedStyles.TryGetValue(root.Id, out var rs) ? rs : root.Style;
             Spines.Add(new SpineGuide(
                 new SKPoint(spineLeftX, spineY),
                 new SKPoint(spineRightX, spineY),
-                root.Style.Line,
-                MathF.Max(3.2f, root.Style.Thickness + 1.2f),
+                rootStyle.Line,
+                MathF.Max(3.2f, rootStyle.Thickness + 1.2f),
                 ArrowHead: true));
 
             floatingOffsetY += 360f;

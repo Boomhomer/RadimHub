@@ -1,5 +1,15 @@
 # Mastermind
 
+## 0.6.0 – 2026-12-25
+
+Etapa **Graphics & Styles (MM-GS)**:
+
+- **Knihovna ikon (`IconLibrary`, `IconGalleryDialog`):** 48 vestavěných vektorových `SKPath` ikon v 6 kategoriích (Stav, Priority, Myšlenky, Plánování, Technologie, Organizace) s vyhledáváním a oblíbenými (`★`), plus import vlastních validovaných PNG ikon (max 256 KiB / 512×512 px) deduplikovaných uvnitř `.mmind` pod `icons/{sha256}`; zachována plná zpětná kompatibilita enumu `Symbol`, kopírování/duplikace/schránky a exportu PNG/PDF ve všech režimech zobrazení.
+- **Motivy, palety, presety a balíčky stylů:** rozšíření na 8 továrních motivů (Modrý, Lesní, Noční, Břidlice, Písek, Severský, Vínový, Vysoký kontrast), 6 palet obarvování větví, 8 presetů uzlů a 3 presety vztahů; ukládání vlastních motivů/presetů a export/import verzovaného balíčku `.mmstyle.json` s přísnou validací a řešením konfliktů názvů.
+- **Dědění stylů a hromadná editace (`StyleResolver`, `StyleOverride`):** jednotná precedence `motiv → paleta větve → pravidlo úrovně → pravidlo větve → lokální override` sdílená napříč geometrií, vykreslováním, minimapou i exportem; rozsah úprav (`Vybraný uzel` / `Celá větev` / `Celá úroveň`), funkce `Obnovit dědění` a `Kopírovat / Vložit styl`, plná podpora Undo/Redo a zachování vzhledu starších map v1–v5.
+- **Šablony a plovoucí kontextová paleta:** 8 továrních šablon v kategoriích (`TemplateGalleryDialog`), ukládání vlastních šablon (`SaveTemplateDialog` s bezpečným výchozím vynecháním poznámek/příloh a čištěním neplatných interních odkazů) a nefokusovatelná plovoucí paleta (`FloatingPalette`, `Selectable = false`) nad vybraným uzlem.
+- **Formát `.mmind` v6 a Backup V2:** aditivní schéma v6 (čte v1–v5 beze změny, v5 odmítá v6 pole a `icons/*`) a rozšíření modulového adaptéru `MastermindTransfer` o vlastní ikony (`i-<32hex>.png`) a šablony (`t-<guid>.mmtemplate`) při zachování kvóty 63 map.
+
 ## 0.5.0 – 2026-12-20
 
 Etapa **Node Content (MM-NC)** včetně oprav po nezávislém review (`MM-NC-REVIEW-FIX`, `NC-R01` až `NC-R04`):

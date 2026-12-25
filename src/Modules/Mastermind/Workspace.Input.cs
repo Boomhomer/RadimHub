@@ -114,6 +114,7 @@ internal sealed partial class Workspace
     private void Edit()
     {
         if (selected.Count != 1 || editing != null) return;
+        HideFloatingPalette();
         editingGraphic = false;
         editId = Primary;
         var b = scene.Boxes[editId];
@@ -133,10 +134,10 @@ internal sealed partial class Workspace
         {
             Multiline = true, Text = b.Node.Text, MaxLength = 4096,
             BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Color.FromArgb(255, Color.FromArgb(b.Node.Style.Fill)),
-            ForeColor = Color.FromArgb(255, Color.FromArgb(b.Node.Style.Ink)),
-            Font = new Font(b.Node.Style.Family, Math.Clamp(b.Node.Style.Size * 0.72f, 9f, 22f),
-                (b.Node.Style.Bold ? FontStyle.Bold : FontStyle.Regular) | (b.Node.Style.Italic ? FontStyle.Italic : FontStyle.Regular)),
+            BackColor = Color.FromArgb(255, Color.FromArgb(b.ResolvedStyle.Fill)),
+            ForeColor = Color.FromArgb(255, Color.FromArgb(b.ResolvedStyle.Ink)),
+            Font = new Font(b.ResolvedStyle.Family, Math.Clamp(b.ResolvedStyle.Size * 0.72f, 9f, 22f),
+                (b.ResolvedStyle.Bold ? FontStyle.Bold : FontStyle.Regular) | (b.ResolvedStyle.Italic ? FontStyle.Italic : FontStyle.Regular)),
             ScrollBars = ScrollBars.Vertical, AccessibleName = "Text tématu",
             Bounds = new(Math.Clamp(x - w/2, 0, Math.Max(0, canvas.Width - w)), Math.Clamp(y - h/2, 0, Math.Max(0, canvas.Height - h)), w, h)
         };
@@ -628,6 +629,7 @@ internal sealed partial class Workspace
         }
         if (key == Keys.Escape)
         {
+            if (floatingPalette is { Visible: true }) { HideFloatingPalette(); return true; }
             if (searchBarVisible) { CloseSearchBar(); return true; }
             if (focusMode) { ToggleFocusMode(); return true; }
         }

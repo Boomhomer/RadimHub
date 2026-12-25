@@ -72,6 +72,10 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public RichNote? RichNote { get; init; }
     public InternalLink? InternalLink { get; init; }
     public AttachmentRef[] Attachments { get; init; } = [];
+    public NodeIcon? GraphicIcon { get; init; }
+    public StyleOverride? LocalStyle { get; init; }
+    public StyleOverride? BranchStyle { get; init; }
+    public bool InheritStyle { get; init; }
 
     public bool Equals(Node? other)
     {
@@ -87,7 +91,11 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && Subtitle == other.Subtitle && Status == other.Status && Progress == other.Progress
             && (Tags ?? []).SequenceEqual(other.Tags ?? []) && (Fields ?? []).SequenceEqual(other.Fields ?? [])
             && Equals(RichNote, other.RichNote) && Equals(InternalLink, other.InternalLink)
-            && (Attachments ?? []).SequenceEqual(other.Attachments ?? []);
+            && (Attachments ?? []).SequenceEqual(other.Attachments ?? [])
+            && Equals(GraphicIcon, other.GraphicIcon)
+            && Equals(LocalStyle, other.LocalStyle)
+            && Equals(BranchStyle, other.BranchStyle)
+            && InheritStyle == other.InheritStyle;
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
@@ -115,7 +123,8 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         }
         Check(Enum.IsDefined(layout) && Enum.IsDefined(sheet.ViewMode)
             && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 }
-            && theme is not { Valid: false });
+            && theme is not { Valid: false }
+            && sheet.StyleRules is not { Valid: false });
         var ids = new Dictionary<Guid, Node>();
         var order = new HashSet<(Guid?, int)>();
         long characters = 0;
@@ -126,6 +135,11 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
                 && n.Priority is >= 0 and <= 5 && Enum.IsDefined(n.Icon) && (loading || n.HasPicture == (n.Picture != null)));
             Check(n.RichNote is null || (n.RichNote.Valid && n.Note == n.RichNote.ToPlainText()));
             Check(n.InternalLink is null || n.InternalLink.Valid);
+            Check(n.GraphicIcon is null || n.GraphicIcon.Valid);
+            if (!loading && n.GraphicIcon?.Custom is { } customIcon)
+                Check(customIcon.Bytes != null && customIcon.Bytes.Length <= CustomIconRef.MaxBytes && AttachmentRules.ComputeSha256(customIcon.Bytes) == customIcon.Sha256);
+            Check(n.LocalStyle is null || n.LocalStyle.Valid);
+            Check(n.BranchStyle is null || n.BranchStyle.Valid);
             if (n.InternalLink != null) characters += n.InternalLink.Label.Length + (n.InternalLink.DocumentLocator?.Length ?? 0);
             Check(n.Attachments is { Length: <= AttachmentRef.MaxPerNode });
             foreach (var att in n.Attachments)
@@ -210,7 +224,8 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         var child = new Node(id, parent, order, parent == null ? "Volné téma" : "Nové téma", style)
         {
             Offset = parent == null ? at : default,
-            Manual = Layout == Structure.Free ? at : null
+            Manual = Layout == Structure.Free ? at : null,
+            InheritStyle = true
         };
         return this with { Nodes = [.. Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), child] };
     }
@@ -298,6 +313,7 @@ internal sealed class History(Map initial, bool recovered = false)
         if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
             && next.Relations == Current.Relations && next.Graphics == Current.Graphics && next.Layout == Current.Layout && next.Background == Current.Background
             && next.Theme == Current.Theme && next.ViewMode == Current.ViewMode
+            && Equals(next.StyleRules, Current.StyleRules)
             && next.Nodes.SequenceEqual(Current.Nodes)) return;
         undo.Add(Current);
         if (undo.Count > 100) undo.RemoveAt(0);

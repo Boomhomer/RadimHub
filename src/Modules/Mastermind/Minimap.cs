@@ -201,7 +201,7 @@ internal sealed class MinimapControl : Control
                 float h = MathF.Max(1.8f, mr.Height);
                 float x = mr.MidX - w / 2f;
                 float y = mr.MidY - h / 2f;
-                int rgb = box.Node.Style.Fill;
+                int rgb = box.ResolvedStyle.Fill;
                 Color nodeColor = Color.FromArgb((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
                 if (Math.Abs(nodeColor.R - cardBg.R) + Math.Abs(nodeColor.G - cardBg.G) + Math.Abs(nodeColor.B - cardBg.B) < 40)
                     nodeColor = UiChrome.Blend(nodeColor, t.Text, 38);

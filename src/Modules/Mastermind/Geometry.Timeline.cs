@@ -128,11 +128,12 @@ internal sealed partial class Geometry
                 axisEndX = maxStemX + TimelineTailPad;
             }
 
+            var rootStyle = ResolvedStyles.TryGetValue(root.Id, out var rs) ? rs : root.Style;
             Spines.Add(new SpineGuide(
                 new SKPoint(axisStartX, axisY),
                 new SKPoint(axisEndX, axisY),
-                root.Style.Line,
-                MathF.Max(3f, root.Style.Thickness + 1f),
+                rootStyle.Line,
+                MathF.Max(3f, rootStyle.Thickness + 1f),
                 ArrowHead: true));
 
             floatingOffsetY += 320f;
