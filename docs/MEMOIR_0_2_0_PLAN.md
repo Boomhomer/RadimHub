@@ -173,7 +173,10 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 |---|---|
 | Plán MEM-EW | Připraven 25. 12. 2026 |
 | Rozsah, testy a akceptace | Schváleno 25. 12. 2026 |
-| Implementace, migrace a testy | NOT STARTED |
+| Blok A – makety | Připraveny v [design/memoir-020](design/memoir-020), čekají na schválení |
+| Blok A – schéma 2, payload 2 a převod | NOT STARTED |
+| Bloky B až D | NOT STARTED |
+| Výchozí testy `--memoir` v cloudu (Wine, beze změn kódu) | 8 PASS, 12 FAIL; selhání jsou už před změnami. Domů, Backup V2 a formát RTF je nutné ověřit na Windows |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
 **Další krok:** blok A podle bodu S6, tedy makety Stránky a Nástěnky ke schválení, schéma 2 a payload 2. 

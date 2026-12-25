@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" font-family="'Segoe UI','Open Sans',sans-serif"><rect x="0" y="0" width="1280" height="820" rx="0" fill="#F4F6FC" />
+<rect x="0" y="0" width="232" height="820" rx="0" fill="#FFFFFF" />
+<path d="M231.5 0V820" fill="none" stroke="#BDC8DC" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="78" y="22" width="78" height="96" rx="8" fill="#ECF0FA" stroke="#4F7A12" stroke-width="2" />
+<path d="M70 38h16" fill="none" stroke="#4F7A12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 54h16" fill="none" stroke="#4F7A12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 70h16" fill="none" stroke="#4F7A12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 86h16" fill="none" stroke="#4F7A12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 102h16" fill="none" stroke="#4F7A12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M98 48h40" fill="none" stroke="#52617C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M98 64h46" fill="none" stroke="#52617C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M98 80h30" fill="none" stroke="#52617C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="116" y="148" font-size="17" fill="#18243A" text-anchor="middle" font-weight="700">Memoir</text>
+<text x="116" y="167" font-size="12" fill="#52617C" text-anchor="middle">Poznámkové bloky</text>
+<rect x="14" y="190" width="204" height="42" rx="6" fill="#ECF0FA" />
+<rect x="14" y="199" width="3" height="24" rx="1.5" fill="#4F7A12" />
+<rect x="30" y="203" width="12" height="16" rx="1.5" fill="none" stroke="#4F7A12" stroke-width="1.5" />
+<path d="M28 207h4" fill="none" stroke="#4F7A12" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 211h4" fill="none" stroke="#4F7A12" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 215h4" fill="none" stroke="#4F7A12" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56" y="216" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Domácnost</text>
+<rect x="30" y="249" width="12" height="16" rx="1.5" fill="none" stroke="#52617C" stroke-width="1.5" />
+<path d="M28 253h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 257h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 261h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56" y="262" font-size="13.5" fill="#18243A" text-anchor="start">Práce</text>
+<rect x="30" y="295" width="12" height="16" rx="1.5" fill="none" stroke="#52617C" stroke-width="1.5" />
+<path d="M28 299h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 303h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 307h4" fill="none" stroke="#52617C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56" y="308" font-size="13.5" fill="#18243A" text-anchor="start">Cestování</text>
+<rect x="14" y="774" width="160" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="94.0" y="795" font-size="13" fill="#18243A" text-anchor="middle">+ Nový blok</text>
+<rect x="180" y="774" width="38" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="199.0" y="795" font-size="13" fill="#18243A" text-anchor="middle">⋯</text>
+<rect x="232" y="0" width="220" height="820" rx="0" fill="#FFFFFF" />
+<path d="M451.5 0V820" fill="none" stroke="#BDC8DC" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="246" y="34" font-size="15" fill="#18243A" text-anchor="start" font-weight="700">Stránky</text>
+<rect x="366" y="13" width="34" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="383.0" y="34" font-size="16" fill="#18243A" text-anchor="middle">+</text>
+<rect x="406" y="13" width="34" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="423.0" y="34" font-size="13" fill="#18243A" text-anchor="middle">⋯</text>
+<rect x="242" y="58" width="200" height="46" rx="0" fill="#ECF0FA" />
+<rect x="242" y="66" width="3" height="30" rx="0" fill="#4F7A12" />
+<text x="254" y="78" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Týdenní plán</text>
+<text x="254" y="95" font-size="11.5" fill="#52617C" text-anchor="start">4 poznámky · 25. 12. 2026</text>
+<text x="254" y="128" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Recepty</text>
+<text x="254" y="145" font-size="11.5" fill="#52617C" text-anchor="start">2 poznámky · 22. 12. 2026</text>
+<text x="254" y="178" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Zahrada</text>
+<text x="254" y="195" font-size="11.5" fill="#52617C" text-anchor="start">6 poznámek · 16. 12. 2026</text>
+<rect x="468" y="12" width="34" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<rect x="477" y="21" width="16" height="14" rx="2" fill="none" stroke="#18243A" stroke-width="1.5" />
+<path d="M482.5 21v14" fill="none" stroke="#18243A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="514" y="34" font-size="16" fill="#18243A" text-anchor="start" font-weight="700">Domácnost  ›  Týdenní plán</text>
+<rect x="840" y="12" width="190" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<circle cx="857" cy="27" r="5" fill="none" stroke="#52617C" stroke-width="1.6"/>
+<path d="M861 31l4 4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="872" y="33" font-size="13" fill="#52617C" text-anchor="start">Hledat</text>
+<rect x="1038" y="12" width="184" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<rect x="1040" y="14" width="90" height="28" rx="5" fill="#4F7A12" />
+<text x="1085" y="33" font-size="13" fill="#FFFFFF" text-anchor="middle" font-weight="700">Stránka</text>
+<text x="1175" y="33" font-size="13" fill="#18243A" text-anchor="middle">Nástěnka</text>
+<rect x="1230" y="12" width="34" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<path d="M1240 25v-4h4M1250 21h4v4M1254 31v4h-4M1244 35h-4v-4" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="468" y="54" width="62" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="499.0" y="75" font-size="13" fill="#18243A" text-anchor="middle">+ Text</text>
+<rect x="534" y="54" width="88" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="578.0" y="75" font-size="13" fill="#18243A" text-anchor="middle">+ Checklist</text>
+<rect x="626" y="54" width="70" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="661.0" y="75" font-size="13" fill="#18243A" text-anchor="middle">+ Lístek</text>
+<rect x="708" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<path d="M721 64l-4 4 4 4M717 68h9a4.5 4.5 0 0 1 0 9h-3" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="744" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<path d="M763 64l4 4-4 4M767 68h-9a4.5 4.5 0 0 0 0 9h3" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="788" y="54" width="96" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="798" y="75" font-size="13" fill="#18243A" text-anchor="start">Podnadpis</text>
+<path d="M866 68l4 4 4-4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="888" y="54" width="54" height="32" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<text x="898" y="75" font-size="13" fill="#18243A" text-anchor="start">13</text>
+<path d="M926 68l4 4 4-4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="948" y="54" width="32" height="32" rx="6" fill="#ECF0FA" stroke="#4F7A12" stroke-width="1" />
+<text x="964" y="75" font-size="14" fill="#18243A" text-anchor="middle" font-weight="700">B</text>
+<rect x="984" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="1000" y="75" font-size="14" fill="#18243A" text-anchor="middle" font-style="italic">I</text>
+<rect x="1020" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="1036" y="75" font-size="14" fill="#18243A" text-anchor="middle" text-decoration="underline">U</text>
+<rect x="1060" y="54" width="38" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="1073" y="73" font-size="14" fill="#18243A" text-anchor="middle" font-weight="700">A</text>
+<rect x="1067" y="77" width="12" height="3" rx="0" fill="#B42318" />
+<path d="M1084 68l4 4 4-4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1102" y="54" width="38" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<rect x="1108" y="62" width="15" height="15" rx="2" fill="#FFF0A8" />
+<text x="1115" y="74" font-size="13" fill="#18243A" text-anchor="middle">a</text>
+<path d="M1126 68l4 4 4-4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1148" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<circle cx="1157" cy="64" r="1.6" fill="#18243A"/>
+<path d="M1162 64h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1157" cy="70" r="1.6" fill="#18243A"/>
+<path d="M1162 70h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1157" cy="76" r="1.6" fill="#18243A"/>
+<path d="M1162 76h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1184" y="54" width="32" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<text x="1190" y="67" font-size="8" fill="#18243A" text-anchor="start">1</text>
+<path d="M1198 64.0h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1190" y="74" font-size="8" fill="#18243A" text-anchor="start">2</text>
+<path d="M1198 70.5h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1190" y="81" font-size="8" fill="#18243A" text-anchor="start">3</text>
+<path d="M1198 77.0h10" fill="none" stroke="#18243A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1220" y="54" width="38" height="32" rx="6" fill="#F4F6FC" stroke="#BDC8DC" stroke-width="1" />
+<path d="M1228 64h14" fill="none" stroke="#18243A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1228 68h9" fill="none" stroke="#18243A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1228 72h14" fill="none" stroke="#18243A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1228 76h9" fill="none" stroke="#18243A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1245 68l4 4 4-4" fill="none" stroke="#52617C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M452 97.5H1280" fill="none" stroke="#BDC8DC" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="526" y="114" width="680" height="172" rx="0" fill="#FFFFFF" />
+<rect x="526.5" y="114.5" width="679" height="171" rx="0" fill="none" stroke="#4F7A12" stroke-width="2" />
+<text x="538" y="135" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Víkend na chalupě</text>
+<text x="1190" y="133" font-size="15" fill="#18243A" text-anchor="middle">⋯</text>
+<text x="540" y="166" font-size="18" fill="#18243A" text-anchor="start" font-weight="700">Co je potřeba stihnout</text>
+<text x="540" y="194" font-size="14" fill="#18243A" text-anchor="start">Odjezd v pátek po obědě. Klíče má soused,</text>
+<rect x="829" y="181" width="95" height="18" rx="0" fill="#FFF0A8" />
+<text x="832" y="194" font-size="14" fill="#18243A" text-anchor="start">vrátit v neděli</text>
+<text x="548" y="222" font-size="14" fill="#18243A" text-anchor="start">1.</text>
+<text x="570" y="222" font-size="14" fill="#18243A" text-anchor="start">Zkontrolovat kotel a dolít vodu</text>
+<text x="548" y="246" font-size="14" fill="#18243A" text-anchor="start">2.</text>
+<text x="570" y="246" font-size="14" fill="#18243A" text-anchor="start">Odečíst elektroměr <tspan font-weight="700" fill="#B42318">do konce roku</tspan></text>
+<text x="548" y="270" font-size="14" fill="#18243A" text-anchor="start">3.</text>
+<text x="570" y="270" font-size="14" fill="#18243A" text-anchor="start">Zazimovat zahradní nábytek</text>
+<rect x="488" y="116" width="28" height="28" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<path d="M497 133l5-5 5 5" fill="none" stroke="#18243A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="488" y="148" width="28" height="28" rx="6" fill="#FFFFFF" stroke="#BDC8DC" stroke-width="1" />
+<path d="M497 160l5 5 5-5" fill="none" stroke="#18243A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="526" y="298" width="680" height="190" rx="0" fill="#FFFFFF" />
+<rect x="526.5" y="298.5" width="679" height="189" rx="0" fill="none" stroke="#BDC8DC" stroke-width="1" />
+<text x="538" y="319" font-size="13.5" fill="#18243A" text-anchor="start" font-weight="700">Úkoly</text>
+<text x="1190" y="317" font-size="15" fill="#18243A" text-anchor="middle">⋯</text>
+<circle cx="1166" cy="310" r="3.6" fill="#4F7A12"/>
+<path d="M1161 314h10M1166 314v6" fill="none" stroke="#4F7A12" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="592" y="319" font-size="12" fill="#52617C" text-anchor="start">2 z 4</text>
+<rect x="540" y="338" width="16" height="16" rx="4" fill="#4F7A12" stroke="#4F7A12" stroke-width="1.5" />
+<path d="M544 346.5l3 3 5.5-6.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text text-decoration="line-through" x="566" y="351" font-size="14" fill="#52617C" text-anchor="start">Objednat dřevo na zimu</text>
+<rect x="540" y="366" width="16" height="16" rx="4" fill="#4F7A12" stroke="#4F7A12" stroke-width="1.5" />
+<path d="M544 374.5l3 3 5.5-6.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text text-decoration="line-through" x="566" y="379" font-size="14" fill="#52617C" text-anchor="start">Zavolat instalatérovi</text>
+<rect x="540" y="394" width="16" height="16" rx="4" fill="none" stroke="#52617C" stroke-width="1.5" />
+<text x="566" y="407" font-size="14" fill="#18243A" text-anchor="start">Nákup na víkend</text>
+<rect x="540" y="422" width="16" height="16" rx="4" fill="none" stroke="#52617C" stroke-width="1.5" />
+<text x="566" y="435" font-size="14" fill="#18243A" text-anchor="start">Vyčistit okapy</text>
+<text x="543" y="464" font-size="15" fill="#52617C" text-anchor="start">+</text>
+<text x="566" y="463" font-size="14" fill="#52617C" text-anchor="start">Přidat položku</text>
+<rect x="526" y="500" width="680" height="72" rx="0" fill="#FFF3A3" />
+<rect x="526" y="500" width="680" height="30" rx="0" fill="#EDE298" />
+<rect x="526.5" y="500.5" width="679" height="71" rx="0" fill="none" stroke="#B8AF75" stroke-width="1" />
+<text x="538" y="521" font-size="13.5" fill="#1F2937" text-anchor="start" font-weight="700">Lednice</text>
+<text x="1190" y="519" font-size="15" fill="#1F2937" text-anchor="middle">⋯</text>
+<text x="540" y="555" font-size="14" fill="#1F2937" text-anchor="start">Mléko, máslo, vejce, kvásek</text>
+<rect x="526" y="584" width="680" height="72" rx="0" fill="#C7E3FF" />
+<rect x="526" y="584" width="680" height="30" rx="0" fill="#B9D3ED" />
+<rect x="526.5" y="584.5" width="679" height="71" rx="0" fill="none" stroke="#8FA3B8" stroke-width="1" />
+<text x="538" y="605" font-size="13.5" fill="#1F2937" text-anchor="start" font-weight="700">Servis auta</text>
+<text x="1190" y="603" font-size="15" fill="#1F2937" text-anchor="middle">⋯</text>
+<text x="540" y="639" font-size="14" fill="#1F2937" text-anchor="start">Čtvrtek 9:00, vzít s sebou zimní kola</text>
+<text x="866.0" y="684" font-size="12" fill="#52617C" text-anchor="middle">Alt+↑ a Alt+↓ přesune vybranou poznámku</text>
+<rect x="452" y="786" width="828" height="34" rx="0" fill="#F4F6FC" />
+<path d="M452 786.5H1280" fill="none" stroke="#BDC8DC" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="468" y="808" font-size="12.5" fill="#52617C" text-anchor="start">4 poznámky</text>
+<text x="1264" y="808" font-size="12.5" fill="#52617C" text-anchor="end">Uloženo 22:15</text></svg>
