@@ -12,6 +12,10 @@ Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst z
 
 Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Kde se oddíly 1 až 9 liší, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
 
+**Souběžný vývoj (schváleno 25. 12. 2026):** Mastermind 0.7.0 vzniká v cloudovém vlákně projektu RadimHUB na jeho vlastní pracovní větvi, souběžně s Memoirem 0.2.0. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
+
+Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflexi jména `workspace`, `Document` a `Apply`; při přejmenování je uprav a spusť.
+
 ### Co udělat
 
 #### 1. Více otevřených map

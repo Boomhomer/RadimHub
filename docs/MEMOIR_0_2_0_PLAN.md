@@ -11,7 +11,9 @@ Cílový rozsah 0.2.0 (MEM-EW): moderní pracovní prostředí a profesionální
 
 ## Schválený rozsah 0.2.0 (25. 12. 2026)
 
-Radim 25. 12. 2026 schválil rozsah, testy a akceptaci níže. Kde se liší od původního návrhu MEM-EW dále v dokumentu, platí tato část. Porovnáno s kódem Memoiru 0.1.1 na `main` 4d0aa1a. Schválení nezahrnuje průběžný commit a push implementace ani vydání.
+Radim 25. 12. 2026 schválil rozsah, testy a akceptaci níže. Kde se liší od původního návrhu MEM-EW dále v dokumentu, platí tato část. Porovnáno s kódem Memoiru 0.1.1 na `main` 4d0aa1a. Schválení nezahrnuje vydání.
+
+**Souběžný vývoj (schváleno 25. 12. 2026):** Memoir 0.2.0 vzniká v cloudovém vlákně projektu RadimHUB na jeho vlastní pracovní větvi, souběžně s Mastermindem 0.7.0. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
 
 ### S1. Záměr
 
@@ -67,6 +69,7 @@ Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze zm�
 - ID položek jsou jedinečná jako ostatní ID. Návrh limitu: 500 položek na checklist, 1 000 znaků na položku.
 - Čte se schéma 1 i 2. Pouhé otevření soubor nepřepíše; schéma 2 vznikne až prvním uložením změny.
 - **Po prvním uložení už soubor neotevře k úpravám Memoir 0.1.1.** Před aktualizací proto udělat Backup V2. Automatická kopie starého souboru není součástí rozsahu.
+- **Automatické zálohy:** uložený plán si pamatuje verzi payloadu každého modulu (`AutomaticBackups.CheckSelection`). Obsahuje-li Memoir, po přechodu na payload 2 se podle čtení kódu nespustí, dokud uživatel jednou nestiskne Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Ověřit na Windows a uvést při vydání.
 - Payload 1 se při obnově převede na 2. Starší RadimNexus zálohu s payloadem 2 u Memoiru odmítne.
 
 ### S6. Postup

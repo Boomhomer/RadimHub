@@ -40,16 +40,22 @@ Bez výslovného souhlasu uživatele s funkcemi, technickým rozsahem, testován
 - Schválená projektová dokumentace v `main:docs/` je autoritativní; dokumentace rozpracované implementace a její předání patří na pracovní větev. Začínej v [rozcestníku](docs/INDEX.md) a načítej jen dokumenty relevantní pro aktuální úkol.
 - Při tvorbě každého modulu dodržuj [designový standard modulů](docs/MODULE_DESIGN_GUIDELINES.md) včetně povinné vizuální kontroly před dokončením.
 
-- Jediným pracovním kořenem je aktuální kořen existujícího Git repozitáře RadimHub, ověřený pomocí `git rev-parse --show-toplevel`. Repozitář může být na různých počítačích umístěn v různých adresářích. Bez výslovného souhlasu nevytvářej další klony, worktree ani paralelní pracovní kopie. Všechny buildy a pracovní artefakty ukládej do existujících ignorovaných adresářů uvnitř aktuálního repozitáře.
+- Jediným pracovním kořenem je aktuální kořen existujícího Git repozitáře RadimHub, ověřený pomocí `git rev-parse --show-toplevel`. Repozitář může být na různých počítačích umístěn v různých adresářích. Bez výslovného souhlasu nevytvářej další klony, worktree ani paralelní pracovní kopie. Na PC je jediný pracovní kořen; kopie cloudových vláken povolených v sekci Střídání agentů se sem nepočítají. Všechny buildy a pracovní artefakty ukládej do existujících ignorovaných adresářů uvnitř aktuálního repozitáře.
 - Build výstupy, lokální kandidáty a neregenerovatelné pracovní artefakty ukládej do vhodných podsložek `artifacts/`. Git musí tento adresář ignorovat.
-- Při každém požadavku na sestavení aplikace pro místní testování aktualizuj celé sestavení Release pro Windows x64 v `artifacts/current/`. Uživatel vždy spouští `artifacts/current/RadimHub.Shell.exe`.
+- Při každém požadavku na sestavení aplikace pro místní testování aktualizuj celé sestavení Release pro Windows x64 v `artifacts/current/`. Uživatel vždy spouští `artifacts/current/RadimHub.Shell.exe`. Sestavení z větví Memoiru 0.2.0 a Mastermindu 0.7.0 patří místo toho do `artifacts/candidates/<modul>/app` s daty ve vedlejší složce `data` a nikdy nepoužívá ostrý profil; `artifacts/current/` se po dobu jejich souběžného vývoje sestavuje pouze z `main`.
 - Duplicitní kopie projektu a velké archivy vytvářej pouze při konkrétní potřebě.
 - Po každé vývojové fázi ukliď nepotřebné regenerovatelné výstupy.
 - Před mazáním ověř vlastníka a účel dat, skutečnou cestu včetně případných přesměrování a zda jsou data nahraditelná.
 
 ## Střídání agentů
 
-- Na projektu se střídají Codex a Claude, vždy pracuje jen jeden z nich. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`. Výjimkou jsou dokumenty, tedy soubory `.md`, které nejsou součástí sestavení (jeho součástí je například `CHANGELOG.md`): ty lze upravovat a odesílat do `main`, i když druhý agent právě pracuje.
+- Na uživatelově PC pracuje vždy jen jeden agent (Codex, nebo Claude) na jednom úkolu. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent tam mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`.
+- Výjimka schválená 25. 12. 2026 pouze pro Memoir 0.2.0 a Mastermind 0.7.0: tyto dva moduly lze vyvíjet souběžně v cloudových vláknech projektu RadimHUB. Každé vlákno má vlastní kopii repozitáře, jeden modul a jednu pracovní větev. Na jednom modulu pracuje vždy jen jeden agent, ať na PC, nebo v cloudu. Výjimka končí sloučením obou modulů; pro další moduly je nutný nový souhlas.
+  - Vlákno mění jen svůj modul, jeho testy a dokument etapy. Společné části jsou Shell, Backup, Restore, Integration, Core, Storage, Contracts, Profiles, sdílené Controls a VisualIdentity, `RadimHub.slnx`, `Directory.Build.props` a cizí lock soubory. Je-li jejich změna nutná, vlákno se zastaví a vyžádá si souhlas; změna se sloučí do `main` samostatně. Registrace nového testu v `tests/RadimHub.Tests/Program.cs` je povolená.
+  - Do `main` se slučuje po jednom modulu a jen se souhlasem uživatele. Druhá větev potom převezme nový `main` sloučením, znovu se sestaví a cíleně ověří.
+  - Verze, `CHANGELOG.md`, INDEX, ROADMAP a MODULE_VERSIONING se mění až při schváleném vydání, ne na větvích modulů.
+  - Vlákno smí průběžně commitovat a pushovat na svou pracovní větev a otevřít pull request, protože jeho kopie repozitáře je dočasná. Sloučení do `main` tím schváleno není.
+- Dokumenty, tedy soubory `.md`, které nejsou součástí sestavení (jeho součástí je například `CHANGELOG.md`), lze upravovat a odesílat do `main`, i když jiný agent právě pracuje.
 - Před začátkem práce zkontroluj `git status`, poslední commity a skutečný stav vzdálené větve, například pomocí `git ls-remote`. Samotný `git status` porovnává jen s naposledy staženým stavem. Pull proveď pouze se souhlasem uživatele.
 - Při předání postupuj podle sekce Průběžné ukládání a předávání práce.
 - Cizí neuložené změny ani stash neměň, nemaž a necommituj.
