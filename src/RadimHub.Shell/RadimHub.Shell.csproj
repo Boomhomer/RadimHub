@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.15.1</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>1.0.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>

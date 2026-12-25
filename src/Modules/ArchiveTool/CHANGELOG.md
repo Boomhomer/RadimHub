@@ -1,5 +1,9 @@
 # Singularity (ArchiveTool)
 
+## 1.0.1 – 2026-12-25
+
+- Přechod archivních operací na `ITaskService.StartTracked` s přesným výsledkem `WorkResult` (`PLAT-F04`) a sjednocení blokování při bezpečném ukončování Shellu (`PLAT-F01`).
+
 ## 1.0.0 – 2026-12-20
 
 První produkční vydání nativního ZIP/ZIP64 modulu Singularity (RH-048).

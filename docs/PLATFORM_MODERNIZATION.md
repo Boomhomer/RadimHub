@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 1.0 · aktualizace 25. 12. 2026 · S-A1, S-A2, S-B, S-B-REVIEW-FIX i FINAL-A až FINAL-D dokončeny · připraveno k nezávislému review a rozhodnutí o vydání Shell 1.0.0**  
+**Revize 1.1 (RELEASED) · 25. 12. 2026 · RadimNexus – Shell 1.0.0 vydán, sloučen do `main` a publikován do `artifacts/current`**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 1.0 uzavírá závěrečnou etapu **PLAT / FINAL** (`FINAL-A` `SB-RV-01B`, `FINAL-B` `S-D1`, `FINAL-C` `S-D2`, `FINAL-D` úplná regrese 26/26 sad, měření M1–M3 v reálné smyčce `Application.Run(form)` a izolovaný self-contained kandidát Release `win-x64`). Všechny uvedené testy a měření představují **autorskou kvalifikaci**, nikoli nezávislé review. **Sekce 11 (změna verzí `.csproj`, changelogy, merge do `main`, publikace `artifacts/current`) nebyla zahájena** a čeká na nezávislé review a výslovné schválení uživatele.
+> Uživatel 25. 12. 2026 schválil vydání **RadimNexus – Shell 1.0.0** nad kvalifikovanou revizí `c5c22c3` včetně akceptace zdokumentovaných `NOT RUN` testů. Aplikována schválená matice verzí (§ 15.4), aktualizovány changelogy a dokumentace, provedeno sloučení do `main` a publikace produkčního self-contained sestavení Release `win-x64` do `artifacts/current`. Funkční kód se od `c5c22c3` nezměnil, platí výsledky úplné regrese D2 (`26/26 PASS`).
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -887,9 +887,9 @@ Měřeno v čisté smyčce `Application.Run(form)` s `Control.CheckForIllegalCro
 - `RadimHub.ImageDownloading.csproj` nemá explicitní `<Version>` ani `CHANGELOG.md` (nebyl v PLAT měněn; doporučeno doplnit při příští změně komponenty).
 - Konsolidace `*Candidate.cs` (`PLAT-F10`) a blok `S-C` zůstávají vědomě `DEFER`.
 
-### 15.4 Matice verzí komponent (návrh pro sekci 11 – **zatím NEAPLIKOVÁNO**)
+### 15.4 Matice verzí komponent (aplikováno 25. 12. 2026 pro vydání Shell 1.0.0)
 
-Všechny soubory `.csproj` a `CHANGELOG.md` na větvi `feature/platform-modernization` stále obsahují výchozí verze z `main`. Následující tabulka rozlišuje skutečně změněné projekty (`git diff --stat origin/main...HEAD -- src/`) od nedotčených:
+Schválená matice aplikovaná v souborech `.csproj` a `CHANGELOG.md` (13 změněných komponent, 12 nedotčených):
 
 | Komponenta | Aktuální verze (`main`) | Doporučená verze pro vydání | Typ změny | Odůvodnění |
 | --- | --- | --- | --- | --- |
@@ -917,8 +917,7 @@ Všechny soubory `.csproj` a `CHANGELOG.md` na větvi `feature/platform-moderniz
 | **3** | **Stabilní a zdokumentovaný kontrakt `RadimHub.Contracts` v1** | **SPLNĚNO** | `ModuleApi.Version = 1` (`RadimHub.Contracts 0.3.0`) beze změny a bez breaking changes; závazná pravidla kompatibility a fail-closed chování `ModuleHost` zapsána v `docs/MODULE_VERSIONING.md`. |
 | **4** | **Prokázaná stabilita startu, paměti, handlů a klidového běhu** | **SPLNĚNO** | D3 v reálné `Application.Run(form)`: teplý start `426,5 ms` (`LazyInitCount = 0/8`), návrat Mastermindu `22 ms` (`-96,6 %`), `5×` close/reopen delta `0` GDI/`0` USER/`0` `ComboLBox`, klid 30 s `0` layoutů/`0` překreslení a `0,16 %` CPU; kandidát D4 start/restart/čistý exit `0`, `PROD_UNTOUCHED = True`. |
 
-### 15.6 Autorský verdikt k nezávislému review (před sekcí 11)
+### 15.6 Závěr a stav vydání (25. 12. 2026)
 
-- **Autorský verdikt:** **`GO`** (k nezávislému review a následnému uživatelskému rozhodnutí o vydání **Shell 1.0.0** v sekci 11).
-- **Podmínka vydání:** Toto je **autorská kvalifikace**, nikoli nezávislé review. Změny verzí (`.csproj`, `CHANGELOG.md`), merge do `main` a publikace `artifacts/current` nebyly provedeny a vyžadují **nezávislé review** a **výslovné schválení uživatele**.
-- **Pracovní větev:** `feature/platform-modernization` (ověřeno `LOCAL == REMOTE` v závěrečném commitu FINAL-D).
+- **Stav etapy PLAT / RH-010:** **RELEASED – RadimNexus Shell 1.0.0** (schváleno uživatelem nad revizí `c5c22c3`, akceptovány zdokumentované `NOT RUN` testy; bez změny funkčního kódu oproti `c5c22c3`, proto převzata úplná regrese D2 `26/26 PASS` a doplněno ověření sestavení, metadat verzí, changelogů a startu/ukončení produkčního `artifacts/current/RadimHub.Shell.exe`).
+- **Navazující backlog:** do [ROADMAP.md](ROADMAP.md) zařazen požadavek **`HER-142-01`** (Heritage 1.4.2 – zjednodušení zálohování galerie bez implementace v tomto vydání). S-C a `PLAT-F10` zůstávají `DEFER`.

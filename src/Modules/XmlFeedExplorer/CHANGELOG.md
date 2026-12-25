@@ -1,5 +1,10 @@
 # XML Feed Explorer – změny
 
+## 0.7.2 – 2026-12-25
+
+- **Deterministické uvolnění Win32 prostředků (`PLAT-F09`):** opraveno uvolňování 7 nepřipojených `FluentComboBox`ů a kontextových menu v `QualitySection`, `HistorySection`, `SearchRecordPane` a `XmlTreePane` – odstraněn lineární nárůst USER/`ComboLBox` handlů při zavírání a znovuotevírání karty Synapse.
+- **Bezpečné ukončování Shellu (`PLAT-F01`):** doplněno hlášení blokujících oken při zavírání aplikace.
+
 ## 0.7.1 – 2026-12-16
 
 - Nový vektorový artwork Synapse (SET-R17); funkce beze změny.

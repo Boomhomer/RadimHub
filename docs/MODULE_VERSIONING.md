@@ -1,5 +1,14 @@
 # Nezávislé verzování
 
+**25. 12. 2026 · [RadimNexus – Shell 1.0.0 (PLAT / RH-010)](PLATFORM_MODERNIZATION.md)**
+Milník modernizace platformy (etapa 3: S-A1, S-A2, S-B1–B3, S-B-REVIEW-FIX, FINAL-A až FINAL-D; S-C a `PLAT-F10` odloženo `DEFER`):
+- **Shell (`RadimHub.Shell`)** 0.15.1 → **1.0.0** (MAJOR milník: splněna všechna 4 kritéria Shell 1.0.0 – dvoufázové nedestruktivní ukončování všech 8 modulů a Memoiru, živý `TasksDialog`, nulové klidové překreslování stavové lišty, read-only Recovery diagnostika, ruční uvolnění starších automatických záloh `P-06` varianta B, okamžité vyřazení `ShellSettingsStore` při `RestoreOutcome.Committed`, konzistence „O aplikaci“ a `PlannedModules`).
+- **Core (`RadimHub.Core`)** 0.7.0 → **0.8.0** (MINOR: atomická shutdown bariéra `TryEnterShutdown`/`AbortShutdownAdmission`/`IsStopping` a revizní čítač `Version` v `TaskService`).
+- **Backup (`RadimHub.Backup`)** 2.1.0 → **2.2.0** (MINOR: `AutomaticBackups.ManualCleanup` nad stávajícím formátem Backup V2).
+- **ImageProcessing (`RadimHub.ImageProcessing`)** 0.3.0 → **0.4.0** (MINOR: sdílený `ImageRuntime.EnsureInitialized()`, `NativeMaxDimension = 40 000`, `BMP3`/`HEIF` allowlist).
+- **PATCH (`+0.0.1`) dotčených komponent:** `RadimHub.Restore` 1.1.0 → **1.1.1**, `RadimHub.Integration` 2.1.0 → **2.1.1**, `ImageConverter.Module` (Prism) 0.10.0 → **0.10.1**, `RadimHub.ArchiveTool` (Singularity) 1.0.0 → **1.0.1**, `RadimHub.Archivist.Data` 1.3.0 → **1.3.1**, `RadimHub.Archivist` (Heritage) 1.4.0 → **1.4.1**, `RadimHub.Mastermind` 0.6.1 → **0.6.2**, `RadimHub.XmlFeedExplorer` (Synapse) 0.7.1 → **0.7.2**, `RadimHub.Kalendar` (Calendar) 0.8.0 → **0.8.1**.
+- **Beze změny (12 projektů):** `Contracts` 0.3.0 (`ModuleApi.Version = 1`), `Controls` 0.6.0, `Storage` 1.0.0, `Profiles` 1.1.0, `FileNaming` 1.1.0, `ImageDownloading` (bez `<Version>`), `ArchiveProcessing` 1.0.0, `XmlProcessing` 0.3.0, `XmlFeeds` 0.4.0, `XmlWorker` 0.4.0, `Rozcestnik` (Pathfinder) 1.17.1, `Memoir` 0.1.1.
+
 **25. 12. 2026 · [Mastermind 0.6.1 – Graphics & Styles Review Fix (MM-GS-RF)](MASTERMIND_0_6_1_REVIEW_FIX.md)**
 Mastermind (`RadimHub.Mastermind`) 0.6.0 → **0.6.1** (PATCH za opravy `MM-RV-01` až `MM-RV-06`: výchozí zachování lokálních výjimek při změně motivu, transakční kontejnery `icons.mmassets` a `templates.mmassets` v `managed/maps` kompatibilní s limitem 64 souborů Backup V2 i při 128 ikonách, bezeztrátovou migraci dědění u starších v1–v5 map, správu vlastních palet a presetů uzlů i vztahů, přímé aplikace `StyleOverride` pro smíšený výběr a doplněnou kvalifikaci). Shell 0.15.1, Heritage 1.4.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
 

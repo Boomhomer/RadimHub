@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.8.0 – 2026-12-25
+
+- `TaskService` doplněn o atomickou bariéru ukončování (`TryEnterShutdown`, `AbortShutdownAdmission`, `IsStopping`) zabraňující souběhu nové úlohy s nevratným shutdownem a o revizní čítač `Version` pro bezalokační aktualizaci stavové lišty a přehledu úloh (RH-010 / PLAT).
+
 ## 0.7.0 – 2026-12-20
 
 - `TaskService` plní `ITaskService.StartTracked` a zachová stav i popis, které vrátila sama úloha. Typ `WorkResult` je nově v `RadimHub.Contracts`.
