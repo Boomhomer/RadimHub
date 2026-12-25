@@ -25,15 +25,27 @@ public static class RecordSchema
         new("year", FieldKind.Text, "basic"), new("category", FieldKind.Choice, "basic", ["", .. CatalogSearch.Periods]), new("notes", FieldKind.LongText, "basic")
     ];
     private static readonly FieldSpec Sender = Detail("sender"), Recipient = Detail("recipient"), From = Detail("sentFrom"), Sent = Detail("sentDate", FieldKind.Date), Message = Detail("messageText", FieldKind.LongText), Back = Detail("backNote", FieldKind.LongText);
+    private static readonly FieldSpec Author = Detail("author"), Publisher = Detail("publisher"), PubPlace = Detail("publicationPlace"),
+        Language = Detail("language"), Edition = Detail("edition"), PrintRun = Detail("printRun"),
+        ClosedDim = Detail("closedDimensions"), UnfoldedDim = Detail("unfoldedDimensions"),
+        ExpectedPages = Detail("expectedPageCount", FieldKind.Number), ExpectedPanels = Detail("expectedPanelCount", FieldKind.Number),
+        Binding = Detail("bindingOrFormat"), Folding = Detail("foldingStyle", FieldKind.Choice, "unknown", "accordion", "other"),
+        BackOrder = Detail("accordionBackOrder", FieldKind.Choice, "reverse", "forward", "custom"),
+        SpecimenCond = Detail("specimenCondition", FieldKind.Choice, "unknown", "intact", "damaged");
+
     private static readonly Dictionary<string, FieldSpec[]> Document = new(StringComparer.Ordinal)
     {
-        ["postcard"] = [],
-        ["correspondenceCard"] = [Sender, Recipient, From, Sent, Message],
-        ["letter"] = [Sender, Recipient, From, Sent, Message, Detail("pageCount", FieldKind.Number), Detail("envelopeIncluded", FieldKind.Flag), Back],
+        ["postcard"] = [SpecimenCond],
+        ["correspondenceCard"] = [Sender, Recipient, From, Sent, Message, SpecimenCond],
+        ["letter"] = [Sender, Recipient, From, Sent, Message, Detail("pageCount", FieldKind.Number), Detail("envelopeIncluded", FieldKind.Flag), Back, SpecimenCond],
         ["photograph"] = [Detail("photographerOrStudio"), Detail("photoPlace"), Detail("technique"), Detail("originality", FieldKind.Choice, "unknown", "original", "reproduction"),
-            Detail("sceneDescription", FieldKind.LongText), Detail("depictedPeople", FieldKind.LongText), Back],
+            Detail("sceneDescription", FieldKind.LongText), Detail("depictedPeople", FieldKind.LongText), Back, SpecimenCond],
         ["invoice"] = [Detail("issuerCompany"), Recipient, Detail("invoiceNumber"), Detail("issueDate", FieldKind.Date), Detail("dueDate", FieldKind.Date), Detail("currency"), Detail("amountText"), Detail("subject"),
-            Detail("paymentStatus", FieldKind.Choice, "unknown", "paid", "unpaid"), Detail("companyStamp", FieldKind.Flag), Detail("companySignature", FieldKind.Flag)]
+            Detail("paymentStatus", FieldKind.Choice, "unknown", "paid", "unpaid"), Detail("companyStamp", FieldKind.Flag), Detail("companySignature", FieldKind.Flag), SpecimenCond],
+        ["booklet"] = [Author, Publisher, PubPlace, Language, Edition, PrintRun, ClosedDim, ExpectedPages, Binding, SpecimenCond],
+        ["accordionFold"] = [Author, Publisher, PubPlace, Language, Edition, PrintRun, ClosedDim, UnfoldedDim, ExpectedPanels, Folding, BackOrder, SpecimenCond],
+        ["book"] = [Author, Publisher, PubPlace, Language, Edition, PrintRun, ClosedDim, ExpectedPages, Binding, SpecimenCond],
+        ["multipageDocument"] = [Author, Publisher, PubPlace, Language, Edition, PrintRun, ClosedDim, ExpectedPages, SpecimenCond]
     };
     private static readonly FieldSpec[] Post =
         [new("isPosted", FieldKind.TriState, "post"), new("sentDate", FieldKind.Date, "post"), new("hasStamp", FieldKind.Flag, "post"), new("isPostmarked", FieldKind.Flag, "post"), new("isFilled", FieldKind.Flag, "post")];
@@ -41,7 +53,14 @@ public static class RecordSchema
     private static readonly FieldSpec[] Wishlist = [new("wishlist", FieldKind.Flag, "wishlist"), new("wishlistNote", FieldKind.LongText, "wishlist"), new("wishlistSourceUrl", FieldKind.Text, "wishlist")];
     private static readonly FieldSpec[] Location = [new(Place + "label", FieldKind.Text, "place")];
 
-    public static IReadOnlyList<string> Types => LegacyContract.Types;
+    /// <summary>HER-14-01/02: native Heritage 1.4.0 document types (extends LegacyContract.Types additively).</summary>
+    public static readonly IReadOnlyList<string> NativeTypes =
+        ["postcard", "photograph", "correspondenceCard", "letter", "invoice", "booklet", "accordionFold", "book", "multipageDocument"];
+
+    public static IReadOnlyList<string> Types => NativeTypes;
+
+    /// <summary>True for document types that support ordered multi-page/panel structure.</summary>
+    public static bool IsMultiPageType(string type) => type is "letter" or "invoice" or "booklet" or "accordionFold" or "book" or "multipageDocument";
 
     /// <summary>The fields of one type. An unknown type has the common ones only, nothing is guessed about it.</summary>
     public static IReadOnlyList<FieldSpec> For(string type) =>
@@ -50,23 +69,29 @@ public static class RecordSchema
     /// <summary>Every field of every type, each once.</summary>
     public static IReadOnlyList<FieldSpec> All => [.. Types.SelectMany(For).DistinctBy(f => f.Path)];
 
-    /// <summary>The parts that can be added to a type. 1.7.0 does not know others.</summary>
+    /// <summary>The parts that can be added to a type.</summary>
     public static IReadOnlyList<string> ExtraComponents(string type) => type switch
     {
         "postcard" or "photograph" => ["envelope", "insert", "detailScan"],
         "correspondenceCard" => ["envelope", "postalReceipt", "attachment"],
         "letter" => ["envelope", "postalReceipt", "attachment", "insert"],
         "invoice" => ["attachment", "envelope", "postalReceipt"],
+        "booklet" => ["cover", "insert", "attachment", "detailScan"],
+        "accordionFold" => ["cover", "overviewScan", "attachment", "detailScan"],
+        "book" => ["cover", "endpapers", "insert", "attachment", "detailScan"],
+        "multipageDocument" => ["envelope", "cover", "attachment", "insert", "detailScan"],
         _ => []
     };
 
     /// <summary>The main document has numbered pages, so one more can be added.</summary>
-    public static bool HasNumberedPages(string type) => type is "letter" or "invoice";
+    public static bool HasNumberedPages(string type) => type is "letter" or "invoice" or "booklet" or "book" or "multipageDocument";
 
     public static string ComponentName(string component) => component switch
     {
         "mainDocument" => "Hlavní dokument", "envelope" => "Obálka", "postalReceipt" => "Podací lístek", "attachment" => "Příloha",
-        "insert" => "Vložený dokument", "detailScan" => "Doplňkový scan", _ => component
+        "insert" => "Vložený dokument", "detailScan" => "Doplňkový scan",
+        "cover" => "Obálka / přebal", "overviewScan" => "Celkový scan", "endpapers" => "Předsádky",
+        _ => component
     };
 
     internal static JsonObject ExtraComponent(string component, string id, string label, int order) => new()
@@ -75,18 +100,73 @@ public static class RecordSchema
         ["pages"] = component switch
         {
             "envelope" => new JsonArray(ExtraPage("front", "Přední strana obálky", 0), ExtraPage("back", "Zadní strana obálky", 1)),
-            "detailScan" => new JsonArray(ExtraPage("detail", "Detail scan", 0)),
+            "cover" => new JsonArray(ExtraPage("cover-front", "Přední obálka", 0, role: "cover", side: "front"), ExtraPage("cover-back", "Zadní obálka", 1, role: "cover", side: "back")),
+            "overviewScan" => new JsonArray(ExtraPage("overview-a", "Celkový scan – strana A", 0, role: "overview", side: "A"), ExtraPage("overview-b", "Celkový scan – strana B", 1, role: "overview", side: "B")),
+            "endpapers" => new JsonArray(ExtraPage("endpaper-front", "Přední předsádka", 0, role: "page"), ExtraPage("endpaper-back", "Zadní předsádka", 1, role: "page")),
+            "detailScan" => new JsonArray(ExtraPage("detail", "Detail scan", 0, role: "detail")),
             _ => new JsonArray(ExtraPage("page-1", "Strana 1", 0))
         }
     };
 
-    internal static JsonObject ExtraPage(string id, string label, int order, string slot = "") => new() { ["id"] = id, ["pageLabel"] = label, ["pageOrder"] = order, ["imageSlot"] = slot };
+    internal static JsonObject ExtraPage(string id, string label, int order, string slot = "", string? role = null, string? side = null, string? panelId = null)
+    {
+        var page = new JsonObject { ["id"] = id, ["pageLabel"] = label, ["pageOrder"] = order, ["imageSlot"] = slot };
+        if (!string.IsNullOrEmpty(role)) page["pageRole"] = role;
+        if (!string.IsNullOrEmpty(side)) page["side"] = side;
+        if (!string.IsNullOrEmpty(panelId)) page["panelId"] = panelId;
+        return page;
+    }
 
     private static FieldSpec Detail(string name, FieldKind kind = FieldKind.Text, params string[] choices) => new(Details + name, kind, "document", choices);
 
-    /// <summary>The parts that 1.7.0 gives to a new record of a type.</summary>
+    /// <summary>Default components for a new record of any supported type (1.7.0 legacy + 1.4.0 multi-page).</summary>
     internal static JsonArray DefaultComponents(string type)
     {
+        if (type == "booklet")
+        {
+            return [new JsonObject
+            {
+                ["id"] = "main-document", ["componentType"] = "mainDocument", ["label"] = "Brožura", ["order"] = 0,
+                ["pages"] = new JsonArray(
+                    ExtraPage("cover-front", "Přední obálka", 0, role: "cover", side: "front"),
+                    ExtraPage("page-1", "Strana 1", 1, role: "page"),
+                    ExtraPage("page-2", "Strana 2", 2, role: "page"),
+                    ExtraPage("cover-back", "Zadní obálka", 3, role: "cover", side: "back"))
+            }];
+        }
+        if (type == "accordionFold")
+        {
+            return [new JsonObject
+            {
+                ["id"] = "main-document", ["componentType"] = "mainDocument", ["label"] = "Leporelo", ["order"] = 0,
+                ["pages"] = new JsonArray(
+                    ExtraPage("panel-1-a", "Panel 1 – A", 0, role: "panel", side: "A", panelId: "panel-1"),
+                    ExtraPage("panel-1-b", "Panel 1 – B", 1, role: "panel", side: "B", panelId: "panel-1"),
+                    ExtraPage("panel-2-a", "Panel 2 – A", 2, role: "panel", side: "A", panelId: "panel-2"),
+                    ExtraPage("panel-2-b", "Panel 2 – B", 3, role: "panel", side: "B", panelId: "panel-2"))
+            }];
+        }
+        if (type == "book")
+        {
+            return [new JsonObject
+            {
+                ["id"] = "main-document", ["componentType"] = "mainDocument", ["label"] = "Kniha", ["order"] = 0,
+                ["pages"] = new JsonArray(
+                    ExtraPage("cover-front", "Přední desky", 0, role: "board", side: "front"),
+                    ExtraPage("page-1", "Strana 1", 1, role: "page"),
+                    ExtraPage("cover-back", "Zadní desky", 2, role: "board", side: "back"))
+            }];
+        }
+        if (type == "multipageDocument")
+        {
+            return [new JsonObject
+            {
+                ["id"] = "main-document", ["componentType"] = "mainDocument", ["label"] = "Vícestránkový dokument", ["order"] = 0,
+                ["pages"] = new JsonArray(
+                    ExtraPage("page-1", "Strana 1", 0, role: "page"),
+                    ExtraPage("page-2", "Strana 2", 1, role: "page"))
+            }];
+        }
         var (label, first, second, numbered) = type switch
         {
             "correspondenceCard" => ("Korespondenční lístek", "Přední strana", "Zadní strana", false),

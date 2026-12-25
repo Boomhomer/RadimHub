@@ -12,6 +12,8 @@ public sealed class CatalogItem(JsonObject raw)
     public string Title => Text("title");
     public string DocumentType => Text("documentType");
     public bool IsKnownType => LegacyContract.Types.Contains(DocumentType);
+    /// <summary>HER-14-01/02: true for both legacy 1.7.0 types and Heritage 1.4.0 native multi-page types.</summary>
+    public bool IsKnownNativeType => RecordSchema.Types.Contains(DocumentType);
     public bool IsWishlist => StrictJson.Kind(Raw["wishlist"]) == JsonValueKind.True;
     public JsonObject? Details => Raw["documentDetails"] as JsonObject;
     public IEnumerable<string> Tags => TagsOf(Raw["tags"]);

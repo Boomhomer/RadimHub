@@ -2,6 +2,17 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.4.0 – 2026-12-25
+
+Vícestránkové sbírkové předměty (brožury, leporela, knihy a vícestránkové dokumenty) nad jednotným datovým modelem bez narušení rychlého workflow pro pohlednice.
+
+- **Nové typy a metadata:** Přidány typy `Brožura` (`booklet`), `Leporelo` (`accordionFold`), `Kniha` (`book`) a `Vícestránkový dokument` (`multipageDocument`) včetně podmíněných polí (autor, vydavatel, místo vydání, jazyk, edice, náklad, rozměry, očekávaný počet stran/panelů, vazba, způsob skládání, pořadí rubu a stav exempláře).
+- **Univerzální model a stabilní identity:** Strany a panely se adresují stabilní dvojicí `(componentId, pageId)` nezávisle na pořadí; oddělená evidence fyzické existence (`Přítomný` / `Chybí fyzicky` / `Neznámý`), stavu, poznámky a titulního snímku s bezpečnou synchronizací pro galerii a zpětnou kompatibilitu se 1.3.0.
+- **Editor stran a panelů:** Virtualizovaný filmový pás (`PageFilmstripView`), hromadný import s přirozeným řazením, přidávání oboustranných panelů leporela, přesuny beze změny ID a názvů souborů, nastavení titulního snímku a nedestruktivní odebrání vazby.
+- **Specializovaný prohlížeč dokumentu:** Režimy `Jedna stránka`, `Dvoustrana` (pro brožury a knihy s respektem k chybějícím stranám), `Leporelo – rozvinutý pás` (přepínač Strana A/B podle pořadí rubu) a `Přílohy`.
+- **Galerie, vyhledávání, statistiky a diagnostika:** Stručný údaj počtu stran/panelů na kartě, vyhledávání v nových metadatech, oddělené počty fyzických předmětů / stran / panelů / skenů ve statistikách a ochrana záměrně nenaskenovaných či chybějících stran v Diagnostice.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.3.0):** `DocumentStructure`, `PageRef`, autoritativní mutace struktury dokumentu, rozšíření `RecordSchema`, `CatalogSearch` a `CatalogStats`.
+
 ## 1.3.0 – 2026-12-24
 
 Revize zálohování médií (R4), vizuální odlišení karet WANTED a vyčištění prázdných obrazových vazeb. Formát katalogu, mediálního úložiště i kontejneru Backup V2 zůstávají plně zpětně kompatibilní.

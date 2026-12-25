@@ -14,15 +14,17 @@ internal static partial class CatalogText
     internal const string NoTitle = "(bez názvu)";
     internal const int Listed = 100, OtherFields = 40, LongValue = 4000, ShortValue = 200;
 
-    private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis");
+    private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis|booklet=Brožura|accordionFold=Leporelo|book=Kniha|multipageDocument=Vícestránkový dokument");
     private static readonly Dictionary<string, string> Categories = Names("pre1945=Do roku 1945|communist=1945–1989|post1989=Po roce 1989|other=Ostatní");
-    private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan");
+    private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan|cover=Obálka / přebal|overviewScan=Celkový scan|endpapers=Předsádky");
     private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Hledám|wishlistNote=Poznámka k hledání|wishlistSourceUrl=Zdroj (webová adresa)");
     private static readonly Dictionary<string, string> Post = Names("isPosted=Odesláno|sentDate=Datum odeslání|hasStamp=Známka|isPostmarked=Razítko|isFilled=Popsáno");
     private static readonly Dictionary<string, string> Place = Names("label=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
     private static readonly Dictionary<string, string> Details = Names("sender=Odesílatel|recipient=Příjemce|sentFrom=Odesláno z|sentDate=Datum odeslání|messageText=Text|pageCount=Počet stran|envelopeIncluded=Obálka přiložena|backNote=Poznámka k rubu|" +
         "photographerOrStudio=Fotograf / ateliér|photoPlace=Místo fotografie|technique=Technika|originality=Původnost|sceneDescription=Popis scény|depictedPeople=Zobrazené osoby|" +
-        "issuerCompany=Vystavující společnost|invoiceNumber=Číslo faktury|issueDate=Datum vystavení|dueDate=Datum splatnosti|currency=Měna|amountText=Částka|subject=Předmět|paymentStatus=Stav platby|companyStamp=Firemní razítko|companySignature=Podpis");
+        "issuerCompany=Vystavující společnost|invoiceNumber=Číslo faktury|issueDate=Datum vystavení|dueDate=Datum splatnosti|currency=Měna|amountText=Částka|subject=Předmět|paymentStatus=Stav platby|companyStamp=Firemní razítko|companySignature=Podpis|" +
+        "author=Autor|publisher=Vydavatel|publicationPlace=Místo vydání|language=Jazyk|edition=Edice|printRun=Náklad|closedDimensions=Rozměry (zavřeno)|unfoldedDimensions=Rozměry (rozloženo)|" +
+        "expectedPageCount=Očekávaný počet stran|expectedPanelCount=Očekávaný počet panelů|bindingOrFormat=Provedení / vazba|foldingStyle=Způsob skládání|accordionBackOrder=Pořadí rubu|specimenCondition=Stav exempláře");
     private static readonly Dictionary<string, string> Sections = Names("(root)=Oddíly souboru|postcards=Záznamy|collections=Kolekce|placeDictionary=Slovník míst");
     private static readonly Dictionary<string, string> Reasons = Names("missing=ID chybělo|notText=ID nebylo text|blank=ID bylo prázdné|duplicate=ID se opakovalo");
     private static readonly Dictionary<string, string> Codes = Names("identityDuplicate=Stejné ID u více záznamů|identitySimilar=Snadno zaměnitelná ID|linkInvalid=Neplatná vazba kolekce|linkDangling=Vazba na záznam, který neexistuje|linkUnconfirmed=Vazba s jinak zapsaným ID|linkAmbiguous=Vazba odpovídá více záznamům|" +
@@ -34,7 +36,10 @@ internal static partial class CatalogText
     private static readonly HashSet<string> Elsewhere = new([.. Basic.Keys, .. Post.Keys, "id", "documentType", "documentDetails", "components", "location", "viewHeading", "viewFov", "viewRange", "createdAt", "updatedAt",
         .. new[] { "Front", "Back" }.SelectMany(s => new[] { "", "Key", "FileName", "OriginalName", "RelativePath", "ThumbKey" }.Select(p => "image" + s + p))], StringComparer.Ordinal);
 
-    private static readonly Dictionary<string, string> Choices = Names("paymentStatus.paid=Zaplaceno|paymentStatus.unpaid=Nezaplaceno|paymentStatus.unknown=Neznámé|originality.original=Originál|originality.reproduction=Reprodukce|originality.unknown=Neznámé");
+    private static readonly Dictionary<string, string> Choices = Names("paymentStatus.paid=Zaplaceno|paymentStatus.unpaid=Nezaplaceno|paymentStatus.unknown=Neznámé|originality.original=Originál|originality.reproduction=Reprodukce|originality.unknown=Neznámé|" +
+        "foldingStyle.unknown=Neurčeno|foldingStyle.accordion=Harmonika|foldingStyle.other=Jiné|" +
+        "accordionBackOrder.reverse=Obrácené (B za koncem A)|accordionBackOrder.forward=Stejné pořadí (1 → N)|accordionBackOrder.custom=Vlastní|" +
+        "specimenCondition.unknown=Neurčeno|specimenCondition.intact=Bez zaznamenané vady|specimenCondition.damaged=Poškozený");
     private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static Dictionary<string, string> Names(string text) => text.Split('|').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal);

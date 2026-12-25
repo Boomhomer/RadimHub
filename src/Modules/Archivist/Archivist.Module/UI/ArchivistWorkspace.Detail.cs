@@ -72,11 +72,41 @@ internal sealed partial class ArchivistWorkspace
             if (images) menu.Add("ProfilePrint", "Tisk…", () => PrintRecord(entry.Id));
         }
         menu.Add("ProfileImages", "Obrázky…", () => BeginInvoke(() => ShowRecordImageMenu(_more)));
+        if (RecordSchema.IsMultiPageType(entry.Item.DocumentType) || DocumentStructure.Read(entry.Item).Pages.Count > 2)
+        {
+            menu.Add("ProfileMultiPageViewer", "Prohlížeč dokumentu…", () => _ = OpenMultiPageViewerAsync(entry.Id));
+            menu.Add("ProfileManagePages", "Strany a panely…", () => _ = OpenMultiPageEditorAsync(entry.Id));
+        }
         if (SourceOf(entry.Item) is { } link) menu.Add("ProfileSource", "Otevřít zdroj", () => Visit(link));
         menu.Add("ProfileLocation", "Poloha…", () => _ = EditGeoForRecordAsync(entry.Id, false));
         menu.Items.Add(new ToolStripSeparator());
         menu.Add("ProfileDelete", "Smazat…", () => _ = DeleteShown());
         return menu;
+    }
+
+    internal async Task OpenMultiPageViewerAsync(string recordId)
+    {
+        if (await Ready() is not { } open) return;
+        var item = open.Catalog.Items.FirstOrDefault(i => i.Id == recordId);
+        if (item == null) return;
+        var overview = DocumentStructure.Read(item);
+        using var dialog = new MultiPageViewerDialog(_look, overview, CatalogText.Title(item), open.Name, _store.MediaFolder(open.Name), _thumbs, _imageService);
+        Ask(dialog);
+    }
+
+    internal async Task OpenMultiPageEditorAsync(string recordId)
+    {
+        if (_editing && !await LeaveDraft()) return;
+        if (await Ready() is not { } open) return;
+        using var dialog = new MultiPageEditorDialog(_look, _store, () => _catalog, recordId, _store.MediaFolder(open.Name), _thumbs, _imageService,
+            async (opName, mutate) =>
+            {
+                if (_catalog == null) return false;
+                bool ok = await Change(_catalog, opName, "Ukládám strukturu dokumentu", opName.ToLowerInvariant(), mutate);
+                if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
+                return ok;
+            });
+        Ask(dialog);
     }
 
     private async Task ShowShownOnMap()
