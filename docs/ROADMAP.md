@@ -99,7 +99,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)) | Po ADX, před System Tray; první verze orientačně 5/10 |
 | Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0) i **MM-NC Node Content (0.5.0)** dokončeny a sloučeny do `main` (20. 12. 2026, [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md)) | **Vydáno 0.5.0** (Shell 0.14.0 beze změny); další etapa 0.6.0 nezahájena |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0) i **MM-GS Graphics & Styles (0.6.0)** dokončeny a sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md)) | **Vydáno 0.6.0** (Shell 0.15.1 beze změny); další etapa 0.7.0 nezahájena |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.0 (20. 12. 2026, RH-048)** – ZIP/ZIP64 Store & Deflate, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md) | **RELEASED 1.0.0** (Shell 0.14.0, ArchiveProcessing 1.0.0); další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
@@ -538,7 +538,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **hotovo, uzavřeno a vydáno 18. 12. 2026 jako Mastermind 0.3.0, sloučeno do `main`** ([report](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
 | 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
 | 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení — **hotovo, uzavřeno a vydáno 20. 12. 2026 jako Mastermind 0.5.0, sloučeno do `main`** ([report](MASTERMIND_NODE_CONTENT.md)). Nový artwork modulu ([návrh](MASTERMIND_ARTWORK.md)) zůstává samostatně ke schválení. | 6/10 |
-| 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování | 6/10 |
+| 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování — **hotovo, uzavřeno a vydáno 25. 12. 2026 jako Mastermind 0.6.0, sloučeno do `main`** ([plán a stav](MASTERMIND_0_6_0_PLAN.md)) | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map, Windows asociace; volitelné zálohování workspace.json v Backup V2 | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
 
