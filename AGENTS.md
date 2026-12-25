@@ -49,7 +49,7 @@ Bez výslovného souhlasu uživatele s funkcemi, technickým rozsahem, testován
 
 ## Střídání agentů
 
-- Na projektu se střídají Codex a Claude, vždy pracuje jen jeden z nich. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`.
+- Na projektu se střídají Codex a Claude, vždy pracuje jen jeden z nich. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`. Výjimkou jsou dokumenty, tedy soubory `.md`, které nejsou součástí sestavení (jeho součástí je například `CHANGELOG.md`): ty lze upravovat a odesílat do `main`, i když druhý agent právě pracuje.
 - Před začátkem práce zkontroluj `git status`, poslední commity a skutečný stav vzdálené větve, například pomocí `git ls-remote`. Samotný `git status` porovnává jen s naposledy staženým stavem. Pull proveď pouze se souhlasem uživatele.
 - Při předání postupuj podle sekce Průběžné ukládání a předávání práce.
 - Cizí neuložené změny ani stash neměň, nemaž a necommituj.
@@ -58,7 +58,7 @@ Bez výslovného souhlasu uživatele s funkcemi, technickým rozsahem, testován
 ## Průběžné ukládání a předávání práce
 
 - Rozsáhlejší etapy rozděl na malé, logicky ucelené bloky. Na začátku ulož schválené zadání do dokumentu etapy v `docs/`, a to bez přístupových údajů, citlivých adres a ostrých dat. Pozdější schválené změny zadání do něj doplň.
-- Souhlas s průběžným commitem, pushem a WIP commitem může uživatel dát předem v zadání. Platí jen pro danou etapu a její pracovní větev, nikdy pro `main`. Bez souhlasu tyto operace neprováděj.
+- Souhlas s průběžným commitem, pushem a WIP commitem může uživatel dát předem v zadání. Platí jen pro danou etapu a její pracovní větev, nikdy pro `main`. Bez souhlasu tyto operace neprováděj. Výjimkou jsou dokumenty podle sekce Střídání agentů: jejich commit a push přímo do `main` uživatel povolil trvale.
 - Po dokončení a úspěšném cíleném ověření bloku proveď schválený commit a push, nečekej na konec etapy. U změn UI ověření zahrnuje povinnou vizuální kontrolu. Dřívější nesouvisející selhání testů dolož a zapiš. Pokud selhání souvisí se změnou nebo jeho příčina není jasná, blok není dokončený.
 - Commit musí mít srozumitelný popis a obsahovat pouze změny daného úkolu. Nepoužívej force push a nepřepisuj již odeslané commity. Pokud se vzdálená větev nečekaně změnila, zastav se a zeptej se uživatele.
 - V dokumentu etapy udržuj sekci „Stav předání“ a aktualizuj ji ve stejném commitu jako související změny. Uveď dokončené, rozpracované a zbývající požadavky, provedené testy a jejich výsledky, známé chyby, omezení a neověřené oblasti a doporučený další krok. U malých oprav stačí stručný popis v commitu a závěrečném reportu.
