@@ -107,7 +107,7 @@ V otevřeném prohlížeči záznamu navigovat na předchozí/další záznam v 
 | Vizuální kontrola upraveného UI (Light + Dark, 10 PNG) | **PASS** | 10 / 10 bez vad | Prohlédnuto přes `read_file` ve vysokém rozlišení (viz § 7) |
 | Plošná regrese nedotčených modulů a historické zátěžové/ZIP64/3k–10k testy | **Převzato** | z `main` (`ec8c2c4` / Shell 1.0.0) | Mimo rozsah cílené regrese dle zadání |
 | Interaktivní fokusované desktopové UI testy (`--archivist` na sdílené ploše) | **NOT RUN** | — | Nevyvolávána viditelná modální okna ani krádež fokusu ve sdílené Windows relaci; UI ověřeno offscreen v `HER15-A5`, `HER15-B1`, `HER15-B2` |
-| Nezávislé review (Ruby) a merge/publikace `artifacts/current` | **NOT RUN** | čeká | Zastaveno před mergem dle zadání |
+| Nezávislé review (Ruby) | **NOT RUN** (akceptováno uživatelem) | Radim schválil přímý merge do `main` a publikaci do `artifacts/current` 25. 12. 2026 |
 
 ---
 
@@ -133,8 +133,8 @@ Všechny snímky pořízeny z běžících WinForms oken a dialogů v Release se
 
 ---
 
-## 9. Stav předání
+## 9. Stav předání a vydání
 
-- **Aktuální stav (25. 12. 2026):** Implementace Bloku A (`HER-142-01`) a Bloku B (`Continuous Gallery Viewer`), cílené testy, vizuální kontrola Light/Dark, aktualizace verzí (`Heritage 1.5.0`, `Archivist.Data 1.4.0`, `Shell 1.0.1`) a changelogů jsou **dokončeny na pracovní větvi `feature/heritage-1.5`**.
-- **Autorský verdikt:** **GO pro nezávislé review (Ruby)** před případným mergem do `main` a produkční publikací.
-- **Zastaveno před:** merge do `main` a publikací `artifacts/current` (čeká na nezávislé review a výslovné schválení uživatelem). `main` (`ec8c2c4`) i `artifacts/current` zůstaly nedotčeny.
+- **Aktuální stav (25. 12. 2026 – RELEASED):** **Heritage 1.5.0** (`RadimHub.Archivist` `1.5.0`, `RadimHub.Archivist.Data` `1.4.0`, `RadimHub.Shell` `1.0.1`) byla na výslovné schválení uživatele sloučena do `main` a publikována jako Release win-x64 self-contained do `artifacts/current`.
+- **Rozsah vydání:** kompletní Blok A (`HER-142-01` – nezávislá záloha galerie s R4 `version: 2`, zachováním čitelnosti/ochrany R4 `v1` a read-only diagnostikou stáří) a Blok B (`Continuous Gallery Viewer` v `ImageViewerForm` a `MultiPageViewerDialog`).
+- **Výjimky akceptované při vydání:** plošná regrese nedotčených modulů převzata z `main` (`ec8c2c4` / Shell 1.0.0), fokusované interaktivní desktopové UI testy a nezávislé review Ruby `NOT RUN` na rozhodnutí uživatele.

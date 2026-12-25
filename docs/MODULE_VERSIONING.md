@@ -1,6 +1,6 @@
 # Nezávislé verzování
 
-**25. 12. 2026 (pracovní větev `feature/heritage-1.5`, před nezávislým review a mergem) · [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md)**
+**25. 12. 2026 · [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md)**
 Nezávislá záloha galerie (`HER-142-01`) + Continuous Gallery Viewer:
 - **Heritage (`RadimHub.Archivist`)** 1.4.1 → **1.5.0** (MINOR: nezávislá záloha a obnova galerie bez vazby na Backup V2, odstranění přepínače režimu a ručních katalogových záloh, read-only diagnostika stáří záloh, Continuous Gallery Viewer v `ImageViewerForm` a `MultiPageViewerDialog` s `Ctrl+šipkami` a pozadí přednačítáním).
 - **Archivist.Data (`RadimHub.Archivist.Data`)** 1.3.1 → **1.4.0** (MINOR: R4 manifest `version: 2` s `catalogBackup: null` při zachování plné zpětné čitelnosti `version: 1`, `MediaBackup.PrepareIndependent`, `MediaConnection.CheckStandalone` / `ConnectStandalone`, `ICatalogBackupBridge.FindLatestArchiveAsync`, bezpečná migrace `mediaBackup.mode`).
