@@ -1,8 +1,8 @@
 # Heritage 1.4.0 — Multi-page Documents
 
-**Stav:** schválený směr, implementační plán k realizaci  
+**Stav:** vydáno 25. 12. 2026 jako Heritage 1.4.0; závěrečný report níže  
 **Projekt:** RadimHUB / Heritage (Archivist)  
-**Navržená větev:** `feature/heritage-1.4`  
+**Realizační větev:** `feature/heritage-1.4`  
 **Výchozí stav:** vydaná a ověřená Heritage 1.3.0 / Shell 0.15.1 (`main` @ `3ad0a23`, zahrnující WANTED tint, odebrání obrázku v editoru, vyčištění prázdných vazeb v Diagnostice a revizi R4 přes `ICatalogBackupBridge`).  
 **Cíl:** rozšířit katalog historických pohlednic na katalog různých fyzických sbírkových předmětů bez zhoršení každodenní práce s pohlednicemi.
 
@@ -301,7 +301,7 @@ Aby se etapa nerozrostla mimo schválený cíl, odložit:
 
 ## Stav předání
 
-Implementace bloků A–D na větvi `feature/heritage-1.4` (worktree `D:\Projects\RadimHub-HER14`) je dokončena a kvalifikována (bez merge do `main`, bez navyšování produkčních verzí a bez zásahu do `artifacts/current`):
+Historický stav před vydáním: implementace bloků A–D na větvi `feature/heritage-1.4` (tehdejší worktree `D:\Projects\RadimHub-HER14`) byla dokončena a autorsky kvalifikována před merge, navýšením verzí a publikací do `artifacts/current`:
 
 - **Blok A (`HER-14-01` + `HER-14-02`):** univerzální datový model (`DocumentStructure.cs`, `CatalogDocumentStructureChanges.cs`), stabilní adresace `(componentId, pageId)` (`PageRef`), 4 nové typy (`booklet`, `accordionFold`, `book`, `multipageDocument`) s metadaty a českou lokalizací (`RecordDraft.cs`, `CatalogText.cs`), 1.3.0 zpětná kompatibilita (`imageFrontRelativePath` cover sync + mirror guard v `Media.cs`).
 - **Blok B (`HER-14-03` + `HER-14-04`):** virtualizovaný owner-drawn filmový pás (`PageFilmstripView.cs`, 0 dětských WinForms `Control`ů), editor stran a panelů (`MultiPageEditorDialog.cs`, přirozené hromadné řazení, panely A+B, stavy existence/poškození/poznámka, titulní snímek, nedestruktivní odebrání) a specializovaný prohlížeč (`MultiPageViewerDialog.cs`: Jedna stránka, Dvoustrana, Leporelo – rozvinutý pás A/B s orientací rubu, Přílohy).
@@ -310,3 +310,25 @@ Implementace bloků A–D na větvi `feature/heritage-1.4` (worktree `D:\Project
 - **Neprovedeno (NOT RUN):** velkoobjemový benchmark 3 000 / 10 000 záznamů, fyzické drag & drop z Průzkumníku Windows a přenositelnost na čistém Windows bez SDK.
 
 **Autorský verdikt:** **GO** pro nezávislé review a praktické vyzkoušení kandidáta před případným vydáním Heritage 1.4.0.
+
+### Vydání Heritage 1.4.0 (25. 12. 2026) — blok E
+
+**Stav: RELEASED.** Kód byl sloučen do `main` a podle předávacího reportu implementačního agenta publikován do produkčního `artifacts/current` (Release win-x64, self-contained).
+
+- Realizační větev `feature/heritage-1.4` @ `188f0d6`; merge [`170e55b4777093dd76f03d4c23af49128404343d`](https://github.com/Boomhomer/RadimHub/commit/170e55b4777093dd76f03d4c23af49128404343d) na `main`, ověřeno na GitHubu.
+- Heritage 1.3.0 → **1.4.0**; Archivist.Data 1.2.0 → **1.3.0**; Shell zůstává **0.15.1**. Ověřeno proti verzím `.csproj` a [MODULE_VERSIONING.md](MODULE_VERSIONING.md). [Changelog Heritage](../src/Modules/Archivist/CHANGELOG.md) obsahuje vydání 1.4.0.
+- Realizační agent oznámil odstranění dokončených worktrees HER12/HER13/HER14/Singularity a dočasného kandidáta 1.2.1; původní data a historické artefakty nebyly podle předání plošně odstraňovány. Místní úklid ani lokální binárky nelze nezávisle potvrdit z GitHubu. Cesty kandidátů a screenshotů v historickém reportu výše nejsou příslibem jejich další dostupnosti; při potřebě je regenerovat z příslušného commitu.
+
+**Produkční soubory dle reportu agenta (lokální kontrola Ruby neprovedena):**
+
+| Soubor | Verze | SHA-256 |
+| --- | --- | --- |
+| RadimHub.Shell.exe | 0.15.1 | `70AB72C877439A0EA65873035B47EADF4A7EE6C3A8543E96581A3D0EFB24FB77` |
+| RadimHub.Archivist.dll | 1.4.0 | `4577C093853FABF5101115BDDB091B051716E63EB42C33CEA409734BA5EEA92A` |
+| RadimHub.Archivist.Data.dll | 1.3.0 | `658B80A501945329357AAE15BAF798CFE0B72851648706728FE36A911D3B4C77` |
+
+**Převzaté výsledky kvalifikace:** Release build 0 chyb/0 varování; HER-14, HER-13-01/01B, HER-13-02, HER-12-A a HER-12-1 PASS; 120stránkový filmový pás pod 250 ms, vizuální autorská kontrola PASS, izolovaný startup a restart PASS (viz Blok D). Závěrečný dokumentační zápis tyto testy neopakuje ani nepovyšuje na nezávislé review.
+
+**NOT RUN / nedoloženo:** benchmark 3 000/10 000 záznamů, skutečný drag & drop z Průzkumníku, přenositelnost na čistém Windows bez SDK zůstávají NOT RUN. Nezávislé review, praktické ověření skutečného leporela, úplná závěrečná regrese a explicitní rozhodnutí k případným výjimkám nejsou v dostupném předávacím reportu doložené; jejich výsledek proto není označen jako PASS. Stav RELEASED je konstatování skutečně provedeného vydání, nikoliv nový bezpodmínečný kvalifikační verdikt. Původní akceptační checklist zůstává historickou definicí rozsahu, nikoliv potvrzením každého jednotlivého testu.
+
+**Další krok:** prakticky vyzkoušet běžnou pohlednici a skutečné vícestránkové leporelo; případné zjištěné vady řešit cíleně v další opravě. Rozhodnutí o odložených ověřeních a případných výjimkách náleží uživateli podle AGENTS.md.
