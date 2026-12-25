@@ -1,9 +1,9 @@
 # RadimNexus – modernizace platformy (etapa 3: S-A až S-D, RH-010)
 
-**Revize 0.4 · aktualizace 25. 12. 2026 · původní směr schválen 19. 12. 2026 · S-A1 dokončen (pouze čtení), čeká na schválení S-A2**  
+**Revize 0.5 · aktualizace 25. 12. 2026 · původní směr schválen 19. 12. 2026 · S-A1 a S-A2 dokončeny, čeká na nezávislé review a schválení S-B**  
 Projekt: `Boomhomer/RadimHub` · Zastřešující požadavek **RH-010** · Etapa roadmapy **3 (S-A až S-D)** · Pracovní označení **PLAT** (alias, nikoli nový epik)
 
-> Aktualizace revize 0.4 doplňuje výsledky statického auditu **S-A1** nad referenčním commitem `origin/main` `78ecfc1` (bez sestavení, změn kódu a běhu testů). **S-A2** a všechny implementační bloky nadále vyžadují samostatný souhlas uživatele s rozsahem a rozpočtem; nezahajovat automaticky.
+> Aktualizace revize 0.5 doplňuje **autorské výsledky etapy S-A2** (Release `win-x64` regresní základ a izolovaná měření M1–M5 nad referenčním commitem `1f7deadacf62a9cf3bf24156c848658d40d7358f`, bez změn produkčního kódu). Nejde o nezávislé review. **S-B** a navazující bloky vyžadují samostatné schválení uživatele; implementaci nezahajovat automaticky.
 
 ## 0. Změny revize 0.3 oproti revizi 0.2
 
@@ -410,8 +410,154 @@ V souladu s § 5 se implementace drží **nejvýše 3 aktivních bloků** (`S-B`
 
 ---
 
-## 12. Stav předání – po S-A1 (25. 12. 2026)
+## 12. Výsledky etapy S-A2 – regresní základ a výchozí měření (25. 12. 2026)
 
-- **S-A1 (statický audit):** **HOTOVO** na větvi `feature/platform-modernization` z `origin/main` (`78ecfc1`). Změněn výhradně tento dokument (`docs/PLATFORM_MODERNIZATION.md`); žádné změny kódu, žádné sestavení, žádné spuštění aplikace ani testů, žádný zásah do `main`, produkčních verzí, `artifacts/current` ani ostrých dat.
-- **S-A2, S-B, S-D1, S-D2:** **NOT STARTED** (čekají na schválení uživatele). **S-C:** navrženo **`DEFER`** (vynechat).
-- **Nejbližší krok:** schválení rozsahu a rozpočtu **S-A2** (25–40 min: výchozí měření M1–M5 + náhradní regresní základ na aktuálním `main` za chybějící regresi 0.5.0/1.4.0) a předběžné rozhodnutí k `P-06` (`PLAT-F08`, varianta A vs. B). Bez výslovného souhlasu S-A2 ani implementaci nezahajovat.
+**Výchozí stav:** větev `feature/platform-modernization`, commit `1f7deadacf62a9cf3bf24156c848658d40d7358f` (identický s `origin/main` `78ecfc1` kromě dokumentace S-A1). Veškerá měření M1–M5 proběhla v odděleném dočasném harnessu mimo repozitář (`scratch/sa2-bench`, Release `win-x64`, izolované syntetické profily v `%TEMP%`, bez zásahu do produkčního kódu, `artifacts/current` ani ostrých dat). Výsledky jsou **autorské ověření**, nikoli nezávislé review.
+
+### 12.1 Regresní základ nad současným `main` (Release `win-x64`)
+
+Celkové sestavení `RadimHub.slnx -c Release --disable-build-servers`: **PASS** (`0` chyb, `0` varování, `65,4 s`). Dodatečné sestavení `RadimHub.Backup.Compatibility.Tests.csproj -c Release`: **PASS** (`0` chyb, `0` varování, `10,58 s`).
+
+| Sada | Výsledek | Čas | Počet / detail | Příčina selhání / poznámka |
+| --- | --- | --- | --- | --- |
+| `RadimHub.Backup.Tests` | **PASS** | `60,22 s` | `34 / 34` | – |
+| `RadimHub.Backup.Compatibility.Tests` | **PASS** | `7,23 s` | `PASS` (5 adaptérů, V1/V2, CAL-R07/R09) | – |
+| `RadimHub.Kalendar.Tests` | **PASS** | `8,66 s` | `85 / 85` | – |
+| `RadimHub.Profiles.Tests` | **PASS** | `1,32 s` | `14 / 14` | – |
+| `RadimHub.ImageProcessing.Tests` | **PASS** | `8,92 s` | `180 / 180` | – |
+| `RadimHub.ImageDownloading.Tests` | **PASS** | `16,61 s` | `PASS` (vč. 1 000 řízených požadavků) | – |
+| `RadimHub.XmlProcessing.Tests` | **PASS** | `1,79 s` | `PASS` | – |
+| `RadimHub.ImageBatch.Tests` | **PASS** | `31,39 s` | `42 / 42` | – |
+| `RadimHub.Tests` (výchozí headless) | **PASS** | `7,52 s` | `81 / 81` | Obsahuje bez-UI části `Branding`, `RadimNexus`, `ModuleDesign`, `Lifecycle`, `Rozcestnik`, `Mastermind`, `Tasks`, `HostLifetime`, `Versions` |
+| `RadimHub.Tests --settings-shell` | **PASS** | `2,95 s` | `7 / 7` | – |
+| `RadimHub.Tests --settings-xml-restore` | **PASS** | `62,41 s` | `62 / 62` | – |
+| `RadimHub.Tests --mastermind-nc` | **PASS** | `10,32 s` | `6 / 6` | – |
+| `RadimHub.Tests --mastermind-ds` | **PASS** | `0,87 s` | `6 / 6` | – |
+| `RadimHub.Tests --mastermind-gs` | **PASS** | `2,70 s` | `5 / 5` | – |
+| `RadimHub.Tests --mastermind-gs-rf` | **PASS** | `9,27 s` | `4 / 4` | – |
+| `RadimHub.Tests --mastermind-gs-storage` | **PASS** | `9,58 s` | `1 / 1` (63+128+32 V2 round-trip) | – |
+| `RadimHub.Restore.Tests` | **FAIL** | `106,27 s` | `50 passed, 1 failed` | **Prostředí disku (`C:` pouze `6,87 GB` volných):** `Managed archive restore qualification` (`Managed.cs:169,176`) vyžaduje rozpočet `30 GiB` + 2 GiB rezervu v `ManagedMode.Complete` nad `%TEMP%` na `C:`. |
+| `RadimHub.Tests --settings-integration` | **FAIL** | `2,92 s` | `14 passed, 1 failed` | **Prostředí disku (`C:` pouze `6,87 GB` volných):** `SettingsIntegrationTests.ManagedSchedule` (`L332`) selže na stejném limitu volného místa pro `ManagedMode.Complete` v `%TEMP%`. |
+| `RadimHub.Archivist.Tests` | **FAIL** | `70,20 s` | `225 passed, 3 failed` | **Zastaralá očekávání v `EditTests.cs` (bez vady v produkčním kódu):** `L115` (`16 20 23 18 21` vs. `17 21 24 19 22` po Heritage 1.4.0), `L220` (5 vs. 9 typů dokumentů v Heritage 1.4.0), `L235` (`P000003` vs. `P000002` po zapnutí obsazování děr ID v Heritage 1.2.1). |
+| `RadimHub.Tests --settings-rozcestnik` | **FAIL** | `4,63 s` | `11 passed, 3 failed` | **Zastaralý V1 paměťový test (`RozcestnikTransferTests.PartialFailure:467`):** volá starý V1 `RestorePlanner.Preview(byte[], HubComponents.Required)`, přičemž `HubComponents.Required` od AR-07A obsahuje Heritage (`Heritage vyžaduje diskovou obnovu Backup V2`). |
+| `RadimHub.ArchiveProcessing.Tests` | **NOT RUN** *(selhání fixture)* | `5,99 s` | – | Vyžaduje předpřipravené lokální AT-B fixtures v `artifacts/archive-tool/at-b` (mimo repozitář). Převzaty výsledky AT-C Release 1.0 (`SINGULARITY_AT_C.md`). |
+| `RadimHub.XmlFeeds.Tests` | **NOT RUN** | – | – | Bez parametrů spouští `WorkerClient` fault fixture čekající na `stdin`; vyžaduje specifický režim/fixture argument. |
+| Interaktivní UI sady (`--radimnexus`, `--module-design`, `--settings-composition`, `--settings-modernization`, `--memoir`, `--archivist`, `--singularity`, `--backup-v2-lab live`, `--mastermind-clipboard`) | **NOT RUN** | – | – | Ochrana sdílené Windows relace: tyto sady volají viditelné `Form.Show()`, přebírají fokus nebo pracují se systémovou schránkou / `PrintWindow`. Bez-UI části `RadimNexus`/`ModuleDesign`/`Branding` prošly ve výchozím headless běhu (`81/81`). Historické `RN-03.1` (`RadimNexusAdaptiveTests.cs:102` strop `2560 × 1440`) zůstává zařazeno k opravě v S-D2. |
+
+*Zjištění k testovací infrastruktuře (`PLAT-F06`):* Regresní základ odhalil **4 konkrétní závady testovací infrastruktury** (2× závislost na `C:\Users\...\Temp` s nízkým volným místem místo konfigurovatelného pracovního disku, 3 zastaralé aserce v `Archivist.Tests/EditTests.cs` po Heritage 1.2.1/1.4.0, 3 zastaralé V1 aserce v `RozcestnikTransferTests` po přidání Heritage do `HubComponents.Required`, a chybějící `artifacts/archive-tool/at-b` fixture). **Žádný z těchto 4 pádů neodhalil regresi v produkčním kódu.**
+
+---
+
+### 12.2 Naměřené výsledky scénářů M1–M5 (Release `win-x64`)
+
+#### M1 – Start Shellu (5 samostatných procesů, syntetický profil 8 modulů)
+
+| Běh | Čas do `Shown` | Working Set | Private Bytes | GDI objekty | USER objekty | `ModuleHost._initialized` / `_open` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 (studený) | `1 657 ms` | `71,19 MB` | `21,05 MB` | `61` | `69` | `0` / `0` |
+| 2 (teplý) | `437 ms` | `74,00 MB` | `21,47 MB` | `61` | `70` | `0` / `0` |
+| 3 (teplý) | `437 ms` | `73,85 MB` | `21,27 MB` | `61` | `69` | `0` / `0` |
+| 4 (teplý) | `505 ms` | `73,96 MB` | `21,38 MB` | `61` | `69` | `0` / `0` |
+| 5 (teplý) | `487 ms` | `74,01 MB` | `21,43 MB` | `61` | `69` | `0` / `0` |
+| **Souhrn** | **medián `487 ms` (teplé `462 ms`), max `1 657 ms`** | **`73,96 MB`** | **`21,38 MB`** | **`61`** | **`69`** | **100 % lazy loading potvrzen** |
+
+#### M2 – Životní cyklus modulů (5 modulů, 20 přepnutí, 5× zavření + znovuotevření záložky)
+
+| Modul | 1. otevření (`FirstOpen`) | Návrat (medián / max z 20 přepnutí) | Poznámka |
+| --- | --- | --- | --- |
+| **Synapse** (`XmlFeedExplorer`) | `2 141 ms` | `40 ms` / `43 ms` | Vysoký první start (konstrukce všech 8 sekcí synchronně), návrat rychlý |
+| **Heritage** (`Archivist`) | `849 ms` | `30 ms` / `34 ms` | Velmi rychlý návrat |
+| **Mastermind** | **`3 243 ms`** | **`651 ms` / `668 ms`** | **Doložený výkonnostní problém (`PLAT-F09`):** návrat na již otevřenou záložku trvá 10×–20× déle než u ostatních modulů |
+| **Prism** (`ImageConverter`) | `734 ms` | `77 ms` / `82 ms` | Optimalizace PF-01 zachována |
+| **Singularity** (`ArchiveTool`) | `630 ms` | `74 ms` / `79 ms` | Rychlý start i návrat |
+
+| Kontrolní bod (po `GC.Collect(2, Forced)`) | Working Set | Private Bytes | GDI objekty | USER objekty | Interpretace |
+| --- | --- | --- | --- | --- | --- |
+| Výchozí stav (Domů) | `78,51 MB` | `22,36 MB` | `61` | `70` | – |
+| Po 5× `FirstOpen` | `131,54 MB` | `47,40 MB` | `155` | `714` | Očekávaná alokace 5 pracovních ploch |
+| Přepnutí – cyklus 1 | `139,46 MB` | `51,69 MB` | `155` | `713` | Stabilní |
+| Přepnutí – cyklus 10 | `144,82 MB` | `52,53 MB` | `155` | `711` | **Žádný únik při přepínání** |
+| Přepnutí – cyklus 20 | `142,82 MB` | `51,26 MB` | `155` | `710` | **GDI `155→155`, USER `713→710`, Priv `51,7→51,3 MB` (`KEEP`)** |
+| Zavření + znovuotevření – cyklus 1 (5 modulů) | `158,60 MB` | `59,35 MB` | `157` | `728` | +14 USER, +8 MB oproti po-otevření |
+| Zavření + znovuotevření – cyklus 5 (25× close/reopen) | **`175,35 MB`** | **`73,18 MB`** | `161` | **`785`** | **Doložený trvalý růst (`PLAT-F09`):** +57 USER (+14,2/cyklus) a +13,8 MB mezi cykly 1→5; nutné dohledat neuzavřené handly při `CloseAsync` |
+
+#### M3 – Klidový běh Shellu 30 s (`PLAT-F05`)
+
+- **Délka měření:** `30,01 s` bez uživatelské aktivity a bez běžících úloh (`Visible=true`).
+- **Naměřené hodnoty:** `StatusBar.Layout = 192` (**`6,40/s`**), `StatusBar.Paint = 192` (**`6,40/s`**), spotřeba CPU = **`750,0 ms`** (`0,156 %` celkového CPU / **`2,50 %` jednoho jádra**).
+- **Verdikt:** **`PLAT-F05` 100 % POTVRZENO** (`CHANGE` v S-B).
+
+#### M4 – Souběh úloh a bezpečné ukončení (`PLAT-F01` a `PLAT-F04`)
+
+- **`PLAT-F04` (pozdní zrušení po bodu potvrzení):** `TaskService.Start` vrátil **`WorkState.Canceled`**, zatímco `TaskService.StartTracked` vrátil **`WorkState.Completed`** → **100 % POTVRZENO (`CHANGE` v S-B)**.
+- **`PLAT-F01-C` (přepis hlášky zamítnutí):** Po odmítnutí v `PrepareEditorsClose` (`"Singularity právě provádí archivní operaci."`) byla hláška v `StateLabel.Text` přepsána časovačem zpět na **`"Připraveno"`** do `350 ms` (`StillOpen=True`) → **100 % POTVRZENO (`CHANGE` v S-B)**.
+- **`PLAT-F01-B` (úloha > 2 s + opakovaný pokus o ukončení – upřesnění nálezu):**
+  - Po vypršení 2s timeoutu `_tasks.StopAsync(2s)`: `IsDisposed=False`, `WorkspaceEnabled=False`, `HomeBtnEnabled=False`, **`HostShutdownStarted=False`** (potvrzen short-circuit `&&`), **`TasksRejectNew=True`** (nezvratně zablokované zakládání nových úloh), `Status='Ukončení čeká na úlohy nebo modul. Prostředky zůstávají zachovány. Zkuste okno zavřít znovu.'`.
+  - Při následném uvolnění úlohy a **opakovaném pokusu `form.Close()`** okno zůstalo v našem harnessu v zablokovaném stavu (`IsDisposed=False`, `_closing=True`, `_canClose=False`, `HostShutdownStarted=False`, timeout `4 s`) — aplikace tedy po vypršení 2s limitu přechází do **nevratně omezeného stavu** bez možnosti pokračovat v práci a s nespolehlivým opakováním ukončení.
+- **Verdikt:** **`PLAT-F01` 100 % POTVRZENO jako P0 (`CHANGE` v S-B)**.
+
+#### M5 – Konflikt Magick.NET v samostatných procesech (`PLAT-F02`)
+
+Syntetický platný PNG obraz **`34 000 × 10 px`** (`340 000` pixelů – bezpečný počet pixelů, šířka mezi `32 769` a `40 000 px`):
+
+| Proces / pořadí | `ResourceLimits` před dekódováním Heritage | Výsledek skutečného dekódování v `ArchivistImageService.DecodeFileAsync` | Bezpečnostní `policymap` `EngineRuntime` |
+| --- | --- | --- | --- |
+| **1. Heritage před Prismem** (`--m5-heritage-first`) | `Width=144115188075855871`, `Height=144115188075855871`, `Memory=8 553 893 888 B` | **`Succeeded=True`**, `Status=Ready`, `Src=34000x10`, `Disp=34000x10`, `Bytes=6 661` (úspěšné plné dekódování pixelů) | **NEAKTIVNÍ** (výchozí neomezená politika Magick.NET) |
+| **2. Prism před Heritage** (`--m5-prism-first`, po `ImageProcessor.InspectFileAsync(64x64)`) | `Width=32768`, `Height=32768`, `Thread=1`, `Memory=4 294 967 296 B` | **`Succeeded=False`**, `Status=UnsupportedOrCorrupt`, `Src=0x0`, `Bytes=0`, `Err='Obrázek je poškozený nebo nepodporovaný.'` | **AKTIVNÍ** (strop `32 768` zlomil Heritage `40 000 px`) |
+
+- **Verdikt:** **`PLAT-F02` 100 % DETERMINISTICKY REPRODUKOVÁNO (`CHANGE` v S-B)**.
+
+---
+
+### 12.3 Aktualizovaná rozhodnutí a přesný rozsah navazujících etap
+
+#### Potvrzení / vyvrácení nálezů S-A1 po M1–M5
+
+| Nález | Stav po S-A2 | Finální rozhodnutí | Cílový blok |
+| --- | --- | --- | --- |
+| `PLAT-F01` (P0) | **Potvrzeno v M4** (vč. short-circuitu, nevratného zamčení a přepisu hlášky do 350 ms) | **`CHANGE`** | **S-B** |
+| `PLAT-F02` (P1) | **Potvrzeno v M5** (oba směry deterministicky reprodukovány ve 2 procesech) | **`CHANGE`** | **S-B** |
+| `PLAT-F03` (P1) | Potvrzeno staticky (RH-011 živý přehled úloh + zrušení) | **`CHANGE`** | **S-B** |
+| `PLAT-F04` (P1) | **Potvrzeno v M4** (`Start=>Canceled` vs. `StartTracked=>Completed`) | **`CHANGE`** | **S-B** |
+| `PLAT-F05` (P1) | **Potvrzeno v M3** (`6,40` layout+paint/s, `750 ms` CPU za 30 s v klidu) | **`CHANGE`** | **S-B** |
+| `PLAT-F09` (P1) | **Částečně potvrzeno v M2:** start Shellu (`462 ms` teplý) a 20 přepnutí (`0` úniku GDI/USER) **OK (`KEEP`)**; potvrzeny **2 konkrétní problémy:** návrat na **Mastermind `651 ms`** a růst **+14 USER handlů / +3,5 MB na cyklus** při `CloseAsync`+reopen | **`CHANGE` (úzký rozsah)** | **S-B** |
+| `PLAT-F08` (P1) | Předběžně zvolena **varianta B k `P-06`** | **`CHANGE` (návrh níže)** | **S-D1** |
+| `PLAT-F06`, `PLAT-F07`, `PLAT-F11` | Potvrzeno (4 testové pády v regresním základu + dokumentace Contracts/Architecture) | **`CHANGE`** | **S-D2** |
+| `PLAT-F10` (P2) | Historické `*Candidate.cs` neblokují kvalifikaci ani vydání | **`DEFER`** (nepovinné) | Mimo povinný rozsah |
+| `PLAT-F12`, `PLAT-F13` (S-C), `PLAT-F14` | Beze změny | **`KEEP` / `DEFER`** | **S-C vynechán** |
+
+#### Konkrétní rozsah bloku S-B (ke schválení)
+1. **`PLAT-F01` (P0):** Dvoufázové bezpečné ukončování v `MainForm.ClosingAsync` a `ShellComposition`: (a) nedestruktivní kontrola běžících `TaskService` úloh (Prism, Singularity, Synapse, Heritage, Backup V2) a modálních oken s jasným dialogem (zobrazit úlohy / počkat / přerušit); (b) zařazení všech otevřených editorů včetně Prismu, Synapse a Memoiru bez zahození konceptu dřívějšího modulu při odmítnutí pozdějším; (c) viditelný dialog při zamítnutí místo přepisovaného `_status.Text`; (d) odstranění 2s short-circuitu `&&` a bezpečné chování při delším doběhu i opakovaném zavření.
+2. **`PLAT-F02` (P1):** Minimální `ImageRuntime.EnsureInitialized()` v `RadimHub.ImageProcessing` s globálním nativním stropem `>= 40 000 px` (při zachování `32 768 px` ve validaci/preflightu Prismu a přísnějších limitů Synapse) volaný před dekódováním v `ArchivistImageService` a `MapTileService`.
+3. **`PLAT-F03` (P1):** Živě aktualizovaný dialog „Stav a úlohy RadimNexusu“ (`HubStatusBar.ShowDetails`) nad stávajícím `TaskService` s možností bezpečného zrušení běžící úlohy (`ITaskService.Cancel`) z jiného modulu i ze System Tray.
+4. **`PLAT-F04` (P1):** Přechod `ArchiveToolWorkspace.RunJobAsync` (vč. odstranění vnořeného `Task.Run`) a `ImageBatchTaskService.Start` na `ITaskService.StartTracked`.
+5. **`PLAT-F05` (P1):** Kontrola shody v `HubStatusBar.SetStatus` a revizní čítač v `TaskService`, aby klidová stavová lišta měla `0` zbytečných `Layout`/`Paint` za sekundu.
+6. **`PLAT-F09` (P1 – úzký cílený rozsah z M2):** Dohledat a opravit příčinu **651 ms návratové latence Mastermindu** (cíl `< 100 ms`) a **růstu +14 USER handlů/cyklus při `CloseAsync`+reopen** (cíl `0` čistého nárůstu po stabilizaci). Start Shellu ani 20 přepnutí neměnit (`KEEP`).
+
+**Cílené regresní testy pro S-B:** (1) `F01`: zavření při běžící úloze Prism/Singularity/Backup V2, při neuloženém editoru všech dotčených modulů, odmítnutí 2. modulem bez zahození 1., úloha > 2 s + korektní opakované zavření, viditelná hláška zamítnutí; (2) `F02`: 2-procesový test `34 000 × 10` PNG Heritage před Prismem i po Prismu + zachování limitu 32 768 px v Prismu; (3) `F03`: živý update a zrušení úlohy z dialogu; (4) `F04`: pozdní zrušení po commitu v Singularity a Prismu hlásí `Completed`; (5) `F05`: 0 klidových repaintů za 5 s; (6) `F09`: návrat Mastermindu + 5× close/reopen bez trvalého růstu USER handlů.
+
+#### Návrh bloku S-D1 – varianta B k `P-06` a diagnostika `Recovery` (pouze návrh v S-A2)
+1. **Read-only diagnostika `Recovery` v Nastavení (`RH-015` / `R09-F01`):** Do stávající stránky `SettingsWorkspace.Maintenance` („Diagnostika a úložiště“) doplnit bez-zápisový souhrn stavu obnovy přes `RestoreCoordinator.Diagnose()` a inventář `RecoveryArtifacts` (`Clean` / `Deferred` / `Blocked` / počty bodů návratu), plus tlačítko pro bezpečný export diagnostického balíčku (`ExportDiagnostic`) při problému. Žádné automatické odemykání ani mazání.
+2. **Bezpečné ruční odstranění starších nepřipnutých automatických záloh (`P-06` – varianta B):**
+   - Přístupné v `DraftPage` (Nastavení › Zálohování › Automatické zálohy) výhradně jako explicitní ruční akce („Uvolnit starší automatické zálohy…“), **nikdy automaticky** bez souhlasu uživatele.
+   - **Ochranná pravidla (tvrdé invarianty):**
+     - Nikdy neodstranit zálohu s `Pinned == true` (chrání uživatelské piny i **spárované archivy Heritage R4** připnuté přes `ICatalogBackupBridge.ProtectArchiveAsync`).
+     - Nikdy neodstranit zálohu potřebnou pro otevřenou operaci zotavení (`Capture`/`Deleting`/`Open` v evidenci nebo aktivní `Recovery`), ani jedinou poslední ověřenou kompletní zálohu aktivního plánu.
+     - Před smazáním zobrazit **přesný náhled dopadu** (seznam konkrétních archivů, datum, velikost, uvolněný prostor a seznam ponechaných/připnutých záloh včetně důvodu ochrany) a vyžádat explicitní potvrzení.
+     - Samotné mazání probíhá pod zámkem evidence `AutomaticBackups` se zápisem do evidence a aktualizací stavu plánu tak, aby se po uvolnění kapacity (pod `Count`/`Budget`) automatické zálohování opět samo rozběhlo při dalším cyklu.
+   - **Ověření S-D1:** syntetický test zaplnění limitu `Count`/`Budget` → pauza plánu → připnutí jedné zálohy přes Heritage R4 `ProtectArchiveAsync` → ruční uvolnění nepřipnutých záloh (připnutá a poslední ověřená zůstávají nedotčené, SHA-256 nezměněno) → následný automatický běh opět publikuje novou ověřenou zálohu.
+
+#### Rozsah bloku S-D2
+- Oprava 4 zjištěných závad testovací infrastruktury (`RN-03.1` strop podle `Screen.WorkingArea`, zastaralé 3 aserce v `Archivist.Tests/EditTests.cs`, zastaralá V1 cesta v `RozcestnikTransferTests`, konfigurovatelný pracovní disk místo `C:\Temp` pro 30 GiB `ManagedMode.Complete` testy).
+- Dokumentace pravidel kompatibility `RadimHub.Contracts` (`PLAT-F07`), aktualizace `ChangelogCatalog`/`PlannedModules`/`ARCHITECTURE.md`/`DATA_STORAGE.md` (`PLAT-F11`).
+- `PLAT-F10` (úklid historických `*Candidate.cs`) **odloženo jako nepovinné (`DEFER`)**.
+- Nezávislé review všech změn, jedna závěrečná úplná regrese, izolovaný `win-x64` kandidát a vyhodnocení vydání Shellu 1.0.0.
+
+---
+
+## 13. Stav předání – po S-A2 (25. 12. 2026)
+
+- **S-A1 (statický audit):** **HOTOVO** (`1f7dead`).
+- **S-A2 (regresní základ a výchozí měření M1–M5):** **HOTOVO** na větvi `feature/platform-modernization`. Změněn výhradně tento dokument (`docs/PLATFORM_MODERNIZATION.md`, revize 0.5); produkční kód, testy v repozitáři, verze, `main`, `artifacts/current` i ostrá data zůstávají **beze změny**. Dočasný měřicí harness je izolován mimo repozitář. Výsledky S-A2 jsou **autorské ověření**, nikoli nezávislé review.
+- **S-B, S-D1, S-D2:** **NOT STARTED** (čekají na nezávislé review S-A2 a schválení rozsahu S-B). **S-C:** **`DEFER`** (vynechán).
+- **Nejbližší krok:** nezávislé review výsledků S-A2 a schválení zahájení implementačního bloku **S-B** (`PLAT-F01` až `PLAT-F05` + cílené 2 položky `PLAT-F09`). Nezahajovat S-B bez výslovného souhlasu.
