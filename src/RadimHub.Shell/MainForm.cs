@@ -822,8 +822,7 @@ public sealed class MainForm : Form
             CancelWaitingToClose();
         }
 
-        bool admissionSealed = false;
-        // Phase A (PLAT-F01 / SB-RV-01 / SB-RV-02): non-destructive checks and user decisions BEFORE irreversible shutdown.
+        // Phase A (PLAT-F01 / SB-RV-01 / SB-RV-01B / SB-RV-02): non-destructive checks and user decisions BEFORE irreversible shutdown.
         if (_closeWithoutSaving is null && _shutdownState == ShutdownState.Idle)
         {
             _shutdownState = ShutdownState.PreparingPhaseA;
@@ -832,10 +831,8 @@ public sealed class MainForm : Form
             {
                 if (ShutdownPlan is { } plan)
                 {
-                    (bool proceed, admissionSealed) = await RunShutdownPhaseAAsync(plan);
-                    if (!proceed)
+                    if (!await RunShutdownPhaseAAsync(plan))
                     {
-                        if (admissionSealed) { _tasks.AbortShutdownAdmission(); admissionSealed = false; }
                         if (_shutdownState == ShutdownState.PreparingPhaseA) _shutdownState = ShutdownState.Idle;
                         _closing = false;
                         _exitRequested = false;
@@ -856,7 +853,7 @@ public sealed class MainForm : Form
                         _shutdownState = ShutdownState.Idle;
                         _closing = false;
                         _exitRequested = false;
-                        RestoreWindow();
+                        EnsureWindowVisibleForShutdown();
                         ShowStickyNotice(reason, warning: true);
                         return;
                     }
@@ -865,12 +862,11 @@ public sealed class MainForm : Form
             catch (Exception exception)
             {
                 System.Diagnostics.Debug.WriteLine(exception);
-                if (admissionSealed) { _tasks.AbortShutdownAdmission(); admissionSealed = false; }
                 _shutdownState = ShutdownState.Idle;
                 _closing = false;
                 _exitRequested = false;
                 string err = "Příprava ukončení selhala: " + exception.Message;
-                try { RestoreWindow(); ShowStickyNotice(err, warning: true); ShutdownPlan?.NotifyRefusal(err); }
+                try { EnsureWindowVisibleForShutdown(); ShowStickyNotice(err, warning: true); ShutdownPlan?.NotifyRefusal(err); }
                 catch { }
                 return;
             }
@@ -937,128 +933,140 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task<(bool Proceed, bool AdmissionSealed)> RunShutdownPhaseAAsync(ShellShutdownPlan plan)
+    private async Task<bool> RunShutdownPhaseAAsync(ShellShutdownPlan plan)
     {
-        // Step A1: non-destructive check of active TaskService jobs and blocking module dialogs/operations.
-        WorkInfo[] running = _tasks.Snapshot.Where(w => w.State == WorkState.Running).ToArray();
-        var blockers = plan.CheckBlockers().ToList();
-        if (_settings?.IsBusy == true && running.Length == 0)
-            blockers.Add("Nastavení provádí operaci.");
-
-        if (running.Length > 0 || blockers.Count > 0)
+        bool admissionSealed = false;
+        bool handoffToPhaseB = false;
+        try
         {
-            bool hasCritical = running.Any(ShellShutdownPlan.IsCriticalTask);
-            EnsureWindowVisibleForShutdown();
-            ShutdownWorkChoice choice = plan.ChooseWorkAction(new ShutdownWorkPrompt(running, blockers, hasCritical));
-            if (choice == ShutdownWorkChoice.KeepWorking)
-            {
-                ShowStickyNotice("Ukončení odloženo – můžete pokračovat v práci.", warning: false);
-                return (false, false);
-            }
-            if (choice == ShutdownWorkChoice.WaitForCompletion)
-            {
-                StartWaitForWorkThenClose(plan);
-                return (false, false);
-            }
-            if (choice == ShutdownWorkChoice.CancelAndExit)
-            {
-                if (hasCritical || blockers.Count > 0)
-                {
-                    string refusal = "Kritický zápis nebo otevřené blokující okno nelze násilně přerušit. Počkejte na dokončení.";
-                    ShowStickyNotice(refusal, warning: true);
-                    plan.NotifyRefusal(refusal);
-                    return (false, false);
-                }
-                foreach (WorkInfo work in running) _tasks.Cancel(work.Id);
-                ShowStickyNotice("Ruším běžící úlohy před ukončením…", warning: false, durationMs: 0);
-                var drainSw = System.Diagnostics.Stopwatch.StartNew();
-                while (drainSw.Elapsed < ShutdownTimeout &&
-                    _tasks.Snapshot.Any(w => w.State == WorkState.Running))
-                {
-                    await Task.Delay(50);
-                    if (IsDisposed) return (false, false);
-                }
-                if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
-                {
-                    string stillRunning = "Některé úlohy se ještě bezpečně ukončují. Počkejte na jejich doběh a ukončete RadimNexus znovu.";
-                    ShowStickyNotice(stillRunning, warning: true);
-                    plan.NotifyRefusal(stillRunning);
-                    return (false, false);
-                }
-                ClearStickyNotice();
-            }
-        }
+            // Step A1: non-destructive check of active TaskService jobs and blocking module dialogs/operations.
+            WorkInfo[] running = _tasks.Snapshot.Where(w => w.State == WorkState.Running).ToArray();
+            var blockers = plan.CheckBlockers().ToList();
+            if (_settings?.IsBusy == true && running.Length == 0)
+                blockers.Add("Nastavení provádí operaci.");
 
-        // Step A2: flush auto-saved stores (Memoir tab + Home, Prism working draft, Synapse workspace) before any discard decision.
-        // Task admission stays open here so async save routines can execute normally.
-        if (_settings is not null && !_settings.ConfirmDraft()) return (false, false);
-        if (await plan.FlushAutoSavedAsync() is { } autoErr)
-        {
-            EnsureWindowVisibleForShutdown();
-            ShowStickyNotice(autoErr, warning: true);
-            plan.NotifyRefusal(autoErr);
-            return (false, false);
-        }
-
-        // Step A3: inspect all interactive unsaved editors non-destructively in one unified decision.
-        bool discardPending = false;
-        IReadOnlyList<string> dirty = plan.InspectDirtyEditors();
-        if (dirty.Count > 0)
-        {
-            EnsureWindowVisibleForShutdown();
-            ShutdownDraftChoice draftChoice = plan.ChooseDraftAction(new ShutdownDraftPrompt(dirty));
-            if (draftChoice == ShutdownDraftChoice.KeepWorking)
+            if (running.Length > 0 || blockers.Count > 0)
             {
-                ShowStickyNotice("Ukončení zrušeno – neuložené změny zůstávají zachovány.", warning: false);
-                return (false, false);
-            }
-            if (draftChoice == ShutdownDraftChoice.SaveAllAndExit)
-            {
-                if (await plan.SaveDirtyEditorsAsync() is { } saveErr)
+                bool hasCritical = running.Any(ShellShutdownPlan.IsCriticalTask);
+                EnsureWindowVisibleForShutdown();
+                ShutdownWorkChoice choice = plan.ChooseWorkAction(new ShutdownWorkPrompt(running, blockers, hasCritical));
+                if (choice == ShutdownWorkChoice.KeepWorking)
                 {
-                    EnsureWindowVisibleForShutdown();
-                    ShowStickyNotice(saveErr, warning: true);
-                    plan.NotifyRefusal(saveErr);
-                    return (false, false);
+                    ShowStickyNotice("Ukončení odloženo – můžete pokračovat v práci.", warning: false);
+                    return false;
+                }
+                if (choice == ShutdownWorkChoice.WaitForCompletion)
+                {
+                    StartWaitForWorkThenClose(plan);
+                    return false;
+                }
+                if (choice == ShutdownWorkChoice.CancelAndExit)
+                {
+                    if (hasCritical || blockers.Count > 0)
+                    {
+                        string refusal = "Kritický zápis nebo otevřené blokující okno nelze násilně přerušit. Počkejte na dokončení.";
+                        ShowStickyNotice(refusal, warning: true);
+                        plan.NotifyRefusal(refusal);
+                        return false;
+                    }
+                    foreach (WorkInfo work in running) _tasks.Cancel(work.Id);
+                    ShowStickyNotice("Ruším běžící úlohy před ukončením…", warning: false, durationMs: 0);
+                    var drainSw = System.Diagnostics.Stopwatch.StartNew();
+                    while (drainSw.Elapsed < ShutdownTimeout &&
+                        _tasks.Snapshot.Any(w => w.State == WorkState.Running))
+                    {
+                        await Task.Delay(50);
+                        if (IsDisposed) return false;
+                    }
+                    if (_tasks.Snapshot.Any(w => w.State == WorkState.Running) || plan.CheckBlockers().Count > 0)
+                    {
+                        string stillRunning = "Některé úlohy se ještě bezpečně ukončují. Počkejte na jejich doběh a ukončete RadimNexus znovu.";
+                        ShowStickyNotice(stillRunning, warning: true);
+                        plan.NotifyRefusal(stillRunning);
+                        return false;
+                    }
+                    ClearStickyNotice();
                 }
             }
-            else if (draftChoice == ShutdownDraftChoice.DiscardAllAndExit)
+
+            // Step A2: flush auto-saved stores (Memoir tab + Home, Prism working draft, Synapse workspace) before any discard decision.
+            // Task admission stays open here so async save routines can execute normally.
+            if (_settings is not null && !_settings.ConfirmDraft()) return false;
+            if (await plan.FlushAutoSavedAsync() is { } autoErr)
             {
-                // Do NOT discard yet! Defer until Step A4 atomically seals task admission.
-                discardPending = true;
+                EnsureWindowVisibleForShutdown();
+                ShowStickyNotice(autoErr, warning: true);
+                plan.NotifyRefusal(autoErr);
+                return false;
             }
-        }
 
-        // Step A4 (SB-RV-01): atomically check for any newly started tasks and seal TaskService admission
-        // BEFORE discarding drafts or transitioning to irreversible Phase B.
-        if (!_tasks.TryEnterShutdown(out WorkInfo[] lateTasks))
+            // Step A3: inspect all interactive unsaved editors non-destructively in one unified decision.
+            bool discardPending = false;
+            IReadOnlyList<string> dirty = plan.InspectDirtyEditors();
+            if (dirty.Count > 0)
+            {
+                EnsureWindowVisibleForShutdown();
+                ShutdownDraftChoice draftChoice = plan.ChooseDraftAction(new ShutdownDraftPrompt(dirty));
+                if (draftChoice == ShutdownDraftChoice.KeepWorking)
+                {
+                    ShowStickyNotice("Ukončení zrušeno – neuložené změny zůstávají zachovány.", warning: false);
+                    return false;
+                }
+                if (draftChoice == ShutdownDraftChoice.SaveAllAndExit)
+                {
+                    if (await plan.SaveDirtyEditorsAsync() is { } saveErr)
+                    {
+                        EnsureWindowVisibleForShutdown();
+                        ShowStickyNotice(saveErr, warning: true);
+                        plan.NotifyRefusal(saveErr);
+                        return false;
+                    }
+                }
+                else if (draftChoice == ShutdownDraftChoice.DiscardAllAndExit)
+                {
+                    // Do NOT discard yet! Defer until Step A4 atomically seals task admission.
+                    discardPending = true;
+                }
+            }
+
+            // Step A4 (SB-RV-01 / SB-RV-01B): atomically check for any newly started tasks and seal TaskService admission
+            // BEFORE discarding drafts or transitioning to irreversible Phase B.
+            // Ownership of the admission seal stays inside this try/finally until handoffToPhaseB = true.
+            if (!_tasks.TryEnterShutdown(out WorkInfo[] lateTasks))
+            {
+                bool lateCritical = lateTasks.Any(ShellShutdownPlan.IsCriticalTask);
+                string lateErr = lateCritical
+                    ? "Během přípravy ukončení začala kritická operace (zálohování nebo obnova) a nelze ji automaticky přerušit. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení."
+                    : "Během přípravy ukončení začala nová úloha. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení.";
+                EnsureWindowVisibleForShutdown();
+                ShowStickyNotice(lateErr, warning: true);
+                plan.NotifyRefusal(lateErr);
+                return false;
+            }
+            admissionSealed = true;
+
+            // Verify no synchronous UI blocker appeared while sealing admission.
+            if (plan.CheckBlockers().Count > 0 || _settings?.IsBusy == true)
+            {
+                string blockerErr = "Během přípravy ukončení se otevřelo blokující okno nebo operace. Neuložené změny zůstávají zachovány.";
+                EnsureWindowVisibleForShutdown();
+                ShowStickyNotice(blockerErr, warning: true);
+                plan.NotifyRefusal(blockerErr);
+                return false;
+            }
+
+            // Admission is now atomically closed with 0 running tasks and 0 blockers: safe to discard drafts if requested.
+            if (discardPending)
+                plan.DiscardDirtyEditors();
+
+            handoffToPhaseB = true;
+            return true;
+        }
+        finally
         {
-            bool lateCritical = lateTasks.Any(ShellShutdownPlan.IsCriticalTask);
-            string lateErr = lateCritical
-                ? "Během přípravy ukončení začala kritická operace (zálohování nebo obnova) a nelze ji automaticky přerušit. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení."
-                : "Během přípravy ukončení začala nová úloha. Neuložené změny zůstávají zachovány; ukončete RadimNexus po jejím dokončení.";
-            EnsureWindowVisibleForShutdown();
-            ShowStickyNotice(lateErr, warning: true);
-            plan.NotifyRefusal(lateErr);
-            return (false, false);
+            if (admissionSealed && !handoffToPhaseB)
+                _tasks.AbortShutdownAdmission();
         }
-
-        // Verify no synchronous UI blocker appeared while sealing admission.
-        if (plan.CheckBlockers().Count > 0 || _settings?.IsBusy == true)
-        {
-            _tasks.AbortShutdownAdmission();
-            string blockerErr = "Během přípravy ukončení se otevřelo blokující okno nebo operace. Neuložené změny zůstávají zachovány.";
-            EnsureWindowVisibleForShutdown();
-            ShowStickyNotice(blockerErr, warning: true);
-            plan.NotifyRefusal(blockerErr);
-            return (false, false);
-        }
-
-        // Admission is now atomically closed with 0 running tasks and 0 blockers: safe to discard drafts if requested.
-        if (discardPending)
-            plan.DiscardDirtyEditors();
-
-        return (true, true);
     }
 
     private async void StartWaitForWorkThenClose(ShellShutdownPlan plan)

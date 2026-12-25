@@ -38,6 +38,8 @@ internal static partial class PlatformSbTests
         run("SB-RV-02.2: concurrent System Tray Exit during Phase A is safely ignored", SbRv02ConcurrentTrayExitDuringPhaseA);
         run("SB-RV-02.3: exception in Phase A resets state cleanly and allows subsequent Close()", SbRv02ExceptionInPhaseARecovers);
         run("SB-RV-02.4: controlled restart CloseWithoutSavingAsync skips Phase A and rejects during active Phase A", SbRv02ControlledRestart);
+        run("SB-RV-01B.1: exception in final CheckBlockers after TryEnterShutdown releases admission and allows new tasks & retry Close()", SbRv01bExceptionInFinalBlockers);
+        run("SB-RV-01B.2: exception in DiscardDirtyEditors after TryEnterShutdown releases admission and allows new tasks & retry Close()", SbRv01bExceptionInDiscardDirtyEditors);
     }
 
     private static void Check(bool cond, string msg = "S-B assertion failed")
@@ -1001,6 +1003,117 @@ internal static partial class PlatformSbTests
         finally
         {
             flushGate.TrySetResult(null);
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SB-RV-01B: Exception after TryEnterShutdown() must release admission seal
+    // -------------------------------------------------------------------------
+
+    private static void SbRv01bExceptionInFinalBlockers()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        int blockerChecks = 0;
+        bool throwOnSecondCheck = true;
+        string? refusal = null;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () =>
+            {
+                blockerChecks++;
+                // 1st call is Step A1; 2nd call is Step A4 RIGHT AFTER TryEnterShutdown() succeeded!
+                if (throwOnSecondCheck && blockerChecks == 2)
+                {
+                    Check(tasks.IsStopping, "Admission must already be sealed at Step A4 CheckBlockers");
+                    throw new InvalidOperationException("Simulovaná výjimka v závěrečné kontrole blokátorů");
+                }
+                return [];
+            },
+            FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+            InspectDirtyEditors = () => [],
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () => { },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ => ShutdownDraftChoice.KeepWorking,
+            NotifyRefusal = msg => refusal = msg
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => refusal is not null);
+            Application.DoEvents();
+
+            Check(!form.IsDisposed, "Form must remain open after exception in Step A4 CheckBlockers");
+            Check(!tasks.IsStopping, "SB-RV-01B: TaskService admission MUST be reopened after post-seal exception!");
+            // Verify new tasks can be registered immediately after recovery
+            Guid postRecoveryId = tasks.Start("ImageConverter", "Úloha po zotavení z výjimky A4", (_, _) => Task.CompletedTask);
+            tasks.WaitForCompletionAsync(postRecoveryId).GetAwaiter().GetResult();
+
+            // Retry Close() now succeeds and leaves admission sealed through Phase B
+            throwOnSecondCheck = false;
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(tasks.IsStopping, "Successful shutdown must keep TaskService admission sealed");
+        }
+        finally
+        {
+            if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
+            host.Dispose();
+            tasks.Dispose();
+        }
+    }
+
+    private static void SbRv01bExceptionInDiscardDirtyEditors()
+    {
+        using var dir = new TempDir();
+        var (form, host, tasks, _) = BuildShell(dir.Root);
+        bool throwOnDiscard = true;
+        string? refusal = null;
+
+        form.ShutdownPlan = new ShellShutdownPlan
+        {
+            CheckBlockers = () => [],
+            FlushAutoSavedAsync = () => Task.FromResult<string?>(null),
+            InspectDirtyEditors = () => ["Mastermind"],
+            SaveDirtyEditorsAsync = () => Task.FromResult<string?>(null),
+            DiscardDirtyEditors = () =>
+            {
+                Check(tasks.IsStopping, "Admission must already be sealed at DiscardDirtyEditors");
+                if (throwOnDiscard)
+                    throw new InvalidOperationException("Simulovaná výjimka při zahození konceptu");
+            },
+            ChooseWorkAction = _ => ShutdownWorkChoice.KeepWorking,
+            ChooseDraftAction = _ => ShutdownDraftChoice.DiscardAllAndExit,
+            NotifyRefusal = msg => refusal = msg
+        };
+
+        try
+        {
+            ShowOffscreen(form);
+            form.Close();
+            Pump(() => refusal is not null);
+            Application.DoEvents();
+
+            Check(!form.IsDisposed, "Form must remain open after exception in DiscardDirtyEditors");
+            Check(!tasks.IsStopping, "SB-RV-01B: TaskService admission MUST be reopened after DiscardDirtyEditors exception!");
+            Guid postRecoveryId = tasks.Start("ArchiveTool", "Úloha po výjimce v DiscardDirtyEditors", (_, _) => Task.CompletedTask);
+            tasks.WaitForCompletionAsync(postRecoveryId).GetAwaiter().GetResult();
+
+            // Retry Close() succeeds cleanly
+            throwOnDiscard = false;
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(tasks.IsStopping, "Successful shutdown must keep TaskService admission sealed");
+        }
+        finally
+        {
             if (!form.IsDisposed) { form.ShutdownPlan = null; form.Close(); Pump(() => form.IsDisposed); }
             host.Dispose();
             tasks.Dispose();

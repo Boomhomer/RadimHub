@@ -691,9 +691,24 @@ Nad referenčním commitem `78e1ab12eac048d7c9074a2cd1c00cb9e27cf1f6` (nezávisl
 
 ---
 
-## 14. Stav předání – po S-B-REVIEW-FIX (25. 12. 2026)
+## 14. Závěrečná etapa PLAT / FINAL (25. 12. 2026)
 
-- **S-A1 (`1f7dead`), S-A2 (`0081d18`):** **HOTOVO**.
-- **S-B (`fb3170e`, `c28b2a5`, `78e1ab1`) + S-B-REVIEW-FIX (`SB-RV-01` až `SB-RV-03` v tomto commitu):** **HOTOVO** na větvi `feature/platform-modernization`. Veškeré testy a měření jsou **autorské ověření**, nikoli nezávislé review.
-- **S-C:** **`DEFER`** (vynechán). **S-D1, S-D2:** **NOT STARTED** (čekají na závěrečné nezávislé review S-B-REVIEW-FIX a schválení uživatele).
-- **Autorský verdikt k připravenosti na nezávislé review a navazující S-D1:** **`GO`** (všechny tři nálezy `SB-RV-01`–`SB-RV-03` jsou vyřešeny a deterministicky ověřeny v Release `win-x64` s 0 varováními, všechny výkonnostní i funkční výsledky S-B zachovány; bez změn kontraktů, verzí, `main`, `artifacts/current` ani ostrých dat). Nezahajovat S-D1 bez nezávislého review a souhlasu uživatele.
+### 14.1 Checkpoint FINAL-A – Poslední oprava bezpečného shutdownu (`SB-RV-01B`)
+
+- **Nález:** Nezávislé review `S-B-REVIEW-FIX` identifikovalo zbývající okrajový případ v `MainForm.RunShutdownPhaseAAsync`: pokud po úspěšném `TaskService.TryEnterShutdown()` vyvolala výjimku závěrečná kontrola blokátorů (`CheckBlockers`) nebo `DiscardDirtyEditors`, metoda nedokončila návrat, takže volající `ClosingAsync` nemusel uvolnit uzávěru příjmu úloh a aplikace se mohla vrátit do stavu `Idle` s trvale zablokovaným přijímáním nových úloh.
+- **Oprava (`src/RadimHub.Shell/MainForm.cs`):**
+  - `RunShutdownPhaseAAsync` vrací `Task<bool>` a jednoznačně vlastní uzávěru příjmu úloh (`admissionSealed` + `handoffToPhaseB`) uvnitř `try { ... } finally { if (admissionSealed && !handoffToPhaseB) _tasks.AbortShutdownAdmission(); }`.
+  - Jakákoli výjimka nebo předčasné odmítnutí po `TryEnterShutdown()` zaručeně odemkne příjem úloh přes `_tasks.AbortShutdownAdmission()`, zatímco úspěšný přechod do nevratné fáze B nastaví `handoffToPhaseB = true` a ponechá příjem úloh uzavřený (`IsStopping == true`).
+  - V `ClosingAsync` sjednocen i catch/legacy refusal path (`EnsureWindowVisibleForShutdown`).
+- **Autorské ověření FINAL-A (Release `win-x64`, 0 chyb, 0 varování):**
+  - `RadimHub.Tests --plat-sb1`: **PASS (18/18)** – 16 původních S-B1/SB-RV-01/02 testů + 2 nové deterministické testy `SB-RV-01B.1` (výjimka v závěrečné kontrole blokátorů po `TryEnterShutdown()`) a `SB-RV-01B.2` (výjimka v `DiscardDirtyEditors()` po `TryEnterShutdown()`), oba ověřují uvolnění příjmu nových úloh, úspěšné provedení nové úlohy po odmítnutém shutdownu a funkční opakované `Close()` se zapečetěným příjmem.
+  - `RadimHub.Tests` (výchozí headless): **PASS (81/81)** – `TaskService`, `ModuleHost`, `LifecycleTests`, `Backup V2`, `Restore`, `Storage`, `Core`.
+
+---
+
+## 15. Stav předání – průběžně během PLAT / FINAL (25. 12. 2026)
+
+- **S-A1 (`1f7dead`), S-A2 (`0081d18`), S-B (`fb3170e`, `c28b2a5`, `78e1ab1`), S-B-REVIEW-FIX (`1c7799d`):** **HOTOVO**.
+- **FINAL-A (`SB-RV-01B`):** **HOTOVO** (commit v tomto kroku, `--plat-sb1` 18/18 PASS, výchozí headless 81/81 PASS).
+- **FINAL-B (`S-D1`), FINAL-C (`S-D2`), FINAL-D (úplná regrese a kandidát):** **PROBÍHÁ**.
+- **S-C:** **`DEFER`** (vynechán). Verze, `main`, `artifacts/current` ani ostrá data nebyly měněny.
