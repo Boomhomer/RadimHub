@@ -552,6 +552,17 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
+### Převzetí v cloudu a zadání review
+
+Změny agenta z PC (`9d277ff`, `52bb5fd`) cloudové vlákno přečetlo bez nálezu, sdílený kód nemění. `--mastermind-dm` s opravou chyby 11 pod Wine: PASS 8/8 při 100 % i 150 %. Kód načítání poznámky a zotavovací kopie, který chybu 11 způsoboval, je v `main` (0.6.2) stejný; na běžící 0.6.2 se nezkoušela.
+
+Pokud Radim zvolí nezávislé review, provede se jednou, v nové konverzaci a jen čtením kódu:
+
+- Rozsah: `git diff origin/main...HEAD -- src/Modules/Mastermind`.
+- Hlavní otázka: může uživatel přijít o mapu nebo její obsah? Ukládání a konflikty, zotavovací kopie více map, převod knihovny, archiv, koš a trvalé smazání, kopie a externí odkazy, zavření tabu a aplikace, Backup V2 a obnova.
+- Hlásí se jen kritické a závažné vady s konkrétním postupem, jak nastanou. Ostatní nápady patří do backlogu.
+- Plná regrese se neopakuje.
+
 ### Vydání 0.7.0 (26. 12. 2026)
 
 Radim schválil sloučení a vydání po plné regresi. Nezávislé review neproběhlo.
