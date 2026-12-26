@@ -662,11 +662,11 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 |---|---|---:|
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, nové makety čekají na schválení, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
 | 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy, počítadlo už v 0.2.0. Návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
-| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor a společný katalog ikon Design Kit, pokud ho dřív nepřipraví Mastermind 0.9.0 ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
+| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
 | 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
 | 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. První skutečný konzument připraví jen nutnou společnou sadu, bez plošného redesignu a bez nové aplikace/modulu. Pořadí Mastermind 0.9.0 a Memoir 0.2.0 není závislost vydání; sdílené podklady připravit v prvním příslušném checkpointu. 
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md), návrh ke schválení). Přijde před Memoirem 0.3.0 a Cookbookem; Memoir 0.2.0, Mastermind 0.7.0 a Scribe na něj nečekají. 
 
 ### Memoir – nápady (26. 12. 2026)
 

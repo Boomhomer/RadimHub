@@ -64,7 +64,7 @@ Návrh zařazení. Zapsáno také v [ROADMAP](ROADMAP.md). Každá verze se dál
 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy | 0.2.1 (pracovně) | Naváže na mřížku a historii změn z 0.2.0. Hromadná akce pak bude jeden krok Zpět. |
 | Zoom nástěnky | 0.2.1 (pracovně) | Samostatná úprava zobrazení, uložené polohy se nemění. |
 | Pravý inspektor | 0.3.0 | Smysl získá s obrázky a tabulkami, které mají více vlastností. |
-| Společný katalog ikon Design Kit | 0.3.0, nebo Mastermind 0.9.0 | Podle toho, co přijde dřív. |
+| Společný katalog ikon | [samostatná etapa](ICON_CATALOG_PLAN.md) před 0.3.0 | Rozhodl Radim 25. 12. 2026: využijí ho všechny moduly. |
 
 Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze změny obsahu, jen 0.3.0 přibere uvedené položky.
 
@@ -125,7 +125,7 @@ Memoir 0.1.1 je lokální editor bloků, stránek a volně rozmístitelných tex
 ## 2. MEM-EW-01 — Pracovní prostředí
 
 - Profesionální desktopový editor: vlevo kompaktní navigace bloků a stránek, uprostřed dominantní pracovní plocha, kontextový inspektor jen pokud pomáhá; sbalitelné panely a pamatovaný layout, přístupné ovládání klávesnicí. Bez dekorativních údajů, bez redesignu Shellu.
-- Jednotná galerie vlastních typů bloků, textová hierarchie a kompaktní příkazy (nový blok, stránka, vyhledat, vložit, formátovat, režim zobrazení). Předem připravit originální SVG referenční makety světlo/tma, běžné/minimální okno podle [Design Kitu](RADIMNEXUS_DESIGN_KIT.md); společné ikony použít z existujícího katalogu nebo vytvořit jen minimální skutečně potřebnou sadu v synchronizaci s Mastermind 0.9.0. Vlastní artwork Memoiru a limetkový akcent zachovat.
+- Jednotná galerie vlastních typů bloků, textová hierarchie a kompaktní příkazy (nový blok, stránka, vyhledat, vložit, formátovat, režim zobrazení). Předem připravit originální SVG referenční makety světlo/tma, běžné/minimální okno podle [Design Kitu](RADIMNEXUS_DESIGN_KIT.md); na [společný katalog ikon](ICON_CATALOG_PLAN.md) 0.2.0 nečeká, vytvoří jen minimální skutečně potřebnou sadu ikon. Vlastní artwork Memoiru a limetkový akcent zachovat.
 - Soustředěný režim skryje navigaci a nepodstatné ovládání, nevytváří druhé okno ani druhý editor. Sticky Notes zůstanou barevné, kompaktní a editovatelné.
 - Rychlé přidání poznámky, přímá editace, viditelný stav uložení a chyba zápisu. Neztrácet rozepsaný text přepnutím panelu/režimu.
 
@@ -153,7 +153,7 @@ Memoir 0.1.1 je lokální editor bloků, stránek a volně rozmístitelných tex
 
 | Checkpoint | Obsah |
 |---|---|
-| A | audit Memoir 0.1.1, UI makety a skutečný model formátování; Design Kit první konzument podle pořadí etap |
+| A | audit Memoir 0.1.1, UI makety a skutečný model formátování |
 | B | MEM-EW-01/02 — moderní editor a oba režimy |
 | C | MEM-EW-03 — formátování, checklist, Undo/Redo |
 | D | MEM-EW-04 — kompatibilita, Domů, Backup V2 a kvalitativní ověření |
