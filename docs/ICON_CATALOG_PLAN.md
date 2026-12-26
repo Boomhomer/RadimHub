@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: Radim schválil plán i 116 kreseb první dávky (IK-A). Kresby druhé dávky (35 ikon pro vaření, IK-D) čekají na schválení, kód nezahájen.**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) vznikne ve VS Code podle [zadání v § 9](#9-zadání-pro-agenta-ve-vs-code-ik-b), nezahájen.**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -79,11 +79,11 @@ Další ikony v kódu, každá sada zvlášť: `HubIcon` v Shellu, `UiIcon` v Pa
 | Blok | Výsledek | Podmínka |
 |---|---|---|
 | IK-A – kresby | přehled 116 ikon ve světlém a tmavém motivu ve velikostech 16, 20 a 32 px; bez kódu | schválení tohoto plánu |
-| IK-B – katalog | tabulka a kreslicí funkce ve sdílených Controls, vygenerované SVG, testy | schválené kresby a samostatný souhlas s kódem |
+| IK-B – katalog | tabulka všech 151 ikon a kreslicí funkce ve sdílených Controls, vygenerované SVG, testy | schváleno 26. 12. 2026, § 9 |
 | IK-C – Mastermind | nová kresba lišty podle návrhu, 48 ikon z katalogu | po sloučení Mastermindu 0.7.0, aby se úpravy nekřížily |
-| IK-D – vaření | druhá dávka: kresby ke schválení, pak doplnění do katalogu | seznam z plánu Cookbooku |
+| IK-D – vaření | kresby druhé dávky; do kódu jdou společně s IK-B | kresby schváleny 26. 12. 2026 |
 
-Memoir 0.3.0 čeká na IK-A a IK-B, Cookbook navíc na IK-D. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
+Memoir 0.3.0 i obrazovky Cookbooku čekají na IK-B. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
 
 IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `main` samostatně. Navržená verze Controls je 0.7.0 (MINOR). Verze modulů se zvyšuje až s vydáním, které ikony použije.
 
@@ -98,12 +98,60 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 
 1. ~~Schválit rozsah první dávky (116 ikon) a zahájit IK-A.~~ Schváleno 26. 12. 2026.
 2. ~~Schválit kresby první dávky.~~ Schváleno 26. 12. 2026.
-3. Schválit kresby druhé dávky, případně určit ikony k překreslení.
-4. Potom samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
+3. ~~Schválit kresby druhé dávky.~~ Schváleno 26. 12. 2026.
+4. ~~Kód IK-B a kde vznikne.~~ Schváleno 26. 12. 2026: agent ve VS Code podle § 9.
+5. Sloučení větve s katalogem do `main` a verze Controls, až bude hotová.
+
+## 9. Zadání pro agenta ve VS Code (IK-B)
+
+Schváleno: katalog se všemi 151 ikonami ve sdílené knihovně, na vlastní větvi. Průběžný commit a push na tuto větev jsou povolené, sloučení do `main` schvaluje Radim zvlášť.
+
+### Než začneš
+
+1. Přečti `AGENTS.md`, tento plán a [data kreseb](ICON_CATALOG_DATA.md).
+2. Na PC smí běžet jen jeden úkol. Pokud je rozdělaný Mastermind 0.7.0 nebo Memoir 0.2.0, nejdřív ho dokonči nebo bezpečně ulož commitem a pushem na jeho větev. Katalog nespěchá, čeká na něj až Memoir 0.3.0 a obrazovky Cookbooku.
+3. Zkontroluj `git status` a stav vzdáleného `main` a z aktuálního `main` založ větev `feature/icon-catalog`.
+
+### Co udělat
+
+1. **Tabulka** `IconCatalog` v `src/Shared/Controls`: všech 151 ikon z dat beze změny ID, názvů, pořadí vrstev, barev a path data. Položka má ID, název, skupinu, klíčová slova a vrstvy. Přístup: celý seznam a hledání podle ID, které u neznámého ID vrátí `null`. Tabulka je v kódu; aplikace za běhu nečte nic z `docs`.
+2. **Čtení path data pro GDI+**: malý vlastní převod na `GraphicsPath`. Stačí příkazy uvedené v datech, včetně opakování souřadnic bez písmene, úseček po `M`, zkrácených čísel jako `.7.7` a `0-1.4` a eliptických oblouků. Neplatná data vyvolají chybu, nic se tiše nevynechá. Převedené cesty se smějí ukládat do paměti; přístup musí být bezpečný z více vláken a objekty GDI+ se nesmějí hromadit.
+3. **Kreslicí funkce** pro WinForms: ID, obdélník, barva textu, barva podkladu, světlý nebo tmavý motiv, volitelná tloušťka tahu (výchozí 1,5 na mřížce 16). Ikona zůstane čtvercová a vystředěná a stav `Graphics` se po kreslení vrátí. Neznámé ID nakreslí neutrální náhradní ikonu.
+4. **Vysoký kontrast**: jednobarevný režim. Barevné vrstvy mají barvu textu, `paper` i `on` barvu podkladu, takže číslo priority i symbol stavu zůstanou čitelné.
+5. **Volitelná barva** pro ikony bez pevné barvy vrstev, aby šla vlajka kreslit v sedmi barvách z návrhu: `#D93025`, `#E8710A`, `#E0A100`, `#1E8E3E`, `#1A73E8`, `#7B4FD6`, `#8A919C`.
+6. **Přehled a SVG** se generují z tabulky testovacím přepínačem: přehled PNG (světlo, tma, vysoký kontrast; 16, 20 a 32 px při 100 a 150 %) do `artifacts/`, SVG soubory do `docs/evidence/icon-catalog/`.
+
+### Co nedělat
+
+- Neměnit žádný modul, Shell ani VisualIdentity. Mastermind převezme ikony až v IK-C, po sloučení 0.7.0.
+- Nepřekreslovat ikony. Když se kresba vykreslí špatně, zapiš to do Stavu předání a zeptej se Radima.
+- Nepřidávat závislosti; Controls zůstanou bez SkiaSharp.
+- Neměnit formáty dat, neimportovat SVG a nevytvářet výběr ikon v UI.
+- Verzi Controls (navržená 0.7.0) a `CHANGELOG.md` změnit až po schválení sloučení.
+
+### Testy
+
+Nový přepínač `--icon-catalog` v `tests/RadimHub.Tests`:
+
+- 151 jedinečných ID; 48 ID, názvů a klíčových slov se shoduje s `IconLibrary.BuiltIn`.
+- Tabulka se shoduje s bloky JSON v `ICON_CATALOG_DATA.md`.
+- Každá ikona se v GDI+ vykreslí neprázdná v 16, 20 a 32 px a nepřesáhne svou plochu.
+- Převod path data: každý používaný příkaz, relativní i absolutní oblouky, zkrácená čísla, neplatný vstup.
+- Neznámé ID a jednobarevný režim; u všech priorit a stavů zůstane symbol odlišný od podkladu značky.
+- **Shoda 48 ikon s Mastermindem:** v testu vykresli přes SkiaSharp `IconLibrary.DrawBuiltIn` a tutéž ikonu z katalogu (`SKPath.ParseSvgPathData`, tah `max(1,4; 0,11 × velikost)`, stejná barva) ve velikostech 18, 28 a 64 px, se světlým i tmavým písmem. Navržená tolerance: nejvýš 0,5 % pixelů s rozdílem kanálu nad 32. Co neprojde, vypiš s hodnotou; toleranci sám nezvyšuj.
+
+Potom sestav celé řešení, protože Controls používají všechny moduly. Testy modulů nespouštěj, jejich cesty se nemění. Přehled PNG prohlédni a porovnej se [schváleným přehledem](https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW).
+
+### Hotovo, když
+
+- testy `--icon-catalog` procházejí a celé řešení se sestaví,
+- diff obsahuje jen nové soubory v Controls, testy a jejich registraci, vygenerovaná SVG a tento dokument,
+- přehled PNG je připravený pro Radima ke kontrole,
+- Stav předání uvádí výsledky, odchylky a neověřené věci a větev je odeslaná.
 
 ## Stav předání
 
-- Hotovo: inventura návrhu a kódu, tento plán, kresby 116 ikon první a 35 ikon druhé dávky v mřížce 16 × 16. Přehled ve světlém a tmavém motivu ve 32, 20 a 16 px: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). SVG soubory a data `icons.json` jsou ve složce `ikony` projektu RadimHUB.
-- Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shoda se skutečným vykreslením v aplikaci ověřena není, patří do IK-B.
-- Nezahájeno: IK-B, IK-C a doplnění druhé dávky do kódu (IK-D). Sestavení ani testy nebyly spuštěny.
-- Další krok: Radimovo schválení druhé dávky kreseb.
+- Hotovo a schváleno 26. 12. 2026: plán, kresby 116 ikon první a 35 ikon druhé dávky, zadání IK-B. Přehled: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). Data pro kód: [ICON_CATALOG_DATA](ICON_CATALOG_DATA.md).
+- Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shodu se skutečným vykreslením ověří IK-B.
+- Nezahájeno: kód IK-B a IK-C. Sestavení ani testy nebyly spuštěny.
+- Další krok: IK-B ve VS Code podle § 9.
