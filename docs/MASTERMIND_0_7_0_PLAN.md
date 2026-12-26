@@ -246,7 +246,7 @@ Po převzetí `main` `dac81d6` (knihovna PDF pro Scribe, Mastermind ji nepouží
 
 Po převzetí `main` `2094545` (vydaný Scribe 0.1.0, Shell 1.1.0) se vše znovu sestavilo včetně zkušebního Shellu. Prošly `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-backup` 1/1, `-gs` 5/5 a `--plat-sb3` 7/7; `-nc` 5/6 a `--plat-sb1` 16/18 selhávají v cloudu na stejných testech jako dřív.
 
-Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
+Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese: viz „Výsledky plné regrese“.
 
 ### Výsledky kontroly na Windows (26. 12. 2026)
 
@@ -289,7 +289,7 @@ Chyby 1 až 7 řeší `2070c6f`. Ověření na Windows: 1, 2, 3, 5, 6 a 7 PASS, 
 
 Neobjasněné: první spuštění zkušební aplikace se po půl minutě řádně zavřelo, bez záznamu o pádu. Na počítači se tehdy pracovalo, takže ji mohl zavřít uživatel. Znovu se to nestalo.
 
-**NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS), plná regrese. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
+**NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS). Plná regrese proběhla později, viz „Výsledky plné regrese“. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
 
 Snímky z této první kontroly už neexistují.
 
@@ -503,6 +503,27 @@ Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód nemě�
 3. Kompletní regrese jednou, ve stejném rozsahu a stejným způsobem jako u Scribe ([plán Scribe](SCRIBE_0_1_0_PLAN.md), „Kompletní regrese“), a k tomu všechny přepínače `--mastermind*` z tabulek výše, `--plat-sb1` a `--plat-sb3`. Testy citlivé na souběh spouštěj samostatně.
 4. Selhání porovnej se seznamem známých selhání u Scribe. Na `main` ověř jen ta, která v něm nejsou. Zapiš, co selhává jen na této větvi.
 
+### Výsledky plné regrese
+
+Provedeno 26. 12. 2026 na Windows při 100 % na `7c9f91d` (sestavení Release bez chyb). Větev mění ve `src` jen `src/Modules/Mastermind`. **Žádné selhání se nepotvrdilo jen na této větvi.**
+
+| Oblast | Výsledek |
+|---|---|
+| `--mastermind-dm` 8/8, `--mastermind` 4/4, `-model` 1/1, `-gs` 5/5, `-nc` 6/6, `-ds` 6/6, `-gs-rf` 4/4, `-gs-storage` 1/1, `-backup` 1/1 | PASS |
+| `--plat-sb1` 18/18, `--plat-sb3` 7/7 | PASS |
+| Restore 51/51, Archivist 228/228, Profiles 14/14, Backup.Compatibility, ImageBatch, ImageDownloading, ImageProcessing, ArchiveProcessing, XmlProcessing a 16 sad XmlFeeds | PASS |
+| Backup 34/34, PdfProcessing 20/20, Xml-check | PASS až při samostatném opakování; napoprvé selhaly při souběhu a nedostatku paměti |
+| Výchozí sada 81/81, Kalendář, Memoir, Scribe, Singularity, Prism, Pathfinder, nastavení, ovládací prvky, dialogy a motiv Rozcestníku, ikony, branding | PASS |
+| `--settings-integration` 15/15, `--radimnexus` 51/51, `--rozcestnik-cards` 1/1 | PASS při samostatném spuštění; první a poslední napoprvé neprošly (vypršené časy, obsazená schránka) |
+| `--shell-ui` 10/3, `--review-ui` 5/1, `--settings-imageconverter` 32/2, `--image-redesign` 17/1, `--image-batch-retry` 0/5, `--ui` samostatně 92/5 (PASS/FAIL) | FAIL, všechna selhání jsou známá z `main` |
+| `--image-workspace` 22/6, `--image-batch-ui` 19/7, `--archivist` 86/15 (po jednotlivých testech) | FAIL, známá z `main` kromě tří níže |
+
+Tři selhání navíc při samostatném opakování prošla: „D1: physical hardlink and case duplicate removal“, „D2c selected path survives sorting“ (3×) a „HER-DETAIL: every state of the detail fits…“ (78 s; napoprvé překročil limit 150 s při souběhu).
+
+Při souběhu skončila `--ui` dvakrát předčasně, jednou s hláškou „Registrace DragDrop se nezdařila“. Samostatně doběhla a hláška se neobjevila. Příčina není zjištěná.
+
+NOT RUN: `--mastermind-dm` při 150 % s opravou chyby 11 (vynecháno podle rozhodnutí uživatele; psaní a posuvník Poznámky při 150 % jsou ověřené v běžící aplikaci), `--mastermind-clipboard`, sady nad velkými daty, měření výkonu a sady nad vydaným sestavením.
+
 ### Ověření oprav na Windows
 
 Provedeno 26. 12. 2026 na `47b6e64`, výsledky jsou v oddílu „Výsledky ověření inspektoru na Windows“. Postup pro inspektor (chyby 4 a 8): Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
@@ -530,4 +551,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** dokončit oddíl „Závěrečná kontrola před vydáním“ (zbývá plná regrese, body 3 a 4). O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** závěrečná kontrola je hotová, plnou regresi neopakuj. O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
