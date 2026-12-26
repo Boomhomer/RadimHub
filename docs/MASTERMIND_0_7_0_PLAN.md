@@ -1,7 +1,7 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, čeká na kontrolu na Windows ([Stav předání](#stav-předání)).  
+**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, kontrola na Windows proběhla 26. 12. 2026 a našla chyby k opravě ([Stav předání](#stav-předání)).  
 **Základ:** vydaný Mastermind 0.6.2; skutečný SHA a verze komponent ověřit při zahájení.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -72,7 +72,7 @@ Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflex
 
 ### Hotovo, když
 
-Zaškrtnuté body prošly automatickými testy v cloudu (Wine). Nezaškrtnuté čekají na Windows.
+Zaškrtnuté body prošly automatickými testy v cloudu (Wine), poslední dva kontrolou na Windows 26. 12. 2026. Nalezené chyby jsou ve [Stavu předání](#výsledky-kontroly-na-windows-26-12-2026).
 
 - [x] Tři mapy (dvě uložené, jedna nová) fungují nezávisle a Ctrl+S uloží jen aktivní.
 - [x] Po simulovaném pádu se obnoví dvě neuložené mapy a SHA-256 originálů se nezmění.
@@ -80,8 +80,8 @@ Zaškrtnuté body prošly automatickými testy v cloudu (Wine). Nezaškrtnuté �
 - [x] Knihovna z 0.6.2 se převede beze ztrát v obou podobách katalogu.
 - [x] Fungují dvě úrovně skupin, štítky, dlaždice a hledání, které otevře uzel v jiné mapě.
 - [x] Archiv, koš i obnova při shodě názvů nezmění obsah map; odebrání externího odkazu nesmaže soubor.
-- [ ] Záloha a obnova do druhého profilu projde na Windows a mapy z koše se neobjeví mezi aktivními.
-- [ ] Vizuální kontrola je hotová a plán obsahuje „Stav předání“ s výsledky PASS / FAIL / NOT RUN.
+- [x] Záloha a obnova do druhého profilu projde na Windows a mapy z koše se neobjeví mezi aktivními.
+- [x] Vizuální kontrola je hotová a plán obsahuje „Stav předání“ s výsledky PASS / FAIL / NOT RUN.
 
 ### Oprávnění
 
@@ -223,9 +223,10 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026, kód v co
 |---|---|
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
-| Blok D: Backup V2 a dotčené testy | Testy v cloudu PASS s výjimkami níže; Windows NOT RUN |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows NOT RUN |
-| Spuštění zkušebního sestavení na Windows, nezávislé review, vydání | NOT RUN |
+| Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS; `--mastermind` FAIL na řádku 677 |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: provedena, FAIL u chyb 1 až 6 níže |
+| Spuštění zkušebního sestavení na Windows | PASS |
+| Nezávislé review, vydání | NOT RUN |
 
 ### Výsledky testů v cloudu
 
@@ -245,6 +246,55 @@ Po převzetí `main` `11d8a3e` (katalog ikon, Controls 0.7.0) se vše znovu sest
 Po převzetí `main` `6626752` (vydaný Memoir 0.2.0) se vše znovu sestavilo a `--mastermind-dm`, `--mastermind-backup`, `--plat-sb1` a `--plat-sb3` dopadly stejně. Sdílený kód se nezměnil, proto se ostatní přepínače neopakovaly.
 
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
+
+### Výsledky kontroly na Windows (26. 12. 2026)
+
+Testovaný commit `1583cdb`, Windows 11 Home 26H2 (build 26300), 2560 × 1440. Pozdější commity větve do `9fb7b0f` přidaly jen Memoir 0.2.0 z `main` a dokumenty; kód Mastermindu ani sdílený kód nezměnily, ale na Windows se s nimi netestovalo. Kód se neměnil. Zkušební sestavení běželo s oddělenými daty a vytvořenými mapami; ostrý profil se nezměnil.
+
+| Přepínač | Výsledek |
+|---|---|
+| `--mastermind-dm` | PASS 7/7; hledání ve 21 mapách 43 ms, znovu 3 ms |
+| `--mastermind-model`, `-ds`, `-gs`, `-gs-rf`, `-gs-storage` | PASS 1/1, 6/6, 5/5, 4/4, 1/1 |
+| `--mastermind-nc` | PASS 6/6 včetně NC-01 |
+| `--mastermind-backup` | PASS 1/1 |
+| `--mastermind` | **FAIL** 3/4: „MM-02 v Shellu“ končí na řádku 677, i samostatně. Zbytek testu včetně řádku 736 NOT RUN |
+| `--plat-sb1` | PASS 18/18 včetně obou testů F04 |
+| `--plat-sb3` | 6/7 při souběhu tří sad: F09.1 trval 1365 ms místo nejvýše 600 ms. F09.1 samostatně PASS 3× ze 3 |
+
+| Ruční kontrola ve zkušební aplikaci | Výsledek |
+|---|---|
+| Data ve vedlejší složce `data` | PASS |
+| Tři mapy, Ctrl+PageUp/PageDown, Ctrl+S jen aktivní, Ctrl+F4, limit 8 map | PASS |
+| Ukončení procesu se dvěma neuloženými mapami: obě kopie nabídnuty, SHA-256 originálů beze změny | PASS |
+| Soubor změněný jiným programem: Zrušit nic nepřepsalo, Ano uložilo nový soubor. Volba Ne NOT RUN | PASS |
+| Skupiny a podskupiny, štítky, oblíbené, dlaždice, hledání v obsahu, otevření nálezu klávesou Enter i v archivované mapě | PASS |
+| Archiv, koš, obnova při shodě názvu (přidá „(2)“), trvalé smazání, přidání a odebrání odkazu | PASS |
+| Otevření mapy nebo nálezu dvojklikem v okně Knihovna map | **FAIL**, chyba 1 |
+| Záloha a obnova do prázdného druhého profilu: všech 6 souborů Mastermindu bajtově shodných, archiv a koš zůstaly mimo aktivní mapy | PASS |
+| Vzhled 100 %, světlý a tmavý, malé a maximalizované okno, znaky ★ a ▾ | PASS kromě chyb 2, 3, 5 a 6 |
+| Vzhled 150 %, světlý a tmavý, malé a maximalizované okno | **FAIL**, chyba 4; okno Knihovna map PASS kromě chyby 3 |
+
+#### Nalezené chyby (neopravené)
+
+1. **Dvojklik na kartu v okně Knihovna map nic neotevře.** Postup: Správa knihovny…, dvojklik na mapu v seznamu nebo v dlaždicích, případně na nález. Očekáváno: mapa se otevře a okno se zavře. Skutečnost: karta se jen vybere. Enter funguje a tentýž dvojklik v postranním seznamu také. Bez výpisu chyby. Obsluha je v `MapBrowser.cs` (`card.DoubleClick`), příčina není zjištěná; test dvojkliku chybí.
+2. **Prázdný pohled ukazuje předchozí mapu.** Postup: vyber mapu, přejdi do prázdného Archivu nebo skupiny. Očekáváno: prázdný popis, neaktivní Otevřít a Akce s mapou. Skutečnost: dole zůstane název a cesta předchozí mapy a tlačítka vypadají aktivně. Akce s mapou nic neudělá, data nejsou ohrožená. Podle kódu `MapBrowser.Show` nastaví `Selected = null` přímo a `Select(null)` pak skončí bez události `SelectionChanged`.
+3. **Světlý posuvník v tmavém motivu.** Postup: tmavý motiv, Knihovna map zmenšená tak, aby se seznam posouval. Očekáváno: tmavý pruh. Skutečnost: bílý pruh vpravo, při 100 % i 150 %. Sdílené Controls mají pro tmavé posuvníky `PanelScroll.cs`.
+4. **Oříznuté texty při 150 %.** Postup: měřítko 150 %, maximalizované okno, otevřený levý panel a inspektor. Očekáváno: celé texty. Skutečnost: v levém panelu je uříznutý spodek názvu mapy, filtru skupin i řádků seznamu; v inspektoru jsou zkrácené popisky, například „Odsaze“, „Zalamov“ a „Graf.“, a uříznutý nadpis „Ikona, preset a dědění“. Kreslení řádků seznamu má pevné výšky v pixelech, které větev neměnila, takže jde nejspíš o starší chybu; `main` se neporovnával.
+5. **Filtr skupin v levém panelu** má i při 100 % uříznutý spodní okraj. Výšku panelu větev neměnila; `main` se neporovnával.
+6. **Pole Preset v inspektoru** se v tmavém motivu v maximalizovaném okně vykreslilo jako položka rozbaleného seznamu (se zaškrtnutím, přes šipku), při 100 % i 150 %. Ve světlém motivu a v malém okně bylo v pořádku.
+7. **Test „MM-02 v Shellu“.** Očekáváno: po novém otevření zůstane panel knihovny i mřížka vypnutá. Skutečnost: alespoň jedno z nich neplatí. V cloudu selhává stejně i na `main`. Výpis:
+
+   ```
+   System.Exception: Mastermind assertion failed.
+      at MastermindTests.Check(Boolean condition) in tests\RadimHub.Tests\MastermindTests.cs:line 11
+      at MastermindTests.Editor(String folder) in tests\RadimHub.Tests\MastermindTests.cs:line 677
+   ```
+
+Neobjasněné: první spuštění zkušební aplikace se po půl minutě řádně zavřelo, bez záznamu o pádu. Na počítači se tehdy pracovalo, takže ji mohl zavřít uživatel. Znovu se to nestalo.
+
+**NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, odkaz mezi mapami ručně, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS), plná regrese. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
+
+Snímky a výpisy jsou jen na PC v `artifacts/mm-dm`. Po opravách je nutné nové sestavení.
 
 ### Jak to funguje
 
@@ -278,4 +328,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** kontroly na Windows, až bude agent na PC volný. Výsledky zapsat sem. Potom rozhodne Radim o sloučení a vydání; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** cloudové vlákno opraví chyby 1 až 3 a posoudí 4 až 7; potom cílené ověření na Windows. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
