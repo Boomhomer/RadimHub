@@ -1027,13 +1027,15 @@ internal sealed partial class Workspace
                 if (!multi)
                 {
                     var node = primaryBox.Node;
+                    bool same = contentBoundNodeId == node.Id;
                     contentBoundNodeId = node.Id;
                     contentTextDirty = false;
                     contentIcon.SelectedIndex = Math.Clamp((int)node.Icon, 0, contentIcon.Items.Count - 1);
                     contentPriority.SelectedIndex = Math.Clamp(node.Priority, 0, contentPriority.Items.Count - 1);
                     contentDone.SelectedIndex = node.Done switch { true => 2, false => 1, null => 0 };
-                    contentNote.LoadNote(node.Note, node.RichNote);
-                    if (contentLink.Text != node.Link) contentLink.Text = node.Link;
+                    contentNote.LoadNote(node.Note, node.RichNote, same);
+                    // Mapa má odkaz bez krajních mezer; právě psaná mezera by jinak zmizela a kurzor skočil na začátek.
+                    if (contentLink.Text != node.Link && !(same && contentLink.Text.Trim() == node.Link)) contentLink.Text = node.Link;
                     contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(node.Link);
                     UpdateImagePreview(node.Picture);
                 }
@@ -1084,7 +1086,7 @@ internal sealed partial class Workspace
         inspectorScroll.BackColor = tokens.Panel;
         inspectorStack.BackColor = tokens.Panel;
         canvasStatsLabel.ForeColor = tokens.Muted;
-        contentNote.ApplyTheme(tokens, accent);
+        contentNote.ApplyTheme(tokens, accent, darkTheme);
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
         foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
         foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);

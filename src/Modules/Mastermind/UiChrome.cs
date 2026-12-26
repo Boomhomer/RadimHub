@@ -23,8 +23,8 @@ internal static class UiChrome
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(nint window, string? app, string? id);
 
-    /// <summary>Posuvníky seznamu podle motivu. Pro panely stejnou práci dělá sdílený PanelScroll, seznamy ale neumí.</summary>
-    public static void ThemeScrollBars(ListBox list, bool dark)
+    /// <summary>Posuvníky seznamu nebo poznámky podle motivu. Pro panely stejnou práci dělá sdílený PanelScroll, tyto prvky ale neumí.</summary>
+    public static void ThemeScrollBars(Control list, bool dark)
     {
         void Apply() => _ = SetWindowTheme(list.Handle, SystemInformation.HighContrast ? null : dark ? "DarkMode_Explorer" : "Explorer", null);
         if (list.IsHandleCreated) Apply();

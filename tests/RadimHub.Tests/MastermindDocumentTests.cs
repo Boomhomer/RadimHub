@@ -739,6 +739,63 @@ internal static class MastermindDocumentTests
         module.DiscardForAppClose();
     });
 
+    /// <summary>Zotavovací kopie uložená uprostřed psaní nesmí v poznámce ani odkazu pohnout kurzorem nebo textem.</summary>
+    public static void TypingDuringDraft() => InFolder(root =>
+    {
+        using var form = Host(root, out var w, show: true);
+        var map = Topics("Kořen", 3);
+        w.LoadMap(map, null, false);
+        void Select(int index)
+        {
+            typeof(Workspace).GetMethod("SelectNodes", Hidden)!.Invoke(w, [new[] { map.Nodes[index].Id }]);
+            Application.DoEvents();
+        }
+        Node Saved(int index) => w.Document.Nodes.Single(n => n.Id == map.Nodes[index].Id);
+        Select(1);
+        var note = Children(w).OfType<RichTextBox>().Single();
+        var link = (TextBoxBase)typeof(Workspace).GetField("contentLink", Hidden)!.GetValue(w)!;
+        void Type(Control field, string text)
+        {
+            foreach (char c in text) SendMessage(field.Handle, c == '\r' ? 0x0100 : 0x0102, c, 0);
+            Application.DoEvents();
+        }
+        note.Focus();
+        Type(note, "první ");
+        w.WriteDraft();
+        Check(Saved(1).Note == "první " && note.SelectionStart == 6, $"Kurzor v poznámce skočil na {note.SelectionStart}");
+        Type(note, "druhý\rdalsi");
+        w.WriteDraft();
+        Type(note, " konec");
+        Check(note.Text == "první druhý\ndalsi konec", "Poznámka je zpřeházená: " + note.Text);
+        // Kurzor uprostřed textu a formátovaná poznámka.
+        note.Select(6, 5);
+        note.SelectionFont = new Font(note.Font, FontStyle.Bold);
+        note.Select(6, 0);
+        Type(note, "a");
+        w.WriteDraft();
+        Type(note, "b");
+        w.WriteDraft();
+        Check(note.Text == "první abdruhý\ndalsi konec" && note.SelectionStart == 8 && Saved(1).Note == note.Text && Saved(1).RichNote is { HasFormatting: true }, "Formátovaná poznámka: " + note.Text);
+        link.Focus();
+        Type(link, "C:\\Moje ");
+        w.WriteDraft();
+        Type(link, "mapy");
+        Check(link.Text == "C:\\Moje mapy", "Odkaz je zpřeházený: " + link.Text);
+        // Jiné téma se načte znovu a změna dokumentu zvenčí se v poli projeví.
+        Select(2);
+        Check(note.Text == "" && link.Text == "" && Saved(1).Link == "C:\\Moje mapy", "Jiné téma ukazuje cizí obsah");
+        Select(1);
+        Check(note.Text == Saved(1).Note && note.SelectionStart == 0 && link.Text == "C:\\Moje mapy");
+        note.Focus();
+        note.Select(note.TextLength, 0);
+        Type(note, "!");
+        w.WriteDraft();
+        w.UndoForTest();
+        Application.DoEvents();
+        Check(note.Text == Saved(1).Note && !note.Text.EndsWith('!'), "Zpět se v poznámce neprojevilo: " + note.Text);
+        w.DiscardForAppClose();
+    });
+
     public static void Backup() => InFolder(root =>
     {
         BackupLab.MastermindDmRoundTrip(Path.Combine(root, "nova"));

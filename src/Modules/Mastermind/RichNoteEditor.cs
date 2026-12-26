@@ -68,7 +68,8 @@ internal sealed class RichNoteEditor : Panel
     };
     private readonly ToolActionButton btnBold, btnItalic, btnUnderline, btnBullet;
     private readonly SafeRichTextBox box = new() { Dock = DockStyle.Fill, AccessibleName = "Formátovaná poznámka" };
-    private bool loading;
+    private bool loading, edited;
+    private (string Text, RichNote? Rich)? shown;
     private Color accentColor = Color.RoyalBlue;
     private ControlTokens currentTokens = ControlTokens.For(false);
 
@@ -91,7 +92,7 @@ internal sealed class RichNoteEditor : Panel
 
         box.Font = new Font("Segoe UI", 9.25f);
         box.BulletIndent = 14;
-        box.TextChanged += (_, _) => { if (!loading) ContentModified?.Invoke(this, EventArgs.Empty); };
+        box.TextChanged += (_, _) => Modified();
         box.SelectionChanged += (_, _) => SyncFormatButtons();
         box.GotFocus += (_, _) => Invalidate();
         box.LostFocus += (_, _) =>
@@ -134,14 +135,21 @@ internal sealed class RichNoteEditor : Panel
         var nextStyle = current.Style ^ flag;
         box.SelectionFont = new Font(current.FontFamily, current.Size, nextStyle);
         SyncFormatButtons();
-        if (!loading) ContentModified?.Invoke(this, EventArgs.Empty);
+        Modified();
     }
 
     private void ToggleBullet()
     {
         box.SelectionBullet = !box.SelectionBullet;
         SyncFormatButtons();
-        if (!loading) ContentModified?.Invoke(this, EventArgs.Empty);
+        Modified();
+    }
+
+    private void Modified()
+    {
+        if (loading) return;
+        edited = true;
+        ContentModified?.Invoke(this, EventArgs.Empty);
     }
 
     private void SyncFormatButtons()
@@ -153,8 +161,15 @@ internal sealed class RichNoteEditor : Panel
         btnBullet.Active = box.SelectionBullet;
     }
 
-    public void LoadNote(string plainNote, RichNote? richNote)
+    /// <summary>
+    /// Načte poznámku a kurzor dá na začátek. Obnova téhož tématu (<paramref name="sameNode"/>) s textem, který v poli
+    /// už je, ho nechá být: přichází i při ukládání zotavovací kopie uprostřed psaní.
+    /// </summary>
+    public void LoadNote(string plainNote, RichNote? richNote, bool sameNode = false)
     {
+        if (sameNode && !edited && shown is { } now && now.Text == plainNote && Equals(now.Rich, richNote)) return;
+        shown = (plainNote, richNote);
+        edited = false;
         loading = true;
         try
         {
@@ -197,6 +212,13 @@ internal sealed class RichNoteEditor : Panel
     }
 
     public void ExtractNote(out string plainText, out RichNote? richNote)
+    {
+        ReadNote(out plainText, out richNote);
+        shown = (plainText, richNote);
+        edited = false;
+    }
+
+    private void ReadNote(out string plainText, out RichNote? richNote)
     {
         string raw = box.Text.ReplaceLineEndings("\n");
         if (raw.Length == 0)
@@ -261,8 +283,9 @@ internal sealed class RichNoteEditor : Panel
         }
     }
 
-    public void ApplyTheme(ControlTokens tokens, Color accent)
+    public void ApplyTheme(ControlTokens tokens, Color accent, bool dark)
     {
+        UiChrome.ThemeScrollBars(box, dark);
         currentTokens = tokens;
         accentColor = accent;
         BackColor = tokens.Raised;

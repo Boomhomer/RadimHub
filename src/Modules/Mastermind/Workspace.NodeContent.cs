@@ -653,6 +653,8 @@ internal sealed partial class Workspace
             metaStatus.ForeColor = tokens.Text;
         }
         if (metaProgressHint != null) metaProgressHint.ForeColor = tokens.Muted;
+        foreach (var list in new[] { contentTagsList, contentFieldsList, contentAttachmentsList })
+            if (list != null) UiChrome.ThemeScrollBars(list, darkTheme);
         if (contentTagsList != null)
         {
             contentTagsList.BackColor = tokens.Raised;
