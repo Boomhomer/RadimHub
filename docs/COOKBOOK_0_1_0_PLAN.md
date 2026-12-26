@@ -135,14 +135,14 @@ Více než 100 kategorií surovin se na tyto ikony namapuje; název kategorie z�
 
 ## 6. Vizuální identita
 
-Návrhy k výběru: [Cookbook – artwork a ikony](https://claude.ai/artifact/D6urx3vqdYoALBNNvgQzEt) (soukromý artefakt uživatele). Motivy A Hrnec (doporučeno), B Kuchařka, C Poklop; barvy Bazalka (doporučeno), Měď, Švestka. Každý motiv má Hero, Compact, Small, vysoký kontrast a ikonu navigace ve světlém i tmavém motivu, ve stejné konstrukci jako [Singularity](SINGULARITY_ARTWORK.md). Po výběru se doplní specifikace a SVG podklady do `docs/evidence/cookbook-artwork/`.
+Radim 26. 12. 2026 vybral motiv **A Hrnec** v barvě Bazalka. Závazná geometrie, paleta a SVG podklady jsou v [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md). Realizace patří do CB-B.
 
 ## 7. Bloky
 
 | Blok | Výsledek | Závisí na |
 | --- | --- | --- |
 | CB-A – data a import | datový model, databáze, výpočty porcí a nutričních hodnot, zkušební načtení zálohy se souhrnem; zatím bez UI | schválení plánu |
-| CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A, výběr artworku, ikony IK-B a IK-D |
+| CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A, ikony IK-B a IK-D |
 | CB-C – úpravy | editor receptu a sekcí, fotografie, kolekce, databáze surovin | CB-B |
 | CB-D – dokončení | režim vaření, Backup V2, ostrý import, vizuální kontrola, vydání | CB-C |
 
@@ -174,12 +174,12 @@ Původní aplikace a její data zůstávají beze změny, dokud uživatel sám n
 | R2 | Databáze v jednom souboru včetně zmenšených fotografií? | ano |
 | R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | zatím ne; přenos přes zálohu a obnovu, vlastní složka jako případné rozšíření |
 | R4 | Stačí v první verzi jedna podoba detailu? | ano, druhá v 0.2.0 |
-| R5 | Který motiv a barva? | A Hrnec, Bazalka |
+| R5 | Který motiv a barva? | **rozhodnuto 26. 12. 2026:** A Hrnec, Bazalka |
 
 R3 je dobré znát před CB-A, protože sdílená složka by změnila úložiště i zámky.
 
 ## Stav předání
 
-- Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, návrhy artworku.
+- Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Další krok: výběr artworku a odpovědi na R1 až R4.
+- Další krok: odpovědi na R1 až R4.
