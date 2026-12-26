@@ -564,6 +564,8 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 
 Etapy 0.3.0 až 0.7.0 jsou vydané, následuje 0.8.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru). Soubor workspace.json zůstává lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
 
+**Nápad do budoucna, neschváleno (z kontroly 0.7.0, 26. 12. 2026):** zápis zotavovací kopie mimo hlavní vlákno. Dnes může aplikaci na okamžik zdržet, na Windows naměřeno 0,2 až 0,7 s ([posouzení](MASTERMIND_0_7_0_PLAN.md#stav-předání)).
+
 **Nápady do budoucna (mimo 0.7.0, rozhodnutí 25. 12. 2026, bez termínu a priority):**
 
 - Otevírání `.mmind` z Průzkumníka Windows (asociace na žádost uživatele). Vyžaduje malou úpravu Shellu: aplikace je jednoinstanční, ale `OnStartupNextInstance` předané argumenty zatím nezpracovává.
