@@ -186,6 +186,11 @@ Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/projec
 - **CB-A hotovo:** `src/Modules/Cookbook/Data` s modelem, databází (schéma 1), výpočty porcí a nutričních hodnot a hledáním. Databáze leží v podsložce `library/cookbook.db`. Každá operace soubor otevře a zavře, takže mezi nimi je úplný a nezamčený.
 - Doplnění proti předloze: čísla se píší s desetinnou čárkou, hledání nerozlišuje velikost písmen ani diakritiku.
 - Testy CB-A: `RadimHub.Tests.exe --cookbook`, 11 z 11 prošlo 26. 12. 2026 na sestavení win-x64 pod Wine (10 z nich před opravou dvou názvů ikon složky a hvězdy, oprava se jich netýká). Na skutečných Windows zatím neběžely.
-- Zbývá: CB-B až CB-D, přejmenování karty. Modul zatím není v aplikaci vidět.
+- **CB-B hotovo:** modul v aplikaci (karta na Domů, záložka, vlastní ikona a motiv hrnce), seznam s hledáním, štítky, stavy a kolekcemi, detail s přepočtem porcí a editor receptu. Zástupná karta MyCookbook je odstraněná.
+- Volný text u suroviny nemá vlastní pole: je to řádek, kde je vyplněný jen název.
+- Testy CB-B: `--cookbook` 20 z 20 při 100 % a 9 z 9 testů CB-B při 150 %, pod Wine s dočasnou úpravou jen v testovací kopii (uvolňování písem v `HubHome`). Snímky světlý a tmavý vzhled, běžné a nejmenší okno.
+- Sdílené části (`--module-design`, `--shell-ui`, `--branding` a část `--radimnexus`): stejná selhání jako na nezměněném `main` pod Wine, žádné nové. Sada `--radimnexus` se pod Wine zastavila, takže testy záložek RN-02.1 neproběhly celé. Doplnit na Windows.
+- Na skutečných Windows zatím nic neběželo.
+- Zbývá: CB-C (fotografie, správa kolekcí, databáze surovin, nutriční hodnoty) a CB-D (režim vaření, zálohování).
 - Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: CB-B, potom snímky obrazovek Radimovi ke schválení.
+- Další krok: Radim se vyjádří ke snímkům obrazovek, potom CB-C.

@@ -26,13 +26,14 @@ public sealed record NutritionValues(double? Calories = null, double? Protein = 
     internal double?[] ToArray() => [Calories, Protein, Carbs, Sugars, Fat, SaturatedFat, Fiber, Salt];
 }
 
-/// <summary>One line of the ingredient list: free text, or a quantity (a number or words such as "podle chuti"), unit, name and note.</summary>
+/// <summary>
+/// One line of the ingredient list: a quantity (a number or words such as "podle chuti"), unit, name and note. A line written
+/// as free text has only the name.
+/// </summary>
 public sealed class Ingredient
 {
     /// <summary>The heading above the line, empty outside sections. Neighbouring lines with the same heading form a section.</summary>
     public string Section { get; set; } = "";
-    /// <summary>The whole line as free text. When filled, the structured fields are not used.</summary>
-    public string? FreeText { get; set; }
     public double? Quantity { get; set; }
     /// <summary>A quantity that is not a number; used only without <see cref="Quantity"/>.</summary>
     public string QuantityText { get; set; } = "";
@@ -47,7 +48,7 @@ public sealed class Ingredient
     public NutritionValues ManualValues { get; set; } = NutritionValues.Empty;
 
     /// <summary>What to call the ingredient in a message.</summary>
-    public string DisplayName => FreeText ?? (Name.Length > 0 ? Name : Portions.Unscaled.Format(this));
+    public string DisplayName => Name.Length > 0 ? Name : Portions.Unscaled.Format(this);
 }
 
 public sealed class RecipeStep

@@ -86,7 +86,7 @@ public sealed class CookbookStore
         CREATE TABLE food_alias(food_id INTEGER NOT NULL REFERENCES food(id) ON DELETE CASCADE, position INTEGER NOT NULL, name TEXT NOT NULL,
           PRIMARY KEY(food_id, position)) WITHOUT ROWID;
         CREATE TABLE ingredient(recipe_id INTEGER NOT NULL REFERENCES recipe(id) ON DELETE CASCADE, position INTEGER NOT NULL, section TEXT NOT NULL,
-          free_text TEXT, quantity REAL, quantity_text TEXT NOT NULL, unit TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL,
+          quantity REAL, quantity_text TEXT NOT NULL, unit TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL,
           source INTEGER NOT NULL, food_id INTEGER REFERENCES food(id) ON DELETE SET NULL, basis INTEGER NOT NULL,
           calories REAL, protein REAL, carbs REAL, sugars REAL, fat REAL, saturated_fat REAL, fiber REAL, salt REAL,
           PRIMARY KEY(recipe_id, position)) WITHOUT ROWID;
@@ -138,14 +138,13 @@ public sealed class CookbookStore
         recipe.Tags = Query(connection, "SELECT name FROM recipe_tag WHERE recipe_id = $1 ORDER BY position", row => row.GetString(0), id);
         recipe.CollectionIds = Query(connection, "SELECT collection_id FROM recipe_collection WHERE recipe_id = $1", row => row.GetInt64(0), id);
         recipe.Ingredients = Query(connection, """
-            SELECT section, free_text, quantity, quantity_text, unit, name, note, source, food_id, basis,
+            SELECT section, quantity, quantity_text, unit, name, note, source, food_id, basis,
               calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt FROM ingredient WHERE recipe_id = $1 ORDER BY position
             """, row => new Ingredient
             {
-                Section = row.GetString(0), FreeText = row.IsDBNull(1) ? null : row.GetString(1), Quantity = Number(row, 2),
-                QuantityText = row.GetString(3), Unit = row.GetString(4), Name = row.GetString(5), Note = row.GetString(6),
-                Source = (NutritionSource)row.GetInt32(7), FoodId = row.IsDBNull(8) ? null : row.GetInt64(8),
-                ManualBasis = (NutritionBasis)row.GetInt32(9), ManualValues = Values(row, 10)
+                Section = row.GetString(0), Quantity = Number(row, 1), QuantityText = row.GetString(2), Unit = row.GetString(3),
+                Name = row.GetString(4), Note = row.GetString(5), Source = (NutritionSource)row.GetInt32(6),
+                FoodId = row.IsDBNull(7) ? null : row.GetInt64(7), ManualBasis = (NutritionBasis)row.GetInt32(8), ManualValues = Values(row, 9)
             }, id);
         recipe.Steps = Query(connection, "SELECT section, text, tip FROM step WHERE recipe_id = $1 ORDER BY position",
             row => new RecipeStep { Section = row.GetString(0), Text = row.GetString(1), Tip = row.GetString(2) }, id);
@@ -190,10 +189,10 @@ public sealed class CookbookStore
             {
                 Ingredient item = recipe.Ingredients[i];
                 Execute(connection, """
-                    INSERT INTO ingredient(recipe_id, position, section, free_text, quantity, quantity_text, unit, name, note, source, food_id, basis,
+                    INSERT INTO ingredient(recipe_id, position, section, quantity, quantity_text, unit, name, note, source, food_id, basis,
                       calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt)
-                    VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM food WHERE id = $11), $12, $13, $14, $15, $16, $17, $18, $19, $20)
-                    """, [id, i, item.Section, item.FreeText, item.Quantity, item.QuantityText, item.Unit, item.Name, item.Note, (int)item.Source,
+                    VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT id FROM food WHERE id = $10), $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                    """, [id, i, item.Section, item.Quantity, item.QuantityText, item.Unit, item.Name, item.Note, (int)item.Source,
                     item.FoodId, (int)item.ManualBasis, .. item.ManualValues.ToArray()]);
             }
             for (int i = 0; i < recipe.Steps.Count; i++)

@@ -6,7 +6,7 @@ using RadimHub.Modules.Cookbook.Data;
 /// CB-A: Cookbook store and calculations. Every test works in its own temporary directory with made-up recipes; no test
 /// reads or writes the personal profile.
 /// </summary>
-internal static class CookbookTests
+internal static partial class CookbookTests
 {
     internal static void Register(Action<string, Action> run, string? screenshots)
     {
@@ -21,6 +21,7 @@ internal static class CookbookTests
         run("CB-A: store – a failed write or a running restore changes nothing, the next write succeeds", FailedWrites);
         run("CB-A: store – an interrupted write is rolled back on the next start", InterruptedWrite);
         run("CB-A: 20 recipes, 40 food items and 10 photos – list, search and one file on disk", SampleCookbook);
+        RegisterWindow(run, screenshots);
     }
 
     private static void Check(bool condition, string message)
@@ -55,7 +56,7 @@ internal static class CookbookTests
         Same("125 g mouky", new Portions(4, 2).Format(Line(250, "g", "mouky")), "half");
         Same("300 g mouky", new Portions(4, 6).Format(Line(200, "g", "mouky")), "one and a half");
         Same("125 g hladké mouky, prosáté", new Portions(4, 2).Format(Line(250, "g", "hladké mouky", "prosáté")), "note");
-        Same("sůl podle chuti", new Portions(4, 2).Format(new Ingredient { FreeText = "sůl podle chuti" }), "free text");
+        Same("sůl podle chuti", new Portions(4, 2).Format(new Ingredient { Name = "sůl podle chuti" }), "free text");
         Same("1/2 lžičky soli", new Portions(4, 2).Format(new Ingredient { QuantityText = "1/2", Unit = "lžičky", Name = "soli" }), "text quantity");
         Same("250 g mouky", new Portions(0, 2).Format(Line(250, "g", "mouky")), "recipe without servings");
         Same("250 g mouky", Portions.Unscaled.Format(Line(250, "g", "mouky")), "unscaled");
@@ -102,7 +103,7 @@ internal static class CookbookTests
         Check(result.Complete, "complete coverage");
 
         // Everything that cannot be computed is left out, named and explained.
-        Ingredient[] missing = [Line(1, "g", "bez zdroje"), new() { FreeText = "sůl podle chuti" }, Linked(null, "g", 1), Linked(1, "g", 9),
+        Ingredient[] missing = [Line(1, "g", "bez zdroje"), new() { Name = "sůl podle chuti" }, Linked(null, "g", 1), Linked(1, "g", 9),
             Linked(2, "lžíce", 1), Linked(1, "ml", 1), Linked(1, "g", 2), Linked(1, "g", 3)];
         result = Nutrition([.. missing, Linked(100, "g", 1)], 0, null, Food(1, NutritionBasis.Per100Grams, 900), Food(2, NutritionBasis.None, 1), Food(3, NutritionBasis.Per100Grams));
         Same(1, result.IncludedCount, "coverage");
@@ -150,7 +151,7 @@ internal static class CookbookTests
         [
             new() { Section = "Maso", Quantity = 600, Unit = "g", Name = "kuřecí prsa", Note = "na kostky", Source = food == 0 ? NutritionSource.None : NutritionSource.Food, FoodId = food == 0 ? null : food },
             new() { Section = "Omáčka", QuantityText = "podle chuti", Name = "sůl" },
-            new() { Section = "Omáčka", FreeText = "hrst čerstvých bylinek" },
+            new() { Section = "Omáčka", Name = "hrst čerstvých bylinek" },
             new() { Quantity = 2, Unit = "ks", Name = "vejce", Source = NutritionSource.Manual, ManualBasis = NutritionBasis.PerPiece, ManualValues = new(75, 6, 0, null, 5, 1.5, null, 0.2) }
         ],
         Steps = [new() { Section = "Maso", Text = "Maso osmahnout.", Tip = "Nepřeplnit pánev." }, new() { Text = "Podávat." }]

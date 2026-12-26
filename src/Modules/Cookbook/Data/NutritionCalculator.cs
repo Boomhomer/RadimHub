@@ -37,7 +37,7 @@ public static class NutritionCalculator
     {
         IngredientNutrition Missing(string reason) => new(ingredient, NutritionValues.Empty, reason);
 
-        if (ingredient.FreeText is not null || ingredient.Source == NutritionSource.None) return Missing("Nemá vybraný zdroj nutričních hodnot.");
+        if (ingredient.Source == NutritionSource.None) return Missing("Nemá vybraný zdroj nutričních hodnot.");
         if (ingredient.Quantity is not { } quantity) return Missing("Nemá číselné množství.");
 
         NutritionBasis basis = ingredient.ManualBasis;
