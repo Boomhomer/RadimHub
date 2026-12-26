@@ -28,7 +28,7 @@ Jeden uživatel, Windows, jednotky až nižší stovky receptů **[P]**. Skuteč
 | Suroviny v receptu | volný text, nebo množství + jednotka + název + poznámka; pojmenované sekce; vazba na surovinu z databáze, nebo ruční nutriční hodnoty |
 | Postup | kroky s textem, tipem a sekcí |
 | Kolekce | název, popis, pořadí, ikona (12 voleb) a barva (9 voleb); recept může být ve více kolekcích |
-| Databáze surovin | 8 nutričních hodnot na 100 g, 100 ml nebo kus, aliasy, zdroj údajů, archiv, přes 100 kategorií, které používají 27 ikon |
+| Databáze surovin | 8 nutričních hodnot na 100 g, 100 ml nebo kus, aliasy, zdroj údajů, archiv, přes 100 kategorií, které sdílejí necelých 30 ikon |
 | Fotografie | více na recept, jedna hlavní; JPG, PNG a WebP uložené v původní velikosti jako soubory |
 | Přepočet porcí | jen zobrazení, 1 až 99 porcí, uložený recept se nemění |
 | Nutriční hodnoty | celkem, na porci a na 100 g; neúplné suroviny se nezapočítají a ukáže se pokrytí |
