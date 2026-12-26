@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) je hotový, čeká na kontrolu na Windows a na sloučení; je na větvi `claude/project-thread-60rt3q` podle [zadání v § 9](#9-zadání-ik-b).**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -154,12 +154,12 @@ Potom sestav celé řešení, protože Controls používají všechny moduly. Te
 ## Stav předání
 
 - Hotovo a schváleno 26. 12. 2026: plán, kresby 116 ikon první a 35 ikon druhé dávky, zadání IK-B. Přehled: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). Data pro kód: [ICON_CATALOG_DATA](ICON_CATALOG_DATA.md).
-- **IK-B naprogramováno 26. 12. 2026** na větvi `claude/project-thread-60rt3q`, nesloučeno: `IconCatalog.cs` (tabulka 151 ikon), `CatalogIcon.cs`, `CatalogIconRenderer.cs` v `src/Shared/Controls`, testy `IconCatalogTests.cs` a přepínače `--icon-catalog` a `--icon-catalog-review <složka přehledů> <složka SVG>`. Vygenerovaná SVG jsou v [`evidence/icon-catalog/`](evidence/icon-catalog/). Žádný stávající soubor aplikace se nezměnil a žádný modul katalog zatím nepoužívá.
+- **IK-B naprogramováno 26. 12. 2026** na větvi `claude/project-thread-60rt3q`, sloučeno týž den: `IconCatalog.cs` (tabulka 151 ikon), `CatalogIcon.cs`, `CatalogIconRenderer.cs` v `src/Shared/Controls`, testy `IconCatalogTests.cs` a přepínače `--icon-catalog` a `--icon-catalog-review <složka přehledů> <složka SVG>`. Vygenerovaná SVG jsou v [`evidence/icon-catalog/`](evidence/icon-catalog/). Žádný stávající soubor aplikace se nezměnil a žádný modul katalog zatím nepoužívá.
 - Celé řešení se sestaví bez chyb a varování.
 - Testy v Linuxu pod Wine: **6 ze 7 prošlo**. Neprošlo srovnání GDI+ se Skia (19 ikon, nejvýš 1,61 % pixelů). Wine kreslí spoje čar zkoseně místo kulatě a bez vyhlazení; po stejném zkosení ve Skia zbyly jen `ui-grid` a `mark-priority-2`. Rozhodující je proto běh na Windows.
 - Běh na Radimově PC s Windows 26. 12. 2026: srovnání GDI+ se Skia prošlo (0,00 %), stejně jako shoda s Mastermindem; celkem 6 ze 7. Test vykreslení se zastavil na kontrole, že se vrací stav `Graphics`. Kontrola porovnávala nastavenou konstantu místo hodnoty, kterou GDI+ skutečně hlásí; opraveno na porovnání před kreslením a po něm. Kreslení se neměnilo. Opakovaný běh na Radimově PC s opraveným testem týž den: **7 passed, 0 failed**.
 - Oprava dat: první převod 48 ikon zaokrouhloval na setiny, což u kruhů a oblouků posouvalo tvar (nejvíc `idea-target` a `idea-compass`). Data jsou převedená znovu na tisíciny a po jednotlivých tazích původního kódu. Tvar všech 48 ikon teď odpovídá Mastermindu (0,00 % odlišných pixelů).
 - Ve skutečné malé velikosti se liší odstín jednotlivých okrajových pixelů, protože Skia zaokrouhluje vyhlazení na několik stupňů: nejvíc `tech-gear` v 18 px, 1,54 %, tedy 5 pixelů z 324. V 64 px se žádná ikona neliší nad toleranci. Zda to v mapách stačí, rozhodne IK-C.
-- Neověřeno: vzhled na Windows při 100 a 150 % DPI, protože přehledy z Wine nemají vyhlazené hrany.
+- Vzhled na Windows potvrdil Radim 26. 12. 2026 nad přehledem z kontrolního balíčku. Ve skutečném modulu ani na více monitorech ikony ověřené nejsou, protože je zatím žádný modul nekreslí.
 - Nezahájeno: IK-C.
-- Další krok: kontrola na Windows, potom Radimův souhlas se sloučením, verze Controls 0.7.0 a `CHANGELOG.md`.
+- Další krok: IK-C (Mastermind převezme katalog) až po sloučení Mastermindu 0.7.0 a s novým souhlasem.
