@@ -192,9 +192,9 @@ internal sealed partial class Workspace
 
         // Section: Internal Link (single node)
         var ilGrid = CreateSection(ctxNodes, "Interní odkaz", out internalLinkSection);
-        internalLinkStatus = new Label
+        internalLinkStatus = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4),
             AccessibleName = "Stav interního odkazu"
         };
         ilGrid.Controls.Add(internalLinkStatus);

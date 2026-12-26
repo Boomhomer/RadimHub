@@ -534,11 +534,26 @@ internal sealed class WrapRow : FlowLayoutPanel
         return new(Math.Min(size.Width, width), size.Height);
     }
 
-    private static int Available(Control control)
+    internal static int Available(Control control)
     {
         if (control.Parent is not { } parent) return 0;
         if (parent is not TableLayoutPanel grid) return Available(parent) - parent.Padding.Horizontal;
         int width = grid.ClientSize.Width - grid.Padding.Horizontal - control.Margin.Horizontal;
         return grid.GetColumnSpan(control) > 1 ? width : width - (int)Math.Ceiling(grid.ColumnStyles[0].Width);
+    }
+}
+
+/// <summary>
+/// Víceřádkový popisek v inspektoru. Panel oddílu se na výšku ptá bez omezení šířky; obyčejný popisek by ohlásil jediný
+/// řádek a po zalomení by oddíl uřízl konec textu.
+/// </summary>
+internal sealed class WrapLabel : Label
+{
+    public WrapLabel() => AutoSize = true;
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        int width = WrapRow.Available(this);
+        return base.GetPreferredSize(width > 0 ? new(width, 0) : proposedSize);
     }
 }

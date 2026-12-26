@@ -296,7 +296,7 @@ internal sealed partial class Workspace
 
         // Sheet info section
         var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);
-        canvasStatsLabel = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4) };
+        canvasStatsLabel = new WrapLabel { Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4) };
         infoGrid.Controls.Add(canvasStatsLabel);
         infoGrid.SetColumnSpan(canvasStatsLabel, 2);
 
@@ -433,9 +433,9 @@ internal sealed partial class Workspace
         gsGrid.Controls.Add(gsActions);
         gsGrid.SetColumnSpan(gsActions, 2);
 
-        mixedStyleHint = new Label
+        mixedStyleHint = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 2),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 2),
             Font = new Font("Segoe UI", 8.2f, FontStyle.Italic), Visible = false
         };
         gsGrid.Controls.Add(mixedStyleHint);
@@ -536,9 +536,9 @@ internal sealed partial class Workspace
         branchGrid.Controls.Add(branchLayoutReset);
         branchGrid.SetColumnSpan(branchLayoutReset, 2);
 
-        branchLayoutNote = new Label
+        branchLayoutNote = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4),
             Font = new Font("Segoe UI", 8.5f), Visible = false
         };
         branchGrid.Controls.Add(branchLayoutNote);

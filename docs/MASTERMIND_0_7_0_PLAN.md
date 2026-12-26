@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Nová drobná chyba 9 (uříznutý text při výběru více témat) |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená na PC, testy při 100 % PASS, v běžící aplikaci zatím neověřená |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -367,7 +367,18 @@ Ruční kontrola v maximalizovaném okně, pokaždé při 100 % i 150 % a ve sv�
 - Postup: otevři mapu s tématy různého vzhledu, klikni na plátno, stiskni Ctrl+A a podívej se v inspektoru pod tlačítko Vložit styl.
 - Očekávání: oba řádky textu jsou celé.
 - Skutečnost: druhému řádku „úprava změní jen zvolenou vlastnost.“ chybí spodní část písmen p a j. Děje se to při 100 % i 150 % a v obou motivech. Text jde přečíst.
-- Jde o popisek `mixedStyleHint` ve `Workspace.Inspector.cs`. Příčina není ověřená. Dřívější kontroly na Windows výběr více témat neprohlížely, takže není jasné, odkdy chyba existuje. Test `--mastermind-dm` ji nehlásí.
+- Jde o popisek `mixedStyleHint` ve `Workspace.Inspector.cs`. Dřívější kontroly na Windows výběr více témat neprohlížely, takže není jasné, odkdy chyba existuje.
+
+**Oprava chyby 9 (26. 12. 2026, na PC na výslovnou žádost uživatele).** Panel oddílu se popisku ptal na výšku bez omezení šířky, dostal výšku jednoho řádku a po zalomení textu uřízl konec oddílu. Nový `WrapLabel` hlásí výšku pro skutečnou šířku panelu, stejně jako `WrapRow` u tlačítek. Stejnou vadu měly i popisky s údaji o listu, s cílem interního odkazu a s upozorněním u rozložení větve, když se jejich text zalomil; používají teď stejný prvek. Test `--mastermind-dm` nově kontroluje smíšený výběr i dlouhé texty v těchto popiscích; bez opravy selže (ověřeno u smíšeného výběru a interního odkazu).
+
+| Přepínač po opravě, Windows při 100 % | Výsledek |
+|---|---|
+| `--mastermind-dm` | PASS 7/7 |
+| `--mastermind` | PASS 4/4 |
+| `--mastermind-gs` | PASS 5/5 |
+| `--mastermind-nc` | PASS 6/6 |
+
+Na snímku z testu je text „Smíšené hodnoty…“ celý. NOT RUN: test při 150 % a prohlídka v běžící zkušební aplikaci. `--mastermind-backup` se neopakoval, oprava se týká jen výšky popisků.
 
 Snímek `editor-v-okne` z testu `--mastermind-dm` je na Windows neúplný: chybí levý panel, plátno a část inspektoru. V běžící aplikaci se to neprojevilo, nejspíš jde jen o způsob pořízení snímku.
 
@@ -420,4 +431,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** opravit drobnou chybu 9, nebo ji vědomě ponechat; potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** krátce ověřit opravu chyby 9 v běžící aplikaci při 100 % a 150 %; potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.

@@ -666,6 +666,10 @@ internal static class MastermindDocumentTests
         Call("SelectNodes", new[] { new[] { map.Nodes[1].Id, map.Nodes[2].Id } });
         InspectorFits(module, 5);
         Shoot(module, "inspektor-vyber");
+        Call("SelectNodes", new[] { new[] { map.RootId, map.Nodes[1].Id, map.Nodes[2].Id } });
+        Check(Children(module).OfType<Label>().Any(l => l.Visible && l.Text.StartsWith("Smíšené hodnoty", StringComparison.Ordinal)), "Chybí upozornění na smíšené hodnoty");
+        InspectorFits(module, 5);
+        Shoot(module, "inspektor-smiseny-vyber");
         Call("CreateGraphic", GraphicKind.Boundary, false);
         InspectorFits(module, 1);
         Shoot(module, "inspektor-objekt");
@@ -676,6 +680,18 @@ internal static class MastermindDocumentTests
         InspectorFits(module, 1);
         Shoot(module, "inspektor-platno");
         Call("SelectNodes", new[] { new[] { map.Nodes[1].Id } });
+        InspectorFits(module);
+        // Dlouhé texty se zalomí a oddíl jim musí nechat místo.
+        string longText = "Velmi dlouhý název cílového tématu, který se do jednoho řádku inspektoru nevejde";
+        map = (map with { Name = "Velmi dlouhý název listu, který se do jednoho řádku nevejde" })
+            .Change([map.Nodes[1].Id], n => n with { InternalLink = new(InternalLinkKind.Node, TargetNodeId: Guid.NewGuid(), Label: longText) });
+        module.LoadMap(map, null, false);
+        Call("SelectNodes", new[] { Array.Empty<Guid>() });
+        InspectorFits(module, 1);
+        Call("SelectNodes", new[] { new[] { map.Nodes[1].Id } });
+        InspectorFits(module);
+        module.LoadMap(map with { Layout = Structure.Timeline }, null, false);
+        Call("SelectNodes", new[] { new[] { map.Nodes[2].Id } });
         InspectorFits(module);
         module.DiscardForAppClose();
     });
