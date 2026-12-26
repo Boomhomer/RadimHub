@@ -48,6 +48,12 @@ internal static class MastermindDocumentTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
+    private static void Wheel(Control control, int delta)
+    {
+        SendMessage(control.Handle, 0x020A, delta << 16, 0);
+        Application.DoEvents();
+    }
+
     private static void DoubleClick(Control control)
     {
         const int Down = 0x0201, Up = 0x0202, Double = 0x0203;
@@ -693,6 +699,21 @@ internal static class MastermindDocumentTests
         module.LoadMap(map with { Layout = Structure.Timeline }, null, false);
         Call("SelectNodes", new[] { new[] { map.Nodes[2].Id } });
         InspectorFits(module);
+        // Kolečko nad seznamem, poznámkou nebo polem, které samo nemá co posouvat, posune inspektor.
+        var scroll = Children(module).OfType<Panel>().Single(p => p.Visible && p.AutoScroll && Children(p).OfType<ColorSwatchButton>().Any());
+        var swallow = Children(scroll).Where(c => c.Visible && c is ListBox or TextBoxBase).ToArray();
+        Check(swallow.OfType<ListBox>().Any() && swallow.OfType<RichTextBox>().Any() && swallow.Length >= 10);
+        foreach (var field in swallow)
+        {
+            scroll.AutoScrollPosition = Point.Empty;
+            Wheel(field, -120);
+            Check(scroll.AutoScrollPosition.Y < 0, $"Kolečko uvázlo nad {field.GetType().Name} {field.AccessibleName}");
+        }
+        var list = swallow.OfType<ListBox>().First();
+        list.Items.AddRange(Enumerable.Range(0, 60).Select(i => (object)$"Položka {i}").ToArray());
+        scroll.AutoScrollPosition = Point.Empty;
+        Wheel(list, -120);
+        Check(list.TopIndex > 0 && scroll.AutoScrollPosition.Y == 0, "Dlouhý seznam se má posouvat sám");
         module.DiscardForAppClose();
     });
 

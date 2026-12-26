@@ -111,6 +111,7 @@ internal sealed partial class Workspace
         inspectorStack.Controls.AddRange([ctxGraphic, ctxRelation, ctxNodes, ctxCanvas]);
         inspectorScroll.Controls.Add(inspectorStack);
         PanelScroll.Attach(inspectorScroll);
+        UiChrome.PassWheel(inspectorScroll, inspectorStack);
 
         inspector.Controls.Add(inspectorScroll);
         inspector.Controls.Add(inspectorHeader);

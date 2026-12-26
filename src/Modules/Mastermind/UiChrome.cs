@@ -31,6 +31,39 @@ internal static class UiChrome
         else list.HandleCreated += (_, _) => Apply();
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScrollInfo { public int Size, Mask, Min, Max, Page, Position, Track; }
+    [DllImport("user32.dll")] private static extern bool GetScrollInfo(nint window, int bar, ref ScrollInfo info);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(nint window, int index);
+
+    /// <summary>
+    /// Seznam, poznámka a textové pole spolknou kolečko myši, i když samy nemají co posouvat, a panel pod kurzorem se
+    /// zastaví. Kolečko proto dostane panel, jakmile pole v daném směru dál posunout nejde.
+    /// </summary>
+    public static void PassWheel(ScrollableControl panel, Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is ListBox or TextBoxBase)
+                child.MouseWheel += (_, e) =>
+                {
+                    if (child.Parent is UpDownBase { ContainsFocus: true } || Scrolls(child, e.Delta)) return;
+                    if (e is HandledMouseEventArgs handled) handled.Handled = true;
+                    PanelScroll.Wheel(panel, e.Delta);
+                };
+            PassWheel(panel, child);
+        }
+
+        static bool Scrolls(Control control, int delta)
+        {
+            const int Style = -16, VerticalBar = 0x00200000, Vertical = 1, RangePagePosition = 7;
+            if ((GetWindowLong(control.Handle, Style) & VerticalBar) == 0) return false;
+            var info = new ScrollInfo { Size = Marshal.SizeOf<ScrollInfo>(), Mask = RangePagePosition };
+            if (!GetScrollInfo(control.Handle, Vertical, ref info)) return false;
+            return delta > 0 ? info.Position > info.Min : info.Position + Math.Max(info.Page, 1) <= info.Max;
+        }
+    }
+
     public static void DrawIcon(Graphics g, UiIcon icon, RectangleF r, Color color, float strokeWidth = 1.5f)
     {
         if (icon == UiIcon.None || r.Width < 4 || r.Height < 4) return;
