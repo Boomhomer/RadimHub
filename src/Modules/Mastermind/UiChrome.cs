@@ -559,6 +559,32 @@ internal sealed class FieldLabel : Label
 }
 
 /// <summary>
+/// Pozastaví rozmístění celého stromu prvků, dokud se neposkládá. Uvolňuje se zevnitř ven, takže se každý panel
+/// rozmístí jednou, až když jeho obsah zná svou velikost.
+/// </summary>
+internal sealed class LayoutHold
+{
+    private readonly Control root;
+    private readonly HashSet<Control> held = [];
+
+    public LayoutHold(Control root) { this.root = root; Include(root); }
+
+    public void Include(Control control)
+    {
+        if (held.Add(control)) control.SuspendLayout();
+        foreach (Control child in control.Controls) Include(child);
+    }
+
+    public void Release() => Release(root);
+
+    private void Release(Control control)
+    {
+        foreach (Control child in control.Controls) Release(child);
+        if (held.Remove(control)) control.ResumeLayout(true);
+    }
+}
+
+/// <summary>
 /// Řada tlačítek v inspektoru, která se zalomí podle skutečné šířky panelu. Samotný FlowLayoutPanel mřížka měří
 /// s užší šířkou, než jakou nakonec dostane, a nechává pod ním prázdné místo.
 /// </summary>
