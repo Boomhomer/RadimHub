@@ -244,6 +244,8 @@ Po opravách inspektoru v `cc8837d`: `--mastermind-dm` 7/7 při 100 % i 150 %, `
 
 Po převzetí `main` `dac81d6` (knihovna PDF pro Scribe, Mastermind ji nepoužívá, a opravy dokumentů) se vše znovu sestavilo a `--mastermind-dm` při 100 % i 150 % a `--mastermind` prošly celé.
 
+Po převzetí `main` `2094545` (vydaný Scribe 0.1.0, Shell 1.1.0) se vše znovu sestavilo včetně zkušebního Shellu. Prošly `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-backup` 1/1, `-gs` 5/5 a `--plat-sb3` 7/7; `-nc` 5/6 a `--plat-sb1` 16/18 selhávají v cloudu na stejných testech jako dřív.
+
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
 ### Výsledky kontroly na Windows (26. 12. 2026)
