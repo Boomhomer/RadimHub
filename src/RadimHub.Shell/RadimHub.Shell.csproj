@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>1.0.1</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>1.1.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
@@ -102,6 +102,8 @@
 <EmbeddedResource Include="../Modules/Archivist/CHANGELOG.md" LogicalName="RadimHub.Changelog.Heritage" />
 <EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />
 <EmbeddedResource Include="../RadimHub.ArchiveProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.ArchiveProcessing" />
+<EmbeddedResource Include="../Modules/PdfConverter/CHANGELOG.md" LogicalName="RadimHub.Changelog.Scribe" />
+<EmbeddedResource Include="../RadimHub.PdfProcessing/CHANGELOG.md" LogicalName="RadimHub.Changelog.PdfProcessing" />
 </ItemGroup>
 <!-- WorkerClient clears the environment before launch. Bundle a private runtime for the worker. -->
 <Target Name="CollectXmlWorkerFiles" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">

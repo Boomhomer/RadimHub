@@ -1,7 +1,7 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno 26. 12. 2026.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno a provedeno 26. 12. 2026. **Vydání 0.1.0 schválil Radim 26. 12. 2026.**  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Větve:** PDF-A a PDF-B `claude/project-thread-7fbvyk` (cloudové vlákno), PDF-C `feature/scribe-module` (PC).  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -309,7 +309,7 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 
 ## 8. Akceptační kritéria
 
-- [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
+- [x] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
 - [x] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
 - [x] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
 - [x] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
@@ -352,10 +352,11 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-C, krok 1: data, profily, záloha a obnova | PASS 26. 12. 2026 |
 | PDF-C, krok 2: okno, vzhled a zapojení do Shellu | PASS 26. 12. 2026, vzhled schválil Radim |
 | PDF-C, krok 3: vizuální a ruční kontrola, kandidát, regrese, závěrečný report | PASS 26. 12. 2026, regrese bez nových selhání proti `main` |
-| Převod vlastních štítků Radimem v kandidátovi | NOT RUN |
-| Nezávislé review PDF-C, vydání | NOT RUN |
+| Převod vlastních štítků Radimem v kandidátovi | PASS 26. 12. 2026 |
+| Nezávislé review kroku 3 (cloudové vlákno) | PASS 26. 12. 2026, bez nálezu, 12/12 testů pod Wine |
+| Vydání Scribe 0.1.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
 
-**Další krok:** Radim převede v kandidátovi vlastní štítky a rozhodne o review, sloučení a vydání. Podrobnosti jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
+**Další krok:** po vydání ověřit automatické zálohy a doplnit do nich Scribe, viz [vydání](#vydání-010-26-12-2026). Podrobnosti etapy jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
 
 ### PDF-C po kroku 2 (26. 12. 2026)
 
@@ -380,7 +381,7 @@ Odchylky z tohoto kroku a tehdy neověřené oblasti řeší krok 3 níže.
 
 ### PDF-C, krok 3 a závěrečný report (26. 12. 2026)
 
-Větev `feature/scribe-module` s převzatým `main` `d31b4cb`. Verze ani CHANGELOG se neměnily, nic není sloučené ani vydané.
+Větev `feature/scribe-module` s převzatým `main` `d31b4cb`. Tato část popisuje stav před vydáním, vlastní vydání je na konci dokumentu.
 
 **Změny v kroku 3**
 
@@ -440,14 +441,22 @@ Selhání byla ověřena na testech sestavených z `main` `d31b4cb` na stejném 
 
 **Zbývá a omezení**
 
-- Radim: převést v kandidátovi vlastní štítky (první kritérium v § 8).
 - Skutečné 150 % DPI, skutečný vysoký kontrast a čtečka obrazovky neověřeny.
 - Ve vysokém kontrastu jsou řádky seznamu asi o 7 px vlevo proti hlavičce.
-- Nezávislé review PDF-C neproběhlo.
 
-**K vydání**
+### Vydání 0.1.0 (26. 12. 2026)
 
-- Přidat `RadimHub.PdfProcessing` do seznamu „O aplikaci“ a upravit počet v testu SET-D.
-- Přidat historii změn pro Scribe a PdfProcessing.
-- Doplnit akcent Scribe do tabulky v `MODULE_DESIGN_GUIDELINES.md` a ostatní dokumenty podle § 8.
-- Po vydání ověřit, že automatické zálohy pokračují s novým účastníkem.
+Radim převedl v kandidátovi vlastní štítky, výsledek označil za v pořádku a schválil sloučení a vydání. Nezávislé review kroku 3 v cloudovém vlákně skončilo bez nálezu, 12/12 testů pod Wine.
+
+- **Verze:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.0.1 → 1.1.0. Ostatní komponenty beze změny.
+- **Historie změn:** nová pro Scribe a PdfProcessing, doplněná pro Shell; všechny jsou v „O aplikaci“, které nově uvádí i PdfProcessing (17 komponent).
+- **Kompletní regrese** se neopakovala, vydání mění jen verze, historii změn a „O aplikaci“.
+
+| Test vydané verze, Windows | Výsledek |
+| --- | --- |
+| `--scribe` | PASS 12/12 |
+| `--settings-modernization` | PASS 9/9, včetně 17 komponent a přibalených changelogů |
+| `--radimnexus`, samostatně | PASS 51/51 |
+| `--settings-composition`, 4 testy sestavy Shellu | PASS 4/4 |
+
+**Po vydání ověřit:** podle kódu uložený plán automatických záloh pokračuje beze změny, Scribe ale nezahrnuje. Přidá se zaškrtnutím v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.

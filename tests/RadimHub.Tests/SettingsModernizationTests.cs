@@ -243,7 +243,7 @@ internal static partial class RadimNexusTests
         Check(sorted.Select(e => e.Component + e.Version).SequenceEqual(["X1.2.0", "Y0.1.0", "X1.1.0", "X1.0.0"]), "Order");
         // One list per component with a CHANGELOG.md of its own.
         string[] bundled = ["ArchiveProcessing", "Backup", "Calendar", "Contracts", "Controls", "Core", "FileNaming", "Heritage", "ImageProcessing", "Integration", "Mastermind", "Memoir",
-            "Pathfinder", "Prism", "Profiles", "Restore", "Shell", "Singularity", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
+            "Pathfinder", "PdfProcessing", "Prism", "Profiles", "Restore", "Scribe", "Shell", "Singularity", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
         Check(ChangelogCatalog.Available().Order(StringComparer.Ordinal).SequenceEqual(bundled), "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
         var all = ChangelogCatalog.Load();
         Check(all.Count > 80 && all.All(e => !e.Lines.Any(l => l.Contains("Unreleased", StringComparison.OrdinalIgnoreCase))), "Loaded " + all.Count);
@@ -267,7 +267,7 @@ internal static partial class RadimNexusTests
                 Named<Label>(form, "SettingsAboutApi").Text == "Společné API modulů: " + ModuleApi.Version, "Versions: " + versions.Text);
             var tiles = Descendants(about).OfType<AboutTile>().ToArray();
             var components = tiles.Where(t => t.Name.StartsWith("SettingsComponent", StringComparison.Ordinal)).ToArray();
-            Check(components.Length == 16 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
+            Check(components.Length == 17 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
                 components.Single(t => t.DisplayName == "Controls").Version == ComponentVersion.Of(typeof(FluentToggle)), "Component tiles");
             var modules = tiles.Where(t => t.Name.StartsWith("SettingsModule", StringComparison.Ordinal)).ToArray();
             Check(modules.Select(t => t.DisplayName).Order(StringComparer.Ordinal).SequenceEqual(
