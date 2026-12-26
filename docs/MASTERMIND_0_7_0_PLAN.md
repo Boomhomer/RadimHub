@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Nová chyba 10: kolečko neposouvá inspektor nad Poznámkou a seznamy, neopravená |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8`, na Windows zatím neověřená |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -412,6 +412,10 @@ Ruční kontrola nového zkušebního sestavení z `0d9393b`, maximalizované ok
 - `PanelScroll` nechává víceřádkovým polím a seznamům vlastní kolečko záměrně, i když v nich není co posouvat. `PanelScroll.cs` ani `RichNoteEditor.cs` se proti `main` nezměnily, chyba tedy nejspíš není nová v 0.7.0; ve verzi 0.6.2 se nezkoušela.
 - `PanelScroll` je společný pro více modulů. Oprava v něm vyžaduje souhlas, oprava jen v inspektoru Mastermindu ne.
 
+**Oprava chyby 10 (`662fdc8`, jen v Mastermindu).** Poznámka, seznamy, číselná a textová pole v inspektoru předají kolečko inspektoru, jakmile samy nemají v daném směru co posouvat. Dlouhý seznam nebo poznámka se tedy nejdřív posunou samy. Sdílený `PanelScroll` se nemění. Nový test v `--mastermind-dm` pošle kolečko každému takovému poli; na kódu před opravou se inspektor nad žádným z nich nepohnul. V cloudu prošly `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-gs` 5/5 a `-nc` 5/6 (chybí jen archivovaná DLL).
+
+**Posouzení krátké pauzy:** vydání nebrání. Zotavovací kopie se zapisuje v hlavním vlákně i s čekáním na disk stejně jako v 0.6.2 a 0.7.0 píše jen mapy, které se od poslední kopie změnily. Zápis na pozadí by měnil pořadí ukládání a ochranu dat, proto patří do samostatné etapy; při vydání se zapíše do ROADMAP.
+
 Snímek `editor-v-okne` z testu `--mastermind-dm` je na Windows neúplný: chybí levý panel, plátno a část inspektoru. V běžící aplikaci se to neprojevilo, nejspíš jde jen o způsob pořízení snímku.
 
 **NOT RUN:** malé okno a jiná šířka inspektoru, souhrn a komentář (z grafických objektů se kontrolovalo jen ohraničení), přesun okna mezi monitory s různým měřítkem (jen jeden monitor).
@@ -434,7 +438,17 @@ Snímky a výpisy jsou jen na PC v `artifacts/mm-dm` (`shots2` až `shots5`, `lo
 - Limit 63 spravovaných map zahrnuje archiv i koš.
 - Hledání vynechává koš a obsah příloh a ukáže nejvýš 200 nálezů.
 - Nedostupná síťová cesta se po 4 sekundách přeskočí. Skutečný NAS NOT RUN.
+- Zápis zotavovací kopie může aplikaci na okamžik zdržet (na Windows naměřeno 0,2 až 0,7 s), stejně jako v 0.6.2.
 - Při osmi mapách v úzkém okně jsou názvy neaktivních záložek zkrácené; celou cestu ukáže popisek.
+
+### Závěrečná kontrola před vydáním
+
+Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň.
+
+1. Sestav testy a nové zkušební sestavení (`-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`).
+2. Chyba 10 při 150 % v tmavém motivu a krátce při 100 % ve světlém: kolečko s myší nad poli dojede v inspektoru shora až k tlačítkům pod přílohami. Seznam štítků s více položkami, než se vejde, se nejdřív posune sám.
+3. Kompletní regrese jednou, ve stejném rozsahu a stejným způsobem jako u Scribe ([plán Scribe](SCRIBE_0_1_0_PLAN.md), „Kompletní regrese“), a k tomu všechny přepínače `--mastermind*` z tabulek výše, `--plat-sb1` a `--plat-sb3`. Testy citlivé na souběh spouštěj samostatně.
+4. Selhání porovnej se seznamem známých selhání u Scribe. Na `main` ověř jen ta, která v něm nejsou. Zapiš, co selhává jen na této větvi.
 
 ### Ověření oprav na Windows
 
@@ -463,4 +477,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** rozhodnout o chybě 10 (opravit teď, nebo zapsat jako známé omezení); potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** závěrečná kontrola na Windows podle oddílu „Závěrečná kontrola před vydáním“; potom rozhodne Radim o nezávislém review, sloučení a vydání. `CHANGELOG.md`, verze a INDEX se mění až při něm.
