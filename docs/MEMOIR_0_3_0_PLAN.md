@@ -1,0 +1,105 @@
+# Memoir 0.3.0: chytřejší checklist, výběr více poznámek a zoom nástěnky (návrh)
+
+**Stav 26. 12. 2026: návrh ke schválení.** Schválené je číslo verze a trojice témat ([ROADMAP](ROADMAP.md)). Podrobný rozsah, testy a akceptace schválené nejsou, kód nevznikl.
+
+**Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vychází ze čtení kódu na `main` 3df9952, kde je ještě 0.2.0.
+
+**Makety:** [design/memoir-030](design/memoir-030). Navazují na vzhled 0.2.0, nic stávajícího nepřesouvají.
+
+## P1. Záměr
+
+- Nákupní nebo balicí seznam používám opakovaně. Hotové položky mi nemají překážet a příště chci začít od čistého seznamu.
+- Na nástěnce mám kolem dvaceti poznámek. Chci je urovnat najednou, ne po jedné.
+- Větší nástěnka se nevejde na obrazovku. Chci ji vidět celou a přiblížit si část.
+
+Jeden uživatel, Windows 11, desítky poznámek na stránku a checklisty do několika desítek položek.
+
+## P2. Rozsah
+
+### 1. Chytřejší checklist (Memoir i Domů)
+
+- **Hotové dolů** je zaškrtávací položka v nabídce každého checklistu, ve výchozím stavu vypnutá. Nehotové položky jsou nahoře, pod nimi „Přidat položku“, pak oddělovač „Hotovo 2“ a hotové.
+- Mění se jen zobrazení. Uložené pořadí zůstává, takže odškrtnutá položka se vrátí na své místo a po vypnutí je seznam jako dřív. Hledání a text poznámky se nemění.
+- Položka zaškrtnutá myší se přesune po krátké prodlevě (asi 0,6 s od posledního kliknutí), aby další kliknutí nezasáhlo jinou. Z klávesnice se přesune hned a výběr zůstane na dalším nehotovém řádku.
+- Nová položka je vždy nehotová. Přetažením a Alt+šipkami se řadí jen uvnitř své skupiny.
+- **Začít znovu** odškrtne všechny položky jedním krokem Zpět, bez dotazu. Je v nabídce checklistu, a když je hotové vše, také jako tlačítko v seznamu.
+
+### 2. Výběr více poznámek (jen Nástěnka)
+
+- Výběr tažením po prázdné ploše. Ctrl+kliknutí na horní pruh poznámky ji přidá nebo odebere. Ctrl+A na ploše vybere vše, Esc výběr zruší. Kliknutí do textu výběr zruší a píše se jako dnes.
+- Tažením jedné vybrané poznámky se posunou všechny a rozestupy zůstanou. Šipky posunou výběr o krok mřížky, bez mřížky o 4 body.
+- U výběru se ukáže plovoucí lišta: zarovnat vlevo, na střed, vpravo, nahoru, na střed výšky, dolů, a rozmístit rovnoměrně vodorovně nebo svisle (od tří poznámek). Zarovnává se k okraji celého výběru, velikosti se nemění.
+- Pod třemi tečkami: přesunout na stránku a odstranit. Odstraní i Delete.
+- Každá hromadná akce je jeden krok Zpět.
+
+### 3. Zoom nástěnky
+
+- 50, 75, 100, 125 a 150 %, vpravo dole. Kliknutí na číslo vrátí 100 %. Ctrl+kolečko přibližuje k ukazateli, Ctrl+plus a Ctrl+minus ke středu.
+- **Zobrazit vše** zvolí měřítko 50 až 100 %, při kterém je vidět co nejvíc, a posune plochu na začátek poznámek.
+- Psaní, posun, velikost, mřížka i zarovnání fungují při každém měřítku. Stránka a Domů zůstávají na 100 %.
+- Zoom se pamatuje pro každou stránku. Uložené polohy a velikosti se zoomem nemění.
+
+### Kam se to ukládá
+
+**Doporučeno:** „Hotové dolů“ a zoom patří do `memoir-layout.json`, kde už je mřížka, navigace a sbalené větve. Je to způsob zobrazení. Formát `memoir.json` (schéma 2) i záloh (payload 2) zůstává, automatické zálohy se nezastaví a soubor otevře i 0.2.1. Cena: po obnově na jiném počítači jsou přepínače vypnuté a zoom 100 %. Žádné poznámky ani odškrtnutí se neztratí.
+
+**Alternativa:** přepínač uložit k poznámce. Přežije obnovu, ale znamená schéma 3 a payload 3, převod ze starších záloh a znovu stisknuté „Uložit nastavení“ u automatických záloh. Větší zásah a víc testů.
+
+## P3. Co je nutné, užitečné a volitelné
+
+| Zařazení | Položky |
+|---|---|
+| Nutné pro smysl verze | Hotové dolů, Začít znovu, výběr, společný posun, zarovnání, rozmístění, zoom |
+| Užitečné, v rozsahu | Hromadné odstranění a přesun na stránku, šipky, Zobrazit vše, zoom pro každou stránku |
+| Mimo rozsah, zůstává v nápadech | Změna barvy více lístků, stejná velikost výběru, kopírování výběru, vodicí čáry při tažení, sbalení hotových položek, minimapa |
+
+Mimo rozsah jsou také obrázky a přílohy (0.4.0), štítky (0.5.0), Calendar (0.6.0) a zásahy mimo modul Memoir.
+
+## P4. Technický návrh
+
+Řádky ověřit po vydání 0.2.1.
+
+- **Checklist:** `ChecklistView` dnes všude používá číslo řádku jako index v `Items`. Zavést jedno mapování řádek na položku (nehotové, přidání, oddělovač, hotové) a používat ho v kreslení, klávesnici, myši, tažení i popisech pro čtečku. Řádek přidání už nemusí být poslední. Prodleva má mít testovací bod, aby testy nečekaly.
+- **Stav zobrazení:** `MemoirLayout` rozšířit o checklisty s „Hotové dolů“ a o zoom podle ID stránky. Držet ho v `MemoirSession`, protože ho mění i Domů, a obě zobrazení po změně obnovit. Při ukládání vynechat neexistující ID a nezapisovat při zmrazení. Přesunutá poznámka si přepínač nechá, kopie ho převezme.
+- **Skupinový krok:** `MemoirHistory` má krok pro jednu poznámku. Skupinová akce bude jeden `Change` nad seznamem poznámek, který uloží stav před a po a poznámky, které na stránce už nejsou, přeskočí. Přesun na jinou stránku znovu použije pravidla `SendNote` a před přesunem zapíše rozepsaný text.
+- **Domů:** historie na Domů vrací jen obsah poznámky, tedy text, nadpis a položky. Skupinový posun nebo odstranění se odtud vrátit nesmí. Základ dodá 0.2.1.
+- **Zoom:** měřítko zobrazení je DPI krát zoom. Projít převody v `MemoirWorkspace.Canvas`, `NoteBlock` a `ChecklistView`. Text používá `RichTextBox.ZoomFactor`, nadpis a checklist zvětšené písmo. `ZoomFactor` ověřit po načtení RTF, po změně motivu a po Zpět. Uložené RTF ani velikosti písma se zoomem nesmí změnit.
+- **Zaokrouhlení:** `BlockPlaced` dnes přepočítává z obrazovky všechny čtyři rozměry. Při 50 nebo 75 % by pouhý posun změnil i velikost. Zapisovat jen to, co uživatel změnil: posun mění X a Y, změna velikosti šířku a výšku.
+- **Ctrl+kolečko:** `NoteEditor` předává kolečko ploše jen někdy, takže u dlouhé poznámky a na Domů nejspíš zvětší samotný text (nespuštěno, ověřit). Na nástěnce má měnit zoom plochy, jinde nic.
+- **Ctrl+0** zůstává formátu Text, proto se 100 % vrací kliknutím na číslo.
+- **Úzké okno:** když se lišty dole nevejdou vedle sebe, zoom je nad lištou vkládání. Lišta výběru zůstává celá v ploše.
+- Režim jen pro čtení a obnova: vybírat a měnit zoom lze, měnit poznámky ne.
+
+## P5. Bloky
+
+| Blok | Obsah |
+|---|---|
+| A | Chytřejší checklist, stav zobrazení, Memoir i Domů |
+| B | Výběr, společný posun, zarovnání, hromadné akce, historie |
+| C | Zoom a jeho souhra s výběrem, mřížkou a DPI |
+| D | Vizuální kontrola, plná regrese, kandidát, report |
+
+Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: kdyby se protáhl, A a B lze po souhlasu Radima vydat bez něj.
+
+## P6. Testy
+
+- **Checklist:** zapnout a vypnout beze změny pořadí, odškrtnutí vrátí místo, nová položka, řazení ve skupině, prodleva, Začít znovu a jedno Zpět, obojí na Domů, restart, 0 položek, vše hotovo a 500 položek.
+- **Výběr:** tažení, Ctrl+kliknutí, Ctrl+A, Esc, posun u okraje a s mřížkou, všech osm příkazů lišty, odstranění a přesun na stránku, vždy jedno Zpět a Znovu, rozepsaný text zůstane.
+- **Zoom:** při každém měřítku posun nemění velikost, psaní nemění RTF, přepnutí motivu a režimu, Zobrazit vše, restart.
+- **Data:** soubor i záloha z 0.2.1 beze změny formátu, poškozený soubor zobrazení neohrozí poznámky.
+- Vzorek: jedna nástěnka s 20 poznámkami a jedna se 100, bez benchmarků.
+- Po každém bloku cílené testy Memoiru, nejvýš 10 minut. **Plná regrese jednou** před vydáním podle AGENTS.md.
+- Snímky skutečné aplikace podle maket: světlo a tma, běžné a minimální okno, 100 a 150 % DPI, zoom 50, 100 a 150 %.
+- Ručně na Windows: opakovaný nákupní seznam, urovnání dvaceti poznámek, psaní při 75 a 150 %.
+
+## P7. Akceptace
+
+- [ ] „Hotové dolů“ nemění uložené pořadí a funguje stejně v Memoiru i na Domů.
+- [ ] Začít znovu odškrtne vše a jedno Zpět to vrátí.
+- [ ] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
+- [ ] Při každém zoomu jde psát, posouvat a měnit velikost a uložené rozměry i text se samy nezmění.
+- [ ] Zobrazení přežije restart.
+- [ ] Soubor poznámek a zálohy mají stejný formát jako 0.2.1 (platí pro doporučené uložení).
+- [ ] Vzhled odpovídá schváleným maketám.
+
+Zadání pro agenta ve VS Code se doplní po schválení a po vydání 0.2.1.

@@ -681,7 +681,7 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 |---|---|---:|
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
 | 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **rozsah schválen 26. 12. 2026**, neprogramováno ([plán](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
-| 0.3.0 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. Číslo schváleno 26. 12. 2026, podrobný rozsah zatím ne | neodhadnuto |
+| 0.3.0 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. Číslo schváleno 26. 12. 2026, podrobný rozsah čeká na schválení ([návrh](MEMOIR_0_3_0_PLAN.md)) | neodhadnuto |
 | 0.4.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
 | 0.5.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_5_0_PLAN.md)) | 6/10 |
 | 0.6.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_6_0_PLAN.md)) | 5/10 |
@@ -692,7 +692,6 @@ Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a
 
 Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 
-- Drobnosti z review 0.2.0 (26. 12. 2026): pořadí stránek v datech podle stromu (ovlivňuje pořadí hledání a připnutých poznámek), sbalená větev s otevřenou stránkou zůstane sbalená i po startu, Znovu nevrátí prázdnou položku checklistu, menší paměť historie změn.
 - Přehled nedokončených úkolů: všechny nezaškrtnuté položky ze všech stránek na jednom místě, kliknutí otevře poznámku.
 - Rychlá poznámka a Schránka: klávesová zkratka odkudkoli ve Windows uloží text na stránku Schránka. Pravděpodobně vyžaduje malý zásah do Shellu.
 - Lístek na ploše: poznámka jako malé okno nad ostatními.
@@ -701,13 +700,13 @@ Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 
 ### Memoir – drobné nálezy z review 0.2.0 (26. 12. 2026)
 
-Z nezávislého review, dohledané v kódu, aplikace se při tom nespouštěla. Neschválené, bez termínu:
+Z nezávislého review, dohledané v kódu. Neschválené, bez termínu, pokud není uvedeno jinak:
 
 - Pořadí stránek v souboru neodpovídá stromu (`MemoirWorkspace.Pages.cs`: nová podstránka jde na konec, posun tématu nebere podstránky). Strom je správně, projeví se v pořadí výsledků hledání a připnutých poznámek na Domů.
-- Nová poznámka na nástěnce nemá omezenou polohu (`MemoirWorkspace.Canvas.cs`, `AddNote`). Za hranicí 50 000 by ji validace odmítla a uložení celého dokumentu by selhalo. Nastane jen na extrémně velké nástěnce.
+- **Řeší 0.2.1:** Nová poznámka na nástěnce nemá omezenou polohu (`MemoirWorkspace.Canvas.cs`, `AddNote`). Za hranicí 50 000 by ji validace odmítla a uložení celého dokumentu by selhalo. Nastane jen na extrémně velké nástěnce.
 - Sbalená větev s otevřenou stránkou se po restartu znovu rozbalí (`MemoirTree.cs`, `TrackExpansion`).
 - Položka checklistu smazaná do prázdna se zahodí bez kroku historie (`ChecklistView.cs`, `DropEmpty`), takže Znovu vrátí prázdnou položku.
-- K ověření: úprava samotného nadpisu zapíše i RTF z editoru (`NoteBlock.cs`, `Commit`). U poznámek vytvořených v Memoiru se dopad nečeká.
+- **Řeší 0.2.1:** úprava samotného nadpisu zapíše i RTF z editoru (`NoteBlock.cs`, `Commit`). U poznámek vytvořených v Memoiru se dopad nečeká.
 - Historie drží až 200 kroků na stránku včetně RTF a u smazaných stránek se uvolní až při ukončení. Jen evidence.
 
 ### Budoucí rozšíření: Memoir – Calendar Integration

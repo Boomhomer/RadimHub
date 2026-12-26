@@ -97,6 +97,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [MEMOIR_RH079](MEMOIR_RH079.md)
 - [MEMOIR_0_2_0_PLAN](MEMOIR_0_2_0_PLAN.md)
 - [MEMOIR_0_2_1_PLAN](MEMOIR_0_2_1_PLAN.md)
+- [MEMOIR_0_3_0_PLAN](MEMOIR_0_3_0_PLAN.md)
 - [MEMOIR_0_4_0_PLAN](MEMOIR_0_4_0_PLAN.md)
 - [MEMOIR_0_5_0_PLAN](MEMOIR_0_5_0_PLAN.md)
 - [MEMOIR_0_6_0_PLAN](MEMOIR_0_6_0_PLAN.md)
