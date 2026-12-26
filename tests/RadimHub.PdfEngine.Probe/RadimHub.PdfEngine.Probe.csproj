@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWindowsForms>false</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="[162.0.8230]" />
+    <ProjectReference Include="../../src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
+    <None Include="Fixtures/*.pdf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
