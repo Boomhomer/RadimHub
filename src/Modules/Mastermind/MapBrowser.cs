@@ -123,17 +123,22 @@ internal sealed class MapBrowser : Panel
 
     private void Arrange()
     {
-        int gap = Gap, columns = Columns, height = LogicalToDeviceUnits(tiles ? 168 : 48);
+        int rows = (cards.Count + Columns - 1) / Columns, gap = Gap;
+        AutoScrollMinSize = new(0, rows == 0 ? 0 : rows * (CardHeight + gap) + gap);
+        PerformLayout();
+    }
+
+    private int CardHeight => LogicalToDeviceUnits(tiles ? 168 : 48);
+
+    private void PlaceCards()
+    {
+        int gap = Gap, columns = Columns, height = CardHeight;
         int width = Math.Max(LogicalToDeviceUnits(80), (ClientSize.Width - gap * (columns + 1)) / columns);
         var origin = AutoScrollPosition;
         SuspendLayout();
         for (int i = 0; i < cards.Count; i++)
             cards[i].Bounds = new(origin.X + gap + i % columns * (width + gap), origin.Y + gap + i / columns * (height + gap), width, height);
-        // Rozvržení musí proběhnout, jinak po zúžení okna zůstane vodorovný posuvník ze starých šířek.
-        ResumeLayout(true);
-        int rows = (cards.Count + columns - 1) / columns;
-        AutoScrollMinSize = new(0, rows == 0 ? 0 : rows * (height + gap) + gap);
-        RequestThumbnails();
+        ResumeLayout(false);
     }
 
     private void RequestThumbnails()
@@ -152,7 +157,14 @@ internal sealed class MapBrowser : Panel
     protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Arrange(); }
     protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); RequestThumbnails(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); RequestThumbnails(); }
-    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); RequestThumbnails(); }
+
+    /// <summary>Karty se přizpůsobí dřív, než základ spočítá posuvníky; jinak by po zúžení okna zůstal vodorovný.</summary>
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        PlaceCards();
+        base.OnLayout(e);
+        RequestThumbnails();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

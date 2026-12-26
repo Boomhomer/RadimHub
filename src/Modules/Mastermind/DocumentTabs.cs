@@ -56,6 +56,7 @@ internal sealed class DocumentTabStrip : Panel
         for (int i = 0; i < items.Count; i++)
         {
             var (label, path, dirty) = items[i];
+            changed |= tabs[i].Active != (i == active);
             if (tabs[i].Set(label, dirty, i == active))
                 tips.SetToolTip(tabs[i], (path.Length > 0 ? path : "Neuložená mapa") + (dirty ? "\nNeuložené změny" : "")
                     + "\nCtrl+PageUp a Ctrl+PageDown přepínají, Ctrl+F4 zavírá");
@@ -82,11 +83,16 @@ internal sealed class DocumentTabStrip : Panel
         int height = Math.Max(1, Height - top - LogicalToDeviceUnits(3));
         int room = Width - 2 * pad - add.Width - gap;
         int width = tabs.Count == 0 ? 0 : Math.Clamp(room / tabs.Count - gap, LogicalToDeviceUnits(48), LogicalToDeviceUnits(210));
+        // V úzkém okně dostane aktivní mapa víc místa, aby byl vedle křížku čitelný i její název.
+        int activeWidth = Math.Max(width, LogicalToDeviceUnits(120));
+        if (activeWidth > width && tabs.Count > 1)
+            width = Math.Max(LogicalToDeviceUnits(40), (room - activeWidth - gap) / (tabs.Count - 1) - gap);
         int x = pad;
         foreach (var tab in tabs)
         {
-            tab.Bounds = new(x, top, width, height);
-            x += width + gap;
+            int own = tab.Active ? activeWidth : width;
+            tab.Bounds = new(x, top, own, height);
+            x += own + gap;
         }
         add.Location = new(x, top + (height - add.Height) / 2);
     }

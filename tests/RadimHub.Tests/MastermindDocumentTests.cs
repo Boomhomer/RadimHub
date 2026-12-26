@@ -566,6 +566,8 @@ internal static class MastermindDocumentTests
             Wait(() => maps.Cards.Count == 2 && Children(dialog).OfType<Label>().Any(l => l.Text.StartsWith("Nálezů: 2")));
             Shoot(dialog, $"knihovna-hledani-{theme}");
             dialog.Size = dialog.MinimumSize;
+            Application.DoEvents();
+            Check(!maps.HorizontalScroll.Visible && maps.Cards.All(c => c.Right <= maps.ClientSize.Width));
             Shoot(dialog, $"knihovna-hledani-mala-{theme}");
             maps.Select(maps.Cards.Single(c => c.Item.Target.Entry == hit));
             Button("Otevřít").PerformClick();
