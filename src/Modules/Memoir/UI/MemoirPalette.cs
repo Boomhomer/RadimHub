@@ -18,6 +18,11 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
             SystemColors.WindowText, SystemColors.Highlight, SystemColors.HighlightText, SystemColors.Highlight, SystemColors.Window,
             SystemColors.Window, SystemColors.Window, SystemColors.WindowText);
 
+    /// <summary>The tile of a notebook in the tree, its icon, and the line that ties subpages to their topic.</summary>
+    public Color Tint => SystemInformation.HighContrast ? SystemColors.Window : Hex(Dark ? 0x2A4024 : 0xDDEBC8);
+    public Color TintText => SystemInformation.HighContrast ? SystemColors.WindowText : Accent;
+    public Color Guide => SystemInformation.HighContrast ? SystemColors.WindowText : Hex(Dark ? 0x3C5078 : 0xB9C5DA);
+
     /// <summary>The paper of a sticky note; the text keeps the theme's text colour on it.</summary>
     public Color Paper(string? key) => SystemInformation.HighContrast ? SystemColors.Window : Hex((key, Dark) switch
     {
@@ -35,7 +40,7 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
     });
 }
 
-internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close }
+internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -63,6 +68,8 @@ internal static class MemoirIcons
             case MemoirIcon.Text: Line(3, 4, 3, 3, 13, 3, 13, 4); Line(8, 3, 8, 13); break;
             case MemoirIcon.Sticky: Line(3, 2.5f, 13, 2.5f, 13, 9.5f, 9, 13.5f, 3, 13.5f, 3, 2.5f); Line(13, 9.5f, 9, 9.5f, 9, 13.5f); break;
             case MemoirIcon.Grid: Line(2, 5.5f, 14, 5.5f); Line(2, 10.5f, 14, 10.5f); Line(5.5f, 2, 5.5f, 14); Line(10.5f, 2, 10.5f, 14); break;
+            case MemoirIcon.Notebook: Line(4, 2, 13, 2, 13, 14, 4, 14, 4, 2); Line(2.5f, 5, 5.5f, 5); Line(2.5f, 11, 5.5f, 11); Line(8, 6, 10.5f, 6); break;
+            case MemoirIcon.Page: Line(3.5f, 2, 9, 2, 12.5f, 5.5f, 12.5f, 14, 3.5f, 14, 3.5f, 2); Line(6, 8, 10, 8); Line(6, 11, 10, 11); break;
             case MemoirIcon.Close: Line(4, 4, 12, 12); Line(12, 4, 4, 12); break;
         }
         g.Restore(state);

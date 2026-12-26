@@ -248,6 +248,7 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 - Úchyt poznámky: tažení přesouvá nebo řadí, kliknutí otevře nabídku (připnutí, nadpis, barva, přesun a kopie na jinou stránku, smazání). Alt+Shift+šipka řadí poznámky i stránky.
 - Mřížka 24 px je na začátku vypnutá, body jsou vidět jen při zapnutí. Soustředěný režim: F11, konec Esc nebo tlačítkem.
 - Rozložení se ukládá do `memoir-layout.json` vedle poznámek, mimo zálohu. Poškozený soubor znamená výchozí rozložení, novější se nepřepíše.
+- Strom upraven po připomínce Radima (úrovně odlišovalo jen odsazení): blok má barevnou dlaždici s ikonou, tučný název a oddělovací linku, téma ikonu stránky, podstránka menší písmo a spojnici s tématem. Otevřená stránka má limetkový proužek, sbalený řádek počet skrytých stránek. Po úpravě prošly testy `MEM-EW-B` a `MEM-01C`.
 - Odchylky od maket: vedle „Nová stránka“ je malé tlačítko „Blok“; formátování je do bloku C jen přes Ctrl+B/I/U a Ctrl+Shift+L; checklist ani `/` se zatím nenabízejí.
 - Ověření (Release, bez varování): `RadimHub.Tests --memoir` 29 PASS, 0 FAIL, z toho 5 testů `MEM-EW-B` a pořízení snímků. Vizuálně zkontrolováno světlo/tma, okno 1296 × 900 a 840 × 600. Snímky vytvoří `--memoir --screenshots <složka>`.
 - NOT RUN: 150 % DPI a ruční ověření podle S10. Obojí patří do bloku D.
