@@ -125,7 +125,7 @@ Krátká kontrola bez plné regrese (Radim, 26. 12. 2026). Začíná až po doko
 > 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky: žádný oříznutý text, v tmavém režimu žádné bílé plochy ani světlé posuvníky.
 > 3. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
 > 4. Připrav vzorové soubory do `artifacts/candidates/singularity/vzorky`: několik souborů, složku s podsložkou a jeden soubor kolem 1 GB pro zkoušku zrušení. Nepoužívej moje vlastní soubory.
-> 5. Spusť kandidáta a sám v něm na vzorcích vyzkoušej následující. Okno ovládej dočasným skriptem se skutečným vstupem myši a klávesnice (například UI Automation a SendInput), uloženým v `artifacts/`. Předem mi napiš, že teď nemám sahat na myš a klávesnici. Ke každému bodu ulož snímek:
+> 5. Spusť kandidáta a sám v něm na vzorcích vyzkoušej následující. Okno ovládej dočasným skriptem se skutečným vstupem myši a klávesnice (například UI Automation a SendInput), uloženým v `artifacts/`. Radim u počítače nebude a ovládání povolil (26. 12. 2026), na potvrzení nečekej. Ovládej jen kandidáta, Průzkumníka se vzorky a přepnutí vysokého kontrastu; před každým vstupem ověř, že je v popředí správné okno. Je-li obrazovka zamčená, zkoušky se vstupem vynech a nahlas je jako neověřené. Ke každému bodu ulož snímek:
 >    - přetáhni soubory a složku z Průzkumníka přímo nad seznam a vytvoř ZIP,
 >    - přetáhni vzniklý ZIP nad seznam v Rozbalit, rozbal ho a porovnej obsah s původními soubory podle SHA-256,
 >    - spusť balení velkého souboru, zruš ho a ověř, že po něm nezůstal neúplný ZIP,
