@@ -9,8 +9,8 @@ namespace RadimHub.PdfProcessing;
 public static class PdfBatch
 {
     private const int Encoders = 2;
-    /// <summary>A larger page takes both encoder slots, so two huge bitmaps never meet in memory.</summary>
-    private const long LargePagePixels = 40_000_000;
+    /// <summary>A larger page bitmap takes both encoder slots, so two huge ones never meet in memory.</summary>
+    private const long LargePageBytes = 120L << 20;
 
     /// <summary>Creates a new folder "Scribe_yyyy-MM-dd_HH-mm-ss" in <paramref name="parent"/>.</summary>
     public static string CreateOutputFolder(string parent, DateTime now)
@@ -22,7 +22,7 @@ public static class PdfBatch
     }
 
     /// <summary>
-    /// An expected failure ends only its own file. Cancellation takes effect between pages: pages in progress are finished
+    /// A failure ends only its own file. Cancellation takes effect between pages: pages in progress are finished
     /// and the result is returned, not thrown. <paramref name="progress"/> is called from worker threads, one call at a time.
     /// </summary>
     public static Task<PdfBatchResult> RunAsync(IReadOnlyList<string> sources, string folder, PdfConversionOptions options,
@@ -73,7 +73,7 @@ public static class PdfBatch
                 {
                     var file = new FileRun(i, sources[i]);
                     try { await RenderAsync(file); }
-                    catch (PdfException e) { Fail(file, e); }
+                    catch (Exception e) { Fail(file, e); }
                     finally { files.Add(FinishAsync(file)); }
                 }
             }
@@ -92,15 +92,13 @@ public static class PdfBatch
             for (int page = 0; page < names.Length && file.Error is null; page++)
             {
                 var (width, height) = pdf.PixelSize(page, options.Dpi);
-                int slots = (long)width * height > LargePagePixels ? Encoders : 1, held = 0;
+                int slots = PdfDocument.Stride(width) * height > LargePageBytes ? Encoders : 1, held = 0;
                 try
                 {
                     // Only this loop takes slots, so waiting for the second one cannot deadlock.
                     for (; held < slots; held++) await _slots.WaitAsync();
                     if (cancellation.IsCancellationRequested) { file.Canceled = true; return; }
-                    byte[] bmp;
-                    try { bmp = pdf.RenderBmp(page, options.Dpi); }
-                    catch (OutOfMemoryException e) { throw new PdfException(PdfErrorCode.TooLarge, $"Na stránku {page + 1} nestačí paměť. Snižte DPI.", e); }
+                    byte[] bmp = pdf.RenderBmp(page, options.Dpi);
                     int number = page, taken = held;
                     file.Pages.Add(Task.Run(() => EncodeAsync(file, number, bmp, Path.Combine(folder, names[number]), taken)));
                     held = 0; // released by EncodeAsync
@@ -121,7 +119,7 @@ public static class PdfBatch
                     Report(file, PdfFileState.Running);
                 }
             }
-            catch (PdfException e) { Fail(file, e); }
+            catch (Exception e) { Fail(file, e); }
             finally { _slots.Release(slots); }
         }
 
@@ -165,7 +163,17 @@ public static class PdfBatch
             return new(file.Source, state, file.Outputs.Length, file.Outputs.OfType<string>().ToArray(), file.Error?.Code, file.Error?.Message);
         }
 
-        private void Fail(FileRun file, PdfException error) { lock (_state) file.Error ??= error; }
+        /// <summary>Any exception ends only its own file, the batch goes on.</summary>
+        private void Fail(FileRun file, Exception error)
+        {
+            PdfException known = error switch
+            {
+                PdfException e => e,
+                OutOfMemoryException => new(PdfErrorCode.TooLarge, "Na převod nestačí paměť. Snižte DPI nebo zavřete jiné programy.", error),
+                _ => new(PdfErrorCode.Unexpected, $"Neočekávaná chyba: {error.Message}", error)
+            };
+            lock (_state) file.Error ??= known;
+        }
 
         private void Report(FileRun file, PdfFileState state)
         {

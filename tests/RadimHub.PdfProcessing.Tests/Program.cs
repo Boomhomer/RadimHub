@@ -30,10 +30,18 @@ internal static class Program
         var sources = new List<string>();
         for (int i = 2; i < args.Length; i++)
         {
-            if (args[i] == "--dpi") dpi = int.Parse(args[++i]);
-            else if (args[i] == "--quality") quality = int.Parse(args[++i]);
+            if (args[i] is "--dpi" or "--quality")
+            {
+                if (!int.TryParse(args.ElementAtOrDefault(i + 1), out int value)) { Console.WriteLine($"{args[i]} potřebuje celé číslo."); return 2; }
+                if (args[i++] == "--dpi") dpi = value; else quality = value;
+            }
             else if (Directory.Exists(args[i])) sources.AddRange(Directory.GetFiles(args[i], "*.pdf").Order(StringComparer.OrdinalIgnoreCase));
             else sources.Add(args[i]);
+        }
+        if (dpi is < PdfLimits.MinDpi or > PdfLimits.MaxDpi || quality is < 1 or > 100)
+        {
+            Console.WriteLine($"DPI musí být {PdfLimits.MinDpi} až {PdfLimits.MaxDpi} a kvalita 1 až 100.");
+            return 2;
         }
         string folder = PdfBatch.CreateOutputFolder(args[1], DateTime.Now);
         var watch = Stopwatch.StartNew();
