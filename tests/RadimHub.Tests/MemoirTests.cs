@@ -30,6 +30,7 @@ internal static partial class RadimNexusTests
         run("MEM-01C: Shell – Memoir card in Organizace a plánování, tab keeps its page, close saves, version from csproj", MemoirShell);
         if (screenshots is not null) run("MEM-01D: capture Memoir and Home in both themes and two window sizes", () => MemoirShots(screenshots));
         RegisterMemoirHome(run, screenshots);
+        RegisterMemoirEditor(run, screenshots);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------
@@ -78,7 +79,7 @@ internal static partial class RadimNexusTests
         foreach (var (content, expected) in new (string, string)[]
         {
             ("{ broken", "poškozený"),
-            ("{\"schema\":2,\"notebooks\":[]}", "novější formát"),
+            ("{\"schema\":3,\"notebooks\":[]}", "novější formát"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"A\",\"pages\":[]}]}", "poškozený"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"" + Guid.NewGuid() + "\",\"name\":\"A\",\"pages\":[{\"id\":\"" + Guid.NewGuid() +
                 "\",\"title\":\"P\",\"modified\":\"2026-12-14T10:00:00+01:00\",\"notes\":[{\"id\":\"" + Guid.NewGuid() +

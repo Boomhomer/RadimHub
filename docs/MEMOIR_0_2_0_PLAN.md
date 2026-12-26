@@ -1,7 +1,7 @@
 # Memoir 0.2.0 — Editor & Workspace (MEM-EW)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; implementace nezahájena.  
+**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; implementace probíhá po blocích, viz Stav předání.  
 **Základ:** vydaný Memoir 0.1.1 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
 **Navržená větev:** `feature/memoir-editor-workspace`; pouze existující pracovní kořen.  
 **Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -222,12 +222,23 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 
 ## Stav předání
 
+Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se nic neslučuje.
+
 | Oblast | Stav |
 |---|---|
-| Plán MEM-EW | Připraven 25. 12. 2026 |
-| Rozsah, testy a akceptace | Schváleno 25. 12. 2026 |
-| Nové makety | Schváleny 26. 12. 2026, [design/memoir-020](design/memoir-020) |
-| Implementace, migrace a testy | NOT STARTED |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| Rozsah, testy a akceptace | Schváleno 25. 12. 2026, makety a tři úrovně 26. 12. 2026 |
+| Blok A: schéma 2, payload 2, převod | Hotovo 26. 12. 2026 |
+| Blok B: strom, režimy, řazení, mřížka, soustředěný režim | NOT STARTED |
+| Blok C: formátování, checklist, vkládání, historie | NOT STARTED |
+| Blok D: Domů, zálohy, závěrečné ověření, kandidát | NOT STARTED |
+| Nezávislé review, vydání | NOT RUN |
 
-**Další krok:** agent ve VS Code zahájí blok A podle zadání S10. 
+### Blok A
+
+- Schéma 2 a payload 2 podle S5. Schéma 1 obsahující údaje schématu 2 se odmítne, stejně jako payload 1 s novými poli.
+- Text checklistu se při každém čtení odvodí z položek. Checklist zatím nejde vytvořit; kdyby ho soubor obsahoval, editor ho do bloku C jen zobrazí.
+- Ověření (Release, bez varování): `RadimHub.Tests --memoir` 20 PASS, 0 FAIL, z toho 3 nové testy `MEM-EW-A`. Stejná sada prošla i na nezměněném základu (17 testů).
+- Testy s okny nespouštět souběžně, berou si navzájem fokus a `MEM-02B` pak selže. Jednotlivě a v řadě prochází.
+- NOT RUN: automatické zálohy s payloadem 2 a otevření nového souboru ve skutečném 0.1.1. Obojí patří do bloku D.
+
+**Další krok:** blok B, potom snímky skutečné aplikace ke schválení.

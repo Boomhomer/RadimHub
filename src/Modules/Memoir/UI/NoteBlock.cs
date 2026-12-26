@@ -56,8 +56,9 @@ internal sealed class NoteBlock : Control
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool ReadOnly
     {
-        get => Editor.ReadOnly;
-        set { Editor.ReadOnly = value; _title.ReadOnly = value; }
+        get => _title.ReadOnly;
+        // A checklist's text follows its items; the text editor only shows it and must never edit it on its own.
+        set { Editor.ReadOnly = value || Note.Kind == NoteKind.Checklist; _title.ReadOnly = value; }
     }
     /// <summary>False on Home (MEM-02B): the block keeps its card place, no grip, no resize corner.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
