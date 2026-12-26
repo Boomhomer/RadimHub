@@ -1,7 +1,7 @@
 # Memoir 0.2.0 — Editor & Workspace (MEM-EW)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; implementace probíhá po blocích, viz Stav předání.  
+**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; bloky A až D hotové 26. 12. 2026, čeká na rozhodnutí o sloučení a vydání, viz Stav předání.  
 **Základ:** vydaný Memoir 0.1.1 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
 **Navržená větev:** `feature/memoir-editor-workspace`; pouze existující pracovní kořen.  
 **Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -75,7 +75,7 @@ Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze zm�
 - ID položek jsou jedinečná jako ostatní ID. Návrh limitu: 500 položek na checklist, 1 000 znaků na položku.
 - Čte se schéma 1 i 2. Pouhé otevření soubor nepřepíše; schéma 2 vznikne až prvním uložením změny.
 - **Po prvním uložení už soubor neotevře k úpravám Memoir 0.1.1.** Před aktualizací proto udělat Backup V2. Automatická kopie starého souboru není součástí rozsahu.
-- **Automatické zálohy:** uložený plán si pamatuje verzi payloadu každého modulu (`AutomaticBackups.CheckSelection`). Obsahuje-li Memoir, po přechodu na payload 2 se podle čtení kódu nespustí, dokud uživatel jednou nestiskne Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Ověřit na Windows a uvést při vydání.
+- **Automatické zálohy:** uložený plán si pamatuje verzi payloadu každého modulu (`AutomaticBackups.CheckSelection`). Obsahuje-li Memoir, po přechodu na payload 2 se nespustí, dokud uživatel jednou nestiskne Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Ověřeno 26. 12. 2026 (blok D), uvést při vydání.
 - Payload 1 se při obnově převede na 2. Starší RadimNexus zálohu s payloadem 2 u Memoiru odmítne.
 
 **Odchylky nového vzhledu od společných pravidel**: v postranním panelu nebude velký artwork podle [designového standardu](MODULE_DESIGN_GUIDELINES.md), zůstane na prázdném stavu a na kartě Domů. Ctrl+K hledá v Memoiru; až vznikne hledání napříč moduly (RH-017), zkratka přejde na něj.
@@ -103,14 +103,14 @@ V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na so
 
 ### S8. Akceptace
 
-- [ ] Hlavní scénář z bodu S1 projde v aplikaci včetně restartu, bez ztráty obsahu, polohy i pořadí.
-- [ ] Soubor z 0.1.1 se otevře se všemi poznámkami, polohami a připnutím. Neúspěšný zápis zachová poslední platný soubor.
-- [ ] Formátování mění jen zvolenou vlastnost a barvy přežijí změnu motivu.
-- [ ] Undo/Redo vrátí každou operaci z bodu S3.4 jedním krokem a historie přežije přepnutí režimu i záložky.
-- [ ] Checklist jde upravit v Memoiru i na Domů nad stejnými daty.
-- [ ] Záloha 0.1.1 i nová záloha se obnoví nahrazením i sloučením.
-- [ ] Téma s podstránkami přežije restart, přesun do jiného bloku i zálohu a obnovu.
-- [ ] Vzhled odpovídá schváleným maketám.
+- [x] Hlavní scénář z bodu S1 projde v aplikaci včetně restartu, bez ztráty obsahu, polohy i pořadí.
+- [x] Soubor z 0.1.1 se otevře se všemi poznámkami, polohami a připnutím. Neúspěšný zápis zachová poslední platný soubor.
+- [x] Formátování mění jen zvolenou vlastnost a barvy přežijí změnu motivu.
+- [x] Undo/Redo vrátí každou operaci z bodu S3.4 jedním krokem a historie přežije přepnutí režimu i záložky.
+- [x] Checklist jde upravit v Memoiru i na Domů nad stejnými daty.
+- [x] Záloha 0.1.1 i nová záloha se obnoví nahrazením i sloučením.
+- [x] Téma s podstránkami přežije restart, přesun do jiného bloku i zálohu a obnovu.
+- [x] Vzhled odpovídá schváleným maketám.
 
 ### S9. Co bylo při plánování ověřeno
 
@@ -222,7 +222,7 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 
 ## Stav předání
 
-Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se nic neslučuje.
+Větev `feature/memoir-editor-workspace`, základ `main` 493af92, naposledy převzatý `main` 11d8a3e (Controls 0.7.0). Do `main` se nic neslučuje.
 
 | Oblast | Stav |
 |---|---|
@@ -230,7 +230,7 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 | Blok A: schéma 2, payload 2, převod | Hotovo 26. 12. 2026 |
 | Blok B: strom, režimy, řazení, mřížka, soustředěný režim | Hotovo 26. 12. 2026, vzhled Radim schválil |
 | Blok C: formátování, checklist, vkládání, historie | Hotovo 26. 12. 2026 |
-| Blok D: Domů, zálohy, závěrečné ověření, kandidát | NOT STARTED |
+| Blok D: Domů, zálohy, závěrečné ověření, kandidát | Hotovo 26. 12. 2026 |
 | Nezávislé review, vydání | NOT RUN |
 
 ### Blok A
@@ -266,4 +266,54 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 - Ověření (Release, bez varování): `RadimHub.Tests --memoir` 37 PASS, 0 FAIL, z toho 8 nových testů `MEM-EW-C`. Vizuálně zkontrolována stránka, nástěnka, checklist, lišta a všechny nabídky ve světlém a tmavém motivu, stránka i v minimálním okně.
 - NOT RUN: 150 % DPI, vysoký kontrast, čtečka obrazovky a ruční ověření podle S10.
 
-**Další krok:** blok D: Domů s checklistem, zálohy včetně automatických, ruční ověření podle S10, kandidát a závěrečný report. Vzdálený `main` se mezitím posunul za základ větve; před závěrečnou regresí ho se souhlasem Radima převzít.
+### Blok D a závěrečný report
+
+**Opravená vada:** při měřítku Windows 150 % by se Memoir 0.2.0 neotevřel. Řádek stromu měl lichou výšku a WinForms kvůli tomu strom během vytváření zakládal znovu. Výška je teď vždy sudá, hlídá to nový test. Vydaného 0.1.1 se chyba netýká.
+
+**Zjištění pro vydání**
+
+- **Automatické zálohy:** plán, který obsahuje Memoir, se po přechodu na 0.2.0 zastaví. Nic nepokazí, ale nezálohuje, a zastaví i plány za ním. V Nastavení se přitom dál ukazuje „Zapnuto“; na problém upozorní jen stavová lišta ve chvíli, kdy je záloha splatná. Stačí jednou stisknout Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Patří to do poznámek k vydání.
+- **Návrat k 0.1.1** po první uložené změně není možný. Verze 0.1.1 soubor odmítne, ukáže proč a nepřepíše ho. Před aktualizací udělat zálohu.
+
+**Ověření podle S10.** Dělal ho agent, ne člověk u obrazovky: „test“ znamená automatický průchod skutečným oknem, „0.1.1“ běh se skutečnými knihovnami vydané verze. Všude jen izolovaná syntetická data.
+
+| # | Bod | Výsledek | Jak |
+|---|---|---|---|
+| 1 | Otevření souboru z 0.1.1 | PASS | 0.1.1: soubor se otevřením nezmění, poznámky, polohy i připnutí sedí |
+| 2 | Blok, téma, podstránky, přesun, restart | PASS | test `MEM-EW-B` |
+| 3 | Formátování, změna motivu, záložky a režimu | PASS | test `MEM-EW-C` |
+| 4 | Vkládání přes `/` | PASS | test `MEM-EW-C` |
+| 5 | Checklist v Memoiru a na Domů | PASS | testy `MEM-EW-C` a `MEM-EW-D`, snímky Domů ve čtyřech rozloženích |
+| 6 | Chyba zápisu | PASS | testy `MEM-EW-A` a `MEM-02A` |
+| 7 | Záloha a obnova nahrazením i sloučením | PASS | 0.1.1: záloha obnovena oběma způsoby; test `MEM-02C` pro novou zálohu s podstránkami a checklistem |
+| 8 | Automatické zálohy po přechodu | PASS | 0.1.1 a test `MEM-EW-D`: zastaví se, po uložení nastavení běží |
+| 9 | Nový soubor v 0.1.1 | PASS | 0.1.1: odmítnuto, soubor beze změny |
+| 10 | Snímky | PASS s výhradou | světlo/tma, běžné a minimální okno; 150 % jen napodobené v procesu |
+
+**Kandidát:** `artifacts/candidates/memoir/app/RadimHub.Shell.exe`, sestavený z ce74c70, data ve vedlejší složce `data` (3 bloky, 10 stránek, jedna se 30 poznámkami). Spuštěn, Memoir se otevřel a zapisovalo se jen do `data`. Titulek uvádí Mastermind a verze zůstává 0.1.1, protože se mění až při vydání. Git ho nepřenáší, na jiném počítači je nutné nové sestavení.
+
+**Regrese** (Release, sestaveno bez chyb a varování)
+
+| Sada | Výsledek |
+|---|---|
+| Po sloučení `main` 11d8a3e: `RadimHub.Tests --memoir`, výchozí sada, `--icon-catalog` | 36/36, 81/81, 7/7 PASS |
+| Po sloučení: Kalendar, ImageBatch, Backup.Compatibility | 85/85, 42/42, 4/4 PASS |
+| Po sloučení: `RadimHub.Tests --radimnexus` | 50 PASS, 1 FAIL |
+| Po sloučení: `RadimHub.Tests --settings-modernization` | 8 PASS, 1 FAIL |
+| Backup, Restore, Archivist | 34/34, 51/51, 228/228 PASS |
+| ImageProcessing, ImageDownloading, Profiles, XmlProcessing | 180/180, 9/9, 14/14, 11/11 PASS |
+| XmlFeeds, 16 funkčních kontrol | PASS; `b1` selhala pod souběžnou zátěží, samostatně prošla |
+| ArchiveProcessing | 48 PASS, 1 FAIL samostatně |
+
+Sady bez označení běžely ze sestavení před sloučením. Na jediném změněném projektu, Controls, nezávisejí.
+
+Zbývající selhání jsou mimo kód této větve a zůstávají neopravená:
+
+- `UI RN-01: placeholders` čeká Singularity mezi plánovanými moduly, `SET-D: O aplikaci` starší počet komponent. Obojí změnil Shell v PLAT-F11 (viz jeho `CHANGELOG.md`), testy se neupravily.
+- `Rv01ConflictMovedAndReplaced` v ArchiveProcessing: Windows odepřely přesun složky. Příčina není známá.
+
+Testy potřebují volné místo v dočasné složce. Na disku C ho bylo málo a test automatických záloh kvůli tomu nejdřív selhal, proto běžely s `TEMP` na disku D.
+
+**NOT RUN:** skutečný monitor se 150 % (napodobení nezvětší nativní textová pole), vysoký kontrast, čtečka obrazovky, ruční průchod člověkem, nezávislé review, `RadimHub.Tests --ui` a sady jednotlivých modulů s okny (`--archivist`, `--singularity`, `--image-*`, `--pathfinder-*`), výkonnostní testy XmlFeeds. Větev mění v aplikaci jen Memoir.
+
+**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení a vydání. Při vydání zvednout verzi na 0.2.0, doplnit `CHANGELOG.md`, INDEX, ROADMAP a MODULE_VERSIONING a do poznámek uvést obě zjištění výše. Snímky: `artifacts/screenshots/memoir-020-d`.

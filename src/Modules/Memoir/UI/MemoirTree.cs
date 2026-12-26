@@ -44,7 +44,7 @@ internal sealed class MemoirTree : TreeView
     }
 
     private int Px(float logical) => (int)Math.Round(logical * DeviceDpi / 96f);
-    /// <summary>An odd height makes the tree create its window again, which fails while the window is being created (125 or 150 % scale).</summary>
+    /// <summary>An odd height makes the tree create its window again, which fails while the window is being created (150 % scale).</summary>
     private int EvenRow => (Px(Row) + 1) / 2 * 2;
 
     [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
