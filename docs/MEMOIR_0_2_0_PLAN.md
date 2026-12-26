@@ -15,6 +15,8 @@ Radim 25. 12. 2026 schválil rozsah, testy a akceptaci níže. Kde se liší od 
 
 **Souběžný vývoj (schváleno 25. 12. 2026):** Memoir 0.2.0 vzniká v cloudovém vlákně projektu RadimHUB na jeho vlastní pracovní větvi, souběžně s Mastermindem 0.7.0. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
 
+**Změna rozsahu 26. 12. 2026:** Radim schválil tři úrovně navigace **blok, téma, podstránka** už pro 0.2.0 (viz S3 bod 8 a S5). Zároveň požádal o lehčí a modernější vzhled. Nové makety nahrazují ty z 25. 12. 2026 a **čekají na schválení**; body označené *(podle nových maket)* platí až po něm.
+
 ### S1. Záměr
 
 Jeden uživatel, lokální poznámky, řádově jednotky bloků, desítky stránek a nejvýš asi 30 poznámek na stránce. Typický scénář: napsat formátovanou stránku shora dolů, přidat k ní checklist a lístek, přepnout na nástěnku, rozmístit poznámky a vrátit se zpět, aniž se cokoli ztratí.
@@ -40,9 +42,12 @@ Jeden uživatel, lokální poznámky, řádově jednotky bloků, desítky strán
 2. **Checklist** jako třetí typ poznámky. Položky mají ID, text a stav; Enter přidá další, mezerník zaškrtne, položky lze řadit. Hledání prochází i jejich text. Funguje také na Domů.
 3. **Formátování:** tři úrovně textu (nadpis, podnadpis, text), velikost, barva textu a zvýraznění z pevné palety čitelné ve světlém i tmavém motivu, odrážky, číslování, zarovnání. Odkaz `http/https` se otevře přes Ctrl+klik. Vkládání zůstává jen jako prostý text.
 4. **Undo/Redo.** Při psaní nativní historie editoru. Pro přidání, smazání, přesun, velikost, barvu, řazení a checklist historie stránky v paměti, do ukončení aplikace. Smazání poznámky půjde vrátit; mazání stránek a bloků zůstává s potvrzením.
-5. **Pracovní plocha:** sbalitelné panely bloků a stránek, soustředěný režim, zapamatované rozložení. Ukládá se do samostatného malého souboru mimo poznámky a mimo zálohu.
+5. **Pracovní plocha:** sbalitelná navigace (původně dva panely, podle nových maket jeden), soustředěný režim, zapamatované rozložení. Ukládá se do samostatného malého souboru mimo poznámky a mimo zálohu.
 6. **Přesun a kopie poznámky** na jinou stránku. Přesun zachová ID a připnutí, kopie dostane nové ID a připnutá nebude.
 7. **Schéma 2 a payload 2**, viz bod S5.
+8. **Tři úrovně: blok, téma, podstránka.** Téma je běžná stránka s vlastním obsahem, pod kterou lze vložit podstránky a sbalit je. Hlubší zanoření není. Podstránky lze řadit, přesunout pod jiné téma nebo povýšit na téma. Přesun tématu do jiného bloku bere podstránky s sebou, jeho smazání je po potvrzení s uvedeným počtem smaže také. Téma, které má podstránky, nelze vložit pod jiné téma. Dnešní stránky se stanou tématy beze změny.
+9. **Lehčí vzhled** *(podle nových maket)*. Jeden navigační panel se stromem a hledáním místo dvou, úzký horní řádek s cestou a přepínačem Stránka/Nástěnka. Na Stránce plynou poznámky pod sebou bez rámečků, barvu má jen lístek jako pruh vlevo. Formátovací lišta se ukáže u označeného textu a nesmí převzít fokus editoru. Na Nástěnce je dole lišta s vložením poznámky a mřížkou.
+10. **Vkládání znakem `/`** *(podle nových maket)* na prázdném řádku: text, nadpis, odrážky, číslování, checklist, lístek. Totéž nabídne tlačítko plus. Jinde zůstane `/` obyčejným znakem a Esc nabídku zavře.
 
 **Užitečné, součást rozsahu:** přichytávání k mřížce na nástěnce, zapínatelné.
 
@@ -66,11 +71,14 @@ Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze zm�
 ### S5. Data
 
 - `schema: 2`. Stránka dostane `mode` (`board`/`page`, chybějící znamená `board`), poznámka typ `checklist` a `items[]` s `id`, `text`, `done`. U checklistu se `text` odvozuje z položek kvůli hledání.
+- Stránka dostane volitelné `parentId`. Chybí-li, je tématem; jinak ukazuje na téma ve stejném bloku, které samo `parentId` nemá. Seznam `pages` zůstává plochý a jeho pořadí určuje pořadí témat i podstránek pod nimi, takže hledání, připnutí a slučování po blocích se nemění. Neplatný, cizí nebo hlubší odkaz validace odmítne. Stejné pole nese payload 2.
 - ID položek jsou jedinečná jako ostatní ID. Návrh limitu: 500 položek na checklist, 1 000 znaků na položku.
 - Čte se schéma 1 i 2. Pouhé otevření soubor nepřepíše; schéma 2 vznikne až prvním uložením změny.
 - **Po prvním uložení už soubor neotevře k úpravám Memoir 0.1.1.** Před aktualizací proto udělat Backup V2. Automatická kopie starého souboru není součástí rozsahu.
 - **Automatické zálohy:** uložený plán si pamatuje verzi payloadu každého modulu (`AutomaticBackups.CheckSelection`). Obsahuje-li Memoir, po přechodu na payload 2 se podle čtení kódu nespustí, dokud uživatel jednou nestiskne Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Ověřit na Windows a uvést při vydání.
 - Payload 1 se při obnově převede na 2. Starší RadimNexus zálohu s payloadem 2 u Memoiru odmítne.
+
+**Odchylky nového vzhledu od společných pravidel** *(podle nových maket)*: v postranním panelu nebude velký artwork podle [designového standardu](MODULE_DESIGN_GUIDELINES.md), zůstane na prázdném stavu a na kartě Domů. Ctrl+K hledá v Memoiru; až vznikne hledání napříč moduly (RH-017), zkratka přejde na něj.
 
 ### S6. Postup
 
@@ -79,8 +87,8 @@ Každý blok končí použitelnou aplikací.
 | Blok | Obsah |
 |---|---|
 | A | Dvě makety (Stránka a Nástěnka, světlo/tma) ke schválení. Schéma 2, payload 2 a převod. |
-| B | Režimy, řazení, přesun a kopie, panely, soustředěný režim, mřížka. |
-| C | Oprava přebarvování a Undo, potom formátování, checklist a historie stránky. |
+| B | Strom blok, téma, podstránka, režimy, řazení, přesun a kopie, soustředěný režim, mřížka. |
+| C | Oprava přebarvování a Undo, potom formátování s lištou u textu, checklist, vkládání znakem `/` a historie stránky. |
 | D | Domů, zálohy, závěrečné ověření a kandidát. |
 
 V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na současném `ApplyColors`.
@@ -89,7 +97,7 @@ V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na so
 
 - Izolovaný profil, syntetická data: 3 bloky, 10 stránek, 20 různých poznámek a jedna stránka s 30 poznámkami. Starý soubor schématu 1 s připnutou poznámkou.
 - Nejvýš 10 minut cíleného ověření na blok a 15 minut na závěr, bez sestavení. Spouštět `RadimHub.Tests --memoir` a nové testy.
-- Nové testy: převod 1 → 2 a odmítnutí vyššího schématu, přepínání režimů beze změny polohy, checklist po restartu a na Domů, smíšené formátování, barvy po změně motivu, Undo/Redo včetně přepnutí záložky, selhání zápisu, záloha a obnova payloadu 1 i 2 včetně sloučení.
+- Nové testy: podstránky (řazení, sbalení, přesun, povýšení, smazání tématu, neplatný `parentId`), převod 1 → 2 a odmítnutí vyššího schématu, přepínání režimů beze změny polohy, checklist po restartu a na Domů, smíšené formátování, barvy po změně motivu, Undo/Redo včetně přepnutí záložky, selhání zápisu, záloha a obnova payloadu 1 i 2 včetně sloučení.
 - Snímky skutečného editoru: světlo/tma, běžné a minimální okno, 100 a 150 % DPI.
 - Bez benchmarků. Plná regrese jednou před vydáním podle AGENTS.md; je součástí schváleného rozsahu.
 
@@ -101,6 +109,7 @@ V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na so
 - [ ] Undo/Redo vrátí každou operaci z bodu S3.4 jedním krokem a historie přežije přepnutí režimu i záložky.
 - [ ] Checklist jde upravit v Memoiru i na Domů nad stejnými daty.
 - [ ] Záloha 0.1.1 i nová záloha se obnoví nahrazením i sloučením.
+- [ ] Téma s podstránkami přežije restart, přesun do jiného bloku i zálohu a obnovu.
 - [ ] Vzhled odpovídá schváleným maketám.
 
 ### S9. Co bylo při plánování ověřeno
@@ -173,7 +182,8 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 |---|---|
 | Plán MEM-EW | Připraven 25. 12. 2026 |
 | Rozsah, testy a akceptace | Schváleno 25. 12. 2026 |
+| Nové makety | Připraveny 26. 12. 2026, čekají na schválení |
 | Implementace, migrace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** blok A podle bodu S6, tedy makety Stránky a Nástěnky ke schválení, schéma 2 a payload 2. 
+**Další krok:** schválit nové makety, potom blok A podle bodu S6, tedy schéma 2 a payload 2. 
