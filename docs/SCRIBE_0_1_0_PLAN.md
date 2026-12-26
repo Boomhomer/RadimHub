@@ -247,7 +247,7 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | R1 | Je potřeba původní Python skript? | **ROZHODNUTO 25. 12. 2026:** ne. Scribe vzniká bez něj, shoda s ním se neověřuje. |
 | R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | **ROZHODNUTO 25. 12. 2026:** nastavitelná v profilu. Výchozí 90 je návrh. |
 | R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | **ROZHODNUTO 26. 12. 2026:** ne. Zůstane 198 DPI, ImageProcessing se nemění. |
-| R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
+| R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | **ROZHODNUTO 26. 12. 2026:** přímo v aplikaci. |
 | R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
 | R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
 | R7 | Schvaluješ renderer A a zahájení PDF-A? | **ROZHODNUTO 25. 12. 2026:** PDF-A schváleno s rendererem A v procesu. PDF-B a PDF-C potvrdit podle výsledku. |
@@ -260,8 +260,8 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
 | Rozhodnutí R1, R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
-| Rozhodnutí R3, R8 | ROZHODNUTO 26. 12. 2026 |
-| Rozhodnutí R4, R6 | OTEVŘENO, doporučení k R4 ve výsledku PDF-A |
+| Rozhodnutí R3, R4, R8 | ROZHODNUTO 26. 12. 2026 |
+| Rozhodnutí R6 | OTEVŘENO, rozhodne se před PDF-C |
 | Prototyp PDF-A, umělá PDF pod Wine | PASS 26. 12. 2026 |
 | PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, barvy schválil Radim |
 | PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
@@ -270,4 +270,4 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | PDF-B, PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** PDF-A je sloučeno v `main`. Radim rozhodne o R4 a o [návrhu PDF-B](#návrh-zadání-pdf-b-neschváleno).
+**Další krok:** PDF-A je sloučeno v `main`. Radim rozhodne o [návrhu PDF-B](#návrh-zadání-pdf-b-neschváleno).
