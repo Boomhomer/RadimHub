@@ -11,11 +11,11 @@ Cílový rozsah 0.4.0 (MEM-KM): organizace znalostí, interní odkazy, historie,
 
 ## 1. Cíl
 
-Memoir se stává lokální znalostní databází: poznámkové bloky obsahují sekce a stránky, stránky lze navzájem propojovat a hledat podle obsahu i metadat. Náročnost 6/10. Navázat na 0.2 a 0.3, nevytvářet nový editor ani databázový engine bez doložené potřeby.
+Memoir se stává lokální znalostní databází: poznámkové bloky obsahují témata a podstránky (úrovně zavádí už 0.2.0), stránky lze navzájem propojovat a hledat podle obsahu i metadat. Náročnost 6/10. Navázat na 0.2 a 0.3, nevytvářet nový editor ani databázový engine bez doložené potřeby.
 
 ## 2. MEM-KM-01 — Organizace, metadata a hledání
 
-- Sekce a podstránky se stabilními ID, logická hierarchie s ochranou proti cyklu. Převod plochých stránek do výchozí skupiny nebo kořene beze ztráty pořadí, ID a připnutí. Přesun mezi sekcemi/bloky nemění identitu; kopie má nová ID a přemapování vnitřních referencí.
+- Hierarchie blok, téma, podstránka je součástí [0.2.0](MEMOIR_0_2_0_PLAN.md) (rozhodnutí 26. 12. 2026). Tato etapa ji jen využívá, další úroveň ani sekce nepřidává. Kopie stránky má nová ID a přemapování vnitřních referencí.
 - Štítky (vlastní názvy/barvy s Design Kitem), oblíbené, naposledy otevřené, řazení, filtr a přehled všech stránek. Štítek není fyzický soubor ani implicitní reminder. Viditelná navigace a breadcrumb, rychlý přechod.
 - Hledání přes názvy, body, text RTF projekce, checklisty, tabulky, poznámky k médiím, štítky; výsledky s názvem a lokací, přímý přechod na stránku/blok. Odvozený index/cache navázaný na revizi a změny dat, ne druhý zdroj pravdy. Žádné OCR, čtení příloh nebo prohledávání libovolného disku. Omezit počet zobrazených výsledků s informací a možností upřesnění.
 
@@ -28,20 +28,20 @@ Memoir se stává lokální znalostní databází: poznámkové bloky obsahují 
 ## 4. MEM-KM-03 — Historie, archiv a koš
 
 - Historie verzí stránky jako přiměřená lokální ochrana před omylem, nikoliv duplicita Undo nebo cloudový audit. V A stanovit spouštěče snapshotu, limit velikosti/počtu, dobu uchování a možnost ručního vytvoření/odstranění; žádné nekonečné uchovávání každého stisku klávesy. Obnova z historie otevře náhled a po potvrzení vytvoří novou verzi, nikoliv přepíše slepě originál. Chránit připnutí, reference a sdílené prostředky potřebné historií.
-- Archiv je vratný stav stránky/sekce, mimo běžný aktivní seznam; koš je obnovitelný stav s původním členstvím, ID a daty. Otevření z koše jen zřetelně označené; trvalé odstranění pouze explicitně z koše po potvrzení. Nemazat automaticky, externí originály nikdy.
-- Při obnově z koše řešit konflikt původní sekce a názvu, nabídnout bezpečné umístění; odkazy zachovat. Hledání implicitně active, explicitně i archiv/koš. Připnuté poznámky z archivu/koše nemají být na Domů aktivní; pravidlo návratu připnutí popsat a ověřit.
+- Archiv je vratný stav podstránky nebo tématu včetně jeho podstránek, mimo běžný aktivní seznam; koš je obnovitelný stav s původním členstvím, ID a daty. Otevření z koše jen zřetelně označené; trvalé odstranění pouze explicitně z koše po potvrzení. Nemazat automaticky, externí originály nikdy.
+- Při obnově z koše řešit konflikt původního tématu a názvu, nabídnout bezpečné umístění; odkazy zachovat. Hledání implicitně active, explicitně i archiv/koš. Připnuté poznámky z archivu/koše nemají být na Domů aktivní; pravidlo návratu připnutí popsat a ověřit.
 - Koš/archiv a potřebné uložené verze zahrnout do modulového Backup V2; doklad kapacity a ochrany binárních referencí. Pokud by úplná historie porušila skutečné limity, rozhodnout předem o retenci a zálohovací politice, nic tiše nevynechat. Fyzicky uvolnit prostředky jen po prokazatelném ukončení všech odkazů včetně historie.
 
 ## 5. MEM-KM-04 — Import a export
 
-- Markdown import/export dokumentované bezpečné podmnožiny (nadpisy, odstavce, seznamy, checklisty, jednoduché tabulky/odkazy). Případná aktiva jako jasně řízený balík jen při schváleném kontraktu; žádný automatický přístup k libovolné cestě, HTML, skriptům ani síti. Import vytvoří novou stránku/sekci s náhledem a mapováním. Oznámit nepodporované prvky a co se nepřenese, nevracet zdrojový RTF jako Markdown bez konverze.
+- Markdown import/export dokumentované bezpečné podmnožiny (nadpisy, odstavce, seznamy, checklisty, jednoduché tabulky/odkazy). Případná aktiva jako jasně řízený balík jen při schváleném kontraktu; žádný automatický přístup k libovolné cestě, HTML, skriptům ani síti. Import vytvoří novou stránku s náhledem a mapováním. Oznámit nepodporované prvky a co se nepřenese, nevracet zdrojový RTF jako Markdown bez konverze.
 - PDF export aktuální stránky (stránkový režim; u nástěnky jasná volba fit či dokumentovaná paginace), skutečný čitelný výstup s obrázky, tabulkami, callouty a textem. Reuse existující ověřené technologie, ne screenshot celé aplikace; žádný PDF import/OCR v této etapě. Náhled, ochrana proti přepsání existujícího cíle, temp a bezpečná publikace. Export nemění zdroj/dirty stav.
 - Dokumentovat věrnost jednotlivých formátů: nativní data a Backup V2 jsou autoritativní, Markdown je obsahová výměna, PDF vizuální výstup. Nevytvářet nový nativní formát jen kvůli exportu.
 
 ## 6. MEM-KM-05 — Integrace a ověření
 
 - V A audit schématu a media storage z 0.3, vhodné verze nových polí, ID a recovery/merge. Ošetřit chybějící cíle, konflikty ID i downgrade; zachovat původní soubor při migraci. Domů, pinned, Undo a session se neobcházejí.
-- Dataset: 3 bloky, 5 sekcí, 20 stránek, 8 propojených stránek, 2 odkazy na později odstraněný cíl, 1 archiv, 1 koš, 3 verze stránky s obrázkem, 2 šablony. Jedna stránka s 30 smíšenými bloky, český Markdown round-trip v podporovaném rozsahu, PDF vizuální kontrola. Ověřit skutečnou zálohu a obnovu, včetně vazeb, historie/koše a médií, i starší archiv bez nových metadat.
+- Dataset: 3 bloky, 5 témat s podstránkami, celkem 20 stránek, 8 propojených stránek, 2 odkazy na později odstraněný cíl, 1 archiv, 1 koš, 3 verze stránky s obrázkem, 2 šablony. Jedna stránka s 30 smíšenými bloky, český Markdown round-trip v podporovaném rozsahu, PDF vizuální kontrola. Ověřit skutečnou zálohu a obnovu, včetně vazeb, historie/koše a médií, i starší archiv bez nových metadat.
 - Kontrola rychlosti hledání a navigace na stejné fixture; vizuál seznamu, štítků, odkazů, historie a exportu. Cílený test přejmenování/přesunu, kolekce a permanentního smazání pouze na izolovaných datech.
 
 | Checkpoint | Obsah |
