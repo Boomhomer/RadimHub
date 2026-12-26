@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using RadimHub.Controls;
 
 namespace RadimHub.Mastermind;
@@ -18,6 +19,57 @@ internal static class UiChrome
         (a.R * (100 - percent) + b.R * percent) / 100,
         (a.G * (100 - percent) + b.G * percent) / 100,
         (a.B * (100 - percent) + b.B * percent) / 100);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(nint window, string? app, string? id);
+
+    /// <summary>Posuvníky seznamu nebo poznámky podle motivu. Pro panely stejnou práci dělá sdílený PanelScroll, tyto prvky ale neumí.</summary>
+    public static void ThemeScrollBars(Control list, bool dark)
+    {
+        void Apply() => _ = SetWindowTheme(list.Handle, SystemInformation.HighContrast ? null : dark ? "DarkMode_Explorer" : "Explorer", null);
+        if (list.IsHandleCreated) Apply();
+        else list.HandleCreated += (_, _) => Apply();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScrollInfo { public int Size, Mask, Min, Max, Page, Position, Track; }
+    [DllImport("user32.dll")] private static extern bool GetScrollInfo(nint window, int bar, ref ScrollInfo info);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary>
+    /// Seznam, poznámka a textové pole spolknou kolečko myši, i když samy nemají co posouvat, a panel pod kurzorem se
+    /// zastaví. Kolečko proto dostane panel, jakmile pole v daném směru dál posunout nejde.
+    /// </summary>
+    public static void PassWheel(ScrollableControl panel, Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is ListBox or TextBoxBase)
+                child.MouseWheel += (_, e) =>
+                {
+                    if (child.Parent is UpDownBase { ContainsFocus: true } || Scrolls(child, e.Delta)) return;
+                    if (e is HandledMouseEventArgs handled) handled.Handled = true;
+                    PanelScroll.Wheel(panel, e.Delta);
+                };
+            PassWheel(panel, child);
+        }
+
+        static bool Scrolls(Control control, int delta)
+        {
+            const int Style = -16, VerticalBar = 0x00200000, Vertical = 1, RangePagePosition = 7, VerticalScroll = 0x0115, Top = 6, Bottom = 7;
+            if ((GetWindowLong(control.Handle, Style) & VerticalBar) == 0) return false;
+            var info = new ScrollInfo { Size = Marshal.SizeOf<ScrollInfo>(), Mask = RangePagePosition };
+            if (!GetScrollInfo(control.Handle, Vertical, ref info)) return false;
+            // Seznam počítá rozsah v položkách včetně poslední, poznámka v bodech bez ní.
+            int end = info.Max - Math.Max(info.Page, 1) + (control is ListBox ? 1 : 0);
+            int left = delta > 0 ? info.Position - info.Min : end - info.Position;
+            if (control is ListBox || left <= 0 || left > control.Font.Height) return left > 0;
+            // Poznámka jezdí po celých řádcích a zbytek menší než řádek by kolečkem nedojela nikdy.
+            SendMessage(control.Handle, VerticalScroll, delta > 0 ? Top : Bottom, 0);
+            return false;
+        }
+    }
 
     public static void DrawIcon(Graphics g, UiIcon icon, RectangleF r, Color color, float strokeWidth = 1.5f)
     {
@@ -231,6 +283,13 @@ internal sealed class ToolActionButton : FluentButton
 
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); UpdateWidth(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); UpdateWidth(); }
+
+    /// <summary>Šířka se počítá z textu už pro skutečné měřítko, hromadný přepočet by ji zvětšil podruhé.</summary>
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+    {
+        base.ScaleControl(factor, specified);
+        UpdateWidth();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -472,5 +531,69 @@ internal sealed class PopupHost : ToolStripDropDown
         var t = ControlTokens.For(dark);
         BackColor = t.Panel;
         Renderer = new FluentMenuRenderer(dark, accent);
+    }
+}
+
+/// <summary>
+/// Popisek řádku inspektoru. Výběrové pole si výšku určuje samo podle písma a mřížka o ní neví, proto ji za něj
+/// hlásí popisek; jinak by pole při větším měřítku překrylo další řádek.
+/// </summary>
+internal sealed class FieldLabel : Label
+{
+    private readonly ComboBox? choice;
+
+    public FieldLabel(ComboBox? choice)
+    {
+        this.choice = choice;
+        AutoSize = true;
+    }
+
+    public bool Fits => choice == null || Height >= choice.Height;
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        // Na jeden řádek: při stavbě má sloupec ještě nulovou šířku a zalomený popisek by řádek natrvalo zvýšil.
+        var size = base.GetPreferredSize(Size.Empty);
+        return choice == null ? size : new(size.Width, Math.Max(size.Height, choice.Height));
+    }
+}
+
+/// <summary>
+/// Řada tlačítek v inspektoru, která se zalomí podle skutečné šířky panelu. Samotný FlowLayoutPanel mřížka měří
+/// s užší šířkou, než jakou nakonec dostane, a nechává pod ním prázdné místo.
+/// </summary>
+internal sealed class WrapRow : FlowLayoutPanel
+{
+    public WrapRow() { AutoSize = true; WrapContents = true; }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        int width = Available(this);
+        if (width <= 0) return base.GetPreferredSize(proposedSize);
+        var size = base.GetPreferredSize(new(width, 0));
+        return new(Math.Min(size.Width, width), size.Height);
+    }
+
+    internal static int Available(Control control)
+    {
+        if (control.Parent is not { } parent) return 0;
+        if (parent is not TableLayoutPanel grid) return Available(parent) - parent.Padding.Horizontal;
+        int width = grid.ClientSize.Width - grid.Padding.Horizontal - control.Margin.Horizontal;
+        return grid.GetColumnSpan(control) > 1 ? width : width - (int)Math.Ceiling(grid.ColumnStyles[0].Width);
+    }
+}
+
+/// <summary>
+/// Víceřádkový popisek v inspektoru. Panel oddílu se na výšku ptá bez omezení šířky; obyčejný popisek by ohlásil jediný
+/// řádek a po zalomení by oddíl uřízl konec textu.
+/// </summary>
+internal sealed class WrapLabel : Label
+{
+    public WrapLabel() => AutoSize = true;
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        int width = WrapRow.Available(this);
+        return base.GetPreferredSize(width > 0 ? new(width, 0) : proposedSize);
     }
 }

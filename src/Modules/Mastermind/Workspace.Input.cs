@@ -604,7 +604,7 @@ internal sealed partial class Workspace
         if (key == Keys.F1)
         {
             MessageBox.Show(this,
-                "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako.\n\n" +
+                "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako, Ctrl+PageDown a Ctrl+PageUp další a předchozí mapa, Ctrl+F4 zavřít mapu.\n\n" +
                 "Témata a objekty: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit text, Delete odstranit, mezerník sbalit nebo rozbalit, šipky a Home navigace.\n\n" +
                 "Výběr a schránka: Ctrl+klik přepne výběr, Shift+tažení přidá, Ctrl+Shift+tažení odebere, Ctrl+A vybere vše; Ctrl+C kopíruje, Ctrl+X vyjme, Ctrl+V vloží, Ctrl+D duplikuje.\n\n" +
                 "Zobrazení: kolečko nebo Ctrl+kolečko přiblíží, Ctrl++ / Ctrl+- přiblíží/oddálí, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, Ctrl+B knihovna, Ctrl+I inspektor, Ctrl+G mřížka, F11 nebo Ctrl+Shift+F soustředění.\n\n" +
@@ -637,6 +637,9 @@ internal sealed partial class Workspace
         {
             Finish(); Save(key.HasFlag(Keys.Shift)); return true;
         }
+        if (key == (Keys.Control | Keys.PageDown)) { StepSession(1); return true; }
+        if (key == (Keys.Control | Keys.PageUp)) { StepSession(-1); return true; }
+        if (key == (Keys.Control | Keys.F4)) { CloseSession(active); canvas.Focus(); return true; }
         if (editing != null)
         {
             if (key is (Keys.Control | Keys.B) or (Keys.Control | Keys.I) or (Keys.Control | Keys.G)

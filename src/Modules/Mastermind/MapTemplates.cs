@@ -77,7 +77,15 @@ internal static class MapTemplates
         return CloneWithFreshIdentities(allSheets, fullOptions);
     }
 
-    private static Map CloneWithFreshIdentities(Sheet[] sheets, TemplateExportOptions opt)
+    /// <summary>Nezávislá kopie dokumentu: nové identity, odkazy na sebe sama vedou do kopie, ostatní zůstanou.</summary>
+    public static Map Duplicate(Map source, string locator)
+    {
+        var sheets = source.Sheets.ToArray();
+        return CloneWithFreshIdentities(sheets, new(sheets.Select(s => s.SheetId).ToArray(),
+            IncludeNotes: true, IncludeAttachments: true), (source.DocumentId, locator));
+    }
+
+    private static Map CloneWithFreshIdentities(Sheet[] sheets, TemplateExportOptions opt, (Guid Document, string Locator)? self = null)
     {
         var newDocId = Guid.NewGuid();
         var sheetIdMap = sheets.ToDictionary(s => s.SheetId, _ => Guid.NewGuid());
@@ -97,7 +105,15 @@ internal static class MapTemplates
             {
                 Guid newId = nodeIdMap[n.Id];
                 Guid? newParent = n.ParentId is Guid p && nodeIdMap.TryGetValue(p, out var np) ? np : null;
-                InternalLink? link = RemapTemplateLink(n.InternalLink, sheetIdMap, nodeIdMap);
+                InternalLink? link = RemapTemplateLink(n.InternalLink, sheetIdMap, nodeIdMap) ?? (self == null ? null : n.InternalLink);
+                if (self is { } own && link is { Kind: InternalLinkKind.Document } && link.TargetDocumentId == own.Document)
+                    link = link with
+                    {
+                        TargetDocumentId = newDocId,
+                        DocumentLocator = own.Locator,
+                        TargetSheetId = link.TargetSheetId is Guid sid && sheetIdMap.TryGetValue(sid, out var ns) ? ns : link.TargetSheetId,
+                        TargetNodeId = link.TargetNodeId is Guid nid && nodeIdMap.TryGetValue(nid, out var nn) ? nn : link.TargetNodeId
+                    };
                 var cloned = n with
                 {
                     Id = newId,

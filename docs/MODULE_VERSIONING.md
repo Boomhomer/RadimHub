@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**26. 12. 2026 · [Mastermind 0.7.0](MASTERMIND_0_7_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.6.2 → **0.7.0** (MINOR: více otevřených map, zotavení každé mapy zvlášť, knihovna se skupinami, štítky, archivem, košem a hledáním v obsahu; schéma katalogu 2, starší katalog se převede a jeho kopie zůstane v `library-before-0.7.0`). Formát `.mmind` v6 a verze dat zálohy 1 se nemění. Shell 1.1.0 a ostatní moduly i knihovny zůstávají beze změny verze.
+
 **26. 12. 2026 · [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md)**
 - **Scribe (`RadimHub.PdfConverter`)** **0.1.0** (první vydání modulu pro převod PDF na obrázky; schéma nastavení 1 a payload zálohy 1).
 - **PdfProcessing (`RadimHub.PdfProcessing`)** **0.1.0** (první vydání knihovny nad PDFium).

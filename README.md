@@ -15,7 +15,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
 | Memoir | `Memoir` | 0.2.0 | Poznámkové bloky, stránky a barevné lístky |
-| Mastermind | `Mastermind` | 0.6.2 | Myšlenkové mapy a diagramy |
+| Mastermind | `Mastermind` | 0.7.0 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.0.1 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
@@ -61,8 +61,10 @@ poznámky lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMO
 
 **Mastermind** kreslí myšlenkové mapy a diagramy v sedmi strukturách včetně časové osy,
 Ishikawy a radiálního diagramu. Uzly mohou nést štítky, průběh, poznámky, odkazy a přílohy;
-k dispozici jsou motivy, ikony, šablony a export do PNG a PDF. Mapy ukládá ve formátu `.mmind`.
-[Zadání](docs/MASTERMIND_RH065.md), [styly a šablony](docs/MASTERMIND_0_6_0_PLAN.md)
+k dispozici jsou motivy, ikony, šablony a export do PNG a PDF. Najednou lze otevřít až 8 map,
+knihovna má skupiny, štítky, archiv, koš a hledání v obsahu. Mapy ukládá ve formátu `.mmind`.
+[Zadání](docs/MASTERMIND_RH065.md), [styly a šablony](docs/MASTERMIND_0_6_0_PLAN.md),
+[plán a vydání 0.7](docs/MASTERMIND_0_7_0_PLAN.md)
 
 **Singularity** komprimuje, rozbaluje, prohlíží a ověřuje archivy ZIP a ZIP64 (Store a Deflate)
 nad vlastním enginem `src/RadimHub.ArchiveProcessing`. Čte z místních svazků včetně výměnných

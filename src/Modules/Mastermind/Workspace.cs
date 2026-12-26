@@ -36,8 +36,7 @@ internal sealed partial class Workspace : UserControl
     private Guid? hoveredNode;
     private Guid? dropTargetNode;
     private Relation? hoveredRelation;
-    private History history = new(Map.New());
-    internal Map Document => history.Current;
+    internal Map Document => active.Document;
     private Geometry scene;
     private bool syncing, autoFit = true, darkTheme, showGrid = true, showMinimap = true, focusMode;
     private bool searchBarVisible = false;
@@ -49,6 +48,7 @@ internal sealed partial class Workspace : UserControl
     private float Dpi => DeviceDpi / 96f;
     private Point Middle => new(canvas.Width / 2, canvas.Height / 2);
 
+    private readonly string directory;
     private readonly ManagedMaps managed;
     private readonly WorkspaceLayoutStore layoutStore;
     private WorkspaceLayout layoutPrefs = WorkspaceLayout.Default;
@@ -66,7 +66,9 @@ internal sealed partial class Workspace : UserControl
 
     internal Workspace(string directory, Func<IDisposable>? enterWriter = null, bool frozen = false)
     {
-        recovery = Path.Combine(directory, "recovery.mmind");
+        this.directory = directory;
+        active = NewSession(Map.New(), null, false);
+        sessions.Add(active);
         managed = new(directory);
         layoutStore = new(directory, enterWriter);
         this.enterWriter = enterWriter;
@@ -89,9 +91,10 @@ internal sealed partial class Workspace : UserControl
         innerSplit.First.Controls.Add(centerHost);
         innerSplit.Second.Controls.Add(inspector);
 
-        Controls.AddRange([outerSplit, toolbar]);
+        Controls.AddRange([outerSplit, documentTabs, toolbar]);
 
         BuildToolbar();
+        BuildDocumentTabs();
         BuildCanvasChrome();
         BuildLibrary(left);
         BuildInspector();
@@ -119,10 +122,28 @@ internal sealed partial class Workspace : UserControl
             SyncToolbarState();
             UpdateCanvasChromeStatus();
         };
+        // Rozměry ovladačů jsou zapsané pro 100 %; na větší měřítko je přepočítá WinForms jako u ostatních modulů.
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        PerformAutoScale();
+        SettleSizes(this);
         if (!frozen) ShownRecovery();
         ApplyPanelLayout();
         ActiveControl = canvas;
         RefreshMap(true);
+    }
+
+    /// <summary>
+    /// Tlačítka s velikostí podle textu mají výchozí šířku 112 px a samy se nezúží; po přepočtu měřítka by byla ještě
+    /// širší a do řádku inspektoru by se nevešla. Vrátí se na šířku svého textu.
+    /// </summary>
+    private static void SettleSizes(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Button { AutoSize: true }) child.Width = 0;
+            SettleSizes(child);
+        }
     }
 
     private void BindSplitters()
@@ -161,11 +182,11 @@ internal sealed partial class Workspace : UserControl
             {
                 outerSplit.Panels = RatioSplitPanels.Second;
                 innerSplit.Panels = RatioSplitPanels.First;
-                toolbar.Visible = false;
+                toolbar.Visible = documentTabs.Visible = false;
                 return;
             }
 
-            toolbar.Visible = true;
+            toolbar.Visible = documentTabs.Visible = true;
             bool showLib = layoutPrefs.LibraryOpen;
             bool showInsp = layoutPrefs.InspectorOpen;
 
@@ -355,6 +376,7 @@ internal sealed partial class Workspace : UserControl
         innerSplit.ApplyTheme(t, accent);
         centerHost.BackColor = t.Canvas;
         ApplyToolbarTheme(t, accent);
+        documentTabs.ApplyTheme(t, accent);
         ApplyCanvasChromeTheme(t, accent);
         ApplyLibraryTheme(t);
         ApplyInspectorTheme(t, accent);
@@ -523,8 +545,9 @@ internal sealed partial class Workspace : UserControl
 
     private void UpdateStatus()
     {
-        title.Text = (history.Dirty ? "●  " : "") + (source == null ? "Nová mapa" : Path.GetFileName(source.Path));
+        title.Text = (history.Dirty ? "●  " : "") + (EntryOf(active) is { Title.Length: > 0 } entry ? entry.Title : active.FileName);
         docSubtitle.Text = source == null ? "Neuložená mapa" : (managed.Contains(source.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu");
+        RefreshDocumentTabs();
         UpdateCanvasChromeStatus();
         SyncToolbarState();
     }

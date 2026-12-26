@@ -111,6 +111,7 @@ internal sealed partial class Workspace
         inspectorStack.Controls.AddRange([ctxGraphic, ctxRelation, ctxNodes, ctxCanvas]);
         inspectorScroll.Controls.Add(inspectorStack);
         PanelScroll.Attach(inspectorScroll);
+        UiChrome.PassWheel(inspectorScroll, inspectorStack);
 
         inspector.Controls.Add(inspectorScroll);
         inspector.Controls.Add(inspectorHeader);
@@ -145,6 +146,7 @@ internal sealed partial class Workspace
         grid.ColumnStyles.Add(new(SizeType.Absolute, 88));
         grid.ColumnStyles.Add(new(SizeType.Percent, 100));
 
+        grid.Layout += (_, _) => QueueInspectorLayout();
         container.Controls.Add(grid);
         container.Controls.Add(header);
         if (topDivider) container.Controls.SetChildIndex(grid, 0);
@@ -153,12 +155,53 @@ internal sealed partial class Workspace
         return grid;
     }
 
+    private bool inspectorLayoutQueued;
+
+    /// <summary>
+    /// Výška výběrových polí a zalomení tlačítek se ustálí až uprostřed rozvržení a do vnějších panelů se už
+    /// nepromítne; konec inspektoru by pak nešel odrolovat. Po každé změně se proto zkontroluje a panely, které
+    /// svému obsahu neodpovídají, se přepočítají zevnitř ven.
+    /// </summary>
+    private void QueueInspectorLayout()
+    {
+        if (inspectorLayoutQueued || !IsHandleCreated || Disposing || IsDisposed) return;
+        inspectorLayoutQueued = true;
+        BeginInvoke(() =>
+        {
+            try
+            {
+                // Podruhé kvůli posuvníku, který se může objevit až teď a zúžit obsah.
+                for (int i = 0; i < 3 && !IsDisposed && Settle(inspectorStack); i++) inspectorScroll.PerformLayout();
+            }
+            finally { inspectorLayoutQueued = false; }
+        });
+
+        static bool Settle(Control panel)
+        {
+            bool stale = false;
+            int bottom = 0;
+            foreach (Control child in panel.Controls)
+            {
+                if (!child.Visible) continue;
+                if (child is Panel { AutoSize: true }) stale |= Settle(child);
+                stale |= child.Right > panel.ClientSize.Width || child is FieldLabel { Fits: false };
+                bottom = Math.Max(bottom, child.Bottom);
+            }
+            int spare = panel.ClientSize.Height - panel.Padding.Bottom - bottom;
+            if (!stale && spare >= 0 && spare <= panel.LogicalToDeviceUnits(12)) return false;
+            panel.PerformLayout();
+            return true;
+        }
+    }
+
     private void AddLabeledRow(TableLayoutPanel grid, string label, Control field)
     {
         field.Dock = DockStyle.Fill;
         if (string.IsNullOrEmpty(field.AccessibleName)) field.AccessibleName = label;
         field.Margin = new(0, 2, 0, 3);
-        var name = new Label { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
+        // Při změně výběru z kódu nakreslí Windows zavřené pole samy jako řádek seznamu.
+        if (field is FluentComboBox combo) combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
+        var name = new FieldLabel(field as ComboBox) { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
         grid.Controls.Add(name);
         grid.Controls.Add(field);
     }
@@ -193,7 +236,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(themeGrid, "Paleta větví", canvasPaletteCombo);
 
-        var stylePkgRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 4, 0, 2) };
+        var stylePkgRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 2) };
         var managePalBtn = new FluentButton { Text = "Palety…", AutoSize = true, Height = 28 };
         var clearLocalBtn = new FluentButton { Text = "Obnovit styly listu…", AutoSize = true, Height = 28 };
         var expStyleBtn = new FluentButton { Text = "Export stylů…", AutoSize = true, Height = 28 };
@@ -254,7 +297,7 @@ internal sealed partial class Workspace
 
         // Sheet info section
         var infoGrid = CreateSection(ctxCanvas, "Informace o listu", out _);
-        canvasStatsLabel = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4) };
+        canvasStatsLabel = new WrapLabel { Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4) };
         infoGrid.Controls.Add(canvasStatsLabel);
         infoGrid.SetColumnSpan(canvasStatsLabel, 2);
 
@@ -310,7 +353,7 @@ internal sealed partial class Workspace
             var c = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30 };
             c.Items.AddRange(items);
             c.SelectionChangeCommitted += (_, _) => SetOverride(makeOverride(c.SelectedIndex));
-            styleBindings.Add(s => c.SelectedIndex = Math.Clamp(read(s), 0, items.Length - 1));
+            styleBindings.Add(s => Fill(c, items, Math.Clamp(read(s), 0, items.Length - 1)));
             AddLabeledRow(grid, label, c);
         }
 
@@ -376,7 +419,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(gsGrid, "Rozsah stylu", styleScopeCombo);
 
-        var gsActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 2, 0, 2) };
+        var gsActions = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 2) };
         resetInheritedBtn = new FluentButton { Text = "Obnovit dědění", AutoSize = true, Height = 28 };
         resetInheritedBtn.Click += (_, _) => ResetInheritedStyle();
         var savePresetBtn = new FluentButton { Text = "Uložit preset…", AutoSize = true, Height = 28 };
@@ -391,9 +434,9 @@ internal sealed partial class Workspace
         gsGrid.Controls.Add(gsActions);
         gsGrid.SetColumnSpan(gsActions, 2);
 
-        mixedStyleHint = new Label
+        mixedStyleHint = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 2),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 2),
             Font = new Font("Segoe UI", 8.2f, FontStyle.Italic), Visible = false
         };
         gsGrid.Controls.Add(mixedStyleHint);
@@ -494,9 +537,9 @@ internal sealed partial class Workspace
         branchGrid.Controls.Add(branchLayoutReset);
         branchGrid.SetColumnSpan(branchLayoutReset, 2);
 
-        branchLayoutNote = new Label
+        branchLayoutNote = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4),
             Font = new Font("Segoe UI", 8.5f), Visible = false
         };
         branchGrid.Controls.Add(branchLayoutNote);
@@ -552,13 +595,13 @@ internal sealed partial class Workspace
         AddLabeledRow(contentGrid, "Odkaz", linkPanel);
 
         // Image row with live thumbnail preview + insert/replace/remove
-        var imgContainer = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 2) };
+        var imgContainer = new Panel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new(0, 2, 0, 2) };
         contentPreview = new PictureBox
         {
             Dock = DockStyle.Top, Height = 72, SizeMode = PictureBoxSizeMode.Zoom, Visible = false,
             Margin = new(0, 0, 0, 4), AccessibleName = "Náhled obrázku"
         };
-        var imgButtons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        var imgButtons = new WrapRow { Dock = DockStyle.Top };
         contentImageAdd = new FluentButton { Text = "Vložit…", AutoSize = true, Height = 28 };
         contentImageRemove = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
         contentImageAdd.Click += (_, _) => PickNodeImage();
@@ -623,7 +666,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(grid, "Preset vztahu", relationPresetCombo);
 
-        var relPresetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 4) };
+        var relPresetRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 4) };
         var saveRelPresetBtn = new FluentButton { Text = "Uložit preset…", AutoSize = true, Height = 28 };
         var manageRelPresetsBtn = new FluentButton { Text = "Presety…", AutoSize = true, Height = 28 };
         saveRelPresetBtn.Click += (_, _) => SaveRelationAsPreset();
@@ -812,6 +855,20 @@ internal sealed partial class Workspace
         catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
     }
 
+    /// <summary>
+    /// Položky mění, jen když se liší; zavřené pole se po jejich výměně musí celé překreslit.
+    /// </summary>
+    private static void Fill(FluentComboBox combo, string[] items, int index)
+    {
+        if (!combo.Items.Cast<string>().SequenceEqual(items))
+        {
+            combo.Items.Clear();
+            combo.Items.AddRange(items);
+        }
+        if (combo.SelectedIndex != index) combo.SelectedIndex = index;
+        combo.Invalidate();
+    }
+
     private void SyncInspector()
     {
         if (inspectorHeading == null || canvasBgSwatch == null) return;
@@ -859,10 +916,7 @@ internal sealed partial class Workspace
                 relationWidth.Input.Value = rel.Thickness;
                 relationStroke.SelectedIndex = (int)rel.Stroke;
                 relationArrows.SelectedIndex = (int)rel.Arrows;
-                relationPresetCombo.Items.Clear();
-                relationPresetCombo.Items.Add("Použít preset…");
-                foreach (var rp in AllRelationPresets()) relationPresetCombo.Items.Add(rp.Name);
-                relationPresetCombo.SelectedIndex = 0;
+                Fill(relationPresetCombo, ["Použít preset…", .. AllRelationPresets().Select(p => p.Name)], 0);
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
@@ -884,14 +938,11 @@ internal sealed partial class Workspace
                 canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
-                canvasPaletteCombo.Items.Clear();
-                canvasPaletteCombo.Items.Add("Bez palety větví");
                 var allPalettes = AllPalettes().ToArray();
-                foreach (var pal in allPalettes) canvasPaletteCombo.Items.Add(pal.Name);
                 int palIdx = Document.StyleRules?.Palette == null
                     ? 0
                     : Array.FindIndex(allPalettes, p => p.Name.Equals(Document.StyleRules.Palette.Name, StringComparison.CurrentCultureIgnoreCase)) + 1;
-                canvasPaletteCombo.SelectedIndex = Math.Max(0, palIdx);
+                Fill(canvasPaletteCombo, ["Bez palety větví", .. allPalettes.Select(p => p.Name)], Math.Max(0, palIdx));
                 RefreshInspectorGalleries();
                 contentBoundNodeId = null;
                 contentTextDirty = false;
@@ -916,10 +967,7 @@ internal sealed partial class Workspace
                 nodeIconButton.Text = primaryBox.Node.GraphicIcon != null
                     ? $"Ikona: {primaryBox.Node.GraphicIcon.AccessibleLabel}…"
                     : "Vybrat ikonu…";
-                nodePresetCombo.Items.Clear();
-                nodePresetCombo.Items.Add("Použít preset…");
-                foreach (var pr in AllNodePresets()) nodePresetCombo.Items.Add(pr.Name);
-                nodePresetCombo.SelectedIndex = 0;
+                Fill(nodePresetCombo, ["Použít preset…", .. AllNodePresets().Select(p => p.Name)], 0);
                 styleScopeCombo.SelectedIndex = styleScope switch
                 {
                     StyleEditScope.Branch => 1,
@@ -979,13 +1027,15 @@ internal sealed partial class Workspace
                 if (!multi)
                 {
                     var node = primaryBox.Node;
+                    bool same = contentBoundNodeId == node.Id;
                     contentBoundNodeId = node.Id;
                     contentTextDirty = false;
                     contentIcon.SelectedIndex = Math.Clamp((int)node.Icon, 0, contentIcon.Items.Count - 1);
                     contentPriority.SelectedIndex = Math.Clamp(node.Priority, 0, contentPriority.Items.Count - 1);
                     contentDone.SelectedIndex = node.Done switch { true => 2, false => 1, null => 0 };
-                    contentNote.LoadNote(node.Note, node.RichNote);
-                    if (contentLink.Text != node.Link) contentLink.Text = node.Link;
+                    contentNote.LoadNote(node.Note, node.RichNote, same);
+                    // Mapa má odkaz bez krajních mezer; právě psaná mezera by jinak zmizela a kurzor skočil na začátek.
+                    if (contentLink.Text != node.Link && !(same && contentLink.Text.Trim() == node.Link)) contentLink.Text = node.Link;
                     contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(node.Link);
                     UpdateImagePreview(node.Picture);
                 }
@@ -1036,7 +1086,7 @@ internal sealed partial class Workspace
         inspectorScroll.BackColor = tokens.Panel;
         inspectorStack.BackColor = tokens.Panel;
         canvasStatsLabel.ForeColor = tokens.Muted;
-        contentNote.ApplyTheme(tokens, accent);
+        contentNote.ApplyTheme(tokens, accent, darkTheme);
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
         foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
         foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);

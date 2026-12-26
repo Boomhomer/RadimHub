@@ -428,7 +428,7 @@ internal static partial class MastermindTests
                 }
                 Key(Keys.Escape);
                 Check(marqueeSelection.SetEquals(originalSelection));
-                Check(!((History)type.GetField("history", fields)!.GetValue(workspace)!).CanUndo);
+                Check(!((History)type.GetProperty("history", fields)!.GetValue(workspace)!).CanUndo);
             }
         }
         workspace.LoadMap(Geometry.Switch(map, Structure.Tree), null, false);
@@ -656,9 +656,11 @@ internal static partial class MastermindTests
         workspace.ToggleFocusMode();
         Application.DoEvents();
         Capture(form, Path.Combine(folder, "FocusMode.png"));
-        Key(Keys.Escape);
+        // Escape postupně schová plovoucí paletu a hledání (po něm se paleta vrátí), teprve potom ukončí soustředění.
+        var toolbar = Children(workspace).Single(c => c.AccessibleName == "Nástrojová lišta Mastermindu");
+        for (int i = 0; i < 5 && !toolbar.Visible; i++) Key(Keys.Escape);
         Application.DoEvents();
-        Check(workspace.CurrentLayoutPreferences.InspectorOpen);
+        Check(toolbar.Visible && workspace.CurrentLayoutPreferences.InspectorOpen);
 
         // Workspace layout persistence across restart (workspace.json) + corrupted file protection
         workspace.ToggleLibraryPanel();
@@ -682,9 +684,9 @@ internal static partial class MastermindTests
             reopened.BeginInvoke(() =>
             {
                 var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Knihovna map");
-                Children(modal).OfType<TextBox>().Single().Text = "horách";
-                Children(modal).OfType<ComboBox>().Single().SelectedIndex = 2;
-                Check(Children(modal).OfType<ListBox>().Single().Items.Count == 1);
+                var groups = Children(modal).OfType<ListBox>().Single();
+                groups.SelectedIndex = groups.Items.Cast<object>().ToList().FindIndex(i => i.ToString() == "Výlety (1)");
+                Check(Children(modal).OfType<MapBrowser>().Single().Cards.Count == 1);
                 using var shot = new Bitmap(modal.Width, modal.Height);
                 modal.DrawToBitmap(shot, new(Point.Empty, shot.Size));
                 shot.Save(Path.Combine(folder, "Knihovna.png"));
@@ -733,10 +735,11 @@ internal static partial class MastermindTests
         Key(Keys.Control | Keys.A);
         var size = Children(workspace).OfType<NumericUpDown>().Single(n => n.AccessibleName == "Velikost");
         size.Value = 29;
-        Check(workspace.Document.Nodes.All(n => n.Style.Size == 29));
+        bool Sized(int value) => StyleResolver.ResolveSheet(workspace.Document.Active).Values.All(s => s.Size == value);
+        Check(Sized(29));
         Check(module.TryFreezeForRestore() == null);
         Key(Keys.Control | Keys.Z);
-        Check(workspace.Document.Nodes[0].Style.Size == 24);
+        Check(!Sized(29) && workspace.Document.Nodes[0].Style.Size == 24);
         Key(Keys.Control | Keys.Y);
         var copy = Path.Combine(new HubPaths(root).ModuleDirectory("Mastermind"),"recovery.mmind");
         Directory.CreateDirectory(copy);
