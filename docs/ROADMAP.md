@@ -666,7 +666,7 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 | 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
 | 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód vznikne ve VS Code). Přijde před Memoirem 0.3.0 a Cookbookem; Memoir 0.2.0, Mastermind 0.7.0 a Scribe na něj nečekají. 
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód vzniká v cloudovém vlákně). Přijde před Memoirem 0.3.0 a Cookbookem; Memoir 0.2.0, Mastermind 0.7.0 a Scribe na něj nečekají. 
 
 ### Memoir – nápady (26. 12. 2026)
 
