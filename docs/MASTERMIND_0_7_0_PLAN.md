@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná na PC, testy na Windows při 100 % PASS, v běžící aplikaci zatím neověřená |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná v `9d277ff`, v běžící aplikaci PASS při 100 % i 150 %. **Nová chyba 11: kurzor v Poznámce při psaní skočí na začátek, neopravená** |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -423,7 +423,25 @@ Ruční kontrola nového zkušebního sestavení z `0d9393b`, maximalizované ok
 | `--mastermind-gs` | PASS 5/5 |
 | `--mastermind-nc` | PASS 6/6 |
 
-NOT RUN: skutečné kolečko myši v běžící zkušební aplikaci a `--mastermind-dm` při 150 % na Windows. `--mastermind-backup` se neopakoval, oprava se dat netýká.
+`--mastermind-backup` se neopakoval, oprava se dat netýká.
+
+Ověření `9d277ff` myší v běžící zkušební aplikaci, 100 % ve světlém motivu a 150 % v tmavém:
+
+| Kontrola | Výsledek |
+|---|---|
+| Kolečko s myší nad poli shora až na konec inspektoru, 3 kola při každém měřítku | PASS, jednou s už popsanou krátkou pauzou |
+| Prázdná Poznámka a prázdný seznam předají kolečko inspektoru | PASS |
+| Dlouhá poznámka a pět štítků: nejdřív se posunou samy, na kraji předají kolečko, dolů i nahoru | PASS |
+| `--mastermind-dm` při 150 % | PASS 7/7 |
+
+**Chyba 11 (nová, závažná): kurzor v Poznámce při psaní skočí na začátek a text se zpřehází.**
+- Postup: vyber téma, klikni v inspektoru do pole Poznámka a piš souvisle déle než 5 sekund.
+- Očekávání: text přibývá tam, kde je kurzor.
+- Skutečnost: po automatickém uložení zotavovací kopie, 5 sekund po první změně, je kurzor na začátku. Další text se vloží před už napsaný. V aplikaci tak poznámka psaná od „r1“ začínala při 150 % textem „17“ a při 100 % textem „r19“. Dočasný test to potvrdil: „prvni “, uložení kopie a „druhy“ dá „druhyprvni “.
+- Příčina: `WriteDraft` uloží rozepsanou poznámku do mapy, inspektor se obnoví a `RichNoteEditor.LoadNote` text načte znovu s kurzorem na začátku.
+- Stejné volání je i v `main`, chyba tedy nejspíš existuje i ve vydané verzi 0.6.2; tam se nezkoušela.
+
+**Vzhled, drobné:** posuvník plné Poznámky a seznamu štítků je v tmavém motivu bílý.
 
 **Posouzení krátké pauzy:** vydání nebrání. Zotavovací kopie se zapisuje v hlavním vlákně i s čekáním na disk stejně jako v 0.6.2 a 0.7.0 píše jen mapy, které se od poslední kopie změnily. Zápis na pozadí by měnil pořadí ukládání a ochranu dat, proto patří do samostatné etapy; při vydání se zapíše do ROADMAP.
 
@@ -488,4 +506,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** závěrečná kontrola na Windows podle oddílu „Závěrečná kontrola před vydáním“; potom rozhodne Radim o nezávislém review, sloučení a vydání. `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** opravit chybu 11 a rozhodnout o bílých posuvnících; potom dokončit oddíl „Závěrečná kontrola před vydáním“ (zbývá plná regrese, body 3 a 4). O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
