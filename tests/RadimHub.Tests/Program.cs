@@ -327,6 +327,13 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             SingularityTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args.Contains("--scribe"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ScribeTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
         else if (args.Contains("--archivist"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

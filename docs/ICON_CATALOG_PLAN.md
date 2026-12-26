@@ -1,7 +1,7 @@
 # Společný katalog ikon – plán
 
 **Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).**
-**Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
+**Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.4.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
 ## 1. Cíl
@@ -83,7 +83,7 @@ Další ikony v kódu, každá sada zvlášť: `HubIcon` v Shellu, `UiIcon` v Pa
 | IK-C – Mastermind | nová kresba lišty podle návrhu, 48 ikon z katalogu | po sloučení Mastermindu 0.7.0, aby se úpravy nekřížily |
 | IK-D – vaření | kresby druhé dávky; do kódu jdou společně s IK-B | kresby schváleny 26. 12. 2026 |
 
-Memoir 0.3.0 i obrazovky Cookbooku čekají na IK-B. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
+Memoir 0.4.0 i obrazovky Cookbooku čekají na IK-B. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
 
 IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `main` samostatně. Navržená verze Controls je 0.7.0 (MINOR). Verze modulů se zvyšuje až s vydáním, které ikony použije.
 
@@ -111,7 +111,7 @@ Schváleno: katalog se všemi 151 ikonami ve sdílené knihovně, na vlastní v�
 ### Než začneš
 
 1. Přečti `AGENTS.md`, tento plán a [data kreseb](ICON_CATALOG_DATA.md).
-2. Na PC smí běžet jen jeden úkol. Pokud je rozdělaný Mastermind 0.7.0 nebo Memoir 0.2.0, nejdřív ho dokonči nebo bezpečně ulož commitem a pushem na jeho větev. Katalog nespěchá, čeká na něj až Memoir 0.3.0 a obrazovky Cookbooku.
+2. Na PC smí běžet jen jeden úkol. Pokud je rozdělaný Mastermind 0.7.0 nebo Memoir 0.2.0, nejdřív ho dokonči nebo bezpečně ulož commitem a pushem na jeho větev. Katalog nespěchá, čeká na něj až Memoir 0.4.0 a obrazovky Cookbooku.
 3. Zkontroluj `git status` a stav vzdáleného `main` a z aktuálního `main` založ větev `feature/icon-catalog`.
 
 ### Co udělat

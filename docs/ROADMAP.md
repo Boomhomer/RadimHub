@@ -2,12 +2,11 @@
 
 ## Aktuální stav 26. 12. 2026
 
-**V `main` a vydáno:** RadimNexus – Shell 1.0.1, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md), Mastermind 0.6.2, Singularity 1.0.1 a [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.1.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md), Mastermind 0.6.2, Singularity 1.0.1, [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md) a [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
 | [Mastermind 0.7.0](MASTERMIND_0_7_0_PLAN.md) | rozpracováno v cloudu na `claude/project-thread-p1hsv5`, nesloučeno | dokončení a rozhodnutí Radima o sloučení |
-| [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md) | PDF-A a PDF-B sloučeny, PDF-C schválen | PDF-C na PC, větev `feature/scribe-module` |
 | [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-B sloučen, Controls 0.7.0 | IK-C po sloučení Mastermindu 0.7.0, s novým souhlasem |
 | [Cookbook 0.1.0](COOKBOOK_0_1_0_PLAN.md) | plán a artwork schváleny, kód nezahájen | CB-A na pokyn Radima |
 
@@ -114,8 +113,8 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Vydáno 0.10.1 + ImageProcessing 0.4.0 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md), [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01, kapacitní limity, sdílený `ImageRuntime` a `StartTracked` uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
-| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující návrhové etapy 0.3.0–0.5.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
-| Scribe | [0.1.0](SCRIBE_0_1_0_PLAN.md) rozpracováno: PDF-A a PDF-B sloučeny 26. 12. 2026, PDF-C (modul v aplikaci) schválen | Probíhá, první verze 4–5/10 |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující 0.2.1 (schváleno) a návrhové etapy 0.3.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
+| Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, sloučeno do `main` | Další rozšíření (RH-035 až RH-037) dle backlogu, další etapa nezahájena |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno 0.6.2**; [0.7.0](MASTERMIND_0_7_0_PLAN.md) rozpracováno na `claude/project-thread-p1hsv5`, nesloučeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 Store & Deflate + `StartTracked` a bezpečný shutdown, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md), [PLAT](PLATFORM_MODERNIZATION.md) | **RELEASED 1.0.1** (ArchiveProcessing 1.0.0); další formáty odloženy |
@@ -139,7 +138,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. |
 | 3 | S-A až S-D | [Modernizace platformy](PLATFORM_MODERNIZATION.md) (RH-010, PLAT). **Dokončeno a vydáno 25. 12. 2026 jako Shell 1.0.0**: životní cyklus Shellu, úlohy, diagnostika, data a obnovitelnost, kvalifikace. S-C (sdílené obrázky, stahování a pojmenování) a `PLAT-F10` zůstávají `DEFER` |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
-| 5 | PDF-A až PDF-C | [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md): prototyp PDF-A a knihovna PDF-B sloučeny 26. 12. 2026, PDF-C (modul, UI a kvalifikace) schválen |
+| 5 | PDF-A až PDF-C | [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md): prototyp PDF-A, knihovna PDF-B a modul PDF-C. Hotovo, vydáno 26. 12. 2026 se Shellem 1.1.0 |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
 | 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky). Hotovo, vydáno 20. 12. 2026 jako Singularity 1.0.0 |
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
@@ -370,14 +369,14 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 ### Scribe (PDF Converter)
 | ID | Požadavek | Stav |
 | --- | --- | --- |
-| RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Rozpracováno: knihovna hotová (PDF-B), modul v PDF-C |
-| RH-008 | Samostatné PDF profily | Společný základ profilů hotový v RH-050, PDF profily vzniknou v PDF-C |
+| RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Hotovo, vydáno ve Scribe 0.1.0 |
+| RH-008 | Samostatné PDF profily | Hotovo, vydáno ve Scribe 0.1.0 nad společným základem z RH-050 |
 | RH-035 | Extrakce vložených obrázků (odlišit od renderování stránky) | Pozdější rozšíření |
 | RH-036 | Obrázky → PDF | Pozdější rozšíření |
 | RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
 | RH-038 | Extrakce textu a OCR | Odloženo |
 
-[Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je schválený. PDF-A (ověření PDFium) a PDF-B (knihovna `RadimHub.PdfProcessing`) jsou od 26. 12. 2026 v `main`, PDF-C (modul v aplikaci) je schválený pro agenta na PC. Kompletní regrese proběhne jednou před vydáním (R6).
+[První verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je vydaná 26. 12. 2026 a sloučená do `main`: PDF-A (ověření PDFium), PDF-B (knihovna `RadimHub.PdfProcessing`) a PDF-C (modul v aplikaci). Kompletní regrese proběhla jednou před vydáním (R6).
 
 První verze: dávka PDF, JPEG RGB 200 DPI, kvalita 90 jako výchozí hodnota profilu, progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, záznam a otevření výstupu. Původní Python skript není podkladem ani měřítkem (R1). Vykresluje PDFium přímo v aplikaci (R4), bitmapy ukládá ImageProcessing beze změny. Podrobnosti a výsledky jsou v plánu.
 
@@ -673,24 +672,26 @@ Obrázky a přílohy, kreslení a ruční poznámky, tabulky, checklisty, odkazy
 
 Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → SPB-V2-CLEANUP → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
 
-### Memoir – produktový plán 0.2.0–0.5.0 (25. 12. 2026)
+### Memoir – produktový plán 0.2.0–0.6.0 (25. 12. 2026, přečíslováno 26. 12. 2026)
 
 Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje dalších etap. Aktuální vydání je 0.2.0 (26. 12. 2026). Každá etapa navazuje na skutečně vydaný předchozí stav.
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
-| 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy, počítadlo už v 0.2.0. Návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
-| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
-| 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
-| 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
+| 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **rozsah schválen 26. 12. 2026**, neprogramováno ([plán](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
+| 0.3.0 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. Číslo schváleno 26. 12. 2026, podrobný rozsah zatím ne | neodhadnuto |
+| 0.4.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
+| 0.5.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_5_0_PLAN.md)) | 6/10 |
+| 0.6.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_6_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.3.0 a Cookbookem; Mastermind 0.7.0 a Scribe na něj nečekají.
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.4.0 a Cookbookem; Mastermind 0.7.0 a Scribe na něj nečekají.
 
 ### Memoir – nápady (26. 12. 2026)
 
 Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 
+- Drobnosti z review 0.2.0 (26. 12. 2026): pořadí stránek v datech podle stromu (ovlivňuje pořadí hledání a připnutých poznámek), sbalená větev s otevřenou stránkou zůstane sbalená i po startu, Znovu nevrátí prázdnou položku checklistu, menší paměť historie změn.
 - Přehled nedokončených úkolů: všechny nezaškrtnuté položky ze všech stránek na jednom místě, kliknutí otevře poznámku.
 - Rychlá poznámka a Schránka: klávesová zkratka odkudkoli ve Windows uloží text na stránku Schránka. Pravděpodobně vyžaduje malý zásah do Shellu.
 - Lístek na ploše: poznámka jako malé okno nad ostatními.

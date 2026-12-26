@@ -10,6 +10,8 @@ using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir;
+using RadimHub.Modules.PdfConverter;
+using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -42,6 +44,7 @@ internal sealed class ShellComposition
         Startup = RecoveryStartup.Start(Lifecycle, () => new object()).Result;
         ImageConverter = new ImageConverterServices(paths.ModuleDirectory(BackupComponentIds.ImageConverter), Lifecycle.EnterWriter);
         ArchiveTool = new ArchiveToolServices(paths.ModuleDirectory(ArchiveToolModule.Id), Lifecycle.EnterWriter);
+        Scribe = new ScribeServices(paths.ModuleDirectory(ScribeServices.ComponentId), Lifecycle.EnterWriter);
     }
 
     public HubPaths Paths { get; }
@@ -51,6 +54,7 @@ internal sealed class ShellComposition
     public RestoreResult Startup { get; }
     public ImageConverterServices ImageConverter { get; }
     public ArchiveToolServices ArchiveTool { get; }
+    public ScribeServices Scribe { get; }
     public XmlBackupApprovalStore XmlApproval { get; }
     public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
     private BackupScheduleStore? _schedule;
@@ -114,7 +118,8 @@ internal sealed class ShellComposition
         var archiveTool = new ArchiveToolModule(ArchiveTool, RecoveryStartup.LocalRoot(Paths));
         // AR-04: Heritage (ID Archivist). AR-07A: its catalogues are a component of Backup V2, the originals are not.
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist], Paths, Tasks);
+        var scribe = new ScribeModule(Scribe);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -146,7 +151,10 @@ internal sealed class ShellComposition
             new(ArchivistModule.Id, true,
                 "Heritage má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
                 "nechte dokončit a obnovu spusťte znovu.",
-                () => Hold(archivist.TryFreezeForRestore()))
+                () => Hold(archivist.TryFreezeForRestore())),
+            new(ScribeModule.Id, true,
+                "Scribe právě převádí PDF. Nechte převod dokončit nebo ho zrušte a obnovu spusťte znovu.",
+                () => Hold(scribe.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -190,7 +198,7 @@ internal sealed class ShellComposition
                 return new BackupReading(managed.Status, managed.Verified);
             });
         scheduler.Changed += homeSources.NotifyBackups;
-        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool), homeSources,
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool, Scribe), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
         form.ShutdownPlan = CreateShutdownPlan(form, image, xml, kalendar, memoir, mastermind, archiveTool, archivist);
         editors.Attach(form);
