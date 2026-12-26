@@ -10,7 +10,8 @@ namespace RadimHub.Modules.PdfConverter.UI;
 /// <summary>Colours of the module in one theme; high contrast takes the colours of the system.</summary>
 internal sealed record ScribeLook(bool Dark)
 {
-    public static bool Contrast => SystemInformation.HighContrast;
+    internal static bool? ContrastForTests { get; set; }
+    public static bool Contrast => ContrastForTests ?? SystemInformation.HighContrast;
     public ControlTokens Tokens { get; } = Contrast
         ? new(SystemColors.Window, SystemColors.Window, SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText, SystemColors.WindowText, SystemColors.WindowText)
         : ControlTokens.For(Dark);
@@ -219,9 +220,12 @@ internal sealed class PdfTable : Control
         var area = new Rectangle(1, HeaderHeight, Math.Max(0, Width - 2), Math.Max(0, Height - HeaderHeight - Below));
         // Narrower columns first, then the list: the native list keeps a horizontal scroll bar that appeared in between.
         if (area.Width < _rows.Width || area.Height < _rows.Height) _rows.Arrange(area.Size);
+        // A scrolled native list that grows leaves its rows below or outside the view, so it grows from the top.
+        int top = area.Height > _rows.Height ? _rows.ScrollToTop() : 0;
         _rows.Bounds = area;
         _hint.Bounds = area;
         _rows.Arrange(area.Size);
+        if (top > 0) _rows.EnsureVisible(Math.Min(_rows.Items.Count, top + area.Height / _rows.RowHeight) - 1);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -246,7 +250,7 @@ internal sealed class PdfTable : Control
         private readonly PdfTable _table;
         // The row height of the details view comes from the small image list.
         private readonly ImageList _metrics = new();
-        private bool _arranging;
+        private bool _arranging, _filled; // filled: the native list exists and has its rows, also after it was created again
 
         public Rows(PdfTable table)
         {
@@ -265,10 +269,18 @@ internal sealed class PdfTable : Control
         }
 
         /// <summary>The native row is a pixel higher than its image, so the real one is asked when it exists.</summary>
-        public int RowHeight => IsHandleCreated && Items.Count > 0 ? GetItemRect(0).Height : _metrics.ImageSize.Height + 1;
+        public int RowHeight => _filled && Items.Count > 0 ? GetItemRect(0).Height : _metrics.ImageSize.Height + 1;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool ShowScrollBar(nint window, int bar, bool show);
+
+        /// <summary>Returns the row that was the first one in view.</summary>
+        internal int ScrollToTop()
+        {
+            int top = _filled && Items.Count > 0 ? TopItem?.Index ?? 0 : 0;
+            if (top > 0) EnsureVisible(0);
+            return top;
+        }
 
         internal static Rectangle Cell(Control owner, Rectangle bounds)
         {
@@ -279,9 +291,12 @@ internal sealed class PdfTable : Control
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            _filled = true;
             _table._look.ScrollBars(this);
             Measure();
         }
+
+        protected override void OnHandleDestroyed(EventArgs e) { _filled = false; base.OnHandleDestroyed(e); }
 
         protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); Measure(); }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Measure(); }

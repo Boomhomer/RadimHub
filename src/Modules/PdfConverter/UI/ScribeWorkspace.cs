@@ -45,6 +45,7 @@ internal sealed partial class ScribeWorkspace : UserControl
     private readonly PdfTable _table = new();
     private readonly ScribeProgress _progress = new() { Visible = false };
     private readonly Label _status = Line("ScribeStatus", "");
+    private readonly ToolTip _tips = new(); // the own tip of a label does not show for a text on two lines
     private readonly ContextMenuStrip _addMenu = new(), _changeMenu = new();
     private readonly ToolStripMenuItem _nextToFirst, _chosen;
     private string? _outputDirectory; // null: next to the first PDF
@@ -93,6 +94,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _open.Click += (_, _) => _ = OpenOutputAsync();
         _clear.Click += (_, _) => Remove([.. _items]);
         _table.List.KeyDown += OnListKeyDown;
+        foreach (var label in (Label[])[_output, _status]) label.TextChanged += (_, _) => _tips.SetToolTip(label, label.Text);
         _profile.SelectedIndexChanged += (_, _) => { if (!_syncing) SelectProfile(((ProfileChoice)_profile.SelectedItem!).Id); };
         _dpi.TextChanged += (_, _) => FieldsChanged();
         _quality.TextChanged += (_, _) => FieldsChanged();
@@ -431,6 +433,8 @@ internal sealed partial class ScribeWorkspace : UserControl
         if (problem is not null && !IsDisposed) ShowStatus(problem, true);
     }
 
+    internal string Tip(Control control) => _tips.GetToolTip(control) ?? "";
+
     // ---- State -------------------------------------------------------------------------------------------------------
 
     private void ItemsChanged()
@@ -481,6 +485,7 @@ internal sealed partial class ScribeWorkspace : UserControl
             CancelBatch();
             _timer.Dispose();
             _backdrop.Dispose();
+            _tips.Dispose();
             _addMenu.Dispose();
             _changeMenu.Dispose();
         }

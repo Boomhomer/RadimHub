@@ -1050,7 +1050,7 @@ internal static partial class RadimNexusTests
     /// The application is system DPI aware, so every control takes the DPI of the system at its start. Replacing that value
     /// makes metrics, automatic scaling and text of TextRenderer real; native text is scaled by <see cref="ScaleNative"/>.
     /// </summary>
-    private sealed class ScaledSystem : IDisposable
+    internal sealed class ScaledSystem : IDisposable
     {
         private static readonly System.Reflection.FieldInfo Field = new[] { typeof(Control).Assembly }
             .Concat(typeof(Control).Assembly.GetReferencedAssemblies().Select(System.Reflection.Assembly.Load))

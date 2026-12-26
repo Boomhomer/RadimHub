@@ -23,6 +23,8 @@ internal static partial class ScribeTests
         run("Scribe: a running batch blocks the tab and a restore; closing the application ends it safely", CloseWhileRunning);
         run("Scribe: profiles in the window (validation, save as, save changes, changes from Settings)", ProfilesInWindow);
         run("Scribe: layout at common and minimum size", () => Layout(screenshots));
+        run("Scribe: layout at 150 % scale", () => ScaledLayout(screenshots));
+        run("Scribe: own controls use system colours in high contrast (emulated)", () => Contrast(screenshots));
     }
 
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Pdf", name + ".pdf");
@@ -95,8 +97,9 @@ internal static partial class ScribeTests
         Check(view.Items.Select(i => i.Pages).SequenceEqual([3, 0, 0, 20, 1]) && view.Items[1] is { Failed: true, Error: { } password } &&
             password.Contains("chráněné heslem") && view.Items[2].Failed, "page counts and early errors");
         var list = Named<ListView>(view, "ScribeFiles");
-        Check(list.Items[3].SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text).SequenceEqual(["d-návod.pdf", "20", "Čeká", ""]), "row text");
-        Check(Named<Label>(view, "ScribeOutput").Text == Path.Combine(input, "Scribe_<datum a čas>"), "planned output");
+        Check(list.Items[1].ToolTipText.Contains(view.Items[1].Error!) && list.Items[3].SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text).SequenceEqual(["d-návod.pdf", "20", "Čeká", ""]), "row text");
+        var shown = Named<Label>(view, "ScribeOutput");
+        Check(shown.Text == Path.Combine(input, "Scribe_<datum a čas>") && view.Tip(shown) == shown.Text, "planned output");
 
         Convert(view);
         string output = view.LastFolder!;
@@ -327,9 +330,77 @@ internal static partial class ScribeTests
         Named<FluentTextBox>(view, "ScribeDpi").Text = "200";
         Convert(view);
         Both("done");
+        // A batch in the small window scrolls the list; the rows have to come back when the window grows.
+        form.Size = new(840, 600); Application.DoEvents();
+        Named<FluentTextBox>(view, "ScribeDpi").Text = "36";
+        Convert(view);
+        Inside(view, "a scrolled list");
+        foreach (var size in new[] { new Size(1280, 860), new Size(840, 600), new Size(1000, 700), new Size(1280, 860) })
+        {
+            form.Size = size; Application.DoEvents();
+            Inside(view, "after scrolling " + size);
+        }
+        Shot(form, screenshots, "scribe-enlarged-light");
         Named<FluentTextBox>(view, "ScribeDpi").Text = "20";
         form.Size = new(1280, 860);
         Shot(form, screenshots, "scribe-invalid-light");
+    }
+
+    private static string[] Mixed(string root) => Copies(Path.Combine(root, "Štítky"), ("stitek", "lednice-EL-2041"), ("stitek_2", "mycka-DW-88"),
+        ("heslo", "smlouva-heslo"), ("dvacet-stran", "pracka-WM-700"), ("stitek", "trouba-OV-12"), ("stitek_2", "televize-QX-55"));
+
+    private static void ScaledLayout(string? screenshots)
+    {
+        using var scale = new RadimNexusTests.ScaledSystem(1.5f);
+        using var temp = new TestDirectory();
+        using var session = new Session(temp.Root, new(1920, 1290));
+        var form = session.Form;
+        var view = Open(session);
+        Check(view.DeviceDpi == 144, "scale of the window");
+        void Both(string state)
+        {
+            foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+                foreach (var size in new[] { new Size(1920, 1290), new Size(1260, 900) })
+                {
+                    form.SetTheme(theme); form.Size = size; form.PerformLayout(); Application.DoEvents();
+                    Inside(view, state + " 150 % " + size);
+                    Shot(form, screenshots, $"scribe150-{state}-{theme}-{size.Width}".ToLowerInvariant());
+                }
+        }
+        Both("empty");
+        Add(view, Mixed(temp.Root));
+        Convert(view);
+        Both("done");
+        Named<FluentTextBox>(view, "ScribeDpi").Text = "20";
+        form.Size = new(1920, 1290); Application.DoEvents();
+        Shot(form, screenshots, "scribe150-invalid-light");
+    }
+
+    private static void Contrast(string? screenshots)
+    {
+        using var temp = new TestDirectory();
+        try
+        {
+            ScribeLook.ContrastForTests = true;
+            using var session = new Session(temp.Root);
+            var view = Open(session);
+            Add(view, Mixed(temp.Root));
+            Convert(view);
+            foreach (var size in new[] { new Size(1280, 860), new Size(840, 600) })
+            {
+                session.Form.Size = size; session.Form.PerformLayout(); Application.DoEvents();
+                Inside(view, "contrast " + size);
+                Shot(session.Form, screenshots, $"scribe-kontrast-{size.Width}");
+            }
+            var list = Named<ListView>(view, "ScribeFiles");
+            // The native list is created again with its rows, as when Windows changes the theme.
+            typeof(Control).GetMethod("RecreateHandle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(list, null);
+            session.Form.Size = new(1280, 860); Application.DoEvents();
+            Inside(view, "a list created again");
+            Check(list.BackColor.IsSystemColor && list.ForeColor.IsSystemColor && Named<Label>(view, "ScribeStatus").ForeColor.IsSystemColor &&
+                Named<Label>(view, "ScribeOutput").ForeColor.IsSystemColor, "a fixed colour in high contrast");
+        }
+        finally { ScribeLook.ContrastForTests = null; }
     }
 
     /// <summary>No control of the main area overlaps another one or leaves the area, and no button text is cut.</summary>
@@ -340,8 +411,10 @@ internal static partial class ScribeTests
         var list = Named<ListView>(view, "ScribeFiles");
         int rows = list.Items.Count * (list.Items.Count > 0 ? list.GetItemRect(0).Height : 0);
         Check(list.Columns.Cast<ColumnHeader>().Sum(c => c.Width) <= list.ClientSize.Width && (GetWindowLong(list.Handle, -16) & 0x100000) == 0, "horizontal scroll bar at " + state);
+        int first = list.Items.Count > 0 ? list.GetItemRect(0).Y : 0;
+        Check(first <= 0 && (first == 0 || rows > list.Height), $"the rows start at {first} at " + state);
         Check(rows <= list.Height || rows > 0 && list.Height % list.GetItemRect(0).Height == 0, "a cut row at " + state);
-        Check(rows <= list.Height || view.FindForm()!.Height < 860, "a needless scroll bar at " + state);
+        Check(rows <= list.Height || view.FindForm()!.Height < 860 * view.DeviceDpi / 96, "a needless scroll bar at " + state);
         foreach (var control in controls)
         {
             Check(area.ClientRectangle.Contains(control.Bounds) || control is Label && control.Text.Length == 0, $"{control.Name} outside at {state}: {control.Bounds} in {area.ClientSize}");
