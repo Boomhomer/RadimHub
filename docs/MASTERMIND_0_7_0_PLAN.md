@@ -1,7 +1,7 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0, téhož dne oprava 0.7.1, obojí sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
+**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0, téhož dne opravy 0.7.1 a 0.7.2, vše sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
 **Základ:** vydaný Mastermind 0.6.2 (`main` `4d0aa1a`), `.mmind` v6.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -603,5 +603,23 @@ Kontrola na Windows 26. 12. 2026 na `3921336` při 100 %. Sloučení a vydání 
 | Vydaná verze: MM-DM-07 a `--settings-modernization` | PASS 1/1 a 9/9 |
 | Vydání Mastermind 0.7.1, `main` a `artifacts/current` | HOTOVO 26. 12. 2026 (`ede8e4d`), soubory se shodují se sestavením |
 | Spuštění vydané aplikace s ostrým profilem | NOT RUN |
+
+### Oprava pomalého otevření (26. 12. 2026)
+
+Radim hlásil pomalý start Mastermindu a schválil opravu na větvi `feature/mastermind-start`, potom i sloučení a vydání jako 0.7.2. Plná regrese není součástí.
+
+- **Příčina:** při skládání okna každý přidaný prvek a každá změna poměru panelů znovu rozmístily celý inspektor. Oprava oříznutých textů při 150 % v 0.7.0 přidala úpravu šířky tlačítek po jednom (`SettleSizes`), sama trvala asi 2,4 s. Počet map ani překlad kódu za běhu na čas podstatný vliv nemají.
+- **Oprava, jen v Mastermindu:** `LayoutHold` pozastaví rozmístění po dobu skládání okna a potom ho provede jednou zevnitř ven. `ApplyPanelLayout` mění poměry panelů najednou.
+
+| Kontrola na Windows | Výsledek |
+|---|---|
+| Otevření modulu s prázdnou knihovnou, 100 %, 3 střídavá spuštění | 0.7.1: 7,8 až 8,9 s; s opravou 3,3 až 4,3 s |
+| Totéž při 150 %, 2 spuštění | 0.7.1: 7,8 a 8,5 s; s opravou 3,2 a 3,6 s |
+| Poloha všech viditelných prvků proti 0.7.1, 100 % i 150 %, vybrané téma i prázdné plátno | PASS, beze změny |
+| Snímky obrazovky celého modulu proti 0.7.1, tmavý motiv, inspektor nahoře, uprostřed a na konci, 100 % i 150 % | PASS, 12 dvojic shodných do bodu |
+| `--mastermind-dm` 9/9, `--mastermind` 4/4, `-gs` 5/5, `-nc` 6/6, `-ds` 6/6, `-gs-rf` 4/4, `--plat-sb3` 7/7, při 100 % | PASS |
+| `--mastermind-dm` při 150 %: dialog knihovny, MM-DM-06 a MM-DM-07 | PASS 3/3 |
+
+Časy jsou z malého měřicího programu nad knihovnami aplikace, ne z celého RadimHubu. NOT RUN: měření v celé aplikaci a s ostrým profilem, porovnání snímků ve světlém motivu. Automatický test rychlosti nepřibyl, časový limit by při zatíženém počítači selhával.
 
 **Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.

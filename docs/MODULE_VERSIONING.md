@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**26. 12. 2026 · [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.7.1 → **0.7.2** (PATCH: rychlejší otevření modulu). Vzhled, formáty dat ani ostatní komponenty se nemění.
+
 **26. 12. 2026 · [Mastermind 0.7.1](MASTERMIND_0_7_0_PLAN.md)**
 - **Mastermind (`RadimHub.Mastermind`)** 0.7.0 → **0.7.1** (PATCH: nabídky Mapa a Motiv na liště editoru ukazují celý svůj obsah). Formáty dat ani ostatní komponenty se nemění.
 

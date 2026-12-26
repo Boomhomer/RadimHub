@@ -146,6 +146,8 @@ internal sealed partial class Workspace
         grid.ColumnStyles.Add(new(SizeType.Absolute, 88));
         grid.ColumnStyles.Add(new(SizeType.Percent, 100));
 
+        layoutHold.Include(container);
+        layoutHold.Include(grid);
         grid.Layout += (_, _) => QueueInspectorLayout();
         container.Controls.Add(grid);
         container.Controls.Add(header);

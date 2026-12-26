@@ -55,6 +55,7 @@ internal sealed partial class Workspace : UserControl
     private bool narrowLibraryOverride, narrowInspectorOverride, applyingLayout;
     private readonly Func<IDisposable>? enterWriter;
     private bool frozen, recoveryInitialized;
+    private readonly LayoutHold layoutHold;
     private Bitmap? canvasBuffer;
     private Size lastVisibleInspectorSize;
     private int lastVisibleInspectorDpi;
@@ -93,6 +94,8 @@ internal sealed partial class Workspace : UserControl
 
         Controls.AddRange([outerSplit, documentTabs, toolbar]);
 
+        // Bez pozastavení by každý přidaný prvek znovu rozmístil celý panel a otevření modulu by trvalo sekundy.
+        layoutHold = new(this);
         BuildToolbar();
         BuildDocumentTabs();
         BuildCanvasChrome();
@@ -101,6 +104,7 @@ internal sealed partial class Workspace : UserControl
         BuildGalleries();
         BindSplitters();
         BindInput();
+        layoutHold.Include(this);
 
         canvas.Paint += PaintMap;
         canvas.Resize += (_, _) =>
@@ -131,6 +135,7 @@ internal sealed partial class Workspace : UserControl
         ApplyPanelLayout();
         ActiveControl = canvas;
         RefreshMap(true);
+        layoutHold.Release();
     }
 
     /// <summary>
@@ -176,6 +181,10 @@ internal sealed partial class Workspace : UserControl
     {
         if (applyingLayout) return;
         applyingLayout = true;
+        // Každá změna poměru by jinak rozmístila oba panely zvlášť.
+        innerSplit.SuspendLayout();
+        outerSplit.SuspendLayout();
+        bool outerHeld = true;
         try
         {
             if (focusMode)
@@ -217,6 +226,9 @@ internal sealed partial class Workspace : UserControl
                 outerSplit.Ratio = Math.Clamp(libPx / totalWidth, outerSplit.MinimumRatio, outerSplit.MaximumRatio);
             }
 
+            // Šířka vnitřní části vychází z rozmístění vnější.
+            outerSplit.ResumeLayout(true);
+            outerHeld = false;
             int innerWidth = Math.Max(1, innerSplit.Available);
             if (showInsp)
             {
@@ -229,7 +241,12 @@ internal sealed partial class Workspace : UserControl
                 innerSplit.Ratio = Math.Clamp(1.0 - inspPx / innerWidth, innerSplit.MinimumRatio, innerSplit.MaximumRatio);
             }
         }
-        finally { applyingLayout = false; }
+        finally
+        {
+            if (outerHeld) outerSplit.ResumeLayout(true);
+            innerSplit.ResumeLayout(true);
+            applyingLayout = false;
+        }
     }
 
     internal void ToggleLibraryPanel()
