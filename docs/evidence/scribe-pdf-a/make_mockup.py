@@ -7,6 +7,8 @@ PALETTES = {
     "a-light": ("#0F6238", "#DDF5E7", "#A5E3BF", "#3CCB7F", "#1C8A52", "#E1F6EA", "#86B79C", "#FFFFFF", "#167A46"),
     "b-dark": ("#EBD3AE", "#8E6C42", "#54412F", "#E2BF8D", "#C99B5F", "#3C3A3B", "#8A785F", "#2D2E35", "#C99B5F"),
     "b-light": ("#6B4A1F", "#F6ECDC", "#E3CBA4", "#C99B5F", "#946A2E", "#F8F0E3", "#B8A283", "#FFFFFF", "#85602A"),
+    "c-dark": ("#E3C8FF", "#7E4CB8", "#432A6B", "#CDA3F9", "#B57CF2", "#332F55", "#7F68A8", "#282845", "#B57CF2"),
+    "c-light": ("#5B2596", "#F1E6FC", "#D3B5F3", "#B57CF2", "#7A35C2", "#F4ECFC", "#AF95CB", "#FFFFFF", "#7A35C2"),
 }
 
 def motif(key, compact=False):

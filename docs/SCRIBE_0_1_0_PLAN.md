@@ -161,7 +161,7 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 
 **Licence k distribuci.** Balíček NuGet texty neobsahuje. Vydání `chromium/8230` na GitHubu obsahuje bajtově shodnou `pdfium.dll` (SHA-256 `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f`) a složku `licenses`: PDFium, abseil, agg23, brotli, dragonbox, fast_float, FreeType, HarfBuzz, highway, ICU, lcms, libjpeg-turbo, OpenJPEG, libyuv, llvm-libc, simdutf, zlib a souhrn knihoven Rust. K tomu patří licence MIT samotného sestavení. V PDF-C se celá sada přiloží do `ThirdPartyNotices` ve verzi odpovídající připnuté DLL. Sestavení je bez V8 a XFA, skripty v PDF se tedy nespouštějí.
 
-**Maketa a motiv** ([tmavá](evidence/scribe-pdf-a/mockup-dark.png), [světlá](evidence/scribe-pdf-a/mockup-light.png)): stránka, pero a vznikající obrázek. Varianta A je smaragdová (`#3CCB7F` / `#167A46`), B inkoust a pergamen (`#C99B5F` / `#85602A`). Doporučena A, protože B je blízko jantarové barvě Synapse. Vybírá Radim (R8).
+**Maketa a motiv** ([tmavá](evidence/scribe-pdf-a/mockup-dark.png), [světlá](evidence/scribe-pdf-a/mockup-light.png)): stránka, pero a vznikající obrázek. Varianta A je smaragdová (`#3CCB7F` / `#167A46`), B inkoust a pergamen (`#C99B5F` / `#85602A`). C fialový inkoust (`#B57CF2` / `#7A35C2`). A je téměř shodná s barvou schválenou pro Cookbook (`#46CF74`) a B je blízko Synapse, proto je nově doporučena C ([porovnání](evidence/scribe-pdf-a/barvy-modulu.png)). Maketa je zatím v barvě A. Vybírá Radim (R8).
 
 ### Kontroly na Windows
 
@@ -217,7 +217,7 @@ Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, be
 | R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
 | R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
 | R7 | Schvaluješ renderer A a zahájení PDF-A? | **ROZHODNUTO 25. 12. 2026:** PDF-A schváleno s rendererem A v procesu. PDF-B a PDF-C potvrdit podle výsledku. |
-| R8 | Barva a motiv modulu: A smaragdová, nebo B inkoust a pergamen? | A. |
+| R8 | Barva modulu: A smaragdová, B inkoust a pergamen, nebo C fialový inkoust? | C. |
 
 
 ## Stav předání
