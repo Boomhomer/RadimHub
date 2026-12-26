@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**26. 12. 2026 · [Společný katalog ikon (IK-B)](ICON_CATALOG_PLAN.md)**
+- **Controls (`RadimHub.Controls`)** 0.6.0 → **0.7.0** (MINOR: nový veřejný `IconCatalog` se 151 ikonami a `CatalogIconRenderer`; stávající ovládací prvky beze změny). Žádný modul katalog zatím nepoužívá. Ostatní moduly i knihovny zůstávají beze změny verze.
+
 **25. 12. 2026 · [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md)**
 Nezávislá záloha galerie (`HER-142-01`) + Continuous Gallery Viewer:
 - **Heritage (`RadimHub.Archivist`)** 1.4.1 → **1.5.0** (MINOR: nezávislá záloha a obnova galerie bez vazby na Backup V2, odstranění přepínače režimu a ručních katalogových záloh, read-only diagnostika stáří záloh, Continuous Gallery Viewer v `ImageViewerForm` a `MultiPageViewerDialog` s `Ctrl+šipkami` a pozadí přednačítáním).

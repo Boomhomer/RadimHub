@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) vzniká od 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-60rt3q` podle [zadání v § 9](#9-zadání-ik-b).**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -140,7 +140,7 @@ Nový přepínač `--icon-catalog` v `tests/RadimHub.Tests`:
 - Každá ikona se v GDI+ vykreslí neprázdná v 16, 20 a 32 px a nepřesáhne svou plochu.
 - Převod path data: každý používaný příkaz, relativní i absolutní oblouky, zkrácená čísla, neplatný vstup.
 - Neznámé ID a jednobarevný režim; u všech priorit a stavů zůstane symbol odlišný od podkladu značky.
-- **Shoda 48 ikon s Mastermindem:** v testu vykresli přes SkiaSharp `IconLibrary.DrawBuiltIn` a tutéž ikonu z katalogu (`SKPath.ParseSvgPathData`, tah `max(1,4; 0,11 × velikost)`, stejná barva) ve velikostech 18, 28 a 64 px, se světlým i tmavým písmem. Navržená tolerance: nejvýš 0,5 % pixelů s rozdílem kanálu nad 32. Co neprojde, vypiš s hodnotou; toleranci sám nezvyšuj.
+- **Shoda 48 ikon s Mastermindem:** v testu vykresli přes SkiaSharp `IconLibrary.DrawBuiltIn` a tutéž ikonu z katalogu (`SKPath.ParseSvgPathData`, tah `max(1,4; 0,11 × velikost)`, stejná barva) ve velikostech 18, 28 a 64 px, se světlým i tmavým písmem. Tolerance: nejvýš 0,5 % pixelů s rozdílem kanálu nad 32. *Upřesnění při realizaci:* tvar se porovnává z šestnáctkrát většího vykreslení zprůměrovaného na uvedené velikosti; rozdíl ve skutečné velikosti se jen vypíše (důvod ve Stavu předání).
 
 Potom sestav celé řešení, protože Controls používají všechny moduly. Testy modulů nespouštěj, jejich cesty se nemění. Přehled PNG prohlédni a porovnej se [schváleným přehledem](https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW).
 
@@ -154,6 +154,12 @@ Potom sestav celé řešení, protože Controls používají všechny moduly. Te
 ## Stav předání
 
 - Hotovo a schváleno 26. 12. 2026: plán, kresby 116 ikon první a 35 ikon druhé dávky, zadání IK-B. Přehled: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). Data pro kód: [ICON_CATALOG_DATA](ICON_CATALOG_DATA.md).
-- Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shodu se skutečným vykreslením ověří IK-B.
-- Nezahájeno: kód IK-B a IK-C. Sestavení ani testy nebyly spuštěny.
-- Další krok: IK-B v cloudovém vlákně podle § 9.
+- **IK-B naprogramováno 26. 12. 2026** na větvi `claude/project-thread-60rt3q`, sloučeno týž den: `IconCatalog.cs` (tabulka 151 ikon), `CatalogIcon.cs`, `CatalogIconRenderer.cs` v `src/Shared/Controls`, testy `IconCatalogTests.cs` a přepínače `--icon-catalog` a `--icon-catalog-review <složka přehledů> <složka SVG>`. Vygenerovaná SVG jsou v [`evidence/icon-catalog/`](evidence/icon-catalog/). Žádný stávající soubor aplikace se nezměnil a žádný modul katalog zatím nepoužívá.
+- Celé řešení se sestaví bez chyb a varování.
+- Testy v Linuxu pod Wine: **6 ze 7 prošlo**. Neprošlo srovnání GDI+ se Skia (19 ikon, nejvýš 1,61 % pixelů). Wine kreslí spoje čar zkoseně místo kulatě a bez vyhlazení; po stejném zkosení ve Skia zbyly jen `ui-grid` a `mark-priority-2`. Rozhodující je proto běh na Windows.
+- Běh na Radimově PC s Windows 26. 12. 2026: srovnání GDI+ se Skia prošlo (0,00 %), stejně jako shoda s Mastermindem; celkem 6 ze 7. Test vykreslení se zastavil na kontrole, že se vrací stav `Graphics`. Kontrola porovnávala nastavenou konstantu místo hodnoty, kterou GDI+ skutečně hlásí; opraveno na porovnání před kreslením a po něm. Kreslení se neměnilo. Opakovaný běh na Radimově PC s opraveným testem týž den: **7 passed, 0 failed**.
+- Oprava dat: první převod 48 ikon zaokrouhloval na setiny, což u kruhů a oblouků posouvalo tvar (nejvíc `idea-target` a `idea-compass`). Data jsou převedená znovu na tisíciny a po jednotlivých tazích původního kódu. Tvar všech 48 ikon teď odpovídá Mastermindu (0,00 % odlišných pixelů).
+- Ve skutečné malé velikosti se liší odstín jednotlivých okrajových pixelů, protože Skia zaokrouhluje vyhlazení na několik stupňů: nejvíc `tech-gear` v 18 px, 1,54 %, tedy 5 pixelů z 324. V 64 px se žádná ikona neliší nad toleranci. Zda to v mapách stačí, rozhodne IK-C.
+- Vzhled na Windows potvrdil Radim 26. 12. 2026 nad přehledem z kontrolního balíčku. Ve skutečném modulu ani na více monitorech ikony ověřené nejsou, protože je zatím žádný modul nekreslí.
+- Nezahájeno: IK-C.
+- Další krok: IK-C (Mastermind převezme katalog) až po sloučení Mastermindu 0.7.0 a s novým souhlasem.

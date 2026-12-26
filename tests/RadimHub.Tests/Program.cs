@@ -547,6 +547,18 @@ internal static class Program
             Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
             Run("Mastermind MM-NC-REVIEW regrese (NC-R01 až NC-R04)", MastermindNodeContentTests.RunReviewRegressions);
         }
+        else if (args is ["--icon-catalog"])
+        {
+            Run("Katalog ikon IK-B tabulka a ID", IconCatalogTests.Table);
+            Run("Katalog ikon IK-B shoda se schválenými daty", IconCatalogTests.MatchesApprovedData);
+            Run("Katalog ikon IK-B převod path data", IconCatalogTests.PathData);
+            Run("Katalog ikon IK-B vykreslení, velikosti a barvy", IconCatalogTests.Rendering);
+            Run("Katalog ikon IK-B vysoký kontrast", IconCatalogTests.HighContrast);
+            Run("Katalog ikon IK-B shoda 48 ikon s Mastermindem", IconCatalogTests.MatchesMastermind);
+            Run("Katalog ikon IK-B GDI+ proti Skia", IconCatalogTests.GdiMatchesSkia);
+        }
+        else if (args is ["--icon-catalog-review", var iconSheets, var iconSvg])
+            return IconCatalogTests.WriteReview(iconSheets, iconSvg);
         else if (args is ["--mastermind-gs"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
