@@ -244,7 +244,15 @@ Review popisovalo sondu PDF-A. Nálezy byly ověřeny proti sloučené knihovně
 | B2 strop podle bajtů | Zčásti: velké stránky se už nesčítaly, strop byl ale v pixelech | Strop je 512 MiB na bitmapu. Naměřená špička celého procesu u největší stránky je asi 1,7 GB. |
 | B3 kontrola DPI a argumentů | V knihovně už byla, testovací program padal | Srozumitelná hláška v programu, české zprávy v knihovně. |
 
-**Ověření opravy pod Wine:** `verify` 20 kontrol PASS (nově další typy polí, největší stránka a nedostatek paměti ve zvláštním procesu), 2 400 poškozených kopií čtyř PDF bez pádu, tři štítky bajtově shodné s PDF-A. Na skutečném Windows NOT RUN, provede se na začátku PDF-C.
+**Ověření opravy pod Wine:** `verify` 20 kontrol PASS (nově další typy polí, největší stránka a nedostatek paměti ve zvláštním procesu), 2 400 poškozených kopií čtyř PDF bez pádu, tři štítky bajtově shodné s PDF-A.
+
+**Ověření opravy na Windows 26. 12. 2026** (Windows 11 10.0.26300, .NET 10.0.16, větev `feature/scribe-module`):
+
+| Kontrola | Windows |
+| --- | --- |
+| `verify`, 20 kontrol | PASS 20/20, `VŠE PASS`, celkem 42 s |
+| Dávka 100 PDF, 300 stran | PASS, 20,9 s, 70 ms na stránku, špička 193 MiB |
+| Největší povolená stránka | PASS, 8,5 s, špička 1608 MiB; o pár pixelů větší se odmítne |
 
 **Zbývající omezení (B4):**
 
@@ -340,7 +348,7 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
 | PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
 | PDF-B na skutečném Windows | PASS 26. 12. 2026 (`cc932de`) |
-| PDF-B, opravy po review | PASS pod Wine 26. 12. 2026, na Windows NOT RUN |
+| PDF-B, opravy po review | PASS pod Wine i na Windows 26. 12. 2026 (`verify` 20/20) |
 | PDF-C, krok 1: data, profily, záloha a obnova | PASS 26. 12. 2026 |
 | PDF-C, krok 2: okno, vzhled a zapojení do Shellu | PASS 26. 12. 2026, vzhled schválil Radim |
 | PDF-C, krok 3: vizuální kontrola 100 a 150 % DPI, kandidát, regrese, závěrečný report | NOT RUN |
@@ -367,6 +375,4 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 
 **Upravené testy:** karty Domů čekají neaktivní AddressBook a MyCookbook, Scribe mezi nimi už není. Kontrola pořadí skupin odpovídá tomu, že se samotná skupina MyCookbook vejde vedle kalendáře.
 
-**Čeká na souhlas, mimo schválený seznam:** `src/RadimHub.Shell/BackupV2/V2Page.cs` nezná název a popis Scribe, takže ho stránka záloh ukáže jako „Neznámá komponenta“ a „rozsah nedoložen“. Samotná záloha a obnova fungují. Kvůli tomu a pevnému počtu 9 komponent selže kontrola na začátku `ArchivistBackupTests.ArchivistRoundTrip`; zjištěno z kódu, test nebyl spuštěn.
-
-**Neověřeno:** 150 % DPI, vysoký kontrast, ovládání jen klávesnicí, skutečné přetažení myší, skutečné štítky v okně, kompletní regrese. Na jiném počítači je potřeba nové sestavení.
+Odchylky z tohoto kroku a tehdy neověřené oblasti řeší krok 3 níže.
