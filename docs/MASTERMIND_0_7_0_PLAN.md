@@ -12,7 +12,7 @@ Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst z
 
 Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Kde se oddíly 1 až 9 liší, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
 
-**Souběžný vývoj (schváleno 25. 12. 2026):** Mastermind 0.7.0 vzniká v cloudovém vlákně projektu RadimHUB na jeho vlastní pracovní větvi, souběžně s Memoirem 0.2.0. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
+**Kde se programuje (změna 25. 12. 2026):** Mastermind 0.7.0 dokončí agent ve VS Code na uživatelově PC. Převezme větev `claude/project-thread-p1hsv5`, kde je rozepsaný blok B; její stav popisuje „Stav předání“ v tomto dokumentu na uvedené větvi. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
 
 Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflexi jména `workspace`, `Document` a `Apply`; při přejmenování je uprav a spusť.
 
@@ -215,24 +215,66 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 
 ## Stav předání
 
+Předává cloudové vlákno agentovi ve VS Code (26. 12. 2026). V cloudu se na kódu dál nepracuje.
+
 | Oblast | Stav |
 |---|---|
-| Plán MM-DM | Připraven, rozsah, testy a akceptace schváleny 25. 12. 2026 |
-| Blok B: záložky, relace, ukládání, zotavení | ROZPRACOVÁNO, kód napsán, nesestaveno a netestováno |
+| Plán MM-DM | Rozsah, testy a akceptace schváleny 25. 12. 2026 (oddíl 0) |
+| Blok B: záložky, relace, ukládání, zotavení | ROZPRACOVÁNO, kód napsán v commitu `e32acf9`, nejde sestavit, netestováno |
 | Blok C: knihovna, hledání, archiv, koš | NOT STARTED |
 | Blok D: Backup V2, vizuální kontrola, dotčené testy | NOT RUN |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Přerušeno 25. 12. 2026 (commit `WIP:`), pokračuje se 26. 12.** Projekt teď nejde sestavit: chybí metoda `DisplayName(MapSession)`, která vrátí název mapy z knihovny, jinak název souboru bez přípony.
+### Co je napsané (vše v `src/Modules/Mastermind/`)
 
-Rozhodnutí pro navázání:
+- `MapSession.cs`: stav jedné otevřené mapy (historie, soubor, zotavovací kopie, výběr, zoom a posun) a jména zotavovacích kopií.
+- `FileIdentity.cs`: pozná, že dvě cesty vedou na tentýž soubor.
+- `DocumentTabs.cs`: pruh záložek s tečkou neuložených změn, zavřením a tlačítkem plus.
+- `Workspace.Sessions.cs`: nejvýš 8 map, otevření, přepnutí a zavření mapy. `history` a `source` jsou teď vlastnosti, které vedou na aktivní mapu.
+- `Workspace.Files.cs`: ukládání s řešením konfliktu, odmítnutí Uložit jako do souboru z jiné záložky, zavírání, zmrazení a zotavení přes všechny mapy.
+- Menší úpravy: `Workspace.cs`, `Workspace.Input.cs` (Ctrl+PageUp/PageDown, Ctrl+F4), `Workspace.Toolbar.cs`, `Workspace.NodeContent.cs` (odkaz do jiné mapy otevře záložku), `Viewport.cs`.
+
+### Proč to nejde sestavit
+
+Sestavení modulu hlásí 4 chyby se dvěma příčinami:
+
+1. Chybí `DisplayName(MapSession)` (`Workspace.Files.cs:80`, `Workspace.Sessions.cs:133`). Má vrátit název mapy z knihovny, jinak název souboru bez přípony; počítej i s novou mapou bez souboru.
+2. `Leave()` a `Enter(MapSession)` ve `Workspace.Sessions.cs` zakrývají události `Control.Leave` a `Control.Enter` (CS0108). Přejmenuj je i jejich volání, například na `LeaveMap` a `EnterMap`.
+
+S provizorní opravou obou příčin se v pracovní kopii modul sestavil bez chyb. Celé řešení, projekt testů ani běh aplikace s novým kódem ověřeny nebyly.
+
+### Co zbývá v bloku B
+
+- `tests/RadimHub.Tests/MastermindTests.cs:431` čte `history` reflexí jako pole; je z něj vlastnost, použij `GetProperty`. Ostatní testy čtou `recovery.mmind`, první mapa proto toto jméno zachovává.
+- `PlatformSbTests` a `PlatformSb3Tests` čtou reflexí jména `workspace`, `Document`, `Apply`, `HasUnsavedChanges` a `DiscardForAppClose`. Nepřejmenovávej je.
+- Napsat testy: tři nezávislé mapy, limit 8, tentýž soubor podruhé, Uložit jako do otevřeného souboru, konflikt revize, selhání zápisu, zrušené zavření, obnova dvou map po pádu se stejným SHA-256 originálů, zmrazení všech map. Dialogy lze v testu nahradit statickým háčkem `Prompt`.
+- Zkontrolovat záložky očima: světlý a tmavý motiv, malé okno, 100 % a 150 % DPI, dlouhé názvy.
+
+### Rozhodnutí pro blok C
 
 - Zotavovací kopie: `recovery.mmind` (shodně s 0.6.2), další mapy `recovery-2.mmind` atd.
-- Test, který přes reflexi čte pole `history` ve `Workspace`, upravit: je z něj vlastnost.
-- Knihovna: číslo schématu 2, stabilní ID položek a skupin odvozené z cesty a názvu, stav aktivní/archiv/koš, štítky, volitelný název. Přejmenování mění jen název v knihovně, soubor a odkazy na něj zůstanou.
-- Kopie původního katalogu před převodem patří mimo `managed/maps`.
-- Trvalé smazání: nejdřív položka z katalogu, potom soubor; při chybě položku vrátit.
-- Uložit jako nesmí přepsat soubor mapy z archivu nebo koše. Otevření mapy z koše nabídne její obnovení.
-- Kontroly na Windows: připravit seznam testů, který Radim po stažení větve předá agentovi na PC.
+- Katalog dostane číslo schématu 2 a novější odmítne. ID položek se odvodí z cesty, ID skupin z názvu, aby opakované čtení starého katalogu dalo stejný výsledek. Přibude nadřazená skupina s ochranou proti cyklu, štítky, stav aktivní/archiv/koš a volitelný název. Staré textové pole skupiny zůstane vyplněné.
+- Vše musí fungovat v `library.json` i `library.mmpack`.
+- Před prvním zápisem schématu 2 ulož kopii původního katalogu mimo `managed/maps`; `MastermindTransfer.ValidateLiveNames` tam cizí soubory odmítne a záloha by selhala.
+- Přejmenování mění jen název v knihovně, soubor a odkazy na něj zůstanou. Obnova z koše při shodě názvu dostane odlišený název.
+- Trvalé smazání jen uvnitř spravované složky: nejdřív položka z katalogu, potom soubor; při chybě položku vrátit. Odebrání externího odkazu soubor nikdy nesmaže.
+- Uložit jako nesmí přepsat soubor mapy z archivu nebo koše. Otevření mapy z koše nabídne obnovení.
+- Duplikát dostane nové ID dokumentu a odkazy na sebe sama se přesměrují do něj.
+- Limit 63 spravovaných map zahrnuje archiv i koš; hláška to má říct.
+- Hledání běží na pozadí, výsledky drží podle cesty a času změny, otevřené mapy čte z paměti a koš vynechá. Miniatury se kreslí postupně, s omezenou mezipamětí mimo zálohu.
+- Spravované soubory bez položky v katalogu (vznikly dřívějším „Odebrat z knihovny“) nemaž, jen je nahlas.
+- Verze dat v Backup V2 zůstává 1. Zvýšení by zastavilo automatické zálohy, dokud uživatel znovu neuloží jejich nastavení.
+- Při přestavbě dialogu „Knihovna map“ uprav i jeho test v `MastermindTests.cs` (přibližně řádek 684).
 
-**Další krok:** doplnit `DisplayName`, sestavit a ověřit blok B, potom blok C. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+### Testy na Windows
+
+Přepínače `RadimHub.Tests.exe`, každý samostatně:
+
+- blok B: `--mastermind-model`, `--mastermind-nc`, `--mastermind-gs`, `--mastermind-gs-rf`, `--mastermind-ds`, `--mastermind <složka>`
+- bloky C a D navíc: `--mastermind-gs-storage`, `--mastermind-backup <složka>`, `--plat-sb1`, `--plat-sb3`
+
+Výchozí stav: na `main` `4d0aa1a` prošlo v cloudu přes Wine 17 z 23 kontrol z `model`, `nc`, `gs`, `gs-rf`, `gs-storage` a `ds`. Pět selhalo na oprávnění složek, které Wine nesplní, a NC-01 potřebuje archivovanou DLL 0.4.0 v `artifacts/mm-nc/baseline-0.4.0/`. Na Windows výchozí běh neproběhl, takže při selhání nejdřív ověř, zda padá i na `main`.
+
+Zkušební sestavení: `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`, data ve vedlejší složce `data`. Ostrý profil ani skutečné mapy nepoužívej; verze 0.6.2 by při zápisu zahodila nová pole katalogu.
+
+**Další krok:** opravit obě příčiny výše, sestavit, dopsat testy a ověřit blok B, potom commit a push na tuto větev. Následuje blok C. Zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
