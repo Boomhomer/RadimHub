@@ -104,7 +104,7 @@ RadimHub.Shell
 - **Údaj DPI v souboru.** Engine dnes rozlišení do výstupu nezapisuje, nastavení pro ně v něm není **[O]**. Počet pixelů bude správný, ale hlavička nemusí obsahovat 200 DPI. Je-li údaj potřeba, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
 - **Úlohy.** Dávka běží přes `ITaskService.StartTracked`. Zrušení se projeví mezi stránkami, hotové soubory zůstanou a úloha skončí až po skutečném dokončení.
 - **Zápis.** Soubor vzniká pod dočasným jménem ve výstupní složce a po dokončení se přejmenuje bez přepsání. Při chybě se dočasný soubor smaže.
-- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Limit velikosti PDF a počtu stránek navrhne PDF-A.
+- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Návrh z PDF-A: nejvýše 1 GB a 5 000 stran na jedno PDF, kontroluje se před plánováním názvů.
 - **Data.** Profily přes `RadimHub.Profiles`, zápis přes `EnterWriter()` a účast v Backup V2 podle vzoru Singularity. Do zálohy patří profily a nastavení, nikoli PDF ani obrázky.
 - **UI.** Vlevo `ModuleSidebar` s profilem a volbami, uprostřed seznam PDF se stavem a počtem stránek, nahoře **Přidat**, **Převést**, **Zrušit** a **Otevřít výstup**. Výsledek dávky se zapíše i do textového logu ve výstupní složce. Použijí se sdílené Controls, `WorkspaceBackdrop`, oba motivy a ikona PDF z `FileTypeIcons`. Modul potřebuje vlastní akcent a motiv; návrh vznikne v PDF-A jako maketa ke schválení.
 
@@ -145,8 +145,9 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 | CMYK, průhlednost, anotace | PASS |
 | Vyplněná pole formuláře, i bez uložené podoby | PASS, kreslí se samostatným voláním PDFium |
 | Poškozený, prázdný, cizí soubor, heslo, stránka 40 000 px | PASS, česká chyba a ostatní soubory se převedly |
+| PDF nad 5 000 stran a nad 1 GB | PASS, česká chyba před plánováním názvů |
 | Zrušení mezi stránkami, zbylé dočasné soubory, nezměněné zdroje | PASS |
-| 100 PDF, 300 stran | PASS, asi 19 s a špička 238 MiB pod Wine; údaj není měřením Windows |
+| 100 PDF, 300 stran | PASS, asi 21 s a špička 228 MiB pod Wine; údaj není měřením Windows |
 | 1 800 náhodně poškozených kopií tří PDF | PASS, žádný pád procesu |
 
 **Zjištění pro další bloky**

@@ -7,6 +7,8 @@ namespace RadimHub.PdfEngine.Probe;
 /// <summary>One open PDF. The source is only read and stays locked against writing until disposal.</summary>
 internal sealed class PdfFile : IDisposable
 {
+    public const long MaxFileBytes = 1L << 30;
+    public const int MaxPages = 5000;
     private const int BitmapBgr = 2, RenderAnnotations = 1, HeaderBytes = 54;
     private readonly FileStream _stream;
     private readonly Pdfium.GetBlock _read;
@@ -21,7 +23,8 @@ internal sealed class PdfFile : IDisposable
         _read = Read;
         try
         {
-            if (_stream.Length is 0 or > uint.MaxValue) throw new PdfException(PdfErrorCode.NotPdf, "Soubor je prázdný nebo příliš velký.");
+            if (_stream.Length == 0) throw new PdfException(PdfErrorCode.NotPdf, "Soubor je prázdný.");
+            if (_stream.Length > MaxFileBytes) throw new PdfException(PdfErrorCode.TooLarge, "Soubor je větší než 1 GB, to je nad limitem.");
             _access = Marshal.AllocHGlobal(Marshal.SizeOf<Pdfium.FileAccess>());
             Marshal.StructureToPtr(new Pdfium.FileAccess { Length = (uint)_stream.Length, GetBlock = Marshal.GetFunctionPointerForDelegate(_read) }, _access, false);
             lock (Pdfium.Gate)
@@ -29,6 +32,8 @@ internal sealed class PdfFile : IDisposable
                 _document = Pdfium.FPDF_LoadCustomDocument(_access, 0);
                 if (_document == 0) throw Failure(Pdfium.FPDF_GetLastError());
                 PageCount = Pdfium.FPDF_GetPageCount(_document);
+                // Checked before the caller plans one name per page.
+                if (PageCount > MaxPages) throw new PdfException(PdfErrorCode.TooLarge, $"PDF má {PageCount} stran, limit je {MaxPages}.");
                 // Form fields are drawn by the form environment. Version 1 without callbacks: no actions or scripts run.
                 _formInfo = Marshal.AllocHGlobal(512);
                 Marshal.Copy(new byte[512], 0, _formInfo, 512);

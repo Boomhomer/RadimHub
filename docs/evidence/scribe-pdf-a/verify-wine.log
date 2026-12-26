@@ -14,14 +14,18 @@ PASS Anotace se vykreslí
 PASS Vyplněná pole formuláře se vykreslí, i bez uložené podoby
      poskozeny.pdf: Soubor není platné PDF nebo je poškozený.
      heslo.pdf: PDF je chráněné heslem. Scribe hesla nepodporuje.
-     prazdny.pdf: Soubor je prázdný nebo příliš velký.
+     prazdny.pdf: Soubor je prázdný.
      neni-pdf.pdf: Soubor není platné PDF nebo je poškozený.
      nadmerna.pdf: Stránka 1 by měla 40000 × 40000 px, to je nad limitem. Snižte DPI.
      jen-omezeni.pdf: OK
      stitek_2.pdf: OK
 PASS Vadné soubory: srozumitelná chyba, ostatní se převedou, žádné zbytky
+     stran-5001.pdf: PDF má 5001 stran, limit je 5000.
+     velky.pdf: Soubor je větší než 1 GB, to je nad limitem.
+     stitek_2.pdf: OK
+PASS Limity: PDF nad 5 000 stran a nad 1 GB se odmítne, ostatní se převedou
 PASS Zrušení mezi stránkami: hotové zůstane celé, nic rozepsaného
-     18.9 s, 63 ms na stránku, špička paměti 238 MiB
+     20.6 s, 69 ms na stránku, špička paměti 228 MiB
 PASS Dávka 100 štítků (300 stran)
 PASS Zdrojové soubory se nezměnily
 

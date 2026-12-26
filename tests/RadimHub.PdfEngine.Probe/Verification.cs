@@ -95,6 +95,21 @@ internal static class Verification
             Require(files[5].Outputs.Count == 3 && files[6].Outputs.Count == 1, "platné soubory");
             Require(Directory.GetFiles(Folder("vadne")).Length == 4, "zbylé soubory");
         });
+        await Check("Limity: PDF nad 5 000 stran a nad 1 GB se odmítne, ostatní se převedou", async () =>
+        {
+            string input = Folder("limity-vstup"), pages = Path.Combine(input, "stran-5001.pdf"), size = Path.Combine(input, "velky.pdf");
+            File.WriteAllText(pages, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 5001/Kids[3 0 R]>>endobj\n" +
+                "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF\n");
+            using (FileStream large = File.Create(size)) large.SetLength(PdfFile.MaxFileBytes + 1);
+            try
+            {
+                List<BatchFile> files = await Batch.RunAsync([pages, size, Fixture("stitek_2.pdf")], Folder("limity"), 200, 90);
+                foreach (BatchFile file in files) Console.WriteLine($"     {Path.GetFileName(file.Source)}: {file.Error ?? "OK"}");
+                Require(files.Select(f => f.Code).SequenceEqual([PdfErrorCode.TooLarge, PdfErrorCode.TooLarge, null]), "kódy chyb");
+                Require(Directory.GetFiles(Folder("limity")).Length == 1, "počet obrázků");
+            }
+            finally { File.Delete(size); }
+        });
         await Check("Zrušení mezi stránkami: hotové zůstane celé, nic rozepsaného", async () =>
         {
             using var source = new CancellationTokenSource();
