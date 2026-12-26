@@ -242,7 +242,7 @@ Po opravách v `2070c6f`: `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermin
 
 Po opravách inspektoru v `cc8837d`: `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-backup` 1/1, `-gs` 5/5, `-nc` 5/6 (chybí jen archivovaná DLL). Zkušební aplikace poprvé běžela i v cloudu a celý inspektor vybraného tématu v ní byl prohlédnut shora až dolů při 100 % i 150 % v tmavém motivu. Inspektor pro vztah, objekt, více témat a prázdné plátno prošel testem a snímky při obou měřítkách.
 
-Po převzetí `main` `945c8c0` (knihovna PDF pro Scribe, Mastermind ji nepoužívá) se vše znovu sestavilo a `--mastermind-dm` při 100 % i 150 % a `--mastermind` prošly celé.
+Po převzetí `main` `dac81d6` (knihovna PDF pro Scribe, Mastermind ji nepoužívá, a opravy dokumentů) se vše znovu sestavilo a `--mastermind-dm` při 100 % i 150 % a `--mastermind` prošly celé.
 
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
