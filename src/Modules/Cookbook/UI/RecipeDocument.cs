@@ -15,6 +15,8 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         _section = new("Segoe UI", 10.5f, FontStyle.Bold), _text = new("Segoe UI", 10.5f), _bold = new("Segoe UI", 10.5f, FontStyle.Bold),
         _small = new("Segoe UI", 9.5f);
     private readonly PortionStepper _portions = new();
+    private readonly PhotoView _photo = new();
+    private RecipeNutrition? _nutrition;
     private readonly List<Action<Graphics>> _drawing = [];
     private CookbookLook _look = new(true);
     private Recipe _recipe = new();
@@ -27,7 +29,8 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         AccessibleRole = AccessibleRole.Document;
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
         SetStyle(ControlStyles.Selectable, false);
-        Controls.Add(_portions);
+        Controls.AddRange([_photo, _portions]);
+        _photo.Click += (_, _) => PhotoOpened?.Invoke();
         _portions.Changed += () => { Recompose(); PageBody.Relayout(this); };
     }
 
@@ -35,9 +38,18 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
     public Portions Portions => new(_recipe.Servings, _portions.Value);
     internal PortionStepper Stepper => _portions;
 
-    public void Show(Recipe recipe, IReadOnlyList<RecipeCollection> collections)
+    /// <summary>The photo was clicked.</summary>
+    public event Action? PhotoOpened;
+    internal RecipeNutrition? Nutrition => _nutrition;
+
+    /// <param name="photo">The main photo, taken over by the detail.</param>
+    public void Show(Recipe recipe, IReadOnlyList<RecipeCollection> collections, IReadOnlyList<FoodItem> foods, Bitmap? photo)
     {
         (_recipe, _collections) = (recipe, collections);
+        // A recipe where nothing has nutrition values shows no table of dashes.
+        _nutrition = recipe.Ingredients.Any(item => item.Source != NutritionSource.None) ? NutritionCalculator.Calculate(recipe, foods.ToDictionary(food => food.Id)) : null;
+        _photo.Show(photo, recipe.Photos.Count);
+        _photo.Visible = recipe.Photos.Count > 0;
         _portions.Reset(recipe.Servings);
         Recompose();
         PageBody.Relayout(this);
@@ -48,6 +60,7 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         _look = look;
         BackColor = look.Tokens.Canvas;
         _portions.ApplyLook(look);
+        _photo.ApplyLook(look);
         Recompose();
     }
 
@@ -75,6 +88,12 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             lines.Add($"{i + 1}. {step.Text}" + (step.Tip.Length > 0 ? " Tip: " + step.Tip : ""));
         }
         lines.Add(_recipe.Notes);
+        if (_nutrition is { } nutrition)
+        {
+            (string title, NutritionValues values) = Columns(nutrition)[0];
+            lines.Add($"Nutriční hodnoty, {title}: " + string.Join(", ", NutritionInputs.Labels.Zip(values.ToArray(), (label, value) => label + " " + Amount(value))));
+            lines.Add(Coverage(nutrition));
+        }
         return string.Join(Environment.NewLine, lines.Where(line => line.Length > 0));
     }
 
@@ -86,13 +105,15 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         if (width == _composedWidth) return _composedHeight;
         _drawing.Clear();
         _composedWidth = width;
-        int y = Head(width) + Px(20);
         bool wide = width >= Px(780);
+        int y = Head(width, wide) + Px(20);
         int gap = Px(18), left = wide ? Math.Clamp(width * 38 / 100, Px(300), Px(440)) : width;
         int ingredients = Card(new(0, y, left, 0), Ingredients);
+        if (wide && _nutrition is not null) ingredients = Card(new(0, ingredients + gap, left, 0), Nutrients);
         var rest = wide ? new Rectangle(left + gap, y, width - left - gap, 0) : new Rectangle(0, ingredients + gap, width, 0);
         int steps = Card(rest, Steps);
         if (_recipe.Notes.Trim().Length > 0) steps = Card(rest with { Y = steps + gap }, Notes);
+        if (!wide && _nutrition is not null) steps = Card(rest with { Y = steps + gap }, Nutrients);
         Invalidate();
         return _composedHeight = Math.Max(ingredients, steps) + 1;
     }
@@ -131,7 +152,22 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         return bottom;
     }
 
-    private int Head(int width)
+    /// <summary>The title with the facts, and the photo beside them or under them.</summary>
+    private int Head(int width, bool wide)
+    {
+        if (_recipe.Photos.Count == 0) return HeadText(width);
+        if (!wide)
+        {
+            int text = HeadText(width);
+            _photo.SetBounds(0, text + Px(14), width, Math.Min(width * 9 / 16, Px(220)));
+            return _photo.Bottom;
+        }
+        int photo = Math.Clamp(width * 34 / 100, Px(240), Px(400)), height = photo * 2 / 3;
+        _photo.SetBounds(width - photo, 0, photo, height);
+        return Math.Max(height, HeadText(width - photo - Px(22)));
+    }
+
+    private int HeadText(int width)
     {
         int y = Px(2);
         y += Write(_recipe.Title, _title, _look.Tokens.Text, 0, y, width);
@@ -241,6 +277,53 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             y += Math.Max(circle, height) + Px(14);
         }
         return y - Px(14);
+    }
+
+    /// <summary>The most useful column first; the total follows the chosen servings.</summary>
+    private List<(string Title, NutritionValues Values)> Columns(RecipeNutrition nutrition)
+    {
+        var columns = new List<(string, NutritionValues)>();
+        if (nutrition.PerServing is { } serving) columns.Add(("Porce", serving));
+        if (nutrition.Per100Grams is { } hundred) columns.Add(("100 g", hundred));
+        columns.Add(("Celkem", nutrition.Total.Scale(Portions.Factor)));
+        return columns;
+    }
+
+    private static string Amount(double? value) => value is not { } number ? "–" : Portions.FormatNumber(Math.Abs(number) >= 100 ? Math.Round(number) : Math.Round(number, 1));
+
+    private static string Coverage(RecipeNutrition nutrition) => nutrition.Complete ? "Započítané jsou všechny suroviny."
+        : $"Započítáno {nutrition.IncludedCount} z {nutrition.Ingredients.Count} surovin. Chybí: {string.Join(", ", nutrition.MissingNames)}.";
+
+    private int Nutrients(int x, int y, int width)
+    {
+        RecipeNutrition nutrition = _nutrition!;
+        y += Write("Nutriční hodnoty", _heading, _look.Tokens.Text, x, y, width) + Px(10);
+        if (nutrition.IncludedCount > 0)
+        {
+            List<(string Title, NutritionValues Values)> columns = Columns(nutrition);
+            double?[][] values = [.. columns.Select(column => column.Values.ToArray())];
+            int[] right = new int[columns.Count];
+            for (int c = columns.Count - 1, edge = x + width; c >= 0; c--)
+            {
+                right[c] = edge;
+                edge -= Math.Max(Measure(columns[c].Title, _small), values[c].Max(value => Measure(Amount(value), _bold))) + Px(14);
+            }
+            void Cell(string text, Font font, Color color, int c, int top) => Write(text, font, color, right[c] - Measure(text, font), top, Measure(text, font) + 1);
+            for (int c = 0; c < columns.Count; c++) Cell(columns[c].Title, _small, _look.Tokens.Muted, c, y);
+            y += _small.Height + Px(4);
+            int label = right[0] - (columns.Count > 0 ? values[0].Max(value => Measure(Amount(value), _bold)) : 0) - x - Px(8);
+            for (int row = 0; row < NutritionInputs.Labels.Length; row++)
+            {
+                // The lines with "z toho" are a part of the line above.
+                bool part = NutritionInputs.Labels[row].StartsWith("z toho", StringComparison.Ordinal), main = row == 0;
+                int indent = part ? Px(12) : 0;
+                int height = Write(NutritionInputs.Labels[row], main ? _bold : part ? _small : _text, part ? _look.Tokens.Muted : _look.Tokens.Text, x + indent, y, label - indent);
+                for (int c = 0; c < columns.Count; c++) Cell(Amount(values[c][row]), main ? _bold : part ? _small : _text, main ? _look.Ink : part ? _look.Tokens.Muted : _look.Tokens.Text, c, y);
+                y += Math.Max(height, _text.Height) + Px(4);
+            }
+            y += Px(6);
+        }
+        return y + Write(Coverage(nutrition), _small, _look.Tokens.Muted, x, y, width);
     }
 
     private int Notes(int x, int y, int width)

@@ -5,15 +5,15 @@ using RadimHub.Modules.Cookbook.Data;
 namespace RadimHub.Modules.Cookbook.UI;
 
 /// <summary>
-/// The window of Cookbook: filters and collections in the sidebar; the recipe list, one recipe or its editor on the main area.
-/// Only the editor holds unsaved changes.
+/// The window of Cookbook: filters, collections and the food database in the sidebar; a list, one recipe or a form on the main
+/// area. Only an open form holds unsaved changes.
 /// </summary>
 internal sealed class CookbookWorkspace : UserControl
 {
     private readonly CookbookStore _store;
     private readonly ModuleSidebarStack _navigation = new() { Name = "CookbookNavigation" };
     private readonly ModuleSidebar _sidebar;
-    private readonly Label _collectionsTitle = new() { Text = "Kolekce", Font = new("Segoe UI", 9, FontStyle.Bold), Height = 30, TextAlign = ContentAlignment.BottomLeft, Margin = new(12, 0, 0, 4) };
+    private readonly SidebarTitle _collectionsTitle = new("Kolekce", "Upravit kolekce") { Name = "CollectionsTitle", Height = 34, Margin = new(12, 4, 0, 4) };
     private readonly Label _heading = new() { Name = "CookbookHeading", Font = new("Segoe UI", 16, FontStyle.Bold), UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _message = new() { Name = "CookbookMessage", Font = new("Segoe UI", 9.5f), UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _empty = new() { Name = "CookbookEmpty", Font = new("Segoe UI", 11), UseMnemonic = false, TextAlign = ContentAlignment.TopLeft };
@@ -26,17 +26,30 @@ internal sealed class CookbookWorkspace : UserControl
     private readonly RecipeGrid _grid = new();
     private readonly RecipeDocument _document = new();
     private readonly PageBody _detail;
+    private readonly FoodPage _foodPage = new();
+    private readonly CollectionList _collectionList = new();
+    private readonly PageBody _collectionPage;
+    private readonly PhotoCache _photos;
     private readonly List<(ModuleNavigationItem Item, Filter Filter)> _filters = [];
+    private readonly Filter[] _views =
+    [
+        new("Všechny recepty", _ => true), new("Oblíbené", recipe => recipe.Status == RecipeStatus.Favorite),
+        new("Ověřené", recipe => recipe.Status == RecipeStatus.Verified), new("Chci zkusit", recipe => recipe.Status == RecipeStatus.WantToTry)
+    ];
+    private readonly Filter _foodView = new("Databáze surovin", _ => false, Place: Place.Foods), _collectionView = new("Kolekce receptů", _ => false, Place: Place.Collections);
     private IReadOnlyList<RecipeSummary> _recipes = [];
     private IReadOnlyList<RecipeCollection> _collections = [];
     private CookbookLook _look = new(true);
-    private RecipeEditor? _editor;
+    private IReadOnlyList<FoodItem> _foods = [];
+    private FormPage? _editor;
     private Recipe? _recipe;
-    private Filter _filter = new("Všechny recepty", _ => true);
+    private Filter _filter;
     private bool _filling;
 
-    /// <summary>One view of the list in the sidebar.</summary>
-    private sealed record Filter(string Title, Func<RecipeSummary, bool> Matches, long Collection = 0);
+    private enum Place { Recipes, Foods, Collections }
+
+    /// <summary>One view in the sidebar.</summary>
+    private sealed record Filter(string Title, Func<RecipeSummary, bool> Matches, long Collection = 0, Place Place = Place.Recipes);
 
     internal CookbookWorkspace(string dataDirectory, Func<IDisposable>? enterWriter)
     {
@@ -44,29 +57,49 @@ internal sealed class CookbookWorkspace : UserControl
         AutoScaleMode = AutoScaleMode.None;
         Dock = DockStyle.Fill;
         _store = new CookbookStore(dataDirectory, enterWriter);
+        _filter = _views[0];
+        _photos = new PhotoCache(_store.Photo);
+        _grid.Photo = _photos.Thumbnail;
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(CookbookModule.Id, "Cookbook", "Moje kuchařka"), _navigation) { Dock = DockStyle.None };
         _detail = new PageBody(1180, _document) { Name = "RecipeDetail" };
-        Controls.AddRange([_sidebar, _heading, _back, _search, _tag, _new, _edit, _delete, _save, _cancel, _message, _empty, _grid, _detail]);
+        _collectionPage = new PageBody(760, _collectionList) { Name = "CollectionPage" };
+        Controls.AddRange([_sidebar, _heading, _back, _search, _tag, _new, _edit, _delete, _save, _cancel, _message, _empty, _grid, _detail, _foodPage, _collectionPage]);
         int tab = 0;
-        foreach (Control control in new Control[] { _sidebar, _back, _search, _tag, _new, _edit, _delete, _cancel, _save, _grid, _detail }) control.TabIndex = tab++;
+        foreach (Control control in new Control[] { _sidebar, _back, _search, _tag, _new, _edit, _delete, _cancel, _save, _grid, _detail, _foodPage, _collectionPage }) control.TabIndex = tab++;
 
         _search.TextChanged += (_, _) => ShowRecipes();
         _tag.SelectedIndexChanged += (_, _) => { if (!_filling) ShowRecipes(); };
-        _new.Click += (_, _) => EditRecipe(new Recipe { CollectionIds = _filter.Collection == 0 ? [] : [_filter.Collection] });
+        _collectionsTitle.Edit.Click += (_, _) => Select(_collectionView);
+        _new.Click += (_, _) =>
+        {
+            if (_filter.Place == Place.Foods) Edit(() => new FoodEditor(new FoodItem()));
+            else if (_filter.Place == Place.Collections) Edit(() => new CollectionEditor(new RecipeCollection()));
+            else EditRecipe(new Recipe { CollectionIds = _filter.Collection == 0 ? [] : [_filter.Collection] });
+        };
         _grid.Opened += OpenRecipe;
         _back.Click += (_, _) => Back();
         _edit.Click += (_, _) => { if (_recipe is not null) EditRecipe(_recipe); };
-        _delete.Click += (_, _) => DeleteRecipe();
+        _delete.Click += (_, _) => Delete();
+        _document.PhotoOpened += OpenPhotos;
+        _foodPage.Opened += food => Edit(() => new FoodEditor(food));
+        _collectionList.Opened += collection => Edit(() => new CollectionEditor(collection));
+        _collectionList.Ordered += ids =>
+        {
+            bool stored = _store.OrderCollections(ids, out string? problem);
+            LoadCollections();
+            if (!stored) Say(problem, failure: true);
+        };
         _save.Click += (_, _) => SaveEditor();
         _cancel.Click += (_, _) => Back();
 
         bool opened = _store.Open(out string? error);
-        BuildNavigation();
+        LoadFoods();
         LoadRecipes();
+        LoadCollections();
         if (!opened)
         {
             _empty.Text = error;
-            _new.Enabled = _search.Enabled = _tag.Enabled = false;
+            _new.Enabled = _search.Enabled = _tag.Enabled = _navigation.Enabled = false;
         }
         ShowView();
     }
@@ -77,7 +110,10 @@ internal sealed class CookbookWorkspace : UserControl
     internal CookbookStore Store => _store;
     internal RecipeGrid Grid => _grid;
     internal RecipeDocument Document => _document;
-    internal RecipeEditor? Editor => _editor;
+    internal RecipeEditor? Editor => _editor as RecipeEditor;
+    internal FormPage? Form => _editor;
+    internal FoodPage FoodPage => _foodPage;
+    internal PhotoCache Photos => _photos;
     internal string Message => _message.Text;
 
     internal static string IconOf(RecipeCollection collection) =>
@@ -90,23 +126,31 @@ internal sealed class CookbookWorkspace : UserControl
 
     private void BuildNavigation()
     {
-        if (_store.BlockReason is null) Try(() => _collections = _store.Collections());
         _navigation.SuspendLayout();
+        Control[] old = [.. _filters.Select(item => item.Item)];
+        _filters.Clear();
+        _navigation.Controls.Clear();
+        foreach (Control item in old) item.Dispose();
         void Add(string icon, Func<Color?> color, Filter filter)
         {
             var item = new ModuleNavigationItem(filter.Title, (g, box, ink) => _look.Icon(g, icon, box, color() ?? ink, _look.Tokens.Panel))
             { Name = "CookbookFilter" + _filters.Count };
             item.Click += (_, _) => Select(filter);
+            item.ApplyTheme(CookbookModule.Id, _look.Dark);
             _filters.Add((item, filter));
             _navigation.Controls.Add(item);
         }
-        Add("food-recipe", () => null, _filter);
-        Add("prio-star", () => null, new("Oblíbené", recipe => recipe.Status == RecipeStatus.Favorite));
-        Add("status-check", () => null, new("Ověřené", recipe => recipe.Status == RecipeStatus.Verified));
-        Add("ui-bookmark", () => null, new("Chci zkusit", recipe => recipe.Status == RecipeStatus.WantToTry));
-        if (_collections.Count > 0) _navigation.Controls.Add(_collectionsTitle);
+        Add("food-recipe", () => null, _views[0]);
+        Add("prio-star", () => null, _views[1]);
+        Add("status-check", () => null, _views[2]);
+        Add("ui-bookmark", () => null, _views[3]);
+        Add("food-vegetable", () => null, _foodView);
+        _navigation.Controls.Add(_collectionsTitle);
         foreach (RecipeCollection collection in _collections)
             Add(IconOf(collection), () => _look.CollectionColor(collection.Color), new(collection.Name, recipe => recipe.CollectionIds.Contains(collection.Id), collection.Id));
+        // The chosen collection may have a new name, or may be gone.
+        if (_filter.Collection != 0) _filter = _filters.Select(item => item.Filter).FirstOrDefault(filter => filter.Collection == _filter.Collection) ?? _views[0];
+        foreach ((ModuleNavigationItem item, Filter filter) in _filters) item.IsSelected = filter == _filter;
         _navigation.ResumeLayout(true);
     }
 
@@ -117,6 +161,20 @@ internal sealed class CookbookWorkspace : UserControl
         CloseRecipe();
         ShowRecipes();
         ShowView();
+    }
+
+    private void LoadCollections()
+    {
+        if (_store.BlockReason is null) Try(() => _collections = _store.Collections());
+        BuildNavigation();
+        _collectionList.Show(_collections, id => _recipes.Count(recipe => recipe.CollectionIds.Contains(id)));
+        ShowRecipes();
+    }
+
+    private void LoadFoods()
+    {
+        if (_store.BlockReason is null) Try(() => _foods = _store.Foods());
+        _foodPage.Show(_foods);
     }
 
     private void LoadRecipes()
@@ -154,7 +212,8 @@ internal sealed class CookbookWorkspace : UserControl
         if (!Try(() => recipe = _store.Recipe(id))) return;
         if (recipe is null) { LoadRecipes(); return; }
         _recipe = recipe;
-        _document.Show(recipe, _collections);
+        long? photo = (recipe.Photos.FirstOrDefault(item => item.Primary) ?? recipe.Photos.FirstOrDefault())?.Id;
+        _document.Show(recipe, _collections, _foods, photo is { } main ? _photos.Full(main) : null);
         ShowView();
         _detail.ScrollToTop();
         _back.Focus();
@@ -174,6 +233,42 @@ internal sealed class CookbookWorkspace : UserControl
         }
     }
 
+    /// <summary>All photos, the main one first.</summary>
+    private void OpenPhotos()
+    {
+        if (_recipe is not { Photos.Count: > 0 } recipe) return;
+        using var viewer = new PhotoViewer(recipe.Title, [.. recipe.Photos.OrderByDescending(photo => photo.Primary).Select(photo => photo.Id)], _photos, _look);
+        if (FindForm() is { } window) viewer.Size = new Size(window.Width * 9 / 10, window.Height * 9 / 10);
+        viewer.ShowDialog(FindForm());
+    }
+
+    private void Delete()
+    {
+        switch (_editor)
+        {
+            case FoodEditor { Food: var food }:
+                int used = 0;
+                if (!Try(() => used = _store.FoodUsage(food.Id))) return;
+                string effect = used == 0 ? "Nejde to vrátit." : $"Používá ji {Czech.Recipes(used)}. Text suroviny v nich zůstane, ale přijdou o její nutriční hodnoty. Nejde to vrátit.";
+                if (Ask($"Opravdu smazat surovinu „{food.Name}“? {effect}", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                if (!_store.DeleteFood(food.Id, out string? problem)) { Say(problem, failure: true); return; }
+                CloseEditor();
+                LoadFoods();
+                ShowView();
+                Say("Surovina je smazaná.");
+                break;
+            case CollectionEditor { Collection: var collection }:
+                if (Ask($"Opravdu smazat kolekci „{collection.Name}“? Recepty v ní zůstanou v kuchařce.", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                if (!_store.DeleteCollection(collection.Id, out problem)) { Say(problem, failure: true); return; }
+                CloseEditor();
+                LoadRecipes();
+                LoadCollections();
+                Say("Kolekce je smazaná.");
+                break;
+            case null: DeleteRecipe(); break;
+        }
+    }
+
     private void DeleteRecipe()
     {
         if (_recipe is not { } recipe || Ask($"Opravdu smazat recept „{recipe.Title}“? Nejde to vrátit.", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
@@ -186,28 +281,32 @@ internal sealed class CookbookWorkspace : UserControl
 
     // ---- Editor ----------------------------------------------------------------------------------------------------
 
-    internal void EditRecipe(Recipe recipe)
+    internal void EditRecipe(Recipe recipe) => Edit(() => new RecipeEditor(recipe, _collections, _foods, _photos));
+
+    private void Edit(Func<FormPage> create)
     {
         if (_store.BlockReason is not null || !LeaveEditor()) return;
-        CloseEditor();
-        _editor = new RecipeEditor(recipe, _collections);
+        _editor = create();
         _editor.ApplyLook(_look);
         Controls.Add(_editor);
         ShowView();
-        _editor.FocusTitle();
+        _editor.FocusFirst();
     }
 
     public bool HasUnsavedChanges => _editor is { Changed: true };
 
-    /// <summary>Saves the open recipe and shows it. The reason when it stays open.</summary>
+    /// <summary>Saves the open form and shows its result. The reason when it stays open.</summary>
     public string? SaveEditor()
     {
-        if (_editor is null) return null;
-        Recipe? recipe = _editor.TryRead(out string? problem);
-        if (recipe is null || !_store.SaveRecipe(recipe, out problem)) { Say(problem, failure: true); return problem; }
-        DiscardEditor();
-        LoadRecipes();
-        OpenRecipe(recipe.Id);
+        if (_editor is not { } form) return null;
+        if (form.Save(_store) is { } problem) { Say(problem, failure: true); return problem; }
+        CloseEditor();
+        switch (form)
+        {
+            case RecipeEditor { SavedId: var saved }: LoadRecipes(); OpenRecipe(saved); break;
+            case FoodEditor: LoadFoods(); ShowView(); _foodPage.FocusList(); break;
+            default: LoadCollections(); break;
+        }
         Say("Uloženo.");
         return null;
     }
@@ -218,7 +317,7 @@ internal sealed class CookbookWorkspace : UserControl
     public bool LeaveEditor()
     {
         if (!HasUnsavedChanges) { CloseEditor(); return true; }
-        switch (Ask("Recept má neuložené změny. Uložit je?", MessageBoxButtons.YesNoCancel))
+        switch (Ask(_editor!.Question, MessageBoxButtons.YesNoCancel))
         {
             case DialogResult.Yes: return SaveEditor() is null;
             case DialogResult.No: DiscardEditor(); return true;
@@ -229,10 +328,12 @@ internal sealed class CookbookWorkspace : UserControl
     private void CloseEditor()
     {
         if (_editor is not { } editor) return;
+        bool focused = editor.ContainsFocus;
         _editor = null;
         ShowView();
         Controls.Remove(editor);
         editor.Dispose();
+        if (focused && _foodPage.Visible) _foodPage.FocusList();
     }
 
     // ---- View ------------------------------------------------------------------------------------------------------
@@ -254,15 +355,23 @@ internal sealed class CookbookWorkspace : UserControl
 
     private void ShowView()
     {
-        bool editing = _editor is not null, reading = !editing && _recipe is not null, listing = !editing && !reading;
+        bool editing = _editor is not null, reading = !editing && _recipe is not null, idle = !editing && !reading,
+            listing = idle && _filter.Place == Place.Recipes, foods = idle && _filter.Place == Place.Foods, collections = idle && _filter.Place == Place.Collections;
+        string count = foods && _foods.Count > 0 ? Czech.Foods(_foods.Count(food => !food.Archived)) : listing && _grid.Cards.Count > 0 ? Czech.Recipes(_grid.Cards.Count) : "";
+        _collectionsTitle.Edit.Marked = _filter == _collectionView;
         SuspendLayout();
         _message.Text = "";
-        _heading.Text = editing ? _editor!.IsNew ? "Nový recept" : "Úprava receptu" : _filter.Title + (_grid.Cards.Count == 0 ? "" : $"  ·  {Czech.Recipes(_grid.Cards.Count)}");
+        _heading.Text = editing ? _editor!.Heading : _filter.Title + (count.Length == 0 ? "" : "  ·  " + count);
+        _new.Text = _new.AccessibleName = foods ? "Nová surovina" : collections ? "Nová kolekce" : "Nový recept";
         _heading.Visible = !reading;
-        _search.Visible = _tag.Visible = _new.Visible = listing;
+        _search.Visible = _tag.Visible = listing;
+        _new.Visible = idle;
+        _foodPage.Visible = foods;
+        _collectionPage.Visible = collections;
         _grid.Visible = listing && _grid.Cards.Count > 0;
         _empty.Visible = listing && _grid.Cards.Count == 0;
-        _back.Visible = _edit.Visible = _delete.Visible = _detail.Visible = reading;
+        _back.Visible = _edit.Visible = _detail.Visible = reading;
+        _delete.Visible = reading || _editor is { CanDelete: true };
         _save.Visible = _cancel.Visible = editing;
         ResumeLayout(true);
     }
@@ -275,10 +384,10 @@ internal sealed class CookbookWorkspace : UserControl
         _empty.ForeColor = _look.Tokens.Muted;
         _message.ForeColor = _message.Tag is true ? _look.Tokens.Error : _look.Tokens.Muted;
         _sidebar.ApplyTheme(dark);
-        _navigation.BackColor = _collectionsTitle.BackColor = _look.Tokens.Panel;
-        _collectionsTitle.ForeColor = _look.Tokens.Muted;
+        _navigation.BackColor = _look.Tokens.Panel;
+        _collectionsTitle.ApplyLook(_look);
         foreach ((ModuleNavigationItem item, _) in _filters) item.ApplyTheme(CookbookModule.Id, dark);
-        foreach (Control control in new Control[] { _search, _tag, _new, _back, _edit, _delete, _save, _cancel, _grid, _detail }) _look.Apply(control);
+        foreach (Control control in new Control[] { _search, _tag, _new, _back, _edit, _delete, _save, _cancel, _grid, _detail, _foodPage, _collectionPage }) _look.Apply(control);
         _editor?.ApplyLook(_look);
         Invalidate(true);
     }
@@ -319,7 +428,7 @@ internal sealed class CookbookWorkspace : UserControl
             y += height + Px(8);
         }
         _empty.SetBounds(left, y + Px(12), width, Px(120));
-        foreach (Control page in new Control?[] { _grid, _detail, _editor }.OfType<Control>()) page.SetBounds(sidebar, y, Width - sidebar, Math.Max(1, Height - y));
+        foreach (Control page in new Control?[] { _grid, _detail, _foodPage, _collectionPage, _editor }.OfType<Control>()) page.SetBounds(sidebar, y, Width - sidebar, Math.Max(1, Height - y));
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -327,11 +436,49 @@ internal sealed class CookbookWorkspace : UserControl
         switch (keyData)
         {
             case Keys.Control | Keys.F when _search.Visible: _search.Focus(); _search.SelectAll(); return true;
+            case Keys.Control | Keys.F when _foodPage.Visible: _foodPage.Search.Focus(); _foodPage.Search.SelectAll(); return true;
             case Keys.Control | Keys.N when _new.Visible && _new.Enabled: _new.PerformClick(); return true;
             case Keys.Control | Keys.S when _editor is not null: SaveEditor(); return true;
             case Keys.Escape when _search.Focused && _search.Text.Length > 0: _search.Clear(); return true;
+            case Keys.Escape when _foodPage.Visible && _foodPage.Search.ContainsFocus && _foodPage.Search.Text.Length > 0: _foodPage.Search.Clear(); return true;
             case Keys.Escape when (_editor is not null && !_editor.ContainsOpenList) || _recipe is not null: Back(); return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) _photos.Dispose();
+    }
+}
+
+/// <summary>A heading in the sidebar with a button for its management.</summary>
+internal sealed class SidebarTitle : Panel, ICookbookSurface
+{
+    private readonly Label _title;
+
+    public SidebarTitle(string title, string edit)
+    {
+        _title = new Label { Text = title, Font = new("Segoe UI", 9, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
+        Edit = new IconButton("ui-edit", edit, showText: false) { Name = "CollectionsEdit" };
+        Controls.AddRange([_title, Edit]);
+    }
+
+    public IconButton Edit { get; }
+
+    public void ApplyLook(CookbookLook look)
+    {
+        BackColor = _title.BackColor = look.Tokens.Panel;
+        _title.ForeColor = look.Tokens.Muted;
+        Edit.ApplyLook(look);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (Edit is null) return;
+        Edit.SetBounds(Width - Height - 1, 1, Height, Height - 2);
+        _title.SetBounds(0, 0, Math.Max(1, Edit.Left - 4), Height);
     }
 }

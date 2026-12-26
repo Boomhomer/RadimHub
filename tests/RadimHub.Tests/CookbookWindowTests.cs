@@ -23,6 +23,7 @@ internal static partial class CookbookTests
         run("CB-B: unsaved recipe – leaving asks, a restore waits, a failed save keeps the form", UnsavedRecipe);
         run("CB-B: a damaged cookbook shows the reason and allows no change", DamagedWindow);
         run("CB-B: layout – nothing leaves its page at common and minimum size with long names", WindowLayout);
+        RegisterContent(run);
         if (screenshots is not null) run("CB-B: captures", () => Captures(screenshots));
     }
 
@@ -104,7 +105,7 @@ internal static partial class CookbookTests
         Settle();
         Check(session.Form.ActiveModuleId == CookbookModule.Id, "the card did not open Cookbook");
         Check(Named<Label>(session.View, "CookbookEmpty") is { Visible: true } empty && empty.Text.Contains("Nový recept", StringComparison.Ordinal), "empty cookbook");
-        Same(10, All(session.View).OfType<ModuleNavigationItem>().Count(), "four views and six collections in the sidebar");
+        Same(11, All(session.View).OfType<ModuleNavigationItem>().Count(), "four views, the food database and six collections in the sidebar");
         Task<bool> closing = session.Form.CloseModulesAsync([CookbookModule.Id]);
         while (!closing.IsCompleted) Settle(10);
         Check(closing.Result && session.Module.Workspace is null, "the tab did not close");
@@ -340,8 +341,30 @@ internal static partial class CookbookTests
             Check(view.Document.Height == view.Document.HeightFor(view.Document.Width), "the detail is cut");
             Click(view, "CookbookEdit");
             Inside("editor");
+            // Both kinds of nutrition values opened under their lines.
+            IngredientRow[] rows = [.. Named<RowList>(view.Editor!, "Ingredients").Rows.OfType<IngredientRow>()];
+            foreach ((IngredientRow row, NutritionSource source) in new[] { (rows[0], NutritionSource.Food), (rows[1], NutritionSource.Manual) })
+            {
+                Click(row, "IngredientNutrition");
+                Named<ComboBox>(row, "IngredientSource").SelectedIndex = (int)source;
+            }
+            Settle();
+            Inside("nutrition in the editor");
+            Check(rows.All(row => Named<FluentTextBox>(row, "IngredientName").Width >= view.LogicalToDeviceUnits(120)), "no room for the ingredient name at " + size);
+            view.AskOverride = _ => DialogResult.No;
             Click(view, "CookbookCancel");
             Click(view, "CookbookBack");
+            Navigate(view, "Databáze surovin");
+            Inside("foods");
+            Click(view, "CookbookNew");
+            Inside("food form");
+            Click(view, "CookbookCancel");
+            Click(view, "CollectionsEdit");
+            Inside("collections");
+            Click(view, "CookbookNew");
+            Inside("collection form");
+            Click(view, "CookbookCancel");
+            Navigate(view, "Všechny recepty");
         }
     }
 
@@ -383,7 +406,9 @@ internal static partial class CookbookTests
     {
         Directory.CreateDirectory(directory);
         using var folder = new Folder();
-        Demo(Seed(folder.Root));
+        CookbookStore store = Seed(folder.Root);
+        Demo(store);
+        DemoContent(store, folder.Root);
         using var session = new Session(folder.Root);
         string scale = session.Form.DeviceDpi == 96 ? "" : "-" + session.Form.DeviceDpi * 100 / 96;
         void Shot(string name)
@@ -409,12 +434,29 @@ internal static partial class CookbookTests
                 Settle();
                 Click(view.Document, "PortionsMore"); Click(view.Document, "PortionsMore");
                 Shot("detail" + suffix);
+                All(view).OfType<PageBody>().Single(page => page.Name == "RecipeDetail").AutoScrollPosition = new Point(0, 5000);
+                Shot("detail-end" + suffix);
                 Click(view, "CookbookEdit");
                 Shot("editor" + suffix);
                 All(view.Editor!).OfType<PageBody>().Single().AutoScrollPosition = new Point(0, session.Form.LogicalToDeviceUnits(520));
                 Shot("editor-rows" + suffix);
+                IngredientRow[] rows = [.. Named<RowList>(view.Editor!, "Ingredients").Rows.OfType<IngredientRow>()];
+                Click(rows[0], "IngredientNutrition");
+                Click(rows[1], "IngredientNutrition");
+                Shot("editor-nutrition" + suffix);
                 Click(view, "CookbookCancel");
                 Click(view, "CookbookBack");
+                Navigate(view, "Databáze surovin");
+                Shot("foods" + suffix);
+                Click(view, "CookbookNew");
+                Shot("food" + suffix);
+                Click(view, "CookbookCancel");
+                Click(view, "CollectionsEdit");
+                Shot("collections" + suffix);
+                Click(view, "CookbookNew");
+                Shot("collection" + suffix);
+                Click(view, "CookbookCancel");
+                Navigate(view, "Všechny recepty");
             }
         }
         Click(session.View, "CookbookNew");

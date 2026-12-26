@@ -33,7 +33,8 @@ public static class NutritionCalculator
             items);
     }
 
-    private static IngredientNutrition Of(Ingredient ingredient, IReadOnlyDictionary<long, FoodItem> foods)
+    /// <summary>One ingredient of the calculation.</summary>
+    public static IngredientNutrition Of(Ingredient ingredient, IReadOnlyDictionary<long, FoodItem> foods)
     {
         IngredientNutrition Missing(string reason) => new(ingredient, NutritionValues.Empty, reason);
 

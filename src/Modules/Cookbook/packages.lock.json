@@ -13,6 +13,19 @@
           "SQLitePCLRaw.core": "2.1.13"
         }
       },
+      "Magick.NET-Q8-x64": {
+        "type": "Transitive",
+        "resolved": "15.1.0",
+        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.0"
+        }
+      },
+      "Magick.NET.Core": {
+        "type": "Transitive",
+        "resolved": "15.1.0",
+        "contentHash": "WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg=="
+      },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -54,11 +67,29 @@
       "radimhub.controls": {
         "type": "Project"
       },
+      "radimhub.filenaming": {
+        "type": "Project"
+      },
+      "radimhub.imageprocessing": {
+        "type": "Project",
+        "dependencies": {
+          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
+          "RadimHub.FileNaming": "[1.1.0, )"
+        }
+      },
       "radimhub.storage": {
         "type": "Project"
       }
     },
     "net10.0-windows7.0/win-x64": {
+      "Magick.NET-Q8-x64": {
+        "type": "Transitive",
+        "resolved": "15.1.0",
+        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.0"
+        }
+      },
       "SQLitePCLRaw.lib.e_sqlite3": {
         "type": "Transitive",
         "resolved": "2.1.13",

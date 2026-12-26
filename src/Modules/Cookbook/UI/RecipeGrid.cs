@@ -21,6 +21,10 @@ internal sealed class RecipeCard : FluentButton
 
     public RecipeSummary Recipe => _recipe!;
 
+    /// <summary>The preview of a stored photo, drawn at once.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<long, Image?>? Photo { get; set; }
+
     public void Show(RecipeSummary recipe, RecipeCollection? collection)
     {
         (_recipe, _collection) = (recipe, collection);
@@ -61,10 +65,15 @@ internal sealed class RecipeCard : FluentButton
         var state = g.Save();
         using (var clip = Paint2.Rounded(card, radius)) g.SetClip(clip);
         using (var fill = new SolidBrush(picture)) g.FillRectangle(fill, 0, 0, Width, Picture);
+        Image? photo = Recipe.PhotoId is { } photoId ? Photo?.Invoke(photoId) : null;
+        if (photo is not null) Paint2.Cover(g, photo, new(0, 0, Width, Picture));
         g.Restore(state);
-        int large = LogicalToDeviceUnits(52);
-        string glyph = _collection is null ? "food-recipe" : CookbookWorkspace.IconOf(_collection);
-        _look.Icon(g, glyph, new((Width - large) / 2f, (Picture - large) / 2f, large, large), ink, picture);
+        if (photo is null)
+        {
+            int large = LogicalToDeviceUnits(52);
+            string glyph = _collection is null ? "food-recipe" : CookbookWorkspace.IconOf(_collection);
+            _look.Icon(g, glyph, new((Width - large) / 2f, (Picture - large) / 2f, large, large), ink, picture);
+        }
         (string badge, string label) = Recipe.Status switch
         {
             RecipeStatus.Favorite => ("prio-star", "Oblíbené"), RecipeStatus.Verified => ("status-check", "Ověřeno"), _ => ("ui-bookmark", "Chci zkusit")
@@ -126,6 +135,8 @@ internal sealed class RecipeGrid : Panel, ICookbookSurface
     }
 
     public event Action<long>? Opened;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<long, Image?>? Photo { get; set; }
 
     public IReadOnlyList<RecipeCard> Cards => [.. _cards.Take(_count)];
 
@@ -134,7 +145,7 @@ internal sealed class RecipeGrid : Panel, ICookbookSurface
         SuspendLayout();
         while (_cards.Count < recipes.Count)
         {
-            var card = new RecipeCard { Visible = false, TabIndex = _cards.Count };
+            var card = new RecipeCard { Visible = false, TabIndex = _cards.Count, Photo = Photo };
             card.ApplyLook(_look);
             card.Click += (_, _) => Opened?.Invoke(card.Recipe.Id);
             _cards.Add(card);

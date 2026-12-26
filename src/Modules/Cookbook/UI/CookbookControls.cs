@@ -10,8 +10,10 @@ internal interface IPageBlock { int HeightFor(int width); }
 /// <summary>A button with an icon of the shared catalogue; without a text it is a square with its accessible name in a tooltip.</summary>
 internal sealed class IconButton : FluentButton, ICookbookSurface
 {
+    private static readonly ToolTip Tips = new();
     private readonly string _icon;
     private CookbookLook _look = new(true);
+    private bool _marked;
 
     public IconButton(string icon, string text, bool showText = true)
     {
@@ -20,6 +22,18 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
         AccessibleName = text;
         Font = new Font("Segoe UI", 9.5f);
         UseMnemonic = false;
+        if (!showText) Tips.SetToolTip(this, text);
+    }
+
+    /// <summary>The accented state of a button that switches something on.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Marked { get => _marked; set { if (_marked != value) { _marked = value; ApplyLook(_look); } } }
+
+    protected override void Dispose(bool disposing)
+    {
+        // The shared tooltip would keep the button alive.
+        if (disposing) Tips.SetToolTip(this, null);
+        base.Dispose(disposing);
     }
 
     /// <summary>The width that shows the whole text.</summary>
@@ -30,8 +44,8 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
     {
         _look = look;
         Accent = look.Accent;
-        BackColor = Primary ? look.Accent : look.Tokens.Raised;
-        ForeColor = Primary ? look.OnAccent : look.Tokens.Text;
+        BackColor = Primary ? look.Accent : Marked ? look.Tint : look.Tokens.Raised;
+        ForeColor = Primary ? look.OnAccent : Marked ? look.Ink : look.Tokens.Text;
         Invalidate();
     }
 
@@ -141,6 +155,31 @@ internal static class Paint2
         using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
         if (edge is { } color) { using var pen = new Pen(color, width); g.DrawPath(pen, path); }
         g.SmoothingMode = mode;
+    }
+
+    /// <summary>The image cut to the proportions of the box, so it fills all of it.</summary>
+    public static void Cover(Graphics g, Image image, RectangleF box)
+    {
+        float scale = Math.Max(box.Width / image.Width, box.Height / image.Height);
+        var part = new SizeF(box.Width / scale, box.Height / scale);
+        Scaled(g, image, box, new((image.Width - part.Width) / 2, (image.Height - part.Height) / 2, part.Width, part.Height));
+    }
+
+    /// <summary>The whole image in the middle of the box, never enlarged.</summary>
+    public static void Contain(Graphics g, Image image, RectangleF box)
+    {
+        float scale = Math.Min(1, Math.Min(box.Width / image.Width, box.Height / image.Height));
+        var size = new SizeF(image.Width * scale, image.Height * scale);
+        Scaled(g, image, new(box.X + (box.Width - size.Width) / 2, box.Y + (box.Height - size.Height) / 2, size.Width, size.Height), new(0, 0, image.Width, image.Height));
+    }
+
+    private static void Scaled(Graphics g, Image image, RectangleF box, RectangleF part)
+    {
+        var state = g.Save();
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.DrawImage(image, box, part, GraphicsUnit.Pixel);
+        g.Restore(state);
     }
 }
 

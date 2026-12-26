@@ -4,7 +4,7 @@ using RadimHub.Modules.Cookbook.UI;
 namespace RadimHub.Modules.Cookbook;
 
 /// <summary>
-/// Cookbook: recipes in one local SQLite file. Everything is saved right after its action; only an open recipe editor can hold
+/// Cookbook: recipes in one local SQLite file. Everything is saved right after its action; only an open form can hold
 /// unsaved changes, so closing the tab, the application or starting a restore asks about it.
 /// </summary>
 public sealed class CookbookModule(Func<IDisposable>? enterWriter = null) : IModule, IModuleWorkspaceClose
@@ -36,13 +36,13 @@ public sealed class CookbookModule(Func<IDisposable>? enterWriter = null) : IMod
 
     public bool HasUnsavedChanges => _screen is { HasUnsavedChanges: true };
 
-    /// <summary>Saves the open recipe; the reason when it cannot be saved.</summary>
+    /// <summary>Saves the open form; the reason when it cannot be saved.</summary>
     public string? SaveForAppClose() => _screen?.SaveEditor();
 
     public void DiscardForAppClose() => _screen?.DiscardEditor();
 
     public Task<string?> PrepareCloseAsync() =>
-        Task.FromResult(_screen?.LeaveEditor() == false ? "Cookbook má rozepsaný recept." : null);
+        Task.FromResult(_screen?.LeaveEditor() == false ? "Cookbook má neuložené změny." : null);
 
     public Task CloseAsync()
     {
@@ -52,7 +52,7 @@ public sealed class CookbookModule(Func<IDisposable>? enterWriter = null) : IMod
 
     public Task ShutdownAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Null while a recipe has unsaved changes; otherwise the module accepts no input until the handle is disposed.</summary>
+    /// <summary>Null while a form has unsaved changes; otherwise the module accepts no input until the handle is disposed.</summary>
     public IDisposable? TryFreezeForRestore()
     {
         if (_frozen || HasUnsavedChanges) return null;

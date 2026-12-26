@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="../../RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />

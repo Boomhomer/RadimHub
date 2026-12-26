@@ -190,7 +190,10 @@ Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/projec
 - Volný text u suroviny nemá vlastní pole: je to řádek, kde je vyplněný jen název.
 - Testy CB-B: `--cookbook` 20 z 20 při 100 % a 9 z 9 testů CB-B při 150 %, pod Wine s dočasnou úpravou jen v testovací kopii (uvolňování písem v `HubHome`). Snímky světlý a tmavý vzhled, běžné a nejmenší okno.
 - Sdílené části (`--module-design`, `--shell-ui`, `--branding` a část `--radimnexus`): stejná selhání jako na nezměněném `main` pod Wine, žádné nové. Sada `--radimnexus` se pod Wine zastavila, takže testy záložek RN-02.1 neproběhly celé. Doplnit na Windows.
+- **CB-C hotovo:** fotografie (kopie JPEG do 2048 px a náhled do 480 px, výběr souborů nebo přetažení, hlavní fotografie, prohlížeč), správa kolekcí (název, popis, ikona, barva, pořadí), databáze surovin a nutriční hodnoty v detailu i u řádku suroviny v editoru. Zdroj hodnot se u suroviny volí ručně; surovina se stejným názvem se předvybere.
+- Vzhled CB-B schválil Radim 27. 12. 2026.
+- Testy CB-C: `--cookbook` 24 z 24 při 100 % (včetně snímků) a rozložení se snímky při 150 %, pod Wine. Oproti CB-B opravený řádek suroviny v nejmenším okně při 150 %, kde zmizel název.
 - Na skutečných Windows zatím nic neběželo.
-- Zbývá: CB-C (fotografie, správa kolekcí, databáze surovin, nutriční hodnoty) a CB-D (režim vaření, zálohování).
+- Zbývá: CB-D (režim vaření, zálohování).
 - Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: Radim se vyjádří ke snímkům obrazovek, potom CB-C.
+- Další krok: CB-D.

@@ -5,23 +5,24 @@ using RadimHub.Modules.Cookbook.Data;
 namespace RadimHub.Modules.Cookbook.UI;
 
 /// <summary>The form of one recipe. It changes nothing until <see cref="TryRead"/> gives a valid recipe to save.</summary>
-internal sealed class RecipeEditor : Panel, ICookbookSurface
+internal sealed class RecipeEditor : FormPage
 {
     private readonly FluentTextBox _title = Box("RecipeTitle", "Název receptu", 200);
     private readonly TextArea _description = new("RecipeDescription", "Popis", 2), _notes = new("RecipeNotes", "Poznámky", 3);
     private readonly FluentTextBox _servings = Box("RecipeServings", "Počet porcí", 2), _prep = Box("RecipePrep", "Příprava v minutách", 4),
         _cook = Box("RecipeCook", "Vaření v minutách", 4), _weight = Box("RecipeWeight", "Hmotnost hotového jídla v gramech", 8), _tags = Box("RecipeTags", "Štítky", 500);
-    private readonly FluentComboBox _status = new() { Name = "RecipeStatus", AccessibleName = "Stav", DropDownStyle = ComboBoxStyle.DropDownList, Font = new("Segoe UI", 10) };
+    private readonly FluentComboBox _status = Combo("RecipeStatus", "Stav");
+    private readonly PhotoStrip _photos;
     private readonly CollectionChoice _collections;
-    private readonly RowList _ingredients = new("Ingredients", () => new IngredientRow()), _steps = new("Steps", () => new StepRow());
-    private readonly PageBody _page;
+    private readonly RowList _ingredients, _steps = new("Steps", () => new StepRow());
     private readonly Recipe _original;
-    private readonly string _opened;
 
-    public RecipeEditor(Recipe recipe, IReadOnlyList<RecipeCollection> collections)
+    public RecipeEditor(Recipe recipe, IReadOnlyList<RecipeCollection> collections, IReadOnlyList<FoodItem> foods, PhotoCache photos)
     {
         Name = "RecipeEditor";
         _original = recipe;
+        _photos = new PhotoStrip(recipe.Photos, photos);
+        _ingredients = new("Ingredients", () => new IngredientRow(new Ingredient(), foods));
         _collections = new(collections, recipe.CollectionIds);
         foreach (RecipeStatus status in Enum.GetValues<RecipeStatus>()) _status.Items.Add(CookbookCatalog.StatusLabel(status));
         _tags.PlaceholderText = "Oddělené čárkou, například polévka, rychlé";
@@ -35,39 +36,47 @@ internal sealed class RecipeEditor : Panel, ICookbookSurface
         _weight.Text = Portions.EditNumber(recipe.PreparedWeight);
         _tags.Text = string.Join(", ", recipe.Tags);
         _status.SelectedIndex = (int)recipe.Status;
-        _ingredients.Fill(recipe.Ingredients.Select(item => (item.Section, (EditorRow)new IngredientRow(item))));
+        _ingredients.Fill(recipe.Ingredients.Select(item => (item.Section, (EditorRow)new IngredientRow(item, foods))));
         _steps.Fill(recipe.Steps.Select(step => (step.Section, (EditorRow)new StepRow(step))));
 
-        _page = new PageBody(920,
-            new FormSection("Základ", new Field("Název", _title), new Field("Popis", _description),
+        Show(new FormSection("Základ", new Field("Název", _title), new Field("Popis", _description),
                 new FieldGrid(130, new Field("Porce", _servings), new Field("Příprava (min)", _prep), new Field("Vaření (min)", _cook),
                     new Field("Hotové jídlo (g)", _weight), new Field("Stav", _status)),
                 new Field("Štítky", _tags), new Field("Kolekce", _collections)),
+            new FormSection("Fotografie", _photos),
             new FormSection("Suroviny", _ingredients, _ingredients.Actions("Přidat surovinu")),
             new FormSection("Postup", _steps, _steps.Actions("Přidat krok")),
-            new FormSection("Poznámky", _notes))
-        { Dock = DockStyle.Fill };
-        Controls.Add(_page);
-        _opened = State();
+            new FormSection("Poznámky", _notes));
+
+        // Photos can be dropped anywhere on the form.
+        AllowDrop = true;
+        DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        DragDrop += async (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] files) await _photos.AddFiles(files); };
     }
 
-    private static FluentTextBox Box(string name, string label, int length) =>
-        new() { Name = name, AccessibleName = label, MaxLength = length, Font = new("Segoe UI", 10) };
+    public override string Heading => IsNew ? "Nový recept" : "Úprava receptu";
+    public override string Question => "Recept má neuložené změny. Uložit je?";
+    public override bool Changed => base.Changed || _photos.Reading;
+    /// <summary>The stored recipe after a successful save.</summary>
+    public long SavedId { get; private set; }
 
-    /// <summary>Something in the form differs from the opened recipe.</summary>
-    public bool Changed => State() != _opened;
-
-    private string State() => string.Join('\u001f', new[] { _title.Text, _description.Value, _notes.Value, _servings.Text, _prep.Text, _cook.Text, _weight.Text,
-        _tags.Text, _status.SelectedIndex.ToString(), _collections.State, _ingredients.State, _steps.State });
+    protected override string State => string.Join('\u001f', new[] { _title.Text, _description.Value, _notes.Value, _servings.Text, _prep.Text, _cook.Text, _weight.Text,
+        _tags.Text, _status.SelectedIndex.ToString(), _collections.State, _ingredients.State, _steps.State, _photos.State });
 
     public bool IsNew => _original.Id == 0;
-    /// <summary>Esc closes the open list of the status first.</summary>
-    public bool ContainsOpenList => _status.DroppedDown;
+    public override void FocusFirst() => _title.Focus();
+    internal PhotoStrip Photos => _photos;
 
-    public void FocusTitle() => _title.Focus();
+    public override string? Save(CookbookStore store)
+    {
+        Recipe? recipe = TryRead(out string? problem);
+        if (recipe is null || !store.SaveRecipe(recipe, out problem)) return problem;
+        SavedId = recipe.Id;
+        return null;
+    }
 
     /// <summary>The recipe of the form, or null with the first problem, whose input is marked and focused.</summary>
-    public Recipe? TryRead(out string? problem)
+    private Recipe? TryRead(out string? problem)
     {
         string? found = null;
         void Fail(FluentTextBox box, string message)
@@ -99,24 +108,21 @@ internal sealed class RecipeEditor : Panel, ICookbookSurface
             if (Portions.TryParseNumber(_weight.Text, out double grams) && grams > 0) weight = grams;
             else Fail(_weight, "Hmotnost hotového jídla musí být číslo větší než nula.");
         }
+        foreach ((_, IngredientRow row) in _ingredients.Read<IngredientRow>())
+            if (row.FindInvalid() is { } wrong) Fail(wrong, wrong.AccessibleName + ": napište nezáporné číslo, nebo nechte prázdné.");
+        if (_photos.Reading) found ??= "Fotografie se ještě zpracovávají, zkuste to za chvíli.";
         problem = found;
         if (found is not null) return null;
         return new Recipe
         {
-            Id = _original.Id, Created = _original.Created, Photos = _original.Photos,
+            Id = _original.Id, Created = _original.Created, Photos = _photos.Photos,
             Title = _title.Text.Trim(), Description = _description.Value.Trim(), Notes = _notes.Value.Trim(),
             Servings = servings, PrepMinutes = prep, CookMinutes = cook, PreparedWeight = weight, Status = (RecipeStatus)_status.SelectedIndex,
-            Tags = [.. _tags.Text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+            Tags = Names(_tags.Text),
             CollectionIds = _collections.Selected,
             Ingredients = [.. _ingredients.Read<IngredientRow>().Select(item => item.Row.Read(item.Section))],
             Steps = [.. _steps.Read<StepRow>().Select(item => item.Row.Read(item.Section))]
         };
-    }
-
-    public void ApplyLook(CookbookLook look)
-    {
-        BackColor = look.Tokens.Canvas;
-        look.Apply(_page);
     }
 }
 
@@ -223,10 +229,12 @@ internal abstract class EditorRow : Panel, IPageBlock, ICookbookSurface
     private int Arrange(int width, bool place)
     {
         int size = Px(ControlTokens.Height), gap = Px(6), buttons = 3 * size + 2 * Px(2);
-        int height = ArrangeInputs(Math.Max(1, width - buttons - gap), place);
+        // A very narrow form has the buttons under the inputs.
+        bool beside = width >= Px(340);
+        int height = ArrangeInputs(beside ? width - buttons - gap : width, place), top = beside ? 0 : height + gap;
         if (place)
-            for (int i = 0; i < 3; i++) new[] { _up, _down, _remove }[i].SetBounds(width - buttons + i * (size + Px(2)), 0, size, size);
-        return height;
+            for (int i = 0; i < 3; i++) new[] { _up, _down, _remove }[i].SetBounds(width - buttons + i * (size + Px(2)), top, size, size);
+        return beside ? height : top + size;
     }
 
     /// <summary>Places the inputs into the width and returns their height.</summary>
@@ -262,27 +270,50 @@ internal sealed class SectionRow : EditorRow
     }
 }
 
+/// <summary>An ingredient line. Its nutrition values open under it: from the food database or written by hand.</summary>
 internal sealed class IngredientRow : EditorRow
 {
     private readonly FluentTextBox _quantity = Input("IngredientQuantity", "Množství", 40), _unit = Input("IngredientUnit", "Jednotka", 30),
         _name = Input("IngredientName", "Surovina", 200), _note = Input("IngredientNote", "Poznámka", 200);
+    private readonly IconButton _nutrition = new("food-scale", "Nutriční hodnoty suroviny", showText: false) { Name = "IngredientNutrition" };
     private readonly Ingredient _original;
+    private readonly IReadOnlyList<FoodItem> _foods;
+    // The nutrition part is created when it is opened for the first time.
+    private FluentComboBox? _source, _food;
+    private NutritionInputs? _values;
+    private Label? _result;
+    private bool _open;
+    private CookbookLook _look = new(true);
 
-    public IngredientRow() : this(new Ingredient()) { }
-
-    public IngredientRow(Ingredient ingredient)
+    public IngredientRow(Ingredient ingredient, IReadOnlyList<FoodItem> foods)
     {
-        _original = ingredient;
+        (_original, _foods) = (ingredient, foods);
         _quantity.Text = ingredient.Quantity is { } quantity ? Portions.EditNumber(quantity) : ingredient.QuantityText;
         _unit.Text = ingredient.Unit;
         _name.Text = ingredient.Name;
         _note.Text = ingredient.Note;
-        AddInputs(_quantity, _unit, _name, _note);
+        _nutrition.Marked = ingredient.Source != NutritionSource.None;
+        AddInputs(_quantity, _unit, _name, _note, _nutrition);
+        _nutrition.Click += (_, _) => Toggle();
+        _quantity.TextChanged += (_, _) => Explain();
+        _unit.TextChanged += (_, _) => Explain();
     }
 
     public override Control First => _quantity;
     public override bool Blank => (_quantity.Text + _unit.Text + _name.Text + _note.Text).Trim().Length == 0;
-    public override string State => string.Join('\u001e', _quantity.Text, _unit.Text, _name.Text, _note.Text);
+    public override string State => string.Join('\u001e', _quantity.Text, _unit.Text, _name.Text, _note.Text, (int)Source, FoodId,
+        _values?.State ?? NutritionInputs.StateOf(_original.ManualBasis, _original.ManualValues));
+
+    private NutritionSource Source => _source is null ? _original.Source : (NutritionSource)_source.SelectedIndex;
+    private long? FoodId => _food is null ? _original.FoodId : (_food.SelectedItem as FoodItem)?.Id;
+
+    /// <summary>The first manual value that is not a number, or null.</summary>
+    public FluentTextBox? FindInvalid()
+    {
+        if (Source != NutritionSource.Manual || _values?.FindInvalid() is not { } wrong) return null;
+        if (!_open) Toggle();
+        return wrong;
+    }
 
     public Ingredient Read(string section)
     {
@@ -290,25 +321,140 @@ internal sealed class IngredientRow : EditorRow
         return new Ingredient
         {
             Section = section, Quantity = number ? quantity : null, QuantityText = number ? "" : _quantity.Text.Trim(), Unit = _unit.Text.Trim(),
-            Name = _name.Text.Trim(), Note = _note.Text.Trim(), Source = _original.Source, FoodId = _original.FoodId,
-            ManualBasis = _original.ManualBasis, ManualValues = _original.ManualValues
+            Name = _name.Text.Trim(), Note = _note.Text.Trim(), Source = Source, FoodId = Source == NutritionSource.Food ? FoodId : null,
+            ManualBasis = Source != NutritionSource.Manual ? NutritionBasis.None : _values?.Basis ?? _original.ManualBasis,
+            ManualValues = Source != NutritionSource.Manual ? NutritionValues.Empty : _values?.Values ?? _original.ManualValues
         };
+    }
+
+    // ---- Nutrition -------------------------------------------------------------------------------------------------
+
+    private void Toggle()
+    {
+        if (_source is null) CreateNutrition();
+        _open = !_open;
+        _nutrition.AccessibleDescription = _open ? "Otevřeno" : "";
+        ShowNutrition();
+        if (_open) _source!.Focus();
+    }
+
+    private void CreateNutrition()
+    {
+        _source = FormPage.Combo("IngredientSource", "Zdroj nutričních hodnot");
+        _source.Items.AddRange(["Bez hodnot", "Z databáze surovin", "Vlastní hodnoty"]);
+        _food = FormPage.Combo("IngredientFood", "Surovina z databáze");
+        _food.DisplayMember = nameof(FoodItem.Name);
+        _food.MaxDropDownItems = 14;
+        // An archived item stays only where it is already used.
+        _food.Items.AddRange([.. _foods.Where(food => !food.Archived || food.Id == _original.FoodId)]);
+        _food.SelectedItem = _foods.FirstOrDefault(food => food.Id == _original.FoodId);
+        _values = new NutritionInputs(_original.ManualBasis, _original.ManualValues);
+        _result = new Label { Name = "IngredientResult", UseMnemonic = false, Font = new("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft };
+        _source.SelectedIndex = (int)_original.Source;
+        Control[] parts = [_source, _food, _values, _result];
+        Controls.AddRange(parts);
+        for (int i = 0; i < parts.Length; i++) { parts[i].TabIndex = 20 + i; _look.Apply(parts[i]); }
+        ApplyLook(_look);
+        _source.SelectedIndexChanged += (_, _) =>
+        {
+            // The item with the name of the ingredient is the most likely choice.
+            if (Source == NutritionSource.Food && _food.SelectedIndex < 0 && RecipeSearch.Find(_food.Items.Cast<FoodItem>(), _name.Text) is { } same) _food.SelectedItem = same;
+            _nutrition.Marked = Source != NutritionSource.None;
+            ShowNutrition();
+        };
+        _food.SelectedIndexChanged += (_, _) => Explain();
+        _values.Changed += Explain;
+    }
+
+    private void ShowNutrition()
+    {
+        _source!.Visible = _result!.Visible = _open;
+        _food!.Visible = _open && Source == NutritionSource.Food;
+        _values!.Visible = _open && Source == NutritionSource.Manual;
+        Explain();
+        PageBody.Relayout(this);
+    }
+
+    /// <summary>Says what the line adds to the recipe, or why it cannot be counted.</summary>
+    private void Explain()
+    {
+        if (_result is null) return;
+        IngredientNutrition counted = NutritionCalculator.Of(Read(""), _foods.ToDictionary(food => food.Id));
+        _result.Text = Source switch
+        {
+            NutritionSource.None => "Do nutričních hodnot receptu se nezapočítá.",
+            NutritionSource.Food when _food!.Items.Count == 0 => "Databáze surovin je zatím prázdná.",
+            NutritionSource.Food when FoodId is null => "Vyberte surovinu.",
+            _ when counted.Reason is { } reason => reason,
+            _ => "Započítá se" + (counted.Values.Calories is { } calories ? " " + Portions.FormatNumber(Math.Round(calories)) + " kcal." : ".")
+        };
+    }
+
+    public override void ApplyLook(CookbookLook look)
+    {
+        _look = look;
+        base.ApplyLook(look);
+        if (_result is null) return;
+        _result.BackColor = look.Tokens.Panel;
+        _result.ForeColor = look.Tokens.Muted;
     }
 
     protected override int ArrangeInputs(int width, bool place)
     {
-        int line = Px(ControlTokens.Height), gap = Px(6), quantity = Px(104), unit = Px(92), rest = width - quantity - unit - 2 * gap;
+        int line = Px(ControlTokens.Height), gap = Px(6), quantity = Px(104), unit = Px(92), left = quantity + unit + 2 * gap;
+        int rest = width - left;
         // A narrow form has the note under the name.
-        bool wide = rest >= Px(300);
-        int note = wide ? rest * 2 / 5 : rest, name = wide ? rest - note - gap : rest;
+        bool wide = rest - line - gap >= Px(280);
+        int texts = wide ? rest - line - 2 * gap : rest, note = wide ? texts * 2 / 5 : rest - line - gap, name = wide ? texts - note : rest;
+        if (rest < Px(130))
+        {
+            // The name does not fit beside the quantity either.
+            if (place)
+            {
+                quantity = (width - gap) / 2;
+                _quantity.SetBounds(0, 0, quantity, line);
+                _unit.SetBounds(quantity + gap, 0, width - quantity - gap, line);
+                _name.SetBounds(0, line + gap, width, line);
+                _note.SetBounds(0, 2 * (line + gap), Math.Max(1, width - line - gap), line);
+                _nutrition.SetBounds(width - line, 2 * (line + gap), line, line);
+            }
+            int three = 3 * line + 2 * gap;
+            return _open ? three + gap + ArrangeNutrition(width, three + gap, place) : three;
+        }
         if (place)
         {
             _quantity.SetBounds(0, 0, quantity, line);
             _unit.SetBounds(quantity + gap, 0, unit, line);
-            _name.SetBounds(quantity + unit + 2 * gap, 0, name, line);
-            _note.SetBounds(wide ? width - note : quantity + unit + 2 * gap, wide ? 0 : line + gap, note, line);
+            _name.SetBounds(left, 0, Math.Max(1, name), line);
+            _note.SetBounds(wide ? left + name + gap : left, wide ? 0 : line + gap, Math.Max(1, note), line);
+            _nutrition.SetBounds(width - line, wide ? 0 : line + gap, line, line);
         }
-        return wide ? line : 2 * line + gap;
+        int height = wide ? line : 2 * line + gap;
+        return _open ? height + gap + ArrangeNutrition(width, height + gap, place) : height;
+    }
+
+    private int ArrangeNutrition(int width, int top, bool place)
+    {
+        int line = Px(ControlTokens.Height), gap = Px(6), y = top, source = Math.Min(width, Px(190));
+        if (place) _source!.SetBounds(0, y, source, line);
+        // The food or the result beside the source, or under it.
+        bool beside = width - source - gap >= Px(200);
+        int x = beside ? source + gap : 0, rest = beside ? width - source - gap : width;
+        if (Source == NutritionSource.Food)
+        {
+            if (!beside) y += line + gap;
+            if (place) _food!.SetBounds(x, y, Math.Min(rest, Px(360)), line);
+        }
+        y += line + gap;
+        if (Source == NutritionSource.Manual)
+        {
+            int height = _values!.HeightFor(width);
+            if (place) _values.SetBounds(0, y, width, height);
+            y += height + gap;
+        }
+        int text = _result!.GetPreferredSize(new Size(width, 0)).Height;
+        if (place) _result.SetBounds(0, y, width, text);
+        return y + text + Px(8) - top;
     }
 }
 
