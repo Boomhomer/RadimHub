@@ -217,15 +217,15 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 
 ## Stav předání
 
-Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026, kód v commitu `8007de2`. Celé řešení včetně zkušebního sestavení Shellu se sestaví bez chyb.
+Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy chyb z kontroly na Windows jsou v commitu `2070c6f`. Celé řešení včetně zkušebního sestavení Shellu se sestaví bez chyb.
 
 | Oblast | Stav |
 |---|---|
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
-| Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS; `--mastermind` FAIL na řádku 677 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: provedena, FAIL u chyb 1 až 6 níže |
-| Spuštění zkušebního sestavení na Windows | PASS |
+| Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS. `--mastermind` po opravě testu v cloudu PASS, na Windows NOT RUN |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: našla chyby 1 až 6 níže; opravené, na Windows zatím neověřené |
+| Spuštění zkušebního sestavení na Windows | PASS před opravami, s opravami NOT RUN |
 | Nezávislé review, vydání | NOT RUN |
 
 ### Výsledky testů v cloudu
@@ -244,6 +244,8 @@ Testy běžely přes Wine ve zkušební kopii. V ní byly vypnuté kontroly opr�
 Po převzetí `main` `11d8a3e` (katalog ikon, Controls 0.7.0) se vše znovu sestavilo a `--mastermind-dm`, `-gs`, `-nc`, `--mastermind` a `--mastermind-backup` dopadly stejně. Ostatní přepínače se neopakovaly: `main` změnil ve sdíleném kódu jen přidané soubory katalogu, které Mastermind nepoužívá.
 
 Po převzetí `main` `6626752` (vydaný Memoir 0.2.0) se vše znovu sestavilo a `--mastermind-dm`, `--mastermind-backup`, `--plat-sb1` a `--plat-sb3` dopadly stejně. Sdílený kód se nezměnil, proto se ostatní přepínače neopakovaly.
+
+Po opravách v `2070c6f`: `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` poprvé celý 4/4, `-backup` 1/1, `-gs` 5/5, `-nc` 5/6 (chybí jen archivovaná DLL), `--plat-sb1` 16/18 (stejné dva testy F04), `--plat-sb3` 7/7. Zkušební sestavení Shellu se v cloudu sestavilo. `-model`, `-ds`, `-gs-rf` a `-gs-storage` se neopakovaly, opravy se týkají jen ovládání a vzhledu.
 
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
@@ -274,27 +276,23 @@ Testovaný commit `1583cdb`, Windows 11 Home 26H2 (build 26300), 2560 × 1440. P
 | Vzhled 100 %, světlý a tmavý, malé a maximalizované okno, znaky ★ a ▾ | PASS kromě chyb 2, 3, 5 a 6 |
 | Vzhled 150 %, světlý a tmavý, malé a maximalizované okno | **FAIL**, chyba 4; okno Knihovna map PASS kromě chyby 3 |
 
-#### Nalezené chyby (neopravené)
+#### Nalezené chyby a jejich opravy
 
-1. **Dvojklik na kartu v okně Knihovna map nic neotevře.** Postup: Správa knihovny…, dvojklik na mapu v seznamu nebo v dlaždicích, případně na nález. Očekáváno: mapa se otevře a okno se zavře. Skutečnost: karta se jen vybere. Enter funguje a tentýž dvojklik v postranním seznamu také. Bez výpisu chyby. Obsluha je v `MapBrowser.cs` (`card.DoubleClick`), příčina není zjištěná; test dvojkliku chybí.
-2. **Prázdný pohled ukazuje předchozí mapu.** Postup: vyber mapu, přejdi do prázdného Archivu nebo skupiny. Očekáváno: prázdný popis, neaktivní Otevřít a Akce s mapou. Skutečnost: dole zůstane název a cesta předchozí mapy a tlačítka vypadají aktivně. Akce s mapou nic neudělá, data nejsou ohrožená. Podle kódu `MapBrowser.Show` nastaví `Selected = null` přímo a `Select(null)` pak skončí bez události `SelectionChanged`.
-3. **Světlý posuvník v tmavém motivu.** Postup: tmavý motiv, Knihovna map zmenšená tak, aby se seznam posouval. Očekáváno: tmavý pruh. Skutečnost: bílý pruh vpravo, při 100 % i 150 %. Sdílené Controls mají pro tmavé posuvníky `PanelScroll.cs`.
-4. **Oříznuté texty při 150 %.** Postup: měřítko 150 %, maximalizované okno, otevřený levý panel a inspektor. Očekáváno: celé texty. Skutečnost: v levém panelu je uříznutý spodek názvu mapy, filtru skupin i řádků seznamu; v inspektoru jsou zkrácené popisky, například „Odsaze“, „Zalamov“ a „Graf.“, a uříznutý nadpis „Ikona, preset a dědění“. Kreslení řádků seznamu má pevné výšky v pixelech, které větev neměnila, takže jde nejspíš o starší chybu; `main` se neporovnával.
-5. **Filtr skupin v levém panelu** má i při 100 % uříznutý spodní okraj. Výšku panelu větev neměnila; `main` se neporovnával.
-6. **Pole Preset v inspektoru** se v tmavém motivu v maximalizovaném okně vykreslilo jako položka rozbaleného seznamu (se zaškrtnutím, přes šipku), při 100 % i 150 %. Ve světlém motivu a v malém okně bylo v pořádku.
-7. **Test „MM-02 v Shellu“.** Očekáváno: po novém otevření zůstane panel knihovny i mřížka vypnutá. Skutečnost: alespoň jedno z nich neplatí. V cloudu selhává stejně i na `main`. Výpis:
+Opravené v `2070c6f`, na Windows zatím neověřené.
 
-   ```
-   System.Exception: Mastermind assertion failed.
-      at MastermindTests.Check(Boolean condition) in tests\RadimHub.Tests\MastermindTests.cs:line 11
-      at MastermindTests.Editor(String folder) in tests\RadimHub.Tests\MastermindTests.cs:line 677
-   ```
+1. **Dvojklik na kartu v okně Knihovna map nic neotevřel.** Karta je odvozená od tlačítka a to událost `DoubleClick` nehlásí. Teď pozná druhý stisk sama a mapu otevře po uvolnění tlačítka. Nový test posílá skutečné zprávy myši.
+2. **Prázdný pohled ukazoval předchozí mapu.** `MapBrowser.Show` zrušil výběr bez události `SelectionChanged`. Teď ji vyvolá; nový test hlídá prázdnou skupinu.
+3. **Světlý posuvník v tmavém motivu.** Seznam karet používá sdílený `PanelScroll`, seznam skupin a postranní seznam map tmavý motiv Windows. Wine motivy posuvníků nekreslí, takže výsledek ukáže až Windows.
+4. **Oříznuté texty při 150 %.** Rozměry editoru byly zapsané pro 100 % a s měřítkem se nepřepočítaly. `Workspace` teď používá přepočet WinForms podle DPI a výšky řádků seznamu se počítají podle měřítka. Snímky z cloudu při 150 % jsou v pořádku v obou panelech.
+5. **Filtr skupin v levém panelu** měl pevnou výšku 74 px, teď se řídí obsahem.
+6. **Pole Preset v inspektoru** se překreslilo jako položka seznamu, nejspíš proto, že se při každé změně výběru plnilo znovu a zavřené pole pak kreslily Windows samy. Teď se plní jen při skutečné změně a potom se celé překreslí. V cloudu se chyba neprojevila, takže opravu ověří až Windows.
+7. **Test „MM-02 v Shellu“** byl zastaralý, aplikace se chovala správně. Od 0.6.0 první Escape schová plovoucí paletu, proto režim soustředění zůstal zapnutý a další kontroly neseděly. Velikost tématu se od 0.6.0 ukládá jako úprava stylu; test to teď počítá také.
 
 Neobjasněné: první spuštění zkušební aplikace se po půl minutě řádně zavřelo, bez záznamu o pádu. Na počítači se tehdy pracovalo, takže ji mohl zavřít uživatel. Znovu se to nestalo.
 
 **NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, odkaz mezi mapami ručně, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS), plná regrese. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
 
-Snímky a výpisy jsou jen na PC v `artifacts/mm-dm`. Po opravách je nutné nové sestavení.
+Snímky a výpisy jsou jen na PC v `artifacts/mm-dm`.
 
 ### Jak to funguje
 
@@ -314,7 +312,24 @@ Snímky a výpisy jsou jen na PC v `artifacts/mm-dm`. Po opravách je nutné nov
 - Nedostupná síťová cesta se po 4 sekundách přeskočí. Skutečný NAS NOT RUN.
 - Při osmi mapách v úzkém okně jsou názvy neaktivních záložek zkrácené; celou cestu ukáže popisek.
 
-### Kontroly na Windows
+### Ověření oprav na Windows
+
+Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
+
+1. Sestav testy (Release, win-x64) a spusť po jednom `--mastermind-dm --screenshots <složka>`, `--mastermind <složka>`, `--mastermind-backup <složka>`, `--mastermind-gs` a `--mastermind-nc`. Všechny mají projít celé.
+2. Sestav znovu `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app` a spusť ho.
+3. V okně Knihovna map:
+   - Dvojklik otevře mapu v seznamu, v dlaždicích i v nálezech hledání. Jeden klik jen vybere.
+   - Po výběru mapy přejdi do prázdného Archivu nebo skupiny: dole není název předchozí mapy a tlačítka jsou neaktivní.
+   - V tmavém motivu je tmavý posuvník karet i skupin, také v postranním seznamu map.
+4. V editoru při 100 % a 150 %, světlý a tmavý motiv, malé a maximalizované okno, oba panely otevřené:
+   - Názvy map, filtr skupin, řádky seznamu, popisky i nadpisy inspektoru jsou celé.
+   - Pole Preset v tmavém motivu v maximalizovaném okně vypadá jako ostatní výběrová pole, i po přepínání mezi tématy.
+   - Plovoucí paleta, lišta a záložky mají při 150 % správnou velikost.
+5. Pokud to jde, přesuň okno mezi monitory s různým měřítkem, nebo měřítko změň za běhu.
+6. Doplň dvě dříve neprovedené kontroly: volbu Ne při konfliktu a ruční odkaz mezi mapami.
+
+### Původní úplná kontrola na Windows (provedená před opravami)
 
 Ostrý profil ani skutečné mapy nepoužívej.
 
@@ -328,4 +343,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** cloudové vlákno opraví chyby 1 až 3 a posoudí 4 až 7; potom cílené ověření na Windows. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** ověření oprav na Windows podle oddílu „Ověření oprav na Windows“. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
