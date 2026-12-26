@@ -1,12 +1,12 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C neschváleno.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno 26. 12. 2026.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schváleny jsou bloky [PDF-A](#zadání-pdf-a-schváleno-25-12-2026) a [PDF-B](#zadání-pdf-b-schváleno-26-12-2026). Podle AGENTS.md § 0 Radim před PDF-C schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
+Schváleny jsou bloky [PDF-A](#zadání-pdf-a-schváleno-25-12-2026), [PDF-B](#zadání-pdf-b-schváleno-26-12-2026) a [PDF-C](#zadání-pdf-c-schváleno-26-12-2026). Sloučení a vydání se schvaluje samostatně. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
 
 **Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Nic z tohoto návrhu nebylo sestaveno ani změřeno.
 
@@ -232,7 +232,7 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 3. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- fuzz tests/RadimHub.PdfProcessing.Tests/Fixtures/stitek.pdf 1000 600` skončí textem „bez pádu“.
 4. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- convert artifacts/scribe-pdf-b artifacts/scribe-pdf-a/vstup` převede tři štítky. Obrázky porovnat pomocí `Get-FileHash` s výstupem PDF-A na stejném PC, mají být shodné.
 
-### Návrh zadání PDF-C (neschváleno)
+### Zadání PDF-C (schváleno 26. 12. 2026)
 
 **Cíl:** Scribe 0.1.0 jako použitelný modul v aplikaci, vzhled podle [tmavé](evidence/scribe-pdf-a/mockup-dark.png) a [světlé](evidence/scribe-pdf-a/mockup-light.png) makety.
 
@@ -241,7 +241,7 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 3. **Vzhled.** Motiv stránka, pero a obrázek z SVG v `docs/evidence/scribe-pdf-a`, akcent `#B57CF2` a `#7A35C2`, kompaktní značka, světlý a tmavý motiv, vysoký kontrast.
 4. **Zapojení.** Registrace v Shellu místo neaktivní karty a `ThirdPartyNotices` s licencemi PDFium podle výsledku PDF-A.
 
-**Společné části, které se změní:** Shell (`ShellComposition`, `HubComponents`, `PlannedModules`, profil vzhledu a `RadimHub.Shell.csproj`), `VisualIdentity` (nový motiv a paleta) a `RadimHub.slnx`. Jde jen o přidání, stávající cesty se nemění. Přesný seznam potvrdí implementace; cokoli navíc vyžaduje souhlas. ImageProcessing, Backup a Restore se nemění.
+**Společné části, které se změní:** Shell (`ShellComposition`, `HubComponents`, `PlannedModules`, profil vzhledu a `RadimHub.Shell.csproj`), `VisualIdentity` (nový motiv a paleta) a `RadimHub.slnx`. Jde jen o přidání a o odstranění neaktivní karty, stávající cesty se nemění. Testy, které neaktivní kartu Scribe očekávají, se upraví. Přesný seznam potvrdí implementace; cokoli navíc vyžaduje souhlas. ImageProcessing, Backup a Restore se nemění.
 
 **Testy:** cílené testy dat, zálohy a obnovy v izolovaném profilu, dávky z okna, registrace a karet Domů, do 10 minut bez sestavení. Vizuální kontrola podle standardu modulů se snímky skutečné aplikace, 100 a 150 % DPI. Před vydáním jednou kompletní regrese podle AGENTS.md (R6).
 
@@ -249,7 +249,15 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 
 **Po vydání:** přibude nový účastník zálohy. Ověřit, zda automatické zálohy pokračují bez zásahu; u Memoiru 0.2.0 bylo potřeba v Nastavení jednou potvrdit Uložit nastavení.
 
-**Kde:** doporučeno na PC ve VS Code. Okno, zálohu a obnovu je potřeba zkoušet na skutečném Windows; pod Wine se obnova ověřit nedá a vzhled jen přibližně.
+**Kde:** na PC ve VS Code, větev `feature/scribe-module` z aktuálního `main`. Průběžné commity a push na tuto větev jsou schválené zadáním, sloučení ne.
+
+**Postup a zastavení:**
+
+1. Data, profily, záloha a obnova s testy.
+2. Okno, vzhled a zapojení do Shellu. Potom **zastavit** a ukázat Radimovi snímky skutečné aplikace ve světlém i tmavém motivu; pokračovat až po jeho souhlasu.
+3. Vizuální kontrola, kandidát, regrese a závěrečný report v této sekci. Potom zastavit a čekat na rozhodnutí o vydání.
+
+Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív. V tom případě převzít nový `main` sloučením, znovu sestavit a cíleně ověřit.
 
 ## 7. Testování a review
 
@@ -291,7 +299,7 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 | R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | **ROZHODNUTO 26. 12. 2026:** ne. Zůstane 198 DPI, ImageProcessing se nemění. |
 | R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | **ROZHODNUTO 26. 12. 2026:** přímo v aplikaci. |
 | R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
-| R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
+| R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | **ROZHODNUTO 26. 12. 2026** se zadáním PDF-C: rozpočet platí, kompletní regrese jednou před vydáním. |
 | R7 | Schvaluješ renderer A a zahájení PDF-A? | **ROZHODNUTO 25. 12. 2026:** PDF-A schváleno s rendererem A v procesu. PDF-B a PDF-C potvrdit podle výsledku. |
 | R8 | Barva modulu: A smaragdová, B inkoust a pergamen, nebo C fialový inkoust? | **ROZHODNUTO 26. 12. 2026:** C, tmavý akcent `#B57CF2`, světlý `#7A35C2`; motiv stránka, pero a obrázek. |
 
@@ -302,8 +310,7 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
 | Rozhodnutí R1, R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
-| Rozhodnutí R3, R4, R8 | ROZHODNUTO 26. 12. 2026 |
-| Rozhodnutí R6 | OTEVŘENO, rozhodne se před PDF-C |
+| Rozhodnutí R3, R4, R6, R8 | ROZHODNUTO 26. 12. 2026 |
 | Prototyp PDF-A, umělá PDF pod Wine | PASS 26. 12. 2026 |
 | PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, barvy schválil Radim |
 | PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
@@ -311,7 +318,7 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
 | PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
 | PDF-B na skutečném Windows | PASS 26. 12. 2026 |
-| PDF-C | NOT STARTED, neschváleno |
+| PDF-C | Schváleno 26. 12. 2026, NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** PDF-B je sloučeno v `main`. Radim rozhodne o [návrhu PDF-C](#návrh-zadání-pdf-c-neschváleno).
+**Další krok:** agent ve VS Code provede PDF-C podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).
