@@ -1,6 +1,6 @@
-# Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky (návrh)
+# Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Stav 26. 12. 2026: návrh ke schválení.** Schválené je číslo verze a témata checklist, výběr a zoom ([ROADMAP](ROADMAP.md)). Levý panel přibyl z Radimovy připomínky k vydané 0.2.0 (26. 12. 2026). Podrobný rozsah, testy a akceptace schválené nejsou, kód nevznikl.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Kód nevznikl, začíná se až po vydání 0.2.1. Sloučení a vydání vyžadují další souhlas.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vychází ze čtení kódu na `main` 3df9952, kde je ještě 0.2.0.
 
@@ -57,9 +57,7 @@ Dnes jsou „Nová stránka“ a „Blok“ dole pod stromem, blok až druhý, a
 
 ### Kam se to ukládá
 
-**Doporučeno:** „Hotové dolů“ a zoom patří do `memoir-layout.json`, kde už je mřížka, navigace a sbalené větve. Je to způsob zobrazení. Formát `memoir.json` (schéma 2) i záloh (payload 2) zůstává, automatické zálohy se nezastaví a soubor otevře i 0.2.1. Cena: po obnově na jiném počítači jsou přepínače vypnuté a zoom 100 %. Žádné poznámky ani odškrtnutí se neztratí.
-
-**Alternativa:** přepínač uložit k poznámce. Přežije obnovu, ale znamená schéma 3 a payload 3, převod ze starších záloh a znovu stisknuté „Uložit nastavení“ u automatických záloh. Větší zásah a víc testů.
+**Schváleno:** „Hotové dolů“ a zoom patří do `memoir-layout.json`, kde už je mřížka, navigace a sbalené větve. Je to způsob zobrazení. Formát `memoir.json` (schéma 2) i záloh (payload 2) zůstává, automatické zálohy se nezastaví a soubor otevře i 0.2.1. Cena: po obnově na jiném počítači jsou přepínače vypnuté a zoom 100 %. Žádné poznámky ani odškrtnutí se neztratí.
 
 ## P3. Co je nutné, užitečné a volitelné
 
@@ -119,7 +117,23 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 - [ ] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
 - [ ] Při každém zoomu jde psát, posouvat a měnit velikost a uložené rozměry i text se samy nezmění.
 - [ ] Zobrazení přežije restart.
-- [ ] Soubor poznámek a zálohy mají stejný formát jako 0.2.1 (platí pro doporučené uložení).
+- [ ] Soubor poznámek a zálohy mají stejný formát jako 0.2.1.
 - [ ] Vzhled odpovídá schváleným maketám.
 
-Zadání pro agenta ve VS Code se doplní po schválení a po vydání 0.2.1.
+## P8. Zadání pro agenta ve VS Code
+
+**Před začátkem**
+
+- Přečíst AGENTS.md, tento plán a závěrečný report v [plánu 0.2.1](MEMOIR_0_2_1_PLAN.md). Ověřit, že 0.2.1 je vydaná a na PC neběží jiná práce.
+- Pracovat na větvi `feature/memoir-0.3.0` z aktuálního `main`. Commit a push jen na ni a v rozsahu, který Radim povolí.
+- Měnit jen `src/Modules/Memoir`, jeho testy a tento dokument, případně registraci testů v `tests/RadimHub.Tests/Program.cs`. Je-li nutná jiná část, zastavit se a zeptat.
+- Verzi, CHANGELOG, INDEX, ROADMAP a MODULE_VERSIONING neměnit před schváleným vydáním.
+- Formát `memoir.json` ani záloh neměnit. Když se ukáže, že to bez změny nejde, zastavit se a zeptat.
+
+**Postup:** bloky A až D z části P5 podle technického návrhu P4. Po každém bloku sestavit, cíleně ověřit podle P6, doplnit „Stav předání“ a ukázat snímky skutečné aplikace vedle maket. HTML makety obsahují přesné rozměry a barvy. Rozdíl mezi maketou a možnostmi WinForms zapsat, neobcházet ho novou knihovnou.
+
+**Konec:** splněná akceptace P7, plná regrese, kandidát a závěrečný report. Potom se zastavit, o sloučení a vydání rozhodne Radim.
+
+## Stav předání
+
+Práce nezačala, čeká se na vydání 0.2.1.
