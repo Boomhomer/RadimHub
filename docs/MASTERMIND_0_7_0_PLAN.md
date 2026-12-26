@@ -223,9 +223,9 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 |---|---|
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
-| Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS. `--mastermind` po opravě testu v cloudu PASS, na Windows NOT RUN |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: našla chyby 1 až 6 níže; opravené, na Windows zatím neověřené |
-| Spuštění zkušebního sestavení na Windows | PASS před opravami, s opravami NOT RUN |
+| Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 opravená jen v levém panelu, inspektor při 150 % **FAIL**. Nově nalezená chyba 8 |
+| Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`) |
 | Nezávislé review, vydání | NOT RUN |
 
 ### Výsledky testů v cloudu
@@ -278,7 +278,7 @@ Testovaný commit `1583cdb`, Windows 11 Home 26H2 (build 26300), 2560 × 1440. P
 
 #### Nalezené chyby a jejich opravy
 
-Opravené v `2070c6f`, na Windows zatím neověřené.
+Chyby 1 až 7 řeší `2070c6f`. Ověření na Windows: 1, 2, 3, 5, 6 a 7 PASS, 4 **FAIL** v inspektoru; podrobnosti v oddílu „Výsledky ověření oprav na Windows“.
 
 1. **Dvojklik na kartu v okně Knihovna map nic neotevřel.** Karta je odvozená od tlačítka a to událost `DoubleClick` nehlásí. Teď pozná druhý stisk sama a mapu otevře po uvolnění tlačítka. Nový test posílá skutečné zprávy myši.
 2. **Prázdný pohled ukazoval předchozí mapu.** `MapBrowser.Show` zrušil výběr bez události `SelectionChanged`. Teď ji vyvolá; nový test hlídá prázdnou skupinu.
@@ -290,9 +290,56 @@ Opravené v `2070c6f`, na Windows zatím neověřené.
 
 Neobjasněné: první spuštění zkušební aplikace se po půl minutě řádně zavřelo, bez záznamu o pádu. Na počítači se tehdy pracovalo, takže ji mohl zavřít uživatel. Znovu se to nestalo.
 
-**NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, odkaz mezi mapami ručně, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS), plná regrese. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
+**NOT RUN:** skutečný NAS, vysoký kontrast, mapa s 200 uzly a přílohou ve spuštěné aplikaci, ruční obnova staré zálohy z 0.5.0 až 0.6.2 (automatické testy PASS), plná regrese. Prism a Pathfinder se do druhého profilu neobnovovaly: aplikace v prázdném profilu vyžádala zrušení jejich výběru.
 
-Snímky a výpisy jsou jen na PC v `artifacts/mm-dm`.
+Snímky z této první kontroly už neexistují.
+
+#### Výsledky ověření oprav na Windows (26. 12. 2026)
+
+Testovaný commit `379850c`, stejný počítač, jeden monitor 2560 × 1440. Kód se neměnil. Nové zkušební sestavení běželo s oddělenými daty: 40 vytvořených map a 30 skupin.
+
+| Přepínač (po jednom, při 100 %) | Výsledek |
+|---|---|
+| `--mastermind-dm` | PASS 7/7 |
+| `--mastermind` | PASS 4/4 včetně „MM-02 v Shellu“ |
+| `--mastermind-backup` | PASS 1/1 |
+| `--mastermind-gs` | PASS 5/5 |
+| `--mastermind-nc` | PASS 6/6 |
+
+| Ruční kontrola | Výsledek |
+|---|---|
+| Dvojklik v seznamu, dlaždicích i nálezu hledání otevře mapu, jeden klik jen vybere (chyba 1) | PASS |
+| Prázdný Archiv a prázdná skupina: bez popisu předchozí mapy, Otevřít a Akce s mapou neaktivní (chyba 2) | PASS |
+| Tmavé posuvníky karet, skupin i postranního seznamu map, 100 % i 150 % (chyba 3) | PASS |
+| Okno Knihovna map, 100 % i 150 %, světlé i tmavé, běžné i malé | PASS |
+| Levý panel editoru, 100 % i 150 %: názvy map, filtr skupin, řádky seznamu (chyby 4 a 5) | PASS |
+| Inspektor při 150 %, světlý i tmavý, malé i maximalizované okno (chyba 4) | **FAIL**, viz níže |
+| Pravý okraj spodní části inspektoru při 100 % | **FAIL**, nová chyba 8 |
+| Pole Preset, tmavý motiv, maximalizované okno, 100 %, po přepínání mezi tématy (chyba 6) | PASS |
+| Velikost plovoucí palety, lišty a záložek při 150 % | PASS |
+| Změna měřítka za běhu | PASS s omezením: okno si nechá původní DPI a Windows ho zvětší nebo zmenší jako celek. Po 150 % → 100 % je rozložení stejné jako předtím. Po 100 % → 150 % se ověřilo jen to, že DPI zůstalo 96, vzhled NOT RUN. Nové měřítko platí po restartu aplikace |
+| Konflikt, volba Ne: načte se verze z disku, soubor se nezmění | PASS |
+| Ruční odkaz mezi mapami: cíl se otevře v nové záložce, výchozí mapa zůstane neuložená | PASS |
+
+**Chyba 4, zbývající část: řádky inspektoru se při 150 % překrývají.**
+- Postup: nastav měřítko 150 %, spusť aplikaci, otevři mapu, vyber téma a prohlédni si horní část inspektoru.
+- Očekávání: každé pole má celý vlastní řádek.
+- Skutečnost: výběrové pole je vyšší než jeho řádek. Preset zakrývá horní část pole Rozsah stylu a to zakrývá tlačítka Obnovit dědění a Uložit preset. Tvar zakrývá Výplň, Písmo zakrývá Velikost a pole Čára je dole uříznuté. Popisky a nadpisy jsou celé, ale popisky nejsou zarovnané se svými poli. Stejné překryvy jsou vidět i u polí Zarovnání, Spojnice, Větev, Ikona a Priorita.
+- Snímky z cloudu tohle neukázaly. Příčina není ověřená; výšku řádků ovlivňuje `SettleSizes` ve `Workspace.cs`, tam doporučuji začít.
+
+**Chyba 8 (nová): pravý okraj spodní části inspektoru je při 100 % uříznutý.**
+- Postup: při 100 % vyber téma a odroluj inspektor dolů.
+- Očekávání: všechna tlačítka a texty jsou celé.
+- Skutečnost: u obrázku je z tlačítka Odebrat vidět jen „Ode“, u průběhu z textu jen „Nevyp“. Z třetího tlačítka u štítků, vlastních polí, interního odkazu a příloh je vidět jen okraj. Děje se to ve světlém i tmavém motivu; u obrázku i v malém okně, ostatní řádky jsou snímané jen v maximalizovaném.
+- Opravy v `2070c6f` rozložení těchto řádků neměnily, první kontrola na Windows chybu nezapsala.
+
+Drobnost: v tmavém motivu má pole Stav světlý rámeček a číselná pole světlé šipky.
+
+**NOT RUN:** přesun okna mezi monitory s různým měřítkem (jen jeden monitor), část inspektoru od řádku Poznámka níž při 150 %, pole Preset po přepínání mezi tématy při 150 %.
+
+Pro další testování: ručně připravené složky `managed` a `managed/maps` musí mít soukromá práva (jen vlastník a SYSTEM, bez dědění), jinak uložení správně skončí hláškou o oprávnění.
+
+Snímky a výpisy tohoto ověření jsou jen na PC v `artifacts/mm-dm`.
 
 ### Jak to funguje
 
@@ -343,4 +390,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** ověření oprav na Windows podle oddílu „Ověření oprav na Windows“. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** opravit zbytek chyby 4 a chybu 8, potom na Windows znovu zkontrolovat celý inspektor při 100 % a 150 %. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
