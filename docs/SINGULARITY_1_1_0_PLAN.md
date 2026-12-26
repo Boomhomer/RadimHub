@@ -117,13 +117,21 @@ Stav k 26. 12. 2026, větev `claude/project-thread-xg9j2b`.
 
 ### Zadání kontroly na Windows
 
-> Zkontroluj Singularity 1.1.0 z větve `claude/project-thread-xg9j2b`. Řiď se AGENTS.md a docs/SINGULARITY_1_1_0_PLAN.md (na té větvi). Nic neslučuj, nevydávej a neměň verze.
+Krátká kontrola bez plné regrese (Radim, 26. 12. 2026). Začíná až po dokončení Memoiru 0.2.1.
+
+> Zkontroluj Singularity 1.1.0 z větve `claude/project-thread-xg9j2b` (PR 10). Řiď se AGENTS.md a docs/SINGULARITY_1_1_0_PLAN.md na té větvi. Nic neslučuj, nevydávej a neměň verze. Plnou regresi nespouštěj.
 >
-> 1. Ověř čistý `git status`, stáhni větev a přepni se na ni.
-> 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky a porovnej je s `docs/design/singularity-110/`.
-> 3. Zkontroluj skutečný vysoký kontrast a 150 % DPI na všech čtyřech stránkách: žádný oříznutý text, v tmavém režimu žádná bílá plocha, tmavé posuvníky.
-> 4. Projdi okno jen klávesnicí: přidání, nastavení, nabídka profilu, seznam, hlavní tlačítko, zrušení.
-> 5. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
-> 6. V kandidátovi na vzorových souborech: přetáhni soubory a složku, zabal, rozbal, zruš běžící úlohu, smaž zkušební profil (jednou odmítni, jednou potvrď).
-> 7. Chyby uvnitř rozsahu oprav na této větvi, ověř jen dotčené testy, commitni a pushni. Je-li nutná změna mimo `src/Modules/ArchiveTool/UI` a testy Singularity, zastav se a zeptej se.
-> 8. Doplň výsledky do části Stav předání a nahlas je. STOP: na sloučení a vydání čekej na souhlas Radima.
+> 1. Ověř, že Memoir 0.2.1 je dokončený a `git status` čistý. Pokud ne, zastav se a napiš mi to. Potom stáhni větev a přepni se na ni.
+> 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky: žádný oříznutý text, v tmavém režimu žádné bílé plochy ani světlé posuvníky.
+> 3. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
+> 4. Připrav vzorové soubory do `artifacts/candidates/singularity/vzorky`: několik souborů, složku s podsložkou a jeden soubor kolem 1 GB pro zkoušku zrušení. Nepoužívej moje vlastní soubory.
+> 5. Pokud umíš okno ovládat, projdi ho jen klávesnicí a jednou se zapnutým vysokým kontrastem Windows, který pak vrať do původního stavu. Co neumíš, napiš jako neověřené.
+> 6. Chyby uvnitř rozsahu oprav na této větvi, znovu spusť jen neúspěšné testy, commitni a pushni. Je-li nutná změna mimo `src/Modules/ArchiveTool/UI` a testy Singularity, zastav se a zeptej se.
+> 7. Doplň výsledky do části Stav předání, pushni je a nahlas je i s cestou ke kandidátovi a vzorkům. STOP: sloučení a vydání až po mém souhlasu.
+
+Potom Radim v kandidátovi na vzorcích vyzkouší:
+
+1. Přetáhnout soubory a složku do okna a vytvořit ZIP.
+2. Přetáhnout vzniklý ZIP do Rozbalit a rozbalit ho.
+3. Spustit balení velkého souboru a zrušit ho.
+4. Uložit zkušební profil a smazat ho: jednou odmítnout, jednou potvrdit.
