@@ -1,9 +1,9 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); implementace nezahájena.  
+**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, čeká na kontrolu na Windows ([Stav předání](#stav-předání)).  
 **Základ:** vydaný Mastermind 0.6.2; skutečný SHA a verze komponent ověřit při zahájení.  
-**Navržená větev:** `feature/mastermind-document-management` (schválena; pouze ve stávajícím pracovním kořeni).  
+**Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
 Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst ze skutečného výsledku, nepředpokládat dosud nerealizované schéma.
@@ -72,12 +72,14 @@ Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflex
 
 ### Hotovo, když
 
-- [ ] Tři mapy (dvě uložené, jedna nová) fungují nezávisle a Ctrl+S uloží jen aktivní.
-- [ ] Po simulovaném pádu se obnoví dvě neuložené mapy a SHA-256 originálů se nezmění.
-- [ ] Konflikt revize, selhání zápisu a zrušení zavření nezpůsobí ztrátu dat.
-- [ ] Knihovna z 0.6.2 se převede beze ztrát v obou podobách katalogu.
-- [ ] Fungují dvě úrovně skupin, štítky, dlaždice a hledání, které otevře uzel v jiné mapě.
-- [ ] Archiv, koš i obnova při shodě názvů nezmění obsah map; odebrání externího odkazu nesmaže soubor.
+Zaškrtnuté body prošly automatickými testy v cloudu (Wine). Nezaškrtnuté čekají na Windows.
+
+- [x] Tři mapy (dvě uložené, jedna nová) fungují nezávisle a Ctrl+S uloží jen aktivní.
+- [x] Po simulovaném pádu se obnoví dvě neuložené mapy a SHA-256 originálů se nezmění.
+- [x] Konflikt revize, selhání zápisu a zrušení zavření nezpůsobí ztrátu dat.
+- [x] Knihovna z 0.6.2 se převede beze ztrát v obou podobách katalogu.
+- [x] Fungují dvě úrovně skupin, štítky, dlaždice a hledání, které otevře uzel v jiné mapě.
+- [x] Archiv, koš i obnova při shodě názvů nezmění obsah map; odebrání externího odkazu nesmaže soubor.
 - [ ] Záloha a obnova do druhého profilu projde na Windows a mapy z koše se neobjeví mezi aktivními.
 - [ ] Vizuální kontrola je hotová a plán obsahuje „Stav předání“ s výsledky PASS / FAIL / NOT RUN.
 
@@ -215,66 +217,61 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 
 ## Stav předání
 
-Kód píše cloudové vlákno projektu RadimHUB (od 26. 12. 2026 znovu, viz oddíl 0).
+Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026, kód v commitu `8007de2`. Celé řešení včetně zkušebního sestavení Shellu se sestaví bez chyb.
 
 | Oblast | Stav |
 |---|---|
-| Plán MM-DM | Rozsah, testy a akceptace schváleny 25. 12. 2026 (oddíl 0) |
-| Blok B: záložky, relace, ukládání, zotavení | ROZPRACOVÁNO, kód napsán v commitu `e32acf9`, nejde sestavit, netestováno |
-| Blok C: knihovna, hledání, archiv, koš | NOT STARTED |
-| Blok D: Backup V2, vizuální kontrola, dotčené testy | NOT RUN |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
+| Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
+| Blok D: Backup V2 a dotčené testy | Testy v cloudu PASS s výjimkami níže; Windows NOT RUN |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows NOT RUN |
+| Spuštění zkušebního sestavení na Windows, nezávislé review, vydání | NOT RUN |
 
-### Co je napsané (vše v `src/Modules/Mastermind/`)
+### Výsledky testů v cloudu
 
-- `MapSession.cs`: stav jedné otevřené mapy (historie, soubor, zotavovací kopie, výběr, zoom a posun) a jména zotavovacích kopií.
-- `FileIdentity.cs`: pozná, že dvě cesty vedou na tentýž soubor.
-- `DocumentTabs.cs`: pruh záložek s tečkou neuložených změn, zavřením a tlačítkem plus.
-- `Workspace.Sessions.cs`: nejvýš 8 map, otevření, přepnutí a zavření mapy. `history` a `source` jsou teď vlastnosti, které vedou na aktivní mapu.
-- `Workspace.Files.cs`: ukládání s řešením konfliktu, odmítnutí Uložit jako do souboru z jiné záložky, zavírání, zmrazení a zotavení přes všechny mapy.
-- Menší úpravy: `Workspace.cs`, `Workspace.Input.cs` (Ctrl+PageUp/PageDown, Ctrl+F4), `Workspace.Toolbar.cs`, `Workspace.NodeContent.cs` (odkaz do jiné mapy otevře záložku), `Viewport.cs`.
+Testy běžely přes Wine ve zkušební kopii. V ní byly vypnuté kontroly oprávnění složek v `RestoreGate` a `PrivateBackupDirectory`, protože je Wine neumí splnit, a uvolnění písma v `HubHome`. Repozitář tyto úpravy neobsahuje, takže ochranu složek ověří až Windows.
 
-### Proč to nejde sestavit
+| Přepínač | Výsledek |
+|---|---|
+| `--mastermind-dm` (nový) | 7 z 7, při 100 % i 150 % |
+| `--mastermind-model`, `-ds`, `-gs`, `-gs-rf`, `-gs-storage` | 1/1, 6/6, 5/5, 4/4, 1/1 |
+| `--mastermind-backup` | 1 z 1 |
+| `--mastermind-nc` | 5 z 6; NC-01 potřebuje archivovanou DLL 0.4.0 v `artifacts/mm-nc/baseline-0.4.0/` |
+| `--mastermind` | 3 ze 4; „MM-02 v Shellu“ končí na řádcích 677 a 736, stejně jako nezměněný `main` ve stejném prostředí. Část s novým oknem knihovny prošla, část za řádkem 736 NOT RUN |
+| `--plat-sb1`, `--plat-sb3` | 16 z 18 a 7 z 7; oba testy F04 (Singularity ZIP, Prism) selhávají stejně i na nezměněném `main` |
 
-Sestavení modulu hlásí 4 chyby se dvěma příčinami:
+Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
-1. Chybí `DisplayName(MapSession)` (`Workspace.Files.cs:80`, `Workspace.Sessions.cs:133`). Má vrátit název mapy z knihovny, jinak název souboru bez přípony; počítej i s novou mapou bez souboru.
-2. `Leave()` a `Enter(MapSession)` ve `Workspace.Sessions.cs` zakrývají události `Control.Leave` a `Control.Enter` (CS0108). Přejmenuj je i jejich volání, například na `LeaveMap` a `EnterMap`.
+### Jak to funguje
 
-S provizorní opravou obou příčin se v pracovní kopii modul sestavil bez chyb. Celé řešení, projekt testů ani běh aplikace s novým kódem ověřeny nebyly.
+- **Zotavovací kopie:** první mapa používá `recovery.mmind` jako 0.6.2, další `recovery-2.mmind` atd. Po pádu se Mastermind ptá na každou zvlášť.
+- **Katalog:** má schéma 2 a mapy ukládá pod novým klíčem. Verze 0.6.2 takový katalog odmítne, místo aby při zápisu zahodila skupiny a koš. Návrat na 0.6.2 proto znamená vrátit i původní katalog.
+- **Kopie původního katalogu:** před prvním zápisem se uloží do složky `library-before-0.7.0` v datech modulu, a to i poškozený katalog.
+- **Backup V2:** verze dat zůstává 1, takže se automatické zálohy nezastaví. Zálohy s katalogem z 0.6.0 a 0.6.2 se obnoví a převedou.
+- **Přejmenování** mění jen název v knihovně, soubor ne. Obnova při shodě názvu přidá číslo.
+- **Koš:** trvalé smazání jde jen ručně z koše a jen uvnitř spravované složky.
+- **Soubory bez položky** po dřívějším „Odebrat z knihovny“ se nemažou; vrátí je nabídka Přidat v okně Knihovna map.
 
-### Co zbývá v bloku B
+### Známá omezení
 
-- `tests/RadimHub.Tests/MastermindTests.cs:431` čte `history` reflexí jako pole; je z něj vlastnost, použij `GetProperty`. Ostatní testy čtou `recovery.mmind`, první mapa proto toto jméno zachovává.
-- `PlatformSbTests` a `PlatformSb3Tests` čtou reflexí jména `workspace`, `Document`, `Apply`, `HasUnsavedChanges` a `DiscardForAppClose`. Nepřejmenovávej je.
-- Napsat testy: tři nezávislé mapy, limit 8, tentýž soubor podruhé, Uložit jako do otevřeného souboru, konflikt revize, selhání zápisu, zrušené zavření, obnova dvou map po pádu se stejným SHA-256 originálů, zmrazení všech map. Dialogy lze v testu nahradit statickým háčkem `Prompt`.
-- Zkontrolovat záložky očima: světlý a tmavý motiv, malé okno, 100 % a 150 % DPI, dlouhé názvy.
+- Volba seznam/dlaždice se pamatuje jen do zavření aplikace.
+- Limit 63 spravovaných map zahrnuje archiv i koš.
+- Hledání vynechává koš a obsah příloh a ukáže nejvýš 200 nálezů.
+- Nedostupná síťová cesta se po 4 sekundách přeskočí. Skutečný NAS NOT RUN.
+- Při osmi mapách v úzkém okně jsou názvy neaktivních záložek zkrácené; celou cestu ukáže popisek.
 
-### Rozhodnutí pro blok C
+### Kontroly na Windows
 
-- Zotavovací kopie: `recovery.mmind` (shodně s 0.6.2), další mapy `recovery-2.mmind` atd.
-- Katalog dostane číslo schématu 2 a novější odmítne. ID položek se odvodí z cesty, ID skupin z názvu, aby opakované čtení starého katalogu dalo stejný výsledek. Přibude nadřazená skupina s ochranou proti cyklu, štítky, stav aktivní/archiv/koš a volitelný název. Staré textové pole skupiny zůstane vyplněné.
-- Vše musí fungovat v `library.json` i `library.mmpack`.
-- Před prvním zápisem schématu 2 ulož kopii původního katalogu mimo `managed/maps`; `MastermindTransfer.ValidateLiveNames` tam cizí soubory odmítne a záloha by selhala.
-- Přejmenování mění jen název v knihovně, soubor a odkazy na něj zůstanou. Obnova z koše při shodě názvu dostane odlišený název.
-- Trvalé smazání jen uvnitř spravované složky: nejdřív položka z katalogu, potom soubor; při chybě položku vrátit. Odebrání externího odkazu soubor nikdy nesmaže.
-- Uložit jako nesmí přepsat soubor mapy z archivu nebo koše. Otevření mapy z koše nabídne obnovení.
-- Duplikát dostane nové ID dokumentu a odkazy na sebe sama se přesměrují do něj.
-- Limit 63 spravovaných map zahrnuje archiv i koš; hláška to má říct.
-- Hledání běží na pozadí, výsledky drží podle cesty a času změny, otevřené mapy čte z paměti a koš vynechá. Miniatury se kreslí postupně, s omezenou mezipamětí mimo zálohu.
-- Spravované soubory bez položky v katalogu (vznikly dřívějším „Odebrat z knihovny“) nemaž, jen je nahlas.
-- Verze dat v Backup V2 zůstává 1. Zvýšení by zastavilo automatické zálohy, dokud uživatel znovu neuloží jejich nastavení.
-- Při přestavbě dialogu „Knihovna map“ uprav i jeho test v `MastermindTests.cs` (přibližně řádek 684).
+Ostrý profil ani skutečné mapy nepoužívej.
 
-### Testy na Windows
+1. Sestav projekt testů v Release pro win-x64 a spusť každý přepínač samostatně: `--mastermind-dm --screenshots <složka>`, `--mastermind-gs-storage`, `--mastermind-backup <složka>`, `--mastermind <složka>`, `--mastermind-gs`, `--mastermind-nc`, `--mastermind-gs-rf`, `--mastermind-ds`, `--mastermind-model`, `--plat-sb1`, `--plat-sb3`. Když něco selže, ověř příčinu podle diffu; u F04 a řádků 677 a 736 stačí zjistit, zda na Windows projdou.
+2. Sestav `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app` a spusť ho. Data musí vzniknout ve vedlejší složce `data`.
+3. V něm ručně:
+   - Otevři tři mapy, v každé něco změň a přepínej přes Ctrl+PageUp a Ctrl+PageDown. Ctrl+S uloží jen aktivní, Ctrl+F4 ji zavře.
+   - Neulož dvě mapy, počkej 10 sekund, ukonči proces ve Správci úloh a spusť znovu. Mají se nabídnout obě kopie.
+   - Změň otevřený soubor jiným programem a ulož. Má se nabídnout řešení konfliktu.
+   - V okně Knihovna map vyzkoušej skupiny, štítky, dlaždice, hledání v obsahu, archiv, koš, obnovu a odkaz na soubor mimo spravovanou složku.
+   - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
+4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-Přepínače `RadimHub.Tests.exe`, každý samostatně:
-
-- blok B: `--mastermind-model`, `--mastermind-nc`, `--mastermind-gs`, `--mastermind-gs-rf`, `--mastermind-ds`, `--mastermind <složka>`
-- bloky C a D navíc: `--mastermind-gs-storage`, `--mastermind-backup <složka>`, `--plat-sb1`, `--plat-sb3`
-
-Výchozí stav: na `main` `4d0aa1a` prošlo v cloudu přes Wine 17 z 23 kontrol z `model`, `nc`, `gs`, `gs-rf`, `gs-storage` a `ds`. Pět selhalo na oprávnění složek, které Wine nesplní, a NC-01 potřebuje archivovanou DLL 0.4.0 v `artifacts/mm-nc/baseline-0.4.0/`. Na Windows výchozí běh neproběhl, takže při selhání nejdřív ověř, zda padá i na `main`.
-
-Zkušební sestavení: `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`, data ve vedlejší složce `data`. Ostrý profil ani skutečné mapy nepoužívej; verze 0.6.2 by při zápisu zahodila nová pole katalogu.
-
-**Další krok:** opravit obě příčiny výše, sestavit, dopsat testy a ověřit blok B, potom commit a push na tuto větev. Následuje blok C. Zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+**Další krok:** kontroly na Windows, až bude agent na PC volný. Výsledky zapsat sem. Potom rozhodne Radim o sloučení a vydání; `CHANGELOG.md`, verze a INDEX se mění až při něm.
