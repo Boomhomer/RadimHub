@@ -310,13 +310,13 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 ## 8. Akceptační kritéria
 
 - [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
-- [ ] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
-- [ ] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
-- [ ] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
-- [ ] Aplikace během dávky reaguje a jde bezpečně zavřít.
-- [ ] Vlastní profil přežije restart i zálohu a obnovu.
-- [ ] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
-- [ ] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
+- [x] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
+- [x] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
+- [x] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
+- [x] Aplikace během dávky reaguje a jde bezpečně zavřít.
+- [x] Vlastní profil přežije restart i zálohu a obnovu.
+- [x] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
+- [x] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
 
 **Vydání po schválení:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.1.0 (nový modul). Aktualizovat CHANGELOG, MODULE_VERSIONING, ARCHITECTURE, ROADMAP a INDEX. Merge, push do `main` a publikace až na výslovný pokyn.
 
@@ -351,10 +351,11 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-B, opravy po review | PASS pod Wine i na Windows 26. 12. 2026 (`verify` 20/20) |
 | PDF-C, krok 1: data, profily, záloha a obnova | PASS 26. 12. 2026 |
 | PDF-C, krok 2: okno, vzhled a zapojení do Shellu | PASS 26. 12. 2026, vzhled schválil Radim |
-| PDF-C, krok 3: vizuální kontrola 100 a 150 % DPI, kandidát, regrese, závěrečný report | NOT RUN |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| PDF-C, krok 3: vizuální a ruční kontrola, kandidát, regrese, závěrečný report | PASS 26. 12. 2026, regrese bez nových selhání proti `main` |
+| Převod vlastních štítků Radimem v kandidátovi | NOT RUN |
+| Nezávislé review PDF-C, vydání | NOT RUN |
 
-**Další krok:** Radim posoudí snímky okna a rozhodne o změnách mimo schválený seznam. Teprve potom krok 3 podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).
+**Další krok:** Radim převede v kandidátovi vlastní štítky a rozhodne o review, sloučení a vydání. Podrobnosti jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
 
 ### PDF-C po kroku 2 (26. 12. 2026)
 
@@ -376,3 +377,77 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 **Upravené testy:** karty Domů čekají neaktivní AddressBook a MyCookbook, Scribe mezi nimi už není. Kontrola pořadí skupin odpovídá tomu, že se samotná skupina MyCookbook vejde vedle kalendáře.
 
 Odchylky z tohoto kroku a tehdy neověřené oblasti řeší krok 3 níže.
+
+### PDF-C, krok 3 a závěrečný report (26. 12. 2026)
+
+Větev `feature/scribe-module` s převzatým `main` `d31b4cb`. Verze ani CHANGELOG se neměnily, nic není sloučené ani vydané.
+
+**Změny v kroku 3**
+
+- `V2Page.cs` zná název Scribe a rozsah „profily převodu a výstupní složka“. Test zálohy Archivistu čeká 10 komponent, SET-D „O aplikaci“ 16.
+- Neočekávaná chyba při zjišťování stránek skončí jen u svého souboru. Dříve zjištěná chyba po odmítnuté dávce zůstane. Obojí má test.
+- Opraveno navíc, nalezeno při kontrole okna:
+  - Uříznutá výstupní cesta se po najetí myší neukázala.
+  - Po dávce v malém okně a jeho zvětšení zmizely řádky seznamu.
+  - Seznam mohl spadnout, když Windows znovu vytvoří jeho okno, například při změně motivu.
+- V cizím testu `MemoirEditorTests.cs` je jen `ScaledSystem` nově `internal`, aby ho mohl použít test 150 %.
+
+**Vizuální a ruční kontrola**
+
+Ruční položky proběhly v kandidátovi se skutečnou myší a klávesnicí, s umělými PDF a při 100 % DPI.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| 100 % DPI, světlý a tmavý motiv, běžné a minimální okno | PASS ([tmavý](evidence/scribe-pdf-c/scribe-done-dark-1280.png), [světlý](evidence/scribe-pdf-c/scribe-done-light-1280.png), [minimální okno](evidence/scribe-pdf-c/scribe-done-light-840.png)) |
+| 150 % DPI | PASS v napodobení ([snímek](evidence/scribe-pdf-c/scribe150-done-dark-1920.png)), na skutečném monitoru NOT RUN. Malé písmo v polích DPI a Kvalita je vlastnost napodobení. |
+| Vysoký kontrast | PASS v napodobení, jen prvky Scribe ([snímek](evidence/scribe-pdf-c/scribe-kontrast-1280.png)). Skutečný režim Windows NOT RUN, přepnul by celou plochu. |
+| Jen klávesnice: otevření, přidání, převod, zrušení, odebrání, profil, výstupní složka | PASS |
+| Přetažení souborů i složky z Průzkumníka | PASS |
+| Stavový řádek po dávce nehlásí „Probíhá“ | PASS, změna do jedné sekundy, hlídá ji i test |
+| Uříznutá chyba a uříznutá výstupní cesta se po najetí ukážou celé | PASS |
+| Zvětšení okna po dávce v malém okně | PASS |
+| Zavření aplikace během dávky | PASS: „Zrušit“ nechá dávku běžet, „Ne“ ji přeruší a aplikace skončí za 0,7 s. Zůstanou celé obrázky a záznam. |
+| Výstupní složka a vlastní profil po restartu | PASS |
+
+**Kandidát** `artifacts/candidates/PdfConverter/app/RadimHub.Shell.exe`, data vedle v `data`. Titulek uvádí „Mastermind · izolovaný profil“, protože sestavení používá stejný přepínač jako kandidát Memoiru. `pdfium.dll` má SHA-256 `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` a `ThirdPartyNotices/PDFium` je shodná se zdrojem (22 položek). Git ho nepřenáší, na jiném počítači je potřeba nové sestavení.
+
+**Kompletní regrese**
+
+Selhání byla ověřena na testech sestavených z `main` `d31b4cb` na stejném PC.
+
+| Oblast | Výsledek |
+| --- | --- |
+| Scribe | PASS 12/12 |
+| Knihovna PdfProcessing, `verify` | PASS 20/20 |
+| Knihovny: Backup, Backup.Compatibility, Restore, Profiles, Archivist, ArchiveProcessing, ImageBatch, ImageDownloading, ImageProcessing, XmlProcessing a 16 sad XmlFeeds | PASS |
+| Výchozí sada, Kalendar, Memoir, Singularity, Mastermind (model, NC, GS), katalog ikon, branding | PASS |
+| Nastavení (modernizace, sestava, integrace, Shell, Pathfinder), záloha Archivistu, standard modulů, sdílené prvky, Pathfinder | PASS |
+| `--radimnexus` | 50 z 51, `RN-02.1` tahání záložek; samostatně 17/17 PASS |
+| `--shell-ui` | 10 PASS, 3 FAIL, na `main` stejná |
+| `--review-ui` | 5 PASS, 1 FAIL, na `main` stejné |
+| `--ui` | 91 PASS, 6 FAIL, na `main` stejných 6 a ještě RN-01, které tato větev opravuje |
+| `--settings-imageconverter` | 32 PASS, 2 FAIL, na `main` stejná |
+| `--image-workspace` | 23 PASS, 5 FAIL, na `main` stejná |
+| `--image-redesign` | 17 PASS, 1 FAIL, na `main` stejné |
+| `--image-batch-retry` | 5 FAIL z 5, na `main` stejná |
+| `--image-batch-ui`, po jednotlivých testech | 20 PASS, 6 FAIL, na `main` stejná |
+| `--archivist`, po jednotlivých testech | 86 PASS, 15 neprošlo (11 FAIL, 4 nedoběhly do 150 s), na `main` stejná |
+
+- Žádné selhání se neobjevilo jen na této větvi. Příčiny starších selhání se nezkoumaly.
+- `--archivist` a `--image-batch-ui` se jako celek zastavily, pravděpodobně na okně čekajícím na odpověď. Proto běžely po jednotlivých testech, na `main` jen ty, které na větvi neprošly (u `--image-batch-ui` všechny).
+- `D2b PublicationUncertain` selhal jednou při souběhu, ve dvou opakováních prošel na větvi i na `main`.
+- Sada `--settings-ui` je i na `main` záměrně prázdná. Nespuštěno: sady nad velkými daty a měření výkonu mimo výše uvedené, `--mastermind-clipboard` (přepisuje schránku), sady nad vydaným sestavením a pokusné sondy.
+
+**Zbývá a omezení**
+
+- Radim: převést v kandidátovi vlastní štítky (první kritérium v § 8).
+- Skutečné 150 % DPI, skutečný vysoký kontrast a čtečka obrazovky neověřeny.
+- Ve vysokém kontrastu jsou řádky seznamu asi o 7 px vlevo proti hlavičce.
+- Nezávislé review PDF-C neproběhlo.
+
+**K vydání**
+
+- Přidat `RadimHub.PdfProcessing` do seznamu „O aplikaci“ a upravit počet v testu SET-D.
+- Přidat historii změn pro Scribe a PdfProcessing.
+- Doplnit akcent Scribe do tabulky v `MODULE_DESIGN_GUIDELINES.md` a ostatní dokumenty podle § 8.
+- Po vydání ověřit, že automatické zálohy pokračují s novým účastníkem.
