@@ -38,6 +38,79 @@ internal static partial class SingularityTests
 
     private static DataObject Files(params string[] paths) => new(DataFormats.FileDrop, paths);
 
+    private static void GrowingList()
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern int GetWindowLong(nint window, int index);
+
+        using var env = new Env();
+        using var session = new Session(env);
+        session.Shell.Size = Scaled(session, 1280, 860);
+        var view = session.View;
+        var files = Enumerable.Range(0, 30).Select(i => WriteFile(env, $@"in\{i:00}.txt")).ToArray();
+        bool Bar() => (GetWindowLong(view.Page.Table.List.Handle, -16) & 0x00200000) != 0; // WS_VSCROLL
+        foreach (int count in new[] { 1, 5, 8 })
+        {
+            view.AddCompressInputs(files.Take(count));
+            Application.DoEvents();
+            Check(!Bar(), $"{count} rows fit, so they need no scroll bar");
+        }
+        view.AddCompressInputs(files);
+        Application.DoEvents();
+        Check(Bar(), "30 rows do not fit and scroll");
+        view.Page.Table.List.EnsureVisible(29);
+        Named<IconButton>(view, "SingularityCompClear").PerformClick();
+        view.AddCompressInputs(files.Take(5));
+        Application.DoEvents();
+        Check(!Bar() && view.Page.Table.List.GetItemRect(0).Top == 0, "a list that got short shows all rows again");
+    }
+
+    private static void FocusAfterJob()
+    {
+        using var env = new Env();
+        using var session = new Session(env);
+        session.Shell.Size = Scaled(session, 1280, 860);
+        session.Shell.Activate();
+        var view = session.View;
+        view.AddCompressInputs([WriteFile(env, @"in\a.txt")]);
+        var page = view.Page;
+        page.Main.Focus();
+        Check(page.Main.Focused, "the main action takes the focus");
+        Wait(view.RunCompressAsync());
+        Check(page.Main.Focused, "the focus is back after a finished job");
+
+        view.PrepareDelayHook = (_, ct) => { ct.WaitHandle.WaitOne(5000); ct.ThrowIfCancellationRequested(); };
+        var run = view.RunCompressAsync();
+        Application.DoEvents();
+        Check(page.Cancel.Focused, "a running job offers its cancelling");
+        page.Cancel.PerformClick();
+        Wait(run);
+        Check(page.Main.Focused, "the focus is back after a cancelled job");
+
+        view.PrepareDelayHook = null;
+        view.Navigate(ArchiveToolWorkspace.PageKind.Browse);
+        Check(Wait(view.OpenArchiveInBrowserAsync(WriteZip(env, @"in\b.zip", "x.txt"))), "open");
+        var verify = Named<IconButton>(view, "SingularityBrowseVerify");
+        verify.Focus();
+        Wait(view.VerifyFromBrowseAsync());
+        Check(verify.Focused, "the focus is back on the button that started the job");
+    }
+
+    private static void DialogTitleBar()
+    {
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+
+        foreach (bool dark in new[] { true, false })
+        {
+            using var ask = new AskDialog(new ArchiveLook(dark), "Test", "Smazat profil", "Opravdu smazat?", null, "Smazat profil", "Nemazat");
+            int value = -1;
+            ask.Shown += (_, _) => ask.BeginInvoke(() => { _ = DwmGetWindowAttribute(ask.Handle, 20, out value, sizeof(int)); ask.Close(); });
+            ask.ShowDialog();
+            Check(value == (dark ? 1 : 0), $"title bar of the dialog: dark={dark}, attribute={value}");
+        }
+    }
+
     private static void MovedControls()
     {
         using var env = new Env();
@@ -45,6 +118,12 @@ internal static partial class SingularityTests
         session.Shell.Size = Scaled(session, 1280, 860);
         var view = session.View;
         string a = WriteFile(env, @"in\a.txt"), b = WriteFile(env, @"in\b.txt");
+
+        foreach (string prefix in new[] { "SingularityComp", "SingularityExt" })
+        {
+            var combo = Named<FluentComboBox>(view, prefix + "ProfileCombo");
+            Check(combo.Bottom <= combo.Parent!.ClientSize.Height, $"the profile choice is cut: {combo.Bounds} in {combo.Parent.ClientSize}");
+        }
 
         // Compress: the empty list offers both ways of adding, the panel holds every setting of the profile.
         var page = view.Page;

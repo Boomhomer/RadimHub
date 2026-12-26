@@ -116,10 +116,12 @@ internal sealed partial class ArchiveToolWorkspace
         { Tip = $"{info.Path}\nProhlížení seznamu neověřuje integritu obsahu; pro ověření použijte Ověřit archiv." });
     }
 
-    private void OpenBrowseDialog()
+    private async void OpenBrowseDialog()
     {
-        if (_running) return;
-        if (PickArchives("Otevřít ZIP archiv k prohlížení", many: false) is [var file]) _ = OpenArchiveInBrowserAsync(file);
+        if (_running || PickArchives("Otevřít ZIP archiv k prohlížení", many: false) is not [var file]) return;
+        bool opened = await OpenArchiveInBrowserAsync(file);
+        // The used button was disabled for a while and lost the focus; the opened list is the next step.
+        if (!IsDisposed && _page == PageKind.Browse) ((Control)(opened && _browseTable.Count > 0 ? _browseTable.List : _browseOpenBtn)).Focus();
     }
 
     /// <summary>

@@ -111,9 +111,40 @@ Stav k 26. 12. 2026, větev `claude/project-thread-xg9j2b`.
 - Prohlížet s 10 000 položkami: otevření asi 0,9 s (limit 4 s), hledání asi 0,05 s (limit 1 s).
 - Snímky čtyř stránek v tmavém i světlém režimu v 1280 × 860 a 840 × 600 při 100 i 150 % DPI zkontrolovány proti maketám. Vysoký kontrast jen s barvami systému vynucenými v modulu.
 
-**Neověřeno, patří na Windows:** skutečné přetažení, průchod klávesnicí, tmavé posuvníky a záhlaví dialogů, skutečný vysoký kontrast, zálohy a zotavení s opravdovými oprávněními, zabalení, rozbalení a zrušení na skutečných souborech.
+**Kontrola na Windows (agent na PC, 26. 12. 2026, Windows 11, 100 % DPI): hotová.**
 
-**Další krok:** Memoir 0.2.1 je vydaný a jeho `main` je sloučený do této větve (`--singularity` potom znovu 14 ze 14 v cloudu). Agent na PC teď provede zadání níže. Sloučení a vydání až po souhlasu Radima.
+- `--singularity`: 17 ze 17 (14 původních a 3 nové). Sada běžela po částech přes `--only`. Prohlížet s 10 000 položkami: otevření 0,43 s, hledání 0,05 s. Plná regrese se podle zadání nespouštěla.
+- První běh skončil 13 ze 14. `TEMP` byl ve složce repozitáře, kterou sleduje VS Code, a to drželo zkušební ZIP otevřený. S běžným `TEMP` test prochází.
+- Snímky čtyř stránek v obou motivech a velikostech jsou bez oříznutých textů a v tmavém režimu bez bílých ploch.
+
+Zkoušky v kandidátovi se skutečnou myší a klávesnicí:
+
+| Zkouška | Výsledek |
+|---|---|
+| Přetažení složky a souborů z Průzkumníka nad prázdný i zaplněný seznam, vytvoření ZIP | Prošlo; složka přetažená podruhé se nepřidala znovu |
+| Přetažení ZIP do Rozbalit, rozbalení | Prošlo; 11 položek (7 souborů, 4 složky), SHA-256 beze změny, zachována i prázdná složka |
+| Zrušení balení souboru 1 GB | Prošlo; nezůstal ZIP ani dočasný soubor |
+| Uložení a smazání profilu | Prošlo; Nemazat a Enter profil nechají, Smazat profil ho smaže |
+| Celý průchod klávesnicí na všech stránkách včetně dialogů pro výběr souborů | Prošlo |
+| Skutečný vysoký kontrast, čtyři stránky, i zapnutí a vypnutí za běhu | Prošlo; nastavení Windows vráceno a porovnáno s původním |
+
+Opravené chyby, všechny v `src/Modules/ArchiveTool/UI`:
+
+- Výběr profilu měl uříznutý spodní okraj.
+- Seznam, do kterého se přidávalo postupně, měl posuvník, i když se všechny řádky vešly.
+- Po dokončení a zrušení úlohy a po otevření archivu skočil fokus klávesnice do levého menu.
+- Po změně profilu nebo hodnoty se výběrové pole vykreslilo bez rámu a s fajfkou.
+- Dialogy modulu měly v tmavém režimu světlé záhlaví.
+- Po vypnutí vysokého kontrastu za běhu zůstal modul bílý.
+- Zrušená úloha ukazovala anglický text a Ověřit psalo „2 položek“.
+
+**Neověřeno:** 150 % DPI na skutečných Windows (změna měřítka nebyla povolená, v cloudu prošlo), přetažení do Prohlížet a Ověřit, úzké okno se skutečným vstupem (pokrývá ho jen test a snímky) a dialog zotavení po skutečném pádu.
+
+**Známé omezení mimo rozsah:** ve vysokém kontrastu je text ve sdíleném textovém poli u horního okraje. Horní lišta a levý panel Shellu si nechávají vlastní barvy.
+
+**Kandidát:** `artifacts/candidates/singularity/app/RadimHub.Shell.exe`, data vedle v `data`, vzorky ve `vzorky`. Titulek uvádí Mastermind, protože sestavení používá stejný přepínač jako kandidát Memoiru; verze zůstává 1.0.1 do vydání. Snímky zkoušek jsou v `artifacts/singularity-110/ui/snimky`. Git nic z toho nepřenáší.
+
+**Další krok:** Radim potvrdí vzhled a rozhodne o sloučení a vydání.
 
 ### Zadání kontroly na Windows
 

@@ -73,10 +73,17 @@ internal sealed record ArchiveLook(bool Dark)
         if (control.IsHandleCreated) _ = SetWindowTheme(control.Handle, Contrast ? null : Dark ? "DarkMode_Explorer" : "Explorer", null);
     }
 
+    /// <summary>Keeps the title bar of a dialog in the theme; showing a modal dialog sets it back to light, so it is set again.</summary>
     public void TitleBar(Form form)
     {
-        int dark = Dark && !Contrast ? 1 : 0;
-        _ = DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        void Set(object? sender, EventArgs e)
+        {
+            int dark = Dark && !Contrast ? 1 : 0;
+            _ = DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        }
+        form.HandleCreated += Set;
+        form.Load += Set;
+        form.Shown += Set;
     }
 
     private sealed class MenuRenderer(ArchiveLook look) : ToolStripProfessionalRenderer(new MenuColors(look))

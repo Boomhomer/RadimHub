@@ -349,7 +349,9 @@ internal sealed partial class ArchiveToolWorkspace
     // ---- Results on the card, shared by compression and extraction --------------------------------------------------
 
     private static string Join(string separator, params string[] parts) => string.Join(separator, parts.Where(p => p.Length > 0));
-    private static string Reason(Result r) => Join(" ", ArchiveNaming.ProblemLabel(r.Reason) is { Length: > 0 } label ? label + "." : "", r.Detail ?? "");
+    private static readonly string SystemCancelText = new OperationCanceledException().Message; // English, and the label says it already
+    private static string Reason(Result r) => Join(" ", ArchiveNaming.ProblemLabel(r.Reason) is { Length: > 0 } label ? label + "." : "",
+        r.Reason == Problem.Cancelled && r.Detail == SystemCancelText ? "" : r.Detail ?? "");
 
     private static CardState StateOf(Outcome outcome) => outcome switch
     {

@@ -59,7 +59,7 @@ internal sealed class RecoveryDialog : Form
 
         _list.MultiSelect = false;
         _table.ApplyTheme(_look);
-        HandleCreated += (_, _) => _look.TitleBar(this);
+        _look.TitleBar(this);
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
         layout.RowStyles.Add(new(SizeType.AutoSize));

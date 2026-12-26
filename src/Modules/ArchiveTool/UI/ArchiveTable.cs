@@ -325,7 +325,12 @@ internal sealed class ArchiveTable : Control
                 bool changed = false;
                 for (int i = 0; i < widths.Length; i++) if (Columns[i].Width != widths[i]) { Columns[i].Width = widths[i]; changed = true; }
                 if (changed) _table.Invalidate();
-                if (IsHandleCreated && Count > 0) ShowScrollBar(Handle, 0, false);
+                if (IsHandleCreated && Count > 0)
+                {
+                    ShowScrollBar(Handle, 0, false);
+                    // A list that grew keeps the bar it needed while it was still short.
+                    if ((long)Count * RowHeight <= size.Height) ShowScrollBar(Handle, 1, false);
+                }
             }
             finally { _arranging = false; }
         }

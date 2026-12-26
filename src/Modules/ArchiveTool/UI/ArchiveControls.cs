@@ -227,7 +227,6 @@ internal sealed class ThinProgress : Control
 /// <summary>A small question of the module in its colours: a name to fill in, or a confirmation.</summary>
 internal sealed class AskDialog : Form
 {
-    private readonly ArchiveLook _look;
     private readonly FluentTextBox? _box;
     private readonly Label _error = new() { Dock = DockStyle.Fill, UseMnemonic = false, Margin = new(0, 4, 0, 4) };
     public FluentButton Confirm { get; }
@@ -238,7 +237,6 @@ internal sealed class AskDialog : Form
     /// <param name="save">Does the work; returns the reason when it could not, and the dialog stays open.</param>
     public AskDialog(ArchiveLook look, string name, string title, string question, string? initial, string confirm, string decline, Func<string, string?>? save = null)
     {
-        _look = look;
         SuspendLayout();
         Name = name;
         Text = title;
@@ -286,9 +284,8 @@ internal sealed class AskDialog : Form
             _error.Text = problem;
             if (_box is not null) { _box.InvalidInput = true; _box.Focus(); }
         };
+        look.TitleBar(this);
         ActiveControl = _box is null ? Decline : _box;
         ResumeLayout(true);
     }
-
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); _look.TitleBar(this); }
 }

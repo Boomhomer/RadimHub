@@ -53,7 +53,8 @@ internal sealed class ProfileBar<T> : Control where T : notnull
             return item;
         }
 
-        _combo.SelectedIndexChanged += (_, _) => { if (!_syncing) SelectCurrent(); };
+        // The native list paints a new choice over the drawn field, so the field is painted again.
+        _combo.SelectedIndexChanged += (_, _) => { _combo.Invalidate(); if (!_syncing) SelectCurrent(); };
         _more.Click += (_, _) => Menu.Show(_more, new Point(_more.Width, _more.Height), ToolStripDropDownDirection.BelowLeft);
         Reload();
     }
@@ -211,9 +212,11 @@ internal sealed class ProfileBar<T> : Control where T : notnull
     {
         base.OnLayout(e);
         if (_more is null) return;
-        int height = LogicalToDeviceUnits(ControlTokens.Height), gap = LogicalToDeviceUnits(8);
-        _more.SetBounds(Width - height, Height - height, height, height);
-        _combo.SetBounds(0, Height - height, Math.Max(1, Width - height - gap), height);
+        // The native combo box is higher than the other controls and sets its own height, so the bar follows it.
+        int height = _combo.Height, top = LogicalToDeviceUnits(21), gap = LogicalToDeviceUnits(8);
+        _more.SetBounds(Width - height, top, height, height);
+        _combo.SetBounds(0, top, Math.Max(1, Width - height - gap), height);
+        Height = top + _combo.Height;
     }
 
     protected override void OnPaint(PaintEventArgs e)

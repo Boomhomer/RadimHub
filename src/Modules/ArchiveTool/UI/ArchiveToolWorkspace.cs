@@ -189,7 +189,7 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         if (_activeTaskId is { } id) _tasks.Cancel(id);
         if (!_running) return;
         ShowJob("Ruším úlohu", "Uklízím dočasná data…", null);
-        foreach (var page in Pages) page.Cancel.Enabled = false;
+        foreach (var page in Pages) page.DisableCancel();
     }
 
     /// <summary>The job is shown on every page, because it blocks the actions of all of them and can be cancelled from each.</summary>
@@ -271,8 +271,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
             _activeTaskId = null;
             if (!IsDisposed)
             {
+                UpdateActionButtons(); // first, because a disabled main button cannot take the focus back
                 foreach (var p in Pages) { p.SetRunning(false); p.Card.EndJob(); }
-                UpdateActionButtons();
                 _ = RefreshRecoveryBannerAsync();
             }
         }
@@ -409,6 +409,13 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         _extractProfiles.ApplyTheme(look);
         ThemeBrowsePage();
         Invalidate(true);
+    }
+
+    /// <summary>High contrast can be switched while the module is open; the Shell announces only its own themes.</summary>
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed) ApplyTheme(_look.Dark); });
     }
 
     // ---- Shared by the pages that keep a list of inputs --------------------------------------------------------------

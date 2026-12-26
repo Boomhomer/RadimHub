@@ -39,7 +39,7 @@ internal sealed class CodePageDialog : Form
 
         var look = new ArchiveLook(dark);
         var tokens = look.Tokens;
-        HandleCreated += (_, _) => look.TitleBar(this);
+        look.TitleBar(this);
         _preview.HandleCreated += (_, _) => look.ScrollBars(_preview);
         BackColor = tokens.Canvas;
         ForeColor = tokens.Text;

@@ -42,6 +42,8 @@ internal sealed class SettingsPanel : Panel
             Stack.Controls.Add(label);
             field.AccessibleName = caption;
         }
+        // The native list paints a new choice over the drawn field, so the field is painted again.
+        if (field is FluentComboBox combo) combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
         field.Margin = new(0, 0, 0, below);
         Stack.Controls.Add(field);
         return label;
@@ -194,15 +196,26 @@ internal sealed class ArchivePage : Panel
     public void TakeBanner(Control banner) { _banner = banner; Controls.Add(banner); PerformLayout(); }
     [DefaultValue(false)] public bool BannerShown { get; set; }
 
+    private bool _cancelFocused;
+    private IconButton? _started; // the button that started the job from the keyboard or by a click
+    /// <summary>The job is being cancelled; a disabled button loses the focus, the main button gets it back at the end.</summary>
+    public void DisableCancel()
+    {
+        _cancelFocused |= Cancel.Focused;
+        Cancel.Enabled = false;
+    }
+
     public void SetRunning(bool running)
     {
-        bool focused = Main.Focused || Cancel.Focused;
+        if (running) _started = More.Append(Main).FirstOrDefault(b => b.Focused);
+        bool focused = running ? _started is not null : Cancel.Focused || _cancelFocused;
+        _cancelFocused = false;
         Main.Offered = !running;
         Cancel.Offered = running;
         foreach (var button in More) button.Offered = !running;
         PerformLayout();
         Card.PerformLayout();
-        if (focused && Visible) (running ? Cancel : Main).Focus();
+        if (focused && Visible) (running ? Cancel : _started ?? Main).Focus();
     }
 
     private void PlaceMain(bool inCard)

@@ -34,6 +34,9 @@ internal static partial class SingularityTests
         Ui("AT-D: Card states (plan, warnings, blocked, running, done, partial, failed, cancelled)", CardStates);
         Ui("AT-D: Narrow window hides the settings and keeps the main action available", NarrowWindow);
         Ui("AT-D: Theme change during a running job", ThemeDuringJob);
+        Ui("AT-D: A growing list has no scroll bar while all its rows fit", GrowingList);
+        Ui("AT-D: The focus returns to the main action after a finished and a cancelled job", FocusAfterJob);
+        Ui("AT-D: A modal dialog has a dark title bar in the dark theme", DialogTitleBar);
         Ui("AT-C: Light/Dark layout and screenshots at 1280x860 and 840x600", () => LayoutAndScreenshots(screenshots));
     }
 
