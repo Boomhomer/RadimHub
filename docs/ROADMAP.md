@@ -105,7 +105,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno ([plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [PLAT](PLATFORM_MODERNIZATION.md), [plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [1.3.0 – média R4 a WANTED](HERITAGE_1_3_0_PLAN.md), [vydání 1.2](HERITAGE_1_2_0_PLAN.md), [prezentační detail](HERITAGE_DETAIL_DESIGN.md), [UX modernizace 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [AR-09 1.0.0](ARCHIVIST_AR09.md), [plán a etapy](ARCHIVIST_ROADMAP.md)) | **Vydáno 1.5.0** (`HER-142-01` i `Continuous Gallery Viewer` dokončeny a vydány; neprovedené testy 1.4/1.5 a historické otevřené body z 1.2 zůstávají evidované v příslušných plánech; další etapa nezahájena). |
-| MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
+| Cookbook (karta zatím MyCookbook) | Audit původní aplikace hotov 26. 12. 2026, [plán 0.1.0](COOKBOOK_0_1_0_PLAN.md) ke schválení, kód nezahájen | Po [katalogu ikon](ICON_CATALOG_PLAN.md), jinak neurčena |
 
 ## Pořadí realizace a předávací bloky
 
