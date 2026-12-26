@@ -1,12 +1,12 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B a PDF-C neschváleny.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno 26. 12. 2026 a zahájeno, PDF-C neschváleno.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schválen je pouze blok PDF-A podle [zadání níže](#zadání-pdf-a-schváleno-25-12-2026). Podle AGENTS.md § 0 Radim před PDF-B a PDF-C schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
+Schváleny jsou bloky [PDF-A](#zadání-pdf-a-schváleno-25-12-2026) a [PDF-B](#zadání-pdf-b-schváleno-26-12-2026). Podle AGENTS.md § 0 Radim před PDF-C schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
 
 **Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Nic z tohoto návrhu nebylo sestaveno ani změřeno.
 
@@ -192,7 +192,7 @@ Windows 11 (10.0.26300), .NET 10.0.16, sonda z commitu `cddf268`, sestavení Rel
 
 Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty CMYK jsou jako pod Wine u černé (35/31/32) a údaj o rozlišení je také 198 DPI. Agent si prohlédl umělý štítek a formulář: text včetně diakritiky a drobného písma je čitelný a nic nechybí.
 
-### Návrh zadání PDF-B (neschváleno)
+### Zadání PDF-B (schváleno 26. 12. 2026)
 
 **Cíl:** z ověřené sondy vznikne knihovna `src/RadimHub.PdfProcessing` (net10.0, bez WinForms). Aplikace se nemění a modul v ní ještě nebude.
 
@@ -207,7 +207,7 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 
 **Hotovo, když** testy na Windows projdou a tři štítky dají stejný výsledek jako v PDF-A. Verze, CHANGELOG, registrace v Shellu a PDF-C nejsou součástí. Merge až na zvláštní pokyn.
 
-**Kde:** doporučeno v cloudovém vlákně na větvi `claude/project-thread-7fbvyk`; potřebuje novou výjimku v AGENTS.md, protože dosavadní končí s PDF-A.
+**Kde:** v cloudovém vlákně na větvi `claude/project-thread-7fbvyk`, výjimka je v AGENTS.md. Závěrečný test proběhne na Radimově Windows.
 
 ## 7. Testování a review
 
@@ -267,7 +267,8 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
 | PDF-A na skutečném Windows, převod 3 štítků od Radima | PASS 26. 12. 2026 |
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
-| PDF-B, PDF-C | NOT STARTED, neschváleno |
+| PDF-B | ROZPRACOVÁNO, schváleno 26. 12. 2026 |
+| PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** PDF-A je sloučeno v `main`. Radim rozhodne o [návrhu PDF-B](#návrh-zadání-pdf-b-neschváleno).
+**Další krok:** dokončit PDF-B podle [zadání](#zadání-pdf-b-schváleno-26-12-2026).
