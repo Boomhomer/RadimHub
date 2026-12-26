@@ -1,7 +1,7 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, čeká na kontrolu na Windows a posouzení Radimem; PDF-B a PDF-C neschváleny.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, na Windows prošla umělá PDF, zbývá kontrola skutečných štítků na Windows a posouzení Radimem; PDF-B a PDF-C neschváleny.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -157,7 +157,7 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 - **CMYK:** černá složená jen ze složky K vyjde jako tmavě šedá (35/31/32). Tak vychází i drobný text na skutečných štítcích, šipka třídy je plně černá.
 - **Skutečné štítky (26. 12. 2026, pod Wine):** 3 energetické štítky od Radima, jednostránkové, vektorové, v CMYK a s vloženými písmy. Výstup 756 × 1511 px, 114 až 116 KiB, QR kód ve všech třech obrázcích se strojově přečetl se správnou adresou, drobný text je čitelný a nic nechybí. Proti jinému rendereru (Poppler) se liší jen odstíny barev, protože PDF přesný převod CMYK neurčuje; nejvíc modrá (12/77/161 proti 37/74/165). Štítky ani obrázky nejsou v repozitáři. Barvy Radim 26. 12. 2026 posoudil jako v pořádku.
 - **Názvy:** plánují se po otevření každého PDF, protože závisí na počtu stránek.
-- **Neověřeno:** skutečný Windows, písma nevložená v PDF na Windows, PDF nad 100 MB.
+- **Neověřeno:** skutečné štítky na Windows (umělá PDF na něm prošla, viz [výsledky](#výsledky-na-windows-26-12-2026)), písma nevložená v PDF na Windows, PDF nad 100 MB.
 
 **Licence k distribuci.** Balíček NuGet texty neobsahuje. Vydání `chromium/8230` na GitHubu obsahuje bajtově shodnou `pdfium.dll` (SHA-256 `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f`) a složku `licenses`: PDFium, abseil, agg23, brotli, dragonbox, fast_float, FreeType, HarfBuzz, highway, ICU, lcms, libjpeg-turbo, OpenJPEG, libyuv, llvm-libc, simdutf, zlib a souhrn knihoven Rust. K tomu patří licence MIT samotného sestavení. V PDF-C se celá sada přiloží do `ThirdPartyNotices` ve verzi odpovídající připnuté DLL. Sestavení je bez V8 a XFA, skripty v PDF se tedy nespouštějí.
 
@@ -174,6 +174,21 @@ Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, be
 3. Se štítky od Radima: `dotnet run --project tests/RadimHub.PdfEngine.Probe -c Release -- convert artifacts/scribe-pdf-a <složka s PDF>`
    Radim porovná obrázky s PDF v běžném prohlížeči při 100 %: drobný text, barvy, QR kód (načíst telefonem), chybějící prvky.
 4. Štítky ani jejich obrázky necommitovat. Výsledky doplnit do této části jako PASS, FAIL nebo NOT RUN a odeslat na stejnou větev. Kód sondy bez domluvy neměnit a PDF-B nezačínat.
+
+#### Výsledky na Windows (26. 12. 2026)
+
+Windows 11 (10.0.26300), .NET 10.0.16, sonda z commitu `cddf268`, sestavení Release bez varování. Sonda se sestavila jednou předem, příkazy proto běžely s `--no-build`.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| 1. `verify`, umělá PDF | PASS: `VŠE PASS`, návratový kód 0, celkem 53 s |
+| Dávka 100 PDF, 300 stran | PASS: 39,3 s, 131 ms na stránku, špička paměti 168 MiB |
+| 2. `fuzz` `stitek.pdf`, 600 kopií od 1000 | PASS: vykresleno 412, odmítnuto 188, bez pádu |
+| 2. `fuzz` `formular.pdf`, 600 kopií od 1000 | PASS: vykresleno 394, odmítnuto 206, bez pádu |
+| 3. `convert` se štítky od Radima | NOT RUN: složka `artifacts/scribe-pdf-a/vstup` na PC neexistovala |
+| 3. Porovnání s PDF v prohlížeči, QR kód telefonem | NOT RUN: čeká na převod štítků, posoudí Radim |
+
+Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty CMYK jsou jako pod Wine u černé (35/31/32) a údaj o rozlišení je také 198 DPI. Agent si prohlédl umělý štítek a formulář: text včetně diakritiky a drobného písma je čitelný a nic nechybí.
 
 ## 7. Testování a review
 
@@ -230,8 +245,9 @@ Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, be
 | Rozhodnutí R3, R4, R6 | OTEVŘENO, doporučení k R3 a R4 ve výsledku PDF-A |
 | Prototyp PDF-A, umělá PDF pod Wine | PASS 26. 12. 2026 |
 | PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, barvy schválil Radim |
-| PDF-A na skutečném Windows | NOT RUN |
+| PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
+| PDF-A na skutečném Windows, štítky od Radima | NOT RUN, na PC chybí vstupní PDF |
 | PDF-B, PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** kontroly na Windows podle § 6, potom Radim rozhodne o zahájení PDF-B.
+**Další krok:** vložit štítky do `artifacts/scribe-pdf-a/vstup` a provést krok 3 kontrol na Windows podle § 6, potom Radim rozhodne o zahájení PDF-B.
