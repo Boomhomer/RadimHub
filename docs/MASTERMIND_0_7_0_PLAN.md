@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná v `9d277ff`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 11 (kurzor v Poznámce při psaní skočil na začátek) opravená na PC, testy při 100 % PASS, psaní v běžící aplikaci zatím neověřené |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná v `9d277ff`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 11 (kurzor v Poznámce při psaní skočil na začátek) opravená v `52bb5fd`, psaní v běžící aplikaci PASS při 100 % i 150 % |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -454,7 +454,18 @@ Nový test „MM-DM-06 psaní v inspektoru při ukládání kopie“ píše do p
 | `--mastermind-gs` | PASS 5/5 |
 | `--mastermind-nc` | PASS 6/6 |
 
-Posuvníky Poznámky, štítků a vlastních polí: PASS na snímcích obrazovky ve světlém i tmavém motivu při 100 %. NOT RUN: psaní klávesnicí v běžící zkušební aplikaci, posuvník plného seznamu příloh a cokoli z této opravy při 150 %.
+Posuvníky Poznámky, štítků a vlastních polí: PASS na snímcích obrazovky ve světlém i tmavém motivu při 100 %. 
+Ověření `52bb5fd` klávesnicí v běžící zkušební aplikaci, 100 % ve světlém motivu a 150 % v tmavém:
+
+| Kontrola | Výsledek |
+|---|---|
+| Souvislé psaní 12 řádků po dobu 16 s, během něj dvě uložení zotavovací kopie | PASS, text přesně odpovídá |
+| Kurzor na konci prvního řádku: psaní, uložení kopie, další psaní | PASS |
+| Odkaz `C:\Moje mapy` s uložením kopie hned po mezeře | PASS |
+| Poznámka i odkaz po přepnutí na jiné téma a zpět | PASS |
+| Posuvník Poznámky v tmavém motivu při 150 % | PASS |
+
+NOT RUN: posuvník plného seznamu příloh, seznamy štítků a polí při 150 % a `--mastermind-dm` s touto opravou při 150 %.
 
 **Posouzení krátké pauzy:** vydání nebrání. Zotavovací kopie se zapisuje v hlavním vlákně i s čekáním na disk stejně jako v 0.6.2 a 0.7.0 píše jen mapy, které se od poslední kopie změnily. Zápis na pozadí by měnil pořadí ukládání a ochranu dat, proto patří do samostatné etapy; při vydání se zapíše do ROADMAP.
 
@@ -519,4 +530,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** krátce ověřit psaní poznámky v běžící aplikaci (déle než 5 sekund bez přestávky); potom dokončit oddíl „Závěrečná kontrola před vydáním“ (zbývá plná regrese, body 3 a 4). O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** dokončit oddíl „Závěrečná kontrola před vydáním“ (zbývá plná regrese, body 3 a 4). O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
