@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — převod aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; plán je **návrh ke schválení**, kód nezahájen.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**; kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -81,7 +81,7 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 
 ## 4. Technické řešení
 
-### Úložiště: jeden soubor SQLite včetně fotografií (doporučeno)
+### Úložiště: jeden soubor SQLite včetně fotografií (schváleno)
 
 `Modules/Cookbook/cookbook.db`, fotografie jako data v databázi.
 
@@ -141,7 +141,7 @@ Radim 26. 12. 2026 vybral motiv **A Hrnec** v barvě Bazalka. Závazná geometri
 
 | Blok | Výsledek | Závisí na |
 | --- | --- | --- |
-| CB-A – data a import | datový model, databáze, výpočty porcí a nutričních hodnot, zkušební načtení zálohy se souhrnem; zatím bez UI | schválení plánu |
+| CB-A – data a import | datový model, databáze, výpočty porcí a nutričních hodnot, zkušební načtení zálohy se souhrnem; zatím bez UI | pokyn k zahájení |
 | CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A, ikony IK-B a IK-D |
 | CB-C – úpravy | editor receptu a sekcí, fotografie, kolekce, databáze surovin | CB-B |
 | CB-D – dokončení | režim vaření, Backup V2, ostrý import, vizuální kontrola, vydání | CB-C |
@@ -166,18 +166,18 @@ CB-A lze dělat bez čekání na ikony. Ostrý import skutečných dat a vydán�
 
 Původní aplikace a její data zůstávají beze změny, dokud uživatel sám nerozhodne jinak.
 
-## 9. Rozhodnutí pro Radima
+## 9. Rozhodnutí Radima (26. 12. 2026)
 
-| Č. | Otázka | Doporučení |
+| Č. | Otázka | Rozhodnutí |
 | --- | --- | --- |
-| R1 | Platí rozsah 0.1.0 z § 3? | ano |
+| R1 | Platí rozsah 0.1.0 z § 3, testy a akceptace z § 8? | ano |
 | R2 | Databáze v jednom souboru včetně zmenšených fotografií? | ano |
-| R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | **rozhodnuto 26. 12. 2026:** zatím ne; přenos přes zálohu a obnovu, sdílená složka jako nápad do budoucna |
+| R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | zatím ne; přenos přes zálohu a obnovu, sdílená složka jako nápad do budoucna |
 | R4 | Stačí v první verzi jedna podoba detailu? | ano, druhá v 0.2.0 |
-| R5 | Který motiv a barva? | **rozhodnuto 26. 12. 2026:** A Hrnec, Bazalka |
+| R5 | Který motiv a barva? | A Hrnec, Bazalka |
 
 ## Stav předání
 
 - Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Další krok: odpovědi na R1, R2 a R4 a schválení testů z § 8.
+- Další krok: katalog ikon (IK-A, IK-B, IK-D); CB-A lze na pokyn uživatele zahájit i dřív.
