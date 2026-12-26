@@ -1,7 +1,7 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno 26. 12. 2026.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno a provedeno 26. 12. 2026. **Vydání 0.1.0 schválil Radim 26. 12. 2026.**  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Větve:** PDF-A a PDF-B `claude/project-thread-7fbvyk` (cloudové vlákno), PDF-C `feature/scribe-module` (PC).  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -244,7 +244,15 @@ Review popisovalo sondu PDF-A. Nálezy byly ověřeny proti sloučené knihovně
 | B2 strop podle bajtů | Zčásti: velké stránky se už nesčítaly, strop byl ale v pixelech | Strop je 512 MiB na bitmapu. Naměřená špička celého procesu u největší stránky je asi 1,7 GB. |
 | B3 kontrola DPI a argumentů | V knihovně už byla, testovací program padal | Srozumitelná hláška v programu, české zprávy v knihovně. |
 
-**Ověření opravy pod Wine:** `verify` 20 kontrol PASS (nově další typy polí, největší stránka a nedostatek paměti ve zvláštním procesu), 2 400 poškozených kopií čtyř PDF bez pádu, tři štítky bajtově shodné s PDF-A. Na skutečném Windows NOT RUN, provede se na začátku PDF-C.
+**Ověření opravy pod Wine:** `verify` 20 kontrol PASS (nově další typy polí, největší stránka a nedostatek paměti ve zvláštním procesu), 2 400 poškozených kopií čtyř PDF bez pádu, tři štítky bajtově shodné s PDF-A.
+
+**Ověření opravy na Windows 26. 12. 2026** (Windows 11 10.0.26300, .NET 10.0.16, větev `feature/scribe-module`):
+
+| Kontrola | Windows |
+| --- | --- |
+| `verify`, 20 kontrol | PASS 20/20, `VŠE PASS`, celkem 42 s |
+| Dávka 100 PDF, 300 stran | PASS, 20,9 s, 70 ms na stránku, špička 193 MiB |
+| Největší povolená stránka | PASS, 8,5 s, špička 1608 MiB; o pár pixelů větší se odmítne |
 
 **Zbývající omezení (B4):**
 
@@ -301,14 +309,14 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 
 ## 8. Akceptační kritéria
 
-- [ ] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
-- [ ] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
-- [ ] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
-- [ ] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
-- [ ] Aplikace během dávky reaguje a jde bezpečně zavřít.
-- [ ] Vlastní profil přežije restart i zálohu a obnovu.
-- [ ] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
-- [ ] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
+- [x] Radim v aplikaci převede vlastní dávku štítků a výsledek může rovnou použít.
+- [x] Názvy, počet obrázků a rozměry odpovídají schválenému profilu.
+- [x] Vadné nebo chráněné PDF má srozumitelnou českou chybu a ostatní soubory se převedou.
+- [x] Zrušení ani chyba nezanechá neúplný obrázek; zdroje a existující soubory zůstanou beze změny.
+- [x] Aplikace během dávky reaguje a jde bezpečně zavřít.
+- [x] Vlastní profil přežije restart i zálohu a obnovu.
+- [x] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
+- [x] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
 
 **Vydání po schválení:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.1.0 (nový modul). Aktualizovat CHANGELOG, MODULE_VERSIONING, ARCHITECTURE, ROADMAP a INDEX. Merge, push do `main` a publikace až na výslovný pokyn.
 
@@ -340,8 +348,115 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
 | PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
 | PDF-B na skutečném Windows | PASS 26. 12. 2026 (`cc932de`) |
-| PDF-B, opravy po review | PASS pod Wine 26. 12. 2026, na Windows NOT RUN |
-| PDF-C | Schváleno 26. 12. 2026, NOT STARTED |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| PDF-B, opravy po review | PASS pod Wine i na Windows 26. 12. 2026 (`verify` 20/20) |
+| PDF-C, krok 1: data, profily, záloha a obnova | PASS 26. 12. 2026 |
+| PDF-C, krok 2: okno, vzhled a zapojení do Shellu | PASS 26. 12. 2026, vzhled schválil Radim |
+| PDF-C, krok 3: vizuální a ruční kontrola, kandidát, regrese, závěrečný report | PASS 26. 12. 2026, regrese bez nových selhání proti `main` |
+| Převod vlastních štítků Radimem v kandidátovi | PASS 26. 12. 2026 |
+| Nezávislé review kroku 3 (cloudové vlákno) | PASS 26. 12. 2026, bez nálezu, 12/12 testů pod Wine |
+| Vydání Scribe 0.1.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
 
-**Další krok:** agent ve VS Code provede PDF-C podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).
+**Další krok:** po vydání ověřit automatické zálohy a doplnit do nich Scribe, viz [vydání](#vydání-010-26-12-2026). Podrobnosti etapy jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
+
+### PDF-C po kroku 2 (26. 12. 2026)
+
+**Testy na Windows, sestavení Release, umělá PDF, izolovaný profil:**
+
+| Test | Výsledek |
+| --- | --- |
+| `--scribe`: data, záloha a obnova, registrace, dávka, zrušení, zavření aplikace, profily, rozložení | PASS 9/9 |
+| `--radimnexus`: Domů a vzhled Shellu, spuštěno samostatně | PASS 51/51 |
+| `--module-design` | PASS 15/15 |
+| `--archivist-backup` | PASS 81/81 |
+| `--settings-composition`, jen 4 testy sestavy Shellu | PASS 4/4 |
+| `--settings-modernization` | 8 PASS, 1 FAIL, nesouvisí |
+
+- Nesouvisející selhání: `SET-D: O aplikaci` čeká 14 komponent, `ChangelogCatalog.Components()` jich má 16. Větev tento soubor ani test nemění.
+- Test tahání záložek (`RN-02.1`) při souběhu s jinými okny selhává, samostatně prochází.
+- `--radimnexus` nespouštět souběžně s jinými testy UI.
+
+**Upravené testy:** karty Domů čekají neaktivní AddressBook a MyCookbook, Scribe mezi nimi už není. Kontrola pořadí skupin odpovídá tomu, že se samotná skupina MyCookbook vejde vedle kalendáře.
+
+Odchylky z tohoto kroku a tehdy neověřené oblasti řeší krok 3 níže.
+
+### PDF-C, krok 3 a závěrečný report (26. 12. 2026)
+
+Větev `feature/scribe-module` s převzatým `main` `d31b4cb`. Tato část popisuje stav před vydáním, vlastní vydání je na konci dokumentu.
+
+**Změny v kroku 3**
+
+- `V2Page.cs` zná název Scribe a rozsah „profily převodu a výstupní složka“. Test zálohy Archivistu čeká 10 komponent, SET-D „O aplikaci“ 16.
+- Neočekávaná chyba při zjišťování stránek skončí jen u svého souboru. Dříve zjištěná chyba po odmítnuté dávce zůstane. Obojí má test.
+- Opraveno navíc, nalezeno při kontrole okna:
+  - Uříznutá výstupní cesta se po najetí myší neukázala.
+  - Po dávce v malém okně a jeho zvětšení zmizely řádky seznamu.
+  - Seznam mohl spadnout, když Windows znovu vytvoří jeho okno, například při změně motivu.
+- V cizím testu `MemoirEditorTests.cs` je jen `ScaledSystem` nově `internal`, aby ho mohl použít test 150 %.
+
+**Vizuální a ruční kontrola**
+
+Ruční položky proběhly v kandidátovi se skutečnou myší a klávesnicí, s umělými PDF a při 100 % DPI.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| 100 % DPI, světlý a tmavý motiv, běžné a minimální okno | PASS ([tmavý](evidence/scribe-pdf-c/scribe-done-dark-1280.png), [světlý](evidence/scribe-pdf-c/scribe-done-light-1280.png), [minimální okno](evidence/scribe-pdf-c/scribe-done-light-840.png)) |
+| 150 % DPI | PASS v napodobení ([snímek](evidence/scribe-pdf-c/scribe150-done-dark-1920.png)), na skutečném monitoru NOT RUN. Malé písmo v polích DPI a Kvalita je vlastnost napodobení. |
+| Vysoký kontrast | PASS v napodobení, jen prvky Scribe ([snímek](evidence/scribe-pdf-c/scribe-kontrast-1280.png)). Skutečný režim Windows NOT RUN, přepnul by celou plochu. |
+| Jen klávesnice: otevření, přidání, převod, zrušení, odebrání, profil, výstupní složka | PASS |
+| Přetažení souborů i složky z Průzkumníka | PASS |
+| Stavový řádek po dávce nehlásí „Probíhá“ | PASS, změna do jedné sekundy, hlídá ji i test |
+| Uříznutá chyba a uříznutá výstupní cesta se po najetí ukážou celé | PASS |
+| Zvětšení okna po dávce v malém okně | PASS |
+| Zavření aplikace během dávky | PASS: „Zrušit“ nechá dávku běžet, „Ne“ ji přeruší a aplikace skončí za 0,7 s. Zůstanou celé obrázky a záznam. |
+| Výstupní složka a vlastní profil po restartu | PASS |
+
+**Kandidát** `artifacts/candidates/PdfConverter/app/RadimHub.Shell.exe`, data vedle v `data`. Titulek uvádí „Mastermind · izolovaný profil“, protože sestavení používá stejný přepínač jako kandidát Memoiru. `pdfium.dll` má SHA-256 `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` a `ThirdPartyNotices/PDFium` je shodná se zdrojem (22 položek). Git ho nepřenáší, na jiném počítači je potřeba nové sestavení.
+
+**Kompletní regrese**
+
+Selhání byla ověřena na testech sestavených z `main` `d31b4cb` na stejném PC.
+
+| Oblast | Výsledek |
+| --- | --- |
+| Scribe | PASS 12/12 |
+| Knihovna PdfProcessing, `verify` | PASS 20/20 |
+| Knihovny: Backup, Backup.Compatibility, Restore, Profiles, Archivist, ArchiveProcessing, ImageBatch, ImageDownloading, ImageProcessing, XmlProcessing a 16 sad XmlFeeds | PASS |
+| Výchozí sada, Kalendar, Memoir, Singularity, Mastermind (model, NC, GS), katalog ikon, branding | PASS |
+| Nastavení (modernizace, sestava, integrace, Shell, Pathfinder), záloha Archivistu, standard modulů, sdílené prvky, Pathfinder | PASS |
+| `--radimnexus` | 50 z 51, `RN-02.1` tahání záložek; samostatně 17/17 PASS |
+| `--shell-ui` | 10 PASS, 3 FAIL, na `main` stejná |
+| `--review-ui` | 5 PASS, 1 FAIL, na `main` stejné |
+| `--ui` | 91 PASS, 6 FAIL, na `main` stejných 6 a ještě RN-01, které tato větev opravuje |
+| `--settings-imageconverter` | 32 PASS, 2 FAIL, na `main` stejná |
+| `--image-workspace` | 23 PASS, 5 FAIL, na `main` stejná |
+| `--image-redesign` | 17 PASS, 1 FAIL, na `main` stejné |
+| `--image-batch-retry` | 5 FAIL z 5, na `main` stejná |
+| `--image-batch-ui`, po jednotlivých testech | 20 PASS, 6 FAIL, na `main` stejná |
+| `--archivist`, po jednotlivých testech | 86 PASS, 15 neprošlo (11 FAIL, 4 nedoběhly do 150 s), na `main` stejná |
+
+- Žádné selhání se neobjevilo jen na této větvi. Příčiny starších selhání se nezkoumaly.
+- `--archivist` a `--image-batch-ui` se jako celek zastavily, pravděpodobně na okně čekajícím na odpověď. Proto běžely po jednotlivých testech, na `main` jen ty, které na větvi neprošly (u `--image-batch-ui` všechny).
+- `D2b PublicationUncertain` selhal jednou při souběhu, ve dvou opakováních prošel na větvi i na `main`.
+- Sada `--settings-ui` je i na `main` záměrně prázdná. Nespuštěno: sady nad velkými daty a měření výkonu mimo výše uvedené, `--mastermind-clipboard` (přepisuje schránku), sady nad vydaným sestavením a pokusné sondy.
+
+**Zbývá a omezení**
+
+- Skutečné 150 % DPI, skutečný vysoký kontrast a čtečka obrazovky neověřeny.
+- Ve vysokém kontrastu jsou řádky seznamu asi o 7 px vlevo proti hlavičce.
+
+### Vydání 0.1.0 (26. 12. 2026)
+
+Radim převedl v kandidátovi vlastní štítky, výsledek označil za v pořádku a schválil sloučení a vydání. Nezávislé review kroku 3 v cloudovém vlákně skončilo bez nálezu, 12/12 testů pod Wine.
+
+- **Verze:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.0.1 → 1.1.0. Ostatní komponenty beze změny.
+- **Historie změn:** nová pro Scribe a PdfProcessing, doplněná pro Shell; všechny jsou v „O aplikaci“, které nově uvádí i PdfProcessing (17 komponent).
+- **Kompletní regrese** se neopakovala, vydání mění jen verze, historii změn a „O aplikaci“.
+
+| Test vydané verze, Windows | Výsledek |
+| --- | --- |
+| `--scribe` | PASS 12/12 |
+| `--settings-modernization` | PASS 9/9, včetně 17 komponent a přibalených changelogů |
+| `--radimnexus`, samostatně | PASS 51/51 |
+| `--settings-composition`, 4 testy sestavy Shellu | PASS 4/4 |
+
+**Po vydání ověřit:** podle kódu uložený plán automatických záloh pokračuje beze změny, Scribe ale nezahrnuje. Přidá se zaškrtnutím v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.

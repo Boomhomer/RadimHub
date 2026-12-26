@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Aktualizace stavů po nezávislém review · 26. 12. 2026. Aktuální vydání: **Shell 1.0.1** s **Heritage 1.5.0** (Data 1.4.0), Singularity 1.0.1, Mastermindem 0.6.2, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem 0.2.0.
+Aktualizace Scribe 0.1.0 · 26. 12. 2026. Aktuální vydání: **Shell 1.1.0** se **Scribe 0.1.0**, Heritage 1.5.0 (Data 1.4.0), Singularity 1.0.1, Mastermindem 0.6.2, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem 0.2.0.
 
 ## Začni zde
 
@@ -26,11 +26,11 @@ Aktualizace stavů po nezávislém review · 26. 12. 2026. Aktuální vydání: 
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) dokončeny a sloučeny do `main` (25. 12. 2026). **0.7.0 rozpracováno**: schváleno 25. 12. 2026, programuje se v cloudu na větvi `claude/project-thread-p1hsv5` a není sloučeno; průběžný stav je v plánu na této větvi. Plány 0.8.0 a 0.9.0 připraveny. | [Advanced Diagrams & Visual Design 0.9.0](MASTERMIND_0_9_0_PLAN.md), [Data Exchange & Print 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Document Management 0.7.0](MASTERMIND_0_7_0_PLAN.md), [Review Fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [Graphics & Styles 0.6.0](MASTERMIND_0_6_0_PLAN.md), [Node Content 0.5.0](MASTERMIND_NODE_CONTENT.md), [Diagram Structures 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md), [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md) |
 | Singularity | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 (Store & Deflate), `StartTracked` a bezpečný shutdown se Shellem 1.0.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. | [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno do `artifacts/current`. Identifikátor, složka dat a formáty zůstávají `Archivist`. | [Plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [Plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [Plán 1.3](HERITAGE_1_3_0_PLAN.md), [Plán a vydání 1.2](HERITAGE_1_2_0_PLAN.md), [Prezentační detail](HERITAGE_DETAIL_DESIGN.md), [Modernizace Heritage 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [Vydání a mapování názvu](ARCHIVIST_AR09.md), [provoz a obnova](RECOVERY_OPERATIONS.md#katalogy-heritage), [parita](../migration/archivist/PARITY.md), [plán](ARCHIVIST_ROADMAP.md), [audit](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
-| Scribe | **0.1.0 rozpracováno** (PDF → obrázky, RH-007 a RH-008). PDF-A (ověření PDFium) a PDF-B (knihovna `RadimHub.PdfProcessing`) hotové, ověřené na Windows a sloučené do `main` 26. 12. 2026. PDF-C (modul v aplikaci) schválen téhož dne pro agenta na PC. V aplikaci je zatím neaktivní karta. | [Plán 0.1.0](SCRIBE_0_1_0_PLAN.md) |
+| Scribe | **Vydáno 0.1.0 (26. 12. 2026)** – převod PDF na obrázky (RH-007 a RH-008) se Shellem 1.1.0 a `RadimHub.PdfProcessing` 0.1.0, sloučeno do `main`. | [Plán a vydání 0.1.0](SCRIBE_0_1_0_PLAN.md) |
 | Cookbook (dříve MyCookbook) | Neaktivní karta dokončena; audit původní aplikace hotov, plán 0.1.0 a artwork schváleny 26. 12. 2026. Kód nezahájen, první blok CB-A čeká na pokyn; potřebné ikony už katalog obsahuje. | [Plán 0.1.0](COOKBOOK_0_1_0_PLAN.md), [artwork](COOKBOOK_ARTWORK.md) |
 | Společný katalog ikon | IK-A, IK-B a IK-D hotové, 151 ikon v Controls 0.7.0, sloučeno do `main` 26. 12. 2026. Žádný modul ho zatím nepoužívá. IK-C (Mastermind) přijde po sloučení Mastermindu 0.7.0 a s novým souhlasem. | [Plán a stav](ICON_CATALOG_PLAN.md), [data](ICON_CATALOG_DATA.md) |
 
-**Právě se pracuje na Mastermindu 0.7.0 a na Scribe 0.1.0.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
+**Právě se pracuje na Mastermindu 0.7.0.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
 ## Správa dokumentace
 
@@ -239,7 +239,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 ### Připravované projekty
 
-- [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, zadání a výsledky PDF-A až PDF-C
+- [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, zadání a výsledky PDF-A až PDF-C, vydáno 26. 12. 2026
 - [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md)
 - [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)

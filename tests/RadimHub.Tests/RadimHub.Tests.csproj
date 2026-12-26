@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><Version>0.1.0</Version></PropertyGroup><ItemGroup>
 <ProjectReference Include="../../src/RadimHub.Shell/RadimHub.Shell.csproj" />
+<None Include="../RadimHub.PdfProcessing.Tests/Fixtures/*.pdf" Link="Fixtures/Pdf/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 <None Update="Fixtures/Mastermind/*.mmind" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup></Project>

@@ -2,6 +2,11 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**26. 12. 2026 · [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md)**
+- **Scribe (`RadimHub.PdfConverter`)** **0.1.0** (první vydání modulu pro převod PDF na obrázky; schéma nastavení 1 a payload zálohy 1).
+- **PdfProcessing (`RadimHub.PdfProcessing`)** **0.1.0** (první vydání knihovny nad PDFium).
+- **Shell (`RadimHub.Shell`)** 1.0.1 → **1.1.0** (MINOR: aktivní modul Scribe místo neaktivní karty, jeho komponenta v Backup V2 a přibalené changelogy). Ostatní moduly i knihovny zůstávají beze změny verze.
+
 **26. 12. 2026 · [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md)**
 - **Memoir (`RadimHub.Memoir`)** 0.1.1 → **0.2.0** (MINOR: strom blok, téma, podstránka, režimy Stránka a Nástěnka, formátování, checklisty, Zpět/Znovu; schéma souboru 2 a payload zálohy 2, schéma i payload 1 se dál čtou). Uložený plán automatických záloh s Memoirem je nutné jednou znovu uložit. Ostatní moduly i knihovny zůstávají beze změny verze.
 
