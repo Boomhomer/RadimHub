@@ -1,6 +1,6 @@
 # Singularity 1.1.0: nové rozložení
 
-**Návrh ke schválení, 26. 12. 2026.** Radim vybral variantu A (nastavení vpravo). Rozsah, testy a akceptace zatím schválené nejsou, kód nevznikl. Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). Kód zatím nevznikl. Vydání a sloučení vyžadují další souhlas.
 
 Ověřeno čtením kódu na `main` 2e8f7b1 (Singularity 1.0.1). Nic se nespouštělo.
 
@@ -34,6 +34,7 @@ Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze 
 6. **Prázdný seznam** vybízí k přetažení a nabízí tlačítka pro přidání.
 7. **Ikony** stránek, akcí a stavů ze [schváleného návrhu artworku](SINGULARITY_ARTWORK.md) a motiv modulu v pozadí přes `WorkspaceBackdrop`.
 8. **Úzké okno:** když by na seznam zbylo méně než 520 logických px, panel se skryje a v záhlaví je tlačítko Nastavení, které ho zobrazí místo seznamu. Hlavní tlačítko se přesune do karty a zůstává dostupné.
+9. **Smazání profilu** se nejdřív zeptá a uvede název profilu. Výchozí volba je nemazat.
 
 ### Kam se přesunou dnešní prvky
 
@@ -65,15 +66,13 @@ Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze 
 
 Nové formáty, hesla, změna enginu a profilů, úprava archivu, velikost složek v seznamu, součet velikosti výběru, spojení s jinými moduly.
 
-**Volitelný doplněk:** potvrzení před smazáním profilu. Dnes se profil smaže hned a v nabídce se dá na Smazat kliknout omylem. Bez Radimova souhlasu se nedělá.
-
 ## Testy
 
 - Celá sada `--singularity`. Testy, které čtou text plánu nebo hledají prvky podle názvu, se upraví na nové rozložení, ne oslabí.
-- Nové testy: každá položka z tabulky přesunů je dostupná a dělá totéž co dřív; nabídka profilu; stavy karty (plán, blokovaný plán, průběh, hotovo, částečné, chyba, zrušeno); úzké okno; přepnutí motivu během úlohy; 10 000 položek v Prohlížet ve stávajících časových limitech.
+- Nové testy: každá položka z tabulky přesunů je dostupná a dělá totéž co dřív; nabídka profilu; smazání profilu po potvrzení i po odmítnutí; stavy karty (plán, blokovaný plán, průběh, hotovo, částečné, chyba, zrušeno); úzké okno; přepnutí motivu během úlohy; 10 000 položek v Prohlížet ve stávajících časových limitech.
 - Snímky všech čtyř stránek ve světlém i tmavém režimu v 1280 × 860 a 840 × 600, k tomu 150 % DPI a vysoký kontrast. Srovnají se s maketami.
 - Ručně na Windows: přetažení souborů a složek, celý průchod klávesnicí, skutečné zabalení, rozbalení a zrušení úlohy.
-- Plná regrese se navrhuje vynechat, protože se mění jen UI jednoho modulu. Pravidlo o regresi před vydáním tím potřebuje Radimův souhlas s výjimkou.
+- Plná regrese se se souhlasem Radima vynechává, protože se mění jen UI jednoho modulu.
 - Velké archivy (ZIP64) se znovu netestují, engine se nemění.
 
 ## Akceptace
@@ -83,6 +82,7 @@ Nové formáty, hesla, změna enginu a profilů, úprava archivu, velikost slož
 - [ ] Před spuštěním je vidět, co a kde vznikne, po dokončení výsledek a cesta k němu.
 - [ ] Žádný text v panelu ani v tlačítkách není oříznutý při 100 a 150 % DPI.
 - [ ] V tmavém režimu není žádná bílá plocha.
+- [ ] Profil se smaže až po potvrzení.
 - [ ] Dosavadní profily a zálohy fungují beze změny.
 - [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
@@ -94,4 +94,5 @@ Pracuje se vždy jen na jednom modulu. Kde se Singularity 1.1.0 zařadí a kdo j
 
 - Makety a plán: hotovo 26. 12. 2026.
 - Kód, testy, vydání: nezahájeno.
-- Další krok: schválení rozsahu, testů a akceptace.
+- Schválení rozsahu, testů a akceptace: 26. 12. 2026.
+- Další krok: až na Singularity přijde řada, zadání pro agenta, kterého Radim určí.
