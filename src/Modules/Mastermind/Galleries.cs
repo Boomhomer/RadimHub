@@ -14,7 +14,9 @@ internal sealed class StructureGallery : Panel
     public StructureGallery(bool compact, Action<Structure> onSelect)
     {
         AutoSize = true;
-        Padding = compact ? new(0) : new(10);
+        // Galerie v inspektoru přepočítá na měřítko obrazovky Workspace, nabídka lišty v něm neleží a počítá si rozměry sama.
+        int U(int size) => compact ? size : LogicalToDeviceUnits(size);
+        Padding = new(compact ? 0 : U(10));
         int cols = compact ? 2 : 3;
         Structure[] order = StructureRules.All;
         int rows = (order.Length + cols - 1) / cols;
@@ -26,8 +28,10 @@ internal sealed class StructureGallery : Panel
             grid.ColumnStyles.Add(new(SizeType.Percent, 100f / cols));
 
         tiles = new StructureTile[order.Length];
-        int tileW = compact ? 118 : 124;
-        int tileH = compact ? 74 : 82;
+        int tileW = compact ? 118 : U(140);
+        int tileH = compact ? 74 : U(82);
+        // Dokovaný obsah svou šířku nehlásí a nabídka by se zúžila na okraje.
+        if (!compact) MinimumSize = new(cols * (tileW + 6) + Padding.Horizontal, 0);
         for (int i = 0; i < order.Length; i++)
         {
             var mode = order[i];
@@ -46,7 +50,7 @@ internal sealed class StructureGallery : Panel
         {
             var header = new Label
             {
-                Text = "Struktura aktivního listu", Dock = DockStyle.Top, Height = 24,
+                Text = "Struktura aktivního listu", Dock = DockStyle.Top, Height = U(24),
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new(4, 0, 0, 4)
             };
@@ -295,6 +299,7 @@ internal sealed class ThemeGallery : Panel
     private readonly TableLayoutPanel cards = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
     private readonly Label titleLabel;
     private readonly FluentButton? saveButton;
+    private readonly Panel? scrollHost;
     private bool dark;
     private Color accent = SystemColors.Highlight;
 
@@ -305,12 +310,18 @@ internal sealed class ThemeGallery : Panel
         this.onSaveCustom = onSaveCustom;
         this.onDeleteCustom = onDeleteCustom;
         AutoSize = true;
-        Padding = compact ? new(0) : new(10);
-        if (!compact) MaximumSize = new(372, 460);
+        // Viz StructureGallery: nabídka lišty si měřítko i šířku určuje sama.
+        int U(int size) => compact ? size : LogicalToDeviceUnits(size);
+        Padding = new(compact ? 0 : U(10));
+        if (!compact)
+        {
+            MinimumSize = new(U(372), 0);
+            MaximumSize = new(U(372), U(460));
+        }
 
         titleLabel = new Label
         {
-            Text = "Motivy listu", Dock = DockStyle.Top, Height = 24,
+            Text = "Motivy listu", Dock = DockStyle.Top, Height = U(24),
             Font = new Font("Segoe UI", 9f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
             Padding = new(4, 0, 0, 4), Visible = !compact
         };
@@ -326,10 +337,11 @@ internal sealed class ThemeGallery : Panel
             cards.ColumnStyles.Add(new(SizeType.Percent, 33.34f));
             saveButton = new FluentButton
             {
-                Text = "+ Uložit současný vzhled jako motiv…", Dock = DockStyle.Bottom, Height = 32, Margin = new(4, 8, 4, 2)
+                Text = "+ Uložit současný vzhled jako motiv…", Dock = DockStyle.Bottom, Height = U(32), Margin = new(4, 8, 4, 2)
             };
             saveButton.Click += (_, _) => onSaveCustom();
-            var scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(352, 340), AutoScroll = true };
+            scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(U(352), U(340)), AutoScroll = true };
+            PanelScroll.Attach(scrollHost);
             scrollHost.Controls.Add(cards);
             Controls.AddRange([saveButton, scrollHost, titleLabel]);
         }
@@ -355,8 +367,8 @@ internal sealed class ThemeGallery : Panel
             cards.RowCount = 0;
             int cols = compact ? 2 : 3;
             int idx = 0;
-            int cardW = compact ? 120 : 106;
-            int cardH = compact ? 74 : 78;
+            int cardW = compact ? 120 : LogicalToDeviceUnits(106);
+            int cardH = compact ? 74 : LogicalToDeviceUnits(78);
 
             void AddCard(string name, MapTheme theme, bool custom)
             {
@@ -395,6 +407,7 @@ internal sealed class ThemeGallery : Panel
         titleLabel.BackColor = t.Panel;
         titleLabel.ForeColor = t.Text;
         cards.BackColor = t.Panel;
+        if (scrollHost != null) PanelScroll.ApplyTheme(scrollHost, dark);
         if (saveButton != null)
         {
             saveButton.BackColor = t.Raised;

@@ -796,6 +796,66 @@ internal static class MastermindDocumentTests
         w.DiscardForAppClose();
     });
 
+    /// <summary>Každá nabídka lišty ukáže celý svůj obsah, i při opakovaném otevření a po změně motivu.</summary>
+    public static void ToolbarMenus() => InFolder(root =>
+    {
+        using var form = Host(root, out var w, new(1600, 900), show: true);
+        w.LoadMap(Topics("Kořen", 3), null, false);
+        var menus = typeof(Workspace).GetFields(Hidden).Select(f => f.GetValue(w)).OfType<ToolStripDropDown>().ToArray();
+        var problems = new List<string>();
+        foreach (bool dark in new[] { false, true, true })
+        {
+            w.Theme(dark);
+            foreach (string name in new[] { "Soubor", "Grafické objekty", "Struktura mapy", "Motivy listu", "Režim zobrazení" })
+            {
+                var button = Children(w).OfType<ToolActionButton>().Single(b => b.AccessibleName == name);
+                Check(button.Visible, "Tlačítko není vidět: " + name);
+                button.PerformClick();
+                Application.DoEvents();
+                var open = menus.Where(m => m.Visible).ToArray();
+                Check(open.Length == 1, $"{name}: otevřených nabídek {open.Length}");
+                var inside = open[0].ClientRectangle;
+                // U galerií se měří dlaždice a tlačítka, u obyčejné nabídky její řádky.
+                var parts = Children(open[0]).OfType<Button>().Select(b => (b.Text, Bounds: open[0].RectangleToClient(b.RectangleToScreen(b.ClientRectangle)))).ToArray();
+                if (parts.Length == 0) parts = open[0].Items.OfType<ToolStripMenuItem>().Select(i => (i.Text ?? "", i.Bounds)).ToArray();
+                var bad = parts.Where(p => p.Bounds.Width < 40 || p.Bounds.Height < 15 || !inside.Contains(p.Bounds)).ToArray();
+                if (parts.Length < 3 || bad.Length > 0)
+                    problems.Add($"{name}: nabídka {inside.Size}, mimo {bad.Length} z {parts.Length}: {string.Join("; ", bad.Take(3))}");
+                open[0].Close();
+                Application.DoEvents();
+            }
+        }
+        Check(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        // Dlaždice nabídky změní list a nabídku zavře.
+        void Pick(string menu, string tile)
+        {
+            Children(w).OfType<ToolActionButton>().Single(b => b.AccessibleName == menu).PerformClick();
+            Application.DoEvents();
+            Children(menus.Single(m => m.Visible)).OfType<Button>().Single(b => b.AccessibleName == tile).PerformClick();
+            Application.DoEvents();
+            Check(!menus.Any(m => m.Visible), $"{menu}: nabídka po volbě zůstala otevřená");
+        }
+        Pick("Struktura mapy", StructureRules.DisplayName(Structure.Timeline, compact: false));
+        Check(w.Document.Layout == Structure.Timeline);
+        var (themeName, theme) = MapTheme.BuiltIn.Last();
+        Pick("Motivy listu", "Motiv " + themeName);
+        Check(w.Document.Theme == theme);
+        // S mnoha vlastními motivy se galerie posouvá, tlačítko pod ní zůstává vidět.
+        Func<Library, Library> many = l => l with { Themes = [.. Enumerable.Range(1, 12).Select(i => new NamedTheme($"Vlastní {i}", theme))] };
+        typeof(Workspace).GetMethod("ChangeLibrary", Hidden)!.Invoke(w, [many, true]);
+        Children(w).OfType<ToolActionButton>().Single(b => b.AccessibleName == "Motivy listu").PerformClick();
+        Application.DoEvents();
+        var gallery = menus.Single(m => m.Visible);
+        var buttons = Children(gallery).OfType<Button>().ToArray();
+        Rectangle In(Control c) => gallery.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
+        var scroller = Children(gallery).OfType<Panel>().Single(p => p.VerticalScroll.Visible);
+        Check(buttons.Length == MapTheme.BuiltIn.Length + 13 && !scroller.HorizontalScroll.Visible);
+        Check(gallery.ClientRectangle.Contains(In(buttons.Single(b => b.Text.StartsWith("+ Uložit")))), "Tlačítko pro uložení motivu není vidět");
+        Check(buttons.All(b => In(b).Left >= 0 && In(b).Right <= gallery.ClientSize.Width));
+        gallery.Close();
+        w.DiscardForAppClose();
+    });
+
     public static void Backup() => InFolder(root =>
     {
         BackupLab.MastermindDmRoundTrip(Path.Combine(root, "nova"));
