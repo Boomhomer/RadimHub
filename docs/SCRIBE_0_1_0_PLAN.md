@@ -232,6 +232,25 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 3. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- fuzz tests/RadimHub.PdfProcessing.Tests/Fixtures/stitek.pdf 1000 600` skončí textem „bez pádu“.
 4. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- convert artifacts/scribe-pdf-b artifacts/scribe-pdf-a/vstup` převede tři štítky. Obrázky porovnat pomocí `Get-FileHash` s výstupem PDF-A na stejném PC, mají být shodné.
 
+### Návrh zadání PDF-C (neschváleno)
+
+**Cíl:** Scribe 0.1.0 jako použitelný modul v aplikaci, vzhled podle [tmavé](evidence/scribe-pdf-a/mockup-dark.png) a [světlé](evidence/scribe-pdf-a/mockup-light.png) makety.
+
+1. **Data.** Modul `src/Modules/PdfConverter` (ID `PdfConverter`), vestavěný profil Energetické štítky (200 DPI, kvalita 90), vlastní profily, zapamatovaná výstupní složka, účast v Backup V2 a obnově podle vzoru Singularity.
+2. **Okno.** Přidání souborů, složky a přetažení; seznam s počtem stránek, stavem a chybou; **Převést**, **Zrušit**, **Otevřít výstup**; průběh přes `ITaskService.StartTracked`; textový záznam dávky ve výstupní složce; bezpečné zavření během práce. Převod dělá `PdfBatch` beze změny.
+3. **Vzhled.** Motiv stránka, pero a obrázek z SVG v `docs/evidence/scribe-pdf-a`, akcent `#B57CF2` a `#7A35C2`, kompaktní značka, světlý a tmavý motiv, vysoký kontrast.
+4. **Zapojení.** Registrace v Shellu místo neaktivní karty a `ThirdPartyNotices` s licencemi PDFium podle výsledku PDF-A.
+
+**Společné části, které se změní:** Shell (`ShellComposition`, `HubComponents`, `PlannedModules`, profil vzhledu a `RadimHub.Shell.csproj`), `VisualIdentity` (nový motiv a paleta) a `RadimHub.slnx`. Jde jen o přidání, stávající cesty se nemění. Přesný seznam potvrdí implementace; cokoli navíc vyžaduje souhlas. ImageProcessing, Backup a Restore se nemění.
+
+**Testy:** cílené testy dat, zálohy a obnovy v izolovaném profilu, dávky z okna, registrace a karet Domů, do 10 minut bez sestavení. Vizuální kontrola podle standardu modulů se snímky skutečné aplikace, 100 a 150 % DPI. Před vydáním jednou kompletní regrese podle AGENTS.md (R6).
+
+**Hotovo, když** jsou splněná kritéria v § 8 a Radim v kandidátovi `artifacts/candidates/PdfConverter/app` převede vlastní štítky. Verze, CHANGELOG, sloučení a vydání až na zvláštní pokyn.
+
+**Po vydání:** přibude nový účastník zálohy. Ověřit, zda automatické zálohy pokračují bez zásahu; u Memoiru 0.2.0 bylo potřeba v Nastavení jednou potvrdit Uložit nastavení.
+
+**Kde:** doporučeno na PC ve VS Code. Okno, zálohu a obnovu je potřeba zkoušet na skutečném Windows; pod Wine se obnova ověřit nedá a vzhled jen přibližně.
+
 ## 7. Testování a review
 
 | Sada | Data |
@@ -295,4 +314,4 @@ Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit
 | PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** Radim rozhodne o sloučení PDF-B a o PDF-C.
+**Další krok:** Radim rozhodne o sloučení PDF-B a o [návrhu PDF-C](#návrh-zadání-pdf-c-neschváleno).
