@@ -105,7 +105,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno ([plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [PLAT](PLATFORM_MODERNIZATION.md), [plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [1.3.0 – média R4 a WANTED](HERITAGE_1_3_0_PLAN.md), [vydání 1.2](HERITAGE_1_2_0_PLAN.md), [prezentační detail](HERITAGE_DETAIL_DESIGN.md), [UX modernizace 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [AR-09 1.0.0](ARCHIVIST_AR09.md), [plán a etapy](ARCHIVIST_ROADMAP.md)) | **Vydáno 1.5.0** (`HER-142-01` i `Continuous Gallery Viewer` dokončeny a vydány; neprovedené testy 1.4/1.5 a historické otevřené body z 1.2 zůstávají evidované v příslušných plánech; další etapa nezahájena). |
-| MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
+| Cookbook (karta zatím MyCookbook) | Audit původní aplikace hotov 26. 12. 2026, [plán 0.1.0](COOKBOOK_0_1_0_PLAN.md) schválen 26. 12. 2026, kód nezahájen | Po [katalogu ikon](ICON_CATALOG_PLAN.md), jinak neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -287,7 +287,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-014 | Bezpečné předávání dat mezi moduly bez přímé závislosti modulů | Plán |
 | RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů; zdroj provozních problémů pro InfoCenter (RH-069) | Rozšíření |
 | RH-016 | Aktualizace a rollback | Odloženo |
-| RH-017 | Globální vyhledávání a příkazová paleta; v headeru RadimNexusu je pro ni vyhrazená plocha (RH-066) | Plán |
+| RH-017 | Globální vyhledávání a příkazová paleta; v headeru RadimNexusu je pro ni vyhrazená plocha (RH-066). Nápad Radima (25. 12. 2026): fulltext napříč moduly přímo na úvodní obrazovce, odjinud přes Ctrl+K; výsledky při psaní, seskupené podle modulů, bez ohledu na diakritiku; kliknutí otevře konkrétní poznámku, událost, odkaz nebo uzel. Pro první verzi se nabízí Pathfinder, Memoir, Calendar, Mastermind a Heritage. Bez dalšího plánu a termínu | Plán |
 | RH-018 | Průběžný technický dohled, audit před rizikovými změnami | Průběžné pravidlo |
 | RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService. Zapisuje i výsledky sledovaných složek (RH-041) | Prověřit |
 | RH-040 | Automatizované pracovní postupy | Plán |
@@ -660,13 +660,23 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
-| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo; **rozsah schválen 25. 12. 2026**, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
-| 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky; návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
-| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor a společný katalog ikon Design Kit, pokud ho dřív nepřipraví Mastermind 0.9.0 ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
-| 0.4.0 | Knowledge Management (MEM-KM): sekce, podstránky, štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
+| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, makety schváleny, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
+| 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy, počítadlo už v 0.2.0. Návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
+| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
+| 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
 | 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. První skutečný konzument připraví jen nutnou společnou sadu, bez plošného redesignu a bez nové aplikace/modulu. Pořadí Mastermind 0.9.0 a Memoir 0.2.0 není závislost vydání; sdílené podklady připravit v prvním příslušném checkpointu. 
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód vzniká v cloudovém vlákně). Přijde před Memoirem 0.3.0 a Cookbookem; Memoir 0.2.0, Mastermind 0.7.0 a Scribe na něj nečekají. 
+
+### Memoir – nápady (26. 12. 2026)
+
+Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
+
+- Přehled nedokončených úkolů: všechny nezaškrtnuté položky ze všech stránek na jednom místě, kliknutí otevře poznámku.
+- Rychlá poznámka a Schránka: klávesová zkratka odkudkoli ve Windows uloží text na stránku Schránka. Pravděpodobně vyžaduje malý zásah do Shellu.
+- Lístek na ploše: poznámka jako malé okno nad ostatními.
+- Stránka jako myšlenková mapa: převod nadpisů a seznamů do Mastermindu a větve zpět na stránku nebo checklist.
+- Zamčená stránka: obsah chráněný heslem a zašifrovaný i v záloze; zapomenuté heslo znamená ztracený obsah.
 
 ### Budoucí rozšíření: Memoir – Calendar Integration
 
@@ -727,6 +737,8 @@ Místo konání a barva zůstávají návrhy. Editor zachovává podrobnosti. Cl
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 
 Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rodiny a vlastní datová pole jsou kandidáti, kompatibilita .xmind je odložena. Viz [specifikace](MASTERMIND_RH065.md). Calendar RH-077: opakování a drag/drop jsou kandidáti CAL-EVT; externí synchronizace zůstává mimo jeho navržený rozsah. Kandidáti Prismu K-01, K-02, K-08 až K-10 zůstávají v backlogu bez implementace.
+
+**Nápady k aplikaci (26. 12. 2026)**, neschválené, Radim se k nim zatím nevyjádřil: automatické sestavení a testy na Windows přes GitHub; balíček k produktu (Synapse, Prism, Scribe a Singularity v jednom kroku); občasná zkouška obnovy poslední zálohy nanečisto; oznámení Windows před událostí Calendaru.
 
 **Kandidáti k budoucí diskusi** (rozsah nedohodnut, bez závazných etap a bez odvozené funkcionality): Keyboard Shortcuts Manager; Multi-Monitor Workspace.
 

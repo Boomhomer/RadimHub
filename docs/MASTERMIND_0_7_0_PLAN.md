@@ -12,7 +12,7 @@ Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst z
 
 Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Kde se oddíly 1 až 9 liší, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
 
-**Kde se programuje (změna 25. 12. 2026):** Mastermind 0.7.0 dokončí agent ve VS Code na uživatelově PC. Převezme větev `claude/project-thread-p1hsv5`, kde je rozepsaný blok B; její stav popisuje „Stav předání“ v tomto dokumentu na uvedené větvi. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
+**Kde se programuje (změna 26. 12. 2026):** Mastermind 0.7.0 dokončí cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-p1hsv5`, kde je i průběžný „Stav předání“. Agent na PC mezitím pracuje na Memoiru 0.2.0 a po dokončení spustí připravené kontroly na Windows. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
 
 Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflexi jména `workspace`, `Document` a `Apply`; při přejmenování je uprav a spusť.
 
@@ -215,7 +215,7 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 
 ## Stav předání
 
-Předává cloudové vlákno agentovi ve VS Code (26. 12. 2026). V cloudu se na kódu dál nepracuje.
+Kód píše cloudové vlákno projektu RadimHUB (od 26. 12. 2026 znovu, viz oddíl 0).
 
 | Oblast | Stav |
 |---|---|

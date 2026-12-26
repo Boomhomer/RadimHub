@@ -13,7 +13,9 @@ Cílový rozsah 0.2.0 (MEM-EW): moderní pracovní prostředí a profesionální
 
 Radim 25. 12. 2026 schválil rozsah, testy a akceptaci níže. Kde se liší od původního návrhu MEM-EW dále v dokumentu, platí tato část. Porovnáno s kódem Memoiru 0.1.1 na `main` 4d0aa1a. Schválení nezahrnuje vydání.
 
-**Souběžný vývoj (schváleno 25. 12. 2026):** Memoir 0.2.0 vzniká v cloudovém vlákně projektu RadimHUB na jeho vlastní pracovní větvi, souběžně s Mastermindem 0.7.0. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
+**Kde se programuje:** Memoir 0.2.0 programuje agent ve VS Code na uživatelově PC podle zadání S10, nikdy současně s Mastermindem 0.7.0 ([AGENTS.md](../AGENTS.md), sekce Střídání agentů). Sloučení a vydání se schvalují zvlášť.
+
+**Změna rozsahu 26. 12. 2026:** Radim schválil tři úrovně navigace **blok, téma, podstránka** už pro 0.2.0 (S3 bod 8 a S5) a [nové, lehčí makety](design/memoir-020) (S3 body 9 a 10). Nahrazují makety z 25. 12. 2026.
 
 ### S1. Záměr
 
@@ -40,9 +42,12 @@ Jeden uživatel, lokální poznámky, řádově jednotky bloků, desítky strán
 2. **Checklist** jako třetí typ poznámky. Položky mají ID, text a stav; Enter přidá další, mezerník zaškrtne, položky lze řadit. Hledání prochází i jejich text. Funguje také na Domů.
 3. **Formátování:** tři úrovně textu (nadpis, podnadpis, text), velikost, barva textu a zvýraznění z pevné palety čitelné ve světlém i tmavém motivu, odrážky, číslování, zarovnání. Odkaz `http/https` se otevře přes Ctrl+klik. Vkládání zůstává jen jako prostý text.
 4. **Undo/Redo.** Při psaní nativní historie editoru. Pro přidání, smazání, přesun, velikost, barvu, řazení a checklist historie stránky v paměti, do ukončení aplikace. Smazání poznámky půjde vrátit; mazání stránek a bloků zůstává s potvrzením.
-5. **Pracovní plocha:** sbalitelné panely bloků a stránek, soustředěný režim, zapamatované rozložení. Ukládá se do samostatného malého souboru mimo poznámky a mimo zálohu.
+5. **Pracovní plocha:** sbalitelná navigace (jeden panel), soustředěný režim, zapamatované rozložení. Ukládá se do samostatného malého souboru mimo poznámky a mimo zálohu.
 6. **Přesun a kopie poznámky** na jinou stránku. Přesun zachová ID a připnutí, kopie dostane nové ID a připnutá nebude.
 7. **Schéma 2 a payload 2**, viz bod S5.
+8. **Tři úrovně: blok, téma, podstránka.** Téma je běžná stránka s vlastním obsahem, pod kterou lze vložit podstránky a sbalit je. Hlubší zanoření není. Podstránky lze řadit, přesunout pod jiné téma nebo povýšit na téma. Přesun tématu do jiného bloku bere podstránky s sebou, jeho smazání je po potvrzení s uvedeným počtem smaže také. Téma, které má podstránky, nelze vložit pod jiné téma. Dnešní stránky se stanou tématy beze změny.
+9. **Lehčí vzhled**. Jeden navigační panel se stromem a hledáním místo dvou, úzký horní řádek s cestou a přepínačem Stránka/Nástěnka. Na Stránce plynou poznámky pod sebou bez rámečků, barvu má jen lístek jako pruh vlevo. Formátovací lišta se ukáže u označeného textu a nesmí převzít fokus editoru. Na Nástěnce je dole lišta s vložením poznámky a mřížkou.
+10. **Vkládání znakem `/`** na prázdném řádku: text, nadpis, odrážky, číslování, checklist, lístek. Totéž nabídne tlačítko plus. Jinde zůstane `/` obyčejným znakem a Esc nabídku zavře.
 
 **Užitečné, součást rozsahu:** přichytávání k mřížce na nástěnce, zapínatelné.
 
@@ -59,18 +64,21 @@ Návrh zařazení. Zapsáno také v [ROADMAP](ROADMAP.md). Každá verze se dál
 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy | 0.2.1 (pracovně) | Naváže na mřížku a historii změn z 0.2.0. Hromadná akce pak bude jeden krok Zpět. |
 | Zoom nástěnky | 0.2.1 (pracovně) | Samostatná úprava zobrazení, uložené polohy se nemění. |
 | Pravý inspektor | 0.3.0 | Smysl získá s obrázky a tabulkami, které mají více vlastností. |
-| Společný katalog ikon Design Kit | 0.3.0, nebo Mastermind 0.9.0 | Podle toho, co přijde dřív. |
+| Společný katalog ikon | [samostatná etapa](ICON_CATALOG_PLAN.md) před 0.3.0 | Rozhodl Radim 25. 12. 2026: využijí ho všechny moduly. |
 
 Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze změny obsahu, jen 0.3.0 přibere uvedené položky.
 
 ### S5. Data
 
 - `schema: 2`. Stránka dostane `mode` (`board`/`page`, chybějící znamená `board`), poznámka typ `checklist` a `items[]` s `id`, `text`, `done`. U checklistu se `text` odvozuje z položek kvůli hledání.
+- Stránka dostane volitelné `parentId`. Chybí-li, je tématem; jinak ukazuje na téma ve stejném bloku, které samo `parentId` nemá. Seznam `pages` zůstává plochý a jeho pořadí určuje pořadí témat i podstránek pod nimi, takže hledání, připnutí a slučování po blocích se nemění. Neplatný, cizí nebo hlubší odkaz validace odmítne. Stejné pole nese payload 2.
 - ID položek jsou jedinečná jako ostatní ID. Návrh limitu: 500 položek na checklist, 1 000 znaků na položku.
 - Čte se schéma 1 i 2. Pouhé otevření soubor nepřepíše; schéma 2 vznikne až prvním uložením změny.
 - **Po prvním uložení už soubor neotevře k úpravám Memoir 0.1.1.** Před aktualizací proto udělat Backup V2. Automatická kopie starého souboru není součástí rozsahu.
 - **Automatické zálohy:** uložený plán si pamatuje verzi payloadu každého modulu (`AutomaticBackups.CheckSelection`). Obsahuje-li Memoir, po přechodu na payload 2 se podle čtení kódu nespustí, dokud uživatel jednou nestiskne Uložit nastavení v Nastavení › Zálohování › Automatické zálohy. Ověřit na Windows a uvést při vydání.
 - Payload 1 se při obnově převede na 2. Starší RadimNexus zálohu s payloadem 2 u Memoiru odmítne.
+
+**Odchylky nového vzhledu od společných pravidel**: v postranním panelu nebude velký artwork podle [designového standardu](MODULE_DESIGN_GUIDELINES.md), zůstane na prázdném stavu a na kartě Domů. Ctrl+K hledá v Memoiru; až vznikne hledání napříč moduly (RH-017), zkratka přejde na něj.
 
 ### S6. Postup
 
@@ -78,9 +86,9 @@ Každý blok končí použitelnou aplikací.
 
 | Blok | Obsah |
 |---|---|
-| A | Dvě makety (Stránka a Nástěnka, světlo/tma) ke schválení. Schéma 2, payload 2 a převod. |
-| B | Režimy, řazení, přesun a kopie, panely, soustředěný režim, mřížka. |
-| C | Oprava přebarvování a Undo, potom formátování, checklist a historie stránky. |
+| A | Schéma 2, payload 2 a převod. Makety jsou schválené. |
+| B | Strom blok, téma, podstránka, režimy, řazení, přesun a kopie, soustředěný režim, mřížka. |
+| C | Oprava přebarvování a Undo, potom formátování s lištou u textu, checklist, vkládání znakem `/` a historie stránky. |
 | D | Domů, zálohy, závěrečné ověření a kandidát. |
 
 V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na současném `ApplyColors`.
@@ -89,7 +97,7 @@ V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na so
 
 - Izolovaný profil, syntetická data: 3 bloky, 10 stránek, 20 různých poznámek a jedna stránka s 30 poznámkami. Starý soubor schématu 1 s připnutou poznámkou.
 - Nejvýš 10 minut cíleného ověření na blok a 15 minut na závěr, bez sestavení. Spouštět `RadimHub.Tests --memoir` a nové testy.
-- Nové testy: převod 1 → 2 a odmítnutí vyššího schématu, přepínání režimů beze změny polohy, checklist po restartu a na Domů, smíšené formátování, barvy po změně motivu, Undo/Redo včetně přepnutí záložky, selhání zápisu, záloha a obnova payloadu 1 i 2 včetně sloučení.
+- Nové testy: podstránky (řazení, sbalení, přesun, povýšení, smazání tématu, neplatný `parentId`), převod 1 → 2 a odmítnutí vyššího schématu, přepínání režimů beze změny polohy, checklist po restartu a na Domů, smíšené formátování, barvy po změně motivu, Undo/Redo včetně přepnutí záložky, selhání zápisu, záloha a obnova payloadu 1 i 2 včetně sloučení.
 - Snímky skutečného editoru: světlo/tma, běžné a minimální okno, 100 a 150 % DPI.
 - Bez benchmarků. Plná regrese jednou před vydáním podle AGENTS.md; je součástí schváleného rozsahu.
 
@@ -101,11 +109,56 @@ V bloku C záleží na pořadí: barvy ani Undo nelze spolehlivě postavit na so
 - [ ] Undo/Redo vrátí každou operaci z bodu S3.4 jedním krokem a historie přežije přepnutí režimu i záložky.
 - [ ] Checklist jde upravit v Memoiru i na Domů nad stejnými daty.
 - [ ] Záloha 0.1.1 i nová záloha se obnoví nahrazením i sloučením.
+- [ ] Téma s podstránkami přežije restart, přesun do jiného bloku i zálohu a obnovu.
 - [ ] Vzhled odpovídá schváleným maketám.
 
 ### S9. Co bylo při plánování ověřeno
 
 Přečten kód Memoiru, jeho testy a rozhraní záloh. Současný `main` se sestaví v Release bez varování. Testy Memoiru při plánování neproběhly a zjištění v bodě S2 vycházejí ze čtení kódu, ne ze spuštěné aplikace.
+
+### S10. Zadání pro agenta ve VS Code
+
+**Cíl:** použitelný Memoir 0.2.0 podle S1 až S8 a [maket](design/memoir-020). PNG ukazují cílový vzhled, HTML vedle nich obsahuje přesné rozměry a barvy. Makety zobrazují jen plochu Memoiru bez hlavičky Shellu. Původní návrh MEM-EW níže slouží jen jako pozadí.
+
+**Před začátkem**
+
+- Přečíst AGENTS.md a tento plán. Ověřit, že na PC neběží jiná práce, například Mastermind 0.7.0.
+- Pracovat na větvi `feature/memoir-editor-workspace` z aktuálního `main`. Pull, commit a push jen v rozsahu, který Radim povolí v zadání.
+- Měnit jen `src/Modules/Memoir`, jeho testy a tento dokument, případně registraci testů v `tests/RadimHub.Tests/Program.cs`. Je-li nutné změnit Shell, Backup, Restore, sdílené Controls nebo VisualIdentity, zastavit se a zeptat.
+- Verzi, CHANGELOG, INDEX, ROADMAP a MODULE_VERSIONING neměnit před schváleným vydáním.
+
+**Na co si dát pozor**
+
+- `NoteBlock.ApplyColors` dnes přebarvuje celý text a maže Undo, a to i při návratu na záložku. V bloku C opravit jako první.
+- Motiv se mění bez zápisu do dokumentu. Barvy z palety potřebují světlou i tmavou podobu, uložená poznámka se přepnutím motivu nesmí označit jako změněná.
+- Na Stránce určuje výšku poznámky obsah. Uložená šířka, výška a poloha z Nástěnky se tím nesmí změnit.
+- Přepnutí režimu ponechá stejné editory, jinak se ztratí nativní Undo.
+- Všechny nové příkazy respektují režim jen pro čtení, zmrazení při obnově a společnou `MemoirSession`.
+- Domů používá stejný `NoteBlock`. Karty tam zůstanou v rámečku a checklist se v nich musí dát zaškrtnout.
+- Payload 1 převádět stejně jako `CalendarTransfer.Upgrade` a použít převod i v `MemoirRestoreTarget`.
+
+**Postup:** bloky A až D z bodu S6. Po každém bloku sestavit, cíleně ověřit do 10 minut, aktualizovat „Stav předání“ a ukázat výsledek. Po bloku B dodat snímky skutečné aplikace, ať jde vzhled doladit dřív než na konci.
+
+**Ruční ověření na Windows** (nad izolovanými daty, výsledky PASS, FAIL nebo NOT RUN)
+
+1. Otevřít kopii souboru z 0.1.1. Bloky, stránky, polohy a připnutí sedí, soubor se pouhým otevřením nezmění.
+2. Vytvořit blok, téma a dvě podstránky. Sbalit, přeřadit, povýšit podstránku, přesunout téma do jiného bloku, restartovat.
+3. Napsat stránku s nadpisem, seznamem, barvou a zvýrazněním. Přepnout motiv, záložku a režim. Text, barvy, polohy i Undo zůstanou.
+4. Vložit přes `/` každý typ poznámky. Ověřit, že `/` uprostřed textu, například v datu, nabídku neotevře.
+5. Checklist upravit v Memoiru i na Domů, bez ztráty rozepsaného textu.
+6. Nasimulovat chybu zápisu. Text zůstane a stav uložení ji ukáže.
+7. Zálohovat a obnovit nahrazením i sloučením, včetně zálohy vytvořené ve 0.1.1.
+8. Automatické zálohy s Memoirem: ověřit, zda se po přechodu na payload 2 zastaví, dokud se jejich nastavení znovu neuloží (S5).
+9. Otevřít nový soubor v 0.1.1. Aplikace ho odmítne a nepřepíše.
+10. Snímky: světlo/tma, běžné a minimální okno, 100 a 150 % DPI.
+
+**Kandidát:** podle AGENTS.md do `artifacts/candidates/memoir/app`, data vedle v `data`:
+
+`dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained true -p:MastermindCandidate=true -o artifacts/candidates/memoir/app`
+
+Přepínač slouží k oddělení dat, název okna proto uvede Mastermind. Před spuštěním ověřit, že aplikace opravdu používá složku `data`, ne ostrý profil.
+
+**Konec:** splněné body S8, plná regrese podle S7, závěrečný report v tomto dokumentu. O sloučení a vydání rozhodne Radim.
 
 # Původní návrh MEM-EW
 
@@ -116,7 +169,7 @@ Memoir 0.1.1 je lokální editor bloků, stránek a volně rozmístitelných tex
 ## 2. MEM-EW-01 — Pracovní prostředí
 
 - Profesionální desktopový editor: vlevo kompaktní navigace bloků a stránek, uprostřed dominantní pracovní plocha, kontextový inspektor jen pokud pomáhá; sbalitelné panely a pamatovaný layout, přístupné ovládání klávesnicí. Bez dekorativních údajů, bez redesignu Shellu.
-- Jednotná galerie vlastních typů bloků, textová hierarchie a kompaktní příkazy (nový blok, stránka, vyhledat, vložit, formátovat, režim zobrazení). Předem připravit originální SVG referenční makety světlo/tma, běžné/minimální okno podle [Design Kitu](RADIMNEXUS_DESIGN_KIT.md); společné ikony použít z existujícího katalogu nebo vytvořit jen minimální skutečně potřebnou sadu v synchronizaci s Mastermind 0.9.0. Vlastní artwork Memoiru a limetkový akcent zachovat.
+- Jednotná galerie vlastních typů bloků, textová hierarchie a kompaktní příkazy (nový blok, stránka, vyhledat, vložit, formátovat, režim zobrazení). Předem připravit originální SVG referenční makety světlo/tma, běžné/minimální okno podle [Design Kitu](RADIMNEXUS_DESIGN_KIT.md); na [společný katalog ikon](ICON_CATALOG_PLAN.md) 0.2.0 nečeká, vytvoří jen minimální skutečně potřebnou sadu ikon. Vlastní artwork Memoiru a limetkový akcent zachovat.
 - Soustředěný režim skryje navigaci a nepodstatné ovládání, nevytváří druhé okno ani druhý editor. Sticky Notes zůstanou barevné, kompaktní a editovatelné.
 - Rychlé přidání poznámky, přímá editace, viditelný stav uložení a chyba zápisu. Neztrácet rozepsaný text přepnutím panelu/režimu.
 
@@ -144,7 +197,7 @@ Memoir 0.1.1 je lokální editor bloků, stránek a volně rozmístitelných tex
 
 | Checkpoint | Obsah |
 |---|---|
-| A | audit Memoir 0.1.1, UI makety a skutečný model formátování; Design Kit první konzument podle pořadí etap |
+| A | audit Memoir 0.1.1, UI makety a skutečný model formátování |
 | B | MEM-EW-01/02 — moderní editor a oba režimy |
 | C | MEM-EW-03 — formátování, checklist, Undo/Redo |
 | D | MEM-EW-04 — kompatibilita, Domů, Backup V2 a kvalitativní ověření |
@@ -173,7 +226,8 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 |---|---|
 | Plán MEM-EW | Připraven 25. 12. 2026 |
 | Rozsah, testy a akceptace | Schváleno 25. 12. 2026 |
+| Nové makety | Schváleny 26. 12. 2026, [design/memoir-020](design/memoir-020) |
 | Implementace, migrace a testy | NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** blok A podle bodu S6, tedy makety Stránky a Nástěnky ke schválení, schéma 2 a payload 2. 
+**Další krok:** agent ve VS Code zahájí blok A podle zadání S10. 

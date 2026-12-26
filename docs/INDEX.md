@@ -27,7 +27,7 @@ Aktualizace Heritage 1.5.0 / Shell 1.0.1 · 25. 12. 2026. Aktuální vydání: *
 | Singularity | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 (Store & Deflate), `StartTracked` a bezpečný shutdown se Shellem 1.0.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. | [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno do `artifacts/current`. Identifikátor, složka dat a formáty zůstávají `Archivist`. | [Plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [Plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [Plán 1.3](HERITAGE_1_3_0_PLAN.md), [Plán a vydání 1.2](HERITAGE_1_2_0_PLAN.md), [Prezentační detail](HERITAGE_DETAIL_DESIGN.md), [Modernizace Heritage 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [Vydání a mapování názvu](ARCHIVIST_AR09.md), [provoz a obnova](RECOVERY_OPERATIONS.md#katalogy-heritage), [parita](../migration/archivist/PARITY.md), [plán](ARCHIVIST_ROADMAP.md), [audit](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
 | Scribe | Plán 0.1.0 (PDF → obrázky, RH-007 a RH-008) připraven 25. 12. 2026; schválen jen prototyp PDF-A, implementace nezahájena. | [Plán 0.1.0](SCRIBE_0_1_0_PLAN.md) |
-| MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
+| Cookbook (dříve MyCookbook) | Neaktivní karta dokončena; audit původní aplikace hotov, plán 0.1.0 schválen 26. 12. 2026, kód nezahájen. | [Plán 0.1.0](COOKBOOK_0_1_0_PLAN.md), [artwork](COOKBOOK_ARTWORK.md) |
 
 **Po vydání System Tray následuje modernizace Pathfinderu, potom Scribe. Vývoj Scribe nebyl zahájen.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
@@ -52,6 +52,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [DATA_STORAGE](DATA_STORAGE.md)
 - [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
 - [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) — sdílené tovární SVG podklady, návrh a integrační pravidla
+- [ICON_CATALOG_PLAN](ICON_CATALOG_PLAN.md) — společný katalog ikon pro všechny moduly, samostatná etapa, plán a 151 kreseb schváleno, kód vzniká v cloudovém vlákně; [data kreseb](ICON_CATALOG_DATA.md)
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
 - [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), **DOKONČENO A VYDÁNO 25. 12. 2026 jako RadimNexus – Shell 1.0.0** (sloučeno do `main`, publikováno do `artifacts/current`; S-C a `PLAT-F10` odloženo `DEFER`)
@@ -225,11 +226,12 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 ### Připravované projekty
 
 - [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, návrh k posouzení
-- [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
+- [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md)
+- [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
-- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, nerealizováno
-- [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu, schválený vizuální návrh, nerealizováno
+- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, realizováno 20. 12. 2026
+- [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu; artwork a ikona navigace realizovány 20. 12. 2026, sada ikon v UI modulu zatím nepoužita
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
 - [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
 
