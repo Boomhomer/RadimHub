@@ -73,6 +73,7 @@
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
 <ProjectReference Include="../Modules/ArchiveTool/RadimHub.ArchiveTool.csproj" />
 <ProjectReference Include="../Modules/Archivist/Archivist.Module/RadimHub.Archivist.csproj" />
+<ProjectReference Include="../Modules/PdfConverter/RadimHub.PdfConverter.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>

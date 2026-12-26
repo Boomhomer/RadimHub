@@ -9,6 +9,7 @@ using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir.Data;
+using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
@@ -39,7 +40,8 @@ internal static class HubComponents
         new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)),
         new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id)),
         new ArchiveToolComponentProvider(paths.ModuleDirectory(ArchiveToolModule.Id)),
-        new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id))
+        new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id)),
+        new ScribeComponentProvider(paths.ModuleDirectory(ScribeServices.ComponentId))
     ];
 
     /// <summary>
@@ -51,14 +53,15 @@ internal static class HubComponents
         [paths.Root, RozcestnikTransfer.StorageDirectory(rozcestnikFile)];
 
     /// <summary>Central profile management families of the production modules.</summary>
-    public static SettingsFamily[] Families(ImageConverterServices imageConverter, ArchiveToolServices? archiveTool = null) =>
+    public static SettingsFamily[] Families(ImageConverterServices imageConverter, ArchiveToolServices? archiveTool = null, ScribeServices? scribe = null) =>
     [
         new(BackupComponentIds.ImageConverter, "Profily konverze", imageConverter.Library),
         .. archiveTool is null ? Array.Empty<SettingsFamily>() :
         [
             new SettingsFamily(ArchiveToolModule.Id, "Singularity – komprese", archiveTool.CompressLibrary),
             new SettingsFamily(ArchiveToolModule.Id, "Singularity – extrakce", archiveTool.ExtractLibrary)
-        ]
+        ],
+        .. scribe is null ? Array.Empty<SettingsFamily>() : [new SettingsFamily(ScribeServices.ComponentId, "Scribe – převod PDF", scribe.Library)]
     ];
 }
 
@@ -151,6 +154,18 @@ internal sealed class ArchiveToolComponentProvider(string directory) : IComponen
     {
         registration.AddBackup(ArchiveToolTransfer.Backup(directory));
         foreach (var target in ArchiveToolTransfer.Restore(directory)) registration.AddRestore(target);
+    }
+}
+
+/// <summary>Scribe (ID PdfConverter): own profiles and the remembered output folder. Not required, so older backups stay complete.</summary>
+internal sealed class ScribeComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => ScribeServices.ComponentId;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(ScribeTransfer.Backup(directory));
+        foreach (var target in ScribeTransfer.Restore(directory)) registration.AddRestore(target);
     }
 }
 

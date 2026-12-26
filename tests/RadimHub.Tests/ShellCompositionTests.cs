@@ -37,7 +37,7 @@ internal static partial class XmlRestorePlanTests
             composition.Lifecycle.CanRestore, "The clean start is not complete: " + composition.Startup.Outcome);
         Assert(HubComponents.Required.SequenceEqual([BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter,
                 BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]) &&
-            composition.Registry.Backups.DefaultSelection.SequenceEqual([.. HubComponents.Required[..^1], "ArchiveTool", "Archivist"]), // Singularity is backed up but not required
+            composition.Registry.Backups.DefaultSelection.SequenceEqual([.. HubComponents.Required[..^1], "ArchiveTool", "Archivist", "PdfConverter"]), // Singularity and Scribe are backed up but not required
             "The backup registry does not hold exactly the backed-up components: " + string.Join(",", HubComponents.Required));
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
             "The migration copies are not under the private recovery root.");

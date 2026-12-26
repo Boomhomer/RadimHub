@@ -10,6 +10,7 @@ using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir;
+using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -42,6 +43,7 @@ internal sealed class ShellComposition
         Startup = RecoveryStartup.Start(Lifecycle, () => new object()).Result;
         ImageConverter = new ImageConverterServices(paths.ModuleDirectory(BackupComponentIds.ImageConverter), Lifecycle.EnterWriter);
         ArchiveTool = new ArchiveToolServices(paths.ModuleDirectory(ArchiveToolModule.Id), Lifecycle.EnterWriter);
+        Scribe = new ScribeServices(paths.ModuleDirectory(ScribeServices.ComponentId), Lifecycle.EnterWriter);
     }
 
     public HubPaths Paths { get; }
@@ -51,6 +53,7 @@ internal sealed class ShellComposition
     public RestoreResult Startup { get; }
     public ImageConverterServices ImageConverter { get; }
     public ArchiveToolServices ArchiveTool { get; }
+    public ScribeServices Scribe { get; }
     public XmlBackupApprovalStore XmlApproval { get; }
     public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
     private BackupScheduleStore? _schedule;
@@ -190,7 +193,7 @@ internal sealed class ShellComposition
                 return new BackupReading(managed.Status, managed.Verified);
             });
         scheduler.Changed += homeSources.NotifyBackups;
-        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool), homeSources,
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool, Scribe), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
         form.ShutdownPlan = CreateShutdownPlan(form, image, xml, kalendar, memoir, mastermind, archiveTool, archivist);
         editors.Attach(form);
