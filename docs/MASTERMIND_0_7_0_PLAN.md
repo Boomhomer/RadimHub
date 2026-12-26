@@ -619,6 +619,8 @@ Radim hlásil pomalý start Mastermindu a schválil opravu na větvi `feature/ma
 | Snímky obrazovky celého modulu proti 0.7.1, tmavý motiv, inspektor nahoře, uprostřed a na konci, 100 % i 150 % | PASS, 12 dvojic shodných do bodu |
 | `--mastermind-dm` 9/9, `--mastermind` 4/4, `-gs` 5/5, `-nc` 6/6, `-ds` 6/6, `-gs-rf` 4/4, `--plat-sb3` 7/7, při 100 % | PASS |
 | `--mastermind-dm` při 150 %: dialog knihovny, MM-DM-06 a MM-DM-07 | PASS 3/3 |
+| Vydaná verze při 100 %: MM-DM-06, MM-DM-07 a `--settings-modernization` | PASS 2/2 a 9/9 |
+| Vydání Mastermind 0.7.2, `main` a `artifacts/current` | HOTOVO 26. 12. 2026 (`b46709d`), soubory se shodují se sestavením |
 
 Časy jsou z malého měřicího programu nad knihovnami aplikace, ne z celého RadimHubu. NOT RUN: měření v celé aplikaci a s ostrým profilem, porovnání snímků ve světlém motivu. Automatický test rychlosti nepřibyl, časový limit by při zatíženém počítači selhával.
 
