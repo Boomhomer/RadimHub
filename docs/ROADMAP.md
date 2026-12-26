@@ -2,7 +2,7 @@
 
 ## Aktuální stav 26. 12. 2026
 
-**V `main` a vydáno:** RadimNexus – Shell 1.1.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md), [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md), Singularity 1.0.1, [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md) a [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.1.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.2.1](MEMOIR_0_2_1_PLAN.md), [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md), Singularity 1.0.1, [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md) a [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Vydáno 0.10.1 + ImageProcessing 0.4.0 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md), [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01, kapacitní limity, sdílený `ImageRuntime` a `StartTracked` uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
-| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující 0.2.1 (schváleno) a návrhové etapy 0.3.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) a opravy [0.2.1](MEMOIR_0_2_1_PLAN.md) vydány 26. 12. 2026 a sloučeny do `main` | Následující 0.3.0 (rozsah schválen) a návrhové etapy 0.4.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
 | Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, sloučeno do `main` | Další rozšíření (RH-035 až RH-037) dle backlogu, další etapa nezahájena |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno [0.7.0](MASTERMIND_0_7_0_PLAN.md)** (MM-DM) a opravy 0.7.1 a **0.7.2** (vše 26. 12. 2026), sloučeno do `main`; 0.8.0 nezahájeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -675,12 +675,12 @@ Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány
 
 ### Memoir – produktový plán 0.2.0–0.6.0 (25. 12. 2026, přečíslováno 26. 12. 2026)
 
-Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje dalších etap. Aktuální vydání je 0.2.0 (26. 12. 2026). Každá etapa navazuje na skutečně vydaný předchozí stav.
+Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje dalších etap. Aktuální vydání je 0.2.1 (26. 12. 2026). Každá etapa navazuje na skutečně vydaný předchozí stav.
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
-| 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **rozsah schválen 26. 12. 2026**, neprogramováno ([plán](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
+| 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
 | 0.3.0 | Levý panel s přidáváním přímo ve stromu a prázdný Memoir (připomínka z 26. 12. 2026), výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. **Rozsah schválen 26. 12. 2026**, začne po vydání 0.2.1 ([plán](MEMOIR_0_3_0_PLAN.md)) | 5/10 |
 | 0.4.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
 | 0.5.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_5_0_PLAN.md)) | 6/10 |
@@ -698,15 +698,14 @@ Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 - Stránka jako myšlenková mapa: převod nadpisů a seznamů do Mastermindu a větve zpět na stránku nebo checklist.
 - Zamčená stránka: obsah chráněný heslem a zašifrovaný i v záloze; zapomenuté heslo znamená ztracený obsah.
 
-### Memoir – drobné nálezy z review 0.2.0 (26. 12. 2026)
+### Memoir – drobné nálezy (26. 12. 2026)
 
-Z nezávislého review, dohledané v kódu. Neschválené, bez termínu, pokud není uvedeno jinak:
+Z nezávislého review 0.2.0 a z oprav 0.2.1, dohledané v kódu. Neschválené, bez termínu:
 
 - Pořadí stránek v souboru neodpovídá stromu (`MemoirWorkspace.Pages.cs`: nová podstránka jde na konec, posun tématu nebere podstránky). Strom je správně, projeví se v pořadí výsledků hledání a připnutých poznámek na Domů.
-- **Řeší 0.2.1:** Nová poznámka na nástěnce nemá omezenou polohu (`MemoirWorkspace.Canvas.cs`, `AddNote`). Za hranicí 50 000 by ji validace odmítla a uložení celého dokumentu by selhalo. Nastane jen na extrémně velké nástěnce.
 - Sbalená větev s otevřenou stránkou se po restartu znovu rozbalí (`MemoirTree.cs`, `TrackExpansion`).
 - Položka checklistu smazaná do prázdna se zahodí bez kroku historie (`ChecklistView.cs`, `DropEmpty`), takže Znovu vrátí prázdnou položku.
-- **Řeší 0.2.1:** úprava samotného nadpisu zapíše i RTF z editoru (`NoteBlock.cs`, `Commit`). U poznámek vytvořených v Memoiru se dopad nečeká.
+- Po Zpět na položce checklistu rozdělené Enterem skončí psaní a označí se následující řádek místo vrácené položky (`ChecklistView.cs`, `Relayout`). Text je v pořádku, jen kosmetické.
 - Historie drží až 200 kroků na stránku včetně RTF a u smazaných stránek se uvolní až při ukončení. Jen evidence.
 
 ### Budoucí rozšíření: Memoir – Calendar Integration

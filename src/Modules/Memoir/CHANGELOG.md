@@ -1,5 +1,16 @@
 # Changelog – Memoir
 
+## 0.2.1 – 2026-12-26
+
+Opravy, formát poznámek ani záloh se nemění.
+
+- **Checklist:** Enter uprostřed položky vrátí jedno Zpět celé a další psaní už text neztratí. Při 500 položkách Enter nic nesmaže. Enter na začátku položky už nezruší její odškrtnutí.
+- **Připnuté poznámky na Domů:** Ctrl+Z, Ctrl+Y a Ctrl+Shift+Z fungují stejně jako v Memoiru a navazují na sebe, u textu, nadpisu i checklistu. Zpět na Domů nikdy nezmění jinou poznámku.
+- **Vkládání:** do textu poznámky se vždy vloží jen prostý text, i přes Ctrl+Shift+V a Ctrl+Shift+Insert.
+- **Nadpis:** změna samotného nadpisu nepřepíše text ani formátování poznámky.
+- **Nástěnka:** nová poznámka na samém okraji nástěnky už nezablokuje ukládání.
+- Poznámka s poškozeným formátováním už nebrání otevření Memoiru a Domů, ukáže se jako prostý text.
+
 ## 0.2.0 – 2026-12-26
 
 **Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.1.1; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud jednou nestisknete Uložit nastavení v Nastavení › Zálohování › Automatické zálohy.

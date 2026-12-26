@@ -1,6 +1,6 @@
 # Memoir 0.2.1: opravy po nezávislém review
 
-**Rozsah, testy, akceptaci a číslování schválil Radim 26. 12. 2026.** Opravy jsou hotové na větvi `fix/memoir-0.2.1`, viz Stav předání. Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy, akceptaci a číslování schválil Radim 26. 12. 2026.** **Vydáno 26. 12. 2026 jako Memoir 0.2.1** a sloučeno do `main`, viz [Stav předání](#stav-předání).
 
 Ověřeno 26. 12. 2026 na `main` 945c8c0 (kód Memoiru je shodný s vydanou verzí 0.2.0).
 
@@ -84,7 +84,7 @@ Důvod: podle pravidel projektu mají opravy zvýšit poslední číslo a nové 
 
 ## Stav předání
 
-**26. 12. 2026: opravy 1 až 5 jsou hotové a ověřené na větvi `fix/memoir-0.2.1`** (z `main` 4257583). Nesloučeno, nevydáno. Verze a CHANGELOG se nezměnily, aplikace proto dál ukazuje 0.2.0.
+**26. 12. 2026: opravy 1 až 5 jsou hotové a ověřené na větvi `fix/memoir-0.2.1`** (z `main` 4257583). Radim týž den schválil sloučení a vydání jako 0.2.1.
 
 ### Co se změnilo
 
@@ -126,7 +126,7 @@ Samostatné sestavení nad izolovanými daty. Skutečnou myš a klávesnici ovl�
 
 ### Známá omezení
 
-- Po Zpět na rozdělené položce skončí psaní a označí se následující řádek. Kosmetické, neopravováno.
+- Po Zpět na rozdělené položce skončí psaní a označí se následující řádek. Kosmetické, zapsáno v drobných nálezech v [ROADMAP](ROADMAP.md).
 - Když schránku v okamžiku vložení drží jiný program, nevloží se nic a vložení je potřeba zopakovat. Platilo i dřív. Test vkládání kvůli tomu pokus opakuje.
 
-**Další krok:** Radim rozhodne o sloučení a vydání 0.2.1. Na jiném počítači je potřeba nové sestavení.
+**Další krok:** žádný povinný. Memoir 0.3.0 začne na pokyn Radima. Na jiném počítači je potřeba nové sestavení.
