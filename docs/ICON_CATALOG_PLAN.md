@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: plán schválil Radim. Kresby první dávky (IK-A) jsou hotové a čekají na schválení, kód nezahájen.**
+**Stav 26. 12. 2026: Radim schválil plán i 116 kreseb první dávky (IK-A). Kresby druhé dávky (35 ikon pro vaření, IK-D) čekají na schválení, kód nezahájen.**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -42,9 +42,9 @@ Další ikony v kódu, každá sada zvlášť: `HubIcon` v Shellu, `UiIcon` v Pa
 | Běžné doplnit | 12 | nakreslit: Záložka, Štítek, Archiv, Tabulka, Kopírovat, Upravit, Export, Import, Tisk, Filtr, Řazení, Více |
 | Text a poznámky | 14 | nakreslit: Nadpis, Tučné, Kurzíva, Podtržení, Barva textu, Zvýraznění, Odrážky, Číslování, zarovnání vlevo, na střed a vpravo, Citace, Pero, Guma |
 | **První dávka celkem** | **116** | 48 hotových, 42 z návrhu, 26 k nakreslení |
-| Vaření a potraviny | odhad 30–35 | druhá dávka: kategorie surovin, recept, hrnec, trouba, teplota, váha, porce, nákupní košík |
+| Vaření a potraviny | 35 | druhá dávka podle [plánu Cookbooku, § 5](COOKBOOK_0_1_0_PLAN.md) |
 
-- Přesný seznam druhé dávky dodá plán modulu Cookbook. Odhad vychází z 27 kategorií surovin v původní aplikaci; podobné kategorie lze sloučit. Dávka musí být hotová před UI Cookbooku a první dávku nezdržuje.
+- Seznam a ID druhé dávky určuje plán Cookbooku. Dávka musí být hotová před UI Cookbooku a první dávku nezdržuje.
 - Barevné vlajky jsou jedna kresba s volbou barvy, ne sedm ikon.
 - Téma, Podtéma, Vztah, Struktura a Minimapa z návrhu lišty zůstanou ikonami Mastermindu. Jinde nemají význam.
 - Kde má návrh jinou kresbu téže věci než 48 stávajících ikon, platí stávající. Kresba pod existujícím ID se nemění.
@@ -97,12 +97,13 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 ## 8. K rozhodnutí
 
 1. ~~Schválit rozsah první dávky (116 ikon) a zahájit IK-A.~~ Schváleno 26. 12. 2026.
-2. Schválit kresby první dávky, případně určit ikony k překreslení.
-3. Potom samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
+2. ~~Schválit kresby první dávky.~~ Schváleno 26. 12. 2026.
+3. Schválit kresby druhé dávky, případně určit ikony k překreslení.
+4. Potom samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
 
 ## Stav předání
 
-- Hotovo: inventura návrhu a kódu, tento plán, kresby 116 ikon v mřížce 16 × 16. Přehled ve světlém a tmavém motivu ve 32, 20 a 16 px: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). SVG soubory a data `icons.json` jsou ve složce `ikony` projektu RadimHUB.
+- Hotovo: inventura návrhu a kódu, tento plán, kresby 116 ikon první a 35 ikon druhé dávky v mřížce 16 × 16. Přehled ve světlém a tmavém motivu ve 32, 20 a 16 px: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). SVG soubory a data `icons.json` jsou ve složce `ikony` projektu RadimHUB.
 - Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shoda se skutečným vykreslením v aplikaci ověřena není, patří do IK-B.
-- Nezahájeno: IK-B, IK-C a IK-D. Sestavení ani testy nebyly spuštěny.
-- Další krok: Radimovo schválení kreseb.
+- Nezahájeno: IK-B, IK-C a doplnění druhé dávky do kódu (IK-D). Sestavení ani testy nebyly spuštěny.
+- Další krok: Radimovo schválení druhé dávky kreseb.
