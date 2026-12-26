@@ -125,13 +125,15 @@ Krátká kontrola bez plné regrese (Radim, 26. 12. 2026). Začíná až po doko
 > 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky: žádný oříznutý text, v tmavém režimu žádné bílé plochy ani světlé posuvníky.
 > 3. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
 > 4. Připrav vzorové soubory do `artifacts/candidates/singularity/vzorky`: několik souborů, složku s podsložkou a jeden soubor kolem 1 GB pro zkoušku zrušení. Nepoužívej moje vlastní soubory.
-> 5. Pokud umíš okno ovládat, projdi ho jen klávesnicí a jednou se zapnutým vysokým kontrastem Windows, který pak vrať do původního stavu. Co neumíš, napiš jako neověřené.
+> 5. Spusť kandidáta a sám v něm na vzorcích vyzkoušej následující. Okno ovládej dočasným skriptem se skutečným vstupem myši a klávesnice (například UI Automation a SendInput), uloženým v `artifacts/`. Předem mi napiš, že teď nemám sahat na myš a klávesnici. Ke každému bodu ulož snímek:
+>    - přetáhni soubory a složku z Průzkumníka přímo nad seznam a vytvoř ZIP,
+>    - přetáhni vzniklý ZIP nad seznam v Rozbalit, rozbal ho a porovnej obsah s původními soubory podle SHA-256,
+>    - spusť balení velkého souboru, zruš ho a ověř, že po něm nezůstal neúplný ZIP,
+>    - ulož zkušební profil a smaž ho: jednou odmítni, jednou potvrď,
+>    - projdi okno jen klávesnicí,
+>    - zapni vysoký kontrast Windows, udělej snímky čtyř stránek a vrať původní nastavení, i když něco selže.
+>    Volání obsluhy přetažení přímo z kódu se nepočítá jako ověření. Co se skutečným vstupem nepodaří, napiš jako neověřené.
 > 6. Chyby uvnitř rozsahu oprav na této větvi, znovu spusť jen neúspěšné testy, commitni a pushni. Je-li nutná změna mimo `src/Modules/ArchiveTool/UI` a testy Singularity, zastav se a zeptej se.
 > 7. Doplň výsledky do části Stav předání, pushni je a nahlas je i s cestou ke kandidátovi a vzorkům. STOP: sloučení a vydání až po mém souhlasu.
 
-Potom Radim v kandidátovi na vzorcích vyzkouší:
-
-1. Přetáhnout soubory a složku do okna a vytvořit ZIP.
-2. Přetáhnout vzniklý ZIP do Rozbalit a rozbalit ho.
-3. Spustit balení velkého souboru a zrušit ho.
-4. Uložit zkušební profil a smazat ho: jednou odmítnout, jednou potvrdit.
+Radim kandidáta zkoušet nemusí. Ručně zkusí jen to, co agent nahlásí jako neověřené.
