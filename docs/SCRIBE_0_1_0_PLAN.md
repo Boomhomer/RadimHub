@@ -101,10 +101,10 @@ RadimHub.Shell
 - **Tok stránky.** PDFium vykreslí stránku do bitmapy v paměti, ta se předá jako stream do `ImageProcessor.ConvertAsync`. Samotné PDF do obrazového enginu nikdy nevstoupí **[O, kontrakt ImageProcessing]**. Dávkový engine Prismu pracuje jen se soubory **[O]**, Scribe proto řídí malou vlastní dávku a sdílené dávkové API se nerozšiřuje.
 - **Souběh.** PDFium není vláknově bezpečné, v procesu smí běžet jediné volání najednou **[O, `fpdfview.h`]**. Vykresluje proto jedno vlákno a paralelně běží jen kódování JPEG, nejvýše dvě operace a s omezeným počtem stránek v paměti.
 - **Umístění rendereru.** Doporučeno přímo v procesu aplikace, je to nejjednodušší. Riziko: pád nativní knihovny na poškozeném PDF ukončí celý RadimNexus včetně neuložené práce v jiných modulech. Oddělený proces podle vzoru `XmlWorker` riziko odstraní, ale přidá zhruba jeden blok práce **[P]**. Rozhodnutí R4.
-- **Údaj DPI v souboru.** Engine dnes rozlišení do výstupu nezapisuje, nastavení pro ně v něm není **[O]**. Počet pixelů bude správný, ale hlavička nemusí obsahovat 200 DPI. Je-li údaj potřeba, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
+- **Údaj DPI v souboru.** Nastavení rozlišení v enginu není **[O]**. PDF-A ukázalo, že se údaj ze vstupní bitmapy přenese, jen zaokrouhlený na 198 DPI; počet pixelů je přesný. Je-li potřeba přesně 200, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
 - **Úlohy.** Dávka běží přes `ITaskService.StartTracked`. Zrušení se projeví mezi stránkami, hotové soubory zůstanou a úloha skončí až po skutečném dokončení.
 - **Zápis.** Soubor vzniká pod dočasným jménem ve výstupní složce a po dokončení se přejmenuje bez přepsání. Při chybě se dočasný soubor smaže.
-- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Jedno PDF smí mít nejvýše 1 GB a 5 000 stran (v kódu `PdfFile.MaxFileBytes` a `PdfFile.MaxPages`). Kontroluje se při otevření, před plánováním názvů; soubor nad limitem dostane chybu a dávka pokračuje. Důvod: štítky mají jednotky stran, 5 000 stran pokryje i velké dokumenty (asi 5 minut převodu podle měření v § 6) a poškozený údaj o počtu stran nemůže vyčerpat paměť. PDF se čte po částech, 1 GB je proto jen pojistka proti omylem vybranému souboru.
+- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Jedno PDF smí mít nejvýše 1 GB a 5 000 stran (v kódu `PdfFile.MaxFileBytes` a `PdfFile.MaxPages`). Kontroluje se při otevření, před plánováním názvů; soubor nad limitem dostane chybu a dávka pokračuje. Důvod: štítky mají jednotky stran, 5 000 stran pokryje i velké dokumenty (podle rychlosti naměřené na Radimově PC asi 11 minut převodu) a poškozený údaj o počtu stran nemůže vyčerpat paměť. PDF se čte po částech, 1 GB je proto jen pojistka proti omylem vybranému souboru.
 - **Data.** Profily přes `RadimHub.Profiles`, zápis přes `EnterWriter()` a účast v Backup V2 podle vzoru Singularity. Do zálohy patří profily a nastavení, nikoli PDF ani obrázky.
 - **UI.** Vlevo `ModuleSidebar` s profilem a volbami, uprostřed seznam PDF se stavem a počtem stránek, nahoře **Přidat**, **Převést**, **Zrušit** a **Otevřít výstup**. Výsledek dávky se zapíše i do textového logu ve výstupní složce. Použijí se sdílené Controls, `WorkspaceBackdrop`, oba motivy a ikona PDF z `FileTypeIcons`. Modul potřebuje vlastní akcent a motiv; návrh vznikne v PDF-A jako maketa ke schválení.
 
@@ -192,6 +192,23 @@ Windows 11 (10.0.26300), .NET 10.0.16, sonda z commitu `cddf268`, sestavení Rel
 
 Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty CMYK jsou jako pod Wine u černé (35/31/32) a údaj o rozlišení je také 198 DPI. Agent si prohlédl umělý štítek a formulář: text včetně diakritiky a drobného písma je čitelný a nic nechybí.
 
+### Návrh zadání PDF-B (neschváleno)
+
+**Cíl:** z ověřené sondy vznikne knihovna `src/RadimHub.PdfProcessing` (net10.0, bez WinForms). Aplikace se nemění a modul v ní ještě nebude.
+
+1. Otevření PDF, počet stránek, limity, anotace a formulářová pole, české chyby.
+2. Vykreslení stránky a převod do JPEG přes `ImageProcessor` bez jeho změny, volitelné DPI a kvalita.
+3. Plán názvů, výstupní složka, zápis přes dočasný soubor bez přepsání.
+4. Dávka s průběhem po souborech a stránkách, chyby jednotlivých souborů, zrušení mezi stránkami. Vykresluje jedno vlákno, kódují nejvýše dvě.
+5. Projekt `tests/RadimHub.PdfProcessing.Tests` převezme kontroly a umělá PDF ze sondy. Sonda se potom odstraní, aby kód nebyl dvakrát.
+6. Jediná společná změna: zápis knihovny a testů do `RadimHub.slnx`.
+
+**Testy:** sady Kvalita, Více stránek, Chyby, Názvy a Dávka z § 7, do 10 minut bez sestavení, na závěr jednou na Radimově Windows. Bez kompletní regrese, protože aplikace knihovnu ještě nepoužívá.
+
+**Hotovo, když** testy na Windows projdou a tři štítky dají stejný výsledek jako v PDF-A. Verze, CHANGELOG, registrace v Shellu a PDF-C nejsou součástí. Merge až na zvláštní pokyn.
+
+**Kde:** doporučeno v cloudovém vlákně na větvi `claude/project-thread-7fbvyk`; potřebuje novou výjimku v AGENTS.md, protože dosavadní končí s PDF-A.
+
 ## 7. Testování a review
 
 | Sada | Data |
@@ -253,4 +270,4 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | PDF-B, PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** Radim rozhodne o zahájení PDF-B.
+**Další krok:** Radim rozhodne o sloučení PDF-A, o R3 a R4 a o [návrhu PDF-B](#návrh-zadání-pdf-b-neschváleno).
