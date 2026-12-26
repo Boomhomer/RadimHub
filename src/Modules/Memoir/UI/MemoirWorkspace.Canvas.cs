@@ -236,7 +236,7 @@ internal sealed partial class MemoirWorkspace
         var note = new MemoirNote
         {
             Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
-            X = Logical(-scroll.X) + 24 + step, Y = Logical(-scroll.Y) + 24 + step,
+            X = Math.Clamp(Logical(-scroll.X) + 24 + step, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(Logical(-scroll.Y) + 24 + step, 0, MemoirDocument.MaxPosition),
             Items = kind == NoteKind.Checklist ? [] : null,
             Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
         };

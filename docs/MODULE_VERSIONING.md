@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**26. 12. 2026 · [Memoir 0.2.1](MEMOIR_0_2_1_PLAN.md)**
+- **Memoir (`RadimHub.Memoir`)** 0.2.0 → **0.2.1** (PATCH: Zpět v checklistu a na Domů, vkládání jen prostého textu, nadpis bez přepisu textu, nová poznámka v povolené ploše). Formáty dat a záloh ani ostatní komponenty se nemění.
+
 **26. 12. 2026 · [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md)**
 - **Mastermind (`RadimHub.Mastermind`)** 0.7.1 → **0.7.2** (PATCH: rychlejší otevření modulu). Vzhled, formáty dat ani ostatní komponenty se nemění.
 

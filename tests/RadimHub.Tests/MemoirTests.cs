@@ -31,6 +31,7 @@ internal static partial class RadimNexusTests
         if (screenshots is not null) run("MEM-01D: capture Memoir and Home in both themes and two window sizes", () => MemoirShots(screenshots));
         RegisterMemoirHome(run, screenshots);
         RegisterMemoirEditor(run, screenshots);
+        RegisterMemoirFixes(run, screenshots);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------
