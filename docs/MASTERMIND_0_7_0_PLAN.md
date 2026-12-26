@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 % |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Nová chyba 10: kolečko neposouvá inspektor nad Poznámkou a seznamy, neopravená |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -387,20 +387,36 @@ Ruční kontrola nového zkušebního sestavení z `0d9393b`, maximalizované ok
 | Text „Smíšené hodnoty…“ při výběru více témat | PASS, oba řádky celé |
 | Údaje o listu s dlouhým názvem (tři řádky) | PASS |
 | Upozornění u rozložení větve na časové ose (dva řádky) | PASS |
-| Dlouhý cíl interního odkazu | V aplikaci NOT RUN, rozložení hlídá `--mastermind-dm` |
-| Test `--mastermind-dm` při 150 % s touto opravou | NOT RUN |
+| Dlouhý cíl interního odkazu (tři řádky) | PASS |
+| Test `--mastermind-dm` s touto opravou, 100 % i 150 % | PASS 7/7 |
 
-**Nevyjasněné: posouvání inspektoru se jednou zastavilo uprostřed.**
-- Postup: 150 %, tmavý motiv, mapa přepnutá na časovou osu, vybrané téma, skript rychle posouval inspektor kolečkem myši dolů.
-- Očekávání: inspektor dojede k tlačítkům pod přílohami.
-- Skutečnost: zastavil se u pole Odkaz a poslední krok skriptu ho neposunul. Ve stejném běhu ve světlém motivu a při 100 % v obou motivech dojel až na konec.
-- Příčina není známá, může jít i o ztracený vstup ze skriptu. Automatické ukládání zotavovací kopie to samo nevysvětluje: v dočasném testu trvalo asi 50 ms a posouvání po něm došlo na konec ve 12 kolech z 12.
+**Posouvání inspektoru, opakovaná zkouška.** Při první kontrole se inspektor jednou zastavil uprostřed. Zkouška se proto zopakovala při 150 %, v tmavém motivu a na časové ose, vždy hned po úpravě mapy. Poloha posuvníku se četla přímo z Windows.
+
+| Kontrola | Výsledek |
+|---|---|
+| Kolečko, myš na levém okraji inspektoru, 15 kol | PASS, vždy až na konec; jednou s krátkou pauzou |
+| Tažení posuvníku dolů a zpět nahoru, 10 kol | PASS, vždy až na konec a zpět; ve čtyřech kolech s krátkou pauzou |
+| Kolečko, myš nad poli, 3 kola | **FAIL** ve všech, nová chyba 10 |
+
+**Krátká pauza při posouvání (pozorování, není to trvalé zaseknutí).**
+- Postup: změň strukturu mapy a hned posouvej inspektor.
+- Skutečnost: aplikace občas asi 0,2 až 0,7 s nereaguje. V zachyceném kole se inspektor posunul o 120 místo 840 bodů a zbytek dojel sám, bez dalšího otočení kolečka.
+- Příčina: nejspíš zápis zotavovací kopie, který běží v hlavním vlákně okna. V měřeném případě začala pauza ve stejnou chvíli, kdy vznikl `recovery.mmind`. Většina zápisů znatelnou pauzu nezpůsobí a proč některé trvají déle, se nezjišťovalo.
+- Stejná pauza nejspíš vysvětluje i původní zastavení: skript tehdy skončil, když se inspektor mezi dvěma snímky nepohnul. Zpětně to potvrdit nejde.
+
+**Chyba 10 (nová): kolečko přestane posouvat inspektor nad Poznámkou a nad seznamy.**
+- Postup: vyber téma, najeď myší nad pole v inspektoru a otáčej kolečkem dolů.
+- Očekávání: inspektor dojede až k tlačítkům pod přílohami.
+- Skutečnost: jakmile se pod kurzor dostane pole Poznámka, posouvání se zastaví, i když je pole prázdné. Další otáčení kolečkem nepomůže. Pomůže přesunout myš mimo pole nebo táhnout posuvník.
+- Při 150 % v tmavém motivu totéž dělají prázdné seznamy štítků, vlastních polí a příloh. Při 100 % ve světlém motivu se to potvrdilo u Poznámky a jednoho seznamu.
+- `PanelScroll` nechává víceřádkovým polím a seznamům vlastní kolečko záměrně, i když v nich není co posouvat. `PanelScroll.cs` ani `RichNoteEditor.cs` se proti `main` nezměnily, chyba tedy nejspíš není nová v 0.7.0; ve verzi 0.6.2 se nezkoušela.
+- `PanelScroll` je společný pro více modulů. Oprava v něm vyžaduje souhlas, oprava jen v inspektoru Mastermindu ne.
 
 Snímek `editor-v-okne` z testu `--mastermind-dm` je na Windows neúplný: chybí levý panel, plátno a část inspektoru. V běžící aplikaci se to neprojevilo, nejspíš jde jen o způsob pořízení snímku.
 
 **NOT RUN:** malé okno a jiná šířka inspektoru, souhrn a komentář (z grafických objektů se kontrolovalo jen ohraničení), přesun okna mezi monitory s různým měřítkem (jen jeden monitor).
 
-Snímky a výpisy jsou jen na PC v `artifacts/mm-dm/shots2` a `artifacts/mm-dm/logs2`.
+Snímky a výpisy jsou jen na PC v `artifacts/mm-dm` (`shots2` až `shots5`, `logs2`, `logs3`).
 
 ### Jak to funguje
 
@@ -447,4 +463,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** zopakovat posouvání inspektoru při 150 % v tmavém motivu na časové ose; potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** rozhodnout o chybě 10 (opravit teď, nebo zapsat jako známé omezení); potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
