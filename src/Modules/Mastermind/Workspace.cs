@@ -126,7 +126,7 @@ internal sealed partial class Workspace : UserControl
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         PerformAutoScale();
-        if (DeviceDpi != 96) SettleSizes(this);
+        SettleSizes(this);
         if (!frozen) ShownRecovery();
         ApplyPanelLayout();
         ActiveControl = canvas;
@@ -134,16 +134,14 @@ internal sealed partial class Workspace : UserControl
     }
 
     /// <summary>
-    /// Popisky vedle výběrových polí a tlačítka se šířkou podle textu už mají velikost pro skutečné písmo.
-    /// Přepočet měřítka je zvětší podruhé, proto se vrátí na velikost, kterou si samy určí.
+    /// Tlačítka s velikostí podle textu mají výchozí šířku 112 px a samy se nezúží; po přepočtu měřítka by byla ještě
+    /// širší a do řádku inspektoru by se nevešla. Vrátí se na šířku svého textu.
     /// </summary>
     private static void SettleSizes(Control parent)
     {
         foreach (Control child in parent.Controls)
         {
-            if (child is Label { AutoSize: false, Dock: DockStyle.Fill } label && parent is TableLayoutPanel)
-                label.Height = label.PreferredHeight;
-            else if (child is Button { AutoSize: true }) child.Width = 0;
+            if (child is Button { AutoSize: true }) child.Width = 0;
             SettleSizes(child);
         }
     }

@@ -493,3 +493,52 @@ internal sealed class PopupHost : ToolStripDropDown
         Renderer = new FluentMenuRenderer(dark, accent);
     }
 }
+
+/// <summary>
+/// Popisek řádku inspektoru. Výběrové pole si výšku určuje samo podle písma a mřížka o ní neví, proto ji za něj
+/// hlásí popisek; jinak by pole při větším měřítku překrylo další řádek.
+/// </summary>
+internal sealed class FieldLabel : Label
+{
+    private readonly ComboBox? choice;
+
+    public FieldLabel(ComboBox? choice)
+    {
+        this.choice = choice;
+        AutoSize = true;
+    }
+
+    public bool Fits => choice == null || Height >= choice.Height;
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        // Na jeden řádek: při stavbě má sloupec ještě nulovou šířku a zalomený popisek by řádek natrvalo zvýšil.
+        var size = base.GetPreferredSize(Size.Empty);
+        return choice == null ? size : new(size.Width, Math.Max(size.Height, choice.Height));
+    }
+}
+
+/// <summary>
+/// Řada tlačítek v inspektoru, která se zalomí podle skutečné šířky panelu. Samotný FlowLayoutPanel mřížka měří
+/// s užší šířkou, než jakou nakonec dostane, a nechává pod ním prázdné místo.
+/// </summary>
+internal sealed class WrapRow : FlowLayoutPanel
+{
+    public WrapRow() { AutoSize = true; WrapContents = true; }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        int width = Available(this);
+        if (width <= 0) return base.GetPreferredSize(proposedSize);
+        var size = base.GetPreferredSize(new(width, 0));
+        return new(Math.Min(size.Width, width), size.Height);
+    }
+
+    private static int Available(Control control)
+    {
+        if (control.Parent is not { } parent) return 0;
+        if (parent is not TableLayoutPanel grid) return Available(parent) - parent.Padding.Horizontal;
+        int width = grid.ClientSize.Width - grid.Padding.Horizontal - control.Margin.Horizontal;
+        return grid.GetColumnSpan(control) > 1 ? width : width - (int)Math.Ceiling(grid.ColumnStyles[0].Width);
+    }
+}

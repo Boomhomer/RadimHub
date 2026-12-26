@@ -145,6 +145,7 @@ internal sealed partial class Workspace
         grid.ColumnStyles.Add(new(SizeType.Absolute, 88));
         grid.ColumnStyles.Add(new(SizeType.Percent, 100));
 
+        grid.Layout += (_, _) => QueueInspectorLayout();
         container.Controls.Add(grid);
         container.Controls.Add(header);
         if (topDivider) container.Controls.SetChildIndex(grid, 0);
@@ -153,12 +154,51 @@ internal sealed partial class Workspace
         return grid;
     }
 
+    private bool inspectorLayoutQueued;
+
+    /// <summary>
+    /// Výška výběrových polí a zalomení tlačítek se ustálí až uprostřed rozvržení a do vnějších panelů se už
+    /// nepromítne; konec inspektoru by pak nešel odrolovat. Po každé změně se proto zkontroluje a panely, které
+    /// svému obsahu neodpovídají, se přepočítají zevnitř ven.
+    /// </summary>
+    private void QueueInspectorLayout()
+    {
+        if (inspectorLayoutQueued || !IsHandleCreated || Disposing || IsDisposed) return;
+        inspectorLayoutQueued = true;
+        BeginInvoke(() =>
+        {
+            try
+            {
+                // Podruhé kvůli posuvníku, který se může objevit až teď a zúžit obsah.
+                for (int i = 0; i < 3 && !IsDisposed && Settle(inspectorStack); i++) inspectorScroll.PerformLayout();
+            }
+            finally { inspectorLayoutQueued = false; }
+        });
+
+        static bool Settle(Control panel)
+        {
+            bool stale = false;
+            int bottom = 0;
+            foreach (Control child in panel.Controls)
+            {
+                if (!child.Visible) continue;
+                if (child is Panel { AutoSize: true }) stale |= Settle(child);
+                stale |= child.Right > panel.ClientSize.Width || child is FieldLabel { Fits: false };
+                bottom = Math.Max(bottom, child.Bottom);
+            }
+            int spare = panel.ClientSize.Height - panel.Padding.Bottom - bottom;
+            if (!stale && spare >= 0 && spare <= panel.LogicalToDeviceUnits(12)) return false;
+            panel.PerformLayout();
+            return true;
+        }
+    }
+
     private void AddLabeledRow(TableLayoutPanel grid, string label, Control field)
     {
         field.Dock = DockStyle.Fill;
         if (string.IsNullOrEmpty(field.AccessibleName)) field.AccessibleName = label;
         field.Margin = new(0, 2, 0, 3);
-        var name = new Label { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
+        var name = new FieldLabel(field as ComboBox) { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
         grid.Controls.Add(name);
         grid.Controls.Add(field);
     }
@@ -193,7 +233,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(themeGrid, "Paleta větví", canvasPaletteCombo);
 
-        var stylePkgRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 4, 0, 2) };
+        var stylePkgRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 2) };
         var managePalBtn = new FluentButton { Text = "Palety…", AutoSize = true, Height = 28 };
         var clearLocalBtn = new FluentButton { Text = "Obnovit styly listu…", AutoSize = true, Height = 28 };
         var expStyleBtn = new FluentButton { Text = "Export stylů…", AutoSize = true, Height = 28 };
@@ -376,7 +416,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(gsGrid, "Rozsah stylu", styleScopeCombo);
 
-        var gsActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 2, 0, 2) };
+        var gsActions = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 2) };
         resetInheritedBtn = new FluentButton { Text = "Obnovit dědění", AutoSize = true, Height = 28 };
         resetInheritedBtn.Click += (_, _) => ResetInheritedStyle();
         var savePresetBtn = new FluentButton { Text = "Uložit preset…", AutoSize = true, Height = 28 };
@@ -552,13 +592,13 @@ internal sealed partial class Workspace
         AddLabeledRow(contentGrid, "Odkaz", linkPanel);
 
         // Image row with live thumbnail preview + insert/replace/remove
-        var imgContainer = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 2) };
+        var imgContainer = new Panel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new(0, 2, 0, 2) };
         contentPreview = new PictureBox
         {
             Dock = DockStyle.Top, Height = 72, SizeMode = PictureBoxSizeMode.Zoom, Visible = false,
             Margin = new(0, 0, 0, 4), AccessibleName = "Náhled obrázku"
         };
-        var imgButtons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        var imgButtons = new WrapRow { Dock = DockStyle.Top };
         contentImageAdd = new FluentButton { Text = "Vložit…", AutoSize = true, Height = 28 };
         contentImageRemove = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
         contentImageAdd.Click += (_, _) => PickNodeImage();
@@ -623,7 +663,7 @@ internal sealed partial class Workspace
         };
         AddLabeledRow(grid, "Preset vztahu", relationPresetCombo);
 
-        var relPresetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 4) };
+        var relPresetRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 4) };
         var saveRelPresetBtn = new FluentButton { Text = "Uložit preset…", AutoSize = true, Height = 28 };
         var manageRelPresetsBtn = new FluentButton { Text = "Presety…", AutoSize = true, Height = 28 };
         saveRelPresetBtn.Click += (_, _) => SaveRelationAsPreset();

@@ -115,8 +115,8 @@ internal sealed partial class Workspace
         statusPanel.Controls.Add(metaStatusClear);
         AddLabeledRow(metaGrid, "Stav", statusPanel);
 
-        var progPanel = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 3) };
-        var progRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        var progPanel = new Panel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new(0, 2, 0, 3) };
+        var progRow = new WrapRow { Dock = DockStyle.Top };
         metaProgressEnabled = new FluentToggle { Text = "", AccessibleName = "Vyplnit průběh", AutoSize = false, Width = 44, Height = 26 };
         metaProgressValue = new ThemedNumberBox(0, 100, "Průběh (%)") { Width = 78 };
         themedNumbers.Add(metaProgressValue);
@@ -156,7 +156,7 @@ internal sealed partial class Workspace
         tagsGrid.Controls.Add(contentTagsList);
         tagsGrid.SetColumnSpan(contentTagsList, 2);
 
-        var tagButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var tagButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         tagAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
         tagEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
         tagRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -179,7 +179,7 @@ internal sealed partial class Workspace
         fieldsGrid.Controls.Add(contentFieldsList);
         fieldsGrid.SetColumnSpan(contentFieldsList, 2);
 
-        var fieldButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var fieldButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         fieldAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
         fieldEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
         fieldRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -200,7 +200,7 @@ internal sealed partial class Workspace
         ilGrid.Controls.Add(internalLinkStatus);
         ilGrid.SetColumnSpan(internalLinkStatus, 2);
 
-        var ilButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 0) };
+        var ilButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 0) };
         internalLinkGoBtn = new FluentButton { Text = "Přejít", AutoSize = true, Height = 28 };
         internalLinkPickBtn = new FluentButton { Text = "Nastavit…", AutoSize = true, Height = 28 };
         internalLinkRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -227,7 +227,7 @@ internal sealed partial class Workspace
         attGrid.Controls.Add(contentAttachmentsList);
         attGrid.SetColumnSpan(contentAttachmentsList, 2);
 
-        var attButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var attButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         attAddBtn = new FluentButton { Text = "Připojit…", AutoSize = true, Height = 28 };
         attSaveBtn = new FluentButton { Text = "Uložit kopii…", AutoSize = true, Height = 28 };
         attRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };

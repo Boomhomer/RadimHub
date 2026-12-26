@@ -528,6 +528,31 @@ internal static class MastermindDocumentTests
         w.DiscardForAppClose();
     });
 
+    /// <summary>Žádný řádek inspektoru nezakrývá jiný a nic nepřečnívá přes okraj svého panelu.</summary>
+    private static void InspectorFits(Workspace w)
+    {
+        var grids = Children(w).OfType<TableLayoutPanel>().Where(g => g.Visible && g.ColumnCount == 2).ToArray();
+        Check(grids.Length >= 8, "Inspektor není vidět");
+        foreach (var grid in grids)
+        {
+            var cells = grid.Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+            Check(cells.All(c => c is not (ColorSwatchButton or ThemedNumberBox or TextBoxBase) || c.Height <= c.LogicalToDeviceUnits(40)), "Řádek je zbytečně vysoký");
+            for (int i = 0; i < cells.Length; i++)
+                for (int j = i + 1; j < cells.Length; j++)
+                    Check(!cells[i].Bounds.IntersectsWith(cells[j].Bounds), $"{Name(cells[i])} zakrývá {Name(cells[j])}");
+            for (Control inner = grid; inner.Parent is { } outer; inner = outer)
+            {
+                bool scrolls = outer is ScrollableControl { AutoScroll: true };
+                int room = scrolls ? outer.DisplayRectangle.Height : outer.ClientSize.Height;
+                Check((scrolls ? inner.Height : inner.Bottom) <= room, $"{Name(inner)} se nevejde na výšku {room}");
+                if (scrolls) break;
+            }
+            foreach (var part in Children(grid).Where(c => c.Visible && c.Parent is TableLayoutPanel or FlowLayoutPanel))
+                Check(part.Right <= part.Parent!.ClientSize.Width && part.Bottom <= part.Parent.ClientSize.Height, $"{Name(part)} přečnívá");
+        }
+        static string Name(Control c) => $"{c.GetType().Name} {c.AccessibleName ?? c.Text} {c.Bounds}";
+    }
+
     public static void Dialog(string? screenshots) => InFolder(root =>
     {
         string data = Path.Combine(root, "data");
@@ -549,6 +574,12 @@ internal static class MastermindDocumentTests
             foreach (string name in new[] { "Roadmapa-2027", "Architektura", "Krkonose" }) Check(w.OpenMap(w.Store.Resolve(name + ".mmind")));
             Edit(w, "Neuložená změna");
             Shoot(w, $"editor-{theme}");
+            InspectorFits(w);
+            // Výšku výběrového pole určují Windows podle písma a měřítka, řádek se jí musí přizpůsobit.
+            var choices = Children(w).OfType<TableLayoutPanel>().Where(g => g.Visible).SelectMany(g => g.Controls.OfType<ComboBox>()).ToArray();
+            foreach (var choice in choices) choice.ItemHeight += 15;
+            Application.DoEvents();
+            InspectorFits(w);
             form.ClientSize = new(840, 600);
             for (int i = 0; i < 5; i++) Key(w, Keys.Control | Keys.N);
             Shoot(w, $"editor-maly-8-map-{theme}");
@@ -613,6 +644,17 @@ internal static class MastermindDocumentTests
             }
             w.DiscardForAppClose();
         }
+        // Aplikace vkládá modul až do zobrazeného okna, pole tam dostanou skutečnou výšku v jiném pořadí.
+        using var shell = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
+            Location = Point.Empty, ClientSize = new(1600, 900) };
+        shell.Show();
+        Application.DoEvents();
+        using var module = new Workspace(Path.Combine(root, "data-modul")) { Dock = DockStyle.Fill };
+        shell.Controls.Add(module);
+        module.Theme(true);
+        Application.DoEvents();
+        InspectorFits(module);
+        Shoot(module, "editor-v-okne");
     });
 
     public static void Backup() => InFolder(root =>
