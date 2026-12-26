@@ -246,6 +246,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
 - [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, realizováno 20. 12. 2026
+- [SINGULARITY_1_1_0_PLAN](SINGULARITY_1_1_0_PLAN.md) – nové rozložení modulu, návrh ke schválení
 - [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu; artwork a ikona navigace realizovány 20. 12. 2026, sada ikon v UI modulu zatím nepoužita
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
 - [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
