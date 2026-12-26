@@ -72,7 +72,7 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 ### Odloženo, nápady se uchovávají
 
 - **0.2.0:** import surovin z CSV se šablonou, export zpět do JSON původní aplikace, druhá šablona detailu.
-- **Nápady bez zařazení:** nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, tisk receptu, import receptu z webu.
+- **Nápady bez zařazení:** nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
 
 ### Nepřevádí se
 
@@ -172,14 +172,12 @@ Původní aplikace a její data zůstávají beze změny, dokud uživatel sám n
 | --- | --- | --- |
 | R1 | Platí rozsah 0.1.0 z § 3? | ano |
 | R2 | Databáze v jednom souboru včetně zmenšených fotografií? | ano |
-| R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | zatím ne; přenos přes zálohu a obnovu, vlastní složka jako případné rozšíření |
+| R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | **rozhodnuto 26. 12. 2026:** zatím ne; přenos přes zálohu a obnovu, sdílená složka jako nápad do budoucna |
 | R4 | Stačí v první verzi jedna podoba detailu? | ano, druhá v 0.2.0 |
 | R5 | Který motiv a barva? | **rozhodnuto 26. 12. 2026:** A Hrnec, Bazalka |
-
-R3 je dobré znát před CB-A, protože sdílená složka by změnila úložiště i zámky.
 
 ## Stav předání
 
 - Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Další krok: odpovědi na R1 až R4.
+- Další krok: odpovědi na R1, R2 a R4 a schválení testů z § 8.
