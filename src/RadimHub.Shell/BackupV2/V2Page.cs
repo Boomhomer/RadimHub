@@ -8,6 +8,7 @@ using RadimHub.Core;
 using RadimHub.Mastermind;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.Archivist;
+using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
 
@@ -21,7 +22,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     {
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
-        MastermindModule.Id => "Mastermind", ArchiveToolModule.Id => "Singularity", ArchivistModule.Id => "Heritage",
+        MastermindModule.Id => "Mastermind", ArchiveToolModule.Id => "Singularity", ArchivistModule.Id => "Heritage", ScribeModule.Id => "Scribe",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -30,6 +31,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
         BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
         MastermindModule.Id => "spravované mapy, knihovna a motivy", ArchiveToolModule.Id => "profily komprese a extrakce", ArchivistModule.Id => "katalogy bez obrázků",
+        ScribeModule.Id => "profily převodu a výstupní složka",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }

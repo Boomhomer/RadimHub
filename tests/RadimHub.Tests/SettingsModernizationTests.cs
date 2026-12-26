@@ -267,7 +267,7 @@ internal static partial class RadimNexusTests
                 Named<Label>(form, "SettingsAboutApi").Text == "Společné API modulů: " + ModuleApi.Version, "Versions: " + versions.Text);
             var tiles = Descendants(about).OfType<AboutTile>().ToArray();
             var components = tiles.Where(t => t.Name.StartsWith("SettingsComponent", StringComparison.Ordinal)).ToArray();
-            Check(components.Length == 14 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
+            Check(components.Length == 16 && components.Single(t => t.DisplayName == "Shell").Version == ComponentVersion.Of(typeof(MainForm)) &&
                 components.Single(t => t.DisplayName == "Controls").Version == ComponentVersion.Of(typeof(FluentToggle)), "Component tiles");
             var modules = tiles.Where(t => t.Name.StartsWith("SettingsModule", StringComparison.Ordinal)).ToArray();
             Check(modules.Select(t => t.DisplayName).Order(StringComparer.Ordinal).SequenceEqual(

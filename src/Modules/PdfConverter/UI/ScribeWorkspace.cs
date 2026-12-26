@@ -297,6 +297,8 @@ internal sealed partial class ScribeWorkspace : UserControl
     // ---- Files and output --------------------------------------------------------------------------------------------
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<string, int> CountPages { get; set; } = path => { using var pdf = new PdfDocument(path); return pdf.PageCount; }; // tests let it fail
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<string, string?> OpenFolder { get; set; } = ShellLocations.OpenFolder; // tests do not open Explorer
     internal IReadOnlyList<PdfItem> Items => _items;
 
@@ -381,8 +383,9 @@ internal sealed partial class ScribeWorkspace : UserControl
             {
                 var (pages, error) = await Task.Run<(int, string?)>(() =>
                 {
-                    try { using var pdf = new PdfDocument(item.Path); return (pdf.PageCount, null); }
+                    try { return (CountPages(item.Path), null); }
                     catch (PdfException e) { return (0, e.Message); }
+                    catch (Exception e) { return (0, "Soubor nelze zkontrolovat. " + e.Message); } // one file must not end the others
                 });
                 item.Inspected = true;
                 if (IsDisposed || IsRunning || item.State is not null) continue; // the batch knows better

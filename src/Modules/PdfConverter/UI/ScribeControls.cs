@@ -114,8 +114,8 @@ internal sealed class PdfItem(string path)
         _ => Error is null ? "" : Done > 0 ? $"{Error} Uloženo: {Czech.Images(Done)}." : Error
     };
 
-    /// <summary>Forgets the last batch. A page count stays; an error found before is looked for again.</summary>
-    public void Reset() { State = null; Error = null; Done = 0; }
+    /// <summary>Forgets the last batch. A page count stays; a file without one is inspected again, so its error comes back.</summary>
+    public void Reset() { State = null; Error = null; Done = 0; Inspected = Pages > 0; }
 }
 
 internal static class Czech

@@ -18,6 +18,7 @@ internal static partial class ScribeTests
     {
         run("Scribe: an active Home card replaces the placeholder and opens the module", Registration);
         run("Scribe: a batch from the window (names, page counts, Czech errors, log, untouched sources, remembered folder)", Batch);
+        run("Scribe: an unexpected error stays with one file and an error found before survives a refused batch", InspectionErrors);
         run("Scribe: cancel leaves only complete images and keeps the application responsive", CancelBatch);
         run("Scribe: a running batch blocks the tab and a restore; closing the application ends it safely", CloseWhileRunning);
         run("Scribe: profiles in the window (validation, save as, save changes, changes from Settings)", ProfilesInWindow);
@@ -104,6 +105,9 @@ internal static partial class ScribeTests
         Check(Directory.GetFiles(output).Select(Path.GetFileName).Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal)), "output names: " + string.Join(", ", Directory.GetFiles(output).Select(Path.GetFileName)));
         using (var image = Image.FromFile(Path.Combine(output, "a-lednice č. 1.jpg"))) Check(image.Width > 100 && image.RawFormat.Equals(ImageFormat.Jpeg), "image");
         Check(view.Items.Select(i => i.StateText).SequenceEqual(["✓ Hotovo", "! Chyba", "! Chyba", "✓ Hotovo", "✓ Hotovo"]) && view.Items[3].Details == "20 obrázků", "states");
+        var rest = Stopwatch.StartNew();
+        Pump(() => !All(All(session.Form).OfType<HubStatusBar>().Single()).Any(c => c.Text.Contains("Probíhá") || c.Text == "Pracuji"), "the status bar still reports a running task");
+        Check(rest.ElapsedMilliseconds < 1000, $"the status bar changed after {rest.ElapsedMilliseconds} ms");
         Check(view.StatusText == "Hotovo: převedeno 3 z 5 souborů, 24 obrázků · 2 chyby", view.StatusText);
         string log = File.ReadAllText(Path.Combine(output, ScribeWorkspace.LogName));
         Check(log.Contains("Profil: Energetické štítky · 200 DPI · kvalita 90") && log.Contains("chráněné heslem") && log.Contains("d-návod_20.jpg") && log.Contains(view.StatusText), "log: " + log);
@@ -128,7 +132,28 @@ internal static partial class ScribeTests
         Directory.Delete(chosen, true);
         Named<FluentButton>(view, "ScribeConvert").PerformClick();
         Pump(() => !view.IsRunning, "the refused batch did not end");
-        Check(view.StatusText.Contains("neexistuje") && !Directory.Exists(chosen) && view.Items.All(i => i.State is null), "missing output: " + view.StatusText);
+        Check(view.StatusText.Contains("neexistuje") && !Directory.Exists(chosen) && view.Items.All(i => i.State is null) && Directory.Exists(output), "missing output: " + view.StatusText);
+    }
+
+    private static void InspectionErrors()
+    {
+        using var temp = new TestDirectory();
+        string[] files = Copies(Path.Combine(temp.Root, "vstup"), ("stitek", "a"), ("stitek_2", "b"), ("heslo", "c"), ("dvacet-stran", "d"));
+        using var session = new Session(temp.Root);
+        var view = Open(session);
+        var count = view.CountPages;
+        view.CountPages = path => Path.GetFileName(path) == "a.pdf" ? throw new OutOfMemoryException("zkušební chyba") : count(path);
+        Add(view, files);
+        Check(view.Items.Select(i => i.Pages).SequenceEqual([0, 1, 0, 20]) && view.Items[0] is { Failed: true, Error: { } unexpected } &&
+            unexpected.Contains("zkušební chyba") && view.Items[2].Failed && !view.Items[3].Failed, "an unexpected error ended the inspection");
+
+        string password = view.Items[2].Error!, missing = Path.Combine(temp.Root, "není");
+        view.SetOutput(missing);
+        Named<FluentButton>(view, "ScribeConvert").PerformClick();
+        Pump(() => !view.IsRunning && view.Items.All(i => i.Inspected), "the refused batch did not end");
+        Check(view.StatusText.Contains("neexistuje") && !Directory.Exists(missing), "refusal: " + view.StatusText);
+        Check(view.Items[0].Failed && view.Items[2] is { State: null, StateText: "! Chyba" } && view.Items[2].Error == password &&
+            view.Items[1].StateText == "Čeká" && Named<ListView>(view, "ScribeFiles").Items[2].SubItems[3].Text == password, "the error disappeared");
     }
 
     private static void CancelBatch()
