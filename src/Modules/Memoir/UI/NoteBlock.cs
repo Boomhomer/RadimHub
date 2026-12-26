@@ -41,8 +41,20 @@ internal sealed class NoteEditor : RichTextBox
     /// <summary>A growing editor scrolls by a line before it gets its new height; all of its text fits, so it returns to the top.</summary>
     public void ScrollToTop() { var top = Point.Empty; if (IsHandleCreated) SendMessage(Handle, 0x4DE, 0, ref top); } // EM_SETSCROLLPOS
 
+    /// <summary>Pictures, objects and formatting are outside Memoir: every paste inserts the plain text only.</summary>
+    public void PasteText()
+    {
+        if (!ReadOnly && Clipboard.ContainsText()) SelectedText = Clipboard.GetText();
+    }
+
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg is 0x302 or 0x440) // WM_PASTE, EM_PASTESPECIAL
+        {
+            PasteText();
+            m.Result = 0;
+            return;
+        }
         if (m.Msg == 0x20A && PassWheel?.Invoke() == true) // WM_MOUSEWHEEL
         {
             for (Control? parent = Parent; parent is not null; parent = parent.Parent)
@@ -88,7 +100,7 @@ internal sealed class NoteBlock : Control
     private readonly Label _count = new() { Name = "NoteCount", AutoSize = true, UseMnemonic = false, Visible = false };
     private readonly ToolTip _tips;
     private MemoirPalette _palette = MemoirPalette.For(true);
-    private bool _loading, _dragging, _resizing, _reordering, _measuring, _titleWanted, _titleVisible = true;
+    private bool _loading, _textDirty, _dragging, _resizing, _reordering, _measuring, _titleWanted, _titleVisible = true;
     private Color _textColor = Color.Empty;
     private int _contentHeight;
     private string _loadedRtf = "", _loadedText = "";
@@ -134,7 +146,7 @@ internal sealed class NoteBlock : Control
         _tips.SetToolTip(MenuButton, "Tažením přesunete, kliknutím otevřete možnosti");
         _tips.SetToolTip(InsertButton, "Vložit poznámku pod tuto");
         Load();
-        Editor.TextChanged += (_, _) => { if (!_loading) { TextEdited?.Invoke(this); Edited(); } };
+        Editor.TextChanged += (_, _) => { if (!_loading) { TextEdited?.Invoke(this); _textDirty = true; Edited(); } };
         Editor.LostFocus += (_, _) => Format.EndTyping();
         Editor.LinkChosen += uri => LinkChosen?.Invoke(uri);
         Editor.KeyPress += (_, e) =>
@@ -263,6 +275,7 @@ internal sealed class NoteBlock : Control
     {
         if (undo) Editor.Undo(); else Editor.Redo();
         Repaint();
+        _textDirty = true;
         Edited();
     }
 
@@ -285,7 +298,7 @@ internal sealed class NoteBlock : Control
             if (Note.Rtf.Length > 0)
             {
                 try { Editor.Rtf = Note.Rtf; }
-                catch (ArgumentException) { Editor.Text = Note.Text; } // unreadable RTF keeps its plain text
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException) { Editor.Text = Note.Text; } // unreadable RTF keeps its plain text
             }
             else Editor.Text = Note.Text;
             Editor.ClearUndo();
@@ -332,17 +345,19 @@ internal sealed class NoteBlock : Control
     private void UpdateAccessibleName() => AccessibleName = (Note.Kind switch { NoteKind.Sticky => "Lístek", NoteKind.Checklist => "Checklist", _ => "Textový blok" }) +
         (_title.Text.Length > 0 ? ": " + _title.Text : "");
 
-    /// <summary>Writes the editor content into the note when it changed.</summary>
+    /// <summary>Writes the title and the editor content into the note when they changed. A title alone never rewrites the stored text.</summary>
     public void Commit()
     {
         if (!ContentDirty) return;
         Note.Title = string.IsNullOrWhiteSpace(_title.Text) ? null : _title.Text.Trim();
+        ContentDirty = false;
+        if (List is null && !_textDirty) { _loadedTitle = Note.Title; return; }
         if (List is null)
         {
             Note.Rtf = Editor.Rtf ?? "";
             Note.Text = Editor.Text;
         }
-        ContentDirty = false;
+        _textDirty = false;
         Remember();
     }
 
@@ -409,10 +424,10 @@ internal sealed class NoteBlock : Control
 
     private void EditorKeyDown(object? sender, KeyEventArgs e)
     {
-        // Pictures and objects are outside MEM-01: a paste inserts text only.
-        if (e.KeyData is (Keys.Control | Keys.V) or (Keys.Shift | Keys.Insert))
+        // The rich edit control pastes on these keys itself, with formatting and without any message to catch.
+        if (!e.Alt && (e.KeyCode == Keys.V && e.Control || e.KeyCode == Keys.Insert && e.Shift))
         {
-            if (!Editor.ReadOnly && Clipboard.ContainsText()) Editor.SelectedText = Clipboard.GetText();
+            Editor.PasteText();
             e.SuppressKeyPress = true;
             return;
         }

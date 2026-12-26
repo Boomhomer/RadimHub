@@ -123,17 +123,19 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         return block;
     }
 
-    /// <summary>A checklist has no undo of its own: its last change is taken back from the history of its page.</summary>
+    /// <summary>
+    /// Undo and redo of the focused card go through the history of its page, so they continue in Memoir and back. The editors'
+    /// own shortcuts never run: the history would take them for new typing.
+    /// </summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         bool undo = keyData == (Keys.Control | Keys.Z);
-        if ((undo || keyData == (Keys.Control | Keys.Y)) && _blocks.FirstOrDefault(block => block.ContainsFocus) is { List: { } list } block)
+        if ((undo || keyData is (Keys.Control | Keys.Y) or (Keys.Control | Keys.Shift | Keys.Z)) && _blocks.FirstOrDefault(block => block.ContainsFocus) is { } block)
         {
-            if (!_session.ReadOnly && _session.Document.Locate(block.Note) is { } place && _session.History(place.Page) is var history && history.Concerns(block.Note, undo))
+            if (!_session.ReadOnly && _session.Document.Locate(block.Note) is { } place && _session.History(place.Page).RunContent(block, undo) is not null)
             {
-                if (undo) history.Undo(_ => null); else history.Redo(_ => null);
                 block.Reload();
-                list.Relayout();
+                if (!block.ContainsFocus) block.FocusContent(); // an undone title may hide its box
                 _session.Changed(place.Page, this);
             }
             return true;

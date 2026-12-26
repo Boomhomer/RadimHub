@@ -203,6 +203,22 @@ internal sealed class ChecklistView : Panel
         Edit(row, 0);
     }
 
+    /// <summary>
+    /// Enter in the text of an item: the rest moves to a new item below, in one step. With nothing left in front of the caret
+    /// there is nothing to split off, because an empty item is not kept; only a selected text goes.
+    /// </summary>
+    private void Split(int row, string text, string rest)
+    {
+        if (ReadOnly) return;
+        bool below = text.Trim().Length > 0;
+        if (below || rest != Items[row].Text) Change(items =>
+        {
+            items[row].Text = below ? text : rest;
+            if (below) items.Insert(row + 1, new MemoirItem { Text = rest });
+        });
+        Edit(below ? row + 1 : row, 0);
+    }
+
     /// <summary>Starts writing in a row; the caret goes to the given place or to the end.</summary>
     internal void Edit(int row, int caret = int.MaxValue)
     {
@@ -261,9 +277,7 @@ internal sealed class ChecklistView : Panel
         {
             case Keys.Enter when plain:
                 if (_box.TextLength == 0) { EndEdit(refocus: true); break; }
-                string rest = _box.Text[(caret + _box.SelectionLength)..];
-                if (rest.Length > 0 || _box.SelectionLength > 0) _box.Text = _box.Text[..caret];
-                Add(row + 1, rest);
+                if (Items.Count < MemoirDocument.MaxItems) Split(row, _box.Text[..caret], _box.Text[(caret + _box.SelectionLength)..]);
                 break;
             case Keys.Back when plain && caret == 0 && _box.SelectionLength == 0:
                 if (_box.TextLength > 0 && row == 0) return;
