@@ -5,6 +5,9 @@ using RadimHub.Backup;
 using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Memoir.UI;
 using RadimHub.Restore;
+using RadimHub.Core;
+using RadimHub.Shell;
+using RadimHub.Shell.UI;
 
 /// <summary>
 /// MEM-EW (Memoir 0.2.0): schema 2 and payload 2, the tree of notebooks, topics and subpages, page modes and the editor.
@@ -30,7 +33,14 @@ internal static partial class RadimNexusTests
         run("MEM-EW-C: slash on an empty line inserts every kind, elsewhere it stays a character", MemoirSlash);
         run("MEM-EW-C: undo and redo – every change in one step, in the order it was made", MemoirUndo);
         run("MEM-EW-C: undo survives leaving the page and closing the tab; other pages stay untouched", MemoirUndoPages);
-        if (screenshots is not null) run("MEM-EW-B: capture the real application", () => MemoirEditorShots(screenshots));
+        run("MEM-EW-D: Home – formatted note, checklist and sticky note in every layout, tick and undo on a card", MemoirHomeCards);
+        run("MEM-EW-D: automatic backups – a plan saved with payload 1 stops until the settings are saved again", MemoirAutomaticPlan);
+        run("MEM-EW-D: 125, 150 and 175 % scale – Memoir opens and controls stay inside their parents without overlap or cut captions", MemoirScale);
+        if (screenshots is not null)
+        {
+            run("MEM-EW-B: capture the real application", () => MemoirEditorShots(screenshots));
+            run("MEM-EW-D: capture Home and the 150 % scale", () => MemoirFinalShots(screenshots));
+        }
     }
 
     // ---- A: data ---------------------------------------------------------------------------------------------------
@@ -939,6 +949,191 @@ internal static partial class RadimNexusTests
             NoteBlock line = ws.AddNote(NoteKind.Text)!;
             Menu(ws.InsertMenu, () => SendMessage(line.Editor.Handle, 0x102, '/', 0), "vkladani");
             Menu(ws.Results, () => { ws.SearchBox.Text = "klíče"; ws.RunSearch(); }, "hledani");
+        }
+    }
+
+    // ---- D: Home, backups and scale --------------------------------------------------------------------------------
+
+    /// <summary>The editor content with a formatted note, a checklist and a sticky note pinned.</summary>
+    private static MemoirDocument HomeCardDocument()
+    {
+        MemoirDocument document = EditorShotDocument();
+        List<MemoirNote> notes = document.Notebooks[0].Pages.Single(page => page.Title == "Zazimování").Notes;
+        notes[0].Pinned = notes[1].Pinned = true;
+        notes[0].Rtf = @"{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Symbol;}}{\colortbl ;\red192\green57\blue43;}\f0\fs21 Odjezd v p\'e1tek po ob\'ecd\'ec, " +
+            @"{\b kl\'ed\'e8e m\'e1 soused}.\par{\pntext\f1\'B7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\'B7}}\fi-200\li200 zkontrolovat kotel\par{\pntext\f1\'B7\tab}ode\'e8\'edst elektrom\'ecr\par}";
+        notes[0].Text = "Odjezd v pátek po obědě, klíče má soused.\nzkontrolovat kotel\nodečíst elektroměr\n";
+        return document;
+    }
+
+    private static void MemoirHomeCards()
+    {
+        using var shell = new HomeShell(new HomeAppearance(Notes: true), dark: true, new Size(1280, 860), HomeCardDocument());
+        HubHome home = shell.Home;
+        foreach (HomeLayoutKind layout in BoardLayouts) { home.Mode = layout; Settle(home); CheckBoard(home, "cards " + layout); }
+        home.Mode = HomeLayoutKind.ClassicGrid; Settle(home);
+        NoteBlock card = home.Board!.Blocks.Single(block => block.List is not null);
+        ChecklistView list = card.List!;
+        Check(list.Visible && list.Bounds.Bottom <= card.Height && list.Bounds.Right <= card.Width, $"Checklist outside its card: {list.Bounds} in {card.Size}");
+        list.Focus(); list.Select(2); Press(list, Keys.Space);
+        Check(card.Note.Items![2].Done && shell.Memoir.Session is { Dirty: true }, "Space on a Home card");
+        BoardKey(home.Board!, Keys.Control | Keys.Z);
+        Check(!card.Note.Items[2].Done, "Undo on a Home card");
+        BoardKey(home.Board!, Keys.Control | Keys.Y);
+        Check(card.Note.Items[2].Done, "Redo on a Home card");
+        Pump(() => !shell.Memoir.Session!.Dirty);
+        MemoirNote saved = MemoirDocument.FromJson(File.ReadAllBytes(Path.Combine(shell.NotesDirectory, MemoirStore.FileName)))
+            .PinnedNotes().Select(entry => entry.Note).Single(note => note.Id == card.Note.Id);
+        Check(saved.Items![2].Done, "The Home tick was not saved");
+    }
+
+    private static void BoardKey(Control control, Keys key)
+    {
+        object[] arguments = [new Message(), key];
+        typeof(MemoirHomeBoard).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(control, arguments);
+        UiEvents();
+    }
+
+    private static void MemoirAutomaticPlan()
+    {
+        using var temp = new TestDirectory();
+        string notes = Path.Combine(temp.Root, "notes"), evidence = Path.Combine(temp.Root, "managed");
+        Directory.CreateDirectory(notes);
+        using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+        {
+            // The evidence requires an owned folder with a protected access list.
+            var access = new System.Security.AccessControl.DirectorySecurity();
+            access.SetOwner(user.User!);
+            access.SetAccessRuleProtection(true, false);
+            access.AddAccessRule(new(user.User!, System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+            System.IO.FileSystemAclExtensions.Create(new DirectoryInfo(evidence), access);
+        }
+        File.WriteAllText(Path.Combine(notes, MemoirStore.FileName), Schema1File);
+        var profile = Guid.NewGuid();
+        // The released 0.1.1 wrote payload 1 and its plan remembers that version.
+        object payload = JsonDocument.Parse(Schema1File.Replace("\"schema\"", "\"schemaVersion\"", StringComparison.Ordinal)
+            .Replace("\"kind\": \"text\",", "\"kind\": \"text\", \"title\": null, \"color\": null,", StringComparison.Ordinal)).RootElement.Clone();
+        AutomaticBackups Owner(BackupAdapter memoir, out BackupRegistry registry)
+        {
+            registry = new([memoir]);
+            return new(new BackupEngine(registry), evidence);
+        }
+        ManagedPlan Draft(BackupRegistry registry) => RadimHub.Shell.BackupV2.DraftPage.Draft(registry, ManagedMode.Custom, [BackupComponentIds.Memoir], "24", "5", "1024", false) with { Enabled = true };
+        AutomaticBackups old = Owner(BackupAdapter.Create(BackupComponentIds.Memoir, 1, _ => ValueTask.FromResult(payload)), out BackupRegistry released);
+        old.MigrateManaged(profile, initialize: true);
+        ManagedPlan plan = Draft(released);
+        old.ConfigureManaged(profile, old.InspectManaged(profile).Revision, plan);
+        LocalRun first = Pooled(() => old.CaptureManagedAsync(profile, plan.Id, plan.Revision));
+        Check(first.Outcome == LocalOutcome.Verified && plan.Versions.SequenceEqual([1]), "0.1.1 capture " + first.Outcome);
+
+        // 0.2.0 over the same evidence: no backup and no change, never a false success.
+        AutomaticBackups current = Owner(MemoirTransfer.Backup(notes), out BackupRegistry registry);
+        long revision = current.InspectManaged(profile).Revision;
+        var runs = Pooled(() => current.RunManagedAsync(profile, plan.Id, CancellationToken.None));
+        ManagedIndex state = current.InspectManaged(profile);
+        Check(runs.Single().Outcome == LocalOutcome.Uncertain && state.Backups.Length == 1 && state.Revision == revision && state.Capture is null,
+            "The old plan did not stop: " + runs.Single().Outcome);
+
+        // Saving the settings again (the same plan, the next revision) starts it with payload 2; the older backup stays readable.
+        ManagedPlan renewed = Draft(registry) with { Id = plan.Id, Revision = plan.Revision + 1 };
+        current.ConfigureManaged(profile, revision, renewed);
+        LocalRun second = Pooled(() => current.CaptureManagedAsync(profile, renewed.Id, renewed.Revision));
+        Check(second.Outcome == LocalOutcome.Verified && second.Artifact?.Payloads.Single().Version == 2, "After saving again " + second.Outcome);
+        foreach (Guid id in new[] { first.Artifact!.Id, second.Artifact!.Id })
+            using (Pooled(() => current.OpenManagedAsync(profile, id))) { }
+        Check(current.InspectManaged(profile).Backups.Length == 2, "Backups in the evidence");
+    }
+
+    /// <summary>
+    /// The application is system DPI aware, so every control takes the DPI of the system at its start. Replacing that value
+    /// makes metrics, automatic scaling and text of TextRenderer real; native text is scaled by <see cref="ScaleNative"/>.
+    /// </summary>
+    private sealed class ScaledSystem : IDisposable
+    {
+        private static readonly System.Reflection.FieldInfo Field = new[] { typeof(Control).Assembly }
+            .Concat(typeof(Control).Assembly.GetReferencedAssemblies().Select(System.Reflection.Assembly.Load))
+            .SelectMany(a => a.GetTypes()).Where(t => t.Name == "ScaleHelper")
+            .SelectMany(t => t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
+            .Single(f => f.Name.Contains("InitialSystemDpi", StringComparison.Ordinal));
+        private readonly object? _previous = Field.GetValue(null);
+
+        public ScaledSystem(float scale)
+        {
+            Field.SetValue(null, (int)(96 * scale));
+            using var probe = new Control();
+            Check(probe.DeviceDpi == (int)(96 * scale), "The DPI was not replaced");
+        }
+
+        public void Dispose() => Field.SetValue(null, _previous);
+    }
+
+    private static void ScaleNative(MemoirWorkspace ws, float scale)
+    {
+        foreach (NoteBlock block in ws.Blocks) block.Editor.ZoomFactor = scale;
+        ws.PerformLayout();
+        foreach (NoteBlock block in ws.Blocks) block.PerformLayout();
+        UiEvents();
+    }
+
+    private static void MemoirScale()
+    {
+        foreach (float scale in new[] { 1.25f, 1.5f, 1.75f })
+        foreach (Size logical in new[] { new Size(1296, 780), new Size(840, 600) })
+        {
+            using var scaled = new ScaledSystem(scale);
+            Size size = new((int)(logical.Width * scale), (int)(logical.Height * scale));
+            // Without the Shell: it reports a failed module in a message box, here the error has to end the test.
+            using var f = new MemoirFixture();
+            Seed(f, EditorShotDocument(), dark: true, size);
+            MemoirWorkspace ws = f.Workspace;
+            ws.OpenPage(PageNamed(ws, "Zazimování"));
+            Check(ws.DeviceDpi == (int)(96 * scale), "Scale of the workspace");
+            foreach (PageMode mode in new[] { PageMode.Page, PageMode.Board })
+            {
+                ws.SetMode(mode); UiEvents();
+                foreach (Control control in Descendants(ws).Where(c => c.Visible && c.Parent is { } parent && parent is not RichTextBox && c is not NoteBlock && c is Button or Label or TextBox))
+                {
+                    if (control.FindForm() is null || ws.Blocks.Any(block => block.Contains(control))) continue;
+                    Check(control.Left >= 0 && control.Top >= 0 && control.Right <= control.Parent!.ClientSize.Width + 1 && (control.Parent is ScrollableControl { AutoScroll: true } || control.Bottom <= control.Parent.ClientSize.Height + 1),
+                        $"{control.Name} {control.Bounds} outside {control.Parent!.Name} {control.Parent.ClientSize} at {size} {mode}");
+                    foreach (Control other in control.Parent.Controls)
+                        Check(other == control || !other.Visible || other is not (Button or Label or TextBox) || !other.Bounds.IntersectsWith(control.Bounds),
+                            $"{control.Name} overlaps {other.Name} at {size} {mode}");
+                }
+            }
+        }
+    }
+
+    private static void MemoirFinalShots(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        void Save(Form form, string name) { UiEvents(); using Bitmap bitmap = Capture(form); bitmap.Save(Path.Combine(directory, name + ".png"), ImageFormat.Png); }
+        foreach (bool dark in new[] { false, true })
+        {
+            string theme = dark ? "tma" : "svetlo";
+            using (var shell = new HomeShell(new HomeAppearance(Notes: true), dark, new Size(1280, 860), HomeCardDocument()))
+                foreach (HomeLayoutKind layout in BoardLayouts)
+                {
+                    shell.Home.Mode = layout; Settle(shell.Home);
+                    shell.Home.ScrollControlIntoView(shell.Home.Board!); Settle(shell.Home);
+                    Save(shell.Form, $"domu-{HomeLayoutCatalog.Of(layout).Id}-{theme}");
+                    shell.Home.AutoScrollPosition = Point.Empty;
+                }
+            using var scaled = new ScaledSystem(1.5f);
+            foreach (Size size in new[] { new Size(1944, 1350), new Size(1260, 900) })
+            {
+                using var f = new MemoirFixture();
+                Seed(f, HomeCardDocument(), dark, size);
+                string window = size.Width > 1500 ? "bezne" : "minimalni";
+                MemoirWorkspace ws = f.Workspace;
+                ws.OpenPage(PageNamed(ws, "Zazimování"));
+                ScaleNative(ws, 1.5f);
+                Selected(ws.Blocks[0], 0, 6); Save(f.Window, $"150-stranka-{window}-{theme}"); Selected(ws.Blocks[0], 0, 0);
+                ws.SetMode(PageMode.Board); ws.SetGrid(true); ScaleNative(ws, 1.5f);
+                Save(f.Window, $"150-nastenka-{window}-{theme}");
+            }
         }
     }
 }
