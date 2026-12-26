@@ -129,4 +129,6 @@ Samostatné sestavení nad izolovanými daty. Skutečnou myš a klávesnici ovl�
 - Po Zpět na rozdělené položce skončí psaní a označí se následující řádek. Kosmetické, zapsáno v drobných nálezech v [ROADMAP](ROADMAP.md).
 - Když schránku v okamžiku vložení drží jiný program, nevloží se nic a vložení je potřeba zopakovat. Platilo i dřív. Test vkládání kvůli tomu pokus opakuje.
 
+**Sestavení k vydání:** `artifacts/current` sestaveno 26. 12. 2026 z `main` (1837b30). Spuštěno nad izolovanými prázdnými daty: Memoir se otevře a stavový řádek ukazuje `Memoir · v0.2.1`. Plná regrese nespuštěna podle zadání.
+
 **Další krok:** žádný povinný. Memoir 0.3.0 začne na pokyn Radima. Na jiném počítači je potřeba nové sestavení.
