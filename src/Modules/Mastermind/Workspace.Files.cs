@@ -2,7 +2,7 @@ namespace RadimHub.Mastermind;
 
 internal sealed partial class Workspace
 {
-    private const string Filter = "Mapy Mastermind (*.mmind)|*.mmind";
+    internal const string Filter = "Mapy Mastermind (*.mmind)|*.mmind";
     private string notice = "";
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
 
@@ -28,6 +28,8 @@ internal sealed partial class Workspace
                     throw new IOException("Zvolte jinou cestu než zotavovací kopii.");
                 if (FindSession(path) is { } open && open != active)
                     throw new IOException("Tento soubor je otevřený v jiné záložce. Zvolte jiný název, nebo ji nejdřív zavřete.");
+                if (library.At(managed.Reference(path)) is { State: not EntryState.Active } kept)
+                    throw new IOException($"Tento soubor patří mapě „{kept.Name}“ {(kept.State == EntryState.Trashed ? "v koši" : "v archivu")}. Zvolte jiný název.");
                 expected = MapFile.Revision(path);
                 if (expected != null && Ask($"Přepsat existující soubor?\n{path}", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
@@ -178,6 +180,7 @@ internal sealed partial class Workspace
         }
         try
         {
+            if (!LeavesTrash(path)) return false;
             if (FindSession(path) is { } open) Activate(open);
             else if (!OpenSession(MapFile.Read(path, out var next).Map, next, false)) return false;
             ChangeLibrary(l => l.Remember(managed.Reference(path)), notify: false);

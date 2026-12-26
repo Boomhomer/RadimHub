@@ -16,12 +16,13 @@ internal sealed partial class Workspace
     /// <summary>Testy zde odpovídají na dotazy, aby se nezastavily na modálním okně.</summary>
     internal static Func<string, MessageBoxButtons, DialogResult>? Prompt { get; set; }
 
-    private DialogResult Ask(string message, MessageBoxButtons buttons, MessageBoxIcon icon = MessageBoxIcon.Question,
+    internal DialogResult Ask(string message, MessageBoxButtons buttons, MessageBoxIcon icon = MessageBoxIcon.Question,
         MessageBoxDefaultButton preselected = MessageBoxDefaultButton.Button1)
     {
         if (Prompt is { } prompt) return prompt(message, buttons);
+        IWin32Window owner = Form.ActiveForm is { } front ? front : this;
         return IsHandleCreated
-            ? MessageBox.Show(this, message, "Mastermind", buttons, icon, preselected)
+            ? MessageBox.Show(owner, message, "Mastermind", buttons, icon, preselected)
             : MessageBox.Show(message, "Mastermind", buttons, icon, preselected);
     }
 
@@ -52,13 +53,13 @@ internal sealed partial class Workspace
     private bool OpenSession(Map map, Source? origin, bool dirty, bool keepUntouched = false)
     {
         map.Validate();
-        Leave();
+        LeaveMap();
         bool replace = !keepUntouched && active.Untouched;
         if (!replace && !HasRoom()) return false;
         var next = NewSession(map, origin, dirty);
         if (replace) sessions[sessions.IndexOf(active)] = next;
         else sessions.Insert(sessions.IndexOf(active) + 1, next);
-        Enter(next);
+        EnterMap(next);
         return true;
     }
 
@@ -72,12 +73,12 @@ internal sealed partial class Workspace
     internal void Activate(MapSession next)
     {
         if (ReferenceEquals(next, active)) return;
-        Leave();
-        Enter(next);
+        LeaveMap();
+        EnterMap(next);
     }
 
     /// <summary>Dokončí rozepsané úpravy a uloží stav editoru do opouštěné mapy.</summary>
-    private void Leave()
+    private void LeaveMap()
     {
         if (marquee) EndMarquee(true);
         if (dragging || pan || draggingCallout) { ResetDrag(); canvas.Capture = false; }
@@ -91,7 +92,7 @@ internal sealed partial class Workspace
         active.Center = view.World(Middle);
     }
 
-    private void Enter(MapSession next)
+    private void EnterMap(MapSession next)
     {
         CloseSearchBar();
         active = next;
@@ -125,9 +126,16 @@ internal sealed partial class Workspace
         int index = sessions.IndexOf(session);
         sessions.RemoveAt(index);
         if (sessions.Count == 0) sessions.Add(NewSession(Map.New(), null, false));
-        Enter(sessions.Contains(previous) ? previous : sessions[Math.Min(index, sessions.Count - 1)]);
+        EnterMap(sessions.Contains(previous) ? previous : sessions[Math.Min(index, sessions.Count - 1)]);
         return true;
     }
+
+    private LibraryEntry? EntryOf(MapSession session) =>
+        session.Source is { } open ? library.At(managed.Reference(open.Path)) : null;
+
+    /// <summary>Název z knihovny, jinak název souboru bez přípony.</summary>
+    private string DisplayName(MapSession session) => EntryOf(session)?.Name
+        ?? (session.Source == null ? session.FileName : Path.GetFileNameWithoutExtension(session.FileName));
 
     private void RefreshDocumentTabs() => documentTabs.SetTabs(sessions.Select(s =>
         (DisplayName(s), s.Source?.Path ?? "", s.History.Dirty)).ToArray(), sessions.IndexOf(active));

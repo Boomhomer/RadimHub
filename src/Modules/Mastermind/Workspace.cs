@@ -527,7 +527,7 @@ internal sealed partial class Workspace : UserControl
 
     private void UpdateStatus()
     {
-        title.Text = (history.Dirty ? "●  " : "") + active.FileName;
+        title.Text = (history.Dirty ? "●  " : "") + (EntryOf(active) is { Title.Length: > 0 } entry ? entry.Title : active.FileName);
         docSubtitle.Text = source == null ? "Neuložená mapa" : (managed.Contains(source.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu");
         RefreshDocumentTabs();
         UpdateCanvasChromeStatus();

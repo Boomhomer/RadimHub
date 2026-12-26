@@ -860,6 +860,7 @@ internal sealed partial class Workspace
         try
         {
             RadimHub.Restore.LocalStoragePath.Require(resolved);
+            if (library.At(managed.Reference(resolved)) is { State: EntryState.Trashed } && (silent || !LeavesTrash(resolved))) return false;
             if (FindSession(resolved) is { } open)
             {
                 if (!SameDocument(open.Document)) return false;
@@ -984,9 +985,10 @@ internal sealed partial class Workspace
 
         modeCombo.SelectionChangeCommitted += (_, _) =>
         {
-            if (modeCombo.SelectedIndex == 1 && externalCandidates.Count == 0 && library.Maps.Length > 0)
+            if (modeCombo.SelectedIndex == 1 && externalCandidates.Count == 0
+                && library.Find("").FirstOrDefault() is { } recentMap)
             {
-                string first = managed.Resolve(library.Maps[0].Path);
+                string first = managed.Resolve(recentMap.Path);
                 if (File.Exists(first)) LoadExternalMap(first);
             }
             RefreshList();

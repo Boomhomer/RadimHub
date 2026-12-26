@@ -11,7 +11,7 @@ internal sealed partial class Workspace
     private readonly Panel libraryFilterPanel = new() { Dock = DockStyle.Top, Height = 74, Padding = new(10, 4, 10, 6) };
     private readonly FluentTextBox librarySearch = new()
     {
-        Dock = DockStyle.Top, PlaceholderText = "Filtrovat mapy…", AccessibleName = "Filtr knihovny map", Height = 30
+        Dock = DockStyle.Top, PlaceholderText = "Filtrovat mapy, Enter hledá v obsahu", AccessibleName = "Filtr knihovny map", Height = 30
     };
     private readonly FluentComboBox libraryGroupFilter = new()
     {
@@ -24,7 +24,7 @@ internal sealed partial class Workspace
     };
     private readonly Panel libraryFooter = new() { Dock = DockStyle.Bottom, Height = 46, Padding = new(10, 6, 10, 8) };
     private readonly Label docSubtitle = new() { Dock = DockStyle.Bottom, Height = 18, AutoEllipsis = true, Font = new Font("Segoe UI", 8.5f) };
-    private string[] sidebarGroupNames = [];
+    private string[] sidebarGroups = [];
 
     private void BuildLibrary(Panel host)
     {
@@ -84,19 +84,25 @@ internal sealed partial class Workspace
         var spacer = new Panel { Dock = DockStyle.Top, Height = 6 };
         libraryFilterPanel.Controls.AddRange([libraryGroupFilter, spacer, librarySearch]);
         librarySearch.TextChanged += (_, _) => RefreshRecent();
+        librarySearch.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || librarySearch.Text.Trim().Length == 0) return;
+            e.SuppressKeyPress = true;
+            ShowLibrary(librarySearch.Text.Trim());
+        };
         libraryGroupFilter.SelectedIndexChanged += (_, _) => RefreshRecent();
 
         // Owner-drawn borderless map list
         recent.DrawItem += DrawLibraryItem;
         recent.DoubleClick += (_, _) =>
         {
-            if (recent.SelectedItem is LibraryEntry entry) OpenMap(managed.Resolve(entry.Path));
+            if (recent.SelectedItem is LibraryEntry entry) OpenEntry(entry.Id);
         };
         recent.KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Enter || recent.SelectedItem is not LibraryEntry entry) return;
             e.SuppressKeyPress = true;
-            OpenMap(managed.Resolve(entry.Path));
+            OpenEntry(entry.Id);
         };
 
         // Footer button
@@ -141,7 +147,8 @@ internal sealed partial class Workspace
         {
             string head = (entry.Favorite ? "★ " : "") + entry.Name;
             string sub = (ManagedMaps.ValidName(entry.Path) ? "Spravovaná" : "Mimo zálohu") +
-                (entry.Group.Length > 0 ? $"  ·  {entry.Group}" : "");
+                (entry.GroupId != null ? $"  ·  {library.GroupPath(entry.GroupId)}" : "")
+                + string.Concat(entry.Tags.Select(t => $"  #{t}"));
             int padL = e.Bounds.Left + 11;
             var titleRect = new Rectangle(padL, e.Bounds.Top + 4, Math.Max(1, e.Bounds.Width - 18), 18);
             var subRect = new Rectangle(padL, e.Bounds.Top + 21, Math.Max(1, e.Bounds.Width - 18), 15);
@@ -155,33 +162,16 @@ internal sealed partial class Workspace
 
     private void RefreshSidebarGroups()
     {
-        string? prev = libraryGroupFilter.SelectedItem as string;
-        sidebarGroupNames = library.Maps.Select(m => m.Group).Where(n => n.Length > 0)
-            .Distinct(StringComparer.CurrentCultureIgnoreCase).Order().ToArray();
+        string? previous = libraryGroupFilter.SelectedIndex is >= 2 and var index && index - 2 < sidebarGroups.Length
+            ? sidebarGroups[index - 2] : null;
+        int plain = Math.Clamp(libraryGroupFilter.SelectedIndex, 0, 1);
+        var tree = library.GroupTree().ToArray();
+        sidebarGroups = tree.Select(g => g.Group.Id).ToArray();
         libraryGroupFilter.Items.Clear();
-        libraryGroupFilter.Items.AddRange(["Všechny mapy", "Oblíbené", .. sidebarGroupNames.Select(n => $"Skupina · {n}")]);
-        libraryGroupFilter.SelectedIndex = prev == null ? 0 : Math.Max(0, libraryGroupFilter.Items.IndexOf(prev));
+        libraryGroupFilter.Items.AddRange(["Všechny mapy", "Oblíbené", .. tree.Select(g => $"Skupina · {library.GroupPath(g.Group.Id)}")]);
+        int kept = previous == null ? -1 : Array.IndexOf(sidebarGroups, previous);
+        libraryGroupFilter.SelectedIndex = kept >= 0 ? kept + 2 : previous == null ? plain : 0;
         RefreshRecent();
-    }
-
-    private bool ChangeLibrary(Func<Library, Library> change, bool notify = true)
-    {
-        try
-        {
-            using var writes = enterWriter?.Invoke();
-            var next = change(managed.ReadLibrary());
-            managed.WriteLibrary(next);
-            library = next;
-            RefreshSidebarGroups();
-            return true;
-        }
-        catch (Exception e) when (MapFile.Expected(e))
-        {
-            notice = "Knihovnu nelze uložit";
-            UpdateStatus();
-            if (notify) Warn($"Knihovnu nelze uložit.\n{e.Message}");
-            return false;
-        }
     }
 
     private void RefreshRecent()
@@ -189,13 +179,9 @@ internal sealed partial class Workspace
         recent.Items.Clear();
         string q = librarySearch.Text.Trim();
         int f = libraryGroupFilter.SelectedIndex;
-        var items = library.Find(q).Where(m => f switch
-        {
-            1 => m.Favorite,
-            >= 2 when f - 2 < sidebarGroupNames.Length =>
-                string.Equals(m.Group, sidebarGroupNames[f - 2], StringComparison.CurrentCultureIgnoreCase),
-            _ => true
-        }).Take(40).ToArray();
+        var group = f >= 2 && f - 2 < sidebarGroups.Length ? library.Within(sidebarGroups[f - 2]) : null;
+        var items = library.Find(q).Where(m => (f != 1 || m.Favorite)
+            && (group == null || m.GroupId != null && group.Contains(m.GroupId))).Take(40).ToArray();
         recent.Items.AddRange(items);
     }
 
@@ -213,101 +199,14 @@ internal sealed partial class Workspace
         left.Invalidate();
     }
 
-    private void ShowLibrary()
+    private void ShowLibrary() => ShowLibrary("");
+
+    private void ShowLibrary(string query)
     {
         Finish();
         CommitInspectorContent();
-        using var dialog = Dialog("Knihovna map", new(675, 430));
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new(10) };
-        grid.RowStyles.Add(new(SizeType.AutoSize));
-        grid.RowStyles.Add(new(SizeType.AutoSize));
-        grid.RowStyles.Add(new(SizeType.Percent, 100));
-        grid.RowStyles.Add(new(SizeType.AutoSize));
-        grid.RowStyles.Add(new(SizeType.AutoSize));
-        var query = new FluentTextBox { Dock = DockStyle.Top, PlaceholderText = "Hledat podle názvu mapy",
-            AccessibleName = "Název mapy" };
-        var groups = new FluentComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = "Skupina map" };
-        var results = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Mapy v knihovně" };
-        var details = new Label { Dock = DockStyle.Fill, Height = 44, AutoEllipsis = true };
-        var open = new FluentButton { Text = "Otevřít", AutoSize = true, Primary = true, DialogResult = DialogResult.OK };
-        var favorite = new FluentButton { Text = "Oblíbená", AutoSize = true };
-        var group = new FluentButton { Text = "Skupina…", AutoSize = true };
-        var remove = new FluentButton { Text = "Odebrat z knihovny", AutoSize = true };
-        string[] names = [];
-        void Filter()
-        {
-            var current = (results.SelectedItem as LibraryEntry)?.Path;
-            results.Items.Clear();
-            int filter = groups.SelectedIndex;
-            results.Items.AddRange(library.Find(query.Text.Trim()).Where(m => filter switch
-            {
-                1 => m.Favorite,
-                >= 2 => string.Equals(m.Group, names[filter - 2], StringComparison.CurrentCultureIgnoreCase),
-                _ => true
-            }).ToArray());
-            if (results.Items.Count > 0) results.SelectedIndex = Math.Max(0, results.Items.Cast<LibraryEntry>()
-                .ToList().FindIndex(m => m.Path == current));
-            var entry = results.SelectedItem as LibraryEntry;
-            open.Enabled = favorite.Enabled = group.Enabled = remove.Enabled = entry != null;
-        }
-        void UpdateGroups()
-        {
-            string? old = groups.SelectedItem as string;
-            names = library.Maps.Select(m => m.Group).Where(n => n.Length > 0)
-                .Distinct(StringComparer.CurrentCultureIgnoreCase).Order().ToArray();
-            groups.Items.Clear();
-            groups.Items.AddRange(["Všechny a nedávné", "Oblíbené", .. names.Select(n => $"Skupina · {n}")]);
-            groups.SelectedIndex = old == null ? 0 : Math.Max(0, groups.Items.IndexOf(old));
-        }
-        query.TextChanged += (_, _) => Filter();
-        groups.SelectedIndexChanged += (_, _) => Filter();
-        results.SelectedIndexChanged += (_, _) =>
-        {
-            var entry = results.SelectedItem as LibraryEntry;
-            open.Enabled = favorite.Enabled = group.Enabled = remove.Enabled = entry != null;
-            var location = entry != null && ManagedMaps.ValidName(entry.Path) ? "Spravovaná mapa" : "Mapa mimo zálohu";
-            details.Text = entry == null ? "" :
-                $"{managed.Resolve(entry.Path)}\n{location}  ·  {entry.Group}  ·  {entry.Opened.LocalDateTime:g}";
-            favorite.Text = entry?.Favorite == true ? "Odebrat hvězdu" : "Označit hvězdou";
-        };
-        results.DoubleClick += (_, _) => open.PerformClick();
-        favorite.Click += (_, _) =>
-        {
-            if (results.SelectedItem is LibraryEntry entry
-                && ChangeLibrary(l => l.Change(entry with { Favorite = !entry.Favorite }))) Filter();
-        };
-        group.Click += (_, _) =>
-        {
-            if (results.SelectedItem is not LibraryEntry entry) return;
-            using var picker = Dialog("Skupina mapy", new(410, 120));
-            var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new(10) };
-            var name = new FluentComboBox { Dock = DockStyle.Top, Text = entry.Group, MaxLength = 80, AccessibleName = "Skupina" };
-            name.Items.AddRange(names);
-            var ok = new FluentButton { Text = "Použít", AutoSize = true, Primary = true, DialogResult = DialogResult.OK };
-            panel.Controls.Add(new Label { Text = "Zadejte nebo vyberte skupinu. Prázdná volba ji odebere.", AutoSize = true });
-            panel.Controls.Add(name);
-            panel.Controls.Add(Actions(picker, ok));
-            picker.Controls.Add(panel);
-            picker.AcceptButton = ok;
-            if (picker.ShowDialog(dialog) == DialogResult.OK
-                && ChangeLibrary(l => l.Change(entry with { Group = name.Text.Trim() }))) UpdateGroups();
-        };
-        remove.Click += (_, _) =>
-        {
-            if (results.SelectedItem is LibraryEntry entry
-                && ChangeLibrary(l => l with { Maps = l.Maps.Where(m => m.Path != entry.Path).ToArray() }))
-                UpdateGroups();
-        };
-        grid.Controls.Add(query);
-        grid.Controls.Add(groups);
-        grid.Controls.Add(results);
-        grid.Controls.Add(details);
-        grid.Controls.Add(Actions(dialog, open, favorite, group, remove));
-        dialog.Controls.Add(grid);
-        dialog.AcceptButton = open;
-        UpdateGroups();
-        if (dialog.ShowDialog(this) == DialogResult.OK && results.SelectedItem is LibraryEntry selectedMap)
-            OpenMap(managed.Resolve(selectedMap.Path));
+        using var dialog = new LibraryDialog(this, darkTheme, query) { Font = Font };
+        if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Chosen is { } hit) OpenEntry(hit.Entry, hit.Sheet, hit.Node);
+        canvas.Focus();
     }
 }

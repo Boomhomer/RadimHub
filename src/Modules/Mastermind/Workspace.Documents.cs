@@ -7,7 +7,7 @@ namespace RadimHub.Mastermind;
 
 internal sealed partial class Workspace
 {
-    private Form Dialog(string caption, Size size)
+    internal Form Dialog(string caption, Size size)
     {
         var dialog = new Form
         {
@@ -21,7 +21,7 @@ internal sealed partial class Workspace
         return dialog;
     }
 
-    private static FlowLayoutPanel Actions(Form dialog, params Control[] buttons)
+    internal static FlowLayoutPanel Actions(Form dialog, params Control[] buttons)
     {
         var row = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
         row.Controls.AddRange(buttons);
@@ -31,20 +31,20 @@ internal sealed partial class Workspace
         return row;
     }
 
-    private string? AskName(string caption, string label, string initial = "")
+    internal string? AskName(string caption, string label, string initial = "", IWin32Window? owner = null, int limit = 80, bool allowEmpty = false)
     {
         using var dialog = Dialog(caption, new(390, 118));
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(10), ColumnCount = 1 };
-        var name = new FluentTextBox { Text = initial, MaxLength = 80, Dock = DockStyle.Top, AccessibleName = label };
+        var name = new FluentTextBox { Text = initial, MaxLength = limit, Dock = DockStyle.Top, AccessibleName = label };
         var ok = new FluentButton { Text = "Potvrdit", AutoSize = true, Primary = true, DialogResult = DialogResult.OK,
-            Enabled = !string.IsNullOrWhiteSpace(initial) };
-        name.TextChanged += (_, _) => ok.Enabled = !string.IsNullOrWhiteSpace(name.Text);
+            Enabled = allowEmpty || !string.IsNullOrWhiteSpace(initial) };
+        name.TextChanged += (_, _) => ok.Enabled = allowEmpty || !string.IsNullOrWhiteSpace(name.Text);
         grid.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new(0, 0, 0, 4) });
         grid.Controls.Add(name);
         grid.Controls.Add(Actions(dialog, ok));
         dialog.Controls.Add(grid);
         dialog.AcceptButton = ok;
-        return dialog.ShowDialog(this) == DialogResult.OK ? name.Text.Trim() : null;
+        return dialog.ShowDialog(owner ?? this) == DialogResult.OK ? name.Text.Trim() : null;
     }
 
     private void NavigateSheet(Guid id, bool focusCanvas = true)
