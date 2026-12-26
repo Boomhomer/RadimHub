@@ -354,9 +354,10 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-C, krok 3: vizuální a ruční kontrola, kandidát, regrese, závěrečný report | PASS 26. 12. 2026, regrese bez nových selhání proti `main` |
 | Převod vlastních štítků Radimem v kandidátovi | PASS 26. 12. 2026 |
 | Nezávislé review kroku 3 (cloudové vlákno) | PASS 26. 12. 2026, bez nálezu, 12/12 testů pod Wine |
-| Vydání Scribe 0.1.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
+| Vydání Scribe 0.1.0, `main` a `artifacts/current` | HOTOVO 26. 12. 2026 (`6d709ea`) |
+| Vydaná verze v běžném provozu a záloha po vydání | PASS, potvrdil Radim |
 
-**Další krok:** po vydání ověřit automatické zálohy a doplnit do nich Scribe, viz [vydání](#vydání-010-26-12-2026). Podrobnosti etapy jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
+**Další krok:** žádný, etapa je uzavřená, viz [vydání](#vydání-010-26-12-2026). Podrobnosti etapy jsou v [závěrečném reportu](#pdf-c-krok-3-a-závěrečný-report-26-12-2026).
 
 ### PDF-C po kroku 2 (26. 12. 2026)
 
@@ -459,4 +460,6 @@ Radim převedl v kandidátovi vlastní štítky, výsledek označil za v pořád
 | `--radimnexus`, samostatně | PASS 51/51 |
 | `--settings-composition`, 4 testy sestavy Shellu | PASS 4/4 |
 
-**Po vydání ověřit:** podle kódu uložený plán automatických záloh pokračuje beze změny, Scribe ale nezahrnuje. Přidá se zaškrtnutím v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.
+**Po vydání ověřeno:** Radim potvrdil, že Scribe ve vydané verzi funguje a záloha proběhla.
+
+**Automatické zálohy:** podle kódu plán uložený před vydáním Scribe nezahrnuje. Přidá se zaškrtnutím v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.
