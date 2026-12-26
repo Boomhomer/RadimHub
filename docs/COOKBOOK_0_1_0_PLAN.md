@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). Kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). Vývoj běží, viz Stav předání.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -181,9 +181,11 @@ Původní aplikace zůstává beze změny.
 
 ## Stav předání
 
-- Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
-- Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Katalog ikon je sloučený, včetně všech 35 ikon pro Cookbook.
-- Zjednodušeno 26. 12. 2026: import vypuštěn, protože původní aplikace je prázdná.
+Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-eocsj2` (výjimka je v AGENTS.md).
+
+- **CB-A hotovo:** `src/Modules/Cookbook/Data` s modelem, databází (schéma 1), výpočty porcí a nutričních hodnot a hledáním. Databáze leží v podsložce `library/cookbook.db`. Každá operace soubor otevře a zavře, takže mezi nimi je úplný a nezamčený.
+- Doplnění proti předloze: čísla se píší s desetinnou čárkou, hledání nerozlišuje velikost písmen ani diakritiku.
+- Testy CB-A: `RadimHub.Tests.exe --cookbook`, 11 z 11 prošlo 26. 12. 2026 na sestavení win-x64 pod Wine (10 z nich před opravou dvou názvů ikon složky a hvězdy, oprava se jich netýká). Na skutečných Windows zatím neběžely.
+- Zbývá: CB-B až CB-D, přejmenování karty. Modul zatím není v aplikaci vidět.
 - Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: CB-A na pokyn uživatele.
+- Další krok: CB-B, potom snímky obrazovek Radimovi ke schválení.

@@ -71,6 +71,7 @@
 <ProjectReference Include="../Modules/Kalendar/RadimHub.Kalendar.csproj" />
 <ProjectReference Include="../Modules/Mastermind/RadimHub.Mastermind.csproj" />
 <ProjectReference Include="../Modules/Memoir/RadimHub.Memoir.csproj" />
+<ProjectReference Include="../Modules/Cookbook/RadimHub.Cookbook.csproj" />
 <ProjectReference Include="../Modules/ArchiveTool/RadimHub.ArchiveTool.csproj" />
 <ProjectReference Include="../Modules/Archivist/Archivist.Module/RadimHub.Archivist.csproj" />
 <ProjectReference Include="../Modules/PdfConverter/RadimHub.PdfConverter.csproj" />
@@ -98,6 +99,7 @@
 <EmbeddedResource Include="../Modules/XmlFeedExplorer/CHANGELOG.md" LogicalName="RadimHub.Changelog.Synapse" />
 <EmbeddedResource Include="../Modules/Kalendar/CHANGELOG.md" LogicalName="RadimHub.Changelog.Calendar" />
 <EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
+<EmbeddedResource Include="../Modules/Cookbook/CHANGELOG.md" LogicalName="RadimHub.Changelog.Cookbook" />
 <EmbeddedResource Include="../Modules/Mastermind/CHANGELOG.md" LogicalName="RadimHub.Changelog.Mastermind" />
 <EmbeddedResource Include="../Modules/Archivist/CHANGELOG.md" LogicalName="RadimHub.Changelog.Heritage" />
 <EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />

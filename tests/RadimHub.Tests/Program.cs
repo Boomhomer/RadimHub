@@ -341,6 +341,13 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots"), volume = Array.IndexOf(args, "--volume");
             ArchivistTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null, volume >= 0 ? Path.GetFullPath(args[volume + 1]) : null);
         }
+        else if (args.Contains("--cookbook"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            CookbookTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
         else if (args.Contains("--memoir"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
