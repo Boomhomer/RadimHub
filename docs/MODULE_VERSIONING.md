@@ -1,5 +1,8 @@
 # Nezávislé verzování
 
+**26. 12. 2026 · [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md)**
+- **Memoir (`RadimHub.Memoir`)** 0.1.1 → **0.2.0** (MINOR: strom blok, téma, podstránka, režimy Stránka a Nástěnka, formátování, checklisty, Zpět/Znovu; schéma souboru 2 a payload zálohy 2, schéma i payload 1 se dál čtou). Uložený plán automatických záloh s Memoirem je nutné jednou znovu uložit. Ostatní moduly i knihovny zůstávají beze změny verze.
+
 **26. 12. 2026 · [Společný katalog ikon (IK-B)](ICON_CATALOG_PLAN.md)**
 - **Controls (`RadimHub.Controls`)** 0.6.0 → **0.7.0** (MINOR: nový veřejný `IconCatalog` se 151 ikonami a `CatalogIconRenderer`; stávající ovládací prvky beze změny). Žádný modul katalog zatím nepoužívá. Ostatní moduly i knihovny zůstávají beze změny verze.
 
