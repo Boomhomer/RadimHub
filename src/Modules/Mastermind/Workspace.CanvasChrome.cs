@@ -224,7 +224,7 @@ internal sealed partial class Workspace
                 bool active = id == Document.SheetId;
                 var tab = new ToolActionButton(UiIcon.None, sheet.Name, $"List {sheet.Name}")
                 {
-                    Height = 26,
+                    Height = LogicalToDeviceUnits(26),
                     Active = active,
                     BackColor = t.Panel,
                     ForeColor = t.Text,
@@ -246,7 +246,7 @@ internal sealed partial class Workspace
             {
                 var addBtn = new ToolActionButton(UiIcon.Plus, "", "Přidat list")
                 {
-                    Height = 26, BackColor = t.Panel, ForeColor = t.Text, Accent = accent
+                    Height = LogicalToDeviceUnits(26), BackColor = t.Panel, ForeColor = t.Text, Accent = accent
                 };
                 tips.SetToolTip(addBtn, "Přidat nový list");
                 addBtn.Click += (_, _) => { Finish(); AddNewSheet(); };

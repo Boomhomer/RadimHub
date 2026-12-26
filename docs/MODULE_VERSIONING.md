@@ -1,5 +1,27 @@
 # Nezávislé verzování
 
+*Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
+
+**26. 12. 2026 · [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.7.1 → **0.7.2** (PATCH: rychlejší otevření modulu). Vzhled, formáty dat ani ostatní komponenty se nemění.
+
+**26. 12. 2026 · [Mastermind 0.7.1](MASTERMIND_0_7_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.7.0 → **0.7.1** (PATCH: nabídky Mapa a Motiv na liště editoru ukazují celý svůj obsah). Formáty dat ani ostatní komponenty se nemění.
+
+**26. 12. 2026 · [Mastermind 0.7.0](MASTERMIND_0_7_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.6.2 → **0.7.0** (MINOR: více otevřených map, zotavení každé mapy zvlášť, knihovna se skupinami, štítky, archivem, košem a hledáním v obsahu; schéma katalogu 2, starší katalog se převede a jeho kopie zůstane v `library-before-0.7.0`). Formát `.mmind` v6 a verze dat zálohy 1 se nemění. Shell 1.1.0 a ostatní moduly i knihovny zůstávají beze změny verze.
+
+**26. 12. 2026 · [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md)**
+- **Scribe (`RadimHub.PdfConverter`)** **0.1.0** (první vydání modulu pro převod PDF na obrázky; schéma nastavení 1 a payload zálohy 1).
+- **PdfProcessing (`RadimHub.PdfProcessing`)** **0.1.0** (první vydání knihovny nad PDFium).
+- **Shell (`RadimHub.Shell`)** 1.0.1 → **1.1.0** (MINOR: aktivní modul Scribe místo neaktivní karty, jeho komponenta v Backup V2 a přibalené changelogy). Ostatní moduly i knihovny zůstávají beze změny verze.
+
+**26. 12. 2026 · [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md)**
+- **Memoir (`RadimHub.Memoir`)** 0.1.1 → **0.2.0** (MINOR: strom blok, téma, podstránka, režimy Stránka a Nástěnka, formátování, checklisty, Zpět/Znovu; schéma souboru 2 a payload zálohy 2, schéma i payload 1 se dál čtou). Uložený plán automatických záloh s Memoirem je nutné jednou znovu uložit. Ostatní moduly i knihovny zůstávají beze změny verze.
+
+**26. 12. 2026 · [Společný katalog ikon (IK-B)](ICON_CATALOG_PLAN.md)**
+- **Controls (`RadimHub.Controls`)** 0.6.0 → **0.7.0** (MINOR: nový veřejný `IconCatalog` se 151 ikonami a `CatalogIconRenderer`; stávající ovládací prvky beze změny). Žádný modul katalog zatím nepoužívá. Ostatní moduly i knihovny zůstávají beze změny verze.
+
 **25. 12. 2026 · [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md)**
 Nezávislá záloha galerie (`HER-142-01`) + Continuous Gallery Viewer:
 - **Heritage (`RadimHub.Archivist`)** 1.4.1 → **1.5.0** (MINOR: nezávislá záloha a obnova galerie bez vazby na Backup V2, odstranění přepínače režimu a ručních katalogových záloh, read-only diagnostika stáří záloh, Continuous Gallery Viewer v `ImageViewerForm` a `MultiPageViewerDialog` s `Ctrl+šipkami` a pozadí přednačítáním).
@@ -108,7 +130,7 @@ Moduly a Shell mají vlastní CHANGELOG.md. API kontraktu má oddělené celé �
 ModuleApi.Version. Změna API vyžaduje kontrolu kompatibility všech modulů.
 
 Původní samostatný Rozcestník 1.8.0 není verze integrovaného modulu.
-Schéma Shell nastavení je 1. Datové formáty Prismu mají vlastní čísla nezávislá na verzi modulu 0.7.0: pracovní
+Schéma Shell nastavení je 1. Datové formáty Prismu mají vlastní čísla nezávislá na verzi modulu (stav při vydání 0.7.0): pracovní
 nastavení formát 2, payload profilu 2 (čte od 1), komponenta globální zálohy `imageconverter` payload 3 (čte od 1),
 manifest knihovny podkladů 1, balíček profilu s podklady 1 a pracovní seznam `worklist.json` formát 3 (od IC-E6;
 provozní data, není součástí standardní zálohy).
@@ -150,7 +172,7 @@ Stabilní veřejný povrch tvoří:
 - **PATCH** (`0.3.x`): oprava dokumentace, interní oprava v těle pomocné metody bez změny veřejného povrchu a bez změny chování volajících.
 - **MINOR** (`0.x.0`, po stabilizaci `1.x.0`): výhradně zpětně kompatibilní aditivní rozšíření podle § 2; všechny stávající moduly se musí přeložit a fungovat bez úprav.
 - **MAJOR** (`x.0.0` po 1.0): každá nekompatibilní změna veřejného kontraktu; vyžaduje současné zvýšení `ModuleApi.Version` a samostatné schválení uživatele.
-- **Stabilizace `1.0.0`:** přechod `RadimHub.Contracts` na `1.0.0` podléhá samostatnému rozhodnutí při finálním vydání Shell 1.0.0; samotné zapsání těchto pravidel verzi `RadimHub.Contracts` nemění.
+- **Stabilizace `1.0.0`:** při vydání Shell 1.0.0 (25. 12. 2026) zůstaly `RadimHub.Contracts` na `0.3.0`, protože se kontrakt nezměnil. Přechod na `1.0.0` vyžaduje samostatné rozhodnutí.
 
 ### 4. Kdy zvýšit `ModuleApi.Version` a chování `ModuleHost` při neshodě
 - `ModuleApi.Version` se zvyšuje (`1 → 2`) **pouze tehdy**, když se změní povinný kontrakt `IModule` nebo chování životního cyklu tak, že starší modul nelze bezpečně hostovat beze změny.

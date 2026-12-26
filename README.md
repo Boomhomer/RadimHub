@@ -3,22 +3,24 @@
 Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
 Aplikace se zobrazuje jako **RadimNexus**; repozitář, projekty, `RadimHub.Shell.exe`,
 ID modulů a datové složky si ponechávají [původní technické názvy](docs/RADIMNEXUS.md).
-Historie verzí komponent je v [přehledu verzování](docs/MODULE_VERSIONING.md);
+Úplná historie verzí je v souborech `CHANGELOG.md` jednotlivých komponent, významná vydání a pravidla
+shrnuje [přehled verzování](docs/MODULE_VERSIONING.md);
 zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.0.1 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.1.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
-| Memoir | `Memoir` | 0.1.1 | Poznámkové bloky, stránky a barevné lístky |
-| Mastermind | `Mastermind` | 0.6.2 | Myšlenkové mapy a diagramy |
+| Memoir | `Memoir` | 0.2.0 | Poznámkové bloky, stránky a barevné lístky |
+| Mastermind | `Mastermind` | 0.7.2 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.0.1 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
+| Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
 
-Karty Scribe, AddressBook a MyCookbook na Domů jsou zatím neaktivní, označené
+Karty AddressBook a MyCookbook na Domů jsou zatím neaktivní, označené
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
 [centrální index](docs/INDEX.md).
 
@@ -53,14 +55,16 @@ událostmi. Zobrazuje týden vedle dne s hodinovou osou nebo celý měsíc, hled
 v názvech i podrobnostech a kopíruje týden. Data ukládá do jediného souboru `calendar.json`.
 [Návod, zadání a stav](docs/KALENDAR.md)
 
-**Memoir** ukládá poznámkové bloky, stránky, textové bloky a barevné lístky
-s jednoduchým formátováním, hledáním a automatickým ukládáním. Připnuté poznámky
-lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMOIR_RH079.md)
+**Memoir** ukládá poznámkové bloky, témata a podstránky s textem, checklisty
+a barevnými lístky, s formátováním, hledáním a automatickým ukládáním. Připnuté
+poznámky lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMOIR_0_2_0_PLAN.md)
 
 **Mastermind** kreslí myšlenkové mapy a diagramy v sedmi strukturách včetně časové osy,
 Ishikawy a radiálního diagramu. Uzly mohou nést štítky, průběh, poznámky, odkazy a přílohy;
-k dispozici jsou motivy, ikony, šablony a export do PNG a PDF. Mapy ukládá ve formátu `.mmind`.
-[Zadání](docs/MASTERMIND_RH065.md), [styly a šablony](docs/MASTERMIND_0_6_0_PLAN.md)
+k dispozici jsou motivy, ikony, šablony a export do PNG a PDF. Najednou lze otevřít až 8 map,
+knihovna má skupiny, štítky, archiv, koš a hledání v obsahu. Mapy ukládá ve formátu `.mmind`.
+[Zadání](docs/MASTERMIND_RH065.md), [styly a šablony](docs/MASTERMIND_0_6_0_PLAN.md),
+[plán a vydání 0.7](docs/MASTERMIND_0_7_0_PLAN.md)
 
 **Singularity** komprimuje, rozbaluje, prohlíží a ověřuje archivy ZIP a ZIP64 (Store a Deflate)
 nad vlastním enginem `src/RadimHub.ArchiveProcessing`. Čte z místních svazků včetně výměnných
@@ -71,12 +75,16 @@ vícestránkových brožur, leporel a knih. Nabízí galerii, kolekce, seznam hl
 statistiky, mapu a tisk. Původní obrázky zůstávají ve složce uživatele a zálohují
 se samostatně přímo v Heritage. [Plán a vydání 1.5](docs/HERITAGE_1_5_0_PLAN.md)
 
+**Scribe** převádí dávky PDF na obrázky JPEG, každou stránku zvlášť. Má vestavěný profil
+Energetické štítky (200 DPI, kvalita 90) a vlastní profily. Výsledky ukládá do nové složky
+se záznamem dávky, zdrojová PDF nemění. [Plán a vydání 0.1](docs/SCRIBE_0_1_0_PLAN.md)
+
 ## Data, zálohy a obnova
 Data jsou ve výchozím stavu v `%LOCALAPPDATA%\RadimHub`, pouze Pathfinder používá původní
 `%LOCALAPPDATA%\Rozcestnik`. Umístění a formáty popisuje [vlastnictví dat](docs/DATA_STORAGE.md).
 Zálohy ve formátu `.rhbackup` a obnovu najdete v Nastavení › Zálohování a údržba;
 automatické zálohy je potřeba zapnout. Zálohy neobsahují zdrojové a převedené obrázky
-Prismu, archivy Singularity, externí soubory `.mmind` ani původní obrázky Heritage.
+Prismu, PDF a obrázky Scribe, archivy Singularity, externí soubory `.mmind` ani původní obrázky Heritage.
 Data Synapse zahrnuje jen ruční záloha. Potíže řeší [provozní postupy](docs/RECOVERY_OPERATIONS.md).
 
 ## Spuštění
@@ -147,8 +155,8 @@ Ctrl+1 až Ctrl+9 je vybírají (Ctrl+1 je Domů) a Ctrl+W zavře aktivní.
 Ctrl+Alt+mezerník vyvolá Pathfinder.
 
 Nastavení mění motiv, rozložení Domů, chování okna a systémové oblasti a zálohování;
-geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent
-a historii změn. Běžící úlohy zobrazuje přehled Stav a úlohy RadimNexusu.
+geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze modulů
+a systémových součástí a historii změn. Běžící úlohy zobrazuje přehled Stav a úlohy RadimNexusu.
 
 Prism přijímá místní soubory a složky také přetažením a zdrojové soubory
 při konverzi nemění. Zrušení dávky čeká na skutečný konec práce. Chybné položky lze filtrovat
@@ -161,8 +169,8 @@ ruční ověření; UI ji automaticky neopakuje. Podrobnosti uvádí
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,
 `src/Shared/{Controls,VisualIdentity}`,
-`src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar,Memoir,Mastermind,ArchiveTool,Archivist}`,
+`src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar,Memoir,Mastermind,ArchiveTool,Archivist,PdfConverter}`,
 úložiště, profily a zálohy `src/RadimHub.{Storage,Profiles,Backup,Restore,Integration}`,
-knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds,ArchiveProcessing}`,
+knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds,ArchiveProcessing,PdfProcessing}`,
 izolovaný proces `src/RadimHub.XmlWorker`, testy v `tests/`, dále `docs`, `tools`, `migration` a `assets`.
 Viz dokumentace architektury, verzování, úložiště a roadmapy v `docs`.

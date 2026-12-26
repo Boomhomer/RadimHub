@@ -4,7 +4,7 @@ Dokument popisuje aktuální architekturu platformy RadimNexus (stav po moderniz
 
 ## Zobrazovaná identita a registrované moduly
 
-Uživatel vidí aplikaci jako **RadimNexus** a jejích **8 vydaných modulů** pod zobrazovanými názvy (`ModuleInfo.Name`), zatímco technické názvy projektů, assembly, namespace, ID modulů, komponent záloh a datových složek zůstávají stabilní (`RadimHub.*`):
+Uživatel vidí aplikaci jako **RadimNexus** a jejích **9 vydaných modulů** pod zobrazovanými názvy (`ModuleInfo.Name`), zatímco technické názvy projektů, assembly, namespace, ID modulů, komponent záloh a datových složek zůstávají stabilní (`RadimHub.*`):
 
 | Zobrazovaný název | Technické ID modulu | Projekt | Hlavní role |
 | --- | --- | --- | --- |
@@ -16,14 +16,15 @@ Uživatel vidí aplikaci jako **RadimNexus** a jejích **8 vydaných modulů** p
 | **Mastermind** | `Mastermind` | `RadimHub.Mastermind` | Myšlenkové mapy, diagramy, obsah uzlů, styly a šablony |
 | **Singularity** | `ArchiveTool` | `RadimHub.ArchiveTool` | Nativní ZIP/ZIP64 komprese, extrakce, prohlížení a ověření |
 | **Heritage** | `Archivist` | `RadimHub.Archivist` | Katalog pohlednic a dokumentů, vícestránkové dokumenty, mapy, tisk, záloha médií R4 |
+| **Scribe** | `PdfConverter` | `RadimHub.PdfConverter` | Dávkový převod PDF na obrázky JPEG, profily, záznam dávky |
 
-Budoucí schválené moduly (`Scribe`, `AddressBook`, `MyCookbook`) jsou pouze neaktivní prezentační placeholdery `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
+Budoucí schválené moduly (`AddressBook`, `MyCookbook`) jsou pouze neaktivní prezentační placeholdery `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
 
 ## Projektové závislosti (skutečný stav `ProjectReference` v `src/`)
 
 | Projekt | Odkazuje na |
 | --- | --- |
-| **RadimHub.Shell** | `Contracts`, `Controls`, `Core`, `Profiles`, `Backup`, `Restore`, `Integration`, `ImageProcessing`, `ImageDownloading`, `ArchiveProcessing`, `Archivist.Data`, všech 8 modulů (`Rozcestnik.Module`, `ImageConverter.Module`, `XmlFeedExplorer`, `Kalendar`, `Memoir`, `Mastermind`, `ArchiveTool`, `Archivist.Module`). `XmlWorker` jako sestavovací reference (samostatný `win-x64` EXE bez assembly reference). |
+| **RadimHub.Shell** | `Contracts`, `Controls`, `Core`, `Profiles`, `Backup`, `Restore`, `Integration`, `ImageProcessing`, `ImageDownloading`, `ArchiveProcessing`, `Archivist.Data`, všech 9 modulů (`Rozcestnik.Module`, `ImageConverter.Module`, `XmlFeedExplorer`, `Kalendar`, `Memoir`, `Mastermind`, `ArchiveTool`, `Archivist.Module`, `PdfConverter`). `XmlWorker` jako sestavovací reference (samostatný `win-x64` EXE bez assembly reference). |
 | **RadimHub.Integration** | `Core`, `Profiles`, `Restore` |
 | **RadimHub.Core** | `Contracts`, `Storage` |
 | **RadimHub.Restore** | `Storage`, `Backup` |
@@ -31,6 +32,7 @@ Budoucí schválené moduly (`Scribe`, `AddressBook`, `MyCookbook`) jsou pouze n
 | **RadimHub.Profiles** | `Storage` |
 | **Storage, Contracts, Controls, FileNaming, ImageProcessing, XmlProcessing, ArchiveProcessing** | žádné jiné projekty RadimHubu |
 | **RadimHub.ImageDownloading** | `ImageProcessing`, `FileNaming` |
+| **RadimHub.PdfProcessing** | `ImageProcessing` |
 | **RadimHub.XmlFeeds** | `XmlProcessing` |
 | **RadimHub.XmlWorker** | `XmlProcessing` |
 | **Rozcestnik.Module** | `Contracts`, `Controls`, `Storage`, `Backup`, `Restore` |
@@ -40,15 +42,17 @@ Budoucí schválené moduly (`Scribe`, `AddressBook`, `MyCookbook`) jsou pouze n
 | **RadimHub.Memoir** | `Contracts`, `Controls`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.Mastermind** | `Contracts`, `Controls`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.ArchiveTool** | `Contracts`, `Controls`, `ArchiveProcessing`, `Storage`, `Profiles`, `Backup`, `Restore` |
+| **RadimHub.PdfConverter** | `Contracts`, `Controls`, `PdfProcessing`, `Storage`, `Profiles`, `Backup`, `Restore` |
 | **RadimHub.Archivist.Data** | `ImageProcessing`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.Archivist (Module)** | `Contracts`, `Controls`, `Archivist.Data`, `Storage`, `Backup`, `Restore` |
 
 ### Architektonické hranice
 - Moduly neodkazují na `Shell`, `Core`, `Integration` ani na jiné moduly.
-- Sdílené knihovny bez WinForms (`Storage`, `Profiles`, `Backup`, `Restore`, `ImageProcessing`, `ArchiveProcessing`, `FileNaming`, `XmlProcessing`, `XmlFeeds`, `ImageDownloading`) nesmějí zavádět závislost na UI ani na Shellu.
+- Sdílené knihovny bez WinForms (`Storage`, `Profiles`, `Backup`, `Restore`, `ImageProcessing`, `ArchiveProcessing`, `PdfProcessing`, `FileNaming`, `XmlProcessing`, `XmlFeeds`, `ImageDownloading`) nesmějí zavádět závislost na UI ani na Shellu.
 - `Integration` skládá `RecoveryLifecycle` a používá ji výhradně `Shell`.
 - `Restore` odkazuje na `Backup` kvůli formátu zálohy; `Backup` nezná `Restore`.
 - `RadimHub.ImageProcessing` poskytuje společný procesový inicializátor `ImageRuntime.EnsureInitialized()` pro `Magick.NET-Q8-x64` (`policymap`, `ResourceLimits` na strop `40 000 × 40 000 px`, `Thread = 1`, `map = 0`, allowlist kodeků `{JPEG,PNG,WEBP,HEIC,HEIF,AVIF,TIFF,BMP,BMP3,GIF}`), který sdílejí **Prism**, **Heritage** (`ArchivistImageService`, `OsmMapTileService`) i **Synapse** (`ImageDownloading`). Každý modul si nad ním drží vlastní aplikační limity (Prism `32 768 px`, Heritage `40 000 px`, Synapse `16 384 px`).
+- `RadimHub.PdfProcessing` vykresluje PDF knihovnou PDFium (`pdfium.dll`, Windows x64) přímo v procesu aplikace a stránky ukládá přes `ImageProcessing`. V paměti drží nejvýše dvě stránky, limit jedné bitmapy je 512 MiB. Licence jsou v `ThirdPartyNotices/PDFium`.
 
 ## Moduly, líná inicializace a životní cyklus
 
@@ -61,7 +65,7 @@ Budoucí schválené moduly (`Scribe`, `AddressBook`, `MyCookbook`) jsou pouze n
 ## Úlohy na pozadí (`TaskService`) a centrální přehled
 
 - `TaskService` (`RadimHub.Core`) eviduje běžící i nedávné dokončené/zrušené/chybné úlohy pod zámkem s atomickým revizním čítačem `Version`.
-- Moduly s bodem potvrzení (Prism `ImageBatchTaskService`, Singularity `ArchiveToolWorkspace`, Backup V2 / Restore, Settings) používají `ITaskService.StartTracked` vracející přesný `WorkResult` (`Completed` / `Canceled` / `Failed`), takže pozdní zrušení po již publikovaném výstupu nikdy neoznačí úspěšný zápis jako zrušený.
+- Moduly s bodem potvrzení (Prism `ImageBatchTaskService`, Singularity `ArchiveToolWorkspace`, Scribe `ScribeWorkspace`, Backup V2 / Restore, Settings) používají `ITaskService.StartTracked` vracející přesný `WorkResult` (`Completed` / `Canceled` / `Failed`), takže pozdní zrušení po již publikovaném výstupu nikdy neoznačí úspěšný zápis jako zrušený.
 - `MainForm.RefreshStatus()` a `HubStatusBar.SetStatus()` porovnávají revizní podpis (`TaskService.Version`, přilnavou zprávu, záložky) – v klidu způsobují **0 překreslení a 0 přepočtů layoutu** stavové lišty.
 - **Živý přehled úloh (`TasksDialog`):** jednotný dialog dostupný ze stavové lišty, hlavičky, Domů, InfoCenter, System Tray i dialogu zavření záložky. Zobrazuje aktivní i nedávné úlohy, plný neuseknutý text chyb a umožňuje bezpečné zrušení zrušitelných úloh; kritické zápisy (`Backup V2` / `RecoveryLifecycle`) nelze nuceně přerušit.
 

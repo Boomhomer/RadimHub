@@ -4,7 +4,7 @@ using RadimHub.Restore;
 
 namespace RadimHub.Mastermind;
 
-internal sealed class ManagedMaps(string directory)
+internal sealed partial class ManagedMaps(string directory)
 {
     internal const string Catalogue = "library.json";
     internal const string LibraryPack = "library.mmpack";
@@ -439,7 +439,7 @@ internal sealed class ManagedMaps(string directory)
         }
         else
         {
-            library.Write(LibraryFile, Parent);
+            WriteCatalogue(library);
             if (File.Exists(LibraryPackFile)) File.Delete(LibraryPackFile);
         }
     }
@@ -462,6 +462,7 @@ internal sealed class ManagedMaps(string directory)
     {
         byte[] libBytes = library.SerializeValidatedBytes();
         LocalStoragePath.Require(LibraryPackFile);
+        PreserveOriginalCatalogue();
         string temp = Path.Combine(Parent, $"{Guid.NewGuid():N}.mmpack.tmp");
         LocalStoragePath.Require(temp);
         bool created = false;
@@ -593,7 +594,7 @@ internal sealed class ManagedMaps(string directory)
         }
         else
         {
-            next.Write(LibraryFile, Parent);
+            WriteCatalogue(next);
             if (File.Exists(LibraryPackFile)) File.Delete(LibraryPackFile);
         }
         return next;
@@ -671,7 +672,7 @@ internal sealed class ManagedMaps(string directory)
         }
         else
         {
-            next.Write(LibraryFile, Parent);
+            WriteCatalogue(next);
             if (File.Exists(LibraryPackFile)) File.Delete(LibraryPackFile);
         }
         return next;
@@ -716,6 +717,6 @@ internal sealed class ManagedMaps(string directory)
             throw new InvalidDataException("Ve spravované složce použijte 1 až 60 písmen bez diakritiky, číslic nebo pomlček. Název začněte písmenem nebo číslicí.");
         EnsureStore();
         if (!File.Exists(path) && Directory.EnumerateFiles(Folder, "*.mmind").Count() >= MapLimit)
-            throw new InvalidDataException($"Spravovaná složka pojme {MapLimit} map. Zvolte soubor mimo ni nebo uvolněte místo.");
+            throw new InvalidDataException(FullMessage);
     }
 }

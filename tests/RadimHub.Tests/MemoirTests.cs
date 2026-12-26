@@ -30,6 +30,7 @@ internal static partial class RadimNexusTests
         run("MEM-01C: Shell – Memoir card in Organizace a plánování, tab keeps its page, close saves, version from csproj", MemoirShell);
         if (screenshots is not null) run("MEM-01D: capture Memoir and Home in both themes and two window sizes", () => MemoirShots(screenshots));
         RegisterMemoirHome(run, screenshots);
+        RegisterMemoirEditor(run, screenshots);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------
@@ -78,7 +79,7 @@ internal static partial class RadimNexusTests
         foreach (var (content, expected) in new (string, string)[]
         {
             ("{ broken", "poškozený"),
-            ("{\"schema\":2,\"notebooks\":[]}", "novější formát"),
+            ("{\"schema\":3,\"notebooks\":[]}", "novější formát"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"A\",\"pages\":[]}]}", "poškozený"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"" + Guid.NewGuid() + "\",\"name\":\"A\",\"pages\":[{\"id\":\"" + Guid.NewGuid() +
                 "\",\"title\":\"P\",\"modified\":\"2026-12-14T10:00:00+01:00\",\"notes\":[{\"id\":\"" + Guid.NewGuid() +
@@ -207,9 +208,9 @@ internal static partial class RadimNexusTests
 
         // Rename by F2, move the page to the other notebook, it keeps its notes and IDs.
         Guid pageId = f.Workspace.CurrentPage!.Id, noteId = note.Note.Id;
-        f.Workspace.PageList.Focus();
+        f.Workspace.Tree.Focus();
         f.Answers.Enqueue("Nákupy na víkend");
-        SendMessage(f.Workspace.PageList.Handle, 0x100, (nint)Keys.F2, 0); UiEvents();
+        SendMessage(f.Workspace.Tree.Handle, 0x100, (nint)Keys.F2, 0); UiEvents();
         Check(f.Workspace.CurrentPage.Title == "Nákupy na víkend", "F2 rename");
         f.Workspace.MovePage(document.Notebooks[0]);
         Check(f.Workspace.CurrentNotebook == document.Notebooks[0] && f.Workspace.CurrentPage.Id == pageId &&
@@ -218,11 +219,11 @@ internal static partial class RadimNexusTests
 
         // Deleting asks; a refusal keeps everything.
         f.ConfirmAnswer = false;
-        f.Workspace.PageList.Focus();
-        SendMessage(f.Workspace.PageList.Handle, 0x100, (nint)Keys.Delete, 0); UiEvents();
+        f.Workspace.Tree.Focus();
+        SendMessage(f.Workspace.Tree.Handle, 0x100, (nint)Keys.Delete, 0); UiEvents();
         Check(f.Confirmations.Count == 1 && document.Notebooks[0].Pages.Any(p => p.Id == pageId), "Refused page delete removed it");
         f.ConfirmAnswer = true;
-        SendMessage(f.Workspace.PageList.Handle, 0x100, (nint)Keys.Delete, 0); UiEvents();
+        SendMessage(f.Workspace.Tree.Handle, 0x100, (nint)Keys.Delete, 0); UiEvents();
         Check(document.Notebooks[0].Pages.All(p => p.Id != pageId) && f.Workspace.CurrentPage?.Title == "Nová stránka", "Page delete");
         f.Workspace.SelectNotebook(document.Notebooks[1]);
         var menu = (ContextMenuStrip)typeof(MemoirWorkspace).GetField("_notebookMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(f.Workspace)!;
@@ -231,7 +232,7 @@ internal static partial class RadimNexusTests
         f.Answers.Enqueue("Práce a projekty");
         menu.Items["MemoirRenameNotebook"]!.PerformClick(); UiEvents();
         Check(document.Notebooks[0].Name == "Práce a projekty" &&
-            Descendants(f.Window).OfType<RadimHub.Controls.ModuleNavigationItem>().Single().Text == "Práce a projekty", "Notebook rename");
+            f.Workspace.Tree.Nodes.Cast<TreeNode>().Single().Text == "Práce a projekty", "Notebook rename");
 
         f.Restart();
         MemoirDocument reloaded = f.Workspace.Document;
@@ -242,18 +243,19 @@ internal static partial class RadimNexusTests
     {
         using var f = new MemoirFixture();
         f.Answers.Enqueue("Deník"); f.Click("MemoirAddNotebook");
+        f.Click("MemoirModeBoard");
         NoteBlock text = f.Workspace.AddNote(NoteKind.Text)!;
         Type(text.Editor, "Důležité: zavolat");
         text.TitleBox.Text = "Úkoly"; UiEvents();
         text.Editor.Select(0, 9);
-        f.Click("MemoirBold");
+        text.ToggleStyle(FontStyle.Bold);
         text.Editor.Select(10, 7);
         SendMessage(text.Editor.Handle, 0x100, (nint)Keys.ControlKey, 0);
         text.ToggleStyle(FontStyle.Italic);
         text.Editor.Select(text.Editor.TextLength, 0);
         Type(text.Editor, "\nmléko\nchléb");
         text.Editor.Select(text.Editor.Text.IndexOf("mléko", StringComparison.Ordinal), 11);
-        f.Click("MemoirBullets");
+        text.ToggleBullet();
         NoteBlock sticky = f.Workspace.AddNote(NoteKind.Sticky)!;
         Type(sticky.Editor, "Lístek na lednici");
         f.Workspace.SetColor(sticky, "blue");
@@ -296,13 +298,9 @@ internal static partial class RadimNexusTests
         f.Workspace.ApplyTheme(true); UiEvents();
         Check(!f.Workspace.Dirty, "Theme change marked notes changed");
 
-        // Deleting a note with text asks first.
-        f.ConfirmAnswer = false;
+        // Deleting a note does not ask, it can be taken back.
         f.Workspace.DeleteNote(stickyAgain);
-        Check(f.Workspace.Blocks.Count == 2, "Refused note delete removed it");
-        f.ConfirmAnswer = true;
-        f.Workspace.DeleteNote(stickyAgain);
-        Check(f.Workspace.Blocks.Count == 1 && f.Workspace.CurrentPage.Notes.Count == 1, "Note delete");
+        Check(f.Confirmations.Count == 0 && f.Workspace.Blocks.Count == 1 && f.Workspace.CurrentPage.Notes.Count == 1, "Note delete");
         // Paste inserts text only.
         Clipboard.SetText("vložený text");
         again.Editor.Select(again.Editor.TextLength, 0);
@@ -333,7 +331,7 @@ internal static partial class RadimNexusTests
         MemoirPage second = f.Workspace.CurrentPage!;
         NoteBlock other = f.Workspace.AddNote(NoteKind.Sticky)!;
         Type(other.Editor, "Před přepnutím");
-        f.Workspace.PageList.SelectedIndex = 0; UiEvents();
+        f.Workspace.OpenPage(f.Workspace.CurrentNotebook!.Pages[0]); UiEvents();
         Check(!f.Workspace.Dirty && File.ReadAllText(file).Contains("Před přepnutím", StringComparison.Ordinal), "Page change did not save");
 
         // A failing disk: nothing is claimed saved, the edit stays, the next attempt succeeds.

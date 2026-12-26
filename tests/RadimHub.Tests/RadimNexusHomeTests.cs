@@ -270,12 +270,17 @@ internal static partial class RadimNexusTests
                         "Clock not in the bottom right corner at " + state);
                     Control[] cards = [.. home.Cards, .. home.PlannedCards];
                     Check(home.Cards.All(card => card.Top > section.Bottom) &&
-                        home.PlannedCards[0].Top > home.Cards[1].Bottom && home.PlannedCards[1].Top > home.Cards[3].Bottom, "Section order at " + state);
+                        // AddressBook closes the group of Calendar; the group of MyCookbook follows it below or, when it fits, on the right.
+                        home.PlannedCards[0].Top > home.Cards[3].Bottom && home.PlannedCards[0].Left == home.Cards[2].Left &&
+                        (home.PlannedCards[1].Top > home.PlannedCards[0].Bottom || home.PlannedCards[1].Left >= home.Cards[3].Right), "Section order at " + state);
                     foreach (Control card in cards)
                         Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
                     Check(columns == (width == 520 ? 1 : width >= 1400 ? 4 : 2) && home.Columns == columns, $"{columns} columns at {state}");
-                    Check(home.PlannedCards[0].Left == home.Cards[0].Left, "Placeholders left the grid at " + state);
+                    // A placeholder follows the active cards of its group, so it may start in any column of the grid.
+                    double step = home.Cards[0].Width + home.Adaptive.Gap * scale;
+                    Check(home.PlannedCards.All(card => Math.Abs((card.Left - home.Cards[0].Left) / step - Math.Round((card.Left - home.Cards[0].Left) / step)) * step <= columns),
+                        "Placeholders left the grid at " + state);
                     Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f &&
                         (columns == 1 || Math.Abs(home.Cards[1].Left - home.Cards[0].Right - home.Adaptive.Gap * scale) <= 1),
                         "Fonts or gaps not scaled at " + state);

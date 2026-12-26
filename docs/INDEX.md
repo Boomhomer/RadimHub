@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Aktualizace Heritage 1.5.0 / Shell 1.0.1 · 25. 12. 2026. Aktuální vydání: **Shell 1.0.1** s **Heritage 1.5.0** (Data 1.4.0), Singularity 1.0.1, Mastermindem 0.6.2, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem 0.1.1.
+Aktualizace Mastermind 0.7.2 · 26. 12. 2026. Aktuální vydání: **Shell 1.1.0** se **Scribe 0.1.0**, Heritage 1.5.0 (Data 1.4.0), Singularity 1.0.1, Mastermindem **0.7.2**, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem 0.2.0.
 
 ## Začni zde
 
@@ -12,24 +12,25 @@ Aktualizace Heritage 1.5.0 / Shell 1.0.1 · 25. 12. 2026. Aktuální vydání: *
 
 ## Aktuální vývoj a autoritativní zdroje
 
-| Projekt | Stav při vytvoření indexu | Zdroj |
+| Projekt | Aktuální stav | Zdroj |
 | --- | --- | --- |
-| Nastavení a Domů SET-A až SET-F | SET-A až SET-F hotovo na `feature/settings-modernization`, kandidát čeká na schválení (SET-01 až SET-12, RH-080). | [Zadání a stav předání](SETTINGS_MODERNIZATION.md) |
-| Pathfinder | Vydáno 1.17.0 (15. 12. 2026) s Controls 0.5.0, PF-A až PF-D sloučeny do `main`. Další na řadě Scribe. | [Rozsah a předání](PATHFINDER_MODERNIZATION.md) |
+| Nastavení a Domů SET-A až SET-F | **Vydáno 16. 12. 2026** (SET-01 až SET-12, RH-080) se Shellem 0.12.0, Controls 0.6.0 a Backup 2.1.0, sloučeno do `main`. | [Zadání a stav předání](SETTINGS_MODERNIZATION.md) |
+| Pathfinder | Vydáno 1.17.0 (15. 12. 2026, PF-A až PF-D) s Controls 0.5.0 a patch **1.17.1** (16. 12. 2026), sloučeno do `main`. | [Rozsah a předání](PATHFINDER_MODERNIZATION.md) |
 | System Tray RH-071 | Vydáno 14. 12. 2026 včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. | [Rozsah, ověření a předání](SYSTEM_TRAY_RH071.md) |
 | ADX RH-072 | Vydáno 13. 12. 2026 včetně RH-061 a RH-069. Shell 0.8.0, Core 0.4.0, Integration 1.3.0. | [Rozsah](ADAPTIVE_DESKTOP_EXPERIENCE.md), [Domů](ADX_01.md), [InfoCenter](ADX_02.md), [vydání a ověření](ADX_03.md) |
-| Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`; aktuální patch 0.1.1 (artwork). Rozsah 0.2.0 schválen 25. 12. 2026, plány 0.3.0–0.5.0 připraveny, implementace nezahájena. | [0.2.0 Editor](MEMOIR_0_2_0_PLAN.md), [0.3.0 Rich Content](MEMOIR_0_3_0_PLAN.md), [0.4.0 Knowledge](MEMOIR_0_4_0_PLAN.md), [0.5.0 Calendar](MEMOIR_0_5_0_PLAN.md), [etapa RH-079](MEMOIR_RH079.md) |
+| Memoir RH-079 | MEM-01 (vč. oprav ADX-F04 a ADX-F05), MEM-02 (připnuté poznámky na Domů, Backup V2) a MEM-03 (dokončení) hotovo; **vydáno 14. 12. 2026** jako Memoir 0.1.0 se Shell 0.9.0, Core 0.5.0, Integration 1.3.1 a Backup 1.3.1, sloučeno do `main`; patch 0.1.1 (artwork). **Memoir 0.2.0 (MEM-EW) vydán 26. 12. 2026** a sloučen do `main`; oprava 0.2.1 schválena, plány 0.4.0–0.6.0 připraveny, implementace nezahájena. | [0.2.0 Editor](MEMOIR_0_2_0_PLAN.md), [0.2.1 opravy](MEMOIR_0_2_1_PLAN.md), [0.4.0 Rich Content](MEMOIR_0_4_0_PLAN.md), [0.5.0 Knowledge](MEMOIR_0_5_0_PLAN.md), [0.6.0 Calendar](MEMOIR_0_6_0_PLAN.md), [etapa RH-079](MEMOIR_RH079.md) |
 | Calendar CAL-EVT | Vydáno 17. 12. 2026 včetně R02. Přímá manipulace a opakování zůstávají v roadmapě. | [Etapa](CALENDAR_CAL_EVT.md), [návod a migrace](KALENDAR.md#návod) |
 | Calendar RH-077 | Dokončen; vydání 0.5.0 schváleno s odloženou kvalifikací fyzického DPI a čtečky. | [Etapa a kvalifikace](CALENDAR_RH077.md), [uživatelský návod](KALENDAR.md) |
 | Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
 | Backup V2 | Vydán v Nastavení (ACTIVATE-RELEASE). SPB-V2-CLEANUP (V2 jako jediný systém záloh, varianta A) **vydán 14. 12. 2026** se Shell 0.10.0, Backup 2.0.0, Integration 2.0.0 a Calendar 0.6.1, sloučen do `main`. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md), [CLEANUP](SPB_V2_CLEANUP.md), [provozní postupy](RECOVERY_OPERATIONS.md) |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) dokončeny a sloučeny do `main` (25. 12. 2026). Rozsah další etapy 0.7.0 schválen 25. 12. 2026, implementace nezahájena; plány 0.7.0–0.9.0 připraveny. | [Advanced Diagrams & Visual Design 0.9.0](MASTERMIND_0_9_0_PLAN.md), [Data Exchange & Print 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Document Management 0.7.0](MASTERMIND_0_7_0_PLAN.md), [Review Fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [Graphics & Styles 0.6.0](MASTERMIND_0_6_0_PLAN.md), [Node Content 0.5.0](MASTERMIND_NODE_CONTENT.md), [Diagram Structures 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md), [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md) |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) dokončeny a sloučeny do `main` (25. 12. 2026). **Vydáno 0.7.0 (26. 12. 2026, MM-DM) a opravy 0.7.1 (nabídky lišty) a 0.7.2 (rychlejší otevření) z téhož dne** – více otevřených map, knihovna se skupinami, štítky, archivem, košem a hledáním v obsahu; sloučeno do `main`. Plány 0.8.0 a 0.9.0 připraveny. | [Advanced Diagrams & Visual Design 0.9.0](MASTERMIND_0_9_0_PLAN.md), [Data Exchange & Print 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Document Management 0.7.0](MASTERMIND_0_7_0_PLAN.md), [Review Fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [Graphics & Styles 0.6.0](MASTERMIND_0_6_0_PLAN.md), [Node Content 0.5.0](MASTERMIND_NODE_CONTENT.md), [Diagram Structures 0.4.0](MASTERMIND_DIAGRAM_STRUCTURES.md), [Graphic Objects 0.3.0](MASTERMIND_GRAPHIC_OBJECTS.md), [Modernizace RH-081](MASTERMIND_MODERNIZATION.md), [specifikace RH-065](MASTERMIND_RH065.md) |
 | Singularity | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 (Store & Deflate), `StartTracked` a bezpečný shutdown se Shellem 1.0.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. | [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno do `artifacts/current`. Identifikátor, složka dat a formáty zůstávají `Archivist`. | [Plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [Plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [Plán 1.3](HERITAGE_1_3_0_PLAN.md), [Plán a vydání 1.2](HERITAGE_1_2_0_PLAN.md), [Prezentační detail](HERITAGE_DETAIL_DESIGN.md), [Modernizace Heritage 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [Vydání a mapování názvu](ARCHIVIST_AR09.md), [provoz a obnova](RECOVERY_OPERATIONS.md#katalogy-heritage), [parita](../migration/archivist/PARITY.md), [plán](ARCHIVIST_ROADMAP.md), [audit](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
-| Scribe | Plán 0.1.0 (PDF → obrázky, RH-007 a RH-008) připraven 25. 12. 2026; schválen jen prototyp PDF-A, implementace nezahájena. | [Plán 0.1.0](SCRIBE_0_1_0_PLAN.md) |
-| MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
+| Scribe | **Vydáno 0.1.0 (26. 12. 2026)** – převod PDF na obrázky (RH-007 a RH-008) se Shellem 1.1.0 a `RadimHub.PdfProcessing` 0.1.0, sloučeno do `main`. | [Plán a vydání 0.1.0](SCRIBE_0_1_0_PLAN.md) |
+| Cookbook (dříve MyCookbook) | Neaktivní karta dokončena; audit původní aplikace hotov, plán 0.1.0 a artwork schváleny 26. 12. 2026. Kód nezahájen, první blok CB-A čeká na pokyn; potřebné ikony už katalog obsahuje. | [Plán 0.1.0](COOKBOOK_0_1_0_PLAN.md), [artwork](COOKBOOK_ARTWORK.md) |
+| Společný katalog ikon | IK-A, IK-B a IK-D hotové, 151 ikon v Controls 0.7.0, sloučeno do `main` 26. 12. 2026. Žádný modul ho zatím nepoužívá. IK-C (Mastermind) už na nic nečeká, vyžaduje nový souhlas. | [Plán a stav](ICON_CATALOG_PLAN.md), [data](ICON_CATALOG_DATA.md) |
 
-**Po vydání System Tray následuje modernizace Pathfinderu, potom Scribe. Vývoj Scribe nebyl zahájen.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
+**Žádná etapa není rozpracovaná.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
 ## Správa dokumentace
 
@@ -52,6 +53,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [DATA_STORAGE](DATA_STORAGE.md)
 - [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
 - [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) — sdílené tovární SVG podklady, návrh a integrační pravidla
+- [ICON_CATALOG_PLAN](ICON_CATALOG_PLAN.md) — společný katalog ikon pro všechny moduly, samostatná etapa, 151 ikon v Controls 0.7.0 od 26. 12. 2026, moduly ho převezmou ve svých etapách; [data kreseb](ICON_CATALOG_DATA.md)
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
 - [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), **DOKONČENO A VYDÁNO 25. 12. 2026 jako RadimNexus – Shell 1.0.0** (sloučeno do `main`, publikováno do `artifacts/current`; S-C a `PLAT-F10` odloženo `DEFER`)
@@ -65,6 +67,15 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 - [BACKUP_FORMAT_V2](BACKUP_FORMAT_V2.md)
 - [BACKUP_FORMAT_V2_REVIEW](BACKUP_FORMAT_V2_REVIEW.md)
+- [Backup V2 – specifikace a prototyp 02](BACKUP_FORMAT_V2_02.md) a [podklady pro review](BACKUP_FORMAT_V2_02_REVIEW_KIT.md)
+- [Backup V2 – interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md)
+- [Backup V2 – binární capture a náhled 04](BACKUP_FORMAT_V2_04.md)
+- [Backup V2 – transakční obnova 05](BACKUP_FORMAT_V2_05.md)
+- [Backup V2 – evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md)
+- [Backup V2 – dynamické review 01–06](SPB-V2_REVIEW_DYNAMIC_01-06_ClaudeCode.md)
+- [Backup V2 – opravy FIX A–G](BACKUP_FORMAT_V2_FIX.md), [FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md)
+- [Backup V2 – izolované nastavení a ruční obnova 07A](BACKUP_FORMAT_V2_07A.md)
+- [Backup V2 – čtecí diagnostika 07B-RO](BACKUP_FORMAT_V2_07B_RO.md), [opravy 07B-FIX](BACKUP_FORMAT_V2_07B_FIX.md) a [integrace 07B-INT](BACKUP_FORMAT_V2_07B_INT.md)
 - [Backup V2 – zpřístupnění v Nastavení ACTIVATE-RELEASE](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md)
 - [Backup V2 – kvalifikace a akceptace 08-FINAL](BACKUP_FORMAT_V2_08_FINAL.md)
 - [Backup V2 – uzavření 07B-CLOSE](BACKUP_FORMAT_V2_07B_CLOSE.md)
@@ -76,6 +87,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 ### Calendar
 
 - [CALENDAR_CAL_EVT](CALENDAR_CAL_EVT.md)
+- [CALENDAR_CAL_VIS](CALENDAR_CAL_VIS.md) – vydáno v Calendar 0.8.0
 - [CALENDAR_RH077](CALENDAR_RH077.md)
 - [KALENDAR](KALENDAR.md)
 - [KALENDAR_KA](KALENDAR_KA.md)
@@ -84,9 +96,11 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 - [MEMOIR_RH079](MEMOIR_RH079.md)
 - [MEMOIR_0_2_0_PLAN](MEMOIR_0_2_0_PLAN.md)
+- [MEMOIR_0_2_1_PLAN](MEMOIR_0_2_1_PLAN.md)
 - [MEMOIR_0_3_0_PLAN](MEMOIR_0_3_0_PLAN.md)
 - [MEMOIR_0_4_0_PLAN](MEMOIR_0_4_0_PLAN.md)
 - [MEMOIR_0_5_0_PLAN](MEMOIR_0_5_0_PLAN.md)
+- [MEMOIR_0_6_0_PLAN](MEMOIR_0_6_0_PLAN.md)
 
 ### Pathfinder a dřívější Rozcestník
 
@@ -121,6 +135,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [PRISM_IC_E](PRISM_IC_E.md)
 - [PRISM_IC_F](PRISM_IC_F.md)
 - [PRISM_IC_RELEASE](PRISM_IC_RELEASE.md)
+- [PRISM_PERFORMANCE_CAPACITY](PRISM_PERFORMANCE_CAPACITY.md) – výkon a kapacitní stropy, vydáno v Prismu 0.10.0
 
 ### Synapse – XML Feed Explorer
 
@@ -221,15 +236,17 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [HERITAGE_1_2_0_PLAN](HERITAGE_1_2_0_PLAN.md) – vydání a historické otevřené body
 - [HERITAGE_1_3_0_PLAN](HERITAGE_1_3_0_PLAN.md) – zálohy médií R4, WANTED a prázdné vazby; vydáno 24. 12. 2026
 - [HERITAGE_1_4_0_PLAN](HERITAGE_1_4_0_PLAN.md) – vícestránkové dokumenty; vydáno 25. 12. 2026
+- [HERITAGE_1_5_0_PLAN](HERITAGE_1_5_0_PLAN.md) – nezávislá záloha galerie a souvislý prohlížeč; vydáno 25. 12. 2026
 
 ### Připravované projekty
 
-- [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, návrh k posouzení
-- [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
+- [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, zadání a výsledky PDF-A až PDF-C, vydáno 26. 12. 2026
+- [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md)
+- [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
-- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, nerealizováno
-- [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu, schválený vizuální návrh, nerealizováno
+- [MASTERMIND_ARTWORK](MASTERMIND_ARTWORK.md) – artwork modulu „mozek s obvody“, schválený vizuální návrh, realizováno 20. 12. 2026
+- [SINGULARITY_ARTWORK](SINGULARITY_ARTWORK.md) – artwork Singularity „Horizont událostí“, ikona navigace a návrh sady ikon modulu; artwork a ikona navigace realizovány 20. 12. 2026, sada ikon v UI modulu zatím nepoužita
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
 - [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
 

@@ -4,9 +4,23 @@ using RadimHub.Restore;
 
 namespace RadimHub.Mastermind;
 
+internal enum EntryState { Active, Archived, Trashed }
+
+/// <summary>
+/// Mapa v knihovně. Id se nemění s názvem, skupinou ani stavem. Group je název skupiny GroupId;
+/// samotný název bez GroupId má jen katalog z verze 0.6.2 a starší.
+/// </summary>
 internal sealed record LibraryEntry(string Path, string Group, bool Favorite, DateTimeOffset Opened)
 {
-    public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string? GroupId { get; init; }
+    public string[] Tags { get; init; } = [];
+    public EntryState State { get; init; }
+
+    public string Name => Title.Length > 0 ? Title : System.IO.Path.GetFileNameWithoutExtension(Path);
+    [JsonIgnore]
+    public bool Managed => ManagedMaps.ValidName(Path);
     public override string ToString() => $"{(Favorite ? "★ " : "")}{Name}";
 }
 
@@ -21,11 +35,19 @@ internal sealed record LibraryTemplateEntry(string Id, string Name, string Categ
         && ManagedMaps.ValidTemplateName(FileName);
 }
 
-internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
+/// <summary>
+/// Katalog map. Schéma 2 (0.7.0) ukládá mapy pod klíčem Entries místo Maps: starší verze takový katalog odmítne,
+/// místo aby při prvním zápisu tiše zahodila skupiny, štítky, archiv a koš.
+/// </summary>
+internal sealed partial record Library([property: JsonPropertyName("Entries")] LibraryEntry[] Maps, NamedTheme[] Themes)
 {
     private const int Limit = 4 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new() { IgnoreReadOnlyProperties = true };
 
+    public int Schema { get; init; } = 1;
+    [JsonPropertyName("Maps"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LibraryEntry[]? LegacyMaps { get; init; }
+    public LibraryGroup[] Groups { get; init; } = [];
     public string[] FavoriteIcons { get; init; } = [];
     public LibraryIconEntry[] CustomIcons { get; init; } = [];
     public BranchPalette[] Palettes { get; init; } = [];
@@ -34,15 +56,17 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
 
     public static Library Empty { get; } = new([], []);
 
-    public IEnumerable<LibraryEntry> Find(string query) => Maps
-        .Where(m => m.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+    /// <summary>Aktivní mapy podle názvu nebo štítku; archiv a koš sem nepatří.</summary>
+    public IEnumerable<LibraryEntry> Find(string query, EntryState state = EntryState.Active) => Maps
+        .Where(m => m.State == state && (m.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || m.Tags.Any(t => t.Contains(query, StringComparison.CurrentCultureIgnoreCase))))
         .OrderByDescending(m => m.Favorite).ThenByDescending(m => m.Opened);
 
     public Library Remember(string path)
     {
         var existing = Maps.FirstOrDefault(e => e.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         if (existing != null) return Change(existing with { Opened = DateTimeOffset.UtcNow });
-        return this with { Maps = [.. Maps, new(path, "", false, DateTimeOffset.UtcNow)] };
+        return this with { Maps = [.. Maps, new(path, "", false, DateTimeOffset.UtcNow) { Id = NewId() }] };
     }
 
     public Library Change(LibraryEntry entry) => this with
@@ -87,6 +111,7 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
             Presets = library.Presets ?? [],
             Templates = library.Templates ?? []
         };
+        library = library.Upgraded();
         library.Validate();
         return library;
     }
@@ -95,13 +120,16 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
     {
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
-        if (Maps == null || Themes == null || Maps.Any(m => m?.Path is not { Length: > 0 and <= 4096 }
+        if (Maps == null || Themes == null)
+            throw new InvalidDataException("Neplatná knihovna map nebo motivů.");
+        if (Maps.Any(m => m?.Path is not { Length: > 0 and <= 4096 }
             || !(ManagedMaps.ValidName(m.Path) || Path.IsPathFullyQualified(m.Path)
                 && m.Path.EndsWith(".mmind", StringComparison.OrdinalIgnoreCase))
             || !paths.Add(m.Path) || m.Group is not { Length: <= 80 })
             || Themes.Any(t => t?.Name is not { Length: > 0 and <= 80 } || !names.Add(t.Name)
                 || t.Theme is not { Valid: true }))
             throw new InvalidDataException("Neplatná knihovna map nebo motivů.");
+        ValidateDocuments();
 
         if ((FavoriteIcons?.Length ?? 0) > 128
             || (FavoriteIcons ?? []).Any(k => string.IsNullOrWhiteSpace(k) || k.Length > 96 || k.Any(char.IsControl)))
@@ -130,8 +158,9 @@ internal sealed record Library(LibraryEntry[] Maps, NamedTheme[] Themes)
 
     internal byte[] SerializeValidatedBytes()
     {
-        Validate();
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Options);
+        var current = Upgraded();
+        current.Validate();
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(current, Options);
         if (bytes.Length > Limit) throw new InvalidDataException("Knihovna je příliš velká.");
         return bytes;
     }

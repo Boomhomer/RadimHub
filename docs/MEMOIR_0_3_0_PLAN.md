@@ -1,77 +1,125 @@
-# Memoir 0.3.0 — Rich Content & Media (MEM-RC)
+# Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky (návrh)
 
-**Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** produktový směr a implementační návrh připraveny 25. 12. 2026; implementace nezahájena.  
-**Základ:** vydaný Memoir 0.2.0 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
-**Navržená větev:** `feature/memoir-rich-content`; pouze existující pracovní kořen.  
-**Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
+**Stav 26. 12. 2026: návrh ke schválení.** Schválené je číslo verze a témata checklist, výběr a zoom ([ROADMAP](ROADMAP.md)). Levý panel přibyl z Radimovy připomínky k vydané 0.2.0 (26. 12. 2026). Podrobný rozsah, testy a akceptace schválené nejsou, kód nevznikl.
 
-Cílový rozsah 0.3.0 (MEM-RC): obrázky, přílohy, tabulky, odkazy, informační bloky a jednoduché skici. Dokumentace není souhlasem se zahájením implementace, změnou obchodních priorit ani vydáním. Technický návrh, rozpočet, funkční akceptaci a případné volitelné položky potvrdit před zahájením.
+**Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vychází ze čtení kódu na `main` 3df9952, kde je ještě 0.2.0.
 
+**Makety:** [design/memoir-030](design/memoir-030). Navazují na vzhled 0.2.0, přesouvají se jen tlačítka v levém panelu.
 
-## 1. Záměr
+## P1. Záměr
 
-Rozšířit textové stránky a nástěnky o skutečně editovatelný multimediální obsah. Náročnost 7/10. Zachovat stabilní ID, jeden MemoirSession, oba režimy, Undo/Redo, Domů, offline provoz a Backup V2. Nezaměnit zobrazení souboru za jeho bezpečné spravované uložení.
+- Nový blok, stránku a podstránku chci přidat tam, kde se objeví. Prázdný Memoir mi má říct, čím začít.
+- Nákupní nebo balicí seznam používám opakovaně. Hotové položky mi nemají překážet a příště chci začít od čistého seznamu.
+- Na nástěnce mám kolem dvaceti poznámek. Chci je urovnat najednou, ne po jedné.
+- Větší nástěnka se nevejde na obrazovku. Chci ji vidět celou a přiblížit si část.
 
-## 2. MEM-RC-01 — Obrázky a vektorová grafika
+Jeden uživatel, Windows 11, desítky poznámek na stránku a checklisty do několika desítek položek.
 
-- Drag & drop z Průzkumníku, vložení ze schránky a výběr souboru. Podporované formáty vyjmenovat po auditu dekodérů (min. PNG/JPEG, statické SVG v bezpečné podmnožině). Vždy náhled, potvrzení a možnost zrušit bez změny. Evidovat originální bajty spravované kopie a odvozenou miniaturu odděleně; miniatura není originál.
-- Blok obrázku: popis, změna velikosti s uzamčeným poměrem stran, fit, zvětšený náhled, kopie/přesun; volitelná ruční rotace pouze pokud je ve schváleném rozsahu. Na nástěnce polohovat, na stránce v pořadí. Neplnit RTF surovými megabajty ani nevytvářet druhý renderer pro náhled bez potřeby.
-- [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md): společné tovární SVG ikony a palety pro informační bloky, nástroje a označení. Vlastní SVG je uživatelský zdroj Memoiru; použít ověřenou statickou subset a případnou sdílenou validaci z Mastermind 0.9.0, pokud již existuje a skutečně vyhovuje. Bez skriptů, externích entit/zdrojů, URL načítání, aktivního HTML a neomezeného XML. Pokud vektorový backend není připraven, rozhodnout před implementací o bezpečném omezení, ne prohlásit rastrový převod za vektorový.
-- Limity před alokací/dekódováním: vstupní velikost, rozměry, pixel count, počet prostředků a součet velikostí; konkrétní hranice vycházejí ze stávajících kontraktů a malého prototypu. Zobrazit jasnou chybu, ne tiše zmenšit originál.
+## P2. Rozsah
 
-## 3. MEM-RC-02 — Přílohy a odkazy
+### 1. Chytřejší checklist (Memoir i Domů)
 
-- Vložená spravovaná kopie souboru (název, typ, velikost, SHA-256, popis), samostatná akce Uložit kopii / Otevřít po souhlasu uživatele. U externí reference jasně označit, že původní soubor může zmizet a jeho bajty nejsou v záloze. Externí soubory automaticky nepřesouvat, nemaž, nespouštěj; cesta ani obsah nejsou příkaz.
-- Deduplikace podle plného SHA-256 pouze v úložišti Memoiru. Změna názvu nemění identitu obsahu; mazání bloku nesmí zničit jinou referenci nebo připnutý/obnovený objekt. Správa orphanů nedestruktivně a až po prokázání nepoužívání.
-- Webový odkaz jako bezpečný uživatelský text a explicitní otevření HTTP(S); žádné automatické stahování náhledů, autentizovaných stránek či vzdálených prostředků. Kopírování/duplikace musí zachovat odkazy a spravované přílohy, případně správně přemapovat ID.
-- Domů: kompaktní miniatura nebo reprezentace přílohy a bezpečný přechod na stránku. Nevykreslovat celý dokument v kartě a nezaměňovat sticky note s druhou datovou kopií.
+- **Hotové dolů** je zaškrtávací položka v nabídce každého checklistu, ve výchozím stavu vypnutá. Nehotové položky jsou nahoře, pod nimi „Přidat položku“, pak oddělovač „Hotovo 2“ a hotové.
+- Mění se jen zobrazení. Uložené pořadí zůstává, takže odškrtnutá položka se vrátí na své místo a po vypnutí je seznam jako dřív. Hledání a text poznámky se nemění.
+- Položka zaškrtnutá myší se přesune po krátké prodlevě (asi 0,6 s od posledního kliknutí), aby další kliknutí nezasáhlo jinou. Z klávesnice se přesune hned a výběr zůstane na dalším nehotovém řádku.
+- Nová položka je vždy nehotová. Přetažením a Alt+šipkami se řadí jen uvnitř své skupiny.
+- **Začít znovu** odškrtne všechny položky jedním krokem Zpět, bez dotazu. Je v nabídce checklistu, a když je hotové vše, také jako tlačítko v seznamu.
 
-## 4. MEM-RC-03 — Tabulky, callouty a skica
+### 2. Výběr více poznámek (jen Nástěnka)
 
-- Jednoduchá editovatelná tabulka: přidat/odebrat řádek/sloupec, měnit text buněk, šířky a zarovnání; výběr, kopírování a vložení prostého tabulkového textu. Bez vzorců, slučování komplexních rozsahů, přepočtů a Excel enginu. Model řádků/buněk s bezpečnými limity, hledání v textu.
-- Barevné informační bloky (informace, tip, pozor, citace, rozhodnutí) jako formátovaný editovatelný blok s volitelnou sdílenou ikonou; rozpoznatelný i bez barvy. Galerie presetů, bez nadbytečných nových typů.
-- Jednoduché skicovací plátno uvnitř bloku: pero, zvýrazňovač, guma, barva, tloušťka, Undo/Redo, uložení v bezpečně validovaném modelu tahů. Přesná reprezentace a minimální nástrojová sada po prototypu; žádné OCR, tlaková kalibrace tabletu, CAD ani kompletní malovací aplikace.
-- Všechny nové bloky podporují běžné přesuny, kopie, pořadí a zachování obsahu v obou režimech. Hledání minimálně v popiscích, textu buněk a calloutů; neprohledávat binární přílohy.
+- Výběr tažením po prázdné ploše. Ctrl+kliknutí na horní pruh poznámky ji přidá nebo odebere. Ctrl+A na ploše vybere vše, Esc výběr zruší. Kliknutí do textu výběr zruší a píše se jako dnes.
+- Tažením jedné vybrané poznámky se posunou všechny a rozestupy zůstanou. Šipky posunou výběr o krok mřížky, bez mřížky o 4 body.
+- U výběru se ukáže plovoucí lišta: zarovnat vlevo, na střed, vpravo, nahoru, na střed výšky, dolů, a rozmístit rovnoměrně vodorovně nebo svisle (od tří poznámek). Zarovnává se k okraji celého výběru, velikosti se nemění.
+- Pod třemi tečkami: přesunout na stránku a odstranit. Odstraní i Delete.
+- Každá hromadná akce je jeden krok Zpět.
 
-## 5. MEM-RC-04 — Datový kontrakt a Backup V2
+### 3. Zoom nástěnky
 
-- V A ověřit skutečné limity MemoirTransfer, DocumentFile, Backup V2 payloadu a diskové obnovy; nerozšiřovat JSON o neomezený base64 obsah. Zvolit modulové spravované úložiště nebo kompaktní kontejner pouze podle doložené potřeby a limitů. Pokud více souborů, řešit kvóty, úplnost, revizi katalogu a binárních dat a obnovu v jedné transakci; nedopustit opakování problémů Mastermind 0.6.1 (sirotci, konfliktní migrace, kvóty, neúplné zálohy).
-- Stav poznámek a reference musí být atomicky konzistentní i při výpadku. Provenance/SHA a bezpečné importy; původní soubory nesmí být odstraněny při neúspěšné migraci. Limity stanovit s reálným vzorkem, neměnit globální bezpečnostní limity ani sdílené komponenty bez zvláštního souhlasu.
-- Skutečný publish + restore nového formátu, starší záloha 0.1/0.2 dle kontraktu, odmítnutí chybějícího/poškozeného prostředku ještě před obnovou, případný Merge se stabilními ID a bez osiřelých vazeb. Zachovat příslušnou politiku KeepLocal/UseIncoming nebo předem schválit bezpečnou alternativu, pokud ji nový model vyžaduje.
-- Dataset: 3 bloky, 8 stránek, 6 běžných obrázků (včetně bezpečného SVG), 3 malé přílohy, 2 tabulky, callouty/skica, jedna duplicitní příloha, jeden neplatný SVG a jeden vadný chybějící prostředek. Při selhání původní data nedotčená. Ověřit save/load, Undo, schránku, Domů a odezvu s 20 smíšenými bloky.
+- 50, 75, 100, 125 a 150 %, vpravo dole. Kliknutí na číslo vrátí 100 %. Ctrl+kolečko přibližuje k ukazateli, Ctrl+plus a Ctrl+minus ke středu.
+- **Zobrazit vše** zvolí měřítko 50 až 100 %, při kterém je vidět co nejvíc, a posune plochu na začátek poznámek.
+- Psaní, posun, velikost, mřížka i zarovnání fungují při každém měřítku. Stránka a Domů zůstávají na 100 %.
+- Zoom se pamatuje pro každou stránku. Uložené polohy a velikosti se zoomem nemění.
 
-| Checkpoint | Obsah |
+### 4. Levý panel a prázdný Memoir
+
+Dnes jsou „Nová stránka“ a „Blok“ dole pod stromem, blok až druhý, ačkoli je v hierarchii výš, a v prázdném Memoiru je jako jediný aktivní.
+
+- Obě tlačítka dole zmizí. Každé **+** je u toho, do čeho přidává:
+  - nadpis **Bloky** pod hledáním má + pro nový blok,
+  - řádek bloku má + pro novou stránku v tomto bloku, vždy viditelné,
+  - řádek tématu má + pro novou podstránku, viditelné pod myší a u řádku vybraného z klávesnice.
+- Podstránka + nemá, úrovně jsou jen tři. Počet skrytých stránek u sbaleného řádku zůstává, stojí před +.
+- Po přidání se sbalený blok nebo téma rozbalí a nová stránka se otevře. Dotaz na název zůstává jako dnes.
+- **Prázdný Memoir:** uprostřed plochy je krátké vysvětlení a tlačítko **Vytvořit první blok**. Blok dostane první stránku jako dnes a kurzor je rovnou v ní. V panelu je jen „Bloky“ s + a text „Zatím žádný blok.“ Přepínač Stránka a Nástěnka a nabídka stránky se v prázdném Memoiru neukazují.
+- **Blok bez stránek:** stejné místo nabídne tlačítko **Nová stránka**.
+- Příkazy zůstávají i v nabídce pravého tlačítka. Do nabídky bloku přibude „Nový blok…“, aby šlo všechno z klávesnice.
+- V režimu jen pro čtení se + ani tlačítka neukazují.
+
+### Kam se to ukládá
+
+**Doporučeno:** „Hotové dolů“ a zoom patří do `memoir-layout.json`, kde už je mřížka, navigace a sbalené větve. Je to způsob zobrazení. Formát `memoir.json` (schéma 2) i záloh (payload 2) zůstává, automatické zálohy se nezastaví a soubor otevře i 0.2.1. Cena: po obnově na jiném počítači jsou přepínače vypnuté a zoom 100 %. Žádné poznámky ani odškrtnutí se neztratí.
+
+**Alternativa:** přepínač uložit k poznámce. Přežije obnovu, ale znamená schéma 3 a payload 3, převod ze starších záloh a znovu stisknuté „Uložit nastavení“ u automatických záloh. Větší zásah a víc testů.
+
+## P3. Co je nutné, užitečné a volitelné
+
+| Zařazení | Položky |
 |---|---|
-| A | audit 0.2, prototyp media storage, SVG/renderer, návrhy bloků |
-| B | MEM-RC-01/02 — obrázky, přílohy, odkazy a spravovaný životní cyklus |
-| C | MEM-RC-03 — tabulka, callout, skica |
-| D | MEM-RC-04 — formát, migrace, Backup V2, UI a kandidát |
+| Nutné pro smysl verze | Levý panel a prázdný Memoir, Hotové dolů, Začít znovu, výběr, společný posun, zarovnání, rozmístění, zoom |
+| Užitečné, v rozsahu | Hromadné odstranění a přesun na stránku, šipky, Zobrazit vše, zoom pro každou stránku |
+| Mimo rozsah, zůstává v nápadech | Změna barvy více lístků, stejná velikost výběru, kopírování výběru, vodicí čáry při tažení, sbalení hotových položek, minimapa |
 
-Mimo rozsah: OCR, rozpoznávání rukopisu, přehrávač médií, univerzální SVG editor, Excel/PDF editor, cloud, OCR příloh, znalostní funkce 0.4.0.
+Mimo rozsah jsou také obrázky a přílohy (0.4.0), štítky (0.5.0), Calendar (0.6.0) a zásahy mimo modul Memoir.
 
-## Definition of Done
+## P4. Technický návrh
 
-- [ ] Bezpečně vložené spravované obrázky/SVG/přílohy, externí odkazy jasně odlišené.
-- [ ] Tabulky, informační bloky a skici reálně použitelné v obou režimech.
-- [ ] Všechny binární reference úplné i po kopírování, restartu a Backup V2; staré zálohy čitelné, poškozené odmítnuty.
-- [ ] Vizuální ověření, cílená regrese a izolovaný kandidát.
+Řádky ověřit po vydání 0.2.1.
 
-## Práce, ochrana dat a vydání
+- **Levý panel:** nadpis Bloky je nový řádek mezi hledáním a `MemoirTree`. Tlačítka + ve stromu kreslí `OnDrawNode` a kliknutí rozliší `WndProc` ještě před sbalením řádku. Potřebují vlastní zvýraznění a popisek, protože strom dnes ukazuje popisky jen u dlouhých názvů. Prázdný stav nahradí text `_hint`. `TargetNotebook` přestane být potřeba, cíl určuje řádek.
+- **Checklist:** `ChecklistView` dnes všude používá číslo řádku jako index v `Items`. Zavést jedno mapování řádek na položku (nehotové, přidání, oddělovač, hotové) a používat ho v kreslení, klávesnici, myši, tažení i popisech pro čtečku. Řádek přidání už nemusí být poslední. Prodleva má mít testovací bod, aby testy nečekaly.
+- **Stav zobrazení:** `MemoirLayout` rozšířit o checklisty s „Hotové dolů“ a o zoom podle ID stránky. Držet ho v `MemoirSession`, protože ho mění i Domů, a obě zobrazení po změně obnovit. Při ukládání vynechat neexistující ID a nezapisovat při zmrazení. Přesunutá poznámka si přepínač nechá, kopie ho převezme.
+- **Skupinový krok:** `MemoirHistory` má krok pro jednu poznámku. Skupinová akce bude jeden `Change` nad seznamem poznámek, který uloží stav před a po a poznámky, které na stránce už nejsou, přeskočí. Přesun na jinou stránku znovu použije pravidla `SendNote` a před přesunem zapíše rozepsaný text.
+- **Domů:** historie na Domů vrací jen obsah poznámky, tedy text, nadpis a položky. Skupinový posun nebo odstranění se odtud vrátit nesmí. Základ dodá 0.2.1.
+- **Zoom:** měřítko zobrazení je DPI krát zoom. Projít převody v `MemoirWorkspace.Canvas`, `NoteBlock` a `ChecklistView`. Text používá `RichTextBox.ZoomFactor`, nadpis a checklist zvětšené písmo. `ZoomFactor` ověřit po načtení RTF, po změně motivu a po Zpět. Uložené RTF ani velikosti písma se zoomem nesmí změnit.
+- **Zaokrouhlení:** `BlockPlaced` dnes přepočítává z obrazovky všechny čtyři rozměry. Při 50 nebo 75 % by pouhý posun změnil i velikost. Zapisovat jen to, co uživatel změnil: posun mění X a Y, změna velikosti šířku a výšku.
+- **Ctrl+kolečko:** `NoteEditor` předává kolečko ploše jen někdy, takže u dlouhé poznámky a na Domů nejspíš zvětší samotný text (nespuštěno, ověřit). Na nástěnce má měnit zoom plochy, jinde nic.
+- **Ctrl+0** zůstává formátu Text, proto se 100 % vrací kliknutím na číslo.
+- **Úzké okno:** když se lišty dole nevejdou vedle sebe, zoom je nad lištou vkládání. Lišta výběru zůstává celá v ploše.
+- Režim jen pro čtení a obnova: vybírat a měnit zoom lze, měnit poznámky ne.
 
-- Před zahájením načíst aktuální AGENTS.md a report předchozí etapy, ověřit vzdálenou větev, Git status a souběžnou práci. Bez souhlasu další klon/worktree ani pull. Po schválení pracovat plynule po blocích, vždy sestavit, cíleně ověřit, dokumentovat a commit/push dle oprávnění.
-- Používat syntetické izolované profily, ne ostré poznámky. Při chybě zápisu zachovat poslední platná data a neuložené změny; nespouštět destruktivní testy nad produkčním profilem. U změny kontraktu zajistit bezpečnou migraci, skutečný round-trip záloh a odmítnutí nebezpečného downgrade zápisu.
-- Cílené ověření do 10 minut na implementační blok (bez buildu), závěrečné relevantní ověření navrženo do 15 minut bez buildu; přesný rozsah před zahájením schválit, případnou nutnou kompletní regresi podle AGENTS.md zahrnout do odsouhlaseného rozpočtu. Neopakovat nedotčené sady. Při změně sdílené komponenty ověřit skutečné konzumenty.
-- Vizuální důkazy skutečného editoru, nikoli pouze mockupy: běžné/minimální okno, světlo/tma, logické 100/150 % DPI; skutečný vyšší DPI monitor jen podle dostupnosti. PASS/FAIL/NOT RUN, identita Release win-x64 a ověřený izolovaný kandidát podle aktuálních pravidel. Autorské ověření nenahrazuje nezávislé review.
-- Po schválení vydání aktualizovat verzi skutečně dotčených komponent, CHANGELOG, MODULE_VERSIONING, ROADMAP a INDEX, merge/push do main a publikovat celé artifacts/current podle pravidel projektu; při běžící aplikaci nepřerušovat ji násilím. Uklidit jen vlastní dočasné artefakty a větve. 
-- Opravit prokázané vady uvnitř rozsahu; nepřidávat nové funkce, složité frameworky nebo další testovací etapy bez souhlasu.
+## P5. Bloky
 
-## Stav předání
-
-| Oblast | Stav |
+| Blok | Obsah |
 |---|---|
-| Plán MEM-RC | Připraven 25. 12. 2026 |
-| Implementace, migrace a testy | NOT STARTED |
-| Kandidát, nezávislé review, vydání | NOT RUN |
+| A | Levý panel a prázdný Memoir, potom chytřejší checklist a stav zobrazení, Memoir i Domů |
+| B | Výběr, společný posun, zarovnání, hromadné akce, historie |
+| C | Zoom a jeho souhra s výběrem, mřížkou a DPI |
+| D | Vizuální kontrola, plná regrese, kandidát, report |
 
-**Další krok:** potvrdit konkrétní technický rozsah a testovací rozpočet před zahájením. 
+Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: kdyby se protáhl, A a B lze po souhlasu Radima vydat bez něj.
+
+## P6. Testy
+
+- **Levý panel:** první blok z prázdného Memoiru, + u nadpisu, bloku a tématu přidá na správné místo, kliknutí na + řádek nesbalí, blok bez stránek, dlouhé názvy, klávesnice, jen pro čtení, smazání posledního bloku vrátí prázdný stav.
+- **Checklist:** zapnout a vypnout beze změny pořadí, odškrtnutí vrátí místo, nová položka, řazení ve skupině, prodleva, Začít znovu a jedno Zpět, obojí na Domů, restart, 0 položek, vše hotovo a 500 položek.
+- **Výběr:** tažení, Ctrl+kliknutí, Ctrl+A, Esc, posun u okraje a s mřížkou, všech osm příkazů lišty, odstranění a přesun na stránku, vždy jedno Zpět a Znovu, rozepsaný text zůstane.
+- **Zoom:** při každém měřítku posun nemění velikost, psaní nemění RTF, přepnutí motivu a režimu, Zobrazit vše, restart.
+- **Data:** soubor i záloha z 0.2.1 beze změny formátu, poškozený soubor zobrazení neohrozí poznámky.
+- Vzorek: jedna nástěnka s 20 poznámkami a jedna se 100, bez benchmarků.
+- Po každém bloku cílené testy Memoiru, nejvýš 10 minut. **Plná regrese jednou** před vydáním podle AGENTS.md.
+- Snímky skutečné aplikace podle maket: světlo a tma, běžné a minimální okno, 100 a 150 % DPI, zoom 50, 100 a 150 %.
+- Ručně na Windows: opakovaný nákupní seznam, urovnání dvaceti poznámek, psaní při 75 a 150 %.
+
+## P7. Akceptace
+
+- [ ] V prázdném Memoiru je hned vidět, čím začít, a jedno tlačítko k tomu vede.
+- [ ] Nový blok, stránka i podstránka se přidávají u svého místa ve stromu, blok je v pořadí první.
+- [ ] „Hotové dolů“ nemění uložené pořadí a funguje stejně v Memoiru i na Domů.
+- [ ] Začít znovu odškrtne vše a jedno Zpět to vrátí.
+- [ ] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
+- [ ] Při každém zoomu jde psát, posouvat a měnit velikost a uložené rozměry i text se samy nezmění.
+- [ ] Zobrazení přežije restart.
+- [ ] Soubor poznámek a zálohy mají stejný formát jako 0.2.1 (platí pro doporučené uložení).
+- [ ] Vzhled odpovídá schváleným maketám.
+
+Zadání pro agenta ve VS Code se doplní po schválení a po vydání 0.2.1.

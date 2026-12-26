@@ -1,5 +1,17 @@
 # Changelog – Memoir
 
+## 0.2.0 – 2026-12-26
+
+**Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.1.1; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud jednou nestisknete Uložit nastavení v Nastavení › Zálohování › Automatické zálohy.
+
+- Nové pracovní prostředí: strom s bloky, tématy a podstránkami, hledání přes Ctrl+K a soustředěný režim (F11).
+- Každá stránka se zobrazí jako Stránka ke čtení a psaní, nebo jako Nástěnka s volným rozmístěním a volitelnou mřížkou. Přepnutí nic neposune.
+- Checklisty se zaškrtáváním, řazením a počítadlem, stejné v Memoiru i na Domů.
+- Formátování u označeného textu: nadpisy, velikost, barva, zvýraznění, seznamy a zarovnání. Barvy se přizpůsobí světlému i tmavému motivu.
+- Vkládání znakem `/` na prázdném řádku, přesun a kopie poznámek mezi stránkami.
+- Zpět a Znovu pro všechny změny na stránce; historie vydrží do ukončení aplikace.
+- Zálohy vytvořené ve 0.1.1 jdou obnovit nahrazením i sloučením.
+
 ## 0.1.1 – 2026-12-16
 
 - Nový vektorový artwork Memoiru (SET-R17); funkce beze změny.

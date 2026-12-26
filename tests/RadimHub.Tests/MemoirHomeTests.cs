@@ -279,10 +279,10 @@ internal static partial class RadimNexusTests
         public HubHome Home => Descendants(Form).OfType<HubHome>().Single();
         public string NotesDirectory => new HubPaths(Temp.Root).ModuleDirectory(BackupComponentIds.Memoir);
 
-        public HomeShell(HomeAppearance appearance, bool dark, Size size)
+        public HomeShell(HomeAppearance appearance, bool dark, Size size, MemoirDocument? notes = null)
         {
             var store = new MemoirStore(NotesDirectory); store.Load();
-            Check(store.Save(PinnedShotDocument(), out string? error), "Seed: " + error);
+            Check(store.Save(notes ?? PinnedShotDocument(), out string? error), "Seed: " + error);
             string shell = Path.Combine(Temp.Root, "shell");
             Directory.CreateDirectory(shell);
             File.WriteAllBytes(Path.Combine(shell, ShellSettingsStore.FileName), ShellSettingsStore.Serialize(new ShellSettings
@@ -465,7 +465,11 @@ internal static partial class RadimNexusTests
         string notes = MemoirTransfer.FilePath(paths.ModuleDirectory(BackupComponentIds.Memoir));
         string settingsFile = Path.Combine(paths.ShellDirectory, ShellSettingsStore.FileName);
         var seed = new MemoirStore(paths.ModuleDirectory(BackupComponentIds.Memoir)); seed.Load();
-        Check(seed.Save(PinnedShotDocument(), out string? error), "Seed: " + error);
+        MemoirDocument content = PinnedShotDocument();
+        MemoirDocument editor = EditorShotDocument(); // MEM-EW: a topic with subpages and a checklist
+        foreach (var (_, _, note) in editor.PinnedNotes().ToArray()) note.Pinned = false;
+        content.Notebooks[0].Pages.AddRange(editor.Notebooks[0].Pages);
+        Check(seed.Save(content, out string? error), "Seed: " + error);
         Directory.CreateDirectory(paths.ShellDirectory);
         File.WriteAllBytes(settingsFile, ShellSettingsStore.Serialize(new ShellSettings { Appearance = new(Notes: true) }));
         ShellBackupScheduler.FirstCheck = TimeSpan.FromHours(1);
@@ -550,6 +554,9 @@ internal static partial class RadimNexusTests
             MemoirNote first = original.Notebooks[0].Pages[0].Notes[0], back = after.Notebooks[0].Pages[0].Notes[0];
             Check(back.Rtf == first.Rtf && back.X == first.X && back.Y == first.Y && back.Width == first.Width && back.Height == first.Height &&
                 back.Pinned && back.Rtf.Contains(@"\b", StringComparison.Ordinal), "RTF, place or pin");
+            MemoirPage winter = after.Notebooks[0].Pages.Single(p => p.Title == "Zazimování"), topic = after.Notebooks[0].Pages.Single(p => p.Title == "Chalupa");
+            Check(winter is { Mode: PageMode.Page } && winter.ParentId == topic.Id && winter.Notes[1].Items!.Select(i => i.Done).SequenceEqual([true, true, false, false]),
+                "Topic, subpage or checklist after the restore");
 
             // An archive without Memoir neither offers nor removes the current notes.
             Pooled(() => next.V2!.Verify(shellOnly, CancellationToken.None));

@@ -1,5 +1,25 @@
 # Mastermind
 
+## 0.7.2 – 2026-12-26
+
+- **Rychlejší otevření modulu:** okno se rozmístí až po složení všech prvků, ne po každém z nich. V měření se otevření zkrátilo zhruba z 8 na 3,5 sekundy, vzhled se nemění.
+
+## 0.7.1 – 2026-12-26
+
+- **Oprava nabídek Mapa a Motiv:** nabídky na liště editoru byly prázdné a ukazovaly jen úzký proužek. Teď zobrazí všechny struktury a motivy, rozměry se řídí měřítkem obrazovky a posuvník motivů motivem aplikace.
+
+## 0.7.0 – 2026-12-26
+
+Etapa **Document Management (MM-DM)**:
+
+- **Více otevřených map:** až 8 map v horních záložkách, každá s vlastní historií, výběrem, aktivním listem, zoomem a stavem uložení. `Ctrl+PageUp`/`Ctrl+PageDown` přepíná mapy, `Ctrl+F4` zavírá mapu a `Ctrl+S` ukládá jen aktivní. Už otevřený soubor se jen aktivuje, odkaz do jiné mapy ji otevře vedle té výchozí.
+- **Zotavení každé mapy zvlášť:** vlastní zotavovací kopie pro každou neuloženou mapu, po pádu samostatná nabídka obnovy a při zavírání dotaz na všechny neuložené mapy.
+- **Knihovna map:** nové okno se skupinami a podskupinami, štítky map, oblíbenými, seznamem i dlaždicemi s miniaturami a hledáním v obsahu map, které otevře nalezený uzel.
+- **Archiv, koš a odkazy:** archivace, obnova z koše bez přepsání mapy se stejným názvem, trvalé smazání jen ručně z koše a odkazy na mapy mimo knihovnu, jejichž odebrání soubor nesmaže.
+- **Převod knihovny:** katalog přechází na schéma 2, které 0.6.2 neotevře. Původní katalog se předtím uloží do složky `library-before-0.7.0` v datech modulu. Formát `.mmind` zůstává v6 a zálohy z 0.5.0 až 0.6.2 lze obnovit.
+- **Inspektor:** pole a texty se při 150 % neřežou, kolečko myši nad poznámkou a seznamy posune i celý inspektor a posuvníky odpovídají tmavému motivu.
+- **Oprava psaní poznámky:** uložení zotavovací kopie už během psaní nepřesune kurzor na začátek poznámky.
+
 ## 0.6.2 – 2026-12-25
 
 - **Rychlý návrat na kartu Mastermind (`PLAT-F09`):** optimalizace `Workspace.SetVisibleCore` (dočasné pozastavení redundantní kaskády layoutu inspektoru při návratu na již vytvořenou záložku) zrychlila přepnutí zpět na Mastermind z `651 ms` na `22 ms` bez vlivu na stav plátna či změnu velikosti.

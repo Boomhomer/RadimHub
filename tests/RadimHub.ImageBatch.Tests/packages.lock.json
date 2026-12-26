@@ -24,7 +24,7 @@
         "type": "Project",
         "dependencies": {
           "RadimHub.Contracts": "[0.3.0, )",
-          "RadimHub.Controls": "[0.6.0, )",
+          "RadimHub.Controls": "[0.7.0, )",
           "RadimHub.ImageDownloading": "[1.0.0, )",
           "RadimHub.ImageProcessing": "[0.3.0, )",
           "RadimHub.Profiles": "[1.1.0, )",

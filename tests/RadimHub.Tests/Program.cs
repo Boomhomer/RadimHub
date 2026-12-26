@@ -327,6 +327,13 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             SingularityTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args.Contains("--scribe"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ScribeTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
+        }
         else if (args.Contains("--archivist"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -547,6 +554,18 @@ internal static class Program
             Run("Mastermind MM-NC-05 režimy zobrazení a geometrie", MastermindNodeContentTests.RunBlock05);
             Run("Mastermind MM-NC-REVIEW regrese (NC-R01 až NC-R04)", MastermindNodeContentTests.RunReviewRegressions);
         }
+        else if (args is ["--icon-catalog"])
+        {
+            Run("Katalog ikon IK-B tabulka a ID", IconCatalogTests.Table);
+            Run("Katalog ikon IK-B shoda se schválenými daty", IconCatalogTests.MatchesApprovedData);
+            Run("Katalog ikon IK-B převod path data", IconCatalogTests.PathData);
+            Run("Katalog ikon IK-B vykreslení, velikosti a barvy", IconCatalogTests.Rendering);
+            Run("Katalog ikon IK-B vysoký kontrast", IconCatalogTests.HighContrast);
+            Run("Katalog ikon IK-B shoda 48 ikon s Mastermindem", IconCatalogTests.MatchesMastermind);
+            Run("Katalog ikon IK-B GDI+ proti Skia", IconCatalogTests.GdiMatchesSkia);
+        }
+        else if (args is ["--icon-catalog-review", var iconSheets, var iconSvg])
+            return IconCatalogTests.WriteReview(iconSheets, iconSvg);
         else if (args is ["--mastermind-gs"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -568,6 +587,21 @@ internal static class Program
             int capIdx = Array.IndexOf(args, "--screenshots");
             if (capIdx >= 0 && capIdx + 1 < args.Length)
                 Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
+        }
+        else if (args is ["--mastermind-dm", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shots = Array.IndexOf(args, "--screenshots");
+            Run("Mastermind MM-DM-01 více otevřených map", MastermindDocumentTests.Sessions);
+            Run("Mastermind MM-DM-02 ukládání, konflikt a zotavení", MastermindDocumentTests.SavingAndRecovery);
+            Run("Mastermind MM-DM-03 převod knihovny, skupiny a štítky", MastermindDocumentTests.Catalogue);
+            Run("Mastermind MM-DM-03 hledání a miniatury", MastermindDocumentTests.SearchAndThumbnails);
+            Run("Mastermind MM-DM-04 archiv, koš, kopie a odkazy", MastermindDocumentTests.Documents);
+            Run("Mastermind MM-DM-03 dialog knihovny", () => MastermindDocumentTests.Dialog(shots >= 0 && shots + 1 < args.Length ? args[shots + 1] : null));
+            Run("Mastermind MM-DM-05 Backup V2", MastermindDocumentTests.Backup);
+            Run("Mastermind MM-DM-06 psaní v inspektoru při ukládání kopie", MastermindDocumentTests.TypingDuringDraft);
+            Run("Mastermind MM-DM-07 nabídky nástrojové lišty", MastermindDocumentTests.ToolbarMenus);
         }
         else if (args is ["--plat-sb1"])
         {

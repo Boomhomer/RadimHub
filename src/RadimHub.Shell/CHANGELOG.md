@@ -1,5 +1,11 @@
 # RadimHub Shell
 
+## 1.1.0 – 2026-12-26
+
+- Nový modul Scribe 0.1.0 (převod PDF na obrázky) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu.
+- Backup V2 zahrnuje vlastní profily a výstupní složku Scribe.
+- O aplikaci uvádí knihovnu `RadimHub.PdfProcessing` 0.1.0 a její historii změn.
+
 ## 1.0.1 – 2026-12-25
 
 - **Heritage 1.5.0 (`HER-142-01`, varianta A):** odpojeno přímé spouštění Backup V2 z modulu Heritage (`archivist.ArchiveCatalogs`) tak, aby zálohování katalogů Heritage spouštěl výhradně Shell a Heritage zálohoval jen galerii médií. Do `V2Live.Heritage` přidána pouze read-only metoda `FindLatestArchiveAsync` pro diagnostiku stáří poslední katalogové zálohy v Backup V2; ochrana starších připnutých R4 `v1` archivů a formát Backup V2 zůstávají beze změny.

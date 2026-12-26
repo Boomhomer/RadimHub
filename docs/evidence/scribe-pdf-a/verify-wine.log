@@ -1,0 +1,36 @@
+Microsoft Windows 10.0.19043, .NET 10.0.16
+
+     stitek.jpg: hustota 198.1 DPI, 88 KiB
+     stitek_2.jpg: hustota 198.1 DPI, 88 KiB
+     stitek_3.jpg: hustota 198.1 DPI, 88 KiB
+PASS Štítek: 3 strany, názvy, rozměry, RGB, progresivní JPEG, údaj DPI
+PASS Kolize názvů: stitek + stitek_2 + stejný název znovu, nic se nepřepíše
+PASS Diakritika v názvu
+PASS 20 stran A4 a otočení 0/90/180/270
+     CMYK jako RGB: C 0/173/239, M 237/2/139, Y 255/241/2, K 35/31/32
+PASS CMYK a průhlednost na bílém podkladu
+PASS Anotace se vykreslí
+     tmavé pixely: s podobou 5065, bez podoby 5001
+PASS Vyplněná pole formuláře se vykreslí, i bez uložené podoby
+     poskozeny.pdf: Soubor není platné PDF nebo je poškozený.
+     heslo.pdf: PDF je chráněné heslem. Scribe hesla nepodporuje.
+     prazdny.pdf: Soubor je prázdný.
+     neni-pdf.pdf: Soubor není platné PDF nebo je poškozený.
+     nadmerna.pdf: Stránka 1 by měla 40000 × 40000 px, to je nad limitem. Snižte DPI.
+     jen-omezeni.pdf: OK
+     stitek_2.pdf: OK
+PASS Vadné soubory: srozumitelná chyba, ostatní se převedou, žádné zbytky
+     stran-5001.pdf: PDF má 5001 stran, limit je 5000.
+     velky.pdf: Soubor je větší než 1 GB, to je nad limitem.
+     stitek_2.pdf: OK
+PASS Limity: PDF nad 5 000 stran a nad 1 GB se odmítne, ostatní se převedou
+PASS Zrušení mezi stránkami: hotové zůstane celé, nic rozepsaného
+     20.6 s, 69 ms na stránku, špička paměti 228 MiB
+PASS Dávka 100 štítků (300 stran)
+PASS Zdrojové soubory se nezměnily
+
+VŠE PASS
+exit 0
+stitek.pdf: 600 kopií od 1, vykresleno 425, odmítnuto 175, bez pádu
+formular.pdf: 600 kopií od 1, vykresleno 405, odmítnuto 195, bez pádu
+cmyk-pruhlednost.pdf: 600 kopií od 1, vykresleno 144, odmítnuto 456, bez pádu

@@ -115,8 +115,8 @@ internal sealed partial class Workspace
         statusPanel.Controls.Add(metaStatusClear);
         AddLabeledRow(metaGrid, "Stav", statusPanel);
 
-        var progPanel = new Panel { Dock = DockStyle.Fill, AutoSize = true, Margin = new(0, 2, 0, 3) };
-        var progRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
+        var progPanel = new Panel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new(0, 2, 0, 3) };
+        var progRow = new WrapRow { Dock = DockStyle.Top };
         metaProgressEnabled = new FluentToggle { Text = "", AccessibleName = "Vyplnit průběh", AutoSize = false, Width = 44, Height = 26 };
         metaProgressValue = new ThemedNumberBox(0, 100, "Průběh (%)") { Width = 78 };
         themedNumbers.Add(metaProgressValue);
@@ -156,7 +156,7 @@ internal sealed partial class Workspace
         tagsGrid.Controls.Add(contentTagsList);
         tagsGrid.SetColumnSpan(contentTagsList, 2);
 
-        var tagButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var tagButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         tagAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
         tagEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
         tagRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -179,7 +179,7 @@ internal sealed partial class Workspace
         fieldsGrid.Controls.Add(contentFieldsList);
         fieldsGrid.SetColumnSpan(contentFieldsList, 2);
 
-        var fieldButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var fieldButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         fieldAddBtn = new FluentButton { Text = "Přidat…", AutoSize = true, Height = 28 };
         fieldEditBtn = new FluentButton { Text = "Upravit…", AutoSize = true, Height = 28 };
         fieldRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -192,15 +192,15 @@ internal sealed partial class Workspace
 
         // Section: Internal Link (single node)
         var ilGrid = CreateSection(ctxNodes, "Interní odkaz", out internalLinkSection);
-        internalLinkStatus = new Label
+        internalLinkStatus = new WrapLabel
         {
-            Dock = DockStyle.Fill, AutoSize = true, Padding = new(0, 2, 0, 4),
+            Dock = DockStyle.Fill, Padding = new(0, 2, 0, 4),
             AccessibleName = "Stav interního odkazu"
         };
         ilGrid.Controls.Add(internalLinkStatus);
         ilGrid.SetColumnSpan(internalLinkStatus, 2);
 
-        var ilButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 2, 0, 0) };
+        var ilButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 0) };
         internalLinkGoBtn = new FluentButton { Text = "Přejít", AutoSize = true, Height = 28 };
         internalLinkPickBtn = new FluentButton { Text = "Nastavit…", AutoSize = true, Height = 28 };
         internalLinkRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -227,7 +227,7 @@ internal sealed partial class Workspace
         attGrid.Controls.Add(contentAttachmentsList);
         attGrid.SetColumnSpan(contentAttachmentsList, 2);
 
-        var attButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 4, 0, 0) };
+        var attButtons = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 0) };
         attAddBtn = new FluentButton { Text = "Připojit…", AutoSize = true, Height = 28 };
         attSaveBtn = new FluentButton { Text = "Uložit kopii…", AutoSize = true, Height = 28 };
         attRemoveBtn = new FluentButton { Text = "Odebrat", AutoSize = true, Height = 28 };
@@ -653,6 +653,8 @@ internal sealed partial class Workspace
             metaStatus.ForeColor = tokens.Text;
         }
         if (metaProgressHint != null) metaProgressHint.ForeColor = tokens.Muted;
+        foreach (var list in new[] { contentTagsList, contentFieldsList, contentAttachmentsList })
+            if (list != null) UiChrome.ThemeScrollBars(list, darkTheme);
         if (contentTagsList != null)
         {
             contentTagsList.BackColor = tokens.Raised;
@@ -851,24 +853,32 @@ internal sealed partial class Workspace
             return false;
         }
         string resolved = managed.Resolve(link.DocumentLocator);
+        bool SameDocument(Map target)
+        {
+            if (target.DocumentId == expectedDocId) return true;
+            if (!silent) Warn("Soubor na odkazované cestě má jinou identitu dokumentu než původní cíl. Otevření bylo zamítnuto.");
+            return false;
+        }
         try
         {
             RadimHub.Restore.LocalStoragePath.Require(resolved);
-            if (!File.Exists(resolved))
+            if (library.At(managed.Reference(resolved)) is { State: EntryState.Trashed } && (silent || !LeavesTrash(resolved))) return false;
+            if (FindSession(resolved) is { } open)
             {
-                if (!silent) Warn($"Odkazovaný dokument není dostupný:\n{resolved}");
-                return false;
+                if (!SameDocument(open.Document)) return false;
+                Activate(open);
             }
-            var targetFile = MapFile.Read(resolved, out var nextSource);
-            if (targetFile.Map.DocumentId != expectedDocId)
+            else
             {
-                if (!silent) Warn("Soubor na odkazované cestě má jinou identitu dokumentu než původní cíl. Otevření bylo zamítnuto.");
-                return false;
+                if (!File.Exists(resolved))
+                {
+                    if (!silent) Warn($"Odkazovaný dokument není dostupný:\n{resolved}");
+                    return false;
+                }
+                var targetFile = MapFile.Read(resolved, out var nextSource);
+                if (!SameDocument(targetFile.Map) || !OpenSession(targetFile.Map, nextSource, false)) return false;
+                ChangeLibrary(l => l.Remember(managed.Reference(resolved)), notify: false);
             }
-            if (!Confirm()) return false;
-            ClearDraft();
-            LoadMap(targetFile.Map, nextSource, false);
-            ChangeLibrary(l => l.Remember(managed.Reference(resolved)), notify: false);
 
             if (link.TargetNodeId is Guid tid)
             {
@@ -977,9 +987,10 @@ internal sealed partial class Workspace
 
         modeCombo.SelectionChangeCommitted += (_, _) =>
         {
-            if (modeCombo.SelectedIndex == 1 && externalCandidates.Count == 0 && library.Maps.Length > 0)
+            if (modeCombo.SelectedIndex == 1 && externalCandidates.Count == 0
+                && library.Find("").FirstOrDefault() is { } recentMap)
             {
-                string first = managed.Resolve(library.Maps[0].Path);
+                string first = managed.Resolve(recentMap.Path);
                 if (File.Exists(first)) LoadExternalMap(first);
             }
             RefreshList();

@@ -30,12 +30,14 @@ internal sealed class MemoirSession : IDisposable
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = SaveDelay };
     private readonly List<IMemoirView> _views = [];
     private readonly HashSet<MemoirPage> _touched = [];
+    private readonly Dictionary<MemoirPage, MemoirHistory> _histories = [];
     private readonly bool _blocked;
     private bool _dirty, _stopped, _notifying;
 
     internal MemoirSession(string dataDirectory, Func<IDisposable>? enterWriter)
     {
         _store = new MemoirStore(dataDirectory, enterWriter);
+        Layout = new MemoirLayoutStore(dataDirectory, enterWriter);
         MemoirLoad load = _store.Load();
         Document = load.Document;
         LoadError = load.Error;
@@ -45,6 +47,8 @@ internal sealed class MemoirSession : IDisposable
 
     internal MemoirDocument Document { get; }
     internal MemoirStore Store => _store;
+    /// <summary>The workspace layout, stored apart from the notes.</summary>
+    internal MemoirLayoutStore Layout { get; }
     /// <summary>Why the file could not be loaded for writing; shown by every view.</summary>
     internal string? LoadError { get; }
     /// <summary>Frozen by a restore: no change and no write until the restore releases it.</summary>
@@ -55,6 +59,22 @@ internal sealed class MemoirSession : IDisposable
     internal string? LastError { get; private set; }
     internal string StatusText { get; private set; } = "Uloženo";
     internal bool Stopped => _stopped;
+
+    /// <summary>The undo history of a page, kept while the application runs.</summary>
+    internal MemoirHistory History(MemoirPage page)
+    {
+        if (!_histories.TryGetValue(page, out MemoirHistory? history)) _histories.Add(page, history = new(page, CommitAll));
+        return history;
+    }
+
+    /// <summary>Everything written in the block goes to the history of its page, on Home as well.</summary>
+    internal void Track(NoteBlock block)
+    {
+        MemoirHistory? Of(NoteBlock edited) => Document.Locate(edited.Note) is { } place ? History(place.Page) : null;
+        block.TextEdited += edited => Of(edited)?.Typed(edited.Note);
+        block.TitleEdited += edited => Of(edited)?.Titled(edited.Note);
+        block.ItemsEdited += (edited, before, typed) => Of(edited)?.ItemsChanged(edited.Note, before, typed);
+    }
 
     internal void Attach(IMemoirView view) { if (!_views.Contains(view)) _views.Add(view); }
     internal void Detach(IMemoirView view) => _views.Remove(view);

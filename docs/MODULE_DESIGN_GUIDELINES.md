@@ -135,6 +135,7 @@ její promítnutí do všech tří režimů a shodu každého rámce ICO s model
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
 | Heritage (ID `Archivist`) | Pohlednice se známkou a razítkem | `#E9795D` / `#FFC2AE` | `#B0452A` / `#8F3520` |
+| Scribe (ID `PdfConverter`) | Stránka, pero a obrázek | `#B57CF2` / `#E3C8FF` | `#7A35C2` / `#5B2596` |
 | Nastavení (`ShellSettings`, `#Settings`) | Ozubené kolo s nábojem | `#38A6D0` / `#8FDDF5` | `#17739A` / `#125C7C` |
 | Neznámý modul | Neutrální pracovní plocha | `#6EA5C3` / `#B3D1E2` | `#365E77` |
 
