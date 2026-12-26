@@ -660,7 +660,7 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
-| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, nové makety čekají na schválení, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
+| 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, makety schváleny, implementace nezahájena ([plán](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
 | 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy, počítadlo už v 0.2.0. Návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
 | 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
 | 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
