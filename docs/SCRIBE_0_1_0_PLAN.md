@@ -155,7 +155,7 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 - **R4:** PDFium v procesu aplikace se v této zkoušce neukázalo jako problém. Zkouška pád nevylučuje. Doporučení zůstává: přímo v aplikaci.
 - **R3:** údaj o rozlišení se do JPEG přenese i bez změny ImageProcessing, ale jako 78 bodů na cm, takže programy ukážou 198 DPI místo 200. Počet pixelů je přesný. Doporučení: ponechat.
 - **CMYK:** černá složená jen ze složky K vyjde jako tmavě šedá (35/31/32). Tak vychází i drobný text na skutečných štítcích, šipka třídy je plně černá.
-- **Skutečné štítky (26. 12. 2026, pod Wine):** 3 energetické štítky od Radima, jednostránkové, vektorové, v CMYK a s vloženými písmy. Výstup 756 × 1511 px, 114 až 116 KiB, QR kód ve všech třech obrázcích se strojově přečetl se správnou adresou, drobný text je čitelný a nic nechybí. Proti jinému rendereru (Poppler) se liší jen odstíny barev, protože PDF přesný převod CMYK neurčuje; nejvíc modrá (12/77/161 proti 37/74/165). Štítky ani obrázky nejsou v repozitáři. Barvy posoudí Radim.
+- **Skutečné štítky (26. 12. 2026, pod Wine):** 3 energetické štítky od Radima, jednostránkové, vektorové, v CMYK a s vloženými písmy. Výstup 756 × 1511 px, 114 až 116 KiB, QR kód ve všech třech obrázcích se strojově přečetl se správnou adresou, drobný text je čitelný a nic nechybí. Proti jinému rendereru (Poppler) se liší jen odstíny barev, protože PDF přesný převod CMYK neurčuje; nejvíc modrá (12/77/161 proti 37/74/165). Štítky ani obrázky nejsou v repozitáři. Barvy Radim 26. 12. 2026 posoudil jako v pořádku.
 - **Názvy:** plánují se po otevření každého PDF, protože závisí na počtu stránek.
 - **Neověřeno:** skutečný Windows, písma nevložená v PDF na Windows, PDF nad 100 MB.
 
@@ -229,7 +229,7 @@ Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, be
 | Rozhodnutí R8 | ROZHODNUTO 26. 12. 2026 |
 | Rozhodnutí R3, R4, R6 | OTEVŘENO, doporučení k R3 a R4 ve výsledku PDF-A |
 | Prototyp PDF-A, umělá PDF pod Wine | PASS 26. 12. 2026 |
-| PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, vzhled posoudí Radim |
+| PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, barvy schválil Radim |
 | PDF-A na skutečném Windows | NOT RUN |
 | PDF-B, PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
