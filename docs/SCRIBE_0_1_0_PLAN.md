@@ -1,7 +1,7 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno 26. 12. 2026 a zahájeno, PDF-C neschváleno.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, čeká na rozhodnutí o sloučení; PDF-C neschváleno.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
 **Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -217,11 +217,13 @@ Knihovna `src/RadimHub.PdfProcessing` má dvě veřejné části. `PdfDocument` 
 
 | Kontrola | Pod Wine | Windows |
 | --- | --- | --- |
-| `verify`, 17 kontrol ([záznam](evidence/scribe-pdf-a/pdf-b-verify-wine.log)): 12 z PDF-A, nově průběh, zrušení před začátkem, chyby čtení a zápisu, cesta nad 260 znaků, DPI a kvalita | PASS | NOT RUN |
-| 100 PDF, 300 stran | PASS, 8,8 s (sonda asi 20 s), špička 265 MiB | NOT RUN |
-| 1 800 poškozených kopií tří PDF | PASS, bez pádu | NOT RUN |
-| 3 skutečné štítky | PASS, obrázky bajtově shodné se sondou | NOT RUN |
-| Sestavení celého `RadimHub.slnx` | PASS, bez varování (na Linuxu) | NOT RUN |
+| `verify`, 17 kontrol ([záznam](evidence/scribe-pdf-a/pdf-b-verify-wine.log)): 12 z PDF-A, nově průběh, zrušení před začátkem, chyby čtení a zápisu, cesta nad 260 znaků, DPI a kvalita | PASS | PASS, `VŠE PASS`, návratový kód 0, celkem 47 s |
+| 100 PDF, 300 stran | PASS, 8,8 s (sonda asi 20 s), špička 265 MiB | PASS, 30,1 s (sonda 39,3 s), špička 184 MiB |
+| 1 800 poškozených kopií tří PDF | PASS, bez pádu | PASS v zadaném rozsahu: 600 kopií `stitek.pdf` od 1000, vykresleno 412, odmítnuto 188, bez pádu |
+| 3 skutečné štítky | PASS, obrázky bajtově shodné se sondou | PASS, SHA-256 všech tří obrázků shodné s výstupem PDF-A na stejném PC |
+| Sestavení celého `RadimHub.slnx` | PASS, bez varování (na Linuxu) | PASS, bez chyb a varování, 1 min 27 s |
+
+Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit `cc932de`. Testy běžely ze sestavení z kroku 1 s `--no-build`.
 
 **Kontroly na Windows** z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, bez zásahu do `artifacts/current/`:
 
@@ -289,8 +291,8 @@ Knihovna `src/RadimHub.PdfProcessing` má dvě veřejné části. `PdfDocument` 
 | PDF-A na skutečném Windows, převod 3 štítků od Radima | PASS 26. 12. 2026 |
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
 | PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
-| PDF-B na skutečném Windows | NOT RUN |
+| PDF-B na skutečném Windows | PASS 26. 12. 2026 |
 | PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** kontroly PDF-B na Windows podle [výsledku](#výsledek-pdf-b-26-12-2026), potom Radim rozhodne o sloučení a o PDF-C.
+**Další krok:** Radim rozhodne o sloučení PDF-B a o PDF-C.
