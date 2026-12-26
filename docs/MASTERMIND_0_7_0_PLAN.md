@@ -240,6 +240,8 @@ Testy běžely přes Wine ve zkušební kopii. V ní byly vypnuté kontroly opr�
 | `--mastermind` | 3 ze 4; „MM-02 v Shellu“ končí na řádcích 677 a 736, stejně jako nezměněný `main` ve stejném prostředí. Část s novým oknem knihovny prošla, část za řádkem 736 NOT RUN |
 | `--plat-sb1`, `--plat-sb3` | 16 z 18 a 7 z 7; oba testy F04 (Singularity ZIP, Prism) selhávají stejně i na nezměněném `main` |
 
+Po převzetí `main` `11d8a3e` (katalog ikon, Controls 0.7.0) se vše znovu sestavilo a `--mastermind-dm`, `-gs`, `-nc`, `--mastermind` a `--mastermind-backup` dopadly stejně. Ostatní přepínače se neopakovaly: `main` změnil ve sdíleném kódu jen přidané soubory katalogu, které Mastermind nepoužívá.
+
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
 ### Jak to funguje
