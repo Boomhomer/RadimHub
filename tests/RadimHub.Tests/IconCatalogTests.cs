@@ -143,10 +143,18 @@ internal static class IconCatalogTests
         using var wide = new Bitmap(60, 20, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(wide))
         {
-            g.SmoothingMode = SmoothingMode.HighSpeed;
-            g.TranslateTransform(0, 0);
+            // GDI+ may report a mode under another name than the one that was set, so compare what it reports before and after.
+            g.SmoothingMode = SmoothingMode.None;
+            g.PixelOffsetMode = PixelOffsetMode.None;
+            g.TranslateTransform(1, 0);
+            g.TranslateTransform(-1, 0);
+            using var before = g.Transform;
+            var expected = (g.SmoothingMode, g.PixelOffsetMode);
             CatalogIconRenderer.Draw(g, "plan-milestone", new(0, 0, 60, 20), Light);
-            Require(g.SmoothingMode == SmoothingMode.HighSpeed && g.PixelOffsetMode != PixelOffsetMode.Half, "Graphics state must be restored");
+            using var after = g.Transform;
+            var actual = (g.SmoothingMode, g.PixelOffsetMode);
+            Require(expected == actual && before.Elements.SequenceEqual(after.Elements), $"Graphics state must be restored: {expected} became {actual}");
+            Require(expected.SmoothingMode != SmoothingMode.AntiAlias && expected.PixelOffsetMode != PixelOffsetMode.Half, "The state check needs modes the renderer changes");
             CatalogIconRenderer.Draw(g, "plan-milestone", new(0, 0, 0, 0), Light);
         }
         var w = Pixels(wide);
