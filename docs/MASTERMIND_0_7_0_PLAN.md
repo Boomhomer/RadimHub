@@ -242,6 +242,8 @@ Testy běžely přes Wine ve zkušební kopii. V ní byly vypnuté kontroly opr�
 
 Po převzetí `main` `11d8a3e` (katalog ikon, Controls 0.7.0) se vše znovu sestavilo a `--mastermind-dm`, `-gs`, `-nc`, `--mastermind` a `--mastermind-backup` dopadly stejně. Ostatní přepínače se neopakovaly: `main` změnil ve sdíleném kódu jen přidané soubory katalogu, které Mastermind nepoužívá.
 
+Po převzetí `main` `6626752` (vydaný Memoir 0.2.0) se vše znovu sestavilo a `--mastermind-dm`, `--mastermind-backup`, `--plat-sb1` a `--plat-sb3` dopadly stejně. Sdílený kód se nezměnil, proto se ostatní přepínače neopakovaly.
+
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
 ### Jak to funguje
