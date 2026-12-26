@@ -259,18 +259,20 @@ internal sealed class ArchivePage : Panel
             }
         }
 
-        // Header: the tools stand on the right; when the title does not fit beside them, some show only their icon.
+        // Header: the tools stand on the right; when the title does not fit beside them, the less important ones show only their icon.
         IconButton[] tools = Narrow ? [.. Tools, _toggle!] : Tools;
         int space = Px(8), title = TextRenderer.MeasureText(_title.Text, _title.Font).Width, count = TextRenderer.MeasureText(_subtitle.Text, Font).Width + Px(4);
         foreach (var tool in Tools) tool.Compact = false;
         int Size() => tools.Sum(t => t.FitWidth) + space * (tools.Length - 1);
-        foreach (var tool in Tools.Reverse()) if (title + Math.Min(count, Px(120)) + Px(16) + Size() > width && tool.Menu is null) tool.Compact = true;
+        if (title + Math.Min(count, Px(120)) + Px(16) + Size() > width)
+            foreach (var tool in Tools) tool.Compact = !tool.KeepCaption;
         int x = left + width - Size();
         int free = x - left - Px(12);
         foreach (var tool in tools) { tool.SetBounds(x, y, tool.FitWidth, row); x += tool.Width + space; }
         _title.SetBounds(left - Px(3), y, Math.Min(title, free), row);
         int after = _title.Right + Px(6);
-        _subtitle.SetBounds(after, y + Px(2), Math.Max(0, left + free - after), row);
+        int line = Font.Height + Px(2); // one line only: the label would wrap a long path
+        _subtitle.SetBounds(after, y + (row - line) / 2 + Px(2), Math.Max(0, left + free - after), line);
         y += row + gap;
 
         int bottom = ClientSize.Height - Px(20);

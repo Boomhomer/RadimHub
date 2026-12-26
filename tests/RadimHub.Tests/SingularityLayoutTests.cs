@@ -33,12 +33,16 @@ internal static partial class SingularityTests
         return path;
     }
 
+    /// <summary>The window size of the design at the DPI of the display.</summary>
+    private static Size Scaled(Session session, int width, int height) => session.Shell.LogicalToDeviceUnits(new Size(width, height));
+
     private static DataObject Files(params string[] paths) => new(DataFormats.FileDrop, paths);
 
     private static void MovedControls()
     {
         using var env = new Env();
         using var session = new Session(env);
+        session.Shell.Size = Scaled(session, 1280, 860);
         var view = session.View;
         string a = WriteFile(env, @"in\a.txt"), b = WriteFile(env, @"in\b.txt");
 
@@ -276,6 +280,7 @@ internal static partial class SingularityTests
     {
         using var env = new Env();
         using var session = new Session(env, size: new Size(1280, 860));
+        session.Shell.Size = Scaled(session, 1280, 860);
         var view = session.View;
         view.AddCompressInputs([WriteFile(env, "a.txt")]);
         Application.DoEvents();
@@ -283,7 +288,7 @@ internal static partial class SingularityTests
         var (settings, toggle) = (page.Settings!, page.SettingsButton!);
         Check(!page.Narrow && settings.Visible && page.Main.Parent == settings.Footer && !toggle.Visible, "a wide window shows the settings beside the list");
 
-        session.Shell.Size = new Size(840, 600);
+        session.Shell.Size = Scaled(session, 840, 600);
         Application.DoEvents();
         Check(page.Narrow && !settings.Visible && page.Table.Visible && toggle.Visible, "a narrow window hides the settings");
         Check(page.Main.Parent == page.Card && page.Main.Visible && page.ClientRectangle.Contains(page.RectangleToClient(page.Main.RectangleToScreen(page.Main.ClientRectangle))),
@@ -314,7 +319,7 @@ internal static partial class SingularityTests
             }
             foreach (var button in All(view.Page).OfType<IconButton>().Where(x => x.Visible)) Check(button.Width >= button.FitWidth, $"{kind}: {button.Name} cuts its text");
         }
-        session.Shell.Size = new Size(1280, 860);
+        session.Shell.Size = Scaled(session, 1280, 860);
         view.Navigate(ArchiveToolWorkspace.PageKind.Compress);
         Application.DoEvents();
         Check(!page.Narrow && settings.Visible && page.Main.Parent == settings.Footer, "a wide window returns the panel and the main action");
@@ -347,6 +352,7 @@ internal static partial class SingularityTests
         Directory.CreateDirectory(screenshots);
         using var env = new Env();
         using var session = new Session(env, size: new Size(1280, 860));
+        session.Shell.Size = Scaled(session, 1280, 860);
         var view = session.View;
         string[] inputs = [WriteFile(env, @"Jaro\cenik.xlsx", new string('x', 1_800_000)), WriteFile(env, @"Jaro\popis-kolekce.docx", new string('x', 640_000)), WriteFile(env, @"Jaro\logo-tisk.pdf", new string('x', 90_000))];
         string folder = Path.GetDirectoryName(WriteFile(env, @"Jaro\Fotky produktů\1.jpg"))!;
@@ -418,14 +424,14 @@ internal static partial class SingularityTests
             session.Shell.SetTheme(dark ? HubTheme.Dark : HubTheme.Light);
             foreach (var size in new[] { new Size(1280, 860), new Size(840, 600) })
             {
-                session.Shell.Size = size;
+                session.Shell.Size = Scaled(session, size.Width, size.Height);
                 Pages($"{theme}-{size.Width}x{size.Height}");
             }
             view.Navigate(ArchiveToolWorkspace.PageKind.Compress);
             view.Page.SettingsButton!.PerformClick();
             Snap($"at-d-settings-{theme}-840x600.png");
             view.Page.SettingsButton.PerformClick();
-            session.Shell.Size = new Size(1280, 860);
+            session.Shell.Size = Scaled(session, 1280, 860);
         }
 
         // Running, done, a recovery message, dialogs

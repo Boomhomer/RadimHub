@@ -7,8 +7,10 @@ namespace RadimHub.Modules.ArchiveTool.UI;
 
 /// <param name="Width">Logical width; for a filling column its smallest one.</param>
 /// <param name="Fill">Share of the free width, 0 for a fixed column.</param>
+/// <param name="State">Shows the icon and the colour of the state of the row.</param>
+/// <param name="Details">Takes the colour of the state only for an error.</param>
 /// <param name="Drop">Order in which columns leave a narrow list, 0 stays always.</param>
-internal sealed record TableColumn(string Title, int Width, int Fill = 0, int Drop = 0, bool Right = false, Tone Tone = Tone.Text, bool State = false);
+internal sealed record TableColumn(string Title, int Width, int Fill = 0, int Drop = 0, bool Right = false, Tone Tone = Tone.Text, bool State = false, bool Details = false);
 
 /// <summary>What a row shows besides its texts: its icon and the colour and icon of its state columns.</summary>
 internal sealed record RowLook(string Icon, Tone IconTone = Tone.Accent, Tone State = Tone.Text, string? StateIcon = null);
@@ -176,7 +178,7 @@ internal sealed class ArchiveTable : Control
             var cell = Rows.Cell(this, new(x, 1, width, HeaderHeight - 2));
             if (i == _sortColumn)
             {
-                int size = Px(10), text = Math.Min(cell.Width - size - Px(4), TextRenderer.MeasureText(_columns[i].Title, Font, Size.Empty, Rows.Flags).Width);
+                int size = Px(10), text = Math.Min(cell.Width - size - Px(4), TextRenderer.MeasureText(g, _columns[i].Title, Font, new(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width);
                 int left = _columns[i].Right ? cell.Right - size : cell.X + text + Px(4);
                 float middle = cell.Y + cell.Height / 2f;
                 var state = g.Save();
@@ -347,7 +349,7 @@ internal sealed class ArchiveTable : Control
                 using (var bar = new SolidBrush(look.Accent)) e.Graphics.FillRectangle(bar, bounds.X, bounds.Y, LogicalToDeviceUnits(3), bounds.Height - 1);
             var cell = Cell(this, bounds);
             string? icon = e.ColumnIndex == 0 ? row?.Icon : column.State ? row?.StateIcon : null;
-            Tone tone = column.State && row is not null && row.State != Tone.Text ? row.State : column.Tone;
+            Tone tone = row is not null && (column.State && row.State != Tone.Text || column.Details && row.State == Tone.Error) ? row.State : column.Tone;
             if (icon is not null)
             {
                 int size = LogicalToDeviceUnits(16);

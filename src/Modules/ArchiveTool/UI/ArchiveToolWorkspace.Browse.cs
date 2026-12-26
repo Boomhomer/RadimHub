@@ -35,15 +35,15 @@ internal sealed partial class ArchiveToolWorkspace
     private readonly Dictionary<string, TreeNode> _browseNodes = new(StringComparer.Ordinal);
 
     private readonly IconButton _browseReveal = new("SingularityBrowseReveal", "Otevřít umístění", ArchiveIcons.OpenFolder);
-    private readonly IconButton _browseOpenBtn = new("SingularityBrowseOpen", "Otevřít archiv…", ArchiveIcons.AddArchives);
+    private readonly IconButton _browseOpenBtn = new("SingularityBrowseOpen", "Otevřít archiv…", ArchiveIcons.AddArchives) { KeepCaption = true };
     private IconButton _browsePrompt => _browseTable.PromptButtons[0];
     private readonly IconButton _browseVerify = new("SingularityBrowseVerify", "Ověřit archiv", ArchiveIcons.Verify);
     private readonly IconButton _browseExtractAll = new("SingularityBrowseExtractAll", "Rozbalit vše…", ArchiveIcons.Extract);
-    private readonly ArchiveTree _browseTree = new() { Name = "SingularityBrowseTree", AccessibleName = "Složky archivu" };
+    private readonly ArchiveTree _browseTree = new() { Name = "SingularityBrowseTree" };
     private readonly BrowseBar _browseBar = new();
     private FluentTextBox _browseSearch => _browseBar.Search;
     private readonly ArchiveTable _browseTable = new("SingularityBrowseList", "Obsah archivu", true, false,
-        new("Název", 150, 4), new("Typ", 104, Drop: 3, Tone: Tone.Muted), new("Velikost", 94, Right: true, Tone: Tone.Muted),
+        new("Název", 140, 4), new("Typ", 104, Drop: 3, Tone: Tone.Muted), new("Velikost", 94, Right: true, Tone: Tone.Muted),
         new("Komprimovaná", 122, Drop: 2, Right: true, Tone: Tone.Muted), new("Změněno", 138, Drop: 4, Tone: Tone.Muted), new("Cesta", 110, 3, Drop: 1, Tone: Tone.Muted))
     {
         PromptTitle = "Přetáhněte sem archiv ZIP",
@@ -499,7 +499,7 @@ internal sealed class BrowseBar : Control
 /// <summary>The folders of the archive in the colours of the module; in high contrast the system draws them.</summary>
 internal sealed class ArchiveTree : Panel
 {
-    private readonly TreeView _tree = new() { BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, FullRowSelect = true, ShowNodeToolTips = true, DrawMode = TreeViewDrawMode.OwnerDrawAll };
+    private readonly TreeView _tree = new() { AccessibleName = "Složky archivu", BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, FullRowSelect = true, ShowNodeToolTips = true, DrawMode = TreeViewDrawMode.OwnerDrawAll };
     private ArchiveLook _look = new(true);
 
     public ArchiveTree()

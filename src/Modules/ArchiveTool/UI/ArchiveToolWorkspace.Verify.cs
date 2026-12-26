@@ -11,14 +11,14 @@ internal sealed partial class ArchiveToolWorkspace
     /// <summary>The last result of an archive in the list; an added archive waits.</summary>
     private readonly Dictionary<string, (bool Ok, string Summary)> _verified = new(StringComparer.OrdinalIgnoreCase);
     private readonly ArchiveTable _verifyTable = new("SingularityVerifyList", "Archivy k ověření", false, false,
-        new("Archiv", 150, 3), new("Velikost", 100, Right: true, Tone: Tone.Muted), new("Stav", 136, State: true), new("Podrobnosti", 130, 5, Tone: Tone.Muted))
+        new("Archiv", 150, 3), new("Velikost", 100, Right: true, Tone: Tone.Muted), new("Stav", 136, State: true), new("Podrobnosti", 130, 5, Tone: Tone.Muted, Details: true))
     {
         PromptTitle = "Přetáhněte sem archivy ZIP",
         PromptNote = "Ověření nic nezapisuje na disk.",
         More = "Další archivy ZIP sem můžete přetáhnout.",
         PromptButtons = [new("SingularityVerAddFirst", "Přidat archivy…", ArchiveIcons.AddArchives)]
     };
-    private readonly IconButton _verAdd = new("SingularityVerAdd", "Přidat", ArchiveIcons.AddArchives);
+    private readonly IconButton _verAdd = new("SingularityVerAdd", "Přidat", ArchiveIcons.AddArchives) { KeepCaption = true };
     private readonly IconButton _verRemove = new("SingularityVerRemove", "Odebrat", ArchiveIcons.Remove);
     private readonly IconButton _verClear = new("SingularityVerClear", "Vyprázdnit", ArchiveIcons.Clear);
     private const string VerifyNote = "Kontroluje strukturu, délky a CRC32 bez zápisu na disk. Nejde o důkaz pravosti archivu.";
@@ -64,7 +64,7 @@ internal sealed partial class ArchiveToolWorkspace
         (string state, Tone tone, string icon) = known
             ? result.Ok ? ("Ověřeno", Tone.Done, ArchiveIcons.Done) : cancelled ? ("Zrušeno", Tone.Muted, ArchiveIcons.Cancelled) : ("Selhalo", Tone.Error, ArchiveIcons.Failed)
             : exists ? ("Čeká na ověření", Tone.Muted, ArchiveIcons.Unverified) : ("Chybí", Tone.Error, ArchiveIcons.Failed);
-        string summary = known ? result.Summary : "";
+        string summary = !known ? "" : result.Ok ? result.Summary.Replace("OK · ", "") : result.Summary;
         return new ListViewItem([Path.GetFileName(p), exists ? ArchiveNaming.FormatBytes(new FileInfo(p).Length) : "—", state, summary])
         { ToolTipText = summary.Length == 0 ? p : $"{p}\n{summary}", Tag = new RowLook(ArchiveIcons.Archive, State: tone, StateIcon: icon) };
     }));

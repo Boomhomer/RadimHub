@@ -80,7 +80,8 @@ internal sealed class ProfileBar<T> : Control where T : notnull
             Guid? preferred = sel.PreferredId;
             for (int i = 0; i < _profiles.Count; i++)
             {
-                string suffix = sel.DefaultId == _profiles[i].Id ? " (výchozí)" : "";
+                // The factory name „Výchozí rozbalení“ already says it.
+                string suffix = sel.DefaultId == _profiles[i].Id && !_profiles[i].Name.Contains("výchozí", StringComparison.CurrentCultureIgnoreCase) ? " (výchozí)" : "";
                 _combo.Items.Add(_profiles[i].Name + suffix);
                 if (preferred == _profiles[i].Id) pick = i;
             }

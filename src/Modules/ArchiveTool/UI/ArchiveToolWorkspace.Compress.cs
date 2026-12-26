@@ -19,7 +19,7 @@ internal sealed partial class ArchiveToolWorkspace
         More = "Další soubory a složky sem můžete přetáhnout.",
         PromptButtons = [new("SingularityCompAddFiles", "Přidat soubory…", ArchiveIcons.AddFiles), new("SingularityCompAddFolder", "Přidat složku…", ArchiveIcons.AddFolder)]
     };
-    private readonly IconButton _compAdd = new("SingularityCompAdd", "Přidat", ArchiveIcons.AddFiles) { Menu = new() { ShowImageMargin = false } };
+    private readonly IconButton _compAdd = new("SingularityCompAdd", "Přidat", ArchiveIcons.AddFiles) { KeepCaption = true, Menu = new() { ShowImageMargin = false } };
     private readonly IconButton _compRemove = new("SingularityCompRemove", "Odebrat", ArchiveIcons.Remove);
     private readonly IconButton _compClear = new("SingularityCompClear", "Vyprázdnit", ArchiveIcons.Clear);
 

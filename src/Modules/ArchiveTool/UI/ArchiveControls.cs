@@ -30,6 +30,10 @@ internal sealed class IconButton : FluentButton
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ContextMenuStrip? Menu { get; init; }
 
+    /// <summary>The caption stays also in a narrow header.</summary>
+    [DefaultValue(false)]
+    public bool KeepCaption { get; init; }
+
     /// <summary>Whether the button belongs to the current state; Visible also depends on hidden parents.</summary>
     [DefaultValue(true)]
     public bool Offered { get; set { field = value; Visible = value; } } = true;

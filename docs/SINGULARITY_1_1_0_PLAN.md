@@ -1,6 +1,6 @@
 # Singularity 1.1.0: nové rozložení
 
-**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). Kód zatím nevznikl. Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). Kód a testy jsou na větvi `claude/project-thread-xg9j2b`, viz [Stav předání](#stav-předání). Vydání a sloučení vyžadují další souhlas.
 
 Ověřeno čtením kódu na `main` 2e8f7b1 (Singularity 1.0.1). Nic se nespouštělo.
 
@@ -58,7 +58,7 @@ Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze 
 ## Technické řešení
 
 - Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity. Logika plánování a spouštění, engine, profily, zálohy, žurnál zotavení a Shell zůstávají.
-- Použijí se sdílené `FluentSplitButton`, `FluentRadioButton`, `FluentToggle`, `PanelScroll` a `WorkspaceBackdrop`. Sdílené Controls se nemění. Kdyby to bylo nutné, práce se zastaví a vyžádá si souhlas.
+- Použijí se sdílené `FluentButton`, `FluentRadioButton`, `FluentToggle`, `PanelScroll` a `WorkspaceBackdrop`. Sdílené Controls se nemění. Kdyby to bylo nutné, práce se zastaví a vyžádá si souhlas.
 - Tabulku ve Scribe nejde použít přímo, je uvnitř jeho modulu. Singularity dostane vlastní vykreslení řádků a záhlaví nad stávajícím `ListView`.
 - Verze: Singularity 1.0.1 na 1.1.0. Ostatní verze beze změny.
 
@@ -88,11 +88,42 @@ Nové formáty, hesla, změna enginu a profilů, úprava archivu, velikost slož
 
 ## Pořadí
 
-Pracuje se vždy jen na jednom modulu. Kde se Singularity 1.1.0 zařadí a kdo ji naprogramuje, určí Radim. Teď je na řadě Memoir 0.2.1.
+Radim 26. 12. 2026 určil, že Singularity 1.1.0 naprogramuje cloudové vlákno, zatímco agent na PC dokončuje Memoir 0.2.1. Kontrola na Windows přijde na řadu až po něm.
 
 ## Stav předání
 
-- Makety a plán: hotovo 26. 12. 2026.
-- Kód, testy, vydání: nezahájeno.
-- Schválení rozsahu, testů a akceptace: 26. 12. 2026.
-- Další krok: až na Singularity přijde řada, zadání pro agenta, kterého Radim určí.
+Stav k 26. 12. 2026, větev `claude/project-thread-xg9j2b`.
+
+**Hotovo:** celý rozsah, body 1 až 9. Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity. Verze, `CHANGELOG.md`, INDEX, ROADMAP a MODULE_VERSIONING se změní až při schváleném vydání.
+
+**Drobné odchylky od maket:**
+
+- Přidat je jedno tlačítko s nabídkou, ne dělené tlačítko; odpovídá maketě.
+- Stavy v kartě a v seznamu mají odznaky ze schváleného artworku místo samotné fajfky a vykřičníku.
+- V úzkém okně se Odebrat a Vyprázdnit zmenší na ikony s popiskem po najetí. V Prohlížet se skryjí méně důležité sloupce, všechny údaje jsou v popisku řádku.
+- Během úlohy je průběh a Zrušit úlohu na všech stránkách, protože dřívější spodní lišta byla také společná.
+- Dialogy modulu (název a smazání profilu, kódování názvů, zotavení) převzaly tmavý vzhled, jinak by zůstaly bílé plochy.
+- U profilu, který má slovo „výchozí“ už v názvu, se nepřidává „(výchozí)“, jinak by se text ořízl.
+
+**Testy v cloudu (Wine, upravená kopie bez kontrol, které Wine neumí: oprávnění složek a rozlišování velikosti písmen):**
+
+- `--singularity`: 14 ze 14 prošlo při 100 % i 150 % DPI. Původních 9 testů je beze změny, kromě testu snímků, který byl rozšířen a přesunut. Nových je 5: přesunuté prvky, nabídka profilu, stavy karty, úzké okno, motiv během úlohy.
+- Prohlížet s 10 000 položkami: otevření asi 0,9 s (limit 4 s), hledání asi 0,05 s (limit 1 s).
+- Snímky čtyř stránek v tmavém i světlém režimu v 1280 × 860 a 840 × 600 při 100 i 150 % DPI zkontrolovány proti maketám. Vysoký kontrast jen s barvami systému vynucenými v modulu.
+
+**Neověřeno, patří na Windows:** skutečné přetažení, průchod klávesnicí, tmavé posuvníky a záhlaví dialogů, skutečný vysoký kontrast, zálohy a zotavení s opravdovými oprávněními, zabalení, rozbalení a zrušení na skutečných souborech.
+
+**Další krok:** až bude hotový Memoir 0.2.1, předat agentovi na PC zadání níže. Sloučení a vydání až po souhlasu Radima.
+
+### Zadání kontroly na Windows
+
+> Zkontroluj Singularity 1.1.0 z větve `claude/project-thread-xg9j2b`. Řiď se AGENTS.md a docs/SINGULARITY_1_1_0_PLAN.md (na té větvi). Nic neslučuj, nevydávej a neměň verze.
+>
+> 1. Ověř čistý `git status`, stáhni větev a přepni se na ni.
+> 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky a porovnej je s `docs/design/singularity-110/`.
+> 3. Zkontroluj skutečný vysoký kontrast a 150 % DPI na všech čtyřech stránkách: žádný oříznutý text, v tmavém režimu žádná bílá plocha, tmavé posuvníky.
+> 4. Projdi okno jen klávesnicí: přidání, nastavení, nabídka profilu, seznam, hlavní tlačítko, zrušení.
+> 5. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
+> 6. V kandidátovi na vzorových souborech: přetáhni soubory a složku, zabal, rozbal, zruš běžící úlohu, smaž zkušební profil (jednou odmítni, jednou potvrď).
+> 7. Chyby uvnitř rozsahu oprav na této větvi, ověř jen dotčené testy, commitni a pushni. Je-li nutná změna mimo `src/Modules/ArchiveTool/UI` a testy Singularity, zastav se a zeptej se.
+> 8. Doplň výsledky do části Stav předání a nahlas je. STOP: na sloučení a vydání čekej na souhlas Radima.

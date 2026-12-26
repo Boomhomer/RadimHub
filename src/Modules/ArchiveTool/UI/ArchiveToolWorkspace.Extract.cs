@@ -17,7 +17,7 @@ internal sealed partial class ArchiveToolWorkspace
         More = "Další archivy ZIP sem můžete přetáhnout.",
         PromptButtons = [new("SingularityExtAddFirst", "Přidat archivy…", ArchiveIcons.AddArchives)]
     };
-    private readonly IconButton _extAdd = new("SingularityExtAdd", "Přidat", ArchiveIcons.AddArchives);
+    private readonly IconButton _extAdd = new("SingularityExtAdd", "Přidat", ArchiveIcons.AddArchives) { KeepCaption = true };
     private readonly IconButton _extRemove = new("SingularityExtRemove", "Odebrat", ArchiveIcons.Remove);
     private readonly IconButton _extClear = new("SingularityExtClear", "Vyprázdnit", ArchiveIcons.Clear);
 
