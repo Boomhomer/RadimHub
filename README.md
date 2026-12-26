@@ -13,7 +13,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
-| Memoir | `Memoir` | 0.1.1 | Poznámkové bloky, stránky a barevné lístky |
+| Memoir | `Memoir` | 0.2.0 | Poznámkové bloky, stránky a barevné lístky |
 | Mastermind | `Mastermind` | 0.6.2 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.0.1 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
@@ -53,9 +53,9 @@ událostmi. Zobrazuje týden vedle dne s hodinovou osou nebo celý měsíc, hled
 v názvech i podrobnostech a kopíruje týden. Data ukládá do jediného souboru `calendar.json`.
 [Návod, zadání a stav](docs/KALENDAR.md)
 
-**Memoir** ukládá poznámkové bloky, stránky, textové bloky a barevné lístky
-s jednoduchým formátováním, hledáním a automatickým ukládáním. Připnuté poznámky
-lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMOIR_RH079.md)
+**Memoir** ukládá poznámkové bloky, témata a podstránky s textem, checklisty
+a barevnými lístky, s formátováním, hledáním a automatickým ukládáním. Připnuté
+poznámky lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMOIR_0_2_0_PLAN.md)
 
 **Mastermind** kreslí myšlenkové mapy a diagramy v sedmi strukturách včetně časové osy,
 Ishikawy a radiálního diagramu. Uzly mohou nést štítky, průběh, poznámky, odkazy a přílohy;
