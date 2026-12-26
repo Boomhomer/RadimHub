@@ -100,7 +100,7 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 2. ~~Schválit kresby první dávky.~~ Schváleno 26. 12. 2026.
 3. ~~Schválit kresby druhé dávky.~~ Schváleno 26. 12. 2026.
 4. ~~Kód IK-B a kde vznikne.~~ Schváleno 26. 12. 2026: podle § 9, od 26. 12. 2026 v cloudovém vlákně.
-5. Sloučení větve s katalogem do `main` a verze Controls, až bude hotová.
+5. ~~Sloučení větve s katalogem do `main` a verze Controls.~~ Schváleno a sloučeno 26. 12. 2026 jako Controls 0.7.0.
 
 ## 9. Zadání IK-B
 
