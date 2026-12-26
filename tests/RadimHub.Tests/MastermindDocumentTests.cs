@@ -571,6 +571,17 @@ internal static class MastermindDocumentTests
             Button("Otevřít").PerformClick();
             Check(dialog.Chosen is { } chosen && chosen.Entry == hit && chosen.Node != null);
             dialog.Close();
+            foreach (var (typed, name) in new[] { ("Krkono", "Krkonoše"), ("sněžk", null) })
+            {
+                using var quick = new LibraryDialog(w, dark);
+                quick.Show();
+                Children(quick).OfType<TextBox>().Single().Text = typed;
+                ((Button)quick.AcceptButton!).PerformClick();
+                Check(quick.Chosen?.Text == name, "Enter hned po psaní otevřel mapu z předchozího výpisu");
+                var results = Children(quick).OfType<MapBrowser>().Single();
+                if (name == null) Wait(() => results.Cards.Count == 2);
+                quick.Close();
+            }
             w.DiscardForAppClose();
         }
     });

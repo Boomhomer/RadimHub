@@ -68,13 +68,16 @@ internal static partial class BackupLab
         {
             var review = shell.V2.InspectSelection(selection);
             archive = review.File;
-            Require(Pumped(() => shell.V2.Publish(review, true, null)).State == V2PublicationState.Verified, "Záloha musí být Verified");
+            var published = Pumped(() => shell.V2.Publish(review, true, null));
+            Require(published.State == V2PublicationState.Verified, $"Záloha musí být Verified: {published}");
         }
         using var targetShell = new HeadlessV2(destination);
         var v2 = targetShell.V2;
         var imported = Pumped(() => v2.ImportAsync(archive, CancellationToken.None));
         Require(imported is { State: V2PublicationState.Verified, Receipt.FileName: not null }, "Import zálohy");
-        var plan = Pumped(() => v2.Preview(Path.Combine(v2.Archives, imported.Receipt!.FileName!), selection, RestoreMode.Replace, false, []));
+        string stored = Path.Combine(v2.Archives, imported.Receipt!.FileName!);
+        _ = Pumped(() => v2.Verify(stored, CancellationToken.None));
+        var plan = Pumped(() => v2.Preview(stored, selection, RestoreMode.Replace, false, []));
         try
         {
             Require(Ui(() => v2.ApplyAsync(plan, plan.ConfirmationHash, CancellationToken.None)).Transaction.Outcome == RestoreOutcome.Committed,

@@ -48,9 +48,10 @@ internal sealed class LibraryDialog : Form
         tokens = ControlTokens.For(dark);
         accent = ModuleIdentity.For("Mastermind").AccentFor(dark);
         Text = "Knihovna map";
+        Font = host.Font;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new(LogicalToDeviceUnits(960), LogicalToDeviceUnits(600));
-        MinimumSize = new(LogicalToDeviceUnits(640), LogicalToDeviceUnits(420));
+        MinimumSize = new(LogicalToDeviceUnits(780), LogicalToDeviceUnits(440));
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = ShowInTaskbar = false;
         BuildLayout();
@@ -64,7 +65,8 @@ internal sealed class LibraryDialog : Form
 
     private Library Library => host.CurrentLibrary;
     private LibraryEntry? Current => maps.Selected is { } card ? Library.ById(card.Item.Target.Entry) : null;
-    private NavItem? Place => nav.SelectedItem as NavItem;
+    /// <summary>Vybraný pohled; při hledání, které prochází celou knihovnu, poslední vybraný.</summary>
+    private NavItem? Place { get; set; }
 
     private void BuildLayout()
     {
@@ -77,6 +79,7 @@ internal sealed class LibraryDialog : Form
         side.Controls.AddRange([nav, groupActions]);
 
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty };
+        main.ColumnStyles.Add(new(SizeType.Percent, 100));
         main.RowStyles.Add(new(SizeType.AutoSize));
         main.RowStyles.Add(new(SizeType.Absolute, LogicalToDeviceUnits(24)));
         main.RowStyles.Add(new(SizeType.Percent, 100));
@@ -118,7 +121,13 @@ internal sealed class LibraryDialog : Form
     private void Bind()
     {
         nav.DrawItem += DrawNav;
-        nav.SelectedIndexChanged += (_, _) => { if (!refreshing) { if (query.Text.Length > 0) query.Text = ""; else ShowMaps(); } };
+        nav.SelectedIndexChanged += (_, _) =>
+        {
+            if (nav.SelectedItem is NavItem item) Place = item;
+            if (refreshing || nav.SelectedIndex < 0) return;
+            if (query.Text.Length > 0) query.Text = "";
+            ShowMaps();
+        };
         nav.MouseUp += (_, e) =>
         {
             int index = nav.IndexFromPoint(e.Location);
@@ -134,7 +143,7 @@ internal sealed class LibraryDialog : Form
         maps.Opened += Open;
         maps.MenuRequested += ShowMapMenu;
         maps.ThumbnailNeeded += LoadThumbnail;
-        open.Click += (_, _) => Open();
+        open.Click += (_, _) => Confirm();
         actions.Click += (_, _) => ShowMapMenu(actions.PointToScreen(new(0, actions.Height)));
         groupActions.Click += (_, _) => ShowGroupMenu(groupActions.PointToScreen(new(0, groupActions.Height)));
         add.Click += (_, _) => ShowAddMenu();
@@ -172,6 +181,11 @@ internal sealed class LibraryDialog : Form
             ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         TextRenderer.DrawText(e.Graphics, item.Count.ToString(), Font, new Rectangle(e.Bounds.Right - count, e.Bounds.Y, count - LogicalToDeviceUnits(8), e.Bounds.Height),
             contrast ? ink : tokens.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        if (item.View == View.Group && e.Index > 0 && nav.Items[e.Index - 1] is NavItem { View: not View.Group })
+        {
+            using var line = new Pen(contrast ? SystemColors.WindowText : tokens.Border);
+            e.Graphics.DrawLine(line, e.Bounds.X + LogicalToDeviceUnits(8), e.Bounds.Y, e.Bounds.Right - LogicalToDeviceUnits(8), e.Bounds.Y);
+        }
         if ((e.State & (DrawItemState.Focus | DrawItemState.NoFocusRect)) == DrawItemState.Focus) e.DrawFocusRectangle();
     }
 
@@ -197,12 +211,20 @@ internal sealed class LibraryDialog : Form
         refreshing = true;
         nav.BeginUpdate();
         nav.Items.Clear();
-        nav.Items.AddRange([Item(View.All, "Všechny mapy"), Item(View.Recent, "Naposledy otevřené"), Item(View.Favorites, "Oblíbené")]);
-        foreach (var (g, depth) in Library.GroupTree()) nav.Items.Add(Item(View.Group, g.Name, depth + 1, g.Id));
-        nav.Items.AddRange([Item(View.Archive, "Archiv"), Item(View.Trash, "Koš")]);
+        nav.Items.AddRange([Item(View.All, "Všechny mapy"), Item(View.Recent, "Naposledy otevřené"), Item(View.Favorites, "Oblíbené"),
+            Item(View.Archive, "Archiv"), Item(View.Trash, "Koš")]);
+        foreach (var (g, depth) in Library.GroupTree()) nav.Items.Add(Item(View.Group, g.Name, depth, g.Id));
         var items = nav.Items.Cast<NavItem>().ToList();
         nav.SelectedIndex = Math.Max(0, items.FindIndex(i => i.View == view && i.Group == group));
         nav.EndUpdate();
+        refreshing = false;
+    }
+
+    /// <summary>Hledání není omezené na pohled, proto se jeho označení na tu dobu zruší.</summary>
+    private void MarkPlace(bool shown)
+    {
+        refreshing = true;
+        nav.SelectedIndex = shown ? Math.Max(0, nav.Items.Cast<NavItem>().ToList().FindIndex(i => i.View == Place?.View && i.Group == Place.Group)) : -1;
         refreshing = false;
     }
 
@@ -228,6 +250,7 @@ internal sealed class LibraryDialog : Form
         work?.Cancel();
         work = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
         string text = query.Text.Trim();
+        MarkPlace(text.Length == 0);
         if (text.Length > 0) { Search(text, work.Token); return; }
         var place = Place ?? new(View.All, "", 0);
         var entries = In(place.View, place.Group).ToArray();
@@ -327,8 +350,22 @@ internal sealed class LibraryDialog : Form
         {
             MapState.Missing => "  ·  Soubor není dostupný", MapState.Damaged => "  ·  Soubor nelze přečíst", _ => ""
         };
-        details.Text = entry == null ? "" : $"{host.Store.Resolve(entry.Path)}\n{(entry.Managed ? "Spravovaná mapa" : "Mapa mimo zálohu")}"
-            + $"  ·  otevřeno {entry.Opened.LocalDateTime:g}{problem}";
+        details.Text = entry == null ? "" : $"{(entry.Managed ? "Spravovaná mapa" : "Mapa mimo zálohu")}  ·  otevřeno {entry.Opened.LocalDateTime:g}{problem}"
+            + $"\n{host.Store.Resolve(entry.Path)}";
+    }
+
+    /// <summary>
+    /// Enter hned po psaní nesmí otevřít mapu z předchozího výpisu. Otevře tu, jejíž název nebo štítek odpovídá,
+    /// a když žádná není, jen spustí hledání.
+    /// </summary>
+    private void Confirm()
+    {
+        if (!delay.Enabled) { Open(); return; }
+        delay.Stop();
+        string text = query.Text.Trim();
+        if (text.Length == 0 || Library.Find(text).FirstOrDefault() is not { } entry) { ShowMaps(); return; }
+        Chosen = new(entry.Id, null, null, entry.Name, "");
+        DialogResult = DialogResult.OK;
     }
 
     private void Open()

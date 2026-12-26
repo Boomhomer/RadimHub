@@ -129,7 +129,8 @@ internal sealed class MapBrowser : Panel
         SuspendLayout();
         for (int i = 0; i < cards.Count; i++)
             cards[i].Bounds = new(origin.X + gap + i % columns * (width + gap), origin.Y + gap + i / columns * (height + gap), width, height);
-        ResumeLayout(false);
+        // Rozvržení musí proběhnout, jinak po zúžení okna zůstane vodorovný posuvník ze starých šířek.
+        ResumeLayout(true);
         int rows = (cards.Count + columns - 1) / columns;
         AutoScrollMinSize = new(0, rows == 0 ? 0 : rows * (height + gap) + gap);
         RequestThumbnails();

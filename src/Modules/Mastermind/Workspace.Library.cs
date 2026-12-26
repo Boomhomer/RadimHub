@@ -11,7 +11,7 @@ internal sealed partial class Workspace
     private readonly Panel libraryFilterPanel = new() { Dock = DockStyle.Top, Height = 74, Padding = new(10, 4, 10, 6) };
     private readonly FluentTextBox librarySearch = new()
     {
-        Dock = DockStyle.Top, PlaceholderText = "Filtrovat mapy, Enter hledá v obsahu", AccessibleName = "Filtr knihovny map", Height = 30
+        Dock = DockStyle.Top, PlaceholderText = "Filtr map, Enter: i obsah", AccessibleName = "Filtr knihovny map", Height = 30
     };
     private readonly FluentComboBox libraryGroupFilter = new()
     {
@@ -205,7 +205,7 @@ internal sealed partial class Workspace
     {
         Finish();
         CommitInspectorContent();
-        using var dialog = new LibraryDialog(this, darkTheme, query) { Font = Font };
+        using var dialog = new LibraryDialog(this, darkTheme, query);
         if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Chosen is { } hit) OpenEntry(hit.Entry, hit.Sheet, hit.Node);
         canvas.Focus();
     }

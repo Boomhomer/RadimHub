@@ -19,13 +19,17 @@ internal sealed partial class ManagedMaps
     }
 
     /// <summary>
-    /// Před prvním zápisem schématu 2 uloží bajtovou kopii původního katalogu. Leží mimo spravovanou složku,
-    /// protože v ní by neznámý soubor zablokoval Backup V2.
+    /// Před prvním zápisem schématu 2 uloží bajtovou kopii původního katalogu, i poškozeného. Leží mimo spravovanou
+    /// složku, protože v ní by neznámý soubor zablokoval Backup V2.
     /// </summary>
     private void PreserveOriginalCatalogue()
     {
-        string source = RestoreGate.Exists(LibraryPackFile) ? LibraryPackFile : LibraryFile;
-        if (!RestoreGate.Exists(source) || StoredSchema(source) >= Library.CurrentSchema) return;
+        foreach (string source in new[] { LibraryPackFile, LibraryFile })
+            if (RestoreGate.Exists(source) && StoredSchema(source) < Library.CurrentSchema) Preserve(source);
+    }
+
+    private void Preserve(string source)
+    {
         string folder = Path.Combine(directory, OriginalCatalogues);
         string hash = ComputeFileSha256(source);
         string target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(source)}-{hash[..16]}{Path.GetExtension(source)}");
@@ -42,17 +46,22 @@ internal sealed partial class ManagedMaps
         finally { File.Delete(temp); }
     }
 
+    /// <summary>Schéma uloženého katalogu; nečitelný se počítá jako starý, aby se před přepsáním zachoval.</summary>
     private static int StoredSchema(string path)
     {
-        if (!path.EndsWith(".mmpack", StringComparison.OrdinalIgnoreCase))
+        try
         {
-            using var file = File.OpenRead(path);
-            return Library.SchemaOf(file);
+            if (!path.EndsWith(".mmpack", StringComparison.OrdinalIgnoreCase))
+            {
+                using var file = File.OpenRead(path);
+                return Library.SchemaOf(file);
+            }
+            using var zip = ZipFile.OpenRead(path);
+            if (zip.GetEntry(Catalogue) is not { } entry) return 0;
+            using var json = new MemoryStream(ReadBoundedEntry(entry, 4 * 1024 * 1024), false);
+            return Library.SchemaOf(json);
         }
-        using var zip = ZipFile.OpenRead(path);
-        var entry = zip.GetEntry(Catalogue) ?? throw new InvalidDataException("V kontejneru knihovny Mastermind chybí library.json.");
-        using var json = new MemoryStream(ReadBoundedEntry(entry, 4 * 1024 * 1024), false);
-        return Library.SchemaOf(json);
+        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { return 0; }
     }
 
     /// <summary>Volný název souboru odvozený od názvu mapy: bez diakritiky, jen písmena, číslice a pomlčky.</summary>
