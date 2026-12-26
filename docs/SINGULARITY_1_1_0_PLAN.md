@@ -113,7 +113,7 @@ Stav k 26. 12. 2026, větev `claude/project-thread-xg9j2b`.
 
 **Neověřeno, patří na Windows:** skutečné přetažení, průchod klávesnicí, tmavé posuvníky a záhlaví dialogů, skutečný vysoký kontrast, zálohy a zotavení s opravdovými oprávněními, zabalení, rozbalení a zrušení na skutečných souborech.
 
-**Další krok:** až bude hotový Memoir 0.2.1, předat agentovi na PC zadání níže. Sloučení a vydání až po souhlasu Radima.
+**Další krok:** Memoir 0.2.1 je vydaný a jeho `main` je sloučený do této větve (`--singularity` potom znovu 14 ze 14 v cloudu). Agent na PC teď provede zadání níže. Sloučení a vydání až po souhlasu Radima.
 
 ### Zadání kontroly na Windows
 
