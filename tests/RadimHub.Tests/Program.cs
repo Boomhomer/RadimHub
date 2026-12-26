@@ -601,6 +601,7 @@ internal static class Program
             Run("Mastermind MM-DM-03 dialog knihovny", () => MastermindDocumentTests.Dialog(shots >= 0 && shots + 1 < args.Length ? args[shots + 1] : null));
             Run("Mastermind MM-DM-05 Backup V2", MastermindDocumentTests.Backup);
             Run("Mastermind MM-DM-06 psaní v inspektoru při ukládání kopie", MastermindDocumentTests.TypingDuringDraft);
+            Run("Mastermind MM-DM-07 nabídky nástrojové lišty", MastermindDocumentTests.ToolbarMenus);
         }
         else if (args is ["--plat-sb1"])
         {

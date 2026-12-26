@@ -1,7 +1,7 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0 a sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
+**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0, téhož dne oprava 0.7.1, obojí sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
 **Základ:** vydaný Mastermind 0.6.2 (`main` `4d0aa1a`), `.mmind` v6.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -572,5 +572,34 @@ Radim schválil sloučení a vydání po plné regresi. Nezávislé review nepro
 - **Cílené testy vydané verze na Windows při 100 %:** `--mastermind-dm` PASS 8/8, `--settings-modernization` PASS 9/9 včetně přibalené historie změn.
 - **`artifacts/current`** odpovídá sestavení z `main` `b37a920` ve všech souborech. Vydaná aplikace se s ostrým profilem nespouštěla: NOT RUN.
 - **První spuštění** převede katalog knihovny a jeho původní podobu uloží do `library-before-0.7.0`. Návrat na 0.6.2 znamená vrátit i tento katalog.
+
+### Oprava po vydání: prázdné nabídky Mapa a Motiv (26. 12. 2026)
+
+Hlášení Radima z vydané 0.7.0: nabídky Mapa a Motiv na liště editoru jsou prázdné, vidět je jen úzký proužek.
+
+- **Příčina:** nabídka se roztáhne podle svého obsahu, ale dokovaná galerie svou šířku nehlásí. Zbyly jen okraje, 20 px. Stejná chyba je i ve vydané 0.6.2 (ověřeno stejným testem na `2094545`), regrese ji neodhalila, protože nabídky lišty žádný test neotvíral.
+- **Oprava, jen v `Galleries.cs`:** obě galerie v nabídce mají určenou šířku a rozměry podle měřítka obrazovky, posuvník motivů se řídí motivem aplikace.
+- **Ostatní nabídky lišty** (Soubor, Objekty, režim zobrazení) chybu nemají.
+- **Test** „MM-DM-07 nabídky nástrojové lišty“ otevře všech pět nabídek ve světlém i tmavém motivu, zkontroluje, že je vidět celý obsah, vybere strukturu i motiv a projde galerii s 12 vlastními motivy. Bez opravy selže.
+- **Do opravy:** struktura i motiv se dají změnit v pravém panelu Vlastnosti, když není vybrané žádné téma (klepnutí do prázdného místa plátna).
+
+| Přepínač s opravou, cloud pod Wine | Výsledek |
+|---|---|
+| `--mastermind-dm` při 100 % i 150 % | PASS 9/9 |
+| `--mastermind` | PASS 4/4 |
+| `--mastermind-gs` | PASS 5/5 |
+| `--mastermind-nc` | 5/6, chybí jen archivovaná DLL jako dříve |
+
+Kontrola na Windows 26. 12. 2026 na `3921336` při 100 %. Sloučení a vydání jako 0.7.1 schválil Radim, plná regrese se podle jeho rozhodnutí nespouštěla.
+
+| Kontrola na Windows | Výsledek |
+|---|---|
+| `--mastermind-dm`, včetně MM-DM-07 | PASS 9/9 |
+| `--mastermind` | PASS 4/4 |
+| `--mastermind-gs` | PASS 5/5 |
+| Zkušební aplikace, nabídka Mapa ve světlém i tmavém motivu | PASS, všech 7 struktur je vidět celých |
+| Zkušební aplikace, nabídka Motiv ve světlém i tmavém motivu | PASS, všech 8 motivů i tlačítko pro uložení je vidět celých |
+| Nabídky při 150 % na Windows | NOT RUN; v cloudu PASS |
+| Vydání Mastermind 0.7.1, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
 
 **Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
