@@ -600,6 +600,8 @@ Kontrola na Windows 26. 12. 2026 na `3921336` při 100 %. Sloučení a vydání 
 | Zkušební aplikace, nabídka Mapa ve světlém i tmavém motivu | PASS, všech 7 struktur je vidět celých |
 | Zkušební aplikace, nabídka Motiv ve světlém i tmavém motivu | PASS, všech 8 motivů i tlačítko pro uložení je vidět celých |
 | Nabídky při 150 % na Windows | NOT RUN; v cloudu PASS |
-| Vydání Mastermind 0.7.1, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
+| Vydaná verze: MM-DM-07 a `--settings-modernization` | PASS 1/1 a 9/9 |
+| Vydání Mastermind 0.7.1, `main` a `artifacts/current` | HOTOVO 26. 12. 2026 (`ede8e4d`), soubory se shodují se sestavením |
+| Spuštění vydané aplikace s ostrým profilem | NOT RUN |
 
 **Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
