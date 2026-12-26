@@ -428,7 +428,7 @@ internal static partial class MastermindTests
                 }
                 Key(Keys.Escape);
                 Check(marqueeSelection.SetEquals(originalSelection));
-                Check(!((History)type.GetField("history", fields)!.GetValue(workspace)!).CanUndo);
+                Check(!((History)type.GetProperty("history", fields)!.GetValue(workspace)!).CanUndo);
             }
         }
         workspace.LoadMap(Geometry.Switch(map, Structure.Tree), null, false);
@@ -682,9 +682,9 @@ internal static partial class MastermindTests
             reopened.BeginInvoke(() =>
             {
                 var modal = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Knihovna map");
-                Children(modal).OfType<TextBox>().Single().Text = "horách";
-                Children(modal).OfType<ComboBox>().Single().SelectedIndex = 2;
-                Check(Children(modal).OfType<ListBox>().Single().Items.Count == 1);
+                var groups = Children(modal).OfType<ListBox>().Single();
+                groups.SelectedIndex = groups.Items.Cast<object>().ToList().FindIndex(i => i.ToString() == "Výlety (1)");
+                Check(Children(modal).OfType<MapBrowser>().Single().Cards.Count == 1);
                 using var shot = new Bitmap(modal.Width, modal.Height);
                 modal.DrawToBitmap(shot, new(Point.Empty, shot.Size));
                 shot.Save(Path.Combine(folder, "Knihovna.png"));

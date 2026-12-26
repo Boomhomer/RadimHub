@@ -59,7 +59,7 @@ internal sealed class LibraryDialog : Form
         maps.Tiles = tiles;
         SyncMode();
         RefreshNav(View.All, null);
-        query.Text = initialQuery;
+        if (initialQuery.Length > 0) query.Text = initialQuery; else ShowMaps();
     }
 
     private Library Library => host.CurrentLibrary;

@@ -569,6 +569,19 @@ internal static class Program
             if (capIdx >= 0 && capIdx + 1 < args.Length)
                 Run("MM-RV-06 vizuální snímky editoru (Light/Dark, 1280x860 & 840x600)", () => MastermindReviewFixTests.CaptureVisualEvidence(args[capIdx + 1]));
         }
+        else if (args is ["--mastermind-dm", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shots = Array.IndexOf(args, "--screenshots");
+            Run("Mastermind MM-DM-01 více otevřených map", MastermindDocumentTests.Sessions);
+            Run("Mastermind MM-DM-02 ukládání, konflikt a zotavení", MastermindDocumentTests.SavingAndRecovery);
+            Run("Mastermind MM-DM-03 převod knihovny, skupiny a štítky", MastermindDocumentTests.Catalogue);
+            Run("Mastermind MM-DM-03 hledání a miniatury", MastermindDocumentTests.SearchAndThumbnails);
+            Run("Mastermind MM-DM-04 archiv, koš, kopie a odkazy", MastermindDocumentTests.Documents);
+            Run("Mastermind MM-DM-03 dialog knihovny", () => MastermindDocumentTests.Dialog(shots >= 0 && shots + 1 < args.Length ? args[shots + 1] : null));
+            Run("Mastermind MM-DM-05 Backup V2", MastermindDocumentTests.Backup);
+        }
         else if (args is ["--plat-sb1"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

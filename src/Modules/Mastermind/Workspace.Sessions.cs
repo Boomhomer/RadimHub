@@ -57,7 +57,11 @@ internal sealed partial class Workspace
         bool replace = !keepUntouched && active.Untouched;
         if (!replace && !HasRoom()) return false;
         var next = NewSession(map, origin, dirty);
-        if (replace) sessions[sessions.IndexOf(active)] = next;
+        if (replace)
+        {
+            next.Recovery = active.Recovery;
+            sessions[sessions.IndexOf(active)] = next;
+        }
         else sessions.Insert(sessions.IndexOf(active) + 1, next);
         EnterMap(next);
         return true;
