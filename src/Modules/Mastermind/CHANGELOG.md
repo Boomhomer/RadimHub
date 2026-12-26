@@ -1,5 +1,9 @@
 # Mastermind
 
+## 0.7.1 – 2026-12-26
+
+- **Oprava nabídek Mapa a Motiv:** nabídky na liště editoru byly prázdné a ukazovaly jen úzký proužek. Teď zobrazí všechny struktury a motivy, rozměry se řídí měřítkem obrazovky a posuvník motivů motivem aplikace.
+
 ## 0.7.0 – 2026-12-26
 
 Etapa **Document Management (MM-DM)**:
