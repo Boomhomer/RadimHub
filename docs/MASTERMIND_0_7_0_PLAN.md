@@ -217,7 +217,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8`, na Windows zatím neověřená |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná na PC, testy na Windows při 100 % PASS, v běžící aplikaci zatím neověřená |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -414,6 +414,17 @@ Ruční kontrola nového zkušebního sestavení z `0d9393b`, maximalizované ok
 
 **Oprava chyby 10 (`662fdc8`, jen v Mastermindu).** Poznámka, seznamy, číselná a textová pole v inspektoru předají kolečko inspektoru, jakmile samy nemají v daném směru co posouvat. Dlouhý seznam nebo poznámka se tedy nejdřív posunou samy. Sdílený `PanelScroll` se nemění. Nový test v `--mastermind-dm` pošle kolečko každému takovému poli; na kódu před opravou se inspektor nad žádným z nich nepohnul. V cloudu prošly `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-gs` 5/5 a `-nc` 5/6 (chybí jen archivovaná DLL).
 
+**Doplnění pro dlouhou poznámku (26. 12. 2026, na PC se souhlasem uživatele).** S `662fdc8` kolečko na Windows dál uvázlo nad poznámkou delší než její pole: na konci textu se inspektor nepohnul ani po 40 otočeních. Windows hlásí konec posunu poznámky o bod jinak než u seznamu. Cestou nahoru se navíc poznámka zastaví kousek pod začátkem, protože jezdí po celých řádcích. `PassWheel` teď počítá obojí. Zbytek kratší než řádek dorovná na kraj a kolečko předá inspektoru. Test `--mastermind-dm` nově projde dlouhou poznámku dolů i nahoru; na `662fdc8` selže.
+
+| Přepínač po doplnění, Windows při 100 % | Výsledek |
+|---|---|
+| `--mastermind-dm` | PASS 7/7 |
+| `--mastermind` | PASS 4/4 |
+| `--mastermind-gs` | PASS 5/5 |
+| `--mastermind-nc` | PASS 6/6 |
+
+NOT RUN: skutečné kolečko myši v běžící zkušební aplikaci a `--mastermind-dm` při 150 % na Windows. `--mastermind-backup` se neopakoval, oprava se dat netýká.
+
 **Posouzení krátké pauzy:** vydání nebrání. Zotavovací kopie se zapisuje v hlavním vlákně i s čekáním na disk stejně jako v 0.6.2 a 0.7.0 píše jen mapy, které se od poslední kopie změnily. Zápis na pozadí by měnil pořadí ukládání a ochranu dat, proto patří do samostatné etapy; při vydání se zapíše do ROADMAP.
 
 Snímek `editor-v-okne` z testu `--mastermind-dm` je na Windows neúplný: chybí levý panel, plátno a část inspektoru. V běžící aplikaci se to neprojevilo, nejspíš jde jen o způsob pořízení snímku.
@@ -445,8 +456,8 @@ Snímky a výpisy jsou jen na PC v `artifacts/mm-dm` (`shots2` až `shots5`, `lo
 
 Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň.
 
-1. Sestav testy a nové zkušební sestavení (`-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`).
-2. Chyba 10 při 150 % v tmavém motivu a krátce při 100 % ve světlém: kolečko s myší nad poli dojede v inspektoru shora až k tlačítkům pod přílohami. Seznam štítků s více položkami, než se vejde, se nejdřív posune sám.
+1. Sestav testy, `--mastermind-dm` spusť i při 150 %, a připrav nové zkušební sestavení (`-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`).
+2. Chyba 10 při 150 % v tmavém motivu a krátce při 100 % ve světlém: kolečko s myší nad poli dojede v inspektoru shora až k tlačítkům pod přílohami. Seznam štítků s více položkami, než se vejde, a dlouhá poznámka se nejdřív posunou samy a na svém konci předají kolečko inspektoru, dolů i nahoru.
 3. Kompletní regrese jednou, ve stejném rozsahu a stejným způsobem jako u Scribe ([plán Scribe](SCRIBE_0_1_0_PLAN.md), „Kompletní regrese“), a k tomu všechny přepínače `--mastermind*` z tabulek výše, `--plat-sb1` a `--plat-sb3`. Testy citlivé na souběh spouštěj samostatně.
 4. Selhání porovnej se seznamem známých selhání u Scribe. Na `main` ověř jen ta, která v něm nejsou. Zapiš, co selhává jen na této větvi.
 

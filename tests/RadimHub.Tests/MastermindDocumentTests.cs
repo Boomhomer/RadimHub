@@ -714,6 +714,28 @@ internal static class MastermindDocumentTests
         scroll.AutoScrollPosition = Point.Empty;
         Wheel(list, -120);
         Check(list.TopIndex > 0 && scroll.AutoScrollPosition.Y == 0, "Dlouhý seznam se má posouvat sám");
+        // Dlouhá poznámka se posune sama až na kraj a teprve potom předá kolečko inspektoru, dolů i nahoru.
+        module.LoadMap(map.Change([map.Nodes[1].Id], n => n with { Note = string.Join("\n", Enumerable.Range(1, 40).Select(i => $"Řádek {i}")) }), null, false);
+        Call("SelectNodes", new[] { new[] { map.Nodes[1].Id } });
+        var note = Children(scroll).OfType<RichTextBox>().Single(c => c.Visible);
+        int First() => note.GetPositionFromCharIndex(0).Y;
+        int middle = scroll.PointToClient(note.PointToScreen(Point.Empty)).Y - scroll.AutoScrollPosition.Y - scroll.ClientSize.Height / 2;
+        int longest = -First();
+        foreach (int delta in new[] { -120, 120 })
+        {
+            scroll.AutoScrollPosition = new(0, middle);
+            Application.DoEvents();
+            int start = scroll.AutoScrollPosition.Y, turns = 0;
+            for (; turns < 40 && scroll.AutoScrollPosition.Y == start; turns++)
+            {
+                Wheel(note, delta);
+                // Windows posouvají poznámku plynule, až po chvíli.
+                for (var time = System.Diagnostics.Stopwatch.StartNew(); time.ElapsedMilliseconds < 150; Thread.Sleep(5)) Application.DoEvents();
+                longest = Math.Max(longest, -First());
+            }
+            Check(start < 0 && turns > 3 && turns < 40, $"Kolečko nad dlouhou poznámkou {delta}: otočení {turns}, začátek textu {First()}");
+        }
+        Check(longest > note.Height && First() >= 0, $"Dlouhá poznámka nedojela na kraj: {longest}, {First()}");
         module.DiscardForAppClose();
     });
 

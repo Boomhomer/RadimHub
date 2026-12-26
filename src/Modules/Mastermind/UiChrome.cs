@@ -35,6 +35,7 @@ internal static class UiChrome
     private struct ScrollInfo { public int Size, Mask, Min, Max, Page, Position, Track; }
     [DllImport("user32.dll")] private static extern bool GetScrollInfo(nint window, int bar, ref ScrollInfo info);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
     /// <summary>
     /// Seznam, poznámka a textové pole spolknou kolečko myši, i když samy nemají co posouvat, a panel pod kurzorem se
@@ -56,11 +57,17 @@ internal static class UiChrome
 
         static bool Scrolls(Control control, int delta)
         {
-            const int Style = -16, VerticalBar = 0x00200000, Vertical = 1, RangePagePosition = 7;
+            const int Style = -16, VerticalBar = 0x00200000, Vertical = 1, RangePagePosition = 7, VerticalScroll = 0x0115, Top = 6, Bottom = 7;
             if ((GetWindowLong(control.Handle, Style) & VerticalBar) == 0) return false;
             var info = new ScrollInfo { Size = Marshal.SizeOf<ScrollInfo>(), Mask = RangePagePosition };
             if (!GetScrollInfo(control.Handle, Vertical, ref info)) return false;
-            return delta > 0 ? info.Position > info.Min : info.Position + Math.Max(info.Page, 1) <= info.Max;
+            // Seznam počítá rozsah v položkách včetně poslední, poznámka v bodech bez ní.
+            int end = info.Max - Math.Max(info.Page, 1) + (control is ListBox ? 1 : 0);
+            int left = delta > 0 ? info.Position - info.Min : end - info.Position;
+            if (control is ListBox || left <= 0 || left > control.Font.Height) return left > 0;
+            // Poznámka jezdí po celých řádcích a zbytek menší než řádek by kolečkem nedojela nikdy.
+            SendMessage(control.Handle, VerticalScroll, delta > 0 ? Top : Bottom, 0);
+            return false;
         }
     }
 
