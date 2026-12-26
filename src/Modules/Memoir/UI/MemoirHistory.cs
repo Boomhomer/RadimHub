@@ -171,10 +171,13 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
 
     public Result? Undo(Func<MemoirNote, NoteBlock?> open) => Run(undo: true, open);
     public Result? Redo(Func<MemoirNote, NoteBlock?> open) => Run(undo: false, open);
-    /// <summary>The next undo or redo concerns this note (Home shows single notes, not pages).</summary>
-    public bool Concerns(MemoirNote note, bool undo) => (undo ? Top : _at < _steps.Count ? _steps[_at] : null)?.Note == note;
+    /// <summary>
+    /// Home shows single notes, not pages: a step runs only when it changed the content of this note. It stops at a step of
+    /// another note and at a change of the page (a new, moved or deleted note).
+    /// </summary>
+    public Result? RunContent(NoteBlock block, bool undo) => Run(undo, _ => block, step => step.Note == block.Note && step is not Change);
 
-    private Result? Run(bool undo, Func<MemoirNote, NoteBlock?> open)
+    private Result? Run(bool undo, Func<MemoirNote, NoteBlock?> open, Func<Step, bool>? allowed = null)
     {
         commit();
         Result? result = null;
@@ -185,6 +188,7 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
             {
                 bool rest = !undo && Top is Typing { Partial: true };
                 Step step = undo || rest ? Top! : _steps[_at];
+                if (allowed?.Invoke(step) == false) return;
                 Outcome outcome = step.Run(undo, open(step.Note));
                 commit();
                 if (undo && outcome != Outcome.Partial) _at--;
