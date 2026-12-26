@@ -52,7 +52,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [DATA_STORAGE](DATA_STORAGE.md)
 - [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
 - [RADIMNEXUS_DESIGN_KIT](RADIMNEXUS_DESIGN_KIT.md) — sdílené tovární SVG podklady, návrh a integrační pravidla
-- [ICON_CATALOG_PLAN](ICON_CATALOG_PLAN.md) — společný katalog ikon pro všechny moduly, samostatná etapa, plán a 151 kreseb schváleno, zadání kódu pro VS Code připraveno; [data kreseb](ICON_CATALOG_DATA.md)
+- [ICON_CATALOG_PLAN](ICON_CATALOG_PLAN.md) — společný katalog ikon pro všechny moduly, samostatná etapa, plán a 151 kreseb schváleno, kód vzniká v cloudovém vlákně; [data kreseb](ICON_CATALOG_DATA.md)
 - [MODULE_VERSIONING](MODULE_VERSIONING.md)
 - [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
 - [PLATFORM_MODERNIZATION](PLATFORM_MODERNIZATION.md) – etapa 3 (S-A až S-D, RH-010), **DOKONČENO A VYDÁNO 25. 12. 2026 jako RadimNexus – Shell 1.0.0** (sloučeno do `main`, publikováno do `artifacts/current`; S-C a `PLAT-F10` odloženo `DEFER`)

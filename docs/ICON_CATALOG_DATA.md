@@ -1,6 +1,6 @@
 # Společný katalog ikon – data kreseb
 
-Schválené kresby všech 151 ikon (Radim, 26. 12. 2026), vstup pro blok IK-B podle [plánu](ICON_CATALOG_PLAN.md#9-zadání-pro-agenta-ve-vs-code-ik-b). Po sloučení IK-B je zdrojem tabulka v kódu a tento soubor zůstane jen jako záznam schválené podoby.
+Schválené kresby všech 151 ikon (Radim, 26. 12. 2026), vstup pro blok IK-B podle [plánu](ICON_CATALOG_PLAN.md#9-zadání-ik-b). Po sloučení IK-B je zdrojem tabulka v kódu a tento soubor zůstane jen jako záznam schválené podoby.
 
 - Mřížka 16 × 16, jedna ikona na řádek, vrstvy se kreslí v uvedeném pořadí.
 - `m`: `stroke` je tah 1,5 s kulatými konci a spoji, `fill` je výplň (nonzero). `w` násobí tloušťku tahu, výchozí je 1.

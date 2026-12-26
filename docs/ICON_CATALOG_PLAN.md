@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) vznikne ve VS Code podle [zadání v § 9](#9-zadání-pro-agenta-ve-vs-code-ik-b), nezahájen.**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) vzniká od 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-60rt3q` podle [zadání v § 9](#9-zadání-ik-b).**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -99,10 +99,12 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 1. ~~Schválit rozsah první dávky (116 ikon) a zahájit IK-A.~~ Schváleno 26. 12. 2026.
 2. ~~Schválit kresby první dávky.~~ Schváleno 26. 12. 2026.
 3. ~~Schválit kresby druhé dávky.~~ Schváleno 26. 12. 2026.
-4. ~~Kód IK-B a kde vznikne.~~ Schváleno 26. 12. 2026: agent ve VS Code podle § 9.
+4. ~~Kód IK-B a kde vznikne.~~ Schváleno 26. 12. 2026: podle § 9, od 26. 12. 2026 v cloudovém vlákně.
 5. Sloučení větve s katalogem do `main` a verze Controls, až bude hotová.
 
-## 9. Zadání pro agenta ve VS Code (IK-B)
+## 9. Zadání IK-B
+
+**Změna 26. 12. 2026:** Radim rozhodl, že katalog vznikne v cloudu souběžně s Memoirem 0.2.0 na PC. Agent na PC ho nezačíná. Větev je `claude/project-thread-60rt3q` místo `feature/icon-catalog`; bod 2 v části Než začneš proto neplatí.
 
 Schváleno: katalog se všemi 151 ikonami ve sdílené knihovně, na vlastní větvi. Průběžný commit a push na tuto větev jsou povolené, sloučení do `main` schvaluje Radim zvlášť.
 
@@ -154,4 +156,4 @@ Potom sestav celé řešení, protože Controls používají všechny moduly. Te
 - Hotovo a schváleno 26. 12. 2026: plán, kresby 116 ikon první a 35 ikon druhé dávky, zadání IK-B. Přehled: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). Data pro kód: [ICON_CATALOG_DATA](ICON_CATALOG_DATA.md).
 - Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shodu se skutečným vykreslením ověří IK-B.
 - Nezahájeno: kód IK-B a IK-C. Sestavení ani testy nebyly spuštěny.
-- Další krok: IK-B ve VS Code podle § 9.
+- Další krok: IK-B v cloudovém vlákně podle § 9.
