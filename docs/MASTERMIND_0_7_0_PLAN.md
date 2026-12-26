@@ -217,8 +217,8 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a nová chyba 8 opravené v `cc8837d`, na Windows zatím neověřené |
-| Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`) |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Nová drobná chyba 9 (uříznutý text při výběru více témat) |
+| Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`) |
 | Nezávislé review, vydání | NOT RUN |
 
 ### Výsledky testů v cloudu
@@ -277,7 +277,7 @@ Testovaný commit `1583cdb`, Windows 11 Home 26H2 (build 26300), 2560 × 1440. P
 
 #### Nalezené chyby a jejich opravy
 
-Chyby 1 až 7 řeší `2070c6f`. Ověření na Windows: 1, 2, 3, 5, 6 a 7 PASS, 4 **FAIL** v inspektoru; podrobnosti v oddílu „Výsledky ověření oprav na Windows“.
+Chyby 1 až 7 řeší `2070c6f`. Ověření na Windows: 1, 2, 3, 5, 6 a 7 PASS, 4 v inspektoru nejdřív **FAIL**, po další opravě `cc8837d` PASS; podrobnosti v oddílech s výsledky níže.
 
 1. **Dvojklik na kartu v okně Knihovna map nic neotevřel.** Karta je odvozená od tlačítka a to událost `DoubleClick` nehlásí. Teď pozná druhý stisk sama a mapu otevře po uvolnění tlačítka. Nový test posílá skutečné zprávy myši.
 2. **Prázdný pohled ukazoval předchozí mapu.** `MapBrowser.Show` zrušil výběr bez události `SelectionChanged`. Teď ji vyvolá; nový test hlídá prázdnou skupinu.
@@ -342,6 +342,39 @@ Pro další testování: ručně připravené složky `managed` a `managed/maps`
 
 Snímky a výpisy tohoto ověření jsou jen na PC v `artifacts/mm-dm`.
 
+#### Výsledky ověření inspektoru na Windows (26. 12. 2026)
+
+Testovaný commit `47b6e64`, stejný počítač a stejné zkušební mapy. Kód se neměnil. Sestavení testů i nové zkušební sestavení proběhlo bez chyb.
+
+| Přepínač | Výsledek |
+|---|---|
+| `--mastermind-dm` při 100 % | PASS 7/7 |
+| `--mastermind-dm` při 150 % | PASS 7/7 |
+| `--mastermind` při 100 % | PASS 4/4 |
+
+Ruční kontrola v maximalizovaném okně, pokaždé při 100 % i 150 % a ve světlém i tmavém motivu; pro 150 % se aplikace spustila znovu:
+
+| Kontrola | Výsledek |
+|---|---|
+| Vybrané téma, celý inspektor až k tlačítkům pod přílohami: pole se nepřekrývají a popisky jsou zarovnané (chyba 4) | PASS |
+| Všechna tlačítka a text „Nevyplněno“ jsou celé, při nedostatku místa se zalomí (chyba 8) | PASS |
+| Inspektor jde hned po otevření mapy odrolovat až na konec | PASS |
+| Vybraný vztah, grafický objekt (ohraničení) a prázdné plátno | PASS |
+| Více témat najednou | Pole a tlačítka PASS, text „Smíšené hodnoty…“ **FAIL**, nová chyba 9 |
+| Pole Preset po přepínání mezi tématy, 150 %, tmavý motiv (chyba 6) | PASS |
+
+**Chyba 9 (nová, drobná): text „Smíšené hodnoty…“ je dole uříznutý.**
+- Postup: otevři mapu s tématy různého vzhledu, klikni na plátno, stiskni Ctrl+A a podívej se v inspektoru pod tlačítko Vložit styl.
+- Očekávání: oba řádky textu jsou celé.
+- Skutečnost: druhému řádku „úprava změní jen zvolenou vlastnost.“ chybí spodní část písmen p a j. Děje se to při 100 % i 150 % a v obou motivech. Text jde přečíst.
+- Jde o popisek `mixedStyleHint` ve `Workspace.Inspector.cs`. Příčina není ověřená. Dřívější kontroly na Windows výběr více témat neprohlížely, takže není jasné, odkdy chyba existuje. Test `--mastermind-dm` ji nehlásí.
+
+Snímek `editor-v-okne` z testu `--mastermind-dm` je na Windows neúplný: chybí levý panel, plátno a část inspektoru. V běžící aplikaci se to neprojevilo, nejspíš jde jen o způsob pořízení snímku.
+
+**NOT RUN:** malé okno a jiná šířka inspektoru, souhrn a komentář (z grafických objektů se kontrolovalo jen ohraničení), přesun okna mezi monitory s různým měřítkem (jen jeden monitor).
+
+Snímky a výpisy jsou jen na PC v `artifacts/mm-dm/shots2` a `artifacts/mm-dm/logs2`.
+
 ### Jak to funguje
 
 - **Zotavovací kopie:** první mapa používá `recovery.mmind` jako 0.6.2, další `recovery-2.mmind` atd. Po pádu se Mastermind ptá na každou zvlášť.
@@ -362,7 +395,7 @@ Snímky a výpisy tohoto ověření jsou jen na PC v `artifacts/mm-dm`.
 
 ### Ověření oprav na Windows
 
-Zbývá jen inspektor (chyby 4 a 8); ostatní opravy už prošly. Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
+Provedeno 26. 12. 2026 na `47b6e64`, výsledky jsou v oddílu „Výsledky ověření inspektoru na Windows“. Postup pro inspektor (chyby 4 a 8): Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
 
 1. Sestav testy (Release, win-x64) a spusť `--mastermind-dm --screenshots <složka>` při měřítku 100 % a znovu při 150 %, potom jednou `--mastermind <složka>`. Všechny mají projít celé.
 2. Sestav znovu `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`. Po změně měřítka aplikaci spusť znovu.
@@ -387,4 +420,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** ověření inspektoru na Windows podle oddílu „Ověření oprav na Windows“. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** opravit drobnou chybu 9, nebo ji vědomě ponechat; potom nezávislé review a plná regrese před vydáním. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
