@@ -220,7 +220,7 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná v `9d277ff`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 11 (kurzor v Poznámce při psaní skočil na začátek) opravená v `52bb5fd`, psaní v běžící aplikaci PASS při 100 % i 150 % |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
 | Nezávislé review | NOT RUN, Radim schválil vydání bez něj |
-| Vydání Mastermind 0.7.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
+| Vydání Mastermind 0.7.0, `main` a `artifacts/current` | HOTOVO 26. 12. 2026 (`b37a920`) |
 
 ### Výsledky testů v cloudu
 
@@ -558,6 +558,8 @@ Radim schválil sloučení a vydání po plné regresi. Nezávislé review nepro
 
 - **Verze:** Mastermind 0.6.2 → 0.7.0. Shell 1.1.0 a ostatní komponenty beze změny.
 - **Plná regrese** se neopakovala, vydání mění jen číslo verze, historii změn a dokumenty.
+- **Cílené testy vydané verze na Windows při 100 %:** `--mastermind-dm` PASS 8/8, `--settings-modernization` PASS 9/9 včetně přibalené historie změn.
+- **`artifacts/current`** odpovídá sestavení z `main` `b37a920` ve všech souborech. Vydaná aplikace se s ostrým profilem nespouštěla: NOT RUN.
 - **První spuštění** převede katalog knihovny a jeho původní podobu uloží do `library-before-0.7.0`. Návrat na 0.6.2 znamená vrátit i tento katalog.
 
 **Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
