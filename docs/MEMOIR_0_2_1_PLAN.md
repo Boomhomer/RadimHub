@@ -1,0 +1,87 @@
+# Memoir 0.2.1: opravy po nezávislém review
+
+**Rozsah, testy, akceptaci a číslování schválil Radim 26. 12. 2026.** Kód zatím nevznikl. Vydání a sloučení vyžadují další souhlas.
+
+Ověřeno 26. 12. 2026 na `main` 945c8c0 (kód Memoiru je shodný s vydanou verzí 0.2.0).
+
+## Co z review platí
+
+| Nález | Výsledek | Jak ověřeno |
+|---|---|---|
+| A1 Vložení formátovaného obsahu nebo obrázku | **Popsané cesty neplatí.** Textové pole má přetahování ve výchozím stavu vypnuté a přetažený obsah odmítá. Vlastní nabídku pravého tlačítka nemá, takže na Domů se žádná položka Vložit neukáže. Zbývá pojistka: jiné cesty vložení než Ctrl+V a Shift+Insert (například Ctrl+Shift+V) aplikace sama nehlídá. | Čtení zdroje WinForms 10.0.16, výchozí hodnoty ověřeny spuštěním. Ctrl+Shift+V na Windows neověřeno. |
+| A2 Enter uprostřed položky checklistu jsou dva kroky Zpět | **Platí.** „Drevo“ se rozdělí na „Dr“ a „evo“, jedno Zpět nechá jen „Dr“. Když se pak píše dál, text „evo“ je pryč. U právě napsané položky ho nevrátí ani další Zpět. Spojení položek klávesou Backspace je v pořádku, je to jeden krok. | Spuštěno |
+| A3 Zpět na Domů u textové poznámky | **Platí.** Domů používá vlastní historii textového pole, a ne historii stránky. Po Zpět na Domů a přechodu do Memoiru už Znovu nefunguje. Ctrl+Shift+Z na Domů nedělá nic ani u checklistu. | Spuštěno, zkratka čtením kódu |
+| A4a Pořadí stránek v datech se liší od stromu | Platí, ovlivní jen pořadí výsledků hledání a připnutých poznámek. | Čtení kódu |
+| A4b Nová poznámka za hranicí nástěnky | **Platí, ale jen výjimečně** (velmi široká poznámka až na okraji 50 000). Pak se ale přestane ukládat celý Memoir. | Spuštěno |
+| A4c Sbalená větev s otevřenou stránkou se po startu rozbalí | Platí, kosmetické. | Čtení kódu |
+| A4d Znovu vrátí prázdnou položku checklistu | Platí, kosmetické. | Spuštěno |
+| A4e Změna samotného nadpisu přepíše text poznámky | **Platí zčásti.** Text se přepíše, běžné formátování v pokusu zůstalo. Skutečná ztráta hrozí u poznámky s nečitelným formátováním a u barev mimo paletu ze starších verzí. | Spuštěno, barvy čtením kódu |
+| A4f Paměť historie | Jen poznámka, bez opravy. | Převzato z review |
+
+**Navíc nalezeno:** v checklistu s 500 položkami (maximum) Enter uprostřed textu smaže zbytek položky a novou nevytvoří. Spuštěno. Patří ke stejnému místu jako A2.
+
+Spuštění proběhlo v cloudu pod Wine v dočasné kopii, ne na Windows. U A3 a A4e bylo v kopii vypnuto přebarvování textu, které Wine neumí.
+
+## Rozsah 0.2.1
+
+1. **A2:** Enter uprostřed položky je jeden krok Zpět. Při 500 položkách Enter nic nezmění.
+2. **A3:** Ctrl+Z, Ctrl+Y a Ctrl+Shift+Z na Domů jdou přes historii stránky, stejně pro text, nadpis i checklist. Zpět na Domů nikdy nezmění poznámku, kterou uživatel právě neupravuje.
+3. **A4e:** změna samotného nadpisu nepřepíše uložený text ani formátování.
+4. **A4b:** nová poznámka se vždy vejde do povolené plochy.
+5. **A1, pojistka:** každé vložení do textu poznámky vloží jen prostý text, ať přijde jakoukoli cestou. Zákaz přetahování se potvrdí testem.
+
+V nápadech v ROADMAP zůstávají A4a, A4c, A4d a A4f.
+
+Mimo rozsah: změna formátu dat nebo záloh, obrázky, nové funkce, zásahy mimo modul Memoir.
+
+## Testy
+
+- Nové testy: rozdělení položky a jedno Zpět i Znovu; Zpět a další psaní bez ztráty textu; 500 položek; Zpět na Domů a Znovu v Memoiru pro text, nadpis i checklist; všechny tři zkratky; dvě připnuté poznámky z jedné stránky; změna nadpisu nechá text beze změny; nová poznámka na okraji a úspěšné uložení; formátovaný text a obrázek ve schránce přes všechny cesty vložení.
+- Celá sada `--memoir`. Plná regrese se se souhlasem Radima vynechává, mění se jen modul Memoir.
+- Ručně na Windows: Ctrl+V, Ctrl+Shift+V, Shift+Insert, pravé tlačítko a přetažení z Wordu a prohlížeče, v Memoiru i na Domů. Pohled na Domů a checklist ve světlém i tmavém režimu.
+- Skutečný monitor se 125 nebo 150 % zůstává neověřený.
+
+## Akceptace
+
+- [ ] Jedno Zpět po rozdělení položky vrátí původní text a žádné další psaní ho neztratí.
+- [ ] Zpět a Znovu fungují stejně na Domů i v Memoiru a navazují na sebe.
+- [ ] Do poznámky se nedostane formátovaný obsah ani obrázek a prostý text se vkládá dál.
+- [ ] Změna nadpisu nemění text poznámky.
+- [ ] Nová poznámka nikdy nezablokuje ukládání.
+- [ ] Data a zálohy z 0.2.0 fungují beze změny.
+
+## Číslování
+
+| Verze | Obsah |
+|---|---|
+| **0.2.1** | Jen tyto opravy |
+| **0.3.0** | Chytřejší checklist, výběr více poznámek a zarovnání, zoom nástěnky (dosud pracovně 0.2.1) |
+| **0.4.0** | Obrázky, přílohy a tabulky (dosud 0.3.0) |
+| **0.5.0** | Štítky, odkazy a šablony (dosud 0.4.0) |
+| **0.6.0** | Propojení s Calendarem (dosud 0.5.0) |
+
+Důvod: podle pravidel projektu mají opravy zvýšit poslední číslo a nové funkce prostřední. Přepínač u checklistu navíc nejspíš přidá údaj do uložených dat.
+
+## Zadání pro agenta ve VS Code
+
+**Před začátkem**
+
+- Přečíst AGENTS.md a tento plán. Ověřit, že na PC neběží jiná práce.
+- Pracovat na větvi `fix/memoir-0.2.1` z aktuálního `main`. Commit a push jen v rozsahu, který Radim povolí.
+- Měnit jen `src/Modules/Memoir`, jeho testy a tento dokument. Je-li nutná jiná část, zastavit se a zeptat.
+- Verzi, CHANGELOG, INDEX, ROADMAP a MODULE_VERSIONING neměnit před schváleným vydáním.
+- Nejdřív napsat testy, které chyby ukážou na současném kódu, potom opravovat.
+
+**Kde chyby jsou** (řádky k `main` 945c8c0, popis řešení je návrh)
+
+1. **A2**, `ChecklistView.BoxKeyDown`, řádky 262–267: přiřazení `_box.Text` vyvolá `Typed()` (první krok) a `Add` udělá druhý. `MemoirHistory.ItemsChanged` navíc první krok sloučí s předchozím psaním téže položky. Zkrácení položky a vložení nové patří do jednoho `Change` bez parametru `typed`, stejně jako u spojení na řádku 275. Při `MaxItems` klávesu pohltit a nic nezměnit, ani označený text. Předchozí psaní zůstane vlastním krokem.
+2. **A3**, `MemoirHomeBoard.ProcessCmdKey`, řádky 127–142: text má dnes nativní Zpět a historie stránky ho vidí jako nové psaní. Textovou kartu vést přes `history.Undo` a `Redo` a předat jí otevřený `NoteBlock`, aby fungovaly nativní kroky. Doplnit Ctrl+Shift+Z a pole nadpisu. Zachovat `Concerns`: když poslední krok patří jiné poznámce, na Domů se nic nestane. `Concerns` musí pro Znovu počítat i s částečně vráceným psaním (`Typing.Partial`), jinak Znovu u textu nenavazuje. Po kroku obnovit kartu a barvy motivu.
+3. **A4e**, `NoteBlock.Commit`, řádky 336–347: `ContentDirty` nerozlišuje nadpis a obsah. Vést zvlášť změnu obsahu a `Rtf` s `Text` zapisovat jen při ní. Pozor na změnu formátu bez změny textu, `RunNative` a `Reload`.
+4. **A4b**, `MemoirWorkspace.AddNote`, řádek 239: omezit X a Y na 0 až `MaxPosition`, stejně jako `BlockPlaced`.
+5. **A1, pojistka**, `NoteEditor.WndProc`: zachytit `WM_PASTE` (0x302) a `EM_PASTESPECIAL` (0x440) a vložit jen prostý text. Kombinace Ctrl+Shift+V a další zkratky ověřit na Windows, protože je může RichEdit zpracovat bez těchto zpráv. `AllowDrop` a `EnableAutoDragDrop` nechat vypnuté a pokrýt testem.
+
+**Postup:** opravy v pořadí 1 až 5, po každé cílený test. Na konci celá sada `--memoir` a ruční ověření na Windows nad izolovanými daty podle části Testy, výsledky PASS, FAIL nebo NOT RUN. Potom doplnit závěrečný report níže a zastavit se. O sloučení a vydání rozhodne Radim.
+
+## Stav předání
+
+Práce nezačala.

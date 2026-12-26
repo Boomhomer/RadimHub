@@ -114,7 +114,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Vydáno 0.10.1 + ImageProcessing 0.4.0 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md), [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01, kapacitní limity, sdílený `ImageRuntime` a `StartTracked` uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
-| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující návrhové etapy 0.3.0–0.5.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující 0.2.1 (schváleno) a návrhové etapy 0.3.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
 | Scribe | [0.1.0](SCRIBE_0_1_0_PLAN.md) rozpracováno: PDF-A a PDF-B sloučeny 26. 12. 2026, PDF-C (modul v aplikaci) schválen | Probíhá, první verze 4–5/10 |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno 0.6.2**; [0.7.0](MASTERMIND_0_7_0_PLAN.md) rozpracováno na `claude/project-thread-p1hsv5`, nesloučeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -673,24 +673,26 @@ Obrázky a přílohy, kreslení a ruční poznámky, tabulky, checklisty, odkazy
 
 Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány. Před zahájením uživatel podle AGENTS.md samostatně schválí konkrétní technický rozsah, akceptaci a přiměřený testovací rozpočet. Pořadí ADX (vydáno) → Memoir → SPB-V2-CLEANUP → System Tray → Scribe. Bez zásahu do vydaného ADX a bez automatického zahájení vývoje.
 
-### Memoir – produktový plán 0.2.0–0.5.0 (25. 12. 2026)
+### Memoir – produktový plán 0.2.0–0.6.0 (25. 12. 2026, přečíslováno 26. 12. 2026)
 
 Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje dalších etap. Aktuální vydání je 0.2.0 (26. 12. 2026). Každá etapa navazuje na skutečně vydaný předchozí stav.
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
-| 0.2.1 (pracovně) | Odloženo z 0.2.0: výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy, počítadlo už v 0.2.0. Návrh zařazení, číslo verze potvrdit podle pravidel verzování | neodhadnuto |
-| 0.3.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_3_0_PLAN.md)) | 7/10 |
-| 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
-| 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
+| 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **rozsah schválen 26. 12. 2026**, neprogramováno ([plán](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
+| 0.3.0 | Výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. Číslo schváleno 26. 12. 2026, podrobný rozsah zatím ne | neodhadnuto |
+| 0.4.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
+| 0.5.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_5_0_PLAN.md)) | 6/10 |
+| 0.6.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_6_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.3.0 a Cookbookem; Mastermind 0.7.0 a Scribe na něj nečekají.
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.4.0 a Cookbookem; Mastermind 0.7.0 a Scribe na něj nečekají.
 
 ### Memoir – nápady (26. 12. 2026)
 
 Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 
+- Drobnosti z review 0.2.0 (26. 12. 2026): pořadí stránek v datech podle stromu (ovlivňuje pořadí hledání a připnutých poznámek), sbalená větev s otevřenou stránkou zůstane sbalená i po startu, Znovu nevrátí prázdnou položku checklistu, menší paměť historie změn.
 - Přehled nedokončených úkolů: všechny nezaškrtnuté položky ze všech stránek na jednom místě, kliknutí otevře poznámku.
 - Rychlá poznámka a Schránka: klávesová zkratka odkudkoli ve Windows uloží text na stránku Schránka. Pravděpodobně vyžaduje malý zásah do Shellu.
 - Lístek na ploše: poznámka jako malé okno nad ostatními.

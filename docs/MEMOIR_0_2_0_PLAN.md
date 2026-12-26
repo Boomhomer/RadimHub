@@ -61,12 +61,12 @@ Návrh zařazení. Zapsáno také v [ROADMAP](ROADMAP.md). Každá verze se dál
 
 | Nápad | Kam | Proč |
 |---|---|---|
-| Výběr více poznámek, zarovnání a rovnoměrné rozestupy | 0.2.1 (pracovně) | Naváže na mřížku a historii změn z 0.2.0. Hromadná akce pak bude jeden krok Zpět. |
-| Zoom nástěnky | 0.2.1 (pracovně) | Samostatná úprava zobrazení, uložené polohy se nemění. |
-| Pravý inspektor | 0.3.0 | Smysl získá s obrázky a tabulkami, které mají více vlastností. |
-| Společný katalog ikon | [samostatná etapa](ICON_CATALOG_PLAN.md) před 0.3.0 | Rozhodl Radim 25. 12. 2026: využijí ho všechny moduly. |
+| Výběr více poznámek, zarovnání a rovnoměrné rozestupy | 0.3.0 | Naváže na mřížku a historii změn z 0.2.0. Hromadná akce pak bude jeden krok Zpět. |
+| Zoom nástěnky | 0.3.0 | Samostatná úprava zobrazení, uložené polohy se nemění. |
+| Pravý inspektor | 0.4.0 | Smysl získá s obrázky a tabulkami, které mají více vlastností. |
+| Společný katalog ikon | [samostatná etapa](ICON_CATALOG_PLAN.md) před 0.4.0 | Rozhodl Radim 25. 12. 2026: využijí ho všechny moduly. |
 
-Plány 0.3.0 (média), 0.4.0 (znalosti) a 0.5.0 (Calendar) zůstávají beze změny obsahu, jen 0.3.0 přibere uvedené položky.
+Čísla verzí v této části platí po přečíslování z 26. 12. 2026. Plány 0.4.0 (média), 0.5.0 (znalosti) a 0.6.0 (Calendar) zůstávají beze změny obsahu, jen 0.4.0 přibere uvedené položky.
 
 ### S5. Data
 
@@ -202,7 +202,7 @@ Memoir 0.1.1 je lokální editor bloků, stránek a volně rozmístitelných tex
 | C | MEM-EW-03 — formátování, checklist, Undo/Redo |
 | D | MEM-EW-04 — kompatibilita, Domů, Backup V2 a kvalitativní ověření |
 
-Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.0), Calendar (0.5.0), cloud, synchronizace a nový univerzální engine.
+Mimo rozsah: média/přílohy/tabulky/kreslení (0.4.0), znalostní funkce (0.5.0), Calendar (0.6.0), cloud, synchronizace a nový univerzální engine.
 
 ## Definition of Done
 

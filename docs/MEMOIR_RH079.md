@@ -372,4 +372,4 @@ System Tray) se nezahajuje bez samostatného schválení.
 
 ## Navazující plány Memoiru (25. 12. 2026)
 
-Po vydaném 0.1.0 a patchi 0.1.1 (artwork; funkce beze změny) jsou rozpracovány návrhy [0.2.0 Editor & Workspace](MEMOIR_0_2_0_PLAN.md), [0.3.0 Rich Content & Media](MEMOIR_0_3_0_PLAN.md), [0.4.0 Knowledge Management](MEMOIR_0_4_0_PLAN.md) a [0.5.0 Calendar Integration](MEMOIR_0_5_0_PLAN.md). Sdílené grafické podklady upravuje [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md). Historické zadání MEM-01 až MEM-03 se nemění; nové etapy nezahájeny, vyžadují schválení rozsahu a rozpočtu podle AGENTS.md.
+Po vydaném 0.1.0 a patchi 0.1.1 (artwork; funkce beze změny) jsou rozpracovány návrhy [0.2.0 Editor & Workspace](MEMOIR_0_2_0_PLAN.md), [0.4.0 Rich Content & Media](MEMOIR_0_4_0_PLAN.md), [0.5.0 Knowledge Management](MEMOIR_0_5_0_PLAN.md) a [0.6.0 Calendar Integration](MEMOIR_0_6_0_PLAN.md). Sdílené grafické podklady upravuje [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md). Historické zadání MEM-01 až MEM-03 se nemění; nové etapy nezahájeny, vyžadují schválení rozsahu a rozpočtu podle AGENTS.md.
