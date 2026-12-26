@@ -16,7 +16,7 @@ using RadimHub.Restore;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
 
-internal static class SingularityTests
+internal static partial class SingularityTests
 {
     public static void Register(Action<string, Action> run, string? screenshots)
     {
@@ -29,6 +29,11 @@ internal static class SingularityTests
         Ui("AT-C-RV-02: Recovery store error visibility, conflict deferral confirmation and failure preservation", Rv02RecoveryVisibilityAndDeferral);
         Ui("AT-C-RV-03: UI responsiveness under delayed I/O, UI-thread codepage dialog and cancel during preparation", Rv03UiResponsivenessAndCancelDuringPreparation);
         Ui("AT-C-RV-04: Per-input batch results (mixed batch, mid-batch error, collision, changed source, cancel)", Rv04PerInputBatchResultsMixedAndMidBatchErrors);
+        Ui("AT-D: Moved controls keep their function (settings panel, add/remove, drop refusal, sorting, tree)", MovedControls);
+        Ui("AT-D: Profile menu (save, new, duplicate, rename) and deletion only after confirmation", ProfileMenu);
+        Ui("AT-D: Card states (plan, warnings, blocked, running, done, partial, failed, cancelled)", CardStates);
+        Ui("AT-D: Narrow window hides the settings and keeps the main action available", NarrowWindow);
+        Ui("AT-D: Theme change during a running job", ThemeDuringJob);
         Ui("AT-C: Light/Dark layout and screenshots at 1280x860 and 840x600", () => LayoutAndScreenshots(screenshots));
     }
 
@@ -315,71 +320,6 @@ internal static class SingularityTests
             Console.WriteLine($"  [PERF AT-C] {count,5} entries: open={swOpen.ElapsedMilliseconds} ms, filter={swFilter.ElapsedMilliseconds} ms, visibleRows={view.BrowseVisibleRowCount}");
             Check(swOpen.ElapsedMilliseconds < 4000, $"open {count} entries too slow: {swOpen.ElapsedMilliseconds} ms");
             Check(swFilter.ElapsedMilliseconds < 1000, $"filter {count} entries too slow: {swFilter.ElapsedMilliseconds} ms");
-        }
-    }
-
-    private static void LayoutAndScreenshots(string? screenshots)
-    {
-        if (screenshots == null) return;
-        Directory.CreateDirectory(screenshots);
-        using var env = new Env();
-        using var session = new Session(env, size: new Size(1280, 860));
-        var view = session.View;
-
-        string sample = Path.Combine(env.Root, "dokument.txt");
-        File.WriteAllText(sample, "Ukázkový obsah Singularity AT-C", Encoding.UTF8);
-        string sampleZip = Path.Combine(env.Root, "ukazka.zip");
-        Creation.Plan([sample], sampleZip).Single().Run();
-        view.AddCompressInputs([sample]);
-        view.AddExtractInputs([sampleZip]);
-        Check(Wait(view.OpenArchiveInBrowserAsync(sampleZip)), "open sample zip for screenshot");
-        view.AddVerifyInputs([sampleZip]);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        static extern bool PrintWindow(nint hwnd, nint hdcBlt, uint nFlags);
-
-        void Snap(string fileName)
-        {
-            session.Shell.PerformLayout();
-            session.Shell.Refresh();
-            Application.DoEvents();
-            using var bmp = new Bitmap(session.Shell.Width, session.Shell.Height);
-            using (var g = Graphics.FromImage(bmp))
-            {
-                nint hdc = g.GetHdc();
-                try
-                {
-                    if (!PrintWindow(session.Shell.Handle, hdc, 2))
-                    {
-                        g.ReleaseHdc(hdc);
-                        hdc = 0;
-                        session.Shell.DrawToBitmap(bmp, new Rectangle(Point.Empty, session.Shell.Size));
-                    }
-                }
-                finally { if (hdc != 0) g.ReleaseHdc(hdc); }
-            }
-            bmp.Save(Path.Combine(screenshots, fileName), ImageFormat.Png);
-        }
-
-        foreach (bool dark in new[] { true, false })
-        {
-            string theme = dark ? "dark" : "light";
-            session.Shell.SetTheme(dark ? HubTheme.Dark : HubTheme.Light);
-            foreach (var sz in new[] { new Size(1280, 860), new Size(840, 600) })
-            {
-                session.Shell.Size = sz;
-                view.Navigate(ArchiveToolWorkspace.PageKind.Compress);
-                Snap($"at-c-compress-{theme}-{sz.Width}x{sz.Height}.png");
-                if (sz.Width == 1280)
-                {
-                    view.Navigate(ArchiveToolWorkspace.PageKind.Extract);
-                    Snap($"at-c-extract-{theme}-{sz.Width}x{sz.Height}.png");
-                    view.Navigate(ArchiveToolWorkspace.PageKind.Browse);
-                    Snap($"at-c-browse-{theme}-{sz.Width}x{sz.Height}.png");
-                    view.Navigate(ArchiveToolWorkspace.PageKind.Verify);
-                    Snap($"at-c-verify-{theme}-{sz.Width}x{sz.Height}.png");
-                }
-            }
         }
     }
 

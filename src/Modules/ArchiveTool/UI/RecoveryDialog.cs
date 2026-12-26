@@ -14,7 +14,9 @@ namespace RadimHub.Modules.ArchiveTool.UI;
 internal sealed class RecoveryDialog : Form
 {
     private readonly RecoveryStore _store;
-    private readonly ListView _list = new() { Name = "SingularityRecoveryList", Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false };
+    private readonly ArchiveTable _table = new("SingularityRecoveryList", "Nedokončené záznamy zotavení", false, true,
+        new("Stav", 200, 1), new("Cílová složka", 200, 4), new("Vytvořeno", 140)) { Dock = DockStyle.Fill, PromptTitle = "Žádné nedokončené záznamy", PromptIcon = ArchiveIcons.Recover };
+    private ListView _list => _table.List;
     private readonly Label _detail = new() { Name = "SingularityRecoveryDetail", AutoSize = true, MaximumSize = new Size(660, 0), UseMnemonic = false };
     private readonly Label _outcomeBanner = new() { Name = "SingularityRecoveryOutcome", AutoSize = true, MaximumSize = new Size(660, 0), UseMnemonic = false, Visible = false };
     private readonly FluentButton _refresh = new() { Name = "SingularityRecoveryRefresh", Text = "Obnovit", Size = new(96, 34) };
@@ -25,8 +27,7 @@ internal sealed class RecoveryDialog : Form
     private ImmutableArray<RecoveryEntry> _entries = [];
     private string? _storeError;
     private bool _busy;
-    private readonly ControlTokens _tokens;
-    private readonly Color _accent;
+    private readonly ArchiveLook _look;
 
     /// <summary>Optional test seam for explicit conflict-defer confirmation dialog.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -44,8 +45,7 @@ internal sealed class RecoveryDialog : Form
     public RecoveryDialog(RecoveryStore store, bool dark)
     {
         _store = store;
-        _tokens = dark ? ControlTokens.Dark : ControlTokens.Light;
-        _accent = RadimHub.VisualIdentity.ModuleIdentity.For("ArchiveTool").AccentFor(dark);
+        _look = new ArchiveLook(dark);
 
         Name = "SingularityRecoveryDialog";
         Text = "Zotavení nedokončených operací extrakce";
@@ -54,14 +54,12 @@ internal sealed class RecoveryDialog : Form
         MinimumSize = new Size(580, 340);
         Font = new Font("Segoe UI", 9.5f);
 
-        BackColor = _tokens.Canvas;
-        ForeColor = _tokens.Text;
+        BackColor = _look.Tokens.Canvas;
+        ForeColor = _look.Tokens.Text;
 
-        _list.BackColor = _tokens.Raised;
-        _list.ForeColor = _tokens.Text;
-        _list.Columns.Add("Stav", 190);
-        _list.Columns.Add("Cílová složka", 310);
-        _list.Columns.Add("Vytvořeno", 160);
+        _list.MultiSelect = false;
+        _table.ApplyTheme(_look);
+        HandleCreated += (_, _) => _look.TitleBar(this);
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
         layout.RowStyles.Add(new(SizeType.AutoSize));
@@ -72,24 +70,24 @@ internal sealed class RecoveryDialog : Form
 
         var intro = new Label
         {
-            AutoSize = true, MaximumSize = new Size(690, 0), UseMnemonic = false, ForeColor = _tokens.Muted,
+            AutoSize = true, MaximumSize = new Size(690, 0), UseMnemonic = false, ForeColor = _look.Tokens.Muted,
             Text = "Následující operace byly přerušeny. Zotavení dokončí přístupová práva k publikovaným složkám nebo bezpečně uklidí nepublikovaný dočasný staging. Publikované soubory se nikdy nemažou; konfliktní záznamy se po potvrzení bezpečně odkládají bez ztráty obsahu.",
             Margin = new Padding(0, 0, 0, 10)
         };
-        _detail.ForeColor = _tokens.Text;
+        _detail.ForeColor = _look.Tokens.Text;
         _detail.Margin = new Padding(0, 8, 0, 4);
-        _outcomeBanner.ForeColor = _accent;
+        _outcomeBanner.ForeColor = _look.Of(Tone.Done);
         _outcomeBanner.Margin = new Padding(0, 2, 0, 8);
 
         var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill };
-        _refresh.ApplyTheme(_tokens, _accent);
-        _recover.ApplyTheme(_tokens, _accent);
-        _defer.ApplyTheme(_tokens, _accent);
-        _close.ApplyTheme(_tokens, _accent);
+        _look.Apply(_refresh);
+        _look.Apply(_recover);
+        _look.Apply(_defer);
+        _look.Apply(_close);
         actions.Controls.AddRange([_close, _defer, _recover, _refresh]);
 
         layout.Controls.Add(intro, 0, 0);
-        layout.Controls.Add(_list, 0, 1);
+        layout.Controls.Add(_table, 0, 1);
         layout.Controls.Add(_detail, 0, 2);
         layout.Controls.Add(_outcomeBanner, 0, 3);
         layout.Controls.Add(actions, 0, 4);
@@ -127,12 +125,13 @@ internal sealed class RecoveryDialog : Form
     {
         _storeError = inspection.StoreError;
         _entries = inspection.Entries;
-        _list.Items.Clear();
+        var rows = new List<ListViewItem>();
 
         if (inspection.HasError)
         {
+            _table.SetRows([]);
             _outcomeBanner.Text = "CHYBA KONTROLY ÚLOŽIŠTĚ: " + inspection.StoreError;
-            _outcomeBanner.ForeColor = Color.IndianRed;
+            _outcomeBanner.ForeColor = _look.Of(Tone.Error);
             _outcomeBanner.Visible = true;
             UpdateSelection();
             return;
@@ -152,8 +151,9 @@ internal sealed class RecoveryDialog : Form
             string target = string.IsNullOrEmpty(e.Journal.TargetPath)
                 ? Path.GetFileName(e.JournalPath)
                 : e.Journal.TargetPath;
-            _list.Items.Add(new ListViewItem([kind, target, created]));
+            rows.Add(new ListViewItem([kind, target, created]) { ToolTipText = target, Tag = new RowLook(e.Kind == RecoveryKind.Conflict ? ArchiveIcons.Attention : ArchiveIcons.Partial, Tone.Warning) });
         }
+        _table.SetRows(rows);
         if (_list.Items.Count > 0) _list.Items[0].Selected = true;
         UpdateSelection();
     }
@@ -201,7 +201,7 @@ internal sealed class RecoveryDialog : Form
             _outcomeBanner.Text = outcome.Resolved
                 ? "DOKONČENO: " + outcome.Detail
                 : "SELHÁNÍ ZOTAVENÍ: " + outcome.Detail;
-            _outcomeBanner.ForeColor = outcome.Resolved ? _accent : Color.IndianRed;
+            _outcomeBanner.ForeColor = outcome.Resolved ? _look.Of(Tone.Done) : _look.Of(Tone.Error);
             _outcomeBanner.Visible = true;
             var inspection = await Task.Run(_store.InspectDetailed);
             if (!IsDisposed) ApplyInspection(inspection);
@@ -209,7 +209,7 @@ internal sealed class RecoveryDialog : Form
             if (!IsDisposed && !outcome.Resolved)
             {
                 _outcomeBanner.Text = "SELHÁNÍ ZOTAVENÍ: " + outcome.Detail;
-                _outcomeBanner.ForeColor = Color.IndianRed;
+                _outcomeBanner.ForeColor = _look.Of(Tone.Error);
                 _outcomeBanner.Visible = true;
             }
             return outcome;
@@ -244,7 +244,7 @@ internal sealed class RecoveryDialog : Form
             string deferredPath = await Task.Run(() => _store.DeferConflict(sel));
             if (IsDisposed) return deferredPath;
             _outcomeBanner.Text = $"Konfliktní záznam byl bezpečně odložen (obsah zachován): {deferredPath}";
-            _outcomeBanner.ForeColor = _accent;
+            _outcomeBanner.ForeColor = _look.Of(Tone.Done);
             _outcomeBanner.Visible = true;
             var inspection = await Task.Run(_store.InspectDetailed);
             if (!IsDisposed) ApplyInspection(inspection);
@@ -255,7 +255,7 @@ internal sealed class RecoveryDialog : Form
             if (!IsDisposed)
             {
                 _outcomeBanner.Text = "SELHÁNÍ ODLOŽENÍ KONFLIKTU: " + ex.Message;
-                _outcomeBanner.ForeColor = Color.IndianRed;
+                _outcomeBanner.ForeColor = _look.Of(Tone.Error);
                 _outcomeBanner.Visible = true;
             }
             return null;
