@@ -100,7 +100,7 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
             else block.Reload();
             if (_blocks.IndexOf(block) != index) { _blocks.Remove(block); _blocks.Insert(index, block); changed = true; }
             block.ReadOnly = _session.ReadOnly;
-            MemoirWorkspace.ColorNote(block, _dark);
+            block.ApplyTheme(_dark);
             block.PerformLayout();
         }
         UpdateEmpty();
@@ -110,7 +110,7 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
 
     private NoteBlock Create(MemoirNote note)
     {
-        var block = new NoteBlock(note, _tips) { Movable = false, ReadOnly = _session.ReadOnly, TabStop = true };
+        var block = new NoteBlock(note, _tips) { Look = NoteLook.Home, ReadOnly = _session.ReadOnly, TabStop = true };
         block.Changed += changed => _session.Changed(_session.Document.Locate(changed.Note)?.Page, this);
         block.MenuButton.Click += (_, _) => { _menuNote = block; _menu.Show(block.MenuButton, new Point(0, block.MenuButton.Height)); };
         block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) { _menuNote = block; _menu.Show(block, e.Location); } };
@@ -172,8 +172,8 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         _empty.ForeColor = tokens.Muted;
         _notice.BackColor = tokens.Panel;
         _openMemoir.BackColor = canvas; _openMemoir.ForeColor = tokens.Text; _openMemoir.Accent = accent; _openMemoir.Invalidate();
-        _menu.BackColor = tokens.Raised; _menu.ForeColor = tokens.Text;
-        foreach (NoteBlock block in _blocks) MemoirWorkspace.ColorNote(block, dark);
+        _menu.Renderer = new MemoirMenuRenderer(MemoirPalette.For(dark)); _menu.ForeColor = tokens.Text;
+        foreach (NoteBlock block in _blocks) block.ApplyTheme(dark);
         StatusChanged();
         Invalidate(true);
     }

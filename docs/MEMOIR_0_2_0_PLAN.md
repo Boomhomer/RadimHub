@@ -228,7 +228,7 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 |---|---|
 | Rozsah, testy a akceptace | Schváleno 25. 12. 2026, makety a tři úrovně 26. 12. 2026 |
 | Blok A: schéma 2, payload 2, převod | Hotovo 26. 12. 2026 |
-| Blok B: strom, režimy, řazení, mřížka, soustředěný režim | NOT STARTED |
+| Blok B: strom, režimy, řazení, mřížka, soustředěný režim | Hotovo 26. 12. 2026, vzhled čeká na schválení Radimem |
 | Blok C: formátování, checklist, vkládání, historie | NOT STARTED |
 | Blok D: Domů, zálohy, závěrečné ověření, kandidát | NOT STARTED |
 | Nezávislé review, vydání | NOT RUN |
@@ -241,4 +241,15 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 - Testy s okny nespouštět souběžně, berou si navzájem fokus a `MEM-02B` pak selže. Jednotlivě a v řadě prochází.
 - NOT RUN: automatické zálohy s payloadem 2 a otevření nového souboru ve skutečném 0.1.1. Obojí patří do bloku D.
 
-**Další krok:** blok B, potom snímky skutečné aplikace ke schválení.
+### Blok B
+
+- Jeden panel se stromem blok, téma, podstránka a hledáním (Ctrl+K). Podstránky lze založit, řadit, povýšit, vložit pod jiné téma a přesunout s tématem do jiného bloku. Příkazy jsou v nabídce stránky a po kliknutí pravým tlačítkem ve stromu; tažení ve stromu není.
+- Stránka a Nástěnka zobrazují tytéž editory. Přepnutí zachová polohy na nástěnce i nativní Undo. Nové stránky začínají jako Stránka, stávající zůstávají Nástěnkou.
+- Úchyt poznámky: tažení přesouvá nebo řadí, kliknutí otevře nabídku (připnutí, nadpis, barva, přesun a kopie na jinou stránku, smazání). Alt+Shift+šipka řadí poznámky i stránky.
+- Mřížka 24 px je na začátku vypnutá, body jsou vidět jen při zapnutí. Soustředěný režim: F11, konec Esc nebo tlačítkem.
+- Rozložení se ukládá do `memoir-layout.json` vedle poznámek, mimo zálohu. Poškozený soubor znamená výchozí rozložení, novější se nepřepíše.
+- Odchylky od maket: vedle „Nová stránka“ je malé tlačítko „Blok“; formátování je do bloku C jen přes Ctrl+B/I/U a Ctrl+Shift+L; checklist ani `/` se zatím nenabízejí.
+- Ověření (Release, bez varování): `RadimHub.Tests --memoir` 29 PASS, 0 FAIL, z toho 5 testů `MEM-EW-B` a pořízení snímků. Vizuálně zkontrolováno světlo/tma, okno 1296 × 900 a 840 × 600. Snímky vytvoří `--memoir --screenshots <složka>`.
+- NOT RUN: 150 % DPI a ruční ověření podle S10. Obojí patří do bloku D.
+
+**Další krok:** Radim posoudí snímky bloku B. Teprve potom blok C, na začátku oprava přebarvování textu a Undo.

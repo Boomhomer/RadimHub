@@ -1,0 +1,429 @@
+using System.Globalization;
+using RadimHub.Controls;
+using RadimHub.Modules.Memoir.Data;
+
+namespace RadimHub.Modules.Memoir.UI;
+
+/// <summary>
+/// The open page. Both modes show the same blocks in the same canvas, so switching keeps the editors, their text and undo
+/// history: the board places them freely, the page flows them below each other in a readable column.
+/// </summary>
+internal sealed partial class MemoirWorkspace
+{
+    internal const int Column = 660, GridStep = 24;
+    private const int NoteGap = 22;
+    private bool _placing;
+    private int _dropIndex = -1;
+
+    private PageMode Mode => _page?.Mode ?? PageMode.Board;
+    private bool Flowing => Mode == PageMode.Page;
+
+    /// <summary>Commits the open page and saves pending changes; a failed save keeps the data in memory and the switch goes on.</summary>
+    private void LeavePage()
+    {
+        CommitBlocks();
+        if (Dirty) Flush();
+    }
+
+    private void ShowPage(MemoirPage? page)
+    {
+        if (page == _page && (page is null || _blocks.Count == page.Notes.Count)) { _tree.Show(page); UpdatePageTitle(); UpdateCommands(); return; }
+        LeavePage();
+        ClearCanvas();
+        _page = page;
+        if (page is not null && _notebook is not null) { _lastPage[_notebook] = page; _layoutDirty = true; }
+        _tree.Show(page);
+        _canvas.SuspendLayout();
+        _canvas.AutoScrollPosition = Point.Empty;
+        if (page is not null) foreach (MemoirNote note in page.Notes) AddBlock(note, _blocks.Count);
+        _canvas.ResumeLayout();
+        UpdatePageTitle();
+        UpdateCommands();
+        PlaceBlocks();
+        _canvas.Invalidate();
+    }
+
+    private void ClearCanvas()
+    {
+        CommitBlocks();
+        foreach (NoteBlock block in _blocks) { _canvas.Controls.Remove(block); block.Dispose(); }
+        _blocks.Clear();
+        _active = null;
+    }
+
+    /// <summary>Shows the page as a board or as a flowing page. Notes, their board places and the open editors stay.</summary>
+    internal void SetMode(PageMode mode)
+    {
+        if (_page is not { } page || page.Mode == mode || ReadOnlyNow) return;
+        page.Mode = mode;
+        _canvas.AutoScrollPosition = Point.Empty;
+        foreach (NoteBlock block in _blocks) block.Look = mode == PageMode.Page ? NoteLook.Page : NoteLook.Board;
+        UpdatePageTitle();
+        UpdateCommands();
+        PlaceBlocks();
+        PerformLayout();
+        _canvas.Invalidate();
+        MarkDirty(null); // the way of showing a page is not a change of its content
+    }
+
+    private NoteBlock AddBlock(MemoirNote note, int index)
+    {
+        var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid };
+        block.ApplyTheme(_dark);
+        block.Changed += _ => MarkDirty(_page);
+        block.Placed += BlockPlaced;
+        block.Activated += activated => { _active = activated; if (!Flowing) activated.BringToFront(); };
+        block.HeightChanged += _ => { if (!_placing && Flowing) PlaceBlocks(); };
+        block.Reordering += Reorder;
+        block.ReorderEnded += EndReorder;
+        block.MenuButton.Click += (_, _) => ShowNoteMenu(block, block.MenuButton, new Point(0, block.MenuButton.Height));
+        block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowNoteMenu(block, block, e.Location); };
+        block.Editor.MenuRequested += point => ShowNoteMenu(block, block.Editor, point);
+        block.InsertButton.Click += (_, _) => { _insertAfter = block; _insertMenu.Show(block.InsertButton, new Point(0, block.InsertButton.Height)); };
+        block.Editor.SelectionChanged += (_, _) => KeepCaretVisible(block);
+        _blocks.Insert(index, block);
+        _canvas.Controls.Add(block);
+        block.BringToFront();
+        for (int i = 0; i < _blocks.Count; i++) _blocks[i].TabIndex = i;
+        return block;
+    }
+
+    // ---- Placement -------------------------------------------------------------------------------------------------
+
+    /// <summary>Places every block: from its stored position on the board, below each other on a page.</summary>
+    private void PlaceBlocks()
+    {
+        if (_placing || IsDisposed) return;
+        _placing = true;
+        try
+        {
+            if (Flowing) { FlowBlocks(); return; }
+            Point scroll = _canvas.AutoScrollPosition;
+            foreach (NoteBlock block in _blocks)
+                block.SetBounds(Px(block.Note.X) + scroll.X, Px(block.Note.Y) + scroll.Y, Px(block.Note.Width), Px(block.Note.Height));
+            UpdateExtent();
+        }
+        finally { _placing = false; }
+    }
+
+    private void FlowBlocks()
+    {
+        // The new height may bring or remove the scroll bar and with it change the width: the second pass settles it.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int client = _canvas.ClientSize.Width, gutter = Px(NoteBlock.Gutter), side = gutter + Px(8);
+            int column = Math.Max(Px(200), Math.Min(Px(Column), client - 2 * side));
+            int left = Math.Max(side, (client - column) / 2);
+            Point scroll = _canvas.AutoScrollPosition;
+            int y = Px(26);
+            Size title = TextRenderer.MeasureText(_heading.Text.Length == 0 ? " " : _heading.Text, _heading.Font, new Size(column, 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            // The label draws with its own small margin; the shift puts the letters on the edge of the column.
+            _heading.SetBounds(left - Px(8), y + scroll.Y, column + Px(16), title.Height + Px(2));
+            y += title.Height + Px(7);
+            _date.SetBounds(left - Px(3), y + scroll.Y, column, _date.PreferredHeight);
+            y += _date.PreferredHeight + Px(NoteGap);
+            foreach (NoteBlock block in _blocks)
+            {
+                int height = block.PageHeight(gutter + column);
+                block.SetBounds(left - gutter, y + scroll.Y, gutter + column, height);
+                y += height + Px(NoteGap);
+            }
+            _append.SetBounds(left - Px(8), y + scroll.Y, Math.Min(column, _append.ContentWidth()), Px(30));
+            y += Px(30) + Px(80);
+            _canvas.AutoScrollMinSize = new(0, y);
+            if (_canvas.ClientSize.Width == client) break;
+        }
+        _backdrop.Update();
+    }
+
+    /// <summary>The board scrolls far enough to reach every note plus a free margin to move notes further.</summary>
+    private void UpdateExtent()
+    {
+        int right = _blocks.Select(block => block.Note.X + block.Note.Width).DefaultIfEmpty().Max();
+        int bottom = _blocks.Select(block => block.Note.Y + block.Note.Height).DefaultIfEmpty().Max();
+        _canvas.AutoScrollMinSize = _blocks.Count == 0 ? Size.Empty : new(Px(right + 24), Px(bottom + 72));
+        _backdrop.Update();
+    }
+
+    private void BlockPlaced(NoteBlock block)
+    {
+        if (Flowing) return;
+        if (ReadOnlyNow) { PlaceBlocks(); return; }
+        Point scroll = _canvas.AutoScrollPosition;
+        MemoirNote note = block.Note;
+        note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
+        note.Y = Math.Clamp(Logical(block.Top - scroll.Y), 0, MemoirDocument.MaxPosition);
+        note.Width = Math.Clamp(Logical(block.Width), MemoirDocument.MinWidth, MemoirDocument.MaxSize);
+        note.Height = Math.Clamp(Logical(block.Height), MemoirDocument.MinHeight, MemoirDocument.MaxSize);
+        UpdateExtent();
+    }
+
+    /// <summary>With the grid on, the moved corner or the resized edges stay on the grid of the board.</summary>
+    private Rectangle SnapToGrid(Rectangle bounds, bool resizing)
+    {
+        if (!_grid) return bounds;
+        Point scroll = _canvas.AutoScrollPosition;
+        int Snap(int device, int offset) => Px((int)Math.Round((device - offset) / DpiScale / GridStep) * GridStep) + offset;
+        return resizing
+            ? Rectangle.FromLTRB(bounds.Left, bounds.Top, Snap(bounds.Right, scroll.X), Snap(bounds.Bottom, scroll.Y))
+            : bounds with { X = Snap(bounds.X, scroll.X), Y = Snap(bounds.Y, scroll.Y) };
+    }
+
+    internal void SetGrid(bool on)
+    {
+        if (_grid == on) return;
+        _gridButton.Active = _grid = on;
+        _layoutDirty = true;
+        _canvas.Invalidate();
+    }
+
+    private void PaintCanvas(object? sender, PaintEventArgs e)
+    {
+        if (!_grid || _page is null || Flowing || SystemInformation.HighContrast) return;
+        Point scroll = _canvas.AutoScrollPosition;
+        int size = Math.Max(1, Px(1.6f));
+        using var dot = new SolidBrush(_palette.Dot);
+        for (int row = Math.Max(0, Logical(e.ClipRectangle.Top - scroll.Y) / GridStep); ; row++)
+        {
+            int y = Px(row * GridStep) + scroll.Y;
+            if (y > e.ClipRectangle.Bottom) break;
+            for (int column = Math.Max(0, Logical(e.ClipRectangle.Left - scroll.X) / GridStep); ; column++)
+            {
+                int x = Px(column * GridStep) + scroll.X;
+                if (x > e.ClipRectangle.Right) break;
+                e.Graphics.FillRectangle(dot, x, y, size, size);
+            }
+        }
+    }
+
+    /// <summary>On a page the canvas follows the caret, not the whole note, which may be taller than the window.</summary>
+    private void KeepCaretVisible(NoteBlock block)
+    {
+        if (!Flowing || _placing || !block.Editor.Focused) return;
+        Point caret = block.Editor.GetPositionFromCharIndex(block.Editor.SelectionStart + block.Editor.SelectionLength);
+        int y = block.Top + block.Editor.Top + caret.Y;
+        ScrollTo(y, y + block.Editor.Font.Height);
+    }
+
+    private void ScrollTo(int top, int bottom)
+    {
+        int margin = Px(24), current = -_canvas.AutoScrollPosition.Y;
+        if (top - margin < 0) _canvas.AutoScrollPosition = new(0, Math.Max(0, current + top - margin));
+        else if (bottom + margin > _canvas.ClientSize.Height) _canvas.AutoScrollPosition = new(0, current + bottom + margin - _canvas.ClientSize.Height);
+    }
+
+    // ---- Notes -----------------------------------------------------------------------------------------------------
+
+    /// <summary>Adds a note at the end, or on a page right below <paramref name="after"/>. It gets a free place on the board too.</summary>
+    internal NoteBlock? AddNote(NoteKind kind, NoteBlock? after = null)
+    {
+        if (_page is not { } page || ReadOnlyNow) return null;
+        Point scroll = _canvas.AutoScrollPosition;
+        int step = 28 * (page.Notes.Count % 6);
+        var note = new MemoirNote
+        {
+            Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
+            X = Logical(-scroll.X) + 24 + step, Y = Logical(-scroll.Y) + 24 + step,
+            Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
+        };
+        if (Flowing) PlaceBelow(note, page);
+        int index = after is null ? _blocks.Count : _blocks.IndexOf(after) + 1;
+        page.Notes.Insert(index, note);
+        NoteBlock block = AddBlock(note, index);
+        UpdatePageTitle();
+        PlaceBlocks();
+        block.Editor.Focus();
+        KeepCaretVisible(block);
+        MarkDirty(page);
+        return block;
+    }
+
+    /// <summary>A place on the board below everything there, so notes written on a page do not cover each other.</summary>
+    private static void PlaceBelow(MemoirNote note, MemoirPage page)
+    {
+        note.X = 24;
+        note.Y = Math.Min(MemoirDocument.MaxPosition, page.Notes.Select(other => other.Y + other.Height).DefaultIfEmpty().Max() + 24);
+    }
+
+    internal void DeleteNote(NoteBlock block)
+    {
+        if (_page is not { } page || ReadOnlyNow) return;
+        block.Commit();
+        bool content = block.Note.Text.Trim().Length > 0 || block.Note.Title is not null;
+        if (content && !Confirm("Odstranit tuto poznámku i s jejím textem?\n\nTuto akci nelze vrátit.")) return;
+        RemoveBlock(block);
+        // A pinned note leaves Home with it; the Home board refreshes now.
+        MarkDirty(page, others: true);
+    }
+
+    private void RemoveBlock(NoteBlock block)
+    {
+        _page!.Notes.Remove(block.Note);
+        _blocks.Remove(block);
+        _canvas.Controls.Remove(block);
+        if (_active == block) _active = null;
+        block.Dispose();
+        UpdatePageTitle();
+        PlaceBlocks();
+    }
+
+    /// <summary>Changes the reading order. The place on the board does not change; Home follows the new order.</summary>
+    internal bool MoveNote(NoteBlock block, int index)
+    {
+        if (_page is not { } page || ReadOnlyNow) return false;
+        int current = _blocks.IndexOf(block);
+        if (current < 0 || index == current || index < 0 || index >= _blocks.Count) return false;
+        _blocks.RemoveAt(current); _blocks.Insert(index, block);
+        page.Notes.RemoveAt(current); page.Notes.Insert(index, block.Note);
+        for (int i = 0; i < _blocks.Count; i++) _blocks[i].TabIndex = i;
+        PlaceBlocks();
+        if (Flowing) ScrollTo(block.Top, Math.Min(block.Bottom, block.Top + _canvas.ClientSize.Height / 2));
+        MarkDirty(page, others: true);
+        return true;
+    }
+
+    private void Reorder(NoteBlock block, Point screen)
+    {
+        int y = _canvas.PointToClient(screen).Y;
+        if (y < Px(24)) PanelScroll.Wheel(_canvas, 120);
+        else if (y > _canvas.ClientSize.Height - Px(24)) PanelScroll.Wheel(_canvas, -120);
+        _dropIndex = _blocks.Count(other => (other.Top + other.Bottom) / 2 < y);
+        int line = _dropIndex < _blocks.Count ? _blocks[_dropIndex].Top - Px(NoteGap) / 2 : _blocks[^1].Bottom + Px(NoteGap) / 2;
+        _dropLine.SetBounds(block.Left + Px(NoteBlock.Gutter), line - Px(1), block.Width - Px(NoteBlock.Gutter), Px(3));
+        _dropLine.Visible = true;
+        _dropLine.BringToFront();
+    }
+
+    private void EndReorder(NoteBlock block, bool apply)
+    {
+        _dropLine.Visible = false;
+        int index = _dropIndex > _blocks.IndexOf(block) ? _dropIndex - 1 : _dropIndex;
+        if (apply && _dropIndex >= 0) MoveNote(block, index);
+        _dropIndex = -1;
+    }
+
+    /// <summary>Moves a note to another page with its ID and pin, or copies it with a new ID and no pin.</summary>
+    internal void SendNote(NoteBlock block, MemoirPage target, bool copy)
+    {
+        if (_page is not { } page || ReadOnlyNow || NotebookOf(target) is null || !copy && target == page) return;
+        block.Commit();
+        MemoirNote note = block.Note;
+        if (copy)
+            note = new MemoirNote
+            {
+                Kind = note.Kind, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color, X = note.X, Y = note.Y, Width = note.Width, Height = note.Height,
+                Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Text = item.Text, Done = item.Done })] : null
+            };
+        else RemoveBlock(block);
+        var place = new Rectangle(note.X, note.Y, note.Width, note.Height);
+        if (target.Notes.Any(other => place.IntersectsWith(new(other.X, other.Y, other.Width, other.Height)))) PlaceBelow(note, target);
+        target.Notes.Add(note);
+        if (target == page) { AddBlock(note, _blocks.Count); PlaceBlocks(); }
+        if (!copy) MarkDirty(page);
+        MarkDirty(target, others: true);
+        Flush();
+    }
+
+    internal void SetColor(NoteBlock block, string key)
+    {
+        if (block.Note.Kind != NoteKind.Sticky || block.Note.Color == key || ReadOnlyNow) return;
+        block.Note.Color = key;
+        block.ApplyTheme(_dark);
+        MarkDirty(_page, others: block.Note.Pinned);
+    }
+
+    /// <summary>Pins the note to Home or unpins it; the note itself stays where it is.</summary>
+    internal void TogglePin(NoteBlock block)
+    {
+        if (ReadOnlyNow) return;
+        _session.SetPinned(block.Note, !block.Note.Pinned, this);
+        block.PerformLayout();
+        block.Invalidate();
+    }
+
+    // ---- Menus -----------------------------------------------------------------------------------------------------
+
+    private void BuildNoteMenus()
+    {
+        void On(Action<NoteBlock> run) { if (_menuNote is { IsDisposed: false } block) run(block); }
+        var colors = new ToolStripMenuItem("Barva lístku") { Name = "MemoirNoteColor" };
+        foreach (string key in MemoirDocument.StickyColors)
+        {
+            var item = new ToolStripMenuItem(ColorName(key), null, (_, _) => On(block => SetColor(block, key))) { Tag = key };
+            colors.DropDownItems.Add(item);
+        }
+        ToolStripMenuItem pin = Item("MemoirPinNote", "Připnout na Domů", () => On(TogglePin)), title = Item("MemoirNoteTitle", "Přidat nadpis", () => On(block => block.EditTitle())),
+            up = Item("MemoirNoteUp", "Posunout nahoru", () => On(block => MoveNote(block, _blocks.IndexOf(block) - 1)), "Alt+Shift+↑"),
+            down = Item("MemoirNoteDown", "Posunout dolů", () => On(block => MoveNote(block, _blocks.IndexOf(block) + 1)), "Alt+Shift+↓"),
+            move = new("Přesunout na stránku") { Name = "MemoirNoteMove" }, copy = new("Kopírovat na stránku") { Name = "MemoirNoteCopy" };
+        _noteMenu.Items.AddRange([pin, title, colors, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
+            Item("MemoirDeleteNote", "Odstranit poznámku…", () => On(DeleteNote))]);
+        _noteMenu.Opening += (_, e) =>
+        {
+            if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow) { e.Cancel = true; return; }
+            int index = _blocks.IndexOf(block);
+            title.Visible = block.TitleBox.TextLength == 0;
+            colors.Visible = block.Note.Kind == NoteKind.Sticky;
+            up.Visible = down.Visible = Flowing;
+            up.Enabled = index > 0; down.Enabled = index < _blocks.Count - 1;
+            pin.Text = block.Note.Pinned ? "Odepnout z Domů" : "Připnout na Domů";
+            foreach (ToolStripMenuItem item in colors.DropDownItems) item.Checked = Equals(item.Tag, block.Note.Color);
+            FillTargets(move, target => SendNote(block, target, copy: false), includeCurrent: false);
+            FillTargets(copy, target => SendNote(block, target, copy: true), includeCurrent: true);
+        };
+        _insertMenu.Items.AddRange([
+            Item("MemoirInsertText", "Text", () => AddNote(NoteKind.Text, _insertAfter)),
+            Item("MemoirInsertSticky", "Lístek", () => AddNote(NoteKind.Sticky, _insertAfter))]);
+        _insertMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _page is null;
+    }
+
+    private void ShowNoteMenu(NoteBlock block, Control owner, Point point)
+    {
+        _menuNote = block;
+        _noteMenu.Show(owner, point);
+    }
+
+    /// <summary>One submenu per notebook with its topics and indented subpages.</summary>
+    private void FillTargets(ToolStripMenuItem menu, Action<MemoirPage> send, bool includeCurrent)
+    {
+        Refill(menu, []);
+        foreach (MemoirNotebook notebook in Document.Notebooks)
+        {
+            var group = new ToolStripMenuItem(notebook.Name.Replace("&", "&&"));
+            Refill(group, InOrder(notebook).Where(page => includeCurrent || page != _page)
+                .Select(page => ((page.ParentId is null ? "" : "      ") + page.Title + (page == _page ? " (tato stránka)" : ""), (Action)(() => send(page)))));
+            if (group.HasDropDownItems) { menu.DropDownItems.Add(group); group.DropDown.Renderer = _noteMenu.Renderer; }
+        }
+        menu.Enabled = menu.HasDropDownItems;
+    }
+
+    internal static string ColorName(string key) => key switch
+    {
+        "yellow" => "Žlutá", "green" => "Zelená", "blue" => "Modrá", "pink" => "Růžová", "purple" => "Fialová", _ => "Oranžová"
+    };
+
+    // ---- Heading ---------------------------------------------------------------------------------------------------
+
+    private void UpdatePageTitle()
+    {
+        MemoirPage? topic = _page is { ParentId: { } parent } ? _notebook?.Pages.FirstOrDefault(page => page.Id == parent) : null;
+        _path.Show(_page is null ? [_notebook?.Name ?? "Memoir"] : topic is null ? [_notebook!.Name, _page.Title] : [_notebook!.Name, topic.Title, _page.Title]);
+        _heading.Text = _page?.Title ?? "";
+        _heading.Visible = _date.Visible = _append.Visible = Flowing;
+        _hint.Text = Document.Notebooks.Count == 0
+            ? "Zatím tu nejsou žádné poznámkové bloky.\nVytvořte první tlačítkem „+ Blok“ vlevo dole."
+            : _page is null ? "Blok nemá žádnou stránku.\nPřidejte ji tlačítkem „+ Nová stránka“ vlevo dole."
+            : "Prázdná nástěnka.\nPřidejte text nebo lístek z lišty dole.";
+        _hint.Visible = _page is null || !Flowing && _page.Notes.Count == 0;
+        _hint.Location = new(Px(24), Px(24));
+        UpdateDate();
+        _backdrop.Update();
+    }
+
+    private void UpdateDate()
+    {
+        if (_page is { } page) _date.Text = page.Modified.LocalDateTime.ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("cs-CZ")) + " · " + _session.StatusText;
+        _date.ForeColor = _session.SaveFailed ? _palette.Error : _palette.Muted;
+    }
+}

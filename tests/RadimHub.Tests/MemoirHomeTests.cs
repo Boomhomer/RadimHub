@@ -279,10 +279,10 @@ internal static partial class RadimNexusTests
         public HubHome Home => Descendants(Form).OfType<HubHome>().Single();
         public string NotesDirectory => new HubPaths(Temp.Root).ModuleDirectory(BackupComponentIds.Memoir);
 
-        public HomeShell(HomeAppearance appearance, bool dark, Size size)
+        public HomeShell(HomeAppearance appearance, bool dark, Size size, MemoirDocument? notes = null)
         {
             var store = new MemoirStore(NotesDirectory); store.Load();
-            Check(store.Save(PinnedShotDocument(), out string? error), "Seed: " + error);
+            Check(store.Save(notes ?? PinnedShotDocument(), out string? error), "Seed: " + error);
             string shell = Path.Combine(Temp.Root, "shell");
             Directory.CreateDirectory(shell);
             File.WriteAllBytes(Path.Combine(shell, ShellSettingsStore.FileName), ShellSettingsStore.Serialize(new ShellSettings

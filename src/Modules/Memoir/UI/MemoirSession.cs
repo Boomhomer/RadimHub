@@ -36,6 +36,7 @@ internal sealed class MemoirSession : IDisposable
     internal MemoirSession(string dataDirectory, Func<IDisposable>? enterWriter)
     {
         _store = new MemoirStore(dataDirectory, enterWriter);
+        Layout = new MemoirLayoutStore(dataDirectory, enterWriter);
         MemoirLoad load = _store.Load();
         Document = load.Document;
         LoadError = load.Error;
@@ -45,6 +46,8 @@ internal sealed class MemoirSession : IDisposable
 
     internal MemoirDocument Document { get; }
     internal MemoirStore Store => _store;
+    /// <summary>The workspace layout, stored apart from the notes.</summary>
+    internal MemoirLayoutStore Layout { get; }
     /// <summary>Why the file could not be loaded for writing; shown by every view.</summary>
     internal string? LoadError { get; }
     /// <summary>Frozen by a restore: no change and no write until the restore releases it.</summary>

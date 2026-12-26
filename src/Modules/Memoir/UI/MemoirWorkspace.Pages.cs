@@ -1,0 +1,280 @@
+using RadimHub.Modules.Memoir.Data;
+
+namespace RadimHub.Modules.Memoir.UI;
+
+/// <summary>Notebooks, topics and subpages: the commands of the tree and of the page menu.</summary>
+internal sealed partial class MemoirWorkspace
+{
+    /// <summary>The pages of a notebook as the tree shows them: every topic followed by its subpages.</summary>
+    internal static IEnumerable<MemoirPage> InOrder(MemoirNotebook notebook) =>
+        notebook.Topics().SelectMany(topic => notebook.Subpages(topic).Prepend(topic));
+
+    private MemoirNotebook? NotebookOf(MemoirPage page) => Document.Notebooks.FirstOrDefault(notebook => notebook.Pages.Contains(page));
+
+    /// <summary>Where a new page belongs: the notebook the keyboard stands on, else the one of the open page.</summary>
+    private MemoirNotebook? TargetNotebook => _tree.SelectedNode?.Tag as MemoirNotebook ?? _notebook;
+
+    // ---- Notebooks -------------------------------------------------------------------------------------------------
+
+    /// <summary>Opens the notebook's last shown page (or its first one).</summary>
+    internal void SelectNotebook(MemoirNotebook? notebook)
+    {
+        if (notebook is not null && notebook == _notebook && _page is not null) return;
+        LeavePage();
+        _notebook = notebook;
+        ShowPage(notebook is null ? null
+            : _lastPage.TryGetValue(notebook, out MemoirPage? last) && notebook.Pages.Contains(last) ? last : InOrder(notebook).FirstOrDefault());
+    }
+
+    private void NewNotebook()
+    {
+        if (ReadOnlyNow) return;
+        string? name = Ask("Nový poznámkový blok", "Název bloku:", Unique("Nový blok", Document.Notebooks.Select(n => n.Name)));
+        if (name is null) return;
+        var notebook = new MemoirNotebook { Name = name };
+        var page = new MemoirPage { Title = "Nová stránka", Modified = DateTimeOffset.Now, Mode = PageMode.Page };
+        notebook.Pages.Add(page);
+        Document.Notebooks.Add(notebook);
+        _tree.Rebuild(Document);
+        SelectNotebook(notebook);
+        MarkDirty(page);
+    }
+
+    private void RenameNotebook(MemoirNotebook? notebook)
+    {
+        if (notebook is null || ReadOnlyNow) return;
+        string? name = Ask("Přejmenovat blok", "Název bloku:", notebook.Name);
+        if (name is null || name == notebook.Name) return;
+        notebook.Name = name;
+        _tree.Rebuild(Document);
+        UpdatePageTitle();
+        MarkDirty(null, others: true);
+    }
+
+    internal void DeleteNotebook() => DeleteNotebook(_notebook);
+
+    private void DeleteNotebook(MemoirNotebook? notebook)
+    {
+        if (notebook is null || ReadOnlyNow) return;
+        int notes = notebook.Pages.Sum(page => page.Notes.Count);
+        if (!Confirm($"Odstranit blok „{notebook.Name}“ včetně {Count(notebook.Pages.Count, PageForms)} a {Count(notes, NoteForms)}?\n\nTuto akci nelze vrátit.")) return;
+        int index = Document.Notebooks.IndexOf(notebook);
+        bool open = notebook == _notebook;
+        if (open) { ClearCanvas(); _page = null; _notebook = null; }
+        Document.Notebooks.Remove(notebook);
+        _lastPage.Remove(notebook);
+        _tree.Rebuild(Document);
+        if (open) SelectNotebook(Document.Notebooks.Count == 0 ? null : Document.Notebooks[Math.Min(index, Document.Notebooks.Count - 1)]);
+        MarkDirty(null, others: true);
+        Flush();
+    }
+
+    // ---- Pages -----------------------------------------------------------------------------------------------------
+
+    // Czech number forms after "včetně" and "s" stay readable for every count.
+    private static readonly (string One, string Many) PageForms = ("stránky", "stránek"), SubpageForms = ("podstránky", "podstránek"), NoteForms = ("poznámky", "poznámek");
+    private static string Count(int count, (string One, string Many) forms) => count + " " + (count == 1 ? forms.One : forms.Many);
+
+    /// <summary>Opens a page of any notebook.</summary>
+    internal void OpenPage(MemoirPage page)
+    {
+        if (NotebookOf(page) is not { } notebook) return;
+        if (notebook != _notebook) { LeavePage(); _notebook = notebook; }
+        ShowPage(page);
+    }
+
+    /// <summary>Creates a topic, or a subpage below <paramref name="topic"/>.</summary>
+    private void NewPage(MemoirNotebook? notebook, MemoirPage? topic = null)
+    {
+        if (notebook is null || ReadOnlyNow) return;
+        string? title = Ask(topic is null ? "Nová stránka" : "Nová podstránka", topic is null ? "Název stránky:" : $"Název podstránky tématu „{topic.Title}“:",
+            Unique(topic is null ? "Nová stránka" : "Nová podstránka", notebook.Pages.Select(p => p.Title)));
+        if (title is null) return;
+        var page = new MemoirPage { Title = title, Modified = DateTimeOffset.Now, Mode = PageMode.Page, ParentId = topic?.Id };
+        LeavePage();
+        notebook.Pages.Add(page);
+        _tree.Rebuild(Document);
+        OpenPage(page);
+        MarkDirty(page);
+    }
+
+    private void RenamePage(MemoirPage? page)
+    {
+        if (page is null || ReadOnlyNow) return;
+        string? title = Ask("Přejmenovat stránku", "Název stránky:", page.Title);
+        if (title is null || title == page.Title) return;
+        page.Title = title;
+        _tree.Rebuild(Document);
+        UpdatePageTitle();
+        PlaceBlocks();
+        MarkDirty(page, others: true);
+    }
+
+    internal void DeletePage() => DeletePage(_page);
+
+    /// <summary>Deletes a page after a confirmation; a topic takes its subpages with it and the question names their number.</summary>
+    internal void DeletePage(MemoirPage? page)
+    {
+        if (page is null || NotebookOf(page) is not { } notebook || ReadOnlyNow) return;
+        MemoirPage[] removed = [page, .. notebook.Subpages(page)];
+        int notes = removed.Sum(item => item.Notes.Count), below = removed.Length - 1;
+        string question = below > 0 ? $"Odstranit téma „{page.Title}“ včetně {Count(below, SubpageForms)} a {Count(notes, NoteForms)}?\n\nTuto akci nelze vrátit."
+            : notes == 0 ? $"Odstranit prázdnou stránku „{page.Title}“?"
+            : $"Odstranit stránku „{page.Title}“ včetně {Count(notes, NoteForms)}?\n\nTuto akci nelze vrátit.";
+        if (!Confirm(question)) return;
+        int index = InOrder(notebook).ToList().IndexOf(page);
+        bool open = _page is not null && removed.Contains(_page);
+        if (open) { ClearCanvas(); _page = null; }
+        notebook.Pages.RemoveAll(removed.Contains);
+        _tree.Rebuild(Document);
+        if (open)
+        {
+            MemoirPage[] left = [.. InOrder(notebook)];
+            ShowPage(left.Length == 0 ? null : left[Math.Min(index, left.Length - 1)]);
+        }
+        MarkDirty(null, others: true);
+        Flush();
+    }
+
+    /// <summary>Moves the open page to another notebook and follows it there.</summary>
+    internal void MovePage(MemoirNotebook target) => MovePage(_page, target);
+
+    /// <summary>Moves a page to the end of another notebook; a topic takes its subpages, a subpage becomes a topic there.</summary>
+    internal void MovePage(MemoirPage? page, MemoirNotebook target)
+    {
+        if (page is null || NotebookOf(page) is not { } source || target == source || ReadOnlyNow) return;
+        LeavePage();
+        MemoirPage[] moved = [page, .. source.Subpages(page)];
+        source.Pages.RemoveAll(moved.Contains);
+        page.ParentId = null;
+        target.Pages.AddRange(moved);
+        _lastPage.Remove(source);
+        _tree.Rebuild(Document);
+        MarkDirty(page, others: true);
+        OpenPage(page);
+        Flush();
+    }
+
+    /// <summary>Puts a page below another topic of the same notebook, or makes a subpage a topic (null).</summary>
+    internal void SetParent(MemoirPage page, MemoirPage? topic)
+    {
+        if (ReadOnlyNow || NotebookOf(page) is not { } notebook || page.ParentId == topic?.Id) return;
+        if (topic is not null && (topic == page || topic.ParentId is not null || !notebook.Pages.Contains(topic) || notebook.Subpages(page).Any())) return;
+        MemoirPage? former = notebook.Pages.FirstOrDefault(item => item.Id == page.ParentId);
+        page.ParentId = topic?.Id;
+        notebook.Pages.Remove(page);
+        // A promoted page follows its former topic, a demoted one comes last among the subpages.
+        if (topic is null && former is not null) notebook.Pages.Insert(notebook.Pages.IndexOf(former) + 1, page);
+        else notebook.Pages.Add(page);
+        StructureChanged(page);
+    }
+
+    private static MemoirPage? Neighbour(MemoirNotebook notebook, MemoirPage page, int step)
+    {
+        List<MemoirPage> level = [.. notebook.Pages.Where(item => item.ParentId == page.ParentId)];
+        int index = level.IndexOf(page) + step;
+        return index >= 0 && index < level.Count ? level[index] : null;
+    }
+
+    /// <summary>Moves a page by one place among the topics, or among the subpages of its topic.</summary>
+    internal bool ShiftPage(MemoirPage page, int step)
+    {
+        if (ReadOnlyNow || NotebookOf(page) is not { } notebook || Neighbour(notebook, page, step) is not { } other) return false;
+        notebook.Pages.Remove(page);
+        notebook.Pages.Insert(notebook.Pages.IndexOf(other) + (step > 0 ? 1 : 0), page);
+        StructureChanged(page);
+        return true;
+    }
+
+    private void StructureChanged(MemoirPage page)
+    {
+        _tree.Rebuild(Document);
+        _tree.SelectQuietly(page);
+        UpdatePageTitle();
+        // The order and place of a page is not a change of its content: its date stays.
+        MarkDirty(null, others: true);
+    }
+
+    // ---- Menus -----------------------------------------------------------------------------------------------------
+
+    private static ToolStripMenuItem Item(string name, string text, Action run, string? keys = null) =>
+        new(text, null, (_, _) => run()) { Name = name, ShortcutKeyDisplayString = keys };
+
+    private void BuildTreeMenus()
+    {
+        _notebookMenu.Items.AddRange([
+            Item("MemoirNotebookNewPage", "Nová stránka…", () => NewPage(_menuNotebook ?? _notebook)),
+            Item("MemoirRenameNotebook", "Přejmenovat blok…", () => RenameNotebook(_menuNotebook ?? _notebook), "F2"),
+            new ToolStripSeparator(),
+            Item("MemoirDeleteNotebook", "Odstranit blok…", () => DeleteNotebook(_menuNotebook ?? _notebook), "Delete")]);
+        _notebookMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _menuNotebook is null;
+
+        _pageMenu.Items.AddRange([
+            Item("MemoirNewSubpage", "Nová podstránka…", () => { if (_menuPage is { } page) NewPage(NotebookOf(page), TopicOf(page)); }),
+            Item("MemoirRenamePage", "Přejmenovat stránku…", () => RenamePage(_menuPage), "F2"),
+            new ToolStripSeparator(),
+            Item("MemoirPageUp", "Posunout nahoru", () => { if (_menuPage is { } page) ShiftPage(page, -1); }, "Alt+Shift+↑"),
+            Item("MemoirPageDown", "Posunout dolů", () => { if (_menuPage is { } page) ShiftPage(page, 1); }, "Alt+Shift+↓"),
+            Item("MemoirPromotePage", "Povýšit na téma", () => { if (_menuPage is { } page) SetParent(page, null); }),
+            new ToolStripMenuItem("Přesunout pod téma") { Name = "MemoirDemotePage" },
+            new ToolStripMenuItem("Přesunout do bloku") { Name = "MemoirMovePage" },
+            new ToolStripSeparator(),
+            Item("MemoirDeletePage", "Odstranit stránku…", () => DeletePage(_menuPage), "Delete"),
+            new ToolStripSeparator { Name = "MemoirFocusSeparator" },
+            Item("MemoirFocusMode", "Soustředěný režim", () => SetFocusMode(true), "F11")]);
+        _pageMenu.Opening += (_, e) => { if (_menuPage is null) e.Cancel = true; else FillPageMenu(_menuPage); };
+    }
+
+    private MemoirPage TopicOf(MemoirPage page) => page.ParentId is { } id ? NotebookOf(page)!.Pages.First(item => item.Id == id) : page;
+
+    private void FillPageMenu(MemoirPage page)
+    {
+        MemoirNotebook notebook = NotebookOf(page)!;
+        bool editable = !ReadOnlyNow, topic = page.ParentId is null;
+        foreach (ToolStripItem item in _pageMenu.Items) item.Enabled = editable;
+        _pageMenu.Items["MemoirPageUp"]!.Enabled = editable && Neighbour(notebook, page, -1) is not null;
+        _pageMenu.Items["MemoirPageDown"]!.Enabled = editable && Neighbour(notebook, page, 1) is not null;
+        _pageMenu.Items["MemoirPromotePage"]!.Visible = !topic;
+        var under = (ToolStripMenuItem)_pageMenu.Items["MemoirDemotePage"]!;
+        Refill(under, notebook.Topics().Where(item => item != page && item.Id != page.ParentId)
+            .Select(target => (target.Title, (Action)(() => SetParent(page, target)))));
+        // A topic with subpages cannot go below another topic: there are only three levels.
+        under.Enabled &= editable && !notebook.Subpages(page).Any();
+        under.ToolTipText = notebook.Subpages(page).Any() ? "Téma s podstránkami nelze vložit pod jiné téma" : null;
+        var move = (ToolStripMenuItem)_pageMenu.Items["MemoirMovePage"]!;
+        Refill(move, Document.Notebooks.Where(item => item != notebook).Select(target => (target.Name, (Action)(() => MovePage(page, target)))));
+        move.Enabled &= editable;
+        ToolStripItem focus = _pageMenu.Items["MemoirFocusMode"]!;
+        focus.Enabled = true;
+        focus.Visible = _pageMenu.Items["MemoirFocusSeparator"]!.Visible = page == _page;
+    }
+
+    private static void Refill(ToolStripMenuItem menu, IEnumerable<(string Text, Action Run)> items)
+    {
+        foreach (ToolStripItem old in menu.DropDownItems.Cast<ToolStripItem>().ToArray()) old.Dispose();
+        menu.DropDownItems.Clear();
+        // Titles are shown as written: an ampersand is no shortcut mark.
+        foreach (var (text, run) in items) menu.DropDownItems.Add(new ToolStripMenuItem(text.Replace("&", "&&"), null, (_, _) => run()));
+        menu.Enabled = menu.DropDownItems.Count > 0;
+    }
+
+    private void ShowTreeMenu(TreeNode node, Point point)
+    {
+        if (node.Tag is MemoirPage page) { _menuPage = page; _pageMenu.Show(_tree, point); }
+        else if (node.Tag is MemoirNotebook notebook) { _menuNotebook = notebook; _notebookMenu.Show(_tree, point); }
+    }
+
+    private void TreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        object? tag = _tree.SelectedNode?.Tag;
+        if (e.KeyCode is not (Keys.F2 or Keys.Delete) || e.Modifiers != Keys.None || tag is null) return;
+        e.Handled = true;
+        switch (tag, e.KeyCode)
+        {
+            case (MemoirPage page, Keys.F2): RenamePage(page); break;
+            case (MemoirPage page, _): DeletePage(page); break;
+            case (MemoirNotebook notebook, Keys.F2): RenameNotebook(notebook); break;
+            case (MemoirNotebook notebook, _): DeleteNotebook(notebook); break;
+        }
+    }
+}
