@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using RadimHub.Controls;
 
 namespace RadimHub.Mastermind;
@@ -18,6 +19,17 @@ internal static class UiChrome
         (a.R * (100 - percent) + b.R * percent) / 100,
         (a.G * (100 - percent) + b.G * percent) / 100,
         (a.B * (100 - percent) + b.B * percent) / 100);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(nint window, string? app, string? id);
+
+    /// <summary>Posuvníky seznamu podle motivu. Pro panely stejnou práci dělá sdílený PanelScroll, seznamy ale neumí.</summary>
+    public static void ThemeScrollBars(ListBox list, bool dark)
+    {
+        void Apply() => _ = SetWindowTheme(list.Handle, SystemInformation.HighContrast ? null : dark ? "DarkMode_Explorer" : "Explorer", null);
+        if (list.IsHandleCreated) Apply();
+        else list.HandleCreated += (_, _) => Apply();
+    }
 
     public static void DrawIcon(Graphics g, UiIcon icon, RectangleF r, Color color, float strokeWidth = 1.5f)
     {
@@ -231,6 +243,13 @@ internal sealed class ToolActionButton : FluentButton
 
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); UpdateWidth(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); UpdateWidth(); }
+
+    /// <summary>Šířka se počítá z textu už pro skutečné měřítko, hromadný přepočet by ji zvětšil podruhé.</summary>
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+    {
+        base.ScaleControl(factor, specified);
+        UpdateWidth();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

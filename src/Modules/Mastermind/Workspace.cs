@@ -122,10 +122,30 @@ internal sealed partial class Workspace : UserControl
             SyncToolbarState();
             UpdateCanvasChromeStatus();
         };
+        // Rozměry ovladačů jsou zapsané pro 100 %; na větší měřítko je přepočítá WinForms jako u ostatních modulů.
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        PerformAutoScale();
+        if (DeviceDpi != 96) SettleSizes(this);
         if (!frozen) ShownRecovery();
         ApplyPanelLayout();
         ActiveControl = canvas;
         RefreshMap(true);
+    }
+
+    /// <summary>
+    /// Popisky vedle výběrových polí a tlačítka se šířkou podle textu už mají velikost pro skutečné písmo.
+    /// Přepočet měřítka je zvětší podruhé, proto se vrátí na velikost, kterou si samy určí.
+    /// </summary>
+    private static void SettleSizes(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label { AutoSize: false, Dock: DockStyle.Fill } label && parent is TableLayoutPanel)
+                label.Height = label.PreferredHeight;
+            else if (child is Button { AutoSize: true }) child.Width = 0;
+            SettleSizes(child);
+        }
     }
 
     private void BindSplitters()

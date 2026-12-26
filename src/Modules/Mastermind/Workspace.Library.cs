@@ -8,7 +8,7 @@ internal sealed partial class Workspace
 {
     private Library library = Library.Empty;
     private readonly Panel libraryHeader = new() { Dock = DockStyle.Top, Height = 86, Padding = new(12, 10, 10, 8) };
-    private readonly Panel libraryFilterPanel = new() { Dock = DockStyle.Top, Height = 74, Padding = new(10, 4, 10, 6) };
+    private readonly Panel libraryFilterPanel = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new(10, 4, 10, 6) };
     private readonly FluentTextBox librarySearch = new()
     {
         Dock = DockStyle.Top, PlaceholderText = "Filtr map, Enter: i obsah", AccessibleName = "Filtr knihovny map", Height = 30
@@ -93,6 +93,9 @@ internal sealed partial class Workspace
         libraryGroupFilter.SelectedIndexChanged += (_, _) => RefreshRecent();
 
         // Owner-drawn borderless map list
+        void FitRows() => recent.ItemHeight = recent.LogicalToDeviceUnits(38);
+        recent.HandleCreated += (_, _) => FitRows();
+        recent.DpiChangedAfterParent += (_, _) => FitRows();
         recent.DrawItem += DrawLibraryItem;
         recent.DoubleClick += (_, _) =>
         {
@@ -149,9 +152,9 @@ internal sealed partial class Workspace
             string sub = (ManagedMaps.ValidName(entry.Path) ? "Spravovaná" : "Mimo zálohu") +
                 (entry.GroupId != null ? $"  ·  {library.GroupPath(entry.GroupId)}" : "")
                 + string.Concat(entry.Tags.Select(t => $"  #{t}"));
-            int padL = e.Bounds.Left + 11;
-            var titleRect = new Rectangle(padL, e.Bounds.Top + 4, Math.Max(1, e.Bounds.Width - 18), 18);
-            var subRect = new Rectangle(padL, e.Bounds.Top + 21, Math.Max(1, e.Bounds.Width - 18), 15);
+            int padL = e.Bounds.Left + LogicalToDeviceUnits(11), width = Math.Max(1, e.Bounds.Width - LogicalToDeviceUnits(18));
+            var titleRect = new Rectangle(padL, e.Bounds.Top + LogicalToDeviceUnits(4), width, LogicalToDeviceUnits(18));
+            var subRect = new Rectangle(padL, e.Bounds.Top + LogicalToDeviceUnits(21), width, LogicalToDeviceUnits(15));
             TextRenderer.DrawText(g, head, Font, titleRect, tokens.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             using var small = new Font("Segoe UI", 8f);
@@ -167,10 +170,9 @@ internal sealed partial class Workspace
         int plain = Math.Clamp(libraryGroupFilter.SelectedIndex, 0, 1);
         var tree = library.GroupTree().ToArray();
         sidebarGroups = tree.Select(g => g.Group.Id).ToArray();
-        libraryGroupFilter.Items.Clear();
-        libraryGroupFilter.Items.AddRange(["Všechny mapy", "Oblíbené", .. tree.Select(g => $"Skupina · {library.GroupPath(g.Group.Id)}")]);
         int kept = previous == null ? -1 : Array.IndexOf(sidebarGroups, previous);
-        libraryGroupFilter.SelectedIndex = kept >= 0 ? kept + 2 : previous == null ? plain : 0;
+        Fill(libraryGroupFilter, ["Všechny mapy", "Oblíbené", .. tree.Select(g => $"Skupina · {library.GroupPath(g.Group.Id)}")],
+            kept >= 0 ? kept + 2 : previous == null ? plain : 0);
         RefreshRecent();
     }
 
@@ -193,6 +195,7 @@ internal sealed partial class Workspace
         libraryFooter.BackColor = tokens.Panel;
         docSubtitle.ForeColor = tokens.Muted;
         recent.BackColor = tokens.Panel;
+        UiChrome.ThemeScrollBars(recent, darkTheme);
         recent.ForeColor = tokens.Text;
         recent.Invalidate();
         libraryHeader.Invalidate();

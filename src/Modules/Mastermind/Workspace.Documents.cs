@@ -13,7 +13,7 @@ internal sealed partial class Workspace
         {
             Text = caption, ClientSize = size, StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            ShowInTaskbar = false, AutoScaleMode = AutoScaleMode.Font, Font = Font
+            ShowInTaskbar = false, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, Font = Font
         };
         bool dark = BackColor.GetBrightness() < .5f;
         dialog.Load += (_, _) => ColorControls(dialog, ControlTokens.For(dark),

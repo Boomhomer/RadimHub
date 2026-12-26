@@ -63,6 +63,7 @@ internal sealed class MapBrowser : Panel
         ResumeLayout(false);
         Arrange();
         Select(cards.FirstOrDefault(c => c.Item.Key == key) ?? cards.FirstOrDefault());
+        if (Selected == null) SelectionChanged?.Invoke();
     }
 
     public void Append(IReadOnlyList<MapCardItem> items)
@@ -78,7 +79,7 @@ internal sealed class MapBrowser : Panel
             var card = new MapCard(item) { Tile = tiles, Accent = Accent, BackColor = BackColor, ForeColor = ForeColor, TabIndex = cards.Count };
             card.GotFocus += (_, _) => Select(card);
             card.MouseDown += (_, _) => { card.Focus(); Select(card); };
-            card.DoubleClick += (_, _) => Opened?.Invoke();
+            card.OpenRequested += () => Opened?.Invoke();
             card.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) MenuRequested?.Invoke(card.PointToScreen(e.Location)); };
             card.KeyDown += CardKey;
             cards.Add(card);
@@ -202,8 +203,25 @@ internal sealed class MapCard : FluentButton
         Item = item;
         Text = item.Head;
         AccessibleRole = AccessibleRole.ListItem;
-        SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);
         Describe();
+    }
+
+    public event Action? OpenRequested;
+    private bool doubleClicked;
+
+    /// <summary>Tlačítko událost DoubleClick nehlásí. Otevírá se až po uvolnění myši, aby ho nedostalo okno pod dialogem.</summary>
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        doubleClicked = e.Button == MouseButtons.Left && e.Clicks == 2;
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (!doubleClicked) return;
+        doubleClicked = false;
+        if (ClientRectangle.Contains(e.Location)) OpenRequested?.Invoke();
     }
 
     public void SetThumbnail(Bitmap? image, MapState result)

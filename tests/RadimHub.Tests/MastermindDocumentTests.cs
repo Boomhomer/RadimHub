@@ -45,6 +45,17 @@ internal static class MastermindDocumentTests
         return form;
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    private static void DoubleClick(Control control)
+    {
+        const int Down = 0x0201, Up = 0x0202, Double = 0x0203;
+        nint at = control.Height / 2 << 16 | control.Width / 2;
+        foreach (int message in new[] { Down, Up, Double, Up }) SendMessage(control.Handle, message, message == Up ? 0 : 1, at);
+        Application.DoEvents();
+    }
+
     private static Map Topics(string root, int count)
     {
         var map = Map.New();
@@ -573,6 +584,22 @@ internal static class MastermindDocumentTests
             Button("Otevřít").PerformClick();
             Check(dialog.Chosen is { } chosen && chosen.Entry == hit && chosen.Node != null);
             dialog.Close();
+            if (!w.CurrentLibrary.Groups.Any(g => g.Name == "Prázdná")) Check(w.ChangeLibrary(l => l.AddGroup("Prázdná", null, out _)));
+            using (var second = new LibraryDialog(w, dark))
+            {
+                second.Show();
+                var views = Children(second).OfType<ListBox>().Single();
+                var cards = Children(second).OfType<MapBrowser>().Single();
+                var buttons = Children(second).OfType<Button>().ToArray();
+                views.SelectedIndex = views.Items.Cast<object>().ToList().FindIndex(i => i.ToString() == "Prázdná (0)");
+                Check(cards.Selected == null && !buttons.Single(b => b.Text == "Otevřít").Enabled
+                    && Children(second).OfType<Label>().All(l => !l.Text.Contains(".mmind")), "Prázdný pohled ukazuje předchozí mapu");
+                views.SelectedIndex = 0;
+                var target = cards.Cards.Single(c => c.Item.Head == "Krkonoše");
+                DoubleClick(target);
+                Check(second.Chosen?.Text == "Krkonoše" && second.DialogResult == DialogResult.OK, "Dvojklik mapu neotevřel");
+                second.Close();
+            }
             foreach (var (typed, name) in new[] { ("Krkono", "Krkonoše"), ("sněžk", null) })
             {
                 using var quick = new LibraryDialog(w, dark);

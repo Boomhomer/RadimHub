@@ -112,6 +112,8 @@ internal sealed class LibraryDialog : Form
         open.ForeColor = accent.GetBrightness() > .6f ? Color.Black : Color.White;
         maps.Accent = accent;
         status.ForeColor = details.ForeColor = tokens.Muted;
+        PanelScroll.ApplyTheme(maps, dark);
+        UiChrome.ThemeScrollBars(nav, dark);
         menu.Renderer = new FluentMenuRenderer(dark, accent);
         menu.BackColor = tokens.Panel;
         menu.ForeColor = tokens.Text;
@@ -135,7 +137,8 @@ internal sealed class LibraryDialog : Form
             nav.SelectedIndex = index;
             ShowGroupMenu(nav.PointToScreen(e.Location));
         };
-        query.TextChanged += (_, _) => { delay.Stop(); delay.Start(); };
+        // Enter musí fungovat i z prázdného pohledu, kde není co otevřít.
+        query.TextChanged += (_, _) => { delay.Stop(); delay.Start(); open.Enabled = true; };
         delay.Tick += (_, _) => { delay.Stop(); ShowMaps(); };
         listMode.Click += (_, _) => SetTiles(false);
         tileMode.Click += (_, _) => SetTiles(true);

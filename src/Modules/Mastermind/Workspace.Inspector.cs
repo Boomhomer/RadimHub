@@ -310,7 +310,7 @@ internal sealed partial class Workspace
             var c = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 210, Height = 30 };
             c.Items.AddRange(items);
             c.SelectionChangeCommitted += (_, _) => SetOverride(makeOverride(c.SelectedIndex));
-            styleBindings.Add(s => c.SelectedIndex = Math.Clamp(read(s), 0, items.Length - 1));
+            styleBindings.Add(s => Fill(c, items, Math.Clamp(read(s), 0, items.Length - 1)));
             AddLabeledRow(grid, label, c);
         }
 
@@ -812,6 +812,21 @@ internal sealed partial class Workspace
         catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
     }
 
+    /// <summary>
+    /// Položky mění, jen když se liší. Při změně výběru z kódu Windows nakreslí zavřené pole samy jako řádek seznamu,
+    /// proto se potom překreslí.
+    /// </summary>
+    private static void Fill(FluentComboBox combo, string[] items, int index)
+    {
+        if (!combo.Items.Cast<string>().SequenceEqual(items))
+        {
+            combo.Items.Clear();
+            combo.Items.AddRange(items);
+        }
+        if (combo.SelectedIndex != index) combo.SelectedIndex = index;
+        combo.Invalidate();
+    }
+
     private void SyncInspector()
     {
         if (inspectorHeading == null || canvasBgSwatch == null) return;
@@ -859,10 +874,7 @@ internal sealed partial class Workspace
                 relationWidth.Input.Value = rel.Thickness;
                 relationStroke.SelectedIndex = (int)rel.Stroke;
                 relationArrows.SelectedIndex = (int)rel.Arrows;
-                relationPresetCombo.Items.Clear();
-                relationPresetCombo.Items.Add("Použít preset…");
-                foreach (var rp in AllRelationPresets()) relationPresetCombo.Items.Add(rp.Name);
-                relationPresetCombo.SelectedIndex = 0;
+                Fill(relationPresetCombo, ["Použít preset…", .. AllRelationPresets().Select(p => p.Name)], 0);
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
@@ -884,14 +896,11 @@ internal sealed partial class Workspace
                 canvasMinimapToggle.Checked = showMinimap;
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
-                canvasPaletteCombo.Items.Clear();
-                canvasPaletteCombo.Items.Add("Bez palety větví");
                 var allPalettes = AllPalettes().ToArray();
-                foreach (var pal in allPalettes) canvasPaletteCombo.Items.Add(pal.Name);
                 int palIdx = Document.StyleRules?.Palette == null
                     ? 0
                     : Array.FindIndex(allPalettes, p => p.Name.Equals(Document.StyleRules.Palette.Name, StringComparison.CurrentCultureIgnoreCase)) + 1;
-                canvasPaletteCombo.SelectedIndex = Math.Max(0, palIdx);
+                Fill(canvasPaletteCombo, ["Bez palety větví", .. allPalettes.Select(p => p.Name)], Math.Max(0, palIdx));
                 RefreshInspectorGalleries();
                 contentBoundNodeId = null;
                 contentTextDirty = false;
@@ -916,10 +925,7 @@ internal sealed partial class Workspace
                 nodeIconButton.Text = primaryBox.Node.GraphicIcon != null
                     ? $"Ikona: {primaryBox.Node.GraphicIcon.AccessibleLabel}…"
                     : "Vybrat ikonu…";
-                nodePresetCombo.Items.Clear();
-                nodePresetCombo.Items.Add("Použít preset…");
-                foreach (var pr in AllNodePresets()) nodePresetCombo.Items.Add(pr.Name);
-                nodePresetCombo.SelectedIndex = 0;
+                Fill(nodePresetCombo, ["Použít preset…", .. AllNodePresets().Select(p => p.Name)], 0);
                 styleScopeCombo.SelectedIndex = styleScope switch
                 {
                     StyleEditScope.Branch => 1,

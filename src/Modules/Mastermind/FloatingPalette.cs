@@ -91,6 +91,15 @@ internal sealed class FloatingPalette : Control
         Size = new Size(x, h);
     }
 
+    /// <summary>Velikost vychází z už přepočtených tlačítek, hromadný přepočet měřítka by ji zvětšil podruhé.</summary>
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+    {
+        base.ScaleControl(factor, specified);
+        RebuildLayout();
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); RebuildLayout(); }
+
     public void PositionNear(RectangleF screenNodeRect, Size canvasSize, Rectangle? minimapBounds)
     {
         int margin = LogicalToDeviceUnits(10);
