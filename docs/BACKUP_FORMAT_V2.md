@@ -1,5 +1,7 @@
 # Backup Format V2 — společná modernizace RH-050
 
+**Aktuální stav:** Backup V2 je vydaný od 13. 12. 2026 a od 14. 12. 2026 je jediným systémem záloh ([ACTIVATE-RELEASE](BACKUP_FORMAT_V2_ACTIVATE_RELEASE.md), [CLEANUP](SPB_V2_CLEANUP.md)). Následuje původní specifikace z 9. 12. 2026.
+
 Schválený architektonický směr · 9. 12. 2026 · SPB-V2-01: statický audit a nezávislé review uzavřeny; implementace nezahájena. Vznik na základě [review Mastermindu](MASTERMIND_RH065_REVIEW.md) R2 a [schválených závěrů](MASTERMIND_RH065.md). Dokončené RH-050 zůstává uzavřené; toto je budoucí rozšíření, nikoli změna produkčního kódu.
 
 ## Důvod

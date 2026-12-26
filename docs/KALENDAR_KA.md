@@ -74,7 +74,7 @@
 
 ## Zadání
 
-Platí [AGENTS.md](../AGENTS.md), [designový standard modulů](MODULE_DESIGN_GUIDELINES.md) a pravidla soukromí z [KALENDAR.md](KALENDAR.md#soukromí). Požadavky jsou v [roadmapě](ROADMAP.md#kalendář).
+Platí [AGENTS.md](../AGENTS.md), [designový standard modulů](MODULE_DESIGN_GUIDELINES.md) a pravidla soukromí z [KALENDAR.md](KALENDAR.md#soukromí). Požadavky jsou v [roadmapě](ROADMAP.md#calendar-kalendář).
 
 - **Etapa:** K-A, cílová verze Kalendáře 0.2.0.
 - **Větev:** `feature/kalendar-0.2` z aktuálního `main`. Souhlas s průběžnými commity a pushem na této větvi, ne do `main`.

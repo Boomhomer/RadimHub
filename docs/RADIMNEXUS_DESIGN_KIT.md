@@ -1,6 +1,6 @@
 # RadimNexus — Shared Design Kit (SVG a vizuální prostředky)
 
-**Stav:** směr společných grafických podkladů schválen 25. 12. 2026, návrh kontraktu a plán; vlastní sdílený katalog SVG dosud nevytvořen, runtime integrace nezahájena.  
+**Stav:** směr společných grafických podkladů schválen 25. 12. 2026, návrh kontraktu a plán; sdílený [katalog ikon](ICON_CATALOG_PLAN.md) je od 26. 12. 2026 v Controls 0.7.0, moduly ho zatím nepoužívají; ostatní části (palety, typografie, miniatury) nezahájeny.  
 **Zdroje:** [standard UI](MODULE_DESIGN_GUIDELINES.md), [Mastermind 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [Mastermind 0.9.0](MASTERMIND_0_9_0_PLAN.md), [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md), [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [AGENTS.md](../AGENTS.md).
 
 > **Rozhodnutí 25. 12. 2026:** katalog ikon je samostatná etapa pro všechny moduly a přijde před Memoirem 0.3.0 a Cookbookem. Platí [plán katalogu](ICON_CATALOG_PLAN.md). Kde se s ním tento dokument rozchází (mřížka, zdroj kreseb, pořadí), má u ikon po schválení přednost plán katalogu.

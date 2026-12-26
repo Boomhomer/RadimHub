@@ -1,14 +1,14 @@
 # Scribe 0.1.0 — PDF na obrázky (PDF-A až PDF-C)
 
 **Projekt:** Boomhomer/RadimHub · nový modul Scribe (technické ID `PdfConverter`)  
-**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7), práce nezahájena; PDF-B a PDF-C neschváleny.  
+**Stav:** návrh k posouzení připraven 25. 12. 2026; PDF-A schváleno 25. 12. 2026 (R7) a provedeno 26. 12. 2026, kontroly na Windows prošly a Radim obrázky posoudil jako v pořádku; PDF-B schváleno a provedeno 26. 12. 2026, kontroly na Windows prošly, sloučeno; PDF-C schváleno 26. 12. 2026.  
 **Základ:** Shell 1.0.1, ImageProcessing 0.4.0, `main` na `4d0aa1a` (při zahájení ověřit skutečný stav).  
-**Navržená větev:** `feature/scribe`; pouze existující pracovní kořen.  
+**Větve:** PDF-A a PDF-B `claude/project-thread-7fbvyk` (cloudové vlákno), PDF-C `feature/scribe-module` (PC).  
 **Zdroje:** [ROADMAP – Scribe](ROADMAP.md#scribe-pdf-converter) (RH-007, RH-008), [audit Prismu § 6.3](PRISM_AUDIT.md#63-sdílení-se-synapse-a-použitelnost-pro-scribe-op), [architektura](ARCHITECTURE.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schválen je pouze blok PDF-A podle [zadání níže](#zadání-pdf-a-schváleno-25-12-2026). Podle AGENTS.md § 0 Radim před PDF-B a PDF-C schválí funkce, technický rozsah, testování a akceptaci. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
+Schváleny jsou bloky [PDF-A](#zadání-pdf-a-schváleno-25-12-2026), [PDF-B](#zadání-pdf-b-schváleno-26-12-2026) a [PDF-C](#zadání-pdf-c-schváleno-26-12-2026). Sloučení a vydání se schvaluje samostatně. Rozhodnutí, která jsou potřeba, shrnuje [§ 9](#9-rozhodnutí-pro-radima).
 
-**Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Nic z tohoto návrhu nebylo sestaveno ani změřeno.
+**Značení:** **[O]** ověřeno v kódu, dokumentaci nebo metadatech balíčku. **[P]** předpoklad či odhad, který je nutné potvrdit. Značky popisují stav návrhu z 25. 12. 2026; co bylo od té doby sestaveno a změřeno, uvádějí výsledky PDF-A a PDF-B v § 6.
 
 ## 1. Záměr a uživatelský scénář
 
@@ -101,10 +101,10 @@ RadimHub.Shell
 - **Tok stránky.** PDFium vykreslí stránku do bitmapy v paměti, ta se předá jako stream do `ImageProcessor.ConvertAsync`. Samotné PDF do obrazového enginu nikdy nevstoupí **[O, kontrakt ImageProcessing]**. Dávkový engine Prismu pracuje jen se soubory **[O]**, Scribe proto řídí malou vlastní dávku a sdílené dávkové API se nerozšiřuje.
 - **Souběh.** PDFium není vláknově bezpečné, v procesu smí běžet jediné volání najednou **[O, `fpdfview.h`]**. Vykresluje proto jedno vlákno a paralelně běží jen kódování JPEG, nejvýše dvě operace a s omezeným počtem stránek v paměti.
 - **Umístění rendereru.** Doporučeno přímo v procesu aplikace, je to nejjednodušší. Riziko: pád nativní knihovny na poškozeném PDF ukončí celý RadimNexus včetně neuložené práce v jiných modulech. Oddělený proces podle vzoru `XmlWorker` riziko odstraní, ale přidá zhruba jeden blok práce **[P]**. Rozhodnutí R4.
-- **Údaj DPI v souboru.** Engine dnes rozlišení do výstupu nezapisuje, nastavení pro ně v něm není **[O]**. Počet pixelů bude správný, ale hlavička nemusí obsahovat 200 DPI. Je-li údaj potřeba, přibude do ImageProcessing volitelné nastavení s nezměněným výchozím chováním (R3).
+- **Údaj DPI v souboru.** Nastavení rozlišení v enginu není **[O]**. PDF-A ukázalo, že se údaj ze vstupní bitmapy přenese, jen zaokrouhlený na 198 DPI; počet pixelů je přesný. Rozhodnuto (R3): zůstane tak a ImageProcessing se nemění.
 - **Úlohy.** Dávka běží přes `ITaskService.StartTracked`. Zrušení se projeví mezi stránkami, hotové soubory zůstanou a úloha skončí až po skutečném dokončení.
 - **Zápis.** Soubor vzniká pod dočasným jménem ve výstupní složce a po dokončení se přejmenuje bez přepsání. Při chybě se dočasný soubor smaže.
-- **Limity.** Výstup drží stropy ImageProcessing (250 Mpx, 32 768 px na stranu **[O]**). Rozměr stránky se kontroluje před vykreslením. Limit velikosti PDF a počtu stránek navrhne PDF-A.
+- **Limity.** Stránka smí mít nejvýše 32 768 px na stranu (ImageProcessing) a její bitmapa 512 MiB, tedy asi 178 Mpx; vejde se A0 při 300 DPI. Rozměr se kontroluje před vykreslením. Jedno PDF smí mít nejvýše 1 GB a 5 000 stran (v kódu `PdfLimits`). Kontroluje se při otevření, před plánováním názvů; soubor nad limitem dostane chybu a dávka pokračuje. Důvod: štítky mají jednotky stran, 5 000 stran pokryje i velké dokumenty (podle rychlosti naměřené na Radimově PC asi 11 minut převodu) a poškozený údaj o počtu stran nemůže vyčerpat paměť. PDF se čte po částech, 1 GB je proto jen pojistka proti omylem vybranému souboru.
 - **Data.** Profily přes `RadimHub.Profiles`, zápis přes `EnterWriter()` a účast v Backup V2 podle vzoru Singularity. Do zálohy patří profily a nastavení, nikoli PDF ani obrázky.
 - **UI.** Vlevo `ModuleSidebar` s profilem a volbami, uprostřed seznam PDF se stavem a počtem stránek, nahoře **Přidat**, **Převést**, **Zrušit** a **Otevřít výstup**. Výsledek dávky se zapíše i do textového logu ve výstupní složce. Použijí se sdílené Controls, `WorkspaceBackdrop`, oba motivy a ikona PDF z `FileTypeIcons`. Modul potřebuje vlastní akcent a motiv; návrh vznikne v PDF-A jako maketa ke schválení.
 
@@ -133,6 +133,154 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 
 **Hotovo, když** Radim posoudil obrázky, výsledky jsou zapsané v tomto dokumentu a je doporučeno GO nebo NO-GO pro PDFium. Cílené ověření do 10 minut bez sestavení. Bez změny verzí, merge a zahájení PDF-B. Pracovní větev je `claude/project-thread-7fbvyk`.
 
+### Výsledek PDF-A (26. 12. 2026)
+
+**Doporučení: GO pro PDFium.** Podmínky, tedy kontrola na skutečném Windows a Radimovo posouzení obrázků, jsou splněné od 26. 12. 2026. Sonda byla v `tests/RadimHub.PdfEngine.Probe` mimo `RadimHub.slnx` a aplikaci neměnila; v PDF-B ji nahradila knihovna. Běžela jako `win-x64` pod Wine 9 na Linuxu, tedy se stejnou `pdfium.dll`, ale ne na skutečném Windows ([záznam](evidence/scribe-pdf-a/verify-wine.log), [ukázka výstupu](evidence/scribe-pdf-a/ukazka-stitek-200dpi-q90.jpg)).
+
+| Kontrola (umělá PDF) | Výsledek |
+| --- | --- |
+| Štítek 96 × 192 mm, 3 strany: názvy, 756 × 1512 px, RGB, progresivní JPEG, kvalita 90 | PASS |
+| Kolize `stitek` a `stitek_2`, stejný název dvakrát, diakritika v názvu | PASS, nic se nepřepsalo |
+| 20 stran A4 s otočením 0/90/180/270° | PASS |
+| CMYK, průhlednost, anotace | PASS |
+| Vyplněná pole formuláře, i bez uložené podoby | PASS, kreslí se samostatným voláním PDFium |
+| Poškozený, prázdný, cizí soubor, heslo, stránka 40 000 px | PASS, česká chyba a ostatní soubory se převedly |
+| PDF nad 5 000 stran a nad 1 GB | PASS, česká chyba před plánováním názvů |
+| Zrušení mezi stránkami, zbylé dočasné soubory, nezměněné zdroje | PASS |
+| 100 PDF, 300 stran | PASS, asi 21 s a špička 228 MiB pod Wine; údaj není měřením Windows |
+| 1 800 náhodně poškozených kopií tří PDF | PASS, žádný pád procesu |
+
+**Zjištění pro další bloky**
+
+- **R4:** PDFium v procesu aplikace se v této zkoušce neukázalo jako problém. Zkouška pád nevylučuje. Doporučení zůstává: přímo v aplikaci.
+- **R3:** údaj o rozlišení se do JPEG přenese i bez změny ImageProcessing, ale jako 78 bodů na cm, takže programy ukážou 198 DPI místo 200. Počet pixelů je přesný. Doporučení: ponechat.
+- **CMYK:** černá složená jen ze složky K vyjde jako tmavě šedá (35/31/32). Tak vychází i drobný text na skutečných štítcích, šipka třídy je plně černá.
+- **Skutečné štítky (26. 12. 2026, pod Wine):** 3 energetické štítky od Radima, jednostránkové, vektorové, v CMYK a s vloženými písmy. Výstup 756 × 1511 px, 114 až 116 KiB, QR kód ve všech třech obrázcích se strojově přečetl se správnou adresou, drobný text je čitelný a nic nechybí. Proti jinému rendereru (Poppler) se liší jen odstíny barev, protože PDF přesný převod CMYK neurčuje; nejvíc modrá (12/77/161 proti 37/74/165). Štítky ani obrázky nejsou v repozitáři. Barvy Radim 26. 12. 2026 posoudil jako v pořádku.
+- **Názvy:** plánují se po otevření každého PDF, protože závisí na počtu stránek.
+- **Neověřeno:** písma nevložená v PDF na Windows, PDF nad 100 MB.
+
+**Licence k distribuci.** Balíček NuGet texty neobsahuje. Vydání `chromium/8230` na GitHubu obsahuje bajtově shodnou `pdfium.dll` (SHA-256 `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f`) a složku `licenses`: PDFium, abseil, agg23, brotli, dragonbox, fast_float, FreeType, HarfBuzz, highway, ICU, lcms, libjpeg-turbo, OpenJPEG, libyuv, llvm-libc, simdutf, zlib a souhrn knihoven Rust. K tomu patří licence MIT samotného sestavení. V PDF-C se celá sada přiloží do `ThirdPartyNotices` ve verzi odpovídající připnuté DLL. Sestavení je bez V8 a XFA, skripty v PDF se tedy nespouštějí.
+
+**Maketa a motiv** ([tmavá](evidence/scribe-pdf-a/mockup-dark.png), [světlá](evidence/scribe-pdf-a/mockup-light.png)): stránka, pero a vznikající obrázek. Varianta A je smaragdová (`#3CCB7F` / `#167A46`), B inkoust a pergamen (`#C99B5F` / `#85602A`). C fialový inkoust (`#B57CF2` / `#7A35C2`). A je téměř shodná s barvou schválenou pro Cookbook (`#46CF74`) a B je blízko Synapse, proto Radim 26. 12. 2026 vybral C ([porovnání](evidence/scribe-pdf-a/barvy-modulu.png)). Maketa je v barvě C.
+
+### Kontroly na Windows
+
+Provedeno 26. 12. 2026 se sondou `RadimHub.PdfEngine.Probe`, kterou v PDF-B nahradil projekt `RadimHub.PdfProcessing.Tests`.
+
+Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, bez zásahu do `artifacts/current/`:
+
+1. `dotnet run --project tests/RadimHub.PdfEngine.Probe -c Release -- verify artifacts/scribe-pdf-a`
+   Očekává se `VŠE PASS` a návratový kód 0. Zapsat čas a špičku paměti u dávky.
+2. `dotnet run --project tests/RadimHub.PdfEngine.Probe -c Release -- fuzz tests/RadimHub.PdfEngine.Probe/Fixtures/stitek.pdf 1000 600`
+   Očekává se text „bez pádu“. Zopakovat s `formular.pdf`.
+3. Se štítky od Radima: `dotnet run --project tests/RadimHub.PdfEngine.Probe -c Release -- convert artifacts/scribe-pdf-a <složka s PDF>`
+   Radim porovná obrázky s PDF v běžném prohlížeči při 100 %: drobný text, barvy, QR kód (načíst telefonem), chybějící prvky.
+4. Štítky ani jejich obrázky necommitovat. Výsledky doplnit do této části jako PASS, FAIL nebo NOT RUN a odeslat na stejnou větev. Kód sondy bez domluvy neměnit a PDF-B nezačínat.
+
+#### Výsledky na Windows (26. 12. 2026)
+
+Windows 11 (10.0.26300), .NET 10.0.16, sonda z commitu `cddf268`, sestavení Release bez varování. Sonda se sestavila jednou předem, příkazy proto běžely s `--no-build`.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| 1. `verify`, umělá PDF | PASS: `VŠE PASS`, návratový kód 0, celkem 53 s |
+| Dávka 100 PDF, 300 stran | PASS: 39,3 s, 131 ms na stránku, špička paměti 168 MiB |
+| 2. `fuzz` `stitek.pdf`, 600 kopií od 1000 | PASS: vykresleno 412, odmítnuto 188, bez pádu |
+| 2. `fuzz` `formular.pdf`, 600 kopií od 1000 | PASS: vykresleno 394, odmítnuto 206, bez pádu |
+| 3. `convert` se štítky od Radima | PASS: 3 PDF, 3 obrázky za 0,7 s, návratový kód 0; 756 × 1511 px, 113 až 115 KiB, progresivní JPEG, zdrojová PDF beze změny (SHA-256) |
+| 3. Prohlídka agentem | PASS: ve všech třech obrázcích je drobný text čitelný a nic nechybí; jeden štítek porovnán přímo s PDF, bez viditelného rozdílu |
+| 3. Porovnání Radimem s PDF v prohlížeči při 100 % | PASS: obrázky odpovídají PDF |
+| 3. QR kód telefonem | PASS: ověřil Radim, QR kódy fungují |
+
+Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty CMYK jsou jako pod Wine u černé (35/31/32) a údaj o rozlišení je také 198 DPI. Agent si prohlédl umělý štítek a formulář: text včetně diakritiky a drobného písma je čitelný a nic nechybí.
+
+### Zadání PDF-B (schváleno 26. 12. 2026)
+
+**Cíl:** z ověřené sondy vznikne knihovna `src/RadimHub.PdfProcessing` (net10.0, bez WinForms). Aplikace se nemění a modul v ní ještě nebude.
+
+1. Otevření PDF, počet stránek, limity, anotace a formulářová pole, české chyby.
+2. Vykreslení stránky a převod do JPEG přes `ImageProcessor` bez jeho změny, volitelné DPI a kvalita.
+3. Plán názvů, výstupní složka, zápis přes dočasný soubor bez přepsání.
+4. Dávka s průběhem po souborech a stránkách, chyby jednotlivých souborů, zrušení mezi stránkami. Vykresluje jedno vlákno, kódují nejvýše dvě.
+5. Projekt `tests/RadimHub.PdfProcessing.Tests` převezme kontroly a umělá PDF ze sondy. Sonda se potom odstraní, aby kód nebyl dvakrát.
+6. Jediná společná změna: zápis knihovny a testů do `RadimHub.slnx`.
+
+**Testy:** sady Kvalita, Více stránek, Chyby, Názvy a Dávka z § 7, do 10 minut bez sestavení, na závěr jednou na Radimově Windows. Bez kompletní regrese, protože aplikace knihovnu ještě nepoužívá.
+
+**Hotovo, když** testy na Windows projdou a tři štítky dají stejný výsledek jako v PDF-A. Verze, CHANGELOG, registrace v Shellu a PDF-C nejsou součástí. Merge až na zvláštní pokyn.
+
+**Kde:** v cloudovém vlákně na větvi `claude/project-thread-7fbvyk`, výjimka je v AGENTS.md. Závěrečný test proběhne na Radimově Windows.
+
+#### Výsledek PDF-B (26. 12. 2026)
+
+Knihovna `src/RadimHub.PdfProcessing` má dvě veřejné části. `PdfDocument` otevře PDF a zná počet stránek, `PdfBatch.RunAsync` převede dávku, hlásí průběh a vrátí výsledek každého souboru. Zrušení je běžný výsledek, ne výjimka, a stránky rozpracované v tu chvíli se ještě dokončí. V paměti jsou nejvýše dvě stránky, stránka s bitmapou nad 120 MiB vždy jen jedna. Sonda PDF-A je odstraněna, její kontroly a umělá PDF převzal projekt `tests/RadimHub.PdfProcessing.Tests`. ImageProcessing ani aplikace se nezměnily.
+
+| Kontrola | Pod Wine | Windows |
+| --- | --- | --- |
+| `verify`, 17 kontrol ([záznam](evidence/scribe-pdf-a/pdf-b-verify-wine.log)): 12 z PDF-A, nově průběh, zrušení před začátkem, chyby čtení a zápisu, cesta nad 260 znaků, DPI a kvalita | PASS | PASS, `VŠE PASS`, návratový kód 0, celkem 47 s |
+| 100 PDF, 300 stran | PASS, 8,8 s (sonda asi 20 s), špička 265 MiB | PASS, 30,1 s (sonda 39,3 s), špička 184 MiB |
+| 1 800 poškozených kopií tří PDF | PASS, bez pádu | PASS v zadaném rozsahu: 600 kopií `stitek.pdf` od 1000, vykresleno 412, odmítnuto 188, bez pádu |
+| 3 skutečné štítky | PASS, obrázky bajtově shodné se sondou | PASS, SHA-256 všech tří obrázků shodné s výstupem PDF-A na stejném PC |
+| Sestavení celého `RadimHub.slnx` | PASS, bez varování (na Linuxu) | PASS, bez chyb a varování, 1 min 27 s |
+
+Na Windows ověřeno 26. 12. 2026: Windows 11 (10.0.26300), .NET 10.0.16, commit `cc932de`. Testy běžely ze sestavení z kroku 1 s `--no-build`.
+
+**Kontroly na Windows** z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, bez zásahu do `artifacts/current/`:
+
+1. `dotnet build RadimHub.slnx -c Release` bez chyb a varování.
+2. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- verify artifacts/scribe-pdf-b` vypíše `VŠE PASS`, návratový kód 0. Zapsat čas a špičku paměti dávky.
+3. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- fuzz tests/RadimHub.PdfProcessing.Tests/Fixtures/stitek.pdf 1000 600` skončí textem „bez pádu“.
+4. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- convert artifacts/scribe-pdf-b artifacts/scribe-pdf-a/vstup` převede tři štítky. Obrázky porovnat pomocí `Get-FileHash` s výstupem PDF-A na stejném PC, mají být shodné.
+
+#### Připomínky z nezávislého review (26. 12. 2026)
+
+Review popisovalo sondu PDF-A. Nálezy byly ověřeny proti sloučené knihovně `13e8bce`; tabulka výše platí pro stav před opravou.
+
+| Nález | Platí pro knihovnu | Výsledek |
+| --- | --- | --- |
+| B1 formulář se při selhání tiše vykreslí bez hodnot | Ano | Opraveno, soubor skončí chybou. |
+| B1 chybějící callbacky mohou shodit aplikaci | Pád se nepotvrdil: 8 dalších typů polí s akcemi a skripty se vykreslilo i bez nich | Přesto doplněny prázdné funkce `FormCallbacks`, hlavička PDFium je u části z nich vyžaduje. |
+| B2 nedostatek paměti shodí dávku | Zčásti: při vykreslení byl ošetřen, při ukládání ne | Opraveno, jakákoli chyba ukončí jen svůj soubor. |
+| B2 strop podle bajtů | Zčásti: velké stránky se už nesčítaly, strop byl ale v pixelech | Strop je 512 MiB na bitmapu. Naměřená špička celého procesu u největší stránky je asi 1,7 GB. |
+| B3 kontrola DPI a argumentů | V knihovně už byla, testovací program padal | Srozumitelná hláška v programu, české zprávy v knihovně. |
+
+**Ověření opravy pod Wine:** `verify` 20 kontrol PASS (nově další typy polí, největší stránka a nedostatek paměti ve zvláštním procesu), 2 400 poškozených kopií čtyř PDF bez pádu, tři štítky bajtově shodné s PDF-A. Na skutečném Windows NOT RUN, provede se na začátku PDF-C.
+
+**Zbývající omezení (B4):**
+
+- Název výstupu delší než 255 znaků skončí chybou daného souboru, nezkracuje se.
+- Dvě dávky spuštěné současně ve stejné vteřině by mohly dostat stejnou složku. Existující soubor se ani tak nepřepíše; modul spouští vždy jen jednu dávku.
+- `PdfDocument` je určen pro jedno vlákno. Souběžné zavření je nově bezpečné.
+- Dojde-li paměť uvnitř samotného PDFium, může to ukončit proces. Riziko vyplývá z R4 a snižuje ho strop stránky.
+
+### Zadání PDF-C (schváleno 26. 12. 2026)
+
+**Cíl:** Scribe 0.1.0 jako použitelný modul v aplikaci, vzhled podle [tmavé](evidence/scribe-pdf-a/mockup-dark.png) a [světlé](evidence/scribe-pdf-a/mockup-light.png) makety.
+
+1. **Data.** Modul `src/Modules/PdfConverter` (ID `PdfConverter`), vestavěný profil Energetické štítky (200 DPI, kvalita 90), vlastní profily, zapamatovaná výstupní složka, účast v Backup V2 a obnově podle vzoru Singularity.
+2. **Okno.** Přidání souborů, složky a přetažení; seznam s počtem stránek, stavem a chybou; **Převést**, **Zrušit**, **Otevřít výstup**; průběh přes `ITaskService.StartTracked`; textový záznam dávky ve výstupní složce; bezpečné zavření během práce. Převod dělá `PdfBatch` beze změny.
+3. **Vzhled.** Motiv stránka, pero a obrázek z SVG v `docs/evidence/scribe-pdf-a`, akcent `#B57CF2` a `#7A35C2`, kompaktní značka, světlý a tmavý motiv, vysoký kontrast.
+4. **Zapojení.** Registrace v Shellu místo neaktivní karty a `ThirdPartyNotices` s licencemi PDFium podle výsledku PDF-A.
+
+**Společné části, které se změní:** Shell (`ShellComposition`, `HubComponents`, `PlannedModules`, profil vzhledu, popisek na stránce Zálohování a `RadimHub.Shell.csproj`), `VisualIdentity` (nový motiv a paleta) a `RadimHub.slnx`. Jde jen o přidání a o odstranění neaktivní karty, stávající cesty se nemění. Testy, které neaktivní kartu Scribe očekávají, se upraví. Přesný seznam potvrdí implementace; cokoli navíc vyžaduje souhlas. ImageProcessing, Backup a Restore se nemění.
+
+**Testy:** cílené testy dat, zálohy a obnovy v izolovaném profilu, dávky z okna, registrace a karet Domů, do 10 minut bez sestavení. Vizuální kontrola podle standardu modulů se snímky skutečné aplikace, 100 a 150 % DPI. Před vydáním jednou kompletní regrese podle AGENTS.md (R6).
+
+**Hotovo, když** jsou splněná kritéria v § 8 a Radim v kandidátovi `artifacts/candidates/PdfConverter/app` převede vlastní štítky. Verze, CHANGELOG, sloučení a vydání až na zvláštní pokyn.
+
+**Po vydání:** přibude nový účastník zálohy. Ověřit, zda automatické zálohy pokračují bez zásahu; u Memoiru 0.2.0 bylo potřeba v Nastavení jednou potvrdit Uložit nastavení.
+
+**Kde:** na PC ve VS Code, větev `feature/scribe-module` z aktuálního `main`. Průběžné commity a push na tuto větev jsou schválené zadáním, sloučení ne.
+
+**Postup a zastavení:**
+
+0. Na začátku spustit na Windows `verify` knihovny (`dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- verify artifacts/scribe-pdf-b`), očekává se 20 kontrol PASS, a výsledek zapsat k připomínkám z review.
+1. Data, profily, záloha a obnova s testy.
+2. Okno, vzhled a zapojení do Shellu. Potom **zastavit** a ukázat Radimovi snímky skutečné aplikace ve světlém i tmavém motivu; pokračovat až po jeho souhlasu.
+3. Vizuální kontrola, kandidát, regrese a závěrečný report v této sekci. Potom zastavit a čekat na rozhodnutí o vydání.
+
+Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív. V tom případě převzít nový `main` sloučením, znovu sestavit a cíleně ověřit.
+
 ## 7. Testování a review
 
 | Sada | Data |
@@ -147,7 +295,7 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 
 - Skutečné štítky zůstanou mimo veřejný repozitář, testy v něm použijí jen syntetická PDF.
 - Navržený rozpočet **[P]**: do 10 minut cílených testů na blok a do 15 minut závěrečného ověření, bez sestavení.
-- Regrese: testy registrace a karet Domů v Shellu. Pokud R3 změní ImageProcessing, sestavit jeho konzumenty a otestovat novou volbu; Prism, Heritage a Synapse se jinak nedotýká.
+- Regrese: testy registrace a karet Domů v Shellu. ImageProcessing se nemění (R3), Prism, Heritage a Synapse se proto nedotýká.
 - Kompletní regresi před vydáním AGENTS.md vyžaduje. Její spuštění nebo výjimku schvaluje Radim (R6).
 - Vše testuje Windows x64. Bez rozsáhlých benchmarků.
 
@@ -162,7 +310,7 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 - [ ] Vizuální kontrola podle standardu modulů je doložena snímky skutečné aplikace.
 - [ ] Release obsahuje `pdfium.dll` a úplné licenční texty v `ThirdPartyNotices`.
 
-**Vydání po schválení:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.1.0 (nový modul), případně ImageProcessing MINOR podle R3. Aktualizovat CHANGELOG, MODULE_VERSIONING, ARCHITECTURE, ROADMAP a INDEX. Merge, push do `main` a publikace až na výslovný pokyn.
+**Vydání po schválení:** Scribe 0.1.0, `RadimHub.PdfProcessing` 0.1.0, Shell 1.1.0 (nový modul). Aktualizovat CHANGELOG, MODULE_VERSIONING, ARCHITECTURE, ROADMAP a INDEX. Merge, push do `main` a publikace až na výslovný pokyn.
 
 ## 9. Rozhodnutí pro Radima
 
@@ -170,13 +318,13 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 | --- | --- | --- |
 | R1 | Je potřeba původní Python skript? | **ROZHODNUTO 25. 12. 2026:** ne. Scribe vzniká bez něj, shoda s ním se neověřuje. |
 | R2 | Kvalita štítků 90 (roadmapa), nebo 80 (Prism a Harvester)? | **ROZHODNUTO 25. 12. 2026:** nastavitelná v profilu. Výchozí 90 je návrh. |
-| R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | Jen pokud jej něco dalšího čte. Jinak ImageProcessing neměnit. |
-| R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | V aplikaci, znovu posoudit po PDF-A. Oddělený proces zvolit, pokud PDF pocházejí z nedůvěryhodných zdrojů. |
+| R3 | Musí mít JPEG v hlavičce údaj 200 DPI? | **ROZHODNUTO 26. 12. 2026:** ne. Zůstane 198 DPI, ImageProcessing se nemění. |
+| R4 | PDFium přímo v aplikaci, nebo v odděleném procesu? | **ROZHODNUTO 26. 12. 2026:** přímo v aplikaci. |
 | R5 | Která užitečná rozšíření z § 2 zahrnout? | **ROZHODNUTO 25. 12. 2026:** pro 0.1.0 stačí PDF → JPEG. Ostatní zůstává pro další verze. |
-| R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | Rozpočet ano. O regresi rozhodnout před PDF-C podle skutečně změněných komponent. |
+| R6 | Platí rozpočet testů z § 7 a kompletní regrese před vydáním? | **ROZHODNUTO 26. 12. 2026** se zadáním PDF-C: rozpočet platí, kompletní regrese jednou před vydáním. |
 | R7 | Schvaluješ renderer A a zahájení PDF-A? | **ROZHODNUTO 25. 12. 2026:** PDF-A schváleno s rendererem A v procesu. PDF-B a PDF-C potvrdit podle výsledku. |
+| R8 | Barva modulu: A smaragdová, B inkoust a pergamen, nebo C fialový inkoust? | **ROZHODNUTO 26. 12. 2026:** C, tmavý akcent `#B57CF2`, světlý `#7A35C2`; motiv stránka, pero a obrázek. |
 
-Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není třeba rozhodovat.
 
 ## Stav předání
 
@@ -184,8 +332,16 @@ Vzhled modulu (akcent a motiv) se schvaluje nad maketou v PDF-A, nyní není tř
 | --- | --- |
 | Plán Scribe 0.1.0 | Připraven k posouzení 25. 12. 2026 |
 | Rozhodnutí R1, R2, R5, R7 | ROZHODNUTO 25. 12. 2026 |
-| Rozhodnutí R3, R4, R6 | OTEVŘENO, R4 po PDF-A |
-| Prototyp, implementace a testy | NOT STARTED |
+| Rozhodnutí R3, R4, R6, R8 | ROZHODNUTO 26. 12. 2026 |
+| Prototyp PDF-A, umělá PDF pod Wine | PASS 26. 12. 2026 |
+| PDF-A, 3 skutečné štítky pod Wine | PASS 26. 12. 2026, barvy schválil Radim |
+| PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
+| PDF-A na skutečném Windows, převod 3 štítků od Radima | PASS 26. 12. 2026 |
+| PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
+| PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
+| PDF-B na skutečném Windows | PASS 26. 12. 2026 (`cc932de`) |
+| PDF-B, opravy po review | PASS pod Wine 26. 12. 2026, na Windows NOT RUN |
+| PDF-C | Schváleno 26. 12. 2026, NOT STARTED |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** dokončit PDF-A podle zadání v § 6 a ověřit jej na Windows.
+**Další krok:** agent ve VS Code provede PDF-C podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).

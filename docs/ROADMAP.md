@@ -1,6 +1,21 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-## Priority 18. 12. 2026
+## Aktuální stav 26. 12. 2026
+
+**V `main` a vydáno:** RadimNexus – Shell 1.0.1, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md), Mastermind 0.6.2, Singularity 1.0.1 a [Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+
+| Etapa | Stav | Další krok |
+| --- | --- | --- |
+| [Mastermind 0.7.0](MASTERMIND_0_7_0_PLAN.md) | rozpracováno v cloudu na `claude/project-thread-p1hsv5`, nesloučeno | dokončení a rozhodnutí Radima o sloučení |
+| [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md) | PDF-A a PDF-B sloučeny, PDF-C schválen | PDF-C na PC, větev `feature/scribe-module` |
+| [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-B sloučen, Controls 0.7.0 | IK-C po sloučení Mastermindu 0.7.0, s novým souhlasem |
+| [Cookbook 0.1.0](COOKBOOK_0_1_0_PLAN.md) | plán a artwork schváleny, kód nezahájen | CB-A na pokyn Radima |
+
+Ostatní etapy (Memoir 0.3.0 a další, Mastermind 0.8.0 a další, Harvester) vyžadují samostatný souhlas.
+
+## Vydané etapy 17. až 19. 12. 2026
+
+Věty o další nezahájené etapě popisují stav v den vydání.
 
 1. [Calendar CAL-EVT](CALENDAR_CAL_EVT.md) vydán ve verzi 0.7.0 se Shellem 0.12.1. CAL-EVT-04 a CAL-EVT-05 zůstávají návrhy k samostatnému rozhodnutí.
 2. [Mastermind RH-065](MASTERMIND_RH065.md#stav-předání-mm-release--vydání-17-12-2026) vydán 17. 12. 2026 ve verzi 0.1.0 se Shellem 0.13.0 a sloučen do `main` (uzavřeno se schváleným vynecháním plošné regrese).
@@ -10,9 +25,7 @@
 6. [Prism 0.10.0 – Performance & Capacity (PRISM-PC)](PRISM_PERFORMANCE_CAPACITY.md) – optimalizace startu Prismu (PF-01, zrychlení otevření o 61,2 % – 71,9 %), sjednocení kapacitních stropů (1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px; WebP 16 383 px), adaptivní rozpočet RAM/disku s 2 GiB rezervou, oddělený náhled a česká diagnostika **dokončena, uzavřena a vydána 18. 12. 2026** jako Prism `0.10.0` + `RadimHub.ImageProcessing` `0.3.0` (Shell `0.13.0` i ostatní moduly a přísnější limity Synapse beze změny) a sloučena do `main` (se schváleným vynecháním plošné regrese). Další etapa nezahájena.
 7. [Mastermind 0.4.0 – Diagram Structures (MM-DS)](MASTERMIND_DIAGRAM_STRUCTURES.md) – sbalitelná minimapa plátna, struktury Timeline, Ishikawa a Radiální diagram, kombinované layouty větví (`Mind`/`Tree`/`Organization`), formát v4 a opravy `MM-DS-REVIEW` (`DS-RV-01` až `DS-RV-04`) **dokončena, uzavřena a vydána 19. 12. 2026** jako Mastermind `0.4.0` (Shell `0.13.0` i ostatní moduly beze změny) a sloučena do `main` (plošná regrese dle schválení uživatele naplánována před vydáním `0.5.0`). Následující etapa `0.5.0` nezahájena.
 
-**Aktuální stav 25. 12. 2026 – Heritage 1.5.0 + Shell 1.0.1 VYDÁNO (navazuje na Shell 1.0.0 / PLAT):** [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) (S-A1 až FINAL-D) byla sloučena do `main` a vydána jako **RadimNexus – Shell 1.0.0** (`Core 0.8.0`, `Backup 2.2.0`, `ImageProcessing 0.4.0`, `Restore 1.1.1`, `Integration 2.1.1`, `Prism 0.10.1`, `Singularity 1.0.1`, `Mastermind 0.6.2`, `Synapse 0.7.2`, `Calendar 0.8.1`; `Contracts 0.3.0` / `ModuleApi.Version = 1` beze změny; S-C a `PLAT-F10` zůstávají `DEFER`). Následně byla 25. 12. 2026 sloučena do `main` a vydána **[Heritage 1.5.0](HERITAGE_1_5_0_PLAN.md)** (`RadimHub.Archivist 1.5.0`, `RadimHub.Archivist.Data 1.4.0`, `RadimHub.Shell 1.0.1`: nezávislá záloha galerie `HER-142-01` s R4 `version: 2` a Continuous Gallery Viewer). **26. 12. 2026 byl sloučen do `main` a vydán [Memoir 0.2.0](MEMOIR_0_2_0_PLAN.md).** Další produktové etapy (Mastermind 0.7.0+, Memoir 0.3.0+, Design Kit) zůstávají samostatné.
-
-Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje tento plán a skutečné verze v projektech na main.
+Rozhodnutí níže jsou datovaná historie. Starší pořadí, stav vydání i odhady priorit nahrazuje aktuální stav výše a skutečné verze v projektech na main.
 
 ### Historie
 
@@ -28,6 +41,8 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID 
 **Vyřešeno a vydáno 18. 12. 2026 v etapě [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md) (Prism `0.10.0`, `RadimHub.ImageProcessing` `0.3.0`):** stropy sjednoceny na 1 GiB vstup / 2 GiB výstup / 250 Mpx / 32 768 px (WebP 16 383 px) s dynamickým rozpočtem RAM (256 MiB–4 GiB), diskovou cache až 8 GiB (s 2 GiB rezervou), adaptivním souběhem a přesnou českou diagnostikou. Zbývající omezení (kodekový limit WebP 16 383 px, dostupná RAM/disk hostitele, zachované `Thread=1`, neověřená konkrétní příčina nedodaného uživatelského souboru) jsou evidována v [dokumentaci etapy](PRISM_PERFORMANCE_CAPACITY.md).
 
 ### Prism – Performance & Capacity: statické ověření limitů (18. 12. 2026)
+
+*Historický podklad před etapou PRISM-PC. Uvedené „současné“ stropy už neplatí, navržené stropy jsou vydané v Prismu 0.10.0.*
 
 Ověřeno v main, zdroje [Models.cs](../src/RadimHub.ImageProcessing/Models.cs), [Validation.cs](../src/RadimHub.ImageProcessing/Validation.cs), [EngineRuntime.cs](../src/RadimHub.ImageProcessing/EngineRuntime.cs), [Preflight.cs](../src/RadimHub.ImageProcessing/Preflight.cs), [OwnedStreams.cs](../src/RadimHub.ImageProcessing/OwnedStreams.cs) a ImageProcessor.Conversion.cs. Navazuje na PF-01 (pomalé otevření) a hlášení problému s PNG do 15 MB. Produktový návrh evidován na žádost Radima, implementace nezahájena.
 
@@ -81,7 +96,9 @@ Verze odpovídají vydání RH-077 z 11. 12. 2026; změnily se pouze Calendar, C
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
 
-## Aktivní vývoj
+## Vývoj do 11. 12. 2026 (historie)
+
+*Záznamy popisují stav v den vzniku. Backup V2 je od té doby vydaný, Archivist vydaný jako Heritage a MyCookbook nahradil schválený plán Cookbook.*
 
 Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována.
 
@@ -93,19 +110,19 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 | Modul | Stav | Priorita / orientační náročnost |
 | --- | --- | --- |
-| Pathfinder | Vydáno 1.17.0 (15. 12. 2026) | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md) dokončena a vydána, další na řadě Scribe |
+| Pathfinder | Vydáno 1.17.1 (16. 12. 2026) | [Modernizace PF-A až PF-D](PATHFINDER_MODERNIZATION.md) vydána jako 1.17.0, další etapa nezahájena |
 | Prism | Vydáno 0.10.1 + ImageProcessing 0.4.0 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md), [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01, kapacitní limity, sdílený `ImageRuntime` a `StartTracked` uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) vydáno 26. 12. 2026 | Následující návrhové etapy 0.3.0–0.5.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
-| Scribe | Plánovaný PDF modul | Po modernizaci Pathfinderu, první verze 4–5/10 |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno 0.6.2**; rozsah etapy 0.7.0 schválen, implementace nezahájena |
+| Scribe | [0.1.0](SCRIBE_0_1_0_PLAN.md) rozpracováno: PDF-A a PDF-B sloučeny 26. 12. 2026, PDF-C (modul v aplikaci) schválen | Probíhá, první verze 4–5/10 |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno 0.6.2**; [0.7.0](MASTERMIND_0_7_0_PLAN.md) rozpracováno na `claude/project-thread-p1hsv5`, nesloučeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 Store & Deflate + `StartTracked` a bezpečný shutdown, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md), [PLAT](PLATFORM_MODERNIZATION.md) | **RELEASED 1.0.1** (ArchiveProcessing 1.0.0); další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 | Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno ([plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [PLAT](PLATFORM_MODERNIZATION.md), [plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [1.3.0 – média R4 a WANTED](HERITAGE_1_3_0_PLAN.md), [vydání 1.2](HERITAGE_1_2_0_PLAN.md), [prezentační detail](HERITAGE_DETAIL_DESIGN.md), [UX modernizace 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [AR-09 1.0.0](ARCHIVIST_AR09.md), [plán a etapy](ARCHIVIST_ROADMAP.md)) | **Vydáno 1.5.0** (`HER-142-01` i `Continuous Gallery Viewer` dokončeny a vydány; neprovedené testy 1.4/1.5 a historické otevřené body z 1.2 zůstávají evidované v příslušných plánech; další etapa nezahájena). |
-| Cookbook (karta zatím MyCookbook) | Audit původní aplikace hotov 26. 12. 2026, [plán 0.1.0](COOKBOOK_0_1_0_PLAN.md) schválen 26. 12. 2026, kód nezahájen | Po [katalogu ikon](ICON_CATALOG_PLAN.md), jinak neurčena |
+| Cookbook (karta zatím MyCookbook) | Audit původní aplikace hotov 26. 12. 2026, [plán 0.1.0](COOKBOOK_0_1_0_PLAN.md) schválen 26. 12. 2026, kód nezahájen | [Katalog ikon](ICON_CATALOG_PLAN.md), na který čekal, je hotový; CB-A na pokyn, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -113,22 +130,24 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | --- | --- | --- |
 | 0 | Stabilizace | Praktické ověření main, XML RC, Kalendář a známé regrese |
 | K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
-| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
+| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky). Hotovo jako PF-A až PF-D, vydáno 15. 12. 2026 v Pathfinderu 1.17.0 |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
 | 2b | ADX-01 až ADX-03 | RH-072 · Professional Workspace dokončeno a [vydáno 13. 12. 2026](ADX_03.md). Shell 0.8.0, Core 0.4.0, Integration 1.3.0. |
 | 2b+ | [Memoir (RH-079)](#rh-079--memoir) | Samostatný poznámkový modul s připínáním poznámek na Domů, po ADX před System Tray. Nahrazuje návrh Workspace Board. MEM-01 až MEM-03 hotovo, **vydáno 14. 12. 2026** (Memoir 0.1.0, Shell 0.9.0, Core 0.5.0, Integration 1.3.1, Backup 1.3.1) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)). |
 | 2b++ | [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2) | Úplný přechod na Backup V2 po vydání Memoiru, před System Tray a Scribe. Varianta A **vydána 14. 12. 2026** (Shell 0.10.0, Backup 2.0.0, Integration 2.0.0, Calendar 0.6.1) a sloučena do `main`; Backup V2 je jediný systém záloh ([etapa](SPB_V2_CLEANUP.md)). |
-| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. Následuje modernizace Pathfinderu a potom Scribe. |
-| 3 | S-A až S-D | [Modernizace platformy](PLATFORM_MODERNIZATION.md) (RH-010, PLAT; revize 0.3 aktualizována 25. 12. 2026, nezahájeno). Milníky vydání Heritage a Mastermindu splněny; S-A1 statická inventura je nejbližší krok, S-A2 po doložení či schváleném řešení regresní brány a samostatném souhlasu. S-B životní cyklus Shellu, úlohy a diagnostika; S-C sdílené obrázky, stahování a pojmenování (DEFER); S-D1 data a obnovitelnost (KEEP stávající R4 a library.mmpack); S-D2 kvalifikace a vydání. Nejvýše 3–4 implementační bloky dle nálezů. Shell 1.0.0 jen při splnění čtyř kritérií; jinak verze dle rozsahu vůči 0.15.1 |
+| 2c | ST-00 až ST-C | [System Tray Integration (RH-071)](SYSTEM_TRAY_RH071.md). Vydáno 14. 12. 2026 včetně ST-00. |
+| 3 | S-A až S-D | [Modernizace platformy](PLATFORM_MODERNIZATION.md) (RH-010, PLAT). **Dokončeno a vydáno 25. 12. 2026 jako Shell 1.0.0**: životní cyklus Shellu, úlohy, diagnostika, data a obnovitelnost, kvalifikace. S-C (sdílené obrázky, stahování a pojmenování) a `PLAT-F10` zůstávají `DEFER` |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
-| 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
+| 5 | PDF-A až PDF-C | [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md): prototyp PDF-A a knihovna PDF-B sloučeny 26. 12. 2026, PDF-C (modul, UI a kvalifikace) schválen |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
-| 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky) |
+| 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky). Hotovo, vydáno 20. 12. 2026 jako Singularity 1.0.0 |
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
 **Historické pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+
+*Záznamy SPB-V2 odsud po Produktový backlog popisují stav v den vzniku. Backup V2 je od 13. 12. 2026 vydaný a od 14. 12. 2026 jediný systém záloh, viz [SPB-V2-CLEANUP](#spb-v2-cleanup--úplný-přechod-na-backup-v2).*
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
@@ -249,7 +268,7 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 
 ### Pathfinder (Rozcestník)
 
-Po RH-071 následuje [modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md), poté Scribe. PF-A až PF-D jsou dokončeny a 15. 12. 2026 vydány (PF-RELEASE) jako Pathfinder 1.17.0 a Controls 0.5.0, sloučeno do `main`.
+[Modernizace Pathfinderu](PATHFINDER_MODERNIZATION.md): PF-A až PF-D jsou dokončeny a 15. 12. 2026 vydány (PF-RELEASE) jako Pathfinder 1.17.0 a Controls 0.5.0, sloučeno do `main`.
 
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
@@ -280,7 +299,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis; zastřešuje etapu 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) | Zúženo; revize 0.3 (25. 12. 2026), S-A1 připraven, nezahájen |
+| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis; zastřešuje etapu 3 – [modernizace platformy](PLATFORM_MODERNIZATION.md) | Hotovo a vydáno 25. 12. 2026 jako Shell 1.0.0; S-C a `PLAT-F10` odloženy |
 | RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService. Zdroj úloh pro InfoCenter (RH-069), tray (RH-071) a sledované složky (RH-041) | Částečně |
 | RH-012 | Centrum oznámení; eviduje události a upozornění (InfoCenter ukazuje jen aktuální stav). Cíl oznámení z RH-071 a RH-041 | Plán |
 | RH-013 | Centrální zálohování | Hotovo v RH-050 |
@@ -351,16 +370,16 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 ### Scribe (PDF Converter)
 | ID | Požadavek | Stav |
 | --- | --- | --- |
-| RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Plán |
-| RH-008 | Samostatné PDF profily | Společný základ profilů hotový v RH-050, PDF profily vzniknou s PDF modulem |
+| RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Rozpracováno: knihovna hotová (PDF-B), modul v PDF-C |
+| RH-008 | Samostatné PDF profily | Společný základ profilů hotový v RH-050, PDF profily vzniknou v PDF-C |
 | RH-035 | Extrakce vložených obrázků (odlišit od renderování stránky) | Pozdější rozšíření |
 | RH-036 | Obrázky → PDF | Pozdější rozšíření |
 | RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
 | RH-038 | Extrakce textu a OCR | Odloženo |
 
-[Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je připraven; 25. 12. 2026 schválen jen prototyp PDF-A, implementace nezahájena.
+[Plán první verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je schválený. PDF-A (ověření PDFium) a PDF-B (knihovna `RadimHub.PdfProcessing`) jsou od 26. 12. 2026 v `main`, PDF-C (modul v aplikaci) je schválený pro agenta na PC. Kompletní regrese proběhne jednou před vydáním (R6).
 
-První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Podle rozhodnutí z 25. 12. 2026 se shoda s původním skriptem neověřuje. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
+První verze: dávka PDF, JPEG RGB 200 DPI, kvalita 90 jako výchozí hodnota profilu, progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, záznam a otevření výstupu. Původní Python skript není podkladem ani měřítkem (R1). Vykresluje PDFium přímo v aplikaci (R4), bitmapy ukládá ImageProcessing beze změny. Podrobnosti a výsledky jsou v plánu.
 
 ### Synapse (XML Feed Explorer)
 | ID | Požadavek | Stav |
@@ -397,7 +416,7 @@ Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt
 | RH-048 | Singularity 1.0 (ArchiveTool) | **RELEASED 1.0.0** (20. 12. 2026, Shell 0.14.0, ArchiveProcessing 1.0.0) – ZIP/ZIP64 Store & Deflate |
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
-RH-048 – **RELEASED (20. 12. 2026):** Singularity 1.0.0 (`RadimHub.ArchiveTool` 1.0.0, `RadimHub.ArchiveProcessing` 1.0.0, Shell 0.14.0) pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C i AT-C-REVIEW-FIX](SINGULARITY_AT_C.md) dokončeny a sloučeny do `main`. Další formáty zůstávají odloženy. Nový artwork „Horizont událostí“, vlastní ikona navigace a návrh sady ikon modulu: [schválený vizuální návrh 20. 12. 2026](SINGULARITY_ARTWORK.md), realizace samostatně ke schválení. Zdokumentované omezení `AT-B-RV-02` (8 KiB read-ahead okno `.NET 10 DeflateStream`) a drobný technický dluh `Directory.Exists()` v klasifikaci žurnálu zůstávají evidovány v [SINGULARITY_AT_C.md](SINGULARITY_AT_C.md).
+RH-048 – **RELEASED (20. 12. 2026):** Singularity 1.0.0 (`RadimHub.ArchiveTool` 1.0.0, `RadimHub.ArchiveProcessing` 1.0.0, Shell 0.14.0) pouze ZIP/ZIP64 Store a Deflate. [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C i AT-C-REVIEW-FIX](SINGULARITY_AT_C.md) dokončeny a sloučeny do `main`. Další formáty zůstávají odloženy. Nový artwork „Horizont událostí“, vlastní ikona navigace a návrh sady ikon modulu: [schválený vizuální návrh](SINGULARITY_ARTWORK.md); artwork a ikona navigace realizovány 20. 12. 2026, sada ikon v UI modulu zatím nepoužita. Zdokumentované omezení `AT-B-RV-02` (8 KiB read-ahead okno `.NET 10 DeflateStream`) a drobný technický dluh `Directory.Exists()` v klasifikaci žurnálu zůstávají evidovány v [SINGULARITY_AT_C.md](SINGULARITY_AT_C.md).
 Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
 
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
@@ -490,8 +509,8 @@ Schválený architektonický směr 9. 12. 2026 po review RH-065: společný ZIP 
 
 ## RH-052 – Střídavý vývoj Codex a Claude
 
-Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní vývoj není schválen.
-- V jednom okamžiku pracuje pouze jeden agent; druhý neprovádí změny ani build.
+Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní vývoj je povolený jen pro výjimky uvedené v AGENTS.md, sekci Střídání agentů.
+- Na PC uživatele pracuje v jednom okamžiku pouze jeden agent; druhý neprovádí změny ani build.
 - Stejná pracovní větev a existující pracovní kořen na daném PC; na jiném PC navázat po kontrole vzdáleného stavu a schváleném pullu. Nevytvářet další worktree/klony bez svolení.
 - Zadání nezávislá na agentovi, malé uzavřené bloky s jasnými akceptačními kritérii.
 - Schválené zadání a Stav předání v docs: hotovo, rozpracováno, zbývá, testy a důkazy, omezení, další krok.
@@ -538,14 +557,14 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | Cílová verze | Etapa a rozsah | Náročnost |
 | --- | --- | ---: |
 | 0.3.0 | Grafické objekty: Boundary, Summary, Callout, popisky a styly vztahových hran; obdélníkový výběr více uzlů (Shift+tah), schránka a klávesové zkratky — **hotovo, uzavřeno a vydáno 18. 12. 2026 jako Mastermind 0.3.0, sloučeno do `main`** ([report](MASTERMIND_GRAPHIC_OBJECTS.md)) | 6/10 |
-| 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu | 8/10 |
-| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení — **hotovo, uzavřeno a vydáno 20. 12. 2026 jako Mastermind 0.5.0, sloučeno do `main`** ([report](MASTERMIND_NODE_CONTENT.md)). Nový artwork modulu ([návrh](MASTERMIND_ARTWORK.md)) zůstává samostatně ke schválení. | 6/10 |
+| 0.4.0 | Diagramové struktury: Timeline, Ishikawa, kombinované layouty větví, radiální diagramy; minimapa s navigací a zobrazením výřezu — **vydáno 19. 12. 2026 jako Mastermind 0.4.0, sloučeno do `main`** ([report](MASTERMIND_DIAGRAM_STRUCTURES.md)) | 8/10 |
+| 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení — **hotovo, uzavřeno a vydáno 20. 12. 2026 jako Mastermind 0.5.0, sloučeno do `main`** ([report](MASTERMIND_NODE_CONTENT.md)). Nový [artwork modulu](MASTERMIND_ARTWORK.md) realizován 20. 12. 2026. | 6/10 |
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování — **hotovo, uzavřeno a vydáno 25. 12. 2026 jako Mastermind 0.6.0 + review fix 0.6.1, sloučeno do `main`** ([plán](MASTERMIND_0_6_0_PLAN.md), [review fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md)) | 6/10 |
-| 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map — **rozsah, testy a akceptace schváleny 25. 12. 2026, implementace nezahájena** ([plán](MASTERMIND_0_7_0_PLAN.md)) | 7/10 |
+| 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map — **schváleno 25. 12. 2026, rozpracováno na větvi `claude/project-thread-p1hsv5`, nesloučeno** ([plán](MASTERMIND_0_7_0_PLAN.md)) | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
 | 0.9.0 | Advanced Diagrams & Visual Design (MM-AVD): šest nových diagramových variant, SVG Vector Design Kit jako návrhové podklady, sdílený [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md), bezpečný SVG import, osm motivů a palet, editor motivů, tvary a spojnice, 12 nových šablon; plán připraven, implementace nezahájena ([plán](MASTERMIND_0_9_0_PLAN.md)) | 8/10 |
 
-První doporučená etapa je 0.3.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru). Soubor workspace.json zůstává lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
+Etapy 0.3.0 až 0.6.0 jsou vydané, následuje 0.7.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru). Soubor workspace.json zůstává lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
 
 **Nápady do budoucna (mimo 0.7.0, rozhodnutí 25. 12. 2026, bez termínu a priority):**
 
@@ -581,7 +600,7 @@ Dosavadní funkční rozsah, náročnost 6/10, neurčená priorita a podmínka s
 | Rozcestník | Pathfinder |
 | Image Converter | Prism |
 | XML Feed Explorer | Synapse |
-| Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0) i CAL-VIS Advanced Event Visualization (0.8.0) dokončeny a sloučeny do `main` (18. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md)) | Vydáno 0.8.0; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
+| Kalendář | Calendar |
 | PDF Converter | Scribe |
 | Archive Tool | Singularity |
 | Kontakty | AddressBook |
@@ -656,7 +675,7 @@ Odhad 5/10. Hranice bloků jsou orientační, nikoli nové kvalifikační brány
 
 ### Memoir – produktový plán 0.2.0–0.5.0 (25. 12. 2026)
 
-Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje. Aktuální patch 0.1.1 (artwork, 16. 12. 2026) zůstává beze změny. Každá etapa navazuje na skutečně vydaný předchozí stav.
+Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vývoje dalších etap. Aktuální vydání je 0.2.0 (26. 12. 2026). Každá etapa navazuje na skutečně vydaný předchozí stav.
 
 | Cílová verze | Rozsah | Náročnost |
 |---|---|---:|
@@ -666,7 +685,7 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 | 0.4.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_4_0_PLAN.md)) | 6/10 |
 | 0.5.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_5_0_PLAN.md)) | 5/10 |
 
-Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.3.0 a Cookbookem; Memoir 0.2.0, Mastermind 0.7.0 a Scribe na něj nečekají. 
+Společný [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md) sjednotí význam a zdroj opakovaně používaných továrních SVG ikon/palet pro Memoir a Mastermind, následně další moduly pouze při jejich schválených etapách. Uživatelská data a knihovny zůstávají modulově oddělené. **Společný katalog ikon** je podle rozhodnutí z 25. 12. 2026 samostatná etapa pro všechny moduly, bez plošného redesignu a bez nové aplikace/modulu ([plán](ICON_CATALOG_PLAN.md) a 151 kreseb schváleno 26. 12. 2026, kód IK-B sloučen týž den jako Controls 0.7.0). Přijde před Memoirem 0.3.0 a Cookbookem; Mastermind 0.7.0 a Scribe na něj nečekají.
 
 ### Memoir – nápady (26. 12. 2026)
 
@@ -677,6 +696,17 @@ Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 - Lístek na ploše: poznámka jako malé okno nad ostatními.
 - Stránka jako myšlenková mapa: převod nadpisů a seznamů do Mastermindu a větve zpět na stránku nebo checklist.
 - Zamčená stránka: obsah chráněný heslem a zašifrovaný i v záloze; zapomenuté heslo znamená ztracený obsah.
+
+### Memoir – drobné nálezy z review 0.2.0 (26. 12. 2026)
+
+Z nezávislého review, dohledané v kódu, aplikace se při tom nespouštěla. Neschválené, bez termínu:
+
+- Pořadí stránek v souboru neodpovídá stromu (`MemoirWorkspace.Pages.cs`: nová podstránka jde na konec, posun tématu nebere podstránky). Strom je správně, projeví se v pořadí výsledků hledání a připnutých poznámek na Domů.
+- Nová poznámka na nástěnce nemá omezenou polohu (`MemoirWorkspace.Canvas.cs`, `AddNote`). Za hranicí 50 000 by ji validace odmítla a uložení celého dokumentu by selhalo. Nastane jen na extrémně velké nástěnce.
+- Sbalená větev s otevřenou stránkou se po restartu znovu rozbalí (`MemoirTree.cs`, `TrackExpansion`).
+- Položka checklistu smazaná do prázdna se zahodí bez kroku historie (`ChecklistView.cs`, `DropEmpty`), takže Znovu vrátí prázdnou položku.
+- K ověření: úprava samotného nadpisu zapíše i RTF z editoru (`NoteBlock.cs`, `Commit`). U poznámek vytvořených v Memoiru se dopad nečeká.
+- Historie drží až 200 kroků na stránku včetně RTF a u smazaných stránek se uvolní až při ukončení. Jen evidence.
 
 ### Budoucí rozšíření: Memoir – Calendar Integration
 
@@ -694,7 +724,7 @@ detailní rozsah, migrace preferencí a testování se schválí samostatně.
 
 ## RH-071 – System Tray Integration
 
-**Vydáno a uzavřeno 14. 12. 2026** včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. [Závěrečný report a omezení](SYSTEM_TRAY_RH071.md). Následuje modernizace Pathfinderu a potom Scribe.
+**Vydáno a uzavřeno 14. 12. 2026** včetně ST-00. Shell 0.11.0, Pathfinder 1.16.1, Core 0.6.0 a Integration 2.1.0. [Závěrečný report a omezení](SYSTEM_TRAY_RH071.md).
 
 - ST-00 sjednotil rozměry aktivních a připravovaných karet na Domů.
 - ST-A přidal společnou ikonu RadimNexusu. Dvojklik obnoví okno, nabídka zpřístupňuje také přehled úloh, Nastavení a skutečné ukončení. Pathfinder si zachovává aktivaci a zkratku.
@@ -713,7 +743,7 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 ## RH-078 – Harvester
 
-Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední další prioritou po vydání Calendaru je Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
+Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 
 ## CAL-EVT – Calendar: modernizace událostí (16. 12. 2026)
 
@@ -746,33 +776,47 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 
 ## Technický dluh a kvalifikace
 
+**Heritage – odpojený kód katalogové zálohy (review 26. 12. 2026).** Od 1.5.0 Heritage katalogovou zálohu nevyvolává, zůstala po ní vlastnost `ArchivistModule.ArchiveCatalogs`, její předání do `ArchivistWorkspace` a `ICatalogBackupBridge.CreateCatalogArchiveAsync` s implementací ve `V2Live.Heritage.cs`. Metodu volají jen testy `Heritage13Tests.cs`. Odstranění znamená upravit i tyto testy a `Heritage15Tests.cs`, který odpojení hlídá; `V2Live.ArchiveCatalogsAsync` používá i test `ArchivistMediaRoundTrip.cs`. Bez dopadu na uživatele, provést jen po schválení.
+
+**Katalog ikon – drobnosti v Controls 0.7.0 (review 26. 12. 2026).** V dnešních 151 ikonách žádná nenastává, jde o pojistky pro další kresby a konzumenty:
+
+- vyplněný neuzavřený tvar menší než 0,05 jednotky se považuje za tečku a nevykreslí se (`CatalogIconRenderer.cs`),
+- `Draw` nekontroluje zápornou nebo nečíselnou tloušťku tahu ani nekonečný obdélník,
+- převod path data neumí exponent v čísle (`1e-3`) ani příkaz `T`; skončí chybou `FormatException`,
+- `Layers` je uvnitř obyčejné pole, takže ho lze přetypovat a přepsat,
+- test bere neznámý název tónu jako `paper` a srovnání GDI+ se Skia běží jen ve světlém stylu.
+
 **Pomocné projekty – otevřené položky z [ST-C](SYSTEM_TRAY_RH071.md), 14. 12. 2026.** Oba problémy existovaly již na `main` před RH-071. Neovlivňují publikaci Shellu.
 
 - **NU1004** – `tests/RadimHub.ImageBatch.Tests` má neaktuální `packages.lock.json` pro závislosti Backup. Obnova v uzamčeném režimu selhává. S dočasným lock souborem se projekt sestavil. Při samostatné opravě zkontrolovat změny závislostí a ověřit uzamčenou obnovu.
 - **CS1061** – historický `prototypes/BackupV2.Compatibility` mimo řešení nemá přístup k interním metodám V1 `BackupEngine.ExportManualAsync`, `Validate` a `ValidateFile`. Sestavení končí šesti chybami. Před případnou úpravou rozhodnout o dalším využití prototypu.
 
-**Technický dluh k prověření v ADX (evidováno při review IC-C5, 8. 12. 2026):** UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-01 při auditu Shellu a hlaviček. **Ověřeno 9. 12. 2026 (IC-RELEASE):** selhává stejně na čistém `main` `d39577b` (stejný řádek a text), tedy existující nedostatek nesouvisející s Prismem. Pravděpodobně zastaralé očekávání testu: test hledá viditelný štítek `v{verze}` v záhlaví, které verzi od RN-06 nezobrazuje (verze aktivního modulu je ve stavové liště; test RN-06 to ověřuje a prochází); `AccessibleName` záhlaví verzi dál obsahuje. Neopraveno, zůstává k prověření v ADX-01.
+**Pravděpodobně vyřešeno, neověřeno spuštěním** (26. 12. 2026: test v `ModuleDesignTests.cs` už hledá verzi ve stavové liště a v `AccessibleName` záhlaví, ne ve viditelném štítku). Původní záznam z review IC-C5, 8. 12. 2026: UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-01 při auditu Shellu a hlaviček. **Ověřeno 9. 12. 2026 (IC-RELEASE):** selhává stejně na čistém `main` `d39577b` (stejný řádek a text), tedy existující nedostatek nesouvisející s Prismem. Pravděpodobně zastaralé očekávání testu: test hledá viditelný štítek `v{verze}` v záhlaví, které verzi od RN-06 nezobrazuje (verze aktivního modulu je ve stavové liště; test RN-06 to ověřuje a prochází); `AccessibleName` záhlaví verzi dál obsahuje. Neopraveno, zůstává k prověření v ADX-01.
 
-**Technický dluh – test RN-03.1 závislý na velikosti monitoru (evidováno 9. 12. 2026, IC-RELEASE):** „RN-03.1 home grows with the area at 100–200 %“ selhal v IC-F na počítači se dvěma monitory 1920 × 1080 („Grid leaves the area unused at Dark 4 100 % 2544×1271“). Na druhém počítači (jeden monitor 2560 × 1440, 96 DPI) prochází na čistém `main` i na pracovní větvi; kód Shellu i testu je v obou větvích shodný. Test vynechává jen velikosti nad pevnou mez 2560 × 1440 místo skutečné pracovní plochy, takže na menším monitoru Windows okno zmenší a kontrola selže. Nejde o regresi Prismu; upravit test (mez podle skutečné pracovní plochy) při ADX-01.
+**Opraveno 25. 12. 2026 v [PLAT FINAL-C](PLATFORM_MODERNIZATION.md) (`PLAT-F06`), viditelná okenní část testu po opravě NOT RUN.** Test RN-03.1 závislý na velikosti monitoru, původní záznam z 9. 12. 2026 (IC-RELEASE): „RN-03.1 home grows with the area at 100–200 %“ selhal v IC-F na počítači se dvěma monitory 1920 × 1080 („Grid leaves the area unused at Dark 4 100 % 2544×1271“). Na druhém počítači (jeden monitor 2560 × 1440, 96 DPI) prochází na čistém `main` i na pracovní větvi; kód Shellu i testu je v obou větvích shodný. Test vynechává jen velikosti nad pevnou mez 2560 × 1440 místo skutečné pracovní plochy, takže na menším monitoru Windows okno zmenší a kontrola selže. Nejde o regresi Prismu; upravit test (mez podle skutečné pracovní plochy) při ADX-01.
 
-**PF-01 – synchronní otevření záložky Prismu (evidováno v IC-F, 9. 12. 2026):** otevření záložky blokuje vlákno UI 1,3–2,7 s (Release, záložka s 200 položkami: medián 1,75 s, max. 2,8 s, z toho synchronní `OpenModule` 1,6 s). Příčina: konstrukce `ConverterSettingsPanel` (~1,3–2 s; 326 ovládacích prvků všech editorů kroků, ~30 `FluentComboBox` si vytváří okenní handle již v konstruktoru); zbytek pracovní plochy ~150 ms, obnova seznamu 5 000 položek do 0,1 s. Funkčně bez vady, nejde o regresi z dřív měřeného stavu. Řešení: líná inicializace editorů kroků a odložené vytváření ovládacích prvků a handle. Technický dluh Prismu, kandidát pro ADX nebo samostatný blok; bez RH-ID (nepřekrývá se s RH-072, který řeší vzhled Shellu).
+**Vyřešeno 18. 12. 2026 v [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md) (Prism 0.10.0).** PF-01 – synchronní otevření záložky Prismu, původní záznam z IC-F, 9. 12. 2026: otevření záložky blokuje vlákno UI 1,3–2,7 s (Release, záložka s 200 položkami: medián 1,75 s, max. 2,8 s, z toho synchronní `OpenModule` 1,6 s). Příčina: konstrukce `ConverterSettingsPanel` (~1,3–2 s; 326 ovládacích prvků všech editorů kroků, ~30 `FluentComboBox` si vytváří okenní handle již v konstruktoru); zbytek pracovní plochy ~150 ms, obnova seznamu 5 000 položek do 0,1 s. Funkčně bez vady, nejde o regresi z dřív měřeného stavu. Řešení: líná inicializace editorů kroků a odložené vytváření ovládacích prvků a handle. Technický dluh Prismu, kandidát pro ADX nebo samostatný blok; bez RH-ID (nepřekrývá se s RH-072, který řeší vzhled Shellu).
 
-- XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
+- XML H3: RC kvalifikace, čisté Windows, licence/distribuce. Katalog má dnes schéma v15, převod ze starších je jednosměrný s ochrannou kopií.
 - ImageProcessing a Prism: produkční SMB/NAS není kvalifikováno (C4d); engine síťové dávkové čtení odmítá (IC-F S6 ověřilo odmítnutí na loopback UNC). Skutečný vzdálený server SMB/NAS neověřen; neobcházet ochrany, kvalifikovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
 - Prism – zdokumentovaná funkční omezení IC-E a IC-F ([PRISM_IC_E.md](PRISM_IC_E.md) kap. 5.4, [PRISM_IC_F.md](PRISM_IC_F.md) kap. 12): mimo jiné náhled nad 4 Mpx zmenšený (1:1 není pixelově přesné), přejmenování bez návratu Undo a bez symbolických odkazů, import nejvýše 200 adres najednou, stažené soubory bez evidence SHA-256 zůstávají v `downloads\`, cílová velikost u WebP/AVIF nemusí najít nejvyšší kvalitu, grafika bez textu, fontů a rotace (IC-D), ~2 handle na zdroj během dávky; fyzický přechod DPI mezi monitory neověřen.
 - Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
-- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) sloučena do `main` 3. 12. 2026 a je ve společném sestavení s XML Feed Explorerem 0.5.0 v `artifacts/current`. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
+- Calendar: reálné vyšší DPI 125–200 % (ověří uživatel). UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
 - ImageDownloading: explicitní verze a changelog při prvním schváleném vydání (FileNaming má explicitní verzi 1.1.0 od vydání Prismu 9. 12. 2026).
 - Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
 - Volitelná self-contained distribuce (porovnání v IC-F kap. 10: 501 souborů, 166 MiB proti 235 souborům, 76 MiB): zvážit jako druhý balíček pro počítače bez runtime; vyžaduje runtime packy v lock souborech a ověření spuštění v izolované datové složce. Strategie se bez schválení nemění.
 
 ## Orientační zbývající náročnost
 
+*Odhady z první poloviny prosince 2026. Pathfinder, Shell, Settings/Profiles/Backup, Prism, Archive Lite, Mastermind, ADX a System Tray jsou od té doby vydané.*
+
 Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5 (modernizace IC-A až IC-F dokončena 9. 12. 2026; zbývající backlog RH-027, PF-01 a kandidáti K bez nového odhadu), první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind první vydání 6 (revidovaný rozsah 13. 12. 2026) a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) po redukci orientačně 4/10; System Tray Integration (RH-071) odhadne první blok RH-071.
 
 ## Praktické testování – Nastavení a Domů (14. 12. 2026)
 
 Po dokončení modernizace Pathfinderu následuje několik dní praktického používání a kontroly modulů, domovských rozložení a Nastavení. Synapse má vlastní průchod od napojení feedu přes mapování a indexaci až po vyhledávání, produktovou kartu, aktualizace a export; vycházet z již vydaných úprav workflow. Níže jsou poznatky, nikoli schválení zahájení implementace. Identifikátory SET slouží k evidenci praktických nálezů.
+
+*Sloupec Stav zachycuje 14. 12. 2026. SET-01 až SET-12 a RH-080 jsou vydané 16. 12. 2026, viz záznam pod tabulkou.*
 
 | ID | Poznatek a návrh | Stav |
 | --- | --- | --- |
@@ -792,7 +836,7 @@ Po dokončení modernizace Pathfinderu následuje několik dní praktického pou
 
 **Vydání 16. 12. 2026:** SET-A až SET-F a SET-R01 až SET-R17 schválil Radim po praktickém ověření a jsou sloučené do `main`. SET-RELEASE navíc povolil místní výměnné médium NTFS jako cíl ruční zálohy a zdroj obnovy (bez fyzického ověření USB) a zúžil test severní jehly na gradient motivu. Verze: Shell 0.12.0, Controls 0.6.0, Backup 2.1.0, Prism 0.9.0 a kosmetické PATCH Pathfinder 1.17.1, Synapse 0.7.1, Calendar 0.6.2, Memoir 0.1.1. Synapse v automatických zálohách a vlastní cíl automatických záloh zůstávají neimplementované návrhy. [Zadání, výsledky a omezení](SETTINGS_MODERNIZATION.md)
 
-Související RH-080 (nezávisle posuvné sidebary) již má vlastní záznam a designový standard. Classic Grid a Dashboard Workspace zatím ponechat beze změny. Před realizací společně schválit konkrétní rozložení, rozsah a přiměřené ověření. Bez změny produktového kódu či verzí v tomto zápisu.
+Související RH-080 (nezávisle posuvné sidebary) již má vlastní záznam a designový standard. Classic Grid a Dashboard Workspace zůstaly beze změny.
 
 ## Historie dokončených etap a původní vývojový plán
 

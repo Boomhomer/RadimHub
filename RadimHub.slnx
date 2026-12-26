@@ -36,4 +36,6 @@
 <Project Path="src/RadimHub.ArchiveProcessing/RadimHub.ArchiveProcessing.csproj" />
 <Project Path="src/Modules/ArchiveTool/RadimHub.ArchiveTool.csproj" />
 <Project Path="tests/RadimHub.ArchiveProcessing.Tests/RadimHub.ArchiveProcessing.Tests.csproj" />
+<Project Path="src/RadimHub.PdfProcessing/RadimHub.PdfProcessing.csproj" />
+<Project Path="tests/RadimHub.PdfProcessing.Tests/RadimHub.PdfProcessing.Tests.csproj" />
 </Solution>
