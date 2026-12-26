@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: návrh ke schválení. Kresby ani kód nezahájeny.**
+**Stav 26. 12. 2026: plán schválil Radim. Kresby první dávky (IK-A) jsou hotové a čekají na schválení, kód nezahájen.**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -96,11 +96,13 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 
 ## 8. K rozhodnutí
 
-1. Schválit rozsah první dávky (116 ikon) a zahájit IK-A, tedy jen kresby.
-2. Po schválení kreseb samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
+1. ~~Schválit rozsah první dávky (116 ikon) a zahájit IK-A.~~ Schváleno 26. 12. 2026.
+2. Schválit kresby první dávky, případně určit ikony k překreslení.
+3. Potom samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
 
 ## Stav předání
 
-- Hotovo: inventura návrhu a kódu, tento plán.
-- Nezahájeno: IK-A až IK-D. Sestavení ani testy nebyly spuštěny; shoda vykreslení 48 ikon z path dat je předpoklad, ověří ho IK-B.
-- Další krok: Radimovo schválení plánu.
+- Hotovo: inventura návrhu a kódu, tento plán, kresby 116 ikon v mřížce 16 × 16. Přehled ve světlém a tmavém motivu ve 32, 20 a 16 px: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). SVG soubory a data `icons.json` jsou ve složce `ikony` projektu RadimHUB.
+- Ověřeno v prohlížeči: žádná ikona nepřesahuje svou plochu, ID jsou jedinečná. Tvary 48 stávajících ikon jsou převedené výpočtem z `IconLibrary.cs`; shoda se skutečným vykreslením v aplikaci ověřena není, patří do IK-B.
+- Nezahájeno: IK-B, IK-C a IK-D. Sestavení ani testy nebyly spuštěny.
+- Další krok: Radimovo schválení kreseb.
