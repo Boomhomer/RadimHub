@@ -2,13 +2,11 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using RadimHub.ImageProcessing;
 
-namespace RadimHub.PdfEngine.Probe;
+namespace RadimHub.PdfProcessing;
 
 /// <summary>One open PDF. The source is only read and stays locked against writing until disposal.</summary>
-internal sealed class PdfFile : IDisposable
+public sealed class PdfDocument : IDisposable
 {
-    public const long MaxFileBytes = 1L << 30;
-    public const int MaxPages = 5000;
     private const int BitmapBgr = 2, RenderAnnotations = 1, HeaderBytes = 54;
     private readonly FileStream _stream;
     private readonly Pdfium.GetBlock _read;
@@ -16,15 +14,18 @@ internal sealed class PdfFile : IDisposable
 
     public int PageCount { get; }
 
-    public PdfFile(string path)
+    /// <exception cref="PdfException">The file cannot be read, is not a usable PDF or is over the limits.</exception>
+    public PdfDocument(string path)
     {
         Pdfium.EnsureInitialized();
-        _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try { _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { throw new PdfException(PdfErrorCode.Read, "Soubor neexistuje.", e); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new PdfException(PdfErrorCode.Read, "Soubor nelze otevřít. Nejspíš ho používá jiný program nebo k němu chybí oprávnění.", e); }
         _read = Read;
         try
         {
             if (_stream.Length == 0) throw new PdfException(PdfErrorCode.NotPdf, "Soubor je prázdný.");
-            if (_stream.Length > MaxFileBytes) throw new PdfException(PdfErrorCode.TooLarge, "Soubor je větší než 1 GB, to je nad limitem.");
+            if (_stream.Length > PdfLimits.MaxFileBytes) throw new PdfException(PdfErrorCode.TooLarge, "Soubor je větší než 1 GB, to je nad limitem.");
             _access = Marshal.AllocHGlobal(Marshal.SizeOf<Pdfium.FileAccess>());
             Marshal.StructureToPtr(new Pdfium.FileAccess { Length = (uint)_stream.Length, GetBlock = Marshal.GetFunctionPointerForDelegate(_read) }, _access, false);
             lock (Pdfium.Gate)
@@ -33,7 +34,7 @@ internal sealed class PdfFile : IDisposable
                 if (_document == 0) throw Failure(Pdfium.FPDF_GetLastError());
                 PageCount = Pdfium.FPDF_GetPageCount(_document);
                 // Checked before the caller plans one name per page.
-                if (PageCount > MaxPages) throw new PdfException(PdfErrorCode.TooLarge, $"PDF má {PageCount} stran, limit je {MaxPages}.");
+                if (PageCount > PdfLimits.MaxPages) throw new PdfException(PdfErrorCode.TooLarge, $"PDF má {PageCount} stran, limit je {PdfLimits.MaxPages}.");
                 // Form fields are drawn by the form environment. Version 1 without callbacks: no actions or scripts run.
                 _formInfo = Marshal.AllocHGlobal(512);
                 Marshal.Copy(new byte[512], 0, _formInfo, 512);
@@ -46,19 +47,29 @@ internal sealed class PdfFile : IDisposable
         catch { Dispose(); throw; }
     }
 
-    /// <summary>Renders one page on white paper as a complete 24-bit BMP file in memory, the input of ImageProcessing.</summary>
-    public byte[] RenderBmp(int index, int dpi)
+    /// <summary>Pixel size of a page; fails for a page over the ImageProcessing limits before anything is allocated.</summary>
+    internal (int Width, int Height) PixelSize(int index, int dpi)
     {
         lock (Pdfium.Gate)
         {
+            ObjectDisposedException.ThrowIf(_document == 0, this);
             if (Pdfium.FPDF_GetPageSizeByIndexF(_document, index, out Pdfium.SizeF size) == 0 || !(size.Width > 0 && size.Height > 0))
                 throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
-            // The size is checked before anything is allocated.
-            double exactWidth = Math.Round(size.Width * dpi / 72d), exactHeight = Math.Round(size.Height * dpi / 72d);
-            if (exactWidth > ImageProcessingLimits.DefaultMaxDimension || exactHeight > ImageProcessingLimits.DefaultMaxDimension ||
-                exactWidth * exactHeight > ImageProcessingLimits.DefaultMaxPixels)
-                throw new PdfException(PdfErrorCode.TooLarge, $"Stránka {index + 1} by měla {exactWidth:0} × {exactHeight:0} px, to je nad limitem. Snižte DPI.");
-            int width = Math.Max(1, (int)exactWidth), height = Math.Max(1, (int)exactHeight), stride = (width * 3 + 3) & ~3;
+            double width = Math.Round(size.Width * dpi / 72d), height = Math.Round(size.Height * dpi / 72d);
+            if (width > ImageProcessingLimits.DefaultMaxDimension || height > ImageProcessingLimits.DefaultMaxDimension ||
+                width * height > ImageProcessingLimits.DefaultMaxPixels)
+                throw new PdfException(PdfErrorCode.TooLarge, $"Stránka {index + 1} by měla {width:0} × {height:0} px, to je nad limitem. Snižte DPI.");
+            return (Math.Max(1, (int)width), Math.Max(1, (int)height));
+        }
+    }
+
+    /// <summary>Renders one page on white paper as a complete 24-bit BMP file in memory, the input of ImageProcessing.</summary>
+    internal byte[] RenderBmp(int index, int dpi)
+    {
+        lock (Pdfium.Gate)
+        {
+            var (width, height) = PixelSize(index, dpi);
+            int stride = (width * 3 + 3) & ~3;
             byte[] bmp = GC.AllocateUninitializedArray<byte>(checked(HeaderBytes + stride * height), pinned: true);
             WriteHeader(bmp, width, height, dpi);
             nint page = Pdfium.FPDF_LoadPage(_document, index), bitmap = 0;
@@ -111,7 +122,7 @@ internal sealed class PdfFile : IDisposable
 
     private static PdfException Failure(uint error) => error switch
     {
-        2 => new(PdfErrorCode.File, "Soubor nelze přečíst."),
+        2 => new(PdfErrorCode.Read, "Soubor nelze přečíst."),
         4 => new(PdfErrorCode.Password, "PDF je chráněné heslem. Scribe hesla nepodporuje."),
         5 => new(PdfErrorCode.UnsupportedSecurity, "PDF používá nepodporované zabezpečení."),
         _ => new(PdfErrorCode.NotPdf, "Soubor není platné PDF nebo je poškozený."),

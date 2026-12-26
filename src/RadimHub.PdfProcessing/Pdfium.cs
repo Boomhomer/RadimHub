@@ -1,15 +1,11 @@
 using System.Runtime.InteropServices;
 
-namespace RadimHub.PdfEngine.Probe;
+// pdfium.dll is never looked up in the current directory or PATH.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
 
-internal enum PdfErrorCode { NotPdf, Password, UnsupportedSecurity, File, Page, TooLarge }
+namespace RadimHub.PdfProcessing;
 
-internal sealed class PdfException(PdfErrorCode code, string message) : Exception(message)
-{
-    public PdfErrorCode Code { get; } = code;
-}
-
-/// <summary>The few PDFium functions the probe needs. PDFium is not thread-safe: every call goes through <see cref="Gate"/>.</summary>
+/// <summary>The few PDFium functions the library needs. PDFium is not thread-safe: every call goes through <see cref="Gate"/>.</summary>
 internal static class Pdfium
 {
     private const string Library = "pdfium";

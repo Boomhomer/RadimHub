@@ -165,6 +165,8 @@ Provádí cloudové vlákno projektu RadimHUB (změna 25. 12. 2026); kontroly, k
 
 ### Kontroly na Windows
 
+Provedeno 26. 12. 2026 se sondou `RadimHub.PdfEngine.Probe`, kterou v PDF-B nahradil projekt `RadimHub.PdfProcessing.Tests`.
+
 Agent na PC, z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, bez zásahu do `artifacts/current/`:
 
 1. `dotnet run --project tests/RadimHub.PdfEngine.Probe -c Release -- verify artifacts/scribe-pdf-a`
@@ -208,6 +210,25 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 **Hotovo, když** testy na Windows projdou a tři štítky dají stejný výsledek jako v PDF-A. Verze, CHANGELOG, registrace v Shellu a PDF-C nejsou součástí. Merge až na zvláštní pokyn.
 
 **Kde:** v cloudovém vlákně na větvi `claude/project-thread-7fbvyk`, výjimka je v AGENTS.md. Závěrečný test proběhne na Radimově Windows.
+
+#### Výsledek PDF-B (26. 12. 2026)
+
+Knihovna `src/RadimHub.PdfProcessing` má dvě veřejné části. `PdfDocument` otevře PDF a zná počet stránek, `PdfBatch.RunAsync` převede dávku, hlásí průběh a vrátí výsledek každého souboru. Zrušení je běžný výsledek, ne výjimka, a stránky rozpracované v tu chvíli se ještě dokončí. V paměti jsou nejvýše dvě stránky, stránka nad 40 Mpx vždy jen jedna. Sonda PDF-A je odstraněna, její kontroly a umělá PDF převzal projekt `tests/RadimHub.PdfProcessing.Tests`. ImageProcessing ani aplikace se nezměnily.
+
+| Kontrola | Pod Wine | Windows |
+| --- | --- | --- |
+| `verify`, 17 kontrol ([záznam](evidence/scribe-pdf-a/pdf-b-verify-wine.log)): 12 z PDF-A, nově průběh, zrušení před začátkem, chyby čtení a zápisu, cesta nad 260 znaků, DPI a kvalita | PASS | NOT RUN |
+| 100 PDF, 300 stran | PASS, 8,8 s (sonda asi 20 s), špička 265 MiB | NOT RUN |
+| 1 800 poškozených kopií tří PDF | PASS, bez pádu | NOT RUN |
+| 3 skutečné štítky | PASS, obrázky bajtově shodné se sondou | NOT RUN |
+| Sestavení celého `RadimHub.slnx` | PASS, bez varování (na Linuxu) | NOT RUN |
+
+**Kontroly na Windows** z kořene repozitáře na větvi `claude/project-thread-7fbvyk`, bez zásahu do `artifacts/current/`:
+
+1. `dotnet build RadimHub.slnx -c Release` bez chyb a varování.
+2. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- verify artifacts/scribe-pdf-b` vypíše `VŠE PASS`, návratový kód 0. Zapsat čas a špičku paměti dávky.
+3. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- fuzz tests/RadimHub.PdfProcessing.Tests/Fixtures/stitek.pdf 1000 600` skončí textem „bez pádu“.
+4. `dotnet run --project tests/RadimHub.PdfProcessing.Tests -c Release -- convert artifacts/scribe-pdf-b artifacts/scribe-pdf-a/vstup` převede tři štítky. Obrázky porovnat pomocí `Get-FileHash` s výstupem PDF-A na stejném PC, mají být shodné.
 
 ## 7. Testování a review
 
@@ -267,8 +288,9 @@ Dávka trvala déle než pod Wine (asi 21 s), příčina se nezkoumala. Hodnoty 
 | PDF-A na skutečném Windows, umělá PDF | PASS 26. 12. 2026 |
 | PDF-A na skutečném Windows, převod 3 štítků od Radima | PASS 26. 12. 2026 |
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
-| PDF-B | ROZPRACOVÁNO, schváleno 26. 12. 2026 |
+| PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
+| PDF-B na skutečném Windows | NOT RUN |
 | PDF-C | NOT STARTED, neschváleno |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** dokončit PDF-B podle [zadání](#zadání-pdf-b-schváleno-26-12-2026).
+**Další krok:** kontroly PDF-B na Windows podle [výsledku](#výsledek-pdf-b-26-12-2026), potom Radim rozhodne o sloučení a o PDF-C.
