@@ -39,17 +39,18 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private readonly CanvasPanel _canvas = new() { Name = "MemoirCanvas", AutoScroll = true, TabStop = false };
     private readonly Label _heading = new() { Name = "MemoirHeading", UseMnemonic = false, Font = new Font("Segoe UI", 24f, FontStyle.Bold), Visible = false };
     private readonly Label _date = new() { Name = "MemoirPageDate", UseMnemonic = false, Visible = false };
-    private readonly QuietButton _append = new() { Name = "MemoirAppend", Text = "Pište…", Icon = MemoirIcon.Plus, LeftAligned = true, AccessibleName = "Přidat text na konec stránky", Visible = false };
+    private readonly QuietButton _append = new() { Name = "MemoirAppend", Text = "Pište, nebo znakem / vložte seznam, checklist či lístek", Icon = MemoirIcon.Plus, LeftAligned = true, AccessibleName = "Přidat text na konec stránky", Visible = false };
     private readonly Panel _dropLine = new() { Name = "MemoirDropLine", Visible = false, Enabled = false };
     private readonly Label _hint = new() { Name = "MemoirHint", AutoSize = true, UseMnemonic = false };
     private readonly QuietButton _addText = new() { Name = "MemoirAddText", Text = "Text", Icon = MemoirIcon.Text, AccessibleName = "Přidat text" };
     private readonly QuietButton _addSticky = new() { Name = "MemoirAddSticky", Text = "Lístek", Icon = MemoirIcon.Sticky, AccessibleName = "Přidat barevný lístek" };
+    private readonly QuietButton _addChecklist = new() { Name = "MemoirAddChecklist", Text = "Checklist", Icon = MemoirIcon.Check, AccessibleName = "Přidat checklist" };
     private readonly QuietButton _gridButton = new() { Name = "MemoirGrid", Text = "Mřížka", Icon = MemoirIcon.Grid, AccessibleName = "Přichytávat k mřížce", AccessibleRole = AccessibleRole.CheckButton };
     private readonly FloatingBar _boardBar;
     private readonly ContextMenuStrip _notebookMenu = new() { Name = "MemoirNotebookContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _pageMenu = new() { Name = "MemoirPageContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _noteMenu = new() { Name = "MemoirNoteContext", ShowImageMargin = false };
-    private readonly ContextMenuStrip _insertMenu = new() { Name = "MemoirInsertContext", ShowImageMargin = false };
+    private readonly ContextMenuStrip _insertMenu = new() { Name = "MemoirInsertContext" };
     private readonly ContextMenuStrip _results = new() { Name = "MemoirResults", ShowImageMargin = false, ShowItemToolTips = true };
     private readonly WorkspaceBackdrop _backdrop;
     private readonly List<NoteBlock> _blocks = [];
@@ -75,12 +76,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _offerCopy = offerCopy ?? OfferCopy;
         _session = session;
         _ownsSession = ownsSession;
-        _boardBar = new FloatingBar([_addText, _addSticky], [_gridButton]) { Name = "MemoirBoardBar", AccessibleName = "Vkládání na nástěnku", Visible = false };
+        _boardBar = new FloatingBar([_addText, _addChecklist, _addSticky], [_gridButton]) { Name = "MemoirBoardBar", AccessibleName = "Vkládání na nástěnku", Visible = false };
 
         _nav.Controls.AddRange([_searchField, _tree, _addPage, _addNotebook]);
         _header.Controls.AddRange([_toggleNav, _path, _status, _modePage, _modeBoard, _pageMenuButton, _leaveFocus]);
         _canvas.Controls.AddRange([_heading, _date, _append, _hint, _dropLine]);
-        _stage.Controls.AddRange([_boardBar, _canvas]);
+        BuildFormatBar();
+        _stage.Controls.AddRange([_formatBar, _boardBar, _canvas]);
         Controls.AddRange([_nav, _header, _notice, _stage]);
         _append.TabIndex = 10_000; // after every note
 
@@ -92,12 +94,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             (_addPage, "Nová stránka v tomto bloku. Podstránku vytvoříte pravým tlačítkem na tématu."), (_addNotebook, "Nový poznámkový blok"),
             (_toggleNav, "Skrýt nebo zobrazit navigaci"), (_modePage, "Poznámky pod sebou"), (_modeBoard, "Poznámky volně na ploše"),
             (_pageMenuButton, "Možnosti stránky a soustředěný režim"), (_leaveFocus, "Zpět na celé ovládání (Esc)"),
-            (_addText, "Přidat text"), (_addSticky, "Přidat barevný lístek"), (_gridButton, "Přichytávat posun a velikost k mřížce"),
+            (_addText, "Přidat text"), (_addChecklist, "Přidat checklist"), (_addSticky, "Přidat barevný lístek"), (_gridButton, "Přichytávat posun a velikost k mřížce"),
             (_searchField.Box, "Hledat v názvech a textu poznámek (Enter)")
         }) _tips.SetToolTip(control, tip);
 
         BuildTreeMenus();
         BuildNoteMenus();
+        BuildInsertMenu();
         Wire();
         _session.Attach(this);
         MemoirLayout layout = _session.Layout.Load();
@@ -157,6 +160,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _leaveFocus.Click += (_, _) => SetFocusMode(false);
         _append.Click += (_, _) => AddNote(NoteKind.Text);
         _addText.Click += (_, _) => AddNote(NoteKind.Text);
+        _addChecklist.Click += (_, _) => AddNote(NoteKind.Checklist);
         _addSticky.Click += (_, _) => AddNote(NoteKind.Sticky);
         _gridButton.Click += (_, _) => SetGrid(!_grid);
         _searchField.Box.KeyDown += (_, e) =>
@@ -167,7 +171,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _heading.DoubleClick += (_, _) => RenamePage(_page);
         _canvas.MouseDown += (_, _) => _canvas.Focus();
         _canvas.Paint += PaintCanvas;
-        _canvas.Scroll += (_, _) => _canvas.Invalidate();
+        _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); };
         _canvas.ClientSizeChanged += (_, _) => { if (Flowing) PlaceBlocks(); };
         _canvas.HandleCreated += (_, _) => BeginInvoke(PlaceBlocks); // the height of the text is known only now
         _header.Paint += (_, e) => { if (_page is not null && !Flowing) DrawEdge(e.Graphics, new(0, _header.Height - 1), new(_header.Width, _header.Height - 1)); };
@@ -200,6 +204,10 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
                 SetFocusMode(false);
                 SetNavigation(true);
                 SearchBox.Focus(); SearchBox.SelectAll();
+                return true;
+            case Keys.Control | Keys.Z or Keys.Control | Keys.Y or Keys.Control | Keys.Shift | Keys.Z:
+                if (SearchBox.Focused) return false;
+                RunHistory(undo: keys == (Keys.Control | Keys.Z));
                 return true;
             case Keys.F11: SetFocusMode(!_focusMode); return true;
             case Keys.Escape when _focusMode: SetFocusMode(false); return true;
@@ -279,6 +287,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         Size bar = _boardBar.Arrange();
         _boardBar.SetBounds((_stage.Width - bar.Width) / 2, _stage.Height - bar.Height - Px(20), bar.Width, bar.Height);
         _header.Invalidate();
+        UpdateFormatBar();
     }
 
     internal void SetNavigation(bool visible)
@@ -295,7 +304,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         if (_focusMode == on || on && _page is null) return;
         _focusMode = on;
         PerformLayout();
-        if (_active is { IsDisposed: false } block) block.Editor.Focus();
+        if (_active is { IsDisposed: false } block) block.FocusContent();
         else if (on) _canvas.Focus();
     }
 
@@ -313,7 +322,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _addNotebook.Enabled = editable;
         _addPage.Enabled = editable && Document.Notebooks.Count > 0;
         _pageMenuButton.Enabled = open;
-        _addText.Enabled = _addSticky.Enabled = _append.Enabled = _modePage.Enabled = _modeBoard.Enabled = editable && open;
+        _addText.Enabled = _addChecklist.Enabled = _addSticky.Enabled = _append.Enabled = _modePage.Enabled = _modeBoard.Enabled = editable && open;
         _modePage.Active = open && Flowing;
         _modeBoard.Active = open && !Flowing;
         _modePage.AccessibleDescription = _modePage.Active ? "Vybráno" : null;
@@ -435,7 +444,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         OpenPage(place.Page);
         if (_blocks.FirstOrDefault(block => block.Note == note) is not { } block) return;
         BringIntoView(block);
-        block.Editor.Focus();
+        block.FocusContent();
     }
 
     /// <summary>Opens the hit's page and selects the found text in its note.</summary>
@@ -444,8 +453,14 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         if (hit.Page is null) SelectNotebook(hit.Notebook); else OpenPage(hit.Page);
         if (hit.Note is null || _blocks.FirstOrDefault(block => block.Note == hit.Note) is not { } block) return;
         BringIntoView(block);
-        block.Editor.Focus();
+        block.FocusContent();
         string query = SearchBox.Text.Trim();
+        if (block.List is { } list)
+        {
+            int row = block.Note.Items!.FindIndex(item => CultureInfo.InvariantCulture.CompareInfo.IndexOf(item.Text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+            if (row >= 0) list.Select(row);
+            return;
+        }
         int index = CultureInfo.InvariantCulture.CompareInfo.IndexOf(block.Editor.Text.AsSpan(), query.AsSpan(),
             CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace, out int length);
         if (index >= 0) { block.Editor.Select(index, length); block.Editor.ScrollToCaret(); }
@@ -509,6 +524,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         foreach (QuietButton button in new[] { _addPage, _addNotebook }) button.ApplyPalette(_palette, _palette.Nav);
         foreach (QuietButton button in new[] { _toggleNav, _modePage, _modeBoard, _pageMenuButton, _leaveFocus, _append }) button.ApplyPalette(_palette, _palette.Page);
         _boardBar.ApplyPalette(_palette);
+        ThemeInsertMenu();
         _path.ApplyPalette(_palette);
         foreach (Label label in new[] { _heading, _date, _hint, _status }) label.BackColor = _palette.Page;
         _heading.ForeColor = _palette.Text;
@@ -527,10 +543,11 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         }
         _backdrop.ApplyTheme(dark);
         foreach (NoteBlock block in _blocks) block.ApplyTheme(dark);
+        ThemeFormatBar();
         Invalidate(true);
     }
 
-    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _insertMenu, _results];
+    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _insertMenu, _results, .. FormatMenus];
 
     private static Bitmap Swatch(Color color)
     {
@@ -554,6 +571,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             _backdrop.Dispose();
             _tips.Dispose();
             foreach (ToolStripMenuItem item in ((ToolStripMenuItem)_noteMenu.Items["MemoirNoteColor"]!).DropDownItems) item.Image?.Dispose();
+            foreach (ContextMenuStrip menu in new[] { _insertMenu, _colorMenu, _highlightMenu }) foreach (ToolStripItem item in menu.Items) item.Image?.Dispose();
             foreach (ContextMenuStrip menu in Menus) menu.Dispose();
         }
         base.Dispose(disposing);

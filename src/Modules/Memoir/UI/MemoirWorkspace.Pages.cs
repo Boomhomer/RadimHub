@@ -210,6 +210,9 @@ internal sealed partial class MemoirWorkspace
         _notebookMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _menuNotebook is null;
 
         _pageMenu.Items.AddRange([
+            Item("MemoirUndo", "Zpět", () => RunHistory(undo: true), "Ctrl+Z"),
+            Item("MemoirRedo", "Znovu", () => RunHistory(undo: false), "Ctrl+Y"),
+            new ToolStripSeparator() { Name = "MemoirHistoryEnd" },
             Item("MemoirNewSubpage", "Nová podstránka…", () => { if (_menuPage is { } page) NewPage(NotebookOf(page), TopicOf(page)); }),
             Item("MemoirRenamePage", "Přejmenovat stránku…", () => RenamePage(_menuPage), "F2"),
             new ToolStripSeparator(),
@@ -232,6 +235,10 @@ internal sealed partial class MemoirWorkspace
         MemoirNotebook notebook = NotebookOf(page)!;
         bool editable = !ReadOnlyNow, topic = page.ParentId is null;
         foreach (ToolStripItem item in _pageMenu.Items) item.Enabled = editable;
+        // The history belongs to the open page only.
+        foreach (string name in new[] { "MemoirUndo", "MemoirRedo", "MemoirHistoryEnd" }) _pageMenu.Items[name]!.Visible = page == _page;
+        _pageMenu.Items["MemoirUndo"]!.Enabled = editable && _session.History(page).CanUndo;
+        _pageMenu.Items["MemoirRedo"]!.Enabled = editable && _session.History(page).CanRedo;
         _pageMenu.Items["MemoirPageUp"]!.Enabled = editable && Neighbour(notebook, page, -1) is not null;
         _pageMenu.Items["MemoirPageDown"]!.Enabled = editable && Neighbour(notebook, page, 1) is not null;
         _pageMenu.Items["MemoirPromotePage"]!.Visible = !topic;

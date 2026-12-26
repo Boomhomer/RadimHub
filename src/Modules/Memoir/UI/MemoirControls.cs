@@ -25,6 +25,20 @@ internal class QuietButton : FluentButton
     public bool Underlined { get; init; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool LeftAligned { get; init; }
+    /// <summary>A small arrow after the text: the button opens a list.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Drop { get; init; }
+    /// <summary>The style of the text itself (the B, I and U buttons).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public FontStyle Style { get; init; }
+    /// <summary>A colour shown by the button: a line below the letter, or its background.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color? Mark { get; set { if (field != value) { field = value; Invalidate(); } } }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool MarkBehind { get; init; }
+    /// <summary>A click leaves the focus, and with it the selected text, in the editor.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool KeepsFocus { get; init { field = value; if (value) { SetStyle(ControlStyles.Selectable, false); TabStop = false; } } }
 
     public void ApplyPalette(MemoirPalette palette, Color back)
     {
@@ -42,7 +56,7 @@ internal class QuietButton : FluentButton
     {
         using var bold = new Font(Font, FontStyle.Bold);
         int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(Text, Underlined ? bold : Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-        return text + (Icon == MemoirIcon.None ? 0 : Px(16) + (text > 0 ? Px(6) : 0)) + (Underlined ? Px(4) : Px(16));
+        return text + (Icon == MemoirIcon.None ? 0 : Px(16) + (text > 0 ? Px(6) : 0)) + (Underlined ? Px(4) : Px(16)) + (Drop ? Px(15) : 0);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -54,11 +68,19 @@ internal class QuietButton : FluentButton
         var box = new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f);
         if (filled) using (GraphicsPath path = MemoirIcons.Rounded(box, Px(6))) using (var fill = new SolidBrush(_palette.Selected)) g.FillPath(fill, path);
         Color ink = !Enabled ? _palette.Faint : filled ? _palette.SelectedText : Active || Hovered ? _palette.Text : _palette.Muted;
-        using var bold = Underlined && Active ? new Font(Font, FontStyle.Bold) : null;
+        using var bold = Underlined && Active ? new Font(Font, FontStyle.Bold) : Style != FontStyle.Regular ? new Font(Font, Style) : null;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         int icon = Icon == MemoirIcon.None ? 0 : Px(16), gap = icon > 0 && Text.Length > 0 ? Px(6) : 0;
         int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, bold ?? Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width; // with an ellipsis it would measure the shortened text
-        int x = LeftAligned ? Px(8) : Math.Max(0, (Width - icon - gap - text) / 2);
+        int x = LeftAligned ? Px(8) : Math.Max(0, (Width - icon - gap - text - (Drop ? Px(15) : 0)) / 2);
+        if (Mark is { } mark)
+            using (var fill = new SolidBrush(mark))
+            {
+                if (MarkBehind) g.FillRectangle(fill, x - Px(4), Height / 2f - Px(9), text + Px(8), Px(18));
+                else g.FillRectangle(fill, x - Px(1), Height / 2f + Px(8), text + Px(2), Px(3));
+            }
+        if (Mark is not null || Style != FontStyle.Regular) ink = Enabled ? _palette.Text : _palette.Faint;
+        if (Drop) MemoirIcons.Draw(g, MemoirIcon.ChevronDown, new RectangleF(Width - Px(19), (Height - Px(11)) / 2f, Px(11), Px(11)), _palette.Muted);
         MemoirIcons.Draw(g, Icon, new RectangleF(x, (Height - icon) / 2f, icon, icon), ink);
         if (text > 0) TextRenderer.DrawText(g, Text, bold ?? Font, new Rectangle(x + icon + gap, 0, Math.Max(1, Width - x - icon - gap), Height), ink, flags);
         if (Underlined && Active) using (var line = new SolidBrush(_palette.Accent)) g.FillRectangle(line, 0, Height - Px(2), Width, Px(2));
@@ -187,6 +209,7 @@ internal sealed class FloatingBar : Control
 {
     private MemoirPalette _palette = MemoirPalette.For(true);
     private readonly QuietButton[][] _groups;
+    public IEnumerable<QuietButton> Buttons => _groups.SelectMany(group => group);
 
     public FloatingBar(params QuietButton[][] groups)
     {
@@ -247,6 +270,17 @@ internal sealed class MemoirMenuRenderer(MemoirPalette palette) : ToolStripProfe
     {
         e.TextColor = !e.Item.Enabled ? palette.Faint : e.Item.Selected ? palette.SelectedText : palette.Text;
         base.OnRenderItemText(e);
+    }
+
+    /// <summary>The tick of the current choice; a colour swatch keeps the frame around it.</summary>
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        if (e.Item.Image is not null) { base.OnRenderItemCheck(e); return; }
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle box = e.ImageRectangle;
+        float unit = Math.Min(box.Width, box.Height) / 16f;
+        using var pen = new Pen(palette.Accent, 2 * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        e.Graphics.DrawLines(pen, [new PointF(box.X + 3.5f * unit, box.Y + 8.5f * unit), new PointF(box.X + 6.5f * unit, box.Y + 11.5f * unit), new PointF(box.X + 12.5f * unit, box.Y + 4.5f * unit)]);
     }
 
     protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)

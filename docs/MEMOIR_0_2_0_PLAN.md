@@ -228,8 +228,8 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 |---|---|
 | Rozsah, testy a akceptace | Schváleno 25. 12. 2026, makety a tři úrovně 26. 12. 2026 |
 | Blok A: schéma 2, payload 2, převod | Hotovo 26. 12. 2026 |
-| Blok B: strom, režimy, řazení, mřížka, soustředěný režim | Hotovo 26. 12. 2026, vzhled čeká na schválení Radimem |
-| Blok C: formátování, checklist, vkládání, historie | NOT STARTED |
+| Blok B: strom, režimy, řazení, mřížka, soustředěný režim | Hotovo 26. 12. 2026, vzhled Radim schválil |
+| Blok C: formátování, checklist, vkládání, historie | Hotovo 26. 12. 2026 |
 | Blok D: Domů, zálohy, závěrečné ověření, kandidát | NOT STARTED |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -253,4 +253,17 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92. Do `main` se n
 - Ověření (Release, bez varování): `RadimHub.Tests --memoir` 29 PASS, 0 FAIL, z toho 5 testů `MEM-EW-B` a pořízení snímků. Vizuálně zkontrolováno světlo/tma, okno 1296 × 900 a 840 × 600. Snímky vytvoří `--memoir --screenshots <složka>`.
 - NOT RUN: 150 % DPI a ruční ověření podle S10. Obojí patří do bloku D.
 
-**Další krok:** Radim posoudí snímky bloku B. Teprve potom blok C, na začátku oprava přebarvování textu a Undo.
+### Blok C
+
+- Formátování jde přes TOM, rozhraní vestavěné v RichEditu (`RichText.cs`). Každý příkaz mění jen svou vlastnost a je jedním krokem Zpět. Změna motivu přebarví text na místě, poznámku neoznačí jako změněnou a Undo nechá být.
+- Pevná paleta: 6 barev textu a 5 zvýraznění, každá má světlou i tmavou podobu (`MemoirInk`). Barvy mimo paletu, tedy i ty uložené staršími verzemi, se zobrazí jako běžný text.
+- Lišta u označeného textu nebere fokus: úroveň, velikost, B/I/U, barva, zvýraznění, odrážky, číslování, zarovnání. Úrovně mají i zkratky Ctrl+1, Ctrl+2 a Ctrl+0. Na Domů lišta není, zkratky tam fungují.
+- Odkaz `http/https` otevře Ctrl+klik. V textu není nijak vyznačený, ruka se ukáže až se stisknutým Ctrl.
+- Checklist (`ChecklistView`): Enter přidá položku, mezerník zaškrtne vybraný řádek, při psaní Ctrl+mezerník; Alt+šipka nebo tažení za políčko řadí. Prázdná položka se po opuštění zahodí. Domů pracuje se stejnými položkami.
+- `/` na prázdném řádku a tlačítko plus nabízejí text, nadpis, podnadpis, odrážky, číslování, checklist a lístek.
+- Historie stránky (`MemoirHistory`): Ctrl+Z, Ctrl+Y nebo Ctrl+Shift+Z a nabídka stránky. Drží pořadí všech změn, nejvýš 200 kroků, do ukončení aplikace. Dokud je editor otevřený, vrací psaní po krocích; po odchodu ze stránky nebo zavření záložky vrátí souvislé psaní najednou. Připnutí a přepnutí režimu do historie nepatří.
+- Smazání poznámky se už neptá, protože ho lze vrátit. Mazání stránek a bloků se ptá dál.
+- Ověření (Release, bez varování): `RadimHub.Tests --memoir` 37 PASS, 0 FAIL, z toho 8 nových testů `MEM-EW-C`. Vizuálně zkontrolována stránka, nástěnka, checklist, lišta a všechny nabídky ve světlém a tmavém motivu, stránka i v minimálním okně.
+- NOT RUN: 150 % DPI, vysoký kontrast, čtečka obrazovky a ruční ověření podle S10.
+
+**Další krok:** blok D: Domů s checklistem, zálohy včetně automatických, ruční ověření podle S10, kandidát a závěrečný report. Vzdálený `main` se mezitím posunul za základ větve; před závěrečnou regresí ho se souhlasem Radima převzít.

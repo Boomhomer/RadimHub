@@ -298,13 +298,9 @@ internal static partial class RadimNexusTests
         f.Workspace.ApplyTheme(true); UiEvents();
         Check(!f.Workspace.Dirty, "Theme change marked notes changed");
 
-        // Deleting a note with text asks first.
-        f.ConfirmAnswer = false;
+        // Deleting a note does not ask, it can be taken back.
         f.Workspace.DeleteNote(stickyAgain);
-        Check(f.Workspace.Blocks.Count == 2, "Refused note delete removed it");
-        f.ConfirmAnswer = true;
-        f.Workspace.DeleteNote(stickyAgain);
-        Check(f.Workspace.Blocks.Count == 1 && f.Workspace.CurrentPage.Notes.Count == 1, "Note delete");
+        Check(f.Confirmations.Count == 0 && f.Workspace.Blocks.Count == 1 && f.Workspace.CurrentPage.Notes.Count == 1, "Note delete");
         // Paste inserts text only.
         Clipboard.SetText("vložený text");
         again.Editor.Select(again.Editor.TextLength, 0);

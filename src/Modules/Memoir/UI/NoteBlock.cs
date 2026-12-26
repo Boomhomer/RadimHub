@@ -18,6 +18,19 @@ internal sealed class NoteEditor : RichTextBox
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<bool>? PassWheel { get; set; }
     public event Action<Point>? MenuRequested;
+    /// <summary>Ctrl+click on an http or https address.</summary>
+    public event Action<Uri>? LinkChosen;
+
+    /// <summary>The address under a point of the editor.</summary>
+    internal Uri? LinkAt(Point point)
+    {
+        int index = GetCharIndexFromPosition(point);
+        Point at = GetPositionFromCharIndex(index);
+        // The nearest character is reported for an empty place as well.
+        return point.Y < at.Y || point.Y > at.Y + 2 * Font.Height || point.X < at.X - Font.Height || point.X > at.X + Font.Height ? null : RichText.LinkAt(Text, index);
+    }
+
+    private static Point Place(nint lParam) => new((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
 
     [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, ref Point lParam);
@@ -37,10 +50,22 @@ internal sealed class NoteEditor : RichTextBox
             m.Result = 0;
             return;
         }
+        if (m.Msg == 0x201 && ModifierKeys == Keys.Control && LinkAt(Place(m.LParam)) is { } link) // WM_LBUTTONDOWN
+        {
+            LinkChosen?.Invoke(link);
+            m.Result = 0;
+            return;
+        }
+        if (m.Msg == 0x20 && ModifierKeys == Keys.Control && LinkAt(PointToClient(MousePosition)) is not null) // WM_SETCURSOR
+        {
+            Cursor.Current = Cursors.Hand;
+            m.Result = 1;
+            return;
+        }
         if (m.Msg == 0x7B && MenuRequested is not null) // WM_CONTEXTMENU: −1 is the keyboard
         {
             Point caret = GetPositionFromCharIndex(SelectionStart);
-            MenuRequested(m.LParam == -1 ? new(caret.X, caret.Y + Font.Height) : PointToClient(new((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF))));
+            MenuRequested(m.LParam == -1 ? new(caret.X, caret.Y + Font.Height) : PointToClient(Place(m.LParam)));
             m.Result = 0;
             return;
         }
@@ -60,6 +85,7 @@ internal sealed class NoteBlock : Control
     internal const int Header = 34, Gutter = 56;
     private const int Corner = 16, Strip = 4, PinWidth = 18, Slack = 4;
     private readonly TextBox _title = new() { Name = "NoteTitle", BorderStyle = BorderStyle.None, PlaceholderText = "Nadpis", MaxLength = MemoirDocument.MaxName };
+    private readonly Label _count = new() { Name = "NoteCount", AutoSize = true, UseMnemonic = false, Visible = false };
     private readonly ToolTip _tips;
     private MemoirPalette _palette = MemoirPalette.For(true);
     private bool _loading, _dragging, _resizing, _reordering, _measuring, _titleWanted, _titleVisible = true;
@@ -89,19 +115,43 @@ internal sealed class NoteBlock : Control
         _title.AccessibleName = "Nadpis poznámky";
         MenuButton = new NoteHandle { CanDrag = true, Name = "NoteMenu", Icon = MemoirIcon.Grip, AccessibleName = "Možnosti poznámky", TabStop = true, Visible = false };
         InsertButton = new QuietButton { Name = "NoteInsert", Icon = MemoirIcon.Plus, AccessibleName = "Vložit poznámku pod tuto", TabStop = true, Visible = false };
-        Controls.AddRange([_title, Editor, MenuButton, InsertButton]);
+        Format = new RichText(Editor);
+        if (note.Kind == NoteKind.Checklist)
+        {
+            List = new ChecklistView(note) { Font = Editor.Font };
+            List.Edited += (before, typed) => { if (before is not null) ItemsEdited?.Invoke(this, before, typed); Edited(); };
+            List.HeightChanged += () => { if (Look == NoteLook.Page && !_measuring) HeightChanged?.Invoke(this); };
+            List.RowShown += row => CaretShown?.Invoke(this, List.Top + row.Top, List.Top + row.Bottom);
+            foreach (Control part in new Control[] { List, List.Box })
+            {
+                part.GotFocus += (_, _) => { Activated?.Invoke(this); UpdateHover(); };
+                part.LostFocus += (_, _) => UpdateHover();
+                part.MouseEnter += (_, _) => UpdateHover();
+                part.MouseLeave += (_, _) => UpdateHover();
+            }
+        }
+        Controls.AddRange([_count, _title, (Control?)List ?? Editor, MenuButton, InsertButton]);
         _tips.SetToolTip(MenuButton, "Tažením přesunete, kliknutím otevřete možnosti");
         _tips.SetToolTip(InsertButton, "Vložit poznámku pod tuto");
         Load();
-        Editor.TextChanged += (_, _) => Edited();
+        Editor.TextChanged += (_, _) => { if (!_loading) { TextEdited?.Invoke(this); Edited(); } };
+        Editor.LostFocus += (_, _) => Format.EndTyping();
+        Editor.LinkChosen += uri => LinkChosen?.Invoke(uri);
+        Editor.KeyPress += (_, e) =>
+        {
+            if (e.KeyChar != '/' || SlashTyped is null || Editor.ReadOnly || !OnEmptyLine) return;
+            e.Handled = true;
+            Editor.SelectedText = "/";
+            SlashTyped(this);
+        };
         Editor.ContentsResized += (_, e) =>
         {
             if (_contentHeight == e.NewRectangle.Height) return;
             _contentHeight = e.NewRectangle.Height;
             if (Look == NoteLook.Page && !_measuring) HeightChanged?.Invoke(this);
         };
-        _title.TextChanged += (_, _) => { Edited(); TitleVisibility(); };
-        _title.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Down) { Editor.Focus(); e.SuppressKeyPress = true; } };
+        _title.TextChanged += (_, _) => { if (!_loading) TitleEdited?.Invoke(this); Edited(); TitleVisibility(); };
+        _title.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Down) { FocusContent(); e.SuppressKeyPress = true; } };
         _title.LostFocus += (_, _) => { if (_title.TextLength == 0 && _titleWanted) { _titleWanted = false; TitleVisibility(); } };
         Editor.KeyDown += EditorKeyDown;
         foreach (Control child in new Control[] { Editor, _title, MenuButton, InsertButton })
@@ -128,8 +178,11 @@ internal sealed class NoteBlock : Control
     public bool ReadOnly
     {
         get => _title.ReadOnly;
-        // A checklist's text follows its items; the text editor only shows it and must never edit it on its own.
-        set { Editor.ReadOnly = value || Note.Kind == NoteKind.Checklist; _title.ReadOnly = value; MenuButton.CanDrag = !value && Look != NoteLook.Home; }
+        set
+        {
+            Editor.ReadOnly = value;
+            if (List is not null) List.ReadOnly = value; _title.ReadOnly = value; MenuButton.CanDrag = !value && Look != NoteLook.Home;
+        }
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -141,6 +194,7 @@ internal sealed class NoteBlock : Control
             if (field == value) return;
             field = value;
             MenuButton.CanDrag = value != NoteLook.Home && !ReadOnly;
+            if (List is not null) List.Scrolls = value != NoteLook.Page;
             MenuButton.Icon = value == NoteLook.Home ? MemoirIcon.Dots : MemoirIcon.Grip;
             ApplyColors();
             UpdateHover();
@@ -149,7 +203,15 @@ internal sealed class NoteBlock : Control
         }
     }
 
+    /// <summary>The text of the note; a checklist never shows it.</summary>
     public NoteEditor Editor { get; }
+    public RichText Format { get; }
+    /// <summary>The items of a checklist, null for a text.</summary>
+    public ChecklistView? List { get; }
+    /// <summary>The content the editor was loaded with: the state at the beginning of its undo history.</summary>
+    public string BaseRtf { get; private set; } = "";
+    /// <summary>The same content as the editor itself writes it.</summary>
+    public string LoadedRtf { get; private set; } = "";
     public NoteHandle MenuButton { get; }
     public QuietButton InsertButton { get; }
     internal TextBox TitleBox => _title;
@@ -158,6 +220,14 @@ internal sealed class NoteBlock : Control
     /// <summary>The board's grid: corrects the bounds while the block is moved (false) or resized (true).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<Rectangle, bool, Rectangle>? Snap { get; set; }
+    /// <summary>The text, the title or the items changed; the note still holds the previous text and title.</summary>
+    public event Action<NoteBlock>? TextEdited, TitleEdited;
+    public event Action<NoteBlock, List<MemoirItem>, Guid?>? ItemsEdited;
+    /// <summary>A slash was written on an empty line.</summary>
+    public event Action<NoteBlock>? SlashTyped;
+    public event Action<Uri>? LinkChosen;
+    /// <summary>The keyboard moved to this height of a checklist (from, to).</summary>
+    public event Action<NoteBlock, int, int>? CaretShown;
     /// <summary>Content, placement or size changed: the workspace schedules a save.</summary>
     public event Action<NoteBlock>? Changed;
     /// <summary>The user finished moving or resizing the block (device bounds relative to the canvas).</summary>
@@ -174,12 +244,44 @@ internal sealed class NoteBlock : Control
     private bool Sticky => Note.Kind == NoteKind.Sticky;
     private bool TitleShown => _title.TextLength > 0 || _titleWanted;
 
+    /// <summary>Puts the keyboard into the text or the items.</summary>
+    public void FocusContent() { if (List is not null) List.Activate(); else Editor.Focus(); }
+
+    /// <summary>The caret stands on a line without any text.</summary>
+    internal bool OnEmptyLine
+    {
+        get
+        {
+            string text = Editor.Text;
+            int caret = Editor.SelectionStart;
+            return Editor.SelectionLength == 0 && (caret == 0 || text[caret - 1] == '\n') && (caret >= text.Length || text[caret] == '\n');
+        }
+    }
+
+    /// <summary>One step of the editor's own history; its colours may come from the other theme.</summary>
+    internal void RunNative(bool undo)
+    {
+        if (undo) Editor.Undo(); else Editor.Redo();
+        Repaint();
+        Edited();
+    }
+
+    private void Repaint()
+    {
+        bool loading = _loading;
+        _loading = true;
+        try { Format.Repaint(_palette); }
+        finally { _loading = loading; }
+    }
+
     private void Load()
     {
         _loading = true;
         try
         {
             _title.Text = Note.Title ?? "";
+            BaseRtf = Note.Rtf;
+            if (List is not null) { List.Relayout(); Remember(); return; }
             if (Note.Rtf.Length > 0)
             {
                 try { Editor.Rtf = Note.Rtf; }
@@ -203,7 +305,17 @@ internal sealed class NoteBlock : Control
     /// </summary>
     public void Reload()
     {
-        if (ContentDirty || (Note.Rtf == _loadedRtf && Note.Text == _loadedText && Note.Title == _loadedTitle)) { Invalidate(); return; }
+        if (ContentDirty) { Invalidate(); return; }
+        if (Note.Rtf == _loadedRtf && (List is not null || Note.Text == _loadedText))
+        {
+            // A title alone never touches the text and its undo history.
+            if (Note.Title != _loadedTitle) { _loading = true; _title.Text = Note.Title ?? ""; _loading = false; UpdateAccessibleName(); }
+            List?.Relayout();
+            UpdateCount();
+            Remember();
+            Invalidate();
+            return;
+        }
         Load();
         ApplyColors();
     }
@@ -213,6 +325,7 @@ internal sealed class NoteBlock : Control
         if (_loading) return;
         ContentDirty = true;
         UpdateAccessibleName();
+        UpdateCount();
         Changed?.Invoke(this);
     }
 
@@ -224,7 +337,7 @@ internal sealed class NoteBlock : Control
     {
         if (!ContentDirty) return;
         Note.Title = string.IsNullOrWhiteSpace(_title.Text) ? null : _title.Text.Trim();
-        if (Note.Kind != NoteKind.Checklist)
+        if (List is null)
         {
             Note.Rtf = Editor.Rtf ?? "";
             Note.Text = Editor.Text;
@@ -259,32 +372,25 @@ internal sealed class NoteBlock : Control
     private Color Surface => Look == NoteLook.Page ? _palette.Page : Sticky ? _palette.Paper(Note.Color) : _palette.Card;
 
     /// <summary>
-    /// Applies the theme or sticky colour. The text itself is recoloured only when its colour really differs (another theme or
-    /// newly loaded text), without marking the note changed; a changed surface or look alone keeps the undo history.
+    /// Applies the theme or sticky colour. The text is repainted only for another theme or newly loaded text; it keeps its own
+    /// colours, its undo history and is not marked changed.
     /// </summary>
     private void ApplyColors()
     {
         Color surface = Surface;
         BackColor = Editor.BackColor = _title.BackColor = surface;
         _title.ForeColor = _palette.Text;
+        _count.BackColor = surface; _count.ForeColor = _palette.Muted;
+        List?.ApplyPalette(_palette, surface);
         MenuButton.ApplyPalette(_palette, surface);
         InsertButton.ApplyPalette(_palette, surface);
         NativeTheme.Apply(Editor, _palette.Dark);
-        if (_textColor != _palette.Text)
+        if (_textColor != _palette.Text && List is null)
         {
-            bool loading = _loading;
-            _loading = true;
-            try
-            {
-                int start = Editor.SelectionStart, length = Editor.SelectionLength;
-                Editor.ForeColor = _palette.Text;
-                Editor.SelectAll();
-                Editor.SelectionColor = _palette.Text;
-                Editor.Select(start, length);
-                Editor.ClearUndo();
-                _textColor = _palette.Text;
-            }
-            finally { _loading = loading; }
+            bool loaded = _textColor.IsEmpty;
+            Repaint();
+            _textColor = _palette.Text;
+            if (loaded) LoadedRtf = Editor.Rtf ?? "";
         }
         Invalidate();
     }
@@ -292,18 +398,13 @@ internal sealed class NoteBlock : Control
     public void ToggleStyle(FontStyle style)
     {
         if (Editor.ReadOnly) return;
-        Font current = Editor.SelectionFont ?? Editor.Font;
-        FontStyle next = current.Style.HasFlag(style) ? current.Style & ~style : current.Style | style;
-        Editor.SelectionFont = new Font(current.FontFamily, current.Size, next);
-        Edited();
+        Format.Toggle(style);
     }
 
     public void ToggleBullet()
     {
         if (Editor.ReadOnly) return;
-        Editor.SelectionBullet = !Editor.SelectionBullet;
-        Editor.BulletIndent = Px(14);
-        Edited();
+        Format.ToggleList(RichText.Bullets);
     }
 
     private void EditorKeyDown(object? sender, KeyEventArgs e)
@@ -318,7 +419,9 @@ internal sealed class NoteBlock : Control
         if (!e.Control || e.Alt || Editor.ReadOnly) return;
         FontStyle? style = e.KeyCode switch { Keys.B => FontStyle.Bold, Keys.I => FontStyle.Italic, Keys.U => FontStyle.Underline, _ => null };
         if (style is { } chosen && !e.Shift) { ToggleStyle(chosen); e.SuppressKeyPress = true; return; }
-        if (e.KeyCode == Keys.L && e.Shift) { ToggleBullet(); e.SuppressKeyPress = true; }
+        if (e.KeyCode == Keys.L && e.Shift) { ToggleBullet(); e.SuppressKeyPress = true; return; }
+        TextLevel? level = e.KeyCode switch { Keys.D1 or Keys.NumPad1 => TextLevel.Heading, Keys.D2 or Keys.NumPad2 => TextLevel.Subheading, Keys.D0 or Keys.NumPad0 => TextLevel.Text, _ => null };
+        if (level is { } wanted && !e.Shift) { Format.SetLevel(wanted); e.SuppressKeyPress = true; }
     }
 
     // ---- Layout ----------------------------------------------------------------------------------------------------
@@ -331,6 +434,7 @@ internal sealed class NoteBlock : Control
     public int PageHeight(int width)
     {
         var (left, top, right, bottom) = Insets;
+        if (List is not null) return top + TitleSpace + List.ContentHeight(Math.Max(Px(60), width - left - right)) + bottom;
         _measuring = true;
         try
         {
@@ -345,6 +449,18 @@ internal sealed class NoteBlock : Control
     private int TitleSpace => TitleShown ? _title.PreferredHeight + Px(Look == NoteLook.Page ? 4 : 3) : 0;
     private int EditorHeight => Math.Max(Editor.Font.Height, _contentHeight) + Px(Slack);
 
+    /// <summary>The number of finished items stands behind the title; a checklist without one shows it in its last row.</summary>
+    private void UpdateCount()
+    {
+        if (List is null) return;
+        _count.Text = List.Count;
+        List.ShowsCount = !TitleShown;
+        _count.Visible = TitleShown && _count.Text != "0 z 0";
+        int text = TextRenderer.MeasureText(_title.Text.Length > 0 ? _title.Text : _title.PlaceholderText, _title.Font).Width;
+        _count.Location = new(Math.Max(_title.Left, Math.Min(_title.Left + text + Px(4), _title.Right - _count.Width)), _title.Top + (_title.Height - _count.Height) / 2 + Px(1));
+        _count.BringToFront();
+    }
+
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
@@ -354,8 +470,9 @@ internal sealed class NoteBlock : Control
         if (Look == NoteLook.Page)
         {
             _title.SetBounds(left, top, Math.Max(Px(20), Width - left - right - pin), _title.PreferredHeight);
-            Editor.SetBounds(left, y, Math.Max(Px(20), Width - left - right - (TitleShown ? 0 : pin)), Math.Max(Px(16), Height - y - bottom));
-            Editor.ScrollToTop();
+            Content.SetBounds(left, y, Math.Max(Px(20), Width - left - right - (TitleShown ? 0 : pin)), Math.Max(Px(16), Height - y - bottom));
+            if (List is null) Editor.ScrollToTop();
+            UpdateCount();
             InsertButton.SetBounds(0, Math.Max(0, top - Px(2)), button, Px(26));
             MenuButton.SetBounds(button + Px(2), Math.Max(0, top - Px(2)), button, Px(26));
             return;
@@ -363,8 +480,11 @@ internal sealed class NoteBlock : Control
         int reserved = button + Px(6) + pin;
         MenuButton.SetBounds(Width - button - Px(6), Px(7), button, button);
         _title.SetBounds(left, top, Math.Max(Px(20), Width - left - reserved - Px(4)), _title.PreferredHeight);
-        Editor.SetBounds(left, y, Math.Max(Px(20), Width - left - (TitleShown ? right : reserved + Px(4))), Math.Max(Px(20), Height - y - bottom));
+        Content.SetBounds(left, y, Math.Max(Px(20), Width - left - (TitleShown ? right : reserved + Px(4))), Math.Max(Px(20), Height - y - bottom));
+        UpdateCount();
     }
+
+    private Control Content => (Control?)List ?? Editor;
 
     /// <summary>The note's buttons show on Home always, elsewhere only under the pointer or with the focus inside.</summary>
     private void UpdateHover()
@@ -418,7 +538,7 @@ internal sealed class NoteBlock : Control
         if (e.Button != MouseButtons.Left || Look != NoteLook.Board) return;
         bool corner = CornerBounds.Contains(e.Location);
         if (corner || e.Y < Px(Header)) BeginPress(PointToScreen(e.Location), corner);
-        else Editor.Focus();
+        else FocusContent();
         Capture = _dragging || _resizing;
     }
 
@@ -511,6 +631,7 @@ internal sealed class NoteBlock : Control
     {
         Font editor = Editor.Font, title = _title.Font;
         base.Dispose(disposing);
+        if (disposing && List is not null) Editor.Dispose();
         if (disposing) { editor.Dispose(); title.Dispose(); }
     }
 }

@@ -70,7 +70,14 @@ internal sealed partial class MemoirWorkspace
     {
         var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid };
         block.ApplyTheme(_dark);
-        block.Changed += _ => MarkDirty(_page);
+        _session.Track(block);
+        block.Changed += _ => { MarkDirty(_page); UpdateFormatBar(); };
+        block.SlashTyped += SlashMenu;
+        block.LinkChosen += OpenLink;
+        block.CaretShown += (shown, top, bottom) => { if (Flowing && !_placing) ScrollTo(shown.Top + top, shown.Top + bottom); };
+        block.Editor.MouseUp += (_, _) => { if (IsHandleCreated) BeginInvoke(UpdateFormatBar); };
+        block.Editor.GotFocus += (_, _) => UpdateFormatBar();
+        block.Editor.LostFocus += (_, _) => UpdateFormatBar();
         block.Placed += BlockPlaced;
         block.Activated += activated => { _active = activated; if (!Flowing) activated.BringToFront(); };
         block.HeightChanged += _ => { if (!_placing && Flowing) PlaceBlocks(); };
@@ -79,8 +86,8 @@ internal sealed partial class MemoirWorkspace
         block.MenuButton.Click += (_, _) => ShowNoteMenu(block, block.MenuButton, new Point(0, block.MenuButton.Height));
         block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowNoteMenu(block, block, e.Location); };
         block.Editor.MenuRequested += point => ShowNoteMenu(block, block.Editor, point);
-        block.InsertButton.Click += (_, _) => { _insertAfter = block; _insertMenu.Show(block.InsertButton, new Point(0, block.InsertButton.Height)); };
-        block.Editor.SelectionChanged += (_, _) => KeepCaretVisible(block);
+        block.InsertButton.Click += (_, _) => { _slash = null; _insertAfter = block; _insertMenu.Show(block.InsertButton, new Point(0, block.InsertButton.Height)); };
+        block.Editor.SelectionChanged += (_, _) => { KeepCaretVisible(block); UpdateFormatBar(); };
         _blocks.Insert(index, block);
         _canvas.Controls.Add(block);
         block.BringToFront();
@@ -152,10 +159,15 @@ internal sealed partial class MemoirWorkspace
         if (ReadOnlyNow) { PlaceBlocks(); return; }
         Point scroll = _canvas.AutoScrollPosition;
         MemoirNote note = block.Note;
+        (int, int, int, int) before = (note.X, note.Y, note.Width, note.Height);
         note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
         note.Y = Math.Clamp(Logical(block.Top - scroll.Y), 0, MemoirDocument.MaxPosition);
         note.Width = Math.Clamp(Logical(block.Width), MemoirDocument.MinWidth, MemoirDocument.MaxSize);
         note.Height = Math.Clamp(Logical(block.Height), MemoirDocument.MinHeight, MemoirDocument.MaxSize);
+        (int, int, int, int) after = (note.X, note.Y, note.Width, note.Height);
+        MemoirPage page = _page!;
+        bool Place((int, int, int, int) place) { (note.X, note.Y, note.Width, note.Height) = place; return page.Notes.Contains(note); }
+        if (before != after) Record(note, () => Place(before), () => Place(after));
         UpdateExtent();
     }
 
@@ -216,7 +228,7 @@ internal sealed partial class MemoirWorkspace
     // ---- Notes -----------------------------------------------------------------------------------------------------
 
     /// <summary>Adds a note at the end, or on a page right below <paramref name="after"/>. It gets a free place on the board too.</summary>
-    internal NoteBlock? AddNote(NoteKind kind, NoteBlock? after = null)
+    internal NoteBlock? AddNote(NoteKind kind, NoteBlock? after = null, InsertKind shape = InsertKind.Text, NoteBlock? replace = null)
     {
         if (_page is not { } page || ReadOnlyNow) return null;
         Point scroll = _canvas.AutoScrollPosition;
@@ -225,15 +237,40 @@ internal sealed partial class MemoirWorkspace
         {
             Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
             X = Logical(-scroll.X) + 24 + step, Y = Logical(-scroll.Y) + 24 + step,
+            Items = kind == NoteKind.Checklist ? [] : null,
             Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
         };
         if (Flowing) PlaceBelow(note, page);
         int index = after is null ? _blocks.Count : _blocks.IndexOf(after) + 1;
+        MemoirNote? replaced = replace?.Note;
+        if (replaced is not null)
+        {
+            // The new note takes the place of the empty one, on the board too.
+            index = page.Notes.IndexOf(replaced);
+            (note.X, note.Y) = (replaced.X, replaced.Y);
+            replace!.Commit();
+            page.Notes.RemoveAt(index);
+            DropBlock(replace);
+        }
         page.Notes.Insert(index, note);
         NoteBlock block = AddBlock(note, index);
+        if (shape is not (InsertKind.Text or InsertKind.Checklist or InsertKind.Sticky))
+            _session.History(page).Quietly(() => { Shape(block, shape); block.Commit(); });
+        Record(note, () =>
+        {
+            if (!page.Notes.Remove(note)) return false;
+            if (replaced is not null) page.Notes.Insert(Math.Min(index, page.Notes.Count), replaced);
+            return true;
+        }, () =>
+        {
+            if (replaced is not null) page.Notes.Remove(replaced);
+            page.Notes.Insert(Math.Min(index, page.Notes.Count), note);
+            return true;
+        });
         UpdatePageTitle();
         PlaceBlocks();
-        block.Editor.Focus();
+        // The first item of a new checklist belongs to adding it.
+        _session.History(page).Quietly(block.FocusContent);
         KeepCaretVisible(block);
         MarkDirty(page);
         return block;
@@ -250,20 +287,29 @@ internal sealed partial class MemoirWorkspace
     {
         if (_page is not { } page || ReadOnlyNow) return;
         block.Commit();
-        bool content = block.Note.Text.Trim().Length > 0 || block.Note.Title is not null;
-        if (content && !Confirm("Odstranit tuto poznámku i s jejím textem?\n\nTuto akci nelze vrátit.")) return;
+        MemoirNote note = block.Note;
+        int index = page.Notes.IndexOf(note);
+        page.Notes.RemoveAt(index);
+        Record(note, () => { page.Notes.Insert(Math.Min(index, page.Notes.Count), note); return true; }, () => page.Notes.Remove(note));
         RemoveBlock(block);
+        _canvas.Focus(); // Ctrl+Z brings the note back
         // A pinned note leaves Home with it; the Home board refreshes now.
         MarkDirty(page, others: true);
+    }
+
+    private void DropBlock(NoteBlock block)
+    {
+        _blocks.Remove(block);
+        _canvas.Controls.Remove(block);
+        if (_active == block) _active = null;
+        if (_formatted == block) _formatted = null;
+        block.Dispose();
     }
 
     private void RemoveBlock(NoteBlock block)
     {
         _page!.Notes.Remove(block.Note);
-        _blocks.Remove(block);
-        _canvas.Controls.Remove(block);
-        if (_active == block) _active = null;
-        block.Dispose();
+        DropBlock(block);
         UpdatePageTitle();
         PlaceBlocks();
     }
@@ -276,6 +322,9 @@ internal sealed partial class MemoirWorkspace
         if (current < 0 || index == current || index < 0 || index >= _blocks.Count) return false;
         _blocks.RemoveAt(current); _blocks.Insert(index, block);
         page.Notes.RemoveAt(current); page.Notes.Insert(index, block.Note);
+        MemoirNote note = block.Note;
+        bool Order(int place) { if (!page.Notes.Remove(note)) return false; page.Notes.Insert(Math.Min(place, page.Notes.Count), note); return true; }
+        Record(note, () => Order(current), () => Order(index));
         for (int i = 0; i < _blocks.Count; i++) _blocks[i].TabIndex = i;
         PlaceBlocks();
         if (Flowing) ScrollTo(block.Top, Math.Min(block.Bottom, block.Top + _canvas.ClientSize.Height / 2));
@@ -315,10 +364,31 @@ internal sealed partial class MemoirWorkspace
                 Kind = note.Kind, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color, X = note.X, Y = note.Y, Width = note.Width, Height = note.Height,
                 Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Text = item.Text, Done = item.Done })] : null
             };
-        else RemoveBlock(block);
+        int from = page.Notes.IndexOf(block.Note);
+        (int X, int Y) origin = (note.X, note.Y);
+        if (!copy) RemoveBlock(block);
         var place = new Rectangle(note.X, note.Y, note.Width, note.Height);
         if (target.Notes.Any(other => place.IntersectsWith(new(other.X, other.Y, other.Width, other.Height)))) PlaceBelow(note, target);
         target.Notes.Add(note);
+        (int X, int Y) arrival = (note.X, note.Y);
+        if (copy)
+        {
+            CommitBlocks();
+            _session.History(target).Record(note, () => target.Notes.Remove(note), () => { target.Notes.Add(note); return true; });
+        }
+        else Record(note, () =>
+        {
+            if (!target.Notes.Remove(note)) return false;
+            (note.X, note.Y) = origin;
+            page.Notes.Insert(Math.Min(from, page.Notes.Count), note);
+            return true;
+        }, () =>
+        {
+            if (NotebookOf(target) is null || !page.Notes.Remove(note)) return false;
+            (note.X, note.Y) = arrival;
+            target.Notes.Add(note);
+            return true;
+        }, target);
         if (target == page) { AddBlock(note, _blocks.Count); PlaceBlocks(); }
         if (!copy) MarkDirty(page);
         MarkDirty(target, others: true);
@@ -328,7 +398,12 @@ internal sealed partial class MemoirWorkspace
     internal void SetColor(NoteBlock block, string key)
     {
         if (block.Note.Kind != NoteKind.Sticky || block.Note.Color == key || ReadOnlyNow) return;
-        block.Note.Color = key;
+        MemoirNote note = block.Note;
+        string? before = note.Color;
+        MemoirPage? page = _page;
+        bool Paint(string? color) { note.Color = color; return page!.Notes.Contains(note); }
+        note.Color = key;
+        Record(note, () => Paint(before), () => Paint(key));
         block.ApplyTheme(_dark);
         MarkDirty(_page, others: block.Note.Pinned);
     }
@@ -358,7 +433,7 @@ internal sealed partial class MemoirWorkspace
             down = Item("MemoirNoteDown", "Posunout dolů", () => On(block => MoveNote(block, _blocks.IndexOf(block) + 1)), "Alt+Shift+↓"),
             move = new("Přesunout na stránku") { Name = "MemoirNoteMove" }, copy = new("Kopírovat na stránku") { Name = "MemoirNoteCopy" };
         _noteMenu.Items.AddRange([pin, title, colors, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
-            Item("MemoirDeleteNote", "Odstranit poznámku…", () => On(DeleteNote))]);
+            Item("MemoirDeleteNote", "Odstranit poznámku", () => On(DeleteNote))]);
         _noteMenu.Opening += (_, e) =>
         {
             if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow) { e.Cancel = true; return; }
@@ -372,10 +447,6 @@ internal sealed partial class MemoirWorkspace
             FillTargets(move, target => SendNote(block, target, copy: false), includeCurrent: false);
             FillTargets(copy, target => SendNote(block, target, copy: true), includeCurrent: true);
         };
-        _insertMenu.Items.AddRange([
-            Item("MemoirInsertText", "Text", () => AddNote(NoteKind.Text, _insertAfter)),
-            Item("MemoirInsertSticky", "Lístek", () => AddNote(NoteKind.Sticky, _insertAfter))]);
-        _insertMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _page is null;
     }
 
     private void ShowNoteMenu(NoteBlock block, Control owner, Point point)
@@ -414,7 +485,7 @@ internal sealed partial class MemoirWorkspace
         _hint.Text = Document.Notebooks.Count == 0
             ? "Zatím tu nejsou žádné poznámkové bloky.\nVytvořte první tlačítkem „+ Blok“ vlevo dole."
             : _page is null ? "Blok nemá žádnou stránku.\nPřidejte ji tlačítkem „+ Nová stránka“ vlevo dole."
-            : "Prázdná nástěnka.\nPřidejte text nebo lístek z lišty dole.";
+            : "Prázdná nástěnka.\nPřidejte text, checklist nebo lístek z lišty dole.";
         _hint.Visible = _page is null || !Flowing && _page.Notes.Count == 0;
         _hint.Location = new(Px(24), Px(24));
         UpdateDate();
