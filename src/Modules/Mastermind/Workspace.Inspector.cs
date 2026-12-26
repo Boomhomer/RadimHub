@@ -198,6 +198,8 @@ internal sealed partial class Workspace
         field.Dock = DockStyle.Fill;
         if (string.IsNullOrEmpty(field.AccessibleName)) field.AccessibleName = label;
         field.Margin = new(0, 2, 0, 3);
+        // Při změně výběru z kódu nakreslí Windows zavřené pole samy jako řádek seznamu.
+        if (field is FluentComboBox combo) combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
         var name = new FieldLabel(field as ComboBox) { Text = label, TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Margin = new(0, 2, 4, 3) };
         grid.Controls.Add(name);
         grid.Controls.Add(field);
@@ -853,8 +855,7 @@ internal sealed partial class Workspace
     }
 
     /// <summary>
-    /// Položky mění, jen když se liší. Při změně výběru z kódu Windows nakreslí zavřené pole samy jako řádek seznamu,
-    /// proto se potom překreslí.
+    /// Položky mění, jen když se liší; zavřené pole se po jejich výměně musí celé překreslit.
     /// </summary>
     private static void Fill(FluentComboBox combo, string[] items, int index)
     {

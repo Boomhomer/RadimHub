@@ -529,10 +529,10 @@ internal static class MastermindDocumentTests
     });
 
     /// <summary>Žádný řádek inspektoru nezakrývá jiný a nic nepřečnívá přes okraj svého panelu.</summary>
-    private static void InspectorFits(Workspace w)
+    private static void InspectorFits(Workspace w, int sections = 8)
     {
         var grids = Children(w).OfType<TableLayoutPanel>().Where(g => g.Visible && g.ColumnCount == 2).ToArray();
-        Check(grids.Length >= 8, "Inspektor není vidět");
+        Check(grids.Length >= sections, "Inspektor není vidět");
         foreach (var grid in grids)
         {
             var cells = grid.Controls.Cast<Control>().Where(c => c.Visible).ToArray();
@@ -655,6 +655,29 @@ internal static class MastermindDocumentTests
         Application.DoEvents();
         InspectorFits(module);
         Shoot(module, "editor-v-okne");
+        void Call(string method, params object[] arguments)
+        {
+            typeof(Workspace).GetMethod(method, Hidden)!.Invoke(module, arguments);
+            Application.DoEvents();
+        }
+        var map = Topics("Kořen", 4);
+        map = map.ToggleRelation(map.Nodes[1].Id, map.Nodes[2].Id);
+        module.LoadMap(map, null, false);
+        Call("SelectNodes", new[] { new[] { map.Nodes[1].Id, map.Nodes[2].Id } });
+        InspectorFits(module, 5);
+        Shoot(module, "inspektor-vyber");
+        Call("CreateGraphic", GraphicKind.Boundary, false);
+        InspectorFits(module, 1);
+        Shoot(module, "inspektor-objekt");
+        Call("SelectRelation", map.Relations.Single());
+        InspectorFits(module, 1);
+        Shoot(module, "inspektor-vztah");
+        Call("SelectNodes", new[] { Array.Empty<Guid>() });
+        InspectorFits(module, 1);
+        Shoot(module, "inspektor-platno");
+        Call("SelectNodes", new[] { new[] { map.Nodes[1].Id } });
+        InspectorFits(module);
+        module.DiscardForAppClose();
     });
 
     public static void Backup() => InFolder(root =>
