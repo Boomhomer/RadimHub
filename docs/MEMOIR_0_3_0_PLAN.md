@@ -1,13 +1,14 @@
-# Memoir 0.3.0: chytřejší checklist, výběr více poznámek a zoom nástěnky (návrh)
+# Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky (návrh)
 
-**Stav 26. 12. 2026: návrh ke schválení.** Schválené je číslo verze a trojice témat ([ROADMAP](ROADMAP.md)). Podrobný rozsah, testy a akceptace schválené nejsou, kód nevznikl.
+**Stav 26. 12. 2026: návrh ke schválení.** Schválené je číslo verze a témata checklist, výběr a zoom ([ROADMAP](ROADMAP.md)). Levý panel přibyl z Radimovy připomínky k vydané 0.2.0 (26. 12. 2026). Podrobný rozsah, testy a akceptace schválené nejsou, kód nevznikl.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vychází ze čtení kódu na `main` 3df9952, kde je ještě 0.2.0.
 
-**Makety:** [design/memoir-030](design/memoir-030). Navazují na vzhled 0.2.0, nic stávajícího nepřesouvají.
+**Makety:** [design/memoir-030](design/memoir-030). Navazují na vzhled 0.2.0, přesouvají se jen tlačítka v levém panelu.
 
 ## P1. Záměr
 
+- Nový blok, stránku a podstránku chci přidat tam, kde se objeví. Prázdný Memoir mi má říct, čím začít.
 - Nákupní nebo balicí seznam používám opakovaně. Hotové položky mi nemají překážet a příště chci začít od čistého seznamu.
 - Na nástěnce mám kolem dvaceti poznámek. Chci je urovnat najednou, ne po jedné.
 - Větší nástěnka se nevejde na obrazovku. Chci ji vidět celou a přiblížit si část.
@@ -39,6 +40,21 @@ Jeden uživatel, Windows 11, desítky poznámek na stránku a checklisty do něk
 - Psaní, posun, velikost, mřížka i zarovnání fungují při každém měřítku. Stránka a Domů zůstávají na 100 %.
 - Zoom se pamatuje pro každou stránku. Uložené polohy a velikosti se zoomem nemění.
 
+### 4. Levý panel a prázdný Memoir
+
+Dnes jsou „Nová stránka“ a „Blok“ dole pod stromem, blok až druhý, ačkoli je v hierarchii výš, a v prázdném Memoiru je jako jediný aktivní.
+
+- Obě tlačítka dole zmizí. Každé **+** je u toho, do čeho přidává:
+  - nadpis **Bloky** pod hledáním má + pro nový blok,
+  - řádek bloku má + pro novou stránku v tomto bloku, vždy viditelné,
+  - řádek tématu má + pro novou podstránku, viditelné pod myší a u řádku vybraného z klávesnice.
+- Podstránka + nemá, úrovně jsou jen tři. Počet skrytých stránek u sbaleného řádku zůstává, stojí před +.
+- Po přidání se sbalený blok nebo téma rozbalí a nová stránka se otevře. Dotaz na název zůstává jako dnes.
+- **Prázdný Memoir:** uprostřed plochy je krátké vysvětlení a tlačítko **Vytvořit první blok**. Blok dostane první stránku jako dnes a kurzor je rovnou v ní. V panelu je jen „Bloky“ s + a text „Zatím žádný blok.“ Přepínač Stránka a Nástěnka a nabídka stránky se v prázdném Memoiru neukazují.
+- **Blok bez stránek:** stejné místo nabídne tlačítko **Nová stránka**.
+- Příkazy zůstávají i v nabídce pravého tlačítka. Do nabídky bloku přibude „Nový blok…“, aby šlo všechno z klávesnice.
+- V režimu jen pro čtení se + ani tlačítka neukazují.
+
 ### Kam se to ukládá
 
 **Doporučeno:** „Hotové dolů“ a zoom patří do `memoir-layout.json`, kde už je mřížka, navigace a sbalené větve. Je to způsob zobrazení. Formát `memoir.json` (schéma 2) i záloh (payload 2) zůstává, automatické zálohy se nezastaví a soubor otevře i 0.2.1. Cena: po obnově na jiném počítači jsou přepínače vypnuté a zoom 100 %. Žádné poznámky ani odškrtnutí se neztratí.
@@ -49,7 +65,7 @@ Jeden uživatel, Windows 11, desítky poznámek na stránku a checklisty do něk
 
 | Zařazení | Položky |
 |---|---|
-| Nutné pro smysl verze | Hotové dolů, Začít znovu, výběr, společný posun, zarovnání, rozmístění, zoom |
+| Nutné pro smysl verze | Levý panel a prázdný Memoir, Hotové dolů, Začít znovu, výběr, společný posun, zarovnání, rozmístění, zoom |
 | Užitečné, v rozsahu | Hromadné odstranění a přesun na stránku, šipky, Zobrazit vše, zoom pro každou stránku |
 | Mimo rozsah, zůstává v nápadech | Změna barvy více lístků, stejná velikost výběru, kopírování výběru, vodicí čáry při tažení, sbalení hotových položek, minimapa |
 
@@ -59,6 +75,7 @@ Mimo rozsah jsou také obrázky a přílohy (0.4.0), štítky (0.5.0), Calendar 
 
 Řádky ověřit po vydání 0.2.1.
 
+- **Levý panel:** nadpis Bloky je nový řádek mezi hledáním a `MemoirTree`. Tlačítka + ve stromu kreslí `OnDrawNode` a kliknutí rozliší `WndProc` ještě před sbalením řádku. Potřebují vlastní zvýraznění a popisek, protože strom dnes ukazuje popisky jen u dlouhých názvů. Prázdný stav nahradí text `_hint`. `TargetNotebook` přestane být potřeba, cíl určuje řádek.
 - **Checklist:** `ChecklistView` dnes všude používá číslo řádku jako index v `Items`. Zavést jedno mapování řádek na položku (nehotové, přidání, oddělovač, hotové) a používat ho v kreslení, klávesnici, myši, tažení i popisech pro čtečku. Řádek přidání už nemusí být poslední. Prodleva má mít testovací bod, aby testy nečekaly.
 - **Stav zobrazení:** `MemoirLayout` rozšířit o checklisty s „Hotové dolů“ a o zoom podle ID stránky. Držet ho v `MemoirSession`, protože ho mění i Domů, a obě zobrazení po změně obnovit. Při ukládání vynechat neexistující ID a nezapisovat při zmrazení. Přesunutá poznámka si přepínač nechá, kopie ho převezme.
 - **Skupinový krok:** `MemoirHistory` má krok pro jednu poznámku. Skupinová akce bude jeden `Change` nad seznamem poznámek, který uloží stav před a po a poznámky, které na stránce už nejsou, přeskočí. Přesun na jinou stránku znovu použije pravidla `SendNote` a před přesunem zapíše rozepsaný text.
@@ -74,7 +91,7 @@ Mimo rozsah jsou také obrázky a přílohy (0.4.0), štítky (0.5.0), Calendar 
 
 | Blok | Obsah |
 |---|---|
-| A | Chytřejší checklist, stav zobrazení, Memoir i Domů |
+| A | Levý panel a prázdný Memoir, potom chytřejší checklist a stav zobrazení, Memoir i Domů |
 | B | Výběr, společný posun, zarovnání, hromadné akce, historie |
 | C | Zoom a jeho souhra s výběrem, mřížkou a DPI |
 | D | Vizuální kontrola, plná regrese, kandidát, report |
@@ -83,6 +100,7 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## P6. Testy
 
+- **Levý panel:** první blok z prázdného Memoiru, + u nadpisu, bloku a tématu přidá na správné místo, kliknutí na + řádek nesbalí, blok bez stránek, dlouhé názvy, klávesnice, jen pro čtení, smazání posledního bloku vrátí prázdný stav.
 - **Checklist:** zapnout a vypnout beze změny pořadí, odškrtnutí vrátí místo, nová položka, řazení ve skupině, prodleva, Začít znovu a jedno Zpět, obojí na Domů, restart, 0 položek, vše hotovo a 500 položek.
 - **Výběr:** tažení, Ctrl+kliknutí, Ctrl+A, Esc, posun u okraje a s mřížkou, všech osm příkazů lišty, odstranění a přesun na stránku, vždy jedno Zpět a Znovu, rozepsaný text zůstane.
 - **Zoom:** při každém měřítku posun nemění velikost, psaní nemění RTF, přepnutí motivu a režimu, Zobrazit vše, restart.
@@ -94,6 +112,8 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## P7. Akceptace
 
+- [ ] V prázdném Memoiru je hned vidět, čím začít, a jedno tlačítko k tomu vede.
+- [ ] Nový blok, stránka i podstránka se přidávají u svého místa ve stromu, blok je v pořadí první.
 - [ ] „Hotové dolů“ nemění uložené pořadí a funguje stejně v Memoiru i na Domů.
 - [ ] Začít znovu odškrtne vše a jedno Zpět to vrátí.
 - [ ] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
