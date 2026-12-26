@@ -1,5 +1,9 @@
 # Mastermind
 
+## 0.7.2 – 2026-12-26
+
+- **Rychlejší otevření modulu:** okno se rozmístí až po složení všech prvků, ne po každém z nich. V měření se otevření zkrátilo zhruba z 8 na 3,5 sekundy, vzhled se nemění.
+
 ## 0.7.1 – 2026-12-26
 
 - **Oprava nabídek Mapa a Motiv:** nabídky na liště editoru byly prázdné a ukazovaly jen úzký proužek. Teď zobrazí všechny struktury a motivy, rozměry se řídí měřítkem obrazovky a posuvník motivů motivem aplikace.

@@ -1,7 +1,7 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0, téhož dne oprava 0.7.1, obojí sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
+**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0, téhož dne opravy 0.7.1 a 0.7.2, vše sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
 **Základ:** vydaný Mastermind 0.6.2 (`main` `4d0aa1a`), `.mmind` v6.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -606,7 +606,7 @@ Kontrola na Windows 26. 12. 2026 na `3921336` při 100 %. Sloučení a vydání 
 
 ### Oprava pomalého otevření (26. 12. 2026)
 
-Radim hlásil pomalý start Mastermindu a schválil opravu na větvi `feature/mastermind-start`, zatím bez sloučení a vydání. Plná regrese není součástí.
+Radim hlásil pomalý start Mastermindu a schválil opravu na větvi `feature/mastermind-start`, potom i sloučení a vydání jako 0.7.2. Plná regrese není součástí.
 
 - **Příčina:** při skládání okna každý přidaný prvek a každá změna poměru panelů znovu rozmístily celý inspektor. Oprava oříznutých textů při 150 % v 0.7.0 přidala úpravu šířky tlačítek po jednom (`SettleSizes`), sama trvala asi 2,4 s. Počet map ani překlad kódu za běhu na čas podstatný vliv nemají.
 - **Oprava, jen v Mastermindu:** `LayoutHold` pozastaví rozmístění po dobu skládání okna a potom ho provede jednou zevnitř ven. `ApplyPanelLayout` mění poměry panelů najednou.
@@ -622,4 +622,4 @@ Radim hlásil pomalý start Mastermindu a schválil opravu na větvi `feature/ma
 
 Časy jsou z malého měřicího programu nad knihovnami aplikace, ne z celého RadimHubu. NOT RUN: měření v celé aplikaci a s ostrým profilem, porovnání snímků ve světlém motivu. Automatický test rychlosti nepřibyl, časový limit by při zatíženém počítači selhával.
 
-**Další krok:** rozhodnutí Radima o sloučení opravy a vydání 0.7.2. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
+**Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
