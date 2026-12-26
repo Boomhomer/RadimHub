@@ -16,7 +16,6 @@ internal static class PlannedModules
     /// <summary>The single list of placeholders. Delete an entry once the real module is registered.</summary>
     public static IReadOnlyList<PlannedModule> All { get; } =
     [
-        new("PdfConverter", "Scribe", "Konverze a zpracování PDF dokumentů.", HubIcon.Document),
         new("AddressBook", "AddressBook", "Správa kontaktů, osob a organizací.", HubIcon.Contacts),
         new("MyCookbook", "MyCookbook", "Správa receptů a plánování vaření.", HubIcon.Cookbook)
     ];

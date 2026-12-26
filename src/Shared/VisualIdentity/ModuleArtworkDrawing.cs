@@ -61,6 +61,7 @@ internal static class ModuleArtworkDrawing
             case ModuleMotif.Postcard: PostcardArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Gear: GearArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Singularity: SingularityArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Scribe: ScribeArtwork.Paint(g, variant, p); break;
         }
     }
 

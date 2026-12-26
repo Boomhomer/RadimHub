@@ -318,7 +318,32 @@ Mastermind 0.7.0 vzniká souběžně na jiné větvi a může se sloučit dřív
 | PDF-A na skutečném Windows, posouzení Radimem a QR kód telefonem | PASS 26. 12. 2026 |
 | PDF-B, knihovna a testy pod Wine | PASS 26. 12. 2026 |
 | PDF-B na skutečném Windows | PASS 26. 12. 2026 |
-| PDF-C | Schváleno 26. 12. 2026, NOT STARTED |
+| PDF-C, krok 1: data, profily, záloha a obnova | PASS 26. 12. 2026 |
+| PDF-C, krok 2: okno, vzhled a zapojení do Shellu | Hotovo 26. 12. 2026, čeká na posouzení snímků Radimem |
+| PDF-C, krok 3: vizuální kontrola 100 a 150 % DPI, kandidát, regrese, závěrečný report | NOT RUN |
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
-**Další krok:** agent ve VS Code provede PDF-C podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).
+**Další krok:** Radim posoudí snímky okna a rozhodne o změnách mimo schválený seznam. Teprve potom krok 3 podle [zadání](#zadání-pdf-c-schváleno-26-12-2026).
+
+### PDF-C po kroku 2 (26. 12. 2026)
+
+**Testy na Windows, sestavení Release, umělá PDF, izolovaný profil:**
+
+| Test | Výsledek |
+| --- | --- |
+| `--scribe`: data, záloha a obnova, registrace, dávka, zrušení, zavření aplikace, profily, rozložení | PASS 9/9 |
+| `--radimnexus`: Domů a vzhled Shellu, spuštěno samostatně | PASS 51/51 |
+| `--module-design` | PASS 15/15 |
+| `--archivist-backup` | PASS 81/81 |
+| `--settings-composition`, jen 4 testy sestavy Shellu | PASS 4/4 |
+| `--settings-modernization` | 8 PASS, 1 FAIL, nesouvisí |
+
+- Nesouvisející selhání: `SET-D: O aplikaci` čeká 14 komponent, `ChangelogCatalog.Components()` jich má 16. Větev tento soubor ani test nemění.
+- Test tahání záložek (`RN-02.1`) při souběhu s jinými okny selhává, samostatně prochází.
+- `--radimnexus` nespouštět souběžně s jinými testy UI.
+
+**Upravené testy:** karty Domů čekají neaktivní AddressBook a MyCookbook, Scribe mezi nimi už není. Kontrola pořadí skupin odpovídá tomu, že se samotná skupina MyCookbook vejde vedle kalendáře.
+
+**Čeká na souhlas, mimo schválený seznam:** `src/RadimHub.Shell/BackupV2/V2Page.cs` nezná název a popis Scribe, takže ho stránka záloh ukáže jako „Neznámá komponenta“ a „rozsah nedoložen“. Samotná záloha a obnova fungují. Kvůli tomu a pevnému počtu 9 komponent selže kontrola na začátku `ArchivistBackupTests.ArchivistRoundTrip`; zjištěno z kódu, test nebyl spuštěn.
+
+**Neověřeno:** 150 % DPI, vysoký kontrast, ovládání jen klávesnicí, skutečné přetažení myší, skutečné štítky v okně, kompletní regrese. Na jiném počítači je potřeba nové sestavení.

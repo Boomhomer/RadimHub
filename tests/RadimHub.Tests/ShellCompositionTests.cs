@@ -53,7 +53,7 @@ internal static partial class XmlRestorePlanTests
         try
         {
             Assert(host.Available.Select(module => module.Id).SequenceEqual(
-                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "ArchiveTool", "Archivist"]),
+                [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "ArchiveTool", "Archivist", "PdfConverter"]),
                 "The host does not hold the active modules: " + string.Join(",", host.Available.Select(module => module.Id)));
             // The production module migrates v14 under the shared gate with a verified copy in the recovery root.
             shell.OpenModule(ModuleId);

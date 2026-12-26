@@ -17,6 +17,7 @@ internal static partial class ScribeTests
         run("Scribe: profiles and settings survive a restart, invalid and unreadable data is refused", ProfilesAndSettings);
         run("Scribe: profiles and settings respect the shared writer gate", WriterGate);
         run("Scribe: backup and restore (replace, merge, older backup) in an isolated profile", () => { using var ui = new RadimNexusTests.UiContext(); BackupRoundTrip(); });
+        RegisterWindow((name, test) => run(name, () => { using var ui = new RadimNexusTests.UiContext(); test(); }), screenshots);
     }
 
     private static void ProfilesAndSettings()

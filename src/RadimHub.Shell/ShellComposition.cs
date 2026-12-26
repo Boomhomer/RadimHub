@@ -10,6 +10,7 @@ using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir;
+using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
@@ -117,7 +118,8 @@ internal sealed class ShellComposition
         var archiveTool = new ArchiveToolModule(ArchiveTool, RecoveryStartup.LocalRoot(Paths));
         // AR-04: Heritage (ID Archivist). AR-07A: its catalogues are a component of Backup V2, the originals are not.
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist], Paths, Tasks);
+        var scribe = new ScribeModule(Scribe);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -149,7 +151,10 @@ internal sealed class ShellComposition
             new(ArchivistModule.Id, true,
                 "Heritage má rozepsaný záznam, otevřené okno nebo právě pracuje s katalogem. Záznam uložte nebo zahoďte, práci " +
                 "nechte dokončit a obnovu spusťte znovu.",
-                () => Hold(archivist.TryFreezeForRestore()))
+                () => Hold(archivist.TryFreezeForRestore())),
+            new(ScribeModule.Id, true,
+                "Scribe právě převádí PDF. Nechte převod dokončit nebo ho zrušte a obnovu spusťte znovu.",
+                () => Hold(scribe.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
