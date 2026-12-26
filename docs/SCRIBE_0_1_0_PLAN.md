@@ -462,4 +462,4 @@ Radim převedl v kandidátovi vlastní štítky, výsledek označil za v pořád
 
 **Po vydání ověřeno:** Radim potvrdil, že Scribe ve vydané verzi funguje a záloha proběhla.
 
-**Automatické zálohy:** podle kódu plán uložený před vydáním Scribe nezahrnuje. Přidá se zaškrtnutím v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.
+**Automatické zálohy:** Radim potvrdil, že je v nich Scribe zaškrtnutý. Plán uložený před vydáním ho podle kódu sám nezahrne, přidává se v Nastavení › Zálohování › Automatické zálohy a tlačítkem Uložit nastavení.
