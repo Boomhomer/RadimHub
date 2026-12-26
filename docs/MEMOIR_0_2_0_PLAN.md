@@ -1,7 +1,7 @@
 # Memoir 0.2.0 — Editor & Workspace (MEM-EW)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; bloky A až D hotové 26. 12. 2026, čeká na rozhodnutí o sloučení a vydání, viz Stav předání.  
+**Stav:** rozsah, testy a akceptace schváleny 25. 12. 2026; **vydáno 26. 12. 2026 jako Memoir 0.2.0**, viz Stav předání.  
 **Základ:** vydaný Memoir 0.1.1 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
 **Navržená větev:** `feature/memoir-editor-workspace`; pouze existující pracovní kořen.  
 **Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -222,7 +222,7 @@ Mimo rozsah: média/přílohy/tabulky/kreslení (0.3.0), znalostní funkce (0.4.
 
 ## Stav předání
 
-Větev `feature/memoir-editor-workspace`, základ `main` 493af92, naposledy převzatý `main` 11d8a3e (Controls 0.7.0). Do `main` se nic neslučuje.
+Větev `feature/memoir-editor-workspace`, základ `main` 493af92, naposledy převzatý `main` 11d8a3e (Controls 0.7.0). Sloučeno do `main` při vydání 26. 12. 2026.
 
 | Oblast | Stav |
 |---|---|
@@ -231,7 +231,8 @@ Větev `feature/memoir-editor-workspace`, základ `main` 493af92, naposledy pře
 | Blok B: strom, režimy, řazení, mřížka, soustředěný režim | Hotovo 26. 12. 2026, vzhled Radim schválil |
 | Blok C: formátování, checklist, vkládání, historie | Hotovo 26. 12. 2026 |
 | Blok D: Domů, zálohy, závěrečné ověření, kandidát | Hotovo 26. 12. 2026 |
-| Nezávislé review, vydání | NOT RUN |
+| Nezávislé review | NOT RUN |
+| Vydání Memoir 0.2.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
 
 ### Blok A
 
@@ -316,4 +317,4 @@ Testy potřebují volné místo v dočasné složce. Na disku C ho bylo málo a 
 
 **NOT RUN:** skutečný monitor se 150 % (napodobení nezvětší nativní textová pole), vysoký kontrast, čtečka obrazovky, ruční průchod člověkem, nezávislé review, `RadimHub.Tests --ui` a sady jednotlivých modulů s okny (`--archivist`, `--singularity`, `--image-*`, `--pathfinder-*`), výkonnostní testy XmlFeeds. Větev mění v aplikaci jen Memoir.
 
-**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení a vydání. Při vydání zvednout verzi na 0.2.0, doplnit `CHANGELOG.md`, INDEX, ROADMAP a MODULE_VERSIONING a do poznámek uvést obě zjištění výše. Snímky: `artifacts/screenshots/memoir-020-d`.
+**Vydání 26. 12. 2026:** Radim schválil sloučení a vydání. Verze 0.2.0, změny jsou v `CHANGELOG.md` Memoiru. Snímky: `artifacts/screenshots/memoir-020-d`. Další etapa Memoiru zatím není schválená.
