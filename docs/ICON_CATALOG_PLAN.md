@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: návrh ke schválení. Kresby ani kód nezahájeny.**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).**
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.3.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -42,9 +42,9 @@ Další ikony v kódu, každá sada zvlášť: `HubIcon` v Shellu, `UiIcon` v Pa
 | Běžné doplnit | 12 | nakreslit: Záložka, Štítek, Archiv, Tabulka, Kopírovat, Upravit, Export, Import, Tisk, Filtr, Řazení, Více |
 | Text a poznámky | 14 | nakreslit: Nadpis, Tučné, Kurzíva, Podtržení, Barva textu, Zvýraznění, Odrážky, Číslování, zarovnání vlevo, na střed a vpravo, Citace, Pero, Guma |
 | **První dávka celkem** | **116** | 48 hotových, 42 z návrhu, 26 k nakreslení |
-| Vaření a potraviny | odhad 30–35 | druhá dávka: kategorie surovin, recept, hrnec, trouba, teplota, váha, porce, nákupní košík |
+| Vaření a potraviny | 35 | druhá dávka podle [plánu Cookbooku, § 5](COOKBOOK_0_1_0_PLAN.md) |
 
-- Přesný seznam druhé dávky dodá plán modulu Cookbook. Odhad vychází z 27 kategorií surovin v původní aplikaci; podobné kategorie lze sloučit. Dávka musí být hotová před UI Cookbooku a první dávku nezdržuje.
+- Seznam a ID druhé dávky určuje plán Cookbooku. Dávka musí být hotová před UI Cookbooku a první dávku nezdržuje.
 - Barevné vlajky jsou jedna kresba s volbou barvy, ne sedm ikon.
 - Téma, Podtéma, Vztah, Struktura a Minimapa z návrhu lišty zůstanou ikonami Mastermindu. Jinde nemají význam.
 - Kde má návrh jinou kresbu téže věci než 48 stávajících ikon, platí stávající. Kresba pod existujícím ID se nemění.
@@ -79,11 +79,11 @@ Další ikony v kódu, každá sada zvlášť: `HubIcon` v Shellu, `UiIcon` v Pa
 | Blok | Výsledek | Podmínka |
 |---|---|---|
 | IK-A – kresby | přehled 116 ikon ve světlém a tmavém motivu ve velikostech 16, 20 a 32 px; bez kódu | schválení tohoto plánu |
-| IK-B – katalog | tabulka a kreslicí funkce ve sdílených Controls, vygenerované SVG, testy | schválené kresby a samostatný souhlas s kódem |
+| IK-B – katalog | tabulka všech 151 ikon a kreslicí funkce ve sdílených Controls, vygenerované SVG, testy | schváleno 26. 12. 2026, § 9 |
 | IK-C – Mastermind | nová kresba lišty podle návrhu, 48 ikon z katalogu | po sloučení Mastermindu 0.7.0, aby se úpravy nekřížily |
-| IK-D – vaření | druhá dávka: kresby ke schválení, pak doplnění do katalogu | seznam z plánu Cookbooku |
+| IK-D – vaření | kresby druhé dávky; do kódu jdou společně s IK-B | kresby schváleny 26. 12. 2026 |
 
-Memoir 0.3.0 čeká na IK-A a IK-B, Cookbook navíc na IK-D. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
+Memoir 0.3.0 i obrazovky Cookbooku čekají na IK-B. IK-C neblokuje nikoho. Ostatní moduly převezmou ikony až ve svých schválených etapách.
 
 IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `main` samostatně. Navržená verze Controls je 0.7.0 (MINOR). Verze modulů se zvyšuje až s vydáním, které ikony použije.
 
@@ -96,11 +96,70 @@ IK-B mění sdílenou část, proto dostane vlastní větev a sloučí se do `ma
 
 ## 8. K rozhodnutí
 
-1. Schválit rozsah první dávky (116 ikon) a zahájit IK-A, tedy jen kresby.
-2. Po schválení kreseb samostatně rozhodnout o kódu IK-B a o tom, kde vznikne.
+1. ~~Schválit rozsah první dávky (116 ikon) a zahájit IK-A.~~ Schváleno 26. 12. 2026.
+2. ~~Schválit kresby první dávky.~~ Schváleno 26. 12. 2026.
+3. ~~Schválit kresby druhé dávky.~~ Schváleno 26. 12. 2026.
+4. ~~Kód IK-B a kde vznikne.~~ Schváleno 26. 12. 2026: podle § 9, od 26. 12. 2026 v cloudovém vlákně.
+5. Sloučení větve s katalogem do `main` a verze Controls, až bude hotová.
+
+## 9. Zadání IK-B
+
+**Změna 26. 12. 2026:** Radim rozhodl, že katalog vznikne v cloudu souběžně s Memoirem 0.2.0 na PC. Agent na PC ho nezačíná. Větev je `claude/project-thread-60rt3q` místo `feature/icon-catalog`; bod 2 v části Než začneš proto neplatí.
+
+Schváleno: katalog se všemi 151 ikonami ve sdílené knihovně, na vlastní větvi. Průběžný commit a push na tuto větev jsou povolené, sloučení do `main` schvaluje Radim zvlášť.
+
+### Než začneš
+
+1. Přečti `AGENTS.md`, tento plán a [data kreseb](ICON_CATALOG_DATA.md).
+2. Na PC smí běžet jen jeden úkol. Pokud je rozdělaný Mastermind 0.7.0 nebo Memoir 0.2.0, nejdřív ho dokonči nebo bezpečně ulož commitem a pushem na jeho větev. Katalog nespěchá, čeká na něj až Memoir 0.3.0 a obrazovky Cookbooku.
+3. Zkontroluj `git status` a stav vzdáleného `main` a z aktuálního `main` založ větev `feature/icon-catalog`.
+
+### Co udělat
+
+1. **Tabulka** `IconCatalog` v `src/Shared/Controls`: všech 151 ikon z dat beze změny ID, názvů, pořadí vrstev, barev a path data. Položka má ID, název, skupinu, klíčová slova a vrstvy. Přístup: celý seznam a hledání podle ID, které u neznámého ID vrátí `null`. Tabulka je v kódu; aplikace za běhu nečte nic z `docs`.
+2. **Čtení path data pro GDI+**: malý vlastní převod na `GraphicsPath`. Stačí příkazy uvedené v datech, včetně opakování souřadnic bez písmene, úseček po `M`, zkrácených čísel jako `.7.7` a `0-1.4` a eliptických oblouků. Neplatná data vyvolají chybu, nic se tiše nevynechá. Převedené cesty se smějí ukládat do paměti; přístup musí být bezpečný z více vláken a objekty GDI+ se nesmějí hromadit.
+3. **Kreslicí funkce** pro WinForms: ID, obdélník, barva textu, barva podkladu, světlý nebo tmavý motiv, volitelná tloušťka tahu (výchozí 1,5 na mřížce 16). Ikona zůstane čtvercová a vystředěná a stav `Graphics` se po kreslení vrátí. Neznámé ID nakreslí neutrální náhradní ikonu.
+4. **Vysoký kontrast**: jednobarevný režim. Barevné vrstvy mají barvu textu, `paper` i `on` barvu podkladu, takže číslo priority i symbol stavu zůstanou čitelné.
+5. **Volitelná barva** pro ikony bez pevné barvy vrstev, aby šla vlajka kreslit v sedmi barvách z návrhu: `#D93025`, `#E8710A`, `#E0A100`, `#1E8E3E`, `#1A73E8`, `#7B4FD6`, `#8A919C`.
+6. **Přehled a SVG** se generují z tabulky testovacím přepínačem: přehled PNG (světlo, tma, vysoký kontrast; 16, 20 a 32 px při 100 a 150 %) do `artifacts/`, SVG soubory do `docs/evidence/icon-catalog/`.
+
+### Co nedělat
+
+- Neměnit žádný modul, Shell ani VisualIdentity. Mastermind převezme ikony až v IK-C, po sloučení 0.7.0.
+- Nepřekreslovat ikony. Když se kresba vykreslí špatně, zapiš to do Stavu předání a zeptej se Radima.
+- Nepřidávat závislosti; Controls zůstanou bez SkiaSharp.
+- Neměnit formáty dat, neimportovat SVG a nevytvářet výběr ikon v UI.
+- Verzi Controls (navržená 0.7.0) a `CHANGELOG.md` změnit až po schválení sloučení.
+
+### Testy
+
+Nový přepínač `--icon-catalog` v `tests/RadimHub.Tests`:
+
+- 151 jedinečných ID; 48 ID, názvů a klíčových slov se shoduje s `IconLibrary.BuiltIn`.
+- Tabulka se shoduje s bloky JSON v `ICON_CATALOG_DATA.md`.
+- Každá ikona se v GDI+ vykreslí neprázdná v 16, 20 a 32 px a nepřesáhne svou plochu.
+- Převod path data: každý používaný příkaz, relativní i absolutní oblouky, zkrácená čísla, neplatný vstup.
+- Neznámé ID a jednobarevný režim; u všech priorit a stavů zůstane symbol odlišný od podkladu značky.
+- **Shoda 48 ikon s Mastermindem:** v testu vykresli přes SkiaSharp `IconLibrary.DrawBuiltIn` a tutéž ikonu z katalogu (`SKPath.ParseSvgPathData`, tah `max(1,4; 0,11 × velikost)`, stejná barva) ve velikostech 18, 28 a 64 px, se světlým i tmavým písmem. Tolerance: nejvýš 0,5 % pixelů s rozdílem kanálu nad 32. *Upřesnění při realizaci:* tvar se porovnává z šestnáctkrát většího vykreslení zprůměrovaného na uvedené velikosti; rozdíl ve skutečné velikosti se jen vypíše (důvod ve Stavu předání).
+
+Potom sestav celé řešení, protože Controls používají všechny moduly. Testy modulů nespouštěj, jejich cesty se nemění. Přehled PNG prohlédni a porovnej se [schváleným přehledem](https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW).
+
+### Hotovo, když
+
+- testy `--icon-catalog` procházejí a celé řešení se sestaví,
+- diff obsahuje jen nové soubory v Controls, testy a jejich registraci, vygenerovaná SVG a tento dokument,
+- přehled PNG je připravený pro Radima ke kontrole,
+- Stav předání uvádí výsledky, odchylky a neověřené věci a větev je odeslaná.
 
 ## Stav předání
 
-- Hotovo: inventura návrhu a kódu, tento plán.
-- Nezahájeno: IK-A až IK-D. Sestavení ani testy nebyly spuštěny; shoda vykreslení 48 ikon z path dat je předpoklad, ověří ho IK-B.
-- Další krok: Radimovo schválení plánu.
+- Hotovo a schváleno 26. 12. 2026: plán, kresby 116 ikon první a 35 ikon druhé dávky, zadání IK-B. Přehled: https://claude.ai/artifact/DZtubg2vhK3BiiFfUwQSwW (soukromý artefakt). Data pro kód: [ICON_CATALOG_DATA](ICON_CATALOG_DATA.md).
+- **IK-B naprogramováno 26. 12. 2026** na větvi `claude/project-thread-60rt3q`, sloučeno týž den: `IconCatalog.cs` (tabulka 151 ikon), `CatalogIcon.cs`, `CatalogIconRenderer.cs` v `src/Shared/Controls`, testy `IconCatalogTests.cs` a přepínače `--icon-catalog` a `--icon-catalog-review <složka přehledů> <složka SVG>`. Vygenerovaná SVG jsou v [`evidence/icon-catalog/`](evidence/icon-catalog/). Žádný stávající soubor aplikace se nezměnil a žádný modul katalog zatím nepoužívá.
+- Celé řešení se sestaví bez chyb a varování.
+- Testy v Linuxu pod Wine: **6 ze 7 prošlo**. Neprošlo srovnání GDI+ se Skia (19 ikon, nejvýš 1,61 % pixelů). Wine kreslí spoje čar zkoseně místo kulatě a bez vyhlazení; po stejném zkosení ve Skia zbyly jen `ui-grid` a `mark-priority-2`. Rozhodující je proto běh na Windows.
+- Běh na Radimově PC s Windows 26. 12. 2026: srovnání GDI+ se Skia prošlo (0,00 %), stejně jako shoda s Mastermindem; celkem 6 ze 7. Test vykreslení se zastavil na kontrole, že se vrací stav `Graphics`. Kontrola porovnávala nastavenou konstantu místo hodnoty, kterou GDI+ skutečně hlásí; opraveno na porovnání před kreslením a po něm. Kreslení se neměnilo. Opakovaný běh na Radimově PC s opraveným testem týž den: **7 passed, 0 failed**.
+- Oprava dat: první převod 48 ikon zaokrouhloval na setiny, což u kruhů a oblouků posouvalo tvar (nejvíc `idea-target` a `idea-compass`). Data jsou převedená znovu na tisíciny a po jednotlivých tazích původního kódu. Tvar všech 48 ikon teď odpovídá Mastermindu (0,00 % odlišných pixelů).
+- Ve skutečné malé velikosti se liší odstín jednotlivých okrajových pixelů, protože Skia zaokrouhluje vyhlazení na několik stupňů: nejvíc `tech-gear` v 18 px, 1,54 %, tedy 5 pixelů z 324. V 64 px se žádná ikona neliší nad toleranci. Zda to v mapách stačí, rozhodne IK-C.
+- Vzhled na Windows potvrdil Radim 26. 12. 2026 nad přehledem z kontrolního balíčku. Ve skutečném modulu ani na více monitorech ikony ověřené nejsou, protože je zatím žádný modul nekreslí.
+- Nezahájeno: IK-C.
+- Další krok: IK-C (Mastermind převezme katalog) až po sloučení Mastermindu 0.7.0 a s novým souhlasem.

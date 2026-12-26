@@ -4,8 +4,19 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Modules.Memoir.Data;
 
-/// <summary>A note on a page: a plain text block or a coloured sticky note.</summary>
-public enum NoteKind { Text, Sticky }
+/// <summary>A note on a page: a plain text block, a coloured sticky note or a checklist (schema 2).</summary>
+public enum NoteKind { Text, Sticky, Checklist }
+
+/// <summary>How a page shows its notes: placed freely on a board, or flowing below each other as a page (schema 2).</summary>
+public enum PageMode { Board, Page }
+
+/// <summary>One item of a checklist; the ID is unique in the whole document like every other ID.</summary>
+public sealed class MemoirItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Text { get; set; } = "";
+    public bool Done { get; set; }
+}
 
 /// <summary>
 /// One note of a page. The ID is stable and independent of title, position or order (for MEM-02 pinning). Position and
@@ -31,6 +42,11 @@ public sealed class MemoirNote
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Pinned { get; set; }
+    /// <summary>The items of a checklist, null for every other kind. <see cref="Text"/> is derived from them for search.</summary>
+    public List<MemoirItem>? Items { get; set; }
+
+    /// <summary>The searchable text of a checklist: one item per line.</summary>
+    internal static string ItemsText(IEnumerable<MemoirItem> items) => string.Join('\n', items.Select(item => item.Text));
 }
 
 public sealed class MemoirPage
@@ -38,6 +54,11 @@ public sealed class MemoirPage
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public DateTimeOffset Modified { get; set; }
+    /// <summary>Written only for a page; a missing mode is a board, as every page of schema 1 was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PageMode Mode { get; set; }
+    /// <summary>The topic this subpage belongs to (same notebook, itself without a parent); null for a topic.</summary>
+    public Guid? ParentId { get; set; }
     public List<MemoirNote> Notes { get; set; } = [];
 }
 
@@ -45,7 +66,11 @@ public sealed class MemoirNotebook
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    /// <summary>Flat list; its order is the order of the topics and of the subpages below each topic.</summary>
     public List<MemoirPage> Pages { get; set; } = [];
+
+    public IEnumerable<MemoirPage> Topics() => Pages.Where(page => page.ParentId is null);
+    public IEnumerable<MemoirPage> Subpages(MemoirPage topic) => Pages.Where(page => page.ParentId == topic.Id);
 }
 
 /// <summary>A memoir.json written by a newer build; it is never overwritten.</summary>
@@ -56,12 +81,14 @@ public sealed class MemoirSchemaException(int schema)
 }
 
 /// <summary>
-/// The whole Memoir data: notebooks with pages with notes, schema 1. Reading validates everything and refuses an
-/// unknown schema; a refused file is never replaced (<see cref="MemoirStore"/>).
+/// The whole Memoir data: notebooks with pages with notes. Schema 2 (MEM-EW) adds page modes, subpages and checklists;
+/// schema 1 is read as well and becomes schema 2 with the next save, never by opening alone. Reading validates everything
+/// and refuses an unknown schema; a refused file is never replaced (<see cref="MemoirStore"/>).
 /// </summary>
 public sealed class MemoirDocument
 {
-    public const int Schema = 1;
+    public const int Schema = 2, OriginalSchema = 1;
+    public const int MaxItems = 500, MaxItemText = 1000;
     public const int MaxName = 200, MaxRtf = 4_000_000, MinWidth = 140, MinHeight = 90, MaxSize = 4000, MaxPosition = 50_000;
     /// <summary>Sticky note colour keys in menu order.</summary>
     public static readonly string[] StickyColors = ["yellow", "green", "blue", "pink", "purple", "orange"];
@@ -88,22 +115,39 @@ public sealed class MemoirDocument
 
     public static MemoirDocument FromJson(ReadOnlySpan<byte> bytes)
     {
+        int version;
         using (JsonDocument probe = JsonDocument.Parse(bytes.ToArray()))
         {
             if (probe.RootElement.ValueKind != JsonValueKind.Object ||
-                !probe.RootElement.TryGetProperty("schema", out JsonElement schema) || !schema.TryGetInt32(out int value))
+                !probe.RootElement.TryGetProperty("schema", out JsonElement schema) || !schema.TryGetInt32(out version))
                 throw new InvalidDataException("Soubor poznámek nemá platné schéma.");
-            if (value > Schema) throw new MemoirSchemaException(value);
-            if (value != Schema) throw new InvalidDataException("Soubor poznámek má neplatné schéma.");
+            if (version > Schema) throw new MemoirSchemaException(version);
+            if (version < OriginalSchema) throw new InvalidDataException("Soubor poznámek má neplatné schéma.");
         }
         FileModel model = JsonSerializer.Deserialize<FileModel>(bytes, Options)
             ?? throw new InvalidDataException("Soubor poznámek je prázdný.");
         var document = new MemoirDocument { Notebooks = model.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků.") };
         Validate(document);
+        if (version == OriginalSchema && UsesSchema2(document))
+            throw new InvalidDataException("Soubor poznámek schématu 1 obsahuje údaje schématu 2.");
+        DeriveTexts(document);
         return document;
     }
 
-    /// <summary>Refuses missing or duplicate IDs, empty names, unknown kinds or colours and sizes outside the limits.</summary>
+    private static bool UsesSchema2(MemoirDocument document) => document.Notebooks.SelectMany(notebook => notebook.Pages).Any(page =>
+        page.Mode != PageMode.Board || page.ParentId is not null || page.Notes.Any(note => note.Kind == NoteKind.Checklist));
+
+    /// <summary>A checklist's text always follows its items, whatever the source said.</summary>
+    internal static void DeriveTexts(MemoirDocument document)
+    {
+        foreach (MemoirNote note in document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes))
+            if (note.Items is { } items) note.Text = MemoirNote.ItemsText(items);
+    }
+
+    /// <summary>
+    /// Refuses missing or duplicate IDs, empty names, unknown kinds, modes or colours, sizes outside the limits, invalid
+    /// checklist items and a parent that is missing, in another notebook or itself a subpage.
+    /// </summary>
     public static void Validate(MemoirDocument document)
     {
         var ids = new HashSet<Guid>();
@@ -121,6 +165,7 @@ public sealed class MemoirDocument
             {
                 if (page is null) throw new InvalidDataException("Prázdná stránka.");
                 Id(page.Id); Name(page.Title, true);
+                if (!Enum.IsDefined(page.Mode)) throw new InvalidDataException("Neznámý režim stránky.");
                 foreach (MemoirNote note in page.Notes ?? throw new InvalidDataException("Chybí poznámky."))
                 {
                     if (note is null) throw new InvalidDataException("Prázdná poznámka.");
@@ -132,8 +177,18 @@ public sealed class MemoirDocument
                     if (note.X is < 0 or > MaxPosition || note.Y is < 0 or > MaxPosition ||
                         note.Width is < MinWidth or > MaxSize || note.Height is < MinHeight or > MaxSize)
                         throw new InvalidDataException("Neplatná poloha nebo velikost poznámky.");
+                    if (note.Kind == NoteKind.Checklist ? note.Items is null || note.Items.Count > MaxItems || note.Rtf.Length > 0 : note.Items is not null)
+                        throw new InvalidDataException("Neplatný checklist.");
+                    foreach (MemoirItem item in note.Items ?? [])
+                    {
+                        if (item?.Text is null || item.Text.Length > MaxItemText) throw new InvalidDataException("Neplatná položka checklistu.");
+                        Id(item.Id);
+                    }
                 }
             }
+            HashSet<Guid> topics = [.. notebook.Topics().Select(page => page.Id)];
+            if (notebook.Pages.Any(page => page.ParentId is { } parent && !topics.Contains(parent)))
+                throw new InvalidDataException("Neplatné zařazení podstránky.");
         }
     }
 

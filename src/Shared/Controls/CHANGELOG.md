@@ -1,5 +1,9 @@
 # RadimHub.Controls
 
+## 0.7.0 – 2026-12-26
+
+- Nový společný katalog `IconCatalog` se 151 vektorovými ikonami (mapy a značky, nástrojové lišty, vaření) a renderer `CatalogIconRenderer` pro světlý a tmavý motiv i vysoký kontrast. Moduly ho zatím nepoužívají; stávající ovládací prvky beze změny.
+
 ## 0.6.0 – 2026-12-16
 
 - Nový sdílený přepínač `FluentToggle` (je to `CheckBox`) s plynulým přechodem asi 160 ms; při vypnutých animacích Windows a ve vysokém kontrastu bez animace.
