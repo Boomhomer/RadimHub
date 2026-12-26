@@ -1,10 +1,12 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using RadimHub.Restore;
 
 namespace RadimHub.Modules.Cookbook.Data;
 
 /// <summary>
-/// The cookbook in one SQLite file, photos included, in its own folder so a restore can replace that folder as a whole.
+/// The cookbook in one SQLite file, photos included, in its own folder so a restore can replace that folder as a whole. The
+/// parent of that folder is private to the user, as Backup V2 requires.
 /// Every operation opens and closes the file, and the DELETE journal leaves nothing beside it, so between operations the file
 /// is complete and unlocked. Every write is one transaction behind the shared restore gate. A damaged, unknown or newer file
 /// blocks the store and is never changed. Reads throw <see cref="IOException"/>; writes return the reason of a failure.
@@ -20,9 +22,14 @@ public sealed class CookbookStore
     /// <param name="enterWriter">The shared restore gate; a busy gate refuses only the current write.</param>
     public CookbookStore(string directory, Func<IDisposable>? enterWriter = null)
     {
-        FilePath = Path.Combine(directory, FolderName, FileName);
+        FilePath = Path.Combine(ParentOf(directory), FolderName, FileName);
         _enterWriter = enterWriter;
     }
+
+    private CookbookStore(string file) => FilePath = file;
+
+    /// <summary>The private folder that holds the database folder, and the snapshots of running backups.</summary>
+    internal static string ParentOf(string directory) => Path.Combine(directory, "managed");
 
     public string FilePath { get; }
     /// <summary>Why the cookbook cannot be used, or null.</summary>
@@ -37,7 +44,8 @@ public sealed class CookbookStore
         _blocked = null;
         try
         {
-            if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 0) Check();
+            if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 0)
+                Check(SqliteOpenMode.ReadWrite); // Writable, because only that lets SQLite roll back a write interrupted by a crash.
             else if (!Write(Create, out string? failed)) _blocked = "Kuchařku se nepodařilo založit. " + failed;
         }
         catch (InvalidDataException exception)
@@ -52,10 +60,58 @@ public sealed class CookbookStore
         return _blocked is null;
     }
 
-    private void Check()
+    /// <summary>
+    /// Writes a consistent snapshot into a new file, also while another write runs. A cookbook that was never opened gives the
+    /// same file as its first opening. Throws <see cref="InvalidDataException"/> when the cookbook is damaged.
+    /// </summary>
+    internal void CopyTo(string path)
     {
-        // Writable, because only that lets SQLite roll back a write interrupted by a crash.
-        using SqliteConnection connection = Connect(SqliteOpenMode.ReadWrite);
+        var copy = new CookbookStore(path) { _blocked = null };
+        if (!File.Exists(FilePath) || new FileInfo(FilePath).Length == 0)
+        {
+            if (!copy.Write(Create, out string? failed)) throw new IOException(failed);
+            return;
+        }
+        if (!Open(out string? error)) throw new InvalidDataException(error);
+        try
+        {
+            using SqliteConnection source = Connect(SqliteOpenMode.ReadOnly), target = copy.Connect(SqliteOpenMode.ReadWriteCreate);
+            // The copy itself does not wait for a running write, so a read lock is taken first; the first read waits for it.
+            using SqliteTransaction transaction = source.BeginTransaction(deferred: true);
+            Scalar(source, "SELECT count(*) FROM recipe");
+            source.BackupDatabase(target);
+        }
+        catch (Exception exception) when (IsStorageError(exception)) { throw new IOException("Kuchařku se nepodařilo přečíst. " + exception.Message, exception); }
+        _ = OpenCopy(path);
+    }
+
+    /// <summary>
+    /// Opens a file only for reading, after the complete check that a file from a backup needs: version, integrity, relations
+    /// and exactly the expected tables. Throws <see cref="InvalidDataException"/> when it is not a usable cookbook.
+    /// </summary>
+    internal static CookbookStore OpenCopy(string path)
+    {
+        var store = new CookbookStore(path);
+        try
+        {
+            store.Check(SqliteOpenMode.ReadOnly);
+            using SqliteConnection connection = store.Connect(SqliteOpenMode.ReadOnly), model = new("Data Source=:memory:;Pooling=False");
+            model.Open();
+            Execute(model, Schema);
+            if (!Tables(connection).SequenceEqual(Tables(model))) throw new InvalidDataException("Databáze kuchařky nemá očekávané tabulky.");
+            if (Query(connection, "PRAGMA foreign_key_check", _ => 0).Count > 0) throw new InvalidDataException("Databáze kuchařky má porušené vazby.");
+        }
+        catch (SqliteException exception) { throw new InvalidDataException("Databáze kuchařky je poškozená.", exception); }
+        store._blocked = null;
+        return store;
+    }
+
+    private static List<string> Tables(SqliteConnection connection) =>
+        Query(connection, "SELECT type || ' ' || name || ' ' || ifnull(sql, '') FROM sqlite_master ORDER BY type, name", row => row.GetString(0));
+
+    private void Check(SqliteOpenMode mode)
+    {
+        using SqliteConnection connection = Connect(mode);
         long version = Scalar(connection, "PRAGMA user_version");
         if (version > SchemaVersion) throw new InvalidDataException("Kuchařku uložila novější verze Cookbooku.");
         if (version != SchemaVersion) throw new InvalidDataException("Soubor není databáze Cookbooku.");
@@ -365,7 +421,7 @@ public sealed class CookbookStore
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                CreateFolders();
                 using SqliteConnection connection = Connect(SqliteOpenMode.ReadWriteCreate);
                 using SqliteTransaction transaction = connection.BeginTransaction();
                 write(connection);
@@ -381,6 +437,20 @@ public sealed class CookbookStore
                 return false;
             }
         }
+    }
+
+    private void CreateFolders()
+    {
+        string folder = Path.GetDirectoryName(FilePath)!;
+        if (Directory.Exists(folder)) return;
+        // Private from the beginning, because a restore cannot change the permissions of a folder that already exists.
+        string parent = Path.GetDirectoryName(folder)!;
+        if (!Directory.Exists(parent))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(parent)!);
+            RestoreGate.EnsurePrivateRoot(parent);
+        }
+        Directory.CreateDirectory(folder);
     }
 
     private static bool IsStorageError(Exception exception) =>

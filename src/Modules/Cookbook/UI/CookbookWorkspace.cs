@@ -23,12 +23,14 @@ internal sealed class CookbookWorkspace : UserControl
     private readonly FluentButton _back = new() { Name = "CookbookBack", Text = "←  Recepty", AccessibleName = "Zpět na recepty", Font = new("Segoe UI", 9.5f) };
     private readonly IconButton _edit = new("ui-edit", "Upravit") { Name = "CookbookEdit" }, _delete = new("ui-delete", "Smazat") { Name = "CookbookDelete" },
         _save = new("ui-save", "Uložit") { Name = "CookbookSave", Primary = true }, _cancel = new("ui-close", "Zrušit") { Name = "CookbookCancel" };
+    private readonly IconButton _cook = new("food-pot", "Vařit") { Name = "CookbookCook", Primary = true };
     private readonly RecipeGrid _grid = new();
     private readonly RecipeDocument _document = new();
     private readonly PageBody _detail;
     private readonly FoodPage _foodPage = new();
     private readonly CollectionList _collectionList = new();
     private readonly PageBody _collectionPage;
+    private readonly CookingView _cooking = new() { Visible = false };
     private readonly PhotoCache _photos;
     private readonly List<(ModuleNavigationItem Item, Filter Filter)> _filters = [];
     private readonly Filter[] _views =
@@ -44,7 +46,7 @@ internal sealed class CookbookWorkspace : UserControl
     private FormPage? _editor;
     private Recipe? _recipe;
     private Filter _filter;
-    private bool _filling;
+    private bool _filling, _isCooking;
 
     private enum Place { Recipes, Foods, Collections }
 
@@ -63,9 +65,9 @@ internal sealed class CookbookWorkspace : UserControl
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(CookbookModule.Id, "Cookbook", "Moje kuchařka"), _navigation) { Dock = DockStyle.None };
         _detail = new PageBody(1180, _document) { Name = "RecipeDetail" };
         _collectionPage = new PageBody(760, _collectionList) { Name = "CollectionPage" };
-        Controls.AddRange([_sidebar, _heading, _back, _search, _tag, _new, _edit, _delete, _save, _cancel, _message, _empty, _grid, _detail, _foodPage, _collectionPage]);
+        Controls.AddRange([_sidebar, _heading, _back, _search, _tag, _new, _cook, _edit, _delete, _save, _cancel, _message, _empty, _grid, _detail, _foodPage, _collectionPage, _cooking]);
         int tab = 0;
-        foreach (Control control in new Control[] { _sidebar, _back, _search, _tag, _new, _edit, _delete, _cancel, _save, _grid, _detail, _foodPage, _collectionPage }) control.TabIndex = tab++;
+        foreach (Control control in new Control[] { _sidebar, _back, _search, _tag, _new, _delete, _edit, _cook, _cancel, _save, _grid, _detail, _foodPage, _collectionPage, _cooking }) control.TabIndex = tab++;
 
         _search.TextChanged += (_, _) => ShowRecipes();
         _tag.SelectedIndexChanged += (_, _) => { if (!_filling) ShowRecipes(); };
@@ -80,6 +82,8 @@ internal sealed class CookbookWorkspace : UserControl
         _back.Click += (_, _) => Back();
         _edit.Click += (_, _) => { if (_recipe is not null) EditRecipe(_recipe); };
         _delete.Click += (_, _) => Delete();
+        _cook.Click += (_, _) => Cook(true);
+        _cooking.Closed += () => Cook(false);
         _document.PhotoOpened += OpenPhotos;
         _foodPage.Opened += food => Edit(() => new FoodEditor(food));
         _collectionList.Opened += collection => Edit(() => new CollectionEditor(collection));
@@ -114,6 +118,7 @@ internal sealed class CookbookWorkspace : UserControl
     internal FormPage? Form => _editor;
     internal FoodPage FoodPage => _foodPage;
     internal PhotoCache Photos => _photos;
+    internal CookingView Cooking => _cooking;
     internal string Message => _message.Text;
 
     internal static string IconOf(RecipeCollection collection) =>
@@ -211,6 +216,7 @@ internal sealed class CookbookWorkspace : UserControl
         Recipe? recipe = null;
         if (!Try(() => recipe = _store.Recipe(id))) return;
         if (recipe is null) { LoadRecipes(); return; }
+        CloseRecipe();
         _recipe = recipe;
         long? photo = (recipe.Photos.FirstOrDefault(item => item.Primary) ?? recipe.Photos.FirstOrDefault())?.Id;
         _document.Show(recipe, _collections, _foods, photo is { } main ? _photos.Full(main) : null);
@@ -219,7 +225,21 @@ internal sealed class CookbookWorkspace : UserControl
         _back.Focus();
     }
 
-    private void CloseRecipe() => _recipe = null;
+    private void CloseRecipe()
+    {
+        _recipe = null;
+        _isCooking = false;
+    }
+
+    /// <summary>The cooking mode covers the whole module; leaving it returns to the detail with the same servings.</summary>
+    private void Cook(bool on)
+    {
+        if (on && _recipe is not { Steps.Count: > 0 }) return;
+        _isCooking = on;
+        if (on) _cooking.Show(_recipe!, _document.Portions);
+        ShowView();
+        if (on) _cooking.FocusFirst(); else _cook.Focus();
+    }
 
     private void Back()
     {
@@ -355,7 +375,8 @@ internal sealed class CookbookWorkspace : UserControl
 
     private void ShowView()
     {
-        bool editing = _editor is not null, reading = !editing && _recipe is not null, idle = !editing && !reading,
+        bool editing = _editor is not null, cooking = !editing && _isCooking, reading = !editing && !cooking && _recipe is not null,
+            idle = !editing && !reading && !cooking,
             listing = idle && _filter.Place == Place.Recipes, foods = idle && _filter.Place == Place.Foods, collections = idle && _filter.Place == Place.Collections;
         string count = foods && _foods.Count > 0 ? Czech.Foods(_foods.Count(food => !food.Archived)) : listing && _grid.Cards.Count > 0 ? Czech.Recipes(_grid.Cards.Count) : "";
         _collectionsTitle.Edit.Marked = _filter == _collectionView;
@@ -363,7 +384,9 @@ internal sealed class CookbookWorkspace : UserControl
         _message.Text = "";
         _heading.Text = editing ? _editor!.Heading : _filter.Title + (count.Length == 0 ? "" : "  ·  " + count);
         _new.Text = _new.AccessibleName = foods ? "Nová surovina" : collections ? "Nová kolekce" : "Nový recept";
-        _heading.Visible = !reading;
+        _heading.Visible = !reading && !cooking;
+        _sidebar.Visible = !cooking;
+        _cooking.Visible = cooking;
         _search.Visible = _tag.Visible = listing;
         _new.Visible = idle;
         _foodPage.Visible = foods;
@@ -371,6 +394,7 @@ internal sealed class CookbookWorkspace : UserControl
         _grid.Visible = listing && _grid.Cards.Count > 0;
         _empty.Visible = listing && _grid.Cards.Count == 0;
         _back.Visible = _edit.Visible = _detail.Visible = reading;
+        _cook.Visible = reading && _recipe!.Steps.Count > 0;
         _delete.Visible = reading || _editor is { CanDelete: true };
         _save.Visible = _cancel.Visible = editing;
         ResumeLayout(true);
@@ -387,7 +411,7 @@ internal sealed class CookbookWorkspace : UserControl
         _navigation.BackColor = _look.Tokens.Panel;
         _collectionsTitle.ApplyLook(_look);
         foreach ((ModuleNavigationItem item, _) in _filters) item.ApplyTheme(CookbookModule.Id, dark);
-        foreach (Control control in new Control[] { _search, _tag, _new, _back, _edit, _delete, _save, _cancel, _grid, _detail, _foodPage, _collectionPage }) _look.Apply(control);
+        foreach (Control control in new Control[] { _search, _tag, _new, _back, _cook, _edit, _delete, _save, _cancel, _grid, _detail, _foodPage, _collectionPage, _cooking }) _look.Apply(control);
         _editor?.ApplyLook(_look);
         Invalidate(true);
     }
@@ -399,18 +423,21 @@ internal sealed class CookbookWorkspace : UserControl
         int Px(int value) => LogicalToDeviceUnits(value);
         int sidebar = Px(ModuleLayoutTokens.SidebarWidth), side = Px(24), line = Px(ControlTokens.Height), gap = Px(8), top = Px(16);
         _sidebar.SetBounds(0, 0, sidebar, Height);
+        _cooking.SetBounds(0, 0, Width, Height);
         int left = sidebar + side, right = Width - side, width = Math.Max(1, right - left);
 
         // The bar on top: the buttons of the view on the right, the heading or the way back on the left.
         int x = right;
-        foreach (IconButton button in new[] { _new, _save, _cancel, _edit, _delete })
+        _edit.Compact = _delete.Compact = false;
+        _edit.Compact = _delete.Compact = _back.Visible && Px(112) + 3 * gap + _cook.NaturalWidth + _edit.NaturalWidth + _delete.NaturalWidth > width;
+        foreach (IconButton button in new[] { _new, _save, _cancel, _cook, _edit, _delete })
         {
             if (!button.Visible) continue;
             x -= button.NaturalWidth;
             button.SetBounds(x, top, button.NaturalWidth, line);
             x -= gap;
         }
-        _back.SetBounds(left, top, Px(112), line);
+        _back.SetBounds(left, top, Math.Clamp(x - left, 1, Px(112)), line);
         _heading.SetBounds(left, top - Px(3), Math.Max(1, x - left), line + Px(6));
         int y = top + line + Px(12);
         if (_search.Visible)

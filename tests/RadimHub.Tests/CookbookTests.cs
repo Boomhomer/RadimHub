@@ -21,6 +21,7 @@ internal static partial class CookbookTests
         run("CB-A: store – a failed write or a running restore changes nothing, the next write succeeds", FailedWrites);
         run("CB-A: store – an interrupted write is rolled back on the next start", InterruptedWrite);
         run("CB-A: 20 recipes, 40 food items and 10 photos – list, search and one file on disk", SampleCookbook);
+        BackupLab.RegisterCookbook(run);
         RegisterWindow(run, screenshots);
     }
 

@@ -8,6 +8,7 @@ using RadimHub.Core;
 using RadimHub.Mastermind;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.Archivist;
+using RadimHub.Modules.Cookbook;
 using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
@@ -23,6 +24,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
         MastermindModule.Id => "Mastermind", ArchiveToolModule.Id => "Singularity", ArchivistModule.Id => "Heritage", ScribeModule.Id => "Scribe",
+        CookbookModule.Id => "Cookbook",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -31,7 +33,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", BackupComponentIds.XmlFeedExplorer => "katalog a pracovní plocha",
         BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
         MastermindModule.Id => "spravované mapy, knihovna a motivy", ArchiveToolModule.Id => "profily komprese a extrakce", ArchivistModule.Id => "katalogy bez obrázků",
-        ScribeModule.Id => "profily převodu a výstupní složka",
+        ScribeModule.Id => "profily převodu a výstupní složka", CookbookModule.Id => "recepty, suroviny, kolekce a fotografie",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
@@ -289,7 +291,7 @@ internal sealed class ManualPage : V2Page
                 _published = folder;
                 _open.Visible = _open.Enabled = Context.Live;
             }
-            else if (await ArchivistReason(ids) is { } reason) text = $"Záloha nevznikla. {reason} Ostatní moduly můžete zálohovat bez Heritage.";
+            else if (await RefusedReason(ids) is { } reason) text = "Záloha nevznikla. " + reason;
             return text;
         }
         catch (Exception error)
@@ -300,14 +302,23 @@ internal sealed class ManualPage : V2Page
                     "Zvolte jinou složku.";
             if (Context.Destination is { } target && V2Live.Unsupported(Path.GetDirectoryName(target)!) is { } refused)
                 return "Záloha nevznikla. " + refused;
-            if (await ArchivistReason(ids) is { } reason) return $"Záloha nevznikla. {reason} Ostatní moduly můžete zálohovat bez Heritage.";
+            if (await RefusedReason(ids) is { } reason) return "Záloha nevznikla. " + reason;
             return "Záloha není potvrzena. Data se mezitím změnila nebo zápis selhal; zkuste zálohu vytvořit znovu.";
         }
     }
 
-    /// <summary>AR-07A: a damaged or unfinished catalogue stops the whole backup, so the user has to learn which one it is.</summary>
-    private async Task<string?> ArchivistReason(string[] ids) => !ids.Contains(ArchivistModule.Id) || Context.DataRoot is not { } root ? null
-        : await Task.Run(() => ArchivistTransfer.Refusal(new HubPaths(root).ModuleDirectory(ArchivistModule.Id)));
+    /// <summary>A damaged or unfinished module stops the whole backup, so the user has to learn which one it is.</summary>
+    private async Task<string?> RefusedReason(string[] ids)
+    {
+        if (Context.DataRoot is not { } root) return null;
+        var paths = new HubPaths(root);
+        // AR-07A: the text names the catalogue.
+        if (ids.Contains(ArchivistModule.Id) && await Task.Run(() => ArchivistTransfer.Refusal(paths.ModuleDirectory(ArchivistModule.Id))) is { } catalogue)
+            return catalogue + " Ostatní moduly můžete zálohovat bez Heritage.";
+        if (ids.Contains(CookbookModule.Id) && await Task.Run(() => CookbookTransfer.Refusal(paths.ModuleDirectory(CookbookModule.Id))) is { } cookbook)
+            return cookbook + " Ostatní moduly můžete zálohovat bez Cookbooku.";
+        return null;
+    }
 
     internal static string Present(V2PublicationResult result, string? folder = null) => result switch
     {

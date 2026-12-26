@@ -13,7 +13,7 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
     private static readonly ToolTip Tips = new();
     private readonly string _icon;
     private CookbookLook _look = new(true);
-    private bool _marked;
+    private bool _marked, _compact;
 
     public IconButton(string icon, string text, bool showText = true)
     {
@@ -29,6 +29,23 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Marked { get => _marked; set { if (_marked != value) { _marked = value; ApplyLook(_look); } } }
 
+    /// <summary>Only the icon with its name in a tooltip, where the whole text has no room.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Compact
+    {
+        get => _compact;
+        set
+        {
+            if (_compact == value) return;
+            _compact = value;
+            Tips.SetToolTip(this, value ? AccessibleName : null);
+            Invalidate();
+        }
+    }
+
+    private bool IconOnly => Compact || Text.Length == 0;
+    private int TextWidth => TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+
     protected override void Dispose(bool disposing)
     {
         // The shared tooltip would keep the button alive.
@@ -37,8 +54,7 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
     }
 
     /// <summary>The width that shows the whole text.</summary>
-    public int NaturalWidth => Text.Length == 0 ? LogicalToDeviceUnits(ControlTokens.Height)
-        : TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + LogicalToDeviceUnits(54);
+    public int NaturalWidth => IconOnly ? LogicalToDeviceUnits(ControlTokens.Height) : TextWidth + LogicalToDeviceUnits(54);
 
     public void ApplyLook(CookbookLook look)
     {
@@ -60,10 +76,11 @@ internal sealed class IconButton : FluentButton, ICookbookSurface
         }
         else PaintSurface(e.Graphics, surface, ForeColor);
         Color ink = Enabled ? ForeColor : CookbookLook.Mix(BackColor, ForeColor, 45);
-        int icon = LogicalToDeviceUnits(16), left = Text.Length == 0 ? (Width - icon) / 2 : LogicalToDeviceUnits(14);
+        int icon = LogicalToDeviceUnits(16), gap = LogicalToDeviceUnits(9),
+            left = IconOnly ? (Width - icon) / 2 : Math.Max(LogicalToDeviceUnits(14), (Width - icon - gap - TextWidth) / 2);
         _look.Icon(e.Graphics, _icon, new RectangleF(left, (Height - icon) / 2f, icon, icon), ink, surface);
-        if (Text.Length == 0) return;
-        int start = left + icon + LogicalToDeviceUnits(9);
+        if (IconOnly) return;
+        int start = left + icon + gap;
         TextRenderer.DrawText(e.Graphics, Text, Font, Rectangle.FromLTRB(start, 0, Width - LogicalToDeviceUnits(8), Height), ink,
             TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
     }

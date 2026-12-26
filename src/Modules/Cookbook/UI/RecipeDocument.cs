@@ -8,30 +8,20 @@ namespace RadimHub.Modules.Cookbook.UI;
 /// The recipe to read: head, ingredients recalculated for the chosen servings, steps and notes. Wide pages have the ingredients
 /// beside the steps, narrow ones above them. The text is drawn; its plain form is available to a screen reader.
 /// </summary>
-internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
+internal sealed class RecipeDocument : DrawnPage
 {
-    private const TextFormatFlags Flow = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-    private readonly Font _title = new("Segoe UI", 20, FontStyle.Bold), _heading = new("Segoe UI", 13, FontStyle.Bold),
-        _section = new("Segoe UI", 10.5f, FontStyle.Bold), _text = new("Segoe UI", 10.5f), _bold = new("Segoe UI", 10.5f, FontStyle.Bold),
-        _small = new("Segoe UI", 9.5f);
     private readonly PortionStepper _portions = new();
     private readonly PhotoView _photo = new();
     private RecipeNutrition? _nutrition;
-    private readonly List<Action<Graphics>> _drawing = [];
-    private CookbookLook _look = new(true);
     private Recipe _recipe = new();
     private IReadOnlyList<RecipeCollection> _collections = [];
-    private int _composedWidth = -1, _composedHeight;
 
     public RecipeDocument()
     {
         Name = "RecipeDocument";
-        AccessibleRole = AccessibleRole.Document;
-        SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
-        SetStyle(ControlStyles.Selectable, false);
         Controls.AddRange([_photo, _portions]);
         _photo.Click += (_, _) => PhotoOpened?.Invoke();
-        _portions.Changed += () => { Recompose(); PageBody.Relayout(this); };
+        _portions.Changed += () => Recompose();
     }
 
     /// <summary>The servings chosen in the detail; only the view changes, never the recipe.</summary>
@@ -51,30 +41,19 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         _photo.Show(photo, recipe.Photos.Count);
         _photo.Visible = recipe.Photos.Count > 0;
         _portions.Reset(recipe.Servings);
+        AccessibleName = recipe.Title;
         Recompose();
-        PageBody.Relayout(this);
     }
 
-    public void ApplyLook(CookbookLook look)
+    public override void ApplyLook(CookbookLook look)
     {
-        _look = look;
-        BackColor = look.Tokens.Canvas;
         _portions.ApplyLook(look);
         _photo.ApplyLook(look);
-        Recompose();
-    }
-
-    private void Recompose()
-    {
-        _composedWidth = -1;
-        AccessibleName = _recipe.Title;
-        AccessibleDescription = PlainText();
-        if (Width > 0) HeightFor(Width);
-        Invalidate();
+        base.ApplyLook(look);
     }
 
     /// <summary>The recipe as plain text in the chosen servings.</summary>
-    internal string PlainText()
+    protected internal override string PlainText()
     {
         var lines = new List<string> { _recipe.Title, _recipe.Description };
         string section = "";
@@ -97,14 +76,8 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         return string.Join(Environment.NewLine, lines.Where(line => line.Length > 0));
     }
 
-    protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); _composedWidth = -1; }
-    protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); Recompose(); }
-
-    public int HeightFor(int width)
+    protected override int Compose(int width)
     {
-        if (width == _composedWidth) return _composedHeight;
-        _drawing.Clear();
-        _composedWidth = width;
         bool wide = width >= Px(780);
         int y = Head(width, wide) + Px(20);
         int gap = Px(18), left = wide ? Math.Clamp(width * 38 / 100, Px(300), Px(440)) : width;
@@ -114,42 +87,7 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
         int steps = Card(rest, Steps);
         if (_recipe.Notes.Trim().Length > 0) steps = Card(rest with { Y = steps + gap }, Notes);
         if (!wide && _nutrition is not null) steps = Card(rest with { Y = steps + gap }, Nutrients);
-        Invalidate();
-        return _composedHeight = Math.Max(ingredients, steps) + 1;
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        e.Graphics.Clear(BackColor);
-        if (_composedWidth != Width) HeightFor(Width);
-        foreach (Action<Graphics> draw in _drawing) draw(e.Graphics);
-    }
-
-    // ---- Composition -----------------------------------------------------------------------------------------------
-
-    private int Px(int value) => LogicalToDeviceUnits(value);
-
-    /// <summary>Adds a wrapped text and returns its height.</summary>
-    private int Write(string text, Font font, Color color, int x, int y, int width)
-    {
-        text = text.Trim();
-        if (text.Length == 0) return 0;
-        width = Math.Max(1, width);
-        int height = TextRenderer.MeasureText(text, font, new Size(width, int.MaxValue), Flow).Height;
-        _drawing.Add(g => TextRenderer.DrawText(g, text, font, new Rectangle(x, y, width, height), color, Flow));
-        return height;
-    }
-
-    private static int Measure(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-
-    /// <summary>A rounded card around the content that <paramref name="fill"/> lays out from the given place; returns the bottom.</summary>
-    private int Card(Rectangle place, Func<int, int, int, int> fill)
-    {
-        int at = _drawing.Count, pad = Px(20);
-        int bottom = fill(place.X + pad, place.Y + Px(16), place.Width - 2 * pad) + Px(18);
-        CookbookLook look = _look;
-        _drawing.Insert(at, g => Paint2.Round(g, new(place.X + .5f, place.Y + .5f, place.Width - 2, bottom - place.Y - 1), Px(10), look.Tokens.Panel, look.Tokens.Border));
-        return bottom;
+        return Math.Max(ingredients, steps) + 1;
     }
 
     /// <summary>The title with the facts, and the photo beside them or under them.</summary>
@@ -195,7 +133,7 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             int chip = Math.Min(width, Measure(text, _small) + icon + Px(29));
             if (x > 0 && x + chip > width) { x = 0; y += height + Px(8); }
             var box = new Rectangle(x, y, chip, height);
-            _drawing.Add(g =>
+            Draw(g =>
             {
                 Paint2.Round(g, new(box.X + .5f, box.Y + .5f, box.Width - 1, box.Height - 1), height / 2f, look.Tokens.Panel, look.Tokens.Border);
                 look.Icon(g, id, new(box.X + Px(11), box.Y + (box.Height - icon) / 2f, icon, icon), ink, look.Tokens.Panel);
@@ -205,16 +143,6 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             x += chip + Px(8);
         }
         return y + height;
-    }
-
-    /// <summary>The heading above a named section of ingredients or steps.</summary>
-    private int SectionName(string name, ref string current, int x, int y, int width, bool first)
-    {
-        if (name == current) return 0;
-        current = name;
-        if (name.Length == 0) return 0;
-        int top = first ? 0 : Px(8);
-        return top + Write(name, _section, _look.Ink, x, y + top, width) + Px(6);
     }
 
     private int Ingredients(int x, int y, int width)
@@ -227,20 +155,7 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             y += _portions.Height + Px(14);
         }
         if (_recipe.Ingredients.Count == 0) return y + Write("Suroviny zatím nejsou vyplněné.", _text, _look.Tokens.Muted, x, y, width);
-
-        string Amount(Ingredient item) => (Portions.FormatQuantity(item) + " " + item.Unit).Trim();
-        int amount = Math.Min(width * 45 / 100, _recipe.Ingredients.Max(item => Measure(Amount(item), _bold))), gap = Px(14);
-        string section = "";
-        for (int i = 0; i < _recipe.Ingredients.Count; i++)
-        {
-            Ingredient item = _recipe.Ingredients[i];
-            y += SectionName(item.Section, ref section, x, y, width, i == 0);
-            int name = x + (amount == 0 ? 0 : amount + gap), rest = x + width - name;
-            int height = Write(Amount(item), _bold, _look.Ink, x, y, amount), lines = Write(item.Name, _text, _look.Tokens.Text, name, y, rest);
-            lines += Write(item.Note, _small, _look.Tokens.Muted, name, y + lines, rest);
-            y += Math.Max(height, lines) + Px(7);
-        }
-        return y - Px(7);
+        return IngredientLines(_recipe.Ingredients, Portions, x, y, width);
     }
 
     private int Steps(int x, int y, int width)
@@ -256,24 +171,13 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
             y += SectionName(step.Section, ref section, x, y, width, i == 0);
             var badge = new Rectangle(x, y, circle, circle);
             string number = (i + 1).ToString();
-            _drawing.Add(g =>
+            Draw(g =>
             {
                 Paint2.Round(g, badge, circle / 2f, look.Tint, CookbookLook.Contrast ? look.Tokens.Border : null);
                 TextRenderer.DrawText(g, number, _bold, badge, look.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             });
             int height = Px(4) + Write(step.Text, _text, _look.Tokens.Text, left, y + Px(4), rest);
-            if (step.Tip.Trim().Length > 0)
-            {
-                int pad = Px(10), icon = Px(16), at = _drawing.Count, top = y + height + Px(7);
-                int tip = Write(step.Tip, _small, _look.Tokens.Text, left + pad + icon + Px(8), top + Px(7), rest - 2 * pad - icon - Px(8)) + Px(14);
-                var box = new Rectangle(left, top, rest, tip);
-                _drawing.Insert(at, g =>
-                {
-                    Paint2.Round(g, box, Px(6), look.Tint, CookbookLook.Contrast ? look.Tokens.Border : null);
-                    look.Icon(g, "idea-bulb", new(box.X + pad, box.Y + Px(8), icon, icon), look.Ink, look.Tint);
-                });
-                height += Px(7) + tip;
-            }
+            height += Tip(step.Tip, _small, left, y + height + Px(7), rest) is > 0 and var tip ? Px(7) + tip : 0;
             y += Math.Max(circle, height) + Px(14);
         }
         return y - Px(14);
@@ -330,12 +234,6 @@ internal sealed class RecipeDocument : Control, IPageBlock, ICookbookSurface
     {
         y += Write("Poznámky", _heading, _look.Tokens.Text, x, y, width) + Px(8);
         return y + Write(_recipe.Notes, _text, _look.Tokens.Text, x, y, width);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing) foreach (Font font in new[] { _title, _heading, _section, _text, _bold, _small }) font.Dispose();
     }
 }
 

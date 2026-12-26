@@ -24,6 +24,7 @@ internal static partial class CookbookTests
         run("CB-B: a damaged cookbook shows the reason and allows no change", DamagedWindow);
         run("CB-B: layout – nothing leaves its page at common and minimum size with long names", WindowLayout);
         RegisterContent(run);
+        run("CB-D: cooking mode – steps, marks, chosen servings, keyboard and the return to the detail", CookingMode);
         if (screenshots is not null) run("CB-B: captures", () => Captures(screenshots));
     }
 
@@ -306,6 +307,65 @@ internal static partial class CookbookTests
         Check(!Named<Button>(session.View, "CookbookNew").Enabled, "a damaged cookbook accepts a new recipe");
     }
 
+    private static void CookingMode()
+    {
+        using var folder = new Folder();
+        CookbookStore store = Seed(folder.Root);
+        Recipe recipe = SampleRecipe(), plain = new() { Title = "Bez postupu" };
+        recipe.Steps.Add(new() { Section = "Servírování", Text = "Ozdobit bylinkami." });
+        Ok(store.SaveRecipe(recipe, out string? error) && store.SaveRecipe(plain, out error), error);
+        using var session = new Session(folder.Root);
+        CookbookWorkspace view = session.View;
+        view.OpenRecipe(plain.Id);
+        Settle();
+        Check(!Named<Button>(view, "CookbookCook").Visible, "a recipe without steps must not offer cooking");
+
+        view.OpenRecipe(recipe.Id);
+        Settle();
+        Click(view.Document, "PortionsMore"); // 4 -> 5
+        Click(view, "CookbookCook");
+        CookingView cooking = view.Cooking;
+        Check(cooking.Visible && cooking.Bounds == view.ClientRectangle && !Named<Control>(view, "CookbookNavigation").Visible && !view.Document.Visible, "the mode does not cover the module");
+        string Text(string name) => Named<DrawnPage>(cooking, name).PlainText();
+        Check(Text("CookingIngredients").Contains("750 g kuřecí prsa", StringComparison.Ordinal) && Text("CookingIngredients").StartsWith("5 porcí", StringComparison.Ordinal), "servings: " + Text("CookingIngredients"));
+        Check(Text("CookingStep").Contains("Maso osmahnout.", StringComparison.Ordinal) && Text("CookingStep").Contains("Nepřeplnit pánev.", StringComparison.Ordinal), "first step");
+        Check(!Named<Button>(cooking, "CookingPrevious").Enabled && cooking.State == "Krok 1 z 3" && Named<Button>(cooking, "CookingDone").Focused, "start: " + cooking.State);
+
+        // Forward without a mark, back by the keyboard, then finishing everything.
+        SendKeys.SendWait("{RIGHT}{RIGHT}");
+        Settle();
+        Check(cooking.Current == 2 && !Named<Button>(cooking, "CookingNext").Enabled && !cooking.Finished.Contains(true), "right arrow: " + cooking.Current);
+        SendKeys.SendWait("{LEFT}");
+        Settle();
+        Same(1, cooking.Current, "left arrow");
+        Click(cooking, "CookingDone");
+        Check(cooking.Current == 2 && cooking.Finished[1] && cooking.State == "Krok 3 z 3  ·  hotovo 1", "done goes on: " + cooking.State);
+        Click(cooking, "CookingDone");
+        Same(0, cooking.Current, "after the last step the skipped one");
+
+        // Leaving and coming back continues; other servings are taken over.
+        SendKeys.SendWait("{ESC}");
+        Settle();
+        Check(!cooking.Visible && view.Document.Visible && Named<Button>(view, "CookbookCook").Focused && view.Document.Stepper.Value == 5, "back in the detail");
+        Click(view.Document, "PortionsMore");
+        Click(view, "CookbookCook");
+        Check(cooking.Finished.SequenceEqual([false, true, true]) && Text("CookingIngredients").Contains("900 g kuřecí prsa", StringComparison.Ordinal), "the cooking did not continue");
+        Click(cooking, "CookingDone");
+        Check(cooking.State.StartsWith("Všechny kroky jsou hotové", StringComparison.Ordinal) && Named<Button>(cooking, "CookingDone").Text == "Vrátit krok", "all done: " + cooking.State);
+        Click(cooking, "CookingDone");
+        Check(cooking.Finished.SequenceEqual([false, true, true]) && cooking.Current == 0, "a mark can be taken back");
+        Click(cooking, "CookingNext");
+        Same(1, cooking.Current, "next");
+        Click(cooking, "CookingClose");
+        Recipe stored = store.Recipe(recipe.Id)!;
+        Check(!session.Module.HasUnsavedChanges && stored.Servings == 4 && stored.Modified == recipe.Modified && view.Document.Visible, "cooking changed the recipe");
+
+        view.OpenRecipe(recipe.Id);
+        Settle();
+        Click(view, "CookbookCook");
+        Check(cooking.Current == 0 && !cooking.Finished.Contains(true), "a newly opened recipe starts again");
+    }
+
     private const string LongName = "Pomalu pečená vepřová plec s kořenovou zeleninou, bramborovým pyré a omáčkou z tmavého piva podle babičky";
 
     private static void WindowLayout()
@@ -316,6 +376,7 @@ internal static partial class CookbookTests
         Recipe recipe = SampleRecipe();
         recipe.Title = LongName;
         recipe.Tags = [.. Enumerable.Range(1, 12).Select(i => "dlouhý štítek číslo " + i)];
+        recipe.Steps.Insert(1, new() { Section = LongName, Text = string.Join(' ', Enumerable.Repeat(LongName, 12)), Tip = LongName });
         recipe.Ingredients.Add(new() { Quantity = 1234567.25, Unit = "polévkových lžic", Name = LongName, Note = LongName });
         Ok(store.SaveRecipe(recipe, out string? error), error);
         using var session = new Session(folder.Root);
@@ -329,6 +390,12 @@ internal static partial class CookbookTests
                 foreach (Control control in All(view).Where(control => control.Visible && control.Parent is not RecipeGrid && control.Parent!.Visible))
                     Check(control.Left >= 0 && control.Right <= control.Parent!.ClientSize.Width && control.Height > 0,
                         $"{control.GetType().Name} {control.Name} {control.Bounds} leaves {control.Parent!.GetType().Name} {control.Parent.ClientSize} ({state}, {size})");
+                foreach (Control parent in new Control[] { view, view.Cooking })
+                {
+                    Control[] shown = [.. parent.Controls.Cast<Control>().Where(control => control.Visible)];
+                    foreach ((Control a, Control b) in shown.SelectMany((a, i) => shown.Skip(i + 1).Select(b => (a, b))))
+                        Check(!a.Bounds.IntersectsWith(b.Bounds), $"{a.Name} {a.Bounds} covers {b.Name} {b.Bounds} ({state}, {size})");
+                }
                 foreach (PageBody page in All(view).OfType<PageBody>().Where(page => page.Visible)) Check(!page.HorizontalScroll.Visible, "horizontal scroll bar, " + state);
             }
             RecipeCard[] cards = [.. view.Grid.Cards];
@@ -339,6 +406,9 @@ internal static partial class CookbookTests
             Settle();
             Inside("detail");
             Check(view.Document.Height == view.Document.HeightFor(view.Document.Width), "the detail is cut");
+            Click(view, "CookbookCook");
+            for (int step = 0; step < recipe.Steps.Count; step++, Click(view.Cooking, "CookingNext")) Inside("cooking, step " + (step + 1));
+            Click(view.Cooking, "CookingClose");
             Click(view, "CookbookEdit");
             Inside("editor");
             // Both kinds of nutrition values opened under their lines.
@@ -436,6 +506,12 @@ internal static partial class CookbookTests
                 Shot("detail" + suffix);
                 All(view).OfType<PageBody>().Single(page => page.Name == "RecipeDetail").AutoScrollPosition = new Point(0, 5000);
                 Shot("detail-end" + suffix);
+                Click(view, "CookbookCook");
+                Shot("cooking" + suffix);
+                Click(view.Cooking, "CookingDone");
+                Click(view.Cooking, "CookingDone");
+                Shot("cooking-step" + suffix);
+                Click(view.Cooking, "CookingClose");
                 Click(view, "CookbookEdit");
                 Shot("editor" + suffix);
                 All(view.Editor!).OfType<PageBody>().Single().AutoScrollPosition = new Point(0, session.Form.LogicalToDeviceUnits(520));

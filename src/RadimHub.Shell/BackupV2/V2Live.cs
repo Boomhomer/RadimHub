@@ -9,6 +9,7 @@ using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
 using RadimHub.Modules.Archivist;
+using RadimHub.Modules.Cookbook;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -385,6 +386,12 @@ internal sealed partial class V2Live : V2Session
             if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Heritage zvolte režim Nahradit.");
             using var writes = _lifecycle.EnterWriter();
             ArchivistTransfer.EnsureRestoreParent(_paths.ModuleDirectory(ArchivistModule.Id));
+        }
+        if (ids.Contains(CookbookModule.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (mode != RestoreMode.Replace) throw new InvalidDataException("Pro Cookbook zvolte režim Nahradit.");
+            using var writes = _lifecycle.EnterWriter();
+            CookbookTransfer.EnsureRestoreParent(_paths.ModuleDirectory(CookbookModule.Id));
         }
         var plan = await Planner.PreviewV2Async(file, Stage, Recovery, ids, mode,
             omit ? [CalendarTransfer.LayoutTargetId] : [], choices, token: token, clock: clock).ConfigureAwait(false);
