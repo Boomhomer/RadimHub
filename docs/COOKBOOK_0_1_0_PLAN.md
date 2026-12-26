@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci schválil Radim 26. 12. 2026. Téhož dne plán **zjednodušen o import; tato úprava čeká na schválení**. Kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). Kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -177,7 +177,7 @@ Původní aplikace zůstává beze změny.
 | R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | zatím ne; přenos přes zálohu a obnovu, sdílená složka jako nápad do budoucna |
 | R4 | Stačí v první verzi jedna podoba detailu? | ano, druhá v 0.2.0 |
 | R5 | Který motiv a barva? | A Hrnec, Bazalka |
-| R6 | Platí zjednodušený rozsah, bloky, testy a akceptace bez importu, s 28 kategoriemi a šesti výchozími kolekcemi? | **čeká na schválení** |
+| R6 | Platí zjednodušený rozsah, bloky, testy a akceptace bez importu, s 28 kategoriemi a šesti výchozími kolekcemi? | ano |
 
 ## Stav předání
 
@@ -185,5 +185,5 @@ Původní aplikace zůstává beze změny.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
 - Katalog ikon je sloučený, včetně všech 35 ikon pro Cookbook.
 - Zjednodušeno 26. 12. 2026: import vypuštěn, protože původní aplikace je prázdná.
-- Otevřené: schválení R6; kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: schválení R6, potom CB-A na pokyn uživatele.
+- Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
+- Další krok: CB-A na pokyn uživatele.
