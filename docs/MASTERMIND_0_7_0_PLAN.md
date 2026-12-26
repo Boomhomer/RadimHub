@@ -1,8 +1,8 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, kontrola na Windows proběhla 26. 12. 2026 a našla chyby k opravě ([Stav předání](#stav-předání)).  
-**Základ:** vydaný Mastermind 0.6.2; skutečný SHA a verze komponent ověřit při zahájení.  
+**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, kontroly na Windows proběhly 26. 12. 2026, poslední dvě chyby inspektoru jsou opravené a čekají na ověření ([Stav předání](#stav-předání)).  
+**Základ:** vydaný Mastermind 0.6.2 (`main` `4d0aa1a`), `.mmind` v6.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
@@ -10,11 +10,11 @@ Cílem je funkční kandidát, nikoli pouze mockup. Kontrakty 0.6.0 přečíst z
 
 ## 0. Schválené zadání (25. 12. 2026)
 
-Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Kde se oddíly 1 až 9 liší, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
+Rozsah, testy a akceptaci schválil Radim 25. 12. 2026. Oddíly 1 až 9 jsou původní podrobný návrh, 26. 12. 2026 sjednocený s tímto oddílem; kdyby se přesto lišily, platí tento oddíl. Technická zjištění vycházejí z `main` `4d0aa1a` (Mastermind 0.6.2, `.mmind` v6); pokud se kód změnil, před zahájením je ověř.
 
-**Kde se programuje (změna 26. 12. 2026):** Mastermind 0.7.0 dokončí cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-p1hsv5`, kde je i průběžný „Stav předání“. Agent na PC mezitím pracuje na Memoiru 0.2.0 a po dokončení spustí připravené kontroly na Windows. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
+**Kde se programuje (změna 26. 12. 2026):** Mastermind 0.7.0 dokončí cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-p1hsv5`, kde je i průběžný „Stav předání“. Agent na PC spouští jen připravené kontroly na Windows. Průběžné commity, push na tuto větev a otevření pull requestu jsou schváleny; sloučení a vydání se schvalují zvlášť. Platí pravidla v [AGENTS.md](../AGENTS.md), sekce Střídání agentů. Zkušební sestavení používá oddělená data (`-p:MastermindCandidate=true`).
 
-Testy `PlatformSbTests` a `PlatformSb3Tests` hledají v Mastermindu přes reflexi jména `workspace`, `Document` a `Apply`; při přejmenování je uprav a spusť.
+Testy `PlatformSbTests` (`workspace`, `Document`, `Apply`) a `PlatformSb3Tests` (`Document`, `Apply`) hledají v Mastermindu tato jména přes reflexi; při přejmenování je uprav a spusť.
 
 ### Co udělat
 
@@ -91,18 +91,17 @@ Schváleny jsou průběžné commity a push na pracovní větev a otevření pul
 
 Radim pracuje na několika mapách zároveň, potřebuje přejít z architektury aplikace do roadmapy pomocí dokumentového tabu, najít mapu podle obsahu, uspořádat vlastní knihovnu a otevřít externí .mmind bez vytváření kopie. Hotový projekt archivuje, z koše případně obnoví špatně odebranou vlastní mapu. Při zavření nebo pádu neztratí změny ani jednu z otevřených map.
 
-**Nutné:** více otevřených map, bezpečné relace a zotavení, podskupiny, štítky dokumentů, seznam/dlaždice s miniaturami, hledání napříč knihovnou, archiv a koš, evidence externích map, volitelná uživatelem iniciovaná asociace .mmind ve Windows.
-**Užitečné, ale volitelné ke schválení:** zálohování `workspace.json` v Backup V2 s volbou obnovy bez preferencí; přesná pravidla perzistence stavu tabů.  
-**Mimo rozsah:** automatická obnova všech otevřených map po restartu jako povinnost, automatické mazání koše, cloud, sdílení map, paralelní editace mezi uživateli, synchronizace NAS, redesign Shellu, nové importní/exportní formáty 0.8.0. Nový typ dokumentu nebo vyšší limity velikosti/knihovny nejsou součástí bez schválení.
+**Nutné:** více otevřených map, bezpečné relace a zotavení, podskupiny, štítky dokumentů, seznam/dlaždice s miniaturami, hledání napříč knihovnou, archiv a koš, evidence externích map.
+**Mimo rozsah:** asociace `.mmind` ve Windows a záloha `workspace.json` (nápady do budoucna, oddíl 0), automatická obnova všech otevřených map po restartu, automatické mazání koše, cloud, sdílení map, paralelní editace mezi uživateli, synchronizace NAS, redesign Shellu, nové importní/exportní formáty 0.8.0. Nový typ dokumentu nebo vyšší limity velikosti/knihovny nejsou součástí bez schválení.
 
-## 2. Výchozí technické zjištění (0.5.0, aktualizovat v A)
+## 2. Výchozí technické zjištění (stav před 0.7.0)
 
 - [Workspace.cs](../src/Modules/Mastermind/Workspace.cs) drží jednu `History`, výběr, `Viewport`, geometrii a společné ovládací prvky; [Workspace.Files.cs](../src/Modules/Mastermind/Workspace.Files.cs) má jediný `source`, `draft`, timer 5000 ms, zotavovací cestu a Save/Confirm/PrepareClose/TryFreeze/Thaw.
 - [Workspace.Documents.cs](../src/Modules/Mastermind/Workspace.Documents.cs) naviguje uvnitř dokumentu a přes odkazy; ty nesmí při přechodu mezi mapami zahodit jiné relace.
 - [Library.cs](../src/Modules/Mastermind/Library.cs): `LibraryEntry(Path, Group, Favorite, Opened)`, vyhledávání podle názvu, atomický zápis katalogu, validace unikátních cest. [ManagedMaps.cs](../src/Modules/Mastermind/ManagedMaps.cs): spravovaná složka `managed/maps`, limit 63 map; externí plná cesta odlišena od relativního jména spravované mapy.
-- [MapFile.cs](../src/Modules/Mastermind/MapFile.cs) validuje aktuální .mmind v5, limit 16 MiB, revize zdroje prostřednictvím SHA-256, ochrana před přepsáním konfliktu. [MastermindTransfer.cs](../src/Modules/Mastermind/MastermindTransfer.cs) používá `mastermind.maps`, validuje členy a reference při záloze i selektivní obnově.
-- [WorkspaceLayout.cs](../src/Modules/Mastermind/WorkspaceLayout.cs): `workspace.json` schéma 1, mimo spravovaný adresář a mimo Backup V2; chrání soubor nezávislou revizí. Ověřit jeho stav po 0.6.0.
-- Skutečné požadavky Shellu na aktivaci modulu, jedinou instanci, startovní argumenty, závěr životního cyklu a zmrazení prověřit v A.
+- [MapFile.cs](../src/Modules/Mastermind/MapFile.cs) validuje aktuální `.mmind` v6, limit 16 MiB, revize zdroje prostřednictvím SHA-256, ochrana před přepsáním konfliktu. [MastermindTransfer.cs](../src/Modules/Mastermind/MastermindTransfer.cs) používá `mastermind.maps`, validuje členy a reference při záloze i selektivní obnově.
+- [WorkspaceLayout.cs](../src/Modules/Mastermind/WorkspaceLayout.cs): `workspace.json` schéma 1, mimo spravovaný adresář a mimo Backup V2; chrání soubor nezávislou revizí.
+- Shell je jednoinstanční; ukončení a zmrazení modulu musí projít všechny otevřené mapy (oddíl 0, Technická zjištění).
 
 Nepřepisovat celý Workspace; oddělit pouze stav, který se musí lišit pro jednotlivé dokumenty, a zachovat jeden editor a autoritativní doménové příkazy.
 
@@ -120,9 +119,9 @@ Nepřepisovat celý Workspace; oddělit pouze stav, který se musí lišit pro j
 - Stav relace obsahuje `History`, aktuální Map, identitu relace, Source/Revision, dirty/recovery stav, aktivní list a bezcenné UI cache oddělené od zdroje dat. Jeden aktivní renderer; neklonovat celý Workspace pro každý tab. Neaktivní relace mohou uvolnit odvozenou geometrii a bitmapy, nesmí ztratit editace či Undo/Redo.
 - Totožnost souboru porovnávat normalizovanou podporovanou cestou a bezpečně zjištěnou identitou, pokud ji současná I/O vrstva poskytuje; respektovat case-insensitive Windows a alias stejného souboru. Dokument GUID není náhradou cesty: dvě nezávislé fyzické kopie mohou sdílet ID. Při konfliktu identity nepovolovat druhého zapisovatele pro tentýž fyzický soubor; u různých kopií se shodným ID zobrazit vysvětlení a bezpečnou volbu.
 - Otevřít již otevřenou mapu znamená aktivovat existující relaci. Nové okno/tabs nejsou samostatné zápisové procesy.
-- Ctrl+S ukládá pouze aktivní mapu; Ctrl+Tab přepíná dokumenty, Ctrl+W zavírá aktivní dokument, pokud to nekoliduje s etablovanými Shell zkratkami (vyřešit v A); zkratky nekradou fokus editoru poznámek či textových polí. Nabídnout přístupné ovládání myší i klávesnicí.
+- Ctrl+S ukládá pouze aktivní mapu; Ctrl+PageUp/PageDown přepíná mapy, Ctrl+F4 zavírá aktivní mapu. Ctrl+Tab, Ctrl+W a Ctrl+číslice patří Shellu. Zkratky nekradou fokus editoru poznámek či textových polí. Nabídnout přístupné ovládání myší i klávesnicí.
 - Interní odkaz na jiný dokument jej otevře/aktivuje a přejde na stabilní ID listu a uzlu. Při nedostupném cíli nezavře výchozí mapu ani nenahradí její editor.
-- Přiměřený počet otevřených relací stanovit v A na základě skutečného scénáře, nikoli neomezené držení map v paměti. Při limitu žádné automatické zavírání dirty dokumentů.
+- Nejvýš 8 otevřených map. Při dosažení limitu se nic nezavírá automaticky, jen se to oznámí.
 
 **Akceptace:** tři současně otevřené mapy, jedna nová bez souboru a dvě uložené; změny historie a výběru jsou nezávislé. Otevírání téže cesty, navigace odkazy a Ctrl+S nezamění cílový dokument.
 
@@ -145,7 +144,7 @@ Nepřepisovat celý Workspace; oddělit pouze stav, který se musí lišit pro j
 - Podskupiny logické, ne fyzické přesouvání souboru při každém přeřazení. Jednoduchá hierarchie se stabilními ID a ochranou proti cyklu. Převod plochých názvů skupin deterministicky při migraci; zachovat původní názvy a členství. Přesun/rename skupiny nemění GUID dokumentu a cestu uloženého souboru.
 - Navigace: Všechny, Naposledy otevřené, Oblíbené, Skupiny, Archiv, Koš; zřetelně oddělit galerii šablon od knihovny dokumentů. Štítky dokumentu nejsou štítky jeho jednotlivých uzlů. Seznam/dlaždice lze přepnout, s názvem, skupinou, štítky, dostupností a stavem; žádné výplňové údaje.
 - Miniatury skutečného listu (výchozí první vhodný list) pomocí existující Geometry/Renderer, bez editorové mřížky a výběru. Lazy načtení, omezená cache svázaná s revizí/identitou, placeholder při chybě; invalidace po uložení nebo externí změně. Neexportovat cache do Backup V2.
-- Hledání napříč knihovnou: metadata a text v dostupných mapách (název, list, text uzlu, podtitulek, štítky, textový stav, poznámky a textová vlastní pole). Nevytěžovat obsah binárních příloh ani nespouštět soubory. V A zvolit jednoduchý index/cache odvozený od revizí, nikoliv nový databázový engine. Výsledky nesou ID mapy/listu/uzlu, kliknutí otevře správnou relaci a naviguje, při zastaralém výsledku bezpečně aktualizuje.
+- Hledání napříč knihovnou: metadata a text v dostupných mapách (název, list, text uzlu, podtitulek, štítky, textový stav, poznámky a textová vlastní pole). Nevytěžovat obsah binárních příloh ani nespouštět soubory. Použít jednoduchou cache odvozenou od revizí, nikoliv nový databázový engine. Výsledky nesou ID mapy/listu/uzlu, kliknutí otevře správnou relaci a naviguje, při zastaralém výsledku bezpečně aktualizuje.
 - Externí soubory: zřetelný stav nedostupný/neověřený/poškozený, neodstraňovat automaticky. Vzdálené nebo nedostupné cesty neblokují UI; zkoumat pouze skutečně uživatelem přidané reference, zachovat dosavadní povolené úložné cesty. Neoznačovat NAS jako kvalifikovaný, pokud nebyl skutečně testován.
 
 **Akceptace:** existující knihovna se beze ztráty načte, lze vytvořit dvě úrovně skupin, přidat štítky, přepnout dlaždice, najít uzel druhé mapy a otevřít výsledek; při chybějících mapách se zbytek knihovny načte.
@@ -166,43 +165,37 @@ Nepřepisovat celý Workspace; oddělit pouze stav, který se musí lišit pro j
 - U interních map preferovat logický stav v katalogu, který ponechá platný soubor uvnitř spravované kolekce a umožní znovupoužití stávajícího Backup V2. Skryté či smazané položky se nesmí samovolně objevit mezi aktivními mapami. Fyzický přesun pouze při konkrétní nutnosti a s bezpečným protokolem.
 - Otevřený dokument archivovat/přejmenovat/odstranit jen po bezpečném vyřešení jeho relace a revize; změna cesty aktualizuje Source i katalogový lokátor, neodvozuje se z názvu. Při chybě zápisu metadata a soubor zůstanou konzistentní; neprovádět neatomický trik mazáním originálu.
 - Nevratné odstranění pouze úmyslně z koše po potvrzení s konkrétním názvem a upozorněním, že archiv není záloha. Nikdy automatické či časové pročišťování, dokud uživatel nechválí politiku. Chránit sdílené nebo cizí soubory, fyzické odstranění výhradně v ověřeném spravovaném prostoru; zachovat data při chybě.
-- Zahrnutí koše do zálohy: navržený jednoduchý výchozí režim zálohuje veškeré platné spravované mapy včetně archivu/koše a metadata stavu; koš se po obnově neobjeví jako aktivní. Externí reference zůstávají metadata; jejich originál není automaticky součástí backupu. Zahrnutí a zálohovou politiku potvrdit v A, neplést s celkovou zálohou Shellu jiných dat.
+- Zahrnutí koše do zálohy: navržený jednoduchý výchozí režim zálohuje veškeré platné spravované mapy včetně archivu/koše a metadata stavu; koš se po obnově neobjeví jako aktivní. Externí reference zůstávají metadata; jejich originál není automaticky součástí backupu. Neplést s celkovou zálohou Shellu jiných dat.
 
 **Akceptace:** přidat spravovanou kopii i externí odkaz, archivovat/vrátit, přesunout do koše, obnovit při kolizi, ověřit zachování originálních SHA-256 a členství. Chybná akce nad externím odkazem neodstraní fyzický soubor.
 
-## 7. MM-DM-05 — Windows asociace a Backup V2
+## 7. MM-DM-05 — Backup V2
 
-### Asociace .mmind
-
-- Volitelná uživatelem iniciovaná registrace v uživatelském kontextu bez administrátorských práv, pokud Windows umožní; respektovat aktuální výchozí aplikaci a systémový výběr uživatele. Nepřepisovat chráněnou UserChoice ani cizí asociace. Přidat srozumitelnou akci nastavit/odstranit pouze vlastní registraci a vlastní dokumentovou ikonu.
-- Portable režim musí fungovat bez zápisu registru. Před registrací prověřit stávající podporované cesty a spustitelný soubor; nespojovat asociaci s dočasným kandidátem. Registry a spuštění testovat nejprve fake adapterem / izolovaným explicitně povoleným scénářem, skutečnou registraci pouze po souhlasu.
-- Otevření z Průzkumníku předá jednu validovanou cestu bezpečně již běžícímu Shellu, aktivuje Mastermind/relevantní tab, případně při startu otevře modul po inicializaci profilu. Ověřit quoting, mezery, více argumentů, chybějící či poškozený dokument a nebezpečné cesty. Neinterpretovat předanou cestu jako příkaz ani nepouštět další proces pro payload.
-- Pokud stávající Shell neumí předat dokument, navrhnout minimální cílený integrační bod. Případná změna sdíleného lifecycle/IPC vyžaduje doloženou potřebu a výslovný souhlas, nikoli redesign.
+Asociace `.mmind` a otevírání map z Průzkumníka nejsou součástí 0.7.0. Jsou zapsané jako nápad do budoucna v [ROADMAP.md](ROADMAP.md).
 
 ### Záloha/obnova
 
 - Aktualizovat modulový `MastermindTransfer` podle skutečného formátu knihovny 0.6.0 a nových metadat skupin/archivu/koše. Zůstat u stávajícího Backup V2, zachovat ochrany validace a selektivní obnovy. Pro knihovnu s referencemi nepovolovat kandidát s chybějícím povinným spravovaným členem.
 - Šablony, palety, vlastní ikony a přílohy z 0.6.0 nesmí v důsledku změny knihovny zmizet. Externí odkazy bez místních binárních dat se obnovují jako odkazy; cílový profil musí jasně rozlišovat jejich dostupnost. Uživatelův skutečný externí soubor se bez povolení nemění.
-- Volitelně zálohovat `workspace.json` jako oddělenou preferenci, ne jako podmínku obnovy map. Pokud uživatel schválí: použít existující verzovanou DocumentFile a modulový backup/restore adaptér, číst zálohu bez této preference, validovat schema, nedotknout se lokální preference pokud není obnovována, zmrazit zápisy a korektně obnovit stav. Jinak zůstane preference lokální.
-- Formát map zbytečně nezvyšovat, pokud změněna jen knihovna či relace. Verze knihovny/recovery se řídí jejich samostatnými kontrakty; při starých čtečích hrozících ztrátou nových polí prokázat round-trip nebo bezpečné odmítnutí. V A prověřit, zda současný čteč knihovny ignoruje neznámé položky; neprohlásit kompatibilitu bez zápisového testu. Případná nekompatibilita vyžaduje ochranu a bezpečný rollback z předmigrační zálohy.
+- `workspace.json` se nezálohuje, preference rozložení zůstávají lokální (nápad do budoucna, oddíl 0).
+- Formát map zbytečně nezvyšovat, pokud změněna jen knihovna či relace. Verze knihovny/recovery se řídí jejich samostatnými kontrakty; při starých čtečích hrozících ztrátou nových polí prokázat round-trip nebo bezpečné odmítnutí. Čteč 0.6.2 neznámé položky tiše ignoruje, proto nový katalog odmítne a před převodem se uloží kopie původního.
 
 ## 8. Checkpointy a navržený testovací rozpočet
 
 | Blok | Obsah | Brána |
 |---|---|---|
-| A — audit | Lifecycle, formát knihovny/recovery, Backup V2 po 0.6.0, UX tabů a knihovny, autoritativní identita | baseline, rozhodnutí o optional workspace backup a asociaci |
+| A — audit | Lifecycle, formát knihovny/recovery, Backup V2 po 0.6.0, UX tabů a knihovny, autoritativní identita | baseline; asociace a záloha `workspace.json` rozhodnutím z 25. 12. 2026 vypadly |
 | B — relace | MM-DM-01/02 | 3 mapy, dirty, konflikt, zrušení a recovery |
 | C — knihovna | MM-DM-03/04 | podskupiny, hledání, archiv/koš/externí metadata |
-| D — integrace | MM-DM-05, vizuál, kvalifikace | Windows otevření, obnova, izolovaný kandidát |
+| D — integrace | MM-DM-05, vizuál, kvalifikace | obnova, izolovaný kandidát |
 
-Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uzlů s více listy a přílohou, knihovna cca 20 spravovaných map (včetně koše/archivu) a 3 externí reference, z toho jedna nedostupná. Ověřit import z reálného starého `library.json` a backup před změnou, obnovu do druhého profilu, chybu zápisu/kolizi, skutečný případ dvou zotavených map. Výkon: čas přepnutí dokumentu, zobrazení knihovny a hledání stejné fixture; miniatury se nesmí generovat celé synchronně. Nezvyšovat skutečné limity na základě stresu nesouvisejícího s používáním. UI světlo/tma, malé/běžné/max okno, 100/150 % DPI, více tabů a dlouhé názvy. Navržený čas cílených testů 5–10 min/blok, závěrečné relevantní ověření do 15 min bez buildu; fyzický NAS nebo skutečnou registraci vyžádat pouze podle schváleného scénáře, kompletní relevantní regrese před vydáním dle AGENTS.md. Rozpočet před zahájením potvrdit.
+Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uzlů s více listy a přílohou, knihovna cca 20 spravovaných map (včetně koše/archivu) a 3 externí reference, z toho jedna nedostupná. Ověřit import z reálného starého `library.json` a backup před změnou, obnovu do druhého profilu, chybu zápisu/kolizi, skutečný případ dvou zotavených map. Výkon: čas přepnutí dokumentu, zobrazení knihovny a hledání stejné fixture; miniatury se nesmí generovat celé synchronně. Nezvyšovat skutečné limity na základě stresu nesouvisejícího s používáním. UI světlo/tma, malé/běžné/max okno, 100/150 % DPI, více tabů a dlouhé názvy. Navržený čas cílených testů 5–10 min/blok, závěrečné relevantní ověření do 15 min bez buildu; fyzický NAS vyžádat pouze podle schváleného scénáře, kompletní relevantní regrese před vydáním dle AGENTS.md. Rozpočet je schválený v oddílu 0.
 
 ## 9. Definition of Done
 
 - [ ] Relace dokumentů jsou nezávislé včetně dirty, historie, listů, recovery a konfliktu.
 - [ ] Správa skupin, štítků, náhledů, vyhledávání, archivu/koše funguje nad stejnou knihovnou.
 - [ ] Smazání externího odkazu nikdy nesmaže originál; koš je obnovitelný a kolize bezpečné.
-- Asociace .mmind není součástí 0.7.0 (nápad do budoucna, oddíl 0).
 - [ ] Knihovna, mapy a grafické prostředky přežijí backup/restore bez ztrát; záloha `workspace.json` není součástí 0.7.0.
 - [ ] Ověřená kompatibilita, izolovaný kandidát a skutečná vizuální i funkční kontrola.
 
@@ -211,20 +204,20 @@ Reprezentativní dataset: 3 otevřené mapy po 10–30 uzlech, jedna mapa 200 uz
 - Před zahájením přečíst aktuální AGENTS.md a relevantní dokumentaci, ověřit Git status, vzdálenou větev, baseline a že jiný agent v projektu nepracuje. Bez schválení nevytvářet worktree/klon ani neprovádět pull.
 - Po schválení zadání realizovat bloky plynule. Každý dokončený blok sestavit, cíleně ověřit a dokumentovat v tomto souboru; commit/push na pracovní větev pouze v rámci odsouhlaseného oprávnění. Nepřidávat nové funkce či zátěžové testy mimo rozpočet bez souhlasu.
 - Při známém riziku ztráty dat zastavit dotčenou práci; běžné vady uvnitř rozsahu samostatně opravit a cíleně ověřit. Neopakovat plošnou kvalifikaci po každé kosmetické opravě.
-- Na konci doložit Release win-x64, skutečně spuštěný izolovaný kandidát v `artifacts/mm-dm/candidate` s identitou buildu, snímky reálného UI, přehled PASS/FAIL/NOT RUN, případná omezení a postup regenerace. Nezapisovat do ostrého profilu ani nepoužít ostré mapy pro poruchové testy. Respektovat schválené postupy pro `artifacts/current` a kandidáty podle aktuálního AGENTS.md.
+- Na konci doložit Release win-x64, skutečně spuštěný izolovaný kandidát v `artifacts/candidates/mastermind/app` s identitou buildu, snímky reálného UI, přehled PASS/FAIL/NOT RUN, případná omezení a postup regenerace. Nezapisovat do ostrého profilu ani nepoužít ostré mapy pro poruchové testy. Respektovat schválené postupy pro `artifacts/current` a kandidáty podle aktuálního AGENTS.md.
 - Autorské ověření nenahrazuje nezávislé review. Praktické vyzkoušení a schválení vydání jsou samostatné brány; kompletní relevantní regrese před vydáním dle AGENTS.md a odsouhlaseného rozpočtu. Verze, CHANGELOG, main a produkční build měnit až při schváleném vydání. Čísla sdílených komponent určit podle skutečného diffu; bez zbytečných změn.
 - Žádné automatické vydání ani rozsah navíc. Nové RH-ID přidělit jen v souladu s roadmapou, nikoliv v tomto plánu.
 
 ## Stav předání
 
-Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy chyb z kontroly na Windows jsou v commitu `2070c6f`. Celé řešení včetně zkušebního sestavení Shellu se sestaví bez chyb.
+Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy chyb z kontrol na Windows jsou v commitech `2070c6f`, `cc8837d` a `1e5538b`. Celé řešení včetně zkušebního sestavení Shellu se sestaví bez chyb.
 
 | Oblast | Stav |
 |---|---|
 | Blok B: záložky, relace, ukládání, zotavení | Hotovo, testy v cloudu PASS |
 | Blok C: knihovna, skupiny, štítky, hledání, archiv, koš, odkazy | Hotovo, testy v cloudu PASS |
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
-| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 opravená jen v levém panelu, inspektor při 150 % **FAIL**. Nově nalezená chyba 8 |
+| Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a nová chyba 8 opravené v `cc8837d`, na Windows zatím neověřené |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`) |
 | Nezávislé review, vydání | NOT RUN |
 
@@ -246,6 +239,8 @@ Po převzetí `main` `11d8a3e` (katalog ikon, Controls 0.7.0) se vše znovu sest
 Po převzetí `main` `6626752` (vydaný Memoir 0.2.0) se vše znovu sestavilo a `--mastermind-dm`, `--mastermind-backup`, `--plat-sb1` a `--plat-sb3` dopadly stejně. Sdílený kód se nezměnil, proto se ostatní přepínače neopakovaly.
 
 Po opravách v `2070c6f`: `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` poprvé celý 4/4, `-backup` 1/1, `-gs` 5/5, `-nc` 5/6 (chybí jen archivovaná DLL), `--plat-sb1` 16/18 (stejné dva testy F04), `--plat-sb3` 7/7. Zkušební sestavení Shellu se v cloudu sestavilo. `-model`, `-ds`, `-gs-rf` a `-gs-storage` se neopakovaly, opravy se týkají jen ovládání a vzhledu.
+
+Po opravách inspektoru v `cc8837d`: `--mastermind-dm` 7/7 při 100 % i 150 %, `--mastermind` 4/4, `-backup` 1/1, `-gs` 5/5, `-nc` 5/6 (chybí jen archivovaná DLL). Zkušební aplikace poprvé běžela i v cloudu a celý inspektor vybraného tématu v ní byl prohlédnut shora až dolů při 100 % i 150 % v tmavém motivu. Inspektor pro vztah, objekt, více témat a prázdné plátno prošel testem a snímky při obou měřítkách.
 
 Hledání ve 21 mapách trvá ve zkušebním prostředí asi 50 ms, opakované 3 ms. Plná regrese NOT RUN, patří před vydání.
 
@@ -333,6 +328,8 @@ Testovaný commit `379850c`, stejný počítač, jeden monitor 2560 × 1440. Kó
 - Skutečnost: u obrázku je z tlačítka Odebrat vidět jen „Ode“, u průběhu z textu jen „Nevyp“. Z třetího tlačítka u štítků, vlastních polí, interního odkazu a příloh je vidět jen okraj. Děje se to ve světlém i tmavém motivu; u obrázku i v malém okně, ostatní řádky jsou snímané jen v maximalizovaném.
 - Opravy v `2070c6f` rozložení těchto řádků neměnily, první kontrola na Windows chybu nezapsala.
 
+**Oprava obou chyb (`cc8837d`).** Mřížka inspektoru neznala skutečnou výšku výběrových polí, protože tu určují až Windows podle písma a měřítka; teď ji řádku hlásí popisek. Tlačítka měla výchozí šířku 112 px a sama se nezúžila, tři se proto do panelu nevešla; teď mají šířku podle textu a při nedostatku místa se zalomí. Při opravě se navíc našlo, že po otevření nemusel jít inspektor odrolovat až na konec; výška obsahu se teď po každé změně kontroluje. Nový test v `--mastermind-dm` hlídá překryvy, přečnívání i dosah posouvání a uměle zvětší výběrová pole, aby napodobil Windows. Na kódu před opravou selže. Chyba 6 (pole vykreslené jako řádek seznamu) se objevila i u polí grafického objektu; `1e5538b` ji opravuje pro všechna pole inspektoru.
+
 Drobnost: v tmavém motivu má pole Stav světlý rámeček a číselná pole světlé šipky.
 
 **NOT RUN:** přesun okna mezi monitory s různým měřítkem (jen jeden monitor), část inspektoru od řádku Poznámka níž při 150 %, pole Preset po přepínání mezi tématy při 150 %.
@@ -361,20 +358,16 @@ Snímky a výpisy tohoto ověření jsou jen na PC v `artifacts/mm-dm`.
 
 ### Ověření oprav na Windows
 
-Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
+Zbývá jen inspektor (chyby 4 a 8); ostatní opravy už prošly. Ostrý profil, skutečné mapy ani `artifacts/current` nepoužívej. Kód neměň; když něco selže, zapiš postup, očekávání a skutečnost.
 
-1. Sestav testy (Release, win-x64) a spusť po jednom `--mastermind-dm --screenshots <složka>`, `--mastermind <složka>`, `--mastermind-backup <složka>`, `--mastermind-gs` a `--mastermind-nc`. Všechny mají projít celé.
-2. Sestav znovu `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app` a spusť ho.
-3. V okně Knihovna map:
-   - Dvojklik otevře mapu v seznamu, v dlaždicích i v nálezech hledání. Jeden klik jen vybere.
-   - Po výběru mapy přejdi do prázdného Archivu nebo skupiny: dole není název předchozí mapy a tlačítka jsou neaktivní.
-   - V tmavém motivu je tmavý posuvník karet i skupin, také v postranním seznamu map.
-4. V editoru při 100 % a 150 %, světlý a tmavý motiv, malé a maximalizované okno, oba panely otevřené:
-   - Názvy map, filtr skupin, řádky seznamu, popisky i nadpisy inspektoru jsou celé.
-   - Pole Preset v tmavém motivu v maximalizovaném okně vypadá jako ostatní výběrová pole, i po přepínání mezi tématy.
-   - Plovoucí paleta, lišta a záložky mají při 150 % správnou velikost.
-5. Pokud to jde, přesuň okno mezi monitory s různým měřítkem, nebo měřítko změň za běhu.
-6. Doplň dvě dříve neprovedené kontroly: volbu Ne při konfliktu a ruční odkaz mezi mapami.
+1. Sestav testy (Release, win-x64) a spusť `--mastermind-dm --screenshots <složka>` při měřítku 100 % a znovu při 150 %, potom jednou `--mastermind <složka>`. Všechny mají projít celé.
+2. Sestav znovu `RadimHub.Shell` s `-p:MastermindCandidate=true` do `artifacts/candidates/mastermind/app`. Po změně měřítka aplikaci spusť znovu.
+3. Při 100 % i 150 %, ve světlém i tmavém motivu, projdi celý inspektor shora až k tlačítkům pod přílohami:
+   - Žádné pole nezakrývá sousední řádek a popisky jsou zarovnané se svými poli.
+   - Všechna tlačítka a text „Nevyplněno“ jsou celé; na užším místě se smí zalomit na další řádek.
+   - Inspektor jde hned po otevření mapy odrolovat až na konec.
+4. Totéž krátce pro vybraný vztah, grafický objekt, více témat najednou a prázdné plátno.
+5. Pole Preset po přepínání mezi tématy při 150 % v tmavém motivu.
 
 ### Původní úplná kontrola na Windows (provedená před opravami)
 
@@ -390,4 +383,4 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** opravit zbytek chyby 4 a chybu 8, potom na Windows znovu zkontrolovat celý inspektor při 100 % a 150 %. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
+**Další krok:** ověření inspektoru na Windows podle oddílu „Ověření oprav na Windows“. O sloučení a vydání rozhodne Radim; `CHANGELOG.md`, verze a INDEX se mění až při něm.
