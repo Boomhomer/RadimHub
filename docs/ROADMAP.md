@@ -7,7 +7,7 @@
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
 | [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-B sloučen, Controls 0.7.0 | IK-C (Mastermind), s novým souhlasem |
-| [Cookbook 0.1.0](COOKBOOK_0_1_0_PLAN.md) | plán a artwork schváleny, kód nezahájen | CB-A na pokyn Radima |
+| [Cookbook 0.1.0](COOKBOOK_0_1_0_PLAN.md) | artwork schválen; plán zjednodušen o import, úprava čeká na schválení; kód nezahájen | schválení úpravy, potom CB-A na pokyn Radima |
 
 Ostatní etapy (Memoir 0.3.0 a další, Mastermind 0.8.0 a další, Harvester) vyžadují samostatný souhlas.
 

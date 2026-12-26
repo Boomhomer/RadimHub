@@ -1,24 +1,25 @@
-# Cookbook 0.1.0 — převod aplikace MyCookbook
+# Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**; kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci schválil Radim 26. 12. 2026. Téhož dne plán **zjednodušen o import; tato úprava čeká na schválení**. Kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
 Nahrazuje dřívější návrh `MYCOOKBOOK_ROADMAP.md` se 16 bloky CB-00 až CB-15. Modul se jmenuje jen **Cookbook** (rozhodnutí Radima 25. 12. 2026); MyCookbook je název původní aplikace.
 
-**Značení:** **[O]** ověřeno v kódu. **[P]** předpoklad, který je nutné potvrdit. Původní aplikace nebyla při auditu spuštěna a skutečná data uživatele nebyla čtena.
+**Proč úprava:** Radim 26. 12. 2026 sdělil, že původní aplikaci teprve stavěl a žádné recepty v ní nejsou. Není co převádět; původní aplikace slouží jen jako předloha funkcí.
+
+**Značení:** **[O]** ověřeno v kódu. **[P]** předpoklad, který je nutné potvrdit. Původní aplikace nebyla při auditu spuštěna.
 
 ## 1. Záměr a scénář
 
 Osobní kuchařka přímo v RadimNexusu místo samostatné aplikace ve Flutteru:
 
-1. Radim v původní aplikaci uloží zálohu do JSON a v Cookbooku ji jednou načte.
-2. Najde recept podle názvu, štítku nebo kolekce, nastaví porce a vidí přepočtené suroviny a nutriční hodnoty.
+1. Radim založí recept včetně fotografie, surovin a kroků.
+2. Najde ho podle názvu, štítku nebo kolekce, nastaví porce a vidí přepočtené suroviny a nutriční hodnoty.
 3. Vaří podle kroků v režimu vaření.
-4. Přidá nebo upraví recept včetně fotografie.
 
-Jeden uživatel, Windows, jednotky až nižší stovky receptů **[P]**. Skutečný počet receptů a objem fotografií zjistí zkušební načtení v bloku CB-A.
+Začíná se s prázdnou kuchařkou. Jeden uživatel, Windows, časem jednotky až nižší stovky receptů **[P]**.
 
 ## 2. Co původní aplikace umí [O]
 
@@ -37,12 +38,12 @@ Jeden uživatel, Windows, jednotky až nižší stovky receptů **[P]**. Skuteč
 
 Plánování vaření, nákupní seznam ani minutky aplikace nemá. Dnešní popis karty „plánování vaření“ proto neodpovídá.
 
-### Data
+### Data a výchozí obsah
 
-- SQLite, schéma 11, tabulky `recipes`, `ingredients`, `cooking_steps`, `collections`, `recipe_collections`, `recipe_images`, `food_items`. Fotografie leží vedle databáze.
-- **Záloha JSON je úplná:** formát `mycookbook_backup`, verze 1 až 3. Verze 3 obsahuje recepty, kolekce, vazby, suroviny i fotografie (Base64). Neobsahuje jen nastavení vzhledu.
-- Starší zálohy nemají fotografie (verze 1) a mohou postrádat suroviny. Názvy polí nejsou jednotné: kolekce používají `sort_order`, recepty `createdAt`.
-- Pokud na disku chybí jediná fotografie, export celé zálohy skončí chybou.
+- SQLite, schéma 11, fotografie jako soubory vedle databáze; záloha do JSON.
+- **Suroviny:** připravený soubor obsahuje jedinou položku (kuřecí prsa). Není co přebírat.
+- **Ukázkové recepty:** čtyři, sloužily k vyzkoušení aplikace. Nepřebírají se.
+- **Výchozí kolekce:** Rýžovar, Airfryer, Slowcooker, Zdravé vaření, Hubnutí a Protein overload. Ty mají smysl i v Cookbooku, viz § 3.
 
 ### Chyby, které se nemají převzít
 
@@ -51,9 +52,6 @@ Plánování vaření, nákupní seznam ani minutky aplikace nemá. Dnešní pop
 | Hodnoty „na kus“ se násobí množstvím bez ohledu na jednotku, takže 200 g znamená 200 kusů | započítat jen bez jednotky nebo s jednotkou ks; jinak ukázat jako nezapočítané |
 | Režim vaření ukazuje původní množství, ne přepočtené porce | převzít zvolený počet porcí z detailu |
 | Režim vaření nepočítá s receptem bez kroků | bez kroků ho nenabízet |
-| Obnova ze zálohy smaže fotografie dřív, než ověří nové | import nejprve vše ověří a teprve potom zapíše |
-
-Oprava hodnot „na kus“ může u některých receptů změnit součet proti původní aplikaci. Import takové recepty vypíše.
 
 ## 3. Rozsah 0.1.0
 
@@ -61,7 +59,6 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 
 | Položka | Zdůvodnění |
 | --- | --- |
-| Načtení zálohy JSON verze 1 až 3 se souhrnem před zápisem | bez dat nemá modul smysl |
 | Seznam receptů, hledání, kolekce, oblíbené, stav a štítky | každodenní použití |
 | Detail s fotografiemi, přepočtem porcí a nutričními hodnotami | jádro původní aplikace |
 | Editor receptu, kolekcí a surovin | jinak je modul jen prohlížeč |
@@ -69,10 +66,12 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 | Záloha a obnova přes Backup V2 | ochrana dat, pravidlo pro všechny moduly |
 | Artwork a ikona modulu | [standard UI](MODULE_DESIGN_GUIDELINES.md) |
 
+**Užitečné, levné:** nová kuchařka se založí se šesti výchozími kolekcemi z původní aplikace. Jdou přejmenovat i smazat a samy se nevrátí.
+
 ### Odloženo, nápady se uchovávají
 
-- **0.2.0:** import surovin z CSV se šablonou, export zpět do JSON původní aplikace, druhá šablona detailu.
-- **Nápady bez zařazení:** nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
+- **0.2.0:** import surovin z CSV se šablonou, druhá šablona detailu.
+- **Nápady bez zařazení:** načtení zálohy JSON z původní aplikace (formát `mycookbook_backup`, verze 1 až 3; rozbor je v historii tohoto souboru), větší výchozí sada surovin, nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
 
 ### Nepřevádí se
 
@@ -92,7 +91,11 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 
 Alternativa JSON (jako Memoir) je jednodušší na čtení, ale fotografie neřeší: JSON payload komponenty smí mít v Backup V2 nejvýš 1 MiB **[O]** (`V2/Manifest.cs`). Dřívější údaj 64 a 32 MiB patřil formátu V1.
 
-Schéma vychází ze schématu 11 původní aplikace a zachová ID receptů, kolekcí, surovin a fotografií. Odvozené `normalized_name` se počítá znovu.
+Schéma je nové (verze 1) a převezme jen to, co Cookbook používá. Nemusí držet názvy, ID ani zdvojená pole původní databáze:
+
+- surovina v receptu je buď volný text, nebo množství, jednotka, název a poznámka,
+- databáze surovin nemá pole pro importní dávky; zůstává název, aliasy, kategorie, nutriční hodnoty, poznámka a archiv,
+- místo více než 100 kategorií stačí **28**, jedna pro každou potravinovou ikonu v § 5.
 
 ### Záloha v Backup V2 (pro CB-D)
 
@@ -103,14 +106,7 @@ Schéma vychází ze schématu 11 původní aplikace a zachová ID receptů, kol
 
 ### Fotografie
 
-Při vložení i importu zmenšit na nejvýš 2048 px delší strany přes stávající `RadimHub.ImageProcessing`, protože každá záloha, která obsahuje Cookbook, ponese všechny fotografie. Originály zůstávají v původní složce a v záloze JSON. Skutečný objem ukáže CB-A; pokud bude malý, lze ponechat originály.
-
-### Import
-
-- Soubor JSON se jen čte. Původní databáze ani složka se neotevírají.
-- Nejdřív kontrola: formát, verze, jedinečná ID, platné vazby, dekódovatelné fotografie. Souhrn ukáže počty, vynechané položky a recepty se změnou nutričních hodnot.
-- Zápis proběhne v jedné transakci do nové databáze a teprve po ověření počtů se použije. Do neprázdného Cookbooku se v 0.1.0 neimportuje; nabídne se pouze úplné nahrazení po potvrzení a ochranné kopii.
-- Fotografie v Base64 se zpracují postupně, ne celé v paměti.
+Při vložení se do databáze uloží kopie zmenšená na nejvýš 2048 px delší strany přes stávající `RadimHub.ImageProcessing`, protože každá záloha, která obsahuje Cookbook, ponese všechny fotografie. Původní soubor na disku se nemění ani nemaže.
 
 ### Rozdělení kódu
 
@@ -138,7 +134,7 @@ Cookbook si kreslí jen vlastní identitu. Obsahové ikony bere z [katalogu](ICO
 | Trvanlivé a nápoje (5) | `food-jar`, `food-frozen`, `food-drink`, `food-coffee`, `food-alcohol` |
 | Vaření (7) | `food-recipe`, `food-pot`, `food-oven`, `food-airfryer`, `food-temperature`, `food-scale`, `food-servings` |
 
-Více než 100 kategorií surovin se na tyto ikony namapuje; název kategorie zůstává. Ikony kolekcí: rýže → `food-rice`, slowcooker a polévka → `food-pot`, zdravé → `food-herb`, hubnutí → `food-scale`, protein → `food-meat`, dezert → `food-sweet`, snídaně → `food-coffee`, večeře → `food-servings`; složka a hvězda jsou obecné. Nákupní košík počká na nákupní seznam.
+Prvních pět skupin tvoří zároveň 28 kategorií surovin. Ikony kolekcí: rýže → `food-rice`, slowcooker a polévka → `food-pot`, zdravé → `food-herb`, hubnutí → `food-scale`, protein → `food-meat`, dezert → `food-sweet`, snídaně → `food-coffee`, večeře → `food-servings`; složka a hvězda jsou obecné. Nákupní košík počká na nákupní seznam.
 
 ## 6. Vizuální identita
 
@@ -148,30 +144,29 @@ Radim 26. 12. 2026 vybral motiv **A Hrnec** v barvě Bazalka. Závazná geometri
 
 | Blok | Výsledek | Závisí na |
 | --- | --- | --- |
-| CB-A – data a import | datový model, databáze, výpočty porcí a nutričních hodnot, zkušební načtení zálohy se souhrnem; zatím bez UI | pokyn k zahájení |
-| CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A (ikony IK-B a IK-D jsou hotové) |
-| CB-C – úpravy | editor receptu a sekcí, fotografie, kolekce, databáze surovin | CB-B |
-| CB-D – dokončení | režim vaření, Backup V2, ostrý import, vizuální kontrola, vydání | CB-C |
+| CB-A – data a výpočty | datový model, databáze, výpočty porcí a nutričních hodnot; zatím bez UI | pokyn k zahájení |
+| CB-B – recepty | modul v Shellu, artwork, seznam, hledání, detail, přepočet porcí, editor receptu a sekcí | CB-A |
+| CB-C – obsah | fotografie, kolekce, databáze surovin, nutriční hodnoty v detailu | CB-B |
+| CB-D – dokončení | režim vaření, Backup V2, vizuální kontrola, vydání | CB-C |
 
-Ikony už žádný blok neblokují. Ostrý import skutečných dat a vydání mají vlastní souhlas.
+Editor je nově už v CB-B, protože bez importu by seznam neměl co zobrazit. Ikony žádný blok neblokují. Vydání má vlastní souhlas.
 
 ## 8. Ověření a akceptace
 
-**Testovací data:** syntetická záloha s 20 recepty, 5 kolekcemi, 40 surovinami a 10 malými fotografiemi, k tomu malé soubory verze 1 a 2 a tři vadné zálohy. Skutečné recepty a fotografie nepatří do Gitu ani do testů; zkušební načtení skutečné zálohy proběhne jen na počítači uživatele.
+**Testovací data:** vytvoří je test: 20 receptů, 5 kolekcí, 40 surovin a 10 malých fotografií. Skutečné recepty a fotografie nepatří do Gitu ani do testů.
 
 **Testy:** po bloku cílené testy do 10 minut, před vydáním dotčené testy Cookbooku, Domů a Backup V2 do 15 minut bez sestavení. Zátěžové testy se nenavrhují. Kompletní regresi před finálním vydáním [AGENTS.md](../AGENTS.md) vyžaduje; tento plán ji do rozpočtu nezahrnuje, proto před vydáním Radim výslovně rozhodne, zda proběhne, nebo schválí výjimku. Vizuální kontrola: světlý a tmavý motiv, 100 % a 150 % DPI, malé a maximalizované okno, dlouhé názvy.
 
 **Hotovo, když:**
 
-- [ ] Záloha z původní aplikace se načte a počty receptů, kolekcí, surovin a fotografií souhlasí se souhrnem.
-- [ ] Vadná záloha nezmění stávající data.
-- [ ] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě popsané opravy hodnot „na kus“.
+- [ ] Nová kuchařka se otevře prázdná, se šesti výchozími kolekcemi; smazaná kolekce se po restartu nevrátí.
+- [ ] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě opravy hodnot „na kus“ (§ 2).
 - [ ] Recept s fotografií a sekcemi jde vytvořit, upravit, smazat a po restartu zůstane správně.
 - [ ] Režim vaření provede celým receptem s přepočtenými porcemi.
 - [ ] Záloha Backup V2 a obnova do druhého profilu vrátí recepty i fotografie.
 - [ ] Vizuální kontrola je hotová.
 
-Původní aplikace a její data zůstávají beze změny, dokud uživatel sám nerozhodne jinak.
+Původní aplikace zůstává beze změny.
 
 ## 9. Rozhodnutí Radima (26. 12. 2026)
 
@@ -182,11 +177,13 @@ Původní aplikace a její data zůstávají beze změny, dokud uživatel sám n
 | R3 | Používat kuchařku na dvou počítačích, jak to uměla původní aplikace? | zatím ne; přenos přes zálohu a obnovu, sdílená složka jako nápad do budoucna |
 | R4 | Stačí v první verzi jedna podoba detailu? | ano, druhá v 0.2.0 |
 | R5 | Který motiv a barva? | A Hrnec, Bazalka |
+| R6 | Platí zjednodušený rozsah, bloky, testy a akceptace bez importu, s 28 kategoriemi a šesti výchozími kolekcemi? | **čeká na schválení** |
 
 ## Stav předání
 
 - Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
 - Katalog ikon je sloučený, včetně všech 35 ikon pro Cookbook.
-- Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: CB-A na pokyn uživatele.
+- Zjednodušeno 26. 12. 2026: import vypuštěn, protože původní aplikace je prázdná.
+- Otevřené: schválení R6; kompletní regrese před vydáním, nebo výjimka (§ 8).
+- Další krok: schválení R6, potom CB-A na pokyn uživatele.
