@@ -1,6 +1,6 @@
 # Memoir 0.2.1: opravy po nezávislém review
 
-**Rozsah, testy, akceptaci a číslování schválil Radim 26. 12. 2026.** Kód zatím nevznikl. Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy, akceptaci a číslování schválil Radim 26. 12. 2026.** Opravy jsou hotové na větvi `fix/memoir-0.2.1`, viz Stav předání. Vydání a sloučení vyžadují další souhlas.
 
 Ověřeno 26. 12. 2026 na `main` 945c8c0 (kód Memoiru je shodný s vydanou verzí 0.2.0).
 
@@ -43,12 +43,12 @@ Mimo rozsah: změna formátu dat nebo záloh, obrázky, nové funkce, zásahy mi
 
 ## Akceptace
 
-- [ ] Jedno Zpět po rozdělení položky vrátí původní text a žádné další psaní ho neztratí.
-- [ ] Zpět a Znovu fungují stejně na Domů i v Memoiru a navazují na sebe.
-- [ ] Do poznámky se nedostane formátovaný obsah ani obrázek a prostý text se vkládá dál.
-- [ ] Změna nadpisu nemění text poznámky.
-- [ ] Nová poznámka nikdy nezablokuje ukládání.
-- [ ] Data a zálohy z 0.2.0 fungují beze změny.
+- [x] Jedno Zpět po rozdělení položky vrátí původní text a žádné další psaní ho neztratí.
+- [x] Zpět a Znovu fungují stejně na Domů i v Memoiru a navazují na sebe.
+- [x] Do poznámky se nedostane formátovaný obsah ani obrázek a prostý text se vkládá dál.
+- [x] Změna nadpisu nemění text poznámky.
+- [x] Nová poznámka nikdy nezablokuje ukládání.
+- [x] Data a zálohy z 0.2.0 fungují beze změny.
 
 ## Číslování
 
@@ -84,4 +84,49 @@ Důvod: podle pravidel projektu mají opravy zvýšit poslední číslo a nové 
 
 ## Stav předání
 
-Práce nezačala.
+**26. 12. 2026: opravy 1 až 5 jsou hotové a ověřené na větvi `fix/memoir-0.2.1`** (z `main` 4257583). Nesloučeno, nevydáno. Verze a CHANGELOG se nezměnily, aplikace proto dál ukazuje 0.2.0.
+
+### Co se změnilo
+
+1. **Checklist:** Enter uprostřed položky je jeden krok Zpět. Při 500 položkách neudělá nic, ani s označeným textem. Enter na úplném začátku položky už nic nemění (dřív položku potichu nahradil novou a ztratil odškrtnutí).
+2. **Domů:** Ctrl+Z, Ctrl+Y a Ctrl+Shift+Z jdou přes historii stránky pro text, nadpis i checklist. Vracejí jen obsah upravované poznámky. U kroku jiné poznámky nebo u vytvoření, posunu a přesunu se zastaví.
+3. **Nadpis:** změna samotného nadpisu nechá uložený text i formátování beze změny.
+4. **Nástěnka:** nová poznámka se vždy vejde do povolené plochy.
+5. **Vkládání:** každá cesta vloží jen prostý text. Přetahování zůstává vypnuté.
+
+### Zjištěno při práci
+
+- **Ctrl+Shift+V a Ctrl+Shift+Insert ve verzi 0.2.0 na Windows opravdu vkládají formátovaný text.** Nález A1 tedy zčásti platil. Opraveno v bodu 5.
+- **Poznámka s useknutým RTF shodila otevření Memoiru i Domů.** Editor pro ni hlásí jiný typ chyby, než kód čekal. Teď se otevře s prostým textem. Oprava je jeden řádek v `NoteBlock.Load`, v zadání výslovně nebyla.
+
+### Testy
+
+| Co | Výsledek |
+|---|---|
+| Celá sada `--memoir` před změnou | 36 z 36 |
+| Celá sada `--memoir` po opravách, včetně 9 nových testů `MEM-021` | **45 z 45** |
+| Nové testy na původním kódu | 8 z 9 selže. Devátý (opakované Zpět na Domů neodstraní poznámku) hlídá riziko nového řešení, na starém kódu prochází. |
+| Data a zálohy z 0.2.0 | PASS, součást sady (schéma 1 a 2, záloha a obnova). Formát dat se neměnil. |
+
+Plná regrese se podle zadání nespouštěla, změnil se jen modul Memoir a jeho testy.
+
+### Ruční ověření na Windows 11, 100 %
+
+Samostatné sestavení nad izolovanými daty. Skutečnou myš a klávesnici ovládal skript, výsledek se četl z uloženého souboru a ze snímků.
+
+| Co | Memoir | Domů |
+|---|---|---|
+| Ctrl+V, Ctrl+Shift+V, Shift+Insert a Ctrl+Shift+Insert z Wordu a Edge (text s formátováním a obrázkem) | PASS | PASS |
+| Pravé tlačítko: žádná položka Vložit, nic se nevloží | PASS | PASS |
+| Přetažení z Wordu a Edge se odmítne (stejné tažení do jiného okna text vložilo) | PASS | PASS |
+| Enter uprostřed položky, jedno Ctrl+Z, jedno Ctrl+Y | PASS | PASS |
+| Zpět na Domů a Ctrl+Y v Memoiru | PASS | PASS |
+| Vzhled Domů a checklistu, světlý i tmavý režim | PASS | PASS |
+| Skutečný monitor se 125 nebo 150 % | NOT RUN | NOT RUN |
+
+### Známá omezení
+
+- Po Zpět na rozdělené položce skončí psaní a označí se následující řádek. Kosmetické, neopravováno.
+- Když schránku v okamžiku vložení drží jiný program, nevloží se nic a vložení je potřeba zopakovat. Platilo i dřív. Test vkládání kvůli tomu pokus opakuje.
+
+**Další krok:** Radim rozhodne o sloučení a vydání 0.2.1. Na jiném počítači je potřeba nové sestavení.
