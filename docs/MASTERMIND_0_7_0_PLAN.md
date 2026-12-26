@@ -1,7 +1,7 @@
 # Mastermind 0.7.0 — Document Management (MM-DM)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)); kód bloků B, C a D je napsaný na pracovní větvi, kontroly na Windows proběhly 26. 12. 2026, poslední dvě chyby inspektoru jsou opravené a čekají na ověření ([Stav předání](#stav-předání)).  
+**Stav:** vydáno 26. 12. 2026 jako Mastermind 0.7.0 a sloučeno do `main`; rozsah, testy a akceptace schváleny 25. 12. 2026 ([oddíl 0](#0-schválené-zadání-25-12-2026)), výsledky a známá omezení jsou ve [Stavu předání](#stav-předání).  
 **Základ:** vydaný Mastermind 0.6.2 (`main` `4d0aa1a`), `.mmind` v6.  
 **Větev:** `claude/project-thread-p1hsv5`.  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065, zejména §6](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [MM-NC 0.5.0](MASTERMIND_NODE_CONTENT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -219,7 +219,8 @@ Kód napsalo cloudové vlákno projektu RadimHUB, stav k 26. 12. 2026. Opravy ch
 | Blok D: Backup V2 a dotčené testy | Windows: záloha a obnova PASS, `--mastermind` po opravě testu PASS 4/4 |
 | Vizuální kontrola | Cloud: hotová pro 100 % a 150 %, světlý a tmavý motiv, malé a běžné okno. Windows: chyby 1, 2, 3, 5 a 6 opravené; chyba 4 v inspektoru a chyba 8 opravené v `cc8837d`, na Windows PASS. Drobná chyba 9 (uříznutý text při výběru více témat) opravená v `0d9393b`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 10 (kolečko nad Poznámkou a seznamy) opravená v `662fdc8` a pro dlouhou poznámku doplněná v `9d277ff`, v běžící aplikaci PASS při 100 % i 150 %. Chyba 11 (kurzor v Poznámce při psaní skočil na začátek) opravená v `52bb5fd`, psaní v běžící aplikaci PASS při 100 % i 150 % |
 | Spuštění zkušebního sestavení na Windows | PASS před opravami i s nimi (`379850c`, `47b6e64`, `0d9393b`) |
-| Nezávislé review, vydání | NOT RUN |
+| Nezávislé review | NOT RUN, Radim schválil vydání bez něj |
+| Vydání Mastermind 0.7.0, `main` a `artifacts/current` | Schválil Radim 26. 12. 2026 |
 
 ### Výsledky testů v cloudu
 
@@ -551,4 +552,12 @@ Ostrý profil ani skutečné mapy nepoužívej.
    - Udělej zálohu a obnov ji ve druhém zkušebním profilu.
 4. Zkontroluj vzhled ve světlém a tmavém motivu, v malém a maximalizovaném okně, při 100 % a 150 %, včetně znaků ★ a ▾, které písmo v cloudu neumělo zobrazit.
 
-**Další krok:** závěrečná kontrola je hotová, plnou regresi neopakuj. O nezávislém review, sloučení a vydání rozhodne Radim. `CHANGELOG.md`, verze a INDEX se mění až při něm.
+### Vydání 0.7.0 (26. 12. 2026)
+
+Radim schválil sloučení a vydání po plné regresi. Nezávislé review neproběhlo.
+
+- **Verze:** Mastermind 0.6.2 → 0.7.0. Shell 1.1.0 a ostatní komponenty beze změny.
+- **Plná regrese** se neopakovala, vydání mění jen číslo verze, historii změn a dokumenty.
+- **První spuštění** převede katalog knihovny a jeho původní podobu uloží do `library-before-0.7.0`. Návrat na 0.6.2 znamená vrátit i tento katalog.
+
+**Další krok:** žádný povinný. Mastermind 0.8.0 a převzetí katalogu ikon (IK-C) vyžadují samostatný souhlas.
