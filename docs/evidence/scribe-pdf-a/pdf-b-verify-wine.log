@@ -12,6 +12,7 @@ PASS CMYK a průhlednost na bílém podkladu
 PASS Anotace se vykreslí
      tmavé pixely: s podobou 5065, bez podoby 5001
 PASS Vyplněná pole formuláře se vykreslí, i bez uložené podoby
+PASS Další typy polí formuláře s akcemi a skripty se vykreslí
      poskozeny.pdf: Soubor není platné PDF nebo je poškozený.
      heslo.pdf: PDF je chráněné heslem. Scribe hesla nepodporuje.
      prazdny.pdf: Soubor je prázdný.
@@ -34,12 +35,17 @@ PASS Průběh: pořadí hlášení, počty stránek a konečné stavy
 PASS Chyby čtení a zápisu: chybějící a zamčený soubor, existující obrázek se nepřepíše
 PASS Dlouhá cesta nad 260 znaků
 PASS DPI a kvalita: rozměr podle DPI, neplatné hodnoty se odmítnou
-     8.8 s, 29 ms na stránku, špička paměti 265 MiB
+     9.3 s, 31 ms na stránku, špička paměti 279 MiB
 PASS Dávka 100 štítků (300 stran)
+     5.7 s, špička paměti 1675 MiB; Stránka 1 by měla 13383 × 13383 px, to je nad limitem. Snižte DPI.
+PASS Největší povolená stránka projde, o pár pixelů větší se odmítne
+     CHYBA a-velka.pdf: 0 stran Na převod nestačí paměť. Snižte DPI nebo zavřete jiné programy.
+PASS Nedostatek paměti ukončí jen svůj soubor
 PASS Zdrojové soubory se nezměnily
 
 VŠE PASS
 exit 0
 cmyk-pruhlednost.pdf: 600 kopií od 1, vykresleno 144, odmítnuto 456, bez pádu
+formular-druhy.pdf: 600 kopií od 1, vykresleno 393, odmítnuto 207, bez pádu
 formular.pdf: 600 kopií od 1, vykresleno 405, odmítnuto 195, bez pádu
 stitek.pdf: 600 kopií od 1, vykresleno 425, odmítnuto 175, bez pádu

@@ -3,7 +3,8 @@
 Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
 Aplikace se zobrazuje jako **RadimNexus**; repozitář, projekty, `RadimHub.Shell.exe`,
 ID modulů a datové složky si ponechávají [původní technické názvy](docs/RADIMNEXUS.md).
-Historie verzí komponent je v [přehledu verzování](docs/MODULE_VERSIONING.md);
+Úplná historie verzí je v souborech `CHANGELOG.md` jednotlivých komponent, významná vydání a pravidla
+shrnuje [přehled verzování](docs/MODULE_VERSIONING.md);
 zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
@@ -147,8 +148,8 @@ Ctrl+1 až Ctrl+9 je vybírají (Ctrl+1 je Domů) a Ctrl+W zavře aktivní.
 Ctrl+Alt+mezerník vyvolá Pathfinder.
 
 Nastavení mění motiv, rozložení Domů, chování okna a systémové oblasti a zálohování;
-geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent
-a historii změn. Běžící úlohy zobrazuje přehled Stav a úlohy RadimNexusu.
+geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze modulů
+a systémových součástí a historii změn. Běžící úlohy zobrazuje přehled Stav a úlohy RadimNexusu.
 
 Prism přijímá místní soubory a složky také přetažením a zdrojové soubory
 při konverzi nemění. Zrušení dávky čeká na skutečný konec práce. Chybné položky lze filtrovat
@@ -163,6 +164,6 @@ Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,
 `src/Shared/{Controls,VisualIdentity}`,
 `src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar,Memoir,Mastermind,ArchiveTool,Archivist}`,
 úložiště, profily a zálohy `src/RadimHub.{Storage,Profiles,Backup,Restore,Integration}`,
-knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds,ArchiveProcessing}`,
+knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds,ArchiveProcessing,PdfProcessing}`,
 izolovaný proces `src/RadimHub.XmlWorker`, testy v `tests/`, dále `docs`, `tools`, `migration` a `assets`.
 Viz dokumentace architektury, verzování, úložiště a roadmapy v `docs`.

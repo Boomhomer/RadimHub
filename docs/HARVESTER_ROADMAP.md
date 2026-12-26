@@ -1,6 +1,6 @@
 # Harvester – RH-078
 
-Schválený plán 10. 12. 2026. Připravovaný modul, implementace nezahájena; konkrétní priorita po auditu. Calendar → Backup V2 zůstává bezprostřední prioritou. Harvester není správce stahování napojený na prohlížeč, ale specializovaný nástroj pro dávkový sběr, zpracování a pojmenování produktových podkladů.
+Schválený plán 10. 12. 2026. Připravovaný modul, implementace nezahájena; priorita neurčena, zahájení HV-02 vyžaduje souhlas. Harvester není správce stahování napojený na prohlížeč, ale specializovaný nástroj pro dávkový sběr, zpracování a pojmenování produktových podkladů.
 
 ## 1. Referenční implementace a rozsah
 

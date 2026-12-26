@@ -35,12 +35,11 @@ public sealed class PdfDocument : IDisposable
                 PageCount = Pdfium.FPDF_GetPageCount(_document);
                 // Checked before the caller plans one name per page.
                 if (PageCount > PdfLimits.MaxPages) throw new PdfException(PdfErrorCode.TooLarge, $"PDF má {PageCount} stran, limit je {PdfLimits.MaxPages}.");
-                // Form fields are drawn by the form environment. Version 1 without callbacks: no actions or scripts run.
-                _formInfo = Marshal.AllocHGlobal(512);
-                Marshal.Copy(new byte[512], 0, _formInfo, 512);
-                Marshal.WriteInt32(_formInfo, 1);
+                // Form fields are drawn by the form environment. Without it their values would be missing in the image.
+                _formInfo = FormCallbacks.Allocate();
                 _form = Pdfium.FPDFDOC_InitFormFillEnvironment(_document, _formInfo);
-                if (_form != 0) Pdfium.FPDF_SetFormFieldHighlightAlpha(_form, 0);
+                if (_form == 0) throw new PdfException(PdfErrorCode.Unexpected, "Formulářová pole v PDF nelze připravit k vykreslení.");
+                Pdfium.FPDF_SetFormFieldHighlightAlpha(_form, 0);
             }
             if (PageCount < 1) throw new PdfException(PdfErrorCode.NotPdf, "PDF nemá žádnou stránku.");
         }
@@ -57,11 +56,13 @@ public sealed class PdfDocument : IDisposable
                 throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
             double width = Math.Round(size.Width * dpi / 72d), height = Math.Round(size.Height * dpi / 72d);
             if (width > ImageProcessingLimits.DefaultMaxDimension || height > ImageProcessingLimits.DefaultMaxDimension ||
-                width * height > ImageProcessingLimits.DefaultMaxPixels)
+                width * height > ImageProcessingLimits.DefaultMaxPixels || Stride(width) * height > PdfLimits.MaxPageBytes)
                 throw new PdfException(PdfErrorCode.TooLarge, $"Stránka {index + 1} by měla {width:0} × {height:0} px, to je nad limitem. Snižte DPI.");
             return (Math.Max(1, (int)width), Math.Max(1, (int)height));
         }
     }
+
+    internal static long Stride(double width) => ((long)width * 3 + 3) & ~3L;
 
     /// <summary>Renders one page on white paper as a complete 24-bit BMP file in memory, the input of ImageProcessing.</summary>
     internal byte[] RenderBmp(int index, int dpi)
@@ -69,7 +70,7 @@ public sealed class PdfDocument : IDisposable
         lock (Pdfium.Gate)
         {
             var (width, height) = PixelSize(index, dpi);
-            int stride = (width * 3 + 3) & ~3;
+            int stride = (int)Stride(width);
             byte[] bmp = GC.AllocateUninitializedArray<byte>(checked(HeaderBytes + stride * height), pinned: true);
             WriteHeader(bmp, width, height, dpi);
             nint page = Pdfium.FPDF_LoadPage(_document, index), bitmap = 0;
@@ -80,7 +81,7 @@ public sealed class PdfDocument : IDisposable
                 if (bitmap == 0) throw new PdfException(PdfErrorCode.Page, $"Pro stránku {index + 1} nelze vytvořit bitmapu.");
                 Pdfium.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
                 Pdfium.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
-                if (_form != 0) Pdfium.FPDF_FFLDraw(_form, bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
+                Pdfium.FPDF_FFLDraw(_form, bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
             }
             finally
             {
@@ -134,10 +135,9 @@ public sealed class PdfDocument : IDisposable
         {
             if (_form != 0) Pdfium.FPDFDOC_ExitFormFillEnvironment(_form);
             if (_document != 0) Pdfium.FPDF_CloseDocument(_document);
-            _form = _document = 0;
+            Marshal.FreeHGlobal(_formInfo); Marshal.FreeHGlobal(_access);
+            _form = _document = _formInfo = _access = 0;
         }
-        Marshal.FreeHGlobal(_formInfo); Marshal.FreeHGlobal(_access);
-        _formInfo = _access = 0;
         _stream.Dispose();
         GC.KeepAlive(_read);
     }

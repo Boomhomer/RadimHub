@@ -89,6 +89,13 @@ internal static class Verification
             Console.WriteLine($"     tmavé pixely: s podobou {upper}, bez podoby {lower}");
             Require(upper > 500 && lower > 500, "hodnota pole chybí");
         });
+        await Check("Další typy polí formuláře s akcemi a skripty se vykreslí", async () =>
+        {
+            using var image = new MagickImage((await Convert("formular-druhy", "formular-druhy.pdf")).Single().Outputs.Single());
+            string[] fields = ["zaškrtnutí", "přepínač", "tlačítko", "rozbalovací seznam", "seznam", "více řádků", "heslo", "formát a výpočet"];
+            for (int i = 0; i < fields.Length; i++)
+                Require(Dark(image, 70, (int)((26 + 40 * i) * 200 / 72d) + 12, 380, 70) > 150, $"chybí hodnota pole {fields[i]}");
+        });
         await Check("Vadné soubory: srozumitelná chyba, ostatní se převedou, žádné zbytky", async () =>
         {
             IReadOnlyList<PdfFileResult> files = await Convert("vadne", "poskozeny.pdf", "heslo.pdf", "prazdny.pdf", "neni-pdf.pdf", "nadmerna.pdf", "jen-omezeni.pdf", "stitek_2.pdf");
@@ -100,8 +107,10 @@ internal static class Verification
         await Check("Limity: PDF nad 5 000 stran a nad 1 GB se odmítne, ostatní se převedou", async () =>
         {
             string input = Folder("limity-vstup"), pages = Path.Combine(input, "stran-5001.pdf"), size = Path.Combine(input, "velky.pdf");
-            File.WriteAllText(pages, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 5001/Kids[3 0 R]>>endobj\n" +
-                "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF\n");
+            WritePdf(pages, 5001, 72);
+            string allowed = Path.Combine(input, "stran-5000.pdf");
+            WritePdf(allowed, 5000, 72);
+            using (var pdf = new PdfDocument(allowed)) Require(pdf.PageCount == PdfLimits.MaxPages, "5 000 stran má projít");
             using (FileStream large = File.Create(size)) large.SetLength(PdfLimits.MaxFileBytes + 1);
             try
             {
@@ -183,6 +192,31 @@ internal static class Verification
             Console.WriteLine($"     {watch.Elapsed.TotalSeconds:0.0} s, {watch.Elapsed.TotalMilliseconds / 300:0} ms na stránku, špička paměti {process.PeakWorkingSet64 / 1048576} MiB");
             Require(files.Sum(f => f.Outputs.Count) == 300 && Directory.GetFiles(Folder("davka")).Length == 300, "počet obrázků");
         });
+        // After the batch, whose peak memory would otherwise include the largest page.
+        await Check("Největší povolená stránka projde, o pár pixelů větší se odmítne", async () =>
+        {
+            string input = Folder("stranka-vstup"), largest = Path.Combine(input, "nejvetsi.pdf"), over = Path.Combine(input, "pres-limit.pdf");
+            WritePdf(largest, 1, 4815); // 13 375 px at 200 DPI, a bitmap of 512 MiB
+            WritePdf(over, 1, 4818);
+            var watch = Stopwatch.StartNew();
+            IReadOnlyList<PdfFileResult> files = await Run("stranka", largest, over);
+            using Process process = Process.GetCurrentProcess();
+            Console.WriteLine($"     {watch.Elapsed.TotalSeconds:0.0} s, špička paměti {process.PeakWorkingSet64 / 1048576} MiB; {files[1].Error}");
+            Require(files[0].State == PdfFileState.Completed && files[1].Code == PdfErrorCode.TooLarge, $"{files[0].Error} {files[1].Error}");
+        });
+        await Check("Nedostatek paměti ukončí jen svůj soubor", async () =>
+        {
+            string input = Folder("pamet-vstup");
+            WritePdf(Path.Combine(input, "a-velka.pdf"), 1, 3600); // a bitmap of about 286 MiB
+            File.Copy(Fixture("stitek_2.pdf"), Path.Combine(input, "b-stitek.pdf"));
+            var start = new ProcessStartInfo(Environment.ProcessPath!, ["convert", Folder("pamet"), input]) { RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+            start.Environment["DOTNET_GCHeapHardLimit"] = "0x8000000"; // 128 MiB of managed memory
+            using Process child = Process.Start(start)!;
+            string output = await child.StandardOutput.ReadToEndAsync();
+            await child.WaitForExitAsync();
+            Console.WriteLine("     " + output.Split('\n')[0].Trim());
+            Require(child.ExitCode == 1 && output.Contains("CHYBA a-velka.pdf") && output.Contains("nestačí paměť") && output.Contains("OK    b-stitek.pdf"), output);
+        });
         await Check("Zdrojové soubory se nezměnily", () => { Require(before == Hashes(), "SHA-256"); return Task.CompletedTask; });
         Console.WriteLine(_failed == 0 ? "\nVŠE PASS" : $"\nFAIL: {_failed}");
         return _failed;
@@ -222,6 +256,11 @@ internal static class Verification
         try { await body(); Console.WriteLine($"PASS {name}"); }
         catch (Exception e) { _failed++; Console.WriteLine($"FAIL {name}: {e.Message}"); }
     }
+
+    /// <summary>Blank square pages of the given size in points; the page count is only declared, which is what PDFium reads.</summary>
+    private static void WritePdf(string path, int pages, int points) => File.WriteAllText(path,
+        $"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count {pages}/Kids[3 0 R]>>endobj\n" +
+        $"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 {points} {points}]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF\n");
 
     private sealed class Recorder(Action<PdfBatchProgress>? action) : IProgress<PdfBatchProgress>
     {

@@ -1,6 +1,6 @@
 namespace RadimHub.PdfProcessing;
 
-public enum PdfErrorCode { NotPdf, Password, UnsupportedSecurity, TooLarge, Page, Read, Write }
+public enum PdfErrorCode { NotPdf, Password, UnsupportedSecurity, TooLarge, Page, Read, Write, Unexpected }
 
 /// <summary>An expected failure of one PDF. The message is Czech and can be shown to the user.</summary>
 public sealed class PdfException(PdfErrorCode code, string message, Exception? inner = null) : Exception(message, inner)
@@ -8,11 +8,13 @@ public sealed class PdfException(PdfErrorCode code, string message, Exception? i
     public PdfErrorCode Code { get; } = code;
 }
 
-/// <summary>Limits of one source PDF. The size of a page is limited by ImageProcessing.</summary>
+/// <summary>Limits of one source PDF. ImageProcessing also limits the dimensions of a page.</summary>
 public static class PdfLimits
 {
     public const long MaxFileBytes = 1L << 30;
     public const int MaxPages = 5000;
+    /// <summary>Uncompressed 24-bit bitmap of one page: about 178 million pixels, enough for A0 at 300 DPI.</summary>
+    public const long MaxPageBytes = 512L << 20;
     public const int MinDpi = 36, MaxDpi = 1200;
 }
 
@@ -24,10 +26,9 @@ public sealed record PdfConversionOptions
 
     internal void Validate()
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(Dpi, PdfLimits.MinDpi, nameof(Dpi));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(Dpi, PdfLimits.MaxDpi, nameof(Dpi));
-        ArgumentOutOfRangeException.ThrowIfLessThan(Quality, 1, nameof(Quality));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(Quality, 100, nameof(Quality));
+        if (Dpi is < PdfLimits.MinDpi or > PdfLimits.MaxDpi)
+            throw new ArgumentOutOfRangeException(nameof(Dpi), Dpi, $"Rozlišení musí být {PdfLimits.MinDpi} až {PdfLimits.MaxDpi} DPI.");
+        if (Quality is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(Quality), Quality, "Kvalita JPEG musí být 1 až 100.");
     }
 }
 

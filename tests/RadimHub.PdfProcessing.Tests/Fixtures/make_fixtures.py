@@ -98,6 +98,33 @@ pdf.pages[0].Annots = Array([first, second])
 pdf.Root.AcroForm = Dictionary(Fields=Array([first, second]), NeedAppearances=True, DA=String("/Helv 24 Tf 0 g"), DR=Dictionary(Font=Dictionary(Helv=helv)))
 store(pdf, "formular.pdf")
 
+# Other field types without stored appearances, with actions and scripts on the document, the page and the fields.
+pdf = blank((200, 400))
+def script(code): return Dictionary(S=Name.JavaScript, JS=String(code))
+def widget(name, y, **extra):
+    options = dict(Type=Name.Annot, Subtype=Name.Widget, T=String(name), DA=String("/Helv 18 Tf 0 g"), Rect=Array([20, y, 180, y + 34]), F=4,
+        P=pdf.pages[0].obj, MK=Dictionary(BC=Array([0]), CA=String("4")), BS=Dictionary(W=2, S=Name.S))
+    return pdf.make_indirect(Dictionary(**(options | extra)))
+choices = Array([String("Prvni"), String("Druhy")])
+fields = [
+    widget("zaskrtnuti", 340, FT=Name.Btn, V=Name.Yes, AS=Name.Yes, DA=String("/ZaDb 18 Tf 0 g")),
+    widget("prepinac", 300, FT=Name.Btn, Ff=1 << 15, V=Name.Yes, AS=Name.Yes, DA=String("/ZaDb 18 Tf 0 g")),
+    widget("tlacitko", 260, FT=Name.Btn, Ff=1 << 16, MK=Dictionary(BC=Array([0]), CA=String("Tlacitko")), A=script("app.alert('x')")),
+    widget("rozbaleni", 220, FT=Name.Ch, Ff=1 << 17, Opt=choices, V=String("Druhy")),
+    widget("seznam", 180, FT=Name.Ch, Opt=choices, V=String("Prvni"), I=Array([0])),
+    widget("viceradku", 140, FT=Name.Tx, Ff=1 << 12, V=String("Radek 1\rRadek 2"), DA=String("/Helv 0 Tf 0 g")),
+    widget("heslo", 100, FT=Name.Tx, Ff=1 << 13, V=String("tajne")),
+    widget("vypocet", 60, FT=Name.Tx, V=String("12,5"), AA=Dictionary(F=script("AFNumber_Format(2,0,0,0,'',true)"), C=script("event.value=1"), PO=script("1"))),
+    widget("podpis", 20, FT=Name.Sig)]
+pdf.pages[0].Annots = Array(fields)
+pdf.pages[0].obj.AA = Dictionary(O=Dictionary(S=Name.Named, N=Name.NextPage))
+pdf.Root.OpenAction = script("app.setTimeOut('1', 10)")
+zadb = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.ZapfDingbats))
+helv = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+pdf.Root.AcroForm = Dictionary(Fields=Array(fields), CO=Array([fields[7]]), NeedAppearances=True, DA=String("/Helv 18 Tf 0 g"),
+    DR=Dictionary(Font=Dictionary(Helv=helv, ZaDb=zadb)))
+store(pdf, "formular-druhy.pdf")
+
 store(pikepdf.open(io.BytesIO(LABEL)), "heslo.pdf", encryption=pikepdf.Encryption(user="tajne", owner="vlastnik", R=6))
 store(pikepdf.open(io.BytesIO(LABEL)), "jen-omezeni.pdf", encryption=pikepdf.Encryption(user="", owner="vlastnik", R=6))
 b, c = new((14400, 14400)); c.setFont("Sans", 400); c.drawString(400, 7000, "200 palců"); c.showPage(); write("nadmerna.pdf", save(c, b))

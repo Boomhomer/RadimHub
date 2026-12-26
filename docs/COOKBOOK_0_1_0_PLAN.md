@@ -2,7 +2,7 @@
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
 **Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**; kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
-**Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Priorita vůči ostatním modulům neurčena.  
+**Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
 Nahrazuje dřívější návrh `MYCOOKBOOK_ROADMAP.md` se 16 bloky CB-00 až CB-15. Modul se jmenuje jen **Cookbook** (rozhodnutí Radima 25. 12. 2026); MyCookbook je název původní aplikace.
@@ -90,13 +90,20 @@ Oprava hodnot „na kus“ může u některých receptů změnit součet proti p
 - `Microsoft.Data.Sqlite` už aplikace používá v Synapse **[O]**, nová knihovna nepřibude.
 - Režim žurnálu `DELETE`, aby po uzavření databáze nezůstaly vedlejší soubory. Zápisy procházejí `RecoveryLifecycle.EnterWriter`.
 
-Alternativa JSON (jako Memoir) je jednodušší na čtení, ale fotografie neřeší; dokument zálohy má strop 64 MiB a komponenta 32 MiB **[O]**.
+Alternativa JSON (jako Memoir) je jednodušší na čtení, ale fotografie neřeší: JSON payload komponenty smí mít v Backup V2 nejvýš 1 MiB **[O]** (`V2/Manifest.cs`). Dřívější údaj 64 a 32 MiB patřil formátu V1.
 
 Schéma vychází ze schématu 11 původní aplikace a zachová ID receptů, kolekcí, surovin a fotografií. Odvozené `normalized_name` se počítá znovu.
 
+### Záloha v Backup V2 (pro CB-D)
+
+- Databáze vstoupí jako **binární soubor**, ne jako JSON. Payload komponenty ponese jen malý popis. Archiv smí mít nejvýš 10 GiB, výchozí celkový limit plánu Kompletní je 30 GiB **[O]**.
+- Adaptér se registruje přes `BackupAdapter.WithFiles` a obnova přes `ICollectionTransactionTarget`, jako u Heritage a Mastermindu **[O]**. Obnova v tomto vzoru vymění celou složku, proto by databáze měla ležet ve vlastní podsložce a nastavení mimo ni **[P]**.
+- Soubor musí být konzistentní snímek pořízený zálohovací funkcí SQLite, ne kopie otevřené databáze ([pravidlo pro SQLite](BACKUP_FORMAT_V2.md)). Cookbook bude první modul, který v Backup V2 zálohuje celou databázi, proto má CB-D ověřit schéma, integritu, souběh a návrat zpět.
+- Automatické zálohy: plán **Konfigurační** binární komponenty nedovoluje **[O]**, takže recepty ani fotografie v něm nebudou. Budou v plánu **Kompletní** a ve **Vlastním**, pokud v něm uživatel Cookbook vybere. Ruční záloha je obsáhne vždy, když je Cookbook vybraný.
+
 ### Fotografie
 
-Při vložení i importu zmenšit na nejvýš 2048 px delší strany přes stávající `RadimHub.ImageProcessing`, protože automatické zálohy budou obsahovat všechny fotografie. Originály zůstávají v původní složce a v záloze JSON. Skutečný objem ukáže CB-A; pokud bude malý, lze ponechat originály.
+Při vložení i importu zmenšit na nejvýš 2048 px delší strany přes stávající `RadimHub.ImageProcessing`, protože každá záloha, která obsahuje Cookbook, ponese všechny fotografie. Originály zůstávají v původní složce a v záloze JSON. Skutečný objem ukáže CB-A; pokud bude malý, lze ponechat originály.
 
 ### Import
 
@@ -107,7 +114,7 @@ Při vložení i importu zmenšit na nejvýš 2048 px delší strany přes stáv
 
 ### Rozdělení kódu
 
-`src/Modules/Cookbook/` s částmi `Data` a `UI` jako Memoir. Datová část a výpočty bez závislosti na UI, aby šly testovat. Společné části se mění jen registrací: `ShellComposition`, `HubComponents`, `ModuleIdentity`, `ArtworkPalette`, `HubDrawing`.
+`src/Modules/Cookbook/` s částmi `Data` a `UI` jako Memoir. Datová část a výpočty bez závislosti na UI, aby šly testovat. Společné části se mění jen registrací: `ShellComposition`, `HubComponents`, `PlannedModules`, `HubHome`, popisky a obnova v `BackupV2` (`V2Page`, `RestorePage`, `V2Live`), `RadimHub.Shell.csproj` (odkaz a changelog), `ModuleIdentity`, `ArtworkPalette`, `HubDrawing`, zpřístupnění interních typů v `RadimHub.Backup.csproj` a `RadimHub.Restore.csproj`, `RadimHub.slnx` a registrace testů v `tests/RadimHub.Tests/Program.cs`. Seznam odpovídá zapojení Mastermindu a Singularity, přesný rozsah potvrdí implementace.
 
 ### Přejmenování karty
 
@@ -120,7 +127,7 @@ Je to drobná samostatná úprava, může jít s kterýmkoli schváleným vydán
 
 ## 5. Ikony obsahu pro katalog (IK-D)
 
-Cookbook si kreslí jen vlastní identitu. Obsahové ikony bere z [katalogu](ICON_CATALOG_PLAN.md); obecné (hledat, přidat, upravit, smazat, složka, obrázek, čas, hvězda, štítek, archiv, import, export) jsou v první dávce. Druhá dávka potřebuje **35 ikon**:
+Cookbook si kreslí jen vlastní identitu. Obsahové ikony bere z [katalogu](ICON_CATALOG_PLAN.md); obecné (hledat, přidat, upravit, smazat, složka, obrázek, čas, hvězda, štítek, archiv, import, export) jsou v první dávce. Druhá dávka obsahuje **35 ikon**, všechny jsou od 26. 12. 2026 v `IconCatalog`:
 
 | Skupina | Navržená ID |
 | --- | --- |
@@ -142,17 +149,17 @@ Radim 26. 12. 2026 vybral motiv **A Hrnec** v barvě Bazalka. Závazná geometri
 | Blok | Výsledek | Závisí na |
 | --- | --- | --- |
 | CB-A – data a import | datový model, databáze, výpočty porcí a nutričních hodnot, zkušební načtení zálohy se souhrnem; zatím bez UI | pokyn k zahájení |
-| CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A, ikony IK-B a IK-D |
+| CB-B – prohlížení | modul v Shellu, artwork, seznam, hledání, kolekce, detail s fotografiemi, přepočet porcí | CB-A (ikony IK-B a IK-D jsou hotové) |
 | CB-C – úpravy | editor receptu a sekcí, fotografie, kolekce, databáze surovin | CB-B |
 | CB-D – dokončení | režim vaření, Backup V2, ostrý import, vizuální kontrola, vydání | CB-C |
 
-CB-A lze dělat bez čekání na ikony. Ostrý import skutečných dat a vydání mají vlastní souhlas.
+Ikony už žádný blok neblokují. Ostrý import skutečných dat a vydání mají vlastní souhlas.
 
 ## 8. Ověření a akceptace
 
 **Testovací data:** syntetická záloha s 20 recepty, 5 kolekcemi, 40 surovinami a 10 malými fotografiemi, k tomu malé soubory verze 1 a 2 a tři vadné zálohy. Skutečné recepty a fotografie nepatří do Gitu ani do testů; zkušební načtení skutečné zálohy proběhne jen na počítači uživatele.
 
-**Testy:** po bloku cílené testy do 10 minut, před vydáním dotčené testy Cookbooku, Domů a Backup V2 do 15 minut bez sestavení. Úplná regrese a zátěžové testy se nenavrhují; regresi před vydáním případně schválí uživatel zvlášť. Vizuální kontrola: světlý a tmavý motiv, 100 % a 150 % DPI, malé a maximalizované okno, dlouhé názvy.
+**Testy:** po bloku cílené testy do 10 minut, před vydáním dotčené testy Cookbooku, Domů a Backup V2 do 15 minut bez sestavení. Zátěžové testy se nenavrhují. Kompletní regresi před finálním vydáním [AGENTS.md](../AGENTS.md) vyžaduje; tento plán ji do rozpočtu nezahrnuje, proto před vydáním Radim výslovně rozhodne, zda proběhne, nebo schválí výjimku. Vizuální kontrola: světlý a tmavý motiv, 100 % a 150 % DPI, malé a maximalizované okno, dlouhé názvy.
 
 **Hotovo, když:**
 
@@ -180,4 +187,6 @@ Původní aplikace a její data zůstávají beze změny, dokud uživatel sám n
 
 - Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
 - Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Další krok: katalog ikon (IK-A, IK-B, IK-D); CB-A lze na pokyn uživatele zahájit i dřív.
+- Katalog ikon je sloučený, včetně všech 35 ikon pro Cookbook.
+- Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
+- Další krok: CB-A na pokyn uživatele.
