@@ -200,6 +200,7 @@ Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/projec
 - **Kontrola na Windows hotová 27. 12. 2026** (Windows 11, měřítko 100 %), viz níže.
 - **Vydání:** Radim 27. 12. 2026 schválil sloučení, vydání a výjimku z kompletní regrese (§ 8). Kompletní regrese tedy neproběhla.
 - Před vydáním znovu prošlo všech 32 testů `--cookbook` a test přibalených changelogů, jehož očekávaný seznam nově zahrnuje Cookbook.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 27. 12. 2026 sestavením z `main` (3b11563), Shell 1.2.0 a Cookbook 0.1.0; soubory jsou shodné s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo a Cookbook se otevřel s verzí 0.1.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
 - Neověřeno: skutečné měřítko 150 % na Windows.
 - Další krok: žádný povinný. Na jiném počítači je potřeba nové sestavení.
 
