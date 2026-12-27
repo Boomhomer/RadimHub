@@ -1,8 +1,8 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Kód nevznikl, začíná se až po vydání 0.2.1. Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Kód nevznikl. 0.2.1 je vydaná, na PC se začne po dokončení Singularity 1.1.0. Sloučení a vydání vyžadují další souhlas.
 
-**Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vychází ze čtení kódu na `main` 3df9952, kde je ještě 0.2.0.
+**Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
 **Makety:** [design/memoir-030](design/memoir-030). Navazují na vzhled 0.2.0, přesouvají se jen tlačítka v levém panelu.
 
@@ -71,13 +71,11 @@ Mimo rozsah jsou také obrázky a přílohy (0.4.0), štítky (0.5.0), Calendar 
 
 ## P4. Technický návrh
 
-Řádky ověřit po vydání 0.2.1.
-
 - **Levý panel:** nadpis Bloky je nový řádek mezi hledáním a `MemoirTree`. Tlačítka + ve stromu kreslí `OnDrawNode` a kliknutí rozliší `WndProc` ještě před sbalením řádku. Potřebují vlastní zvýraznění a popisek, protože strom dnes ukazuje popisky jen u dlouhých názvů. Prázdný stav nahradí text `_hint`. `TargetNotebook` přestane být potřeba, cíl určuje řádek.
-- **Checklist:** `ChecklistView` dnes všude používá číslo řádku jako index v `Items`. Zavést jedno mapování řádek na položku (nehotové, přidání, oddělovač, hotové) a používat ho v kreslení, klávesnici, myši, tažení i popisech pro čtečku. Řádek přidání už nemusí být poslední. Prodleva má mít testovací bod, aby testy nečekaly.
+- **Checklist:** `ChecklistView` dnes všude používá číslo řádku jako index v `Items`. Zavést jedno mapování řádek na položku (nehotové, přidání, oddělovač, hotové) a používat ho v kreslení, klávesnici, myši, tažení i popisech pro čtečku. Řádek přidání už nemusí být poslední. Platí to i pro `Split` z 0.2.1: rozdělení musí zůstat jedním krokem a nová část je vždy nehotová, i když se dělí hotová položka. Prodleva má mít testovací bod, aby testy nečekaly.
 - **Stav zobrazení:** `MemoirLayout` rozšířit o checklisty s „Hotové dolů“ a o zoom podle ID stránky. Držet ho v `MemoirSession`, protože ho mění i Domů, a obě zobrazení po změně obnovit. Při ukládání vynechat neexistující ID a nezapisovat při zmrazení. Přesunutá poznámka si přepínač nechá, kopie ho převezme.
 - **Skupinový krok:** `MemoirHistory` má krok pro jednu poznámku. Skupinová akce bude jeden `Change` nad seznamem poznámek, který uloží stav před a po a poznámky, které na stránce už nejsou, přeskočí. Přesun na jinou stránku znovu použije pravidla `SendNote` a před přesunem zapíše rozepsaný text.
-- **Domů:** historie na Domů vrací jen obsah poznámky, tedy text, nadpis a položky. Skupinový posun nebo odstranění se odtud vrátit nesmí. Základ dodá 0.2.1.
+- **Domů:** historie na Domů vrací jen obsah poznámky, tedy text, nadpis a položky. Skupinový posun nebo odstranění se odtud vrátit nesmí. Zajišťuje to `MemoirHistory.RunContent` z 0.2.1, který kroky `Change` na Domů odmítne. **Začít znovu** proto zapsat jako krok položek (`ItemsChanged`), ne jako `Change`, jinak by ho na Domů nešlo vrátit.
 - **Zoom:** měřítko zobrazení je DPI krát zoom. Projít převody v `MemoirWorkspace.Canvas`, `NoteBlock` a `ChecklistView`. Text používá `RichTextBox.ZoomFactor`, nadpis a checklist zvětšené písmo. `ZoomFactor` ověřit po načtení RTF, po změně motivu a po Zpět. Uložené RTF ani velikosti písma se zoomem nesmí změnit.
 - **Zaokrouhlení:** `BlockPlaced` dnes přepočítává z obrazovky všechny čtyři rozměry. Při 50 nebo 75 % by pouhý posun změnil i velikost. Zapisovat jen to, co uživatel změnil: posun mění X a Y, změna velikosti šířku a výšku.
 - **Ctrl+kolečko:** `NoteEditor` předává kolečko ploše jen někdy, takže u dlouhé poznámky a na Domů nejspíš zvětší samotný text (nespuštěno, ověřit). Na nástěnce má měnit zoom plochy, jinde nic.
@@ -124,7 +122,7 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 **Před začátkem**
 
-- Přečíst AGENTS.md, tento plán a závěrečný report v [plánu 0.2.1](MEMOIR_0_2_1_PLAN.md). Ověřit, že 0.2.1 je vydaná a na PC neběží jiná práce.
+- Přečíst AGENTS.md, tento plán a závěrečný report v [plánu 0.2.1](MEMOIR_0_2_1_PLAN.md). Ověřit, že v `main` je Memoir 0.2.1 a na PC neběží jiná práce, například Singularity 1.1.0.
 - Pracovat na větvi `feature/memoir-0.3.0` z aktuálního `main`. Commit a push jen na ni a v rozsahu, který Radim povolí.
 - Měnit jen `src/Modules/Memoir`, jeho testy a tento dokument, případně registraci testů v `tests/RadimHub.Tests/Program.cs`. Je-li nutná jiná část, zastavit se a zeptat.
 - Verzi, CHANGELOG, INDEX, ROADMAP a MODULE_VERSIONING neměnit před schváleným vydáním.
@@ -136,4 +134,4 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## Stav předání
 
-Práce nezačala, čeká se na vydání 0.2.1.
+Práce nezačala. Na PC je dřív na řadě kontrola a vydání Singularity 1.1.0.
