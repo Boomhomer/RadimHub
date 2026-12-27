@@ -16,7 +16,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
 | Memoir | `Memoir` | 0.2.1 | Poznámkové bloky, stránky a barevné lístky |
 | Mastermind | `Mastermind` | 0.7.2 | Myšlenkové mapy a diagramy |
-| Singularity | `ArchiveTool` | 1.0.1 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
+| Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
 
@@ -68,7 +68,8 @@ knihovna má skupiny, štítky, archiv, koš a hledání v obsahu. Mapy ukládá
 
 **Singularity** komprimuje, rozbaluje, prohlíží a ověřuje archivy ZIP a ZIP64 (Store a Deflate)
 nad vlastním enginem `src/RadimHub.ArchiveProcessing`. Čte z místních svazků včetně výměnných
-disků, zapisuje pouze na místní pevný NTFS. [Vydání 1.0](docs/SINGULARITY_AT_C.md)
+disků, zapisuje pouze na místní pevný NTFS. [Vydání 1.0](docs/SINGULARITY_AT_C.md),
+[nové rozložení 1.1](docs/SINGULARITY_1_1_0_PLAN.md)
 
 **Heritage** (dříve Archivist) katalogizuje pohlednice, fotografie a dokumenty včetně
 vícestránkových brožur, leporel a knih. Nabízí galerii, kolekce, seznam hledaných položek,

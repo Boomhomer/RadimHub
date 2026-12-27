@@ -1,6 +1,6 @@
 # Singularity 1.1.0: nové rozložení
 
-**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). Kód a testy jsou na větvi `claude/project-thread-xg9j2b`, viz [Stav předání](#stav-předání). Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). **Vydáno 27. 12. 2026 jako Singularity 1.1.0** a sloučeno do `main`, viz [Stav předání](#stav-předání).
 
 Ověřeno čtením kódu na `main` 2e8f7b1 (Singularity 1.0.1). Nic se nespouštělo.
 
@@ -77,14 +77,14 @@ Nové formáty, hesla, změna enginu a profilů, úprava archivu, velikost slož
 
 ## Akceptace
 
-- [ ] Všechny dnešní funkce jsou dostupné na místě podle tabulky přesunů.
-- [ ] Hlavní akce je na každé stránce jen jedna zvýrazněná a je vidět bez posouvání, i v okně 840 × 600.
-- [ ] Před spuštěním je vidět, co a kde vznikne, po dokončení výsledek a cesta k němu.
-- [ ] Žádný text v panelu ani v tlačítkách není oříznutý při 100 a 150 % DPI.
-- [ ] V tmavém režimu není žádná bílá plocha.
-- [ ] Profil se smaže až po potvrzení.
-- [ ] Dosavadní profily a zálohy fungují beze změny.
-- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+- [x] Všechny dnešní funkce jsou dostupné na místě podle tabulky přesunů.
+- [x] Hlavní akce je na každé stránce jen jedna zvýrazněná a je vidět bez posouvání, i v okně 840 × 600.
+- [x] Před spuštěním je vidět, co a kde vznikne, po dokončení výsledek a cesta k němu.
+- [x] Žádný text v panelu ani v tlačítkách není oříznutý při 100 a 150 % DPI (150 % ověřeno jen v cloudu).
+- [x] V tmavém režimu není žádná bílá plocha.
+- [x] Profil se smaže až po potvrzení.
+- [x] Dosavadní profily a zálohy fungují beze změny.
+- [x] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
 
@@ -92,9 +92,9 @@ Radim 26. 12. 2026 určil, že Singularity 1.1.0 naprogramuje cloudové vlákno,
 
 ## Stav předání
 
-Stav k 26. 12. 2026, větev `claude/project-thread-xg9j2b`.
+Stav k 27. 12. 2026. Radim schválil vzhled, sloučení i vydání 1.1.0.
 
-**Hotovo:** celý rozsah, body 1 až 9. Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity. Verze, `CHANGELOG.md`, INDEX, ROADMAP a MODULE_VERSIONING se změní až při schváleném vydání.
+**Hotovo:** celý rozsah, body 1 až 9. Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity.
 
 **Drobné odchylky od maket:**
 
@@ -142,9 +142,9 @@ Opravené chyby, všechny v `src/Modules/ArchiveTool/UI`:
 
 **Známé omezení mimo rozsah:** ve vysokém kontrastu je text ve sdíleném textovém poli u horního okraje. Horní lišta a levý panel Shellu si nechávají vlastní barvy.
 
-**Kandidát:** `artifacts/candidates/singularity/app/RadimHub.Shell.exe`, data vedle v `data`, vzorky ve `vzorky`. Titulek uvádí Mastermind, protože sestavení používá stejný přepínač jako kandidát Memoiru; verze zůstává 1.0.1 do vydání. Snímky zkoušek jsou v `artifacts/singularity-110/ui/snimky`. Git nic z toho nepřenáší.
+**Kandidát:** `artifacts/candidates/singularity/app/RadimHub.Shell.exe`, data vedle v `data`, vzorky ve `vzorky`. Titulek uvádí Mastermind, protože sestavení používá stejný přepínač jako kandidát Memoiru; ukazuje ještě verzi 1.0.1, vznikl před vydáním. Snímky zkoušek jsou v `artifacts/singularity-110/ui/snimky`. Git nic z toho nepřenáší.
 
-**Další krok:** Radim potvrdí vzhled a rozhodne o sloučení a vydání.
+**Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
 
 ### Zadání kontroly na Windows
 
