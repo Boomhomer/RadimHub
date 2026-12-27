@@ -124,10 +124,10 @@ internal sealed partial class MemoirWorkspace
         finally { _placingBar = false; }
     }
 
-    private int LineHeight(RichTextBox editor, int index)
+    private int LineHeight(NoteEditor editor, int index)
     {
         int line = editor.GetLineFromCharIndex(index), next = editor.GetFirstCharIndexFromLine(line + 1);
-        return next > 0 ? Math.Max(editor.Font.Height, editor.GetPositionFromCharIndex(next).Y - editor.GetPositionFromCharIndex(index).Y) : (int)(editor.Font.Height * Math.Max(1, (editor.SelectionFont?.Size ?? 0) / editor.Font.Size));
+        return next > 0 ? Math.Max(editor.LineHeight, editor.GetPositionFromCharIndex(next).Y - editor.GetPositionFromCharIndex(index).Y) : (int)(editor.LineHeight * Math.Max(1, (editor.SelectionFont?.Size ?? 0) / editor.Font.Size));
     }
 
     // ---- Insert ----------------------------------------------------------------------------------------------------
@@ -170,7 +170,7 @@ internal sealed partial class MemoirWorkspace
         _slash = block;
         _insertAfter = block;
         Point caret = block.Editor.GetPositionFromCharIndex(block.Editor.SelectionStart);
-        _insertMenu.Show(block.Editor, new Point(caret.X, caret.Y + block.Editor.Font.Height + Px(4)));
+        _insertMenu.Show(block.Editor, new Point(caret.X, caret.Y + block.Editor.LineHeight + Px(4)));
     }
 
     /// <summary>
@@ -213,6 +213,12 @@ internal sealed partial class MemoirWorkspace
         PageHistory?.Record(note, undo, redo, other);
     }
 
+    private object? Record(IReadOnlyList<MemoirNote> notes, Func<bool> undo, Func<bool> redo, MemoirPage? other = null)
+    {
+        foreach (NoteBlock block in _blocks) block.Format.EndTyping();
+        return PageHistory?.Record(notes, undo, redo, other);
+    }
+
     /// <summary>Takes back or repeats the last change of the open page, whatever kind it was.</summary>
     internal bool RunHistory(bool undo)
     {
@@ -223,7 +229,14 @@ internal sealed partial class MemoirWorkspace
         SyncBlocks();
         if (result.Other is { } other) MarkDirty(other);
         MarkDirty(page, others: true);
-        if (result.Note is { } note && Open(note) is { } changed)
+        if (result.Group is { } group && !Flowing)
+        {
+            // The notes of a group step stay selected, so the next command can follow.
+            SelectNotes(_blocks.Where(block => group.Contains(block.Note)));
+            if (Selection.FirstOrDefault() is { } first) _canvas.ScrollControlIntoView(first);
+            UpdateSelectionBar();
+        }
+        else if (result.Note is { } note && Open(note) is { } changed)
         {
             if (!changed.ContainsFocus) { BringIntoView(changed); changed.FocusContent(); }
         }

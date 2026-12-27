@@ -11,9 +11,6 @@ internal sealed partial class MemoirWorkspace
 
     private MemoirNotebook? NotebookOf(MemoirPage page) => Document.Notebooks.FirstOrDefault(notebook => notebook.Pages.Contains(page));
 
-    /// <summary>Where a new page belongs: the notebook the keyboard stands on, else the one of the open page.</summary>
-    private MemoirNotebook? TargetNotebook => _tree.SelectedNode?.Tag as MemoirNotebook ?? _notebook;
-
     // ---- Notebooks -------------------------------------------------------------------------------------------------
 
     /// <summary>Opens the notebook's last shown page (or its first one).</summary>
@@ -26,7 +23,8 @@ internal sealed partial class MemoirWorkspace
             : _lastPage.TryGetValue(notebook, out MemoirPage? last) && notebook.Pages.Contains(last) ? last : InOrder(notebook).FirstOrDefault());
     }
 
-    private void NewNotebook()
+    /// <summary>Creates a notebook with its first page; <paramref name="write"/> also puts the caret into a first text there.</summary>
+    private void NewNotebook(bool write = false)
     {
         if (ReadOnlyNow) return;
         string? name = Ask("Nový poznámkový blok", "Název bloku:", Unique("Nový blok", Document.Notebooks.Select(n => n.Name)));
@@ -38,6 +36,7 @@ internal sealed partial class MemoirWorkspace
         _tree.Rebuild(Document);
         SelectNotebook(notebook);
         MarkDirty(page);
+        if (write) AddNote(NoteKind.Text);
     }
 
     private void RenameNotebook(MemoirNotebook? notebook)
@@ -204,6 +203,7 @@ internal sealed partial class MemoirWorkspace
     {
         _notebookMenu.Items.AddRange([
             Item("MemoirNotebookNewPage", "Nová stránka…", () => NewPage(_menuNotebook ?? _notebook)),
+            Item("MemoirNotebookNew", "Nový blok…", () => NewNotebook()),
             Item("MemoirRenameNotebook", "Přejmenovat blok…", () => RenameNotebook(_menuNotebook ?? _notebook), "F2"),
             new ToolStripSeparator(),
             Item("MemoirDeleteNotebook", "Odstranit blok…", () => DeleteNotebook(_menuNotebook ?? _notebook), "Delete")]);
@@ -224,6 +224,7 @@ internal sealed partial class MemoirWorkspace
             new ToolStripSeparator(),
             Item("MemoirDeletePage", "Odstranit stránku…", () => DeletePage(_menuPage), "Delete"),
             new ToolStripSeparator { Name = "MemoirFocusSeparator" },
+            Item("MemoirFitBoard", "Zobrazit vše", FitBoard),
             Item("MemoirFocusMode", "Soustředěný režim", () => SetFocusMode(true), "F11")]);
         _pageMenu.Opening += (_, e) => { if (_menuPage is null) e.Cancel = true; else FillPageMenu(_menuPage); };
     }
@@ -253,6 +254,9 @@ internal sealed partial class MemoirWorkspace
         move.Enabled &= editable;
         ToolStripItem focus = _pageMenu.Items["MemoirFocusMode"]!;
         focus.Enabled = true;
+        ToolStripItem fit = _pageMenu.Items["MemoirFitBoard"]!;
+        fit.Visible = page == _page && !Flowing;
+        fit.Enabled = _blocks.Count > 0;
         focus.Visible = _pageMenu.Items["MemoirFocusSeparator"]!.Visible = page == _page;
     }
 
@@ -263,6 +267,21 @@ internal sealed partial class MemoirWorkspace
         // Titles are shown as written: an ampersand is no shortcut mark.
         foreach (var (text, run) in items) menu.DropDownItems.Add(new ToolStripMenuItem(text.Replace("&", "&&"), null, (_, _) => run()));
         menu.Enabled = menu.DropDownItems.Count > 0;
+    }
+
+    /// <summary>The plus of a row: a page in its notebook, a subpage of its topic.</summary>
+    private void AddBelow(TreeNode node)
+    {
+        if (node.Tag is MemoirNotebook notebook) NewPage(notebook);
+        else if (node.Tag is MemoirPage topic) NewPage(NotebookOf(topic), topic);
+    }
+
+    /// <summary>The button of the empty workspace.</summary>
+    private void RunEmptyAction()
+    {
+        if (Document.Notebooks.Count == 0) { NewNotebook(write: true); return; }
+        NewPage(_notebook);
+        if (_page is not null) _append.Focus(); // the button is gone; Enter starts writing
     }
 
     private void ShowTreeMenu(TreeNode node, Point point)

@@ -24,8 +24,9 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private readonly SurfacePanel _nav = new() { Name = "MemoirNavigation", AccessibleName = "Navigace Memoiru" };
     private readonly MemoirSearchField _searchField = new();
     private readonly MemoirTree _tree = new();
-    private readonly QuietButton _addPage = new() { Name = "MemoirAddPage", Text = "Nová stránka", Icon = MemoirIcon.Plus, LeftAligned = true, AccessibleName = "Nová stránka" };
-    private readonly QuietButton _addNotebook = new() { Name = "MemoirAddNotebook", Text = "Blok", Icon = MemoirIcon.Plus, AccessibleName = "Nový poznámkový blok" };
+    private readonly Label _notebooksTitle = new() { Name = "MemoirNotebooksTitle", Text = "Bloky", AutoSize = true, UseMnemonic = false, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+    private readonly Label _noNotebooks = new() { Name = "MemoirNoNotebooks", Text = "Zatím žádný blok.", AutoSize = true, UseMnemonic = false, Visible = false };
+    private readonly QuietButton _addNotebook = new() { Name = "MemoirAddNotebook", Icon = MemoirIcon.Plus, AccessibleName = "Nový blok" };
     private readonly SurfacePanel _header = new() { Name = "MemoirHeader" };
     private readonly QuietButton _toggleNav = new() { Name = "MemoirToggleNavigation", Icon = MemoirIcon.Panel, AccessibleName = "Skrýt nebo zobrazit navigaci" };
     private readonly PathLabel _path = new() { Name = "MemoirPageTitle" };
@@ -41,15 +42,17 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private readonly Label _date = new() { Name = "MemoirPageDate", UseMnemonic = false, Visible = false };
     private readonly QuietButton _append = new() { Name = "MemoirAppend", Text = "Pište, nebo znakem / vložte seznam, checklist či lístek", Icon = MemoirIcon.Plus, LeftAligned = true, AccessibleName = "Přidat text na konec stránky", Visible = false };
     private readonly Panel _dropLine = new() { Name = "MemoirDropLine", Visible = false, Enabled = false };
+    private readonly EmptyState _empty = new() { Visible = false };
     private readonly Label _hint = new() { Name = "MemoirHint", AutoSize = true, UseMnemonic = false };
     private readonly QuietButton _addText = new() { Name = "MemoirAddText", Text = "Text", Icon = MemoirIcon.Text, AccessibleName = "Přidat text" };
     private readonly QuietButton _addSticky = new() { Name = "MemoirAddSticky", Text = "Lístek", Icon = MemoirIcon.Sticky, AccessibleName = "Přidat barevný lístek" };
     private readonly QuietButton _addChecklist = new() { Name = "MemoirAddChecklist", Text = "Checklist", Icon = MemoirIcon.Check, AccessibleName = "Přidat checklist" };
     private readonly QuietButton _gridButton = new() { Name = "MemoirGrid", Text = "Mřížka", Icon = MemoirIcon.Grid, AccessibleName = "Přichytávat k mřížce", AccessibleRole = AccessibleRole.CheckButton };
-    private readonly FloatingBar _boardBar;
+    private readonly FloatingBar _boardBar, _selectionBar, _zoomBar;
     private readonly ContextMenuStrip _notebookMenu = new() { Name = "MemoirNotebookContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _pageMenu = new() { Name = "MemoirPageContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _noteMenu = new() { Name = "MemoirNoteContext", ShowImageMargin = false };
+    private readonly ContextMenuStrip _selectionMenu = new() { Name = "MemoirSelectionContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _insertMenu = new() { Name = "MemoirInsertContext" };
     private readonly ContextMenuStrip _results = new() { Name = "MemoirResults", ShowImageMargin = false, ShowItemToolTips = true };
     private readonly WorkspaceBackdrop _backdrop;
@@ -78,11 +81,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _ownsSession = ownsSession;
         _boardBar = new FloatingBar([_addText, _addChecklist, _addSticky], [_gridButton]) { Name = "MemoirBoardBar", AccessibleName = "Vkládání na nástěnku", Visible = false };
 
-        _nav.Controls.AddRange([_searchField, _tree, _addPage, _addNotebook]);
+        _nav.Controls.AddRange([_searchField, _notebooksTitle, _addNotebook, _noNotebooks, _tree]);
         _header.Controls.AddRange([_toggleNav, _path, _status, _modePage, _modeBoard, _pageMenuButton, _leaveFocus]);
-        _canvas.Controls.AddRange([_heading, _date, _append, _hint, _dropLine]);
+        _canvas.Controls.AddRange([_heading, _date, _append, _hint, _empty, _dropLine]);
         BuildFormatBar();
-        _stage.Controls.AddRange([_formatBar, _boardBar, _canvas]);
+        _selectionBar = BuildSelectionBar();
+        _zoomBar = BuildZoomBar();
+        _stage.Controls.AddRange([_formatBar, _selectionBar, _boardBar, _zoomBar, _canvas]);
         Controls.AddRange([_nav, _header, _notice, _stage]);
         _append.TabIndex = 10_000; // after every note
 
@@ -91,7 +96,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             : _canvas.Controls.Cast<Control>().Where(control => control.Visible).Select(control => control.Bounds));
         foreach (var (control, tip) in new (Control, string)[]
         {
-            (_addPage, "Nová stránka v tomto bloku. Podstránku vytvoříte pravým tlačítkem na tématu."), (_addNotebook, "Nový poznámkový blok"),
+            (_addNotebook, "Nový blok"),
             (_toggleNav, "Skrýt nebo zobrazit navigaci"), (_modePage, "Poznámky pod sebou"), (_modeBoard, "Poznámky volně na ploše"),
             (_pageMenuButton, "Možnosti stránky a soustředěný režim"), (_leaveFocus, "Zpět na celé ovládání (Esc)"),
             (_addText, "Přidat text"), (_addChecklist, "Přidat checklist"), (_addSticky, "Přidat barevný lístek"), (_gridButton, "Přichytávat posun a velikost k mřížce"),
@@ -103,7 +108,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         BuildInsertMenu();
         Wire();
         _session.Attach(this);
-        MemoirLayout layout = _session.Layout.Load();
+        MemoirLayout layout = _session.View;
         _navigation = layout.Navigation;
         _gridButton.Active = _grid = layout.Grid;
         _tree.SetCollapsed(layout.Collapsed ?? []);
@@ -148,7 +153,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private void Wire()
     {
         _addNotebook.Click += (_, _) => NewNotebook();
-        _addPage.Click += (_, _) => NewPage(TargetNotebook);
+        _empty.Action.Click += (_, _) => RunEmptyAction();
+        _tree.AddRequested += AddBelow;
         _tree.PageChosen += OpenPage;
         _tree.MenuRequested += ShowTreeMenu;
         _tree.CollapsedChanged += () => _layoutDirty = true;
@@ -169,9 +175,14 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             else if (e.KeyCode == Keys.Escape && SearchBox.Text.Length > 0) { SearchBox.Clear(); e.SuppressKeyPress = true; }
         };
         _heading.DoubleClick += (_, _) => RenamePage(_page);
-        _canvas.MouseDown += (_, _) => _canvas.Focus();
+        _canvas.MouseDown += (_, e) => { _canvas.Focus(); if (e.Button == MouseButtons.Left) BeginMarquee(e.Location); };
+        _canvas.MouseMove += (_, e) => DragMarquee(e.Location);
+        _canvas.MouseUp += (_, _) => EndMarquee(apply: true);
+        _canvas.MouseCaptureChanged += (_, _) => { if (!_canvas.Capture) EndMarquee(apply: true); };
+        _canvas.ZoomWheel += WheelZoom;
         _canvas.Paint += PaintCanvas;
-        _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); };
+        _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); UpdateSelectionBar(); };
+        _canvas.MouseWheel += (_, _) => UpdateSelectionBar();
         _canvas.ClientSizeChanged += (_, _) => { if (Flowing) PlaceBlocks(); };
         _canvas.HandleCreated += (_, _) => BeginInvoke(PlaceBlocks); // the height of the text is known only now
         _header.Paint += (_, e) => { if (_page is not null && !Flowing) DrawEdge(e.Graphics, new(0, _header.Height - 1), new(_header.Width, _header.Height - 1)); };
@@ -193,11 +204,17 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         g.DrawLine(pen, from, to);
     }
 
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => RunKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        _keyRepeats = (msg.LParam & 1 << 30) != 0;
+        try { return RunKey(keyData) || base.ProcessCmdKey(ref msg, keyData); }
+        finally { _keyRepeats = false; }
+    }
 
     /// <summary>The shortcuts of the workspace; false leaves the key to the focused control and the Shell.</summary>
     internal bool RunKey(Keys keys)
     {
+        if (RunSelectionKey(keys) || RunZoomKey(keys)) return true;
         switch (keys)
         {
             case Keys.Control | Keys.K:
@@ -233,15 +250,17 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         if (nav)
         {
             _nav.SetBounds(0, 0, left, Height);
-            int inner = left - 2 * pad, foot = Height - Px(44);
+            int inner = left - 2 * pad, plus = Px(26), top0 = Px(64), row = Px(32), list = top0 + row + Px(2);
             _searchField.SetBounds(pad, Px(14), inner, Px(36));
-            _tree.SetBounds(pad, Px(64), inner, Math.Max(1, foot - Px(72)));
-            int block = _addNotebook.ContentWidth();
-            _addPage.SetBounds(pad, foot, inner - block - Px(4), Px(32));
-            _addNotebook.SetBounds(pad + inner - block, foot, block, Px(32));
+            _notebooksTitle.Location = new(pad + Px(5), top0 + (row - _notebooksTitle.Height) / 2);
+            _addNotebook.SetBounds(pad + inner - Px(4) - plus, top0 + (row - plus) / 2, plus, plus);
+            _noNotebooks.Location = new(pad + Px(5), list + Px(6));
+            _tree.SetBounds(pad, list, inner, Math.Max(1, Height - list - Px(12)));
         }
         _header.SetBounds(left, 0, width, head);
-        _toggleNav.Visible = _modePage.Visible = _modeBoard.Visible = _pageMenuButton.Visible = !_focusMode;
+        _toggleNav.Visible = !_focusMode;
+        // Without a page there is nothing to switch and no menu to open.
+        _modePage.Visible = _modeBoard.Visible = _pageMenuButton.Visible = !_focusMode && _page is not null;
         _leaveFocus.Visible = _focusMode;
         int right = width - pad, middle = (head - Px(32)) / 2, x = pad;
         if (_focusMode)
@@ -255,6 +274,9 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         {
             _toggleNav.SetBounds(x, middle, Px(32), Px(32));
             x += Px(40);
+        }
+        if (!_focusMode && _page is not null)
+        {
             _pageMenuButton.SetBounds(right - Px(32), middle, Px(32), Px(32));
             right -= Px(32) + Px(12);
             foreach (QuietButton mode in new[] { _modeBoard, _modePage })
@@ -265,8 +287,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             }
         }
         // A flowing page shows the save state below its heading.
-        _status.Visible = !Flowing;
-        if (!Flowing)
+        _status.Visible = !Flowing && (_page is not null || _session.SaveFailed);
+        if (_status.Visible || !Flowing && _page is not null)
         {
             _status.Location = new(right - _status.Width, (head - _status.Height) / 2);
             right -= _status.Width + Px(12);
@@ -283,11 +305,15 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         }
         _stage.SetBounds(left, top, width, Math.Max(1, Height - top));
         _canvas.SetBounds(0, 0, _stage.Width, _stage.Height);
+        Size empty = _empty.Arrange(_stage.Width - 2 * Px(24));
+        _empty.SetBounds((_stage.Width - empty.Width) / 2, Math.Max(Px(16), (_stage.Height - Px(70) - empty.Height) / 2), empty.Width, empty.Height);
         _boardBar.Visible = _page is not null && !Flowing && !_focusMode;
         Size bar = _boardBar.Arrange();
         _boardBar.SetBounds((_stage.Width - bar.Width) / 2, _stage.Height - bar.Height - Px(20), bar.Width, bar.Height);
+        PlaceZoomBar();
         _header.Invalidate();
         UpdateFormatBar();
+        UpdateSelectionBar();
     }
 
     internal void SetNavigation(bool visible)
@@ -312,15 +338,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private void SaveLayout()
     {
         if (!_layoutDirty || _session.Frozen) return;
-        HashSet<Guid> known = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages.Select(page => page.Id).Prepend(notebook.Id))];
-        if (_session.Layout.Save(new(_navigation, _grid, _page?.Id, [.. _tree.Collapsed.Where(known.Contains)]))) _layoutDirty = false;
+        if (_session.SaveView(_session.View with { Navigation = _navigation, Grid = _grid, Page = _page?.Id, Collapsed = [.. _tree.Collapsed] })) _layoutDirty = false;
     }
 
     private void UpdateCommands()
     {
         bool editable = !ReadOnlyNow, open = _page is not null;
-        _addNotebook.Enabled = editable;
-        _addPage.Enabled = editable && Document.Notebooks.Count > 0;
+        _addNotebook.Enabled = _addNotebook.Visible = _tree.CanAdd = editable;
         _pageMenuButton.Enabled = open;
         _addText.Enabled = _addChecklist.Enabled = _addSticky.Enabled = _append.Enabled = _modePage.Enabled = _modeBoard.Enabled = editable && open;
         _modePage.Active = open && Flowing;
@@ -328,6 +352,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _modePage.AccessibleDescription = _modePage.Active ? "Vybráno" : null;
         _modeBoard.AccessibleDescription = _modeBoard.Active ? "Vybráno" : null;
         _searchField.Box.Enabled = Document.Notebooks.Count > 0;
+        UpdateZoomBar();
+        UpdateSelectionBar();
     }
 
     // ---- Saving ----------------------------------------------------------------------------------------------------
@@ -360,6 +386,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _notice.Visible = notice is not null;
         foreach (NoteBlock block in _blocks) block.ReadOnly = ReadOnlyNow;
         UpdateCommands();
+        UpdateEmpty();
         if (relayout) PerformLayout();
     }
 
@@ -457,8 +484,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         string query = SearchBox.Text.Trim();
         if (block.List is { } list)
         {
-            int row = block.Note.Items!.FindIndex(item => CultureInfo.InvariantCulture.CompareInfo.IndexOf(item.Text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
-            if (row >= 0) list.Select(row);
+            MemoirItem? found = block.Note.Items!.Find(item => CultureInfo.InvariantCulture.CompareInfo.IndexOf(item.Text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+            if (found is not null) list.Select(list.RowOf(found.Id));
             return;
         }
         int index = CultureInfo.InvariantCulture.CompareInfo.IndexOf(block.Editor.Text.AsSpan(), query.AsSpan(),
@@ -521,9 +548,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _nav.BackColor = _palette.Nav;
         _searchField.ApplyPalette(_palette);
         _tree.ApplyPalette(_palette);
-        foreach (QuietButton button in new[] { _addPage, _addNotebook }) button.ApplyPalette(_palette, _palette.Nav);
+        _addNotebook.ApplyPalette(_palette, _palette.Nav);
+        foreach (Label label in new[] { _notebooksTitle, _noNotebooks }) { label.BackColor = _palette.Nav; label.ForeColor = _palette.Muted; }
+        _empty.ApplyPalette(_palette);
         foreach (QuietButton button in new[] { _toggleNav, _modePage, _modeBoard, _pageMenuButton, _leaveFocus, _append }) button.ApplyPalette(_palette, _palette.Page);
         _boardBar.ApplyPalette(_palette);
+        _selectionBar.ApplyPalette(_palette);
+        _zoomBar.ApplyPalette(_palette);
         ThemeInsertMenu();
         _path.ApplyPalette(_palette);
         foreach (Label label in new[] { _heading, _date, _hint, _status }) label.BackColor = _palette.Page;
@@ -547,7 +578,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         Invalidate(true);
     }
 
-    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _insertMenu, _results, .. FormatMenus];
+    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _selectionMenu, _insertMenu, _results, .. FormatMenus];
 
     private static Bitmap Swatch(Color color)
     {
@@ -562,7 +593,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     protected override void Dispose(bool disposing)
     {
         if (IsDisposed) return; // a closed tab disposes the workspace before its module does
-        Font[] fonts = [Font, _heading.Font];
+        Font[] fonts = [Font, _heading.Font, _notebooksTitle.Font];
         if (disposing)
         {
             SaveLayout();
@@ -585,6 +616,15 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private sealed class CanvasPanel : Panel
     {
         public CanvasPanel() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+
+        /// <summary>The wheel with Ctrl over the empty surface: its turn and the point of the screen. It never scrolls.</summary>
+        public event Action<int, Point>? ZoomWheel;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x20A && (m.WParam & 8) != 0) ZoomWheel?.Invoke((short)((m.WParam >> 16) & 0xFFFF), new Point((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF)));
+            else base.WndProc(ref m);
+        }
 
         protected override Point ScrollToControl(Control activeControl)
         {

@@ -271,7 +271,7 @@ internal static partial class RadimNexusTests
         f.Answers.Enqueue("Práce"); f.Click("MemoirAddNotebook");
         MemoirNotebook home = ws.Document.Notebooks[0], work = ws.Document.Notebooks[1];
         ws.SelectNotebook(home); UiEvents();
-        foreach (string title in new[] { "Chalupa", "Zahrada" }) { f.Answers.Enqueue(title); f.Click("MemoirAddPage"); }
+        foreach (string title in new[] { "Chalupa", "Zahrada" }) { f.Answers.Enqueue(title); ClickPlus(ws.Tree, ws.CurrentNotebook!); }
         MemoirPage cottage = PageNamed(ws, "Chalupa"), garden = PageNamed(ws, "Zahrada");
         foreach (string title in new[] { "Kontakty", "Zazimování" }) { f.Answers.Enqueue(title); PageCommand(f, cottage, "MemoirNewSubpage"); }
         MemoirPage contacts = PageNamed(ws, "Kontakty"), winter = PageNamed(ws, "Zazimování");
@@ -424,7 +424,7 @@ internal static partial class RadimNexusTests
         Check(Order() == "CAxB", "Drag: " + Order());
 
         // Move keeps the ID and pin, copy gets a new ID and no pin.
-        f.Answers.Enqueue("Druhá"); f.Click("MemoirAddPage");
+        f.Answers.Enqueue("Druhá"); ClickPlus(ws.Tree, ws.CurrentNotebook!);
         MemoirPage second = ws.CurrentPage!;
         ws.OpenPage(page);
         NoteBlock pinned = ws.Blocks[1]; ws.TogglePin(pinned);
@@ -511,7 +511,7 @@ internal static partial class RadimNexusTests
             ws.MovePage(ws.Document.Notebooks[1]);
             ws.DeletePage();
             block.EditTitle();
-            Check(!f.Find<Button>("MemoirModePage").Enabled && !f.Find<Button>("MemoirAddText").Enabled && !f.Find<Button>("MemoirAddPage").Enabled, "Commands stay enabled");
+            Check(!f.Find<Button>("MemoirModePage").Enabled && !f.Find<Button>("MemoirAddText").Enabled && ws.Tree.PlusBounds(ws.Tree.Nodes[0]).IsEmpty, "Commands stay enabled");
             Check(ws.Document.ToJson().SequenceEqual(before) && f.Confirmations.Count == 0, "A frozen command changed the notes");
         }
         Check(File.ReadAllBytes(file).SequenceEqual(before) && f.Find<Button>("MemoirModePage").Enabled, "Freeze wrote or did not release");
@@ -848,7 +848,7 @@ internal static partial class RadimNexusTests
         foreach (char letter in "prvni") SendMessage(block.Editor.Handle, 0x102, letter, 0);
         block.Format.SetLevel(TextLevel.Heading);
         ws.AddNote(NoteKind.Sticky);
-        ((Button)ws.Controls.Find("MemoirAddPage", true).Single()).PerformClick();
+        ClickPlus(ws.Tree, ws.CurrentNotebook!);
         Check(ws.CurrentPage != page && !ws.RunHistory(undo: true) && page.Notes.Count == 2, "Undo changed another page");
         ws.OpenPage(page);
         Check(ws.RunHistory(undo: true) && page.Notes.Count == 1, "Undo after leaving the page");
