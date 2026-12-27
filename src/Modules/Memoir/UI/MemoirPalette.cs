@@ -43,7 +43,8 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
     });
 }
 
-internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart }
+internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart,
+    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -81,6 +82,14 @@ internal static class MemoirIcons
             case MemoirIcon.AlignCenter: Line(2, 4, 14, 4); Line(4, 8, 12, 8); Line(3, 12, 13, 12); break;
             case MemoirIcon.AlignRight: Line(2, 4, 14, 4); Line(6, 8, 14, 8); Line(4, 12, 14, 12); break;
             case MemoirIcon.Restart: g.DrawArc(pen, 3, 3, 10, 10, 0, 316); Line(13, 2.5f, 13, 5, 10.5f, 5); break;
+            case MemoirIcon.EdgeLeft: Line(2.5f, 2, 2.5f, 14); Line(5, 4.5f, 13.5f, 4.5f); Line(5, 10.5f, 10, 10.5f); break;
+            case MemoirIcon.MiddleX: Line(8, 2, 8, 14); Line(3.5f, 4.5f, 12.5f, 4.5f); Line(5.5f, 10.5f, 10.5f, 10.5f); break;
+            case MemoirIcon.EdgeRight: Line(13.5f, 2, 13.5f, 14); Line(2.5f, 4.5f, 11, 4.5f); Line(6, 10.5f, 11, 10.5f); break;
+            case MemoirIcon.EdgeTop: Line(2, 2.5f, 14, 2.5f); Line(4.5f, 5, 4.5f, 13.5f); Line(10.5f, 5, 10.5f, 10); break;
+            case MemoirIcon.MiddleY: Line(2, 8, 14, 8); Line(4.5f, 3.5f, 4.5f, 12.5f); Line(10.5f, 5.5f, 10.5f, 10.5f); break;
+            case MemoirIcon.EdgeBottom: Line(2, 13.5f, 14, 13.5f); Line(4.5f, 2.5f, 4.5f, 11); Line(10.5f, 6, 10.5f, 11); break;
+            case MemoirIcon.SpreadX: Line(2.5f, 2, 2.5f, 14); Line(13.5f, 2, 13.5f, 14); Line(6.5f, 4.5f, 9.5f, 4.5f, 9.5f, 11.5f, 6.5f, 11.5f, 6.5f, 4.5f); break;
+            case MemoirIcon.SpreadY: Line(2, 2.5f, 14, 2.5f); Line(2, 13.5f, 14, 13.5f); Line(4.5f, 6.5f, 11.5f, 6.5f, 11.5f, 9.5f, 4.5f, 9.5f, 4.5f, 6.5f); break;
             case MemoirIcon.Close: Line(4, 4, 12, 12); Line(12, 4, 4, 12); break;
         }
         g.Restore(state);

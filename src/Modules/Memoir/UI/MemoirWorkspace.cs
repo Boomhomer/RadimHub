@@ -48,10 +48,11 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private readonly QuietButton _addSticky = new() { Name = "MemoirAddSticky", Text = "Lístek", Icon = MemoirIcon.Sticky, AccessibleName = "Přidat barevný lístek" };
     private readonly QuietButton _addChecklist = new() { Name = "MemoirAddChecklist", Text = "Checklist", Icon = MemoirIcon.Check, AccessibleName = "Přidat checklist" };
     private readonly QuietButton _gridButton = new() { Name = "MemoirGrid", Text = "Mřížka", Icon = MemoirIcon.Grid, AccessibleName = "Přichytávat k mřížce", AccessibleRole = AccessibleRole.CheckButton };
-    private readonly FloatingBar _boardBar;
+    private readonly FloatingBar _boardBar, _selectionBar;
     private readonly ContextMenuStrip _notebookMenu = new() { Name = "MemoirNotebookContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _pageMenu = new() { Name = "MemoirPageContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _noteMenu = new() { Name = "MemoirNoteContext", ShowImageMargin = false };
+    private readonly ContextMenuStrip _selectionMenu = new() { Name = "MemoirSelectionContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _insertMenu = new() { Name = "MemoirInsertContext" };
     private readonly ContextMenuStrip _results = new() { Name = "MemoirResults", ShowImageMargin = false, ShowItemToolTips = true };
     private readonly WorkspaceBackdrop _backdrop;
@@ -84,7 +85,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _header.Controls.AddRange([_toggleNav, _path, _status, _modePage, _modeBoard, _pageMenuButton, _leaveFocus]);
         _canvas.Controls.AddRange([_heading, _date, _append, _hint, _empty, _dropLine]);
         BuildFormatBar();
-        _stage.Controls.AddRange([_formatBar, _boardBar, _canvas]);
+        _selectionBar = BuildSelectionBar();
+        _stage.Controls.AddRange([_formatBar, _selectionBar, _boardBar, _canvas]);
         Controls.AddRange([_nav, _header, _notice, _stage]);
         _append.TabIndex = 10_000; // after every note
 
@@ -172,9 +174,13 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             else if (e.KeyCode == Keys.Escape && SearchBox.Text.Length > 0) { SearchBox.Clear(); e.SuppressKeyPress = true; }
         };
         _heading.DoubleClick += (_, _) => RenamePage(_page);
-        _canvas.MouseDown += (_, _) => _canvas.Focus();
+        _canvas.MouseDown += (_, e) => { _canvas.Focus(); if (e.Button == MouseButtons.Left) BeginMarquee(e.Location); };
+        _canvas.MouseMove += (_, e) => DragMarquee(e.Location);
+        _canvas.MouseUp += (_, _) => EndMarquee(apply: true);
+        _canvas.MouseCaptureChanged += (_, _) => { if (!_canvas.Capture) EndMarquee(apply: true); };
         _canvas.Paint += PaintCanvas;
-        _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); };
+        _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); UpdateSelectionBar(); };
+        _canvas.MouseWheel += (_, _) => UpdateSelectionBar();
         _canvas.ClientSizeChanged += (_, _) => { if (Flowing) PlaceBlocks(); };
         _canvas.HandleCreated += (_, _) => BeginInvoke(PlaceBlocks); // the height of the text is known only now
         _header.Paint += (_, e) => { if (_page is not null && !Flowing) DrawEdge(e.Graphics, new(0, _header.Height - 1), new(_header.Width, _header.Height - 1)); };
@@ -196,11 +202,17 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         g.DrawLine(pen, from, to);
     }
 
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => RunKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        _keyRepeats = (msg.LParam & 1 << 30) != 0;
+        try { return RunKey(keyData) || base.ProcessCmdKey(ref msg, keyData); }
+        finally { _keyRepeats = false; }
+    }
 
     /// <summary>The shortcuts of the workspace; false leaves the key to the focused control and the Shell.</summary>
     internal bool RunKey(Keys keys)
     {
+        if (RunSelectionKey(keys)) return true;
         switch (keys)
         {
             case Keys.Control | Keys.K:
@@ -298,6 +310,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _boardBar.SetBounds((_stage.Width - bar.Width) / 2, _stage.Height - bar.Height - Px(20), bar.Width, bar.Height);
         _header.Invalidate();
         UpdateFormatBar();
+        UpdateSelectionBar();
     }
 
     internal void SetNavigation(bool visible)
@@ -336,6 +349,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _modePage.AccessibleDescription = _modePage.Active ? "Vybráno" : null;
         _modeBoard.AccessibleDescription = _modeBoard.Active ? "Vybráno" : null;
         _searchField.Box.Enabled = Document.Notebooks.Count > 0;
+        UpdateSelectionBar();
     }
 
     // ---- Saving ----------------------------------------------------------------------------------------------------
@@ -535,6 +549,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _empty.ApplyPalette(_palette);
         foreach (QuietButton button in new[] { _toggleNav, _modePage, _modeBoard, _pageMenuButton, _leaveFocus, _append }) button.ApplyPalette(_palette, _palette.Page);
         _boardBar.ApplyPalette(_palette);
+        _selectionBar.ApplyPalette(_palette);
         ThemeInsertMenu();
         _path.ApplyPalette(_palette);
         foreach (Label label in new[] { _heading, _date, _hint, _status }) label.BackColor = _palette.Page;
@@ -558,7 +573,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         Invalidate(true);
     }
 
-    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _insertMenu, _results, .. FormatMenus];
+    private ContextMenuStrip[] Menus => [_notebookMenu, _pageMenu, _noteMenu, _selectionMenu, _insertMenu, _results, .. FormatMenus];
 
     private static Bitmap Swatch(Color color)
     {

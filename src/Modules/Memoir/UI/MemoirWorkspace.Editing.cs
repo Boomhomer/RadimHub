@@ -213,6 +213,12 @@ internal sealed partial class MemoirWorkspace
         PageHistory?.Record(note, undo, redo, other);
     }
 
+    private object? Record(IReadOnlyList<MemoirNote> notes, Func<bool> undo, Func<bool> redo, MemoirPage? other = null)
+    {
+        foreach (NoteBlock block in _blocks) block.Format.EndTyping();
+        return PageHistory?.Record(notes, undo, redo, other);
+    }
+
     /// <summary>Takes back or repeats the last change of the open page, whatever kind it was.</summary>
     internal bool RunHistory(bool undo)
     {
@@ -223,7 +229,14 @@ internal sealed partial class MemoirWorkspace
         SyncBlocks();
         if (result.Other is { } other) MarkDirty(other);
         MarkDirty(page, others: true);
-        if (result.Note is { } note && Open(note) is { } changed)
+        if (result.Group is { } group && !Flowing)
+        {
+            // The notes of a group step stay selected, so the next command can follow.
+            SelectNotes(_blocks.Where(block => group.Contains(block.Note)));
+            if (Selection.FirstOrDefault() is { } first) _canvas.ScrollControlIntoView(first);
+            UpdateSelectionBar();
+        }
+        else if (result.Note is { } note && Open(note) is { } changed)
         {
             if (!changed.ContainsFocus) { BringIntoView(changed); changed.FocusContent(); }
         }

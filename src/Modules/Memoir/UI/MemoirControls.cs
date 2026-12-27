@@ -195,6 +195,11 @@ internal sealed class NoteHandle : QuietButton
     private Point _press;
     private bool _pressed, _moved;
 
+    /// <summary>Takes a press that selects the note instead of moving it.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<Message, bool>? Pick { get; set; }
+    protected override void WndProc(ref Message m) { if (Pick?.Invoke(m) != true) base.WndProc(ref m); }
+
     public event Action<Point>? DragStarted, DragMoved;
     public event Action<bool>? DragEnded;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -304,11 +309,15 @@ internal sealed class MemoirSearchField : Control
     }
 }
 
-/// <summary>A rounded floating bar over the board with its insert commands.</summary>
+/// <summary>A rounded floating bar over the board with its commands and an optional text in front of them.</summary>
 internal sealed class FloatingBar : Control
 {
     private MemoirPalette _palette = MemoirPalette.For(true);
     private readonly QuietButton[][] _groups;
+    /// <summary>What the commands belong to, for example the number of selected notes.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string Caption { get; set { if (field == value) return; field = value; Invalidate(); } } = "";
+    private int CaptionWidth => Caption.Length == 0 ? 0 : TextRenderer.MeasureText(Caption, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + Px(19);
     public IEnumerable<QuietButton> Buttons => _groups.SelectMany(group => group);
 
     public FloatingBar(params QuietButton[][] groups)
@@ -332,7 +341,7 @@ internal sealed class FloatingBar : Control
 
     public Size Arrange()
     {
-        int x = Px(5), height = Px(40);
+        int x = Px(5) + (Caption.Length == 0 ? 0 : CaptionWidth + Px(9)), height = Px(40);
         for (int i = 0; i < _groups.Length; i++)
         {
             if (i > 0) x += Px(9);
@@ -355,7 +364,10 @@ internal sealed class FloatingBar : Control
         using (var fill = new SolidBrush(_palette.Popup)) g.FillPath(fill, path);
         using var pen = new Pen(_palette.Line);
         g.DrawPath(pen, path);
-        for (int i = 1; i < _groups.Length; i++)
+        if (Caption.Length > 0)
+            TextRenderer.DrawText(g, Caption, Font, new Rectangle(Px(14), 0, Width, Height), _palette.Muted, _palette.Popup,
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        for (int i = Caption.Length > 0 ? 0 : 1; i < _groups.Length; i++)
         {
             int x = _groups[i][0].Left - Px(6);
             g.DrawLine(pen, x, Px(11), x, Height - Px(11));

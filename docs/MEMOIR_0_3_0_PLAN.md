@@ -1,6 +1,6 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Blok A je hotový, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Bloky A a B jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
@@ -134,7 +134,7 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## Stav předání
 
-**27. 12. 2026: blok A je hotový a ověřený na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Práce stojí a čeká na Radimovu zkoušku levého panelu a checklistu. Bloky B, C a D nezačaly.
+**27. 12. 2026: bloky A a B jsou hotové a ověřené na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Pokračování blokem B Radim po bloku A schválil. Bloky C a D nezačaly.
 
 ### Blok A: co je hotové
 
@@ -172,4 +172,32 @@ Upravené dřívější testy: místo zrušeného tlačítka „Nová stránka�
 
 Snímky vedle maket jsou v `artifacts/screenshots/memoir-030`, soubory `srovnani-*.png`. Git je nepřenáší. Na jiném počítači je potřeba nové sestavení.
 
-**Další krok:** Radim vyzkouší blok A. Po jeho souhlasu blok B (výběr více poznámek).
+### Blok B: co je hotové
+
+- **Výběr na nástěnce:** tažení po prázdné ploše, Ctrl+kliknutí na horní pruh, Ctrl+A a Esc. Ctrl při tažení k výběru přidává. Klik do textu, jiná poznámka, přepnutí na Stránku i jiná stránka výběr zruší.
+- **Společný posun:** tažením jedné z vybraných nebo šipkami. U okraje se zastaví celá skupina a rozestupy zůstanou.
+- **Lišta výběru:** šest zarovnání, dvě rozmístění a pod třemi tečkami přesun na stránku a odstranění. Stejnou nabídku otevře pravé tlačítko na vybrané poznámce a klávesa nabídky.
+- **Historie:** každá akce je jeden krok Zpět i Znovu, po něm zůstanou dotčené poznámky vybrané. Poznámky, které na stránce už nejsou, se přeskočí. Domů skupinový krok nevrátí.
+- **Zaokrouhlení z P4:** posun už zapisuje jen polohu a změna velikosti jen velikost.
+
+### Rozhodnutí v bloku B
+
+- Podržená šipka je jeden krok Zpět, samostatná stisknutí jsou samostatné kroky.
+- S mřížkou se k ní při tažení přichytí držená poznámka, ostatní si drží odstup.
+- Když mezi krajními poznámkami není na rozmístění dost místa, dostanou stejnou vzdálenost jejich středy. Jinak by se část poznámek posunula mimo.
+- Když na cílové stránce něco překáží, přesune se celá skupina pod její obsah ve stejném uspořádání.
+- Zarovnání potřebuje dvě poznámky, rozmístění tři, jinak jsou tlačítka neaktivní. V režimu jen pro čtení jde vybírat, příkazy jsou neaktivní.
+- V úzkém okně lišta ukáže jen počet, případně jen tlačítka. Nad poznámky se vejít nemusí, potom je pod nimi nebo u horního okraje.
+- Obdélník výběru se kreslí pod poznámkami, WinForms ho přes ně nenakreslí. Zasažené poznámky se zvýrazní hned při tažení.
+
+### Testy bloku B
+
+| Co | Výsledek |
+|---|---|
+| Sada `--memoir` po bloku B, včetně 5 nových testů `MEM-030-B` | 57 z 58. `MEM-021-5` (vkládání) skončil chybou 0x800401D0 při vracení původního obsahu schránky, kterou držel jiný program. Samostatně prošel třikrát ze tří. Potom se opravila jen poloha lišty v úzkém okně a znovu prošly testy bloku B, měřítka a snímky, 8 z 8 |
+| Nástěnka s 20 a se 100 poznámkami | prošlo v testu lišty |
+| Snímky výběru a tažení: světlo a tma, běžné a minimální okno, 100 a 150 % | zkontrolováno, `srovnani-vyber-*.png` |
+| Ruční ovládání skutečnou myší a klávesou Ctrl | NOT RUN, testy posílají zprávy přímo prvkům |
+| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+
+**Další krok:** blok C (zoom nástěnky a jeho souhra s výběrem, mřížkou a DPI).

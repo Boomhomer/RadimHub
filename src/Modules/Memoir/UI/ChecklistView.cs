@@ -494,6 +494,12 @@ internal sealed class ChecklistView : Panel
         return -1;
     }
 
+    /// <summary>Takes a press that belongs to the whole note, not to an item.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<Message, bool>? Pick { get; set; }
+
+    protected override void WndProc(ref Message m) { if (Pick?.Invoke(m) != true) base.WndProc(ref m); }
+
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);

@@ -22,6 +22,12 @@ internal static partial class RadimNexusTests
         run("MEM-030-A checklist: start over is one undo step, in Memoir and on Home", ChecklistStartOver);
         run("MEM-030-A checklist: 0 items, all finished and 500 items", DoneLastCounts);
         run("MEM-030-A view: shared by Memoir and Home, kept by a move, copy, undo and restart, never part of the notes", DoneLastView);
+        run("MEM-030-B selection: rectangle, Ctrl+click, Ctrl+A, Escape; writing ends it", SelectionPicking);
+        run("MEM-030-B selection: a common move with the grid, at the edge and cancelled, arrows, always one undo", SelectionMoving);
+        run("MEM-030-B selection: six alignments and two spreads, one undo and redo", SelectionArranging);
+        run("MEM-030-B selection: delete and move to a page with written text, undo, redo, Home and restart", SelectionDeleteAndSend);
+        run("MEM-030-B selection: the bar stays whole on the board, menus, 20 and 100 notes, read-only data", SelectionBarAndLimits);
+        if (screenshots is not null) run("MEM-030-B: capture the selection", () => SelectionShots(screenshots));
         if (screenshots is not null) run("MEM-030-A: capture the panel and the checklist", () => Memoir030Shots(screenshots));
     }
 

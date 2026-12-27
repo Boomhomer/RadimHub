@@ -50,12 +50,15 @@ internal sealed partial class MemoirWorkspace
         foreach (NoteBlock block in _blocks) { _canvas.Controls.Remove(block); block.Dispose(); }
         _blocks.Clear();
         _active = null;
+        _marquee = null;
+        UpdateSelectionBar();
     }
 
     /// <summary>Shows the page as a board or as a flowing page. Notes, their board places and the open editors stay.</summary>
     internal void SetMode(PageMode mode)
     {
         if (_page is not { } page || page.Mode == mode || ReadOnlyNow) return;
+        ClearSelection();
         page.Mode = mode;
         _canvas.AutoScrollPosition = Point.Empty;
         foreach (NoteBlock block in _blocks) block.Look = mode == PageMode.Page ? NoteLook.Page : NoteLook.Board;
@@ -80,7 +83,18 @@ internal sealed partial class MemoirWorkspace
         block.Editor.GotFocus += (_, _) => UpdateFormatBar();
         block.Editor.LostFocus += (_, _) => UpdateFormatBar();
         block.Placed += BlockPlaced;
-        block.Activated += activated => { _active = activated; if (!Flowing) activated.BringToFront(); };
+        block.Activated += activated =>
+        {
+            _active = activated;
+            if (Flowing) return;
+            activated.BringToFront();
+            // Writing ends the selection; the handle of a selected note works with all of them.
+            if (!(activated.Selected && activated.MenuButton.Focused)) ClearSelection();
+        };
+        block.Picked += TogglePicked;
+        block.Grabbed += GrabSelection;
+        block.Dragged += DragSelection;
+        block.Released += _ => { _group.Clear(); UpdateSelectionBar(); };
         block.HeightChanged += _ => { if (!_placing && Flowing) PlaceBlocks(); };
         block.Reordering += Reorder;
         block.ReorderEnded += EndReorder;
@@ -112,6 +126,7 @@ internal sealed partial class MemoirWorkspace
             UpdateExtent();
         }
         finally { _placing = false; }
+        UpdateSelectionBar();
     }
 
     private void FlowBlocks()
@@ -154,17 +169,25 @@ internal sealed partial class MemoirWorkspace
         _backdrop.Update();
     }
 
-    private void BlockPlaced(NoteBlock block)
+    private void BlockPlaced(NoteBlock block, bool resized)
     {
         if (Flowing) return;
         if (ReadOnlyNow) { PlaceBlocks(); return; }
+        if (!resized && _group.Count > 0) { PlaceSelection(block); return; }
         Point scroll = _canvas.AutoScrollPosition;
         MemoirNote note = block.Note;
         (int, int, int, int) before = (note.X, note.Y, note.Width, note.Height);
-        note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
-        note.Y = Math.Clamp(Logical(block.Top - scroll.Y), 0, MemoirDocument.MaxPosition);
-        note.Width = Math.Clamp(Logical(block.Width), MemoirDocument.MinWidth, MemoirDocument.MaxSize);
-        note.Height = Math.Clamp(Logical(block.Height), MemoirDocument.MinHeight, MemoirDocument.MaxSize);
+        // Only what the user changed: the rounding must not touch the rest.
+        if (resized)
+        {
+            note.Width = Math.Clamp(Logical(block.Width), MemoirDocument.MinWidth, MemoirDocument.MaxSize);
+            note.Height = Math.Clamp(Logical(block.Height), MemoirDocument.MinHeight, MemoirDocument.MaxSize);
+        }
+        else
+        {
+            note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
+            note.Y = Math.Clamp(Logical(block.Top - scroll.Y), 0, MemoirDocument.MaxPosition);
+        }
         (int, int, int, int) after = (note.X, note.Y, note.Width, note.Height);
         MemoirPage page = _page!;
         bool Place((int, int, int, int) place) { (note.X, note.Y, note.Width, note.Height) = place; return page.Notes.Contains(note); }
@@ -175,6 +198,7 @@ internal sealed partial class MemoirWorkspace
     /// <summary>With the grid on, the moved corner or the resized edges stay on the grid of the board.</summary>
     private Rectangle SnapToGrid(Rectangle bounds, bool resizing)
     {
+        if (!resizing && _group.Count > 0) return SnapSelection(bounds);
         if (!_grid) return bounds;
         Point scroll = _canvas.AutoScrollPosition;
         int Snap(int device, int offset) => Px((int)Math.Round((device - offset) / DpiScale / GridStep) * GridStep) + offset;
@@ -193,7 +217,13 @@ internal sealed partial class MemoirWorkspace
 
     private void PaintCanvas(object? sender, PaintEventArgs e)
     {
-        if (!_grid || _page is null || Flowing || SystemInformation.HighContrast) return;
+        if (_page is null || Flowing) return;
+        if (_grid && !SystemInformation.HighContrast) PaintGrid(e);
+        PaintMarquee(e.Graphics);
+    }
+
+    private void PaintGrid(PaintEventArgs e)
+    {
         Point scroll = _canvas.AutoScrollPosition;
         int size = Math.Max(1, Px(1.6f));
         using var dot = new SolidBrush(_palette.Dot);
@@ -456,6 +486,8 @@ internal sealed partial class MemoirWorkspace
 
     private void ShowNoteMenu(NoteBlock block, Control owner, Point point)
     {
+        if (block.Selected && Selection.Count() > 1) { _selectionMenu.Show(owner, point); return; }
+        if (!block.Selected) ClearSelection();
         _menuNote = block;
         _noteMenu.Show(owner, point);
     }

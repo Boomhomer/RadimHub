@@ -17,6 +17,9 @@ internal sealed class NoteEditor : RichTextBox
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<bool>? PassWheel { get; set; }
+    /// <summary>Takes a press that belongs to the whole note, not to its text.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<Message, bool>? Pick { get; set; }
     public event Action<Point>? MenuRequested;
     /// <summary>Ctrl+click on an http or https address.</summary>
     public event Action<Uri>? LinkChosen;
@@ -68,6 +71,7 @@ internal sealed class NoteEditor : RichTextBox
             m.Result = 0;
             return;
         }
+        if (Pick?.Invoke(m) == true) return;
         if (m.Msg == 0x20 && ModifierKeys == Keys.Control && LinkAt(PointToClient(MousePosition)) is not null) // WM_SETCURSOR
         {
             Cursor.Current = Cursors.Hand;
@@ -96,7 +100,7 @@ internal sealed class NoteBlock : Control
     /// <summary>The top strip of a card that drags it, and the space left of a page column for the note's two buttons.</summary>
     internal const int Header = 34, Gutter = 56;
     private const int Corner = 16, Strip = 4, PinWidth = 18, Slack = 4;
-    private readonly TextBox _title = new() { Name = "NoteTitle", BorderStyle = BorderStyle.None, PlaceholderText = "Nadpis", MaxLength = MemoirDocument.MaxName };
+    private readonly PickBox _title = new() { Name = "NoteTitle", BorderStyle = BorderStyle.None, PlaceholderText = "Nadpis", MaxLength = MemoirDocument.MaxName };
     private readonly Label _count = new() { Name = "NoteCount", AutoSize = true, UseMnemonic = false, Visible = false };
     private readonly ToolTip _tips;
     private MemoirPalette _palette = MemoirPalette.For(true);
@@ -122,15 +126,19 @@ internal sealed class NoteBlock : Control
             Font = new Font("Segoe UI", 10.5f), AcceptsTab = true, MaxLength = 200_000, ShortcutsEnabled = true,
             AccessibleName = note.Kind switch { NoteKind.Sticky => "Text lístku", NoteKind.Checklist => "Checklist", _ => "Text bloku" }
         };
+        Editor.Pick = message => PickedBy(Editor, message);
+        _title.Pick = message => PickedBy(_title, message);
         Editor.PassWheel = () => Look == NoteLook.Page || Look == NoteLook.Board && _contentHeight <= Editor.Height;
         _title.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
         _title.AccessibleName = "Nadpis poznámky";
         MenuButton = new NoteHandle { CanDrag = true, Name = "NoteMenu", Icon = MemoirIcon.Grip, AccessibleName = "Možnosti poznámky", TabStop = true, Visible = false };
         InsertButton = new QuietButton { Name = "NoteInsert", Icon = MemoirIcon.Plus, AccessibleName = "Vložit poznámku pod tuto", TabStop = true, Visible = false };
+        MenuButton.Pick = message => PickedBy(MenuButton, message);
         Format = new RichText(Editor);
         if (note.Kind == NoteKind.Checklist)
         {
             List = new ChecklistView(note) { Font = Editor.Font };
+            List.Pick = message => PickedBy(List, message);
             List.Edited += (before, typed) => { if (before is not null) ItemsEdited?.Invoke(this, before, typed); Edited(); };
             List.HeightChanged += () => { if (Look == NoteLook.Page && !_measuring) HeightChanged?.Invoke(this); };
             List.RowShown += row => CaretShown?.Invoke(this, List.Top + row.Top, List.Top + row.Bottom);
@@ -242,8 +250,12 @@ internal sealed class NoteBlock : Control
     public event Action<NoteBlock, int, int>? CaretShown;
     /// <summary>Content, placement or size changed: the workspace schedules a save.</summary>
     public event Action<NoteBlock>? Changed;
-    /// <summary>The user finished moving or resizing the block (device bounds relative to the canvas).</summary>
-    public event Action<NoteBlock>? Placed;
+    /// <summary>The user finished moving (false) or resizing (true) the block (device bounds relative to the canvas).</summary>
+    public event Action<NoteBlock, bool>? Placed;
+    /// <summary>A move on the board: the block was taken, it is somewhere else (also back at its start), it was let go.</summary>
+    public event Action<NoteBlock>? Grabbed, Dragged, Released;
+    /// <summary>Ctrl+click on the top strip of a card.</summary>
+    public event Action<NoteBlock>? Picked;
     /// <summary>A child of the block got the focus.</summary>
     public event Action<NoteBlock>? Activated;
     /// <summary>On a page the content needs another height.</summary>
@@ -251,6 +263,22 @@ internal sealed class NoteBlock : Control
     /// <summary>On a page the handle is dragged to a screen point, then released (true) or cancelled (false).</summary>
     public event Action<NoteBlock, Point>? Reordering;
     public event Action<NoteBlock, bool>? ReorderEnded;
+
+    /// <summary>One of the notes selected on the board.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Selected
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            AccessibleDescription = value ? "Vybráno" : null;
+            UpdateHover();
+        }
+    }
+    /// <summary>The mouse is moving or resizing the block.</summary>
+    internal bool Moving => _dragging || _resizing;
 
     private int Px(float logical) => (int)Math.Round(logical * DeviceDpi / 96f);
     private bool Sticky => Note.Kind == NoteKind.Sticky;
@@ -517,7 +545,7 @@ internal sealed class NoteBlock : Control
     {
         if (IsDisposed || !IsHandleCreated) return;
         bool inside = ContainsFocus || ClientRectangle.Contains(PointToClient(MousePosition)) || _dragging || _reordering;
-        MenuButton.Visible = inside || Look == NoteLook.Home;
+        MenuButton.Visible = inside || Selected || Look == NoteLook.Home;
         InsertButton.Visible = inside && Look == NoteLook.Page && !ReadOnly;
         Invalidate();
     }
@@ -538,6 +566,7 @@ internal sealed class NoteBlock : Control
         BringToFront();
         _pressScreen = screen;
         _pressBounds = Bounds;
+        if (_dragging) Grabbed?.Invoke(this);
     }
 
     private void DragTo(Point screen)
@@ -548,6 +577,31 @@ internal sealed class NoteBlock : Control
             : _pressBounds with { Width = _pressBounds.Width + delta.Width, Height = _pressBounds.Height + delta.Height };
         if (Snap is not null) next = Snap(next, _resizing);
         Bounds = next with { Width = Math.Max(Px(MemoirDocument.MinWidth), next.Width), Height = Math.Max(Px(MemoirDocument.MinHeight), next.Height) };
+        if (_dragging) Dragged?.Invoke(this);
+    }
+
+    /// <summary>A press with Ctrl on the top strip of a card, wherever the pointer is there, picks the note. Below it Ctrl+click belongs to the text.</summary>
+    private bool PickedBy(Control part, in Message m)
+    {
+        if (m.Msg is not (0x201 or 0x203) || (m.WParam & 8) == 0 || Look != NoteLook.Board) return false; // WM_LBUTTONDOWN, WM_LBUTTONDBLCLK with MK_CONTROL
+        var at = new Point((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF));
+        if (part != this) at.Y += part.Top;
+        if (at.Y >= Px(Header)) return false;
+        Picked?.Invoke(this);
+        return true;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (!PickedBy(this, m)) base.WndProc(ref m);
+    }
+
+    /// <summary>The title on one line; Ctrl+click on it picks the note.</summary>
+    private sealed class PickBox : TextBox
+    {
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<Message, bool>? Pick { get; set; }
+        protected override void WndProc(ref Message m) { if (Pick?.Invoke(m) != true) base.WndProc(ref m); }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -583,10 +637,12 @@ internal sealed class NoteBlock : Control
     private void EndPress(bool apply)
     {
         if (!_dragging && !_resizing) return;
+        bool moved = _dragging, resized = _resizing;
         _dragging = _resizing = false;
         Capture = false;
-        if (!apply) Bounds = _pressBounds;
-        else if (Bounds != _pressBounds) { Placed?.Invoke(this); Changed?.Invoke(this); }
+        if (!apply) { Bounds = _pressBounds; if (moved) Dragged?.Invoke(this); }
+        else if (Bounds != _pressBounds) { Placed?.Invoke(this, resized); Changed?.Invoke(this); }
+        Released?.Invoke(this);
         UpdateHover();
     }
 
@@ -594,12 +650,18 @@ internal sealed class NoteBlock : Control
     {
         if (keyData == Keys.Escape && (_dragging || _resizing || _reordering))
         {
-            MenuButton.CancelDrag();
-            if (_reordering) { _reordering = false; ReorderEnded?.Invoke(this, false); }
-            EndPress(apply: false);
+            CancelMove();
             return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>Escape: the block returns to where the mouse took it.</summary>
+    internal void CancelMove()
+    {
+        MenuButton.CancelDrag();
+        if (_reordering) { _reordering = false; ReorderEnded?.Invoke(this, false); }
+        EndPress(apply: false);
     }
 
     // ---- Painting --------------------------------------------------------------------------------------------------
@@ -616,7 +678,7 @@ internal sealed class NoteBlock : Control
         }
         else
         {
-            bool focused = ContainsFocus;
+            bool focused = ContainsFocus || Selected;
             float width = focused ? Px(2) : 1;
             using GraphicsPath path = MemoirIcons.Rounded(new RectangleF(width / 2, width / 2, Width - width - .5f, Height - width - .5f), Px(10));
             using (var fill = new SolidBrush(Surface)) g.FillPath(fill, path);
