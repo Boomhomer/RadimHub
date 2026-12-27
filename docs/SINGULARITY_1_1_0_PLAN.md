@@ -1,6 +1,6 @@
 # Singularity 1.1.0: nové rozložení
 
-**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). Kód zatím nevznikl. Vydání a sloučení vyžadují další souhlas.
+**Rozsah, testy a akceptaci schválil Radim 26. 12. 2026**, včetně potvrzení před smazáním profilu a vynechání plné regrese. Vybral variantu A (nastavení vpravo). **Vydáno 27. 12. 2026 jako Singularity 1.1.0** a sloučeno do `main`, viz [Stav předání](#stav-předání).
 
 Ověřeno čtením kódu na `main` 2e8f7b1 (Singularity 1.0.1). Nic se nespouštělo.
 
@@ -58,7 +58,7 @@ Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze 
 ## Technické řešení
 
 - Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity. Logika plánování a spouštění, engine, profily, zálohy, žurnál zotavení a Shell zůstávají.
-- Použijí se sdílené `FluentSplitButton`, `FluentRadioButton`, `FluentToggle`, `PanelScroll` a `WorkspaceBackdrop`. Sdílené Controls se nemění. Kdyby to bylo nutné, práce se zastaví a vyžádá si souhlas.
+- Použijí se sdílené `FluentButton`, `FluentRadioButton`, `FluentToggle`, `PanelScroll` a `WorkspaceBackdrop`. Sdílené Controls se nemění. Kdyby to bylo nutné, práce se zastaví a vyžádá si souhlas.
 - Tabulku ve Scribe nejde použít přímo, je uvnitř jeho modulu. Singularity dostane vlastní vykreslení řádků a záhlaví nad stávajícím `ListView`.
 - Verze: Singularity 1.0.1 na 1.1.0. Ostatní verze beze změny.
 
@@ -77,22 +77,94 @@ Nové formáty, hesla, změna enginu a profilů, úprava archivu, velikost slož
 
 ## Akceptace
 
-- [ ] Všechny dnešní funkce jsou dostupné na místě podle tabulky přesunů.
-- [ ] Hlavní akce je na každé stránce jen jedna zvýrazněná a je vidět bez posouvání, i v okně 840 × 600.
-- [ ] Před spuštěním je vidět, co a kde vznikne, po dokončení výsledek a cesta k němu.
-- [ ] Žádný text v panelu ani v tlačítkách není oříznutý při 100 a 150 % DPI.
-- [ ] V tmavém režimu není žádná bílá plocha.
-- [ ] Profil se smaže až po potvrzení.
-- [ ] Dosavadní profily a zálohy fungují beze změny.
-- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+- [x] Všechny dnešní funkce jsou dostupné na místě podle tabulky přesunů.
+- [x] Hlavní akce je na každé stránce jen jedna zvýrazněná a je vidět bez posouvání, i v okně 840 × 600.
+- [x] Před spuštěním je vidět, co a kde vznikne, po dokončení výsledek a cesta k němu.
+- [x] Žádný text v panelu ani v tlačítkách není oříznutý při 100 a 150 % DPI (150 % ověřeno jen v cloudu).
+- [x] V tmavém režimu není žádná bílá plocha.
+- [x] Profil se smaže až po potvrzení.
+- [x] Dosavadní profily a zálohy fungují beze změny.
+- [x] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
 
-Pracuje se vždy jen na jednom modulu. Kde se Singularity 1.1.0 zařadí a kdo ji naprogramuje, určí Radim. Teď je na řadě Memoir 0.2.1.
+Radim 26. 12. 2026 určil, že Singularity 1.1.0 naprogramuje cloudové vlákno, zatímco agent na PC dokončuje Memoir 0.2.1. Kontrola na Windows přijde na řadu až po něm.
 
 ## Stav předání
 
-- Makety a plán: hotovo 26. 12. 2026.
-- Kód, testy, vydání: nezahájeno.
-- Schválení rozsahu, testů a akceptace: 26. 12. 2026.
-- Další krok: až na Singularity přijde řada, zadání pro agenta, kterého Radim určí.
+Stav k 27. 12. 2026. Radim schválil vzhled, sloučení i vydání 1.1.0.
+
+**Hotovo:** celý rozsah, body 1 až 9. Mění se jen `src/Modules/ArchiveTool/UI` a testy Singularity.
+
+**Drobné odchylky od maket:**
+
+- Přidat je jedno tlačítko s nabídkou, ne dělené tlačítko; odpovídá maketě.
+- Stavy v kartě a v seznamu mají odznaky ze schváleného artworku místo samotné fajfky a vykřičníku.
+- V úzkém okně se Odebrat a Vyprázdnit zmenší na ikony s popiskem po najetí. V Prohlížet se skryjí méně důležité sloupce, všechny údaje jsou v popisku řádku.
+- Během úlohy je průběh a Zrušit úlohu na všech stránkách, protože dřívější spodní lišta byla také společná.
+- Dialogy modulu (název a smazání profilu, kódování názvů, zotavení) převzaly tmavý vzhled, jinak by zůstaly bílé plochy.
+- U profilu, který má slovo „výchozí“ už v názvu, se nepřidává „(výchozí)“, jinak by se text ořízl.
+
+**Testy v cloudu (Wine, upravená kopie bez kontrol, které Wine neumí: oprávnění složek a rozlišování velikosti písmen):**
+
+- `--singularity`: 14 ze 14 prošlo při 100 % i 150 % DPI. Původních 9 testů je beze změny, kromě testu snímků, který byl rozšířen a přesunut. Nových je 5: přesunuté prvky, nabídka profilu, stavy karty, úzké okno, motiv během úlohy.
+- Prohlížet s 10 000 položkami: otevření asi 0,9 s (limit 4 s), hledání asi 0,05 s (limit 1 s).
+- Snímky čtyř stránek v tmavém i světlém režimu v 1280 × 860 a 840 × 600 při 100 i 150 % DPI zkontrolovány proti maketám. Vysoký kontrast jen s barvami systému vynucenými v modulu.
+
+**Kontrola na Windows (agent na PC, 26. 12. 2026, Windows 11, 100 % DPI): hotová.**
+
+- `--singularity`: 17 ze 17 (14 původních a 3 nové). Sada běžela po částech přes `--only`. Prohlížet s 10 000 položkami: otevření 0,43 s, hledání 0,05 s. Plná regrese se podle zadání nespouštěla.
+- První běh skončil 13 ze 14. `TEMP` byl ve složce repozitáře, kterou sleduje VS Code, a to drželo zkušební ZIP otevřený. S běžným `TEMP` test prochází.
+- Snímky čtyř stránek v obou motivech a velikostech jsou bez oříznutých textů a v tmavém režimu bez bílých ploch.
+
+Zkoušky v kandidátovi se skutečnou myší a klávesnicí:
+
+| Zkouška | Výsledek |
+|---|---|
+| Přetažení složky a souborů z Průzkumníka nad prázdný i zaplněný seznam, vytvoření ZIP | Prošlo; složka přetažená podruhé se nepřidala znovu |
+| Přetažení ZIP do Rozbalit, rozbalení | Prošlo; 11 položek (7 souborů, 4 složky), SHA-256 beze změny, zachována i prázdná složka |
+| Zrušení balení souboru 1 GB | Prošlo; nezůstal ZIP ani dočasný soubor |
+| Uložení a smazání profilu | Prošlo; Nemazat a Enter profil nechají, Smazat profil ho smaže |
+| Celý průchod klávesnicí na všech stránkách včetně dialogů pro výběr souborů | Prošlo |
+| Skutečný vysoký kontrast, čtyři stránky, i zapnutí a vypnutí za běhu | Prošlo; nastavení Windows vráceno a porovnáno s původním |
+
+Opravené chyby, všechny v `src/Modules/ArchiveTool/UI`:
+
+- Výběr profilu měl uříznutý spodní okraj.
+- Seznam, do kterého se přidávalo postupně, měl posuvník, i když se všechny řádky vešly.
+- Po dokončení a zrušení úlohy a po otevření archivu skočil fokus klávesnice do levého menu.
+- Po změně profilu nebo hodnoty se výběrové pole vykreslilo bez rámu a s fajfkou.
+- Dialogy modulu měly v tmavém režimu světlé záhlaví.
+- Po vypnutí vysokého kontrastu za běhu zůstal modul bílý.
+- Zrušená úloha ukazovala anglický text a Ověřit psalo „2 položek“.
+
+**Neověřeno:** 150 % DPI na skutečných Windows (změna měřítka nebyla povolená, v cloudu prošlo), přetažení do Prohlížet a Ověřit, úzké okno se skutečným vstupem (pokrývá ho jen test a snímky) a dialog zotavení po skutečném pádu.
+
+**Známé omezení mimo rozsah:** ve vysokém kontrastu je text ve sdíleném textovém poli u horního okraje. Horní lišta a levý panel Shellu si nechávají vlastní barvy.
+
+**Kandidát:** `artifacts/candidates/singularity/app/RadimHub.Shell.exe`, data vedle v `data`, vzorky ve `vzorky`. Titulek uvádí Mastermind, protože sestavení používá stejný přepínač jako kandidát Memoiru; ukazuje ještě verzi 1.0.1, vznikl před vydáním. Snímky zkoušek jsou v `artifacts/singularity-110/ui/snimky`. Git nic z toho nepřenáší.
+
+**Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
+
+### Zadání kontroly na Windows
+
+Krátká kontrola bez plné regrese (Radim, 26. 12. 2026). Začíná až po dokončení Memoiru 0.2.1.
+
+> Zkontroluj Singularity 1.1.0 z větve `claude/project-thread-xg9j2b` (PR 10). Řiď se AGENTS.md a docs/SINGULARITY_1_1_0_PLAN.md na té větvi. Nic neslučuj, nevydávej a neměň verze. Plnou regresi nespouštěj.
+>
+> 1. Ověř, že Memoir 0.2.1 je dokončený a `git status` čistý. Pokud ne, zastav se a napiš mi to. Potom stáhni větev a přepni se na ni.
+> 2. Sestav testy v Release a spusť `RadimHub.Tests.exe --singularity --screenshots <složka v artifacts/>`. Očekává se 14 ze 14. Projdi snímky: žádný oříznutý text, v tmavém režimu žádné bílé plochy ani světlé posuvníky.
+> 3. Sestav kandidáta do `artifacts/candidates/singularity/app` s daty ve vedlejší složce `data`. Nepoužívej ostrý profil ani `artifacts/current/`.
+> 4. Připrav vzorové soubory do `artifacts/candidates/singularity/vzorky`: několik souborů, složku s podsložkou a jeden soubor kolem 1 GB pro zkoušku zrušení. Nepoužívej moje vlastní soubory.
+> 5. Spusť kandidáta a sám v něm na vzorcích vyzkoušej následující. Okno ovládej dočasným skriptem se skutečným vstupem myši a klávesnice (například UI Automation a SendInput), uloženým v `artifacts/`. Radim u počítače nebude a ovládání povolil (26. 12. 2026), na potvrzení nečekej. Ovládej jen kandidáta, Průzkumníka se vzorky a přepnutí vysokého kontrastu; před každým vstupem ověř, že je v popředí správné okno. Je-li obrazovka zamčená, zkoušky se vstupem vynech a nahlas je jako neověřené. Ke každému bodu ulož snímek:
+>    - přetáhni soubory a složku z Průzkumníka přímo nad seznam a vytvoř ZIP,
+>    - přetáhni vzniklý ZIP nad seznam v Rozbalit, rozbal ho a porovnej obsah s původními soubory podle SHA-256,
+>    - spusť balení velkého souboru, zruš ho a ověř, že po něm nezůstal neúplný ZIP,
+>    - ulož zkušební profil a smaž ho: jednou odmítni, jednou potvrď,
+>    - projdi okno jen klávesnicí,
+>    - zapni vysoký kontrast Windows, udělej snímky čtyř stránek a vrať původní nastavení, i když něco selže.
+>    Volání obsluhy přetažení přímo z kódu se nepočítá jako ověření. Co se skutečným vstupem nepodaří, napiš jako neověřené.
+> 6. Chyby uvnitř rozsahu oprav na této větvi, znovu spusť jen neúspěšné testy, commitni a pushni. Je-li nutná změna mimo `src/Modules/ArchiveTool/UI` a testy Singularity, zastav se a zeptej se.
+> 7. Doplň výsledky do části Stav předání, pushni je a nahlas je i s cestou ke kandidátovi a vzorkům. STOP: sloučení a vydání až po mém souhlasu.
+
+Radim kandidáta zkoušet nemusí. Ručně zkusí jen to, co agent nahlásí jako neověřené.

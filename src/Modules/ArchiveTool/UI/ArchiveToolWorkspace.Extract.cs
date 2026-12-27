@@ -9,100 +9,74 @@ internal sealed partial class ArchiveToolWorkspace
     private readonly List<string> _extractInputs = [];
     private readonly Dictionary<string, int> _extractCodePages = new(StringComparer.OrdinalIgnoreCase);
     private ProfileBar<ExtractProfile> _extractProfiles = null!;
-    private readonly ListView _extractList = new() { Name = "SingularityExtractList", Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, AllowDrop = true };
-    private readonly FluentButton _extAdd = new() { Name = "SingularityExtAdd", Text = "Přidat archivy…", Size = new(132, 32) };
-    private readonly FluentButton _extRemove = new() { Name = "SingularityExtRemove", Text = "Odebrat", Size = new(86, 32) };
-    private readonly FluentButton _extClear = new() { Name = "SingularityExtClear", Text = "Vyčistit", Size = new(84, 32) };
+    private readonly ArchiveTable _extractTable = new("SingularityExtractList", "Archivy k rozbalení", false, false,
+        new("Archiv", 150, 3), new("Velikost", 100, Right: true, Tone: Tone.Muted), new("Cesta", 110, 4, Tone: Tone.Muted), new("Kódování názvů", 134, State: true))
+    {
+        PromptTitle = "Přetáhněte sem archivy ZIP",
+        PromptNote = "Rozbaluje se vždy do nové prázdné složky na místním disku NTFS. Existující soubory se nepřepisují.",
+        More = "Další archivy ZIP sem můžete přetáhnout.",
+        PromptButtons = [new("SingularityExtAddFirst", "Přidat archivy…", ArchiveIcons.AddArchives)]
+    };
+    private readonly IconButton _extAdd = new("SingularityExtAdd", "Přidat", ArchiveIcons.AddArchives) { KeepCaption = true };
+    private readonly IconButton _extRemove = new("SingularityExtRemove", "Odebrat", ArchiveIcons.Remove);
+    private readonly IconButton _extClear = new("SingularityExtClear", "Vyprázdnit", ArchiveIcons.Clear);
 
-    private readonly FluentComboBox _extOutputMode = new() { Name = "SingularityExtOutputMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
-    private readonly FluentTextBox _extOutputDir = new() { Name = "SingularityExtOutputDir", Width = 240, PlaceholderText = "Rodičovská složka pro nové podsložky (NTFS)…" };
-    private readonly FluentButton _extBrowseDir = new() { Name = "SingularityExtBrowseDir", Text = "Vybrat…", Size = new(82, 30) };
-    private readonly FluentComboBox _extConflict = new() { Name = "SingularityExtConflict", DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-    private readonly FluentButton _extractRun = new() { Name = "SingularityExtractRun", Text = "Rozbalit archivy", Primary = true, Size = new(144, 34), Enabled = false };
-    private readonly FluentButton _extOpenResult = new() { Name = "SingularityExtOpenResult", Text = "Otevřít složku", Size = new(122, 34), Visible = false };
-    private readonly TextBox _extPlanAndResult = new() { Name = "SingularityExtPlan", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle };
+    private readonly ChoicePair _extOutputMode = new("SingularityExtOutputMode", "Cíl", "Nová složka vedle archivu", "Podsložka ve vlastní složce");
+    private readonly PathField _extOutput = new("SingularityExtOutputDir", "SingularityExtBrowseDir", "Vlastní složka (NTFS)…");
+    private readonly FluentComboBox _extConflict = new() { Name = "SingularityExtConflict", DropDownStyle = ComboBoxStyle.DropDownList };
 
     private bool _extSyncing;
-    private string? _lastExtractOutput;
 
     private void BuildExtractPage()
     {
-        _extOutputMode.Items.AddRange(["Nová složka vedle archivu", "Podsložka ve vlastní složce"]);
-        _extOutputMode.SelectedIndex = 0;
         foreach (var c in ConflictChoices) _extConflict.Items.Add(ArchiveNaming.ConflictLabel(c));
         _extConflict.SelectedIndex = 0;
 
         _extractProfiles = new ProfileBar<ExtractProfile>("SingularityExt", _services.ExtractStore, ReadExtractProfile, ApplyExtractProfile);
 
-        _extractList.Columns.Add("Archiv", 200);
-        _extractList.Columns.Add("Velikost", 100);
-        _extractList.Columns.Add("Cesta", 360);
-        _extractList.Columns.Add("Stav", 160);
+        var panel = new SettingsPanel("SingularityExtSettings");
+        panel.Add(_extractProfiles, below: 0);
+        panel.Section("Cíl");
+        panel.Add(_extOutputMode, below: 8);
+        panel.Add(_extOutput);
+        panel.Add(_extConflict, "Když už složka existuje");
+        panel.Hint("Rozbaluje se vždy do nové složky. Existující soubory se nepřepisují.", 44);
 
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 0, 0, 4) };
-        tools.Controls.AddRange([_extAdd, _extRemove, _extClear, _extractRun, _extOpenResult]);
+        _extractPage = new ArchivePage("SingularityExt", "Rozbalit", _extractTable,
+            new("SingularityExtractRun", "Rozbalit archivy", ArchiveIcons.Extract), [_extAdd, _extRemove, _extClear], panel).Finish();
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Padding = new(0, 2, 0, 4) };
-        opts.Controls.AddRange([
-            MakeLabel("Cíl:"), _extOutputMode, _extOutputDir, _extBrowseDir,
-            MakeLabel("Kolize:"), _extConflict
-        ]);
-
-        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
-        split.RowStyles.Add(new(SizeType.Percent, 55));
-        split.RowStyles.Add(new(SizeType.Percent, 45));
-        split.Controls.Add(_extractList, 0, 0);
-        split.Controls.Add(_extPlanAndResult, 0, 1);
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
-        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.Percent, 100));
-        layout.Controls.Add(_extractProfiles, 0, 0);
-        layout.Controls.Add(tools, 0, 1);
-        layout.Controls.Add(opts, 0, 2);
-        layout.Controls.Add(split, 0, 3);
-        _extractPage.Controls.Add(layout);
-
-        _extAdd.Click += (_, _) => AddExtractArchivesDialog();
-        _extRemove.Click += (_, _) => RemoveSelectedExtractInputs();
+        _extAdd.Click += (_, _) => AddExtractInputs(PickArchives("Vybrat ZIP archivy k rozbalení"));
+        _extractTable.PromptButtons[0].Click += (_, _) => AddExtractInputs(PickArchives("Vybrat ZIP archivy k rozbalení"));
+        _extractTable.List.SelectedIndexChanged += (_, _) => UpdateActionButtons();
+        _extRemove.Click += (_, _) => { RemoveSelected(_extractTable, _extractInputs); RefreshExtractUi(); };
         _extClear.Click += (_, _) => { _extractInputs.Clear(); _extractCodePages.Clear(); RefreshExtractUi(); };
-        _extBrowseDir.Click += (_, _) => BrowseFolderInto(_extOutputDir);
-        _extractRun.Click += (_, _) => _ = RunExtractAsync();
-        _extOpenResult.Click += (_, _) => { if (_lastExtractOutput != null) OpenInExplorer(_lastExtractOutput); };
-
-        _extractList.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
-        _extractList.DragDrop += (_, e) =>
+        _extOutput.Pick.Click += (_, _) => BrowseFolderInto(_extOutput.Box);
+        _extractPage.Main.Click += (_, _) => _ = RunExtractAsync();
+        _extractPage.Card.Open.Click += (_, _) => { if (_extractPage.Card.Content.OpenPath is { } path) OpenInExplorer(path); };
+        AcceptDrop(_extractPage, data =>
         {
-            var (accepted, rejected) = ArchiveNaming.FilterDrop(e.Data);
-            AddExtractInputs(accepted.Where(File.Exists));
-            if (rejected.Count > 0)
-                _extPlanAndResult.Text = "Odmítnuté položky přetažení:\r\n" + string.Join("\r\n", rejected) + "\r\n\r\n" + _extPlanAndResult.Text;
-        };
+            var (archives, rejected) = DroppedArchives(data);
+            if (archives.Length > 0) AddExtractInputs(archives);
+            ShowRejected(_extractPage.Card, rejected);
+        });
 
         EventHandler onChange = (_, _) =>
         {
             if (_extSyncing) return;
-            bool custom = _extOutputMode.SelectedIndex == 1;
-            _extOutputDir.Visible = _extBrowseDir.Visible = custom;
-            _extOutputDir.Enabled = _extBrowseDir.Enabled = custom;
+            _extOutput.Visible = _extOutput.Enabled = _extOutputMode.SelectedIndex == 1;
             _extractProfiles.NotifyFormChanged();
             RefreshExtractPlanPreview();
         };
         _extOutputMode.SelectedIndexChanged += onChange;
-        _extOutputDir.TextChanged += onChange;
+        _extOutput.Box.TextChanged += onChange;
         _extConflict.SelectedIndexChanged += onChange;
 
-        _extOutputDir.Visible = _extBrowseDir.Visible = false;
-        _extOutputDir.Enabled = _extBrowseDir.Enabled = false;
-        RefreshExtractUi();
+        _extOutput.Visible = _extOutput.Enabled = _extOutputMode.SelectedIndex == 1;
     }
 
     internal ExtractProfile ReadExtractProfile() => new(
         OutputMode: _extOutputMode.SelectedIndex == 1 ? OutputLocationMode.CustomDirectory : OutputLocationMode.NextToInput,
-        CustomOutputDirectory: string.IsNullOrWhiteSpace(_extOutputDir.Text) ? null : _extOutputDir.Text.Trim(),
+        CustomOutputDirectory: string.IsNullOrWhiteSpace(_extOutput.Box.Text) ? null : _extOutput.Box.Text.Trim(),
         ConflictPolicy: ConflictChoices[Math.Clamp(_extConflict.SelectedIndex, 0, ConflictChoices.Length - 1)]);
 
     internal void ApplyExtractProfile(ExtractProfile p)
@@ -111,11 +85,9 @@ internal sealed partial class ArchiveToolWorkspace
         try
         {
             _extOutputMode.SelectedIndex = p.OutputMode == OutputLocationMode.CustomDirectory ? 1 : 0;
-            _extOutputDir.Text = p.CustomOutputDirectory ?? "";
+            _extOutput.Box.Text = p.CustomOutputDirectory ?? "";
             _extConflict.SelectedIndex = Math.Max(0, Array.IndexOf(ConflictChoices, p.ConflictPolicy));
-            bool custom = p.OutputMode == OutputLocationMode.CustomDirectory;
-            _extOutputDir.Visible = _extBrowseDir.Visible = custom;
-            _extOutputDir.Enabled = _extBrowseDir.Enabled = custom;
+            _extOutput.Visible = _extOutput.Enabled = p.OutputMode == OutputLocationMode.CustomDirectory;
         }
         finally { _extSyncing = false; }
         RefreshExtractPlanPreview();
@@ -123,74 +95,62 @@ internal sealed partial class ArchiveToolWorkspace
 
     internal void AddExtractInputs(IEnumerable<string> paths)
     {
-        foreach (string p in paths)
-        {
-            string full = Path.GetFullPath(p);
-            if (!_extractInputs.Any(x => x.Equals(full, StringComparison.OrdinalIgnoreCase)))
-                _extractInputs.Add(full);
-        }
-        RefreshExtractUi();
-    }
-
-    private void AddExtractArchivesDialog()
-    {
-        using var dlg = new OpenFileDialog { Title = "Vybrat ZIP archivy k rozbalení", Filter = "ZIP archivy (*.zip)|*.zip|Všechny soubory (*.*)|*.*", Multiselect = true, CheckFileExists = true };
-        if (dlg.ShowDialog(FindForm()) == DialogResult.OK) AddExtractInputs(dlg.FileNames);
-    }
-
-    private void RemoveSelectedExtractInputs()
-    {
-        foreach (int idx in _extractList.SelectedIndices.Cast<int>().OrderByDescending(i => i))
-            if (idx >= 0 && idx < _extractInputs.Count) _extractInputs.RemoveAt(idx);
+        AddPaths(_extractInputs, paths);
         RefreshExtractUi();
     }
 
     private void RefreshExtractUi()
     {
-        _extractList.BeginUpdate();
-        try
-        {
-            _extractList.Items.Clear();
-            foreach (string path in _extractInputs)
-            {
-                bool exists = File.Exists(path);
-                string size = exists ? ArchiveNaming.FormatBytes(new FileInfo(path).Length) : "—";
-                string cp = _extractCodePages.TryGetValue(path, out int page) ? $"CP{page}" : "Automaticky";
-                _extractList.Items.Add(new ListViewItem([Path.GetFileName(path), size, path, exists ? cp : "Chybí"]));
-            }
-        }
-        finally { _extractList.EndUpdate(); }
+        ShowExtractRows();
+        _extractPage.Subtitle = _extractInputs.Count == 0 ? "žádné archivy" : Czech.Archives(_extractInputs.Count);
         UpdateActionButtons();
         RefreshExtractPlanPreview();
     }
 
+    private void ShowExtractRows() => _extractTable.SetRows(_extractInputs.Select(path =>
+    {
+        bool exists = File.Exists(path);
+        string cp = _extractCodePages.TryGetValue(path, out int page) ? $"CP{page}" : "Automaticky";
+        return new ListViewItem([Path.GetFileName(path), exists ? ArchiveNaming.FormatBytes(new FileInfo(path).Length) : "—", path, exists ? cp : "Chybí"])
+        {
+            ToolTipText = path,
+            Tag = new RowLook(ArchiveIcons.Archive, State: exists ? Tone.Text : Tone.Error, StateIcon: exists ? null : ArchiveIcons.Failed)
+        };
+    }));
+
     private void RefreshExtractPlanPreview()
     {
+        if (_extractPage is null) return; // the profile is applied while the page is being built
+        _extractPage.Card.Show(ExtractPlanCard());
+    }
+
+    private CardContent ExtractPlanCard()
+    {
         if (_extractInputs.Count == 0)
-        {
-            _extPlanAndResult.Text = "Přidejte jeden nebo více ZIP archivů. Rozbalení vždy vytváří novou prázdnou cílovou složku na místním disku NTFS bez přepisování existujících souborů.";
-            return;
-        }
+            return new(CardState.Idle, "Zatím není co rozbalit", "Přidejte jeden nebo více archivů ZIP tlačítkem nebo přetažením.", ArchiveIcons.Folder);
         var profile = ReadExtractProfile();
-        var sb = new System.Text.StringBuilder();
         if (profile.OutputMode == OutputLocationMode.CustomDirectory
             && !ArchiveToolServices.IsValidNtfsDirectory(profile.CustomOutputDirectory, out string? why))
-        {
-            sb.AppendLine("CÍL BLOKOVÁN:").AppendLine("  • " + why);
-            _extPlanAndResult.Text = sb.ToString();
-            return;
-        }
-        sb.AppendLine($"Plán cílových složek ({_extractInputs.Count}):");
+            return new(CardState.Blocked, "Do zvoleného cíle nejde rozbalit", why ?? "");
+
+        var lines = new List<CardLine>();
+        int allowed = 0;
         foreach (string arch in _extractInputs)
         {
             string parent = profile.OutputMode == OutputLocationMode.CustomDirectory
                 ? Path.GetFullPath(profile.CustomOutputDirectory!)
                 : Path.GetDirectoryName(arch)!;
             string dest = Path.Combine(parent, Path.GetFileNameWithoutExtension(arch));
-            bool ok = ArchiveToolServices.IsValidNtfsDirectory(parent, out string? err);
-            sb.AppendLine(ok ? $"  • {Path.GetFileName(arch)} → {dest}" : $"  ! {Path.GetFileName(arch)} → BLOKOVÁNO: {err}");
+            if (ArchiveToolServices.IsValidNtfsDirectory(parent, out string? err))
+            {
+                allowed++;
+                lines.Add(new(_extractInputs.Count == 1 ? dest : $"{Path.GetFileName(arch)} → {dest}", ArchiveIcons.Folder));
+            }
+            else lines.Add(new($"{Path.GetFileName(arch)}: cíl je zablokovaný. {err}", ArchiveIcons.Attention, Tone.Error));
         }
-        _extPlanAndResult.Text = sb.ToString();
+        string title = $"{Czech.Form(allowed, "Vznikne", "Vzniknou", "Vznikne")} {Czech.Count(allowed, "nová složka", "nové složky", "nových složek")}";
+        if (allowed == 0) return new(CardState.Blocked, "Do zvoleného cíle nejde rozbalit") { Lines = lines };
+        return lines.Count == 1 ? new(CardState.Plan, title, lines[0].Text, ArchiveIcons.Folder) : new(CardState.Plan, title, "", ArchiveIcons.Folder) { Lines = lines };
     }
 
     internal async Task<List<(string Archive, Result Result)>> RunExtractAsync()
@@ -208,9 +168,6 @@ internal sealed partial class ArchiveToolWorkspace
             RenderExtractOutcomes(outcomes);
             return outcomes;
         }
-
-        _extOpenResult.Visible = false;
-        _lastExtractOutput = null;
 
         string? customParent = profile.OutputMode == OutputLocationMode.CustomDirectory
             ? Path.GetFullPath(profile.CustomOutputDirectory!)
@@ -311,63 +268,41 @@ internal sealed partial class ArchiveToolWorkspace
             }
 
             return (results, resolvedPages);
-        }, pair => ClassifyBatchResults(pair.results.Select(x => x.Result).ToArray()));
+        }, pair => ClassifyBatchResults(pair.results.Select(x => x.Result).ToArray()), owner: _extractPage);
 
-        if (executed.results != null)
-        {
-            foreach (var kv in executed.resolvedPages) _extractCodePages[kv.Key] = kv.Value;
-            outcomes.AddRange(executed.results);
-        }
+        if (executed.results == null) return outcomes; // the card already says why
+        foreach (var kv in executed.resolvedPages) _extractCodePages[kv.Key] = kv.Value;
+        if (executed.resolvedPages.Count > 0) ShowExtractRows();
+        outcomes.AddRange(executed.results);
 
         RenderExtractOutcomes(outcomes);
         return outcomes;
     }
 
-    private void RenderExtractOutcomes(List<(string Archive, Result Result)> outcomes)
-    {
-        int completed = outcomes.Count(x => x.Result.Status == Outcome.Completed);
-        int partial = outcomes.Count(x => x.Result.Status == Outcome.Partial);
-        int skipped = outcomes.Count(x => x.Result.Status == Outcome.Skipped);
-        int rejected = outcomes.Count(x => x.Result.Status == Outcome.Rejected);
-        int failed = outcomes.Count(x => x.Result.Status == Outcome.Failed);
-        int cancelled = outcomes.Count(x => x.Result.Status == Outcome.Cancelled);
+    private void RenderExtractOutcomes(List<(string Archive, Result Result)> outcomes) => _extractPage.Card.Show(ExtractResultCard(outcomes));
 
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"Souhrn dávky ({outcomes.Count} vstupů): dokončeno {completed}, částečně {partial}, přeskočeno {skipped}, odmítnuto {rejected}, selhalo {failed}, zrušeno/neprovedeno {cancelled}");
-        foreach (var (arch, r) in outcomes)
+    private static CardContent ExtractResultCard(List<(string Archive, Result Result)> outcomes)
+    {
+        static string Label(Result r) => r.Status switch
         {
-            string label = r.Status == Outcome.Completed
-                ? "Publikováno a dokončeno"
-                : r.Status == Outcome.Partial
-                    ? "Publikováno s nedokončeným zotavením"
-                    : ArchiveNaming.OutcomeLabel(r.Status);
-            sb.AppendLine($"  • {label} | {Path.GetFileName(arch)} → {r.Target}");
-            if (r.Status is Outcome.Completed or Outcome.Partial)
-            {
-                _lastExtractOutput ??= r.CreatedPath;
-                sb.AppendLine($"    Položek: {r.Entries:N0} | Rozbaleno: {ArchiveNaming.FormatBytes(r.OutputBytes)} | Čas: {r.Elapsed.TotalSeconds:0.##} s");
-            }
-            if (r.Reason != null || !string.IsNullOrEmpty(r.Detail))
-                sb.AppendLine($"    Důvod: {ArchiveNaming.ProblemLabel(r.Reason)} {r.Detail}".TrimEnd());
+            Outcome.Completed => "Dokončeno",
+            Outcome.Partial => "Rozbaleno s nedokončeným zotavením",
+            _ => ArchiveNaming.OutcomeLabel(r.Status)
+        };
+        static string Detail(Result r) => Join(" · ",
+            r.Status is Outcome.Completed or Outcome.Partial ? $"{Czech.Items(r.Entries)} · {ArchiveNaming.FormatBytes(r.OutputBytes)} · {r.Elapsed.TotalSeconds:0.##} s" : "",
+            Reason(r));
+        string? open = outcomes.Select(x => x.Result.CreatedPath).FirstOrDefault(p => p is not null);
+        if (outcomes.Count == 1)
+        {
+            var (arch, r) = outcomes[0];
+            return new(StateOf(r.Status), $"{Label(r)}: {Path.GetFileName(arch)}", Join("\n", Detail(r), r.Target)) { OpenPath = open };
         }
-        _extPlanAndResult.Text = sb.ToString();
-        _extOpenResult.Visible = _lastExtractOutput != null;
-        _jobStatus.Text = $"Rozbalení dokončeno: {completed}/{outcomes.Count} dokončeno"
-            + (partial > 0 ? $", {partial} částečně" : "")
-            + (cancelled > 0 ? $", {cancelled} zrušeno" : "")
-            + ".";
-    }
-
-    private void ThemeExtractPage()
-    {
-        _extractPage.BackColor = _tokens.Canvas;
-        _extractProfiles.ApplyTheme(_tokens, _accent);
-        _extractList.BackColor = _tokens.Raised; _extractList.ForeColor = _tokens.Text;
-        _extPlanAndResult.BackColor = _tokens.Raised; _extPlanAndResult.ForeColor = _tokens.Text;
-        foreach (var c in (FluentComboBox[])[_extOutputMode, _extConflict])
-        { c.BackColor = _tokens.Raised; c.ForeColor = _tokens.Text; c.Accent = _accent; }
-        _extOutputDir.BackColor = _tokens.Raised; _extOutputDir.ForeColor = _tokens.Text; _extOutputDir.Accent = _accent;
-        foreach (var b in (FluentButton[])[_extAdd, _extRemove, _extClear, _extBrowseDir, _extractRun, _extOpenResult])
-            b.ApplyTheme(_tokens, _accent);
+        Result[] results = [.. outcomes.Select(x => x.Result)];
+        return new(BatchState(results), $"Dokončeno {results.Count(r => r.Status == Outcome.Completed)} {Czech.From(results.Length)} archivů", Counts(results))
+        {
+            OpenPath = open,
+            Lines = [.. outcomes.Select(x => ResultLine(x.Result, $"{Label(x.Result)}: {Path.GetFileName(x.Archive)} → {x.Result.Target}", Detail(x.Result)))]
+        };
     }
 }
