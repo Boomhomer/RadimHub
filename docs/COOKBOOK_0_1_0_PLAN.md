@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). Vývoj běží, viz Stav předání.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). **Vydáno 27. 12. 2026 jako Cookbook 0.1.0 se Shellem 1.2.0** a sloučeno do `main`, viz Stav předání.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -181,7 +181,7 @@ Původní aplikace zůstává beze změny.
 
 ## Stav předání
 
-Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-eocsj2` (výjimka je v AGENTS.md).
+Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-eocsj2` (výjimka v AGENTS.md skončila sloučením 27. 12. 2026).
 
 - **CB-A hotovo:** `src/Modules/Cookbook/Data` s modelem, databází (schéma 1), výpočty porcí a nutričních hodnot a hledáním. Databáze leží v podsložce `managed/library/cookbook.db`. Každá operace soubor otevře a zavře, takže mezi nimi je úplný a nezamčený.
 - Doplnění proti předloze: čísla se píší s desetinnou čárkou, hledání nerozlišuje velikost písmen ani diakritiku.
@@ -193,15 +193,15 @@ Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/projec
 - **CB-C hotovo:** fotografie (kopie JPEG do 2048 px a náhled do 480 px, výběr souborů nebo přetažení, hlavní fotografie, prohlížeč), správa kolekcí (název, popis, ikona, barva, pořadí), databáze surovin a nutriční hodnoty v detailu i u řádku suroviny v editoru. Zdroj hodnot se u suroviny volí ručně; surovina se stejným názvem se předvybere.
 - Vzhled CB-B schválil Radim 27. 12. 2026.
 - Testy CB-C: `--cookbook` 24 z 24 při 100 % (včetně snímků) a rozložení se snímky při 150 %, pod Wine. Oproti CB-B opravený řádek suroviny v nejmenším okně při 150 %, kde zmizel název.
-- Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
 - **CB-D naprogramováno (záloha a obnova):** `CookbookTransfer`. Do Backup V2 jde celá kuchařka i s fotografiemi jako jeden soubor, konzistentní snímek pořízený funkcí SQLite v soukromé dočasné složce. Obnova umí jen Nahradit. Příchozí databáze se předem ověří (verze, integrita, vazby, přesně očekávané tabulky); starší záloha bez Cookbooku zůstává platná. Kvůli požadavku Backup V2 na soukromou nadřazenou složku databáze přešla do `managed/library`. Když kuchařka zálohu zastaví, stránka záloh řekne proč, stejně jako u Heritage.
 - **CB-D naprogramováno (režim vaření):** tlačítko Vařit v detailu, jen u receptu s postupem. Jeden krok velkým písmem s tipem, suroviny přepočtené na porce zvolené v detailu, označení hotových kroků, šipky a Esc. Označení platí do zavření nebo úpravy receptu a recept nemění.
 - Testy CB-D pod Wine: čtyři testy zálohy (obnova do druhého profilu, návrat po chybě a oprava poškozené kuchařky, snímky během zápisů, odmítnutí cizí a poškozené databáze), režim vaření, rozložení při 100 i 150 % nově hlídá i překrývání tlačítek. Celkem prošlo 28 z 28 testů `--cookbook` a snímky. Zkušební kopie měla dočasně vypnutou kontrolu soukromých oprávnění složek, protože ji Wine neumí; ta se musí ověřit na Windows.
 - Ostatní zálohy pod Wine: Mastermind (`--mastermind-gs-storage`) prošel. Z `--settings-composition` prošlo 10 z 14 spuštěných testů, včetně registrace komponent a návratu po chybě. Čtyři neprošly: dva ověřují právě vypnutou kontrolu oprávnění, u Heritage nejde pod Wine zapsat katalog a test stránky Úložiště spadl na přesměrované složce. Patnáctý test sady (čekání nástupnické instance) neproběhl. `--archivist-backup` pod Wine nejde dokončit. Vše zopakovat na Windows.
-- Návrh na sloučení: PR 11 (koncept).
 - **Kontrola na Windows hotová 27. 12. 2026** (Windows 11, měřítko 100 %), viz níže.
-- Zbývá: skutečné měřítko 150 % na Windows, rozhodnutí o kompletní regresi, dokumenty verzí při vydání.
-- Další krok: souhlas Radima se sloučením a vydáním. Pro jiný počítač je potřeba nové sestavení.
+- **Vydání:** Radim 27. 12. 2026 schválil sloučení, vydání a výjimku z kompletní regrese (§ 8). Kompletní regrese tedy neproběhla.
+- Před vydáním znovu prošlo všech 32 testů `--cookbook` a test přibalených changelogů, jehož očekávaný seznam nově zahrnuje Cookbook.
+- Neověřeno: skutečné měřítko 150 % na Windows.
+- Další krok: žádný povinný. Na jiném počítači je potřeba nové sestavení.
 
 ### Kontrola na Windows (27. 12. 2026)
 

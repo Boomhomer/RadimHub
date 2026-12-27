@@ -1,6 +1,6 @@
 # Cookbook – artwork modulu a grafické podklady
 
-**Motiv A Hrnec vybral Radim 26. 12. 2026 · nerealizováno**
+**Motiv A Hrnec vybral Radim 26. 12. 2026 · realizováno v Cookbooku 0.1.0 (27. 12. 2026)**
 
 Podklad pro blok CB-B [plánu Cookbook 0.1.0](COOKBOOK_0_1_0_PLAN.md). Není souhlasem s implementací ani změnou verzí. Karta s výběrem počítala s barvou Bazalka; do realizace ji lze změnit bez zásahu do geometrie.
 

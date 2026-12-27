@@ -1,5 +1,11 @@
 # RadimHub Shell
 
+## 1.2.0 – 2026-12-27
+
+- Nový modul Cookbook 0.1.0 (kuchařka) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu MyCookbook.
+- Backup V2 zahrnuje recepty, suroviny, kolekce i fotografie Cookbooku. Obnova chrání rozepsaný recept a stránka záloh řekne, proč Cookbook zálohu zastavil.
+- Zavření aplikace se zeptá i na rozepsaný recept.
+
 ## 1.1.0 – 2026-12-26
 
 - Nový modul Scribe 0.1.0 (převod PDF na obrázky) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu.
