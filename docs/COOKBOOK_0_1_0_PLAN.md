@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). **Vydáno 27. 12. 2026 jako Cookbook 0.1.0 se Shellem 1.2.0** a sloučeno do `main`, viz Stav předání.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). **Vydáno 27. 12. 2026 jako Cookbook 0.1.0 se Shellem 1.2.0** a sloučeno do `main`, viz Stav předání. **Vydáno 27. 12. 2026 také jako Cookbook 0.2.0**, viz Vydání 0.2.0.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -70,7 +70,7 @@ Plánování vaření, nákupní seznam ani minutky aplikace nemá. Dnešní pop
 
 ### Odloženo, nápady se uchovávají
 
-- **0.2.0:** druhá šablona detailu. Import surovin z CSV Radim 27. 12. 2026 zrušil, nahrazují ho základní suroviny, viz níže.
+- **Bez zařazení (původně 0.2.0):** druhá šablona detailu. Import surovin z CSV Radim 27. 12. 2026 zrušil, nahrazují ho základní suroviny, viz níže.
 - **Nápady bez zařazení:** načtení zálohy JSON z původní aplikace (formát `mycookbook_backup`, verze 1 až 3; rozbor je v historii tohoto souboru), nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
 
 ### Nepřevádí se
@@ -268,7 +268,7 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 
 **Testy 27. 12. 2026:** `--cookbook` 40 z 40 pod Wine, z toho deset nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. Na Windows ověřeno 27. 12. 2026, viz Kontrola 0.2.0 na Windows.
 
-**Další krok:** souhlas Radima se sloučením a vydáním jako Cookbook 0.2.0. Kontrola na Windows je hotová, viz níže.
+**Další krok:** žádný povinný, vydáno jako Cookbook 0.2.0, viz Vydání 0.2.0.
 
 ## Import receptů z CSV (součást 0.2.0)
 
@@ -327,3 +327,9 @@ Doporučení bez změny kódu: soubory podle vzoru ukládat jako UTF-8 s BOM, im
 - Aplikaci ovládal program nad skutečným Shellem, ne myš a klávesnice. Excel se ovládal přes COM.
 
 **Pro jiný počítač:** je potřeba nové sestavení.
+
+## Vydání 0.2.0 (27. 12. 2026)
+
+- Sloučení a vydání schválil Radim 27. 12. 2026. Vydání proti ověřenému kódu mění jen verzi, CHANGELOG a dokumenty.
+- Před vydáním znovu prošlo `--cookbook` s verzí 0.2.0, 40 z 40, a oba testy changelogů a stránky O aplikaci.
+- Kompletní regrese neběžela. Změna zasahuje jen Cookbook a jeho testy, sdílené části ani ostatní moduly nemění.

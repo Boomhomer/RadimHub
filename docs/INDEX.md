@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Aktualizace Memoir 0.3.0 · 27. 12. 2026. Aktuální vydání: **Shell 1.2.0** s **Cookbookem 0.1.0**, Scribe 0.1.0, Heritage 1.5.0 (Data 1.4.0), Singularity **1.1.0**, Mastermindem **0.7.2**, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem **0.3.0**.
+Aktualizace Cookbook 0.2.0 · 27. 12. 2026. Aktuální vydání: **Shell 1.2.0** s **Cookbookem 0.2.0**, Scribe 0.1.0, Heritage 1.5.0 (Data 1.4.0), Singularity **1.1.0**, Mastermindem **0.7.2**, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2, Pathfinderem 1.17.1 a Memoirem **0.3.0**.
 
 ## Začni zde
 
@@ -27,7 +27,7 @@ Aktualizace Memoir 0.3.0 · 27. 12. 2026. Aktuální vydání: **Shell 1.2.0** s
 | Singularity | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 (Store & Deflate), `StartTracked` a bezpečný shutdown se Shellem 1.0.0 a `RadimHub.ArchiveProcessing` 1.0.0, sloučeno do `main`. **Vydáno 1.1.0 (27. 12. 2026)** – nové rozložení modulu, sloučeno do `main`. | [1.1.0](SINGULARITY_1_1_0_PLAN.md), [Specifikace](ARCHIVE_TOOL_LITE.md), [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release 1.0](SINGULARITY_AT_C.md), [Artwork](SINGULARITY_ARTWORK.md) |
 | Heritage (dříve Archivist) | **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno do `artifacts/current`. Identifikátor, složka dat a formáty zůstávají `Archivist`. | [Plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [Plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [Plán 1.3](HERITAGE_1_3_0_PLAN.md), [Plán a vydání 1.2](HERITAGE_1_2_0_PLAN.md), [Prezentační detail](HERITAGE_DETAIL_DESIGN.md), [Modernizace Heritage 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [Vydání a mapování názvu](ARCHIVIST_AR09.md), [provoz a obnova](RECOVERY_OPERATIONS.md#katalogy-heritage), [parita](../migration/archivist/PARITY.md), [plán](ARCHIVIST_ROADMAP.md), [audit](ARCHIVIST_AUDIT.md), [AR-03](ARCHIVIST_AR03.md), [AR-04](ARCHIVIST_AR04.md), [AR-05a](ARCHIVIST_AR05A.md), [AR-05b](ARCHIVIST_AR05B.md), [AR-05c](ARCHIVIST_AR05C.md), [AR-06a](ARCHIVIST_AR06A.md), [AR-06b](ARCHIVIST_AR06B.md), [AR-06c](ARCHIVIST_AR06C.md), [AR-07a](ARCHIVIST_AR07A.md), [AR-07b](ARCHIVIST_AR07B.md), [AR-08](ARCHIVIST_AR08.md) |
 | Scribe | **Vydáno 0.1.0 (26. 12. 2026)** – převod PDF na obrázky (RH-007 a RH-008) se Shellem 1.1.0 a `RadimHub.PdfProcessing` 0.1.0, sloučeno do `main`. | [Plán a vydání 0.1.0](SCRIBE_0_1_0_PLAN.md) |
-| Cookbook (dříve MyCookbook) | **Vydáno 0.1.0 (27. 12. 2026)** – recepty s fotografiemi, kolekce, přepočet porcí, nutriční hodnoty, režim vaření a záloha v Backup V2, se Shellem 1.2.0, sloučeno do `main`. | [Plán a vydání 0.1.0](COOKBOOK_0_1_0_PLAN.md), [artwork](COOKBOOK_ARTWORK.md) |
+| Cookbook (dříve MyCookbook) | **Vydáno 0.1.0 (27. 12. 2026)** – recepty s fotografiemi, kolekce, přepočet porcí, nutriční hodnoty, režim vaření a záloha v Backup V2, se Shellem 1.2.0. **Vydáno 0.2.0 (27. 12. 2026)** – 543 základních surovin, americké hrnky, lžíce a kusy, import receptů z CSV, sloučeno do `main`. | [Plán a vydání 0.1.0 a 0.2.0](COOKBOOK_0_1_0_PLAN.md), [artwork](COOKBOOK_ARTWORK.md) |
 | Společný katalog ikon | IK-A, IK-B a IK-D hotové, 151 ikon v Controls 0.7.0, sloučeno do `main` 26. 12. 2026. Používá ho Cookbook. IK-C (Mastermind) už na nic nečeká, vyžaduje nový souhlas. | [Plán a stav](ICON_CATALOG_PLAN.md), [data](ICON_CATALOG_DATA.md) |
 
 **Žádná etapa není rozpracovaná.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
@@ -241,7 +241,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 ### Připravované projekty
 
 - [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, zadání a výsledky PDF-A až PDF-C, vydáno 26. 12. 2026
-- [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md) – první verze kuchařky, zadání a výsledky, vydáno 27. 12. 2026
+- [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md) – kuchařka 0.1.0 a 0.2.0, zadání a výsledky, vydáno 27. 12. 2026
 - [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md) – artwork „Hrnec“ a ikona navigace, realizováno 27. 12. 2026
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
