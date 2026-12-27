@@ -98,7 +98,7 @@ internal sealed partial class MemoirWorkspace
         }
         _selectionBar.AccessibleName = "Vybrané poznámky: " + selected.Length;
         Rectangle notes = selected.Select(block => block.Bounds).Aggregate(Rectangle.Union);
-        int floor = (_boardBar.Visible ? _boardBar.Top : room.Height) - edge - bar.Height, y = notes.Top - gap - bar.Height;
+        int floor = (_boardBar.Visible ? Math.Min(_boardBar.Top, _zoomBar.Top) : room.Height) - edge - bar.Height, y = notes.Top - gap - bar.Height;
         if (y < edge) y = notes.Top - Px(6) - bar.Height >= edge ? edge : notes.Bottom + Px(12) <= floor ? notes.Bottom + Px(12) : edge;
         _selectionBar.SetBounds(Math.Clamp(notes.Left, edge, Math.Max(edge, room.Width - bar.Width - edge)), Math.Clamp(y, edge, Math.Max(edge, floor)), bar.Width, bar.Height);
         _selectionBar.Visible = true;
@@ -217,9 +217,9 @@ internal sealed partial class MemoirWorkspace
         Point scroll = _canvas.AutoScrollPosition;
         int Place(int device, int offset, int from, int first)
         {
-            int to = _grid ? (int)Math.Round((device - offset) / DpiScale / GridStep) * GridStep : Logical(device - offset), over = first + to - from;
+            int to = _grid ? (int)Math.Round((device - offset) / BoardScale / GridStep) * GridStep : OnBoard(device - offset), over = first + to - from;
             if (over < 0) to += _grid ? (-over + GridStep - 1) / GridStep * GridStep : -over;
-            return Px(to) + offset;
+            return At(to) + offset;
         }
         return bounds with
         {
@@ -241,8 +241,8 @@ internal sealed partial class MemoirWorkspace
     /// <summary>The end of a drag: every note moves by the same distance as the held one.</summary>
     private void PlaceSelection(NoteBlock held)
     {
-        Point scroll = _canvas.AutoScrollPosition, start = _group[held];
-        int x = held.Left == start.X ? 0 : Logical(held.Left - scroll.X) - held.Note.X, y = held.Top == start.Y ? 0 : Logical(held.Top - scroll.Y) - held.Note.Y;
+        Point scroll = _canvas.AutoScrollPosition;
+        int x = Landed(held.Left - scroll.X, held.Note.X) - held.Note.X, y = Landed(held.Top - scroll.Y, held.Note.Y) - held.Note.Y;
         _group.Clear();
         ShiftSelection(x, y);
         PlaceBlocks(); // also when the rounded distance is nothing

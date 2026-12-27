@@ -49,13 +49,20 @@ internal class QuietButton : FluentButton
         Invalidate();
     }
 
-    private int Px(float logical) => (int)Math.Round(logical * DeviceDpi / 96f);
+    /// <summary>The zoom of the note the button belongs to.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public float Zoom { get; set { if (field == value) return; field = value; Invalidate(); } } = 1;
+    /// <summary>The longest text the button shows; its width stays the same for a shorter one.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string? Longest { get; init; }
+
+    private int Px(float logical) => (int)Math.Round(logical * Zoom * DeviceDpi / 96f);
 
     /// <summary>The width the icon and text need.</summary>
     public int ContentWidth()
     {
         using var bold = new Font(Font, FontStyle.Bold);
-        int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(Text, Underlined || Primary ? bold : Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(Longest ?? Text, Underlined || Primary ? bold : Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         if (Primary) return text + Px(16) + Px(9) + 2 * Px(18);
         return text + (Icon == MemoirIcon.None ? 0 : Px(16) + (text > 0 ? Px(6) : 0)) + (Underlined ? Px(4) : Px(16)) + (Drop ? Px(15) : 0);
     }
@@ -422,6 +429,17 @@ internal sealed class MemoirMenuRenderer(MemoirPalette palette) : ToolStripProfe
 
 internal static class NativeTheme
 {
+    [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary>Many parts of a control change at once and are drawn together.</summary>
+    public static void DrawOnce(Control control, Action change)
+    {
+        bool shown = control.IsHandleCreated && control.Visible;
+        if (shown) SendMessage(control.Handle, 0xB, 0, 0); // WM_SETREDRAW
+        try { change(); }
+        finally { if (shown) { SendMessage(control.Handle, 0xB, 1, 0); control.Invalidate(true); } }
+    }
+
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(nint window, string? app, string? id);
 

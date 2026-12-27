@@ -48,7 +48,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private readonly QuietButton _addSticky = new() { Name = "MemoirAddSticky", Text = "Lístek", Icon = MemoirIcon.Sticky, AccessibleName = "Přidat barevný lístek" };
     private readonly QuietButton _addChecklist = new() { Name = "MemoirAddChecklist", Text = "Checklist", Icon = MemoirIcon.Check, AccessibleName = "Přidat checklist" };
     private readonly QuietButton _gridButton = new() { Name = "MemoirGrid", Text = "Mřížka", Icon = MemoirIcon.Grid, AccessibleName = "Přichytávat k mřížce", AccessibleRole = AccessibleRole.CheckButton };
-    private readonly FloatingBar _boardBar, _selectionBar;
+    private readonly FloatingBar _boardBar, _selectionBar, _zoomBar;
     private readonly ContextMenuStrip _notebookMenu = new() { Name = "MemoirNotebookContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _pageMenu = new() { Name = "MemoirPageContext", ShowImageMargin = false };
     private readonly ContextMenuStrip _noteMenu = new() { Name = "MemoirNoteContext", ShowImageMargin = false };
@@ -86,7 +86,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _canvas.Controls.AddRange([_heading, _date, _append, _hint, _empty, _dropLine]);
         BuildFormatBar();
         _selectionBar = BuildSelectionBar();
-        _stage.Controls.AddRange([_formatBar, _selectionBar, _boardBar, _canvas]);
+        _zoomBar = BuildZoomBar();
+        _stage.Controls.AddRange([_formatBar, _selectionBar, _boardBar, _zoomBar, _canvas]);
         Controls.AddRange([_nav, _header, _notice, _stage]);
         _append.TabIndex = 10_000; // after every note
 
@@ -178,6 +179,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _canvas.MouseMove += (_, e) => DragMarquee(e.Location);
         _canvas.MouseUp += (_, _) => EndMarquee(apply: true);
         _canvas.MouseCaptureChanged += (_, _) => { if (!_canvas.Capture) EndMarquee(apply: true); };
+        _canvas.ZoomWheel += WheelZoom;
         _canvas.Paint += PaintCanvas;
         _canvas.Scroll += (_, _) => { _canvas.Invalidate(); UpdateFormatBar(); UpdateSelectionBar(); };
         _canvas.MouseWheel += (_, _) => UpdateSelectionBar();
@@ -212,7 +214,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     /// <summary>The shortcuts of the workspace; false leaves the key to the focused control and the Shell.</summary>
     internal bool RunKey(Keys keys)
     {
-        if (RunSelectionKey(keys)) return true;
+        if (RunSelectionKey(keys) || RunZoomKey(keys)) return true;
         switch (keys)
         {
             case Keys.Control | Keys.K:
@@ -308,6 +310,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _boardBar.Visible = _page is not null && !Flowing && !_focusMode;
         Size bar = _boardBar.Arrange();
         _boardBar.SetBounds((_stage.Width - bar.Width) / 2, _stage.Height - bar.Height - Px(20), bar.Width, bar.Height);
+        PlaceZoomBar();
         _header.Invalidate();
         UpdateFormatBar();
         UpdateSelectionBar();
@@ -349,6 +352,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         _modePage.AccessibleDescription = _modePage.Active ? "Vybráno" : null;
         _modeBoard.AccessibleDescription = _modeBoard.Active ? "Vybráno" : null;
         _searchField.Box.Enabled = Document.Notebooks.Count > 0;
+        UpdateZoomBar();
         UpdateSelectionBar();
     }
 
@@ -550,6 +554,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         foreach (QuietButton button in new[] { _toggleNav, _modePage, _modeBoard, _pageMenuButton, _leaveFocus, _append }) button.ApplyPalette(_palette, _palette.Page);
         _boardBar.ApplyPalette(_palette);
         _selectionBar.ApplyPalette(_palette);
+        _zoomBar.ApplyPalette(_palette);
         ThemeInsertMenu();
         _path.ApplyPalette(_palette);
         foreach (Label label in new[] { _heading, _date, _hint, _status }) label.BackColor = _palette.Page;
@@ -611,6 +616,15 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private sealed class CanvasPanel : Panel
     {
         public CanvasPanel() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+
+        /// <summary>The wheel with Ctrl over the empty surface: its turn and the point of the screen. It never scrolls.</summary>
+        public event Action<int, Point>? ZoomWheel;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x20A && (m.WParam & 8) != 0) ZoomWheel?.Invoke((short)((m.WParam >> 16) & 0xFFFF), new Point((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF)));
+            else base.WndProc(ref m);
+        }
 
         protected override Point ScrollToControl(Control activeControl)
         {

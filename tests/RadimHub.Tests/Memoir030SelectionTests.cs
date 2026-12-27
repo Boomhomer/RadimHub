@@ -47,7 +47,7 @@ internal static partial class RadimNexusTests
     /// <summary>The blocks stand where their notes say, whatever the scroll position is.</summary>
     private static void CheckShown(MemoirWorkspace ws)
     {
-        float scale = ws.DeviceDpi / 96f; Point scroll = ws.Canvas.AutoScrollPosition;
+        float scale = ws.DeviceDpi / 96f * ws.ZoomPercent / 100f; Point scroll = ws.Canvas.AutoScrollPosition;
         foreach (NoteBlock block in ws.Blocks)
             Check(block.Left == (int)Math.Round(block.Note.X * scale) + scroll.X && block.Top == (int)Math.Round(block.Note.Y * scale) + scroll.Y, $"Block at {block.Bounds}, note {block.Note.X},{block.Note.Y}");
     }

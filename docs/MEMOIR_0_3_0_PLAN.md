@@ -1,6 +1,6 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Bloky A a B jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Bloky A, B a C jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
@@ -134,14 +134,14 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## Stav předání
 
-**27. 12. 2026: bloky A a B jsou hotové a ověřené na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Pokračování blokem B Radim po bloku A schválil. Bloky C a D nezačaly.
+**27. 12. 2026: bloky A, B a C jsou hotové a ověřené na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Pokračování blokem B a potom C Radim schválil. Blok D nezačal.
 
 ### Blok A: co je hotové
 
 - **Levý panel:** nadpis Bloky s +, + u bloku vždy, u tématu pod myší a na řádku vybraném z klávesnice. Dolní tlačítka zmizela. Do nabídky bloku přibylo „Nový blok…“.
 - **Prázdný Memoir a blok bez stránek:** vysvětlení uprostřed a jedno tlačítko. Poškozený soubor se za prázdný Memoir nevydává, zůstává jen upozornění.
 - **Checklist:** Hotové dolů a Začít znovu v Memoiru i na Domů, prodleva 0,6 s po posledním kliknutí myší.
-- **Stav zobrazení:** „Hotové dolů“ je v `memoir-layout.json`, drží ho `MemoirSession`. Formát poznámek ani záloh se nezměnil. Pole pro zoom přibude až v bloku C.
+- **Stav zobrazení:** „Hotové dolů“ je v `memoir-layout.json`, drží ho `MemoirSession`. Formát poznámek ani záloh se nezměnil.
 
 ### Rozhodnutí v mezích zadání
 
@@ -200,4 +200,31 @@ Snímky vedle maket jsou v `artifacts/screenshots/memoir-030`, soubory `srovnani
 | Ruční ovládání skutečnou myší a klávesou Ctrl | NOT RUN, testy posílají zprávy přímo prvkům |
 | Plná regrese | NOT RUN, podle zadání jednou v bloku D |
 
-**Další krok:** blok C (zoom nástěnky a jeho souhra s výběrem, mřížkou a DPI).
+### Blok C: co je hotové
+
+- **Zoom nástěnky:** 50, 75, 100, 125 a 150 % v liště vpravo dole, Ctrl+plus a Ctrl+minus ke středu, Ctrl+kolečko k ukazateli. Kliknutí na číslo vrátí 100 %. Zkratky fungují i při psaní, Ctrl+0 zůstává formátu Text.
+- **Zobrazit vše:** největší měřítko do 100 %, při kterém jsou vidět všechny poznámky, jinak 50 % od začátku poznámek. Počítá s posuvníky i lištami dole.
+- **Co se nemění:** uložené polohy, velikosti ani RTF. Osa nebo rozměr, kterých se uživatel nedotkl, zůstanou přesné i tam, kde na jeden pixel připadá víc bodů. S mřížkou leží okraje přesně na ní při každém měřítku.
+- **Text po načtení:** načtení RTF vrací editor na 100 % (potvrzená obava z P4), proto se zoom po každém načtení nastaví znovu. Ověřeno po motivu, přepnutí režimu a Zpět.
+- **Ctrl+kolečko** na Stránce a na kartách Domů nedělá nic, dřív zvětšovalo samotný text.
+- **Uložení:** `zoom` podle ID stránky v `memoir-layout.json`, jen hodnoty jiné než 100 %. Neznámé měřítko se ignoruje, chybějící stránky se vynechají. `memoir.json` se změnou zoomu nezapisuje.
+
+### Rozhodnutí v bloku C
+
+- „Zobrazit vše“ je navíc v nabídce stránky, protože tlačítka lišty neberou fokus a z klávesnice by nebylo dostupné. Díky tomu kliknutí na zoom nezruší výběr ani psaní.
+- Během tažení poznámky nebo výběru se zoom nemění.
+- Soustředěný režim lištu zoomu skryje stejně jako lištu vkládání, zkratky a kolečko fungují dál.
+- Ohraničení výběru a roh pro změnu velikosti se při malém zoomu nezmenšují pod použitelnou velikost.
+
+### Testy bloku C
+
+| Co | Výsledek |
+|---|---|
+| Sada `--memoir` po bloku C, včetně 4 nových testů `MEM-030-C` | 62 z 62. Při předchozím běhu selhaly 2 testy zoomu, protože lištu zakrývalo okno VS Code a Windows pak tlačítku kliknutí nepředají. Test teď zakrytí cizím oknem pozná, vypíše ho a jen tehdy klikne náhradně; v tomto běhu to u lišty několikrát nastalo |
+| Posun, velikost, mřížka, výběr a zarovnání při všech pěti měřítkách, při 96 DPI a simulovaných 120 DPI | prošlo |
+| Snímky zoomu 50, 100 a 150 %: světlo a tma, běžné a minimální okno, 100 a 150 % DPI | zkontrolováno, `srovnani-zoom-*.png` a `kontrola-zoom*.png` |
+| Skutečná myš, touchpad a monitor se 125 nebo 150 % | NOT RUN |
+| Ruční psaní při 75 a 150 % podle P6 | NOT RUN, čeká na Radima. Test porovnává uložené RTF při všech měřítkách |
+| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+
+**Další krok:** blok D (závěrečná vizuální kontrola, jedna plná regrese, kandidát a report).

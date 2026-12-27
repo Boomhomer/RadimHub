@@ -27,6 +27,11 @@ internal static partial class RadimNexusTests
         run("MEM-030-B selection: six alignments and two spreads, one undo and redo", SelectionArranging);
         run("MEM-030-B selection: delete and move to a page with written text, undo, redo, Home and restart", SelectionDeleteAndSend);
         run("MEM-030-B selection: the bar stays whole on the board, menus, 20 and 100 notes, read-only data", SelectionBarAndLimits);
+        run("MEM-030-C zoom: bar, keys and wheel, the place under the pointer stays, the page and Home stay at 100 %", ZoomSteps);
+        run("MEM-030-C zoom: moving, resizing, grid and selection at every zoom and DPI change only what they should", ZoomPlaces);
+        run("MEM-030-C zoom: writing, theme, mode and undo keep the same stored text as 100 %", ZoomWriting);
+        run("MEM-030-C zoom: show all, restart, own zoom of every page, read-only data and a damaged layout", ZoomFitAndStore);
+        if (screenshots is not null) run("MEM-030-C: capture the zoom", () => ZoomShots(screenshots));
         if (screenshots is not null) run("MEM-030-B: capture the selection", () => SelectionShots(screenshots));
         if (screenshots is not null) run("MEM-030-A: capture the panel and the checklist", () => Memoir030Shots(screenshots));
     }

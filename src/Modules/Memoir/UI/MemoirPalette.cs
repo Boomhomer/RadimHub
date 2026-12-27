@@ -44,7 +44,7 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
 }
 
 internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart,
-    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY }
+    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -90,6 +90,8 @@ internal static class MemoirIcons
             case MemoirIcon.EdgeBottom: Line(2, 13.5f, 14, 13.5f); Line(4.5f, 2.5f, 4.5f, 11); Line(10.5f, 6, 10.5f, 11); break;
             case MemoirIcon.SpreadX: Line(2.5f, 2, 2.5f, 14); Line(13.5f, 2, 13.5f, 14); Line(6.5f, 4.5f, 9.5f, 4.5f, 9.5f, 11.5f, 6.5f, 11.5f, 6.5f, 4.5f); break;
             case MemoirIcon.SpreadY: Line(2, 2.5f, 14, 2.5f); Line(2, 13.5f, 14, 13.5f); Line(4.5f, 6.5f, 11.5f, 6.5f, 11.5f, 9.5f, 4.5f, 9.5f, 4.5f, 6.5f); break;
+            case MemoirIcon.Minus: Line(3, 8, 13, 8); break;
+            case MemoirIcon.Fit: Line(2.5f, 6, 2.5f, 2.5f, 6, 2.5f); Line(10, 2.5f, 13.5f, 2.5f, 13.5f, 6); Line(13.5f, 10, 13.5f, 13.5f, 10, 13.5f); Line(6, 13.5f, 2.5f, 13.5f, 2.5f, 10); break;
             case MemoirIcon.Close: Line(4, 4, 12, 12); Line(12, 4, 4, 12); break;
         }
         g.Restore(state);

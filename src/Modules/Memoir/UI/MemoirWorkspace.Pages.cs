@@ -224,6 +224,7 @@ internal sealed partial class MemoirWorkspace
             new ToolStripSeparator(),
             Item("MemoirDeletePage", "Odstranit stránku…", () => DeletePage(_menuPage), "Delete"),
             new ToolStripSeparator { Name = "MemoirFocusSeparator" },
+            Item("MemoirFitBoard", "Zobrazit vše", FitBoard),
             Item("MemoirFocusMode", "Soustředěný režim", () => SetFocusMode(true), "F11")]);
         _pageMenu.Opening += (_, e) => { if (_menuPage is null) e.Cancel = true; else FillPageMenu(_menuPage); };
     }
@@ -253,6 +254,9 @@ internal sealed partial class MemoirWorkspace
         move.Enabled &= editable;
         ToolStripItem focus = _pageMenu.Items["MemoirFocusMode"]!;
         focus.Enabled = true;
+        ToolStripItem fit = _pageMenu.Items["MemoirFitBoard"]!;
+        fit.Visible = page == _page && !Flowing;
+        fit.Enabled = _blocks.Count > 0;
         focus.Visible = _pageMenu.Items["MemoirFocusSeparator"]!.Visible = page == _page;
     }
 

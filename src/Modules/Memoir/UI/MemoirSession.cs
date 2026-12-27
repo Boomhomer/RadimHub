@@ -29,6 +29,7 @@ internal sealed class MemoirSession : IDisposable
     private readonly MemoirStore _store;
     private readonly MemoirLayoutStore _layout;
     private readonly HashSet<Guid> _doneLast = [];
+    private readonly Dictionary<Guid, int> _zoom = [];
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = SaveDelay };
     private readonly List<IMemoirView> _views = [];
     private readonly HashSet<MemoirPage> _touched = [];
@@ -42,6 +43,7 @@ internal sealed class MemoirSession : IDisposable
         _layout = new MemoirLayoutStore(dataDirectory, enterWriter);
         View = _layout.Load();
         _doneLast.UnionWith(View.DoneLast ?? []);
+        foreach ((Guid page, int percent) in View.Zoom ?? []) if (ZoomLevels.Contains(percent)) _zoom[page] = percent;
         MemoirLoad load = _store.Load();
         Document = load.Document;
         LoadError = load.Error;
@@ -82,8 +84,17 @@ internal sealed class MemoirSession : IDisposable
         HashSet<Guid> rows = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages.Select(page => page.Id).Prepend(notebook.Id))];
         Guid[] lists = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes)
             .Where(note => note.Items is not null && _doneLast.Contains(note.Id)).Select(note => note.Id)];
-        return _layout.Save(view with { Collapsed = [.. (view.Collapsed ?? []).Where(rows.Contains)], DoneLast = lists.Length == 0 ? null : lists });
+        return _layout.Save(view with { Collapsed = [.. (view.Collapsed ?? []).Where(rows.Contains)], DoneLast = lists.Length == 0 ? null : lists,
+            Zoom = _zoom.Where(entry => rows.Contains(entry.Key) && entry.Value != 100).ToDictionary() is { Count: > 0 } zoom ? zoom : null });
     }
+
+    /// <summary>The steps of the zoom of a board in percent.</summary>
+    internal static readonly int[] ZoomLevels = [50, 75, 100, 125, 150];
+
+    internal int Zoom(MemoirPage page) => _zoom.GetValueOrDefault(page.Id, 100);
+
+    /// <summary>Remembers the zoom of a board; read-only notes can be zoomed too. The file gets it with the rest of the layout.</summary>
+    internal void SetZoom(MemoirPage page, int percent) => _zoom[page.Id] = percent;
 
     /// <summary>The checklist shows its finished items below the others.</summary>
     internal bool DoneLast(MemoirNote note) => _doneLast.Contains(note.Id);

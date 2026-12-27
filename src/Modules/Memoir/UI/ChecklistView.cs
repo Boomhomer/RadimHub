@@ -95,7 +95,16 @@ internal sealed class ChecklistView : Panel
     /// <summary>The rows as they are shown, for tests: items, "&gt;" restart, "*" add and "-" the divider.</summary>
     internal string Shown => string.Join("|", _lines.Select(line => line.Kind switch { RowKind.Item => (line.Item!.Done ? "+" : "") + line.Item.Text, RowKind.Restart => ">", RowKind.Add => "*", _ => "-" }));
 
-    private int Px(float logical) => (int)Math.Round(logical * DeviceDpi / 96f);
+    /// <summary>The zoom of the board; the font of the rows comes with it.</summary>
+    internal float Zoom { get; private set; } = 1;
+    internal void SetZoom(float zoom, Font font)
+    {
+        Zoom = zoom;
+        Font = font;
+        Relayout();
+    }
+
+    private int Px(float logical) => (int)Math.Round(logical * Zoom * DeviceDpi / 96f);
     private int Rows => _lines.Count;
     private MemoirItem? ItemAt(int row) => row >= 0 && row < Rows ? _lines[row].Item : null;
     private int IndexOf(int row) => ItemAt(row) is { } item ? Items.FindIndex(other => other.Id == item.Id) : -1;
@@ -494,7 +503,7 @@ internal sealed class ChecklistView : Panel
         return -1;
     }
 
-    /// <summary>Takes a press that belongs to the whole note, not to an item.</summary>
+    /// <summary>Takes a message that belongs to the whole note, not to an item.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<Message, bool>? Pick { get; set; }
 
@@ -567,7 +576,7 @@ internal sealed class ChecklistView : Panel
     {
         Graphics g = e.Graphics;
         g.Clear(BackColor);
-        using Font done = new(Font, FontStyle.Strikeout), bold = new(Font, FontStyle.Bold), small = new(Font.FontFamily, Font.SizeInPoints - 1f);
+        using Font done = new(Font, FontStyle.Strikeout), bold = new(Font, FontStyle.Bold), small = new(Font.FontFamily, Font.SizeInPoints - Zoom);
         const TextFormatFlags line = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
         float box = Px(BoxSize);
         for (int i = 0; i < Rows && i < _tops.Length - 1; i++)
@@ -575,7 +584,7 @@ internal sealed class ChecklistView : Panel
             Rectangle row = RowBounds(i), text = TextBounds(i);
             if (row.Bottom < e.ClipRectangle.Top || row.Top > e.ClipRectangle.Bottom) continue;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var square = new RectangleF(.8f, row.Y + (Px(RowHeight) - box) / 2f, box - 1.6f, box - 1.6f);
+            var square = new RectangleF(.8f, row.Y + (Px(RowHeight) - box) / 2f, box - 1.6f * Math.Min(1, Zoom), box - 1.6f * Math.Min(1, Zoom));
             RowKind kind = _lines[i].Kind;
             if (kind == RowKind.Divider)
             {
@@ -590,7 +599,7 @@ internal sealed class ChecklistView : Panel
             {
                 int left = Px(TextLeft) - Px(kind == RowKind.Restart ? 9 : 5);
                 using GraphicsPath ring = MemoirIcons.Rounded(new RectangleF(left, row.Y + 1, row.Width - left - Px(2), row.Height - 3), Px(6));
-                using var pen = new Pen(_palette.Accent, Px(1.5f));
+                using var pen = new Pen(_palette.Accent, Math.Max(1, Px(1.5f)));
                 g.DrawPath(pen, ring);
             }
             if (kind == RowKind.Restart)
@@ -608,16 +617,16 @@ internal sealed class ChecklistView : Panel
                 continue;
             }
             MemoirItem item = _lines[i].Item!;
-            using (GraphicsPath path = MemoirIcons.Rounded(square, Px(4.5f)))
+            using (GraphicsPath path = MemoirIcons.Rounded(square, Zoom < 1 ? .2f * square.Width : Px(4.5f)))
             {
                 if (item.Done)
                 {
                     using (var fill = new SolidBrush(_palette.Accent)) g.FillPath(fill, path);
-                    using var tick = new Pen(_palette.OnAccent, Px(1.9f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                    using var tick = new Pen(_palette.OnAccent, Math.Max(1.2f, 1.9f * Zoom * DeviceDpi / 96f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
                     float u = box / 17f;
                     g.DrawLines(tick, [new PointF(square.X + 3.6f * u, square.Y + 8.1f * u), new PointF(square.X + 6.6f * u, square.Y + 11.1f * u), new PointF(square.X + 12 * u, square.Y + 4.7f * u)]);
                 }
-                else using (var edge = new Pen(_palette.Faint, 1.5f * DeviceDpi / 96f)) g.DrawPath(edge, path);
+                else using (var edge = new Pen(_palette.Faint, 1.5f * Zoom * DeviceDpi / 96f)) g.DrawPath(edge, path);
             }
             if (item.Id == _editing) continue;
             int spare = row.Height <= Px(RowHeight) ? Math.Max(0, (text.Height - Font.Height) / 2) : 0;

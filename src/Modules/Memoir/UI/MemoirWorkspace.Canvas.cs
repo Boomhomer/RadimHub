@@ -62,6 +62,7 @@ internal sealed partial class MemoirWorkspace
         page.Mode = mode;
         _canvas.AutoScrollPosition = Point.Empty;
         foreach (NoteBlock block in _blocks) block.Look = mode == PageMode.Page ? NoteLook.Page : NoteLook.Board;
+        foreach (NoteBlock block in _blocks) block.Zoom = Zoom;
         UpdatePageTitle();
         UpdateCommands();
         PlaceBlocks();
@@ -72,7 +73,7 @@ internal sealed partial class MemoirWorkspace
 
     private NoteBlock AddBlock(MemoirNote note, int index)
     {
-        var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid };
+        var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid, Zoom = Zoom };
         block.ApplyTheme(_dark);
         _session.Track(block);
         block.Changed += _ => { MarkDirty(_page); UpdateFormatBar(); };
@@ -92,6 +93,7 @@ internal sealed partial class MemoirWorkspace
             if (!(activated.Selected && activated.MenuButton.Focused)) ClearSelection();
         };
         block.Picked += TogglePicked;
+        block.ZoomWheel += WheelZoom;
         block.Grabbed += GrabSelection;
         block.Dragged += DragSelection;
         block.Released += _ => { _group.Clear(); UpdateSelectionBar(); };
@@ -122,7 +124,7 @@ internal sealed partial class MemoirWorkspace
             if (Flowing) { FlowBlocks(); return; }
             Point scroll = _canvas.AutoScrollPosition;
             foreach (NoteBlock block in _blocks)
-                block.SetBounds(Px(block.Note.X) + scroll.X, Px(block.Note.Y) + scroll.Y, Px(block.Note.Width), Px(block.Note.Height));
+                block.SetBounds(At(block.Note.X) + scroll.X, At(block.Note.Y) + scroll.Y, At(block.Note.Width), At(block.Note.Height));
             UpdateExtent();
         }
         finally { _placing = false; }
@@ -165,7 +167,7 @@ internal sealed partial class MemoirWorkspace
     {
         int right = _blocks.Select(block => block.Note.X + block.Note.Width).DefaultIfEmpty().Max();
         int bottom = _blocks.Select(block => block.Note.Y + block.Note.Height).DefaultIfEmpty().Max();
-        _canvas.AutoScrollMinSize = _blocks.Count == 0 ? Size.Empty : new(Px(right + 24), Px(bottom + 72));
+        _canvas.AutoScrollMinSize = _blocks.Count == 0 ? Size.Empty : new(At(right) + Px(24), At(bottom) + Px(72));
         _backdrop.Update();
     }
 
@@ -180,19 +182,22 @@ internal sealed partial class MemoirWorkspace
         // Only what the user changed: the rounding must not touch the rest.
         if (resized)
         {
-            note.Width = Math.Clamp(Logical(block.Width), MemoirDocument.MinWidth, MemoirDocument.MaxSize);
-            note.Height = Math.Clamp(Logical(block.Height), MemoirDocument.MinHeight, MemoirDocument.MaxSize);
+            // The edges lie on the grid, not the sizes; the smallest size has priority.
+            int Length(int device, int from, int current, int least) => device == At(current) ? current : device <= At(least) ? least
+                : Math.Clamp((_grid ? OnGrid(from + device / BoardScale) - from : OnBoard(device)), least, MemoirDocument.MaxSize);
+            note.Width = Length(block.Width, note.X, note.Width, MemoirDocument.MinWidth);
+            note.Height = Length(block.Height, note.Y, note.Height, MemoirDocument.MinHeight);
         }
         else
         {
-            note.X = Math.Clamp(Logical(block.Left - scroll.X), 0, MemoirDocument.MaxPosition);
-            note.Y = Math.Clamp(Logical(block.Top - scroll.Y), 0, MemoirDocument.MaxPosition);
+            note.X = Math.Clamp(Landed(block.Left - scroll.X, note.X), 0, MemoirDocument.MaxPosition);
+            note.Y = Math.Clamp(Landed(block.Top - scroll.Y, note.Y), 0, MemoirDocument.MaxPosition);
         }
         (int, int, int, int) after = (note.X, note.Y, note.Width, note.Height);
         MemoirPage page = _page!;
         bool Place((int, int, int, int) place) { (note.X, note.Y, note.Width, note.Height) = place; return page.Notes.Contains(note); }
         if (before != after) Record(note, () => Place(before), () => Place(after));
-        UpdateExtent();
+        PlaceBlocks(); // the rounded place may be a pixel away from where the mouse left the block
     }
 
     /// <summary>With the grid on, the moved corner or the resized edges stay on the grid of the board.</summary>
@@ -201,7 +206,7 @@ internal sealed partial class MemoirWorkspace
         if (!resizing && _group.Count > 0) return SnapSelection(bounds);
         if (!_grid) return bounds;
         Point scroll = _canvas.AutoScrollPosition;
-        int Snap(int device, int offset) => Px((int)Math.Round((device - offset) / DpiScale / GridStep) * GridStep) + offset;
+        int Snap(int device, int offset) => At(OnGrid((device - offset) / BoardScale)) + offset;
         return resizing
             ? Rectangle.FromLTRB(bounds.Left, bounds.Top, Snap(bounds.Right, scroll.X), Snap(bounds.Bottom, scroll.Y))
             : bounds with { X = Snap(bounds.X, scroll.X), Y = Snap(bounds.Y, scroll.Y) };
@@ -227,13 +232,13 @@ internal sealed partial class MemoirWorkspace
         Point scroll = _canvas.AutoScrollPosition;
         int size = Math.Max(1, Px(1.6f));
         using var dot = new SolidBrush(_palette.Dot);
-        for (int row = Math.Max(0, Logical(e.ClipRectangle.Top - scroll.Y) / GridStep); ; row++)
+        for (int row = Math.Max(0, OnBoard(e.ClipRectangle.Top - scroll.Y) / GridStep); ; row++)
         {
-            int y = Px(row * GridStep) + scroll.Y;
+            int y = At(row * GridStep) + scroll.Y;
             if (y > e.ClipRectangle.Bottom) break;
-            for (int column = Math.Max(0, Logical(e.ClipRectangle.Left - scroll.X) / GridStep); ; column++)
+            for (int column = Math.Max(0, OnBoard(e.ClipRectangle.Left - scroll.X) / GridStep); ; column++)
             {
-                int x = Px(column * GridStep) + scroll.X;
+                int x = At(column * GridStep) + scroll.X;
                 if (x > e.ClipRectangle.Right) break;
                 e.Graphics.FillRectangle(dot, x, y, size, size);
             }
@@ -267,7 +272,7 @@ internal sealed partial class MemoirWorkspace
         var note = new MemoirNote
         {
             Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
-            X = Math.Clamp(Logical(-scroll.X) + 24 + step, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(Logical(-scroll.Y) + 24 + step, 0, MemoirDocument.MaxPosition),
+            X = Math.Clamp(OnBoard(-scroll.X) + 24 + step, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(OnBoard(-scroll.Y) + 24 + step, 0, MemoirDocument.MaxPosition),
             Items = kind == NoteKind.Checklist ? [] : null,
             Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
         };
