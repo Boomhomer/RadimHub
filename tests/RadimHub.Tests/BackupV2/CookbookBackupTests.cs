@@ -166,6 +166,8 @@ internal static partial class BackupLab
             {
                 var recipe = new Recipe { Title = "Souběh", Ingredients = [new() { Name = "sůl" }], Steps = [new() { Text = "Osolit." }] };
                 if (store.SaveRecipe(recipe, out string? error)) written++; else failed = error;
+                // Without any pause the writer holds the file all the time and the copy may never get its turn within the limit.
+                Thread.Sleep(10);
             }
         });
         try

@@ -159,12 +159,12 @@ Editor je nově už v CB-B, protože bez importu by seznam neměl co zobrazit. I
 
 **Hotovo, když:**
 
-- [ ] Nová kuchařka se otevře prázdná, se šesti výchozími kolekcemi; smazaná kolekce se po restartu nevrátí.
-- [ ] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě opravy hodnot „na kus“ (§ 2).
-- [ ] Recept s fotografií a sekcemi jde vytvořit, upravit, smazat a po restartu zůstane správně.
-- [ ] Režim vaření provede celým receptem s přepočtenými porcemi.
-- [ ] Záloha Backup V2 a obnova do druhého profilu vrátí recepty i fotografie.
-- [ ] Vizuální kontrola je hotová.
+- [x] Nová kuchařka se otevře prázdná, se šesti výchozími kolekcemi; smazaná kolekce se po restartu nevrátí.
+- [x] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě opravy hodnot „na kus“ (§ 2).
+- [x] Recept s fotografií a sekcemi jde vytvořit, upravit, smazat a po restartu zůstane správně.
+- [x] Režim vaření provede celým receptem s přepočtenými porcemi.
+- [x] Záloha Backup V2 a obnova do druhého profilu vrátí recepty i fotografie.
+- [ ] Vizuální kontrola je hotová. (Na Windows hotová při 100 %; skutečné měřítko 150 % na Windows neověřeno.)
 
 Původní aplikace zůstává beze změny.
 
@@ -193,12 +193,43 @@ Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/projec
 - **CB-C hotovo:** fotografie (kopie JPEG do 2048 px a náhled do 480 px, výběr souborů nebo přetažení, hlavní fotografie, prohlížeč), správa kolekcí (název, popis, ikona, barva, pořadí), databáze surovin a nutriční hodnoty v detailu i u řádku suroviny v editoru. Zdroj hodnot se u suroviny volí ručně; surovina se stejným názvem se předvybere.
 - Vzhled CB-B schválil Radim 27. 12. 2026.
 - Testy CB-C: `--cookbook` 24 z 24 při 100 % (včetně snímků) a rozložení se snímky při 150 %, pod Wine. Oproti CB-B opravený řádek suroviny v nejmenším okně při 150 %, kde zmizel název.
-- Na skutečných Windows zatím nic neběželo.
 - Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
 - **CB-D naprogramováno (záloha a obnova):** `CookbookTransfer`. Do Backup V2 jde celá kuchařka i s fotografiemi jako jeden soubor, konzistentní snímek pořízený funkcí SQLite v soukromé dočasné složce. Obnova umí jen Nahradit. Příchozí databáze se předem ověří (verze, integrita, vazby, přesně očekávané tabulky); starší záloha bez Cookbooku zůstává platná. Kvůli požadavku Backup V2 na soukromou nadřazenou složku databáze přešla do `managed/library`. Když kuchařka zálohu zastaví, stránka záloh řekne proč, stejně jako u Heritage.
 - **CB-D naprogramováno (režim vaření):** tlačítko Vařit v detailu, jen u receptu s postupem. Jeden krok velkým písmem s tipem, suroviny přepočtené na porce zvolené v detailu, označení hotových kroků, šipky a Esc. Označení platí do zavření nebo úpravy receptu a recept nemění.
 - Testy CB-D pod Wine: čtyři testy zálohy (obnova do druhého profilu, návrat po chybě a oprava poškozené kuchařky, snímky během zápisů, odmítnutí cizí a poškozené databáze), režim vaření, rozložení při 100 i 150 % nově hlídá i překrývání tlačítek. Celkem prošlo 28 z 28 testů `--cookbook` a snímky. Zkušební kopie měla dočasně vypnutou kontrolu soukromých oprávnění složek, protože ji Wine neumí; ta se musí ověřit na Windows.
 - Ostatní zálohy pod Wine: Mastermind (`--mastermind-gs-storage`) prošel. Z `--settings-composition` prošlo 10 z 14 spuštěných testů, včetně registrace komponent a návratu po chybě. Čtyři neprošly: dva ověřují právě vypnutou kontrolu oprávnění, u Heritage nejde pod Wine zapsat katalog a test stránky Úložiště spadl na přesměrované složce. Patnáctý test sady (čekání nástupnické instance) neproběhl. `--archivist-backup` pod Wine nejde dokončit. Vše zopakovat na Windows.
 - Návrh na sloučení: PR 11 (koncept).
-- Zbývá: kontrola na skutečných Windows, rozhodnutí o kompletní regresi, dokumenty verzí při vydání.
-- Další krok: kontrola na Windows (Radim určí kdy), potom souhlas se sloučením a vydáním.
+- **Kontrola na Windows hotová 27. 12. 2026** (Windows 11, měřítko 100 %), viz níže.
+- Zbývá: skutečné měřítko 150 % na Windows, rozhodnutí o kompletní regresi, dokumenty verzí při vydání.
+- Další krok: souhlas Radima se sloučením a vydáním. Pro jiný počítač je potřeba nové sestavení.
+
+### Kontrola na Windows (27. 12. 2026)
+
+Do větve je začleněn `main` 608ca1b, bez konfliktů. Sestavení řešení: 0 chyb, 0 varování.
+
+| Sada | Výsledek |
+| --- | --- |
+| `--cookbook` | všech 32 testů prošlo na konečném kódu (sada spuštěná po částech) |
+| `--settings-composition` | 15 z 15 |
+| `--mastermind-gs-storage` | prošla; první běh s `TEMP` ve složce repozitáře skončil odmítnutým přístupem k souboru, s běžným `TEMP` prošla |
+| `--archivist-backup` | 2 z 2, nová prázdná složka mimo profil |
+| `--module-design`, `--branding` | 15 z 15 a 6 z 6 |
+| `--shell-ui` | 10 z 13; stejné tři testy padají i na `main` (nastavení a stav modulu, zalomení karet, klávesa Tab) |
+| `--radimnexus` | 50 z 51; neprošel test tažení záložky, samostatně pak prošel na větvi i na `main` |
+
+Sady sdílených částí běžely před opravami níže. Opravy mění jen soubory Cookbooku a jeho testy, proto se neopakovaly. Kompletní regrese podle zadání neběžela.
+
+**Ruční průchod v izolovaném profilu (prošel):** nová surovina a kolekce, recept s dlouhým českým názvem, fotografií, kolekcí a surovinou z databáze, změna porcí ze 4 na 6, celý režim vaření (tlačítka, šipky, Esc), zavření a nové otevření aplikace. Záloha samotného Cookbooku a obnova do druhého prázdného profilu: všechny tabulky včetně dat fotografie jsou shodné. Složka `managed` je v obou profilech soukromá (bez dědění, přístup jen SYSTEM a uživatel). Ovládání šlo přes zprávy oknu, ne skutečnou myší a klávesnicí. Ostrý profil zůstal beze změny. Průchod proběhl před poslední opravou posuvníku.
+
+**Opravené vady:**
+
+- Výběrová pole měla uříznutý spodní okraj a po změně hodnoty se kreslila jako položka seznamu.
+- Po přepnutí motivu se v seznamu receptů objevil zbytečný vodorovný posuvník.
+- `packages.lock.json` Cookbooku neobsahoval závislosti na Backup a Restore.
+- Testy posílaly klávesy oknu v popředí systému, takže mohly psát do jiné aplikace; teď míří do testovaného okna. Snímky se berou z okna testu, ne z obrazovky.
+- Test zálohy během zápisů jednou skončil chybou `database is locked`. Zapisoval bez pauzy, takže se kopie do limitu 5 s nedostala na řadu. Ve 12 opakováních se chyba nevrátila; test má nově mezi zápisy 10 ms a je asi třikrát rychlejší. Kód zálohy se neměnil.
+- Nové testy: rozložení při 150 %, výška a šířka výběrových polí, posuvník po změně motivu.
+
+**Vzhled:** světlý a tmavý motiv, 1280 × 860 a nejmenší okno na snímcích, maximalizované okno 2560 × 1440 v tmavém motivu, dlouhý název a česká diakritika v pořádku.
+
+**Omezení:** 150 % je na Windows jen napodobené v procesu (měřítko systému se neměnilo); rozložení prošlo, velikost písma takto posoudit nejde. Drobnost bez opravy: zkrácený dlouhý název v režimu vaření sedí o několik pixelů výš než tlačítko vedle něj.

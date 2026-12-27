@@ -160,7 +160,7 @@ internal static partial class CookbookTests
         Ok(store.SaveRecipe(SampleRecipe(saved.Id), out string? problem), problem);
         view.FoodPage.List.SelectedIndex = view.FoodPage.Shown.ToList().FindIndex(food => food.Id == saved.Id);
         view.FoodPage.List.Focus();
-        SendKeys.SendWait("{ENTER}");
+        Press(Keys.Enter);
         Settle(150);
         Check(view.Form is FoodEditor { Changed: false }, "Enter opens the item");
         string question = "";

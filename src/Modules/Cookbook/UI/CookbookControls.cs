@@ -342,7 +342,7 @@ internal sealed class PageBody : Panel, ICookbookSurface
     public void ApplyLook(CookbookLook look)
     {
         BackColor = look.Tokens.Canvas;
-        PanelScroll.ApplyTheme(this, look.Dark);
+        look.VerticalPage(this);
         foreach (Control child in Controls) look.Apply(child);
         Invalidate();
     }

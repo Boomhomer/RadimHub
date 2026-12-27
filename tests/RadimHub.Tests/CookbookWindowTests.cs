@@ -25,7 +25,11 @@ internal static partial class CookbookTests
         run("CB-B: layout – nothing leaves its page at common and minimum size with long names", WindowLayout);
         RegisterContent(run);
         run("CB-D: cooking mode – steps, marks, chosen servings, keyboard and the return to the detail", CookingMode);
-        if (screenshots is not null) run("CB-B: captures", () => Captures(screenshots));
+        run("CB-B: a change of the theme adds no horizontal scroll bar", ThemeScrollBars);
+        run("CB-B: layout – the same at the scale of 150 %", () => AtScale(1.5f, WindowLayout));
+        if (screenshots is null) return;
+        run("CB-B: captures", () => Captures(screenshots));
+        run("CB-B: captures at the scale of 150 %", () => AtScale(1.5f, () => Captures(screenshots)));
     }
 
     // ---- Session ---------------------------------------------------------------------------------------------------
@@ -34,6 +38,41 @@ internal static partial class CookbookTests
     private static T Named<T>(Control root, string name) where T : Control =>
         All(root).OfType<T>().FirstOrDefault(control => control.Name == name) ?? throw new InvalidOperationException("Missing control " + name);
     private static void Click(Control root, string name) { Named<Button>(root, name).PerformClick(); Application.DoEvents(); }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint GetFocus();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessageW(nint window, int message, nint key, nint data);
+
+    /// <summary>
+    /// Presses keys in the focused control of the tested window. SendKeys would write into the window in front of the whole
+    /// system, which is another application when the tests run in the background.
+    /// </summary>
+    private static void Press(params Keys[] keys)
+    {
+        foreach (Keys key in keys)
+        {
+            nint focused = GetFocus();
+            Check(focused != 0, "no focused control for " + key);
+            PostMessageW(focused, 0x0100, (nint)key, 1);
+            PostMessageW(focused, 0x0101, (nint)key, 1);
+            Application.DoEvents();
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint target, uint flags);
+
+    /// <summary>The DPI of the system replaced in this process; the native text of the inputs keeps its size.</summary>
+    private static void AtScale(float scale, Action test)
+    {
+        using var scaled = new RadimNexusTests.ScaledSystem(scale);
+        test();
+    }
+
+    /// <summary>The smallest window. A replaced DPI does not run the automatic scaling of the Shell, so its minimum is scaled here.</summary>
+    private static Size Smallest(Form form)
+    {
+        Size logical = new(840, 600), scaled = form.LogicalToDeviceUnits(logical);
+        return form.MinimumSize == logical ? scaled : form.MinimumSize;
+    }
 
     private static void Settle(int milliseconds = 60)
     {
@@ -332,10 +371,10 @@ internal static partial class CookbookTests
         Check(!Named<Button>(cooking, "CookingPrevious").Enabled && cooking.State == "Krok 1 z 3" && Named<Button>(cooking, "CookingDone").Focused, "start: " + cooking.State);
 
         // Forward without a mark, back by the keyboard, then finishing everything.
-        SendKeys.SendWait("{RIGHT}{RIGHT}");
+        Press(Keys.Right, Keys.Right);
         Settle();
         Check(cooking.Current == 2 && !Named<Button>(cooking, "CookingNext").Enabled && !cooking.Finished.Contains(true), "right arrow: " + cooking.Current);
-        SendKeys.SendWait("{LEFT}");
+        Press(Keys.Left);
         Settle();
         Same(1, cooking.Current, "left arrow");
         Click(cooking, "CookingDone");
@@ -344,7 +383,7 @@ internal static partial class CookbookTests
         Same(0, cooking.Current, "after the last step the skipped one");
 
         // Leaving and coming back continues; other servings are taken over.
-        SendKeys.SendWait("{ESC}");
+        Press(Keys.Escape);
         Settle();
         Check(!cooking.Visible && view.Document.Visible && Named<Button>(view, "CookbookCook").Focused && view.Document.Stepper.Value == 5, "back in the detail");
         Click(view.Document, "PortionsMore");
@@ -380,7 +419,7 @@ internal static partial class CookbookTests
         recipe.Ingredients.Add(new() { Quantity = 1234567.25, Unit = "polévkových lžic", Name = LongName, Note = LongName });
         Ok(store.SaveRecipe(recipe, out string? error), error);
         using var session = new Session(folder.Root);
-        foreach (Size size in new[] { new Size(1600, 1000), new Size(1280, 860), session.Form.MinimumSize })
+        foreach (Size size in new[] { session.Form.LogicalToDeviceUnits(new Size(1600, 1000)), session.Form.LogicalToDeviceUnits(new Size(1280, 860)), Smallest(session.Form), session.Form.MinimumSize }.Distinct())
         {
             session.Form.Size = size;
             Settle();
@@ -396,12 +435,17 @@ internal static partial class CookbookTests
                     foreach ((Control a, Control b) in shown.SelectMany((a, i) => shown.Skip(i + 1).Select(b => (a, b))))
                         Check(!a.Bounds.IntersectsWith(b.Bounds), $"{a.Name} {a.Bounds} covers {b.Name} {b.Bounds} ({state}, {size})");
                 }
+                foreach (ComboBox box in All(view).OfType<ComboBox>().Where(box => box.Visible))
+                    Check(box.Height == box.LogicalToDeviceUnits(ControlTokens.Height) && box.Bottom <= box.Parent!.ClientSize.Height, $"{box.Name} {box.Bounds} is cut ({state}, {size})");
                 foreach (PageBody page in All(view).OfType<PageBody>().Where(page => page.Visible)) Check(!page.HorizontalScroll.Visible, "horizontal scroll bar, " + state);
             }
             RecipeCard[] cards = [.. view.Grid.Cards];
             Check(cards.All(card => card.Right <= view.Grid.ClientSize.Width && card.Width >= 200) && !view.Grid.HorizontalScroll.Visible, "cards at " + size);
             Check(cards.SelectMany((a, i) => cards.Skip(i + 1).Select(b => (a, b))).All(pair => !pair.a.Bounds.IntersectsWith(pair.b.Bounds)), "cards overlap at " + size);
             Inside("list");
+            FluentTextBox search = Named<FluentTextBox>(view, "CookbookSearch");
+            Same(Math.Min(view.LogicalToDeviceUnits(220), (view.Width - view.LogicalToDeviceUnits(ModuleLayoutTokens.SidebarWidth + 48)) * 2 / 5), Named<ComboBox>(view, "CookbookTag").Width, "the tag box keeps an old width at " + size);
+            Check(search.Height == Named<ComboBox>(view, "CookbookTag").Height, "search and tags have different heights");
             view.OpenRecipe(recipe.Id);
             Settle();
             Inside("detail");
@@ -435,6 +479,34 @@ internal static partial class CookbookTests
             Inside("collection form");
             Click(view, "CookbookCancel");
             Navigate(view, "Všechny recepty");
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
+
+    private static void ThemeScrollBars()
+    {
+        using var folder = new Folder();
+        CookbookStore store = Seed(folder.Root);
+        Demo(store);
+        using var session = new Session(folder.Root);
+        CookbookWorkspace view = session.View;
+        session.Form.Size = new Size(1280, 860);
+        void None(string state)
+        {
+            Settle();
+            // The native style: HorizontalScroll.Visible stays false even when Windows shows the bar.
+            foreach (ScrollableControl page in All(view).OfType<ScrollableControl>().Where(page => page is PageBody or RecipeGrid && page.IsHandleCreated))
+                Check((GetWindowLongW(page.Handle, -16) & 0x100000) == 0, $"horizontal scroll bar in {page.Name}, {state}");
+        }
+        foreach (HubTheme theme in new[] { HubTheme.Light, HubTheme.Dark })
+        {
+            session.Form.SetTheme(theme);
+            None("list, " + theme);
+            view.OpenRecipe(view.Grid.Cards[0].Recipe.Id);
+            None("detail, " + theme);
+            Click(view, "CookbookBack");
+            None("back in the list, " + theme);
         }
     }
 
@@ -485,15 +557,20 @@ internal static partial class CookbookTests
         {
             session.Form.Activate();
             Settle(250);
-            Rectangle bounds = session.Form.RectangleToScreen(session.Form.ClientRectangle);
-            using var image = new Bitmap(bounds.Width, bounds.Height);
-            using (Graphics g = Graphics.FromImage(image)) g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            // The window draws itself, so a window of another application over it never gets into the picture.
+            using var image = new Bitmap(session.Form.ClientSize.Width, session.Form.ClientSize.Height);
+            using (Graphics g = Graphics.FromImage(image))
+            {
+                nint target = g.GetHdc();
+                try { Check(PrintWindow(session.Form.Handle, target, 3), "the window was not drawn"); }
+                finally { g.ReleaseHdc(target); }
+            }
             image.Save(Path.Combine(directory, name + scale + ".png"), ImageFormat.Png);
         }
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Form.SetTheme(theme);
-            foreach ((string size, Size window) in new[] { ("", session.Form.LogicalToDeviceUnits(new Size(1280, 860))), ("-small", session.Form.MinimumSize) })
+            foreach ((string size, Size window) in new[] { ("", session.Form.LogicalToDeviceUnits(new Size(1280, 860))), ("-small", Smallest(session.Form)) })
             {
                 session.Form.Size = window;
                 CookbookWorkspace view = session.View;

@@ -171,7 +171,7 @@ internal sealed class RecipeGrid : Panel, ICookbookSurface
     {
         _look = look;
         BackColor = look.Tokens.Canvas;
-        PanelScroll.ApplyTheme(this, look.Dark);
+        look.VerticalPage(this);
         _backdrop.ApplyTheme(look.Dark);
         foreach (RecipeCard card in _cards) card.ApplyLook(look);
         Invalidate();

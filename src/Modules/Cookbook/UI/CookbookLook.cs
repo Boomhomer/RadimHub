@@ -48,6 +48,7 @@ internal sealed record CookbookLook(bool Dark)
             case FluentTextBox or FluentComboBox:
                 control.BackColor = Tokens.Raised;
                 control.ForeColor = Tokens.Text;
+                if (control is FluentComboBox combo) Prepare(combo);
                 break;
             case CheckBox:
                 control.BackColor = control.Parent?.BackColor ?? Tokens.Panel;
@@ -59,7 +60,34 @@ internal sealed record CookbookLook(bool Dark)
         foreach (Control child in control.Controls) Apply(child);
     }
 
+    /// <summary>
+    /// The native combo box takes its height from its items and adds a frame of 6 pixels, so the default items make it higher
+    /// than the other inputs and its lower edge is cut.
+    /// </summary>
+    private static void Prepare(FluentComboBox combo)
+    {
+        int item = combo.LogicalToDeviceUnits(ControlTokens.Height) - 6;
+        if (combo.ItemHeight != item) combo.ItemHeight = item;
+        combo.SelectedIndexChanged -= Repaint;
+        combo.SelectedIndexChanged += Repaint;
+    }
+
+    // The native list paints a new choice over the drawn field, so the field is painted again.
+    private static void Repaint(object? sender, EventArgs e) => ((Control)sender!).Invalidate();
+
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(nint window, string? app, string? id);
+
+    [DllImport("user32.dll")] private static extern bool ShowScrollBar(nint window, int bar, bool show);
+
+    /// <summary>
+    /// The look of a page that scrolls only up and down. Windows turns on its horizontal bar with the change of the theme although
+    /// nothing is wider than the page, so it is hidden again.
+    /// </summary>
+    public void VerticalPage(ScrollableControl page)
+    {
+        PanelScroll.ApplyTheme(page, Dark);
+        if (page.IsHandleCreated && !page.HorizontalScroll.Visible) ShowScrollBar(page.Handle, 0, false);
+    }
 
     public void ScrollBars(Control control)
     {

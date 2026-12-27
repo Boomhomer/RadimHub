@@ -34,6 +34,11 @@
           "SQLitePCLRaw.core": "2.1.13"
         }
       },
+      "SharpZipLib": {
+        "type": "Transitive",
+        "resolved": "1.4.2",
+        "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
+      },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
         "resolved": "2.1.13",
@@ -61,6 +66,13 @@
           "SQLitePCLRaw.core": "2.1.13"
         }
       },
+      "radimhub.backup": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.Storage": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, 1.4.2]"
+        }
+      },
       "radimhub.contracts": {
         "type": "Project"
       },
@@ -75,6 +87,13 @@
         "dependencies": {
           "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
           "RadimHub.FileNaming": "[1.1.0, )"
+        }
+      },
+      "radimhub.restore": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.Backup": "[2.2.0, )",
+          "RadimHub.Storage": "[1.0.0, )"
         }
       },
       "radimhub.storage": {
