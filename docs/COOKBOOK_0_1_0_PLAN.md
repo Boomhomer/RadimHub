@@ -333,3 +333,6 @@ Doporučení bez změny kódu: soubory podle vzoru ukládat jako UTF-8 s BOM, im
 - Sloučení a vydání schválil Radim 27. 12. 2026. Vydání proti ověřenému kódu mění jen verzi, CHANGELOG a dokumenty.
 - Před vydáním znovu prošlo `--cookbook` s verzí 0.2.0, 40 z 40, a oba testy changelogů a stránky O aplikaci.
 - Kompletní regrese neběžela. Změna zasahuje jen Cookbook a jeho testy, sdílené části ani ostatní moduly nemění.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 27. 12. 2026 sestavením z `main` (4bda20b), soubory jsou podle SHA-256 shodné s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty, Cookbook se otevřel a stavový řádek ukazuje `Cookbook · v0.2.0`; ostrý profil zůstal beze změny. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- **Neověřeno:** skutečné měřítko 150 %.
+- **Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
