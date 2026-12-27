@@ -70,8 +70,8 @@ Plánování vaření, nákupní seznam ani minutky aplikace nemá. Dnešní pop
 
 ### Odloženo, nápady se uchovávají
 
-- **0.2.0:** import surovin z CSV se šablonou, druhá šablona detailu.
-- **Nápady bez zařazení:** načtení zálohy JSON z původní aplikace (formát `mycookbook_backup`, verze 1 až 3; rozbor je v historii tohoto souboru), větší výchozí sada surovin, nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
+- **0.2.0:** druhá šablona detailu. Import surovin z CSV Radim 27. 12. 2026 zrušil, nahrazují ho základní suroviny, viz níže.
+- **Nápady bez zařazení:** načtení zálohy JSON z původní aplikace (formát `mycookbook_backup`, verze 1 až 3; rozbor je v historii tohoto souboru), nákupní seznam z receptů, plánování vaření v Calendar, minutky v režimu vaření, sdílená složka dat pro dva počítače, tisk receptu, import receptu z webu.
 
 ### Nepřevádí se
 
@@ -234,3 +234,23 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 **Vzhled:** světlý a tmavý motiv, 1280 × 860 a nejmenší okno na snímcích, maximalizované okno 2560 × 1440 v tmavém motivu, dlouhý název a česká diakritika v pořádku.
 
 **Omezení:** 150 % je na Windows jen napodobené v procesu (měřítko systému se neměnilo); rozložení prošlo, velikost písma takto posoudit nejde. Drobnost bez opravy: zkrácený dlouhý název v režimu vaření sedí o několik pixelů výš než tlačítko vedle něj.
+
+## Základní suroviny (větev `claude/project-thread-1k25ha`)
+
+**Zadání (Radim, 27. 12. 2026):** „Zhodnoť databázi surovin a doplníme ji rovnou, CSV nebude pro suroviny.“ Práce v cloudovém vlákně, jen modul Cookbook, jeho testy a tento dokument. Sloučení a vydání mají vlastní souhlas.
+
+**Zhodnocení:** databáze surovin ve verzi 0.1.0 je funkční, ale prázdná. Původní aplikace měla jedinou položku.
+
+**Řešení:**
+
+- 543 surovin ve všech 28 kategoriích, s jinými názvy pro hledání: `Data/starter-foods.tsv`, přibalené v modulu. Syrové nebo suché zboží na 100 g, tekutiny na 100 ml (přepočet orientační hustotou), vejce a rohlík na kus. Kde zdroj hodnotu nemá, zůstává prázdná.
+- Doplní se jednou při prvním otevření Cookbooku. Vlastní surovina se stejným názvem má přednost a smazaná se nevrátí. Značka je `application_id` souboru; schéma zůstává 1 a verze 0.1.0 databázi dál otevře. Obnova zálohy pořízené před doplněním suroviny doplní znovu.
+- S takovým počtem by se v editoru receptu surovina špatně hledala, proto nabídka řadí nahoru ty, které se nejvíc podobají názvu na řádku („hladké mouky“ najde Hladkou mouku).
+
+**Zdroje hodnot:** Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, DOI 10.25826/Data20251217-134202-0, CC BY 4.0 (497 položek); Livsmedelsverket (2026), Livsmedelsdatabasen, CC BY 4.0 (13); USDA, volné dílo (zbytek). Převzato z balíčku npm `@thereforejs/foods` 0.0.3 a z USDA SR28. Energie je dopočtená koeficienty z nařízení EU 1169/2011, sůl jako sodík × 2,5, sacharidy bez vlákniny jako na českých obalech. Zdroj a kód je v poznámce každé suroviny. Uvedení zdrojů patří při vydání i do `CHANGELOG.md`.
+
+**Omezení:** jde o průměry, u balených výrobků má přednost etiketa. Lžíce, lžičky, hrnky a kusy (cibule, stroužek česneku) se do nutričních hodnot stále nezapočítají; převod na gramy je nápad, není schválený.
+
+**Testy 27. 12. 2026:** `--cookbook` 34 z 34 pod Wine, z toho čtyři nové. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Seznam surovin a nabídka v editoru zkontrolovány na snímcích v tmavém motivu. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
+
+**Další krok:** kontrola na Windows (sestavení, `--cookbook`, první otevření nad kopií stávající kuchařky, výběr suroviny v receptu), potom souhlas se sloučením a vydáním jako Cookbook 0.2.0.

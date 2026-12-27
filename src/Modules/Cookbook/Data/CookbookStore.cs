@@ -358,25 +358,54 @@ public sealed class CookbookStore
         if (string.IsNullOrWhiteSpace(food.Name)) { error = "Surovina musí mít název."; return false; }
         if (!Valid(food.Values)) { error = "Nutriční hodnoty nesmí být záporné."; return false; }
         long id = food.Id;
-        object?[] fields = [food.Name.Trim(), food.Category, (int)food.Basis, food.Note, food.Archived ? 1 : 0, .. food.Values.ToArray()];
-        if (!Write(connection =>
-        {
-            if (id == 0)
-                id = Insert(connection, """
-                    INSERT INTO food(name, category, basis, note, archived, calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt)
-                    VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                    """, fields);
-            else
-                Changed(Execute(connection, """
-                    UPDATE food SET name = $1, category = $2, basis = $3, note = $4, archived = $5, calories = $6, protein = $7, carbs = $8,
-                      sugars = $9, fat = $10, saturated_fat = $11, fiber = $12, salt = $13 WHERE id = $14
-                    """, [.. fields, id]), "Surovinu mezitím někdo smazal.");
-            Execute(connection, "DELETE FROM food_alias WHERE food_id = $1", id);
-            string[] aliases = CleanNames(food.Aliases);
-            for (int i = 0; i < aliases.Length; i++) Execute(connection, "INSERT INTO food_alias VALUES($1, $2, $3)", id, i, aliases[i]);
-        }, out error)) return false;
+        if (!Write(connection => id = WriteFood(connection, food), out error)) return false;
         food.Id = id;
         return true;
+    }
+
+    private static long WriteFood(SqliteConnection connection, FoodItem food)
+    {
+        long id = food.Id;
+        object?[] fields = [food.Name.Trim(), food.Category, (int)food.Basis, food.Note, food.Archived ? 1 : 0, .. food.Values.ToArray()];
+        if (id == 0)
+            id = Insert(connection, """
+                INSERT INTO food(name, category, basis, note, archived, calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt)
+                VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                """, fields);
+        else
+            Changed(Execute(connection, """
+                UPDATE food SET name = $1, category = $2, basis = $3, note = $4, archived = $5, calories = $6, protein = $7, carbs = $8,
+                  sugars = $9, fat = $10, saturated_fat = $11, fiber = $12, salt = $13 WHERE id = $14
+                """, [.. fields, id]), "Surovinu mezitím někdo smazal.");
+        Execute(connection, "DELETE FROM food_alias WHERE food_id = $1", id);
+        string[] aliases = CleanNames(food.Aliases);
+        for (int i = 0; i < aliases.Length; i++) Execute(connection, "INSERT INTO food_alias VALUES($1, $2, $3)", id, i, aliases[i]);
+        return id;
+    }
+
+    /// <summary>
+    /// Adds the starter foods once in the life of the cookbook. An own food of the same name stays as it is and the starter one
+    /// is left out. The mark is the application_id of the file, which 0.1.0 ignores, so the schema stays the same.
+    /// </summary>
+    public bool AddStarterFoods(out string? error)
+    {
+        error = null;
+        try
+        {
+            if (Read(connection => Scalar(connection, "PRAGMA application_id")) >= StarterFoods.Version) return true;
+        }
+        catch (IOException exception) { error = exception.Message; return false; }
+        return Write(connection =>
+        {
+            HashSet<string> own = [.. Query(connection, "SELECT name FROM food UNION SELECT name FROM food_alias", row => RecipeSearch.Fold(row.GetString(0).Trim()))];
+            foreach (FoodItem food in StarterFoods.Read())
+            {
+                if (own.Contains(RecipeSearch.Fold(food.Name))) continue;
+                food.Aliases.RemoveAll(alias => own.Contains(RecipeSearch.Fold(alias)));
+                WriteFood(connection, food);
+            }
+            Execute(connection, $"PRAGMA application_id = {StarterFoods.Version}");
+        }, out error);
     }
 
     /// <summary>In how many recipes the item is used, for the question before deleting it.</summary>

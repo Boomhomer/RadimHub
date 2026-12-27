@@ -11,6 +11,7 @@ internal static partial class CookbookTests
     {
         run("CB-C: photos – a reduced copy is stored, the original stays, unusable files are named, main photo, removal and viewer", WindowPhotos);
         run("CB-C: food items – form, search, category, archive, wrong values and delete with its use", WindowFoods);
+        run("CB 0.2: starter foods – shown on the first opening and offered to an ingredient by its name", WindowStarterFoods);
         run("CB-C: collections – create, order, rename, icon and colour, delete keeps the recipes, nothing returns after a restart", WindowCollections);
         run("CB-C: nutrition – linking by name, own values, coverage and columns of the detail", WindowNutrition);
     }
@@ -256,6 +257,36 @@ internal static partial class CookbookTests
         Ok(store.DeleteFood(rice.Id, out error), error);
         view.OpenRecipe(recipe.Id);
         Same(1, view.Document.Nutrition!.IncludedCount, "after the food item is gone");
+    }
+
+    private static void WindowStarterFoods()
+    {
+        using var folder = new Folder();
+        CookbookStore store = Seed(folder.Root);
+        Recipe recipe = new() { Title = "Palačinky", Servings = 4, Ingredients = [new() { Quantity = 250, Unit = "g", Name = "hladké mouky" }, new() { Quantity = 2, Name = "vejce" }] };
+        Ok(store.SaveRecipe(recipe, out string? error), error);
+        using var session = new Session(folder.Root, starterFoods: true);
+        CookbookWorkspace view = session.View;
+        Navigate(view, "Databáze surovin");
+        Same(543, view.FoodPage.Shown.Count, "food items");
+        view.OpenRecipe(recipe.Id);
+        Click(view, "CookbookEdit");
+        IngredientRow[] rows = [.. Named<RowList>(view.Editor!, "Ingredients").Rows.OfType<IngredientRow>()];
+        foreach (IngredientRow row in rows)
+        {
+            Click(row, "IngredientNutrition");
+            Named<ComboBox>(row, "IngredientSource").SelectedIndex = (int)NutritionSource.Food;
+        }
+        ComboBox flour = Named<ComboBox>(rows[0], "IngredientFood"), egg = Named<ComboBox>(rows[1], "IngredientFood");
+        Check(flour.SelectedItem is null && flour.Items[0] is FoodItem { Name: "Hladká mouka" }, "the nearest food comes first");
+        flour.SelectedIndex = 0;
+        Named<TextBox>(rows[0], "IngredientName").Text = "polohrubé mouky";
+        // Checked before the open list follows the mouse, which may lie over it.
+        flour.DroppedDown = true;
+        Check(flour.Items[0] is FoodItem { Name: "Polohrubá mouka" } && flour.SelectedItem is FoodItem { Name: "Hladká mouka" }, "a new order keeps the choice");
+        flour.DroppedDown = false;
+        Same("Vejce", (egg.SelectedItem as FoodItem)?.Name, "the same name is chosen");
+        Same("Započítá se 136 kcal.", Named<Label>(rows[1], "IngredientResult").Text, "eggs by the piece");
     }
 
     /// <summary>Made-up photos, food items and nutrition for the pictures.</summary>

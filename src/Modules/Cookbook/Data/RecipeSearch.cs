@@ -21,6 +21,24 @@ public static class RecipeSearch
         return wanted.Length == 0 ? null : foods.FirstOrDefault(food => food.Aliases.Prepend(food.Name).Any(item => Fold(item) == wanted));
     }
 
+    /// <summary>
+    /// All items, those that share the most words with the ingredient first and otherwise in their order. Only the beginning of
+    /// a word is compared, so "hladké mouky" finds "Hladká mouka".
+    /// </summary>
+    public static IReadOnlyList<FoodItem> Nearest(IReadOnlyList<FoodItem> foods, string name)
+    {
+        string[] wanted = [.. Words(name).Where(word => word.Length > 2).Select(word => word[..Math.Min(4, word.Length)]).Distinct()];
+        if (wanted.Length == 0) return foods;
+        int Score(FoodItem food) => food.Aliases.Prepend(food.Name).Max(text =>
+        {
+            string[] words = Words(text);
+            return wanted.Count(start => words.Any(word => word.StartsWith(start, StringComparison.Ordinal)));
+        });
+        return [.. foods.OrderByDescending(Score)];
+    }
+
+    private static string[] Words(string text) => Fold(text).Split([' ', ',', '(', ')', '-', '/'], StringSplitOptions.RemoveEmptyEntries);
+
     private static bool Matches(IEnumerable<string> texts, string query)
     {
         string[] words = Fold(query).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

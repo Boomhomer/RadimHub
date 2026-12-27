@@ -16,6 +16,9 @@ public sealed class CookbookModule(Func<IDisposable>? enterWriter = null) : IMod
 
     public ModuleInfo Info { get; } = new(Id, Id, "Recepty, suroviny a režim vaření.", "🍲", ComponentVersion.Of(typeof(CookbookModule)), ModuleApi.Version);
 
+    /// <summary>Tests that count their own foods turn the starter foods off.</summary>
+    internal bool StarterFoods { get; init; } = true;
+
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
     internal CookbookWorkspace? Workspace => _screen;
 
@@ -23,7 +26,7 @@ public sealed class CookbookModule(Func<IDisposable>? enterWriter = null) : IMod
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _screen = new CookbookWorkspace(context.DataDirectory, enterWriter) { Enabled = !_frozen };
+        _screen = new CookbookWorkspace(context.DataDirectory, enterWriter, StarterFoods) { Enabled = !_frozen };
         _screen.ApplyTheme(_theme == HubTheme.Dark);
     }
 

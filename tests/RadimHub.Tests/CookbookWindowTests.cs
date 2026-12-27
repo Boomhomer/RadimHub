@@ -86,12 +86,13 @@ internal static partial class CookbookTests
         private readonly TaskService _tasks = new();
         private readonly RozcestnikModule _links;
         private readonly ModuleHost _host;
-        internal CookbookModule Module { get; } = new();
+        internal CookbookModule Module { get; }
         internal MainForm Form { get; }
         internal CookbookWorkspace View => Module.Workspace!;
 
-        internal Session(string root, Size? size = null, bool open = true)
+        internal Session(string root, Size? size = null, bool open = true, bool starterFoods = false)
         {
+            Module = new() { StarterFoods = starterFoods };
             string links = Path.Combine(root, "links.json");
             if (!File.Exists(links)) RozcestnikIntegrationTests.CreateFile(links);
             _links = new RozcestnikModule(links);

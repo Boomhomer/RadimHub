@@ -53,7 +53,7 @@ internal sealed class CookbookWorkspace : UserControl
     /// <summary>One view in the sidebar.</summary>
     private sealed record Filter(string Title, Func<RecipeSummary, bool> Matches, long Collection = 0, Place Place = Place.Recipes);
 
-    internal CookbookWorkspace(string dataDirectory, Func<IDisposable>? enterWriter)
+    internal CookbookWorkspace(string dataDirectory, Func<IDisposable>? enterWriter, bool starterFoods)
     {
         Name = "CookbookWorkspace";
         AutoScaleMode = AutoScaleMode.None;
@@ -97,6 +97,8 @@ internal sealed class CookbookWorkspace : UserControl
         _cancel.Click += (_, _) => Back();
 
         bool opened = _store.Open(out string? error);
+        // A failure only postpones them to the next opening.
+        if (opened && starterFoods) _store.AddStarterFoods(out _);
         LoadFoods();
         LoadRecipes();
         LoadCollections();
