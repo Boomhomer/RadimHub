@@ -144,6 +144,8 @@ Opravené chyby, všechny v `src/Modules/ArchiveTool/UI`:
 
 **Kandidát:** `artifacts/candidates/singularity/app/RadimHub.Shell.exe`, data vedle v `data`, vzorky ve `vzorky`. Titulek uvádí Mastermind, protože sestavení používá stejný přepínač jako kandidát Memoiru; ukazuje ještě verzi 1.0.1, vznikl před vydáním. Snímky zkoušek jsou v `artifacts/singularity-110/ui/snimky`. Git nic z toho nepřenáší.
 
+**Sestavení k vydání:** `artifacts/current` sestaveno 27. 12. 2026 z `main` (0919bfb). Před vydáním prošla sada `--singularity` 17 ze 17. Sestavení spuštěno nad izolovanými prázdnými daty: Singularity se otevře a stavový řádek ukazuje verzi 1.1.0. Plná regrese nespuštěna podle zadání.
+
 **Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
 
 ### Zadání kontroly na Windows
