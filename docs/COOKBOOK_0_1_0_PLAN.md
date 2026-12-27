@@ -266,9 +266,9 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 
 **Omezení:** jde o průměry, u balených výrobků má přednost etiketa. Hrst, špetka, svazek nebo balení se nepočítají.
 
-**Testy 27. 12. 2026:** `--cookbook` 40 z 40 pod Wine, z toho deset nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
+**Testy 27. 12. 2026:** `--cookbook` 40 z 40 pod Wine, z toho deset nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. Na Windows ověřeno 27. 12. 2026, viz Kontrola 0.2.0 na Windows.
 
-**Další krok:** kontrola na Windows (sestavení, `--cookbook`, první otevření a převod nad kopií stávající kuchařky, obnova zálohy z 0.1.0, výběr suroviny v receptu), potom souhlas se sloučením a vydáním jako Cookbook 0.2.0.
+**Další krok:** souhlas Radima se sloučením a vydáním jako Cookbook 0.2.0. Kontrola na Windows je hotová, viz níže.
 
 ## Import receptů z CSV (součást 0.2.0)
 
@@ -289,3 +289,41 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 - **Kolekce** se přiřadí podle názvu, neznámá se jen ohlásí. Fotografie v CSV nejsou, přidají se v aplikaci.
 - **Testy:** vzorový soubor, uvozovky a středníky v textu, zlomky, neznámá surovina a kolekce, chybný řádek, stejný název, selhání zápisu, nic se neuloží napůl; vzhled náhledu v obou motivech. Kontrola na Windows.
 - Vyplněné soubory se soukromými recepty nepatří do tohoto veřejného repozitáře.
+
+## Kontrola 0.2.0 na Windows (27. 12. 2026)
+
+Windows 11, měřítko 100 %. Do větve je začleněn `main` 2a4f443 (Memoir 0.3.0), bez konfliktů. Sestavení řešení: 0 chyb, 0 varování. **V kódu nebylo potřeba nic opravit.**
+
+| Sada | Výsledek |
+| --- | --- |
+| `--cookbook` | 40 z 40 a k tomu oba testy snímků (100 a 150 %); spuštěno po částech |
+| `--radimnexus` | 50 z 51; test tažení záložky (`Click after a cancelled drag did not activate`) selhal i samostatně a stejně selhává na `main`, větev tento kód nemění |
+
+Kompletní regrese podle zadání neběžela.
+
+**Ruční průchod v izolovaných profilech (prošel).** V ostrém profilu Cookbook ještě nebyl otevřený, takže stávající kuchařka ke zkopírování neexistuje. Zkušební vznikla ve vydaném Cookbooku 0.1.0: tři recepty, vlastní kolekce, dvě vlastní suroviny a fotografie. Převod proběhl nad její kopií.
+
+- **Převod na schéma 2:** všechny řádky původních tabulek včetně fotografie zůstaly beze změny. Vlastní Máslo má přednost před základním. Nadpis: „544 surovin · verze databáze 1“.
+- **Zálohy:** záloha z 0.1.0 obnovena do prázdného profilu, suroviny se doplnily. Nová záloha obnovena do dalšího profilu, všechny tabulky jsou shodné.
+- **Recept:** „1 1/2 hrnku“ Hladké mouky se započítá jako 188 g, surovina je v nabídce první. Při změně ze 4 na 6 porcí vyjde 2 1/4 hrnku. Režim vaření prošel celý.
+- **Základní suroviny:** po restartu úprava zůstala a smazaná se nevrátila.
+- **Import:** ukázkový recept má 4 porce a 424 kcal na porci. Při druhém načtení není zaškrtnutý a bez výběru se nic neuloží.
+
+**Excel:** přiložený ukázkový soubor je UTF-8 bez značky BOM a Excel v něm ukáže rozbitou diakritiku.
+
+| Soubor | Uložení v Excelu | Import |
+| --- | --- | --- |
+| bez BOM | běžné uložení CSV | v pořádku |
+| bez BOM | jako CSV UTF-8 | odmítnut, chybí sloupce; rozbité znaky se uložily natrvalo |
+| s BOM | běžné uložení, CSV UTF-8 i CSV | v pořádku, diakritika je správně i v Excelu |
+
+Doporučení bez změny kódu: soubory podle vzoru ukládat jako UTF-8 s BOM, import ho umí.
+
+**Vzhled:** náhled importu a úprava suroviny ve světlém a tmavém motivu, běžné, nejmenší a maximalizované okno (2560 × 1440), bez vad.
+
+**Omezení:**
+
+- 150 % je jen napodobené v procesu. Rozložení drží, ale popisky jsou na snímcích dole oříznuté, protože `Font.Height` tam vrací výšku pro 100 % (16 px místo 25 px). Skutečné měřítko 150 % zůstává neověřené.
+- Aplikaci ovládal program nad skutečným Shellem, ne myš a klávesnice. Excel se ovládal přes COM.
+
+**Pro jiný počítač:** je potřeba nové sestavení.
