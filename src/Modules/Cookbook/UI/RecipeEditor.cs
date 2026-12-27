@@ -282,13 +282,13 @@ internal sealed class IngredientRow : EditorRow
     private FluentComboBox? _source, _food;
     private NutritionInputs? _values;
     private Label? _result;
-    private bool _open;
+    private bool _open, _filling;
     private CookbookLook _look = new(true);
 
     public IngredientRow(Ingredient ingredient, IReadOnlyList<FoodItem> foods)
     {
         (_original, _foods) = (ingredient, foods);
-        _quantity.Text = ingredient.Quantity is { } quantity ? Portions.EditNumber(quantity) : ingredient.QuantityText;
+        _quantity.Text = ingredient.Amount is { } amount ? Portions.EditQuantity(amount, ingredient.Unit) : ingredient.QuantityText;
         _unit.Text = ingredient.Unit;
         _name.Text = ingredient.Name;
         _note.Text = ingredient.Note;
@@ -317,7 +317,7 @@ internal sealed class IngredientRow : EditorRow
 
     public Ingredient Read(string section)
     {
-        bool number = Portions.TryParseNumber(_quantity.Text, out double quantity);
+        bool number = Portions.TryParseQuantity(_quantity.Text, out double quantity);
         return new Ingredient
         {
             Section = section, Quantity = number ? quantity : null, QuantityText = number ? "" : _quantity.Text.Trim(), Unit = _unit.Text.Trim(),
@@ -345,8 +345,7 @@ internal sealed class IngredientRow : EditorRow
         _food = FormPage.Combo("IngredientFood", "Surovina z databáze");
         _food.DisplayMember = nameof(FoodItem.Name);
         _food.MaxDropDownItems = 14;
-        // An archived item stays only where it is already used.
-        _food.Items.AddRange([.. _foods.Where(food => !food.Archived || food.Id == _original.FoodId)]);
+        FillFoods();
         _food.SelectedItem = _foods.FirstOrDefault(food => food.Id == _original.FoodId);
         _values = new NutritionInputs(_original.ManualBasis, _original.ManualValues);
         _result = new Label { Name = "IngredientResult", UseMnemonic = false, Font = new("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft };
@@ -362,8 +361,25 @@ internal sealed class IngredientRow : EditorRow
             _nutrition.Marked = Source != NutritionSource.None;
             ShowNutrition();
         };
-        _food.SelectedIndexChanged += (_, _) => Explain();
+        _food.SelectedIndexChanged += (_, _) => { if (!_filling) Explain(); };
+        _food.DropDown += (_, _) => FillFoods();
         _values.Changed += Explain;
+    }
+
+    /// <summary>Offers the foods nearest to the name of the ingredient first and keeps the chosen one.</summary>
+    private void FillFoods()
+    {
+        // An archived item stays only where it is already used.
+        FoodItem[] offered = [.. RecipeSearch.Nearest([.. _foods.Where(food => !food.Archived || food.Id == _original.FoodId)], _name.Text)];
+        if (_food!.Items.Cast<FoodItem>().SequenceEqual(offered)) return;
+        object? selected = _food.SelectedItem;
+        _filling = true;
+        _food.BeginUpdate();
+        _food.Items.Clear();
+        _food.Items.AddRange(offered);
+        _food.SelectedItem = selected;
+        _food.EndUpdate();
+        _filling = false;
     }
 
     private void ShowNutrition()
@@ -386,7 +402,7 @@ internal sealed class IngredientRow : EditorRow
             NutritionSource.Food when _food!.Items.Count == 0 => "Databáze surovin je zatím prázdná.",
             NutritionSource.Food when FoodId is null => "Vyberte surovinu.",
             _ when counted.Reason is { } reason => reason,
-            _ => "Započítá se" + (counted.Values.Calories is { } calories ? " " + Portions.FormatNumber(Math.Round(calories)) + " kcal." : ".")
+            _ => "Započítá se" + (counted.Converted is { } converted ? " jako " + converted + (counted.Values.Calories is null ? "" : ",") : "") + (counted.Values.Calories is { } calories ? " " + Portions.FormatNumber(Math.Round(calories)) + " kcal." : ".")
         };
     }
 

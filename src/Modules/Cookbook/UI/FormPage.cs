@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using RadimHub.Controls;
 using RadimHub.Modules.Cookbook.Data;
 
@@ -45,6 +46,6 @@ internal abstract class FormPage : Panel, ICookbookSurface
     internal static FluentComboBox Combo(string name, string label) =>
         new() { Name = name, AccessibleName = label, DropDownStyle = ComboBoxStyle.DropDownList, Font = new("Segoe UI", 10) };
 
-    /// <summary>Names separated by commas or semicolons.</summary>
-    protected static List<string> Names(string text) => [.. text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    /// <summary>Names separated by commas or semicolons; a decimal comma as in "mléko 1,5 %" stays.</summary>
+    protected static List<string> Names(string text) => [.. Regex.Split(text, "(?<![0-9]),|,(?![0-9])|;").Select(name => name.Trim()).Where(name => name.Length > 0)];
 }

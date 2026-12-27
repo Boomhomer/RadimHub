@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**27. 12. 2026 · [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md)**
+- **Cookbook (`RadimHub.Cookbook`)** 0.1.0 → **0.2.0** (MINOR: 543 základních surovin s vlastní verzí seznamu, americké míry a zlomky, import receptů z CSV). Schéma databáze 1 → 2, převod při prvním otevření je jednosměrný; zálohy z 0.1.0 jdou obnovit. Ostatní komponenty se nemění.
+
 **27. 12. 2026 · [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md)**
 - **Memoir (`RadimHub.Memoir`)** 0.2.1 → **0.3.0** (MINOR: přidávání přímo ve stromu a prázdný Memoir, Hotové dolů a Začít znovu v checklistu, výběr více poznámek, zoom nástěnky). Formáty dat a záloh ani ostatní komponenty se nemění.
 

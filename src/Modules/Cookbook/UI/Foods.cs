@@ -63,6 +63,7 @@ internal sealed class FoodEditor : FormPage
     private readonly FluentComboBox _category = Combo("FoodCategory", "Kategorie");
     private readonly TextArea _note = new("FoodNote", "Poznámka", 2);
     private readonly NutritionInputs _nutrition;
+    private readonly FluentTextBox _cup = Box("FoodCup", "Hrnek 240 ml váží (g)", 12), _piece = Box("FoodPiece", "Jeden kus váží (g)", 12);
     private readonly FluentCheckBox _archived = new() { Name = "FoodArchived", Text = "Archivovat, nenabízet do nových receptů", UseMnemonic = false, AutoEllipsis = true, Font = new("Segoe UI", 9.5f) };
 
     public FoodEditor(FoodItem food)
@@ -79,16 +80,20 @@ internal sealed class FoodEditor : FormPage
         _aliases.Text = string.Join(", ", food.Aliases);
         _note.Value = food.Note;
         _archived.Checked = food.Archived;
+        _cup.Text = Portions.EditNumber(food.Weights.Cup);
+        _piece.Text = Portions.EditNumber(food.Weights.Piece);
+        foreach (FluentTextBox box in new[] { _cup, _piece }) box.TextChanged += (_, _) => box.InvalidInput = false;
         Show(new FormSection("Základ", new Field("Název", _name), new FieldGrid(240, new Field("Kategorie", _category), new Field("Jiné názvy", _aliases)),
                 new Field("Poznámka", _note), _archived),
-            new FormSection("Nutriční hodnoty", _nutrition));
+            new FormSection("Nutriční hodnoty", _nutrition),
+            new FormSection("Přepočet hrnků, lžic a kusů", new FieldGrid(240, new Field(_cup.AccessibleName!, _cup), new Field(_piece.AccessibleName!, _piece))));
     }
 
     public override string Heading => _original.Id == 0 ? "Nová surovina" : "Úprava suroviny";
     public override string Question => "Surovina má neuložené změny. Uložit je?";
     public override bool CanDelete => _original.Id != 0;
     public FoodItem Food => _original;
-    protected override string State => string.Join('\u001f', _name.Text, _aliases.Text, _category.SelectedIndex, _note.Value, _archived.Checked, _nutrition.State);
+    protected override string State => string.Join('\u001f', _name.Text, _aliases.Text, _category.SelectedIndex, _note.Value, _archived.Checked, _nutrition.State, _cup.Text, _piece.Text);
     public override void FocusFirst() => _name.Focus();
 
     public override string? Save(CookbookStore store)
@@ -105,13 +110,26 @@ internal sealed class FoodEditor : FormPage
             wrong.Focus();
             return wrong.AccessibleName + ": napište nezáporné číslo, nebo nechte prázdné.";
         }
+        double? cup = Weight(_cup), piece = Weight(_piece);
+        if (new[] { _cup, _piece }.FirstOrDefault(box => box.InvalidInput) is { } weight)
+        {
+            weight.Focus();
+            return weight.AccessibleName + ": napište číslo větší než nula, nebo nechte prázdné.";
+        }
         var food = new FoodItem
         {
             Id = _original.Id, Name = _name.Text.Trim(), Aliases = Names(_aliases.Text), Note = _note.Value.Trim(), Archived = _archived.Checked,
             Category = _category.SelectedIndex == 0 ? "" : CookbookCatalog.FoodCategories[_category.SelectedIndex - 1].Key,
-            Basis = _nutrition.Basis, Values = _nutrition.Values
+            Basis = _nutrition.Basis, Values = _nutrition.Values, Weights = new(cup, piece)
         };
         return store.SaveFood(food, out string? error) ? null : error;
+    }
+
+    private static double? Weight(FluentTextBox box)
+    {
+        if (Portions.TryParseNumber(box.Text, out double grams) && grams > 0) return grams;
+        box.InvalidInput = box.Text.Trim().Length > 0;
+        return null;
     }
 }
 

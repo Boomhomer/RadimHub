@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- Každé obnovení balíčků zapíše i graf win-x64, takže build ani IDE nemění lock soubor. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <EmbeddedResource Include="Data/starter-foods.tsv" LogicalName="RadimHub.Cookbook.StarterFoods" />
     <ProjectReference Include="../../RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.Backup/RadimHub.Backup.csproj" />

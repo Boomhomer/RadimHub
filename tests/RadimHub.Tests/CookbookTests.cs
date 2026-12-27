@@ -13,14 +13,20 @@ internal static partial class CookbookTests
         run("CB-A: portions – control examples of the original app, text quantities stay, rounding", PortionExamples);
         run("CB-A: nutrition – control examples of the original app, totals, per serving, per 100 g and coverage", NutritionExamples);
         run("CB-A: nutrition – values per piece count only without a unit or with ks", NutritionPieces);
+        run("CB-A: nutrition – cups, spoons, fractions and pieces convert through the weight of the food", KitchenMeasures);
         run("CB-A: store – a new cookbook has six collections and a deleted one never returns", DefaultCollections);
         run("CB-A: store – a whole recipe survives a restart, an edit replaces it, delete removes everything", RecipeRoundTrip);
         run("CB-A: store – photos: one primary, order, replacement and removal", Photos);
         run("CB-A: store – collections and food items: edit, order, archive, delete keeps recipes", CollectionsAndFoods);
         run("CB-A: store – damaged, foreign and newer files block the store and stay unchanged", BlockedFiles);
+        run("CB-A: store – version 1 is upgraded once and its backups stay readable", UpgradeFromVersion1);
         run("CB-A: store – a failed write or a running restore changes nothing, the next write succeeds", FailedWrites);
         run("CB-A: store – an interrupted write is rolled back on the next start", InterruptedWrite);
         run("CB-A: 20 recipes, 40 food items and 10 photos – list, search and one file on disk", SampleCookbook);
+        run("CB 0.2: starter foods – complete, consistent and unambiguous", StarterFoodData);
+        run("CB 0.2: starter foods – added once, own foods stay, deleted ones never return", StarterFoodSeeding);
+        run("CB 0.2: starter foods – a new version adds and updates, changed and deleted foods stay", StarterFoodUpdate);
+        run("CB 0.2: food items nearest to the ingredient come first", NearestFoods);
         BackupLab.RegisterCookbook(run);
         RegisterWindow(run, screenshots);
     }
@@ -58,7 +64,7 @@ internal static partial class CookbookTests
         Same("300 g mouky", new Portions(4, 6).Format(Line(200, "g", "mouky")), "one and a half");
         Same("125 g hladké mouky, prosáté", new Portions(4, 2).Format(Line(250, "g", "hladké mouky", "prosáté")), "note");
         Same("sůl podle chuti", new Portions(4, 2).Format(new Ingredient { Name = "sůl podle chuti" }), "free text");
-        Same("1/2 lžičky soli", new Portions(4, 2).Format(new Ingredient { QuantityText = "1/2", Unit = "lžičky", Name = "soli" }), "text quantity");
+        Same("1/4 lžičky soli", new Portions(4, 2).Format(new Ingredient { QuantityText = "1/2", Unit = "lžičky", Name = "soli" }), "text quantity");
         Same("250 g mouky", new Portions(0, 2).Format(Line(250, "g", "mouky")), "recipe without servings");
         Same("250 g mouky", Portions.Unscaled.Format(Line(250, "g", "mouky")), "unscaled");
         Same("prosáté", Portions.Unscaled.Format(Line(null, "", "", "prosáté")), "note only");
@@ -122,6 +128,41 @@ internal static partial class CookbookTests
         Same(new NutritionValues(150, 12), Nutrition([Linked(2, "ks", 1)], foods: egg).Total, "2 ks");
         Same(150, Nutrition([Linked(2, "", 1)], foods: egg).Total.Calories, "2");
         Same(0, Nutrition([Linked(200, "g", 1)], foods: egg).IncludedCount, "200 g is not 200 pieces");
+    }
+
+    private static void KitchenMeasures()
+    {
+        FoodItem flour = Food(1, NutritionBasis.Per100Grams, 400), milk = Food(1, NutritionBasis.Per100Milliliters, 50), egg = Food(1, NutritionBasis.PerPiece, 70);
+        (flour.Weights, egg.Weights) = (new(120, 60), new(null, 50));
+        void Counts(double calories, string? converted, double quantity, string unit, FoodItem food)
+        {
+            IngredientNutrition result = Nutrition([Linked(quantity, unit, 1)], foods: food).Ingredients[0];
+            Check(result.Included && Math.Abs(result.Values.Calories!.Value - calories) < 0.001, $"{quantity} {unit}: {result.Values.Calories} {result.Reason}");
+            Same(converted, result.Converted, quantity + " " + unit);
+        }
+        foreach (string cup in new[] { "hrnek", "Hrnky", "hrnků", "hrníčku", "šálek", "cups" }) Counts(960, "240 g", 2, cup, flour);
+        foreach (string spoon in new[] { "lžíce", "lžic", "polévková lžíce", "PL", "tbsp." }) Counts(30, "7,5 g", 1, spoon, flour);
+        foreach (string spoon in new[] { "lžička", "lžiček", "čajové lžičky", "čl", "tsp" }) Counts(20, "5 g", 2, spoon, flour);
+        Counts(240, "60 g", 1, "", flour);
+        Counts(240, "60 g", 1, "stroužek", flour);
+        Counts(400, null, 10, "dkg", flour);
+        Counts(400, "100 g", 200, "ml", flour);
+        Counts(1814.4, "454 g", 1, "lb", flour);
+        Counts(120, "240 ml", 1, "hrnek", milk);
+        Counts(5, null, 1, "cl", milk);
+        Counts(140, "2 ks", 100, "g", egg);
+        Counts(140, null, 2, "ks", egg);
+        string? Reason(string unit, FoodItem food) => Nutrition([Linked(1, unit, 1)], foods: food).Ingredients[0].Reason;
+        Check(Reason("lžíce", egg)!.EndsWith("hrnku.", StringComparison.Ordinal) && Reason("ks", milk)!.EndsWith("kusu.", StringComparison.Ordinal) &&
+            Reason("g", milk)!.EndsWith("hrnku.", StringComparison.Ordinal) && Reason("hrst", flour) is { Length: > 0 }, "an unknown weight was guessed");
+
+        foreach ((string text, double value) in new[] { ("1/2", 0.5), ("1 1/2", 1.5), ("1½", 1.5), ("¼", 0.25), (" 3 / 4 ", 0.75), ("2,5", 2.5) })
+            Check(Portions.TryParseQuantity(text, out double read) && read == value, "not read: " + text);
+        foreach (string text in new[] { "", "1/0", "1-2", "11 /", "/2", "1/2 hrnku", "podle chuti" }) Check(!Portions.TryParseQuantity(text, out _), "read: " + text);
+        Same("1 1/2 hrnku mouky", new Portions(2, 1).Format(Line(3, "hrnku", "mouky")), "half of three cups");
+        Same("2/3 hrnku mouky", new Portions(1, 2).Format(Line(1.0 / 3, "hrnku", "mouky")), "two thirds");
+        Same("0,5 l mléka", Portions.Unscaled.Format(Line(0.5, "l", "mléka")), "a metric unit keeps decimals");
+        Same("1/3|0,33|0,5", string.Join('|', Portions.EditQuantity(1.0 / 3, "hrnku"), Portions.EditQuantity(0.33, "hrnku"), Portions.EditQuantity(0.5, "kg")), "edit box");
     }
 
     // ---- Store -----------------------------------------------------------------------------------------------------
@@ -283,7 +324,7 @@ internal static partial class CookbookTests
         {
             ("text", _ => Encoding.UTF8.GetBytes("This is not a database. " + new string('x', 5000))),
             ("foreign", path => Database(path, "CREATE TABLE other(id INTEGER)")),
-            ("newer", path => Database(path, "CREATE TABLE recipe(id INTEGER); PRAGMA user_version = 2")),
+            ("newer", path => Database(path, "CREATE TABLE recipe(id INTEGER); PRAGMA user_version = 3")),
         })
         {
             using var folder = new Folder();
@@ -308,6 +349,36 @@ internal static partial class CookbookTests
             command.ExecuteNonQuery();
         }
         return File.ReadAllBytes(path);
+    }
+
+    private static void UpgradeFromVersion1()
+    {
+        using var folder = new Folder();
+        CookbookStore store = folder.Open();
+        var food = new FoodItem { Name = "Mouka", Basis = NutritionBasis.Per100Grams, Values = new(350) };
+        Ok(store.SaveFood(food, out string? error), error);
+        Recipe recipe = SampleRecipe(food.Id);
+        Ok(store.SaveRecipe(recipe, out error), error);
+        byte[] old = Database(store.FilePath, "DROP TABLE food_weight; DROP TABLE starter_food; PRAGMA user_version = 1");
+
+        // A backup of version 1 can be read and copied without a change.
+        string copy = Path.Combine(folder.Root, "copy.db");
+        new CookbookStore(folder.Root).CopyTo(copy);
+        Check(CookbookStore.OpenCopy(copy).Foods().Single().Weights == FoodWeights.Unknown && File.ReadAllBytes(store.FilePath).SequenceEqual(old), "a backup changed version 1");
+
+        store = new CookbookStore(folder.Root) { FailNextWrite = () => new IOException("plný disk") };
+        Check(!store.Open(out error) && error!.Contains("plný disk", StringComparison.Ordinal) && File.ReadAllBytes(store.FilePath).SequenceEqual(old), "a failed upgrade changed the file");
+        store = folder.Open();
+        Same("Kuře na paprice", store.Recipes().Single().Title, "recipe after the upgrade");
+        food.Weights = new(125, null);
+        Ok(store.SaveFood(food, out error), error);
+        Same(food.Weights, folder.Open().Foods().Single().Weights, "weights");
+        Check(!store.SaveFood(new FoodItem { Name = "x", Weights = new(0) }, out error), "a zero weight was saved");
+        File.Delete(copy);
+        store.CopyTo(copy);
+        Same(food.Weights, CookbookStore.OpenCopy(copy).Foods().Single().Weights, "the upgraded file in a backup");
+        food.Weights = FoodWeights.Unknown;
+        Ok(store.SaveFood(food, out error) && store.Foods().Single().Weights == FoodWeights.Unknown, error);
     }
 
     private static void FailedWrites()
@@ -367,6 +438,101 @@ internal static partial class CookbookTests
         Check(after.Open(out error), "the interrupted cookbook did not open: " + error);
         Same("Kuře na paprice", after.Recipes().Single().Title, "the interrupted write stayed");
         Check(!File.Exists(after.FilePath + "-journal"), "the journal stayed");
+    }
+
+    // ---- Starter foods ---------------------------------------------------------------------------------------------
+
+    private static void StarterFoodData()
+    {
+        IReadOnlyList<FoodItem> foods = [.. StarterFoods.Read().Items.Select(item => item.Food)];
+        Same((1, 543), (StarterFoods.Read().Version, foods.Count), "a change of the list needs a new version");
+        Same(543, StarterFoods.Read().Items.Select(item => item.Number).Distinct().Count(), "one number for two foods");
+        Check(CookbookCatalog.FoodCategories.All(category => foods.Count(food => food.Category == category.Key) >= 5), "a category is nearly empty");
+        string[] names = [.. foods.SelectMany(food => food.Aliases.Prepend(food.Name)).Select(RecipeSearch.Fold)];
+        Same("", string.Join(", ", names.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key)), "one name for two foods");
+        foreach (FoodItem food in foods)
+        {
+            NutritionValues v = food.Values;
+            Check(CookbookCatalog.FoodCategories.Any(category => category.Key == food.Category) && food.Basis != NutritionBasis.None && food.Note.Contains("zdroj: ", StringComparison.Ordinal), food.Name);
+            Check(v is { Calories: >= 0, Protein: >= 0, Carbs: >= 0, Fat: >= 0 }, "a main value is missing: " + food.Name);
+            Check(!(v.Sugars > v.Carbs) && !(v.SaturatedFat > v.Fat), "a part is larger than the whole: " + food.Name);
+            // Alcohol, organic acids and polyols are the only energy without its own column.
+            double energy = 4 * v.Protein!.Value + 4 * v.Carbs!.Value + 9 * v.Fat!.Value + 2 * (v.Fiber ?? 0);
+            if (food.Category != "alcohol" && food.Name is not ("Xylitol" or "Kvasný ocet lihový"))
+                Check(Math.Abs(energy - v.Calories!.Value) <= 26, $"energy of {food.Name}: {energy} and {v.Calories}");
+            Check(food.Weights.Cup is null or (>= 5 and <= 350) && food.Weights.Piece is null or (> 0 and < 1000), "weight of " + food.Name);
+            if (food.Basis == NutritionBasis.Per100Grams) Check(v.Protein + v.Carbs + v.Fat + (v.Fiber ?? 0) <= 101, "more than 100 g: " + food.Name);
+        }
+        foreach (string name in new[] { "vejce", "hladká mouka", "cukr", "máslo", "mléko", "rýže", "cibule", "olej", "sůl", "kuřecí prsa", "mleté maso", "brambory" })
+            Check(RecipeSearch.Find(foods, name) is not null, "missing: " + name);
+        Same(136, NutritionCalculator.Of(Linked(2, "ks", 1), new Dictionary<long, FoodItem> { [1] = RecipeSearch.Find(foods, "vejce")! }).Values.Calories, "two eggs");
+        string Amount(double quantity, string unit, string name) =>
+            NutritionCalculator.Of(Linked(quantity, unit, 1), new Dictionary<long, FoodItem> { [1] = RecipeSearch.Find(foods, name)! }).Converted ?? "";
+        Same("125 g, 100 g, 30 ml, 110 g, 6 g, 2,6 g", string.Join(", ", Amount(1, "hrnek", "hladká mouka"), Amount(0.5, "hrnku", "cukr"), Amount(2, "lžíce", "olivový olej"),
+            Amount(1, "", "cibule"), Amount(2, "stroužky", "česnek"), Amount(1, "lžička", "skořice")), "common amounts");
+    }
+
+    private static void StarterFoodSeeding()
+    {
+        using var folder = new Folder();
+        CookbookStore store = folder.Open();
+        var own = new FoodItem { Name = "MASLO", Aliases = ["mouka"], Basis = NutritionBasis.Per100Grams, Values = new(1) };
+        Ok(store.SaveFood(own, out string? error), error);
+        store.FailNextWrite = () => new IOException("simulated");
+        Check(!store.UpdateStarterFoods(out error) && error is not null && store.Foods().Count == 1, "a failed write added something");
+        Ok(store.UpdateStarterFoods(out error), error);
+        IReadOnlyList<FoodItem> foods = store.Foods();
+        Same(543, foods.Count, "own food instead of the starter one");
+        Same(1, foods.Single(food => food.Id == own.Id).Values.Calories, "own values");
+        Check(RecipeSearch.Find(foods, "mouka")!.Id == own.Id && foods.Single(food => food.Name == "Hladká mouka").Aliases.Count > 0, "own other name wins");
+
+        FoodItem gone = foods.Single(food => food.Name == "Humr");
+        Ok(store.DeleteFood(gone.Id, out error), error);
+        store = folder.Open();
+        Ok(store.UpdateStarterFoods(out error), error);
+        Same(542, store.Foods().Count, "a deleted food returned");
+        string copy = Path.Combine(folder.Root, "copy.db");
+        store.CopyTo(copy);
+        Same(542, CookbookStore.OpenCopy(copy).Foods().Count, "the copy for a backup");
+    }
+
+    private static void StarterFoodUpdate()
+    {
+        static StarterFood Item(int number, string name, double calories, params string[] aliases) =>
+            new(number, new FoodItem { Name = name, Aliases = [.. aliases], Category = "baking", Basis = NutritionBasis.Per100Grams, Values = new(calories), Weights = new(100), Note = "zdroj" });
+        using var folder = new Folder();
+        CookbookStore store = folder.Open();
+        Ok(store.UpdateStarterFoods(new(1, [Item(1, "Mouka", 1), Item(2, "Cukr", 2), Item(3, "Sůl", 3), Item(4, "Med", 4), Item(5, "Kakao", 5)]), out string? error), error);
+        FoodItem Named(string name) => store.Foods().Single(food => food.Name == name);
+        Recipe recipe = SampleRecipe(Named("Mouka").Id);
+        Ok(store.SaveRecipe(recipe, out error), error);
+        FoodItem edited = Named("Cukr"), archived = Named("Med");
+        (edited.Values, archived.Archived) = (new(222), true);
+        Ok(store.SaveFood(edited, out error) && store.SaveFood(archived, out error), error);
+        Ok(store.DeleteFood(Named("Sůl").Id, out error), error);
+        Ok(store.SaveFood(new FoodItem { Name = "vanilka", Basis = NutritionBasis.Per100Grams, Values = new(7) }, out error), error);
+
+        // Renamed, edited, deleted, archived, removed from the list, taken by an own food, and new.
+        StarterFoods next = new(2, [Item(1, "Hladká mouka", 10, "mouka", "vanilka"), Item(2, "Cukr", 20), Item(3, "Sůl", 30), Item(4, "Med", 40), Item(6, "Vanilka", 60), Item(7, "Droždí", 70)]);
+        store.FailNextWrite = () => new IOException("simulated");
+        Check(!store.UpdateStarterFoods(next, out error) && store.StarterFoodsVersion() == 1 && Named("Mouka").Values.Calories == 1, "a failed update changed something");
+        Ok(store.UpdateStarterFoods(next, out error), error);
+        Same("Cukr 222, Droždí 70, Hladká mouka 10, Kakao 5, Med 40, vanilka 7", string.Join(", ", store.Foods().Select(food => food.Name + " " + food.Values.Calories)), "after the update");
+        Check(Named("Med").Archived && Named("Hladká mouka").Aliases.SequenceEqual(["mouka"]), "archived food or taken other name");
+        Same(Named("Hladká mouka").Id, store.Recipe(recipe.Id)!.Ingredients[0].FoodId!.Value, "the recipe keeps its food");
+        Ok(store.UpdateStarterFoods(new(1, [Item(9, "Starší", 9)]), out error), error);
+        Same((2, 6), (store.StarterFoodsVersion(), store.Foods().Count), "an older list changes nothing");
+        Ok(store.UpdateStarterFoods(new(3, [Item(1, "Hladká mouka", 11, "mouka"), Item(2, "Cukr", 21), Item(3, "Sůl", 31)]), out error), error);
+        Same("11, 222, 6", $"{Named("Hladká mouka").Values.Calories}, {Named("Cukr").Values.Calories}, {store.Foods().Count}", "the third version");
+    }
+
+    private static void NearestFoods()
+    {
+        IReadOnlyList<FoodItem> foods = [.. StarterFoods.Read().Items.Select(item => item.Food)];
+        Same("Hladká mouka", RecipeSearch.Nearest(foods, "hladké mouky")[0].Name, "inflected");
+        Same("Kuřecí prsa", RecipeSearch.Nearest(foods, "kuřecích prsou")[0].Name, "two words");
+        Check(RecipeSearch.Nearest(foods, " ").SequenceEqual(foods) && RecipeSearch.Nearest(foods, "xyz").SequenceEqual(foods), "nothing in common keeps the order");
+        Same(foods.Count, RecipeSearch.Nearest(foods, "mouka").Count, "all foods stay offered");
     }
 
     // ---- Sample data -----------------------------------------------------------------------------------------------

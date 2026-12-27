@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Text;
 using RadimHub.Controls;
 using RadimHub.Modules.Cookbook.Data;
 using RadimHub.Modules.Cookbook.UI;
@@ -11,6 +12,10 @@ internal static partial class CookbookTests
     {
         run("CB-C: photos – a reduced copy is stored, the original stays, unusable files are named, main photo, removal and viewer", WindowPhotos);
         run("CB-C: food items – form, search, category, archive, wrong values and delete with its use", WindowFoods);
+        run("CB 0.2: starter foods – shown on the first opening and offered to an ingredient by its name", WindowStarterFoods);
+        run("CB 0.2: recipe import – the template, quotes, fractions, warnings and errors by the line", ImportFile);
+        run("CB 0.2: recipe import – all recipes or none are stored", ImportStore);
+        run("CB 0.2: recipe import – preview, chosen recipes, the same title and a broken file in the window", WindowImport);
         run("CB-C: collections – create, order, rename, icon and colour, delete keeps the recipes, nothing returns after a restart", WindowCollections);
         run("CB-C: nutrition – linking by name, own values, coverage and columns of the detail", WindowNutrition);
     }
@@ -141,16 +146,20 @@ internal static partial class CookbookTests
         Click(view, "CookbookNew");
         Check(view.SaveEditor() is { Length: > 0 }, "an item without a name");
         Named<TextBox>(view.Form!, "FoodName").Text = "Kuřecí prsa";
-        Named<TextBox>(view.Form!, "FoodAliases").Text = "kuřecí řízek, prsíčka";
+        Named<TextBox>(view.Form!, "FoodAliases").Text = "kuřecí řízek, prsíčka 1,5 kg";
         Named<ComboBox>(view.Form!, "FoodCategory").SelectedItem = "Drůbež";
         Named<TextBox>(view.Form!, "Nutrition0").Text = "sto";
         Check(view.SaveEditor() is { } wrong && wrong.Contains("Energie", StringComparison.Ordinal) && view.Form is not null, "a value that is not a number");
         Named<TextBox>(view.Form!, "Nutrition0").Text = "110";
         Named<TextBox>(view.Form!, "Nutrition1").Text = "23,1";
+        Named<TextBox>(view.Form!, "FoodCup").Text = "0";
+        Check(view.SaveEditor() is { } zero && zero.Contains("Hrnek", StringComparison.Ordinal) && view.Form is not null, "a cup without a weight");
+        Named<TextBox>(view.Form!, "FoodCup").Text = "140";
+        Named<TextBox>(view.Form!, "FoodPiece").Text = "150,5";
         Click(view, "CookbookSave");
         Check(view.Form is null, view.Message);
         FoodItem saved = store.Foods().Single(food => food.Name == "Kuřecí prsa");
-        Check(saved is { Category: "poultry", Basis: NutritionBasis.Per100Grams, Values: { Calories: 110, Protein: 23.1, Carbs: null } } && saved.Aliases.Count == 2, "stored item");
+        Check(saved is { Category: "poultry", Basis: NutritionBasis.Per100Grams, Values: { Calories: 110, Protein: 23.1, Carbs: null }, Weights: { Cup: 140, Piece: 150.5 } } && saved.Aliases.Count == 2, "stored item");
         Named<TextBox>(view, "FoodSearch").Text = "PRSICKA";
         Same("Kuřecí prsa", view.FoodPage.Shown.Single().Name, "search in the other names");
         Named<TextBox>(view, "FoodSearch").Clear();
@@ -167,6 +176,106 @@ internal static partial class CookbookTests
         view.AskOverride = text => { question = text; return DialogResult.Yes; };
         Click(view, "CookbookDelete");
         Check(question.Contains("1 recept", StringComparison.Ordinal) && store.Foods().Count == 40 && view.FoodPage.Visible, "delete: " + question);
+    }
+
+    private static readonly string ImportHeader = string.Join(';', RecipeImport.Columns);
+    // Two recipes; the second one has a quoted text with a semicolon, a quote and two lines.
+    private static readonly string ImportSample = ImportHeader + """
+
+        Palačinky;recept;;;;Tenké;Pozn.;;4;10;25;600,5;ověřeno;snídaně, rychlé;hubnutí, Neznámá
+        Palačinky;surovina;Těsto;1/2;hrnku;mouky;prosáté;Hladká mouka;;;;;;;
+        ;surovina;Těsto;2;ks;vejce;;;;;;;;;
+        ;surovina;;podle chuti;;sůl;;;;;;;;;
+        ;surovina;;1;ks;yuzu;;Yuzu čerstvé;;;;;;;
+        ;krok;Těsto;;;Smíchej.;Nech stát.;;;;;;;;
+        ;;;;;;;;;;;;;;
+        Rizoto;recept;;;;;;;;;;;;;
+        ;krok;;;;"Míchej; říkej tomu ""rizoto"".
+        A podávej.";;;;;;;;;
+        """;
+
+    private static void ImportFile()
+    {
+        FoodItem[] foods = [new() { Id = 7, Name = "Hladká mouka" }, new() { Id = 8, Name = "Vejce" }];
+        RecipeCollection[] collections = [new() { Id = 3, Name = "Hubnutí" }];
+        RecipeImport Parse(string text) => RecipeImport.Parse(text, foods, collections);
+        RecipeImport sample = Parse(ImportSample);
+        Same("", string.Join('|', sample.Errors), "errors");
+        Same(2, sample.Warnings.Count, "unknown food and collection");
+        Check(sample.Recipes is [{ Title: "Palačinky", Description: "Tenké", Notes: "Pozn.", Servings: 4, PrepMinutes: 10, CookMinutes: 25, PreparedWeight: 600.5, Status: RecipeStatus.Verified,
+            Tags: ["snídaně", "rychlé"], CollectionIds: [3], Ingredients.Count: 4, Steps: [{ Section: "Těsto", Text: "Smíchej.", Tip: "Nech stát." }] }, { Title: "Rizoto", Servings: 0 }], "recipes");
+        List<Ingredient> lines = sample.Recipes[0].Ingredients;
+        Check(lines[0] is { Section: "Těsto", Quantity: 0.5, Unit: "hrnku", Name: "mouky", Note: "prosáté", FoodId: 7 } && lines[1] is { FoodId: 8, Quantity: 2 } &&
+            lines[2] is { QuantityText: "podle chuti", Source: NutritionSource.None } && lines[3] is { FoodId: null, Source: NutritionSource.None }, "ingredients");
+        Same("Míchej; říkej tomu \"rizoto\".\nA podávej.", sample.Recipes[1].Steps[0].Text.ReplaceLineEndings("\n"), "quoted text");
+        Same(2, Parse(ImportSample.Replace("\n", "\r\n", StringComparison.Ordinal).Replace("\r\r", "\r", StringComparison.Ordinal)).Recipes.Count, "Windows line ends");
+
+        foreach ((string row, string error) in new[]
+        {
+            ("A;recept;;;;;;;100;;;;;;", "Řádek 2: Porce"), ("A;recept;;;;;;;;1,5;;;;;", "Řádek 2: Příprava"), (";recept;;;;;;;;;;;;;", "nemá název"),
+            ("A;recept;;;;;;;;;;0;;;", "hmotnost"), ("A;recept;;;;;;;;;;;hotovo;;", "stav"), ("A;krok;;;;x;;;;;;;;;", "řádek receptu"),
+            ("A;recept;;;;;;;;;;;;;\nB;krok;;;;x;;;;;;;;;", "Řádek 3"), ("A;recept;;;;;;;;;;;;;\na;recept;;;;;;;;;;;;;", "dvakrát"),
+            ("A;recept;;;;;;;;;;;;;\n;surovina;;01.II;ks;x;;;;;;;;;", "datum"), ("A;recept;;;;;;;;;;;;;\n;surovina;;1. 2.;ks;x;;;;;;;;;", "datum"),
+            ("A;recept;;;;;;;;;;;;;\n;jiné;;;;x;;;;;;;;;", "druh řádku"), ("A;recept;;;;;;;;;;;;;\n;krok;;;;\"x;;;", "uvozovky"), ("", "žádný recept")
+        })
+            Check(Parse(ImportHeader + "\n" + row).Errors is [var found] && found.Contains(error, StringComparison.Ordinal), $"{row}: {string.Join('|', Parse(ImportHeader + "\n" + row).Errors)}");
+        Check(Parse("Recept;Text\nA;b").Errors is [var columns] && columns.Contains("Porce", StringComparison.Ordinal) && Parse("").Errors.Count == 1, "another file");
+
+        using var folder = new Folder();
+        string path = Path.Combine(folder.Root, "recepty.csv");
+        foreach (Encoding encoding in new[] { new UTF8Encoding(true), new UTF8Encoding(false), CodePagesEncodingProvider.Instance.GetEncoding(1250)! })
+        {
+            File.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(ImportSample)]);
+            Same("Palačinky", RecipeImport.Load(path, foods, collections).Recipes.FirstOrDefault()?.Title, encoding.WebName);
+        }
+        Same(1, RecipeImport.Load(path + "x", foods, collections).Errors.Count, "a missing file");
+    }
+
+    private static void ImportStore()
+    {
+        using var folder = new Folder();
+        CookbookStore store = folder.Open();
+        Ok(store.UpdateStarterFoods(out string? error), error);
+        RecipeImport import = RecipeImport.Parse(ImportSample, store.Foods(), store.Collections());
+        store.FailNextWrite = () => new IOException("plný disk");
+        Check(!store.AddRecipes(import.Recipes, out error) && error!.Contains("plný disk", StringComparison.Ordinal) && store.Recipes().Count == 0, "a part of the import stayed");
+        Check(!store.AddRecipes([.. import.Recipes, new Recipe()], out error) && store.Recipes().Count == 0, "an invalid recipe was stored");
+        Ok(store.AddRecipes(import.Recipes, out error), error);
+        store = folder.Open();
+        Recipe stored = store.Recipe(store.Recipes().Single(recipe => recipe.Title == "Palačinky").Id)!;
+        Check(stored.Ingredients.Count == 4 && stored.Steps.Count == 1 && stored.CollectionIds.Count == 1 && stored.Tags.Count == 2, "stored recipe");
+        Same(2, NutritionCalculator.Calculate(stored, store.Foods().ToDictionary(food => food.Id)).IncludedCount, "counted ingredients");
+    }
+
+    private static void WindowImport()
+    {
+        using var folder = new Folder();
+        CookbookStore store = Seed(folder.Root);
+        Ok(store.SaveRecipe(new Recipe { Title = "rizoto", Notes = "moje" }, out string? error), error);
+        string path = Path.Combine(folder.Root, "recepty.csv");
+        File.WriteAllText(path, ImportSample);
+        using var session = new Session(folder.Root, starterFoods: true);
+        CookbookWorkspace view = session.View;
+        Check(Named<Button>(view, "CookbookImport").Visible, "the button");
+        view.ImportFrom(path);
+        CheckBox first = Named<CheckBox>(view.Form!, "ImportRecipe0"), second = Named<CheckBox>(view.Form!, "ImportRecipe1");
+        Check(first.Checked && !second.Checked && !view.HasUnsavedChanges && store.Recipes().Count == 1, "the preview stores nothing and leaves out the known title");
+        Check(Named<Label>(view.Form!, "ImportAbout0").Text.EndsWith("započítáno 2 z 4", StringComparison.Ordinal), Named<Label>(view.Form!, "ImportAbout0").Text);
+        first.Checked = false;
+        Check(view.SaveEditor() is { Length: > 0 } && view.Form is not null, "nothing chosen");
+        first.Checked = true;
+        Click(view, "CookbookSave");
+        Same("Přidáno: 1 recept.", view.Message, "message");
+        Check(view.Form is null && store.Recipes().Count == 2, "one new recipe");
+        view.ImportFrom(path);
+        Named<CheckBox>(view.Form!, "ImportRecipe1").Checked = true;
+        Click(view, "CookbookSave");
+        Check(store.Recipes().Count == 3 && store.Recipes().Any(recipe => recipe.Title == "rizoto" && store.Recipe(recipe.Id)!.Notes == "moje"), "the stored recipe changed");
+        File.WriteAllText(path, "něco jiného");
+        view.ImportFrom(path);
+        Check(Named<Label>(view.Form!, "ImportErrors").Text.Contains("vzoru", StringComparison.Ordinal) && view.SaveEditor() is { Length: > 0 }, "a broken file");
+        Click(view, "CookbookCancel");
+        Check(view.Form is null && Named<Button>(view, "CookbookImport").Visible && store.Recipes().Count == 3, "back to the list");
     }
 
     private static void WindowCollections()
@@ -235,7 +344,7 @@ internal static partial class CookbookTests
         Same("Rýže arborio", (Named<ComboBox>(rows[0], "IngredientFood").SelectedItem as FoodItem)?.Name, "offered by the other name");
         Same("Započítá se 1400 kcal.", Named<Label>(rows[0], "IngredientResult").Text, "result of the line");
         Named<TextBox>(rows[0], "IngredientUnit").Text = "hrnek";
-        Check(Named<Label>(rows[0], "IngredientResult").Text.StartsWith("Jednotka", StringComparison.Ordinal), "unit");
+        Check(Named<Label>(rows[0], "IngredientResult").Text.EndsWith("nemá hmotnost hrnku.", StringComparison.Ordinal), "unit");
         Named<TextBox>(rows[0], "IngredientUnit").Text = "g";
         Click(rows[1], "IngredientNutrition");
         Named<ComboBox>(rows[1], "IngredientSource").SelectedIndex = (int)NutritionSource.Manual;
@@ -256,6 +365,43 @@ internal static partial class CookbookTests
         Ok(store.DeleteFood(rice.Id, out error), error);
         view.OpenRecipe(recipe.Id);
         Same(1, view.Document.Nutrition!.IncludedCount, "after the food item is gone");
+    }
+
+    private static void WindowStarterFoods()
+    {
+        using var folder = new Folder();
+        CookbookStore store = Seed(folder.Root);
+        Recipe recipe = new() { Title = "Palačinky", Servings = 4, Ingredients = [new() { Quantity = 250, Unit = "g", Name = "hladké mouky" }, new() { Quantity = 2, Name = "vejce" }] };
+        Ok(store.SaveRecipe(recipe, out string? error), error);
+        using var session = new Session(folder.Root, starterFoods: true);
+        CookbookWorkspace view = session.View;
+        Navigate(view, "Databáze surovin");
+        Same(543, view.FoodPage.Shown.Count, "food items");
+        Check(Named<Label>(view, "CookbookHeading").Text.EndsWith("verze databáze 1", StringComparison.Ordinal), "version of the foods");
+        view.OpenRecipe(recipe.Id);
+        Click(view, "CookbookEdit");
+        IngredientRow[] rows = [.. Named<RowList>(view.Editor!, "Ingredients").Rows.OfType<IngredientRow>()];
+        foreach (IngredientRow row in rows)
+        {
+            Click(row, "IngredientNutrition");
+            Named<ComboBox>(row, "IngredientSource").SelectedIndex = (int)NutritionSource.Food;
+        }
+        ComboBox flour = Named<ComboBox>(rows[0], "IngredientFood"), egg = Named<ComboBox>(rows[1], "IngredientFood");
+        Check(flour.SelectedItem is null && flour.Items[0] is FoodItem { Name: "Hladká mouka" }, "the nearest food comes first");
+        flour.SelectedIndex = 0;
+        Named<TextBox>(rows[0], "IngredientName").Text = "polohrubé mouky";
+        // Checked before the open list follows the mouse, which may lie over it.
+        flour.DroppedDown = true;
+        Check(flour.Items[0] is FoodItem { Name: "Polohrubá mouka" } && flour.SelectedItem is FoodItem { Name: "Hladká mouka" }, "a new order keeps the choice");
+        flour.DroppedDown = false;
+        Same("Vejce", (egg.SelectedItem as FoodItem)?.Name, "the same name is chosen");
+        Same("Započítá se 136 kcal.", Named<Label>(rows[1], "IngredientResult").Text, "eggs by the piece");
+        Named<TextBox>(rows[0], "IngredientQuantity").Text = "1 1/2";
+        Named<TextBox>(rows[0], "IngredientUnit").Text = "hrnku";
+        string result = Named<Label>(rows[0], "IngredientResult").Text;
+        Check(result.StartsWith("Započítá se jako 188 g, ", StringComparison.Ordinal), "cups: " + result);
+        Click(view, "CookbookSave");
+        Check(store.Recipe(recipe.Id)!.Ingredients[0] is { Quantity: 1.5, Unit: "hrnku" }, "a fraction is stored as a number");
     }
 
     /// <summary>Made-up photos, food items and nutrition for the pictures.</summary>

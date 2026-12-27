@@ -19,7 +19,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
-| Cookbook | `Cookbook` | 0.1.0 | Recepty, suroviny a režim vaření |
+| Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
@@ -83,7 +83,7 @@ se záznamem dávky, zdrojová PDF nemění. [Plán a vydání 0.1](docs/SCRIBE_
 
 **Cookbook** je osobní kuchařka: recepty s fotografiemi, kolekce, přepočet porcí, databáze
 surovin s nutričními hodnotami a režim vaření krok za krokem. Všechno včetně fotografií je
-v jednom souboru, který zahrnuje i záloha. [Plán a vydání 0.1](docs/COOKBOOK_0_1_0_PLAN.md)
+v jednom souboru, který zahrnuje i záloha. [Plán a vydání](docs/COOKBOOK_0_1_0_PLAN.md)
 
 ## Data, zálohy a obnova
 Data jsou ve výchozím stavu v `%LOCALAPPDATA%\RadimHub`, pouze Pathfinder používá původní

@@ -1,7 +1,8 @@
 namespace RadimHub.Modules.Cookbook.Data;
 
 /// <param name="Reason">Why the ingredient is not counted, or null when it is.</param>
-public sealed record IngredientNutrition(Ingredient Ingredient, NutritionValues Values, string? Reason)
+/// <param name="Converted">What a quantity in cups, spoons or pieces was counted as, for example "125 g"; otherwise null.</param>
+public sealed record IngredientNutrition(Ingredient Ingredient, NutritionValues Values, string? Reason, string? Converted = null)
 {
     public bool Included => Reason is null;
 }
@@ -39,31 +40,31 @@ public static class NutritionCalculator
         IngredientNutrition Missing(string reason) => new(ingredient, NutritionValues.Empty, reason);
 
         if (ingredient.Source == NutritionSource.None) return Missing("Nemá vybraný zdroj nutričních hodnot.");
-        if (ingredient.Quantity is not { } quantity) return Missing("Nemá číselné množství.");
+        if (ingredient.Amount is not { } quantity) return Missing("Nemá číselné množství.");
 
         NutritionBasis basis = ingredient.ManualBasis;
         NutritionValues values = ingredient.ManualValues;
+        FoodWeights weights = FoodWeights.Unknown;
         if (ingredient.Source == NutritionSource.Food)
         {
             if (ingredient.FoodId is not { } id || !foods.TryGetValue(id, out FoodItem? food)) return Missing("Propojená surovina už neexistuje.");
-            (basis, values) = (food.Basis, food.Values);
+            (basis, values, weights) = (food.Basis, food.Values, food.Weights);
         }
         if (basis == NutritionBasis.None || !values.HasAny) return Missing("Nutriční hodnoty nejsou vyplněné.");
-        return Factor(basis, quantity, ingredient.Unit) is { } factor
-            ? new(ingredient, values.Scale(factor), null)
-            : Missing("Jednotka neodpovídá základu nutričních hodnot.");
+        if (Measures.Find(ingredient.Unit) is not { } unit) return Missing("Jednotka neodpovídá základu nutričních hodnot.");
+        MeasureKind wanted = basis switch { NutritionBasis.Per100Grams => MeasureKind.Grams, NutritionBasis.Per100Milliliters => MeasureKind.Milliliters, _ => MeasureKind.Pieces };
+        double amount = quantity * unit.Size;
+        if (unit.Kind != wanted)
+        {
+            // Everything is converted through grams, so both units need their weight.
+            double? from = Measures.Grams(unit.Kind, weights), to = Measures.Grams(wanted, weights);
+            if (from is null || to is null)
+                return Missing(ingredient.Source == NutritionSource.Manual ? "Jednotka neodpovídá základu nutričních hodnot."
+                    : "Jednotku nejde převést, surovina nemá hmotnost " + ((from is null ? unit.Kind : wanted) == MeasureKind.Pieces ? "kusu." : "hrnku."));
+            amount *= from.Value / to.Value;
+        }
+        string? converted = unit.Kind == wanted && (unit.Metric || wanted == MeasureKind.Pieces) ? null
+            : Portions.FormatNumber(amount >= 10 ? Math.Round(amount) : Math.Round(amount, 1)) + wanted switch { MeasureKind.Grams => " g", MeasureKind.Milliliters => " ml", _ => " ks" };
+        return new(ingredient, values.Scale(wanted == MeasureKind.Pieces ? amount : amount / 100), null, converted);
     }
-
-    /// <summary>How many times the basis fits the quantity; null for a unit that cannot be converted, for example a spoon.</summary>
-    private static double? Factor(NutritionBasis basis, double quantity, string unit) => (basis, unit.Trim().ToLowerInvariant()) switch
-    {
-        (NutritionBasis.Per100Grams, "g" or "gram" or "gramy" or "gramů" or "gramu") => quantity / 100,
-        (NutritionBasis.Per100Grams, "kg" or "kilogram" or "kilogramy" or "kilogramů" or "kilogramu") => quantity * 10,
-        (NutritionBasis.Per100Milliliters, "ml" or "mililitr" or "mililitry" or "mililitrů" or "mililitru") => quantity / 100,
-        (NutritionBasis.Per100Milliliters, "dl") => quantity,
-        (NutritionBasis.Per100Milliliters, "l") => quantity * 10,
-        // 200 g of an item with values per piece is not 200 pieces.
-        (NutritionBasis.PerPiece, "" or "ks") => quantity,
-        _ => null
-    };
 }
