@@ -259,6 +259,17 @@ internal sealed class NoteBlock : Control
     /// <summary>Puts the keyboard into the text or the items.</summary>
     public void FocusContent() { if (List is not null) List.Activate(); else Editor.Focus(); }
 
+    /// <summary>The two checklist commands of the note's menu, in Memoir and on Home; another note hides them.</summary>
+    internal void ShowListCommands(ToolStripMenuItem doneLast, ToolStripMenuItem startOver, bool on)
+    {
+        doneLast.Visible = startOver.Visible = List is not null;
+        doneLast.Enabled = !ReadOnly;
+        // The menus have no margin for a tick, it stands at the end of the row.
+        doneLast.ShortcutKeyDisplayString = on ? "✓" : "";
+        doneLast.AccessibleDescription = on ? "Zapnuto" : "Vypnuto";
+        startOver.Enabled = !ReadOnly && Note.Items?.Exists(item => item.Done) == true;
+    }
+
     /// <summary>The caret stands on a line without any text.</summary>
     internal bool OnEmptyLine
     {

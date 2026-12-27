@@ -42,10 +42,14 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         _status.Click += (_, _) => { if (_session.SaveFailed) _session.Flush(); };
         _menu.Items.Add(new ToolStripMenuItem("Otevřít v Memoiru", null, (_, _) => { if (_menuNote is { } block) OpenNote(block); }) { Name = "HomeNotesOpen" });
         _menu.Items.Add(new ToolStripMenuItem("Odepnout z Domů", null, (_, _) => { if (_menuNote is { } block) Unpin(block); }) { Name = "HomeNotesUnpin" });
+        ToolStripMenuItem doneLast = new("Hotové dolů", null, (_, _) => { if (_menuNote is { } block) _session.SetDoneLast(block.Note, !_session.DoneLast(block.Note)); }) { Name = "HomeNotesDoneLast" },
+            startOver = new("Začít znovu", null, (_, _) => _menuNote?.List?.StartOver()) { Name = "HomeNotesStartOver" };
+        _menu.Items.AddRange([doneLast, startOver]);
         _menu.Opening += (_, e) =>
         {
             if (_menuNote is null) { e.Cancel = true; return; }
             _menu.Items["HomeNotesUnpin"]!.Enabled = !_session.ReadOnly;
+            _menuNote.ShowListCommands(doneLast, startOver, _session.DoneLast(_menuNote.Note));
             string place = _session.Document.Locate(_menuNote.Note) is { } where ? where.Notebook.Name + " › " + where.Page.Title : "";
             _menu.Items["HomeNotesOpen"]!.Text = place.Length == 0 ? "Otevřít v Memoiru" : "Otevřít v Memoiru (" + Shorten(place) + ")";
         };

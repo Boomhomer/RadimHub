@@ -1,6 +1,6 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Kód nevznikl. 0.2.1 je vydaná, na PC se začne po dokončení Singularity 1.1.0. Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Blok A je hotový, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
@@ -134,4 +134,42 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## Stav předání
 
-Práce nezačala. Na PC je dřív na řadě kontrola a vydání Singularity 1.1.0.
+**27. 12. 2026: blok A je hotový a ověřený na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Práce stojí a čeká na Radimovu zkoušku levého panelu a checklistu. Bloky B, C a D nezačaly.
+
+### Blok A: co je hotové
+
+- **Levý panel:** nadpis Bloky s +, + u bloku vždy, u tématu pod myší a na řádku vybraném z klávesnice. Dolní tlačítka zmizela. Do nabídky bloku přibylo „Nový blok…“.
+- **Prázdný Memoir a blok bez stránek:** vysvětlení uprostřed a jedno tlačítko. Poškozený soubor se za prázdný Memoir nevydává, zůstává jen upozornění.
+- **Checklist:** Hotové dolů a Začít znovu v Memoiru i na Domů, prodleva 0,6 s po posledním kliknutí myší.
+- **Stav zobrazení:** „Hotové dolů“ je v `memoir-layout.json`, drží ho `MemoirSession`. Formát poznámek ani záloh se nezměnil. Pole pro zoom přibude až v bloku C.
+
+### Rozhodnutí v mezích zadání
+
+- „Vytvořit první blok“ založí na stránce první textovou poznámku, aby měl kurzor kde být. + u nadpisu Bloky vytvoří blok se stránkou bez poznámky, jako dřív.
+- Přepínač Stránka a Nástěnka a nabídka stránky se neukazují ani v bloku bez stránek, neměly by co přepínat.
+- Bez „Hotové dolů“ je řádek Začít znovu pod položkami, aby po posledním zaškrtnutí nic neposunul.
+- Po zaškrtnutí poslední položky z klávesnice výběr přejde na „Přidat položku“, aby další mezerník seznam hned neodškrtl.
+- Když se poznámky nedají přečíst, soubor zobrazení se nepřepisuje. Jinak by se z něj ztratilo sbalení i přepínače.
+
+### Rozdíly proti maketám
+
+- Zatržení „Hotové dolů“ v nabídce je znak na konci řádku, nabídky zůstávají v dosavadním vzhledu WinForms.
+- V prázdném Memoiru zůstává vpravo dole tlumená kresba modulu podle designového standardu.
+
+### Testy bloku A
+
+| Co | Výsledek |
+|---|---|
+| Sada `--memoir` před změnou | 45 z 45 |
+| Sada `--memoir` po bloku A, včetně 8 nových testů `MEM-030-A` | 53 z 53. Potom se změnila jen barva neaktivního hledání, znovu prošly testy panelu, měřítka a snímky, 6 z 6 |
+| Snímky: světlo a tma, běžné a minimální okno, 100 a 150 %, Domů | zkontrolováno |
+| Kandidát Release v `artifacts/candidates/memoir/app` | spustí se s oddělenými daty, `memoir.json` ani ostrý profil se nezměnily. Memoir v něm zatím nikdo neotevřel |
+| Skutečný monitor se 125 nebo 150 % | NOT RUN, 150 % je jen simulace: nativní texty v ní zůstávají malé |
+| Ruční ovládání skutečnou myší | NOT RUN, čeká na Radimovu zkoušku. Testy posílají zprávy myši a klávesnice přímo prvkům. |
+| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+
+Upravené dřívější testy: místo zrušeného tlačítka „Nová stránka“ klikají na + u bloku a prázdný stav hledají v novém prvku.
+
+Snímky vedle maket jsou v `artifacts/screenshots/memoir-030`, soubory `srovnani-*.png`. Git je nepřenáší. Na jiném počítači je potřeba nové sestavení.
+
+**Další krok:** Radim vyzkouší blok A. Po jeho souhlasu blok B (výběr více poznámek).

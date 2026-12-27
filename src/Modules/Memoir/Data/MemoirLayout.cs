@@ -3,8 +3,11 @@ using RadimHub.Storage;
 
 namespace RadimHub.Modules.Memoir.Data;
 
-/// <summary>How the workspace was left: the navigation panel, the board grid, the closed rows of the tree and the open page.</summary>
-public sealed record MemoirLayout(bool Navigation = true, bool Grid = false, Guid? Page = null, Guid[]? Collapsed = null);
+/// <summary>
+/// How the notes are shown: the navigation panel, the board grid, the closed rows of the tree, the open page and the
+/// checklists that show their finished items below the others (<see cref="DoneLast"/>).
+/// </summary>
+public sealed record MemoirLayout(bool Navigation = true, bool Grid = false, Guid? Page = null, Guid[]? Collapsed = null, Guid[]? DoneLast = null);
 
 /// <summary>
 /// memoir-layout.json next to the notes (MEM-EW): presentation only, never part of the notes or a backup. A missing or

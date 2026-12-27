@@ -32,6 +32,7 @@ internal static partial class RadimNexusTests
         RegisterMemoirHome(run, screenshots);
         RegisterMemoirEditor(run, screenshots);
         RegisterMemoirFixes(run, screenshots);
+        RegisterMemoir030(run, screenshots);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------
@@ -194,15 +195,15 @@ internal static partial class RadimNexusTests
     private static void MemoirStructure()
     {
         using var f = new MemoirFixture();
-        Check(f.Workspace.CurrentNotebook is null && !f.Find<Button>("MemoirAddText").Enabled && f.Find<Label>("MemoirHint").Visible, "Empty state");
+        Check(f.Workspace.CurrentNotebook is null && !f.Find<Button>("MemoirAddText").Enabled && f.Find<Control>("MemoirEmpty").Visible, "Empty state");
         f.Answers.Enqueue("Práce"); f.Click("MemoirAddNotebook");
         f.Answers.Enqueue("Domácnost"); f.Click("MemoirAddNotebook");
         MemoirDocument document = f.Workspace.Document;
         Check(document.Notebooks.Select(n => n.Name).SequenceEqual(["Práce", "Domácnost"]) && f.Workspace.CurrentNotebook!.Name == "Domácnost" &&
             f.Workspace.CurrentPage!.Title == "Nová stránka", "Notebooks with a first page not created");
-        f.Answers.Enqueue("Nákupy"); f.Click("MemoirAddPage");
+        f.Answers.Enqueue("Nákupy"); ClickPlus(f.Workspace.Tree, f.Workspace.CurrentNotebook!);
         Check(f.Workspace.CurrentNotebook!.Pages.Count == 2 && f.Workspace.CurrentPage!.Title == "Nákupy", "Page not created");
-        f.Answers.Enqueue(null); f.Click("MemoirAddPage");
+        f.Answers.Enqueue(null); ClickPlus(f.Workspace.Tree, f.Workspace.CurrentNotebook!);
         Check(f.Workspace.CurrentNotebook!.Pages.Count == 2, "Cancelled prompt created a page");
         NoteBlock note = f.Workspace.AddNote(NoteKind.Text)!;
         Type(note.Editor, "Mléko, chléb");
@@ -328,7 +329,7 @@ internal static partial class RadimNexusTests
             f.Workspace.StatusText.StartsWith("Uloženo", StringComparison.Ordinal), "Autosave");
 
         // A page change saves at once.
-        f.Answers.Enqueue("Druhá"); f.Click("MemoirAddPage");
+        f.Answers.Enqueue("Druhá"); ClickPlus(f.Workspace.Tree, f.Workspace.CurrentNotebook!);
         MemoirPage second = f.Workspace.CurrentPage!;
         NoteBlock other = f.Workspace.AddNote(NoteKind.Sticky)!;
         Type(other.Editor, "Před přepnutím");

@@ -43,7 +43,7 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
     });
 }
 
-internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight }
+internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -80,6 +80,7 @@ internal static class MemoirIcons
             case MemoirIcon.AlignLeft: Line(2, 4, 14, 4); Line(2, 8, 10, 8); Line(2, 12, 12, 12); break;
             case MemoirIcon.AlignCenter: Line(2, 4, 14, 4); Line(4, 8, 12, 8); Line(3, 12, 13, 12); break;
             case MemoirIcon.AlignRight: Line(2, 4, 14, 4); Line(6, 8, 14, 8); Line(4, 12, 14, 12); break;
+            case MemoirIcon.Restart: g.DrawArc(pen, 3, 3, 10, 10, 0, 316); Line(13, 2.5f, 13, 5, 10.5f, 5); break;
             case MemoirIcon.Close: Line(4, 4, 12, 12); Line(12, 4, 4, 12); break;
         }
         g.Restore(state);

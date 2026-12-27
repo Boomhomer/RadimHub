@@ -14,6 +14,7 @@ internal sealed partial class MemoirWorkspace
     private const int NoteGap = 22;
     private bool _placing;
     private int _dropIndex = -1;
+    private (bool, bool, bool, bool, bool)? _emptyState;
 
     private PageMode Mode => _page?.Mode ?? PageMode.Board;
     private bool Flowing => Mode == PageMode.Page;
@@ -370,6 +371,7 @@ internal sealed partial class MemoirWorkspace
         var place = new Rectangle(note.X, note.Y, note.Width, note.Height);
         if (target.Notes.Any(other => place.IntersectsWith(new(other.X, other.Y, other.Width, other.Height)))) PlaceBelow(note, target);
         target.Notes.Add(note);
+        if (copy) _session.CopyDoneLast(block.Note, note);
         (int X, int Y) arrival = (note.X, note.Y);
         if (copy)
         {
@@ -432,7 +434,9 @@ internal sealed partial class MemoirWorkspace
             up = Item("MemoirNoteUp", "Posunout nahoru", () => On(block => MoveNote(block, _blocks.IndexOf(block) - 1)), "Alt+Shift+↑"),
             down = Item("MemoirNoteDown", "Posunout dolů", () => On(block => MoveNote(block, _blocks.IndexOf(block) + 1)), "Alt+Shift+↓"),
             move = new("Přesunout na stránku") { Name = "MemoirNoteMove" }, copy = new("Kopírovat na stránku") { Name = "MemoirNoteCopy" };
-        _noteMenu.Items.AddRange([pin, title, colors, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
+        ToolStripMenuItem doneLast = Item("MemoirDoneLast", "Hotové dolů", () => On(block => _session.SetDoneLast(block.Note, !_session.DoneLast(block.Note)))),
+            startOver = Item("MemoirStartOver", "Začít znovu", () => On(block => block.List?.StartOver()));
+        _noteMenu.Items.AddRange([pin, title, colors, doneLast, startOver, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
             Item("MemoirDeleteNote", "Odstranit poznámku", () => On(DeleteNote))]);
         _noteMenu.Opening += (_, e) =>
         {
@@ -440,6 +444,7 @@ internal sealed partial class MemoirWorkspace
             int index = _blocks.IndexOf(block);
             title.Visible = block.TitleBox.TextLength == 0;
             colors.Visible = block.Note.Kind == NoteKind.Sticky;
+            block.ShowListCommands(doneLast, startOver, _session.DoneLast(block.Note));
             up.Visible = down.Visible = Flowing;
             up.Enabled = index > 0; down.Enabled = index < _blocks.Count - 1;
             pin.Text = block.Note.Pinned ? "Odepnout z Domů" : "Připnout na Domů";
@@ -482,14 +487,29 @@ internal sealed partial class MemoirWorkspace
         _path.Show(_page is null ? [_notebook?.Name ?? "Memoir"] : topic is null ? [_notebook!.Name, _page.Title] : [_notebook!.Name, topic.Title, _page.Title]);
         _heading.Text = _page?.Title ?? "";
         _heading.Visible = _date.Visible = _append.Visible = Flowing;
-        _hint.Text = Document.Notebooks.Count == 0
-            ? "Zatím tu nejsou žádné poznámkové bloky.\nVytvořte první tlačítkem „+ Blok“ vlevo dole."
-            : _page is null ? "Blok nemá žádnou stránku.\nPřidejte ji tlačítkem „+ Nová stránka“ vlevo dole."
-            : "Prázdná nástěnka.\nPřidejte text, checklist nebo lístek z lišty dole.";
-        _hint.Visible = _page is null || !Flowing && _page.Notes.Count == 0;
+        _hint.Text = "Prázdná nástěnka.\nPřidejte text, checklist nebo lístek z lišty dole.";
+        _hint.Visible = _page is { Notes.Count: 0 } && !Flowing;
         _hint.Location = new(Px(24), Px(24));
         UpdateDate();
+        UpdateEmpty();
         _backdrop.Update();
+    }
+
+    /// <summary>Without a page the middle of the canvas says how to start, and the header has nothing to switch.</summary>
+    private void UpdateEmpty()
+    {
+        bool none = Document.Notebooks.Count == 0, readOnly = ReadOnlyNow, unread = none && _session.LoadError is not null;
+        var state = (_page is null, Flowing, none, readOnly, unread);
+        if (state == _emptyState) return;
+        _emptyState = state;
+        if (none) _empty.Show(MemoirIcon.Notebook, readOnly ? "Zatím žádný blok" : "Začněte prvním blokem",
+            "Blok drží pohromadě stránky, které k sobě patří, třeba Domácnost, Práce nebo Cestování.", readOnly ? null : "Vytvořit první blok");
+        else _empty.Show(MemoirIcon.Page, "Blok nemá žádnou stránku", "Na stránku patří texty, checklisty a lístky, pod sebou nebo volně na nástěnce.", readOnly ? null : "Nová stránka");
+        // Notes that could not be read are not an empty Memoir; the notice above explains them.
+        _empty.Visible = _page is null && !unread;
+        _noNotebooks.Visible = none && !unread;
+        _tree.Visible = !_noNotebooks.Visible;
+        PerformLayout();
     }
 
     private void UpdateDate()
