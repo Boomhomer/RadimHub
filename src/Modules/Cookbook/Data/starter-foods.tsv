@@ -4,548 +4,552 @@
 # Sources: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, DOI 10.25826/Data20251217-134202-0,
 # CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); Livsmedelsverket (2026): Livsmedelsdatabasen, version 2026-07,
 # CC BY 4.0; USDA FoodData Central and SR28, public domain. BLS and Livsmedelsdatabasen values were taken from the npm package
-# @thereforejs/foods 0.0.3. None of the publishers endorses this selection.
-# name, category, basis (1 = 100 g, 2 = 100 ml, 3 = piece), kcal, protein, carbs, sugars, fat, saturated, fibre, salt, other names, source, note
-Hovězí zadní	meat	1	124	20.9	0	0	4.5	2.1	0	0.12	hovězí vrchní šál; hovězí kýta; hovězí na rolády	BLS 4.0 U287100
-Hovězí plec	meat	1	129	20.2	0	0	5.3	2.3	0	0.13	hovězí na guláš; hovězí přední	BLS 4.0 U261100
-Hovězí kližka	meat	1	129	20.2	0	0	5.3	1.7	0	0.13		BLS 4.0 U271100
-Hovězí krk	meat	1	149	19.3	0	0	8.1	3.6	0	0.11	hovězí podplečí	BLS 4.0 U231100
-Hovězí roštěnec	meat	1	130	22.5	0	0	4.5	1.9	0	0.14	roštěná; nízký roštěnec; roastbeef; rumpsteak	BLS 4.0 U221100
-Hovězí vysoký roštěnec	meat	1	155	20.6	0	0	8.1	3.6	0	0.13	hovězí žebro; rib eye	BLS 4.0 U235100
-Hovězí svíčková	meat	1	121	21.2	0	0	4	1.8	0	0.1	pravá svíčková; svíčková	BLS 4.0 U211100
-Hovězí hrudí	meat	1	200	18.6	0	0	14	6.5	0	0.16	hovězí hruď	BLS 4.0 U255100
-Hovězí oháňka	meat	1	188	21	0	0	11.5	5.2	0	0.27		BLS 4.0 U109100
-Hovězí mleté maso	meat	1	224	19.1	0	0	16.4	7.4	0	0.15	mleté hovězí; mleté hovězí maso	BLS 4.0 U010100
-Hovězí mleté maso libové	meat	1	115	22	0	0	3	1.1	0	0.17	libové mleté hovězí	BLS 4.0 U070100
-Hovězí játra	meat	1	131	19.2	5.3	0	3.7	1.1	0	0.29		BLS 4.0 V531100
-Hovězí jazyk	meat	1	207	16	0	0	15.9	5.2	0	0.25		BLS 4.0 V591100
-Telecí kýta	meat	1	89	20.7	0	0	0.7	0.3	0	0.22	telecí řízky	BLS 4.0 U482100
-Telecí plec	meat	1	94	21.2	0	0	1	0.4	0	0.22	telecí na guláš	BLS 4.0 U461100
-Telecí kližka	meat	1	118	19.3	0	0	4.5	1.9	0	0.29	ossobuco	BLS 4.0 U471100
-Telecí mleté maso	meat	1	189	19.1	0	0	12.5	5.6	0	0.21	mleté telecí	BLS 4.0 U030100
-Vepřová panenka	meat	1	118	22.8	0	0	3	0.9	0	0.12	panenka; vepřová panenská svíčková	BLS 4.0 U611100
-Vepřová pečeně libová	meat	1	115	23.6	0	0	2.4	0.8	0	0.11	vepřové karé bez kosti; vepřová pečeně	BLS 4.0 U624100
-Vepřová kotleta	meat	1	175	21	0	0	10.1	3.4	0	0.12	vepřové karé; kotleta	BLS 4.0 U622100
-Vepřová krkovice	meat	1	175	19.2	0	0	10.9	4.1	0	0.14	krkovice; krkovička	BLS 4.0 U632100
-Vepřová plec	meat	1	135	20.5	0	0	5.8	1.8	0	0.16	vepřové na guláš; plecko	BLS 4.0 U665100
-Vepřová kýta	meat	1	106	22.2	0	0	1.9	0.7	0	0.18	vepřové řízky	BLS 4.0 U541100
-Vepřový bůček	meat	1	324	17.7	0	0	28.1	10	0	0.15	bůček; bok	BLS 4.0 U642100
-Vepřové koleno	meat	1	222	20.1	0	0	15.7	5.3	0	0.21	koleno	BLS 4.0 U693100
-Vepřové mleté maso	meat	1	271	17.9	0	0	22.1	7.4	0	0.13	mleté vepřové; mleté vepřové maso	BLS 4.0 U020100
-Mleté maso míchané	meat	1	250	18.4	0	0	19.6	7.4	0	0.14	mleté maso; mleté maso mix	BLS 4.0 U040100
-Vepřová játra	meat	1	131	21	1	0	4.8	1.5	0	0.25		BLS 4.0 V533100
-Šunka	meat	1	130	22.5	0.7	0.7	3.7	1.3	0	2.26	vařená šunka; vepřová šunka; šunka od kosti	BLS 4.0 W424000
-Sušená šunka	meat	1	307	26.7	0.1	0.1	21.8	8.1	0	5.3	parmská šunka; prosciutto; serrano	BLS 4.0 W441000
-Slanina	meat	1	304	16.6	0.5	0.5	26.2	9.4	0	4.5	anglická slanina; pancetta; uzená slanina	BLS 4.0 W415000
-Uzená vepřová pečeně	meat	1	107	22	0	0	2.2	0.9	0	3.08	uzené maso; uzené; uzené karé	BLS 4.0 W510000
-Párky	meat	1	289	12.9	0	0	26.2	9.2	0	2.04	vídeňské párky; párek	BLS 4.0 W211200
-Špekáčky	meat	1	260	12	0.1	0	23.5	6.6	0	2	špekáček; buřty; buřt	BLS 4.0 W215000
-Debrecínské párky	meat	1	192	15.3	0	0	14.6	5.7	0	2	debrecínka	BLS 4.0 W219100
-Klobása	meat	1	264	19.7	0.1	0	20.5	7.7	0.1	2.5	uzená klobása; klobásy	BLS 4.0 W184000
-Kabanos	meat	1	329	21.3	0	0	27.1	10.3	0	3.5	pikantní klobása	BLS 4.0 W193000
-Salám	meat	1	374	23.5	0	0	30.9	12.3	0	2.93	trvanlivý salám; salami	BLS 4.0 W140000
-Játrová paštika	meat	1	316	14.2	0.5	0.1	28.6	3.8	0.1	1.75	paštika	BLS 4.0 W395000
-Jehněčí krk	meat	1	191	18.6	0	0	13	6.2	0	0.17		BLS 4.0 U837100
-Jehněčí plec	meat	1	121	19.8	0	0	4.6	1.6	0	0.18	jehněčí na guláš	BLS 4.0 U867100
-Jehněčí maso libové	meat	1	117	20.8	0	0	3.7	1.2	0	0.17	jehněčí kýta; jehněčí	BLS 4.0 U807000
-Jehněčí kotlety	meat	1	217	18.5	0	0	15.9	7.3	0	0.15	jehněčí kotletky	BLS 4.0 U727100
-Králík	meat	1	133	20.8	0	0	5.5	2.1	0	0.13	králičí maso	BLS 4.0 V132100
-Srnčí kýta	meat	1	97	21.4	0	0	1.3	0.5	0	0.15	srnčí; srnčí maso	BLS 4.0 V221100
-Jelení maso	meat	1	112	20.6	0	0	3.3	1.3	0	0.16	zvěřina; jelení	BLS 4.0 V212100
-Kančí maso	meat	1	162	19.5	0	0	9.3	3.2	0	0.24	divočák; divoké prase	BLS 4.0 V250100
-Kuřecí prsa	poultry	1	109	23.3	0	0	1.8	0.4	0	0.13	kuřecí prsní řízek; kuřecí prsíčka; kuřecí řízky	BLS 4.0 V416100
-Kuřecí stehna s kůží	poultry	1	212	17.2	0	0	16	3.5	0	0.19	kuřecí stehna; kuřecí stehno; kuřecí paličky; kuřecí čtvrtky	BLS 4.0 V4A5100
-Kuřecí maso bez kůže	poultry	1	131	20.2	0	0	5.6	1	0	0.2	kuřecí maso; kuřecí stehenní řízky; kuřecí stehna bez kůže	BLS 4.0 V413000
-Kuřecí křídla	poultry	1	199	18.3	0	0	13.9	3	0	0.23	kuřecí křídla s kůží	BLS 4.0 V417100
-Kuře celé	poultry	1	186	18.4	0	0	12.5	3.1	0	0.16	kuře; celé kuře	BLS 4.0 V414100
-Kuřecí játra	poultry	1	112	17.4	1.2	0	4.2	1.2	0	0.28	kuřecí jatýrka	BLS 4.0 V634100
-Kuřecí srdce	poultry	1	165	13.1	0	0	12.5	3.1	0	0.26	kuřecí srdíčka	BLS 4.0 V614100
-Kuřecí žaludky	poultry	1	82	15.9	0	0	2	0.6	0	0.2	kuřecí žaludky čištěné	BLS 4.0 V654100
-Slepice	poultry	1	257	18.5	0	0	20.3	6.5	0	0.16	slepice na polévku	BLS 4.0 V434100
-Krůtí prsa	poultry	1	105	24.1	0	0	1	0.4	0	0.12	krůtí řízky; krůtí prsní řízek	BLS 4.0 V486100
-Krůtí stehno bez kůže	poultry	1	114	20.5	0	0	3.6	1.4	0	0.22	krůtí stehno; krůtí stehna	BLS 4.0 V485100
-Krůtí šunka	poultry	1	107	23	0	0	1.6	0.5	0	3.05	drůbeží šunka; kuřecí šunka	BLS 4.0 W561000
-Drůbeží párky	poultry	1	231	13.6	1	1	19	5.1	0	2.21	kuřecí párky; krůtí párky	BLS 4.0 W212000
-Kachna s kůží	poultry	1	227	18.1	0	0	17.2	5.7	0	0.1	kachna; kachní maso	BLS 4.0 V464100
-Kachní stehno	poultry	1	212	17.2	0	0	16	5.3	0	0.26	kachní stehna	BLS 4.0 V465100
-Husa s kůží	poultry	1	342	15.7	0	0	31	8.7	0	0.22	husa; husí maso	BLS 4.0 V474100
-Husí stehno	poultry	1	231	17.2	0	0	18.1	5.1	0	0.19	husí stehna	BLS 4.0 V475100
-Losos	fish	1	180	19.9	0	0	11.2	2.4	0	0.08	losos filet; čerstvý losos	BLS 4.0 T410100
-Uzený losos	fish	1	170	21.3	0.2	0.2	9.2	1.7	0	2.93	losos uzený	BLS 4.0 T410600
-Pstruh	fish	1	156	21.6	0	0	7.6	1.4	0	0.11	pstruh duhový	BLS 4.0 T422100
-Kapr	fish	1	119	18	0	0	5.2	1.4	0	0.08		BLS 4.0 T501100
-Treska	fish	1	79	17.8	0	0	0.8	0.2	0	0.18	treska obecná	BLS 4.0 T204100
-Treska aljašská	fish	1	57	12.3	0	0	0.8	0.1	0	0.27	rybí filé; aljašská treska	BLS 4.0 T213100
-Treska tmavá	fish	1	99	19.3	0	0	2.4	0.6	0	0.13		BLS 4.0 T207100
-Štikozubec	fish	1	86	17.2	0	0	1.9	0.3	0	0.25	mořská štika; hejk	BLS 4.0 T209100
-Candát	fish	1	86	20	0	0	0.7	0.1	0	0.06		BLS 4.0 T603100
-Štika	fish	1	84	18.4	0	0	1.1	0.2	0	0.19		BLS 4.0 T064100
-Platýs	fish	1	76	17.2	0	0	0.8	0.1	0	0.15		BLS 4.0 T305100
-Halibut	fish	1	133	20.1	0	0	5.8	1.2	0	0.17		BLS 4.0 T306100
-Pangas	fish	1	76	14.9	0	0	1.8	0.8	0	0.59	pangasius	BLS 4.0 T507100
-Tuňák	fish	1	102	24.4	0	0	0.5	0.2	0	0.12	tuňák čerstvý; tuňákový steak	BLS 4.0 T124100
-Tuňák ve vlastní šťávě	fish	1	95	22.9	0	0	0.4	0.2	0	0.9	tuňák v konzervě	BLS 4.0 T121902
-Tuňák v oleji	fish	1	207	28.3	0	0	10.5	1.8	0	0.85		BLS 4.0 T121702
-Makrela	fish	1	149	18.6	0	0	8.3	1.7	0	0.38	makrela čerstvá	BLS 4.0 T107100
-Uzená makrela	fish	1	338	18.9	0	0	29.2	7.2	0	1.81	makrela uzená	BLS 4.0 T107600
-Sleď	fish	1	150	17.2	0	0	9	2.3	0	0.24	sleď čerstvý	BLS 4.0 T102100
-Sledě v tomatě	fish	1	205	13.5	4.5	4.1	14.6	3.9	0.3	0.93		BLS 4.0 T822900
-Sardinky v oleji	fish	1	222	24.1	0	0	13.9	2.4	0	0.92	sardinky	BLS 4.0 T105702
-Ančovičky	fish	1	170	16.9	0	0	11.4	2.3	0	12.38	sardelové filety; sardelky; ančovičky v oleji	BLS 4.0 T104702
-Krevety	seafood	1	87	18.6	0	0	1.4	0.3	0	0.37	garnáti; krevety loupané	BLS 4.0 T753100
-Slávky	seafood	1	60	10.5	0	0	2	0.6	0	0.74	mušle; slávky jedlé	BLS 4.0 T792100
-Sépie	seafood	1	73	16.1	0	0	1	0.3	0	0.97	kalamáry	BLS 4.0 T020100
-Hřebenatky	seafood	1	63	15.6	0	0	0.1	0	0	0.74	mušle svatého Jakuba	BLS 4.0 T793100
-Humr	seafood	1	81	15.9	0	0	1.9	0.2	0	0.68		BLS 4.0 T730100
-Ústřice	seafood	1	67	9	1.1	0	2.9	0.8	0	0.4		BLS 4.0 T780100
-Krabí tyčinky	seafood	1	89	7.8	6.3	6.3	3.6	0.4	0	2.18	surimi	BLS 4.0 T890100
-Vejce	egg	3	68	6.6	0.2	0.2	4.5	1.2	0	0.19	vejce M; vajíčko; vajíčka; celé vejce	BLS 4.0 E111100	Hodnota na 1 vejce velikosti M (asi 50 g bez skořápky).
-Vejce na gramy	egg	1	135	13.2	0.3	0.3	9	2.4	0	0.39	vaječná hmota; vejce bez skořápky	BLS 4.0 E111100
-Vaječný bílek	egg	3	14	3.3	0.1	0.1	0	0	0	0.15	bílek; bílky	BLS 4.0 E113100	Hodnota na bílek z 1 vejce velikosti M (asi 33 g).
-Vaječné bílky na gramy	egg	1	42	9.9	0.4	0.4	0	0	0	0.46	tekuté bílky	BLS 4.0 E113100
-Vaječný žloutek	egg	3	59	2.7	0	0	5.3	1.4	0	0.02	žloutek; žloutky	BLS 4.0 E112100	Hodnota na žloutek z 1 vejce velikosti M (asi 17 g).
-Křepelčí vejce	egg	3	14	1.3	0	0	0.9	0.2	0	0.04	křepelčí vajíčka	BLS 4.0 E106100	Hodnota na 1 vejce (asi 10 g bez skořápky).
-Mléko polotučné	dairy	2	45	3.6	4	4	1.6	1	0	0.09	mléko; polotučné mléko; mléko 1,5 %	BLS 4.0 M111200
-Mléko plnotučné	dairy	2	64	3.7	4.2	4.2	3.6	2.3	0	0.09	plnotučné mléko; mléko 3,5 %	BLS 4.0 M111300
-Mléko odtučněné	dairy	2	35	3.5	4.9	4.9	0.1	0	0	0.14	odtučněné mléko	BLS 4.0 M111100
-Kozí mléko	dairy	2	69	3.7	4.3	4.3	4	2.6	0	0.11		BLS 4.0 M021000
-Syrovátkový protein	dairy	1	345	78.1	3.2	0	1.6	0.8	3.1	0.39	protein; proteinový prášek; whey protein	USDA 14066	Hodnoty se podle značky hodně liší, upravte je podle obalu.
-Sušené mléko plnotučné	dairy	1	483	24.7	35.1	35.1	26.2	15.8	0	0.93	sušené mléko	BLS 4.0 M882000
-Sušené mléko odtučněné	dairy	1	347	34.3	50.5	50.5	0.5	0.3	0	1.39		BLS 4.0 M884000
-Kondenzované mléko slazené	dairy	1	322	7.9	52.9	52.9	8.7	5.2	0	0.28	salko; slazené kondenzované mléko	BLS 4.0 M181400
-Smetana ke šlehání	dairy	2	308	2.3	3.3	3.3	31.7	16.9	0	0.09	šlehačka; smetana 30 %; smetana 31 %; smetana 33 %	BLS 4.0 M173800
-Smetana na vaření	dairy	2	125	3.1	4.1	4.1	10.6	6.5	0	0.1	smetana 10 %; smetana 12 %	BLS 4.0 M171500
-Zakysaná smetana	dairy	1	206	2.8	3	3	20	10.4	0	0.1	kysaná smetana; zakysaná smetana 20 %	BLS 4.0 M172700
-Zakysaná smetana lehká	dairy	1	119	3.1	4.1	4.1	10	5.3	0	0.1	zakysaná smetana 10 %	BLS 4.0 M172500
-Crème fraîche	dairy	1	265	2.4	2.6	2.6	27	18.5	0	0.08		BLS 4.0 M176800
-Bílý jogurt	dairy	1	67	4	4.1	4.1	3.5	2.3	0	0.1	jogurt; bílý jogurt 3,5 %	BLS 4.0 M141300
-Bílý jogurt nízkotučný	dairy	1	62	5	6	5.8	1.6	0.9	0	0.14	nízkotučný jogurt	BLS 4.0 M141200
-Smetanový jogurt	dairy	1	124	3.3	4.5	4.5	10	6.6	0	0.12	jogurt 10 %; jogurt řeckého typu	BLS 4.0 M141500
-Řecký jogurt	dairy	1	97	9	4	4	5	2.4	0	0.09	řecký jogurt 5 %	USDA 01293
-Řecký jogurt odtučněný	dairy	1	59	10.2	3.6	3.2	0.4	0.1	0	0.09	řecký jogurt 0 %	USDA 01256
-Skyr	dairy	1	64	10.4	3.2	3.1	0.8	0.5	0.2	0.08	islandský skyr	BLS 4.0 M710100
-Kefír plnotučný	dairy	2	65	3.3	4.3	4.3	3.6	2.4	0	0.12	kefír	BLS 4.0 M130300
-Kefír nízkotučný	dairy	2	47	3.3	4.3	4.3	1.5	0.8	0	0.12		BLS 4.0 M130200
-Podmáslí	dairy	2	40	3.3	4.9	4.9	0.6	0.4	0	0.1		BLS 4.0 M150000
-Kysané mléko	dairy	2	69	3.4	4.9	4.9	3.6	1.9	0	0.13	acidofilní mléko	BLS 4.0 M121300
-Tvaroh odtučněný	dairy	1	66	11.9	3.7	3.7	0.2	0.1	0	0.08	tvaroh; měkký tvaroh; odtučněný tvaroh	BLS 4.0 M713100
-Tvaroh polotučný	dairy	1	110	12.2	3	3	5.1	2.8	0	0.09	polotučný tvaroh	BLS 4.0 M713300
-Tvaroh tučný	dairy	1	159	10.9	2.6	2.6	11.4	6.2	0	0.09	tučný tvaroh; tvaroh v kostce; tvaroh v alobalu	BLS 4.0 M713500
-Eidam 30 %	cheese	1	262	28	0	0	16.2	10.1	0	1.28	eidam; sýr eidam; tvrdý sýr	BLS 4.0 M401400
-Eidam 45 %	cheese	1	355	24.3	0	0	28.3	17.4	0	1.28		BLS 4.0 M401600
-Gouda	cheese	1	379	22.5	0	0	31.6	22.5	0	2.17	gouda 48 %	BLS 4.0 M402600
-Ementál	cheese	1	374	27.5	0	0	29.2	20.2	0	0.53		BLS 4.0 M304600
-Čedar	cheese	1	387	23	0.2	0.2	32.2	19.3	0	1.45	cheddar	BLS 4.0 M303700
-Gruyère	cheese	1	399	26.9	0	0	32.1	17.1	0	1.48		BLS 4.0 M305700
-Parmazán	cheese	1	391	35.6	0.1	0.1	27.4	17.8	0	1.67	parmezán; parmigiano reggiano; grana padano	BLS 4.0 M306400
-Mozzarella	cheese	1	259	17.1	0	0	21	14.3	0	0.47		BLS 4.0 M032100
-Mozzarella light	cheese	1	158	19.9	0	0	8.5	5.7	0	0.54		BLS 4.0 M0A1000
-Feta	cheese	1	284	15.7	0	0	24.1	16.1	0	2.39		BLS 4.0 M012200
-Balkánský sýr	cheese	1	259	16.4	0	0	21	14	0	2.5		BLS 4.0 M052000
-Hermelín	cheese	1	313	20.1	0.1	0.1	25.7	15	0	1.67	camembert	BLS 4.0 M602700
-Brie	cheese	1	341	22.1	0.1	0.1	27.9	12.9	0	1.58		BLS 4.0 M601700
-Niva	cheese	1	346	21.4	0	0	28.7	18.6	0	2.2	sýr s modrou plísní; plísňový sýr; modrý sýr	BLS 4.0 M502700
-Gorgonzola	cheese	1	329	18.7	0	0	28.1	18.2	0	1.87		BLS 4.0 M5B1600
-Roquefort	cheese	1	363	21.5	0	0	30.6	19.5	0	3.74	rokfór	BLS 4.0 M012100
-Cottage	cheese	1	109	13.3	3.6	3.6	4.3	2.2	0	0.58	cottage cheese; cottage sýr	BLS 4.0 M711300
-Cottage light	cheese	1	73	11.8	3	3	1.2	0.8	0	0.5		BLS 4.0 M711100
-Ricotta	cheese	1	159	8.6	3.4	3.4	12.3	8.2	0	0.46		BLS 4.0 M741600
-Mascarpone	cheese	1	395	4.5	3.4	3.4	40.3	27	0	0.11		BLS 4.0 M7A6800
-Halloumi	cheese	1	315	21.5	0.1	0	25.1	14.8	0	1.57	grilovací sýr	BLS 4.0 M524500
-Krémový sýr	cheese	1	252	6.6	3.7	3.7	23.3	14.8	0	0.71	čerstvý sýr; žervé; lučina; philadelphia	BLS 4.0 M710800
-Tavený sýr	cheese	1	299	15.7	5.1	5.1	23.6	12.2	0	2.75	plátkový tavený sýr	BLS 4.0 M771600
-Kozí sýr měkký	cheese	1	285	17.9	1.9	1.8	22.7	16.2	0.6	1.48	kozí sýr	BLS 4.0 M6A9600
-Olomoucké tvarůžky	cheese	1	128	30	0	0	0.5	0.3	0	2.64	tvarůžky; syrečky	BLS 4.0 M730100
-Cibule	vegetable	1	34	1.2	6	6	0.2	0	1.4	0.02	cibule žlutá; cibule kuchyňská; červená cibule	BLS 4.0 G480100
-Jarní cibulka	vegetable	1	27	1.9	3	2.8	0.2	0	2.6	0.03	cibulka; lahůdková cibulka	BLS 4.0 G482100
-Šalotka	vegetable	1	33	2	3.2	3.2	0.1	0	5.4	0.03		BLS 4.0 G485100
-Česnek	vegetable	1	97	6.1	3	2	0.4	0.1	28.3	0.02	stroužek česneku	BLS 4.0 G490100
-Pórek	vegetable	1	36	2.1	5	3.8	0.3	0	2.2	0	pór	BLS 4.0 G470100
-Mrkev	vegetable	1	40	0.8	6.5	6.4	0.4	0.1	2.9	0.06	karotka	BLS 4.0 G620100
-Kořen petržele	vegetable	1	75	2.9	13.8	6.1	0.5	0.1	2.1	0.03	petržel; kořenová petržel	BLS 4.0 G670100
-Celer	vegetable	1	30	1.6	2.8	2.1	0.3	0.1	4.2	0.19	celer bulvový	BLS 4.0 G660100
-Řapíkatý celer	vegetable	1	17	1.2	1.5	1.4	0.1	0	2.6	0.2	celer řapíkatý; stonkový celer	BLS 4.0 G220100
-Pastinák	vegetable	1	59	2.7	9.7	3.1	0.4	0.1	2.1	0.02		BLS 4.0 G640100
-Kořenová zelenina	vegetable	1	33	2.2	3.4	3.3	0.3	0.1	3.4	0.14	kořenová zelenina mix	BLS 4.0 G093100
-Rajčata	vegetable	1	22	1	3.3	3.3	0.1	0	1.3	0.01	rajče; cherry rajčata; rajčátka	BLS 4.0 G561100
-Paprika červená	vegetable	1	36	1	6.2	6.2	0.2	0	2.2	0	červená paprika; paprika; kapie	BLS 4.0 G543100
-Paprika žlutá	vegetable	1	28	0.8	4.4	4.4	0.2	0.1	2.2	0	žlutá paprika	BLS 4.0 G542100
-Paprika zelená	vegetable	1	38	1.1	6.9	6.5	0.2	0.1	2	0.01	zelená paprika	BLS 4.0 G541100
-Chilli paprička	vegetable	1	40	1.9	6.2	6.2	0.4	0	1.5	0.02	chilli papričky; feferonka; feferonky	BLS 4.0 G554100
-Okurka	vegetable	1	17	1.1	2	2	0.2	0.1	0.9	0.01	salátová okurka; okurka salátová	BLS 4.0 G520100
-Cuketa	vegetable	1	22	1.3	3	2	0.3	0.1	1.1	0	cukety	BLS 4.0 G582100
-Lilek	vegetable	1	19	0.6	3	2.7	0.2	0	1.4	0.01		BLS 4.0 G510100
-Dýně hokaido	vegetable	1	30	1.4	5.3	4.6	0.2	0	0.8	0.02	dýně; hokkaido; hokaido	BLS 4.0 G581000
-Brokolice	vegetable	1	35	3.6	2.3	1.4	0.6	0.1	3	0.07		BLS 4.0 G312100
-Květák	vegetable	1	35	2.4	5.3	2.2	0.3	0	2.9	0.03		BLS 4.0 G311100
-Zelí bílé	vegetable	1	32	1.4	4.5	4.4	0.2	0	3	0.01	zelí; bílé zelí	BLS 4.0 G342100
-Zelí červené	vegetable	1	28	1.6	3.7	3.7	0.2	0	2.5	0.03	červené zelí	BLS 4.0 G341100
-Pekingské zelí	vegetable	1	18	1.8	1.4	1.2	0.2	0	1.7	0.03	čínské zelí	BLS 4.0 G321100
-Kapusta	vegetable	1	37	2.8	4.1	3.5	0.3	0.1	2.8	0.02	hlávková kapusta	BLS 4.0 G343100
-Růžičková kapusta	vegetable	1	40	4.5	2.3	1.6	0.3	0.1	4.4	0.02		BLS 4.0 G332100
-Kadeřávek	vegetable	1	53	4.2	3.3	2.6	0.7	0.1	8.4	0.06	kale	BLS 4.0 G322100
-Pak choi	vegetable	1	16	1.8	1	0.8	0.2	0	1.7	0.03		BLS 4.0 G324100
-Kedlubna	vegetable	1	28	1.9	3.9	3.7	0.2	0	1.5	0.05	kedluben	BLS 4.0 G331100
-Kysané zelí	vegetable	1	23	1.1	1	0.8	0.3	0.1	2.1	1.19		BLS 4.0 G345100
-Špenát	vegetable	1	18	2.1	0.9	0.8	0.3	0	1.8	0.13	čerstvý špenát; baby špenát	BLS 4.0 G211100
-Mangold	vegetable	1	17	1.9	0.9	0.7	0.3	0	1.8	0.54		BLS 4.0 G230100
-Hlávkový salát	vegetable	1	18	1.5	1.7	1.7	0.2	0	1.4	0.08	salát	BLS 4.0 G105100
-Ledový salát	vegetable	1	15	0.8	1.6	1.6	0.2	0.1	1.8	0.02		BLS 4.0 G103100
-Římský salát	vegetable	1	14	1.2	1.3	1.3	0.1	0	1.6	0.02		BLS 4.0 G107100
-Rukola	vegetable	1	21	3.6	0	0	0.4	0.1	1.7	0.08		BLS 4.0 G130100
-Polníček	vegetable	1	18	1.9	0.8	0.8	0.4	0	1.8	0.03		BLS 4.0 G104100
-Červená řepa	vegetable	1	43	2.1	7.2	7.2	0.1	0	2.5	0.14	řepa	BLS 4.0 G613100
-Bílá ředkev	vegetable	1	21	1.1	3	2	0.2	0	1.2	0.06	ředkev; daikon	BLS 4.0 G680100
-Ředkvičky	vegetable	1	18	1.1	2.3	2.1	0.1	0	1.5	0.06	ředkvička	BLS 4.0 G691100
-Křen	vegetable	1	84	5.9	11.7	8.3	0.3	0	4.3	0.02	čerstvý křen	BLS 4.0 G630100
-Chřest	vegetable	1	28	2	4	3.8	0.2	0	1.4	0.01		BLS 4.0 G450100
-Fenykl	vegetable	1	27	1.4	3.4	3	0.2	0	3.3	0.07		BLS 4.0 G430100
-Artyčoky	vegetable	1	44	2.4	2.7	2.5	0.1	0	10.8	0.12	artyčok	BLS 4.0 G410100
-Kukuřice čerstvá	vegetable	1	67	3.3	9.4	3.4	1.2	0.2	2.8	0.01	kukuřice; kukuřičný klas	BLS 4.0 G570100
-Fazolky	vegetable	1	28	2.2	3.4	2.3	0.2	0.1	1.9	0	zelené fazolky; fazolové lusky	BLS 4.0 G710100
-Hrášek čerstvý	vegetable	1	88	5.9	12.3	1.3	0.5	0.1	5	0.01	čerstvý hrášek	BLS 4.0 G760100
-Cukrový hrášek	vegetable	1	38	3.6	4.4	3.2	0.2	0	2	0.04	hrachové lusky	BLS 4.0 G761100
-Zázvor	vegetable	1	48	1.9	6.8	0.5	0.8	0.2	1.9	0.03	čerstvý zázvor	BLS 4.0 R211200
-Mungo klíčky	vegetable	1	19	3.2	0.3	0.3	0.3	0	1.2	0.01	fazolové klíčky; klíčky	BLS 4.0 H650100
-Sušená rajčata	vegetable	1	276	12.2	41.7	41.7	1.4	0.3	16.7	0.13		BLS 4.0 G560400
-Brambory	potato	1	83	1.9	17.9	0.9	0.1	0	1.4	0.01	brambory loupané; brambora	BLS 4.0 K110100
-Batáty	potato	1	119	1.6	25.2	5.5	0.6	0	3.1	0.01	batát; sladké brambory	BLS 4.0 K420100
-Bramborová kaše v prášku	potato	1	329	7.4	70.7	0	0.5	0.2	6.1	0.35		BLS 4.0 K213000
-Gnocchi	potato	1	152	3.9	31.9	0.4	0.6	0	1.8	1.3	bramborové noky	BLS 4.0 K270000
-Bramborové chipsy	potato	1	526	5.5	45.9	1.5	34.3	2.9	4.8	1.59	chipsy	BLS 4.0 K280100
-Topinambur	potato	1	55	2.4	4	4	0.4	0.1	12.1		topinambury	BLS 4.0 K430100
-Žampiony	mushroom	1	29	3.7	2.9	0.2	0.3	0	1.9	0.1	žampion; bílé žampiony; hnědé žampiony	BLS 4.0 K701100
-Hřiby	mushroom	1	46	5.4	3.3	0.5	0.4	0.1	6	0.02	hřib; pravé hřiby	BLS 4.0 K718100
-Sušené houby	mushroom	1	270	31.5	19.1	3.1	2.3	0.4	35.1	0.09	sušené hřiby	BLS 4.0 K718400
-Lišky	mushroom	1	26	3.9	0.6	0.2	0.3	0	3.3	0.01	liška obecná	BLS 4.0 K713100
-Hlíva ústřičná	mushroom	1	32	3.3	1.3	1.1	0.2	0	5.9	0.02	hlíva	BLS 4.0 K740100
-Shiitake	mushroom	1	30	2.5	2.4	2.4	0.2	0	4.2	0	houby shiitake	BLS 4.0 K724100
-Shiitake sušené	mushroom	1	271	22.8	21.7	21.7	1.8	0	38.1	0.02		BLS 4.0 K724400
-Lesní houby	mushroom	1	34	3.5	2.2	1	0.3	0	5.1	0.01	houby; směs hub; čerstvé houby	BLS 4.0 K750100
-Jablko	fruit	1	58	0.4	11.7	10.5	0.5	0.2	2.3	0	jablka	BLS 4.0 F110100
-Hruška	fruit	1	58	0.3	13.2	10.1	0.3	0	2.8	0	hrušky	BLS 4.0 F130100
-Banán	fruit	1	79	1.3	15.9	13.9	0.4	0.1	2	0	banány	BLS 4.0 F503100
-Pomeranč	fruit	1	49	1	8.9	8.9	0.2	0	2.2	0.01	pomeranče	BLS 4.0 F603100
-Mandarinka	fruit	1	53	1	10.1	10.1	0.3	0	1.1	0.01	mandarinky	BLS 4.0 F606100
-Citron	fruit	1	40	0.7	3.2	3.2	0.4	0.1	1.3	0.01	citrony	BLS 4.0 F601100
-Limetka	fruit	1	28	0.5	1.9	1.9	0.2	0	1.3	0.01	limetky	BLS 4.0 F602100
-Grapefruit	fruit	1	35	0.5	6.5	6.5	0.2	0	0.6	0	grep	BLS 4.0 F604100
-Jahody	fruit	1	37	0.8	5.9	5.9	0.4	0	2	0	jahoda	BLS 4.0 F301100
-Maliny	fruit	1	43	1	5.2	5.2	0.3	0	4.7	0		BLS 4.0 F302100
-Borůvky	fruit	1	61	0.5	9.7	9.7	0.6	0.1	4.9	0.01		BLS 4.0 F304100
-Ostružiny	fruit	1	49	1.3	10.2	5.4	0.2	0	3.2	0		BLS 4.0 F303100
-Červený rybíz	fruit	1	39	1.4	4.3	4.3	0.2	0	3.5	0.01	rybíz	BLS 4.0 F321100
-Černý rybíz	fruit	1	57	1.4	8.7	8.7	0.2	0	3.5	0		BLS 4.0 F323100
-Angrešt	fruit	1	50	0.9	9.8	7.2	0.2	0	3	0.01		BLS 4.0 F305100
-Klikva čerstvá	fruit	1	69	0.4	9.9	9.9	0.7	0.1	4.9	0.01		BLS 4.0 F407100
-Brusinky čerstvé	fruit	1	43	0.7	6.2	6.1	0.5	0.1	2.9	0.01		BLS 4.0 F401100
-Třešně	fruit	1	71	0.9	15.3	13.7	0.3	0.1	1.9	0		BLS 4.0 F211100
-Višně	fruit	1	69	0.9	13.7	12.7	0.5	0.1	1.1	0		BLS 4.0 F212100
-Meruňky	fruit	1	42	0.8	8.2	7.4	0.1	0	1.5	0.01	meruňka	BLS 4.0 F201100
-Broskve	fruit	1	39	0.7	8	7	0.1	0	1.7	0	broskev; nektarinka	BLS 4.0 F203100
-Slívy	fruit	1	49	0.3	10.7	8.1	0.2	0	1.7	0	sliva	BLS 4.0 F220100
-Švestky	fruit	1	49	0.3	10.7	8.1	0.2	0	1.7	0	švestka	BLS 4.0 F223100
-Hroznové víno	fruit	1	61	0.8	12.2	12.1	0.3	0.1	1.6	0.02	hrozny	BLS 4.0 F310100
-Ananas	fruit	1	46	0.5	9.4	9.4	0.1	0	1.4	0.01	čerstvý ananas	BLS 4.0 F501100
-Mango	fruit	1	60	0.7	12	11	0.5	0.1	1.7	0.02		BLS 4.0 F516100
-Kiwi	fruit	1	61	0.9	10.1	10.1	0.5	0	3.9	0.01		BLS 4.0 F514100
-Avokádo	fruit	1	132	1.4	1.4	1.4	12.5	2.6	4.1	0.01		BLS 4.0 F502100
-Granátové jablko	fruit	1	79	0.7	16.1	16.1	0.6	0	2.2	0.01		BLS 4.0 F506100
-Meloun vodní	fruit	1	35	0.6	7	6.7	0.4	0	0.2	0.01	meloun	BLS 4.0 F535100
-Meloun cukrový	fruit	1	25	0.8	4.5	4.5	0.2	0.1	0.8	0.03	cantaloupe	BLS 4.0 F532100
-Kaki	fruit	1	67	0.7	14.1	14.1	0.3	0	2.5	0		BLS 4.0 F507100
-Fíky čerstvé	fruit	1	52	1.3	9.6	9.6	0.5	0.1	2	0	fíky	BLS 4.0 F505100
-Rebarbora	fruit	1	20	0.6	1.4	1.1	0.1	0	3.2	0.01		BLS 4.0 F081100
-Rozinky	fruit	1	288	2.7	61.8	60.9	1	0.2	5.4	0.03	hrozinky	BLS 4.0 F840100
-Sušené švestky	fruit	1	205	2.3	44.2	37.2	0	0	6.1	0		BLS 4.0 F220400
-Sušené meruňky	fruit	1	216	2.7	44	38.5	0.2	0	6	0.01		BLS 4.0 F201400
-Datle	fruit	1	357	2.6	79.3	78.9	0.4	0	11.2	0.01	sušené datle	BLS 4.0 F504400
-Sušené fíky	fruit	1	276	3.5	55.2	55.1	1.3	0.4	13	0.34		BLS 4.0 F505400
-Sušené brusinky	fruit	1	287	0.5	68.6	67.5	0.3	0	3.9	0.04	klikva sušená; brusinky sušené slazené	BLS 4.0 F414400
-Čočka	legume	1	323	23.4	44.8	1.3	1.7	0.2	17.6	0.02	čočka hnědá; čočka zelená; čočka velkozrnná	BLS 4.0 H725100
-Čočka červená	legume	1	334	25.6	48.8	1.2	2.2	0.4	8.5	0.02	červená čočka	BLS 4.0 H730000
-Cizrna suchá	legume	1	317	18.6	39.6	2.4	5.9	0.9	15.5	0.06	cizrna	BLS 4.0 G770400
-Fazole bílé suché	legume	1	334	22.6	45.8	2	1.6	0.3	23.2	0.01	fazole; bílé fazole	BLS 4.0 H739400
-Fazole červené suché	legume	1	310	22.8	40.3	2.4	0.8	0.1	24.9	0.06	červené fazole	BLS 4.0 H742100
-Fazole mungo	legume	1	292	23.9	38.7	1.5	1.2	0.3	15.6	0.04	mungo	BLS 4.0 H770100
-Hrách suchý	legume	1	311	23	40.5	3.3	1.4	0.3	22	0.06	hrách; půlený hrách	BLS 4.0 G760400
-Sója	legume	1	388	38.2	6.6	6	18.3	2.4	22	0.01	sójové boby	BLS 4.0 G750400
-Cizrnová mouka	legume	1	322	20	39.6	2.4	5.8	0.5	15.4	0.06		BLS 4.0 H720400
-Tofu	legume	1	115	15.5	0	0	5.6	0.9	1.3	0.03	bílé tofu; natural tofu	BLS 4.0 H861000
-Hedvábné tofu	legume	1	46	4.6	0	0	2.9	0.5	0.6	0.02	silken tofu	BLS 4.0 H861100
-Tempeh	legume	1	207	18.6	8.2	1.1	10.8	2.4	1.3	0.02		Livsmedelsdatabasen 2026 7027
-Sójový granulát	legume	1	351	50.2	13.5	13.5	6.7	1	18.1	0	sójové maso	BLS 4.0 H765000
-Hummus	legume	1	324	5.9	8	0.7	28.5	3.5	5.9	0.98	hummus kupovaný	BLS 4.0 H960000
-Vlašské ořechy	nut	1	721	16.1	3	2.7	70.6	6.5	4.6	0	ořechy	BLS 4.0 H120100
-Lískové ořechy	nut	1	667	16.3	4.2	3.9	63.3	5.3	7.6	0		BLS 4.0 H130100
-Mandle	nut	1	544	22.3	3.9	3.6	46.6	4	10	0.01		BLS 4.0 H210100
-Mleté mandle	nut	1	538	22.3	3.9	3.6	46.6	4	7	0.01	mandlová mouka	BLS 4.0 H210400
-Kešu	nut	1	618	21	26	6.2	47.1	9.3	3	0.03	kešu ořechy	BLS 4.0 H170100
-Pistácie	nut	1	599	20.8	7.6	6.6	51.6	6.1	10.6	0.73		BLS 4.0 H250100
-Arašídy	nut	1	594	25.8	7.6	4.7	49.2	6.3	8.5	0.05	burské oříšky; nesolené arašídy	USDA 16087
-Arašídy pražené	nut	1	620	29	9.9	4.9	49.7	7.7	8.4	0.01		BLS 4.0 H110600
-Pekanové ořechy	nut	1	723	11	3	2.7	72	5.6	9.5	0.01		BLS 4.0 H160100
-Para ořechy	nut	1	704	17	2.8	2.4	68.1	16.7	5.8	0.06		BLS 4.0 H180100
-Makadamové ořechy	nut	1	736	8.8	5.2	4.1	73	10.7	11.4	0.01		BLS 4.0 H190100
-Piniové oříšky	nut	1	660	16.4	6.2	4	61.9	4.3	6.4	0.45	piniová semínka	BLS 4.0 H320100
-Strouhaný kokos	nut	1	676	7.4	7.8	7.1	65.2	61.6	14.8	0.05	kokos	BLS 4.0 H150400
-Slunečnicová semínka	nut	1	564	26.1	4.8	3.5	47.6	4.8	5.8	0		BLS 4.0 H430100
-Dýňová semínka	nut	1	588	35.5	2.8	1.3	46.3	7.7	8.7	0.07		BLS 4.0 H310100
-Sezamová semínka	nut	1	565	20.9	1.4	1.2	50.4	7.6	11.2	0.11	sezam	BLS 4.0 H420100
-Lněná semínka	nut	1	470	22.3	1.7	1.2	36.5	3.6	22.7	0.14	len	BLS 4.0 H410100
-Chia semínka	nut	1	479	22.1	3.7	0.5	32.8	3.5	40.2	0	chia	BLS 4.0 H480100
-Mák	nut	1	528	23.8	3	3	42.2	4.8	20.5	0.05		BLS 4.0 H450100
-Mletý mák	nut	1	521	23.8	3	3	42.2	4.8	17.2	0.05		BLS 4.0 H450400
-Arašídové máslo	nut	1	620	29	9.9	4.9	49.7	7.7	8.4	0.01	arašídový krém	BLS 4.0 H110800
-Mandlové máslo	nut	1	559	25.3	4.5	4.4	46.6	4	10.3	0.02		BLS 4.0 H212800
-Tahini	nut	1	595	18	0.7	0.3	56	8.4	8.2	0.14	sezamová pasta	BLS 4.0 Q901000
-Kaštany	nut	1	210	2.9	41.2	13.9	1.9	0.3	8.4	0.01	jedlé kaštany	BLS 4.0 H230100
-Toustový chléb	bread	1	246	7.6	45	1.5	2.8	0.9	5.2	1.2	toast; toustový chleba	BLS 4.0 B254000
-Toustový chléb celozrnný	bread	1	248	8.8	41	1.6	3.7	1.2	7.9	1.2		BLS 4.0 B111200
-Chléb žitno-pšeničný	bread	1	218	7.4	42	1.3	1	0.3	6.1	1.47	chléb; chleba; kmínový chléb	BLS 4.0 B271000
-Chléb pšenično-žitný	bread	1	207	8.6	37.3	0.8	1.5	0.1	4.6	1.28	konzumní chléb	BLS 4.0 B251000
-Žitný chléb	bread	1	220	6	43	3.8	1.2	0.1	6.5	1.12		BLS 4.0 B221000
-Celozrnný chléb	bread	1	210	7.2	38	0.8	1	0.1	10	1.2		BLS 4.0 B101000
-Rohlík	bread	3	120	4.3	23.2	1.3	0.8	0.2	1.5	0.79	rohlíky; houska	BLS 4.0 B511000	Hodnota na 1 rohlík (asi 43 g).
-Bageta	bread	1	252	8.3	50	1.5	1.3	0.3	3.7	1.6	francouzská bageta; veka	BLS 4.0 B781200
-Pšeničná tortilla	bread	1	296	8.9	46.6	1.3	7.9	2.8	1.2	1.54	tortilla; tortilly; wrap	BLS 4.0 B783012
-Pita chléb	bread	1	248	8.2	47	0.3	2.3	0.2	3.3	1.26	pita; arabský chléb	BLS 4.0 B782100
-Strouhanka	bread	1	364	11.6	67.5	5.3	4	0.9	5.3	1.9		BLS 4.0 B821000
-Křehký žitný chléb	bread	1	334	9.4	62	1.8	1.3	0.2	18.2	1.3	knäckebrot	BLS 4.0 B6A2000
-Suchary	bread	1	421	13.2	68	8.4	9.5	5.5	5.2	0.72		BLS 4.0 D036000
-Ovesné vločky	grain	1	348	13.2	53.3	0.7	6.7	1.3	11	0	vločky; jemné ovesné vločky	BLS 4.0 C133000
-Ovesné otruby	grain	1	371	15.6	53.3	0.7	7.7	1.5	12.9	0		BLS 4.0 C138000
-Pšeničné otruby	grain	1	266	17.2	18.9	1.4	4	0.5	43.2	0	otruby	BLS 4.0 C217000
-Pšeničné klíčky	grain	1	324	28.5	24.5	2.5	8.3	1.4	18.5	0		BLS 4.0 C114000
-Bulgur	grain	1	353	12.4	68	1.9	2	0.3	6.7	0.03		BLS 4.0 C119100
-Kuskus	grain	1	350	11.7	68.9	1.1	1.7	0.2	6.2	0.02		BLS 4.0 C119200
-Quinoa	grain	1	361	12.6	59.7	1.8	6.3	0.6	7.6	0.01		BLS 4.0 C118000
-Pohanka	grain	1	339	13.1	61.9	1.1	3.1	0.5	5.5	0		BLS 4.0 C322000
-Jáhly	grain	1	352	11.8	67.6	0.6	3.1	0.6	3.3	0	proso	BLS 4.0 C332000
-Kroupy	grain	1	313	10.4	62.6	1.7	1.4	0.3	4.6	0.01	ječné kroupy	BLS 4.0 C148000
-Amarant	grain	1	377	14	62.4	1.3	5.9	1.4	8.8	0		BLS 4.0 C335000
-Polenta	grain	1	330	8.7	62.8	1.4	2.8	0.4	9.4	0	kukuřičná krupice	BLS 4.0 C347000
-Pšeničná krupice	grain	1	355	10.7	74	0.8	0.9	0.1	4.1	0	krupice; dětská krupička	BLS 4.0 C218000
-Semolina	grain	1	352	13.4	68.9	1.1	1.5	0.2	4.8	0	krupice z tvrdé pšenice	BLS 4.0 C219300
-Špalda	grain	1	337	14.3	58.8	1	2.5	0.2	11.5	0	špaldové zrno	BLS 4.0 C236000
-Kukuřičné lupínky	grain	1	376	7.2	83	0.7	0.8	0.1	4.1	0.15	cornflakes; corn flakes	BLS 4.0 C515400
-Müsli s ovocem	grain	1	327	9	55.9	22.3	4.9	1.2	10.5	0.04	müsli	BLS 4.0 C512300
-Popcorn bez cukru	grain	1	338	12	55.3	0.9	4.4	0.6	14.8	0.02	popcorn	BLS 4.0 C533000
-Seitan	grain	1	199	28.4	4	0.5	7.2	0.7	2.1	1.63	robi	BLS 4.0 C558000
-Rýže bílá	rice	1	351	7.9	77.1	0.3	0.6	0.1	2.5	0.04	rýže; dlouhozrnná rýže; jasmínová rýže; rýže arborio; kulatozrnná rýže; rýže na sushi	BLS 4.0 C352000
-Rýže basmati	rice	1	354	9.2	76.7	0.4	1	0.2	0.5	0	basmati; basmati rýže	Livsmedelsdatabasen 2026 2475
-Rýže natural	rice	1	360	8.4	73.4	0.7	2.7	0.5	4	0.01	hnědá rýže; celozrnná rýže	BLS 4.0 C351000
-Divoká rýže	rice	1	363	13.1	73.4	0.7	1	0.2	4	0.01		BLS 4.0 C353100
-Rýžové nudle	rice	1	365	7.2	81.9	0.3	0.6	0.1	1.6	0.24		BLS 4.0 C559000
-Rýžová mouka	rice	1	347	7.2	77.1	0.3	0.7	0.1	2	0.01		BLS 4.0 C453000
-Rýžové chlebíčky	rice	1	371	8	77.5	0.4	2.4	0.4	3.6	0.01		BLS 4.0 C532700
-Těstoviny semolinové	pasta	1	346	12.4	68.8	2	1.6	0.2	3.4	0.01	těstoviny; špagety; penne; fusilli; makarony; tagliatelle	BLS 4.0 E401000
-Těstoviny vaječné	pasta	1	342	13.2	66.1	1.6	2	0.8	3.4		vaječné těstoviny; nudle; kolínka	BLS 4.0 E432000	Obsah soli najdete na obalu.
-Těstoviny celozrnné	pasta	1	356	14.3	62.9	2.8	2.9	0.4	10.2	0.01	celozrnné těstoviny; celozrnné špagety	BLS 4.0 E510000
-Čerstvé těstoviny vaječné	pasta	1	297	12.1	51.8	0.4	3.8	0.8	3.6	1	čerstvé těstoviny	BLS 4.0 E438000
-Těstoviny bezlepkové	pasta	1	343	8.4	68.7	1.1	2.2	0.3	7.4	0.01	bezlepkové těstoviny	BLS 4.0 E612000
-Skleněné nudle	pasta	1	350	0.2	85.9	0	0.1	0	2.7	0.04		BLS 4.0 H030400
-Máslo	oil	1	747	1.2	0.6	0.6	82.2	52.7	0	0.03		BLS 4.0 Q611000
-Přepuštěné máslo	oil	1	897	0.3	0	0	99.5	62.7	0	0.01	ghí; ghee	BLS 4.0 Q683000
-Vepřové sádlo	oil	1	900	0	0	0	100	38.7	0	0	sádlo	BLS 4.0 Q860000
-Husí sádlo	oil	1	900	0	0	0	100	27.7	0	0.03		BLS 4.0 Q820000
-Margarín	oil	1	718	0.1	0.2	0.2	79.6	22.9	0	0.22	rostlinný tuk	BLS 4.0 Q400000
-Margarín na pečení	oil	1	717	0	0	0	79.7	32.2	0	0.51	hera	BLS 4.0 Q481000
-Řepkový olej	oil	2	828	0	0	0	92	6.6	0	0	olej; rostlinný olej	BLS 4.0 Q180000
-Slunečnicový olej	oil	2	828	0	0	0	92	10.1	0	0		BLS 4.0 Q320000
-Olivový olej	oil	2	827	0	0	0	91.9	11	0	0	extra panenský olivový olej	BLS 4.0 Q120000
-Sezamový olej	oil	2	828	0	0	0	92	13.6	0	0		BLS 4.0 Q230000
-Kokosový olej	oil	1	900	0	0	0	100	87.8	0	0		BLS 4.0 Q550000
-Lněný olej	oil	2	837	0	0	0	93	8.8	0	0		BLS 4.0 Q160000
-Dýňový olej	oil	2	828	0	0	0	92	15.3	0	0		BLS 4.0 Q250000
-Arašídový olej	oil	2	827	0	0	0	91.9	15.4	0	0		BLS 4.0 Q210000
-Sůl	spice	1	0	0	0	0	0	0	0	95.36	kuchyňská sůl; mořská sůl	BLS 4.0 R111000
-Černý pepř	spice	1	304	10.9	46.1	0.7	2.8	0.8	25.5	0.03	pepř; mletý pepř; celý pepř	BLS 4.0 R258100
-Bílý pepř	spice	1	283	10.4	42.4		2.1	0.6	26.2	0.01		USDA 170933
-Mletá paprika	spice	1	319	14.1	19.1	10.3	12.9	2.1	34.9	0.17	sladká paprika; uzená paprika; paprika sladká	USDA 171329
-Kajenský pepř	spice	1	376	12	29.4	10.3	17.3	3.3	27.2	0.08	chilli mleté	USDA 170932
-Chilli koření	spice	1	312	13.5	14.9	7.2	14.3	2.5	34.8	7.17	chilli koření směs	USDA 171319
-Kmín	spice	1	334	19.8	11.9	0.6	14.6	0.6	38	0.04	celý kmín; drcený kmín	USDA 170918
-Římský kmín	spice	1	356	13.9	22.6	1.4	16.6	0.6	30.4	0.31	kumín	Livsmedelsdatabasen 2026 7199
-Koriandr semínka	spice	1	342	10.7	13	2.4	17.5	1	44.8	0.09	mletý koriandr	Livsmedelsdatabasen 2026 7197
-Kurkuma	spice	1	315	7.7	49.2	1.2	5	1.6	21.4	0.06		Livsmedelsdatabasen 2026 7198
-Skořice	spice	1	258	3.6	26.5	2.2	3.5	1.5	53.1	0.06	mletá skořice	Livsmedelsdatabasen 2026 2306
-Hřebíček	spice	1	243	5.9	18.7	2.1	8.4	2.7	34.5	0.46		Livsmedelsdatabasen 2026 7196
-Muškátový oříšek	spice	1	488	5.3	28.6	1.1	36.5	26.2	12	0.04		Livsmedelsdatabasen 2026 6666
-Kardamom	spice	1	291	6.7	48	2.3	2.8	0.5	23.5	0.04		Livsmedelsdatabasen 2026 7195
-Sušený zázvor	spice	1	332	9	57.5	3.4	4.2	2.6	14.1	0.07	mletý zázvor	USDA 170926
-Nové koření	spice	1	348	6.1	50.5		8.7	2.6	21.6	0.19		USDA 171315
-Bobkový list	spice	1	353	7.6	48.7		8.4	2.3	26.3	0.06		USDA 170917
-Anýz	spice	1	384	17.6	35.4		15.9	0.6	14.6	0.04		USDA 171316
-Fenyklová semínka	spice	1	327	15.8	12.5		14.9	0.5	39.8	0.22		USDA 171323
-Hořčičná semínka	spice	1	518	26.1	15.9	6.8	36.2	2	12.2	0.03	hořčičné semínko	USDA 170929
-Šafrán	spice	1	352	11.4	61.5		5.9	1.6	3.9	0.37		USDA 170934
-Pískavice řecké seno	spice	1	334	23	33.8		6.4	1.5	24.6	0.17		USDA 171324
-Sušený česnek	spice	1	240	15	7	5.1	1	0.2	70.4	0.05	granulovaný česnek; česnekový prášek	BLS 4.0 G490500
-Sušená cibule	spice	1	334	11.5	59.8	59.8	1.5	0.2	13.9	0.22	cibulový prášek	BLS 4.0 G480500
-Petrželka	herb	1	33	4.1	1.3	0.9	0.4	0	4.3	0.31	petrželová nať; hladkolistá petržel	BLS 4.0 G250100
-Pažitka	herb	1	29	2.6	1.5	1.5	0.7	0.1	2.6	0.02		BLS 4.0 G081100
-Kopr	herb	1	57	3.7	7.4	0.8	0.8	0.1	2.8	0.07	čerstvý kopr	Livsmedelsdatabasen 2026 377
-Bazalka	herb	1	23	3.2	0.3	0.3	0.6	0	1.6	0.01	čerstvá bazalka	BLS 4.0 G061000
-Koriandr čerstvý	herb	1	37	3.5	1.9	0.2	0.7	0.3	4.7	0.09	koriandr; koriandrová nať	Livsmedelsdatabasen 2026 7193
-Máta	herb	1	46	4.7	2.4	0.1	0.6	0.1	5.9	0.04	čerstvá máta	Livsmedelsdatabasen 2026 7194
-Tymián čerstvý	herb	1	107	5.6	10.5		1.7	0.5	14	0.02	tymián	USDA 173470
-Rozmarýn čerstvý	herb	1	121	3.3	6.6		5.9	2.8	14.1	0.07	rozmarýn	USDA 173473
-Medvědí česnek	herb	1	26	1.9	2.9	2.9	0.2		2.2	0.03		BLS 4.0 G492100
-Majoránka	herb	1	276	12.7	20.3	4.1	7	0.5	40.3	0.19	sušená majoránka	USDA 170928
-Oregano	herb	1	265	9	26.4	4.1	4.3	1.6	42.5	0.06	sušené oregano; dobromysl	USDA 171328
-Sušená bazalka	herb	1	211	23	1.7	1.7	4.1	2.2	37.7	0.19		BLS 4.0 R231000
-Sušený tymián	herb	1	285	9.1	26.9	1.7	7.4	2.7	37	0.14		USDA 170938
-Sušený rozmarýn	herb	1	328	4.9	21.5		15.2	7.4	42.6	0.13		USDA 171333
-Šalvěj sušená	herb	1	320	10.6	20.4	1.7	12.8	7	40.3	0.03	šalvěj	USDA 170935
-Saturejka	herb	1	264	6.7	23		5.9	3.3	45.7	0.06		USDA 170936
-Sušený estragon	herb	1	342	22.8	42.8		7.2	1.9	7.4	0.16	estragon	USDA 170937
-Sušený kopr	herb	1	315	20	42.2		4.4	0.2	13.6	0.52		USDA 171322
-Sójová omáčka	sauce	2	76	7.2	6.3	5.6	1	0.4	1.3	13.26	sójovka	BLS 4.0 R143000
-Rybí omáčka	sauce	2	57	10.9	3.1	3.1	0.1	0	0	27		Livsmedelsdatabasen 2026 6675
-Worcestrová omáčka	sauce	2	84	0	21.1	11	0	0	0	3.58	worcester; worchester	USDA 171610
-Tabasco	sauce	2	14	1.3	0.2	0.1	0.8	0.1	0.6	1.58	pálivá omáčka	USDA 174528
-Sriracha	sauce	1	88	1.9	17	15.1	0.9		2.2	5.31		USDA 171186
-Kečup	sauce	1	98	1.4	21.2	20.8	0.1	0	1.8	1.9	rajčatový kečup	BLS 4.0 R141100
-Hořčice plnotučná	sauce	1	111	5.5	2.9	2.8	7	0.5	4.5	3.28	hořčice	BLS 4.0 R132000
-Hořčice ostrá	sauce	1	111	5.5	2.9	2.8	7	0.5	4.5	3.28	dijonská hořčice; hořčice dijonská	BLS 4.0 R133000
-Majonéza	sauce	1	750	1.5	2.3	2.3	81.2	6.9	0.6	0.91		BLS 4.0 Q991000
-Tatarská omáčka	sauce	1	567	0.8	5	3.7	60	5.6	0.1	1.37	tatarka	BLS 4.0 Q999000
-BBQ omáčka	sauce	1	102	1.5	21.4	19	0.6	0.1	0.7	1.99	barbecue omáčka	BLS 4.0 R148200
-Rajčatový protlak	sauce	1	81	3.4	13.2	12.9	0.2	0	4.7	0.8	protlak	BLS 4.0 R160000
-Rajčatové pyré	sauce	1	29	1.2	3.9	3.6	0.1	0	1.8	0.31	passata; pasírovaná rajčata	BLS 4.0 R161200
-Bazalkové pesto	sauce	1	542	6.7	0.7	0.7	56.5	7.5	2.1	1.81	pesto; zelené pesto	BLS 4.0 X372012
-Rajčatové pesto	sauce	1	495	10.2	19.3	19.3	39.2	5.5	8.7	0.36	červené pesto	BLS 4.0 X3A7010
-Červená kari pasta	sauce	1	78	4	6	6	2	0	10	12.25	kari pasta	USDA 2022414
-Miso pasta	sauce	1	174	10.6	6.2	6.2	10.5	1.6	6	10.75	miso	BLS 4.0 H862200
-Jablečný ocet	sauce	2	19	0.2	0.1	0.1	0	0	0	0.05		BLS 4.0 R123100
-Vinný ocet	sauce	2	25	0	0	0	0	0	0	0.21		BLS 4.0 R121000
-Kvasný ocet lihový	sauce	2	25	0	0	0	0	0	0	0.21	ocet	BLS 4.0 R122000
-Balzamikový ocet	sauce	2	105	0	22	22	0	0	0	0.06	balsamico; balzamiko	BLS 4.0 R125000
-Zeleninový bujón	sauce	1	195	5.8	27.9	0.4	5.8	2.7	2.9	51.73	zeleninový vývar v kostce; bujón	BLS 4.0 R821000
-Hovězí bujón	sauce	1	207	7.2	27.8	0.8	6.5	3.5	2.8	48.99	masox	BLS 4.0 R811000
-Kuřecí bujón	sauce	1	201	7	32.8	0.7	4.3	1.4	0.8	55.29	slepičí bujón	BLS 4.0 R822000
-Ajvar	sauce	1	68	0.9	5	5	4.4	0.5	2.2	1.22		BLS 4.0 G898400
-Hladká mouka	baking	1	349	11.9	70.6	0.5	1.1	0.1	4.9	0	mouka; pšeničná mouka hladká; pšeničná mouka	BLS 4.0 C214200
-Polohrubá mouka	baking	1	348	10.5	71.8	0.3	0.9	0.1	5.3	0		BLS 4.0 C214100
-Hrubá mouka	baking	1	355	10.6	73.7	0.8	0.8	0.1	4.9	0		BLS 4.0 C215000
-Chlebová mouka	baking	1	352	13.1	67.9	0.5	1.7	0.2	6.4	0	pšeničná mouka chlebová	BLS 4.0 C213200
-Celozrnná pšeničná mouka	baking	1	339	12.8	61.8	0.7	1.8	0.2	12.3	0	celozrnná mouka	BLS 4.0 C211000
-Žitná mouka chlebová	baking	1	321	7.7	63.7	1.3	1.1	0.1	12.7	0	žitná mouka	BLS 4.0 C223200
-Žitná mouka celozrnná	baking	1	312	9	56.6	1.8	1.3	0.1	19	0		BLS 4.0 C221000
-Špaldová mouka hladká	baking	1	352	13.2	68.4	0.4	1.4	0.2	6.5	0	špaldová mouka	BLS 4.0 C234000
-Špaldová mouka celozrnná	baking	1	335	13.4	60.1	1	2.3	0.2	10.2	0		BLS 4.0 C235000
-Ovesná mouka	baking	1	360	14.2	53.2	0.6	7.2	1.4	12.8	0.02		BLS 4.0 C233000
-Pohanková mouka	baking	1	350	12.5	65.1	1	3.1	0.5	5.9	0		BLS 4.0 C424000
-Kukuřičná mouka	baking	1	330	8.7	62.8	1.4	2.8	0.4	9.4	0		BLS 4.0 C443000
-Bezlepková směs	baking	1	348	2.6	81.8	0.4	0.7	0.1	2	0.01	bezlepková mouka	BLS 4.0 C414100
-Kukuřičný škrob	baking	1	348	0.4	85.9	0	0.1	0	1	0.01	maizena; škrob; solamyl kukuřičný	BLS 4.0 C446000
-Bramborový škrob	baking	1	338	0.6	83.1	0	0.1	0	1	0.02	solamyl	BLS 4.0 K230000
-Pudinkový prášek vanilkový	baking	1	344	0.4	84.9	0	0.1	0	1	1.11	pudinkový prášek; vanilkový pudink	BLS 4.0 R481100
-Pudinkový prášek čokoládový	baking	1	340	6	68.8	1.1	2.9	1.7	7.3	0.95	čokoládový pudink	BLS 4.0 R481200
-Droždí čerstvé	baking	1	128	16.7	10	0	1.2	0.2	5.2	0.09	droždí; kvasnice	BLS 4.0 R459000
-Droždí sušené	baking	1	334	40.4	14.3	0	7.6	1	23.3	0.13	sušené droždí; instantní droždí	BLS 4.0 R458000
-Kypřicí prášek	baking	1	88	0.1	21.6	0	0.1		0	29.5	prášek do pečiva	BLS 4.0 R421100
-Jedlá soda	baking	1	0	0	0	0	0	0	0	68.4	soda	USDA 175040
-Želatina	baking	1	341	85.1	0	0	0.1	0	0	0.41	plátková želatina	BLS 4.0 R468000
-Lahůdkové droždí	baking	1	305	48.7	6.2	2.5	4.5	0	22.5	0.35		BLS 4.0 K762400
-Kakao	baking	1	365	22.6	10.9	0.9	19.8	12.4	26.3	0.73	kakaový prášek; holandské kakao	BLS 4.0 S711000
-Kakao odtučněné	baking	1	311	25.5	12.3	1	11.2	6.9	29.7	0.82		BLS 4.0 S713000
-Čokoláda na vaření	baking	1	534	6.6	49.6	46.9	32.3	19.4	9.3	0.02	čokoládová poleva	BLS 4.0 S671000
-Marcipán	baking	1	415	8	37.2	37.1	24.9	2.2	5	0.01		BLS 4.0 S421000
-Listové těsto	baking	1	425	4.2	28.7	0.1	32.2	12.9	2.1	0.4		BLS 4.0 D072000
-Těsto na pizzu	baking	1	246	6.5	42	0.9	5.1	0.4	3.2	0.37	kynuté těsto na pizzu	BLS 4.0 D079000
-Cukrářské piškoty	baking	1	399	12.6	71.5	33.2	6.5	1.7	1.9	0.63	piškoty	BLS 4.0 D710200
-Cukr krupice	sweet	1	400	0	100	100	0	0	0	0.01	cukr; cukr krystal; bílý cukr	BLS 4.0 S111000
-Cukr moučka	sweet	1	400	0	100	100	0	0	0	0.01	moučkový cukr	BLS 4.0 S111100
-Cukr třtinový	sweet	1	387	0	96.7	96.7	0	0	0	0.01	hnědý cukr; třtinový cukr	BLS 4.0 S112000
-Vanilkový cukr	sweet	1	400	0	100	100	0	0	0	0.01		BLS 4.0 S114000
-Vanilinový cukr	sweet	1	400	0	100	100	0	0	0	0.01		BLS 4.0 R452000
-Med	sweet	1	298	0.4	74.1	70.8	0	0	0	0.01		BLS 4.0 S120000
-Javorový sirup	sweet	1	240	0	59.9	59.9	0.1	0		0.03		BLS 4.0 S151100
-Agávový sirup	sweet	1	310	0.1	76.2	68	0.5	0	0.2	0.01		USDA 2710282
-Melasa	sweet	1	229	1.2	55.9	55.9	0.1	0		0.27		BLS 4.0 S152000
-Xylitol	sweet	1	238	0	99	0	0	0	0		březový cukr	BLS 4.0 S163000
-Džem	sweet	1	235	0.4	56.3	56.3	0.2	0	1.1	0.01	marmeláda; zavařenina; meruňková marmeláda	BLS 4.0 S132000
-Povidla	sweet	1	195	0.9	45.9	44.6	0.2	0	1.7	0.04	švestková povidla	BLS 4.0 S161000
-Lískooříškový krém	sweet	1	530	6.9	54.8	53.1	30.6	9.2	3.5	0.07	nutella; čokoládová pomazánka	BLS 4.0 S145000
-Hořká čokoláda	sweet	1	563	9.1	33.7	30	41.3	25	10.1	0.02	čokoláda 70 %; tmavá čokoláda	BLS 4.0 S570000
-Mléčná čokoláda	sweet	1	532	6.8	54	52.8	31.3	18.8	3.3	0.19	čokoláda	BLS 4.0 S530000
-Bílá čokoláda	sweet	1	554	6.2	56.8	56.8	33.4	19.4	0.6	0.25		BLS 4.0 S580000
-Máslové sušenky	sweet	1	456	7.5	68.9	27.1	16.1	9.9	2.4	0.82	sušenky; bebe	BLS 4.0 D630400
-Ovocný sirup	sweet	1	249	0.6	60	60	0.1	0	0.2	0.01	sirup	BLS 4.0 S154000
-Rajčata v konzervě	jar	1	19	1.2	2.5	2.5	0.2	0	0.9	0.22	krájená rajčata v plechovce; sekaná rajčata	BLS 4.0 G560900
-Loupaná rajčata v konzervě	jar	1	23	1.2	3.3	3.3	0.3	0	0.9	0.01	loupaná rajčata	BLS 4.0 G568900
-Sušená rajčata v oleji	jar	1	293	6.5	23.3	23.3	16.3	1.2	9.4	3.31		BLS 4.0 G567702
-Kukuřice v konzervě	jar	1	79	2.7	10.8	6.2	1.9	0.4	3.6	0.37	sterilovaná kukuřice; kukuřice sterilovaná	BLS 4.0 G570902
-Hrášek v konzervě	jar	1	61	5	6.6	4.3	0.5	0.1	5.2	0.29	sterilovaný hrášek	BLS 4.0 G760902
-Cizrna v konzervě	jar	1	136	7.5	15.5	1.2	2.7	0.4	9.8	0.56	sterilovaná cizrna	BLS 4.0 H720902
-Červené fazole v konzervě	jar	1	126	8.5	15.1	0.9	1	0.1	11.2	0.62	fazole v konzervě	BLS 4.0 H742902
-Bílé fazole v konzervě	jar	1	127	9	17.7	0.8	0.6	0.1	7.1	0.62		BLS 4.0 H740902
-Fazole v tomatové omáčce	jar	1	92	5.1	12.9	3.5	1.3	0.1	4.1	0.82		BLS 4.0 H900900
-Čočka v konzervě	jar	1	119	9	15.4	0.5	0.7	0.1	7.4	0.62		BLS 4.0 H730902
-Kyselé okurky	jar	1	32	0.9	5.5	5.5	0	0	0.9	1.14	sterilované okurky; nakládané okurky; okurky kyselé	BLS 4.0 G520802
-Sterilovaná červená řepa	jar	1	70	1.6	13	12.4	0.3	0	2.7	1.28		BLS 4.0 G613802
-Sterilovaná kapie	jar	1	36	0.7	6.1	6.1	0.1	0	1.8	1.19	nakládané papriky	BLS 4.0 + USDA G543802
-Nakládané cibulky	jar	1	45	1	8.5	8.5	0.1	0	1.2	1.2	perličky	BLS 4.0 G488802
-Sterilovaný křen	jar	1	123	4.1	7.8	5.5	7.6	0.6	3	0.02	strouhaný křen	BLS 4.0 G898100
-Zelené olivy	jar	1	132	1.2	0	0	13.6	2.4	2.4	4.23	olivy	BLS 4.0 H510802
-Černé olivy	jar	1	140	0.8	0	0	14.8	2.6	1.6	1.84		BLS 4.0 H520800
-Kapary	jar	1	22	2.1	0	0	0.4	0	2.4	6.95		BLS 4.0 G012902
-Artyčoky v konzervě	jar	1	44	2.4	2.3	2.2	0.1	0	11.6	0.59		BLS 4.0 G410902
-Žampiony v konzervě	jar	1	43	5.5	3.2	0.1	0.8	0.1	2.5	1.16	sterilované žampiony	BLS 4.0 K701902
-Kokosové mléko	jar	2	227	2.8	2.1	2.1	21.9	19.1	5	0.06		BLS 4.0 H154000
-Ananas v konzervě	jar	1	61	0.4	14	14	0	0	1.3	0	kompotovaný ananas	BLS 4.0 F501902
-Broskve v kompotu	jar	1	65	0.5	14.8	14.6	0	0	1.3	0	broskvový kompot	BLS 4.0 F203902
-Višně v kompotu	jar	1	52	0.8	11.1	10.1	0.2	0	1.1	0	višňový kompot	BLS 4.0 F212902
-Jablečné pyré	jar	1	63	0.4	14.1	11.1	0.3	0	1.1	0	jablečná přesnídávka; jablečné pyré bez cukru	BLS 4.0 F923900
-Brusinky zavařené	jar	1	164	0.7	38.3	38.3	0.4	0.1	1.3	0.01	brusinkový kompot; brusinky	BLS 4.0 F401902
-Mražený hrášek	frozen	1	77	4.9	10	5.4	0.7	0.1	5.3	0.01	hrášek; hrášek mražený	BLS 4.0 G760200
-Mražený špenát	frozen	1	20	2.3	1	0.8	0.3	0	1.9	0.13	špenát mražený	BLS 4.0 G211200
-Mražená brokolice	frozen	1	31	2.2	2.4	1.5	0.7	0.1	3.3	0.07		BLS 4.0 G312200
-Mražený květák	frozen	1	33	1.3	5.6	2.3	0.3	0	3.2	0.03		BLS 4.0 G311200
-Mražené fazolky	frozen	1	29	1.9	3.7	2.4	0.3	0.1	2.1	0		BLS 4.0 G710200
-Mražená kukuřice	frozen	1	73	3.3	10.5	3.8	1.4	0.2	3.1	0.01		BLS 4.0 G570200
-Mražená mrkev	frozen	1	40	0.8	6.5	6.4	0.4	0.1	3.1	0.05		BLS 4.0 G620200
-Mražený hrášek s mrkví	frozen	1	62	3.4	8.9	3.6	0.4	0.1	4	0.03		BLS 4.0 G992200
-Mražená asijská směs	frozen	1	29	2	3.4	3.4	0.3	0	2	0.02	čínská zelenina	BLS 4.0 G994200
-Mražená kořenová zelenina	frozen	1	32	2.2	3.3	3.2	0.3	0.1	3.4	0.13		BLS 4.0 G093200
-Mražené hranolky	frozen	1	123	2.2	20.2	0.2	3.2	0.3	2.3	0.05	hranolky	BLS 4.0 K130200
-Mražené krokety	frozen	1	180	4	19.1	1	9.3	2.5	2.1	0.95	krokety	BLS 4.0 K282200
-Rybí prsty	frozen	1	181	12.1	14.4	1	8.2	1.2	0.8	0.63		BLS 4.0 T930100
-Mražené maliny	frozen	1	43	1	5.2	5.2	0.3	0	4.7	0		BLS 4.0 F302100
-Mražené borůvky	frozen	1	61	0.5	9.7	9.7	0.6	0.1	4.9	0.01		BLS 4.0 F304100
-Mražené lesní ovoce	frozen	1	50	1.1	7.9	7	0.3	0	3.5	0	lesní ovoce; lesní směs	BLS 4.0 F092100
-Ovocný sorbet	frozen	1	121	0.7	27.8	27.8	0.1	0	0	0.03	sorbet	BLS 4.0 S201000
-Voda	drink	2	0	0	0	0	0	0	0	0.01	pitná voda	BLS 4.0 N110000
-Pomerančový džus	drink	2	42	0.8	8.8	8.8	0	0	0.3	0.01	pomerančová šťáva	BLS 4.0 F603600
-Jablečný džus	drink	2	46	0.1	11	10	0	0	0.3	0.02	jablečný mošt	BLS 4.0 F110600
-Citronová šťáva	drink	2	31	0.6	1.8	1.8	0.3	0.1	0.1	0.01	šťáva z citronu	BLS 4.0 F601600
-Limetková šťáva	drink	2	25	0.5	1.6	1.6	0.2	0	0.1	0	šťáva z limetky	BLS 4.0 F602600
-Rajčatová šťáva	drink	2	19	0.8	3.1	3	0	0	0.8	0.68		BLS 4.0 G560600
-Kola	drink	2	43	0	10.7	10.7	0	0	0	0	cola	BLS 4.0 N330000
-Tonik	drink	2	42	0	10.3	10.3	0	0	0	0		BLS 4.0 N314000
-Sójový nápoj	drink	2	31	3.3	0.4	0.4	1.3	0.2	1.8	0.07	sójové mléko	BLS 4.0 H841100
-Mandlový nápoj	drink	2	24	0.9	0.2	0.2	2.2	0.2	0.1	0.13	mandlové mléko	BLS 4.0 H800000
-Ovesný nápoj	drink	2	30	0.8	4.1	3.9	1	0.1	0.5	0.12	ovesné mléko	BLS 4.0 C660000
-Rýžový nápoj	drink	2	60	0	12.7	6.8	1.1	0.3	0	0.1	rýžové mléko	BLS 4.0 C650000
-Kokosová voda	drink	2	10	0.3	1.3	1.3	0.4	0.4		0.12		BLS 4.0 H151000
-Káva	coffee	2	1	0.1	0	0	0	0	0.3	0.01	filtrovaná káva; překapávaná káva	BLS 4.0 N410100
-Espresso	coffee	2	3	0.4	0	0	0	0	0.4	0.02		BLS 4.0 N411100
-Instantní káva	coffee	1	150	19.5	4.1	0	1.2		22.3	0.12	rozpustná káva	BLS 4.0 N420900
-Černý čaj	coffee	2	0	0	0	0	0	0	0	0.01	čaj	BLS 4.0 N630000
-Zelený čaj	coffee	2	0	0.1	0	0	0	0	0	0.01		BLS 4.0 N610100
-Kakaový nápoj v prášku	coffee	1	370	8	68.1	65	5.9	3.2	6.6	0.02	granko	BLS 4.0 S740000
-Červené víno	alcohol	2	69	0.2	0.7	0.7	0	0	0	0	víno červené; červené víno suché	BLS 4.0 P2A3000
-Bílé víno	alcohol	2	64	0.1	0.3	0.3	0	0	0	0	víno bílé; bílé víno suché	BLS 4.0 P210000
-Sekt	alcohol	2	74	0	2.1	2.1	0	0	0	0	šumivé víno; prosecco	BLS 4.0 P2A6000
-Světlé pivo	alcohol	2	38	0.4	2.2	0.1	0	0	0	0	pivo; ležák	BLS 4.0 P163000
-Černé pivo	alcohol	2	40	0.5	2.3	0.2	0	0	0	0	tmavé pivo	BLS 4.0 P167000
-Nealkoholické pivo	alcohol	2	18	0.4	3.8	1.6	0	0	0	0		BLS 4.0 P163100
-Rum	alcohol	2	203	0	0	0	0	0	0	0	tuzemák	BLS 4.0 P741000
-Vodka	alcohol	2	213	0	0	0	0	0	0	0		BLS 4.0 P712000
-Whisky	alcohol	2	219	0	0	0	0	0	0	0	whiskey; bourbon	BLS 4.0 P733000
-Brandy	alcohol	2	210	0	0	0	0	0	0	0	koňak	BLS 4.0 P620000
-Portské víno	alcohol	2	164	0.1	12.1	12.1	0	0	0	0.01	portské	BLS 4.0 P431000
-Sherry	alcohol	2	100	0.1	0.1	0	0	0	0	0.07		BLS 4.0 P461000
-Vaječný likér	alcohol	2	323	4.4	29.8	29.8	7.7	2.8	0	0.15	vaječňák	BLS 4.0 P546000
+# @thereforejs/foods 0.0.3. The weight of a US cup (240 ml) and of one piece comes from the household weights of USDA SR28 where it
+# has them, otherwise it is an estimate for a middle-sized piece. None of the publishers endorses this selection.
+# To change the foods, raise the version and its date below. A number belongs to one food for ever: a new food gets the next free
+# number at the end, and the number of a removed food is never used again. Foods the user has changed or deleted are left alone.
+# version 1, 2026-12-27: first 543 foods
+# number, name, category, basis (1 = 100 g, 2 = 100 ml, 3 = piece), kcal, protein, carbs, sugars, fat, saturated, fibre, salt, grams in a cup, grams in a piece, other names, source, note
+1	Hovězí zadní	meat	1	124	20.9	0	0	4.5	2.1	0	0.12			hovězí vrchní šál; hovězí kýta; hovězí na rolády	BLS 4.0 U287100
+2	Hovězí plec	meat	1	129	20.2	0	0	5.3	2.3	0	0.13			hovězí na guláš; hovězí přední	BLS 4.0 U261100
+3	Hovězí kližka	meat	1	129	20.2	0	0	5.3	1.7	0	0.13				BLS 4.0 U271100
+4	Hovězí krk	meat	1	149	19.3	0	0	8.1	3.6	0	0.11			hovězí podplečí	BLS 4.0 U231100
+5	Hovězí roštěnec	meat	1	130	22.5	0	0	4.5	1.9	0	0.14			roštěná; nízký roštěnec; roastbeef; rumpsteak	BLS 4.0 U221100
+6	Hovězí vysoký roštěnec	meat	1	155	20.6	0	0	8.1	3.6	0	0.13			hovězí žebro; rib eye	BLS 4.0 U235100
+7	Hovězí svíčková	meat	1	121	21.2	0	0	4	1.8	0	0.1			pravá svíčková; svíčková	BLS 4.0 U211100
+8	Hovězí hrudí	meat	1	200	18.6	0	0	14	6.5	0	0.16			hovězí hruď	BLS 4.0 U255100
+9	Hovězí oháňka	meat	1	188	21	0	0	11.5	5.2	0	0.27				BLS 4.0 U109100
+10	Hovězí mleté maso	meat	1	224	19.1	0	0	16.4	7.4	0	0.15	226		mleté hovězí; mleté hovězí maso	BLS 4.0 U010100
+11	Hovězí mleté maso libové	meat	1	115	22	0	0	3	1.1	0	0.17	226		libové mleté hovězí	BLS 4.0 U070100
+12	Hovězí játra	meat	1	131	19.2	5.3	0	3.7	1.1	0	0.29				BLS 4.0 V531100
+13	Hovězí jazyk	meat	1	207	16	0	0	15.9	5.2	0	0.25				BLS 4.0 V591100
+14	Telecí kýta	meat	1	89	20.7	0	0	0.7	0.3	0	0.22			telecí řízky	BLS 4.0 U482100
+15	Telecí plec	meat	1	94	21.2	0	0	1	0.4	0	0.22			telecí na guláš	BLS 4.0 U461100
+16	Telecí kližka	meat	1	118	19.3	0	0	4.5	1.9	0	0.29			ossobuco	BLS 4.0 U471100
+17	Telecí mleté maso	meat	1	189	19.1	0	0	12.5	5.6	0	0.21	226		mleté telecí	BLS 4.0 U030100
+18	Vepřová panenka	meat	1	118	22.8	0	0	3	0.9	0	0.12			panenka; vepřová panenská svíčková	BLS 4.0 U611100
+19	Vepřová pečeně libová	meat	1	115	23.6	0	0	2.4	0.8	0	0.11			vepřové karé bez kosti; vepřová pečeně	BLS 4.0 U624100
+20	Vepřová kotleta	meat	1	175	21	0	0	10.1	3.4	0	0.12		150	vepřové karé; kotleta	BLS 4.0 U622100
+21	Vepřová krkovice	meat	1	175	19.2	0	0	10.9	4.1	0	0.14			krkovice; krkovička	BLS 4.0 U632100
+22	Vepřová plec	meat	1	135	20.5	0	0	5.8	1.8	0	0.16			vepřové na guláš; plecko	BLS 4.0 U665100
+23	Vepřová kýta	meat	1	106	22.2	0	0	1.9	0.7	0	0.18			vepřové řízky	BLS 4.0 U541100
+24	Vepřový bůček	meat	1	324	17.7	0	0	28.1	10	0	0.15			bůček; bok	BLS 4.0 U642100
+25	Vepřové koleno	meat	1	222	20.1	0	0	15.7	5.3	0	0.21			koleno	BLS 4.0 U693100
+26	Vepřové mleté maso	meat	1	271	17.9	0	0	22.1	7.4	0	0.13	226		mleté vepřové; mleté vepřové maso	BLS 4.0 U020100
+27	Mleté maso míchané	meat	1	250	18.4	0	0	19.6	7.4	0	0.14	226		mleté maso; mleté maso mix	BLS 4.0 U040100
+28	Vepřová játra	meat	1	131	21	1	0	4.8	1.5	0	0.25				BLS 4.0 V533100
+29	Šunka	meat	1	130	22.5	0.7	0.7	3.7	1.3	0	2.26		20	vařená šunka; vepřová šunka; šunka od kosti	BLS 4.0 W424000
+30	Sušená šunka	meat	1	307	26.7	0.1	0.1	21.8	8.1	0	5.3		15	parmská šunka; prosciutto; serrano	BLS 4.0 W441000
+31	Slanina	meat	1	304	16.6	0.5	0.5	26.2	9.4	0	4.5		20	anglická slanina; pancetta; uzená slanina	BLS 4.0 W415000
+32	Uzená vepřová pečeně	meat	1	107	22	0	0	2.2	0.9	0	3.08			uzené maso; uzené; uzené karé	BLS 4.0 W510000
+33	Párky	meat	1	289	12.9	0	0	26.2	9.2	0	2.04		50	vídeňské párky; párek	BLS 4.0 W211200
+34	Špekáčky	meat	1	260	12	0.1	0	23.5	6.6	0	2		80	špekáček; buřty; buřt	BLS 4.0 W215000
+35	Debrecínské párky	meat	1	192	15.3	0	0	14.6	5.7	0	2			debrecínka	BLS 4.0 W219100
+36	Klobása	meat	1	264	19.7	0.1	0	20.5	7.7	0.1	2.5			uzená klobása; klobásy	BLS 4.0 W184000
+37	Kabanos	meat	1	329	21.3	0	0	27.1	10.3	0	3.5		25	pikantní klobása	BLS 4.0 W193000
+38	Salám	meat	1	374	23.5	0	0	30.9	12.3	0	2.93			trvanlivý salám; salami	BLS 4.0 W140000
+39	Játrová paštika	meat	1	316	14.2	0.5	0.1	28.6	3.8	0.1	1.75			paštika	BLS 4.0 W395000
+40	Jehněčí krk	meat	1	191	18.6	0	0	13	6.2	0	0.17				BLS 4.0 U837100
+41	Jehněčí plec	meat	1	121	19.8	0	0	4.6	1.6	0	0.18			jehněčí na guláš	BLS 4.0 U867100
+42	Jehněčí maso libové	meat	1	117	20.8	0	0	3.7	1.2	0	0.17			jehněčí kýta; jehněčí	BLS 4.0 U807000
+43	Jehněčí kotlety	meat	1	217	18.5	0	0	15.9	7.3	0	0.15			jehněčí kotletky	BLS 4.0 U727100
+44	Králík	meat	1	133	20.8	0	0	5.5	2.1	0	0.13			králičí maso	BLS 4.0 V132100
+45	Srnčí kýta	meat	1	97	21.4	0	0	1.3	0.5	0	0.15			srnčí; srnčí maso	BLS 4.0 V221100
+46	Jelení maso	meat	1	112	20.6	0	0	3.3	1.3	0	0.16			zvěřina; jelení	BLS 4.0 V212100
+47	Kančí maso	meat	1	162	19.5	0	0	9.3	3.2	0	0.24			divočák; divoké prase	BLS 4.0 V250100
+48	Kuřecí prsa	poultry	1	109	23.3	0	0	1.8	0.4	0	0.13	140	150	kuřecí prsní řízek; kuřecí prsíčka; kuřecí řízky	BLS 4.0 V416100
+49	Kuřecí stehna s kůží	poultry	1	212	17.2	0	0	16	3.5	0	0.19			kuřecí stehna; kuřecí stehno; kuřecí paličky; kuřecí čtvrtky	BLS 4.0 V4A5100
+50	Kuřecí maso bez kůže	poultry	1	131	20.2	0	0	5.6	1	0	0.2	140		kuřecí maso; kuřecí stehenní řízky; kuřecí stehna bez kůže	BLS 4.0 V413000
+51	Kuřecí křídla	poultry	1	199	18.3	0	0	13.9	3	0	0.23			kuřecí křídla s kůží	BLS 4.0 V417100
+52	Kuře celé	poultry	1	186	18.4	0	0	12.5	3.1	0	0.16			kuře; celé kuře	BLS 4.0 V414100
+53	Kuřecí játra	poultry	1	112	17.4	1.2	0	4.2	1.2	0	0.28			kuřecí jatýrka	BLS 4.0 V634100
+54	Kuřecí srdce	poultry	1	165	13.1	0	0	12.5	3.1	0	0.26			kuřecí srdíčka	BLS 4.0 V614100
+55	Kuřecí žaludky	poultry	1	82	15.9	0	0	2	0.6	0	0.2			kuřecí žaludky čištěné	BLS 4.0 V654100
+56	Slepice	poultry	1	257	18.5	0	0	20.3	6.5	0	0.16			slepice na polévku	BLS 4.0 V434100
+57	Krůtí prsa	poultry	1	105	24.1	0	0	1	0.4	0	0.12			krůtí řízky; krůtí prsní řízek	BLS 4.0 V486100
+58	Krůtí stehno bez kůže	poultry	1	114	20.5	0	0	3.6	1.4	0	0.22			krůtí stehno; krůtí stehna	BLS 4.0 V485100
+59	Krůtí šunka	poultry	1	107	23	0	0	1.6	0.5	0	3.05			drůbeží šunka; kuřecí šunka	BLS 4.0 W561000
+60	Drůbeží párky	poultry	1	231	13.6	1	1	19	5.1	0	2.21		45	kuřecí párky; krůtí párky	BLS 4.0 W212000
+61	Kachna s kůží	poultry	1	227	18.1	0	0	17.2	5.7	0	0.1			kachna; kachní maso	BLS 4.0 V464100
+62	Kachní stehno	poultry	1	212	17.2	0	0	16	5.3	0	0.26			kachní stehna	BLS 4.0 V465100
+63	Husa s kůží	poultry	1	342	15.7	0	0	31	8.7	0	0.22			husa; husí maso	BLS 4.0 V474100
+64	Husí stehno	poultry	1	231	17.2	0	0	18.1	5.1	0	0.19			husí stehna	BLS 4.0 V475100
+65	Losos	fish	1	180	19.9	0	0	11.2	2.4	0	0.08		150	losos filet; čerstvý losos	BLS 4.0 T410100
+66	Uzený losos	fish	1	170	21.3	0.2	0.2	9.2	1.7	0	2.93			losos uzený	BLS 4.0 T410600
+67	Pstruh	fish	1	156	21.6	0	0	7.6	1.4	0	0.11		160	pstruh duhový	BLS 4.0 T422100
+68	Kapr	fish	1	119	18	0	0	5.2	1.4	0	0.08				BLS 4.0 T501100
+69	Treska	fish	1	79	17.8	0	0	0.8	0.2	0	0.18			treska obecná	BLS 4.0 T204100
+70	Treska aljašská	fish	1	57	12.3	0	0	0.8	0.1	0	0.27			rybí filé; aljašská treska	BLS 4.0 T213100
+71	Treska tmavá	fish	1	99	19.3	0	0	2.4	0.6	0	0.13				BLS 4.0 T207100
+72	Štikozubec	fish	1	86	17.2	0	0	1.9	0.3	0	0.25			mořská štika; hejk	BLS 4.0 T209100
+73	Candát	fish	1	86	20	0	0	0.7	0.1	0	0.06				BLS 4.0 T603100
+74	Štika	fish	1	84	18.4	0	0	1.1	0.2	0	0.19				BLS 4.0 T064100
+75	Platýs	fish	1	76	17.2	0	0	0.8	0.1	0	0.15				BLS 4.0 T305100
+76	Halibut	fish	1	133	20.1	0	0	5.8	1.2	0	0.17				BLS 4.0 T306100
+77	Pangas	fish	1	76	14.9	0	0	1.8	0.8	0	0.59			pangasius	BLS 4.0 T507100
+78	Tuňák	fish	1	102	24.4	0	0	0.5	0.2	0	0.12			tuňák čerstvý; tuňákový steak	BLS 4.0 T124100
+79	Tuňák ve vlastní šťávě	fish	1	95	22.9	0	0	0.4	0.2	0	0.9	154		tuňák v konzervě	BLS 4.0 T121902
+80	Tuňák v oleji	fish	1	207	28.3	0	0	10.5	1.8	0	0.85	146			BLS 4.0 T121702
+81	Makrela	fish	1	149	18.6	0	0	8.3	1.7	0	0.38			makrela čerstvá	BLS 4.0 T107100
+82	Uzená makrela	fish	1	338	18.9	0	0	29.2	7.2	0	1.81			makrela uzená	BLS 4.0 T107600
+83	Sleď	fish	1	150	17.2	0	0	9	2.3	0	0.24			sleď čerstvý	BLS 4.0 T102100
+84	Sledě v tomatě	fish	1	205	13.5	4.5	4.1	14.6	3.9	0.3	0.93				BLS 4.0 T822900
+85	Sardinky v oleji	fish	1	222	24.1	0	0	13.9	2.4	0	0.92	149	12	sardinky	BLS 4.0 T105702
+86	Ančovičky	fish	1	170	16.9	0	0	11.4	2.3	0	12.38		4	sardelové filety; sardelky; ančovičky v oleji	BLS 4.0 T104702
+87	Krevety	seafood	1	87	18.6	0	0	1.4	0.3	0	0.37	145		garnáti; krevety loupané	BLS 4.0 T753100
+88	Slávky	seafood	1	60	10.5	0	0	2	0.6	0	0.74			mušle; slávky jedlé	BLS 4.0 T792100
+89	Sépie	seafood	1	73	16.1	0	0	1	0.3	0	0.97			kalamáry	BLS 4.0 T020100
+90	Hřebenatky	seafood	1	63	15.6	0	0	0.1	0	0	0.74			mušle svatého Jakuba	BLS 4.0 T793100
+91	Humr	seafood	1	81	15.9	0	0	1.9	0.2	0	0.68				BLS 4.0 T730100
+92	Ústřice	seafood	1	67	9	1.1	0	2.9	0.8	0	0.4				BLS 4.0 T780100
+93	Krabí tyčinky	seafood	1	89	7.8	6.3	6.3	3.6	0.4	0	2.18		17	surimi	BLS 4.0 T890100
+94	Vejce	egg	3	68	6.6	0.2	0.2	4.5	1.2	0	0.19	243	50	vejce M; vajíčko; vajíčka; celé vejce	BLS 4.0 E111100	Hodnota na 1 vejce velikosti M (asi 50 g bez skořápky).
+95	Vejce na gramy	egg	1	135	13.2	0.3	0.3	9	2.4	0	0.39	243	50	vaječná hmota; vejce bez skořápky	BLS 4.0 E111100
+96	Vaječný bílek	egg	3	14	3.3	0.1	0.1	0	0	0	0.15	243	33	bílek; bílky	BLS 4.0 E113100	Hodnota na bílek z 1 vejce velikosti M (asi 33 g).
+97	Vaječné bílky na gramy	egg	1	42	9.9	0.4	0.4	0	0	0	0.46	243	33	tekuté bílky	BLS 4.0 E113100
+98	Vaječný žloutek	egg	3	59	2.7	0	0	5.3	1.4	0	0.02	243	17	žloutek; žloutky	BLS 4.0 E112100	Hodnota na žloutek z 1 vejce velikosti M (asi 17 g).
+99	Křepelčí vejce	egg	3	14	1.3	0	0	0.9	0.2	0	0.04		10	křepelčí vajíčka	BLS 4.0 E106100	Hodnota na 1 vejce (asi 10 g bez skořápky).
+100	Mléko polotučné	dairy	2	45	3.6	4	4	1.6	1	0	0.09	244		mléko; polotučné mléko; mléko 1,5 %	BLS 4.0 M111200
+101	Mléko plnotučné	dairy	2	64	3.7	4.2	4.2	3.6	2.3	0	0.09	244		plnotučné mléko; mléko 3,5 %	BLS 4.0 M111300
+102	Mléko odtučněné	dairy	2	35	3.5	4.9	4.9	0.1	0	0	0.14	245		odtučněné mléko	BLS 4.0 M111100
+103	Kozí mléko	dairy	2	69	3.7	4.3	4.3	4	2.6	0	0.11	244			BLS 4.0 M021000
+104	Syrovátkový protein	dairy	1	345	78.1	3.2	0	1.6	0.8	3.1	0.39	80		protein; proteinový prášek; whey protein	USDA 14066	Hodnoty se podle značky hodně liší, upravte je podle obalu.
+105	Sušené mléko plnotučné	dairy	1	483	24.7	35.1	35.1	26.2	15.8	0	0.93	128		sušené mléko	BLS 4.0 M882000
+106	Sušené mléko odtučněné	dairy	1	347	34.3	50.5	50.5	0.5	0.3	0	1.39	120			BLS 4.0 M884000
+107	Kondenzované mléko slazené	dairy	1	322	7.9	52.9	52.9	8.7	5.2	0	0.28	306		salko; slazené kondenzované mléko	BLS 4.0 M181400
+108	Smetana ke šlehání	dairy	2	308	2.3	3.3	3.3	31.7	16.9	0	0.09	238		šlehačka; smetana 30 %; smetana 31 %; smetana 33 %	BLS 4.0 M173800
+109	Smetana na vaření	dairy	2	125	3.1	4.1	4.1	10.6	6.5	0	0.1	240		smetana 10 %; smetana 12 %	BLS 4.0 M171500
+110	Zakysaná smetana	dairy	1	206	2.8	3	3	20	10.4	0	0.1	230		kysaná smetana; zakysaná smetana 20 %	BLS 4.0 M172700
+111	Zakysaná smetana lehká	dairy	1	119	3.1	4.1	4.1	10	5.3	0	0.1	240		zakysaná smetana 10 %	BLS 4.0 M172500
+112	Crème fraîche	dairy	1	265	2.4	2.6	2.6	27	18.5	0	0.08	230			BLS 4.0 M176800
+113	Bílý jogurt	dairy	1	67	4	4.1	4.1	3.5	2.3	0	0.1	245		jogurt; bílý jogurt 3,5 %	BLS 4.0 M141300
+114	Bílý jogurt nízkotučný	dairy	1	62	5	6	5.8	1.6	0.9	0	0.14	245		nízkotučný jogurt	BLS 4.0 M141200
+115	Smetanový jogurt	dairy	1	124	3.3	4.5	4.5	10	6.6	0	0.12	245		jogurt 10 %; jogurt řeckého typu	BLS 4.0 M141500
+116	Řecký jogurt	dairy	1	97	9	4	4	5	2.4	0	0.09	245		řecký jogurt 5 %	USDA 01293
+117	Řecký jogurt odtučněný	dairy	1	59	10.2	3.6	3.2	0.4	0.1	0	0.09	245		řecký jogurt 0 %	USDA 01256
+118	Skyr	dairy	1	64	10.4	3.2	3.1	0.8	0.5	0.2	0.08	245		islandský skyr	BLS 4.0 M710100
+119	Kefír plnotučný	dairy	2	65	3.3	4.3	4.3	3.6	2.4	0	0.12	243		kefír	BLS 4.0 M130300
+120	Kefír nízkotučný	dairy	2	47	3.3	4.3	4.3	1.5	0.8	0	0.12	243			BLS 4.0 M130200
+121	Podmáslí	dairy	2	40	3.3	4.9	4.9	0.6	0.4	0	0.1	245			BLS 4.0 M150000
+122	Kysané mléko	dairy	2	69	3.4	4.9	4.9	3.6	1.9	0	0.13	245		acidofilní mléko	BLS 4.0 M121300
+123	Tvaroh odtučněný	dairy	1	66	11.9	3.7	3.7	0.2	0.1	0	0.08	246		tvaroh; měkký tvaroh; odtučněný tvaroh	BLS 4.0 M713100
+124	Tvaroh polotučný	dairy	1	110	12.2	3	3	5.1	2.8	0	0.09	246		polotučný tvaroh	BLS 4.0 M713300
+125	Tvaroh tučný	dairy	1	159	10.9	2.6	2.6	11.4	6.2	0	0.09	246		tučný tvaroh; tvaroh v kostce; tvaroh v alobalu	BLS 4.0 M713500
+126	Eidam 30 %	cheese	1	262	28	0	0	16.2	10.1	0	1.28	113	20	eidam; sýr eidam; tvrdý sýr	BLS 4.0 M401400
+127	Eidam 45 %	cheese	1	355	24.3	0	0	28.3	17.4	0	1.28	113	20		BLS 4.0 M401600
+128	Gouda	cheese	1	379	22.5	0	0	31.6	22.5	0	2.17	113	20	gouda 48 %	BLS 4.0 M402600
+129	Ementál	cheese	1	374	27.5	0	0	29.2	20.2	0	0.53	108	20		BLS 4.0 M304600
+130	Čedar	cheese	1	387	23	0.2	0.2	32.2	19.3	0	1.45	113	21	cheddar	BLS 4.0 M303700
+131	Gruyère	cheese	1	399	26.9	0	0	32.1	17.1	0	1.48	108	20		BLS 4.0 M305700
+132	Parmazán	cheese	1	391	35.6	0.1	0.1	27.4	17.8	0	1.67	100		parmezán; parmigiano reggiano; grana padano	BLS 4.0 M306400
+133	Mozzarella	cheese	1	259	17.1	0	0	21	14.3	0	0.47	112	125		BLS 4.0 M032100
+134	Mozzarella light	cheese	1	158	19.9	0	0	8.5	5.7	0	0.54	112	125		BLS 4.0 M0A1000
+135	Feta	cheese	1	284	15.7	0	0	24.1	16.1	0	2.39	150			BLS 4.0 M012200
+136	Balkánský sýr	cheese	1	259	16.4	0	0	21	14	0	2.5	150			BLS 4.0 M052000
+137	Hermelín	cheese	1	313	20.1	0.1	0.1	25.7	15	0	1.67		120	camembert	BLS 4.0 M602700
+138	Brie	cheese	1	341	22.1	0.1	0.1	27.9	12.9	0	1.58				BLS 4.0 M601700
+139	Niva	cheese	1	346	21.4	0	0	28.7	18.6	0	2.2	135		sýr s modrou plísní; plísňový sýr; modrý sýr	BLS 4.0 M502700
+140	Gorgonzola	cheese	1	329	18.7	0	0	28.1	18.2	0	1.87	135			BLS 4.0 M5B1600
+141	Roquefort	cheese	1	363	21.5	0	0	30.6	19.5	0	3.74	135		rokfór	BLS 4.0 M012100
+142	Cottage	cheese	1	109	13.3	3.6	3.6	4.3	2.2	0	0.58	225		cottage cheese; cottage sýr	BLS 4.0 M711300
+143	Cottage light	cheese	1	73	11.8	3	3	1.2	0.8	0	0.5	226			BLS 4.0 M711100
+144	Ricotta	cheese	1	159	8.6	3.4	3.4	12.3	8.2	0	0.46	246			BLS 4.0 M741600
+145	Mascarpone	cheese	1	395	4.5	3.4	3.4	40.3	27	0	0.11	232			BLS 4.0 M7A6800
+146	Halloumi	cheese	1	315	21.5	0.1	0	25.1	14.8	0	1.57			grilovací sýr	BLS 4.0 M524500
+147	Krémový sýr	cheese	1	252	6.6	3.7	3.7	23.3	14.8	0	0.71	232		čerstvý sýr; žervé; lučina; philadelphia	BLS 4.0 M710800
+148	Tavený sýr	cheese	1	299	15.7	5.1	5.1	23.6	12.2	0	2.75			plátkový tavený sýr	BLS 4.0 M771600
+149	Kozí sýr měkký	cheese	1	285	17.9	1.9	1.8	22.7	16.2	0.6	1.48	150		kozí sýr	BLS 4.0 M6A9600
+150	Olomoucké tvarůžky	cheese	1	128	30	0	0	0.5	0.3	0	2.64			tvarůžky; syrečky	BLS 4.0 M730100
+151	Cibule	vegetable	1	34	1.2	6	6	0.2	0	1.4	0.02	160	110	cibule žlutá; cibule kuchyňská; červená cibule	BLS 4.0 G480100
+152	Jarní cibulka	vegetable	1	27	1.9	3	2.8	0.2	0	2.6	0.03	100	15	cibulka; lahůdková cibulka	BLS 4.0 G482100
+153	Šalotka	vegetable	1	33	2	3.2	3.2	0.1	0	5.4	0.03	160	25		BLS 4.0 G485100
+154	Česnek	vegetable	1	97	6.1	3	2	0.4	0.1	28.3	0.02	136	3	stroužek česneku	BLS 4.0 G490100
+155	Pórek	vegetable	1	36	2.1	5	3.8	0.3	0	2.2	0	89	89	pór	BLS 4.0 G470100
+156	Mrkev	vegetable	1	40	0.8	6.5	6.4	0.4	0.1	2.9	0.06	128	61	karotka	BLS 4.0 G620100
+157	Kořen petržele	vegetable	1	75	2.9	13.8	6.1	0.5	0.1	2.1	0.03	133	80	petržel; kořenová petržel	BLS 4.0 G670100
+158	Celer	vegetable	1	30	1.6	2.8	2.1	0.3	0.1	4.2	0.19	156	450	celer bulvový	BLS 4.0 G660100
+159	Řapíkatý celer	vegetable	1	17	1.2	1.5	1.4	0.1	0	2.6	0.2	101	40	celer řapíkatý; stonkový celer	BLS 4.0 G220100
+160	Pastinák	vegetable	1	59	2.7	9.7	3.1	0.4	0.1	2.1	0.02	133	120		BLS 4.0 G640100
+161	Kořenová zelenina	vegetable	1	33	2.2	3.4	3.3	0.3	0.1	3.4	0.14	130		kořenová zelenina mix	BLS 4.0 G093100
+162	Rajčata	vegetable	1	22	1	3.3	3.3	0.1	0	1.3	0.01	180	123	rajče; cherry rajčata; rajčátka	BLS 4.0 G561100
+163	Paprika červená	vegetable	1	36	1	6.2	6.2	0.2	0	2.2	0	149	119	červená paprika; paprika; kapie	BLS 4.0 G543100
+164	Paprika žlutá	vegetable	1	28	0.8	4.4	4.4	0.2	0.1	2.2	0	149	119	žlutá paprika	BLS 4.0 G542100
+165	Paprika zelená	vegetable	1	38	1.1	6.9	6.5	0.2	0.1	2	0.01	149	119	zelená paprika	BLS 4.0 G541100
+166	Chilli paprička	vegetable	1	40	1.9	6.2	6.2	0.4	0	1.5	0.02	150	45	chilli papričky; feferonka; feferonky	BLS 4.0 G554100
+167	Okurka	vegetable	1	17	1.1	2	2	0.2	0.1	0.9	0.01	104	300	salátová okurka; okurka salátová	BLS 4.0 G520100
+168	Cuketa	vegetable	1	22	1.3	3	2	0.3	0.1	1.1	0	124	196	cukety	BLS 4.0 G582100
+169	Lilek	vegetable	1	19	0.6	3	2.7	0.2	0	1.4	0.01	82	458		BLS 4.0 G510100
+170	Dýně hokaido	vegetable	1	30	1.4	5.3	4.6	0.2	0	0.8	0.02	116		dýně; hokkaido; hokaido	BLS 4.0 G581000
+171	Brokolice	vegetable	1	35	3.6	2.3	1.4	0.6	0.1	3	0.07	91	300		BLS 4.0 G312100
+172	Květák	vegetable	1	35	2.4	5.3	2.2	0.3	0	2.9	0.03	107	575		BLS 4.0 G311100
+173	Zelí bílé	vegetable	1	32	1.4	4.5	4.4	0.2	0	3	0.01	89		zelí; bílé zelí	BLS 4.0 G342100
+174	Zelí červené	vegetable	1	28	1.6	3.7	3.7	0.2	0	2.5	0.03	89		červené zelí	BLS 4.0 G341100
+175	Pekingské zelí	vegetable	1	18	1.8	1.4	1.2	0.2	0	1.7	0.03	76		čínské zelí	BLS 4.0 G321100
+176	Kapusta	vegetable	1	37	2.8	4.1	3.5	0.3	0.1	2.8	0.02	70		hlávková kapusta	BLS 4.0 G343100
+177	Růžičková kapusta	vegetable	1	40	4.5	2.3	1.6	0.3	0.1	4.4	0.02	88	19		BLS 4.0 G332100
+178	Kadeřávek	vegetable	1	53	4.2	3.3	2.6	0.7	0.1	8.4	0.06	21		kale	BLS 4.0 G322100
+179	Pak choi	vegetable	1	16	1.8	1	0.8	0.2	0	1.7	0.03	70			BLS 4.0 G324100
+180	Kedlubna	vegetable	1	28	1.9	3.9	3.7	0.2	0	1.5	0.05	135	150	kedluben	BLS 4.0 G331100
+181	Kysané zelí	vegetable	1	23	1.1	1	0.8	0.3	0.1	2.1	1.19	142			BLS 4.0 G345100
+182	Špenát	vegetable	1	18	2.1	0.9	0.8	0.3	0	1.8	0.13	30		čerstvý špenát; baby špenát	BLS 4.0 G211100
+183	Mangold	vegetable	1	17	1.9	0.9	0.7	0.3	0	1.8	0.54	36			BLS 4.0 G230100
+184	Hlávkový salát	vegetable	1	18	1.5	1.7	1.7	0.2	0	1.4	0.08	55	163	salát	BLS 4.0 G105100
+185	Ledový salát	vegetable	1	15	0.8	1.6	1.6	0.2	0.1	1.8	0.02	72	539		BLS 4.0 G103100
+186	Římský salát	vegetable	1	14	1.2	1.3	1.3	0.1	0	1.6	0.02	47			BLS 4.0 G107100
+187	Rukola	vegetable	1	21	3.6	0	0	0.4	0.1	1.7	0.08	20			BLS 4.0 G130100
+188	Polníček	vegetable	1	18	1.9	0.8	0.8	0.4	0	1.8	0.03	56			BLS 4.0 G104100
+189	Červená řepa	vegetable	1	43	2.1	7.2	7.2	0.1	0	2.5	0.14	136	82	řepa	BLS 4.0 G613100
+190	Bílá ředkev	vegetable	1	21	1.1	3	2	0.2	0	1.2	0.06	116	338	ředkev; daikon	BLS 4.0 G680100
+191	Ředkvičky	vegetable	1	18	1.1	2.3	2.1	0.1	0	1.5	0.06	116	4.5	ředkvička	BLS 4.0 G691100
+192	Křen	vegetable	1	84	5.9	11.7	8.3	0.3	0	4.3	0.02	240		čerstvý křen	BLS 4.0 G630100
+193	Chřest	vegetable	1	28	2	4	3.8	0.2	0	1.4	0.01	134	16		BLS 4.0 G450100
+194	Fenykl	vegetable	1	27	1.4	3.4	3	0.2	0	3.3	0.07	87	234		BLS 4.0 G430100
+195	Artyčoky	vegetable	1	44	2.4	2.7	2.5	0.1	0	10.8	0.12		128	artyčok	BLS 4.0 G410100
+196	Kukuřice čerstvá	vegetable	1	67	3.3	9.4	3.4	1.2	0.2	2.8	0.01	145	90	kukuřice; kukuřičný klas	BLS 4.0 G570100
+197	Fazolky	vegetable	1	28	2.2	3.4	2.3	0.2	0.1	1.9	0	100		zelené fazolky; fazolové lusky	BLS 4.0 G710100
+198	Hrášek čerstvý	vegetable	1	88	5.9	12.3	1.3	0.5	0.1	5	0.01	145		čerstvý hrášek	BLS 4.0 G760100
+199	Cukrový hrášek	vegetable	1	38	3.6	4.4	3.2	0.2	0	2	0.04	98	3.4	hrachové lusky	BLS 4.0 G761100
+200	Zázvor	vegetable	1	48	1.9	6.8	0.5	0.8	0.2	1.9	0.03	96		čerstvý zázvor	BLS 4.0 R211200
+201	Mungo klíčky	vegetable	1	19	3.2	0.3	0.3	0.3	0	1.2	0.01	104		fazolové klíčky; klíčky	BLS 4.0 H650100
+202	Sušená rajčata	vegetable	1	276	12.2	41.7	41.7	1.4	0.3	16.7	0.13	54	2		BLS 4.0 G560400
+203	Brambory	potato	1	83	1.9	17.9	0.9	0.1	0	1.4	0.01	150	213	brambory loupané; brambora	BLS 4.0 K110100
+204	Batáty	potato	1	119	1.6	25.2	5.5	0.6	0	3.1	0.01	133	130	batát; sladké brambory	BLS 4.0 K420100
+205	Bramborová kaše v prášku	potato	1	329	7.4	70.7	0	0.5	0.2	6.1	0.35	60			BLS 4.0 K213000
+206	Gnocchi	potato	1	152	3.9	31.9	0.4	0.6	0	1.8	1.3			bramborové noky	BLS 4.0 K270000
+207	Bramborové chipsy	potato	1	526	5.5	45.9	1.5	34.3	2.9	4.8	1.59			chipsy	BLS 4.0 K280100
+208	Topinambur	potato	1	55	2.4	4	4	0.4	0.1	12.1		150		topinambury	BLS 4.0 K430100
+209	Žampiony	mushroom	1	29	3.7	2.9	0.2	0.3	0	1.9	0.1	70	18	žampion; bílé žampiony; hnědé žampiony	BLS 4.0 K701100
+210	Hřiby	mushroom	1	46	5.4	3.3	0.5	0.4	0.1	6	0.02	70		hřib; pravé hřiby	BLS 4.0 K718100
+211	Sušené houby	mushroom	1	270	31.5	19.1	3.1	2.3	0.4	35.1	0.09			sušené hřiby	BLS 4.0 K718400
+212	Lišky	mushroom	1	26	3.9	0.6	0.2	0.3	0	3.3	0.01	54		liška obecná	BLS 4.0 K713100
+213	Hlíva ústřičná	mushroom	1	32	3.3	1.3	1.1	0.2	0	5.9	0.02	86	15	hlíva	BLS 4.0 K740100
+214	Shiitake	mushroom	1	30	2.5	2.4	2.4	0.2	0	4.2	0	70	19	houby shiitake	BLS 4.0 K724100
+215	Shiitake sušené	mushroom	1	271	22.8	21.7	21.7	1.8	0	38.1	0.02		3.6		BLS 4.0 K724400
+216	Lesní houby	mushroom	1	34	3.5	2.2	1	0.3	0	5.1	0.01	70		houby; směs hub; čerstvé houby	BLS 4.0 K750100
+217	Jablko	fruit	1	58	0.4	11.7	10.5	0.5	0.2	2.3	0	125	182	jablka	BLS 4.0 F110100
+218	Hruška	fruit	1	58	0.3	13.2	10.1	0.3	0	2.8	0	140	178	hrušky	BLS 4.0 F130100
+219	Banán	fruit	1	79	1.3	15.9	13.9	0.4	0.1	2	0	225	118	banány	BLS 4.0 F503100
+220	Pomeranč	fruit	1	49	1	8.9	8.9	0.2	0	2.2	0.01	180	131	pomeranče	BLS 4.0 F603100
+221	Mandarinka	fruit	1	53	1	10.1	10.1	0.3	0	1.1	0.01	195	88	mandarinky	BLS 4.0 F606100
+222	Citron	fruit	1	40	0.7	3.2	3.2	0.4	0.1	1.3	0.01	212	58	citrony	BLS 4.0 F601100
+223	Limetka	fruit	1	28	0.5	1.9	1.9	0.2	0	1.3	0.01		67	limetky	BLS 4.0 F602100
+224	Grapefruit	fruit	1	35	0.5	6.5	6.5	0.2	0	0.6	0	230	246	grep	BLS 4.0 F604100
+225	Jahody	fruit	1	37	0.8	5.9	5.9	0.4	0	2	0	152	12	jahoda	BLS 4.0 F301100
+226	Maliny	fruit	1	43	1	5.2	5.2	0.3	0	4.7	0	123	1.9		BLS 4.0 F302100
+227	Borůvky	fruit	1	61	0.5	9.7	9.7	0.6	0.1	4.9	0.01	148			BLS 4.0 F304100
+228	Ostružiny	fruit	1	49	1.3	10.2	5.4	0.2	0	3.2	0	144			BLS 4.0 F303100
+229	Červený rybíz	fruit	1	39	1.4	4.3	4.3	0.2	0	3.5	0.01	112		rybíz	BLS 4.0 F321100
+230	Černý rybíz	fruit	1	57	1.4	8.7	8.7	0.2	0	3.5	0	112			BLS 4.0 F323100
+231	Angrešt	fruit	1	50	0.9	9.8	7.2	0.2	0	3	0.01	150			BLS 4.0 F305100
+232	Klikva čerstvá	fruit	1	69	0.4	9.9	9.9	0.7	0.1	4.9	0.01	100			BLS 4.0 F407100
+233	Brusinky čerstvé	fruit	1	43	0.7	6.2	6.1	0.5	0.1	2.9	0.01	100			BLS 4.0 F401100
+234	Třešně	fruit	1	71	0.9	15.3	13.7	0.3	0.1	1.9	0	154	8.2		BLS 4.0 F211100
+235	Višně	fruit	1	69	0.9	13.7	12.7	0.5	0.1	1.1	0	155			BLS 4.0 F212100
+236	Meruňky	fruit	1	42	0.8	8.2	7.4	0.1	0	1.5	0.01	155	35	meruňka	BLS 4.0 F201100
+237	Broskve	fruit	1	39	0.7	8	7	0.1	0	1.7	0	154	150	broskev; nektarinka	BLS 4.0 F203100
+238	Slívy	fruit	1	49	0.3	10.7	8.1	0.2	0	1.7	0	165	66	sliva	BLS 4.0 F220100
+239	Švestky	fruit	1	49	0.3	10.7	8.1	0.2	0	1.7	0	165	30	švestka	BLS 4.0 F223100
+240	Hroznové víno	fruit	1	61	0.8	12.2	12.1	0.3	0.1	1.6	0.02	151	5	hrozny	BLS 4.0 F310100
+241	Ananas	fruit	1	46	0.5	9.4	9.4	0.1	0	1.4	0.01	165	905	čerstvý ananas	BLS 4.0 F501100
+242	Mango	fruit	1	60	0.7	12	11	0.5	0.1	1.7	0.02	165	336		BLS 4.0 F516100
+243	Kiwi	fruit	1	61	0.9	10.1	10.1	0.5	0	3.9	0.01	180	69		BLS 4.0 F514100
+244	Avokádo	fruit	1	132	1.4	1.4	1.4	12.5	2.6	4.1	0.01	150	150		BLS 4.0 F502100
+245	Granátové jablko	fruit	1	79	0.7	16.1	16.1	0.6	0	2.2	0.01	174	282		BLS 4.0 F506100
+246	Meloun vodní	fruit	1	35	0.6	7	6.7	0.4	0	0.2	0.01	152		meloun	BLS 4.0 F535100
+247	Meloun cukrový	fruit	1	25	0.8	4.5	4.5	0.2	0.1	0.8	0.03	160		cantaloupe	BLS 4.0 F532100
+248	Kaki	fruit	1	67	0.7	14.1	14.1	0.3	0	2.5	0		168		BLS 4.0 F507100
+249	Fíky čerstvé	fruit	1	52	1.3	9.6	9.6	0.5	0.1	2	0		50	fíky	BLS 4.0 F505100
+250	Rebarbora	fruit	1	20	0.6	1.4	1.1	0.1	0	3.2	0.01	122	51		BLS 4.0 F081100
+251	Rozinky	fruit	1	288	2.7	61.8	60.9	1	0.2	5.4	0.03	145		hrozinky	BLS 4.0 F840100
+252	Sušené švestky	fruit	1	205	2.3	44.2	37.2	0	0	6.1	0	174	9.5		BLS 4.0 F220400
+253	Sušené meruňky	fruit	1	216	2.7	44	38.5	0.2	0	6	0.01	130	7		BLS 4.0 F201400
+254	Datle	fruit	1	357	2.6	79.3	78.9	0.4	0	11.2	0.01	147	7.1	sušené datle	BLS 4.0 F504400
+255	Sušené fíky	fruit	1	276	3.5	55.2	55.1	1.3	0.4	13	0.34	149	8.4		BLS 4.0 F505400
+256	Sušené brusinky	fruit	1	287	0.5	68.6	67.5	0.3	0	3.9	0.04	160		klikva sušená; brusinky sušené slazené	BLS 4.0 F414400
+257	Čočka	legume	1	323	23.4	44.8	1.3	1.7	0.2	17.6	0.02	192		čočka hnědá; čočka zelená; čočka velkozrnná	BLS 4.0 H725100
+258	Čočka červená	legume	1	334	25.6	48.8	1.2	2.2	0.4	8.5	0.02	192		červená čočka	BLS 4.0 H730000
+259	Cizrna suchá	legume	1	317	18.6	39.6	2.4	5.9	0.9	15.5	0.06	200		cizrna	BLS 4.0 G770400
+260	Fazole bílé suché	legume	1	334	22.6	45.8	2	1.6	0.3	23.2	0.01	202		fazole; bílé fazole	BLS 4.0 H739400
+261	Fazole červené suché	legume	1	310	22.8	40.3	2.4	0.8	0.1	24.9	0.06	184		červené fazole	BLS 4.0 H742100
+262	Fazole mungo	legume	1	292	23.9	38.7	1.5	1.2	0.3	15.6	0.04	207		mungo	BLS 4.0 H770100
+263	Hrách suchý	legume	1	311	23	40.5	3.3	1.4	0.3	22	0.06	197		hrách; půlený hrách	BLS 4.0 G760400
+264	Sója	legume	1	388	38.2	6.6	6	18.3	2.4	22	0.01	186		sójové boby	BLS 4.0 G750400
+265	Cizrnová mouka	legume	1	322	20	39.6	2.4	5.8	0.5	15.4	0.06	92			BLS 4.0 H720400
+266	Tofu	legume	1	115	15.5	0	0	5.6	0.9	1.3	0.03	252		bílé tofu; natural tofu	BLS 4.0 H861000
+267	Hedvábné tofu	legume	1	46	4.6	0	0	2.9	0.5	0.6	0.02	248		silken tofu	BLS 4.0 H861100
+268	Tempeh	legume	1	207	18.6	8.2	1.1	10.8	2.4	1.3	0.02	166			Livsmedelsdatabasen 2026 7027
+269	Sójový granulát	legume	1	351	50.2	13.5	13.5	6.7	1	18.1	0			sójové maso	BLS 4.0 H765000
+270	Hummus	legume	1	324	5.9	8	0.7	28.5	3.5	5.9	0.98	246		hummus kupovaný	BLS 4.0 H960000
+271	Vlašské ořechy	nut	1	721	16.1	3	2.7	70.6	6.5	4.6	0	117	4	ořechy	BLS 4.0 H120100
+272	Lískové ořechy	nut	1	667	16.3	4.2	3.9	63.3	5.3	7.6	0	115			BLS 4.0 H130100
+273	Mandle	nut	1	544	22.3	3.9	3.6	46.6	4	10	0.01	143	1.2		BLS 4.0 H210100
+274	Mleté mandle	nut	1	538	22.3	3.9	3.6	46.6	4	7	0.01	95		mandlová mouka	BLS 4.0 H210400
+275	Kešu	nut	1	618	21	26	6.2	47.1	9.3	3	0.03	137		kešu ořechy	BLS 4.0 H170100
+276	Pistácie	nut	1	599	20.8	7.6	6.6	51.6	6.1	10.6	0.73	123			BLS 4.0 H250100
+277	Arašídy	nut	1	594	25.8	7.6	4.7	49.2	6.3	8.5	0.05	146		burské oříšky; nesolené arašídy	USDA 16087
+278	Arašídy pražené	nut	1	620	29	9.9	4.9	49.7	7.7	8.4	0.01	146			BLS 4.0 H110600
+279	Pekanové ořechy	nut	1	723	11	3	2.7	72	5.6	9.5	0.01	109			BLS 4.0 H160100
+280	Para ořechy	nut	1	704	17	2.8	2.4	68.1	16.7	5.8	0.06	133	5		BLS 4.0 H180100
+281	Makadamové ořechy	nut	1	736	8.8	5.2	4.1	73	10.7	11.4	0.01	134			BLS 4.0 H190100
+282	Piniové oříšky	nut	1	660	16.4	6.2	4	61.9	4.3	6.4	0.45	135		piniová semínka	BLS 4.0 H320100
+283	Strouhaný kokos	nut	1	676	7.4	7.8	7.1	65.2	61.6	14.8	0.05	93		kokos	BLS 4.0 H150400
+284	Slunečnicová semínka	nut	1	564	26.1	4.8	3.5	47.6	4.8	5.8	0	140			BLS 4.0 H430100
+285	Dýňová semínka	nut	1	588	35.5	2.8	1.3	46.3	7.7	8.7	0.07	129			BLS 4.0 H310100
+286	Sezamová semínka	nut	1	565	20.9	1.4	1.2	50.4	7.6	11.2	0.11	144		sezam	BLS 4.0 H420100
+287	Lněná semínka	nut	1	470	22.3	1.7	1.2	36.5	3.6	22.7	0.14	168		len	BLS 4.0 H410100
+288	Chia semínka	nut	1	479	22.1	3.7	0.5	32.8	3.5	40.2	0	170		chia	BLS 4.0 H480100
+289	Mák	nut	1	528	23.8	3	3	42.2	4.8	20.5	0.05	141			BLS 4.0 H450100
+290	Mletý mák	nut	1	521	23.8	3	3	42.2	4.8	17.2	0.05	120			BLS 4.0 H450400
+291	Arašídové máslo	nut	1	620	29	9.9	4.9	49.7	7.7	8.4	0.01	258		arašídový krém	BLS 4.0 H110800
+292	Mandlové máslo	nut	1	559	25.3	4.5	4.4	46.6	4	10.3	0.02	250			BLS 4.0 H212800
+293	Tahini	nut	1	595	18	0.7	0.3	56	8.4	8.2	0.14	240		sezamová pasta	BLS 4.0 Q901000
+294	Kaštany	nut	1	210	2.9	41.2	13.9	1.9	0.3	8.4	0.01	143		jedlé kaštany	BLS 4.0 H230100
+295	Toustový chléb	bread	1	246	7.6	45	1.5	2.8	0.9	5.2	1.2		28	toast; toustový chleba	BLS 4.0 B254000
+296	Toustový chléb celozrnný	bread	1	248	8.8	41	1.6	3.7	1.2	7.9	1.2		32		BLS 4.0 B111200
+297	Chléb žitno-pšeničný	bread	1	218	7.4	42	1.3	1	0.3	6.1	1.47		50	chléb; chleba; kmínový chléb	BLS 4.0 B271000
+298	Chléb pšenično-žitný	bread	1	207	8.6	37.3	0.8	1.5	0.1	4.6	1.28		50	konzumní chléb	BLS 4.0 B251000
+299	Žitný chléb	bread	1	220	6	43	3.8	1.2	0.1	6.5	1.12		50		BLS 4.0 B221000
+300	Celozrnný chléb	bread	1	210	7.2	38	0.8	1	0.1	10	1.2		50		BLS 4.0 B101000
+301	Rohlík	bread	3	120	4.3	23.2	1.3	0.8	0.2	1.5	0.79		43	rohlíky; houska	BLS 4.0 B511000	Hodnota na 1 rohlík (asi 43 g).
+302	Bageta	bread	1	252	8.3	50	1.5	1.3	0.3	3.7	1.6		250	francouzská bageta; veka	BLS 4.0 B781200
+303	Pšeničná tortilla	bread	1	296	8.9	46.6	1.3	7.9	2.8	1.2	1.54		49	tortilla; tortilly; wrap	BLS 4.0 B783012
+304	Pita chléb	bread	1	248	8.2	47	0.3	2.3	0.2	3.3	1.26		60	pita; arabský chléb	BLS 4.0 B782100
+305	Strouhanka	bread	1	364	11.6	67.5	5.3	4	0.9	5.3	1.9	108			BLS 4.0 B821000
+306	Křehký žitný chléb	bread	1	334	9.4	62	1.8	1.3	0.2	18.2	1.3		10	knäckebrot	BLS 4.0 B6A2000
+307	Suchary	bread	1	421	13.2	68	8.4	9.5	5.5	5.2	0.72		10		BLS 4.0 D036000
+308	Ovesné vločky	grain	1	348	13.2	53.3	0.7	6.7	1.3	11	0	81		vločky; jemné ovesné vločky	BLS 4.0 C133000
+309	Ovesné otruby	grain	1	371	15.6	53.3	0.7	7.7	1.5	12.9	0	94			BLS 4.0 C138000
+310	Pšeničné otruby	grain	1	266	17.2	18.9	1.4	4	0.5	43.2	0	58		otruby	BLS 4.0 C217000
+311	Pšeničné klíčky	grain	1	324	28.5	24.5	2.5	8.3	1.4	18.5	0	115			BLS 4.0 C114000
+312	Bulgur	grain	1	353	12.4	68	1.9	2	0.3	6.7	0.03	140			BLS 4.0 C119100
+313	Kuskus	grain	1	350	11.7	68.9	1.1	1.7	0.2	6.2	0.02	173			BLS 4.0 C119200
+314	Quinoa	grain	1	361	12.6	59.7	1.8	6.3	0.6	7.6	0.01	170			BLS 4.0 C118000
+315	Pohanka	grain	1	339	13.1	61.9	1.1	3.1	0.5	5.5	0	170			BLS 4.0 C322000
+316	Jáhly	grain	1	352	11.8	67.6	0.6	3.1	0.6	3.3	0	200		proso	BLS 4.0 C332000
+317	Kroupy	grain	1	313	10.4	62.6	1.7	1.4	0.3	4.6	0.01	200		ječné kroupy	BLS 4.0 C148000
+318	Amarant	grain	1	377	14	62.4	1.3	5.9	1.4	8.8	0	193			BLS 4.0 C335000
+319	Polenta	grain	1	330	8.7	62.8	1.4	2.8	0.4	9.4	0	157		kukuřičná krupice	BLS 4.0 C347000
+320	Pšeničná krupice	grain	1	355	10.7	74	0.8	0.9	0.1	4.1	0	167		krupice; dětská krupička	BLS 4.0 C218000
+321	Semolina	grain	1	352	13.4	68.9	1.1	1.5	0.2	4.8	0	167		krupice z tvrdé pšenice	BLS 4.0 C219300
+322	Špalda	grain	1	337	14.3	58.8	1	2.5	0.2	11.5	0	174		špaldové zrno	BLS 4.0 C236000
+323	Kukuřičné lupínky	grain	1	376	7.2	83	0.7	0.8	0.1	4.1	0.15	28		cornflakes; corn flakes	BLS 4.0 C515400
+324	Müsli s ovocem	grain	1	327	9	55.9	22.3	4.9	1.2	10.5	0.04			müsli	BLS 4.0 C512300
+325	Popcorn bez cukru	grain	1	338	12	55.3	0.9	4.4	0.6	14.8	0.02	8		popcorn	BLS 4.0 C533000
+326	Seitan	grain	1	199	28.4	4	0.5	7.2	0.7	2.1	1.63			robi	BLS 4.0 C558000
+327	Rýže bílá	rice	1	351	7.9	77.1	0.3	0.6	0.1	2.5	0.04	185		rýže; dlouhozrnná rýže; jasmínová rýže; rýže arborio; kulatozrnná rýže; rýže na sushi	BLS 4.0 C352000
+328	Rýže basmati	rice	1	354	9.2	76.7	0.4	1	0.2	0.5	0	185		basmati; basmati rýže	Livsmedelsdatabasen 2026 2475
+329	Rýže natural	rice	1	360	8.4	73.4	0.7	2.7	0.5	4	0.01	185		hnědá rýže; celozrnná rýže	BLS 4.0 C351000
+330	Divoká rýže	rice	1	363	13.1	73.4	0.7	1	0.2	4	0.01	160			BLS 4.0 C353100
+331	Rýžové nudle	rice	1	365	7.2	81.9	0.3	0.6	0.1	1.6	0.24				BLS 4.0 C559000
+332	Rýžová mouka	rice	1	347	7.2	77.1	0.3	0.7	0.1	2	0.01	158			BLS 4.0 C453000
+333	Rýžové chlebíčky	rice	1	371	8	77.5	0.4	2.4	0.4	3.6	0.01		9		BLS 4.0 C532700
+334	Těstoviny semolinové	pasta	1	346	12.4	68.8	2	1.6	0.2	3.4	0.01			těstoviny; špagety; penne; fusilli; makarony; tagliatelle	BLS 4.0 E401000
+335	Těstoviny vaječné	pasta	1	342	13.2	66.1	1.6	2	0.8	3.4		38		vaječné těstoviny; nudle; kolínka	BLS 4.0 E432000	Obsah soli najdete na obalu.
+336	Těstoviny celozrnné	pasta	1	356	14.3	62.9	2.8	2.9	0.4	10.2	0.01			celozrnné těstoviny; celozrnné špagety	BLS 4.0 E510000
+337	Čerstvé těstoviny vaječné	pasta	1	297	12.1	51.8	0.4	3.8	0.8	3.6	1			čerstvé těstoviny	BLS 4.0 E438000
+338	Těstoviny bezlepkové	pasta	1	343	8.4	68.7	1.1	2.2	0.3	7.4	0.01			bezlepkové těstoviny	BLS 4.0 E612000
+339	Skleněné nudle	pasta	1	350	0.2	85.9	0	0.1	0	2.7	0.04	140			BLS 4.0 H030400
+340	Máslo	oil	1	747	1.2	0.6	0.6	82.2	52.7	0	0.03	227			BLS 4.0 Q611000
+341	Přepuštěné máslo	oil	1	897	0.3	0	0	99.5	62.7	0	0.01	205		ghí; ghee	BLS 4.0 Q683000
+342	Vepřové sádlo	oil	1	900	0	0	0	100	38.7	0	0	205		sádlo	BLS 4.0 Q860000
+343	Husí sádlo	oil	1	900	0	0	0	100	27.7	0	0.03	205			BLS 4.0 Q820000
+344	Margarín	oil	1	718	0.1	0.2	0.2	79.6	22.9	0	0.22	227		rostlinný tuk	BLS 4.0 Q400000
+345	Margarín na pečení	oil	1	717	0	0	0	79.7	32.2	0	0.51	227		hera	BLS 4.0 Q481000
+346	Řepkový olej	oil	2	828	0	0	0	92	6.6	0	0	218		olej; rostlinný olej	BLS 4.0 Q180000
+347	Slunečnicový olej	oil	2	828	0	0	0	92	10.1	0	0	218			BLS 4.0 Q320000
+348	Olivový olej	oil	2	827	0	0	0	91.9	11	0	0	216		extra panenský olivový olej	BLS 4.0 Q120000
+349	Sezamový olej	oil	2	828	0	0	0	92	13.6	0	0	218			BLS 4.0 Q230000
+350	Kokosový olej	oil	1	900	0	0	0	100	87.8	0	0	218			BLS 4.0 Q550000
+351	Lněný olej	oil	2	837	0	0	0	93	8.8	0	0	218			BLS 4.0 Q160000
+352	Dýňový olej	oil	2	828	0	0	0	92	15.3	0	0	218			BLS 4.0 Q250000
+353	Arašídový olej	oil	2	827	0	0	0	91.9	15.4	0	0	216			BLS 4.0 Q210000
+354	Sůl	spice	1	0	0	0	0	0	0	0	95.36	292		kuchyňská sůl; mořská sůl	BLS 4.0 R111000
+355	Černý pepř	spice	1	304	10.9	46.1	0.7	2.8	0.8	25.5	0.03	110		pepř; mletý pepř; celý pepř	BLS 4.0 R258100
+356	Bílý pepř	spice	1	283	10.4	42.4		2.1	0.6	26.2	0.01	114			USDA 170933
+357	Mletá paprika	spice	1	319	14.1	19.1	10.3	12.9	2.1	34.9	0.17	109		sladká paprika; uzená paprika; paprika sladká	USDA 171329
+358	Kajenský pepř	spice	1	376	12	29.4	10.3	17.3	3.3	27.2	0.08	84.8		chilli mleté	USDA 170932
+359	Chilli koření	spice	1	312	13.5	14.9	7.2	14.3	2.5	34.8	7.17	128		chilli koření směs	USDA 171319
+360	Kmín	spice	1	334	19.8	11.9	0.6	14.6	0.6	38	0.04	107		celý kmín; drcený kmín	USDA 170918
+361	Římský kmín	spice	1	356	13.9	22.6	1.4	16.6	0.6	30.4	0.31	96		kumín	Livsmedelsdatabasen 2026 7199
+362	Koriandr semínka	spice	1	342	10.7	13	2.4	17.5	1	44.8	0.09	80		mletý koriandr	Livsmedelsdatabasen 2026 7197
+363	Kurkuma	spice	1	315	7.7	49.2	1.2	5	1.6	21.4	0.06	150			Livsmedelsdatabasen 2026 7198
+364	Skořice	spice	1	258	3.6	26.5	2.2	3.5	1.5	53.1	0.06	126		mletá skořice	Livsmedelsdatabasen 2026 2306
+365	Hřebíček	spice	1	243	5.9	18.7	2.1	8.4	2.7	34.5	0.46	104			Livsmedelsdatabasen 2026 7196
+366	Muškátový oříšek	spice	1	488	5.3	28.6	1.1	36.5	26.2	12	0.04	112			Livsmedelsdatabasen 2026 6666
+367	Kardamom	spice	1	291	6.7	48	2.3	2.8	0.5	23.5	0.04	92.8			Livsmedelsdatabasen 2026 7195
+368	Sušený zázvor	spice	1	332	9	57.5	3.4	4.2	2.6	14.1	0.07	83.2		mletý zázvor	USDA 170926
+369	Nové koření	spice	1	348	6.1	50.5		8.7	2.6	21.6	0.19	96			USDA 171315
+370	Bobkový list	spice	1	353	7.6	48.7		8.4	2.3	26.3	0.06	28.8	0.2		USDA 170917
+371	Anýz	spice	1	384	17.6	35.4		15.9	0.6	14.6	0.04	107			USDA 171316
+372	Fenyklová semínka	spice	1	327	15.8	12.5		14.9	0.5	39.8	0.22	92.8			USDA 171323
+373	Hořčičná semínka	spice	1	518	26.1	15.9	6.8	36.2	2	12.2	0.03	101		hořčičné semínko	USDA 170929
+374	Šafrán	spice	1	352	11.4	61.5		5.9	1.6	3.9	0.37	33.6			USDA 170934
+375	Pískavice řecké seno	spice	1	334	23	33.8		6.4	1.5	24.6	0.17	178			USDA 171324
+376	Sušený česnek	spice	1	240	15	7	5.1	1	0.2	70.4	0.05	155		granulovaný česnek; česnekový prášek	BLS 4.0 G490500
+377	Sušená cibule	spice	1	334	11.5	59.8	59.8	1.5	0.2	13.9	0.22	110		cibulový prášek	BLS 4.0 G480500
+378	Petrželka	herb	1	33	4.1	1.3	0.9	0.4	0	4.3	0.31	60		petrželová nať; hladkolistá petržel	BLS 4.0 G250100
+379	Pažitka	herb	1	29	2.6	1.5	1.5	0.7	0.1	2.6	0.02	48			BLS 4.0 G081100
+380	Kopr	herb	1	57	3.7	7.4	0.8	0.8	0.1	2.8	0.07	8.9		čerstvý kopr	Livsmedelsdatabasen 2026 377
+381	Bazalka	herb	1	23	3.2	0.3	0.3	0.6	0	1.6	0.01	42.4	0.5	čerstvá bazalka	BLS 4.0 G061000
+382	Koriandr čerstvý	herb	1	37	3.5	1.9	0.2	0.7	0.3	4.7	0.09	16		koriandr; koriandrová nať	Livsmedelsdatabasen 2026 7193
+383	Máta	herb	1	46	4.7	2.4	0.1	0.6	0.1	5.9	0.04	25.6		čerstvá máta	Livsmedelsdatabasen 2026 7194
+384	Tymián čerstvý	herb	1	107	5.6	10.5		1.7	0.5	14	0.02	38.4		tymián	USDA 173470
+385	Rozmarýn čerstvý	herb	1	121	3.3	6.6		5.9	2.8	14.1	0.07	27.2		rozmarýn	USDA 173473
+386	Medvědí česnek	herb	1	26	1.9	2.9	2.9	0.2		2.2	0.03				BLS 4.0 G492100
+387	Majoránka	herb	1	276	12.7	20.3	4.1	7	0.5	40.3	0.19	27.2		sušená majoránka	USDA 170928
+388	Oregano	herb	1	265	9	26.4	4.1	4.3	1.6	42.5	0.06	48		sušené oregano; dobromysl	USDA 171328
+389	Sušená bazalka	herb	1	211	23	1.7	1.7	4.1	2.2	37.7	0.19	33.6			BLS 4.0 R231000
+390	Sušený tymián	herb	1	285	9.1	26.9	1.7	7.4	2.7	37	0.14	43.2			USDA 170938
+391	Sušený rozmarýn	herb	1	328	4.9	21.5		15.2	7.4	42.6	0.13	52.8			USDA 171333
+392	Šalvěj sušená	herb	1	320	10.6	20.4	1.7	12.8	7	40.3	0.03	32		šalvěj	USDA 170935
+393	Saturejka	herb	1	264	6.7	23		5.9	3.3	45.7	0.06	70.4			USDA 170936
+394	Sušený estragon	herb	1	342	22.8	42.8		7.2	1.9	7.4	0.16	28.8		estragon	USDA 170937
+395	Sušený kopr	herb	1	315	20	42.2		4.4	0.2	13.6	0.52	49.6			USDA 171322
+396	Sójová omáčka	sauce	2	76	7.2	6.3	5.6	1	0.4	1.3	13.26	256		sójovka	BLS 4.0 R143000
+397	Rybí omáčka	sauce	2	57	10.9	3.1	3.1	0.1	0	0	27	288			Livsmedelsdatabasen 2026 6675
+398	Worcestrová omáčka	sauce	2	84	0	21.1	11	0	0	0	3.58	275		worcester; worchester	USDA 171610
+399	Tabasco	sauce	2	14	1.3	0.2	0.1	0.8	0.1	0.6	1.58	226		pálivá omáčka	USDA 174528
+400	Sriracha	sauce	1	88	1.9	17	15.1	0.9		2.2	5.31	312			USDA 171186
+401	Kečup	sauce	1	98	1.4	21.2	20.8	0.1	0	1.8	1.9	272		rajčatový kečup	BLS 4.0 R141100
+402	Hořčice plnotučná	sauce	1	111	5.5	2.9	2.8	7	0.5	4.5	3.28	249		hořčice	BLS 4.0 R132000
+403	Hořčice ostrá	sauce	1	111	5.5	2.9	2.8	7	0.5	4.5	3.28	249		dijonská hořčice; hořčice dijonská	BLS 4.0 R133000
+404	Majonéza	sauce	1	750	1.5	2.3	2.3	81.2	6.9	0.6	0.91	220			BLS 4.0 Q991000
+405	Tatarská omáčka	sauce	1	567	0.8	5	3.7	60	5.6	0.1	1.37	240		tatarka	BLS 4.0 Q999000
+406	BBQ omáčka	sauce	1	102	1.5	21.4	19	0.6	0.1	0.7	1.99	286		barbecue omáčka	BLS 4.0 R148200
+407	Rajčatový protlak	sauce	1	81	3.4	13.2	12.9	0.2	0	4.7	0.8	262		protlak	BLS 4.0 R160000
+408	Rajčatové pyré	sauce	1	29	1.2	3.9	3.6	0.1	0	1.8	0.31	250		passata; pasírovaná rajčata	BLS 4.0 R161200
+409	Bazalkové pesto	sauce	1	542	6.7	0.7	0.7	56.5	7.5	2.1	1.81	252		pesto; zelené pesto	BLS 4.0 X372012
+410	Rajčatové pesto	sauce	1	495	10.2	19.3	19.3	39.2	5.5	8.7	0.36	252		červené pesto	BLS 4.0 X3A7010
+411	Červená kari pasta	sauce	1	78	4	6	6	2	0	10	12.25			kari pasta	USDA 2022414
+412	Miso pasta	sauce	1	174	10.6	6.2	6.2	10.5	1.6	6	10.75	275		miso	BLS 4.0 H862200
+413	Jablečný ocet	sauce	2	19	0.2	0.1	0.1	0	0	0	0.05	239			BLS 4.0 R123100
+414	Vinný ocet	sauce	2	25	0	0	0	0	0	0	0.21	239			BLS 4.0 R121000
+415	Kvasný ocet lihový	sauce	2	25	0	0	0	0	0	0	0.21	238		ocet	BLS 4.0 R122000
+416	Balzamikový ocet	sauce	2	105	0	22	22	0	0	0	0.06	255		balsamico; balzamiko	BLS 4.0 R125000
+417	Zeleninový bujón	sauce	1	195	5.8	27.9	0.4	5.8	2.7	2.9	51.73			zeleninový vývar v kostce; bujón	BLS 4.0 R821000
+418	Hovězí bujón	sauce	1	207	7.2	27.8	0.8	6.5	3.5	2.8	48.99			masox	BLS 4.0 R811000
+419	Kuřecí bujón	sauce	1	201	7	32.8	0.7	4.3	1.4	0.8	55.29			slepičí bujón	BLS 4.0 R822000
+420	Ajvar	sauce	1	68	0.9	5	5	4.4	0.5	2.2	1.22				BLS 4.0 G898400
+421	Hladká mouka	baking	1	349	11.9	70.6	0.5	1.1	0.1	4.9	0	125		mouka; pšeničná mouka hladká; pšeničná mouka	BLS 4.0 C214200
+422	Polohrubá mouka	baking	1	348	10.5	71.8	0.3	0.9	0.1	5.3	0	125			BLS 4.0 C214100
+423	Hrubá mouka	baking	1	355	10.6	73.7	0.8	0.8	0.1	4.9	0	137			BLS 4.0 C215000
+424	Chlebová mouka	baking	1	352	13.1	67.9	0.5	1.7	0.2	6.4	0	137		pšeničná mouka chlebová	BLS 4.0 C213200
+425	Celozrnná pšeničná mouka	baking	1	339	12.8	61.8	0.7	1.8	0.2	12.3	0	120		celozrnná mouka	BLS 4.0 C211000
+426	Žitná mouka chlebová	baking	1	321	7.7	63.7	1.3	1.1	0.1	12.7	0	102		žitná mouka	BLS 4.0 C223200
+427	Žitná mouka celozrnná	baking	1	312	9	56.6	1.8	1.3	0.1	19	0	128			BLS 4.0 C221000
+428	Špaldová mouka hladká	baking	1	352	13.2	68.4	0.4	1.4	0.2	6.5	0	125		špaldová mouka	BLS 4.0 C234000
+429	Špaldová mouka celozrnná	baking	1	335	13.4	60.1	1	2.3	0.2	10.2	0	120			BLS 4.0 C235000
+430	Ovesná mouka	baking	1	360	14.2	53.2	0.6	7.2	1.4	12.8	0.02	104			BLS 4.0 C233000
+431	Pohanková mouka	baking	1	350	12.5	65.1	1	3.1	0.5	5.9	0	120			BLS 4.0 C424000
+432	Kukuřičná mouka	baking	1	330	8.7	62.8	1.4	2.8	0.4	9.4	0	117			BLS 4.0 C443000
+433	Bezlepková směs	baking	1	348	2.6	81.8	0.4	0.7	0.1	2	0.01	140		bezlepková mouka	BLS 4.0 C414100
+434	Kukuřičný škrob	baking	1	348	0.4	85.9	0	0.1	0	1	0.01	128		maizena; škrob; solamyl kukuřičný	BLS 4.0 C446000
+435	Bramborový škrob	baking	1	338	0.6	83.1	0	0.1	0	1	0.02	160		solamyl	BLS 4.0 K230000
+436	Pudinkový prášek vanilkový	baking	1	344	0.4	84.9	0	0.1	0	1	1.11			pudinkový prášek; vanilkový pudink	BLS 4.0 R481100
+437	Pudinkový prášek čokoládový	baking	1	340	6	68.8	1.1	2.9	1.7	7.3	0.95			čokoládový pudink	BLS 4.0 R481200
+438	Droždí čerstvé	baking	1	128	16.7	10	0	1.2	0.2	5.2	0.09		42	droždí; kvasnice	BLS 4.0 R459000
+439	Droždí sušené	baking	1	334	40.4	14.3	0	7.6	1	23.3	0.13	192	7	sušené droždí; instantní droždí	BLS 4.0 R458000
+440	Kypřicí prášek	baking	1	88	0.1	21.6	0	0.1		0	29.5	221	12	prášek do pečiva	BLS 4.0 R421100
+441	Jedlá soda	baking	1	0	0	0	0	0	0	0	68.4	221		soda	USDA 175040
+442	Želatina	baking	1	341	85.1	0	0	0.1	0	0	0.41			plátková želatina	BLS 4.0 R468000
+443	Lahůdkové droždí	baking	1	305	48.7	6.2	2.5	4.5	0	22.5	0.35	60			BLS 4.0 K762400
+444	Kakao	baking	1	365	22.6	10.9	0.9	19.8	12.4	26.3	0.73	86		kakaový prášek; holandské kakao	BLS 4.0 S711000
+445	Kakao odtučněné	baking	1	311	25.5	12.3	1	11.2	6.9	29.7	0.82	86			BLS 4.0 S713000
+446	Čokoláda na vaření	baking	1	534	6.6	49.6	46.9	32.3	19.4	9.3	0.02	168		čokoládová poleva	BLS 4.0 S671000
+447	Marcipán	baking	1	415	8	37.2	37.1	24.9	2.2	5	0.01				BLS 4.0 S421000
+448	Listové těsto	baking	1	425	4.2	28.7	0.1	32.2	12.9	2.1	0.4				BLS 4.0 D072000
+449	Těsto na pizzu	baking	1	246	6.5	42	0.9	5.1	0.4	3.2	0.37			kynuté těsto na pizzu	BLS 4.0 D079000
+450	Cukrářské piškoty	baking	1	399	12.6	71.5	33.2	6.5	1.7	1.9	0.63		6	piškoty	BLS 4.0 D710200
+451	Cukr krupice	sweet	1	400	0	100	100	0	0	0	0.01	200		cukr; cukr krystal; bílý cukr	BLS 4.0 S111000
+452	Cukr moučka	sweet	1	400	0	100	100	0	0	0	0.01	120		moučkový cukr	BLS 4.0 S111100
+453	Cukr třtinový	sweet	1	387	0	96.7	96.7	0	0	0	0.01	220		hnědý cukr; třtinový cukr	BLS 4.0 S112000
+454	Vanilkový cukr	sweet	1	400	0	100	100	0	0	0	0.01	200	8		BLS 4.0 S114000
+455	Vanilinový cukr	sweet	1	400	0	100	100	0	0	0	0.01	200	20		BLS 4.0 R452000
+456	Med	sweet	1	298	0.4	74.1	70.8	0	0	0	0.01	339			BLS 4.0 S120000
+457	Javorový sirup	sweet	1	240	0	59.9	59.9	0.1	0		0.03	320			BLS 4.0 S151100
+458	Agávový sirup	sweet	1	310	0.1	76.2	68	0.5	0	0.2	0.01	331			USDA 2710282
+459	Melasa	sweet	1	229	1.2	55.9	55.9	0.1	0		0.27	337			BLS 4.0 S152000
+460	Xylitol	sweet	1	238	0	99	0	0	0	0		200		březový cukr	BLS 4.0 S163000
+461	Džem	sweet	1	235	0.4	56.3	56.3	0.2	0	1.1	0.01	320		marmeláda; zavařenina; meruňková marmeláda	BLS 4.0 S132000
+462	Povidla	sweet	1	195	0.9	45.9	44.6	0.2	0	1.7	0.04	320		švestková povidla	BLS 4.0 S161000
+463	Lískooříškový krém	sweet	1	530	6.9	54.8	53.1	30.6	9.2	3.5	0.07	296		nutella; čokoládová pomazánka	BLS 4.0 S145000
+464	Hořká čokoláda	sweet	1	563	9.1	33.7	30	41.3	25	10.1	0.02	168		čokoláda 70 %; tmavá čokoláda	BLS 4.0 S570000
+465	Mléčná čokoláda	sweet	1	532	6.8	54	52.8	31.3	18.8	3.3	0.19	168		čokoláda	BLS 4.0 S530000
+466	Bílá čokoláda	sweet	1	554	6.2	56.8	56.8	33.4	19.4	0.6	0.25	170			BLS 4.0 S580000
+467	Máslové sušenky	sweet	1	456	7.5	68.9	27.1	16.1	9.9	2.4	0.82		8	sušenky; bebe	BLS 4.0 D630400
+468	Ovocný sirup	sweet	1	249	0.6	60	60	0.1	0	0.2	0.01	320		sirup	BLS 4.0 S154000
+469	Rajčata v konzervě	jar	1	19	1.2	2.5	2.5	0.2	0	0.9	0.22	240		krájená rajčata v plechovce; sekaná rajčata	BLS 4.0 G560900
+470	Loupaná rajčata v konzervě	jar	1	23	1.2	3.3	3.3	0.3	0	0.9	0.01	240		loupaná rajčata	BLS 4.0 G568900
+471	Sušená rajčata v oleji	jar	1	293	6.5	23.3	23.3	16.3	1.2	9.4	3.31	110	3		BLS 4.0 G567702
+472	Kukuřice v konzervě	jar	1	79	2.7	10.8	6.2	1.9	0.4	3.6	0.37	164		sterilovaná kukuřice; kukuřice sterilovaná	BLS 4.0 G570902
+473	Hrášek v konzervě	jar	1	61	5	6.6	4.3	0.5	0.1	5.2	0.29	170		sterilovaný hrášek	BLS 4.0 G760902
+474	Cizrna v konzervě	jar	1	136	7.5	15.5	1.2	2.7	0.4	9.8	0.56	152		sterilovaná cizrna	BLS 4.0 H720902
+475	Červené fazole v konzervě	jar	1	126	8.5	15.1	0.9	1	0.1	11.2	0.62	177		fazole v konzervě	BLS 4.0 H742902
+476	Bílé fazole v konzervě	jar	1	127	9	17.7	0.8	0.6	0.1	7.1	0.62	177			BLS 4.0 H740902
+477	Fazole v tomatové omáčce	jar	1	92	5.1	12.9	3.5	1.3	0.1	4.1	0.82	254			BLS 4.0 H900900
+478	Čočka v konzervě	jar	1	119	9	15.4	0.5	0.7	0.1	7.4	0.62	198			BLS 4.0 H730902
+479	Kyselé okurky	jar	1	32	0.9	5.5	5.5	0	0	0.9	1.14	143	65	sterilované okurky; nakládané okurky; okurky kyselé	BLS 4.0 G520802
+480	Sterilovaná červená řepa	jar	1	70	1.6	13	12.4	0.3	0	2.7	1.28	170			BLS 4.0 G613802
+481	Sterilovaná kapie	jar	1	36	0.7	6.1	6.1	0.1	0	1.8	1.19			nakládané papriky	BLS 4.0 + USDA G543802
+482	Nakládané cibulky	jar	1	45	1	8.5	8.5	0.1	0	1.2	1.2			perličky	BLS 4.0 G488802
+483	Sterilovaný křen	jar	1	123	4.1	7.8	5.5	7.6	0.6	3	0.02	240		strouhaný křen	BLS 4.0 G898100
+484	Zelené olivy	jar	1	132	1.2	0	0	13.6	2.4	2.4	4.23	135	2.7	olivy	BLS 4.0 H510802
+485	Černé olivy	jar	1	140	0.8	0	0	14.8	2.6	1.6	1.84	135	4.4		BLS 4.0 H520800
+486	Kapary	jar	1	22	2.1	0	0	0.4	0	2.4	6.95	138			BLS 4.0 G012902
+487	Artyčoky v konzervě	jar	1	44	2.4	2.3	2.2	0.1	0	11.6	0.59	168			BLS 4.0 G410902
+488	Žampiony v konzervě	jar	1	43	5.5	3.2	0.1	0.8	0.1	2.5	1.16	156		sterilované žampiony	BLS 4.0 K701902
+489	Kokosové mléko	jar	2	227	2.8	2.1	2.1	21.9	19.1	5	0.06	226			BLS 4.0 H154000
+490	Ananas v konzervě	jar	1	61	0.4	14	14	0	0	1.3	0	181		kompotovaný ananas	BLS 4.0 F501902
+491	Broskve v kompotu	jar	1	65	0.5	14.8	14.6	0	0	1.3	0	222		broskvový kompot	BLS 4.0 F203902
+492	Višně v kompotu	jar	1	52	0.8	11.1	10.1	0.2	0	1.1	0	200		višňový kompot	BLS 4.0 F212902
+493	Jablečné pyré	jar	1	63	0.4	14.1	11.1	0.3	0	1.1	0	244		jablečná přesnídávka; jablečné pyré bez cukru	BLS 4.0 F923900
+494	Brusinky zavařené	jar	1	164	0.7	38.3	38.3	0.4	0.1	1.3	0.01	280		brusinkový kompot; brusinky	BLS 4.0 F401902
+495	Mražený hrášek	frozen	1	77	4.9	10	5.4	0.7	0.1	5.3	0.01	134		hrášek; hrášek mražený	BLS 4.0 G760200
+496	Mražený špenát	frozen	1	20	2.3	1	0.8	0.3	0	1.9	0.13	156		špenát mražený	BLS 4.0 G211200
+497	Mražená brokolice	frozen	1	31	2.2	2.4	1.5	0.7	0.1	3.3	0.07	156			BLS 4.0 G312200
+498	Mražený květák	frozen	1	33	1.3	5.6	2.3	0.3	0	3.2	0.03	132			BLS 4.0 G311200
+499	Mražené fazolky	frozen	1	29	1.9	3.7	2.4	0.3	0.1	2.1	0	121			BLS 4.0 G710200
+500	Mražená kukuřice	frozen	1	73	3.3	10.5	3.8	1.4	0.2	3.1	0.01	136			BLS 4.0 G570200
+501	Mražená mrkev	frozen	1	40	0.8	6.5	6.4	0.4	0.1	3.1	0.05	128			BLS 4.0 G620200
+502	Mražený hrášek s mrkví	frozen	1	62	3.4	8.9	3.6	0.4	0.1	4	0.03	140			BLS 4.0 G992200
+503	Mražená asijská směs	frozen	1	29	2	3.4	3.4	0.3	0	2	0.02			čínská zelenina	BLS 4.0 G994200
+504	Mražená kořenová zelenina	frozen	1	32	2.2	3.3	3.2	0.3	0.1	3.4	0.13				BLS 4.0 G093200
+505	Mražené hranolky	frozen	1	123	2.2	20.2	0.2	3.2	0.3	2.3	0.05			hranolky	BLS 4.0 K130200
+506	Mražené krokety	frozen	1	180	4	19.1	1	9.3	2.5	2.1	0.95		10	krokety	BLS 4.0 K282200
+507	Rybí prsty	frozen	1	181	12.1	14.4	1	8.2	1.2	0.8	0.63		28		BLS 4.0 T930100
+508	Mražené maliny	frozen	1	43	1	5.2	5.2	0.3	0	4.7	0	140			BLS 4.0 F302100
+509	Mražené borůvky	frozen	1	61	0.5	9.7	9.7	0.6	0.1	4.9	0.01	155			BLS 4.0 F304100
+510	Mražené lesní ovoce	frozen	1	50	1.1	7.9	7	0.3	0	3.5	0	150		lesní ovoce; lesní směs	BLS 4.0 F092100
+511	Ovocný sorbet	frozen	1	121	0.7	27.8	27.8	0.1	0	0	0.03	148		sorbet	BLS 4.0 S201000
+512	Voda	drink	2	0	0	0	0	0	0	0	0.01	237		pitná voda	BLS 4.0 N110000
+513	Pomerančový džus	drink	2	42	0.8	8.8	8.8	0	0	0.3	0.01	248		pomerančová šťáva	BLS 4.0 F603600
+514	Jablečný džus	drink	2	46	0.1	11	10	0	0	0.3	0.02	248		jablečný mošt	BLS 4.0 F110600
+515	Citronová šťáva	drink	2	31	0.6	1.8	1.8	0.3	0.1	0.1	0.01	244		šťáva z citronu	BLS 4.0 F601600
+516	Limetková šťáva	drink	2	25	0.5	1.6	1.6	0.2	0	0.1	0	242		šťáva z limetky	BLS 4.0 F602600
+517	Rajčatová šťáva	drink	2	19	0.8	3.1	3	0	0	0.8	0.68	243			BLS 4.0 G560600
+518	Kola	drink	2	43	0	10.7	10.7	0	0	0	0	246		cola	BLS 4.0 N330000
+519	Tonik	drink	2	42	0	10.3	10.3	0	0	0	0	244			BLS 4.0 N314000
+520	Sójový nápoj	drink	2	31	3.3	0.4	0.4	1.3	0.2	1.8	0.07	243		sójové mléko	BLS 4.0 H841100
+521	Mandlový nápoj	drink	2	24	0.9	0.2	0.2	2.2	0.2	0.1	0.13	244		mandlové mléko	BLS 4.0 H800000
+522	Ovesný nápoj	drink	2	30	0.8	4.1	3.9	1	0.1	0.5	0.12	244		ovesné mléko	BLS 4.0 C660000
+523	Rýžový nápoj	drink	2	60	0	12.7	6.8	1.1	0.3	0	0.1	244		rýžové mléko	BLS 4.0 C650000
+524	Kokosová voda	drink	2	10	0.3	1.3	1.3	0.4	0.4		0.12	240			BLS 4.0 H151000
+525	Káva	coffee	2	1	0.1	0	0	0	0	0.3	0.01	237		filtrovaná káva; překapávaná káva	BLS 4.0 N410100
+526	Espresso	coffee	2	3	0.4	0	0	0	0	0.4	0.02	237			BLS 4.0 N411100
+527	Instantní káva	coffee	1	150	19.5	4.1	0	1.2		22.3	0.12	48		rozpustná káva	BLS 4.0 N420900
+528	Černý čaj	coffee	2	0	0	0	0	0	0	0	0.01	237		čaj	BLS 4.0 N630000
+529	Zelený čaj	coffee	2	0	0.1	0	0	0	0	0	0.01	237			BLS 4.0 N610100
+530	Kakaový nápoj v prášku	coffee	1	370	8	68.1	65	5.9	3.2	6.6	0.02			granko	BLS 4.0 S740000
+531	Červené víno	alcohol	2	69	0.2	0.7	0.7	0	0	0	0	235		víno červené; červené víno suché	BLS 4.0 P2A3000
+532	Bílé víno	alcohol	2	64	0.1	0.3	0.3	0	0	0	0	235		víno bílé; bílé víno suché	BLS 4.0 P210000
+533	Sekt	alcohol	2	74	0	2.1	2.1	0	0	0	0	237		šumivé víno; prosecco	BLS 4.0 P2A6000
+534	Světlé pivo	alcohol	2	38	0.4	2.2	0.1	0	0	0	0	237		pivo; ležák	BLS 4.0 P163000
+535	Černé pivo	alcohol	2	40	0.5	2.3	0.2	0	0	0	0	237		tmavé pivo	BLS 4.0 P167000
+536	Nealkoholické pivo	alcohol	2	18	0.4	3.8	1.6	0	0	0	0	237			BLS 4.0 P163100
+537	Rum	alcohol	2	203	0	0	0	0	0	0	0	222		tuzemák	BLS 4.0 P741000
+538	Vodka	alcohol	2	213	0	0	0	0	0	0	0	222			BLS 4.0 P712000
+539	Whisky	alcohol	2	219	0	0	0	0	0	0	0	222		whiskey; bourbon	BLS 4.0 P733000
+540	Brandy	alcohol	2	210	0	0	0	0	0	0	0	222		koňak	BLS 4.0 P620000
+541	Portské víno	alcohol	2	164	0.1	12.1	12.1	0	0	0	0.01	240		portské	BLS 4.0 P431000
+542	Sherry	alcohol	2	100	0.1	0.1	0	0	0	0	0.07	240			BLS 4.0 P461000
+543	Vaječný likér	alcohol	2	323	4.4	29.8	29.8	7.7	2.8	0	0.15	250		vaječňák	BLS 4.0 P546000

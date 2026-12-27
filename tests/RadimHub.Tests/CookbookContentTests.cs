@@ -142,16 +142,20 @@ internal static partial class CookbookTests
         Click(view, "CookbookNew");
         Check(view.SaveEditor() is { Length: > 0 }, "an item without a name");
         Named<TextBox>(view.Form!, "FoodName").Text = "Kuřecí prsa";
-        Named<TextBox>(view.Form!, "FoodAliases").Text = "kuřecí řízek, prsíčka";
+        Named<TextBox>(view.Form!, "FoodAliases").Text = "kuřecí řízek, prsíčka 1,5 kg";
         Named<ComboBox>(view.Form!, "FoodCategory").SelectedItem = "Drůbež";
         Named<TextBox>(view.Form!, "Nutrition0").Text = "sto";
         Check(view.SaveEditor() is { } wrong && wrong.Contains("Energie", StringComparison.Ordinal) && view.Form is not null, "a value that is not a number");
         Named<TextBox>(view.Form!, "Nutrition0").Text = "110";
         Named<TextBox>(view.Form!, "Nutrition1").Text = "23,1";
+        Named<TextBox>(view.Form!, "FoodCup").Text = "0";
+        Check(view.SaveEditor() is { } zero && zero.Contains("Hrnek", StringComparison.Ordinal) && view.Form is not null, "a cup without a weight");
+        Named<TextBox>(view.Form!, "FoodCup").Text = "140";
+        Named<TextBox>(view.Form!, "FoodPiece").Text = "150,5";
         Click(view, "CookbookSave");
         Check(view.Form is null, view.Message);
         FoodItem saved = store.Foods().Single(food => food.Name == "Kuřecí prsa");
-        Check(saved is { Category: "poultry", Basis: NutritionBasis.Per100Grams, Values: { Calories: 110, Protein: 23.1, Carbs: null } } && saved.Aliases.Count == 2, "stored item");
+        Check(saved is { Category: "poultry", Basis: NutritionBasis.Per100Grams, Values: { Calories: 110, Protein: 23.1, Carbs: null }, Weights: { Cup: 140, Piece: 150.5 } } && saved.Aliases.Count == 2, "stored item");
         Named<TextBox>(view, "FoodSearch").Text = "PRSICKA";
         Same("Kuřecí prsa", view.FoodPage.Shown.Single().Name, "search in the other names");
         Named<TextBox>(view, "FoodSearch").Clear();
@@ -236,7 +240,7 @@ internal static partial class CookbookTests
         Same("Rýže arborio", (Named<ComboBox>(rows[0], "IngredientFood").SelectedItem as FoodItem)?.Name, "offered by the other name");
         Same("Započítá se 1400 kcal.", Named<Label>(rows[0], "IngredientResult").Text, "result of the line");
         Named<TextBox>(rows[0], "IngredientUnit").Text = "hrnek";
-        Check(Named<Label>(rows[0], "IngredientResult").Text.StartsWith("Jednotka", StringComparison.Ordinal), "unit");
+        Check(Named<Label>(rows[0], "IngredientResult").Text.EndsWith("nemá hmotnost hrnku.", StringComparison.Ordinal), "unit");
         Named<TextBox>(rows[0], "IngredientUnit").Text = "g";
         Click(rows[1], "IngredientNutrition");
         Named<ComboBox>(rows[1], "IngredientSource").SelectedIndex = (int)NutritionSource.Manual;
@@ -269,6 +273,7 @@ internal static partial class CookbookTests
         CookbookWorkspace view = session.View;
         Navigate(view, "Databáze surovin");
         Same(543, view.FoodPage.Shown.Count, "food items");
+        Check(Named<Label>(view, "CookbookHeading").Text.EndsWith("verze databáze 1", StringComparison.Ordinal), "version of the foods");
         view.OpenRecipe(recipe.Id);
         Click(view, "CookbookEdit");
         IngredientRow[] rows = [.. Named<RowList>(view.Editor!, "Ingredients").Rows.OfType<IngredientRow>()];
@@ -287,6 +292,12 @@ internal static partial class CookbookTests
         flour.DroppedDown = false;
         Same("Vejce", (egg.SelectedItem as FoodItem)?.Name, "the same name is chosen");
         Same("Započítá se 136 kcal.", Named<Label>(rows[1], "IngredientResult").Text, "eggs by the piece");
+        Named<TextBox>(rows[0], "IngredientQuantity").Text = "1 1/2";
+        Named<TextBox>(rows[0], "IngredientUnit").Text = "hrnku";
+        string result = Named<Label>(rows[0], "IngredientResult").Text;
+        Check(result.StartsWith("Započítá se jako 188 g, ", StringComparison.Ordinal), "cups: " + result);
+        Click(view, "CookbookSave");
+        Check(store.Recipe(recipe.Id)!.Ingredients[0] is { Quantity: 1.5, Unit: "hrnku" }, "a fraction is stored as a number");
     }
 
     /// <summary>Made-up photos, food items and nutrition for the pictures.</summary>

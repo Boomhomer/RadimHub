@@ -239,18 +239,33 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 
 **Zadání (Radim, 27. 12. 2026):** „Zhodnoť databázi surovin a doplníme ji rovnou, CSV nebude pro suroviny.“ Práce v cloudovém vlákně, jen modul Cookbook, jeho testy a tento dokument. Sloučení a vydání mají vlastní souhlas.
 
-**Zhodnocení:** databáze surovin ve verzi 0.1.0 je funkční, ale prázdná. Původní aplikace měla jedinou položku.
+**Zhodnocení:** databáze surovin ve verzi 0.1.0 je funkční, ale prázdná. V repozitáři původní aplikace je přibalená jediná položka.
 
 **Řešení:**
 
 - 543 surovin ve všech 28 kategoriích, s jinými názvy pro hledání: `Data/starter-foods.tsv`, přibalené v modulu. Syrové nebo suché zboží na 100 g, tekutiny na 100 ml (přepočet orientační hustotou), vejce a rohlík na kus. Kde zdroj hodnotu nemá, zůstává prázdná.
-- Doplní se jednou při prvním otevření Cookbooku. Vlastní surovina se stejným názvem má přednost a smazaná se nevrátí. Značka je `application_id` souboru; schéma zůstává 1 a verze 0.1.0 databázi dál otevře. Obnova zálohy pořízené před doplněním suroviny doplní znovu.
+- Doplní se při prvním otevření Cookbooku. Vlastní surovina se stejným názvem má přednost a smazaná se nevrátí. Obnova zálohy pořízené před doplněním suroviny doplní znovu.
 - S takovým počtem by se v editoru receptu surovina špatně hledala, proto nabídka řadí nahoru ty, které se nejvíc podobají názvu na řádku („hladké mouky“ najde Hladkou mouku).
 
 **Zdroje hodnot:** Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, DOI 10.25826/Data20251217-134202-0, CC BY 4.0 (497 položek); Livsmedelsverket (2026), Livsmedelsdatabasen, CC BY 4.0 (13); USDA, volné dílo (zbytek). Převzato z balíčku npm `@thereforejs/foods` 0.0.3 a z USDA SR28. Energie je dopočtená koeficienty z nařízení EU 1169/2011, sůl jako sodík × 2,5, sacharidy bez vlákniny jako na českých obalech. Zdroj a kód je v poznámce každé suroviny. Uvedení zdrojů patří při vydání i do `CHANGELOG.md`.
 
-**Omezení:** jde o průměry, u balených výrobků má přednost etiketa. Lžíce, lžičky, hrnky a kusy (cibule, stroužek česneku) se do nutričních hodnot stále nezapočítají; převod na gramy je nápad, není schválený.
+**Americké hrnky, lžíce a kusy (Radim, 27. 12. 2026: „ano, hrníčkovou metodu americkou doplnit“):**
 
-**Testy 27. 12. 2026:** `--cookbook` 34 z 34 pod Wine, z toho čtyři nové. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Seznam surovin a nabídka v editoru zkontrolovány na snímcích v tmavém motivu. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
+- Nutriční hodnoty se počítají i z hrnků (240 ml), lžic (15 ml), lžiček (5 ml), kusů, stroužků, uncí a liber. Jednotka se pozná v běžných českých tvarech i zkratkách (`pl`, `čl`, `cup`, `tbsp`, `tsp`). Řádek bez jednotky znamená kusy. Hrnek je vždy americký, ne český čtvrtlitrový.
+- Surovina má dvě nové hodnoty, hmotnost hrnku a kusu. Základní suroviny je mají vyplněné tam, kde dávají smysl; vlastní si je Radim doplní v úpravě suroviny. Bez hmotnosti se nic neodhaduje a editor řekne, co chybí. U přepočtu ukáže, s čím počítal („Započítá se jako 188 g“).
+- Množství lze psát zlomkem (`1/2`, `1 1/2`, `1½`) a přepočítává se s porcemi. U hrnků, lžic a kusů se běžné zlomky i zobrazují, metrické jednotky mají desetinná čísla.
+- Hmotnosti vycházejí z domácích měr USDA SR28, kde chybí, jde o odhad pro střední kus. Hrnek mouky se podle nabrání liší i o pětinu.
+- **Schéma databáze 2:** nové tabulky `food_weight` a `starter_food`. Kuchařka z verze 0.1.0 se při prvním otevření převede v jedné transakci, její zálohy jdou dál obnovit. Zpět na 0.1.0 převedenou databázi otevřít nejde, stará verze ji odmítne a nezmění.
 
-**Další krok:** kontrola na Windows (sestavení, `--cookbook`, první otevření nad kopií stávající kuchařky, výběr suroviny v receptu), potom souhlas se sloučením a vydáním jako Cookbook 0.2.0.
+**Verze databáze surovin (Radim, 27. 12. 2026: „verzovat db surovin, budeme aktualizovat, doplňovat“):**
+
+- Seznam má vlastní číslo verze nezávislé na verzi Cookbooku, teď 1. Je vidět v nadpisu Databáze surovin, v kuchařce je uložené jako `application_id` a hlavička `Data/starter-foods.tsv` drží historii.
+- Při otevření novější verze se nové suroviny doplní a opravené aktualizují. Surovina, kterou Radim upravil, smazal nebo má vlastní pod stejným názvem, zůstane. Archivování se za úpravu nepovažuje. Surovina vyřazená ze seznamu v kuchařce zůstane.
+- Každá surovina má trvalé číslo, takže ji lze v seznamu přejmenovat a recepty o ni nepřijdou. Tabulka `starter_food` drží, co se naposledy zapsalo; podle toho se pozná vlastní úprava.
+- **Nová verze:** upravit řádky nebo přidat nové s dalším volným číslem, do hlavičky přidat řádek s vyšší verzí a datem, upravit verzi a počet v testu `StarterFoodData`. Změny se dostanou k Radimovi s vydáním Cookbooku.
+
+**Omezení:** jde o průměry, u balených výrobků má přednost etiketa. Hrst, špetka, svazek nebo balení se nepočítají.
+
+**Testy 27. 12. 2026:** `--cookbook` 37 z 37 pod Wine, z toho sedm nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
+
+**Další krok:** kontrola na Windows (sestavení, `--cookbook`, první otevření a převod nad kopií stávající kuchařky, obnova zálohy z 0.1.0, výběr suroviny v receptu), potom souhlas se sloučením a vydáním jako Cookbook 0.2.0.

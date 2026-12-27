@@ -222,7 +222,7 @@ internal static partial class BackupLab
         string control = Path.Combine(root, "control.db");
         File.WriteAllBytes(control, bytes);
         Require(CookbookStore.OpenCopy(control).Recipes().Count == 1, "neporušená kopie");
-        Refused("novejsi", "novější verze", Sql("PRAGMA user_version = 2"));
+        Refused("novejsi", "novější verze", Sql("PRAGMA user_version = 3"));
         Refused("cizi", "není databáze Cookbooku", Sql("PRAGMA user_version = 0"));
         Refused("text", "poškozená", path => File.WriteAllText(path, "toto není databáze, jen delší text, který jí nemůže být"));
         Refused("zkracena", "poškozená", path => { using var file = File.OpenWrite(path); file.SetLength(bytes.Length / 2 / 4096 * 4096); });

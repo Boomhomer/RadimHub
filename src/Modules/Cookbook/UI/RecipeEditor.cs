@@ -288,7 +288,7 @@ internal sealed class IngredientRow : EditorRow
     public IngredientRow(Ingredient ingredient, IReadOnlyList<FoodItem> foods)
     {
         (_original, _foods) = (ingredient, foods);
-        _quantity.Text = ingredient.Quantity is { } quantity ? Portions.EditNumber(quantity) : ingredient.QuantityText;
+        _quantity.Text = ingredient.Amount is { } amount ? Portions.EditQuantity(amount, ingredient.Unit) : ingredient.QuantityText;
         _unit.Text = ingredient.Unit;
         _name.Text = ingredient.Name;
         _note.Text = ingredient.Note;
@@ -317,7 +317,7 @@ internal sealed class IngredientRow : EditorRow
 
     public Ingredient Read(string section)
     {
-        bool number = Portions.TryParseNumber(_quantity.Text, out double quantity);
+        bool number = Portions.TryParseQuantity(_quantity.Text, out double quantity);
         return new Ingredient
         {
             Section = section, Quantity = number ? quantity : null, QuantityText = number ? "" : _quantity.Text.Trim(), Unit = _unit.Text.Trim(),
@@ -402,7 +402,7 @@ internal sealed class IngredientRow : EditorRow
             NutritionSource.Food when _food!.Items.Count == 0 => "Databáze surovin je zatím prázdná.",
             NutritionSource.Food when FoodId is null => "Vyberte surovinu.",
             _ when counted.Reason is { } reason => reason,
-            _ => "Započítá se" + (counted.Values.Calories is { } calories ? " " + Portions.FormatNumber(Math.Round(calories)) + " kcal." : ".")
+            _ => "Započítá se" + (counted.Converted is { } converted ? " jako " + converted + (counted.Values.Calories is null ? "" : ",") : "") + (counted.Values.Calories is { } calories ? " " + Portions.FormatNumber(Math.Round(calories)) + " kcal." : ".")
         };
     }
 

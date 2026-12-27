@@ -14,6 +14,7 @@ internal sealed class CookbookWorkspace : UserControl
     private readonly ModuleSidebarStack _navigation = new() { Name = "CookbookNavigation" };
     private readonly ModuleSidebar _sidebar;
     private readonly SidebarTitle _collectionsTitle = new("Kolekce", "Upravit kolekce") { Name = "CollectionsTitle", Height = 34, Margin = new(12, 4, 0, 4) };
+    private int _starterFoods;
     private readonly Label _heading = new() { Name = "CookbookHeading", Font = new("Segoe UI", 16, FontStyle.Bold), UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _message = new() { Name = "CookbookMessage", Font = new("Segoe UI", 9.5f), UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _empty = new() { Name = "CookbookEmpty", Font = new("Segoe UI", 11), UseMnemonic = false, TextAlign = ContentAlignment.TopLeft };
@@ -98,7 +99,7 @@ internal sealed class CookbookWorkspace : UserControl
 
         bool opened = _store.Open(out string? error);
         // A failure only postpones them to the next opening.
-        if (opened && starterFoods) _store.AddStarterFoods(out _);
+        if (opened && starterFoods) _store.UpdateStarterFoods(out _);
         LoadFoods();
         LoadRecipes();
         LoadCollections();
@@ -180,7 +181,7 @@ internal sealed class CookbookWorkspace : UserControl
 
     private void LoadFoods()
     {
-        if (_store.BlockReason is null) Try(() => _foods = _store.Foods());
+        if (_store.BlockReason is null) Try(() => (_foods, _starterFoods) = (_store.Foods(), _store.StarterFoodsVersion()));
         _foodPage.Show(_foods);
     }
 
@@ -380,7 +381,7 @@ internal sealed class CookbookWorkspace : UserControl
         bool editing = _editor is not null, cooking = !editing && _isCooking, reading = !editing && !cooking && _recipe is not null,
             idle = !editing && !reading && !cooking,
             listing = idle && _filter.Place == Place.Recipes, foods = idle && _filter.Place == Place.Foods, collections = idle && _filter.Place == Place.Collections;
-        string count = foods && _foods.Count > 0 ? Czech.Foods(_foods.Count(food => !food.Archived)) : listing && _grid.Cards.Count > 0 ? Czech.Recipes(_grid.Cards.Count) : "";
+        string count = foods && _foods.Count > 0 ? Czech.Foods(_foods.Count(food => !food.Archived)) + (_starterFoods > 0 ? "  ·  verze databáze " + _starterFoods : "") : listing && _grid.Cards.Count > 0 ? Czech.Recipes(_grid.Cards.Count) : "";
         _collectionsTitle.Edit.Marked = _filter == _collectionView;
         SuspendLayout();
         _message.Text = "";

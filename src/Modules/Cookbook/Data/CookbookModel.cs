@@ -37,6 +37,8 @@ public sealed class Ingredient
     public double? Quantity { get; set; }
     /// <summary>A quantity that is not a number; used only without <see cref="Quantity"/>.</summary>
     public string QuantityText { get; set; } = "";
+    /// <summary>The quantity to count with; a fraction in words, as version 0.1.0 stored it, is a number too.</summary>
+    public double? Amount => Quantity ?? (Portions.TryParseQuantity(QuantityText, out double amount) ? amount : null);
     public string Unit { get; set; } = "";
     public string Name { get; set; } = "";
     public string Note { get; set; } = "";
@@ -110,6 +112,12 @@ public sealed class RecipeCollection
     public string Color { get; set; } = "green";
 }
 
+/// <summary>Grams in a US cup and in one piece, for a quantity in another unit than the nutrition values; null when unknown.</summary>
+public sealed record FoodWeights(double? Cup = null, double? Piece = null)
+{
+    public static readonly FoodWeights Unknown = new();
+}
+
 public sealed class FoodItem
 {
     public long Id { get; set; }
@@ -119,6 +127,7 @@ public sealed class FoodItem
     public string Category { get; set; } = "";
     public NutritionBasis Basis { get; set; }
     public NutritionValues Values { get; set; } = NutritionValues.Empty;
+    public FoodWeights Weights { get; set; } = FoodWeights.Unknown;
     public string Note { get; set; } = "";
     /// <summary>Not offered for new ingredients; recipes that use the item keep its values.</summary>
     public bool Archived { get; set; }

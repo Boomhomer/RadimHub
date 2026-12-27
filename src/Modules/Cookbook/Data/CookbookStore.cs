@@ -14,7 +14,7 @@ namespace RadimHub.Modules.Cookbook.Data;
 public sealed class CookbookStore
 {
     public const string FolderName = "library", FileName = "cookbook.db";
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     private readonly Func<IDisposable>? _enterWriter;
     private string? _blocked = "Kuchařka ještě nebyla otevřena.";
 
@@ -39,13 +39,19 @@ public sealed class CookbookStore
     internal Func<Exception?>? FailNextWrite { get; set; }
 
     /// <summary>Opens the cookbook, or creates it with the default collections. False with a reason when it cannot be used.</summary>
-    public bool Open(out string? error)
+    public bool Open(out string? error) => Open(upgrade: true, out error);
+
+    private bool Open(bool upgrade, out string? error)
     {
         _blocked = null;
         try
         {
             if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 0)
-                Check(SqliteOpenMode.ReadWrite); // Writable, because only that lets SQLite roll back a write interrupted by a crash.
+            {
+                // Writable, because only that lets SQLite roll back a write interrupted by a crash.
+                if (Check(SqliteOpenMode.ReadWrite) < SchemaVersion && upgrade && !Write(connection => Execute(connection, Version2), out string? refused))
+                    _blocked = "Kuchařku se nepodařilo převést na novou verzi. " + refused;
+            }
             else if (!Write(Create, out string? failed)) _blocked = "Kuchařku se nepodařilo založit. " + failed;
         }
         catch (InvalidDataException exception)
@@ -72,7 +78,7 @@ public sealed class CookbookStore
             if (!copy.Write(Create, out string? failed)) throw new IOException(failed);
             return;
         }
-        if (!Open(out string? error)) throw new InvalidDataException(error);
+        if (!Open(upgrade: false, out string? error)) throw new InvalidDataException(error);
         try
         {
             using SqliteConnection source = Connect(SqliteOpenMode.ReadOnly), target = copy.Connect(SqliteOpenMode.ReadWriteCreate);
@@ -94,10 +100,11 @@ public sealed class CookbookStore
         var store = new CookbookStore(path);
         try
         {
-            store.Check(SqliteOpenMode.ReadOnly);
+            long version = store.Check(SqliteOpenMode.ReadOnly);
             using SqliteConnection connection = store.Connect(SqliteOpenMode.ReadOnly), model = new("Data Source=:memory:;Pooling=False");
             model.Open();
             Execute(model, Schema);
+            if (version > 1) Execute(model, Version2);
             if (!Tables(connection).SequenceEqual(Tables(model))) throw new InvalidDataException("Databáze kuchařky nemá očekávané tabulky.");
             if (Query(connection, "PRAGMA foreign_key_check", _ => 0).Count > 0) throw new InvalidDataException("Databáze kuchařky má porušené vazby.");
         }
@@ -109,19 +116,22 @@ public sealed class CookbookStore
     private static List<string> Tables(SqliteConnection connection) =>
         Query(connection, "SELECT type || ' ' || name || ' ' || ifnull(sql, '') FROM sqlite_master ORDER BY type, name", row => row.GetString(0));
 
-    private void Check(SqliteOpenMode mode)
+    /// <summary>The version of the file. A file of version 1 is complete, it only has no weights of foods yet.</summary>
+    private long Check(SqliteOpenMode mode)
     {
         using SqliteConnection connection = Connect(mode);
         long version = Scalar(connection, "PRAGMA user_version");
         if (version > SchemaVersion) throw new InvalidDataException("Kuchařku uložila novější verze Cookbooku.");
-        if (version != SchemaVersion) throw new InvalidDataException("Soubor není databáze Cookbooku.");
+        if (version < 1) throw new InvalidDataException("Soubor není databáze Cookbooku.");
         using SqliteCommand check = Command(connection, "PRAGMA quick_check(1)");
         if (check.ExecuteScalar() as string != "ok") throw new InvalidDataException("Databáze kuchařky je poškozená.");
+        return version;
     }
 
     private static void Create(SqliteConnection connection)
     {
         Execute(connection, Schema);
+        Execute(connection, Version2);
         for (int i = 0; i < CookbookCatalog.DefaultCollections.Count; i++)
         {
             (string name, string icon, string color) = CookbookCatalog.DefaultCollections[i];
@@ -158,6 +168,13 @@ public sealed class CookbookStore
           position INTEGER NOT NULL, is_primary INTEGER NOT NULL, thumbnail BLOB NOT NULL, image BLOB NOT NULL);
         CREATE INDEX photo_recipe ON photo(recipe_id, position);
         PRAGMA user_version = 1;
+        """;
+
+    // Version 2 (Cookbook 0.2.0). A new file and an upgraded one run the same script, so their tables are the same.
+    private const string Version2 = """
+        CREATE TABLE food_weight(food_id INTEGER PRIMARY KEY REFERENCES food(id) ON DELETE CASCADE, cup REAL, piece REAL);
+        CREATE TABLE starter_food(number INTEGER PRIMARY KEY, food_id INTEGER REFERENCES food(id) ON DELETE SET NULL, content TEXT NOT NULL);
+        PRAGMA user_version = 2;
         """;
 
     // ---- Recipes ---------------------------------------------------------------------------------------------------
@@ -340,23 +357,35 @@ public sealed class CookbookStore
     // ---- Food items ------------------------------------------------------------------------------------------------
 
     /// <summary>All food items including the archived ones, in Czech alphabetical order.</summary>
-    public IReadOnlyList<FoodItem> Foods() => Read(connection =>
+    public IReadOnlyList<FoodItem> Foods() => Read(ReadFoods);
+
+    private static List<FoodItem> ReadFoods(SqliteConnection connection)
     {
         ILookup<long, string> aliases = Query(connection, "SELECT food_id, name FROM food_alias ORDER BY food_id, position",
             row => (Id: row.GetInt64(0), Name: row.GetString(1))).ToLookup(item => item.Id, item => item.Name);
+        // A backup of version 1 is read as it is.
+        Dictionary<long, FoodWeights> weights = Scalar(connection, "PRAGMA user_version") < 2 ? [] :
+            Query(connection, "SELECT food_id, cup, piece FROM food_weight", row => (Id: row.GetInt64(0), Weights: new FoodWeights(Number(row, 1), Number(row, 2))))
+                .ToDictionary(item => item.Id, item => item.Weights);
         return Query(connection, """
             SELECT id, name, category, basis, note, archived, calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt FROM food
             """, row => new FoodItem
             {
                 Id = row.GetInt64(0), Name = row.GetString(1), Aliases = [.. aliases[row.GetInt64(0)]], Category = row.GetString(2),
-                Basis = (NutritionBasis)row.GetInt32(3), Note = row.GetString(4), Archived = row.GetBoolean(5), Values = Values(row, 6)
+                Basis = (NutritionBasis)row.GetInt32(3), Note = row.GetString(4), Archived = row.GetBoolean(5), Values = Values(row, 6),
+                Weights = weights.GetValueOrDefault(row.GetInt64(0), FoodWeights.Unknown)
             }).OrderBy(food => food.Name, Order).ThenBy(food => food.Id).ToList();
-    });
+    }
 
     public bool SaveFood(FoodItem food, out string? error)
     {
         if (string.IsNullOrWhiteSpace(food.Name)) { error = "Surovina musí mít název."; return false; }
         if (!Valid(food.Values)) { error = "Nutriční hodnoty nesmí být záporné."; return false; }
+        if (new[] { food.Weights.Cup, food.Weights.Piece }.Any(weight => weight is { } grams && !(grams > 0 && double.IsFinite(grams))))
+        {
+            error = "Hmotnost hrnku a kusu musí být větší než nula.";
+            return false;
+        }
         long id = food.Id;
         if (!Write(connection => id = WriteFood(connection, food), out error)) return false;
         food.Id = id;
@@ -380,33 +409,66 @@ public sealed class CookbookStore
         Execute(connection, "DELETE FROM food_alias WHERE food_id = $1", id);
         string[] aliases = CleanNames(food.Aliases);
         for (int i = 0; i < aliases.Length; i++) Execute(connection, "INSERT INTO food_alias VALUES($1, $2, $3)", id, i, aliases[i]);
+        Execute(connection, "DELETE FROM food_weight WHERE food_id = $1", id);
+        if (food.Weights != FoodWeights.Unknown) Execute(connection, "INSERT INTO food_weight VALUES($1, $2, $3)", id, food.Weights.Cup, food.Weights.Piece);
         return id;
     }
 
+    /// <summary>The version of the starter foods in this cookbook, 0 before they were added.</summary>
+    public int StarterFoodsVersion() => Read(connection => (int)Scalar(connection, "PRAGMA application_id"));
+
+    /// <summary>Brings the starter foods to the version in the module. Without a newer version it changes nothing.</summary>
+    public bool UpdateStarterFoods(out string? error) => UpdateStarterFoods(StarterFoods.Read(), out error);
+
     /// <summary>
-    /// Adds the starter foods once in the life of the cookbook. An own food of the same name stays as it is and the starter one
-    /// is left out. The mark is the application_id of the file, which 0.1.0 ignores, so the schema stays the same.
+    /// Adds the foods this cookbook has not had yet and updates the ones the user has not changed. What the user changed, deleted
+    /// or has under the same name stays. The version is the application_id of the file.
     /// </summary>
-    public bool AddStarterFoods(out string? error)
+    internal bool UpdateStarterFoods(StarterFoods starter, out string? error)
     {
         error = null;
         try
         {
-            if (Read(connection => Scalar(connection, "PRAGMA application_id")) >= StarterFoods.Version) return true;
+            if (StarterFoodsVersion() >= starter.Version) return true;
         }
         catch (IOException exception) { error = exception.Message; return false; }
         return Write(connection =>
         {
-            HashSet<string> own = [.. Query(connection, "SELECT name FROM food UNION SELECT name FROM food_alias", row => RecipeSearch.Fold(row.GetString(0).Trim()))];
-            foreach (FoodItem food in StarterFoods.Read())
+            Dictionary<long, FoodItem> foods = ReadFoods(connection).ToDictionary(food => food.Id);
+            var known = Query(connection, "SELECT number, food_id, content FROM starter_food",
+                row => (Number: row.GetInt32(0), Food: row.IsDBNull(1) ? (long?)null : row.GetInt64(1), Content: row.GetString(2))).ToDictionary(item => item.Number);
+            var names = new Dictionary<string, long>();
+            foreach (FoodItem food in foods.Values)
+                foreach (string name in food.Aliases.Prepend(food.Name)) names.TryAdd(RecipeSearch.Fold(name.Trim()), food.Id);
+            foreach ((int number, FoodItem offered) in starter.Items)
             {
-                if (own.Contains(RecipeSearch.Fold(food.Name))) continue;
-                food.Aliases.RemoveAll(alias => own.Contains(RecipeSearch.Fold(alias)));
-                WriteFood(connection, food);
+                FoodItem? current = null;
+                if (known.TryGetValue(number, out var old) && (old.Food is not { } id || !foods.TryGetValue(id, out current) || Content(current) != old.Content)) continue;
+                bool Taken(string name) => names.TryGetValue(RecipeSearch.Fold(name.Trim()), out long owner) && owner != current?.Id;
+                long? stored = null;
+                string content = "";
+                if (current is not null || !Taken(offered.Name))
+                {
+                    var food = new FoodItem
+                    {
+                        Id = current?.Id ?? 0, Name = Taken(offered.Name) ? current!.Name : offered.Name, Aliases = [.. offered.Aliases.Where(alias => !Taken(alias))],
+                        Category = offered.Category, Basis = offered.Basis, Values = offered.Values, Weights = offered.Weights, Note = offered.Note,
+                        Archived = current?.Archived ?? false
+                    };
+                    content = Content(food);
+                    if (current is not null && content == old.Content) continue;
+                    stored = WriteFood(connection, food);
+                    foreach (string name in food.Aliases.Prepend(food.Name)) names.TryAdd(RecipeSearch.Fold(name.Trim()), stored.Value);
+                }
+                Execute(connection, "INSERT OR REPLACE INTO starter_food VALUES($1, $2, $3)", number, stored, content);
             }
-            Execute(connection, $"PRAGMA application_id = {StarterFoods.Version}");
+            Execute(connection, $"PRAGMA application_id = {starter.Version}");
         }, out error);
     }
+
+    /// <summary>Everything the list sets in a food, to recognise a change by the user. Archiving is not a change of the food.</summary>
+    private static string Content(FoodItem food) => string.Join('\u001f', [food.Name.Trim(), .. CleanNames(food.Aliases), "", food.Category, ((int)food.Basis).ToString(CultureInfo.InvariantCulture),
+        food.Note, .. food.Values.ToArray().Append(food.Weights.Cup).Append(food.Weights.Piece).Select(value => value?.ToString("R", CultureInfo.InvariantCulture) ?? "")]);
 
     /// <summary>In how many recipes the item is used, for the question before deleting it.</summary>
     public int FoodUsage(long id) => Read(connection =>
