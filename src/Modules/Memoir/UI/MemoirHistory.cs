@@ -19,8 +19,8 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
     public bool CanUndo => _at > 0;
     public bool CanRedo => _at < _steps.Count || _at > 0 && _steps[_at - 1] is Typing { Partial: true };
 
-    /// <summary>What a step did: the note to show and the other pages it changed.</summary>
-    public sealed record Result(MemoirNote? Note, MemoirPage? Other);
+    /// <summary>What a step did: the note to show, or the notes of a group step, and the other page it changed.</summary>
+    public sealed record Result(MemoirNote? Note, MemoirPage? Other, IReadOnlyList<MemoirNote>? Group = null);
 
     private enum Outcome { Done, Partial, Skip }
 
@@ -28,6 +28,7 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
     {
         public MemoirNote Note { get; } = note;
         public MemoirPage? Other { get; init; }
+        public IReadOnlyList<MemoirNote>? Group { get; init; }
         public abstract Outcome Run(bool undo, NoteBlock? block);
         /// <summary>Another step follows, or this one is about to be undone: the state it ended in is final.</summary>
         public virtual void Close() { }
@@ -169,6 +170,17 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
         if (!_quiet) Push(new Change(note, undo, redo) { Other = other });
     }
 
+    /// <summary>One change of several notes at once, already made. Returns the step for <see cref="IsLast"/>.</summary>
+    public object? Record(IReadOnlyList<MemoirNote> notes, Func<bool> undo, Func<bool> redo, MemoirPage? other = null)
+    {
+        if (_quiet || notes.Count == 0) return null;
+        Push(new Change(notes[0], undo, redo) { Other = other, Group = notes });
+        return Top;
+    }
+
+    /// <summary>Nothing was changed, undone or repeated since this step.</summary>
+    public bool IsLast(object? step) => step is not null && Top == step && _at == _steps.Count;
+
     public Result? Undo(Func<MemoirNote, NoteBlock?> open) => Run(undo: true, open);
     public Result? Redo(Func<MemoirNote, NoteBlock?> open) => Run(undo: false, open);
     /// <summary>
@@ -194,7 +206,7 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
                 if (undo && outcome != Outcome.Partial) _at--;
                 if (!undo && !rest) _at++;
                 if (outcome == Outcome.Skip) continue;
-                result = new(step.Note, step.Other);
+                result = new(step.Note, step.Other, step.Group);
                 return;
             }
         });

@@ -1,5 +1,16 @@
 # Changelog – Memoir
 
+## 0.3.0 – 2026-12-27
+
+Formát poznámek ani záloh se nemění, automatické zálohy běží dál.
+
+- **Levý panel:** nový blok, stránka i podstránka se přidávají tlačítkem + přímo u svého místa ve stromu. Prázdný Memoir a blok bez stránek nabídnou, čím začít.
+- **Checklist:** Hotové dolů v nabídce checklistu přesune hotové položky pod nehotové a jejich pořadí si pamatuje. Začít znovu odškrtne všechny položky a jde vrátit jedním Zpět. Obojí funguje v Memoiru i na Domů.
+- **Výběr více poznámek na nástěnce:** tažením po ploše, Ctrl+kliknutím na horní pruh poznámky nebo Ctrl+A. Vybrané poznámky jde společně posunout, zarovnat, rovnoměrně rozmístit, přesunout na jinou stránku nebo odstranit, vždy jedním krokem Zpět.
+- **Zoom nástěnky:** 50 až 150 % v liště vpravo dole, přes Ctrl+plus, Ctrl+minus a Ctrl+kolečko, a tlačítko Zobrazit vše. Každá stránka si zoom pamatuje.
+- Posun poznámky už nemění její velikost.
+- Hotové dolů a zoom jsou jen způsob zobrazení a nejsou součástí zálohy.
+
 ## 0.2.1 – 2026-12-26
 
 Opravy, formát poznámek ani záloh se nemění.

@@ -9,14 +9,18 @@ namespace RadimHub.Modules.Memoir.UI;
 /// The navigation tree: notebook, topic, subpage. The native tree keeps its keyboard and accessibility behaviour, only the
 /// rows are drawn here. The highlighted row is the shown page (<see cref="Current"/>); the focus ring is the keyboard position,
 /// which may stand on a notebook without closing the page. Clicking a notebook or an arrow only opens or closes it.
+/// The plus at the end of a notebook or topic adds a page or subpage right there.
 /// </summary>
 internal sealed class MemoirTree : TreeView
 {
-    private const int Row = 34;
+    private const int Row = 34, PlusSize = 26, CountRight = 38;
     private MemoirPalette _palette = MemoirPalette.For(true);
     private readonly HashSet<Guid> _collapsed = [];
     private string _shape = "";
-    private bool _quiet;
+    private bool _quiet, _hotPlus;
+    private TreeNode? _hot, _pressedPlus;
+    private readonly ToolTip _tip = new();
+    private string _tipText = "";
 
     public MemoirTree()
     {
@@ -26,7 +30,6 @@ internal sealed class MemoirTree : TreeView
         DrawMode = TreeViewDrawMode.OwnerDrawAll;
         FullRowSelect = true; HideSelection = false;
         ShowLines = ShowPlusMinus = ShowRootLines = false;
-        ShowNodeToolTips = true;
     }
 
     /// <summary>The page shown in the workspace.</summary>
@@ -36,6 +39,11 @@ internal sealed class MemoirTree : TreeView
     /// <summary>The user chose a page with the mouse or keyboard.</summary>
     public event Action<MemoirPage>? PageChosen;
     public event Action<TreeNode, Point>? MenuRequested;
+    /// <summary>The plus of a notebook or topic was clicked.</summary>
+    public event Action<TreeNode>? AddRequested;
+    /// <summary>Read-only notes show no plus.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool CanAdd { get; set { if (field == value) return; field = value; Invalidate(); } } = true;
     public event Action? CollapsedChanged;
 
     protected override CreateParams CreateParams
@@ -81,6 +89,7 @@ internal sealed class MemoirTree : TreeView
         BeginUpdate();
         try
         {
+            _hot = _pressedPlus = null;
             Nodes.Clear();
             foreach (MemoirNotebook notebook in document.Notebooks)
             {
@@ -101,7 +110,7 @@ internal sealed class MemoirTree : TreeView
         finally { EndUpdate(); _quiet = false; }
     }
 
-    private static TreeNode Node(string text, object tag) => new(text) { Tag = tag, ToolTipText = text.Length > 24 ? text : "" };
+    private static TreeNode Node(string text, object tag) => new(text) { Tag = tag };
 
     public IEnumerable<TreeNode> AllNodes() => Nodes.Cast<TreeNode>().SelectMany(root => root.Nodes.Cast<TreeNode>()
         .SelectMany(topic => topic.Nodes.Cast<TreeNode>().Prepend(topic)).Prepend(root));
@@ -165,15 +174,66 @@ internal sealed class MemoirTree : TreeView
 
     private int RowIndent(TreeNode node) => Px(node.Level switch { 0 => 4, 1 => 22, _ => 44 });
 
+    private bool HasPlus(TreeNode node) => CanAdd && node.Level < 2;
+
+    /// <summary>The place of the plus in a row (its top and height); empty for a subpage.</summary>
+    internal Rectangle PlusBounds(TreeNode node)
+    {
+        if (!HasPlus(node)) return Rectangle.Empty;
+        Rectangle row = node.Bounds;
+        return new(ClientSize.Width - Px(4) - Px(PlusSize), row.Y + (row.Height - Px(PlusSize)) / 2, Px(PlusSize), Px(PlusSize));
+    }
+
+    /// <summary>A notebook shows its plus always, a topic under the pointer and on the row the keyboard stands on.</summary>
+    internal bool PlusVisible(TreeNode node) => HasPlus(node) && (node.Level == 0 || node == _hot || Focused && node == SelectedNode);
+
+    private void SetHot(TreeNode? node, bool plus)
+    {
+        if (node == _hot && plus == _hotPlus) return;
+        TreeNode? before = _hot;
+        (_hot, _hotPlus) = (node, plus);
+        foreach (TreeNode? changed in new[] { before, node }) if (changed?.TreeView == this) Invalidate(new Rectangle(0, changed.Bounds.Y, ClientSize.Width, ItemHeight));
+        string text = node is null ? "" : plus ? node.Level == 0 ? "Nová stránka" : "Nová podstránka" : Shortened(node) ? node.Text : "";
+        if (text == _tipText) return;
+        _tipText = text;
+        _tip.SetToolTip(this, null);
+        if (text.Length > 0) _tip.SetToolTip(this, text);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        TreeNode? node = GetNodeAt(e.Location);
+        SetHot(node, node is not null && PlusBounds(node).Contains(e.Location));
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); SetHot(null, false); }
+
+    protected override void Dispose(bool disposing) { if (disposing) _tip.Dispose(); base.Dispose(disposing); }
+
     protected override void WndProc(ref Message m)
     {
-        const int LeftDown = 0x201, LeftDouble = 0x203, RightDown = 0x204, RightUp = 0x205, ContextMenu = 0x7B;
+        const int LeftDown = 0x201, LeftUp = 0x202, LeftDouble = 0x203, RightDown = 0x204, RightUp = 0x205, ContextMenu = 0x7B;
+        if (m.Msg == LeftUp && _pressedPlus is { } pressed)
+        {
+            _pressedPlus = null;
+            Capture = false;
+            m.Result = 0;
+            if (pressed.TreeView == this && PlusBounds(pressed).Contains(new Point((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF)))) AddRequested?.Invoke(pressed);
+            return;
+        }
         if (m.Msg is LeftDown or LeftDouble or RightDown or RightUp)
         {
+            _pressedPlus = null;
             var point = new Point((short)(m.LParam & 0xFFFF), (short)((m.LParam >> 16) & 0xFFFF));
             TreeNode? node = GetNodeAt(point);
             if (m.Msg != RightUp) Focus();
-            if (m.Msg is LeftDown or LeftDouble && node is not null)
+            if (m.Msg is LeftDown or LeftDouble && node is not null && PlusBounds(node).Contains(point))
+            {
+                _pressedPlus = node; // the row neither opens nor closes
+                Capture = true;
+            }
+            else if (m.Msg is LeftDown or LeftDouble && node is not null)
             {
                 bool arrow = node.Nodes.Count > 0 && point.X >= RowIndent(node) - Px(6) && point.X < RowIndent(node) + Px(20);
                 if (node.Tag is MemoirNotebook) SelectedNode = node;
@@ -192,6 +252,22 @@ internal sealed class MemoirTree : TreeView
             return;
         }
         base.WndProc(ref m);
+    }
+
+    private int TextLeft(TreeNode node) => Px(node.Level switch { 0 => 50, 1 => 60, _ => 64 });
+    private static string Hidden(TreeNode node) => node.GetNodeCount(includeSubTrees: true).ToString();
+
+    /// <summary>The end of the row's text and number; the place of the plus stays free, so nothing moves under the pointer.</summary>
+    private int TextRight(TreeNode node) => ClientSize.Width - Px(HasPlus(node) ? CountRight : 8);
+
+    /// <summary>The name does not fit into its row.</summary>
+    private bool Shortened(TreeNode node)
+    {
+        using var small = new Font(Font.FontFamily, Font.SizeInPoints - 1f);
+        using var font = new Font(node.Level == 2 ? small : Font, node.Level == 0 || node.Tag == Current ? FontStyle.Bold : FontStyle.Regular);
+        int right = TextRight(node);
+        if (node.Nodes.Count > 0 && !node.IsExpanded) right -= TextRenderer.MeasureText(Hidden(node), small, Size.Empty, TextFormatFlags.NoPadding).Width + Px(8);
+        return TextRenderer.MeasureText(node.Text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width > right - TextLeft(node);
     }
 
     protected override void OnDrawNode(DrawTreeNodeEventArgs e)
@@ -215,7 +291,7 @@ internal sealed class MemoirTree : TreeView
         int arrow = Px(12);
         if (node.Nodes.Count > 0)
             MemoirIcons.Draw(g, open ? MemoirIcon.ChevronDown : MemoirIcon.ChevronRight, new RectangleF(RowIndent(node), middle - arrow / 2f, arrow, arrow), _palette.Muted);
-        int x = Px(node.Level switch { 0 => 50, 1 => 60, _ => 64 });
+        int x = TextLeft(node);
         switch (node.Level)
         {
             case 0: // a notebook: a tile of the module's colour, a line separates it from the previous one
@@ -243,10 +319,21 @@ internal sealed class MemoirTree : TreeView
         g.SmoothingMode = mode;
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
         using var small = new Font(Font.FontFamily, Font.SizeInPoints - 1f);
-        int right = row.Width - Px(8);
+        if (PlusVisible(node))
+        {
+            Rectangle plus = PlusBounds(node) with { Y = row.Y + (row.Height - Px(PlusSize)) / 2 };
+            bool hot = node == _hot && _hotPlus;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            // On the shown page the surface has the colour of the row, so the page colour marks the plus there.
+            if (hot) using (GraphicsPath path = MemoirIcons.Rounded(plus, Px(6))) using (var fill = new SolidBrush(shown ? _palette.Page : _palette.Selected)) g.FillPath(fill, path);
+            MemoirIcons.Draw(g, MemoirIcon.Plus, new RectangleF(plus.X + (plus.Width - Px(16)) / 2f, plus.Y + (plus.Height - Px(16)) / 2f, Px(16), Px(16)),
+                hot ? shown ? _palette.Text : _palette.SelectedText : shown ? _palette.SelectedText : _palette.Muted);
+            g.SmoothingMode = mode;
+        }
+        int right = TextRight(node);
         if (node.Nodes.Count > 0 && !open) // how much a closed row hides
         {
-            string count = node.GetNodeCount(includeSubTrees: true).ToString();
+            string count = Hidden(node);
             int width = TextRenderer.MeasureText(g, count, small, Size.Empty, TextFormatFlags.NoPadding).Width;
             TextRenderer.DrawText(g, count, small, new Rectangle(right - width, row.Y, width, row.Height), _palette.Muted, flags);
             right -= width + Px(8);

@@ -27,6 +27,9 @@ internal sealed class MemoirSession : IDisposable
 {
     internal const int SaveDelay = 800;
     private readonly MemoirStore _store;
+    private readonly MemoirLayoutStore _layout;
+    private readonly HashSet<Guid> _doneLast = [];
+    private readonly Dictionary<Guid, int> _zoom = [];
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = SaveDelay };
     private readonly List<IMemoirView> _views = [];
     private readonly HashSet<MemoirPage> _touched = [];
@@ -37,7 +40,10 @@ internal sealed class MemoirSession : IDisposable
     internal MemoirSession(string dataDirectory, Func<IDisposable>? enterWriter)
     {
         _store = new MemoirStore(dataDirectory, enterWriter);
-        Layout = new MemoirLayoutStore(dataDirectory, enterWriter);
+        _layout = new MemoirLayoutStore(dataDirectory, enterWriter);
+        View = _layout.Load();
+        _doneLast.UnionWith(View.DoneLast ?? []);
+        foreach ((Guid page, int percent) in View.Zoom ?? []) if (ZoomLevels.Contains(percent)) _zoom[page] = percent;
         MemoirLoad load = _store.Load();
         Document = load.Document;
         LoadError = load.Error;
@@ -47,8 +53,8 @@ internal sealed class MemoirSession : IDisposable
 
     internal MemoirDocument Document { get; }
     internal MemoirStore Store => _store;
-    /// <summary>The workspace layout, stored apart from the notes.</summary>
-    internal MemoirLayoutStore Layout { get; }
+    /// <summary>How the notes are shown, stored apart from them; the workspace and Home share it.</summary>
+    internal MemoirLayout View { get; private set; }
     /// <summary>Why the file could not be loaded for writing; shown by every view.</summary>
     internal string? LoadError { get; }
     /// <summary>Frozen by a restore: no change and no write until the restore releases it.</summary>
@@ -67,10 +73,56 @@ internal sealed class MemoirSession : IDisposable
         return history;
     }
 
+    /// <summary>
+    /// Stores how the notes are shown; never during or after a restore, nor over notes that could not be read. Rows and notes
+    /// that no longer exist are left out of the file only, because a deleted note may still come back with an undo.
+    /// </summary>
+    internal bool SaveView(MemoirLayout view)
+    {
+        View = view;
+        if (Frozen || LoadError is not null) return false;
+        HashSet<Guid> rows = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages.Select(page => page.Id).Prepend(notebook.Id))];
+        Guid[] lists = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes)
+            .Where(note => note.Items is not null && _doneLast.Contains(note.Id)).Select(note => note.Id)];
+        return _layout.Save(view with { Collapsed = [.. (view.Collapsed ?? []).Where(rows.Contains)], DoneLast = lists.Length == 0 ? null : lists,
+            Zoom = _zoom.Where(entry => rows.Contains(entry.Key) && entry.Value != 100).ToDictionary() is { Count: > 0 } zoom ? zoom : null });
+    }
+
+    /// <summary>The steps of the zoom of a board in percent.</summary>
+    internal static readonly int[] ZoomLevels = [50, 75, 100, 125, 150];
+
+    internal int Zoom(MemoirPage page) => _zoom.GetValueOrDefault(page.Id, 100);
+
+    /// <summary>Remembers the zoom of a board; read-only notes can be zoomed too. The file gets it with the rest of the layout.</summary>
+    internal void SetZoom(MemoirPage page, int percent) => _zoom[page.Id] = percent;
+
+    /// <summary>The checklist shows its finished items below the others.</summary>
+    internal bool DoneLast(MemoirNote note) => _doneLast.Contains(note.Id);
+
+    /// <summary>Switches <see cref="DoneLast(MemoirNote)"/> in every view. The notes do not change, so nothing is undone or saved with them.</summary>
+    internal void SetDoneLast(MemoirNote note, bool on)
+    {
+        if (ReadOnly || note.Items is null || !(on ? _doneLast.Add(note.Id) : _doneLast.Remove(note.Id))) return;
+        CommitAll();
+        SaveView(View);
+        RefreshOthers(null);
+    }
+
+    /// <summary>A copy of a checklist is shown the same way; its views are created later.</summary>
+    internal void CopyDoneLast(MemoirNote from, MemoirNote copy)
+    {
+        if (_doneLast.Contains(from.Id) && _doneLast.Add(copy.Id)) SaveView(View);
+    }
+
     /// <summary>Everything written in the block goes to the history of its page, on Home as well.</summary>
     internal void Track(NoteBlock block)
     {
         MemoirHistory? Of(NoteBlock edited) => Document.Locate(edited.Note) is { } place ? History(place.Page) : null;
+        if (block.List is { } list)
+        {
+            list.DoneLast = () => DoneLast(block.Note);
+            list.Relayout();
+        }
         block.TextEdited += edited => Of(edited)?.Typed(edited.Note);
         block.TitleEdited += edited => Of(edited)?.Titled(edited.Note);
         block.ItemsEdited += (edited, before, typed) => Of(edited)?.ItemsChanged(edited.Note, before, typed);
@@ -194,6 +246,7 @@ internal sealed class MemoirSession : IDisposable
     {
         if (_stopped) return;
         bool saved = Flush();
+        if (_doneLast.Count > 0) SaveView(View); // a list deleted and brought back by an undo keeps its way of showing
         _stopped = true;
         _timer.Stop();
         if (saved || _blocked || Frozen) return;
