@@ -1,6 +1,6 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Všechny bloky A až D jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. **Vydáno 27. 12. 2026 jako Memoir 0.3.0** a sloučeno do `main`, viz [Stav předání](#stav-předání).
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
@@ -136,7 +136,7 @@ Ověřeno testy a snímky aplikace. Ruční zkouška skutečnou myší a na moni
 
 ## Stav předání
 
-**27. 12. 2026: bloky A až D jsou hotové na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d). Kód je v `3317698`, blok D mění jen tento dokument. Verze a CHANGELOG zůstávají na 0.2.1. O sloučení a vydání rozhodne Radim.
+**27. 12. 2026: bloky A až D jsou hotové na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d). Kód je v `3317698`, blok D mění jen tento dokument. **Sloučení a vydání Memoiru 0.3.0 schválil Radim 27. 12. 2026.** Kód se od plné regrese nezměnil, vydání mění jen verzi, CHANGELOG a dokumenty.
 
 ### Blok A: co je hotové
 
@@ -264,6 +264,8 @@ Selhání mimo dřívější evidenci jsou doložená diffem a hláškou testu. 
 
 **Neověřeno:** skutečná myš a touchpad, skutečný monitor se 125 nebo 150 %, a ruční body z P6: opakovaný nákupní seznam, urovnání dvaceti poznámek, psaní při 75 a 150 %.
 
-**Verze:** doporučuji 0.3.0, jde o nové funkce bez změny formátu dat.
+**Verze:** 0.3.0, jde o nové funkce bez změny formátu dat.
 
-**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení do `main` a vydání 0.3.0.
+**Před vydáním** znovu prošla sada `--memoir` s verzí 0.3.0, 62 z 62, a test přibalených changelogů.
+
+**Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
