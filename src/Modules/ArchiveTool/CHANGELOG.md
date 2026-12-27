@@ -1,5 +1,17 @@
 # Singularity (ArchiveTool)
 
+## 1.1.0 – 2026-12-27
+
+Nové rozložení modulu. Archivy, profily ani zálohy se nemění.
+
+- **Komprimovat a Rozbalit:** seznam je uprostřed, nastavení v panelu vpravo a hlavní tlačítko pevně dole v panelu. Během úlohy je na jeho místě Zrušit úlohu.
+- **Karta pod seznamem** ukazuje, co a kde vznikne, průběh a výsledek. V Prohlížet a Ověřit jsou v ní i akce.
+- **Profily:** uložení, nový, duplikování, přejmenování a smazání jsou v nabídce „…“. Smazání se nejdřív zeptá, neuložená změna se označí „Upraveno“.
+- **Prázdný seznam** vybízí k přetažení a nabízí tlačítka pro přidání.
+- **Úzké okno:** nastavení se skryje pod tlačítko Nastavení a hlavní akce zůstane po ruce.
+- Vlastní ikony stránek, akcí a stavů. Seznamy a dialogy mají v tmavém režimu tmavé i záhlaví.
+- Po dokončení nebo zrušení úlohy a po otevření archivu zůstane klávesnice v modulu.
+
 ## 1.0.1 – 2026-12-25
 
 - Přechod archivních operací na `ITaskService.StartTracked` s přesným výsledkem `WorkResult` (`PLAT-F04`) a sjednocení blokování při bezpečném ukončování Shellu (`PLAT-F01`).

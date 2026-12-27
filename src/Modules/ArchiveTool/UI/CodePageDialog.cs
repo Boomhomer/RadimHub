@@ -37,8 +37,10 @@ internal sealed class CodePageDialog : Form
         MinimumSize = new Size(460, 340);
         Font = new Font("Segoe UI", 9.5f);
 
-        var tokens = dark ? ControlTokens.Dark : ControlTokens.Light;
-        var accent = RadimHub.VisualIdentity.ModuleIdentity.For("ArchiveTool").AccentFor(dark);
+        var look = new ArchiveLook(dark);
+        var tokens = look.Tokens;
+        look.TitleBar(this);
+        _preview.HandleCreated += (_, _) => look.ScrollBars(_preview);
         BackColor = tokens.Canvas;
         ForeColor = tokens.Text;
 
@@ -60,7 +62,7 @@ internal sealed class CodePageDialog : Form
         row.Controls.Add(new Label { Text = "Kódová stránka:", AutoSize = true, ForeColor = tokens.Muted, Margin = new Padding(0, 7, 8, 0) });
         foreach (var (_, label) in Choices) _combo.Items.Add(label);
         _combo.SelectedIndex = 0; // CP852 default preselection, requires explicit user confirmation
-        _combo.BackColor = tokens.Raised; _combo.ForeColor = tokens.Text; _combo.Accent = accent;
+        look.Apply(_combo);
         row.Controls.Add(_combo);
 
         _preview.BackColor = tokens.Raised;
@@ -69,8 +71,8 @@ internal sealed class CodePageDialog : Form
         _status.Margin = new Padding(0, 6, 0, 6);
 
         var actions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0) };
-        _ok.ApplyTheme(tokens, accent);
-        _cancel.ApplyTheme(tokens, accent);
+        look.Apply(_ok);
+        look.Apply(_cancel);
         actions.Controls.AddRange([_cancel, _ok]);
 
         layout.Controls.Add(info, 0, 0);

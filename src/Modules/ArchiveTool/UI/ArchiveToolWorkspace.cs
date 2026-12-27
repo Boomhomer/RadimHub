@@ -23,32 +23,19 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly ModuleSidebar _sidebar;
     private readonly ModuleSidebarStack _nav = new() { Padding = new(0, 4, 0, 0) };
-    private readonly ModuleNavigationItem _navCompress = new("Komprimovat", "\uE8B7") { Name = "SingularityNavCompress" };
-    private readonly ModuleNavigationItem _navExtract = new("Rozbalit", "\uE8DE") { Name = "SingularityNavExtract" };
-    private readonly ModuleNavigationItem _navBrowse = new("Prohlížet", "\uE8A5") { Name = "SingularityNavBrowse" };
-    private readonly ModuleNavigationItem _navVerify = new("Ověřit", "\uE73E") { Name = "SingularityNavVerify" };
+    private readonly ModuleNavigationItem _navCompress = new("Komprimovat", (g, box, ink) => ArchiveIcons.Draw(g, ArchiveIcons.Compress, box, ink, ink)) { Name = "SingularityNavCompress" };
+    private readonly ModuleNavigationItem _navExtract = new("Rozbalit", (g, box, ink) => ArchiveIcons.Draw(g, ArchiveIcons.Extract, box, ink, ink)) { Name = "SingularityNavExtract" };
+    private readonly ModuleNavigationItem _navBrowse = new("Prohlížet", (g, box, ink) => ArchiveIcons.Draw(g, ArchiveIcons.Browse, box, ink, ink)) { Name = "SingularityNavBrowse" };
+    private readonly ModuleNavigationItem _navVerify = new("Ověřit", (g, box, ink) => ArchiveIcons.Draw(g, ArchiveIcons.Verify, box, ink, ink)) { Name = "SingularityNavVerify" };
     private readonly Label _sidebarFooter = new() { Text = "ZIP / ZIP64 · Store & Deflate", Font = new Font("Segoe UI", 8.5f), UseMnemonic = false };
 
-    private readonly TableLayoutPanel _main = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _recoveryBanner = new() { Name = "SingularityRecoveryBanner", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Visible = false, Padding = new(14, 8, 14, 8), Margin = new(14, 10, 14, 0) };
-    private readonly Label _recoveryText = new() { Name = "SingularityRecoveryText", AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left };
-    private readonly FluentButton _recoveryBtn = new() { Name = "SingularityRecoveryOpen", Text = "Zotavit…", Primary = true, Size = new(104, 30) };
-
-    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, Padding = new(14, 10, 14, 8) };
-    private readonly TableLayoutPanel _jobBar = new() { Name = "SingularityJobBar", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Padding = new(14, 8, 14, 10), Margin = Padding.Empty };
-    private readonly Label _jobStatus = new() { Name = "SingularityJobStatus", Text = "Připraveno.", AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left };
-    private readonly ProgressBar _jobProgress = new() { Name = "SingularityJobProgress", Width = 220, Height = 16, Visible = false, Anchor = AnchorStyles.Right, Margin = new(8, 4, 8, 0) };
-    private readonly FluentButton _jobCancel = new() { Name = "SingularityJobCancel", Text = "Zrušit úlohu", Size = new(118, 30), Visible = false };
-
-    private readonly Panel _compressPage = new() { Name = "SingularityCompressPage", Dock = DockStyle.Fill };
-    private readonly Panel _extractPage = new() { Name = "SingularityExtractPage", Dock = DockStyle.Fill, Visible = false };
-    private readonly Panel _browsePage = new() { Name = "SingularityBrowsePage", Dock = DockStyle.Fill, Visible = false };
-    private readonly Panel _verifyPage = new() { Name = "SingularityVerifyPage", Dock = DockStyle.Fill, Visible = false };
+    private readonly RecoveryBanner _recoveryBanner = new();
+    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private ArchivePage _compressPage = null!, _extractPage = null!, _browsePage = null!, _verifyPage = null!;
+    private ArchivePage[] Pages => [_compressPage, _extractPage, _browsePage, _verifyPage];
 
     private PageKind _page = PageKind.Compress;
-    private ControlTokens _tokens = ControlTokens.Dark;
-    private Color _accent = RadimHub.VisualIdentity.ModuleIdentity.For("ArchiveTool").AccentFor(true);
-    private bool _dark = true;
+    private ArchiveLook _look = new(true);
     private Guid? _activeTaskId;
     private bool _running;
     private int _recoveryInspectSeq;
@@ -73,46 +60,30 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
             _nav,
             _sidebarFooter);
 
-        _recoveryBanner.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _recoveryBanner.ColumnStyles.Add(new(SizeType.AutoSize));
-        _recoveryBanner.Controls.Add(_recoveryText, 0, 0);
-        _recoveryBanner.Controls.Add(_recoveryBtn, 1, 0);
-
-        _jobBar.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _jobBar.ColumnStyles.Add(new(SizeType.AutoSize));
-        _jobBar.ColumnStyles.Add(new(SizeType.AutoSize));
-        _jobBar.Controls.Add(_jobStatus, 0, 0);
-        _jobBar.Controls.Add(_jobProgress, 1, 0);
-        _jobBar.Controls.Add(_jobCancel, 2, 0);
-
         BuildCompressPage();
         BuildExtractPage();
         BuildBrowsePage();
         BuildVerifyPage();
 
-        _pageHost.Controls.AddRange([_compressPage, _extractPage, _browsePage, _verifyPage]);
-
-        _main.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _main.RowStyles.Add(new(SizeType.AutoSize));
-        _main.RowStyles.Add(new(SizeType.Percent, 100));
-        _main.RowStyles.Add(new(SizeType.AutoSize));
-        _main.Controls.Add(_recoveryBanner, 0, 0);
-        _main.Controls.Add(_pageHost, 0, 1);
-        _main.Controls.Add(_jobBar, 0, 2);
+        _pageHost.Controls.AddRange([.. Pages]);
+        RefreshCompressUi();
+        RefreshExtractUi();
+        RefreshVerifyUi();
+        RefreshBrowseRows();
 
         _root.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         _root.ColumnStyles.Add(new(SizeType.Percent, 100));
         _root.RowStyles.Add(new(SizeType.Percent, 100));
         _root.Controls.Add(_sidebar, 0, 0);
-        _root.Controls.Add(_main, 1, 0);
+        _root.Controls.Add(_pageHost, 1, 0);
         Controls.Add(_root);
 
         _navCompress.Click += (_, _) => Navigate(PageKind.Compress);
         _navExtract.Click += (_, _) => Navigate(PageKind.Extract);
         _navBrowse.Click += (_, _) => Navigate(PageKind.Browse);
         _navVerify.Click += (_, _) => Navigate(PageKind.Verify);
-        _recoveryBtn.Click += (_, _) => OpenRecoveryDialog();
-        _jobCancel.Click += (_, _) => CancelActiveJob();
+        _recoveryBanner.Open.Click += (_, _) => OpenRecoveryDialog();
+        foreach (var page in Pages) page.Cancel.Click += (_, _) => CancelActiveJob();
 
         ApplyTheme(dark: true);
         Navigate(PageKind.Compress);
@@ -122,9 +93,14 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
 
     internal bool IsRunning => _running;
     internal PageKind CurrentPage => _page;
-    internal string JobStatusText => _jobStatus.Text;
     internal bool RecoveryBannerVisible => _recoveryBanner.Visible;
-    internal string RecoveryBannerText => _recoveryText.Text;
+    internal string RecoveryBannerText => _recoveryBanner.Text;
+    /// <summary>The visible page and the parts of it (tests).</summary>
+    internal ArchivePage Page => PageOf(_page);
+    private ArchivePage PageOf(PageKind page) => page switch
+    {
+        PageKind.Extract => _extractPage, PageKind.Browse => _browsePage, PageKind.Verify => _verifyPage, _ => _compressPage
+    };
 
     /// <summary>Test seam for code page selection without opening a modal dialog.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -141,6 +117,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     internal void Navigate(PageKind page)
     {
         _page = page;
+        PageOf(page).BannerShown = _bannerShown;
+        PageOf(page).TakeBanner(_recoveryBanner);
         _compressPage.Visible = page == PageKind.Compress;
         _extractPage.Visible = page == PageKind.Extract;
         _browsePage.Visible = page == PageKind.Browse;
@@ -178,28 +156,22 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         return inspection;
     }
 
+    private bool _bannerShown;
+
     private void ApplyRecoveryBanner(RecoveryInspection inspection)
     {
         if (inspection.HasError)
+            _recoveryBanner.Say($"Chyba kontroly úložiště zotavení: {inspection.StoreError}", "Zkontrolovat…", error: true);
+        else if (!inspection.IsClean)
         {
-            _recoveryText.Text = $"Chyba kontroly úložiště zotavení: {inspection.StoreError}";
-            _recoveryText.ForeColor = Color.IndianRed;
-            _recoveryBtn.Text = "Zkontrolovat…";
-            _recoveryBanner.Visible = true;
-            return;
+            int acl = inspection.Entries.Count(p => p.Kind == RecoveryKind.PublishedAclPending);
+            int stage = inspection.Entries.Count(p => p.Kind == RecoveryKind.UnpublishedStaging);
+            int conf = inspection.Entries.Count(p => p.Kind == RecoveryKind.Conflict);
+            _recoveryBanner.Say($"Nedokončené zotavení ({inspection.Entries.Length}): publikováno bez práv: {acl}, nepublikovaný staging: {stage}, konflikty: {conf}.", "Zotavit…", error: false);
         }
-        if (inspection.IsClean)
-        {
-            _recoveryBanner.Visible = false;
-            return;
-        }
-        int acl = inspection.Entries.Count(p => p.Kind == RecoveryKind.PublishedAclPending);
-        int stage = inspection.Entries.Count(p => p.Kind == RecoveryKind.UnpublishedStaging);
-        int conf = inspection.Entries.Count(p => p.Kind == RecoveryKind.Conflict);
-        _recoveryText.Text = $"Nedokončené zotavení ({inspection.Entries.Length}): publikováno bez práv: {acl}, nepublikovaný staging: {stage}, konflikty: {conf}.";
-        _recoveryText.ForeColor = _tokens.Text;
-        _recoveryBtn.Text = "Zotavit…";
-        _recoveryBanner.Visible = true;
+        _bannerShown = inspection.HasError || !inspection.IsClean;
+        Page.BannerShown = _bannerShown;
+        Page.PerformLayout();
     }
 
     internal void RefreshRecoveryBanner() => _ = RefreshRecoveryBannerAsync();
@@ -207,7 +179,7 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     internal void OpenRecoveryDialog()
     {
         if (_running) return;
-        using var dlg = new RecoveryDialog(_recovery, _dark);
+        using var dlg = new RecoveryDialog(_recovery, _look.Dark);
         dlg.ShowDialog(FindForm());
         _ = RefreshRecoveryBannerAsync();
     }
@@ -215,23 +187,27 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     internal void CancelActiveJob()
     {
         if (_activeTaskId is { } id) _tasks.Cancel(id);
-        _jobStatus.Text = "Ruším operaci a uklízím dočasná data…";
-        _jobCancel.Enabled = false;
+        if (!_running) return;
+        ShowJob("Ruším úlohu", "Uklízím dočasná data…", null);
+        foreach (var page in Pages) page.DisableCancel();
+    }
+
+    /// <summary>The job is shown on every page, because it blocks the actions of all of them and can be cancelled from each.</summary>
+    private void ShowJob(string title, string detail, double? value)
+    {
+        foreach (var page in Pages) page.Card.ShowJob(title, detail, value);
     }
 
     /// <summary>Runs at most one archive operation at a time off the UI thread through <see cref="ITaskService.StartTracked"/>.</summary>
     internal async Task<T?> RunJobAsync<T>(string title, long knownTotalBytes,
         Func<CancellationToken, Action<Phase, long, int, string?>, T> work,
-        Func<T, WorkResult>? classify = null)
+        Func<T, WorkResult>? classify = null, ArchivePage? owner = null)
     {
         if (_running) return default;
+        var page = owner ?? Page; // its card says how the job ended
         _running = true;
-        _jobCancel.Visible = true;
-        _jobCancel.Enabled = true;
-        _jobProgress.Visible = true;
-        _jobProgress.Style = knownTotalBytes > 0 ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee;
-        _jobProgress.Value = 0;
-        _jobStatus.Text = $"{title}…";
+        foreach (var p in Pages) { p.Cancel.Enabled = true; p.SetRunning(true); }
+        ShowJob(title, "Připravuje se…", knownTotalBytes > 0 ? 0 : null);
         UpdateActionButtons();
 
         var tcs = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -248,14 +224,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
                 {
                     BeginInvoke(() =>
                     {
-                        if (IsDisposed) return;
-                        _jobStatus.Text = detail;
-                        if (pct is { } p)
-                        {
-                            _jobProgress.Style = ProgressBarStyle.Continuous;
-                            _jobProgress.Value = Math.Clamp((int)(p * 100), 0, 100);
-                        }
-                        else _jobProgress.Style = ProgressBarStyle.Marquee;
+                        // A late report must not replace the result or the message about cancelling.
+                        if (!IsDisposed && _running && !ct.IsCancellationRequested) ShowJob(title, detail, pct);
                     });
                 }
             }
@@ -287,12 +257,12 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
         }
         catch (OperationCanceledException)
         {
-            if (!IsDisposed) _jobStatus.Text = "Operace byla zrušena a dočasná data uklizena.";
+            if (!IsDisposed) page.Card.Show(new(CardState.Cancelled, "Operace byla zrušena", "Dočasná data jsou uklizená."));
             return default;
         }
         catch (Exception ex)
         {
-            if (!IsDisposed) _jobStatus.Text = $"Chyba: {ex.Message}";
+            if (!IsDisposed) page.Card.Show(new(CardState.Failed, $"{title}: chyba", ex.Message));
             return default;
         }
         finally
@@ -301,9 +271,8 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
             _activeTaskId = null;
             if (!IsDisposed)
             {
-                _jobCancel.Visible = false;
-                _jobProgress.Visible = false;
-                UpdateActionButtons();
+                UpdateActionButtons(); // first, because a disabled main button cannot take the focus back
+                foreach (var p in Pages) { p.SetRunning(false); p.Card.EndJob(); }
                 _ = RefreshRecoveryBannerAsync();
             }
         }
@@ -356,20 +325,27 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     private void UpdateActionButtons()
     {
         bool ready = !_running;
-        _compressRun.Enabled = ready && _compressInputs.Count > 0;
-        _extractRun.Enabled = ready && _extractInputs.Count > 0;
-        _verifyRun.Enabled = ready && _verifyInputs.Count > 0;
-        _browseOpenBtn.Enabled = ready;
-        _browseExtractAll.Enabled = ready && _browseSessionInfo != null;
-        _browseExtractSel.Enabled = ready && _browseSessionInfo != null && _browseList.SelectedIndices.Count > 0;
-        _browseVerify.Enabled = ready && _browseSessionInfo != null;
-        _recoveryBtn.Enabled = ready;
+        _compressPage.Main.Enabled = ready && _compressInputs.Count > 0;
+        _extractPage.Main.Enabled = ready && _extractInputs.Count > 0;
+        _verifyPage.Main.Enabled = ready && _verifyInputs.Count > 0;
+        _compClear.Enabled = _compressInputs.Count > 0;
+        _extClear.Enabled = _extractInputs.Count > 0;
+        _verClear.Enabled = _verifyInputs.Count > 0;
+        _compRemove.Enabled = _compressTable.List.SelectedIndices.Count > 0;
+        _extRemove.Enabled = _extractTable.List.SelectedIndices.Count > 0;
+        _verRemove.Enabled = _verifyTable.List.SelectedIndices.Count > 0;
+        bool open = ready && _browseSessionInfo != null;
+        _browseOpenBtn.Enabled = _browsePrompt.Enabled = ready;
+        _browseReveal.Enabled = _browseSessionInfo != null;
+        _browseExtractAll.Enabled = _browseVerify.Enabled = open;
+        _browsePage.Main.Enabled = open && _browseTable.List.SelectedIndices.Count > 0;
+        _recoveryBanner.Open.Enabled = ready;
     }
 
     internal int? AskCodePageForArchive(string archivePath)
     {
         if (AskCodePageOverride != null) return AskCodePageOverride(archivePath);
-        using var dlg = new CodePageDialog(archivePath, _dark);
+        using var dlg = new CodePageDialog(archivePath, _look.Dark);
         return dlg.ShowDialog(FindForm()) == DialogResult.OK ? dlg.SelectedCodePage : null;
     }
 
@@ -417,31 +393,79 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
 
     public void ApplyTheme(bool dark)
     {
-        _dark = dark;
-        _tokens = dark ? ControlTokens.Dark : ControlTokens.Light;
-        _accent = RadimHub.VisualIdentity.ModuleIdentity.For("ArchiveTool").AccentFor(dark);
-
-        BackColor = _tokens.Canvas;
-        ForeColor = _tokens.Text;
+        var look = _look = new ArchiveLook(dark);
+        BackColor = _pageHost.BackColor = look.Tokens.Canvas;
+        ForeColor = look.Tokens.Text;
         _sidebar.ApplyTheme(dark);
-        _nav.BackColor = _sidebarFooter.BackColor = _tokens.Panel;
-        _sidebarFooter.ForeColor = _tokens.Muted;
+        var side = ControlTokens.For(dark); // the shared sidebar keeps its panel colour in every mode
+        _nav.BackColor = _sidebarFooter.BackColor = side.Panel;
+        _sidebarFooter.ForeColor = side.Muted;
         foreach (var item in (ModuleNavigationItem[])[_navCompress, _navExtract, _navBrowse, _navVerify])
-            item.ApplyTheme("ArchiveTool", dark);
+            item.ApplyTheme(ArchiveToolModule.Id, dark);
 
-        _main.BackColor = _pageHost.BackColor = _tokens.Canvas;
-        _recoveryBanner.BackColor = _tokens.Panel;
-        _recoveryText.ForeColor = _tokens.Text;
-        _recoveryBtn.ApplyTheme(_tokens, _accent);
-        _jobBar.BackColor = _tokens.Panel;
-        _jobStatus.ForeColor = _tokens.Text;
-        _jobCancel.ApplyTheme(_tokens, _accent);
-
-        ThemeCompressPage();
-        ThemeExtractPage();
+        _recoveryBanner.ApplyTheme(look);
+        foreach (var page in Pages) page.ApplyTheme(look);
+        _compressProfiles.ApplyTheme(look);
+        _extractProfiles.ApplyTheme(look);
         ThemeBrowsePage();
-        ThemeVerifyPage();
         Invalidate(true);
+    }
+
+    /// <summary>High contrast can be switched while the module is open; the Shell announces only its own themes.</summary>
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed) ApplyTheme(_look.Dark); });
+    }
+
+    // ---- Shared by the pages that keep a list of inputs --------------------------------------------------------------
+
+    /// <summary>Adds paths that are not in the list yet.</summary>
+    private static void AddPaths(List<string> inputs, IEnumerable<string> paths)
+    {
+        foreach (string p in paths)
+        {
+            string full = Path.GetFullPath(p);
+            if (!inputs.Any(x => x.Equals(full, StringComparison.OrdinalIgnoreCase))) inputs.Add(full);
+        }
+    }
+
+    private static void RemoveSelected(ArchiveTable table, List<string> inputs)
+    {
+        foreach (int idx in table.List.SelectedIndices.Cast<int>().OrderByDescending(i => i).ToArray())
+            if (idx >= 0 && idx < inputs.Count) inputs.RemoveAt(idx);
+    }
+
+    /// <summary>The whole page accepts files; the parts of the page have no drop target of their own.</summary>
+    private static void AcceptDrop(ArchivePage page, Action<IDataObject?> drop)
+    {
+        page.AllowDrop = true;
+        page.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        page.DragDrop += (_, e) => drop(e.Data);
+    }
+
+    /// <summary>Archives from a drop; the rest is reported, also folders, which are not archives.</summary>
+    private static (string[] Archives, List<string> Rejected) DroppedArchives(IDataObject? data)
+    {
+        var (accepted, rejected) = ArchiveNaming.FilterDrop(data);
+        return ([.. accepted.Where(File.Exists)], [.. rejected, .. accepted.Where(p => !File.Exists(p)).Select(p => $"Složka není archiv ZIP: {p}")]);
+    }
+
+    /// <summary>Puts refused items in front of what the card says now.</summary>
+    private static void ShowRejected(ArchiveCard card, IReadOnlyList<string> rejected)
+    {
+        if (rejected.Count == 0) return;
+        var now = card.Content;
+        card.Show(now with
+        {
+            Lines = [.. rejected.Select(r => new CardLine("Odmítnuto při přetažení: " + r, ArchiveIcons.Attention, Tone.Warning)), .. now.Lines]
+        });
+    }
+
+    private string[] PickArchives(string title, bool many = true)
+    {
+        using var dlg = new OpenFileDialog { Title = title, Filter = "ZIP archivy (*.zip)|*.zip|Všechny soubory (*.*)|*.*", Multiselect = many, CheckFileExists = true };
+        return dlg.ShowDialog(FindForm()) == DialogResult.OK ? dlg.FileNames : [];
     }
 
     protected override void Dispose(bool disposing)
@@ -457,14 +481,65 @@ internal sealed partial class ArchiveToolWorkspace : UserControl
     }
 }
 
-internal static class ArchiveToolButtonExtensions
+/// <summary>The message about an unfinished recovery with the button that opens it.</summary>
+internal sealed class RecoveryBanner : Control
 {
-    public static void ApplyTheme(this FluentButton button, ControlTokens tokens, Color accent)
+    private ArchiveLook _look = new(true);
+    private bool _error;
+    public FluentButton Open { get; } = new() { Name = "SingularityRecoveryOpen", UseMnemonic = false };
+
+    public RecoveryBanner()
     {
-        button.Accent = accent;
-        button.BackColor = button.Primary ? accent : tokens.Raised;
-        button.ForeColor = button.Primary ? Color.White : tokens.Text;
-        button.FlatAppearance.BorderColor = button.Primary ? accent : tokens.Border;
-        button.Invalidate();
+        Name = "SingularityRecoveryBanner";
+        Visible = false;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        SetStyle(ControlStyles.Selectable, false);
+        AccessibleRole = AccessibleRole.Alert;
+        Controls.Add(Open);
+    }
+
+    public void Say(string text, string action, bool error)
+    {
+        Text = AccessibleName = text;
+        Open.Text = action;
+        _error = error;
+        PerformLayout();
+        Invalidate();
+    }
+
+    private int Px(int value) => LogicalToDeviceUnits(value);
+    private int ButtonWidth => TextRenderer.MeasureText(Open.Text, Open.Font).Width + Px(28);
+    private Rectangle TextArea(int width) => new(Px(44), Px(10), Math.Max(1, width - Px(44) - ButtonWidth - Px(26)), 0);
+    private const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
+    public override Size GetPreferredSize(Size proposed) => new(proposed.Width,
+        Math.Max(Px(ControlTokens.Height), TextRenderer.MeasureText(Text, Font, new(TextArea(proposed.Width).Width, 0), Flags).Height) + Px(20));
+
+    public void ApplyTheme(ArchiveLook look)
+    {
+        _look = look;
+        BackColor = look.Tokens.Panel;
+        ForeColor = look.Tokens.Text;
+        look.Apply(Open);
+        Invalidate(true);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (Open is not null) Open.SetBounds(Width - ButtonWidth - Px(12), (Height - Px(ControlTokens.Height)) / 2, ButtonWidth, Px(ControlTokens.Height));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Color ink = _look.Of(_error ? Tone.Error : Tone.Warning);
+        using var pen = new Pen(ink);
+        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        ArchiveIcons.Draw(e.Graphics, ArchiveIcons.Attention, new RectangleF(Px(14), (Height - Px(18)) / 2f, Px(18), Px(18)), ink, BackColor);
+        var area = TextArea(Width);
+        int height = TextRenderer.MeasureText(Text, Font, new(area.Width, 0), Flags).Height;
+        TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(area.X, (Height - height) / 2, area.Width, height + Px(2)), _look.Tokens.Text, Flags);
     }
 }

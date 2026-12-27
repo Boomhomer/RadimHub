@@ -1,26 +1,29 @@
+using System.ComponentModel;
 using RadimHub.Controls;
 using RadimHub.Profiles;
 
 namespace RadimHub.Modules.ArchiveTool.UI;
 
-/// <summary>Compact profile management bar bound to a typed <see cref="ProfileStore{T}"/> (AT-C-04).</summary>
-internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
+/// <summary>Choice of a profile and the menu that manages it, bound to a typed <see cref="ProfileStore{T}"/> (AT-C-04).</summary>
+internal sealed class ProfileBar<T> : Control where T : notnull
 {
     private readonly ProfileStore<T> _store;
     private readonly Func<T> _readForm;
     private readonly Action<T> _applyToForm;
-    private readonly Label _label = new() { Text = "Profil:", AutoSize = true, Margin = new Padding(0, 7, 4, 0) };
-    private readonly FluentComboBox _combo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new Padding(0, 1, 6, 0) };
-    private readonly Label _dirtyBadge = new() { Text = "", AutoSize = true, Margin = new Padding(0, 7, 6, 0) };
-    private readonly FluentButton _save = new() { Text = "Uložit", Size = new(70, 30), Margin = new Padding(0, 1, 4, 0) };
-    private readonly FluentButton _create = new() { Text = "Nový…", Size = new(68, 30), Margin = new Padding(0, 1, 4, 0) };
-    private readonly FluentButton _duplicate = new() { Text = "Duplikovat", Size = new(86, 30), Margin = new Padding(0, 1, 4, 0) };
-    private readonly FluentButton _rename = new() { Text = "Přejmenovat…", Size = new(106, 30), Margin = new Padding(0, 1, 4, 0) };
-    private readonly FluentButton _delete = new() { Text = "Smazat", Size = new(70, 30), Margin = new Padding(0, 1, 4, 0) };
+    private readonly FluentComboBox _combo = new() { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Profil", TabIndex = 0 };
+    private readonly IconButton _more;
+    private readonly ToolTip _tips = new();
+    private readonly ToolStripItem _save, _duplicate, _rename, _delete;
+    private ArchiveLook _look = new(true);
 
     private List<ProfileInfo> _profiles = [];
     private ProfileStore<T>.Draft? _draft;
     private bool _syncing;
+
+    /// <summary>Test seams for the two dialogs: (offered name) to the name or null, and (question) to the answer.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] internal Func<string, string?>? AskNameOverride { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] internal Func<string, bool>? ConfirmDeleteOverride { get; set; }
+    internal ContextMenuStrip Menu { get; } = new() { ShowImageMargin = false };
 
     public ProfileBar(string namePrefix, ProfileStore<T> store, Func<T> readForm, Action<T> applyToForm)
     {
@@ -28,39 +31,42 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
         _readForm = readForm;
         _applyToForm = applyToForm;
         Name = namePrefix + "ProfileBar";
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        WrapContents = true;
-        Dock = DockStyle.Fill;
-        Margin = Padding.Empty;
-        Padding = new Padding(0, 0, 0, 6);
+        Height = 21 + ControlTokens.Height;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        SetStyle(ControlStyles.Selectable, false);
 
         _combo.Name = namePrefix + "ProfileCombo";
-        _save.Name = namePrefix + "ProfileSave";
-        _create.Name = namePrefix + "ProfileNew";
-        _duplicate.Name = namePrefix + "ProfileDup";
-        _rename.Name = namePrefix + "ProfileRename";
-        _delete.Name = namePrefix + "ProfileDelete";
+        _more = new(namePrefix + "ProfileMenu", "Správa profilu", ArchiveIcons.More, iconOnly: true) { TabIndex = 1 };
+        _tips.SetToolTip(_more, _more.Caption);
+        Controls.AddRange([_combo, _more]);
+        _save = Item("Save", "Uložit změny", SaveCurrent);
+        Item("New", "Nový…", CreateNew);
+        _duplicate = Item("Dup", "Duplikovat…", DuplicateCurrent);
+        _rename = Item("Rename", "Přejmenovat…", RenameCurrent);
+        _delete = Item("Delete", "Smazat…", DeleteCurrent);
 
-        Controls.AddRange([_label, _combo, _dirtyBadge, _save, _create, _duplicate, _rename, _delete]);
+        ToolStripItem Item(string name, string text, Action action)
+        {
+            var item = Menu.Items.Add(text, null, (_, _) => action());
+            item.Name = namePrefix + "Profile" + name;
+            return item;
+        }
 
-        _combo.SelectedIndexChanged += (_, _) => { if (!_syncing) SelectCurrent(); };
-        _save.Click += (_, _) => SaveCurrent();
-        _create.Click += (_, _) => CreateNew();
-        _duplicate.Click += (_, _) => DuplicateCurrent();
-        _rename.Click += (_, _) => RenameCurrent();
-        _delete.Click += (_, _) => DeleteCurrent();
-
+        // The native list paints a new choice over the drawn field, so the field is painted again.
+        _combo.SelectedIndexChanged += (_, _) => { _combo.Invalidate(); if (!_syncing) SelectCurrent(); };
+        _more.Click += (_, _) => Menu.Show(_more, new Point(_more.Width, _more.Height), ToolStripDropDownDirection.BelowLeft);
         Reload();
     }
 
     public bool IsDirty => _draft is { IsDirty: true };
+    internal string CurrentName => _draft is null ? "" : _profiles.FirstOrDefault(p => p.Id == _draft.Id)?.Name ?? "";
 
     public void NotifyFormChanged()
     {
         if (_syncing || _draft is null) return;
         _draft.Value = _readForm();
-        UpdateButtons();
+        UpdateState();
     }
 
     public void Reload()
@@ -75,7 +81,8 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
             Guid? preferred = sel.PreferredId;
             for (int i = 0; i < _profiles.Count; i++)
             {
-                string suffix = sel.DefaultId == _profiles[i].Id ? " (výchozí)" : "";
+                // The factory name „Výchozí rozbalení“ already says it.
+                string suffix = sel.DefaultId == _profiles[i].Id && !_profiles[i].Name.Contains("výchozí", StringComparison.CurrentCultureIgnoreCase) ? " (výchozí)" : "";
                 _combo.Items.Add(_profiles[i].Name + suffix);
                 if (preferred == _profiles[i].Id) pick = i;
             }
@@ -87,7 +94,7 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
             else _draft = null;
         }
         finally { _syncing = false; }
-        UpdateButtons();
+        UpdateState();
     }
 
     private void SelectCurrent()
@@ -98,7 +105,7 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
         _syncing = true;
         try { LoadDraft(id); }
         finally { _syncing = false; }
-        UpdateButtons();
+        UpdateState();
     }
 
     private void LoadDraft(Guid id)
@@ -112,96 +119,118 @@ internal sealed class ProfileBar<T> : FlowLayoutPanel where T : notnull
         if (_draft is null) return;
         _draft.Value = _readForm();
         _draft.Save();
-        UpdateButtons();
+        UpdateState();
     }
 
-    private void CreateNew()
+    private void CreateNew() => WithName("Nový profil", "Název nového profilu:", "Vlastní profil", "Vytvořit", name =>
     {
-        string? name = PromptName("Nový profil", "Název nového profilu:", "Vlastní profil");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        try
-        {
-            var created = _store.Create(name.Trim(), _readForm());
-            _store.SetLastActive(created.Id);
-            Reload();
-        }
-        catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-    }
+        var created = _store.Create(name, _readForm());
+        _store.SetLastActive(created.Id);
+    });
 
     private void DuplicateCurrent()
     {
-        if (_draft is null) return;
-        var cur = _profiles.FirstOrDefault(p => p.Id == _draft.Id);
-        string? name = PromptName("Duplikovat profil", "Název kopie profilu:", (cur?.Name ?? "Profil") + " – kopie");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        try
+        if (_draft is not { } draft) return;
+        WithName("Duplikovat profil", "Název kopie profilu:", CurrentName + " – kopie", "Duplikovat", name =>
         {
-            var dup = _store.Duplicate(_draft.Id, name.Trim());
+            var dup = _store.Duplicate(draft.Id, name);
             _store.SetLastActive(dup.Id);
-            Reload();
-        }
-        catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        });
     }
 
     private void RenameCurrent()
     {
-        if (_draft is null) return;
-        var cur = _profiles.FirstOrDefault(p => p.Id == _draft.Id);
-        string? name = PromptName("Přejmenovat profil", "Nový název profilu:", cur?.Name ?? "");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        try
+        if (_draft is not { } draft) return;
+        WithName("Přejmenovat profil", "Nový název profilu:", CurrentName, "Přejmenovat", name => _store.Rename(draft.Id, name));
+    }
+
+    /// <summary>Asks for a name and does the work; a refused name keeps the dialog open with the reason.</summary>
+    private void WithName(string title, string prompt, string initial, string confirm, Action<string> work)
+    {
+        string? Try(string name)
         {
-            _store.Rename(_draft.Id, name.Trim());
-            Reload();
+            try { work(name); return null; }
+            catch (Exception ex) { return ex.Message; }
         }
-        catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+
+        if (AskNameOverride is not null)
+        {
+            if (AskNameOverride(initial) is { } name && Try(name) is { } problem) throw new InvalidOperationException(problem);
+        }
+        else
+        {
+            using var dialog = new AskDialog(_look, Name + "Name", title, prompt, initial, confirm, "Zrušit", Try);
+            if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        }
+        Reload();
     }
 
     private void DeleteCurrent()
     {
-        if (_draft is null || _profiles.Count <= 1) return;
-        try
+        if (_draft is not { } draft || _profiles.Count <= 1) return;
+        string question = $"Opravdu smazat profil „{CurrentName}“? Smazání nejde vrátit zpět.";
+        string? Remove(string _)
         {
-            _store.Remove(_draft.Id);
-            Reload();
+            try { _store.Remove(draft.Id); return null; }
+            catch (Exception ex) { return ex.Message; }
         }
-        catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+
+        if (ConfirmDeleteOverride is not null)
+        {
+            if (!ConfirmDeleteOverride(question)) return;
+            if (Remove("") is { } problem) throw new InvalidOperationException(problem);
+        }
+        else
+        {
+            using var dialog = new AskDialog(_look, Name + "Delete", "Smazat profil", question, null, "Smazat profil", "Nemazat", Remove);
+            if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        }
+        Reload();
     }
 
-    private void UpdateButtons()
+    private void UpdateState()
     {
-        bool dirty = _draft is { IsDirty: true };
-        _dirtyBadge.Text = dirty ? "• neuloženo" : "";
-        _save.Enabled = dirty;
+        _save.Enabled = IsDirty;
         _duplicate.Enabled = _rename.Enabled = _draft != null;
         _delete.Enabled = _draft != null && _profiles.Count > 1;
+        _combo.AccessibleDescription = IsDirty ? "Upraveno" : "";
+        Invalidate();
     }
 
-    public void ApplyTheme(ControlTokens tokens, Color accent)
+    public void ApplyTheme(ArchiveLook look)
     {
-        BackColor = tokens.Canvas;
-        _label.ForeColor = tokens.Muted;
-        _dirtyBadge.ForeColor = accent;
-        _combo.BackColor = tokens.Raised;
-        _combo.ForeColor = tokens.Text;
-        _combo.Accent = accent;
-        foreach (var b in (FluentButton[])[_save, _create, _duplicate, _rename, _delete])
-            b.ApplyTheme(tokens, accent);
+        _look = look;
+        BackColor = look.Tokens.Panel;
+        ForeColor = look.Tokens.Text;
+        look.Apply(_combo);
+        look.Apply(_more);
+        look.Apply(Menu);
+        Invalidate(true);
     }
 
-    private string? PromptName(string title, string prompt, string initial)
+    protected override void OnLayout(LayoutEventArgs e)
     {
-        using var f = new Form
-        {
-            Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(380, 130), Font = new Font("Segoe UI", 9.5f)
-        };
-        var lbl = new Label { Text = prompt, Left = 14, Top = 14, AutoSize = true };
-        var box = new TextBox { Text = initial, Left = 14, Top = 38, Width = 350 };
-        var ok = new Button { Text = "OK", Left = 200, Top = 82, Width = 78, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Zrušit", Left = 286, Top = 82, Width = 78, DialogResult = DialogResult.Cancel };
-        f.Controls.AddRange([lbl, box, ok, cancel]);
-        f.AcceptButton = ok; f.CancelButton = cancel;
-        return f.ShowDialog(FindForm()) == DialogResult.OK ? box.Text : null;
+        base.OnLayout(e);
+        if (_more is null) return;
+        // The native combo box is higher than the other controls and sets its own height, so the bar follows it.
+        int height = _combo.Height, top = LogicalToDeviceUnits(21), gap = LogicalToDeviceUnits(8);
+        _more.SetBounds(Width - height, top, height, height);
+        _combo.SetBounds(0, top, Math.Max(1, Width - height - gap), height);
+        Height = top + _combo.Height;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var caption = new Rectangle(0, 0, Width, LogicalToDeviceUnits(19));
+        const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        TextRenderer.DrawText(e.Graphics, "Profil", Font, caption, _look.Tokens.Muted, flags);
+        if (IsDirty) TextRenderer.DrawText(e.Graphics, "● Upraveno", Font, caption, _look.Of(Tone.Warning), flags | TextFormatFlags.Right);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { Menu.Dispose(); _tips.Dispose(); }
+        base.Dispose(disposing);
     }
 }

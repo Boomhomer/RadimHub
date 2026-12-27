@@ -21,8 +21,7 @@ internal sealed partial class ArchiveToolWorkspace
         bool Directory,
         long? Size,
         long? Packed,
-        DateTime? ModifiedUtc,
-        string Status);
+        DateTime? ModifiedUtc);
 
     private BrowseArchiveSnapshot? _browseSessionInfo;
     private string _browseFolder = "";
@@ -30,86 +29,99 @@ internal sealed partial class ArchiveToolWorkspace
     private int _browseSortColumn;
     private bool _browseSortDesc;
 
-    private readonly FluentButton _browseOpenBtn = new() { Name = "SingularityBrowseOpen", Text = "Otevřít archiv…", Primary = true, Size = new(134, 32) };
-    private readonly FluentButton _browseUpBtn = new() { Name = "SingularityBrowseUp", Text = "↑ Nahoru", Size = new(86, 32), Enabled = false };
-    private readonly FluentTextBox _browseSearch = new() { Name = "SingularityBrowseSearch", Width = 200, PlaceholderText = "Hledat v archivu…" };
-    private readonly FluentButton _browseExtractAll = new() { Name = "SingularityBrowseExtractAll", Text = "Rozbalit vše…", Size = new(118, 32), Enabled = false };
-    private readonly FluentButton _browseExtractSel = new() { Name = "SingularityBrowseExtractSel", Text = "Rozbalit vybrané…", Size = new(146, 32), Enabled = false };
-    private readonly FluentButton _browseVerify = new() { Name = "SingularityBrowseVerify", Text = "Ověřit archiv", Size = new(116, 32), Enabled = false };
-    private readonly FluentButton _browseReveal = new() { Name = "SingularityBrowseReveal", Text = "Otevřít umístění", Size = new(132, 32), Enabled = false };
-    private readonly Label _browseBreadcrumb = new() { Name = "SingularityBrowseBreadcrumb", Text = "Žádný otevřený archiv.", AutoSize = true, UseMnemonic = false, Dock = DockStyle.Top, Padding = new(0, 4, 0, 6) };
-    private readonly TreeView _browseTree = new() { Name = "SingularityBrowseTree", Dock = DockStyle.Fill, HideSelection = false, BorderStyle = BorderStyle.FixedSingle };
-    private readonly ListView _browseList = new() { Name = "SingularityBrowseList", Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = true, VirtualMode = true, AllowDrop = true };
-    private readonly Label _browseFooter = new() { Name = "SingularityBrowseFooter", Text = "Prohlížení seznamu neověřuje integritu obsahu; pro ověření použijte Ověřit archiv.", AutoSize = true, UseMnemonic = false, Dock = DockStyle.Bottom, Padding = new(0, 6, 0, 0) };
+    private const string NotVerified = "Obsah archivu zatím není ověřený.";
+    /// <summary>The last known fact about the open archive, kept while the selection changes.</summary>
+    private string _browseFact = NotVerified;
+    private readonly Dictionary<string, TreeNode> _browseNodes = new(StringComparer.Ordinal);
+
+    private readonly IconButton _browseReveal = new("SingularityBrowseReveal", "Otevřít umístění", ArchiveIcons.OpenFolder);
+    private readonly IconButton _browseOpenBtn = new("SingularityBrowseOpen", "Otevřít archiv…", ArchiveIcons.AddArchives) { KeepCaption = true };
+    private IconButton _browsePrompt => _browseTable.PromptButtons[0];
+    private readonly IconButton _browseVerify = new("SingularityBrowseVerify", "Ověřit archiv", ArchiveIcons.Verify);
+    private readonly IconButton _browseExtractAll = new("SingularityBrowseExtractAll", "Rozbalit vše…", ArchiveIcons.Extract);
+    private readonly ArchiveTree _browseTree = new() { Name = "SingularityBrowseTree" };
+    private readonly BrowseBar _browseBar = new();
+    private FluentTextBox _browseSearch => _browseBar.Search;
+    private readonly ArchiveTable _browseTable = new("SingularityBrowseList", "Obsah archivu", true, false,
+        new("Název", 140, 4), new("Typ", 104, Drop: 3, Tone: Tone.Muted), new("Velikost", 94, Right: true, Tone: Tone.Muted),
+        new("Komprimovaná", 122, Drop: 2, Right: true, Tone: Tone.Muted), new("Změněno", 138, Drop: 4, Tone: Tone.Muted), new("Cesta", 110, 3, Drop: 1, Tone: Tone.Muted))
+    {
+        PromptTitle = "Přetáhněte sem archiv ZIP",
+        PromptNote = "Obsah se jen zobrazí, nic se nerozbaluje.",
+        PromptButtons = [new("SingularityBrowseOpenFirst", "Otevřít archiv…", ArchiveIcons.AddArchives)]
+    };
 
     internal int BrowseVisibleRowCount => _browseRows.Count;
     internal bool BrowseStale { get; private set; }
 
     private void BuildBrowsePage()
     {
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Padding = new(0, 0, 0, 6) };
-        tools.Controls.AddRange([_browseOpenBtn, _browseUpBtn, _browseSearch, _browseExtractAll, _browseExtractSel, _browseVerify, _browseReveal]);
-
-        _browseList.Columns.Add("Název", 220);
-        _browseList.Columns.Add("Typ", 95);
-        _browseList.Columns.Add("Velikost", 95);
-        _browseList.Columns.Add("Komprimovaná", 105);
-        _browseList.Columns.Add("Datum změny", 135);
-        _browseList.Columns.Add("Cesta", 240);
-        _browseList.Columns.Add("Stav", 100);
-
-        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        split.ColumnStyles.Add(new(SizeType.Absolute, 210));
-        split.ColumnStyles.Add(new(SizeType.Percent, 100));
-        split.Controls.Add(_browseTree, 0, 0);
-        split.Controls.Add(_browseList, 1, 0);
-
-        _browsePage.Controls.Add(split);
-        _browsePage.Controls.Add(_browseBreadcrumb);
-        _browsePage.Controls.Add(tools);
-        _browsePage.Controls.Add(_browseFooter);
+        _browsePage = new ArchivePage("SingularityBrowse", "Prohlížet", _browseTable,
+            new("SingularityBrowseExtractSel", "Rozbalit vybrané…", ArchiveIcons.Extract), [_browseReveal, _browseOpenBtn], null)
+        { More = [_browseVerify, _browseExtractAll], Bar = _browseBar, Tree = _browseTree }.Finish();
 
         _browseOpenBtn.Click += (_, _) => OpenBrowseDialog();
-        _browseUpBtn.Click += (_, _) => NavigateBrowseUp();
+        _browsePrompt.Click += (_, _) => OpenBrowseDialog();
+        _browseBar.Up.Click += (_, _) => NavigateBrowseUp();
         _browseSearch.TextChanged += (_, _) => RefreshBrowseRows();
-        _browseTree.AfterSelect += (_, e) => { if (e.Node?.Tag is string folder) { _browseFolder = folder; RefreshBrowseRows(); } };
-        _browseList.RetrieveVirtualItem += (_, e) => e.Item = CreateBrowseListItem(e.ItemIndex);
-        _browseList.SelectedIndexChanged += (_, _) => UpdateActionButtons();
-        _browseList.ColumnClick += (_, e) =>
+        _browseTree.AfterSelect += (_, e) => { if (e.Node?.Tag is string folder && folder != _browseFolder) { _browseFolder = folder; RefreshBrowseRows(); } };
+        var list = _browseTable.List;
+        list.RetrieveVirtualItem += (_, e) => e.Item = CreateBrowseListItem(e.ItemIndex);
+        list.SelectedIndexChanged += (_, _) => BrowseSelectionChanged();
+        list.VirtualItemsSelectionRangeChanged += (_, _) => BrowseSelectionChanged();
+        _browseTable.HeaderClicked += column =>
         {
-            if (_browseSortColumn == e.Column) _browseSortDesc = !_browseSortDesc;
-            else { _browseSortColumn = e.Column; _browseSortDesc = false; }
+            if (_browseSortColumn == column) _browseSortDesc = !_browseSortDesc;
+            else { _browseSortColumn = column; _browseSortDesc = false; }
             RefreshBrowseRows();
         };
-        _browseList.DoubleClick += (_, _) =>
+        list.ItemActivate += (_, _) =>
         {
-            if (_browseList.SelectedIndices.Count != 1) return;
-            int idx = _browseList.SelectedIndices[0];
-            if (idx >= 0 && idx < _browseRows.Count && _browseRows[idx].Directory)
-            {
-                _browseFolder = _browseRows[idx].FullPath;
-                RefreshBrowseRows();
-            }
+            if (list.SelectedIndices.Count != 1) return;
+            int idx = list.SelectedIndices[0];
+            if (idx >= 0 && idx < _browseRows.Count && _browseRows[idx].Directory) OpenBrowseFolder(_browseRows[idx].FullPath);
             // Never launch or temporarily extract files from inside an archive!
         };
-        _browseList.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
-        _browseList.DragDrop += (_, e) =>
+        AcceptDrop(_browsePage, data =>
         {
-            var (accepted, _) = ArchiveNaming.FilterDrop(e.Data);
-            if (accepted.FirstOrDefault(File.Exists) is { } file) _ = OpenArchiveInBrowserAsync(file);
-        };
+            var (archives, rejected) = DroppedArchives(data);
+            if (archives.Length > 0) _ = OpenArchiveInBrowserAsync(archives[0]);
+            else ShowRejected(_browsePage.Card, rejected);
+        });
 
         _browseExtractAll.Click += (_, _) => _ = ExtractFromBrowseAsync(selectedOnly: false);
-        _browseExtractSel.Click += (_, _) => _ = ExtractFromBrowseAsync(selectedOnly: true);
+        _browsePage.Main.Click += (_, _) => _ = ExtractFromBrowseAsync(selectedOnly: true);
         _browseVerify.Click += (_, _) => _ = VerifyFromBrowseAsync();
         _browseReveal.Click += (_, _) => { if (_browseSessionInfo != null) OpenInExplorer(_browseSessionInfo.Path); };
     }
 
-    private void OpenBrowseDialog()
+    private void BrowseSelectionChanged()
     {
-        if (_running) return;
-        using var dlg = new OpenFileDialog { Title = "Otevřít ZIP archiv k prohlížení", Filter = "ZIP archivy (*.zip)|*.zip|Všechny soubory (*.*)|*.*", CheckFileExists = true };
-        if (dlg.ShowDialog(FindForm()) == DialogResult.OK) _ = OpenArchiveInBrowserAsync(dlg.FileName);
+        if (_browseSessionInfo is null || _running) return;
+        ShowBrowseCard();
+        UpdateActionButtons();
+    }
+
+    /// <summary>What is selected and what is known about the archive.</summary>
+    private void ShowBrowseCard()
+    {
+        if (_browseSessionInfo is not { } info)
+        {
+            _browsePage.Card.Show(new(CardState.Idle, "Žádný otevřený archiv", "Prohlížení obsah nemění a nic nerozbaluje.", ArchiveIcons.Browse));
+            return;
+        }
+        int selected = _browseTable.List.SelectedIndices.Count;
+        string title = selected == 0 ? "Nic není vybrané" : $"{Czech.Form(selected, "Vybrána", "Vybrány", "Vybráno")} {Czech.Items(selected)}";
+        _browsePage.Card.Show(new(BrowseStale ? CardState.Blocked : CardState.Plan, title, _browseFact, ArchiveIcons.File)
+        { Tip = $"{info.Path}\nProhlížení seznamu neověřuje integritu obsahu; pro ověření použijte Ověřit archiv." });
+    }
+
+    private async void OpenBrowseDialog()
+    {
+        if (_running || PickArchives("Otevřít ZIP archiv k prohlížení", many: false) is not [var file]) return;
+        bool opened = await OpenArchiveInBrowserAsync(file);
+        // The used button was disabled for a while and lost the focus; the opened list is the next step.
+        if (!IsDisposed && _page == PageKind.Browse) ((Control)(opened && _browseTable.Count > 0 ? _browseTable.List : _browseOpenBtn)).Focus();
     }
 
     /// <summary>
@@ -120,8 +132,6 @@ internal sealed partial class ArchiveToolWorkspace
     {
         if (_running) return false;
         string full = Path.GetFullPath(archivePath);
-        _browseBreadcrumb.Text = $"Načítám archiv „{Path.GetFileName(full)}“…";
-
         var loaded = await RunJobAsync($"Otevření archivu {Path.GetFileName(full)}", 0, (ct, report) =>
         {
             int? cp = explicitCodePage;
@@ -158,29 +168,28 @@ internal sealed partial class ArchiveToolWorkspace
             {
                 return (Snapshot: (BrowseArchiveSnapshot?)null, Error: (string?)$"Nelze otevřít archiv: {ex.Message}");
             }
-        });
+        }, owner: _browsePage);
 
         if (IsDisposed) return false;
         if (loaded.Snapshot is { } snap)
         {
             _browseSessionInfo = snap;
             BrowseStale = false;
+            _browseFact = NotVerified;
             _browseFolder = "";
             _browseSearch.Text = "";
             BuildBrowseTree(snap.Entries);
             RefreshBrowseRows();
-            _browseReveal.Enabled = true;
-            UpdateActionButtons();
             return true;
         }
 
         _browseSessionInfo = null;
-        _browseRows.Clear();
-        _browseList.VirtualListSize = 0;
+        BrowseStale = false;
         _browseTree.Nodes.Clear();
-        _browseBreadcrumb.Text = loaded.Error ?? "Nelze otevřít archiv.";
-        _browseReveal.Enabled = false;
-        UpdateActionButtons();
+        _browseNodes.Clear();
+        RefreshBrowseRows();
+        if (loaded.Error is { } error)
+            _browsePage.Card.Show(new(error.Contains("zruš", StringComparison.OrdinalIgnoreCase) ? CardState.Cancelled : CardState.Failed, $"Archiv „{Path.GetFileName(full)}“ není otevřený", error));
         return false;
     }
 
@@ -191,18 +200,24 @@ internal sealed partial class ArchiveToolWorkspace
         if (!File.Exists(info.Path))
         {
             BrowseStale = true;
-            _browseBreadcrumb.Text = $"ZASTARALÝ SEZNAM: Archiv „{Path.GetFileName(info.Path)}“ byl odstraněn nebo přesunut. Otevřete jej znovu.";
+            ShowBrowseProblem("Seznam je zastaralý", $"Archiv „{Path.GetFileName(info.Path)}“ byl odstraněn nebo přesunut. Otevřete jej znovu.");
             return false;
         }
         var fi = new FileInfo(info.Path);
         if (fi.Length != info.FileLength || fi.LastWriteTimeUtc != info.LastWriteTimeUtc)
         {
             BrowseStale = true;
-            _browseBreadcrumb.Text = $"ZASTARALÝ SEZNAM: Archiv „{Path.GetFileName(info.Path)}“ se na disku změnil. Pro bezpečnou operaci jej otevřete znovu.";
+            ShowBrowseProblem("Seznam je zastaralý", $"Archiv „{Path.GetFileName(info.Path)}“ se na disku změnil. Pro bezpečnou operaci jej otevřete znovu.");
             return false;
         }
         BrowseStale = false;
         return true;
+    }
+
+    private void ShowBrowseProblem(string title, string detail)
+    {
+        if (BrowseStale) _browseFact = detail;
+        _browsePage.Card.Show(new(CardState.Blocked, title, detail));
     }
 
     private void BuildBrowseTree(ImmutableArray<Member> entries)
@@ -211,8 +226,10 @@ internal sealed partial class ArchiveToolWorkspace
         try
         {
             _browseTree.Nodes.Clear();
+            _browseNodes.Clear();
             var rootNode = new TreeNode(Path.GetFileName(_browseSessionInfo!.Path)) { Tag = "" };
-            var map = new Dictionary<string, TreeNode>(StringComparer.Ordinal) { [""] = rootNode };
+            var map = _browseNodes;
+            map[""] = rootNode;
             foreach (var e in entries)
             {
                 string dirPath = e.Directory ? e.Name : (e.Name.LastIndexOf('/') is int p && p >= 0 ? e.Name[..p] : "");
@@ -243,17 +260,29 @@ internal sealed partial class ArchiveToolWorkspace
     {
         if (string.IsNullOrEmpty(_browseFolder)) return;
         int slash = _browseFolder.LastIndexOf('/');
-        _browseFolder = slash >= 0 ? _browseFolder[..slash] : "";
+        OpenBrowseFolder(slash >= 0 ? _browseFolder[..slash] : "");
+    }
+
+    /// <summary>Goes to a folder of the archive; the tree follows. A search looks through the whole archive, so it ends.</summary>
+    internal void OpenBrowseFolder(string folder)
+    {
+        _browseFolder = folder;
+        if (_browseSearch.TextLength > 0) _browseSearch.Text = ""; // refreshes the rows as well
+        if (_browseNodes.TryGetValue(folder, out var node)) { node.EnsureVisible(); _browseTree.SelectedNode = node; }
         RefreshBrowseRows();
     }
 
     internal void RefreshBrowseRows()
     {
+        _browseTable.List.SelectedIndices.Clear();
         _browseRows.Clear();
+        _browsePage.Loaded = _browseSessionInfo is not null;
         if (_browseSessionInfo is not { } info)
         {
-            _browseList.VirtualListSize = 0;
-            _browseUpBtn.Enabled = false;
+            _browseTable.SetVirtualCount(0);
+            _browsePage.Subtitle = "";
+            ShowBrowseCard();
+            UpdateActionButtons();
             return;
         }
 
@@ -267,7 +296,7 @@ internal sealed partial class ArchiveToolWorkspace
             {
                 if (!e.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
                 string leaf = e.Name.LastIndexOf('/') is int p && p >= 0 ? e.Name[(p + 1)..] : e.Name;
-                _browseRows.Add(new(e.Id, leaf, e.Name, e.Directory, e.Directory ? null : e.Size, e.Directory ? null : e.Packed, e.ModifiedUtc, "Neověřeno"));
+                _browseRows.Add(new(e.Id, leaf, e.Name, e.Directory, e.Directory ? null : e.Size, e.Directory ? null : e.Packed, e.ModifiedUtc));
             }
         }
         else
@@ -284,13 +313,13 @@ internal sealed partial class ArchiveToolWorkspace
                     if (seenImplicitDirs.Add(childDirFull))
                     {
                         var explicitDir = info.Entries.FirstOrDefault(x => x.Directory && x.Name == childDirFull);
-                        _browseRows.Add(new(explicitDir?.Id, childDirName, childDirFull, true, null, null, explicitDir?.ModifiedUtc, "Neověřeno"));
+                        _browseRows.Add(new(explicitDir?.Id, childDirName, childDirFull, true, null, null, explicitDir?.ModifiedUtc));
                     }
                 }
                 else
                 {
                     if (e.Directory && !seenImplicitDirs.Add(e.Name)) continue;
-                    _browseRows.Add(new(e.Id, rel, e.Name, e.Directory, e.Directory ? null : e.Size, e.Directory ? null : e.Packed, e.ModifiedUtc, "Neověřeno"));
+                    _browseRows.Add(new(e.Id, rel, e.Name, e.Directory, e.Directory ? null : e.Size, e.Directory ? null : e.Packed, e.ModifiedUtc));
                 }
             }
         }
@@ -312,27 +341,29 @@ internal sealed partial class ArchiveToolWorkspace
             return _browseSortDesc ? -cmp : cmp;
         });
 
-        _browseList.VirtualListSize = _browseRows.Count;
-        _browseList.Invalidate();
-        _browseUpBtn.Enabled = !string.IsNullOrEmpty(_browseFolder);
+        _browseTable.SetVirtualCount(_browseRows.Count);
+        _browseTable.ShowSort(_browseSortColumn, _browseSortDesc);
+        _browseBar.Up.Enabled = !string.IsNullOrEmpty(_browseFolder);
         string cpInfo = info.CodePage is { } cp ? $" · CP{cp}" : "";
-        _browseBreadcrumb.Text = $"{Path.GetFileName(info.Path)} / {(_browseFolder.Length == 0 ? "(kořen)" : _browseFolder)} · Zobrazeno {_browseRows.Count:N0} z {info.Entries.Length:N0} položek{cpInfo}";
+        string where = filter.Length > 0 ? "celý archiv" : _browseFolder.Replace("/", " › ");
+        _browseBar.Path = $"{Path.GetFileName(info.Path)}{(where.Length > 0 ? " › " + where : "")} · zobrazeno {_browseRows.Count:N0} {Czech.From(info.Entries.Length)} položek{cpInfo}";
+        _browsePage.Subtitle = info.Path;
+        ShowBrowseCard();
         UpdateActionButtons();
     }
 
     private ListViewItem CreateBrowseListItem(int index)
     {
-        if (index < 0 || index >= _browseRows.Count) return new ListViewItem(["", "", "", "", "", "", ""]);
+        if (index < 0 || index >= _browseRows.Count) return new ListViewItem(["", "", "", "", "", ""]);
         var r = _browseRows[index];
-        return new ListViewItem([
-            r.Name,
-            ArchiveNaming.EntryTypeFromName(r.Name, r.Directory),
-            r.Size is { } s ? ArchiveNaming.FormatBytes(s) : "—",
-            r.Packed is { } p ? ArchiveNaming.FormatBytes(p) : "—",
-            r.ModifiedUtc is { } dt ? dt.ToLocalTime().ToString("g") : "—",
-            r.FullPath,
-            r.Status
-        ]);
+        string type = ArchiveNaming.EntryTypeFromName(r.Name, r.Directory), size = r.Size is { } s ? ArchiveNaming.FormatBytes(s) : "—",
+            packed = r.Packed is { } p ? ArchiveNaming.FormatBytes(p) : "—", changed = r.ModifiedUtc is { } dt ? dt.ToLocalTime().ToString("g") : "—";
+        return new ListViewItem([r.Name, type, size, packed, changed, r.FullPath])
+        {
+            // A narrow window hides some columns, the tip has all of them.
+            ToolTipText = r.Directory ? r.FullPath : $"{r.FullPath}\n{type} · {size} · komprimovaná {packed} · změněno {changed}",
+            Tag = new RowLook(r.Directory ? ArchiveIcons.Folder : ArchiveIcons.File, r.Directory ? Tone.Accent : Tone.Muted)
+        };
     }
 
     internal async Task<Result?> ExtractFromBrowseAsync(bool selectedOnly, string? targetDirectory = null)
@@ -344,7 +375,7 @@ internal sealed partial class ArchiveToolWorkspace
         if (selectedOnly)
         {
             var picked = new HashSet<int>();
-            foreach (int idx in _browseList.SelectedIndices)
+            foreach (int idx in _browseTable.List.SelectedIndices)
             {
                 if (idx < 0 || idx >= _browseRows.Count) continue;
                 var row = _browseRows[idx];
@@ -369,7 +400,7 @@ internal sealed partial class ArchiveToolWorkspace
         }
         if (!ArchiveToolServices.IsValidNtfsDirectory(destParent, out string? why))
         {
-            _browseFooter.Text = $"Nelze rozbalit: {why}";
+            _browsePage.Card.Show(new(CardState.Blocked, "Sem nejde rozbalit", why ?? ""));
             return null;
         }
 
@@ -379,12 +410,13 @@ internal sealed partial class ArchiveToolWorkspace
             using var session = ZipSession.Open(info.Path, codePage: info.CodePage, token: ct);
             var plan = Extraction.Plan(session, target, ids, Conflict.Number);
             return plan.RunWithRecovery(_recovery, u => report(u.Phase, u.Bytes, u.Entries, null), ct);
-        }, ClassifySingleResult);
+        }, ClassifySingleResult, owner: _browsePage);
 
         if (res != null)
         {
-            string note = selectedOnly ? " (výběrové rozbalení neověřuje zbytek archivu)" : "";
-            _browseFooter.Text = $"{ArchiveNaming.OutcomeLabel(res.Status)}: {res.Target} · {res.Entries:N0} pol. · {ArchiveNaming.FormatBytes(res.OutputBytes)}{note}";
+            string note = selectedOnly ? " Výběrové rozbalení neověřuje zbytek archivu." : "";
+            _browsePage.Card.Show(new(StateOf(res.Status), $"{ArchiveNaming.OutcomeLabel(res.Status)}: {Path.GetFileName(res.Target)}",
+                Join("\n", $"{Czech.Items(res.Entries)} · {ArchiveNaming.FormatBytes(res.OutputBytes)}{(note.Length > 0 ? "." + note : "")}", Reason(res), res.Target)));
         }
         return res;
     }
@@ -398,22 +430,146 @@ internal sealed partial class ArchiveToolWorkspace
         {
             using var session = ZipSession.Open(info.Path, codePage: info.CodePage, token: ct);
             return session.Verify(u => report(u.Phase, u.Bytes, u.Entries, null), ct);
-        });
+        }, owner: _browsePage);
 
         if (verified != null)
-            _browseFooter.Text = $"Ověřeno: {verified.Entries:N0} položek, {ArchiveNaming.FormatBytes(verified.Bytes)} (CRC32 a rozbalené délky sedí; nejedná se o kryptografickou autenticitu).";
+        {
+            _browseFact = $"Ověřeno: {Czech.Items(verified.Entries)}, {ArchiveNaming.FormatBytes(verified.Bytes)}. CRC32 a rozbalené délky sedí; nejde o kryptografickou autenticitu.";
+            _browsePage.Card.Show(new(CardState.Done, "Archiv je ověřený", _browseFact));
+        }
         return verified;
     }
 
     private void ThemeBrowsePage()
     {
-        _browsePage.BackColor = _tokens.Canvas;
-        _browseBreadcrumb.ForeColor = _tokens.Text;
-        _browseFooter.ForeColor = _tokens.Muted;
-        _browseTree.BackColor = _tokens.Raised; _browseTree.ForeColor = _tokens.Text;
-        _browseList.BackColor = _tokens.Raised; _browseList.ForeColor = _tokens.Text;
-        _browseSearch.BackColor = _tokens.Raised; _browseSearch.ForeColor = _tokens.Text; _browseSearch.Accent = _accent;
-        foreach (var b in (FluentButton[])[_browseOpenBtn, _browseUpBtn, _browseExtractAll, _browseExtractSel, _browseVerify, _browseReveal])
-            b.ApplyTheme(_tokens, _accent);
+        _browseBar.ApplyTheme(_look);
+        _browseTree.ApplyTheme(_look);
+    }
+}
+
+/// <summary>The row above the opened archive: up, where the list is and the search.</summary>
+internal sealed class BrowseBar : Control
+{
+    private ArchiveLook _look = new(true);
+    private readonly ToolTip _tips = new();
+    public IconButton Up { get; } = new("SingularityBrowseUp", "O složku výš", ArchiveIcons.Up, iconOnly: true) { TabIndex = 0, Enabled = false };
+    public FluentTextBox Search { get; } = new() { Name = "SingularityBrowseSearch", PlaceholderText = "Hledat v archivu…", AccessibleName = "Hledat v archivu", TabIndex = 1 };
+
+    public BrowseBar()
+    {
+        Name = "SingularityBrowseBreadcrumb";
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        SetStyle(ControlStyles.Selectable, false);
+        Controls.AddRange([Up, Search]);
+        _tips.SetToolTip(Up, Up.Caption);
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string Path { get; set { field = value; AccessibleName = value; _tips.SetToolTip(this, value); Invalidate(); } } = "";
+
+    public void ApplyTheme(ArchiveLook look)
+    {
+        _look = look;
+        BackColor = look.Tokens.Canvas;
+        ForeColor = look.Tokens.Text;
+        look.Apply(Up);
+        look.Apply(Search);
+        Invalidate(true);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (Search is null) return;
+        Up.SetBounds(0, 0, Height, Height);
+        int width = Math.Min(LogicalToDeviceUnits(240), Width / 3);
+        Search.SetBounds(Width - width, 0, width, Height);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        int left = Up.Right + LogicalToDeviceUnits(10);
+        TextRenderer.DrawText(e.Graphics, Path, Font, new Rectangle(left, 0, Math.Max(1, Search.Left - left - LogicalToDeviceUnits(12)), Height), _look.Tokens.Muted,
+            TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+    }
+
+    protected override void Dispose(bool disposing) { if (disposing) _tips.Dispose(); base.Dispose(disposing); }
+}
+
+/// <summary>The folders of the archive in the colours of the module; in high contrast the system draws them.</summary>
+internal sealed class ArchiveTree : Panel
+{
+    private readonly TreeView _tree = new() { AccessibleName = "Složky archivu", BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, FullRowSelect = true, ShowNodeToolTips = true, DrawMode = TreeViewDrawMode.OwnerDrawAll };
+    private ArchiveLook _look = new(true);
+
+    public ArchiveTree()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        Controls.Add(_tree);
+        _tree.DrawNode += Draw;
+        _tree.HandleCreated += (_, _) => _look.ScrollBars(_tree);
+        _tree.GotFocus += (_, _) => _tree.Invalidate();
+        _tree.LostFocus += (_, _) => _tree.Invalidate();
+    }
+
+    public TreeNodeCollection Nodes => _tree.Nodes;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public TreeNode? SelectedNode { get => _tree.SelectedNode; set => _tree.SelectedNode = value; }
+    public event TreeViewEventHandler? AfterSelect { add => _tree.AfterSelect += value; remove => _tree.AfterSelect -= value; }
+    public void BeginUpdate() => _tree.BeginUpdate();
+    public void EndUpdate() => _tree.EndUpdate();
+
+    public void ApplyTheme(ArchiveLook look)
+    {
+        _look = look;
+        BackColor = _tree.BackColor = look.Tokens.Canvas;
+        ForeColor = _tree.ForeColor = look.Tokens.Text;
+        look.ScrollBars(_tree);
+        Invalidate(true);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        int pad = LogicalToDeviceUnits(6);
+        _tree.ItemHeight = LogicalToDeviceUnits(32);
+        _tree.Indent = LogicalToDeviceUnits(18);
+        _tree.SetBounds(1, pad, Math.Max(1, Width - 2), Math.Max(1, Height - 2 * pad));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var pen = new Pen(_look.Tokens.Border);
+        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+    }
+
+    private void Draw(object? sender, DrawTreeNodeEventArgs e)
+    {
+        if (e.Bounds.Height == 0 || e.Node is not { } node) return;
+        if (ArchiveLook.Contrast) { e.DrawDefault = true; return; }
+        var g = e.Graphics;
+        bool selected = node.IsSelected;
+        Color fill = selected ? _tree.Focused ? ArchiveLook.Mix(_look.Tokens.Canvas, _look.Accent, 20) : _look.Tokens.Raised : _look.Tokens.Canvas;
+        var row = new Rectangle(0, e.Bounds.Y, _tree.ClientSize.Width, e.Bounds.Height);
+        using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, row);
+        // The native expander sits left of the text; the drawn one takes its place, so a click still hits it.
+        int text = node.Bounds.X, size = LogicalToDeviceUnits(16), arrow = LogicalToDeviceUnits(11), middle = row.Y + row.Height / 2;
+        if (node.Nodes.Count > 0)
+        {
+            var state = g.Save();
+            g.TranslateTransform(text - LogicalToDeviceUnits(9), middle);
+            if (!node.IsExpanded) g.RotateTransform(-90);
+            ArchiveIcons.Draw(g, ArchiveIcons.Chevron, new RectangleF(-arrow / 2f, -arrow / 2f, arrow, arrow), _look.Tokens.Muted, fill);
+            g.Restore(state);
+        }
+        ArchiveIcons.Draw(g, node.Level == 0 ? ArchiveIcons.Archive : ArchiveIcons.Folder, new RectangleF(text, middle - size / 2f, size, size), _look.Of(Tone.Accent), fill);
+        int left = text + size + LogicalToDeviceUnits(8);
+        TextRenderer.DrawText(g, node.Text, Font, new Rectangle(left, row.Y, Math.Max(1, row.Right - left - LogicalToDeviceUnits(4)), row.Height), _look.Tokens.Text,
+            TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        if (selected && _tree.Focused) using (var bar = new SolidBrush(_look.Accent)) g.FillRectangle(bar, 0, row.Y, LogicalToDeviceUnits(3), row.Height);
     }
 }

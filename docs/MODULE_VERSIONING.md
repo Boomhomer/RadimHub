@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**27. 12. 2026 · [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md)**
+- **Singularity (`RadimHub.ArchiveTool`)** 1.0.1 → **1.1.0** (MINOR: nové rozložení s panelem nastavení a kartou výsledku, potvrzení před smazáním profilu, vlastní ikony). `RadimHub.ArchiveProcessing`, formáty profilů a záloh ani ostatní komponenty se nemění.
+
 **26. 12. 2026 · [Memoir 0.2.1](MEMOIR_0_2_1_PLAN.md)**
 - **Memoir (`RadimHub.Memoir`)** 0.2.0 → **0.2.1** (PATCH: Zpět v checklistu a na Domů, vkládání jen prostého textu, nadpis bez přepisu textu, nová poznámka v povolené ploše). Formáty dat a záloh ani ostatní komponenty se nemění.
 
