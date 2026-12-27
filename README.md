@@ -9,7 +9,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.1.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.2.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
@@ -19,8 +19,9 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
+| Cookbook | `Cookbook` | 0.1.0 | Recepty, suroviny a režim vaření |
 
-Karty AddressBook a MyCookbook na Domů jsou zatím neaktivní, označené
+Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
 [centrální index](docs/INDEX.md).
 
@@ -79,6 +80,10 @@ se samostatně přímo v Heritage. [Plán a vydání 1.5](docs/HERITAGE_1_5_0_PL
 **Scribe** převádí dávky PDF na obrázky JPEG, každou stránku zvlášť. Má vestavěný profil
 Energetické štítky (200 DPI, kvalita 90) a vlastní profily. Výsledky ukládá do nové složky
 se záznamem dávky, zdrojová PDF nemění. [Plán a vydání 0.1](docs/SCRIBE_0_1_0_PLAN.md)
+
+**Cookbook** je osobní kuchařka: recepty s fotografiemi, kolekce, přepočet porcí, databáze
+surovin s nutričními hodnotami a režim vaření krok za krokem. Všechno včetně fotografií je
+v jednom souboru, který zahrnuje i záloha. [Plán a vydání 0.1](docs/COOKBOOK_0_1_0_PLAN.md)
 
 ## Data, zálohy a obnova
 Data jsou ve výchozím stavu v `%LOCALAPPDATA%\RadimHub`, pouze Pathfinder používá původní

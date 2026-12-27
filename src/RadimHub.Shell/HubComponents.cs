@@ -6,6 +6,7 @@ using RadimHub.Mastermind;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.Archivist;
+using RadimHub.Modules.Cookbook;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir.Data;
@@ -41,7 +42,8 @@ internal static class HubComponents
         new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id)),
         new ArchiveToolComponentProvider(paths.ModuleDirectory(ArchiveToolModule.Id)),
         new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id)),
-        new ScribeComponentProvider(paths.ModuleDirectory(ScribeServices.ComponentId))
+        new ScribeComponentProvider(paths.ModuleDirectory(ScribeServices.ComponentId)),
+        new CookbookComponentProvider(paths.ModuleDirectory(CookbookModule.Id))
     ];
 
     /// <summary>
@@ -166,6 +168,18 @@ internal sealed class ScribeComponentProvider(string directory) : IComponentData
     {
         registration.AddBackup(ScribeTransfer.Backup(directory));
         foreach (var target in ScribeTransfer.Restore(directory)) registration.AddRestore(target);
+    }
+}
+
+/// <summary>Cookbook: the whole database with its photos. Not required, so older backups stay complete.</summary>
+internal sealed class CookbookComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => CookbookModule.Id;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(CookbookTransfer.Backup(directory));
+        registration.AddRestore(CookbookTransfer.Restore(directory));
     }
 }
 

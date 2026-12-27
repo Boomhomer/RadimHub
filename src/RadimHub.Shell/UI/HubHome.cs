@@ -20,7 +20,7 @@ public sealed class HubHome : Panel
         "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
         "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" => "Organizace a plánování",
         // SET-R13: Mastermind belongs with the catalogues; this one source serves all four layouts.
-        "Mastermind" or "Archivist" or "MyCookbook" => "Katalogy a sbírky",
+        "Mastermind" or "Archivist" or "Cookbook" => "Katalogy a sbírky",
         "ArchiveTool" => "Soubory a úložiště",
         _ => "Aplikace"
     };
@@ -136,7 +136,7 @@ public sealed class HubHome : Panel
     {
         _time = time ?? TimeProvider.System;
         string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar", "Memoir",
-            "AddressBook", "Mastermind", "Archivist", "MyCookbook", "ArchiveTool"];
+            "AddressBook", "Mastermind", "Archivist", "Cookbook", "ArchiveTool"];
         int Rank(string id)
         {
             int index = Array.IndexOf(order, id);

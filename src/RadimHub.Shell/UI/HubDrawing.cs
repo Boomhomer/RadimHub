@@ -186,15 +186,22 @@ internal static class HubDrawing
                 g.DrawLines(pen, [new PointF(4.5f, 15), new PointF(7.5f, 11), new PointF(11, 16)]);
                 break;
             case HubIcon.Cookbook:
-                g.DrawLines(pen, [new PointF(12, 6), new PointF(9, 4), new PointF(3, 4), new PointF(3, 18),
-                    new PointF(9, 18), new PointF(12, 20)]);
-                g.DrawLines(pen, [new PointF(12, 6), new PointF(15, 4), new PointF(21, 4), new PointF(21, 18),
-                    new PointF(15, 18), new PointF(12, 20)]);
-                g.DrawLine(pen, 12, 6, 12, 20);
-                g.DrawLine(pen, 6, 9, 9, 9);
-                g.DrawLine(pen, 6, 12, 9, 12);
-                g.DrawEllipse(pen, 15.5f, 7.5f, 2.5f, 3.5f);
-                g.DrawLine(pen, 16.75f, 11, 16.75f, 15);
+                // docs/evidence/cookbook-artwork/cookbook-hubicon.svg
+                using (var pot = new GraphicsPath())
+                {
+                    pot.AddLine(19, 11.5f, 19, 18);
+                    pot.AddArc(14, 15.5f, 5, 5, 0, 90);
+                    pot.AddArc(5, 15.5f, 5, 5, 90, 90);
+                    pot.AddLine(5, 18, 5, 11.5f);
+                    g.DrawPath(pen, pot);
+                }
+                g.DrawLine(pen, 3.5f, 11.5f, 20.5f, 11.5f);
+                g.DrawLine(pen, 5, 14.5f, 2.8f, 14.5f);
+                g.DrawLine(pen, 19, 14.5f, 21.2f, 14.5f);
+                g.DrawRectangle(pen, 10.25f, 14.25f, 3.5f, 3.5f);
+                g.DrawLines(pen, [new PointF(8, 8.5f), new PointF(8, 7), new PointF(6.5f, 5.5f), new PointF(6.5f, 3.5f)]);
+                g.DrawLine(pen, 12, 8.5f, 12, 3.5f);
+                g.DrawLines(pen, [new PointF(16, 8.5f), new PointF(16, 7), new PointF(17.5f, 5.5f), new PointF(17.5f, 3.5f)]);
                 break;
             case HubIcon.Home:
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);

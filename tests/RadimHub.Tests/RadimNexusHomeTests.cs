@@ -270,9 +270,8 @@ internal static partial class RadimNexusTests
                         "Clock not in the bottom right corner at " + state);
                     Control[] cards = [.. home.Cards, .. home.PlannedCards];
                     Check(home.Cards.All(card => card.Top > section.Bottom) &&
-                        // AddressBook closes the group of Calendar; the group of MyCookbook follows it below or, when it fits, on the right.
-                        home.PlannedCards[0].Top > home.Cards[3].Bottom && home.PlannedCards[0].Left == home.Cards[2].Left &&
-                        (home.PlannedCards[1].Top > home.PlannedCards[0].Bottom || home.PlannedCards[1].Left >= home.Cards[3].Right), "Section order at " + state);
+                        // AddressBook closes the group of Calendar.
+                        home.PlannedCards[0].Top > home.Cards[3].Bottom && home.PlannedCards[0].Left == home.Cards[2].Left, "Section order at " + state);
                     foreach (Control card in cards)
                         Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);

@@ -1,7 +1,7 @@
 # Cookbook 0.1.0 — kuchařka podle aplikace MyCookbook
 
 **Projekt:** Boomhomer/RadimHub · nový modul Cookbook (navržené technické ID `Cookbook`)  
-**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). Kód nezahájen, jeho zahájení vyžaduje samostatný pokyn.  
+**Stav:** audit původní aplikace hotov 26. 12. 2026; rozsah, testy a akceptaci **schválil Radim 26. 12. 2026**, včetně pozdějšího zjednodušení bez importu (R6). **Vydáno 27. 12. 2026 jako Cookbook 0.1.0 se Shellem 1.2.0** a sloučeno do `main`, viz Stav předání.  
 **Pořadí (rozhodl Radim 25. 12. 2026):** nejdřív [společný katalog ikon](ICON_CATALOG_PLAN.md), potom Cookbook. Katalog je od 26. 12. 2026 hotový (Controls 0.7.0), Cookbook na nic dalšího nečeká. Priorita vůči ostatním modulům neurčena.  
 **Zdroje:** původní aplikace MyCookbook 0.11.1 (soukromý repozitář, commit `65a6440`), [AGENTS.md](../AGENTS.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [úložiště](DATA_STORAGE.md), [Backup V2](BACKUP_FORMAT_V2.md).
 
@@ -159,12 +159,12 @@ Editor je nově už v CB-B, protože bez importu by seznam neměl co zobrazit. I
 
 **Hotovo, když:**
 
-- [ ] Nová kuchařka se otevře prázdná, se šesti výchozími kolekcemi; smazaná kolekce se po restartu nevrátí.
-- [ ] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě opravy hodnot „na kus“ (§ 2).
-- [ ] Recept s fotografií a sekcemi jde vytvořit, upravit, smazat a po restartu zůstane správně.
-- [ ] Režim vaření provede celým receptem s přepočtenými porcemi.
-- [ ] Záloha Backup V2 a obnova do druhého profilu vrátí recepty i fotografie.
-- [ ] Vizuální kontrola je hotová.
+- [x] Nová kuchařka se otevře prázdná, se šesti výchozími kolekcemi; smazaná kolekce se po restartu nevrátí.
+- [x] Přepočet porcí a nutriční hodnoty odpovídají kontrolním příkladům převzatým z testů původní aplikace, kromě opravy hodnot „na kus“ (§ 2).
+- [x] Recept s fotografií a sekcemi jde vytvořit, upravit, smazat a po restartu zůstane správně.
+- [x] Režim vaření provede celým receptem s přepočtenými porcemi.
+- [x] Záloha Backup V2 a obnova do druhého profilu vrátí recepty i fotografie.
+- [ ] Vizuální kontrola je hotová. (Na Windows hotová při 100 %; skutečné měřítko 150 % na Windows neověřeno.)
 
 Původní aplikace zůstává beze změny.
 
@@ -181,9 +181,55 @@ Původní aplikace zůstává beze změny.
 
 ## Stav předání
 
-- Hotovo 26. 12. 2026: audit kódu, formátu dat a zálohy původní aplikace, tento plán, seznam ikon pro IK-D, výběr a specifikace artworku.
-- Nezahájeno: CB-A až CB-D, přejmenování karty. Nic nebylo sestaveno ani testováno.
-- Katalog ikon je sloučený, včetně všech 35 ikon pro Cookbook.
-- Zjednodušeno 26. 12. 2026: import vypuštěn, protože původní aplikace je prázdná.
-- Otevřené: kompletní regrese před vydáním, nebo výjimka (§ 8).
-- Další krok: CB-A na pokyn uživatele.
+Vývoj povolil Radim 26. 12. 2026 v cloudovém vlákně na větvi `claude/project-thread-eocsj2` (výjimka v AGENTS.md skončila sloučením 27. 12. 2026).
+
+- **CB-A hotovo:** `src/Modules/Cookbook/Data` s modelem, databází (schéma 1), výpočty porcí a nutričních hodnot a hledáním. Databáze leží v podsložce `managed/library/cookbook.db`. Každá operace soubor otevře a zavře, takže mezi nimi je úplný a nezamčený.
+- Doplnění proti předloze: čísla se píší s desetinnou čárkou, hledání nerozlišuje velikost písmen ani diakritiku.
+- Testy CB-A: `RadimHub.Tests.exe --cookbook`, 11 z 11 prošlo 26. 12. 2026 na sestavení win-x64 pod Wine (10 z nich před opravou dvou názvů ikon složky a hvězdy, oprava se jich netýká). Na skutečných Windows zatím neběžely.
+- **CB-B hotovo:** modul v aplikaci (karta na Domů, záložka, vlastní ikona a motiv hrnce), seznam s hledáním, štítky, stavy a kolekcemi, detail s přepočtem porcí a editor receptu. Zástupná karta MyCookbook je odstraněná.
+- Volný text u suroviny nemá vlastní pole: je to řádek, kde je vyplněný jen název.
+- Testy CB-B: `--cookbook` 20 z 20 při 100 % a 9 z 9 testů CB-B při 150 %, pod Wine s dočasnou úpravou jen v testovací kopii (uvolňování písem v `HubHome`). Snímky světlý a tmavý vzhled, běžné a nejmenší okno.
+- Sdílené části (`--module-design`, `--shell-ui`, `--branding` a část `--radimnexus`): stejná selhání jako na nezměněném `main` pod Wine, žádné nové. Sada `--radimnexus` se pod Wine zastavila, takže testy záložek RN-02.1 neproběhly celé. Doplnit na Windows.
+- **CB-C hotovo:** fotografie (kopie JPEG do 2048 px a náhled do 480 px, výběr souborů nebo přetažení, hlavní fotografie, prohlížeč), správa kolekcí (název, popis, ikona, barva, pořadí), databáze surovin a nutriční hodnoty v detailu i u řádku suroviny v editoru. Zdroj hodnot se u suroviny volí ručně; surovina se stejným názvem se předvybere.
+- Vzhled CB-B schválil Radim 27. 12. 2026.
+- Testy CB-C: `--cookbook` 24 z 24 při 100 % (včetně snímků) a rozložení se snímky při 150 %, pod Wine. Oproti CB-B opravený řádek suroviny v nejmenším okně při 150 %, kde zmizel název.
+- **CB-D naprogramováno (záloha a obnova):** `CookbookTransfer`. Do Backup V2 jde celá kuchařka i s fotografiemi jako jeden soubor, konzistentní snímek pořízený funkcí SQLite v soukromé dočasné složce. Obnova umí jen Nahradit. Příchozí databáze se předem ověří (verze, integrita, vazby, přesně očekávané tabulky); starší záloha bez Cookbooku zůstává platná. Kvůli požadavku Backup V2 na soukromou nadřazenou složku databáze přešla do `managed/library`. Když kuchařka zálohu zastaví, stránka záloh řekne proč, stejně jako u Heritage.
+- **CB-D naprogramováno (režim vaření):** tlačítko Vařit v detailu, jen u receptu s postupem. Jeden krok velkým písmem s tipem, suroviny přepočtené na porce zvolené v detailu, označení hotových kroků, šipky a Esc. Označení platí do zavření nebo úpravy receptu a recept nemění.
+- Testy CB-D pod Wine: čtyři testy zálohy (obnova do druhého profilu, návrat po chybě a oprava poškozené kuchařky, snímky během zápisů, odmítnutí cizí a poškozené databáze), režim vaření, rozložení při 100 i 150 % nově hlídá i překrývání tlačítek. Celkem prošlo 28 z 28 testů `--cookbook` a snímky. Zkušební kopie měla dočasně vypnutou kontrolu soukromých oprávnění složek, protože ji Wine neumí; ta se musí ověřit na Windows.
+- Ostatní zálohy pod Wine: Mastermind (`--mastermind-gs-storage`) prošel. Z `--settings-composition` prošlo 10 z 14 spuštěných testů, včetně registrace komponent a návratu po chybě. Čtyři neprošly: dva ověřují právě vypnutou kontrolu oprávnění, u Heritage nejde pod Wine zapsat katalog a test stránky Úložiště spadl na přesměrované složce. Patnáctý test sady (čekání nástupnické instance) neproběhl. `--archivist-backup` pod Wine nejde dokončit. Vše zopakovat na Windows.
+- **Kontrola na Windows hotová 27. 12. 2026** (Windows 11, měřítko 100 %), viz níže.
+- **Vydání:** Radim 27. 12. 2026 schválil sloučení, vydání a výjimku z kompletní regrese (§ 8). Kompletní regrese tedy neproběhla.
+- Před vydáním znovu prošlo všech 32 testů `--cookbook` a test přibalených changelogů, jehož očekávaný seznam nově zahrnuje Cookbook.
+- Neověřeno: skutečné měřítko 150 % na Windows.
+- Další krok: žádný povinný. Na jiném počítači je potřeba nové sestavení.
+
+### Kontrola na Windows (27. 12. 2026)
+
+Do větve je začleněn `main` 608ca1b, bez konfliktů. Sestavení řešení: 0 chyb, 0 varování.
+
+| Sada | Výsledek |
+| --- | --- |
+| `--cookbook` | všech 32 testů prošlo na konečném kódu (sada spuštěná po částech) |
+| `--settings-composition` | 15 z 15 |
+| `--mastermind-gs-storage` | prošla; první běh s `TEMP` ve složce repozitáře skončil odmítnutým přístupem k souboru, s běžným `TEMP` prošla |
+| `--archivist-backup` | 2 z 2, nová prázdná složka mimo profil |
+| `--module-design`, `--branding` | 15 z 15 a 6 z 6 |
+| `--shell-ui` | 10 z 13; stejné tři testy padají i na `main` (nastavení a stav modulu, zalomení karet, klávesa Tab) |
+| `--radimnexus` | 50 z 51; neprošel test tažení záložky, samostatně pak prošel na větvi i na `main` |
+
+Sady sdílených částí běžely před opravami níže. Opravy mění jen soubory Cookbooku a jeho testy, proto se neopakovaly. Kompletní regrese podle zadání neběžela.
+
+**Ruční průchod v izolovaném profilu (prošel):** nová surovina a kolekce, recept s dlouhým českým názvem, fotografií, kolekcí a surovinou z databáze, změna porcí ze 4 na 6, celý režim vaření (tlačítka, šipky, Esc), zavření a nové otevření aplikace. Záloha samotného Cookbooku a obnova do druhého prázdného profilu: všechny tabulky včetně dat fotografie jsou shodné. Složka `managed` je v obou profilech soukromá (bez dědění, přístup jen SYSTEM a uživatel). Ovládání šlo přes zprávy oknu, ne skutečnou myší a klávesnicí. Ostrý profil zůstal beze změny. Průchod proběhl před poslední opravou posuvníku.
+
+**Opravené vady:**
+
+- Výběrová pole měla uříznutý spodní okraj a po změně hodnoty se kreslila jako položka seznamu.
+- Po přepnutí motivu se v seznamu receptů objevil zbytečný vodorovný posuvník.
+- `packages.lock.json` Cookbooku neobsahoval závislosti na Backup a Restore.
+- Testy posílaly klávesy oknu v popředí systému, takže mohly psát do jiné aplikace; teď míří do testovaného okna. Snímky se berou z okna testu, ne z obrazovky.
+- Test zálohy během zápisů jednou skončil chybou `database is locked`. Zapisoval bez pauzy, takže se kopie do limitu 5 s nedostala na řadu. Ve 12 opakováních se chyba nevrátila; test má nově mezi zápisy 10 ms a je asi třikrát rychlejší. Kód zálohy se neměnil.
+- Nové testy: rozložení při 150 %, výška a šířka výběrových polí, posuvník po změně motivu.
+
+**Vzhled:** světlý a tmavý motiv, 1280 × 860 a nejmenší okno na snímcích, maximalizované okno 2560 × 1440 v tmavém motivu, dlouhý název a česká diakritika v pořádku.
+
+**Omezení:** 150 % je na Windows jen napodobené v procesu (měřítko systému se neměnilo); rozložení prošlo, velikost písma takto posoudit nejde. Drobnost bez opravy: zkrácený dlouhý název v režimu vaření sedí o několik pixelů výš než tlačítko vedle něj.

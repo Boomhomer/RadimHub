@@ -7,6 +7,7 @@ using RadimHub.Controls;
 using RadimHub.Mastermind;
 using RadimHub.Archivist;
 using RadimHub.Modules.Archivist;
+using RadimHub.Modules.Cookbook;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
@@ -266,12 +267,12 @@ internal sealed partial class RestorePage : V2Page
 
     /// <summary>The selected components that replace their data as a whole, while merging is chosen; null when nothing is in the way.</summary>
     private string? ReplaceOnly => Mode != RestoreMode.Merge ? null
-        : (Selection.Contains(MastermindModule.Id), Selection.Contains(ArchivistModule.Id)) switch
+        : new[] { (MastermindModule.Id, "Mastermindu"), (ArchivistModule.Id, "Heritage"), (CookbookModule.Id, "Cookbooku") }
+            .Where(module => Selection.Contains(module.Item1)).Select(module => module.Item2).ToArray() switch
         {
-            (true, true) => "Mastermindu a Heritage",
-            (true, false) => "Mastermindu",
-            (false, true) => "Heritage",
-            _ => null
+            [] => null,
+            [var one] => one,
+            [.. var first, var last] => string.Join(", ", first) + " a " + last
         };
 
     private void Drop(string reason)

@@ -9,6 +9,7 @@ using RadimHub.Modules.Archivist;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Cookbook;
 using RadimHub.Modules.Memoir;
 using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.PdfConverter.Data;
@@ -119,7 +120,8 @@ internal sealed class ShellComposition
         // AR-04: Heritage (ID Archivist). AR-07A: its catalogues are a component of Backup V2, the originals are not.
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
         var scribe = new ScribeModule(Scribe);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe], Paths, Tasks);
+        var cookbook = new CookbookModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -154,7 +156,10 @@ internal sealed class ShellComposition
                 () => Hold(archivist.TryFreezeForRestore())),
             new(ScribeModule.Id, true,
                 "Scribe právě převádí PDF. Nechte převod dokončit nebo ho zrušte a obnovu spusťte znovu.",
-                () => Hold(scribe.TryFreezeForRestore()))
+                () => Hold(scribe.TryFreezeForRestore())),
+            new(CookbookModule.Id, true,
+                "Cookbook má rozepsaný recept. Uložte ho nebo zahoďte a obnovu spusťte znovu.",
+                () => Hold(cookbook.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
@@ -200,7 +205,7 @@ internal sealed class ShellComposition
         scheduler.Changed += homeSources.NotifyBackups;
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter, ArchiveTool, Scribe), homeSources,
             new HomeNotes(memoir, Paths.ModuleDirectory(BackupComponentIds.Memoir)));
-        form.ShutdownPlan = CreateShutdownPlan(form, image, xml, kalendar, memoir, mastermind, archiveTool, archivist);
+        form.ShutdownPlan = CreateShutdownPlan(form, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, cookbook);
         editors.Attach(form);
         // The UI thread also pumps the timer when the first window stays hidden.
 #if !CAL_EVT_CANDIDATE
@@ -230,7 +235,8 @@ internal sealed class ShellComposition
         MemoirModule memoir,
         MastermindModule mastermind,
         ArchiveToolModule archiveTool,
-        ArchivistModule archivist) => new()
+        ArchivistModule archivist,
+        CookbookModule? cookbook = null) => new()
     {
         CheckBlockers = () =>
         {
@@ -254,6 +260,7 @@ internal sealed class ShellComposition
             if (kalendar.HasUnsavedNote) dirty.Add("Calendar");
             if (mastermind.HasUnsavedChanges) dirty.Add("Mastermind");
             if (archivist.HasUnsavedChanges) dirty.Add("Heritage");
+            if (cookbook is { HasUnsavedChanges: true }) dirty.Add("Cookbook");
             return dirty;
         },
         SaveDirtyEditorsAsync = async () =>
@@ -264,6 +271,7 @@ internal sealed class ShellComposition
                 return "Mastermind: změny mapy se nepodařilo uložit.";
             if (archivist.HasUnsavedChanges && !await archivist.SaveForAppCloseAsync())
                 return "Heritage: rozepsaný záznam nebo nastavení tisku se nepodařilo uložit.";
+            if (cookbook is { HasUnsavedChanges: true } && cookbook.SaveForAppClose() is { } recipeErr) return "Cookbook: " + recipeErr;
             return null;
         },
         DiscardDirtyEditors = () =>
@@ -271,6 +279,7 @@ internal sealed class ShellComposition
             kalendar.DiscardForAppClose();
             mastermind.DiscardForAppClose();
             archivist.DiscardForAppClose();
+            cookbook?.DiscardForAppClose();
         },
         ChooseWorkAction = prompt => ShellShutdownPlan.DefaultWorkDialog(form, prompt),
         ChooseDraftAction = prompt => ShellShutdownPlan.DefaultDraftDialog(form, prompt),

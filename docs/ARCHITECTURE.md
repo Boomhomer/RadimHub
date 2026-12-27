@@ -17,14 +17,15 @@ Uživatel vidí aplikaci jako **RadimNexus** a jejích **9 vydaných modulů** p
 | **Singularity** | `ArchiveTool` | `RadimHub.ArchiveTool` | Nativní ZIP/ZIP64 komprese, extrakce, prohlížení a ověření |
 | **Heritage** | `Archivist` | `RadimHub.Archivist` | Katalog pohlednic a dokumentů, vícestránkové dokumenty, mapy, tisk, záloha médií R4 |
 | **Scribe** | `PdfConverter` | `RadimHub.PdfConverter` | Dávkový převod PDF na obrázky JPEG, profily, záznam dávky |
+| **Cookbook** | `Cookbook` | `RadimHub.Cookbook` | Recepty s fotografiemi, kolekce, databáze surovin, režim vaření |
 
-Budoucí schválené moduly (`AddressBook`, `MyCookbook`) jsou pouze neaktivní prezentační placeholdery `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
+Budoucí modul `AddressBook` je pouze neaktivní prezentační placeholder `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
 
 ## Projektové závislosti (skutečný stav `ProjectReference` v `src/`)
 
 | Projekt | Odkazuje na |
 | --- | --- |
-| **RadimHub.Shell** | `Contracts`, `Controls`, `Core`, `Profiles`, `Backup`, `Restore`, `Integration`, `ImageProcessing`, `ImageDownloading`, `ArchiveProcessing`, `Archivist.Data`, všech 9 modulů (`Rozcestnik.Module`, `ImageConverter.Module`, `XmlFeedExplorer`, `Kalendar`, `Memoir`, `Mastermind`, `ArchiveTool`, `Archivist.Module`, `PdfConverter`). `XmlWorker` jako sestavovací reference (samostatný `win-x64` EXE bez assembly reference). |
+| **RadimHub.Shell** | `Contracts`, `Controls`, `Core`, `Profiles`, `Backup`, `Restore`, `Integration`, `ImageProcessing`, `ImageDownloading`, `ArchiveProcessing`, `Archivist.Data`, všech 10 modulů (`Rozcestnik.Module`, `ImageConverter.Module`, `XmlFeedExplorer`, `Kalendar`, `Memoir`, `Mastermind`, `ArchiveTool`, `Archivist.Module`, `PdfConverter`, `Cookbook`). `XmlWorker` jako sestavovací reference (samostatný `win-x64` EXE bez assembly reference). |
 | **RadimHub.Integration** | `Core`, `Profiles`, `Restore` |
 | **RadimHub.Core** | `Contracts`, `Storage` |
 | **RadimHub.Restore** | `Storage`, `Backup` |
@@ -43,6 +44,7 @@ Budoucí schválené moduly (`AddressBook`, `MyCookbook`) jsou pouze neaktivní 
 | **RadimHub.Mastermind** | `Contracts`, `Controls`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.ArchiveTool** | `Contracts`, `Controls`, `ArchiveProcessing`, `Storage`, `Profiles`, `Backup`, `Restore` |
 | **RadimHub.PdfConverter** | `Contracts`, `Controls`, `PdfProcessing`, `Storage`, `Profiles`, `Backup`, `Restore` |
+| **RadimHub.Cookbook** | `Contracts`, `Controls`, `ImageProcessing`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.Archivist.Data** | `ImageProcessing`, `Storage`, `Backup`, `Restore` |
 | **RadimHub.Archivist (Module)** | `Contracts`, `Controls`, `Archivist.Data`, `Storage`, `Backup`, `Restore` |
 

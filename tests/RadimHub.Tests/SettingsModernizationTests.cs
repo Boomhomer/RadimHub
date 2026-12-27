@@ -242,7 +242,7 @@ internal static partial class RadimNexusTests
         var sorted = ChangelogCatalog.Sort([entries[2], entries[1], entries[0], new("Y", "0.1.0", new(2026, 12, 15), "", [])]);
         Check(sorted.Select(e => e.Component + e.Version).SequenceEqual(["X1.2.0", "Y0.1.0", "X1.1.0", "X1.0.0"]), "Order");
         // One list per component with a CHANGELOG.md of its own.
-        string[] bundled = ["ArchiveProcessing", "Backup", "Calendar", "Contracts", "Controls", "Core", "FileNaming", "Heritage", "ImageProcessing", "Integration", "Mastermind", "Memoir",
+        string[] bundled = ["ArchiveProcessing", "Backup", "Calendar", "Contracts", "Controls", "Cookbook", "Core", "FileNaming", "Heritage", "ImageProcessing", "Integration", "Mastermind", "Memoir",
             "Pathfinder", "PdfProcessing", "Prism", "Profiles", "Restore", "Scribe", "Shell", "Singularity", "Storage", "Synapse", "XmlFeeds", "XmlProcessing", "XmlWorker"];
         Check(ChangelogCatalog.Available().Order(StringComparer.Ordinal).SequenceEqual(bundled), "Bundled changelogs: " + string.Join(",", ChangelogCatalog.Available()));
         var all = ChangelogCatalog.Load();
