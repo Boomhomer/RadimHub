@@ -268,4 +268,6 @@ Selhání mimo dřívější evidenci jsou doložená diffem a hláškou testu. 
 
 **Před vydáním** znovu prošla sada `--memoir` s verzí 0.3.0, 62 z 62, a test přibalených changelogů.
 
+**Sestavení k vydání:** `artifacts/current` nahrazeno 27. 12. 2026 sestavením z `main` (36b9558), soubory jsou podle SHA-256 shodné s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty, Memoir se otevřel a stavový řádek ukazuje `Memoir · v0.3.0`; ostrý profil zůstal beze změny. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+
 **Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
