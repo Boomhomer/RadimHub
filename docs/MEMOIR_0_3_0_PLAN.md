@@ -1,6 +1,6 @@
 # Memoir 0.3.0: levý panel, chytřejší checklist, výběr více poznámek a zoom nástěnky
 
-**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Bloky A, B a C jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
+**Rozsah, makety, testy s jednou plnou regresí a akceptaci schválil Radim 26. 12. 2026** včetně levého panelu z připomínky k 0.2.0. „Hotové dolů“ a zoom se ukládají jako způsob zobrazení, formát dat se nemění. Všechny bloky A až D jsou hotové, viz [Stav předání](#stav-předání). Sloučení a vydání vyžadují další souhlas.
 
 **Základ:** vydaný Memoir 0.2.1 ([plán](MEMOIR_0_2_1_PLAN.md)). Bez něj nezačínat: opravy sahají na stejná místa checklistu, historie a Domů. Návrh vznikl čtením kódu 0.2.0 a 26. 12. 2026 byl ověřen proti vydané 0.2.1 (`main` d01cc91).
 
@@ -108,15 +108,17 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## P7. Akceptace
 
-- [ ] V prázdném Memoiru je hned vidět, čím začít, a jedno tlačítko k tomu vede.
-- [ ] Nový blok, stránka i podstránka se přidávají u svého místa ve stromu, blok je v pořadí první.
-- [ ] „Hotové dolů“ nemění uložené pořadí a funguje stejně v Memoiru i na Domů.
-- [ ] Začít znovu odškrtne vše a jedno Zpět to vrátí.
-- [ ] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
-- [ ] Při každém zoomu jde psát, posouvat a měnit velikost a uložené rozměry i text se samy nezmění.
-- [ ] Zobrazení přežije restart.
-- [ ] Soubor poznámek a zálohy mají stejný formát jako 0.2.1.
-- [ ] Vzhled odpovídá schváleným maketám.
+- [x] V prázdném Memoiru je hned vidět, čím začít, a jedno tlačítko k tomu vede.
+- [x] Nový blok, stránka i podstránka se přidávají u svého místa ve stromu, blok je v pořadí první.
+- [x] „Hotové dolů“ nemění uložené pořadí a funguje stejně v Memoiru i na Domů.
+- [x] Začít znovu odškrtne vše a jedno Zpět to vrátí.
+- [x] Více poznámek jde vybrat, posunout, zarovnat, rozmístit, přesunout a odstranit, vždy jedním krokem Zpět.
+- [x] Při každém zoomu jde psát, posouvat a měnit velikost a uložené rozměry i text se samy nezmění.
+- [x] Zobrazení přežije restart.
+- [x] Soubor poznámek a zálohy mají stejný formát jako 0.2.1.
+- [x] Vzhled odpovídá schváleným maketám.
+
+Ověřeno testy a snímky aplikace. Ruční zkouška skutečnou myší a na monitoru se 125 nebo 150 % zbývá, viz [Blok D](#blok-d-závěrečný-report).
 
 ## P8. Zadání pro agenta ve VS Code
 
@@ -134,7 +136,7 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 
 ## Stav předání
 
-**27. 12. 2026: bloky A, B a C jsou hotové a ověřené na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d, Singularity 1.1.0 je vydaná). Pokračování blokem B a potom C Radim schválil. Blok D nezačal.
+**27. 12. 2026: bloky A až D jsou hotové na větvi `feature/memoir-0.3.0`** (z `main` 2ac663d). Kód je v `3317698`, blok D mění jen tento dokument. Verze a CHANGELOG zůstávají na 0.2.1. O sloučení a vydání rozhodne Radim.
 
 ### Blok A: co je hotové
 
@@ -166,7 +168,7 @@ Orientační náročnost 5/10. Nejrizikovější je blok C, proto je poslední: 
 | Kandidát Release v `artifacts/candidates/memoir/app` | spustí se s oddělenými daty, `memoir.json` ani ostrý profil se nezměnily. Memoir v něm zatím nikdo neotevřel |
 | Skutečný monitor se 125 nebo 150 % | NOT RUN, 150 % je jen simulace: nativní texty v ní zůstávají malé |
 | Ruční ovládání skutečnou myší | NOT RUN, čeká na Radimovu zkoušku. Testy posílají zprávy myši a klávesnice přímo prvkům. |
-| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+| Plná regrese | proběhla v bloku D |
 
 Upravené dřívější testy: místo zrušeného tlačítka „Nová stránka“ klikají na + u bloku a prázdný stav hledají v novém prvku.
 
@@ -198,7 +200,7 @@ Snímky vedle maket jsou v `artifacts/screenshots/memoir-030`, soubory `srovnani
 | Nástěnka s 20 a se 100 poznámkami | prošlo v testu lišty |
 | Snímky výběru a tažení: světlo a tma, běžné a minimální okno, 100 a 150 % | zkontrolováno, `srovnani-vyber-*.png` |
 | Ruční ovládání skutečnou myší a klávesou Ctrl | NOT RUN, testy posílají zprávy přímo prvkům |
-| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+| Plná regrese | proběhla v bloku D |
 
 ### Blok C: co je hotové
 
@@ -225,6 +227,43 @@ Snímky vedle maket jsou v `artifacts/screenshots/memoir-030`, soubory `srovnani
 | Snímky zoomu 50, 100 a 150 %: světlo a tma, běžné a minimální okno, 100 a 150 % DPI | zkontrolováno, `srovnani-zoom-*.png` a `kontrola-zoom*.png` |
 | Skutečná myš, touchpad a monitor se 125 nebo 150 % | NOT RUN |
 | Ruční psaní při 75 a 150 % podle P6 | NOT RUN, čeká na Radima. Test porovnává uložené RTF při všech měřítkách |
-| Plná regrese | NOT RUN, podle zadání jednou v bloku D |
+| Plná regrese | proběhla v bloku D |
 
-**Další krok:** blok D (závěrečná vizuální kontrola, jedna plná regrese, kandidát a report).
+### Blok D: závěrečný report
+
+**Vizuální kontrola:** snímky všech bloků jsou znovu pořízené z konečného kódu a porovnané s maketami, světlo i tma, běžné i minimální okno, 100 a 150 % DPI. Vzhled odpovídá, rozdíly jsou popsané u bloku A. Při simulovaných 150 % je seříznutý text „Hledat“. Stejný je i na snímku z 0.2.0, změna 0.3.0 ho nezpůsobila; na skutečném monitoru to ověřené není.
+
+**Plná regrese** proběhla jednou na `3317698`, Release, Windows při 100 %. Větev mění jen `src/Modules/Memoir` a testy Memoiru. **Žádné zjištěné selhání nesouvisí s Memoirem.**
+
+| Oblast | Výsledek |
+|---|---|
+| `--memoir` | 62 z 62 |
+| Výchozí sada 81, `--radimnexus` 51, `--settings-integration` 15, `--settings-composition` 15, `--module-design` 15, Backup 36, Profiles 14, Backup.Compatibility 4, Kalendář data 85 a obnova 29 | PASS |
+| Singularity, Scribe, Cookbook, Pathfinder, Mastermind (9 přepínačů), Heritage 1.5, motiv a karty Rozcestníku, branding, ovládací prvky, zálohy a obnova XML, archivy, PDF, zpracování a stahování obrázků, XmlProcessing a 42 ze 43 sad XmlFeeds | PASS |
+| Restore, `AR07A-RV-02` z dat Heritage a ukončení Shellu v `--xml-feed-explorer-f1` | napoprvé selhaly (3, 1 a 1 test), samostatně prošly, Restore 83 kontrol. Pravděpodobně souběh nebo dlouhá cesta k testovacím datům |
+| `CAL-S3` rychlost editoru Kalendáře | napoprvé nad limitem při souběhu, samostatně prošel |
+
+Selhání, která se opakují nebo jsou dřív evidovaná. Leží v kódu a testech, které větev nemění:
+
+| Sada (PASS/FAIL) | Důvod |
+|---|---|
+| `--shell-ui` 10/3, `--review-ui` 5/1, `--ui` 92/5, `--settings-imageconverter` 32/2, `--image-redesign` 17/1, `--image-batch-retry` 0/5, `--image-workspace` 22/6, `--image-batch-ui` 19/6 | stejné počty eviduje regrese Mastermindu 0.7.0 z 26. 12. jako známé z `main`, u poslední sady tehdy 19/7 |
+| `--archivist` 78/14 | podobný stav evidovaný (86/15). Tři ze 14 testů skončily limitem 150 s |
+| `--prism-ice` 33/10, `--prism-icd` 26/2 | testy nenajdou prvky nastavení Prismu |
+| `--xml-feed-explorer-f1`, `--module-layout-f11` (po 1) | testy čekají pevný starší seznam karet na Domů |
+| `--settings-xml-lifecycle` 11/1 | test čeká, že výchozí výběr zálohy jsou jen povinné součásti, dnes jsou v něm i další moduly |
+| `--plat-sd1` 6/1 (`S-D1.16`) | test nepřipraví složku pro Cookbook, přidaný 27. 12. Aplikace ji připravuje |
+| Kalendář UI 71/4 | text hledání se změnil („Nalezen 1 záznam“), dva testy se opakovaně rozcházejí s chováním editoru; čtvrtý je `CAL-S3` výše |
+| `--fluent-tabs` 0/1, ImageBatch `--c4` 18/3, XmlFeeds `d42` | dialog nastavení Prismu; místní Windows odmítne rozlišování velikosti písmen, evidováno; kontrola starší verze programu |
+
+Selhání mimo dřívější evidenci jsou doložená diffem a hláškou testu. Podle AGENTS.md se dál nezkoumala a na čistém `main` se neporovnávala.
+
+**Nespuštěno:** `--settings-ui` (sada je dnes prázdná), výkonnostní testy a online test map v `--archivist`, `--mastermind-clipboard`, sady nad velkými daty, měření výkonu a sady nad vydaným sestavením.
+
+**Kandidát:** `artifacts/candidates/memoir/app/RadimHub.Shell.exe`, sestavený z `3317698`, data ve vedlejší složce `data`. Spustil se a zavřel bez chyby, ostrý profil i `memoir.json` kandidáta zůstaly beze změny. Git ho nepřenáší, na jiném počítači je potřeba nové sestavení.
+
+**Neověřeno:** skutečná myš a touchpad, skutečný monitor se 125 nebo 150 %, a ruční body z P6: opakovaný nákupní seznam, urovnání dvaceti poznámek, psaní při 75 a 150 %.
+
+**Verze:** doporučuji 0.3.0, jde o nové funkce bez změny formátu dat.
+
+**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení do `main` a vydání 0.3.0.
