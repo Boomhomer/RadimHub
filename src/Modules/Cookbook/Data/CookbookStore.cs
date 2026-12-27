@@ -237,45 +237,59 @@ public sealed class CookbookStore
         DateTimeOffset created = recipe.Id == 0 ? now : recipe.Created;
         long id = recipe.Id;
         var photoIds = new long[recipe.Photos.Count];
-        bool saved = Write(connection =>
-        {
-            object?[] fields = [recipe.Title.Trim(), recipe.Description, recipe.Servings, recipe.PrepMinutes, recipe.CookMinutes,
-                recipe.PreparedWeight, (int)recipe.Status, recipe.Notes, Time(now)];
-            if (id == 0)
-                id = Insert(connection, """
-                    INSERT INTO recipe(title, description, servings, prep_minutes, cook_minutes, prepared_weight, status, notes, modified, created)
-                    VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-                    """, [.. fields, Time(created)]);
-            else
-                Changed(Execute(connection, """
-                    UPDATE recipe SET title = $1, description = $2, servings = $3, prep_minutes = $4, cook_minutes = $5, prepared_weight = $6,
-                      status = $7, notes = $8, modified = $9 WHERE id = $10
-                    """, [.. fields, id]), "Recept mezitím někdo smazal.");
-            foreach (string table in new[] { "recipe_tag", "recipe_collection", "ingredient", "step" })
-                Execute(connection, $"DELETE FROM {table} WHERE recipe_id = $1", id);
-            string[] tags = CleanNames(recipe.Tags);
-            for (int i = 0; i < tags.Length; i++) Execute(connection, "INSERT INTO recipe_tag VALUES($1, $2, $3)", id, i, tags[i]);
-            // A collection deleted while the recipe was being edited is skipped.
-            foreach (long collection in recipe.CollectionIds.Distinct())
-                Execute(connection, "INSERT INTO recipe_collection SELECT $1, id FROM collection WHERE id = $2", id, collection);
-            for (int i = 0; i < recipe.Ingredients.Count; i++)
-            {
-                Ingredient item = recipe.Ingredients[i];
-                Execute(connection, """
-                    INSERT INTO ingredient(recipe_id, position, section, quantity, quantity_text, unit, name, note, source, food_id, basis,
-                      calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt)
-                    VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT id FROM food WHERE id = $10), $11, $12, $13, $14, $15, $16, $17, $18, $19)
-                    """, [id, i, item.Section, item.Quantity, item.QuantityText, item.Unit, item.Name, item.Note, (int)item.Source,
-                    item.FoodId, (int)item.ManualBasis, .. item.ManualValues.ToArray()]);
-            }
-            for (int i = 0; i < recipe.Steps.Count; i++)
-                Execute(connection, "INSERT INTO step VALUES($1, $2, $3, $4, $5)", id, i, recipe.Steps[i].Section, recipe.Steps[i].Text, recipe.Steps[i].Tip);
-            SavePhotos(connection, id, recipe.Photos, photoIds);
-        }, out error);
-        if (!saved) return false;
+        if (!Write(connection => id = WriteRecipe(connection, recipe, created, now, photoIds), out error)) return false;
         (recipe.Id, recipe.Created, recipe.Modified) = (id, created, now);
         for (int i = 0; i < photoIds.Length; i++) (recipe.Photos[i].Id, recipe.Photos[i].NewImage) = (photoIds[i], null);
         return true;
+    }
+
+    /// <summary>Adds new recipes without photos, all of them or none.</summary>
+    public bool AddRecipes(IReadOnlyList<Recipe> recipes, out string? error)
+    {
+        if (recipes.Select(Invalid).FirstOrDefault(reason => reason is not null) is { } problem) { error = problem; return false; }
+        DateTimeOffset now = DateTimeOffset.Now;
+        return Write(connection =>
+        {
+            foreach (Recipe recipe in recipes) WriteRecipe(connection, recipe, now, now, []);
+        }, out error);
+    }
+
+    private static long WriteRecipe(SqliteConnection connection, Recipe recipe, DateTimeOffset created, DateTimeOffset now, long[] photoIds)
+    {
+        long id = recipe.Id;
+        object?[] fields = [recipe.Title.Trim(), recipe.Description, recipe.Servings, recipe.PrepMinutes, recipe.CookMinutes,
+            recipe.PreparedWeight, (int)recipe.Status, recipe.Notes, Time(now)];
+        if (id == 0)
+            id = Insert(connection, """
+                INSERT INTO recipe(title, description, servings, prep_minutes, cook_minutes, prepared_weight, status, notes, modified, created)
+                VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                """, [.. fields, Time(created)]);
+        else
+            Changed(Execute(connection, """
+                UPDATE recipe SET title = $1, description = $2, servings = $3, prep_minutes = $4, cook_minutes = $5, prepared_weight = $6,
+                  status = $7, notes = $8, modified = $9 WHERE id = $10
+                """, [.. fields, id]), "Recept mezitím někdo smazal.");
+        foreach (string table in new[] { "recipe_tag", "recipe_collection", "ingredient", "step" })
+            Execute(connection, $"DELETE FROM {table} WHERE recipe_id = $1", id);
+        string[] tags = CleanNames(recipe.Tags);
+        for (int i = 0; i < tags.Length; i++) Execute(connection, "INSERT INTO recipe_tag VALUES($1, $2, $3)", id, i, tags[i]);
+        // A collection deleted while the recipe was being edited is skipped.
+        foreach (long collection in recipe.CollectionIds.Distinct())
+            Execute(connection, "INSERT INTO recipe_collection SELECT $1, id FROM collection WHERE id = $2", id, collection);
+        for (int i = 0; i < recipe.Ingredients.Count; i++)
+        {
+            Ingredient item = recipe.Ingredients[i];
+            Execute(connection, """
+                INSERT INTO ingredient(recipe_id, position, section, quantity, quantity_text, unit, name, note, source, food_id, basis,
+                  calories, protein, carbs, sugars, fat, saturated_fat, fiber, salt)
+                VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT id FROM food WHERE id = $10), $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                """, [id, i, item.Section, item.Quantity, item.QuantityText, item.Unit, item.Name, item.Note, (int)item.Source,
+                item.FoodId, (int)item.ManualBasis, .. item.ManualValues.ToArray()]);
+        }
+        for (int i = 0; i < recipe.Steps.Count; i++)
+            Execute(connection, "INSERT INTO step VALUES($1, $2, $3, $4, $5)", id, i, recipe.Steps[i].Section, recipe.Steps[i].Text, recipe.Steps[i].Tip);
+        SavePhotos(connection, id, recipe.Photos, photoIds);
+        return id;
     }
 
     private static void SavePhotos(SqliteConnection connection, long recipe, List<RecipePhoto> photos, long[] ids)

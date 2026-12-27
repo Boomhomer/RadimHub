@@ -104,6 +104,7 @@ internal static class Czech
     public static string Servings(int n) => Count(n, "porce", "porce", "porcí");
     public static string Recipes(int n) => Count(n, "recept", "recepty", "receptů");
     public static string Foods(int n) => Count(n, "surovina", "suroviny", "surovin");
+    public static string Steps(int n) => Count(n, "krok", "kroky", "kroků");
     public static string Minutes(int minutes) => minutes < 60 ? minutes + " min" : minutes % 60 == 0 ? minutes / 60 + " h" : $"{minutes / 60} h {minutes % 60} min";
     private static string Count(int n, string one, string few, string many) => $"{n} {(n == 1 ? one : n is >= 2 and <= 4 ? few : many)}";
 }

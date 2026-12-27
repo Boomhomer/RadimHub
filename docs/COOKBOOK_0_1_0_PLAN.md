@@ -266,13 +266,13 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 
 **Omezení:** jde o průměry, u balených výrobků má přednost etiketa. Hrst, špetka, svazek nebo balení se nepočítají.
 
-**Testy 27. 12. 2026:** `--cookbook` 37 z 37 pod Wine, z toho sedm nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
+**Testy 27. 12. 2026:** `--cookbook` 40 z 40 pod Wine, z toho deset nových proti 0.1.0. Zkušební kopie měla vypnuté kontroly soukromých oprávnění složek a uvolnění písem v `HubHome`. Editor receptu a úprava suroviny zkontrolovány na snímcích. Sdílené části se nezměnily, jejich testy proto neběžely. **Neověřeno na Windows.**
 
 **Další krok:** kontrola na Windows (sestavení, `--cookbook`, první otevření a převod nad kopií stávající kuchařky, obnova zálohy z 0.1.0, výběr suroviny v receptu), potom souhlas se sloučením a vydáním jako Cookbook 0.2.0.
 
-## Návrh 0.3.0: import receptů z CSV
+## Import receptů z CSV (součást 0.2.0)
 
-**Podnět (Radim, 27. 12. 2026):** místo vkládání receptu jako textu import z CSV; soubor podle pevného vzoru („mistr“) vyplňuje Claude. **Stav: návrh, neschváleno, kód nezačal.** Pořadí určí Radim, nejdřív se dokončí 0.2.0.
+**Podnět (Radim, 27. 12. 2026):** místo vkládání receptu jako textu import z CSV; soubor podle pevného vzoru („mistr“) vyplňuje Claude. **Schváleno Radimem na kartě 27. 12. 2026** do verze 0.2.0 a naprogramováno ve větvi `claude/project-thread-1k25ha`. Sloučení a vydání mají vlastní souhlas.
 
 **Soubor:** UTF-8, oddělovač středník, první řádek jsou názvy sloupců, jeden soubor smí mít víc receptů. Sloupce: Recept, Řádek, Sekce, Množství, Jednotka, Text, Poznámka, Surovina z databáze, Porce, Příprava min, Vaření min, Hotové jídlo g, Stav, Štítky, Kolekce.
 
@@ -284,7 +284,7 @@ Sady sdílených částí běžely před opravami níže. Opravy mění jen soub
 
 - Množství se v souboru píše desetinným číslem (`0,5`), protože Excel zlomek `1/2` změní na datum. Import zlomek přečte také.
 - **Průběh:** Import v seznamu receptů, výběr souboru, náhled s počtem receptů, nenalezenými surovinami a chybami podle čísla řádku, potom uložení. Soubor s chybou se neuloží ani zčásti, všechny recepty jdou v jedné transakci.
-- **Suroviny:** propojí se podle názvu nebo jiného názvu. Nenalezená zůstane v receptu bez nutričních hodnot a náhled ji vyjmenuje; nová surovina se importem nezakládá.
+- **Suroviny:** propojí se podle názvu nebo jiného názvu; bez vyplněné databázové suroviny se zkusí samotný název na řádku. Nenalezená zůstane v receptu bez nutričních hodnot a náhled ji vyjmenuje; nová surovina se importem nezakládá.
 - **Stejný název receptu:** výchozí je přeskočit, v náhledu jde zvolit přidat jako nový. Existující recept import nikdy nepřepíše.
 - **Kolekce** se přiřadí podle názvu, neznámá se jen ohlásí. Fotografie v CSV nejsou, přidají se v aplikaci.
 - **Testy:** vzorový soubor, uvozovky a středníky v textu, zlomky, neznámá surovina a kolekce, chybný řádek, stejný název, selhání zápisu, nic se neuloží napůl; vzhled náhledu v obou motivech. Kontrola na Windows.

@@ -444,6 +444,16 @@ internal static partial class CookbookTests
             Check(cards.All(card => card.Right <= view.Grid.ClientSize.Width && card.Width >= 200) && !view.Grid.HorizontalScroll.Visible, "cards at " + size);
             Check(cards.SelectMany((a, i) => cards.Skip(i + 1).Select(b => (a, b))).All(pair => !pair.a.Bounds.IntersectsWith(pair.b.Bounds)), "cards overlap at " + size);
             Inside("list");
+            string csv = Path.Combine(folder.Root, "import.csv");
+            File.WriteAllText(csv, ImportHeader + $"\n{LongName};recept;;;;;;;;;;;;;{LongName}\n;surovina;;1;g;x;;{LongName}");
+            view.ImportFrom(csv);
+            Settle();
+            Inside("import");
+            File.WriteAllText(csv, ImportHeader + $"\n{LongName};recept;;;;;;;;;;;{LongName};;");
+            view.ImportFrom(csv);
+            Settle();
+            Inside("import with errors");
+            Click(view, "CookbookCancel");
             FluentTextBox search = Named<FluentTextBox>(view, "CookbookSearch");
             Same(Math.Min(view.LogicalToDeviceUnits(220), (view.Width - view.LogicalToDeviceUnits(ModuleLayoutTokens.SidebarWidth + 48)) * 2 / 5), Named<ComboBox>(view, "CookbookTag").Width, "the tag box keeps an old width at " + size);
             Check(search.Height == Named<ComboBox>(view, "CookbookTag").Height, "search and tags have different heights");
