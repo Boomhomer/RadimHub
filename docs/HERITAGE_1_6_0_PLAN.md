@@ -1,6 +1,6 @@
 # Heritage 1.6.0: editace záznamu a údaje o místě
 
-**Stav: návrh, čeká na schválení.** Radim 28. 12. 2026 vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo) a požádal o český i německý název místa a o samostatný popis místa. Rozsah, testy a akceptace zatím schválené nejsou, nic není naprogramováno.
+**Stav: schváleno 28. 12. 2026, nevydáno.** Radim vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo), požádal o český i německý název místa a o samostatný popis místa a schválil rozsah, testy i akceptaci. Schválil také výjimku ze Střídání agentů: Heritage 1.6.0 programuje cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-xsru71`. Agent na PC mezitím Heritage nemění. Výjimka končí sloučením. Sloučení a vydání schvaluje Radim zvlášť.
 
 Ověřeno čtením kódu na `main` e88e313 (Heritage 1.5.0, `Archivist.Data` 1.4.0). Nic se nespouštělo.
 
@@ -91,4 +91,4 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Stav předání
 
-Zatím jen plán a makety.
+Programuje se na větvi `claude/project-thread-xsru71`. Průběžný stav je v tomto dokumentu na té větvi.

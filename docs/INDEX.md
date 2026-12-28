@@ -237,7 +237,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [HERITAGE_1_3_0_PLAN](HERITAGE_1_3_0_PLAN.md) – zálohy médií R4, WANTED a prázdné vazby; vydáno 24. 12. 2026
 - [HERITAGE_1_4_0_PLAN](HERITAGE_1_4_0_PLAN.md) – vícestránkové dokumenty; vydáno 25. 12. 2026
 - [HERITAGE_1_5_0_PLAN](HERITAGE_1_5_0_PLAN.md) – nezávislá záloha galerie a souvislý prohlížeč; vydáno 25. 12. 2026
-- [HERITAGE_1_6_0_PLAN](HERITAGE_1_6_0_PLAN.md) – nové rozložení editace záznamu a údaje o místě; návrh, čeká na schválení
+- [HERITAGE_1_6_0_PLAN](HERITAGE_1_6_0_PLAN.md) – nové rozložení editace záznamu a údaje o místě; schváleno 28. 12. 2026, nevydáno
 
 ### Připravované projekty
 
