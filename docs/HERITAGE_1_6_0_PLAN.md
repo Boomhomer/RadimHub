@@ -1,6 +1,6 @@
 # Heritage 1.6.0: editace záznamu a údaje o místě
 
-**Stav: schváleno 28. 12. 2026, nevydáno.** Radim vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo), požádal o český i německý název místa a o samostatný popis místa a schválil rozsah, testy i akceptaci. Schválil také výjimku ze Střídání agentů: Heritage 1.6.0 programuje cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-xsru71`. Agent na PC mezitím Heritage nemění. Výjimka končí sloučením. Sloučení a vydání schvaluje Radim zvlášť.
+**Stav: vydáno 28. 12. 2026 jako Heritage 1.6.0** a sloučeno do `main`, viz Vydání 1.6.0. Schváleno 28. 12. 2026. Radim vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo), požádal o český i německý název místa a o samostatný popis místa a schválil rozsah, testy i akceptaci. Schválil také výjimku ze Střídání agentů: Heritage 1.6.0 programuje cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-xsru71`. Agent na PC mezitím Heritage nemění. Výjimka končí sloučením. Sloučení a vydání schvaluje Radim zvlášť.
 
 Ověřeno čtením kódu na `main` e88e313 (Heritage 1.5.0, `Archivist.Data` 1.4.0). Nic se nespouštělo.
 
@@ -75,13 +75,13 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Akceptace
 
-- [ ] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
-- [ ] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
-- [ ] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
-- [ ] Město a místo jsou oddělené. Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
-- [ ] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
-- [ ] Žádný text není oříznutý při 100 a 150 % DPI.
-- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+- [x] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
+- [x] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
+- [x] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
+- [x] Město a místo jsou oddělené. Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
+- [x] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
+- [x] Žádný text není oříznutý při 100 a 150 % DPI.
+- [x] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
 
@@ -91,4 +91,55 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Stav předání
 
-Programuje se na větvi `claude/project-thread-xsru71`. Průběžný stav je v tomto dokumentu na té větvi.
+Bloky A a B jsou naprogramované na větvi `claude/project-thread-xsru71`. Kontrola na Windows proběhla 28. 12. 2026, Radim potom potvrdil vzhled a schválil sloučení a vydání.
+
+### Ověřeno v cloudu (Linux, Wine, 28. 12. 2026)
+
+- **Nové testy HER-160, 5 z 5:** přepínání stran, přetažení na náhled i velký obrázek, odebrání a vrácení, zachování rozepsaných změn a ostrost; okna 2322 × 1276, 1280 × 800 a nejmenší okno pro pohlednici, dopis a knihu v obou režimech; nová pole od formuláře po hledání, detail, návrh názvu a hromadnou úpravu; Backup V2 a obnova; uložení záznamu knihovnou verze 1.5.0.
+- **Rozložení editoru ve 100, 125, 150 a 200 %** v obou režimech a třech oknech (HER-12-REVIEW-FIX, HER-12-C) prošlo. Ve cloudu bylo nutné vynechat kontrolu barvy vykreslené karty a vodorovného posuvníku, protože Wine je hlásí špatně i na dnešní verzi.
+- **Dosavadní testy Heritage:** z 20 vybraných selhalo v cloudu 7, a to stejně i na `main` 84f2f96. Dva z nich jsou výše uvedené testy rozložení, zbývá AR-04B (ořez), AR-05A-03 (neobvyklé záznamy a neuložené změny), AR-05B (hromadné úpravy po restartu) a AR-05C (statistiky). Tyto testy musí potvrdit Windows.
+- **Datové testy** (hledání, úpravy záznamu, hromadné úpravy, statistiky, záloha): 51 z 55. Zbylé 4 selhávají v cloudu stejně i na `main`.
+- Upravený očekávaný výsledek: počet polí pohlednice a fotografie (+2), text „Bez názvu místa“, testy rozložení podle nového uspořádání.
+
+Cloudová kopie měla kvůli Wine upravené přístupové kontroly složek, přejmenování přes otevřený soubor a pořizování snímků. Tyto úpravy v repozitáři nejsou.
+
+### Kontrola na Windows (28. 12. 2026)
+
+Sestavení Release bez varování. Základ pro srovnání je `main` e88e313; novější `main` se liší jen dokumentací.
+
+**Opravené vady:**
+
+- Po delším záznamu nebo po změně velikosti okna zůstávaly ve formuláři zbytečné posuvníky, takže se pohlednice v okně 2322 × 1276 posouvala, i když se vešla. HER-160 to teď hlídá, i při změně velikosti za otevřeného editoru.
+- S aktivním hledáním nad editorem se formulář s vyplněným Hledám nevešel o 33 px. Poznámky a Popis místa se nyní smějí zúžit na dva řádky, když se tím formulář vejde celý, a Poznámka k hledání je nižší. HER-160 zkouší i editor s aktivním hledáním.
+- Klávesa Tab se zastavovala na ploše velkého obrázku, kde není co ovládat. Teď zastaví jen na jejích tlačítkách.
+- V rozbaleném seznamu typů se zkracoval „Vícestránkový dokument“, protože pole typu je užší než v 1.5.0. Seznam je teď široký podle nejdelšího typu.
+
+**Testy:**
+
+- HER-160: 5 z 5, včetně uložení knihovnami 1.5.0. HER-12-REVIEW-FIX editor, HER-12-C, HER-13-01 a AR-06B GPS prošly také po opravách, HER-DETAIL jen před nimi (detail se neměnil).
+- AR-05A-03, AR-05B a AR-05C: 14 z 18. Případy, kterých se opravy týkají, prošly i po nich.
+- Pět selhání je na `main` stejných, se stejnou zprávou: AR-04B (ořez Seznam při 956 × 721 × 1,25), AR-05A-03 neobvyklé záznamy (neznámý typ) a neuložené změny (časový limit), AR-05B hromadné úpravy po restartu a AR-05C statistiky (text štítku Hledám). Větev je nezpůsobila.
+- Datové testy: 228 z 228. V prvním běhu souběžně s kopírováním médií selhal AR06A-PERF-R3 (dávkové přejmenování); samostatně prošel 4 ze 4 a v opakovaném úplném běhu také.
+
+**V kandidátovi na kopii katalogu a médií, skutečnou myší a klávesnicí:**
+
+- Přetažení z Průzkumníka na malý líc, malý rub i velký obrázek, dotaz před nahrazením, Vrátit a Odebrat; po vrácení všeho je stav „Beze změn“.
+- Průchod klávesou Tab v pořadí čtení a přepnutí strany Enterem.
+- Název místa, německý název a popis: uložení, nové otevření po restartu a hledání podle německého názvu a popisu. V souboru katalogu se změnila jen tato pole a `updatedAt`.
+- Starší záznam: po změně poznámky se v katalogu změnila jen poznámka a `updatedAt`, nová pole nepřibyla.
+- Okna 2322 × 1276 a 1280 × 800, skutečných 150 % DPI a skutečný vysoký kontrast Windows. Pohlednice, dopis a kniha (kniha jako neuložená změna typu, v katalogu žádná není).
+- Ostrý profil a jeho média zůstaly beze změny (srovnání velikostí a časů souborů před a po).
+
+### Neověřeno
+
+- Uložení přetaženého obrázku v kandidátovi; ověřuje ho jen test HER-12-C. Čtečka obrazovky.
+- Světlý režim v kandidátovi; ověřují ho jen testy.
+
+### Další krok
+
+Žádný povinný, viz Vydání 1.6.0.
+
+## Vydání 1.6.0 (28. 12. 2026)
+
+- Vzhled potvrdil a sloučení i vydání schválil Radim 28. 12. 2026. Vydání proti ověřenému kódu mění jen verze, CHANGELOG a dokumenty.
+- S verzí 1.6.0 znovu prošly HER-160 (5 z 5) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.

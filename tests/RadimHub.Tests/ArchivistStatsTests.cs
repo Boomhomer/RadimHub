@@ -85,7 +85,7 @@ internal static partial class ArchivistTests
         VerifyDrill("StatRow_WithoutGermanName", stats.WithoutGermanName, "Bez německého názvu");
         VerifyDrill("StatRow_WithoutTags", stats.WithoutTags, "Bez štítků");
         VerifyDrill("StatRow_WithoutCity", stats.WithoutCity, "Bez města");
-        VerifyDrill("StatRow_WithoutLocationLabel", stats.WithoutLocationLabel, "Bez popisu místa");
+        VerifyDrill("StatRow_WithoutLocationLabel", stats.WithoutLocationLabel, "Bez názvu místa");
         VerifyDrill("StatRow_WithoutCategory", stats.WithoutCategory, "Období: Neuvedeno");
         VerifyDrill("StatRow_City_brno", 2, "Město: Brno");
         VerifyDrill("StatRow_SingleCity", stats.SingleRecordCitiesCount, "Města s 1 záznamem");

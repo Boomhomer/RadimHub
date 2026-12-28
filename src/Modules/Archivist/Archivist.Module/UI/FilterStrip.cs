@@ -137,7 +137,7 @@ internal sealed class FilterStrip : FlowLayoutPanel
             ("back", "yes") => "Se zadní stranou", ("back", _) => "Bez zadní strany",
             ("wanted", "yes") => "Jen hledané", ("wanted", _) => "Bez hledaných",
             ("germanName", "yes") => "S německým názvem", ("germanName", _) => "Bez německého názvu",
-            ("locationLabel", "yes") => "S popisem místa", ("locationLabel", _) => "Bez popisu místa",
+            ("locationLabel", "yes") => "S názvem místa", ("locationLabel", _) => "Bez názvu místa",
             ("hasTags", "yes") => "Se štítky", ("hasTags", _) => "Bez štítků",
             ("tag", _) => "Štítek: " + (search?.TagLabels.TryGetValue(value, out var tagLabel) == true ? tagLabel : value),
             ("year", _) => YearLabel(value),

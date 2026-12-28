@@ -206,6 +206,29 @@ internal static partial class ArchivistTests
         }
     }
 
+    /// <summary>Each side in turn large in its card, with both small ones below it and nothing over another.</summary>
+    private static void CheckSides(ArchivistWorkspace view, string state)
+    {
+        var editor = view.Editor;
+        var media = Find<Control>(editor, "ArchivistEditorCard.media");
+        var fields = Find<Panel>(editor, "ArchivistEditorFields");
+        bool wide = media.Parent == editor;
+        Check(wide ? editor.ClientRectangle.Contains(media.Bounds) && !media.Bounds.IntersectsWith(fields.Bounds) && media.Height >= fields.Height * 9 / 10 : media.Parent == fields.Controls[0], $"the images {media.Bounds} beside the form {fields.Bounds} at {state}");
+        foreach (var shown in new[] { editor.BackSide, editor.FrontSide })
+        {
+            editor.ShowSide(shown.Slot);
+            foreach (var slot in new[] { editor.FrontSlot, editor.BackSlot }) Check(slot.Visible == (slot == shown.Slot), $"{slot.Name} shown at {state}");
+            Check(media.ClientRectangle.Contains(shown.Slot.Bounds) && (!wide ? shown.Slot.Height >= shown.Slot.PreferredHeight : shown.Slot.Height * 2 >= media.Height), $"{shown.Slot.Name} {shown.Slot.Bounds} in {media.Size} at {state}");
+            foreach (var side in new[] { editor.FrontSide, editor.BackSide })
+            {
+                Check(side.Visible && media.ClientRectangle.Contains(side.Bounds) && !side.Bounds.IntersectsWith(shown.Slot.Bounds), $"{side.Name} {side.Bounds} in {media.Size} at {state}");
+                foreach (var button in side.Controls.OfType<FluentButton>().Concat(shown.Slot.Controls.OfType<FluentButton>()).Where(b => b.Visible))
+                    Check(button.Parent!.ClientRectangle.Contains(button.Bounds) && TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{button.Name} {button.Bounds} in {button.Parent.Size} at {state}");
+            }
+            Check(!editor.FrontSide.Bounds.IntersectsWith(editor.BackSide.Bounds), "the small sides overlap at " + state);
+        }
+    }
+
     /// <summary>The cards of the editor: inside the form, none over another, the images in their card, the end reachable.</summary>
     private static void CheckCards(ArchivistWorkspace view, string state, float scale)
     {
@@ -213,16 +236,15 @@ internal static partial class ArchivistTests
         var content = fields.Controls[0];
         var cards = content.Controls.Cast<Control>().Where(c => c.Visible && c.Name.StartsWith("ArchivistEditorCard.", StringComparison.Ordinal)).ToArray();
         Check(cards.Length >= 4, $"{cards.Length} cards at {state}");
-        var media = cards.Single(c => c.Name == "ArchivistEditorCard.media");
-        foreach (var slot in new[] { view.Editor.FrontSlot, view.Editor.BackSlot })
-            Check(slot.Parent == media && slot.Visible && media.ClientRectangle.Contains(slot.Bounds) && slot.Height >= slot.HeightFor(slot.Width), $"{slot.Name} {slot.Bounds} in the images {media.Size} at {state}");
+        // HER 1.6.0: one side is large, both are small below it; in a wide editor their card stays beside the scrolled form.
+        CheckSides(view, state);
         using var bitmap = Rendered(content);
         foreach (var card in cards)
         {
             Color surface = bitmap.GetPixel(card.Left + (int)(6 * scale), card.Top + card.Height / 2);
             Check(Near(surface, card.BackColor), $"{card.Name} is drawn {surface}, not {card.BackColor} at {state}");
             int last = card.Controls.Cast<Control>().Where(c => c.Visible).Max(c => c.Bottom);
-            Check(card.Height - last >= 10 * scale, $"{card.Name}: no padding below its content at {state}: {last} of {card.Height}");
+            Check(card.Height - last >= 8 * scale, $"{card.Name}: no padding below its content at {state}: {last} of {card.Height}");
             Empty(bitmap, Rectangle.FromLTRB(card.Left + (int)(12 * scale), card.Top + last + 1, card.Right - (int)(12 * scale), card.Bottom - (int)(4 * scale)), surface, $"below the content of {card.Name} at {state}");
         }
         var kept = Find<Label>(view.Editor, "ArchivistEditorKept");

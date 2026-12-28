@@ -124,7 +124,9 @@ public sealed class CatalogEntry
         CountryLabel = string.Join(' ', country.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         CountryKey = CountryLabel.ToLowerInvariant();
         HasGermanName = LegacyContract.Trim(item.Text("germanName")).Length > 0;
-        LocationLabel = item.Raw["location"] is JsonObject loc ? string.Join(' ', LegacyContract.Trim(StrictJson.Text(loc["label"]) ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : "";
+        // The name of the place; with the German one only, that is the name.
+        LocationLabel = item.Raw["location"] is JsonObject loc ? new[] { "label", "germanLabel" }
+            .Select(f => string.Join(' ', LegacyContract.Trim(StrictJson.Text(loc[f]) ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).FirstOrDefault(t => t.Length > 0) ?? "" : "";
         LocationLabelKey = LocationLabel.ToLowerInvariant();
         YearNumber = CatalogSearch.YearOf(item.Text("year"));
         TagKeys = [.. item.Tags.Select(LegacyContract.Trim).Where(t => t.Length > 0).Select(t => t.ToLowerInvariant()).Distinct(StringComparer.Ordinal)];
@@ -142,7 +144,7 @@ public sealed class CatalogEntry
         foreach (string part in (string[])[item.Title is { } title && LegacyContract.Trim(title).Length > 0 ? title : "Bez názvu", city.Length > 0 ? city : "Bez města",
             item.Text("country"), item.Text("year"), item.Text("germanName"), string.Join(' ', item.Tags), item.Text("notes"), item.Text("wishlistNote"), item.Text("wishlistSourceUrl")]) text.Append(' ').Append(part);
         if (item.Raw["location"] is JsonObject location)
-            foreach (string field in (string[])["label", "city", "region", "countryCode"]) if (StrictJson.Text(location[field]) is { } value) text.Append(' ').Append(value.Trim());
+            foreach (string field in (string[])["label", "germanLabel", "description", "city", "region", "countryCode"]) if (StrictJson.Text(location[field]) is { } value) text.Append(' ').Append(value.Trim());
         if (item.Raw["documentDetails"] is JsonObject details)
             foreach (string field in (string[])["author", "publisher", "publicationPlace", "edition", "bindingOrFormat"]) if (StrictJson.Text(details[field]) is { } value) text.Append(' ').Append(value.Trim());
         DocumentSummaryBadge = RecordSchema.IsMultiPageType(item.DocumentType) ? DocumentStructure.Read(item).SummaryBadge : "";

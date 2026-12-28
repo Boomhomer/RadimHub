@@ -201,12 +201,7 @@ internal static partial class ArchivistTests
                     Application.DoEvents();
                     string state = $"{size} ×{scale} {theme}";
                     CheckForm(view, state, scale);
-                    foreach (var slot in new[] { view.Editor.FrontSlot, view.Editor.BackSlot })
-                    {
-                        Check(slot.Width >= 160 * scale && slot.Height >= slot.PreferredHeight, $"{slot.Name} too small at {state}: {slot.Size}");
-                        var pick = Find<FluentButton>(slot, slot.Name + ".pick");
-                        Check(pick.Visible && slot.ClientRectangle.Contains(pick.Bounds) && TextRenderer.MeasureText(pick.Text, pick.Font).Width <= pick.Width, $"{pick.Name} does not fit at {state}: {pick.Bounds} in {slot.ClientSize}");
-                    }
+                    CheckSides(view, state);
                     if (_screenshots != null && size.Width == 1280 && scale is 1f or 1.5f) Capture(session.Shell, $"her12-rv11-editor-{scale * 100:0}-{theme.ToString().ToLowerInvariant()}");
                 }
             session.Await(view.LeaveDraft());

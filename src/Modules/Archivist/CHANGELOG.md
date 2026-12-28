@@ -2,6 +2,18 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.6.0 – 2026-12-28
+
+Editace záznamu s velkým obrázkem a podrobnější údaje o místě. Formát katalogu ani záloh se nemění, starší záznamy zůstávají beze změny.
+
+- **Nové rozložení editoru:** vlevo velký ostrý obrázek vybrané strany s náhledy líce a rubu, vpravo formulář s poli širokými podle obsahu. Při posouvání formuláře zůstává obrázek na místě, v úzkém okně je nad formulářem.
+- **Práce s obrázky:** soubor jde přetáhnout na malý líc, malý rub i na velký obrázek. Strany se přepínají kliknutím nebo klávesou Enter.
+- **Město a místo zvlášť:** oddíl Místo má název, německý název a popis. Nová pole najde hledání a ukáže je detail záznamu; německý název místa jde měnit i hromadně.
+- **Navrhnout název** a tisk záznamu použijí německý název místa, když český chybí.
+- **Hledám:** poznámka a zdroj se ukážou až po zaškrtnutí, nebo když už jsou vyplněné.
+- Filtr a statistika „Bez popisu lokality“ se jmenují „Bez názvu místa“ a počítají i s německým názvem.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.5.0):** pole `location.germanLabel` a `location.description` v záznamu, hledání, návrhu názvu, hromadných úpravách a statistikách.
+
 ## 1.5.0 – 2026-12-25
 
 Nezávislá záloha galerie (`HER-142-01`) a plynulá navigace mezi záznamy v otevřeném prohlížeči (`Continuous Gallery Viewer`). Formát Backup V2 i starší R4 zálohy (`version: 1`) zůstávají plně zachované a obnovitelné.
