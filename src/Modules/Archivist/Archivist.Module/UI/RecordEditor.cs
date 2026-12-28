@@ -790,6 +790,17 @@ internal sealed class RecordEditor : Panel
         finally { _content.ResumeLayout(false); _arranging = false; }
         _hints.PerformLayout();
         _scroll.PerformLayout();
+        // The form is never wider than its room, but after another record or size both scroll bars may stay and hold each
+        // other: each one takes the room without which the other is not needed. The panel may not even know of the lower one,
+        // so what counts is the room it really has.
+        var room = _scroll.ClientSize;
+        if (room.Height < _scroll.Height || room.Width < _scroll.Width && _content.Height <= _scroll.Height)
+        {
+            var at = _scroll.AutoScrollPosition;
+            _scroll.AutoScroll = false;
+            _scroll.AutoScroll = true;
+            _scroll.AutoScrollPosition = new(0, -at.Y);
+        }
     }
 
     /// <summary>Puts every card and field in its place; returns the height of the form.</summary>

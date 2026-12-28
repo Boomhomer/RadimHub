@@ -150,6 +150,7 @@ internal static partial class ArchivistTests
                     var media = Find<Control>(editor, "ArchivistEditorCard.media");
                     CheckForm(view, state, 1);
                     CheckSides(view, state);
+                    Check(fields.ClientSize.Height == fields.Height, $"no scroll bar below the form at {state}: {fields.ClientSize} of {fields.Size}");
                     if (size.Width == 2322 && area.Width >= 2322 && area.Height >= 1276)
                     {
                         if (id == "P000001") Check(fields.DisplayRectangle.Height <= fields.ClientSize.Height, $"the whole postcard without scrolling at {state}: {fields.DisplayRectangle.Height} of {fields.ClientSize.Height}");
