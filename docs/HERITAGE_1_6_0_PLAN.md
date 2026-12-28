@@ -1,6 +1,6 @@
 # Heritage 1.6.0: editace záznamu a údaje o místě
 
-**Stav: schváleno 28. 12. 2026, nevydáno.** Radim vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo), požádal o český i německý název místa a o samostatný popis místa a schválil rozsah, testy i akceptaci. Schválil také výjimku ze Střídání agentů: Heritage 1.6.0 programuje cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-xsru71`. Agent na PC mezitím Heritage nemění. Výjimka končí sloučením. Sloučení a vydání schvaluje Radim zvlášť.
+**Stav: vydáno 28. 12. 2026 jako Heritage 1.6.0** a sloučeno do `main`, viz Vydání 1.6.0. Schváleno 28. 12. 2026. Radim vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo), požádal o český i německý název místa a o samostatný popis místa a schválil rozsah, testy i akceptaci. Schválil také výjimku ze Střídání agentů: Heritage 1.6.0 programuje cloudové vlákno projektu RadimHUB na větvi `claude/project-thread-xsru71`. Agent na PC mezitím Heritage nemění. Výjimka končí sloučením. Sloučení a vydání schvaluje Radim zvlášť.
 
 Ověřeno čtením kódu na `main` e88e313 (Heritage 1.5.0, `Archivist.Data` 1.4.0). Nic se nespouštělo.
 
@@ -75,13 +75,13 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Akceptace
 
-- [ ] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
-- [ ] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
-- [ ] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
-- [ ] Město a místo jsou oddělené. Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
-- [ ] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
-- [ ] Žádný text není oříznutý při 100 a 150 % DPI.
-- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+- [x] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
+- [x] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
+- [x] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
+- [x] Město a místo jsou oddělené. Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
+- [x] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
+- [x] Žádný text není oříznutý při 100 a 150 % DPI.
+- [x] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
 
@@ -91,7 +91,7 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Stav předání
 
-Bloky A a B jsou naprogramované na větvi `claude/project-thread-xsru71`. Kontrola na Windows proběhla 28. 12. 2026. Zbývá Radimovo potvrzení vzhledu a schválení sloučení a vydání. Verze a `CHANGELOG.md` se mění až při vydání.
+Bloky A a B jsou naprogramované na větvi `claude/project-thread-xsru71`. Kontrola na Windows proběhla 28. 12. 2026, Radim potom potvrdil vzhled a schválil sloučení a vydání.
 
 ### Ověřeno v cloudu (Linux, Wine, 28. 12. 2026)
 
@@ -137,4 +137,9 @@ Sestavení Release bez varování. Základ pro srovnání je `main` e88e313; nov
 
 ### Další krok
 
-Radim potvrdí vzhled v kandidátovi `artifacts/candidates/heritage/run-candidate.cmd` a rozhodne o sloučení a vydání. Git kandidáta nepřenáší, na jiném počítači je nutné nové sestavení.
+Žádný povinný, viz Vydání 1.6.0.
+
+## Vydání 1.6.0 (28. 12. 2026)
+
+- Vzhled potvrdil a sloučení i vydání schválil Radim 28. 12. 2026. Vydání proti ověřenému kódu mění jen verze, CHANGELOG a dokumenty.
+- S verzí 1.6.0 znovu prošly HER-160 (5 z 5) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.

@@ -17,7 +17,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Memoir | `Memoir` | 0.3.0 | Poznámkové bloky, stránky a barevné lístky |
 | Mastermind | `Mastermind` | 0.7.2 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
-| Heritage | `Archivist` | 1.5.0 | Katalog historických pohlednic a dokumentů |
+| Heritage | `Archivist` | 1.6.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 
@@ -75,7 +75,7 @@ disků, zapisuje pouze na místní pevný NTFS. [Vydání 1.0](docs/SINGULARITY_
 **Heritage** (dříve Archivist) katalogizuje pohlednice, fotografie a dokumenty včetně
 vícestránkových brožur, leporel a knih. Nabízí galerii, kolekce, seznam hledaných položek,
 statistiky, mapu a tisk. Původní obrázky zůstávají ve složce uživatele a zálohují
-se samostatně přímo v Heritage. [Plán a vydání 1.5](docs/HERITAGE_1_5_0_PLAN.md)
+se samostatně přímo v Heritage. [Plán a vydání 1.6](docs/HERITAGE_1_6_0_PLAN.md)
 
 **Scribe** převádí dávky PDF na obrázky JPEG, každou stránku zvlášť. Má vestavěný profil
 Energetické štítky (200 DPI, kvalita 90) a vlastní profily. Výsledky ukládá do nové složky
