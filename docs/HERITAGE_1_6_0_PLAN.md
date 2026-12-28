@@ -1,0 +1,92 @@
+# Heritage 1.6.0: editace záznamu a údaje o místě
+
+**Stav: návrh, čeká na schválení.** Radim 28. 12. 2026 vybral rozložení A (velký obrázek vlevo, úzký formulář vpravo) a požádal o český i německý název místa a o samostatný popis místa. Rozsah, testy a akceptace zatím schválené nejsou, nic není naprogramováno.
+
+Ověřeno čtením kódu na `main` e88e313 (Heritage 1.5.0, `Archivist.Data` 1.4.0). Nic se nespouštělo.
+
+## Záměr
+
+Radim popisuje naskenovanou pohlednici: čte z obrázku a vyplňuje údaje. Dnes jsou krátká pole přes půl okna, u některých je druhá polovina řádku prázdná, prázdný rub zabírá stejně místa jako líc a náhled je malý. I v okně 2322 × 1276 se musí posouvat. Nové rozložení dá obrázku co nejvíc místa a polím šířku podle obsahu.
+
+## Makety
+
+| Stav | Snímek |
+|---|---|
+| Velké okno, rub chybí | [png](design/heritage-160/velke-okno-tma.png) |
+| Zobrazený rub, vyplněno, světlý režim | [png](design/heritage-160/rub-svetlo.png) |
+| Okno 1280 × 800 | [png](design/heritage-160/male-okno-tma.png) |
+
+Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze sdílených Controls. Obrázky a údaje jsou vymyšlené.
+
+## Rozsah
+
+### A. Rozložení editoru
+
+1. **Vlevo velký obrázek** vybrané strany, pod ním náhledy líce a rubu. Kliknutí nebo klávesnice přepne stranu. Nahradit, Odebrat a Vrátit platí pro zobrazenou stranu.
+2. **Chybějící strana** je jen malé místo pro přetažení s tlačítkem Vybrat soubor. Přetáhnout soubor jde na oba náhledy i na velký obrázek; velký obrázek přijme soubor pro zobrazenou stranu.
+3. **Vpravo formulář** široký nejvýš 860 logických px: typ, kategorie, období a stav exempláře v jednom řádku, pak název, štítky a poznámky, oddíl Místo, pošta v jednom řádku, Hledám a součásti dokumentu.
+4. **Výška:** volné místo si rozdělí Poznámky a Popis místa. Když se formulář nevejde, posouvá se jen on, obrázek zůstává na místě.
+5. **Hledám:** poznámka a zdroj se ukážou po zaškrtnutí, nebo když už je v nich uložená hodnota.
+6. **Ostatní typy dokumentů** mají stejné rozložení. Jejich vlastní údaje jsou v oddílu Údaje dokumentu, krátká pole po dvou až třech v řádku. Stav exempláře je u všech typů v prvním řádku. Strany a panely se spravují jako dnes.
+7. **Úzké okno:** když se vedle formuláře (nejméně 560 logických px) nevejde obrázek široký aspoň 420, je obrázek nad formulářem a posouvá se celá stránka.
+8. **Ostrost:** náhled se dnes načítá s delší stranou 360 logických px. Velký obrázek se načte podle skutečné velikosti plochy, mimo UI vlákno, a při změně velikosti okna se zbytečně nenačítá znovu.
+
+### B. Údaje o místě
+
+| Pole | Uložení | Změna |
+|---|---|---|
+| Město | `city` | jen přesun do oddílu Místo |
+| Město německy | `germanName` | dnes „Německý název“, mění se jen popisek |
+| Země | `country` | jen přesun |
+| Název místa | `location.label` | dnes „Popis místa“, mění se jen popisek; uložené hodnoty zůstávají |
+| Název místa německy | `location.germanLabel` | **nové** |
+| Popis místa | `location.description` | **nové**, víceřádkový text |
+
+- Uložené hodnoty se samy nikam nepřesouvají, protože jazyk názvu nejde spolehlivě poznat.
+- **Navrhnout název** použije český název místa, a když je prázdný, německý.
+- **Hledání** najde i nová pole. **Detail záznamu** ukáže oba názvy i popis.
+- **Statistika a filtr** „Bez popisu lokality“ se přejmenují na „Bez názvu místa“. Místo s jediným, německým názvem se za chybějící nepočítá a ve statistice míst se uvede pod ním.
+- **Tisk záznamu** použije český název, a když chybí, německý. Štítky se nemění.
+- **Hromadné úpravy** dostanou Název místa německy. Popis místa ne, je pro každou pohlednici jiný.
+- Pole mají stejné typy jako dnes oddíl Místo: pohlednice a fotografie.
+- Nová pole se zapíšou, až když je uživatel vyplní. Starší záznamy se otevřením ani uložením jiného údaje nezmění.
+- **Export pro starou aplikaci 1.7.0** nová pole nezná. Ohlásí je jako ztrátu a zeptá se, stejně jako u dnešních neznámých údajů.
+
+## Technické řešení
+
+- Mění se `Archivist.Module/UI` (hlavně `RecordEditor`, `ImageDropSlot`, texty, detail, statistika, hromadné úpravy) a `Archivist.Data` (`RecordSchema`, hledání, návrh názvu, hromadné úpravy, statistika).
+- Verze formátu katalogu, Backup V2, záloha galerie, Shell a sdílené Controls se nemění. Kdyby to bylo nutné, práce se zastaví a vyžádá si souhlas.
+- Starší Heritage (1.5.0) nová pole neukáže. Že je při uložení zachová, ověří test.
+- Verze při vydání: Heritage 1.5.0 na 1.6.0, `Archivist.Data` 1.4.0 na 1.5.0.
+
+## Mimo rozsah
+
+Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznání textu, slovník názvů míst, automatický překlad, hromadný přesun starých hodnot do německého pole a změna detailu záznamu nad rámec nových polí. Nápady zůstávají pro backlog.
+
+## Testy
+
+- Dosavadní testy editoru, katalogu, hledání, statistik a zálohy Heritage. Testy, které ověřují rozmístění karet, se upraví na nové rozložení, ne oslabí.
+- Nové testy: přepnutí líc a rub, přetažení na náhled i velký obrázek, odebrání a vrácení strany, zachování rozepsaných změn; nová pole od uložení přes znovuotevření, hledání, detail a návrh názvu po hromadnou úpravu; záznam bez nových polí zůstane po uložení jiného údaje bez nich; záloha a obnova Backup V2 s novými poli.
+- Snímky ve světlém i tmavém režimu v 2322 × 1276, 1280 × 800 a v úzkém okně, k tomu 150 % DPI a vysoký kontrast; pohlednice, dopis a kniha.
+- Ručně na Windows: přetažení souboru myší, průchod klávesou Tab, uložení skutečného záznamu na kopii katalogu.
+- Plná regrese se vynechává, protože se mění jen jeden modul.
+
+## Akceptace
+
+- [ ] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
+- [ ] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
+- [ ] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
+- [ ] Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
+- [ ] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
+- [ ] Žádný text není oříznutý při 100 a 150 % DPI.
+- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+
+## Pořadí
+
+1. Blok A: rozložení editoru a snímky k potvrzení.
+2. Blok B: údaje o místě.
+3. Kontrola na Windows. Sloučení a vydání schvaluje Radim zvlášť.
+
+## Stav předání
+
+Zatím jen plán a makety.
