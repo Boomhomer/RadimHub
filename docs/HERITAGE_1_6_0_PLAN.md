@@ -143,3 +143,6 @@ Sestavení Release bez varování. Základ pro srovnání je `main` e88e313; nov
 
 - Vzhled potvrdil a sloučení i vydání schválil Radim 28. 12. 2026. Vydání proti ověřenému kódu mění jen verze, CHANGELOG a dokumenty.
 - S verzí 1.6.0 znovu prošly HER-160 (5 z 5) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 28. 12. 2026 sestavením z `main` (cd808ea), soubory jsou podle SHA-256 shodné s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Heritage hlásí verzi 1.6.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- **Úklid:** kandidát i kopie katalogu a médií jsou smazané. Zůstává `artifacts/her160/heritage-1.5.0`, kterou potřebuje HER-160-B.
+- **Další krok:** žádný povinný. Na jiném počítači je potřeba nové sestavení.
