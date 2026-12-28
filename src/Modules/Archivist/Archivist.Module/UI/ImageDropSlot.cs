@@ -33,6 +33,7 @@ internal sealed class ImageDropSlot : Control
         AccessibleName = caption + " – cíl pro přetažení obrázku";
         AccessibleRole = AccessibleRole.Grouping;
         AllowDrop = true;
+        TabStop = false; // only its buttons take the focus
         DoubleBuffered = true;
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
         _pick = new() { Name = Name + ".pick", Text = "Vybrat soubor…", AccessibleName = caption + ": vybrat soubor" };

@@ -100,7 +100,7 @@ internal sealed class RecordEditor : Panel
     private readonly Label _kept = new() { Name = "ArchivistEditorKept", AutoSize = false, UseMnemonic = false };
     private readonly ToolTip _tips = new();
     private DialogTheme _look = new(true);
-    private bool _loading, _arranging, _ready, _layoutDirty = true, _suppressArrange;
+    private bool _loading, _arranging, _ready, _layoutDirty = true, _suppressArrange, _settling;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool SuppressArrange
     {
@@ -163,6 +163,8 @@ internal sealed class RecordEditor : Panel
         _tips.SetToolTip(_save, "Uložit záznam (Ctrl+S nebo Ctrl+Enter)"); _tips.SetToolTip(_cancel, "Ukončit úpravu bez uložení (Esc)");
         _scroll.SizeChanged += (_, _) => { if (_scroll.Size != _lastArranged || _layoutDirty) { _layoutDirty = true; Arrange(); } };
         _scroll.HorizontalScroll.Enabled = false;
+        // The bars of a resized window come only after its layout.
+        _scroll.ClientSizeChanged += (_, _) => { if (!_settling && IsHandleCreated && _scroll.ClientSize.Height < _scroll.Height) BeginInvoke(SettleScrollBars); };
         _ready = true;
     }
 
@@ -783,24 +785,36 @@ internal sealed class RecordEditor : Panel
             int natural = ArrangeForm() - stretched.Sum(f => f.Extra);
             if (_wide && stretched.Length > 0)
             {
-                int extra = Math.Max(0, _scroll.Height - natural) / stretched.Length;
+                // Down to two lines each where that is enough to show the whole form; otherwise it scrolls and they keep their height.
+                int extra = (int)Math.Floor((double)(_scroll.Height - natural) / stretched.Length);
+                if (extra < -Px(10)) extra = 0;
                 if (stretched.Any(f => f.Extra != extra)) { foreach (var field in stretched) field.Extra = extra; ArrangeForm(); }
             }
         }
         finally { _content.ResumeLayout(false); _arranging = false; }
         _hints.PerformLayout();
         _scroll.PerformLayout();
-        // The form is never wider than its room, but after another record or size both scroll bars may stay and hold each
-        // other: each one takes the room without which the other is not needed. The panel may not even know of the lower one,
-        // so what counts is the room it really has.
+        SettleScrollBars();
+    }
+
+    /// <summary>
+    /// The form is never wider than its room, but after another record or size both scroll bars may stay and hold each other:
+    /// each one takes the room without which the other is not needed. The panel may not even know of the lower one, so what
+    /// counts is the room it really has.
+    /// </summary>
+    private void SettleScrollBars()
+    {
         var room = _scroll.ClientSize;
-        if (room.Height < _scroll.Height || room.Width < _scroll.Width && _content.Height <= _scroll.Height)
+        if (_settling || IsDisposed || Draft == null || room.Height >= _scroll.Height && (room.Width >= _scroll.Width || _content.Height > _scroll.Height)) return;
+        _settling = true;
+        try
         {
             var at = _scroll.AutoScrollPosition;
             _scroll.AutoScroll = false;
             _scroll.AutoScroll = true;
             _scroll.AutoScrollPosition = new(0, -at.Y);
         }
+        finally { _settling = false; }
     }
 
     /// <summary>Puts every card and field in its place; returns the height of the form.</summary>
@@ -829,7 +843,7 @@ internal sealed class RecordEditor : Panel
         Field? Shown(string path) => path == "documentType" ? _typeField : _fields.FirstOrDefault(f => f.Spec.Path == path && f.Shown);
         int High(Field field) => field.Spec.Kind switch
         {
-            FieldKind.LongText => Px(field.Spec.Path == "wishlistNote" ? 64 : field.Spec.Path is "notes" or PlaceText && _wide ? 60 : 104) + field.Extra,
+            FieldKind.LongText => Px(field.Spec.Path == "wishlistNote" ? 48 : field.Spec.Path is "notes" or PlaceText && _wide ? 60 : 104) + field.Extra,
             _ => field.Input is ComboBox ? field.Control.Height : Px(ControlTokens.Height)
         };
 
@@ -887,6 +901,8 @@ internal sealed class RecordEditor : Panel
             Field? category = Shown("category"), year = Shown("year"), state = Shown(Condition);
             int Needed(Field? field, bool all) => field?.Input is ComboBox box
                 ? (all ? box.Items.Cast<object>().Select(i => i.ToString() ?? "") : [box.Text]).Select(t => TextRenderer.MeasureText(t, Font).Width).DefaultIfEmpty(0).Max() + Px(44) : 0;
+            // The field is as wide as the chosen type, its open list as the longest one with the tick before it.
+            _type.DropDownWidth = Needed(_typeField, true) + Px(32);
             // One row when every value fits; the room that is left is divided equally.
             var first = new (Field? Field, int Width)[] { (_typeField, Needed(_typeField, false)), (category, Needed(category, true)), (year, Px(90)), (state, Needed(state, true)) }.Where(c => c.Field != null).ToArray();
             int left = full - (first.Length - 1) * space - first.Sum(c => c.Width);

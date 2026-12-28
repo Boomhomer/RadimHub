@@ -132,6 +132,9 @@ internal static partial class ArchivistTests
                     session.Shell.Location = area.Location;
                     session.Shell.Size = new(Math.Min(area.Width, size.Width), Math.Min(area.Height, size.Height));
                     session.Shell.SetTheme(theme);
+                    // A search in use has its own row above the editor, so the form has less height.
+                    view.Ask(view.Query with { Search = theme == HubTheme.Light ? "Vzorov" : "" });
+                    Answered(session);
                     view.Pick(id);
                     view.StartEdit();
                     var editor = view.Editor;
@@ -150,11 +153,23 @@ internal static partial class ArchivistTests
                     var media = Find<Control>(editor, "ArchivistEditorCard.media");
                     CheckForm(view, state, 1);
                     CheckSides(view, state);
+                    var types = Find<FluentComboBox>(editor, "ArchivistEditType");
+                    Check(types.Items.Cast<object>().All(t => TextRenderer.MeasureText(t.ToString(), types.Font).Width + 60 <= types.DropDownWidth), "a type is cut in the open list at " + state);
                     Check(fields.ClientSize.Height == fields.Height, $"no scroll bar below the form at {state}: {fields.ClientSize} of {fields.Size}");
                     if (size.Width == 2322 && area.Width >= 2322 && area.Height >= 1276)
                     {
                         if (id == "P000001") Check(fields.DisplayRectangle.Height <= fields.ClientSize.Height, $"the whole postcard without scrolling at {state}: {fields.DisplayRectangle.Height} of {fields.ClientSize.Height}");
                         Check(media.Width > fields.Width, $"the picture has the larger part at {state}: {media.Width} and {fields.Width}");
+                    }
+                    if (id == "P000001" && size.Width == 2322)
+                    {
+                        // The window made smaller and larger again while the record is edited.
+                        foreach (var other in new[] { new Size(1280, 800), session.Shell.MinimumSize, session.Shell.Size })
+                        {
+                            session.Shell.Size = other;
+                            Application.DoEvents();
+                            Check(fields.ClientSize.Height == fields.Height, $"no scroll bar below the form after the change to {other} at {state}: {fields.ClientSize} of {fields.Size}");
+                        }
                     }
                     if (media.Parent == editor)
                     {
