@@ -91,4 +91,22 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 
 ## Stav předání
 
-Programuje se na větvi `claude/project-thread-xsru71`. Průběžný stav je v tomto dokumentu na té větvi.
+Bloky A a B jsou naprogramované na větvi `claude/project-thread-xsru71`. Zbývá kontrola na Windows, Radimovo potvrzení vzhledu a schválení sloučení a vydání. Verze a `CHANGELOG.md` se mění až při vydání.
+
+### Ověřeno v cloudu (Linux, Wine, 28. 12. 2026)
+
+- **Nové testy HER-160, 5 z 5:** přepínání stran, přetažení na náhled i velký obrázek, odebrání a vrácení, zachování rozepsaných změn a ostrost; okna 2322 × 1276, 1280 × 800 a nejmenší okno pro pohlednici, dopis a knihu v obou režimech; nová pole od formuláře po hledání, detail, návrh názvu a hromadnou úpravu; Backup V2 a obnova; uložení záznamu knihovnou verze 1.5.0.
+- **Rozložení editoru ve 100, 125, 150 a 200 %** v obou režimech a třech oknech (HER-12-REVIEW-FIX, HER-12-C) prošlo. Ve cloudu bylo nutné vynechat kontrolu barvy vykreslené karty a vodorovného posuvníku, protože Wine je hlásí špatně i na dnešní verzi.
+- **Dosavadní testy Heritage:** z 20 vybraných selhalo v cloudu 7, a to stejně i na `main` 84f2f96. Dva z nich jsou výše uvedené testy rozložení, zbývá AR-04B (ořez), AR-05A-03 (neobvyklé záznamy a neuložené změny), AR-05B (hromadné úpravy po restartu) a AR-05C (statistiky). Tyto testy musí potvrdit Windows.
+- **Datové testy** (hledání, úpravy záznamu, hromadné úpravy, statistiky, záloha): 51 z 55. Zbylé 4 selhávají v cloudu stejně i na `main`.
+- Upravený očekávaný výsledek: počet polí pohlednice a fotografie (+2), text „Bez názvu místa“, testy rozložení podle nového uspořádání.
+
+Cloudová kopie měla kvůli Wine upravené přístupové kontroly složek, přejmenování přes otevřený soubor a pořizování snímků. Tyto úpravy v repozitáři nejsou.
+
+### Neověřeno
+
+- Skutečné přetažení myší, průchod klávesou Tab, vysoký kontrast, skutečné písmo a DPI Windows, skutečný katalog.
+
+### Další krok
+
+Kontrola na Windows na kopii katalogu. Test HER-160-B pro verzi 1.5.0 potřebuje knihovny Heritage 1.5.0 ve složce `artifacts/her160/heritage-1.5.0` nebo v proměnné `HERITAGE_150_DLLS`.

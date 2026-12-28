@@ -51,7 +51,9 @@ public static class RecordSchema
         [new("isPosted", FieldKind.TriState, "post"), new("sentDate", FieldKind.Date, "post"), new("hasStamp", FieldKind.Flag, "post"), new("isPostmarked", FieldKind.Flag, "post"), new("isFilled", FieldKind.Flag, "post")];
     /// <summary>The Wishlist of 1.7.0. The note and the source stay when the record is marked as acquired.</summary>
     private static readonly FieldSpec[] Wishlist = [new("wishlist", FieldKind.Flag, "wishlist"), new("wishlistNote", FieldKind.LongText, "wishlist"), new("wishlistSourceUrl", FieldKind.Text, "wishlist")];
-    private static readonly FieldSpec[] Location = [new(Place + "label", FieldKind.Text, "place")];
+    /// <summary>The place in the town, such as a building or a square: its name (HER 1.6.0 also the German one) and a text about it. 1.7.0 knows only the label.</summary>
+    private static readonly FieldSpec[] Location =
+        [new(Place + "label", FieldKind.Text, "place"), new(Place + "germanLabel", FieldKind.Text, "place"), new(Place + "description", FieldKind.LongText, "place")];
 
     /// <summary>HER-14-01/02: native Heritage 1.4.0 document types (extends LegacyContract.Types additively).</summary>
     public static readonly IReadOnlyList<string> NativeTypes =

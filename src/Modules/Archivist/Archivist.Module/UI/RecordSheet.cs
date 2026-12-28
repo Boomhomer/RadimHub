@@ -121,7 +121,7 @@ internal sealed class RecordSheet : Control
         string type = Use("", "Typ dokumentu") ?? CatalogText.Type(item);
         string id = Use("", "ID") ?? CatalogText.OneLine(item.Id);
         if (Value(Basic, "Název") == CatalogText.Title(item)) Use(Basic, "Název");
-        string? city = Use(Basic, "Město"), german = Use(Basic, "Německý název"), country = Use(Basic, "Země");
+        string? city = Use(Basic, "Město"), german = Use(Basic, "Město německy"), country = Use(Basic, "Země");
         string? code = Value(Place, "Země") is { Length: 2 } iso && iso.All(char.IsAsciiLetterUpper) ? Use(Place, "Země") : null;
         string? time = Use(Basic, "Rok / období") ?? Use(Basic, "Kategorie");
         if (Value(Basic, "Štítky") != null) Use(Basic, "Štítky");
@@ -171,6 +171,8 @@ internal sealed class RecordSheet : Control
         // Lokalita: the small map only with coordinates, and only from tiles already on the disk.
         var place = new List<FactBlock.Line>();
         void Row(string label, string? value) { if (value != null) place.Add(new(label, value)); }
+        Row("Název", Use(Place, "Název"));
+        Row("Německy", Use(Place, "Název německy"));
         Row("Popis", Use(Place, "Popis"));
         if (code == null) Row("Země", Use(Place, "Země"));
         Row("Místo", string.Join(" · ", new[] { Use(Place, "Město"), Use(Place, "Oblast") }.OfType<string>()) is { Length: > 0 } spot ? spot : null);

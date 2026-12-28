@@ -17,9 +17,9 @@ internal static partial class CatalogText
     private static readonly Dictionary<string, string> Types = Names("postcard=Pohlednice|correspondenceCard=Korespondenční lístek|photograph=Fotografie|invoice=Faktura|letter=Dopis|booklet=Brožura|accordionFold=Leporelo|book=Kniha|multipageDocument=Vícestránkový dokument");
     private static readonly Dictionary<string, string> Categories = Names("pre1945=Do roku 1945|communist=1945–1989|post1989=Po roce 1989|other=Ostatní");
     private static readonly Dictionary<string, string> Parts = Names("mainDocument=Hlavní dokument|envelope=Obálka|postalReceipt=Podací lístek|attachment=Příloha|insert=Vložený dokument|detailScan=Doplňkový scan|cover=Obálka / přebal|overviewScan=Celkový scan|endpapers=Předsádky");
-    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Německý název|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Hledám|wishlistNote=Poznámka k hledání|wishlistSourceUrl=Zdroj (webová adresa)");
+    private static readonly Dictionary<string, string> Basic = Names("title=Název|city=Město|germanName=Město německy|country=Země|year=Rok / období|category=Kategorie|tags=Štítky|notes=Poznámky|wishlist=Hledám|wishlistNote=Poznámka k hledání|wishlistSourceUrl=Zdroj (webová adresa)");
     private static readonly Dictionary<string, string> Post = Names("isPosted=Odesláno|sentDate=Datum odeslání|hasStamp=Známka|isPostmarked=Razítko|isFilled=Popsáno");
-    private static readonly Dictionary<string, string> Place = Names("label=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
+    private static readonly Dictionary<string, string> Place = Names("label=Název|germanLabel=Název německy|description=Popis|city=Město|region=Oblast|countryCode=Země|latitude=Zeměpisná šířka|longitude=Zeměpisná délka|accuracy=Přesnost");
     private static readonly Dictionary<string, string> Details = Names("sender=Odesílatel|recipient=Příjemce|sentFrom=Odesláno z|sentDate=Datum odeslání|messageText=Text|pageCount=Počet stran|envelopeIncluded=Obálka přiložena|backNote=Poznámka k rubu|" +
         "photographerOrStudio=Fotograf / ateliér|photoPlace=Místo fotografie|technique=Technika|originality=Původnost|sceneDescription=Popis scény|depictedPeople=Zobrazené osoby|" +
         "issuerCompany=Vystavující společnost|invoiceNumber=Číslo faktury|issueDate=Datum vystavení|dueDate=Datum splatnosti|currency=Měna|amountText=Částka|subject=Předmět|paymentStatus=Stav platby|companyStamp=Firemní razítko|companySignature=Podpis|" +
@@ -74,7 +74,7 @@ internal static partial class CatalogText
 
     /// <summary>The label of a field in the form; the same date exists twice, so the one of the document says so.</summary>
     public static string FieldName(string path) => path == "documentDetails.sentDate" ? "Datum odeslání podle dokumentu"
-        : path.Split('.') is [var parent, var field] ? Name(parent == "location" ? new(StringComparer.Ordinal) { ["label"] = "Popis místa" } : Details, field) : Name(Basic, path) is var name && name != path ? name : Name(Post, path);
+        : path.Split('.') is [var parent, var field] ? Name(parent == "location" ? new(StringComparer.Ordinal) { ["label"] = "Název místa", ["germanLabel"] = "Název místa německy", ["description"] = "Popis místa" } : Details, field) : Name(Basic, path) is var name && name != path ? name : Name(Post, path);
 
     public static string Choice(string path, string code) => path == "category" ? Category(code) : Choices.GetValueOrDefault($"{path.Split('.')[^1]}.{code}") ?? code;
 

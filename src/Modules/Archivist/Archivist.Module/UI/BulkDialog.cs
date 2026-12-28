@@ -34,7 +34,7 @@ internal sealed class BulkDialog : ArchivistDialog
         _fields.ColumnStyles.Add(new(SizeType.Absolute, 150)); _fields.ColumnStyles.Add(new(SizeType.Percent, 100));
         Choose("category", [.. CatalogText.PeriodCodes.Select(c => new Item(CatalogText.Category(c), c))]);
         Choose("documentType", [.. RecordSchema.Types.Select(t => new Item(CatalogText.TypeName(t), t))]);
-        foreach (string path in (string[])["city", "germanName", "country", "year", RecordSchema.Place + "label"]) Type(path, CatalogText.FieldName(path), "Beze změny");
+        foreach (string path in (string[])["city", "germanName", "country", "year", RecordSchema.Place + "label", RecordSchema.Place + "germanLabel"]) Type(path, CatalogText.FieldName(path), "Beze změny");
         _onlyEmpty = Switch("ArchivistBulkOnlyEmpty", "Jen do prázdných polí (netýká se období a typu)");
         Type("+", "Přidat štítky", "Oddělené čárkou");
         Type("-", "Odebrat štítky", "Přesně jak jsou zapsané, oddělené čárkou");
@@ -108,7 +108,7 @@ internal sealed class BulkDialog : ArchivistDialog
     private BulkEdit Read() => new()
     {
         Category = ((Item)_choices["category"].SelectedItem!).Value, Type = ((Item)_choices["documentType"].SelectedItem!).Value,
-        City = _texts["city"].Text, GermanName = _texts["germanName"].Text, Country = _texts["country"].Text, Year = _texts["year"].Text, Label = _texts[RecordSchema.Place + "label"].Text,
+        City = _texts["city"].Text, GermanName = _texts["germanName"].Text, Country = _texts["country"].Text, Year = _texts["year"].Text, Label = _texts[RecordSchema.Place + "label"].Text, GermanLabel = _texts[RecordSchema.Place + "germanLabel"].Text,
         OnlyEmpty = _onlyEmpty.Checked, AddTags = RecordDraft.SplitTags(_texts["+"].Text), RemoveTags = RecordDraft.SplitTags(_texts["-"].Text), Titles = _titles.Checked
     };
 

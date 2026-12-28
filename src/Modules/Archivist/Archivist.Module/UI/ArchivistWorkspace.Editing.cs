@@ -42,12 +42,12 @@ internal sealed partial class ArchivistWorkspace
             try { return (PickImageFiles ?? AskImages)(this, false)?.FirstOrDefault(); }
             finally { _dialog = false; }
         };
-        _editor.LoadPreview = async (path, relative, token) =>
+        _editor.LoadPreview = async (path, relative, edge, token) =>
         {
             string? folder = relative ? _catalog is { } open ? _store.MediaFolder(open.Name) : null : Path.GetDirectoryName(path);
             string file = relative ? path : Path.GetFileName(path);
             if (_imageService is not { } images) return null;
-            var decoded = await images.DecodeFileAsync(folder, file, LogicalToDeviceUnits(360), false, token);
+            var decoded = await images.DecodeFileAsync(folder, file, edge, true, token);
             if (!decoded.Succeeded) return null;
             using var stream = new MemoryStream(decoded.Bytes!);
             using var image = Image.FromStream(stream);

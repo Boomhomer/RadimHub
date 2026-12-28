@@ -35,6 +35,7 @@ internal static partial class ArchivistTests
         if (only == "HER-12-editor-perf") Ui("HER-12-editor-perf", HeritageEditorPerformance);
         if (only == "HER-DETAIL-perf") Ui("HER-DETAIL-perf", HeritageDetailPerformance);
         if (only == "HER-DETAIL-host-shots") Ui("HER-DETAIL-host-shots", HeritageDetailHostShots);
+        Heritage160Register(Ui);
         Ui("HER-14: multi-page documents, 4 new types, accordion panels, 120-page virtualized filmstrip, viewers, stats & compat", Heritage14MultiPageDocuments);
         Ui("HER-13-01/01B: WANTED card tinting, editor image removal, diagnostics empty binding cleanup", Heritage13WishlistAndCleanup);
         Ui("HER-13-02: R4 backup revision, Shell Backup V2 bridge, retention pinning, restore & compatibility", Heritage13MediaBackupRevision);

@@ -112,8 +112,8 @@ internal static partial class Program
         Check(strange.Type == "blueprint" && RecordSchema.For("blueprint").All(f => f.Group is "basic" or "wishlist"), "unknown type");
         strange.SetText("title", "x"); strange.SetType("letter"); strange.SetType("blueprint");
         Equal("title", string.Join(' ', strange.Changed), "the unknown type was replaced");
-        // Heritage 1.2.0 added the ISO-2 country field to each classic document type.
-        Equal("17 21 24 19 22", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
+        // Heritage 1.2.0 added the ISO-2 country field to each classic document type. Heritage 1.6.0 added the German name and the description of the place where a place has a name.
+        Equal("19 21 24 21 22", string.Join(' ', ((string[])["postcard", "correspondenceCard", "letter", "photograph", "invoice"]).Select(t => RecordSchema.For(t).Count)), "fields of the types");
     }
 
     private static void DraftUnusual()

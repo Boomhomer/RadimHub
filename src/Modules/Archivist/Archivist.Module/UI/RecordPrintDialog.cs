@@ -136,7 +136,7 @@ internal sealed class RecordPrintDialog : ArchivistDialog
         var location = item.Raw["location"] as System.Text.Json.Nodes.JsonObject;
         string Of(string name) => (StrictJson.Text(location?[name]) ?? "").Trim();
         string city = Of("city"), country = Of("countryCode");
-        string place = new[] { Of("label"), city.Length > 0 && country.Length > 0 ? $"{city}, {country}" : "", city, Of("region"), country }.FirstOrDefault(t => t.Length > 0) ?? "";
+        string place = new[] { Of("label"), Of("germanLabel"), city.Length > 0 && country.Length > 0 ? $"{city}, {country}" : "", city, Of("region"), country }.FirstOrDefault(t => t.Length > 0) ?? "";
         string year = item.Text("year").Trim();
         return [.. new[] { "ID: " + item.Id, item.Title.Trim(), place, year.Length > 0 ? "Rok: " + year : "" }.Where(t => t.Length > 0).Select(t => CatalogText.OneLine(t, 300))];
     }

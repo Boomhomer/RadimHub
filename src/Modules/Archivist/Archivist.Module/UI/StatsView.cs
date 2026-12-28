@@ -248,7 +248,7 @@ internal sealed class StatsView : Panel
             _look.Accent, s.WithGps > 0 ? q => q with { Gps = true } : null);
         AddBarRow(card, "StatRow_WithoutGps", "Bez souřadnic GPS", s.WithoutGps, total, total, pad, ref y, innerW,
             _look.Tokens.Muted, s.WithoutGps > 0 ? q => q with { Gps = false } : null);
-        AddBarRow(card, "StatRow_WithGermanName", "Německý název vyplněn", s.WithGermanName, total, total, pad, ref y, innerW,
+        AddBarRow(card, "StatRow_WithGermanName", "Německý název města vyplněn", s.WithGermanName, total, total, pad, ref y, innerW,
             _look.Accent, s.WithGermanName > 0 ? q => q with { GermanName = true } : null);
         AddBarRow(card, "StatRow_WithoutGermanName", "Chybí německý název", s.WithoutGermanName, total, total, pad, ref y, innerW,
             _look.Tokens.Muted, s.WithoutGermanName > 0 ? q => q with { GermanName = false } : null);
@@ -256,7 +256,7 @@ internal sealed class StatsView : Panel
             _look.Tokens.Muted, s.WithoutTags > 0 ? q => q with { HasTags = false } : null);
         AddBarRow(card, "StatRow_WithoutCity", "Bez města", s.WithoutCity, total, total, pad, ref y, innerW,
             _look.Tokens.Muted, s.WithoutCity > 0 ? q => q with { Cities = [""] } : null);
-        AddBarRow(card, "StatRow_WithoutLocationLabel", "Bez popisu lokality", s.WithoutLocationLabel, total, total, pad, ref y, innerW,
+        AddBarRow(card, "StatRow_WithoutLocationLabel", "Bez názvu místa", s.WithoutLocationLabel, total, total, pad, ref y, innerW,
             _look.Tokens.Muted, s.WithoutLocationLabel > 0 ? q => q with { LocationLabel = false } : null);
         AddBarRow(card, "StatRow_WithoutCategory", "Bez období", s.WithoutCategory, total, total, pad, ref y, innerW,
             _look.Tokens.Muted, s.WithoutCategory > 0 ? q => q with { Category = "" } : null);

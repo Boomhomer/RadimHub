@@ -13,6 +13,7 @@ public sealed record BulkEdit
     public string? Country { get; init; }
     public string? Year { get; init; }
     public string? Label { get; init; }
+    public string? GermanLabel { get; init; }
     /// <summary>The city, its German name, the country, the year and the place are written only where nothing is. As in 1.7.0 it does not concern the period and the type.</summary>
     public bool OnlyEmpty { get; init; }
     public IReadOnlyList<string> AddTags { get; init; } = [];
@@ -23,7 +24,7 @@ public sealed record BulkEdit
 
     internal IEnumerable<(string Path, string Value, bool Optional)> Values => new (string Path, string? Value, bool Optional)[]
     {
-        ("category", Category, false), ("documentType", Type, false), ("city", City, true), ("germanName", GermanName, true), ("country", Country, true), ("year", Year, true), (RecordSchema.Place + "label", Label, true)
+        ("category", Category, false), ("documentType", Type, false), ("city", City, true), ("germanName", GermanName, true), ("country", Country, true), ("year", Year, true), (RecordSchema.Place + "label", Label, true), (RecordSchema.Place + "germanLabel", GermanLabel, true)
     }.Where(v => !string.IsNullOrWhiteSpace(v.Value)).Select(v => (v.Path, v.Value!.Trim(), v.Optional));
 
     public bool IsEmpty => !Values.Any() && AddTags.Count == 0 && RemoveTags.Count == 0 && !Titles && Wanted == null;
@@ -123,6 +124,7 @@ public sealed class BulkPlan
 
         string city = Clean(draft.Text("city"));
         string place = Clean(draft.Text(RecordSchema.Place + "label"));
+        if (place.Length == 0) place = Clean(draft.Text(RecordSchema.Place + "germanLabel"));
         if (place.Length == 0 && draft.Type == "photograph") place = Clean(draft.Text(RecordSchema.Details + "photoPlace"));
         string country = Clean(draft.Text("country"));
 
