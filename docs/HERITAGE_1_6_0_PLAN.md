@@ -24,21 +24,23 @@ Makety určují rozložení a texty. Písmo, výšky prvků a barvy se berou ze 
 
 1. **Vlevo velký obrázek** vybrané strany, pod ním náhledy líce a rubu. Kliknutí nebo klávesnice přepne stranu. Nahradit, Odebrat a Vrátit platí pro zobrazenou stranu.
 2. **Chybějící strana** je jen malé místo pro přetažení s tlačítkem Vybrat soubor. Přetáhnout soubor jde na oba náhledy i na velký obrázek; velký obrázek přijme soubor pro zobrazenou stranu.
-3. **Vpravo formulář** široký nejvýš 860 logických px: typ, kategorie, období a stav exempláře v jednom řádku, pak název, štítky a poznámky, oddíl Místo, pošta v jednom řádku, Hledám a součásti dokumentu.
+3. **Vpravo formulář** široký nejvýš 860 logických px: typ, kategorie, období a stav exempláře v jednom řádku, pak název, město, štítky a poznámky, samostatný oddíl Místo, pošta v jednom řádku, Hledám a součásti dokumentu.
 4. **Výška:** volné místo si rozdělí Poznámky a Popis místa. Když se formulář nevejde, posouvá se jen on, obrázek zůstává na místě.
 5. **Hledám:** poznámka a zdroj se ukážou po zaškrtnutí, nebo když už je v nich uložená hodnota.
 6. **Ostatní typy dokumentů** mají stejné rozložení. Jejich vlastní údaje jsou v oddílu Údaje dokumentu, krátká pole po dvou až třech v řádku. Stav exempláře je u všech typů v prvním řádku. Strany a panely se spravují jako dnes.
 7. **Úzké okno:** když se vedle formuláře (nejméně 560 logických px) nevejde obrázek široký aspoň 420, je obrázek nad formulářem a posouvá se celá stránka.
 8. **Ostrost:** náhled se dnes načítá s delší stranou 360 logických px. Velký obrázek se načte podle skutečné velikosti plochy, mimo UI vlákno, a při změně velikosti okna se zbytečně nenačítá znovu.
 
-### B. Údaje o místě
+### B. Město a místo
+
+Město a místo jsou dvě různé věci (upřesnil Radim 28. 12. 2026). **Město** se vyplňuje v základních údajích. **Místo** je konkrétní budova, náměstí, ulice a podobně a má vlastní oddíl s názvem, německým názvem, popisem a polohou.
 
 | Pole | Uložení | Změna |
 |---|---|---|
-| Město | `city` | jen přesun do oddílu Místo |
+| Město | `city` | beze změny, základní údaje |
 | Město německy | `germanName` | dnes „Německý název“, mění se jen popisek |
-| Země | `country` | jen přesun |
-| Název místa | `location.label` | dnes „Popis místa“, mění se jen popisek; uložené hodnoty zůstávají |
+| Země | `country` | beze změny, základní údaje |
+| Název místa | `location.label` | dnes „Popis místa“, mění se popisek a přibude nápověda „budova, náměstí, ulice…“; uložené hodnoty zůstávají |
 | Název místa německy | `location.germanLabel` | **nové** |
 | Popis místa | `location.description` | **nové**, víceřádkový text |
 
@@ -76,7 +78,7 @@ Zoom a posouvání obrázku v editoru, otočení a úpravy obrázku, rozpoznán�
 - [ ] V okně 2322 × 1276 je při 100 % celý formulář pohlednice vidět bez posouvání, i s vyplněným Hledám.
 - [ ] Obrázek využívá volné místo vlevo, je ostrý a při posouvání formuláře zůstává vidět.
 - [ ] Všechny dnešní údaje a akce editoru jsou dostupné u všech typů dokumentů.
-- [ ] Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
+- [ ] Město a místo jsou oddělené. Místo má český název, německý název a popis; všechno se uloží, najde hledáním a ukáže v detailu.
 - [ ] Dosavadní záznamy, zálohy a hodnoty „Popis místa“ zůstaly beze změny.
 - [ ] Žádný text není oříznutý při 100 a 150 % DPI.
 - [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
