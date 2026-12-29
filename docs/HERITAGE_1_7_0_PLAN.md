@@ -10,6 +10,7 @@ Radim přetáhne do Heritage skeny a hned řekne, co jsou zač. Knihu, brožuru 
 
 - Přetažení do katalogu založí z každého obrázku pohlednici. Na nic se nezeptá.
 - Změna typu na leporelo nebo knihu změní jen typ. Uvnitř zůstane pohlednice se dvěma stranami, u leporela se počítají jako dva panely. Proto editor píše „Hlavní dokument: Pohlednice · 2 strany“.
+- Obrázek, ze kterého záznam vznikl, nepatří k žádné ze stran, proto okno Strany a panely píše „Bez skenu“. Když se potom u vícestránkového typu přidá první sken strany, přepíše odkaz na původní líc. Soubor na disku zůstane, záznam na něj ale přestane odkazovat. Zjištěno čtením kódu, nespuštěno; oprava patří do bloku 1.
 - Hromadně přidané snímky se připojí až za prázdné výchozí strany.
 - Okno Strany a panely ukládá každou akci hned, editor až tlačítkem Uložit. Okno má devět rovnocenných tlačítek a žádný začátek.
 - Obálka a příloha se přidávají v Součástech, strany v jiném okně.
@@ -71,7 +72,7 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 
 ## Testy
 
-- Nové: přetažení 1, 10 a 12 obrázků, smíšené přetažení, tři řazení leporela, zrušení bez nových souborů, chyba uprostřed ukládání, přesun, odebrání a vrácení stran, změna typu tam i zpět, starší záznam beze změny po otevření, záloha a obnova.
+- Nové: původní líc zůstane po přidání dalších stran první stranou, přetažení 1, 10 a 12 obrázků, smíšené přetažení, tři řazení leporela, zrušení bez nových souborů, chyba uprostřed ukládání, přesun, odebrání a vrácení stran, změna typu tam i zpět, starší záznam beze změny po otevření, záloha a obnova.
 - Dosavadní testy editoru, stran, katalogu a zálohy Heritage. Testy zrušeného okna se převedou na editor, neoslabí se.
 - Snímky ve světlém i tmavém režimu, 2322 × 1276 a 1280 × 800, 100 a 150 % DPI; jedna kniha se 100 stranami kvůli plynulosti pásu.
 - Ručně na Windows na kopii katalogu: přetažení myší z Průzkumníka, řazení v pásu, klávesnice.
