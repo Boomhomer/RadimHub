@@ -61,6 +61,9 @@ public static class RecordSchema
 
     public static IReadOnlyList<string> Types => NativeTypes;
 
+    /// <summary>1.7.0: the kinds of a multi-page document; their pages are always edited as pages, never as a front and a back.</summary>
+    public static readonly IReadOnlyList<string> MultiPageKinds = ["booklet", "accordionFold", "book", "multipageDocument"];
+
     /// <summary>True for document types that support ordered multi-page/panel structure.</summary>
     public static bool IsMultiPageType(string type) => type is "letter" or "invoice" or "booklet" or "accordionFold" or "book" or "multipageDocument";
 
@@ -471,6 +474,15 @@ public sealed class RecordDraft
         ChangeComponents(parts);
     }
 
+    /// <summary>1.7.0: takes the front, the back and the parts made of the pages of a document.</summary>
+    public void SetSides(IReadOnlyDictionary<string, JsonNode?> values)
+    {
+        foreach (var (name, value) in values)
+            if (_original.TryGetPropertyValue(name, out var before) && JsonNode.DeepEquals(before, value) || before == null && value == null) _changes.Remove(name);
+            else _changes[name] = value?.DeepClone();
+        Revision++;
+    }
+
     /// <summary>Takes back everything that was added here and not saved yet.</summary>
     public void UndoComponents() => Restore("components");
 
@@ -508,7 +520,7 @@ public sealed class RecordDraft
         record["id"] = id;
         record["createdAt"] = Time(now);
         Apply(record, now);
-        record["components"] = RecordSchema.DefaultComponents(Type);
+        if (!_changes.ContainsKey("components")) record["components"] = RecordSchema.DefaultComponents(Type);
         return record;
     }
 

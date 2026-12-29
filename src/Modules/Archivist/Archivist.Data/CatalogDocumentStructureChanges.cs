@@ -191,6 +191,7 @@ public sealed partial class NativeCatalog
     public void RemoveDocumentPage(string recordId, PageRef pageRef, DateTimeOffset now)
     {
         var record = Record(recordId);
+        AdoptSides(record);
         if (!TryResolvePageById(record, pageRef, out _, out var pages, out _, out int idx))
             throw new MigrationException("slotMissing", "Cílová strana už v záznamu není.");
         pages.RemoveAt(idx);
@@ -205,6 +206,7 @@ public sealed partial class NativeCatalog
     public void SetPageImageById(string recordId, PageRef pageRef, string relativePath, string fileName, string originalName, DateTimeOffset now)
     {
         var record = Record(recordId);
+        AdoptSides(record);
         if (!TryResolvePageById(record, pageRef, out _, out _, out var page, out _))
             throw new MigrationException("slotMissing", "Cílová strana už v záznamu není.");
         string normRel = relativePath.Replace('\\', '/').Trim();
@@ -224,6 +226,7 @@ public sealed partial class NativeCatalog
     public void ClearPageImageById(string recordId, PageRef pageRef, DateTimeOffset now)
     {
         var record = Record(recordId);
+        AdoptSides(record);
         if (!TryResolvePageById(record, pageRef, out _, out _, out var page, out _))
             throw new MigrationException("slotMissing", "Cílová strana už v záznamu není.");
         page.Remove("image");
@@ -240,6 +243,7 @@ public sealed partial class NativeCatalog
     public void SetCoverPage(string recordId, PageRef? pageRef, DateTimeOffset now)
     {
         var record = Record(recordId);
+        AdoptSides(record);
         if (pageRef is { } target)
         {
             if (!TryResolvePageById(record, target, out _, out _, out _, out _))
@@ -254,31 +258,15 @@ public sealed partial class NativeCatalog
         Touch(record, now);
     }
 
+    /// <summary>1.7.0: the front of a record made from one picture belongs to a page before another page may take its place.</summary>
+    private static void AdoptSides(JsonObject record)
+    {
+        if (RecordSchema.IsMultiPageType(StrictJson.Text(record["documentType"]) ?? "")) PageRecord.Adopt(record);
+    }
+
     private static void SyncCoverPreview(JsonObject record)
     {
-        string type = StrictJson.Text(record["documentType"]) ?? "";
-        if (!RecordSchema.IsMultiPageType(type)) return;
-        var overview = DocumentStructure.Read(new CatalogItem(record));
-        var cover = overview.CoverPage;
-        if (cover is { RelativePath.Length: > 0 })
-        {
-            record["imageFrontRelativePath"] = cover.RelativePath;
-            record["imageFrontFileName"] = cover.FileName.Length > 0 ? cover.FileName : Path.GetFileName(cover.RelativePath);
-            record["hasFrontImage"] = true;
-            // Mark that cover page as mirrored if it is the mainDocument cover so R3 doesn't flag a false shared-file conflict
-            if (TryResolvePageById(record, cover.Ref, out _, out _, out var pageObj, out _))
-            {
-                // Clear previous cover mirror flags on other pages first
-                if (record["components"] is JsonArray comps)
-                    foreach (var c in comps.OfType<JsonObject>())
-                        if (c["pages"] is JsonArray ps)
-                            foreach (var p in ps.OfType<JsonObject>())
-                                if (StrictJson.Text(p["legacyImageField"]) == "imageFront")
-                                    p.Remove("legacyImageField");
-                if (cover.IsMainDocument)
-                    pageObj["legacyImageField"] = "imageFront";
-            }
-        }
+        if (RecordSchema.IsMultiPageType(StrictJson.Text(record["documentType"]) ?? "")) PageRecord.Mirror(record);
     }
 
     private static void RenumberPageOrders(JsonArray pages)
