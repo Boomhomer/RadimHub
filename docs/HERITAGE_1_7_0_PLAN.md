@@ -41,6 +41,7 @@ Makety určují rozložení a texty. Obrázky a údaje jsou vymyšlené. Štítk
 1. Druh: Leporelo, Brožura, Kniha, Jiný.
 2. Obrázky se seřadí podle názvu souboru, 2 před 10. Pořadí jde změnit myší i klávesnicí a obrázek vynechat.
 3. Leporelo: líc a rub střídavě, nejdřív všechny líce a pak ruby, nebo jen líce. Pořadí rubů jde otočit. Náhled hned ukazuje výsledné panely.
+   Volba **Jen líce** je pro leporelo s nepotištěnými ruby (Radim takové má): panel má jen líc, prázdný rub se nikde neukazuje ani nepočítá jako chybějící sken. Rub jde k panelu přidat později.
 4. Brožura a kniha: první a poslední obrázek se nabídne jako obálka nebo desky, jde to vypnout.
 5. Vznikne jeden záznam přesně s přidanými stranami, bez prázdných. Potom se otevře editor.
 
@@ -81,6 +82,7 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 ## Akceptace
 
 - [ ] Leporelo z 12 skenů vznikne jedním přetažením jako jeden záznam se 6 panely ve správném pořadí.
+- [ ] Leporelo jen s líci nemá v pásu, prohlížeči ani počtech žádné prázdné ruby.
 - [ ] Deset pohlednic jde založit přetažením a jedním potvrzením.
 - [ ] V nové knize je bez nápovědy jasné, kam strany přetáhnout.
 - [ ] Strany jdou přidat, přesunout, nahradit a odebrat bez dalšího okna, Zrušit vše vrátí.
