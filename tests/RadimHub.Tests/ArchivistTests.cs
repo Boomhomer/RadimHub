@@ -36,6 +36,7 @@ internal static partial class ArchivistTests
         if (only == "HER-DETAIL-perf") Ui("HER-DETAIL-perf", HeritageDetailPerformance);
         if (only == "HER-DETAIL-host-shots") Ui("HER-DETAIL-host-shots", HeritageDetailHostShots);
         Heritage160Register(Ui);
+        Heritage170Register(Ui);
         Ui("HER-14: multi-page documents, 4 new types, accordion panels, 120-page virtualized filmstrip, viewers, stats & compat", Heritage14MultiPageDocuments);
         Ui("HER-13-01/01B: WANTED card tinting, editor image removal, diagnostics empty binding cleanup", Heritage13WishlistAndCleanup);
         Ui("HER-13-02: R4 backup revision, Shell Backup V2 bridge, retention pinning, restore & compatibility", Heritage13MediaBackupRevision);
@@ -779,7 +780,7 @@ internal static partial class ArchivistTests
 
     private static void CheckDialog(Form dialog, float scale)
     {
-        foreach (var box in All(dialog).OfType<FluentCheckBox>()) Check(TextRenderer.MeasureText(box.Text, box.Font).Width + 32 * scale <= box.Width, $"{box.Text} does not fit ×{scale}: {box.Width}");
+        foreach (var box in All(dialog).OfType<FluentCheckBox>().Where(b => b.Visible)) Check(TextRenderer.MeasureText(box.Text, box.Font).Width + 32 * scale <= box.Width, $"{box.Text} does not fit ×{scale}: {box.Width}");
         foreach (var control in All(dialog).Where(c => c is Label or FluentButton && c.Visible))
         {
             var bounds = dialog.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));

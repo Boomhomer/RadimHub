@@ -75,7 +75,7 @@ internal sealed partial class ArchivistWorkspace
         if (RecordSchema.IsMultiPageType(entry.Item.DocumentType) || DocumentStructure.Read(entry.Item).Pages.Count > 2)
         {
             menu.Add("ProfileMultiPageViewer", "Prohlížeč dokumentu…", () => _ = OpenMultiPageViewerAsync(entry.Id));
-            menu.Add("ProfileManagePages", "Strany a panely…", () => _ = OpenMultiPageEditorAsync(entry.Id));
+            menu.Add("ProfileManagePages", "Upravit strany", () => { if (!Blocked) StartEdit(); });
         }
         if (SourceOf(entry.Item) is { } link) menu.Add("ProfileSource", "Otevřít zdroj", () => Visit(link));
         menu.Add("ProfileLocation", "Poloha…", () => _ = EditGeoForRecordAsync(entry.Id, false));
@@ -92,21 +92,6 @@ internal sealed partial class ArchivistWorkspace
         var context = GalleryViewerContext.FromSelection(_selection.Results, entry);
         var overview = DocumentStructure.Read(entry.Item);
         using var dialog = new MultiPageViewerDialog(_look, overview, CatalogText.Title(entry.Item), open.Name, _store.MediaFolder(open.Name), _thumbs, _imageService, context);
-        Ask(dialog);
-    }
-
-    internal async Task OpenMultiPageEditorAsync(string recordId)
-    {
-        if (_editing && !await LeaveDraft()) return;
-        if (await Ready() is not { } open) return;
-        using var dialog = new MultiPageEditorDialog(_look, _store, () => _catalog, recordId, _store.MediaFolder(open.Name), _thumbs, _imageService,
-            async (opName, mutate) =>
-            {
-                if (_catalog == null) return false;
-                bool ok = await Change(_catalog, opName, "Ukládám strukturu dokumentu", opName.ToLowerInvariant(), mutate);
-                if (ok) { _thumbs?.ClearMemory(); _gallery.Invalidate(); RefreshRecordImages(); }
-                return ok;
-            });
         Ask(dialog);
     }
 

@@ -483,6 +483,8 @@ public sealed class RecordDraft
         Revision++;
     }
 
+    /// <summary>The front, the back and the parts as they are stored.</summary>
+    public void UndoSides() { foreach (string field in PageDraft.Fields) Restore(field); }
     /// <summary>Takes back everything that was added here and not saved yet.</summary>
     public void UndoComponents() => Restore("components");
 

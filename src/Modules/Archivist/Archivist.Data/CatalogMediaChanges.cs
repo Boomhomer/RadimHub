@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace RadimHub.Archivist;
 
 /// <summary>Specification for creating one new record from an image file.</summary>
-public sealed record NewImageRecordSpec(string Title, string RelativePath, string FileName, string OriginalName, string? PreferredId = null);
+public sealed record NewImageRecordSpec(string Title, string RelativePath, string FileName, string OriginalName, string? PreferredId = null, string? Type = null);
 
 /// <summary>
 /// Image binding mutations on <see cref="NativeCatalog"/>. Every mutation runs inside <see cref="CatalogStore.Commit"/>
@@ -118,6 +118,7 @@ public sealed partial class NativeCatalog
         {
             var draft = RecordDraft.New();
             if (!string.IsNullOrWhiteSpace(spec.Title)) draft.SetText("title", spec.Title.Trim());
+            if (spec.Type != null) draft.SetType(spec.Type);
             string id = !string.IsNullOrWhiteSpace(spec.PreferredId) && !CollectReservedIds(null).Contains(spec.PreferredId)
                 ? AddWithId(draft, spec.PreferredId, now)
                 : Add(draft, now, mediaFolder);

@@ -71,6 +71,17 @@ public sealed class PageArrangement
         _files.Insert(Math.Clamp(to, 0, _files.Count), file);
     }
 
+    /// <summary>What the names of the files have in common, as a first title of the document.</summary>
+    public static string TitleOf(IReadOnlyList<string> files)
+    {
+        string[] names = [.. files.Select(f => Path.GetFileNameWithoutExtension(f) ?? "")];
+        if (names.Length == 0) return "";
+        string common = names[0];
+        foreach (string name in names) { int same = 0; while (same < Math.Min(common.Length, name.Length) && char.ToUpperInvariant(common[same]) == char.ToUpperInvariant(name[same])) same++; common = common[..same]; }
+        if (names.Length > 1) common = common.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd(' ', '_', '-', '.', '(', '#');
+        return common.Trim().Length >= 3 ? common.Trim() : names[0].Trim();
+    }
+
     public void Leave(int index) { if (index >= 0 && index < _files.Count) _files.RemoveAt(index); }
 }
 
@@ -80,7 +91,8 @@ public sealed class PageArrangement
 /// </summary>
 public sealed class PageDraft
 {
-    internal static readonly string[] Fields =
+    /// <summary>The fields of a record that the pages own.</summary>
+    public static IReadOnlyList<string> Fields { get; } =
         ["components", "coverPageRef", "hasFrontImage", "hasBackImage", .. SideFields("imageFront"), .. SideFields("imageBack")];
     private static IEnumerable<string> SideFields(string side) => new[] { "", "Key", "ThumbKey", "RelativePath", "FileName", "OriginalName" }.Select(p => side + p);
     private static readonly string[] SideLabels = ["Obrazová strana", "Adresní strana", "Přední strana", "Zadní strana", "Líc", "Rub"];
@@ -89,10 +101,12 @@ public sealed class PageDraft
     private readonly JsonObject _start;
     private readonly Dictionary<PageRef, string> _files = [];
     private DocumentOverview? _view;
+    /// <summary>The document as each kind before it was changed only to another kind, so the way back loses no panels.</summary>
+    private readonly Dictionary<string, JsonObject> _kinds = new(StringComparer.Ordinal);
 
     private PageDraft(JsonObject record, bool repaired) => (_record, _start, Repaired) = (record, record.DeepClone().AsObject(), repaired);
 
-    /// <summary>What is stored did not fit the type, so the pages were put right here. It is written with the next save of the record.</summary>
+    /// <summary>What is stored did not fit the type, so the pages were put right here. A multi-page kind is written so with the next save, a letter only when its pages change.</summary>
     public bool Repaired { get; }
     public string Kind => StrictJson.Text(_record["documentType"]) ?? "";
     public bool IsAccordion => Kind == "accordionFold";
@@ -103,7 +117,33 @@ public sealed class PageDraft
     /// <summary>The new scans by their pages.</summary>
     public IReadOnlyDictionary<PageRef, string> Files => _files;
     public bool HasScan(DocumentPageView page) => page.HasScan || _files.ContainsKey(page.Ref);
-    internal JsonObject Record => _record;
+    /// <summary>The picture stored inside the catalogue, or null.</summary>
+    public string? Embedded(PageRef page) => Find(page) is { } found && StrictJson.Text(found.Page["image"]) is { } data && data.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? data : null;
+    /// <summary>The fields as they were stored before the pages were put right.</summary>
+    private JsonObject _stored = [];
+
+    /// <summary>What a save writes. A letter and an invoice keep a front and a back; while nobody touched those two pages, they stay exactly as stored.</summary>
+    internal JsonObject Written(Action<JsonObject> attach)
+    {
+        var record = _record.DeepClone().AsObject();
+        attach(record);
+        if (RecordSchema.MultiPageKinds.Contains(Kind)) { PageRecord.Mirror(record); return record; }
+        JsonObject[] now = [.. Pages(Main()).OfType<JsonObject>().Take(2)], start = [.. PageRecord.MainPages(_start).Take(2)];
+        bool same = now.Length == start.Length && StrictJson.Text(_stored["documentType"]) == Kind && JsonNode.DeepEquals(_record["coverPageRef"], _start["coverPageRef"])
+            && now.Zip(start).All(p => JsonNode.DeepEquals(p.First, p.Second) && !_files.ContainsKey(RefOf(p.First)));
+        if (!same) { PageRecord.Mirror(record); PageRecord.MirrorBack(record); return record; }
+        foreach (string name in Fields.Where(f => f != "components"))
+            if (_stored.TryGetPropertyValue(name, out var value)) record[name] = value?.DeepClone(); else record.Remove(name);
+        // Everything that putting right added to an untouched page goes away again.
+        foreach (var page in PageRecord.AllPages(record).ToArray())
+        {
+            var at = RefOf(page);
+            if (Node(_stored, at) is { } old && Node(_start, at) is { } then && Node(_record, at) is { } mine && JsonNode.DeepEquals(then, mine) && !_files.ContainsKey(at)) page.ReplaceWith(old.DeepClone());
+        }
+        return record;
+
+        static JsonObject? Node(JsonObject owner, PageRef at) => PageRecord.AllPages(owner).FirstOrDefault(p => p.Parent?.Parent is JsonObject part && StrictJson.Text(part["id"]) == at.ComponentId && StrictJson.Text(p["id"]) == at.PageId);
+    }
 
     // ---- Beginning --------------------------------------------------------------------------------------------------------
 
@@ -118,19 +158,41 @@ public sealed class PageDraft
     }
 
     /// <param name="value">Gives the present value of a field of the record.</param>
+    /// <param name="front">A file chosen for the front that is not saved yet, or the wish to unlink the stored one.</param>
     /// <returns>Null when the parts have an unusual form, which is only kept.</returns>
-    public static PageDraft? From(Func<string, JsonNode?> value, string id, string type)
+    public static PageDraft? From(Func<string, JsonNode?> value, string id, string type, (string? File, bool Unlink) front = default, (string? File, bool Unlink) back = default)
     {
         var record = new JsonObject { ["id"] = id, ["documentType"] = type };
         foreach (string name in Fields) if (value(name) is { } node) record[name] = node.DeepClone();
         if (record["components"] is not (null or JsonArray)) return null;
         if (record["components"] is JsonArray parts && parts.Any(p => p is not JsonObject part || part["pages"] is not (null or JsonArray) || part["pages"] is JsonArray pages && pages.Any(x => x is not JsonObject))) return null;
+        var stored = record.DeepClone().AsObject();
         if (record["components"] == null) record["components"] = new JsonArray();
         PutInOrder(record);
-        bool repaired = PageRecord.Adopt(record);
+        // A file that is not saved yet stands in its side until the side becomes a page.
+        const string Waiting = "\n";
+        bool changed = false;
+        foreach (var (side, file, unlink) in new[] { ("imageFront", front.File, front.Unlink), ("imageBack", back.File, back.Unlink) })
+        {
+            if (file == null && !unlink) continue;
+            PageRecord.DropSide(record, side);
+            if (file != null) (record[side + "FileName"], record[side + "RelativePath"]) = (Waiting + side, Waiting + side);
+            changed = true;
+        }
+        bool repaired = PageRecord.Adopt(record) || changed;
         repaired |= new PageDraft(record, false).Fit();
+        var files = new Dictionary<PageRef, string>();
+        if (changed)
+            foreach (var page in record["components"]!.AsArray().SelectMany(p => p!["pages"]!.AsArray()).OfType<JsonObject>())
+                if (StrictJson.Text(page["relativePath"]) is { } path && path.StartsWith(Waiting, StringComparison.Ordinal))
+                {
+                    files[RefOf(page)] = path.EndsWith("imageFront", StringComparison.Ordinal) ? front.File! : back.File!;
+                    PageRecord.ClearScan(page);
+                }
         PageRecord.Mirror(record);
-        return new PageDraft(record, repaired);
+        var draft = new PageDraft(record, repaired) { _stored = stored };
+        foreach (var (page, file) in files) draft._files[page] = file;
+        return draft;
     }
 
     /// <summary>A document without pages.</summary>
@@ -182,16 +244,21 @@ public sealed class PageDraft
     public void SetKind(string kind)
     {
         if (kind == Kind) return;
+        _kinds[Kind] = _record.DeepClone().AsObject();
+        if (_kinds.Remove(kind, out var known))
+        {
+            _record.Clear();
+            foreach (var (name, value) in known) _record[name] = value?.DeepClone();
+            _view = null; Revision++;
+            return;
+        }
         var auto = Automatic();
         string before = KindName(Kind);
         _record["documentType"] = kind;
-        if (RecordSchema.MultiPageKinds.Contains(kind))
-        {
-            Shape(Pages(Main()));
-            if (StrictJson.Text(Main()["label"]) == before) Main()["label"] = KindName(kind);
-        }
+        Shape(Pages(Main()));
+        if (StrictJson.Text(Main()["label"]) == before) Main()["label"] = KindName(kind);
         Relabel(auto);
-        Changed();
+        _view = null; Revision++;
     }
 
     /// <summary>Gives the pages the roles of the present kind.</summary>
@@ -304,6 +371,9 @@ public sealed class PageDraft
 
     /// <summary>True when the scan of the page differs from the stored one, so it can be returned.</summary>
     public bool ScanChanged(PageRef page) => _files.ContainsKey(page) || Find(page) is { } now && Stored(page) is { } then && !PageRecord.SameScan(now.Page, then);
+
+    /// <summary>The page has a stored scan to return to.</summary>
+    public bool HadScan(PageRef page) => Stored(page) is { } then && PageRecord.HasScan(then);
 
     public void ReturnScan(PageRef page)
     {
@@ -440,7 +510,7 @@ public sealed class PageDraft
 
     // ---- Inside ----------------------------------------------------------------------------------------------------------------
 
-    private void Changed() { _view = null; Revision++; }
+    private void Changed() { _view = null; Revision++; _kinds.Clear(); }
     private JsonArray Parts => _record["components"]!.AsArray();
     private JsonObject Main()
     {
@@ -542,9 +612,9 @@ internal static class PageRecord
     internal static bool SameScan(JsonObject a, JsonObject b) => Text(a, "relativePath") == Text(b, "relativePath") && Text(a, "image") == Text(b, "image");
     internal static void CopyScan(JsonObject from, JsonObject to) { foreach (var (name, _) in ScanFields) if (from[name] is { } value) to[name] = value.DeepClone(); }
 
-    private static JsonObject[] MainPages(JsonObject record) => [.. (record["components"] as JsonArray ?? []).OfType<JsonObject>()
+    internal static JsonObject[] MainPages(JsonObject record) => [.. (record["components"] as JsonArray ?? []).OfType<JsonObject>()
         .Where(p => StrictJson.Text(p["componentType"]) == "mainDocument").SelectMany(p => (p["pages"] as JsonArray ?? []).OfType<JsonObject>())];
-    private static IEnumerable<JsonObject> AllPages(JsonObject record) => (record["components"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(p => (p["pages"] as JsonArray ?? []).OfType<JsonObject>());
+    internal static IEnumerable<JsonObject> AllPages(JsonObject record) => (record["components"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(p => (p["pages"] as JsonArray ?? []).OfType<JsonObject>());
 
     /// <summary>
     /// A scan bound only to the front or the back of the record gets a page. Without it the first scan of another page would take
@@ -587,6 +657,15 @@ internal static class PageRecord
         return adopted;
     }
 
+    /// <summary>Takes the scan of a side away from the record and from the pages that show it.</summary>
+    internal static void DropSide(JsonObject record, string side)
+    {
+        string path = Text(record, side + "RelativePath"), embedded = Text(record, side);
+        foreach (var page in MainPages(record))
+            if (HasScan(page) && (path.Length > 0 && string.Equals(Text(page, "relativePath"), path, StringComparison.OrdinalIgnoreCase) || embedded.Length > 0 && Text(page, "image") == embedded)) ClearScan(page);
+        ClearSide(record, side, side == "imageFront" ? "hasFrontImage" : "hasBackImage");
+    }
+
     private static void ClearSide(JsonObject record, string side, string flag)
     {
         foreach (var (_, end) in ScanFields) record.Remove(side + end);
@@ -605,28 +684,51 @@ internal static class PageRecord
         record["hasFrontImage"] = true;
         if (cover.IsMainDocument) shown["legacyImageField"] = "imageFront";
     }
+
+    /// <summary>The back of a letter shows its second page.</summary>
+    internal static void MirrorBack(JsonObject record)
+    {
+        if (MainPages(record).Skip(1).FirstOrDefault() is not { } back || !HasScan(back) || back["legacyImageField"] != null) return;
+        foreach (var (name, end) in ScanFields)
+            if (back[name] is { } value) record["imageBack" + end] = value.DeepClone(); else record.Remove("imageBack" + end);
+        record["hasBackImage"] = true;
+        back["legacyImageField"] = "imageBack";
+    }
 }
 
 public sealed partial class NativeCatalog
 {
+    /// <summary>One new record with exactly the planned pages.</summary>
+    public string AddDocument(string id, string title, string type, IReadOnlyList<PlannedPage> plan, Func<string, string, MediaFileAttachment.AttachedFile> attach, DateTimeOffset now)
+    {
+        var draft = RecordDraft.New();
+        draft.SetText("title", title);
+        draft.SetType(type);
+        AddWithId(draft, id, now);
+        var pages = PageDraft.New(type);
+        pages.Add(plan);
+        WritePages(id, pages, attach, now);
+        return id;
+    }
+
     /// <summary>Writes the pages of a draft into the record, the new scans under stable names. Everything else in the record stays.</summary>
     /// <param name="attach">Gives the stored file for a chosen one and the name it should get.</param>
     public void WritePages(string recordId, PageDraft draft, Func<string, string, MediaFileAttachment.AttachedFile> attach, DateTimeOffset now)
     {
         var record = Record(recordId);
-        var pages = draft.Record.DeepClone().AsObject();
-        pages["id"] = recordId;
-        foreach (var (pageRef, file) in draft.Files)
+        var pages = draft.Written(made =>
         {
-            if (!TryResolvePageById(pages, pageRef, out _, out _, out var page, out _)) continue;
-            string key = $"{recordId}_{pageRef.ComponentId}_{pageRef.PageId}", type = Path.GetExtension(file).ToLowerInvariant();
-            var attached = attach(file, key + (type.Length > 0 ? type : ".jpg"));
-            PageRecord.ClearScan(page);
-            (page["relativePath"], page["fileName"], page["originalName"], page["imageKey"]) = (attached.RelativePath.Replace('\\', '/').Trim(), attached.FileName, attached.OriginalName, key);
-        }
-        PageRecord.Mirror(pages);
+            foreach (var (pageRef, file) in draft.Files)
+            {
+                if (!TryResolvePageById(made, pageRef, out _, out _, out var page, out _)) continue;
+                string key = $"{recordId}_{pageRef.ComponentId}_{pageRef.PageId}", type = Path.GetExtension(file).ToLowerInvariant();
+                var attached = attach(file, key + (type.Length > 0 ? type : ".jpg"));
+                PageRecord.ClearScan(page);
+                (page["relativePath"], page["fileName"], page["originalName"], page["imageKey"]) = (attached.RelativePath.Replace('\\', '/').Trim(), attached.FileName, attached.OriginalName, key);
+            }
+        });
         foreach (string name in PageDraft.Fields)
-            if (pages.TryGetPropertyValue(name, out var value)) record[name] = value?.DeepClone(); else record.Remove(name);
+            if (pages.TryGetPropertyValue(name, out var value)) record[name] = value?.DeepClone(); else if (record[name] != null) record.Remove(name); // a stored null stays
         Touch(record, now);
     }
 }

@@ -56,7 +56,7 @@ internal sealed class RecordEditor : Panel
         }
     }
 
-    private static readonly string[] CardNames = ["media", "basic", "document", "post", "place", "wishlist", "parts"];
+    private static readonly string[] CardNames = ["media", "basic", "page", "document", "post", "place", "wishlist", "parts"];
     private readonly Dictionary<string, EditorCard> _cards = CardNames.ToDictionary(n => n, n => new EditorCard(n), StringComparer.Ordinal);
     /// <summary>The surface of the cards, for the controls on them.</summary>
     internal static Color Surface(DialogTheme look) => SystemInformation.HighContrast ? SystemColors.Window : look.Tokens.Panel;
@@ -70,6 +70,7 @@ internal sealed class RecordEditor : Panel
     private readonly FluentButton _cancel = new() { Name = "ArchivistCancelEdit", Text = "Zrušit", Size = new(88, 34) };
     private readonly Label _typeLabel = new() { Text = "Typ dokumentu", AutoSize = false, UseMnemonic = false };
     private readonly FluentComboBox _type = new() { Name = "ArchivistEditType", AccessibleName = "Typ dokumentu", DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly FluentComboBox _kind = new() { Name = "ArchivistEditKind", AccessibleName = "Druh vícestránkového dokumentu", DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly List<Field> _fields = [];
     private readonly Dictionary<string, Label> _headings = new(StringComparer.Ordinal);
     private readonly Label _tagsLabel = new() { Text = "Štítky", AutoSize = false, UseMnemonic = false };
@@ -79,7 +80,6 @@ internal sealed class RecordEditor : Panel
     private readonly Label _partsHeading = new() { Text = "Součásti dokumentu", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     private readonly Label _parts = new() { Name = "ArchivistParts", AutoSize = false, UseMnemonic = false };
     private readonly FluentButton _addPart = new() { Name = "ArchivistAddPart", Text = "Přidat součást ▾", AccessibleName = "Přidat součást nebo stranu" };
-    private readonly FluentButton _managePages = new() { Name = "ArchivistManagePages", Text = "Strany a panely…", AccessibleName = "Spravovat strany a panely dokumentu", Visible = false };
     private readonly FluentButton _undoParts = new() { Name = "ArchivistUndoParts", Text = "Vrátit přidané" };
     private readonly Label _geoHeading = new() { Text = "Poloha a směr pohledu (GPS)", AutoSize = false, UseMnemonic = false };
     private readonly Label _geoSummary = new() { Name = "ArchivistEditorGeo", AutoSize = false, UseMnemonic = false };
@@ -88,7 +88,19 @@ internal sealed class RecordEditor : Panel
     private readonly FluentButton _clearLocation = new() { Name = "ArchivistClearLocation", Text = "Odebrat GPS" };
     private readonly ImageDropSlot _front = new("front", "Líc"), _back = new("back", "Rub");
     private readonly ImageSideButton _frontSide, _backSide;
-    private readonly Field _typeField;
+    private readonly PageStage _stage = new() { Visible = false };
+    private readonly Field _typeField, _kindField, _pageLabel, _pageRole, _pageState, _pageNote;
+    private readonly Label _pageHeading = new() { Text = "Vybraná strana", AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly Label _pageName = new() { Name = "ArchivistPageName", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
+    /// <summary>The pages of a document with pages; null when the record has only a front and a back.</summary>
+    private PageDraft? _pages;
+    /// <summary>What the type had before it was changed: the sides wait here unchanged for the way back, the pages likewise.</summary>
+    private bool _sidesWait;
+    private PageDraft? _pagesWait;
+    private (string?, bool, string?, bool) _waitedFor;
+    private (string?, bool, string?, bool) SidesNow => (_front.Pending, _front.PendingRemove, _back.Pending, _back.PendingRemove);
+    /// <summary>The kind offered first when the type becomes a multi-page document.</summary>
+    private string _lastKind = "";
     /// <summary>The note and the source of the Wishlist are shown: the record is on it, or something is written there.</summary>
     private bool _wishOpen;
     private bool _wide;
@@ -119,8 +131,31 @@ internal sealed class RecordEditor : Panel
         foreach (string name in CardNames) _content.Controls.Add(_cards[name]);
         _cards["basic"].Controls.AddRange([_typeLabel, _type]);
         _typeField = new(new("documentType", FieldKind.Choice, "basic"), _typeLabel, _type, _type, new Label()) { Shown = true };
+        _kindField = Own("documentKind", "Druh", _kind, "basic");
+        foreach (string kind in PageKinds) _kind.Items.Add(new Item(KindName(kind), kind));
+        FluentTextBox Text(string name, string spoken) => new() { Name = name, AccessibleName = spoken, MaxLength = 10_000 };
+        FluentComboBox Choice(string name, string spoken, params (string Value, string Text)[] items)
+        {
+            var box = new FluentComboBox { Name = name, AccessibleName = spoken, DropDownStyle = ComboBoxStyle.DropDownList };
+            box.Items.AddRange([.. items.Select(i => new Item(i.Text, i.Value))]);
+            return box;
+        }
+        var (label, role, state, note) = (Text("ArchivistPageLabel", "Popisek strany"), Choice("ArchivistPageRole", "Druh strany", ("page", "Strana"), ("cover", "Obálka"), ("board", "Desky"), ("overview", "Celkový scan"), ("detail", "Detail"), ("attachment", "Příloha")),
+            Choice("ArchivistPageState", "Stav strany", ("unspecified", "Neurčeno"), ("intact", "Bez vady"), ("damaged", "Poškozená"), ("missing", "V exempláři chybí"), ("unknown", "Není známo, zda je")), Text("ArchivistPageNote", "Poznámka ke straně"));
+        (_pageLabel, _pageRole, _pageState, _pageNote) = (Own("pageLabel", "Popisek", label, "page"), Own("pageRole", "Druh strany", role, "page"), Own("pageState", "Stav strany", state, "page"), Own("pageNote", "Poznámka ke straně", note, "page"));
+        label.TextChanged += (_, _) => PageTyped((p, page) => p.Update(page, label: label.Text));
+        note.TextChanged += (_, _) => PageTyped((p, page) => p.Update(page, note: note.Text));
+        role.SelectedIndexChanged += (_, _) => { if (role.SelectedItem is Item item) PageTyped((p, page) => p.Update(page, role: item.Value)); };
+        state.SelectedIndexChanged += (_, _) => { if (state.SelectedItem is Item item) PageTyped((p, page) => SetPageState(p, page, item.Value)); };
+        _cards["page"].Controls.AddRange([_pageHeading, _pageName]);
+        Field Own(string path, string name, Control input, string card)
+        {
+            var title = new Label { Text = name, AutoSize = false, UseMnemonic = false };
+            _cards[card].Controls.AddRange([title, input]);
+            return new(new(path, input is ComboBox ? FieldKind.Choice : FieldKind.Text, card), title, input, input, new Label());
+        }
         (_frontSide, _backSide) = (new(_front), new(_back));
-        _cards["media"].Controls.AddRange([_front, _back, _frontSide, _backSide]);
+        _cards["media"].Controls.AddRange([_front, _back, _frontSide, _backSide, _stage]);
         foreach (var side in Sides) side.Chosen += ShowSide;
         foreach (var slot in Slots)
         {
@@ -128,6 +163,12 @@ internal sealed class RecordEditor : Panel
             slot.PickAsked += s => { if (Refused() == false && PickImage?.Invoke() is { } file) Offer(s, file); };
             slot.Changed += () => { if (Draft != null) ShowStatus(null); };
         }
+        _stage.MayChange = () => Refused() == false;
+        _stage.PickFiles = several => Refused() != false ? null : several ? PickImages?.Invoke() : PickImage?.Invoke() is { } file ? [file] : null;
+        _stage.Ask = (heading, detail, answer) => ConfirmPage?.Invoke(heading, detail, answer) != false;
+        _stage.FilesAdded += AddPages;
+        _stage.SelectionMoved += ShowPage;
+        _stage.Changed += PagesTouched;
         foreach (var (group, title) in Groups)
         {
             var heading = new Label { Text = title, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
@@ -137,12 +178,13 @@ internal sealed class RecordEditor : Panel
             if (group == "basic") _cards[group].Controls.AddRange([_tagsLabel, _tags, _hints, _makeTitle]);
         }
         _cards["place"].Controls.AddRange([_geoHeading, _geoSummary, _editLocation, _editHeading, _clearLocation]);
-        _cards["parts"].Controls.AddRange([_partsHeading, _parts, _addPart, _managePages, _undoParts]);
+        _cards["parts"].Controls.AddRange([_partsHeading, _parts, _addPart, _undoParts]);
         _content.Controls.Add(_kept);
         _scroll.Controls.Add(_content);
         Controls.AddRange([_title, _subtitle, _scroll, _status, _cancel, _save]);
         PanelScroll.Attach(_scroll);
-        _type.SelectedIndexChanged += (_, _) => ChangeType();
+        _type.SelectedIndexChanged += (_, _) => { if (!_loading && _type.SelectedItem is Item item) ChangeType(item.Value == SeveralPages ? _lastKind : item.Value); };
+        _kind.SelectedIndexChanged += (_, _) => { if (!_loading && _kind.SelectedItem is Item item) ChangeType(item.Value); };
         _tags.Changed += () => { if (!_loading) Touched("tags"); };
         _tags.Resized += Arrange;
         _save.Click += (_, _) => SaveAsked?.Invoke();
@@ -151,8 +193,7 @@ internal sealed class RecordEditor : Panel
             _fields.First(f => f.Spec.Path == path).Input.KeyDown += (_, e) => { if (e.KeyData == Keys.Down && _hintsFor == path && _hints.Controls.Count > 0) { _hints.Controls[0].Focus(); e.Handled = e.SuppressKeyPress = true; } };
         _makeTitle.Click += (_, _) => SuggestTitle();
         _addPart.Click += (_, _) => { _partMenu?.Dispose(); _partMenu = BuildPartMenu(); _partMenu.Show(_addPart, new Point(0, _addPart.Height)); };
-        _managePages.Click += (_, _) => ManagePagesAsked?.Invoke();
-        _undoParts.Click += (_, _) => { Draft!.UndoComponents(); _partsAdded = false; ShowParts(); Arrange(); _addPart.Focus(); ShowStatus(null); };
+        _undoParts.Click += (_, _) => UndoParts();
         _editLocation.Click += (_, _) => LocationPickerAsked?.Invoke(false);
         _editHeading.Click += (_, _) => LocationPickerAsked?.Invoke(true);
         _clearLocation.Click += (_, _) => { if (Draft is { CanEditLocation: true }) { Draft.SetLocation(null, null); Draft.SetViewHeading(null, null, null); RefreshGeo(); } };
@@ -187,16 +228,31 @@ internal sealed class RecordEditor : Panel
     internal ImageDropSlot FrontSlot => _front;
     internal ImageDropSlot BackSlot => _back;
     /// <summary>The sides chosen in this edit. They are stored with the record only after it is saved.</summary>
-    public IReadOnlyList<(string Role, string File)> PendingImages => [.. Slots.Where(s => s.Pending != null).Select(s => (s.Role, s.Pending!))];
+    public IReadOnlyList<(string Role, string File)> PendingImages => [.. Slots.Where(s => _pages == null && s.Pending != null).Select(s => (s.Role, s.Pending!))];
     /// <summary>HER-13-01B: sides marked for unlinking on save (never deletes files on disk).</summary>
-    public IReadOnlyList<string> PendingRemovals => [.. Slots.Where(s => s.PendingRemove).Select(s => s.Role)];
+    public IReadOnlyList<string> PendingRemovals => [.. Slots.Where(s => _pages == null && s.PendingRemove).Select(s => s.Role)];
+    /// <summary>The pages that have to be written with the record, or null.</summary>
+    public PageDraft? PagesToSave => _pages is { } pages && (pages.IsDirty || pages.Repaired && RecordSchema.MultiPageKinds.Contains(pages.Kind) || Draft!.IsNew || Draft.IsDirty && !RecordSchema.MultiPageKinds.Contains(_storedType) && RecordSchema.MultiPageKinds.Contains(pages.Kind)) ? pages : null;
+    private string _storedType = "";
+    /// <summary>Grows with every change of the draft and of its pages.</summary>
+    public int Revision => (Draft?.Revision ?? 0) + (_pages?.Revision ?? 0);
+    internal PageDraft? Pages => _pages;
+    internal PageStage Stage => _stage;
     /// <summary>Why no image can be chosen now (no media folder), or null.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<string?>? ImageRefusal { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<string?>? PickImage { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Func<string, bool, int, CancellationToken, Task<Bitmap?>>? LoadPreview { get => _front.LoadPreview; set => _front.LoadPreview = _back.LoadPreview = value; }
+    public Func<string[]?>? PickImages { get; set; }
+    /// <summary>Lets the user check the order of several files (files, kind, whether the document has pages already); null adds nothing.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string[], string, bool, IReadOnlyList<PlannedPage>?>? ArrangePages { get; set; }
+    /// <summary>A question about a page (heading, detail, answer).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, string, string, bool>? ConfirmPage { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, bool, int, CancellationToken, Task<Bitmap?>>? LoadPreview { get => _front.LoadPreview; set => _front.LoadPreview = _back.LoadPreview = _stage.LoadPreview = value; }
 
     private bool? Refused()
     {
@@ -234,7 +290,6 @@ internal sealed class RecordEditor : Panel
 
     public event Action? SaveAsked;
     public event Action? CancelAsked;
-    public event Action? ManagePagesAsked;
     public event Action<bool>? LocationPickerAsked;
     /// <summary>Asks confirmation before overwriting an existing non-empty value (heading, detail, proposed).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -258,9 +313,9 @@ internal sealed class RecordEditor : Panel
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RecordDraft? Draft { get; private set; }
     /// <summary>Also a tag that is typed but not added yet is unfinished work.</summary>
-    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || _front.Pending != null || _back.Pending != null || _front.PendingRemove || _back.PendingRemove);
+    public bool IsDirty => Draft is { } draft && (draft.IsDirty || _tags.Pending || (_pages?.IsDirty ?? Slots.Any(s => s.Pending != null || s.PendingRemove)));
     public string StatusText => _status.Text;
-    public bool ListOpen => _type.DroppedDown || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
+    public bool ListOpen => _type.DroppedDown || _kind.DroppedDown || _pageRole.Input is ComboBox { DroppedDown: true } || _pageState.Input is ComboBox { DroppedDown: true } || _fields.Any(f => f.Input is ComboBox { DroppedDown: true });
 
     private Field Create(FieldSpec spec)
     {
@@ -332,20 +387,19 @@ internal sealed class RecordEditor : Panel
             _subtitle.Text = item == null ? "ID dostane až při uložení." : "ID " + CatalogText.OneLine(item.Id);
             if (_typeStandardCount == 0)
             {
-                foreach (string known170 in RecordSchema.Types) _type.Items.Add(new Item(CatalogText.TypeName(known170), known170));
+                foreach (string known170 in RecordSchema.Types.Where(t => !PageKinds.Contains(t))) _type.Items.Add(new Item(CatalogText.TypeName(known170), known170));
+                _type.Items.Add(new Item("Vícestránkový dokument", SeveralPages));
                 _typeStandardCount = _type.Items.Count;
             }
             while (_type.Items.Count > _typeStandardCount) _type.Items.RemoveAt(_type.Items.Count - 1);
-            string type = draft.Type;
-            int typeIndex = -1;
-            for (int i = 0; i < RecordSchema.Types.Count; i++) if (RecordSchema.Types[i] == type) { typeIndex = i; break; }
-            if (typeIndex < 0)
-            {
-                _type.Items.Add(new Item(type.Length == 0 ? "Neuveden" : $"Neznámý typ „{CatalogText.OneLine(type, 60)}“", type));
-                typeIndex = _type.Items.Count - 1;
-            }
-            _type.SelectedIndex = typeIndex;
-            _type.Enabled = draft.CanEdit("documentType");
+            string type = _storedType = draft.Type;
+            if (!RecordSchema.Types.Contains(type)) _type.Items.Add(new Item(type.Length == 0 ? "Neuveden" : $"Neznámý typ „{CatalogText.OneLine(type, 60)}“", type));
+            _sidesWait = false;
+            _pagesWait = null;
+            _lastKind = PageKinds.Contains(type) ? type : "multipageDocument";
+            _pages = PageDraft.Needed(type, Present()) ? PageDraft.From(draft.Value, draft.Id ?? "", type) : null;
+            ShowTypeChoice();
+            _type.Enabled = _kind.Enabled = draft.CanEdit("documentType");
             // RV-06: Only fill fields belonging to the active document type; hidden fields stay unmaterialized until ChangeType().
             var shown = RecordSchema.For(type).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
             foreach (var field in _fields)
@@ -365,6 +419,7 @@ internal sealed class RecordEditor : Panel
             _wishOpen = false;
             OpenWish();
             BeginImages(item);
+            BeginStage();
             ShowGeo();
             ShowParts();
         }
@@ -375,7 +430,7 @@ internal sealed class RecordEditor : Panel
         ShowStatus(null);
     }
 
-    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); foreach (var slot in Slots) slot.End(); }
+    public void End() { Draft = null; _tags.End(); ClearHints(); _partMenu?.Close(); foreach (var slot in Slots) slot.End(); _pages = _pagesWait = null; _stage.End(); }
 
     // ---- Places and parts -----------------------------------------------------------------------------------------------
 
@@ -520,9 +575,26 @@ internal sealed class RecordEditor : Panel
     internal ModuleMenu BuildPartMenu()
     {
         var menu = new ModuleMenu(_look);
+        if (_pages is { } pages)
+        {
+            foreach (string component in RecordSchema.ExtraComponents(Draft!.Type)) menu.Add("ArchivistAddPart." + component, RecordSchema.ComponentName(component), () => { _stage.Refreshed(pages.AddAttachment(component)); PagesTouched(); });
+            return menu;
+        }
         foreach (string component in RecordSchema.ExtraComponents(Draft!.Type)) menu.Add("ArchivistAddPart." + component, RecordSchema.ComponentName(component), () => Add(() => Draft.AddComponent(component)));
-        if (Draft.CanAddPage) { menu.Items.Add(new ToolStripSeparator()); menu.Add("ArchivistAddPage", "Strana hlavního dokumentu", () => Add(Draft.AddPage)); }
+        if (Draft.CanAddPage) { menu.Items.Add(new ToolStripSeparator()); menu.Add("ArchivistAddPage", "Další strana", AddPage); }
         return menu;
+
+        // From the third page on, a letter shows its pages like the other documents.
+        void AddPage()
+        {
+            if (Draft == null || PageDraft.From(Draft.Value, Draft.Id ?? "", Draft.Type, (_front.Pending, _front.PendingRemove), (_back.Pending, _back.PendingRemove)) is not { } made) return;
+            while (made.MainPages < 2) made.AddEmpty();
+            var added = made.AddEmpty();
+            (_pages, _partsAdded) = (made, true);
+            BeginStage();
+            _stage.Refreshed(added);
+            PagesTouched();
+        }
 
         void Add(Action change) { if (Draft == null) return; change(); _partsAdded = true; ShowParts(); Arrange(); ShowStatus(null); }
     }
@@ -530,16 +602,36 @@ internal sealed class RecordEditor : Panel
     private void ShowParts()
     {
         var draft = Draft!;
+        _partsHeading.Text = _pages != null ? "Přílohy" : "Součásti dokumentu";
+        _addPart.Text = _pages != null ? "Přidat přílohu ▾" : "Přidat součást ▾";
+        _addPart.AccessibleName = _pages != null ? "Přidat přílohu dokumentu" : "Přidat součást nebo stranu";
+        if (_pages is { } pages)
+        {
+            var added = pages.View.AttachmentPages.GroupBy(p => p.Ref.ComponentId).Select(g => CatalogText.OneLine(g.First().ComponentLabel, 60)).ToArray();
+            _parts.Text = added.Length == 0 ? "Obálka, vložený list nebo celkový sken. Zatím žádné." : string.Join(", ", added);
+            _addPart.Visible = RecordSchema.ExtraComponents(draft.Type).Count > 0;
+            _undoParts.Text = "Vrátit strany";
+            _undoParts.AccessibleName = "Vrátit všechny změny stran a příloh";
+            _undoParts.Visible = pages.IsDirty && !draft.IsNew;
+            return;
+        }
+        _undoParts.Text = "Vrátit přidané";
+        _undoParts.AccessibleName = "Vrátit přidané součásti";
         _parts.Text = draft.IsNew ? "Hlavní dokument se stranami podle typu vznikne při uložení. Další součásti přidáte potom."
             : draft.ComponentsUnusual ? "Součásti mají neobvyklou podobu a zůstanou beze změny."
             : draft.Components.Count == 0 ? "Záznam zatím nemá uložené žádné součásti."
             : string.Join("\n", draft.Components.Take(CatalogText.OtherFields).Select(CatalogText.Part).Select(p => $"{p.Type}: {p.Text}")) + (draft.Components.Count > CatalogText.OtherFields ? $"\n… a dalších {draft.Components.Count - CatalogText.OtherFields}" : "");
         _addPart.Visible = draft.CanAddComponents;
-        _managePages.Visible = !draft.IsNew && RecordSchema.IsMultiPageType(draft.Type);
         _undoParts.Visible = _partsAdded;
     }
 
-    public void FocusFirst() => _fields[0].Input.Focus();
+    /// <summary>In one column a document opens at its pages, not scrolled to the title below them.</summary>
+    public void FocusFirst()
+    {
+        if (_pages == null || !_scroll.Contains(_stage)) { _fields[0].Input.Focus(); return; }
+        _stage.FocusPages();
+        _scroll.AutoScrollPosition = Point.Empty;
+    }
 
     private void Fill(Field field)
     {
@@ -588,12 +680,179 @@ internal sealed class RecordEditor : Panel
     private void OpenWish() => _wishOpen = Draft is { } draft && (draft.Text("wishlistNote").Length > 0 || draft.Text("wishlistSourceUrl").Length > 0
         || _fields.First(f => f.Spec.Path == "wishlist").Input is CheckBox { CheckState: CheckState.Checked });
 
-    private void ChangeType()
+    // ---- The type and the pages (1.7.0) -------------------------------------------------------------------------------------
+
+    private const string SeveralPages = "\nseveral";
+    private static readonly string[] PageKinds = ["booklet", "accordionFold", "book", "multipageDocument"];
+    internal static string KindName(string kind) => kind == "multipageDocument" ? "Jiný" : CatalogText.TypeName(kind);
+
+    /// <summary>The front, the back and the parts as the draft has them now.</summary>
+    private System.Text.Json.Nodes.JsonObject Present()
     {
-        if (_loading || _type.SelectedItem is not Item item || Draft == null || Draft.Type == item.Value) return;
-        Draft.SetType(item.Value);
+        var record = new System.Text.Json.Nodes.JsonObject { ["id"] = Draft!.Id ?? "", ["documentType"] = Draft.Type };
+        foreach (string field in PageDraft.Fields) if (Draft.Value(field) is { } value) record[field] = value.DeepClone();
+        return record;
+    }
+
+    private void ShowTypeChoice()
+    {
+        string type = Draft!.Type;
+        bool several = PageKinds.Contains(type), loading = _loading;
+        _loading = true;
+        try
+        {
+            _type.SelectedIndex = _type.Items.Cast<Item>().ToList().FindIndex(i => i.Value == (several ? SeveralPages : type));
+            if (several) _kind.SelectedIndex = Array.IndexOf(PageKinds, type);
+        }
+        finally { _loading = loading; }
+        _kindField.Shown = _kind.Visible = _kindField.Label!.Visible = several;
+    }
+
+    private void ChangeType(string type)
+    {
+        if (_loading || Draft is not { } draft || draft.Type == type) return;
+        string before = draft.Type;
+        if (_pages is { } pages)
+        {
+            if (PageKinds.Contains(type)) pages.SetKind(type);
+            else if (pages.MainPages > 2 && type is "letter" or "invoice" && !_sidesWait) pages.SetKind(type);
+            else if (_sidesWait) _pages = null;
+            else if (pages.MainPages > 2)
+            {
+                ShowTypeChoice();
+                ShowStatus($"{CatalogText.TypeName(type)} má jen líc a rub, dokument má {CatalogText.Count(pages.MainPages, "stranu", "strany", "stran")}. Nejdřív přebytečné strany odeberte.", error: true);
+                return;
+            }
+            else
+            {
+                var (values, front, back) = pages.ToSides(type);
+                draft.SetSides(values);
+                _pagesWait = pages;
+                _pages = null;
+                draft.SetType(type);
+                BeginImages(new CatalogItem(Present()));
+                if (front != null) { _front.Accept(front); ShowSide(_front); }
+                if (back != null) _back.Accept(back);
+                _waitedFor = SidesNow;
+            }
+        }
+        else if (PageKinds.Contains(type))
+        {
+            if (_pagesWait is { } kept && _waitedFor == SidesNow)
+            {
+                draft.UndoSides();
+                _pages = kept;
+                _pagesWait = null;
+                kept.SetKind(type);
+            }
+            else if (PageDraft.From(draft.Value, draft.Id ?? "", type, (_front.Pending, _front.PendingRemove), (_back.Pending, _back.PendingRemove)) is { } made)
+            {
+                _pages = made;
+                _sidesWait = true;
+            }
+        }
+        if (_pages == null) _sidesWait = false;
+        draft.SetType(type);
+        if (PageKinds.Contains(type)) _lastKind = type;
+        ShowTypeChoice();
+        BeginStage();
         Touched("documentType");
         ShowType();
+    }
+
+    private void BeginStage()
+    {
+        bool pages = _pages != null;
+        _stage.Visible = pages;
+        foreach (var side in Sides) side.Visible = !pages;
+        if (pages) { foreach (var slot in Slots) slot.Visible = false; _stage.Begin(_pages!); }
+        else { _stage.End(); ShowSide(ShownSide); }
+        ShowPage();
+        ArrangeMedia();
+    }
+
+    /// <summary>A change made by the user in the pages: the sides from before are no way back any more.</summary>
+    private void PagesTouched()
+    {
+        _sidesWait = false;
+        ShowParts();
+        Arrange();
+        ShowStatus(null);
+    }
+
+    internal void AddPages(string[] files)
+    {
+        if (_pages is not { } pages || Refused() != false) return;
+        string[] images = [.. files.Where(ArchivistImageService.IsSupportedExtension)];
+        if (images.Length == 0) return;
+        bool more = pages.View.MainPages.Any(pages.HasScan);
+        var simple = new PageArrangement(images, pages.Kind) { Covers = false, Scans = images.Length == 1 ? PanelScans.FrontsOnly : PanelScans.Alternating };
+        if ((images.Length == 1 || ArrangePages == null ? simple.Plan() : ArrangePages(images, pages.Kind, more)) is not { Count: > 0 } plan || _pages != pages) return;
+        var first = pages.Add(plan);
+        _stage.Refreshed(first);
+        PagesTouched();
+    }
+
+    private void ShowPage()
+    {
+        var page = _pages == null ? null : _stage.Selected;
+        bool shown = page != null, before = _loading;
+        _loading = true;
+        try
+        {
+            foreach (var field in new[] { _pageLabel, _pageRole, _pageState, _pageNote }) field.Shown = shown;
+            if (page != null)
+            {
+                _pageRole.Shown = !(page.IsMainDocument && _pages!.IsAccordion);
+                _pageName.Text = CatalogText.OneLine(page.Label, 80);
+                _pageLabel.Input.Text = page.Label;
+                _pageNote.Input.Text = page.Note;
+                Choose(_pageRole, page.Role, page.Role);
+                Choose(_pageState, page.Existence switch { PageExistence.Missing => "missing", PageExistence.Unknown => "unknown", _ => page.Condition switch { PageCondition.Intact => "intact", PageCondition.Damaged => "damaged", _ => "unspecified" } }, "");
+            }
+        }
+        finally { _loading = before; }
+        if (_cards["page"].Visible != shown || _pageRole.Control.Visible != _pageRole.Shown) Arrange();
+
+        static void Choose(Field field, string value, string other)
+        {
+            var box = (ComboBox)field.Input;
+            if (field.StandardItems == 0) field.StandardItems = box.Items.Count;
+            while (box.Items.Count > field.StandardItems) box.Items.RemoveAt(box.Items.Count - 1);
+            int at = box.Items.Cast<Item>().ToList().FindIndex(i => i.Value == value);
+            if (at < 0) at = box.Items.Add(new Item($"Uloženo: {CatalogText.OneLine(other, 40)}", value));
+            box.SelectedIndex = at;
+        }
+    }
+
+    private static void SetPageState(PageDraft pages, PageRef page, string state) => pages.Update(page,
+        existence: state switch { "missing" => PageExistence.Missing, "unknown" => PageExistence.Unknown, _ => PageExistence.Present },
+        condition: state switch { "intact" => PageCondition.Intact, "damaged" => PageCondition.Damaged, "unspecified" => PageCondition.Unspecified, _ => null });
+
+    private void PageTyped(Action<PageDraft, PageRef> change)
+    {
+        if (_loading || _pages is not { } pages || _stage.Selected is not { } page) return;
+        change(pages, page.Ref);
+        _sidesWait = false;
+        _loading = true; // the fields keep the text as it is typed
+        try { _stage.SelectionMoved -= ShowPage; _stage.Refreshed(); } finally { _stage.SelectionMoved += ShowPage; _loading = false; }
+        _pageName.Text = CatalogText.OneLine(_stage.Selected?.Label ?? "", 80);
+        ShowStatus(null);
+    }
+
+    private void UndoParts()
+    {
+        Draft!.UndoComponents();
+        _partsAdded = false;
+        if (_pages is { } pages)
+        {
+            if (PageDraft.Needed(Draft.Type, Present())) { pages.Reset(); if (pages.Kind != Draft.Type) pages.SetKind(Draft.Type); _stage.Refreshed(); }
+            else { _pages = null; BeginStage(); }
+        }
+        ShowParts();
+        Arrange();
+        _addPart.Focus();
+        ShowStatus(null);
     }
 
     private void ShowType()
@@ -611,6 +870,7 @@ internal sealed class RecordEditor : Panel
         finally { _loading = false; }
         ShowGeo();
         ShowParts();
+        ShowPage();
         _layoutDirty = true;
         Arrange();
     }
@@ -738,6 +998,13 @@ internal sealed class RecordEditor : Panel
         if (!_ready) return;
         var card = _cards["media"];
         int pad = Px(CardPad), full = Math.Max(Px(80), card.Width - 2 * pad), at = Px(12), tab = 0;
+        if (_pages != null)
+        {
+            var room = new Rectangle(pad, at, full, _wide ? Math.Max(Px(120), card.Height - at - Px(8)) : _stage.HeightFor(full));
+            if (_stage.Bounds != room) _stage.Bounds = room;
+            if (!_wide) card.Height = _stage.Bottom + Px(10);
+            return;
+        }
         // The small pictures give way first when the window is low.
         int small = Px(card.Height >= Px(640) ? 122 : card.Height >= Px(440) ? 87 : 74);
         var sizes = Sides.Select(s => s.SizeFor(small)).ToArray();
@@ -840,7 +1107,7 @@ internal sealed class RecordEditor : Panel
             if (control.Bounds != r) control.Bounds = r;
             control.TabIndex = tab++;
         }
-        Field? Shown(string path) => path == "documentType" ? _typeField : _fields.FirstOrDefault(f => f.Spec.Path == path && f.Shown);
+        Field? Shown(string path) => path == "documentType" ? _typeField : path == "documentKind" ? _kindField.Shown ? _kindField : null : _fields.FirstOrDefault(f => f.Spec.Path == path && f.Shown);
         int High(Field field) => field.Spec.Kind switch
         {
             FieldKind.LongText => Px(field.Spec.Path == "wishlistNote" ? 48 : field.Spec.Path is "notes" or PlaceText && _wide ? 60 : 104) + field.Extra,
@@ -898,17 +1165,18 @@ internal sealed class RecordEditor : Panel
 
         int Basic(int y)
         {
-            Field? category = Shown("category"), year = Shown("year"), state = Shown(Condition);
+            Field? kind = Shown("documentKind"), category = Shown("category"), year = Shown("year"), state = Shown(Condition);
             int Needed(Field? field, bool all) => field?.Input is ComboBox box
                 ? (all ? box.Items.Cast<object>().Select(i => i.ToString() ?? "") : [box.Text]).Select(t => TextRenderer.MeasureText(t, Font).Width).DefaultIfEmpty(0).Max() + Px(44) : 0;
             // The field is as wide as the chosen type, its open list as the longest one with the tick before it.
             _type.DropDownWidth = Needed(_typeField, true) + Px(32);
             // One row when every value fits; the room that is left is divided equally.
-            var first = new (Field? Field, int Width)[] { (_typeField, Needed(_typeField, false)), (category, Needed(category, true)), (year, Px(90)), (state, Needed(state, true)) }.Where(c => c.Field != null).ToArray();
+            var first = new (Field? Field, int Width)[] { (_typeField, Needed(_typeField, false)), (kind, Needed(kind, true)), (category, Needed(category, true)), (year, Px(90)), (state, Needed(state, true)) }.Where(c => c.Field != null).ToArray();
             int left = full - (first.Length - 1) * space - first.Sum(c => c.Width);
             if (left >= 0) y = Line(y, [.. first.Select(c => (c.Field!, c.Width + left / first.Length))]);
+            else if (kind != null && full >= Px(320)) { y = Line(y, Share((_typeField, 1.3), (kind, 1))); y = full >= Px(400) ? Line(y, Share((category, 1.2), (year, .8), (state, 1.4))) : Line(Line(y, Share((category, 1), (year, 1))), (state!, full)); }
             else if (full >= Px(320)) { y = Line(y, Share((_typeField, 1), (category, 1))); y = Line(y, Share((year, 1), (state, 1))); }
-            else foreach (var field in new[] { _typeField, category, year, state }) if (field != null) y = Line(y, (field, full));
+            else foreach (var field in new[] { _typeField, kind, category, year, state }) if (field != null) y = Line(y, (field, full));
 
             var title = Shown("title")!;
             bool make = !title.Fixed;
@@ -974,6 +1242,14 @@ internal sealed class RecordEditor : Panel
             return full >= Px(400) ? Line(y, Share((note, 1.3), (source, 1))) : Line(Line(y, (note, full)), (source, full));
         }
 
+        // The selected page: its name, its state and a note. The panels of a fold need no kind.
+        int Page(int y)
+        {
+            Field? role = _pageRole.Shown ? _pageRole : null;
+            y = full >= Px(400) ? Line(y, Share((_pageLabel, 1.4), (role, 1), (_pageState, 1.2))) : Line(Line(y, (_pageLabel, full)), Share((role, 1), (_pageState, 1)));
+            return Line(y, (_pageNote, full));
+        }
+
         // The body of one card from its top; the short cards say what they are by their first field.
         int y = Px(4);
         void Card(string name, Label? heading, Func<int, int> body)
@@ -1001,6 +1277,15 @@ internal sealed class RecordEditor : Panel
             y = media.Bottom + gap;
         }
         Card("basic", null, Basic);
+        _cards["page"].Visible = _pageLabel.Shown;
+        if (_pageLabel.Shown)
+        {
+            _pageRole.Control.Visible = _pageRole.Label!.Visible = _pageRole.Shown;
+            Card("page", _pageHeading, Page);
+            int head = Long(_pageHeading);
+            _pageHeading.Width = head;
+            Text(_pageName, pad + head + Px(4), _pageHeading.Top, Math.Max(1, full - head - Px(4)), strong);
+        }
         if (document.Length > 0) Card("document", _headings["document"], at => Grid(document, at));
         Card("place", _headings["place"], Place);
         if (_cards["post"].Visible) Card("post", null, Post);
@@ -1009,7 +1294,7 @@ internal sealed class RecordEditor : Panel
         // The parts: one row when their text is short.
         var parts = _cards["parts"];
         parts.TabIndex = tab++;
-        (FluentButton, bool, int)[] tools = [(_addPart, _addPart.Visible, 148), (_managePages, _managePages.Visible, 152), (_undoParts, _undoParts.Visible, 122)];
+        (FluentButton, bool, int)[] tools = [(_addPart, _addPart.Visible, 148), (_undoParts, _undoParts.Visible, 122)];
         int wide = tools.Where(b => b.Item2).Sum(b => Px(b.Item3) + Px(8)), title = Long(_partsHeading), says = Long(_parts), end;
         if (!_parts.Text.Contains('\n') && title + Px(10) + says + Px(10) + wide <= full)
         {
@@ -1045,6 +1330,10 @@ internal sealed class RecordEditor : Panel
         _title.ForeColor = tokens.Text;
         _subtitle.ForeColor = _kept.ForeColor = tokens.Muted;
         foreach (var heading in _headings.Values) heading.ForeColor = look.Ink;
+        foreach (var field in new[] { _kindField, _pageLabel, _pageRole, _pageState, _pageNote }) { field.Label!.ForeColor = tokens.Muted; Paint(field.Control); }
+        _pageHeading.ForeColor = look.Ink;
+        _pageName.ForeColor = tokens.Muted;
+        _stage.ApplyTheme(look);
         _typeLabel.ForeColor = _tagsLabel.ForeColor = _geoHeading.ForeColor = tokens.Muted;
         _partsHeading.ForeColor = look.Ink;
         foreach (var slot in Slots) slot.ApplyTheme(look);
@@ -1053,7 +1342,7 @@ internal sealed class RecordEditor : Panel
         var surface = Surface(look);
         foreach (var card in _cards.Values) { card.BackColor = surface; card.Border = SystemInformation.HighContrast ? SystemColors.WindowText : tokens.Border; card.Invalidate(); }
         _hints.BackColor = surface;
-        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_managePages).Append(_undoParts)) look.Apply(button, surface);
+        foreach (var button in _hints.Controls.OfType<FluentButton>().Append(_makeTitle).Append(_editLocation).Append(_editHeading).Append(_clearLocation).Append(_addPart).Append(_undoParts)) look.Apply(button, surface);
         Paint(_type);
         foreach (var field in _fields)
         {
@@ -1078,7 +1367,7 @@ internal sealed class RecordEditor : Panel
 
     protected override void Dispose(bool disposing)
     {
-        Font[] fonts = [_title.Font, _partsHeading.Font, .. _headings.Values.Select(h => h.Font)];
+        Font[] fonts = [_title.Font, _partsHeading.Font, _pageHeading.Font, .. _headings.Values.Select(h => h.Font)];
         if (disposing) { _tips.Dispose(); _partMenu?.Dispose(); }
         base.Dispose(disposing);
         if (disposing) foreach (var font in fonts) font.Dispose();

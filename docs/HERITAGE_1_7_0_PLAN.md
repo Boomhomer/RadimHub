@@ -1,6 +1,6 @@
 # Heritage 1.7.0: import a úprava vícestránkových dokumentů
 
-**Stav: návrh ke schválení, 29. 12. 2026.** Nic není naprogramované. Zadání: Radim, 29. 12. 2026. Ověřeno čtením kódu na `main` 661fbd2 (Heritage 1.6.0), nic se nespouštělo.
+**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, čeká na kontrolu na Windows.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
 
 ## Záměr
 
@@ -95,3 +95,28 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 1. Blok 1: editor se stranami a výběr druhu (C).
 2. Blok 2: přetažení a založení (A, B).
 3. Kontrola na Windows. Sloučení a vydání schvaluje Radim zvlášť.
+
+## Stav předání
+
+**Hotové (bloky 1 a 2, celý nutný rozsah A až C):**
+
+- Po přetažení nebo výběru obrázků se otevře okno „Co přidáváte?“: samostatné dokumenty s druhem u každého obrázku, jeden vícestránkový dokument, nebo spojení označených obrázků. Před potvrzením se nic nekopíruje ani neukládá, všechny záznamy vzniknou jedním uložením.
+- Nový vícestránkový dokument: Leporelo, Brožura, Kniha, Jiný; líc a rub střídavě, nejdřív líce a pak ruby, jen líce; obálka a desky; pořadí myší i klávesami.
+- Editor: Typ dokumentu a Druh, pruh stran pod velkým obrázkem, karta Vybraná strana, Přílohy, velká plocha u dokumentu bez stran. Vše zapisuje až Uložit. Okno Strany a panely je zrušené.
+- První obrázek zůstává první stranou i po změně typu.
+- Dopis a faktura s více než dvěma stranami ukazují stejný pruh. Uložený líc a rub jim zůstává. Nedotčené strany se při uložení nemění.
+- Prohlížeč leporela bez rubů nenabízí stranu B.
+
+**Skutečné snímky (vymyšlená data):** [okno po přetažení](design/heritage-170/skutecne-1-co-pridavate.png), [nové leporelo](design/heritage-170/skutecne-2-novy-leporelo.png), [editor](design/heritage-170/skutecne-3-editor-leporela.png), [kniha bez stran](design/heritage-170/skutecne-4-prazdna-kniha.png). Čtverečky místo ikon a bílé posuvníky jsou vlastnost zkušebního prostředí.
+
+**Testy v cloudu, 29. 12. 2026.** Data na Linuxu, UI pod Wine v pomocné kopii s upravenými přístupovými kontrolami a přejmenováním souborů, které Wine neumí. Úpravy nejsou v repozitáři.
+
+- Prošlo: 7 datových testů HER-170, všechny testy HER-170 v UI (dotaz, založení, editor, změna typu, dopis, kniha se 100 stranami, vzhled, záloha a obnova). Dotaz, založení, strany v editoru a vzhled prošly i při 150 % DPI. Posun v pruhu 100 stran trvá asi 40 ms, uložení 100 nových stran asi 0,7 s.
+- Prošly dotčené starší testy: HER-14, HER-13-01, HER-12-1, HER-12-C (líc a rub v editoru, editor při 100–200 %), HER-160-A, HER-160-B (místa, záloha), HER-DETAIL (hodnoty, návrat), HER-UX-03, HER-UX-RV-01, AR-05A-03 (typy, nový záznam, chyby zápisu), AR-05A-FIX RV-01, RV-02 a RV-04, AR-05B části a strany, AR-06B GPS.
+- Selhává stejně i na `main`: HER-12-REVIEW-FIX editor (barva pod Wine), AR-05A-06 cesta od čistého profilu, AR-06A galerie (na konci zůstane otázka na neuložené změny).
+- Nelze ověřit zde: HER-160-B se starší verzí 1.5.0 (chybí její knihovna).
+- Převedené testy: HER-14 §7, AR-05B části a strany, HER-160-A okna, AR-06A a počet typů v AR-05A. Kontrolují totéž v novém ovládání. U AR-05B a HER-160-A se u dokumentu s pruhem stran kontroluje pruh místo dvojice líc a rub.
+
+**Neověřené:** skutečné přetažení z Průzkumníka, vysoký kontrast, skutečné ikony, starší testy ve Windows, plynulost s velkými skeny a kopie skutečného katalogu.
+
+**Další krok:** kontrola na Windows, pak Radimův souhlas se sloučením a vydáním. Verze, CHANGELOG, INDEX a ROADMAP se zatím nemění.

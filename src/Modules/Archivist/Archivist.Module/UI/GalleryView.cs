@@ -397,7 +397,7 @@ internal sealed class GalleryView : ScrollableControl
     protected override void OnLeave(EventArgs e) { base.OnLeave(e); CancelPendingClick(); }
 
     /// <summary>RV-11: while files are dragged over the gallery it says that they make new records, not a side of a record.</summary>
-    internal const string DropText = "Pustit sem = založit nové záznamy (jeden obrázek, jeden záznam). Líc nebo rub záznamu připojíte v editoru.";
+    internal const string DropText = "Pustit sem = založit nové záznamy. V dalším kroku určíte, zda jde o samostatné dokumenty, nebo o strany jednoho.";
     private bool _dropping;
     internal bool Dropping => _dropping;
 

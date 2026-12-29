@@ -129,7 +129,7 @@ internal static partial class ArchivistTests
         // The unknown type is offered as it is and nothing replaces it by itself.
         view.Pick("P000011"); view.StartEdit();
         var type = Find<FluentComboBox>(view, "ArchivistEditType");
-        Check(type.Text == "Neznámý typ „blueprint“" && type.Items.Count == 6 && !Input<Control>(session, "isPosted").Visible && Input<Control>(session, "title").Visible, "unknown type " + type.Text);
+        Check(type.Text == "Neznámý typ „blueprint“" && type.Items.Count == 7 && !Input<Control>(session, "isPosted").Visible && Input<Control>(session, "title").Visible, "unknown type " + type.Text);
         session.Await(view.LeaveDraft());
 
         // Shapes that the form cannot show faithfully are described and kept.

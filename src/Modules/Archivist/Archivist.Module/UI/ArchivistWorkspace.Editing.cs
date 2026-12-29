@@ -31,7 +31,6 @@ internal sealed partial class ArchivistWorkspace
         _delete.Click += (_, _) => _ = DeleteShown();
         _editor.SaveAsked += () => _ = SaveDraft();
         _editor.CancelAsked += () => _ = CancelEdit();
-        _editor.ManagePagesAsked += () => { if (_editor.Draft?.Id is { } id) _ = OpenMultiPageEditorAsync(id); };
         _editor.ConfirmOverwrite = (heading, detail, _) => Confirm(heading, heading, [detail], "Původní hodnotu lze po přepsání upravit ručně nebo vrátit zrušením úpravy.", "Přepsat", destructive: false);
         _gallery.KeyDown += (_, e) => { if (e.KeyData == Keys.Delete && !_editing) { e.Handled = e.SuppressKeyPress = true; _ = DeleteShown(); } };
         // RV-11: the sides of the edited record.
@@ -42,17 +41,40 @@ internal sealed partial class ArchivistWorkspace
             try { return (PickImageFiles ?? AskImages)(this, false)?.FirstOrDefault(); }
             finally { _dialog = false; }
         };
-        _editor.LoadPreview = async (path, relative, edge, token) =>
+        _editor.LoadPreview = LoadPictureAsync;
+        // 1.7.0: the pages of a document.
+        _editor.PickImages = () => PickFiles();
+        _editor.ConfirmPage = (heading, detail, answer) => Confirm(answer + " stranu", heading, [detail], "Změna se zapíše až s uložením záznamu.", answer, destructive: false);
+        _editor.ArrangePages = (files, kind, more) =>
         {
-            string? folder = relative ? _catalog is { } open ? _store.MediaFolder(open.Name) : null : Path.GetDirectoryName(path);
-            string file = relative ? path : Path.GetFileName(path);
-            if (_imageService is not { } images) return null;
-            var decoded = await images.DecodeFileAsync(folder, file, edge, true, token);
-            if (!decoded.Succeeded) return null;
-            using var stream = new MemoryStream(decoded.Bytes!);
-            using var image = Image.FromStream(stream);
-            return new Bitmap(image);
+            using var dialog = new NewPagesDialog(_look, files, LoadPictureAsync, kind, more);
+            return Ask(dialog) == DialogResult.OK ? dialog.Plan : null;
         };
+        _editor.Stage.Thumbnail = (path, embedded) =>
+        {
+            if (_thumbs == null || _catalog is not { } open) return (null, false);
+            var (picture, _, loading) = _thumbs.GetOrRequest(open.Name, _galleryFolder ??= _store.MediaFolder(open.Name), path, embedded, ThumbnailCache.GalleryEdge);
+            return (picture, loading);
+        };
+    }
+
+    private string[]? PickFiles()
+    {
+        _dialog = true;
+        try { return (PickImageFiles ?? AskImages)(this, true); }
+        finally { _dialog = false; }
+    }
+
+    private async Task<Bitmap?> LoadPictureAsync(string path, bool relative, int edge, CancellationToken token)
+    {
+        string? folder = relative ? _catalog is { } open ? _store.MediaFolder(open.Name) : null : Path.GetDirectoryName(path);
+        string file = relative ? path : Path.GetFileName(path);
+        if (_imageService is not { } images) return null;
+        var decoded = await images.DecodeFileAsync(folder, file, edge, true, token);
+        if (!decoded.Succeeded) return null;
+        using var stream = new MemoryStream(decoded.Bytes!);
+        using var image = Image.FromStream(stream);
+        return new Bitmap(image);
     }
 
     private bool EditingKey(Keys key)
@@ -238,8 +260,10 @@ internal sealed partial class ArchivistWorkspace
         var draft = _editor.Draft!;
         var images = _editor.PendingImages;
         var removals = _editor.PendingRemovals;
-        if (!draft.IsDirty && images.Count == 0 && removals.Count == 0) { _editor.ShowStatus(null); return false; } // an added tag that was already there
-        if (!draft.IsDirty && !draft.IsNew)
+        var pages = _editor.PagesToSave;
+        if (!_editor.IsDirty) { _editor.ShowStatus(null); return false; } // an added tag that was already there
+        if (pages is { Files.Count: > 0 } && _editor.ImageRefusal?.Invoke() is { } refusal) { _editor.ShowStatus(refusal, error: true); return false; }
+        if (!draft.IsDirty && !draft.IsNew && pages == null)
         {
             // RV-11 / HER-13-01B: only the images change; the record stays as it is.
             string kept = draft.Id!;
@@ -252,11 +276,19 @@ internal sealed partial class ArchivistWorkspace
         _savedId = null;
         _editor.Lock(true);
         _editor.ShowStatus("Ukládám…");
-        string? mediaFolder = draft.IsNew ? _store.MediaFolder(open.Name) : null;
+        string? mediaFolder = draft.IsNew || pages != null ? _store.MediaFolder(open.Name) : null;
+        int revision = _editor.Revision;
+        var copies = new ImageCopies(mediaFolder);
         bool saved = await Run("Uložení záznamu", "Ukládám záznam", (token, _) =>
         {
             string id = draft.Id ?? "";
-            var written = _store.Commit(open, c => { if (draft.IsNew) id = c.Add(draft, DateTimeOffset.UtcNow, mediaFolder); else c.Edit(draft, DateTimeOffset.UtcNow); }, token);
+            var written = _store.Commit(open, c =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (draft.IsNew) id = c.Add(draft, now, mediaFolder); else if (draft.IsDirty) c.Edit(draft, now);
+                // The pages and their scans belong to the same save, so the record is never stored with a half of them.
+                if (pages != null) c.WritePages(id, pages, copies.Attach, now);
+            }, token);
             return (Loaded: PrepareWritten(written, query), Id: id);
         }, done =>
         {
@@ -273,11 +305,13 @@ internal sealed partial class ArchivistWorkspace
             bool attached = images.Count == 0 || await AttachSidesAsync(savedId, images);
             return cleared && attached;
         }
+        if (saved && pages is { Files.Count: > 0 }) _thumbs?.ClearMemory();
+        if (!saved && _outcome == Outcome.NotSaved) copies.Undo();
         if (saved || IsDisposed) return saved;
         _editor.Lock(false);
         // The draft is on the disk and only its display failed. Kept open it would offer to be saved once more.
-        if (_outcome == Outcome.Saved || _outcome == Outcome.SavedBefore && _unsure == (draft, draft.Revision)) { CloseEditor(); return true; }
-        if (_outcome == Outcome.Uncertain) _unsure = (draft, draft.Revision);
+        if (_outcome == Outcome.Saved || _outcome == Outcome.SavedBefore && _unsure == (draft, revision)) { CloseEditor(); return true; }
+        if (_outcome == Outcome.Uncertain) _unsure = (draft, revision);
         _editor.ShowStatus(_outcome switch
         {
             Outcome.Uncertain => "Není jisté, zda se uložilo. Koncept zůstává.",

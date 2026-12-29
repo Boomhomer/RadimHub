@@ -432,11 +432,14 @@ internal static partial class ArchivistTests
             var before = Stored(env, "Sbírka");
             view.Pick("P000002"); view.StartEdit();
             string stored = editor.PartsText;
-            Check(stored.Contains("Hlavní dokument", StringComparison.Ordinal) && stored.Contains("Obálka", StringComparison.Ordinal) && !Find<Control>(editor, "ArchivistUndoParts").Visible, stored);
-            Menu(editor.BuildPartMenu(), "ArchivistAddPart.attachment"); Menu(editor.BuildPartMenu(), "ArchivistAddPage");
-            Check(editor.IsDirty && editor.PartsText.Contains("Příloha: 1 strana", StringComparison.Ordinal), editor.PartsText); CheckForm(view, "parts", 1);
+            // 1.7.0: a letter with three pages shows them in the strip, the card below has only what lies beside them.
+            Check(editor.Pages?.MainPages == 3 && editor.Stage.Visible && stored.Contains("Obálka", StringComparison.Ordinal) && !Find<Control>(editor, "ArchivistUndoParts").Visible, stored);
+            Menu(editor.BuildPartMenu(), "ArchivistAddPart.attachment");
+            Check(editor.IsDirty && editor.PartsText.Contains("Příloha", StringComparison.Ordinal), editor.PartsText); CheckForm(view, "parts", 1);
+            editor.Stage.Refreshed(editor.Pages!.View.MainPages.Last().Ref); Menu(editor.Stage.BuildMenu()!, "ArchivistPageAddEmpty");
+            Check(editor.Pages?.MainPages == 4 && editor.PartsText.Contains("Příloha", StringComparison.Ordinal), "four pages " + editor.PartsText); CheckForm(view, "pages of a letter", 1);
             Press(editor, "ArchivistUndoParts"); Check(!editor.IsDirty && editor.PartsText == stored, "taken back");
-            Menu(editor.BuildPartMenu(), "ArchivistAddPart.envelope"); Menu(editor.BuildPartMenu(), "ArchivistAddPage");
+            Menu(editor.BuildPartMenu(), "ArchivistAddPart.envelope"); editor.Stage.Refreshed(editor.Pages!.View.MainPages.Last().Ref); Menu(editor.Stage.BuildMenu()!, "ArchivistPageAddEmpty");
             if (_screenshots != null)
             {
                 Find<Panel>(editor, "ArchivistEditorFields").ScrollControlIntoView(Find<Control>(editor, "ArchivistUndoParts"));

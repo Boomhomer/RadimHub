@@ -11,6 +11,7 @@ internal static partial class Program
         ("HER-170 pages: add, move, swap, replace, unlink, remove and reset; the IDs stay, own labels stay", PagesChanged),
         ("HER-170 pages: a booklet and a book get covers, new pages come before the back cover", PagesCovers),
         ("HER-170 pages: a letter turns into a booklet and back; more than two pages have no way back", PagesTypes),
+        ("HER-170 pages: a letter keeps its front and back; an attachment changes nothing of its pages", PagesOfLetter),
         ("HER-170 pages: opening an older document changes nothing, an unusual one is refused", PagesUntouched)
     ];
 
@@ -39,6 +40,38 @@ internal static partial class Program
     private static string Told(PageDraft pages) => string.Join('|', pages.View.Pages.Select(p => $"{p.Label}={(pages.Files.TryGetValue(p.Ref, out var file) ? "+" + file : p.RelativePath)}"));
     private static string[] Scans(int count) => [.. Enumerable.Range(1, count).Select(i => $"s{i}.jpg").Reverse()];
     private static IReadOnlyList<PlannedPage> Fold(int count, PanelScans scans, bool reverse = false) => new PageArrangement(Scans(count), "accordionFold") { Scans = scans, ReverseBacks = reverse }.Plan();
+
+    private static void PagesOfLetter()
+    {
+        var catalog = PageCatalog(out string id, "letter", "lic.jpg", "rub.jpg");
+        var pages = PagesOf(catalog, id);
+        pages.AddEmpty();
+        catalog.WritePages(id, pages, Copied, Noon);
+        var raw = RawOf(catalog, id);
+        Equal("rub.jpg", StrictJson.Text(raw["imageBackRelativePath"]), "the back stays with a third page");
+        Equal("lic.jpg", StrictJson.Text(raw["imageFrontRelativePath"]), "the front stays with a third page");
+
+        // As 1.6.0 stored it: the pages know nothing about the two sides.
+        foreach (var page in raw["components"]![0]!["pages"]!.AsArray().OfType<System.Text.Json.Nodes.JsonObject>())
+            foreach (string name in new[] { "relativePath", "fileName", "originalName", "imageKey", "imageThumbKey", "legacyImageField" }) page.Remove(name);
+        string before = raw["components"]![0]!.ToJsonString(), sides = Sides();
+        pages = PagesOf(catalog, id);
+        pages.AddAttachment("attachment");
+        catalog.WritePages(id, pages, Copied, Noon);
+        raw = RawOf(catalog, id);
+        Equal(before, raw["components"]![0]!.ToJsonString(), "the pages are untouched");
+        Equal(sides, Sides(), "the sides are untouched");
+        Equal(2, raw["components"]!.AsArray().Count, "the attachment");
+
+        pages = PagesOf(catalog, id);
+        pages.Remove(pages.View.MainPages.First().Ref);
+        catalog.WritePages(id, pages, Copied, Noon);
+        raw = RawOf(catalog, id);
+        Equal("rub.jpg", StrictJson.Text(raw["imageFrontRelativePath"]), "without the first page the second one is the front");
+        Equal("", StrictJson.Text(raw["imageBackRelativePath"]) ?? "", "and the empty one no back");
+
+        string Sides() { var now = RawOf(catalog, id); return string.Join('|', PageDraft.Fields.Where(f => f != "components").Select(f => f + "=" + now[f]?.ToJsonString())); }
+    }
 
     private static void PagesKeepFront()
     {
@@ -79,6 +112,8 @@ internal static partial class Program
         Equal("s10.jpg", order.Files[9], "10 behind 9");
         order.Move(9, 0); order.Leave(1);
         Equal("s10.jpg s2.jpg s3.jpg", string.Join(' ', order.Files.Take(3)), "moved and left out");
+        Equal("krkonose", PageArrangement.TitleOf(["krkonose_01.jpg", "krkonose_02.jpg", "Krkonose_12.jpg"]), "a title");
+        Equal("a1", PageArrangement.TitleOf(["a1.jpg", "b2.jpg"]), "nothing in common");
         var pages = PageDraft.New("accordionFold");
         pages.Add(Fold(12, PanelScans.Alternating));
         Equal(6, pages.View.Panels.Count, "twelve scans are six panels");
@@ -160,6 +195,20 @@ internal static partial class Program
         pages.Add(Fold(2, PanelScans.Alternating));
         WriteType(catalog, id, "accordionFold", pages);
         Equal(4, PagesOf(catalog, id).MainPages, "four pages, so no way back");
+
+        // Sides that wait for the save go along: a new front, an unlinked back.
+        catalog = PageCatalog(out id, "postcard", "lic.jpg", "rub.jpg");
+        var raw = RawOf(catalog, id);
+        pages = PageDraft.From(n => raw[n], id, "accordionFold", front: ("novy.jpg", false), back: (null, true))!;
+        Equal("Panel 1=+novy.jpg", Told(pages), "the new front, the back is gone");
+        WriteType(catalog, id, "accordionFold", pages);
+        Check(!RawOf(catalog, id).ToJsonString().Contains("rub.jpg") && !RawOf(catalog, id).ToJsonString().Contains("lic.jpg"), "no trace of the old links");
+        catalog = PageCatalog(out id, "postcard", null);
+        raw = RawOf(catalog, id);
+        pages = PageDraft.From(n => raw[n], id, "book", front: ("a.jpg", false), back: ("b.jpg", false))!;
+        Equal("Strana 1=+a.jpg|Strana 2=+b.jpg", Told(pages), "both are new");
+        pages.SetKind("accordionFold"); pages.SetKind("letter");
+        Check(pages.View.Pages.All(p => p.PanelId == null && p.Role == "page"), "a letter has no panels");
 
         catalog = PageCatalog(out id, "letter", "strana1.jpg", "strana2.jpg");
         pages = PagesOf(catalog, id);
