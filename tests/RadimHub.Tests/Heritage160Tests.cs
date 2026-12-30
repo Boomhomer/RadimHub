@@ -152,7 +152,8 @@ internal static partial class ArchivistTests
                     var fields = Find<Panel>(editor, "ArchivistEditorFields");
                     var media = Find<Control>(editor, "ArchivistEditorCard.media");
                     CheckForm(view, state, 1);
-                    CheckSides(view, state);
+                    // 1.7.0: a document with more pages shows them in a strip instead of the two sides.
+                    if (editor.Pages == null) CheckSides(view, state); else CheckStage170(editor.Stage, state);
                     var types = Find<FluentComboBox>(editor, "ArchivistEditType");
                     Check(types.Items.Cast<object>().All(t => TextRenderer.MeasureText(t.ToString(), types.Font).Width + 60 <= types.DropDownWidth), "a type is cut in the open list at " + state);
                     Check(fields.ClientSize.Height == fields.Height, $"no scroll bar below the form at {state}: {fields.ClientSize} of {fields.Size}");
@@ -261,7 +262,9 @@ internal static partial class ArchivistTests
         return store;
     }
 
-    private static void Heritage160Backup()
+    private static void Heritage160Backup() => BackupTrip160(_ => { }, after => Check(after.Contains("Altes Rathaus", StringComparison.Ordinal), "restored: " + after));
+
+    private static void BackupTrip160(Action<CatalogStore> change, Action<string> look)
     {
         string root = Path.Combine(Path.GetTempPath(), "RadimHub-her160-" + Guid.NewGuid().ToString("N"));
         try
@@ -277,6 +280,7 @@ internal static partial class ArchivistTests
             try
             {
                 var store = Heritage160Store(sourcePaths.ModuleDirectory(ArchivistModule.Id));
+                change(store);
                 before = store.Open("Sbírka").Catalog.Items.Single().Raw.ToJsonString();
                 RestoreGate.EnsurePrivateRoot(archives);
                 var engine = new BackupEngine(source.Registry.Backups, timeProvider: null, source.Lifecycle.EnterWriter);
@@ -293,7 +297,8 @@ internal static partial class ArchivistTests
                 try { Check(target.Lifecycle.Coordinator.ApplyV2(preview, preview.ConfirmationHash, CancellationToken.None).Transaction.Outcome == RestoreOutcome.Committed, "the restore"); }
                 finally { Task.Run(() => preview.DisposeAsync().AsTask()).GetAwaiter().GetResult(); }
                 string after = new CatalogStore(targetPaths.ModuleDirectory(ArchivistModule.Id)).Open("Sbírka").Catalog.Items.Single().Raw.ToJsonString();
-                Check(after == before && after.Contains("Altes Rathaus", StringComparison.Ordinal), "restored: " + after);
+                Check(after == before, "restored: " + after);
+                look(after);
             }
             finally { target.Tasks.Dispose(); }
         }

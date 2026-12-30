@@ -17,7 +17,7 @@ internal readonly record struct DialogTheme(bool Dark)
     {
         button.BackColor = surface;
         button.Accent = Accent;
-        button.ForeColor = button.Primary && button.Enabled ? OnAccent : Tokens.Text;
+        button.ForeColor = button.Primary && button.Enabled && !SystemInformation.HighContrast ? OnAccent : Tokens.Text;
         button.Invalidate();
     }
 

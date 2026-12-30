@@ -37,6 +37,7 @@ internal sealed partial class ArchivistWorkspace
 
         // Take a fresh settings snapshot on catalog/folder changes and window activation, never per painted card.
         _thumbs.RefreshSource += () => _galleryFolder = _catalog != null ? _store.MediaFolder(_catalog.Name) : null;
+        _thumbs.Ready += _ => { if (_editing) _editor.Stage.Came(); };
         _gallery.AttachThumbnails(_thumbs, () => _catalog?.Name ?? "", () => _galleryFolder);
         _gallery.FilesDropped += files => _ = CreateRecordsFromImagesAsync(files);
 
@@ -247,50 +248,58 @@ internal sealed partial class ArchivistWorkspace
             return false;
         }
 
-        string[]? files = droppedFiles;
-        if (files == null)
-        {
-            _dialog = true;
-            try { files = (PickImageFiles ?? AskImages)(this, true); }
-            finally { _dialog = false; }
-        }
+        string[]? files = droppedFiles ?? PickFiles();
         if (files == null || files.Length == 0) return false;
-
-        var specs = new List<NewImageRecordSpec>();
-        int skipped = 0;
-        var freeIds = open.Catalog.NextFreeIds(files.Length, mediaFolder);
-        int idIdx = 0;
-
-        foreach (string f in files)
-        {
-            try
-            {
-                string idGuess = freeIds[idIdx];
-                string stable = StableImageNaming.ForNewFile(idGuess, "front", null, null, Path.GetFileName(f));
-                var attached = MediaFileAttachment.ResolveOrCopy(mediaFolder, f, stable);
-                string title = Path.GetFileNameWithoutExtension(attached.OriginalName);
-                specs.Add(new(title, attached.RelativePath, attached.FileName, attached.OriginalName, idGuess));
-                idIdx++;
-            }
-            catch (Exception) { skipped++; }
-        }
-
-        if (specs.Count == 0)
+        string[] images = [.. files.Where(f => ArchivistImageService.IsSupportedExtension(f) && File.Exists(f)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        if (images.Length == 0)
         {
             ShowNotice("Žádný z vybraných souborů nebyl platný podporovaný obrázek.");
             return false;
         }
+        if (_editing && !await LeaveDraft()) return false;
 
-        IReadOnlyList<string> created = [];
-        bool ok = await Change(open, "Založení záznamů z obrázků", "Zakládám záznamy z obrázků",
-            $"založeno {CatalogText.Records(specs.Count)}", c => created = c.AddRecordsFromImages(specs, DateTimeOffset.UtcNow));
-        if (ok)
+        IReadOnlyList<NewDocument> documents;
+        using (var dialog = new AddImagesDialog(_look, images, files.Length - images.Length, LoadPictureAsync) { ShowOverride = ShowOverride })
         {
-            _thumbs?.ClearMemory();
-            if (created.Count > 0) Pick(created[0]);
-            ShowNotice($"Založeno {CatalogText.Records(created.Count)} z obrázků." + (skipped > 0 ? $" Přeskočeno nepodporovaných souborů: {skipped}." : ""), error: false);
+            if (Ask(dialog) != DialogResult.OK) return false;
+            documents = dialog.Result;
         }
-        return ok;
+        if (await Ready() is not { } now) return false;
+        return await CreateDocumentsAsync(now, mediaFolder, documents);
+    }
+
+    /// <summary>1.7.0: all records of one import in one save. When it does not succeed, neither records nor copies stay behind.</summary>
+    private async Task<bool> CreateDocumentsAsync(OpenCatalog open, string mediaFolder, IReadOnlyList<NewDocument> documents)
+    {
+        var copies = new ImageCopies(mediaFolder);
+        var created = new string[documents.Count];
+        bool ok = await Change(open, "Založení záznamů z obrázků", "Zakládám záznamy z obrázků", $"založeno {CatalogText.Records(documents.Count)}", c =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var ids = c.NextFreeIds(documents.Count, mediaFolder);
+            for (int i = 0; i < documents.Count; i++)
+            {
+                var document = documents[i];
+                if (document.Plan is { } plan)
+                    created[i] = c.AddDocument(ids[i], PageArrangement.TitleOf(document.Files), document.Type, plan, copies.Attach, now);
+                else
+                {
+                    var file = copies.Attach(document.Files[0], StableImageNaming.ForNewFile(ids[i], "front", null, null, Path.GetFileName(document.Files[0])));
+                    created[i] = c.AddRecordsFromImages([new(Path.GetFileNameWithoutExtension(file.OriginalName), file.RelativePath, file.FileName, file.OriginalName, ids[i], document.Type)], now)[0];
+                }
+            }
+        });
+        if (!ok)
+        {
+            if (_outcome == Outcome.NotSaved) copies.Undo();
+            return false;
+        }
+        _thumbs?.ClearMemory();
+        Pick(created[0]);
+        ShowNotice($"Založeno {CatalogText.Records(created.Length)} z obrázků.", error: false);
+        // One document with pages goes on to its details; more records stay in the gallery.
+        if (documents is [{ Plan: not null }]) StartEdit();
+        return true;
     }
 
     internal async Task OpenMediaDiagnosticsAsync()

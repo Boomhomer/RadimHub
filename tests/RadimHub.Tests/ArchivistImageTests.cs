@@ -95,8 +95,11 @@ internal static partial class ArchivistTests
         }
 
         // Create new record from image (P-10)
+        // 1.7.0: the window asks what the image is; its default answer is a postcard.
+        var createAsked = Answers(session, On<AddImagesDialog>(d => Press(d, "AddImagesOk")));
         var createTask = view.CreateRecordsFromImagesAsync([Path.Combine(media, "new_card.jpg")]);
         session.Await(createTask);
+        createAsked();
         Check(createTask.Result && view.Selection.Results.Count == 3, "new record created from image");
 
         // Media Diagnostics dialog (AR-06A-07)

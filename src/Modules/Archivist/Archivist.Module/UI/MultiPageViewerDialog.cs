@@ -134,7 +134,7 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
         _btnSideSwitch.Text = "Strana A";
         _btnSpread.Visible = overview.IsSpreadCapable;
         _btnStrip.Visible = overview.IsAccordion;
-        _btnSideSwitch.Visible = overview.IsAccordion;
+        _btnSideSwitch.Visible = HasBacks;
         _btnAttachments.Visible = overview.AttachmentPages.Count > 0;
         if (_context != null)
         {
@@ -180,6 +180,9 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
         Render();
     }
 
+    /// <summary>1.7.0: a fold printed on one side only has no backs to switch to.</summary>
+    private bool HasBacks => _overview.IsAccordion && _overview.Panels.Any(p => p.SideB != null);
+
     private int SpreadCount()
     {
         int n = _overview.MainPages.Count;
@@ -220,7 +223,7 @@ internal sealed class MultiPageViewerDialog : ArchivistDialog
         if (_mode == ViewMode.AccordionStrip)
         {
             slots = CurrentAccordionStripPages();
-            _position.Text = $"{_overview.Panels.Count} panelů · {(_accordionSideB ? "Strana B" : "Strana A")} ({(_accordionSideB && _overview.AccordionBackOrder == "reverse" ? "obrácené pořadí" : "pořadí 1 → N")})";
+            _position.Text = !HasBacks ? CatalogText.Count(_overview.Panels.Count, "panel", "panely", "panelů") : $"{_overview.Panels.Count} panelů · {(_accordionSideB ? "Strana B" : "Strana A")} ({(_accordionSideB && _overview.AccordionBackOrder == "reverse" ? "obrácené pořadí" : "pořadí 1 → N")})";
         }
         else if (_mode == ViewMode.Spread)
         {

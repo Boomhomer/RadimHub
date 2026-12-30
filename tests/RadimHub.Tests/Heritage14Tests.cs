@@ -170,7 +170,7 @@ internal static partial class ArchivistTests
         int falseEmpty = conc.Slots.Count(s => s.Slot.Path.Length == 0 && !s.Slot.Embedded);
         Check(falseEmpty == 0, $"Intentionally unscanned/missing multi-page slots must NOT be flagged as broken empty links (got {falseEmpty})");
 
-        // --- 7. MultiPageViewerDialog (Accordion Strip A/B + Booklet Spread) & MultiPageEditorDialog + screenshots ---
+        // --- 7. MultiPageViewerDialog (Accordion Strip A/B + Booklet Spread) + screenshots, and the panels in the editor (1.7.0) ---
         using (var viewerAcc = new MultiPageViewerDialog(new DialogTheme(true), accAfterMove, "Leporelo Praha", "Sbírka", media, null, null))
         {
             viewerAcc.Show(session.Shell);
@@ -190,15 +190,12 @@ internal static partial class ArchivistTests
             if (_screenshots != null) Capture(viewerBk, "her14-viewer-booklet-light");
             viewerBk.Close();
         }
-        using (var editorDlg = new MultiPageEditorDialog(new DialogTheme(true), view.Store, () => view.Catalog, idAccordion, media, null, null,
-            (op, m) => { view.Store.Commit(view.Catalog!, m, default); session.Await(view.Reload()); return Task.FromResult(true); }))
-        {
-            editorDlg.Show(session.Shell);
-            Application.DoEvents();
-            Check(editorDlg.Overview?.Panels.Count == 7, "Editor shows 7 panels");
-            if (_screenshots != null) Capture(editorDlg, "her14-editor-accordion-dark");
-            editorDlg.Close();
-        }
+        view.Pick(idAccordion);
+        view.StartEdit();
+        Check(view.Editor.Pages?.View.Panels.Count == 7 && view.Editor.Stage.Visible && view.Editor.Stage.Tiles.Items.Count >= 7, "The editor shows 7 panels");
+        Check(!view.Editor.IsDirty, "Opening the panels changes nothing");
+        if (_screenshots != null) Capture(session.Shell, "her14-editor-accordion-dark");
+        session.Await(view.LeaveDraft());
 
         // --- 8. 1.3.0-compatible round-trip: reload from bytes preserves all multi-page fields, panels, coverRef & metadata ---
         byte[] rawBytes = view.Catalog!.Catalog.ToBytes();
