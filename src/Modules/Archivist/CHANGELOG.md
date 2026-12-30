@@ -2,6 +2,18 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.7.0 – 2026-12-30
+
+Import a úprava vícestránkových dokumentů. Formát katalogu ani záloh se nemění, starší záznamy zůstávají beze změny.
+
+- **Dotaz po přetažení:** po přetažení nebo výběru obrázků se Heritage zeptá, co přidáváte: samostatné dokumenty s druhem u každého obrázku, jeden vícestránkový dokument, nebo několik obrázků spojených do dokumentu. Do potvrzení se nic nekopíruje ani neukládá.
+- **Nový vícestránkový dokument:** leporelo, brožura, kniha nebo jiný dokument najednou ze všech skenů. Líce a ruby se mohou střídat, následovat po sobě, nebo mohou být jen líce. Pořadí jde změnit myší nebo klávesami Ctrl + šipky.
+- **Strany přímo v editoru:** pruh stran pod velkým obrázkem, přidání, přesun, nahrazení, odebrání a vrácení stran bez dalšího okna. Všechno zapíše až tlačítko Uložit. Samostatné okno Strany a panely je zrušené.
+- **Typ a druh:** vícestránkový dokument má vlastní volbu druhu a při změně typu zůstává první obrázek první stranou.
+- **Detail leporela** počítá panely a u leporela jen s líci nenabízí doplnění rubu ani stranu B.
+- **Oprava:** ve vysokém kontrastu Windows je v oknech Heritage znovu vidět hlavní tlačítko.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.6.0):** `PageDraft`, koncept stran vícestránkového dokumentu, který se ukládá spolu se záznamem.
+
 ## 1.6.0 – 2026-12-28
 
 Editace záznamu s velkým obrázkem a podrobnější údaje o místě. Formát katalogu ani záloh se nemění, starší záznamy zůstávají beze změny.

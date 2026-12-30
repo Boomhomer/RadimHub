@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**30. 12. 2026 · [Heritage 1.7.0](HERITAGE_1_7_0_PLAN.md)**
+- **Heritage (`RadimHub.Archivist`)** 1.6.0 → **1.7.0** (MINOR: dotaz po přetažení obrázků, založení vícestránkového dokumentu ze skenů, strany přímo v editoru).
+- **Archivist.Data (`RadimHub.Archivist.Data`)** 1.5.0 → **1.6.0** (MINOR: `PageDraft`, koncept stran vícestránkového dokumentu). Formát katalogu, Backup V2 ani ostatní komponenty se nemění.
+
 **28. 12. 2026 · [Heritage 1.6.0](HERITAGE_1_6_0_PLAN.md)**
 - **Heritage (`RadimHub.Archivist`)** 1.5.0 → **1.6.0** (MINOR: nové rozložení editoru s velkým obrázkem, oddíl Místo s českým a německým názvem a popisem).
 - **Archivist.Data (`RadimHub.Archivist.Data`)** 1.4.0 → **1.5.0** (MINOR: pole `location.germanLabel` a `location.description`, hledání, návrh názvu, hromadné úpravy a statistiky). Verze formátu katalogu, Backup V2 ani ostatní komponenty se nemění.

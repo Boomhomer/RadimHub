@@ -1,6 +1,6 @@
 # Heritage 1.7.0: import a úprava vícestránkových dokumentů
 
-**Stav: sloučeno do `main` 30. 12. 2026 (ede8bfa, PR 14), zatím nevydáno.** Sloučení schválil Radim 30. 12. 2026. Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Vydání zatím schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
+**Stav: vydáno 30. 12. 2026 jako Heritage 1.7.0**, viz [Vydání 1.7.0](#vydání-170-30-12-2026). Do `main` sloučeno 30. 12. 2026 (ede8bfa, PR 14). Sloučení i vydání schválil Radim 30. 12. 2026. Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
 
 ## Záměr
 
@@ -134,8 +134,17 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - Detail leporela jen s líci vyzýval k doplnění rubu.
 - Text u nového záznamu mluvil o líci a rubu i u vícestránkových dokumentů.
 
-**Dodatečně opraveno v cloudu, 30. 12. 2026:** detail leporela počítá panely („6 panelů“) a nese jejich názvy místo „Líc · 5 stran“; patička editoru už nepočítá obrázky, které editor ukazuje; obrázek vynechaný ze spojení nebo z rozděleného dokumentu si nechá dřívější druh. Pod Wine prošly HER-170-A, HER-170-B, HER-170 vzhled, HER-14, HER-DETAIL (3) a AR-05A-03 typy. Na Windows se tyto tři opravy neověřovaly a kandidát na PC je ještě neobsahuje.
+**Dodatečně opraveno v cloudu, 30. 12. 2026:** detail leporela počítá panely („6 panelů“) a nese jejich názvy místo „Líc · 5 stran“; patička editoru už nepočítá obrázky, které editor ukazuje; obrázek vynechaný ze spojení nebo z rozděleného dokumentu si nechá dřívější druh. Pod Wine prošly HER-170-A, HER-170-B, HER-170 vzhled, HER-14, HER-DETAIL (3) a AR-05A-03 typy. Na Windows se ověřily při vydání.
 
 **Neověřené:** odečítač obrazovky, plynulost s velkými skeny nových dokumentů (zkušební byly malé), světlý vzhled při 150 % DPI a vysoký kontrast se světlým schématem. Řazení „nejdřív líce, pak ruby“, prohlížeč dokumentu a záloha s obnovou jsou ověřené jen testy, ne myší.
 
-**Další krok:** vydání 1.7.0 na PC po Radimově souhlasu, včetně krátkého ověření tří dodatečných oprav na Windows. Verze, CHANGELOG, INDEX a ROADMAP se mění až při něm.
+**Další krok:** žádný povinný, viz Vydání 1.7.0.
+
+## Vydání 1.7.0 (30. 12. 2026)
+
+- Vydání schválil Radim 30. 12. 2026. Proti sloučenému kódu mění jen verze, CHANGELOG a dokumenty. Heritage 1.6.0 → 1.7.0, `Archivist.Data` 1.5.0 → 1.6.0.
+- Před změnou verzí prošly na Windows HER-170 (7 z 7), HER-14 (1 z 1) a HER-DETAIL (3 ze 3). AR-05A-03 má 4 z 5, neuložené změny selhávají stejně jako v 1.6.0.
+- Tři dodatečné opravy jsou ověřené na kopii katalogu: detail leporela píše „6 panelů“, obrázek vynechaný ze spojení si nechal druh Dopis a patička editoru nepočítá zobrazené obrázky.
+- S verzí 1.7.0 znovu prošly HER-170 (7 z 7) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.
+- **Drobnost do backlogu:** v užším okně (asi 1500 bodů) se u leporela s 12 snímky text za náhledy v detailu zkrátí na „6 pa…“. Zkracování textu je stejné už v 1.6.0.
+- **Nepotvrzené body akceptace:** srozumitelnost nové knihy a vzhled na skutečných snímcích Radim výslovně nepotvrdil, zůstávají proto neodškrtnuté.
