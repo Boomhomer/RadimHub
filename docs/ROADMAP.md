@@ -374,6 +374,8 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 | RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
 | RH-038 | Extrakce textu a OCR | Odloženo |
 
+[Návrh dalších verzí 0.2.0 až 0.4.0](SCRIBE_0_2_0_PLAN.md) z 30. 12. 2026 (režimy převodu, stránky, zmenšení a text) čeká na posouzení. Nápady mimo rozsah jsou v jeho § 8.
+
 [První verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je vydaná 26. 12. 2026 a sloučená do `main`: PDF-A (ověření PDFium), PDF-B (knihovna `RadimHub.PdfProcessing`) a PDF-C (modul v aplikaci). Kompletní regrese proběhla jednou před vydáním (R6).
 
 První verze: dávka PDF, JPEG RGB 200 DPI, kvalita 90 jako výchozí hodnota profilu, progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, záznam a otevření výstupu. Původní Python skript není podkladem ani měřítkem (R1). Vykresluje PDFium přímo v aplikaci (R4), bitmapy ukládá ImageProcessing beze změny. Podrobnosti a výsledky jsou v plánu.
