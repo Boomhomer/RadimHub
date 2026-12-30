@@ -16,7 +16,7 @@ Uživatel vidí aplikaci jako **RadimNexus** a jejích **9 vydaných modulů** p
 | **Mastermind** | `Mastermind` | `RadimHub.Mastermind` | Myšlenkové mapy, diagramy, obsah uzlů, styly a šablony |
 | **Singularity** | `ArchiveTool` | `RadimHub.ArchiveTool` | Nativní ZIP/ZIP64 komprese, extrakce, prohlížení a ověření |
 | **Heritage** | `Archivist` | `RadimHub.Archivist` | Katalog pohlednic a dokumentů, vícestránkové dokumenty, mapy, tisk, záloha médií R4 |
-| **Scribe** | `PdfConverter` | `RadimHub.PdfConverter` | Dávkový převod PDF na obrázky JPEG, profily, záznam dávky |
+| **Scribe** | `PdfConverter` | `RadimHub.PdfConverter` | Dávky ve třech režimech (PDF na obrázky JPEG nebo PNG, skládání do PDF, vytažení obrázků z PDF), profily, záznam dávky |
 | **Cookbook** | `Cookbook` | `RadimHub.Cookbook` | Recepty s fotografiemi, kolekce, databáze surovin, režim vaření |
 
 Budoucí modul `AddressBook` je pouze neaktivní prezentační placeholder `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).

@@ -18,7 +18,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Mastermind | `Mastermind` | 0.8.0 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.7.0 | Katalog historických pohlednic a dokumentů |
-| Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |
+| Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
@@ -77,9 +77,10 @@ vícestránkových brožur, leporel a knih. Nabízí galerii, kolekce, seznam hl
 statistiky, mapu a tisk. Původní obrázky zůstávají ve složce uživatele a zálohují
 se samostatně přímo v Heritage. [Plán a vydání 1.6](docs/HERITAGE_1_6_0_PLAN.md)
 
-**Scribe** převádí dávky PDF na obrázky JPEG, každou stránku zvlášť. Má vestavěný profil
-Energetické štítky (200 DPI, kvalita 90) a vlastní profily. Výsledky ukládá do nové složky
-se záznamem dávky, zdrojová PDF nemění. [Plán a vydání 0.1](docs/SCRIBE_0_1_0_PLAN.md)
+**Scribe** má tři režimy: převede stránky PDF na obrázky JPEG nebo PNG, složí obrázky a PDF
+do jednoho PDF a vytáhne obrázky vložené v PDF. Má vestavěný profil Energetické štítky
+(200 DPI, kvalita 90) a vlastní profily pro každý režim. Výsledky ukládá do nové složky
+se záznamem dávky, zdrojové soubory nemění. [Plán a vydání 0.2](docs/SCRIBE_0_2_0_PLAN.md)
 
 **Cookbook** je osobní kuchařka: recepty s fotografiemi, kolekce, přepočet porcí, databáze
 surovin s nutričními hodnotami a režim vaření krok za krokem. Všechno včetně fotografií je

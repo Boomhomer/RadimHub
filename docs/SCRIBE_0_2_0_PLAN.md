@@ -1,6 +1,6 @@
 # Scribe 0.2.0 – režimy převodu (a výhled na 0.3.0 a 0.4.0)
 
-**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Kroky 1 a 2 jsou naprogramované na větvi `claude/project-thread-nnv8we`, vzhled je schválený a kontrola na Windows proběhla 30. 12. 2026, viz § 9. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
+**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. **Vydáno 30. 12. 2026 jako Scribe 0.2.0** s `RadimHub.PdfProcessing` 0.2.0 a sloučeno do `main`, viz § 10. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně.
 **Zadání (Radim, 30. 12. 2026):** naplánovat rozšíření Scribe o různé režimy konverze, s inspirací v [PDF24 Tools](https://tools.pdf24.org/en/), podle toho, co se bude hodit nejvíce.
 **Navazuje na:** [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md), požadavky RH-035 až RH-038 v [ROADMAP](ROADMAP.md#scribe-pdf-converter).
 
@@ -130,9 +130,9 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 
 ## 9. Stav předání (30. 12. 2026)
 
-**Hotovo na větvi:** knihovna (krok 1) a modul se třemi režimy (krok 2) v rozsahu Nutné podle § 2. Shell, Backup, Restore, ImageProcessing a sdílené Controls se nezměnily, nová knihovna nepřibyla. Verze a changelogy se mění až při vydání.
+**Hotovo:** knihovna (krok 1) a modul se třemi režimy (krok 2) v rozsahu Nutné podle § 2. Shell, Backup, Restore, ImageProcessing a sdílené Controls se nezměnily, nová knihovna nepřibyla.
 
-**Čeká:** plná regrese a samostatný souhlas se sloučením a vydáním.
+**Čeká:** nic, viz § 10.
 
 | Ověření (Linux, Wine 9, ne Windows) | Výsledek |
 | --- | --- |
@@ -175,3 +175,24 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 **Známé chování Shellu, stejné ve verzi 0.1.0:** když se při zavření zvolí přerušení úloh a rozpracovaná stránka trvá déle než asi 2 sekundy, RadimNexus požádá o nové zavření.
 
 **Neověřeno:** vytažení fotek ze skutečného dodavatelského PDF a skutečný vysoký kontrast Windows (jen emulovaný).
+
+## 10. Vydání 0.2.0 (30. 12. 2026)
+
+- Sloučení (PR 16, 10b4398) i vydání schválil Radim 30. 12. 2026. Vydání mění jen verze, changelogy a dokumenty.
+- S verzí 0.2.0 se Release sestavil bez varování a prošly `--scribe` (23 z 23), `verify` knihovny a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9).
+
+**Plná regrese** proběhla jednou na 10b4398, Windows při 100 %, ve stejném rozsahu jako u [Memoiru 0.3.0](MEMOIR_0_3_0_PLAN.md#blok-d-závěrečný-report) a navíc `--mastermind-dx` a `--archivist-backup`. **Nové selhání se nepotvrdilo.**
+
+| Oblast | Výsledek |
+| --- | --- |
+| Scribe, PdfProcessing, výchozí sada, Backup, Backup.Compatibility, Profiles, Mastermind, Cookbook, Singularity, zpracování a stahování obrázků, 41 ze 43 sad XmlFeeds a ostatní zde neuvedené | PASS napoprvé |
+| Restore, data Heritage (235 z 235), `--settings-composition`, `--settings-integration`, `--settings-xml-file-rollback`, `--file-list`, ArchiveProcessing, XmlFeeds `check` a `b1`, „D2c real application close…“ | napoprvé selhaly nebo překročily čas, když běželo až 12 sad najednou na klasickém disku; při opakování prošly (`--settings-composition` až na třetí pokus, samostatně) |
+| `--memoir` 62 z 62, `--pathfinder-pfc` 5 z 5 | PASS na viditelné ploše; na skryté ploše selhaly (kreslení GDI+ a odezva okna) |
+
+Zbylá selhání se shodují s regresí z 27. 12. 2026 a leží v kódu, který Scribe nemění (PASS/FAIL): `--ui` 92/5, `--shell-ui` 10/3, `--review-ui` 5/1, `--settings-imageconverter` 32/2, `--image-redesign` 17/1, `--image-batch-retry` 0/5, `--image-workspace` 23/5, `--image-batch-ui` 19/6, `--archivist` 79/13 (z toho 3 bez výsledku do 200 s), `--prism-ice` 33/10, `--prism-icd` 26/2, `--xml-feed-explorer-f1` 4/1, `--module-layout-f11` 3/1, `--settings-xml-lifecycle` 11/1, `--plat-sd1` 6/1, `--fluent-tabs` 0/1, ImageBatch `--c4` 18/3, Kalendář UI 72/3.
+
+**Nespuštěno:** výkonnostní testy a online test map v `--archivist`, `--mastermind-clipboard`, sady nad velkými daty, měření výkonu a sady nad vydaným sestavením.
+
+**Neověřené:** vytažení fotek ze skutečného dodavatelského PDF a skutečný vysoký kontrast Windows (jen emulovaný).
+
+**Drobnost mimo rozsah:** v Shellu zůstávají popisy „Scribe – převod PDF“ (profily v Nastavení) a „Převod stránek PDF na obrázky pro Scribe“ (O aplikaci, PdfProcessing). Upraví se při některém příštím vydání Shellu.

@@ -1,5 +1,16 @@
 # Changelog – Scribe
 
+## 0.2.0 – 2026-12-30
+
+Tři režimy převodu (RH-035, RH-036 a slučování z RH-037). Každý režim má vlastní seznam souborů a profily, Scribe si pamatuje naposledy použitý.
+
+- PDF na obrázky: výstup JPEG nebo PNG a výběr stránek (všechny, jen první nebo rozsah, například `1-3, 7`).
+- Složit do PDF: obrázky a celá PDF ve zvoleném pořadí do jednoho PDF, nebo z každého souboru vlastní PDF. Stránka je A4 s okrajem, nebo podle obrázku. Pořadí se mění přetažením, šipkami i klávesami Alt+šipky.
+- Fotky se otočí podle údajů z fotoaparátu a vyplněná pole formulářů zůstanou vidět. Když některý soubor nejde použít, společné PDF nevznikne, dokud ho neodeberete.
+- Vytáhnout obrázky: uloží obrázky vložené v PDF v původní velikosti. Obrázky menší než zvolená velikost (výchozí 100 px) přeskočí a opakovaný obrázek uloží jednou.
+- Nové rozložení okna: vlevo režimy, uprostřed soubory, vpravo nastavení, výstup a hlavní tlačítko. Okno při větším měřítku Windows nejde zmenšit tak, aby se jeho části překrývaly.
+- Profily, nastavení a zálohy z verze 0.1.0 fungují dál.
+
 ## 0.1.0 – 2026-12-26
 
 První vydání (RH-007, RH-008): převod PDF na obrázky JPEG.
