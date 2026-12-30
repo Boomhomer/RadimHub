@@ -5,7 +5,7 @@ using RadimHub.ImageProcessing;
 namespace RadimHub.PdfProcessing;
 
 /// <summary>One open PDF. The source is only read and stays locked against writing until disposal.</summary>
-public sealed class PdfDocument : IDisposable
+public sealed partial class PdfDocument : IDisposable
 {
     private const int BitmapBgr = 2, RenderAnnotations = 1, HeaderBytes = 54;
     private readonly FileStream _stream;
@@ -13,6 +13,8 @@ public sealed class PdfDocument : IDisposable
     private nint _access, _formInfo, _form, _document;
 
     public int PageCount { get; }
+    public bool HasForm { get; }
+    public bool HasBookmarks { get; }
 
     /// <exception cref="PdfException">The file cannot be read, is not a usable PDF or is over the limits.</exception>
     public PdfDocument(string path)
@@ -33,6 +35,8 @@ public sealed class PdfDocument : IDisposable
                 _document = Pdfium.FPDF_LoadCustomDocument(_access, 0);
                 if (_document == 0) throw Failure(Pdfium.FPDF_GetLastError());
                 PageCount = Pdfium.FPDF_GetPageCount(_document);
+                HasForm = Pdfium.FPDF_GetFormType(_document) != 0;
+                HasBookmarks = Pdfium.FPDFBookmark_GetFirstChild(_document, 0) != 0;
                 // Checked before the caller plans one name per page.
                 if (PageCount > PdfLimits.MaxPages) throw new PdfException(PdfErrorCode.TooLarge, $"PDF má {PageCount} stran, limit je {PdfLimits.MaxPages}.");
                 // Form fields are drawn by the form environment. Without it their values would be missing in the image.

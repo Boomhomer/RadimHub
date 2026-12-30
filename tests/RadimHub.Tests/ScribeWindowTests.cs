@@ -48,8 +48,9 @@ internal static partial class ScribeTests
     /// <summary>A real click; the batch runs until the window returns to rest.</summary>
     private static void Convert(ScribeWorkspace view)
     {
-        Named<FluentButton>(view, "ScribeConvert").PerformClick();
-        Check(view.IsRunning, "the batch did not start: " + view.StatusText);
+        var button = Named<FluentButton>(view, "ScribeConvert");
+        Check(button.Enabled, "the batch cannot start: " + view.StatusText);
+        button.PerformClick(); // a small batch can end before the click returns
         Pump(() => !view.IsRunning, "the batch did not end");
     }
 
@@ -76,7 +77,7 @@ internal static partial class ScribeTests
         Check(Array.IndexOf(order, ScribeModule.Id) == Array.IndexOf(order, "XmlFeedExplorer") + 1, "order on Home: " + string.Join(",", order));
         var view = Open(session);
         Check(!Named<FluentButton>(view, "ScribeConvert").Enabled && !Named<FluentButton>(view, "ScribeOpen").Enabled &&
-            Named<Label>(view, "ScribeEmpty").Visible && Named<Label>(view, "ScribeOutput").Text == "vedle prvního PDF", "empty state");
+            Named<Label>(view, "ScribeEmpty").Visible && Named<Label>(view, "ScribeOutput").Text == "vedle prvního souboru", "empty state");
         Check(Directory.Exists(Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices", "PDFium")) &&
             Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices", "PDFium")).Length == 22 &&
             Directory.EnumerateFiles(AppContext.BaseDirectory, "pdfium.dll", SearchOption.AllDirectories).Any(), "pdfium.dll or its licences are not in the output");
@@ -113,7 +114,7 @@ internal static partial class ScribeTests
         Check(rest.ElapsedMilliseconds < 1000, $"the status bar changed after {rest.ElapsedMilliseconds} ms");
         Check(view.StatusText == "Hotovo: převedeno 3 z 5 souborů, 24 obrázků · 2 chyby", view.StatusText);
         string log = File.ReadAllText(Path.Combine(output, ScribeWorkspace.LogName));
-        Check(log.Contains("Profil: Energetické štítky · 200 DPI · kvalita 90") && log.Contains("chráněné heslem") && log.Contains("d-návod_20.jpg") && log.Contains(view.StatusText), "log: " + log);
+        Check(log.Contains("Profil: Energetické štítky · JPEG · 200 DPI · kvalita 90") && log.Contains("chráněné heslem") && log.Contains("d-návod_20.jpg") && log.Contains(view.StatusText), "log: " + log);
         Check(Hash(input) == before, "a source changed");
         // The window ends a moment before the service writes the final state.
         Pump(() => session.Composition.Tasks.Snapshot.Single(t => t.ModuleId == ScribeModule.Id).State != WorkState.Running, "task still runs");
@@ -371,6 +372,10 @@ internal static partial class ScribeTests
         Add(view, Mixed(temp.Root));
         Convert(view);
         Both("done");
+        // The smallest window of the Shell is not scaled, so the module has to ask for the space it needs.
+        form.Size = new(300, 300); form.PerformLayout(); Application.DoEvents();
+        Check(form.Width >= 1200 && form.Width <= 1260, $"the smallest window at 150 %: {form.Size}");
+        Inside(view, "the smallest window at 150 %");
         Named<FluentTextBox>(view, "ScribeDpi").Text = "20";
         form.Size = new(1920, 1290); Application.DoEvents();
         Shot(form, screenshots, "scribe150-invalid-light");
@@ -399,6 +404,10 @@ internal static partial class ScribeTests
             Inside(view, "a list created again");
             Check(list.BackColor.IsSystemColor && list.ForeColor.IsSystemColor && Named<Label>(view, "ScribeStatus").ForeColor.IsSystemColor &&
                 Named<Label>(view, "ScribeOutput").ForeColor.IsSystemColor, "a fixed colour in high contrast");
+            Switch(view, ScribeMode.Compose);
+            Add(view, Mixed(Path.Combine(temp.Root, "složit")));
+            Inside(view, "contrast of the ordered list");
+            Shot(session.Form, screenshots, "scribe-kontrast-slozit");
         }
         finally { ScribeLook.ContrastForTests = null; }
     }
@@ -408,6 +417,11 @@ internal static partial class ScribeTests
     {
         var area = Named<PdfTable>(view, "ScribeTable").Parent!;
         Control[] controls = [.. area.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 0)];
+        // The settings follow each other as they were added.
+        var side = Named<Label>(view, "ScribeNames").Parent!;
+        Control[] fields = [.. side.Controls.Cast<Control>().Where(c => c.Visible)];
+        Check(fields.Zip(fields.Skip(1)).All(pair => pair.First.Bottom <= pair.Second.Top) &&
+            fields.TakeWhile(c => c.Name != "ScribeProfile").Count() == 2 && fields.Where(c => c is FluentTextBox or FluentComboBox).All(c => fields[Array.IndexOf(fields, c) - 1] is Label || c.Name == "ScribeRange"), "order of the settings at " + state);
         var list = Named<ListView>(view, "ScribeFiles");
         int rows = list.Items.Count * (list.Items.Count > 0 ? list.GetItemRect(0).Height : 0);
         Check(list.Columns.Cast<ColumnHeader>().Sum(c => c.Width) <= list.ClientSize.Width && (GetWindowLong(list.Handle, -16) & 0x100000) == 0, "horizontal scroll bar at " + state);
@@ -415,6 +429,19 @@ internal static partial class ScribeTests
         Check(first <= 0 && (first == 0 || rows > list.Height), $"the rows start at {first} at " + state);
         Check(rows <= list.Height || rows > 0 && list.Height % list.GetItemRect(0).Height == 0, "a cut row at " + state);
         Check(rows <= list.Height || view.FindForm()!.Height < 860 * view.DeviceDpi / 96, "a needless scroll bar at " + state);
+        // The buttons of the list and the main action.
+        foreach (var name in new[] { "ScribeHeader", "ScribePanel" })
+        {
+            var holder = All(view).Single(c => c.Name == name);
+            Control[] parts = [.. holder.Controls.Cast<Control>().Where(c => c.Visible)];
+            foreach (var part in parts)
+            {
+                Check(holder.ClientRectangle.Contains(part.Bounds) && parts.All(other => other == part || !other.Bounds.IntersectsWith(part.Bounds)), $"{part.Name} at {state}: {part.Bounds} in {holder.ClientSize}");
+                if (part is FluentButton) Check(TextRenderer.MeasureText(part.Text, part.Font).Width <= part.Width, $"{part.Name} cut at {state}");
+            }
+        }
+        foreach (var name in new[] { "ScribeChange", "ScribeOpen", "ScribeSaveAs" })
+            Check(Named<FluentButton>(view, name) is var button && TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} cut at {state}");
         foreach (var control in controls)
         {
             Check(area.ClientRectangle.Contains(control.Bounds) || control is Label && control.Text.Length == 0, $"{control.Name} outside at {state}: {control.Bounds} in {area.ClientSize}");

@@ -1,6 +1,6 @@
 # Scribe 0.2.0 – režimy převodu (a výhled na 0.3.0 a 0.4.0)
 
-**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Programování nezačalo, začne až na jeho pokyn. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
+**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Kroky 1 a 2 jsou naprogramované na větvi `claude/project-thread-nnv8we`, vzhled je schválený a kontrola na Windows proběhla 30. 12. 2026, viz § 9. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
 **Zadání (Radim, 30. 12. 2026):** naplánovat rozšíření Scribe o různé režimy konverze, s inspirací v [PDF24 Tools](https://tools.pdf24.org/en/), podle toho, co se bude hodit nejvíce.
 **Navazuje na:** [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md), požadavky RH-035 až RH-038 v [ROADMAP](ROADMAP.md#scribe-pdf-converter).
 
@@ -122,8 +122,56 @@ Zkouška 30. 12. 2026 proběhla na umělých souborech v Linuxu se starším PDF
 | # | Otázka | Stav |
 | --- | --- | --- |
 | R1 | Schvaluješ rozsah a testy 0.2.0 podle § 2 a § 6? | **ROZHODNUTO 30. 12. 2026:** ano, části Nutné. |
-| R2 | Kde se bude programovat? | Otevřené, určí Radim při zahájení. |
+| R2 | Kde se bude programovat? | **ROZHODNUTO 30. 12. 2026:** v cloudovém vláknu projektu, souběžně s dokončením Mastermindu 0.8.0. |
 
 ## 8. Backlog (nic se nezahazuje)
 
 OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad, nastavení hesla, přenos záložek při spojování, více obrázků na stránku, další velikosti stránek, porovnání dvou PDF, začernění, podpis, optimalizace pro web, webová stránka do PDF, převod dokumentů Office, převod do WebP, AVIF a TIFF, sledované složky (RH-041), předání vytažených fotek do Prismu (RH-014).
+
+## 9. Stav předání (30. 12. 2026)
+
+**Hotovo na větvi:** knihovna (krok 1) a modul se třemi režimy (krok 2) v rozsahu Nutné podle § 2. Shell, Backup, Restore, ImageProcessing a sdílené Controls se nezměnily, nová knihovna nepřibyla. Verze a changelogy se mění až při vydání.
+
+**Čeká:** plná regrese a samostatný souhlas se sloučením a vydáním.
+
+| Ověření (Linux, Wine 9, ne Windows) | Výsledek |
+| --- | --- |
+| Knihovna, příkaz `verify` | 33 z 33 kontrol; 100 PDF se 300 stránkami za 10,1 s |
+| Porovnání JPEG s verzí v `main` | 62 obrázků ze syntetických PDF (200 DPI/90 a 96 DPI/70) je bajtově shodných |
+| Modul, `--scribe` | 23 z 23: 12 dosavadních a 11 nových. Zálohy a obnova běžely v pracovní kopii bez kontrol oprávnění, které Wine neumí. |
+| Zátěž, 100 fotek po 5 MiB | 2,0 s, PDF 496 MiB, nejvyšší paměť 703 MiB |
+| Vzhled | světlý i tmavý, 1280 a 840 px, 100 a 150 %, vysoký kontrast (emulovaný) |
+
+**Rozvržení okna:** první dvě podoby Radim 30. 12. 2026 odmítl jako neuspořádané a na kartě vybral [variantu A](design/scribe-020/okno-varianta-a.png): vlevo režimy, uprostřed soubory s ovládáním v záhlaví seznamu, vpravo nastavení, uložení a hlavní tlačítko. Platí místo makety z § 2. Podobu v aplikaci Radim téhož dne schválil.
+
+**Chování, které plán nepopisoval**
+
+- Společné PDF se ukládá do složky `Scribe_<datum a čas>` se záznamem dávky jako ostatní výstupy, ne přímo vedle souborů jako v maketě.
+- Přidané soubory se ve skládání řadí jako v Průzkumníku (foto2 před foto10).
+- Když společné PDF nevznikne, prázdná složka se smaže a ostatní soubory mají stav Nepoužito.
+- Z každého souboru vlastní PDF: PDF se jen zkopíruje beze změny.
+- Animovaný GIF a vícestránkový TIFF dají jen první snímek, je to vidět v podrobnostech.
+- Profily všech režimů jsou v Nastavení v jednom seznamu; výchozí profil platí jen ve svém režimu.
+- Obnova zálohy nemění naposledy použitý režim.
+
+**Kontrola na Windows (30. 12. 2026), Windows 11, 2560 × 1440**
+
+| Ověření | Výsledek |
+| --- | --- |
+| Sestavení a testy | Release bez varování, `verify` 33 z 33, `--scribe` 23 z 23 (po opravě znovu) |
+| Data z 0.1.0 | Vlastní profil i výstupní složka zůstaly. Tři štítky ve dvou profilech mají stejný SHA-256 jako z verze 0.1.0. Ostrý profil žádná data Scribe neobsahuje, starý profil proto vznikl v izolované kopii verze 0.1.0. |
+| PDF na obrázky | PNG, jen první stránka, rozsah 1-3 |
+| Složit do PDF, skutečná myš | Přetažení PDF, fotek a složky z Průzkumníka i nad řádky, přesun jednoho a dvou řádků s čárou, posouvání dlouhého seznamu, šipky v záhlaví, Alt+šipky, Delete |
+| Výsledné PDF v Edge a Chromu | Správné pořadí, otočení fotky podle EXIF i hodnoty formulářů |
+| PDF s heslem | Společné PDF nevznikne, prázdná složka nezůstane, po odebrání souboru se vytvoří |
+| Vytáhnout obrázky | JPEG z umělého katalogu bajtově shodné s originály |
+| Zrušení a zavření během převodu | Zůstanou jen celé obrázky, žádný dočasný soubor |
+| Režimy a restart | Každý režim drží svůj seznam, po restartu se vrátí režim i profil |
+| Záloha a obnova | Záloha z 0.1.0 (nahrazení) a z 0.2.0 (sloučení) |
+| Okno | 1280 × 860 a nejmenší velikost, světlý i tmavý vzhled, skutečné měřítko 150 %. Čísla v polích mají při skutečných 150 % správnou velikost, malá jsou jen v emulaci. |
+
+**Opraveno:** při měřítku 150 % šlo okno zmenšit na 840 × 600 skutečných bodů a pravý panel překryl seznam. Modul teď Shellu hlásí nejmenší plochu, kterou potřebuje, stejně jako Heritage a Singularity. Při 100 % zůstává nejmenší okno 840 × 600. Test měřítka 150 % to hlídá.
+
+**Známé chování Shellu, stejné ve verzi 0.1.0:** když se při zavření zvolí přerušení úloh a rozpracovaná stránka trvá déle než asi 2 sekundy, RadimNexus požádá o nové zavření.
+
+**Neověřeno:** vytažení fotek ze skutečného dodavatelského PDF a skutečný vysoký kontrast Windows (jen emulovaný).
