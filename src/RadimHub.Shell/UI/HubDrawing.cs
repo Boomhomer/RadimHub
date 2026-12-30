@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook,
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook, Harvester,
     Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity }
 
 internal static class HubDrawing
@@ -202,6 +202,24 @@ internal static class HubDrawing
                 g.DrawLines(pen, [new PointF(8, 8.5f), new PointF(8, 7), new PointF(6.5f, 5.5f), new PointF(6.5f, 3.5f)]);
                 g.DrawLine(pen, 12, 8.5f, 12, 3.5f);
                 g.DrawLines(pen, [new PointF(16, 8.5f), new PointF(16, 7), new PointF(17.5f, 5.5f), new PointF(17.5f, 3.5f)]);
+                break;
+            case HubIcon.Harvester:
+                // docs/evidence/harvester-artwork/harvester-hubicon.svg: a crate with a collected document and picture.
+                g.DrawPolygon(pen, [new PointF(3, 12), new PointF(21, 12), new PointF(19.5f, 20.5f), new PointF(4.5f, 20.5f)]);
+                g.DrawRectangle(pen, 10.25f, 14.5f, 3.5f, 3);
+                using (var sheets = new GraphicsPath())
+                {
+                    sheets.AddLine(5, 12, 5, 5.5f);
+                    sheets.AddArc(5, 4, 3, 3, 180, 90);
+                    sheets.AddLine(6.5f, 4, 9.5f, 4);
+                    sheets.StartFigure();
+                    sheets.AddLine(9.5f, 12, 9.5f, 4.5f);
+                    sheets.AddArc(9.5f, 3, 3, 3, 180, 90);
+                    sheets.AddArc(16, 3, 3, 3, 270, 90);
+                    sheets.AddLine(19, 4.5f, 19, 12);
+                    g.DrawPath(pen, sheets);
+                }
+                g.DrawLines(pen, [new PointF(11.8f, 9.5f), new PointF(14, 6.5f), new PointF(16.7f, 9.5f)]);
                 break;
             case HubIcon.Home:
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);

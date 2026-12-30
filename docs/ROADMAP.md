@@ -689,7 +689,9 @@ Schváleno rozpracování dokumentace a produktový směr; nikoli zahájení vý
 | 0.2.0 | Editor & Workspace (MEM-EW): moderní prostředí, stránkový a nástěnkový režim, formátování, checklist, Undo/Redo, tři úrovně blok, téma, podstránka; **rozsah schválen 25. a 26. 12. 2026**, **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_0_PLAN.md)) | 6/10 |
 | 0.2.1 | Opravy po nezávislém review: Zpět v checklistu a na Domů, nadpis bez přepisu textu, nová poznámka v povolené ploše, pojistka vkládání; **vydáno 26. 12. 2026** ([plán a report](MEMOIR_0_2_1_PLAN.md)) | 2/10 |
 | 0.3.0 | Levý panel s přidáváním přímo ve stromu a prázdný Memoir (připomínka z 26. 12. 2026), výběr více poznámek, zarovnání a rovnoměrné rozestupy, zoom nástěnky. **Chytřejší checklist** (odsouhlasený směr, 25. 12. 2026): přesun hotových položek dolů jako přepínač u každého checklistu a tlačítko „začít znovu“ pro opakované seznamy. **Vydáno 27. 12. 2026** ([plán a report](MEMOIR_0_3_0_PLAN.md)) | 5/10 |
-| 0.4.0 | Rich Content & Media (MEM-RC): obrázky a SVG, spravované přílohy, tabulky, odkazy, callouty, skici; z 0.2.0 se navrhuje přesunout pravý inspektor; ikony dodá [společný katalog](ICON_CATALOG_PLAN.md), který vznikne dřív ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
+| 0.4.0 | Obrázky, soubory, odkazy, tabulky a rámečky (MEM-RC); **rozsah a makety schváleny 30. 12. 2026**, programování nezahájeno ([plán](MEMOIR_0_4_0_PLAN.md)) | 7/10 |
+| 0.4.1 | Skica a SVG jako obrázek; odděleno z 0.4.0 rozhodnutím z 30. 12. 2026, vlastní rozsah se teprve schválí ([plán](MEMOIR_0_4_0_PLAN.md#co-jde-jinam)) | 4/10 |
+| 0.4.2 | Širší nástroje kreslení a více zvýrazňovačů, navazuje na skicu z 0.4.1; nápad Radima z 30. 12. 2026, neschválený, bez termínu | neodhadnuto |
 | 0.5.0 | Knowledge Management (MEM-KM): štítky, interní/zpětné odkazy, šablony, historie, archiv/koš a Markdown/PDF ([plán](MEMOIR_0_5_0_PLAN.md)) | 6/10 |
 | 0.6.0 | Calendar Integration (MEM-CI): propojení událostí a poznámek, denní/týdenní deník, poznámky ze schůzek, doplnění Domů ([plán](MEMOIR_0_6_0_PLAN.md)) | 5/10 |
 
@@ -704,6 +706,7 @@ Neschválené nápady bez termínu a priority, uložené, aby se neztratily:
 - Lístek na ploše: poznámka jako malé okno nad ostatními.
 - Stránka jako myšlenková mapa: převod nadpisů a seznamů do Mastermindu a větve zpět na stránku nebo checklist.
 - Zamčená stránka: obsah chráněný heslem a zašifrovaný i v záloze; zapomenuté heslo znamená ztracený obsah.
+- K poznámkám s obsahem (z návrhu 0.4.0): součet a řazení tabulky, checklist v buňce, otočení, ořez a kreslení do obrázku, převod textu na rámeček a zpět, galerie z více obrázků, pravý panel s vlastnostmi.
 
 ### Memoir – drobné nálezy (26. 12. 2026)
 

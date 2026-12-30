@@ -21,7 +21,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 
-Karta AddressBook na Domů je zatím neaktivní, označená
+Karty AddressBook a Harvester na Domů jsou zatím neaktivní, označené
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
 [centrální index](docs/INDEX.md).
 
