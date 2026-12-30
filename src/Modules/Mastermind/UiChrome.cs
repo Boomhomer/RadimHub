@@ -20,6 +20,13 @@ internal static class UiChrome
         (a.G * (100 - percent) + b.G * percent) / 100,
         (a.B * (100 - percent) + b.B * percent) / 100);
 
+    /// <summary>Položka nabídky. Klávesová zkratka za tabulátorem se kreslí u pravého okraje.</summary>
+    public static ToolStripMenuItem MenuItem(string text, Action run)
+    {
+        var parts = text.Split('\t');
+        return new(parts[0], null, (_, _) => run()) { ShortcutKeyDisplayString = parts.ElementAtOrDefault(1) };
+    }
+
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(nint window, string? app, string? id);
 

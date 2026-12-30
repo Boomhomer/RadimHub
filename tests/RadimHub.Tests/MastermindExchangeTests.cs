@@ -119,12 +119,17 @@ internal static class MastermindExchangeTests
                     g.Clear(Color.White);
                     UiChrome.DrawIcon(g, icon, new Rectangle(4, 4, size, size), Color.Black);
                 }
-                int inside = 0, outside = 0;
+                int inside = 0, outside = 0, strong = 0;
                 for (int y = 0; y < bitmap.Height; y++)
                     for (int x = 0; x < bitmap.Width; x++)
-                        if (bitmap.GetPixel(x, y).GetBrightness() < .8f)
+                    {
+                        // Jemné okraje šikmých tahů vychází ve Windows a ve Wine různě silné, počítají se proto i slabé body.
+                        float light = bitmap.GetPixel(x, y).GetBrightness();
+                        if (light < .5f) strong++;
+                        if (light < .95f)
                             if (x >= 3 && y >= 3 && x < size + 5 && y < size + 5) inside++; else outside++;
-                Check(inside >= size && outside == 0, $"Ikona {icon} v {size} px: uvnitř {inside}, mimo {outside}");
+                    }
+                Check(inside >= size && strong >= size / 2 && outside == 0, $"Ikona {icon} v {size} px: uvnitř {inside}, výrazných {strong}, mimo {outside}");
                 Check(UiChrome.CatalogId(icon) != null ^ UiChrome.OwnData(icon) != null, $"Ikona {icon} nemá právě jednu kresbu");
             }
     }
@@ -285,6 +290,7 @@ internal static class MastermindExchangeTests
             Check(!names.Contains("script") && names.Contains("image") == maps[i].Nodes.Any(n => n.HasPicture) && !names.Contains("foreignObject"), "SVG obsahuje obrázek nebo skript");
             Check(names.Contains("text") && names.Count(n => n is "path" or "rect" or "ellipse") >= maps[i].Nodes.Length);
             Check(svg.Descendants().Attributes().Where(a => a.Name.LocalName == "href").All(a => a.Value[0] == '#' || a.Value.StartsWith("data:image/")), "SVG odkazuje ven");
+            Check(svg.Descendants().Attributes("font-weight").Select(a => a.Value).Distinct().SequenceEqual(["700"]), "Tučné písmo nemá stejnou váhu jako v mapě");
             Check(svg.Descendants().Where(e => e.Name.LocalName == "text").Attributes("x").All(a => char.IsAsciiDigit(a.Value[^1])));
         }
         var control = maps[0].Change([maps[0].RootId], n => n with { Text = "A\u0002B" });

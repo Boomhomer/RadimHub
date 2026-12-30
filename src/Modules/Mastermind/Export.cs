@@ -71,6 +71,8 @@ internal static class Export
         // Skia zapisuje jen rozměry. S viewBox lze obrázek libovolně zvětšit.
         document.Root.SetAttributeValue("viewBox", FormattableString.Invariant($"0 0 {width} {height}"));
         foreach (var family in document.Descendants().Attributes("font-family")) family.Value += ", sans-serif";
+        // Skia zapisuje tučné písmo jako 600, takže by ho prohlížeč nahradil polotučným řezem. Jinou váhu mapa nepoužívá.
+        foreach (var weight in document.Descendants().Attributes("font-weight")) weight.Value = "700";
         // Znak, který v počítači nemá písmo, Skia zapíše jako prázdný text bez polohy.
         document.Descendants().Where(e => e.Name.LocalName == "text" && string.IsNullOrEmpty((string?)e.Attribute("x"))).Remove();
         // Za souřadnicemi písmen nechává Skia čárku, kterou norma nedovoluje a přísnější programy by text posunuly.

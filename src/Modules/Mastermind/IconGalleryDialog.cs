@@ -51,6 +51,12 @@ internal sealed class IconGalleryDialog : Form
         var t = ControlTokens.For(dark);
         BackColor = t.Panel;
         ForeColor = t.Text;
+        foreach (Control field in new Control[] { searchBox, categoryBox })
+        {
+            field.BackColor = t.Raised;
+            field.ForeColor = t.Text;
+            ((IAccentControl)field).Accent = accent;
+        }
 
         categoryBox.Items.AddRange([
             "Všechny kategorie",
@@ -83,6 +89,7 @@ internal sealed class IconGalleryDialog : Form
         CancelButton = cancelBtn;
 
         grid.BackColor = t.Canvas;
+        PanelScroll.ApplyTheme(grid, dark);
         Controls.AddRange([grid, topBar, bottomBar]);
 
         searchBox.TextChanged += (_, _) => RebuildGrid();

@@ -71,12 +71,14 @@ internal sealed partial class Workspace
             Font = new Font(dialog.Font, FontStyle.Bold) });
         facts.Controls.Add(new Label { AutoSize = true, UseMnemonic = false, Margin = new(0, 0, 0, 10), MaximumSize = new(LogicalToDeviceUnits(310), 0),
             Text = $"Formát: {Exchange.Name(imported.Format)}\nPočet listů: {sheets.Length}\nPočet témat: {sheets.Sum(s => s.Nodes.Length)}\n\nVznikne nová neuložená mapa, otevřená zůstane beze změny." });
-        facts.Controls.Add(new TextBox
+        var notes = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, Margin = Padding.Empty,
             AccessibleName = "Co se nepřevezme", TabStop = true,
             Text = imported.Notes.Length == 0 ? "Ze souboru se převezme všechno." : "Upozornění:\r\n• " + string.Join("\r\n• ", imported.Notes)
-        });
+        };
+        UiChrome.ThemeScrollBars(notes, darkTheme);
+        facts.Controls.Add(notes);
         var create = new FluentButton { Text = "Vytvořit mapu", AutoSize = true, Primary = true, DialogResult = DialogResult.OK };
         var actions = Actions(dialog, create);
         ((FluentButton)dialog.CancelButton!).Text = "Zrušit";

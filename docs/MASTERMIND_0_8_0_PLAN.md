@@ -1,7 +1,7 @@
 # Mastermind 0.8.0 — Data Exchange & Print (MM-DX)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav 30. 12. 2026:** Radim schválil spojený rozsah 0.8.0 a IK-C včetně testů a akceptace (níže). Kód je hotový na větvi, čeká kontrola na Windows, viz [Stav předání](#stav-předání). Sloučení a vydání schvaluje Radim zvlášť.  
+**Stav 30. 12. 2026:** Radim schválil spojený rozsah 0.8.0 a IK-C včetně testů a akceptace (níže). Kód je hotový na větvi a zkontrolovaný na Windows, zbývá vzhled při 150 % a ve vysokém kontrastu, viz [Stav předání](#stav-předání). Sloučení a vydání schvaluje Radim zvlášť.  
 **Základ:** vydaný Mastermind 0.7.0; skutečný SHA a verze komponent ověřit při zahájení.  
 **Navržená větev:** `feature/mastermind-data-exchange` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [0.7.0 Document Management](MASTERMIND_0_7_0_PLAN.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -227,10 +227,27 @@ Větev `claude/project-thread-e2d82e`, kód a testy z 30. 12. 2026. Shell, sdíl
 - 84 map (sedm struktur, tři druhy čar, čtyři tvary, grafické objekty) má PNG bajt po bajtu stejné jako `main`.
 - SVG otevřené v Chromiu vedle PNG.
 
+**Ověřeno na Windows 11 (30. 12. 2026, 100 %)**
+
+- Release celého řešení bez varování. Všech deset sad ze zadání prošlo na konečném kódu, dohromady 60 testů. RV-02 v `--mastermind-gs-rf` předtím jednou selhal na odepřeném přístupu při přesunu souboru, v kódu, který větev nemění; čtyři další běhy prošly.
+- 22 map otevřených vydanou 0.7.2 a větví: bez ikon z galerie jsou PNG i PDF bajtově shodné, s ikonami se liší jen vyhlazení jejich okrajů.
+- SVG v Edge vedle PNG i při šestinásobném zvětšení: znaky na tématech, obrázek, ohraničení i přerušované čáry souhlasí.
+- Export a import JSON, Markdownu a OPML z nabídky včetně varování. Pět vadných souborů skončilo hlášením a mapu nezměnilo.
+- Importovaná mapa uložená do knihovny, záloha a po přepsání souboru obnova: soubory jsou bajtově shodné.
+- Tisk přes Microsoft Print to PDF: celá mapa na šířku, 100 % na výšku (3 strany) i na šířku (4 strany), jen strana 2, Ctrl + P. Strany i okraje odpovídají náhledu, zrušení okna pro uložení nic nehlásí.
+- Lišta, záložky, panely a galerie ikon světle a tmavě, malé okno. Lupy plus a minus jsou rozlišitelné.
+- Kandidát běžel na oddělené ploše Windows a ovládal se zprávami oken, ne skutečnou myší.
+
+**Opraveno při kontrole**
+
+- SVG mělo tučné písmo tenčí než mapa, protože Skia zapisuje váhu 600 místo 700. Kontroluje to `--mastermind-dx`.
+- Zkratky v nabídkách Soubor a zvětšení byly přilepené k textu, teď jsou u pravého okraje (chyba už v 0.7.2).
+- Galerie ikon měla v tmavém motivu světlé hledání, kategorie a posuvník (chyba už v 0.7.2), dialog importu světlý posuvník.
+- Test ikon počítal vyhlazené okraje podle Wine a na Windows chybně hlásil malou šipku. Nově počítá všechny body kresby, k tomu vyžaduje dost sytých a žádný mimo plochu.
+
 **Neověřeno**
 
-- Skutečný tisk a Microsoft Print to PDF; okraje různých tiskáren.
-- Znaky na tématech (písmo Segoe UI Symbol) v SVG, ve Wine to písmo není.
-- Uložení importované mapy do knihovny a její záloha, vysoký kontrast.
+- Vzhled v aplikaci při 150 % a ve vysokém kontrastu, ovládání skutečnou myší.
+- Tisk na papír, k počítači není připojená tiskárna.
 
-**Další krok:** kontrola na Windows.
+**Další krok:** dokončit neověřený vzhled, potom rozhodne Radim o sloučení a vydání.

@@ -145,7 +145,7 @@ internal sealed partial class Workspace
     private void BuildFileMenuItems()
     {
         fileMenu.Items.Clear();
-        void AddItem(string text, Action run) => fileMenu.Items.Add(text, null, (_, _) => { Finish(); run(); });
+        void AddItem(string text, Action run) => fileMenu.Items.Add(UiChrome.MenuItem(text, () => { Finish(); run(); }));
         AddItem("Nová mapa\tCtrl+N", () => Replace(false));
         var templates = new ToolStripMenuItem("Nová ze šablony");
         templates.DropDownItems.Add("Galerie šablon…", null, (_, _) => { Finish(); ShowTemplateGallery(); });

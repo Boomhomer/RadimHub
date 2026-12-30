@@ -194,10 +194,10 @@ internal sealed partial class Workspace
         foreach (int pct in levels)
         {
             int p = pct;
-            zoomMenu.Items.Add($"{p} %" + (p == 100 ? "\tCtrl+1" : ""), null, (_, _) => SetZoom(Dpi * (p / 100f)));
+            zoomMenu.Items.Add(UiChrome.MenuItem($"{p} %" + (p == 100 ? "\tCtrl+1" : ""), () => SetZoom(Dpi * (p / 100f))));
         }
         zoomMenu.Items.Add(new ToolStripSeparator());
-        zoomMenu.Items.Add("Přizpůsobit mapě\tCtrl+0", null, (_, _) => Fit());
+        zoomMenu.Items.Add(UiChrome.MenuItem("Přizpůsobit mapě\tCtrl+0", () => Fit()));
     }
 
     private void ShowZoomMenu() => zoomMenu.Show(zoomPercentButton, new Point(0, -zoomMenu.PreferredSize.Height));
