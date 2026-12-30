@@ -145,7 +145,7 @@ internal sealed partial class Workspace
     private void BuildFileMenuItems()
     {
         fileMenu.Items.Clear();
-        void AddItem(string text, Action run) => fileMenu.Items.Add(text, null, (_, _) => { Finish(); run(); });
+        void AddItem(string text, Action run) => fileMenu.Items.Add(UiChrome.MenuItem(text, () => { Finish(); run(); }));
         AddItem("Nová mapa\tCtrl+N", () => Replace(false));
         var templates = new ToolStripMenuItem("Nová ze šablony");
         templates.DropDownItems.Add("Galerie šablon…", null, (_, _) => { Finish(); ShowTemplateGallery(); });
@@ -163,6 +163,8 @@ internal sealed partial class Workspace
         AddItem("Uložit\tCtrl+S", () => Save(false));
         AddItem("Uložit jako…\tCtrl+Shift+S", () => Save(true));
         fileMenu.Items.Add(new ToolStripSeparator());
+        AddItem("Tisk…\tCtrl+P", PrintSheet);
+        fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Zavřít mapu\tCtrl+F4", () => CloseSession(active));
         fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Exportovat balíček stylů…", ExportStylePackage);
@@ -170,6 +172,13 @@ internal sealed partial class Workspace
         fileMenu.Items.Add(new ToolStripSeparator());
         AddItem("Export listu do PNG…", () => ExportSheet(false));
         AddItem("Export listu do PDF…", () => ExportSheet(true));
+        AddItem("Export listu do SVG…", ExportSvg);
+        var exchange = new ToolStripMenuItem("Export obsahu");
+        foreach (var format in new[] { ExchangeFormat.Json, ExchangeFormat.Markdown, ExchangeFormat.Opml })
+            exchange.DropDownItems.Add(format == ExchangeFormat.Json ? "JSON (celá mapa)…" : $"{Exchange.Name(format)} (osnova listu)…",
+                null, (_, _) => { Finish(); ExportExchange(format); });
+        fileMenu.Items.Add(exchange);
+        AddItem("Import obsahu…", ImportExchange);
     }
 
     private void ShowFileMenu() => fileMenu.Show(fileButton, new Point(0, fileButton.Height));

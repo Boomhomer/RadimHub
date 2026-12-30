@@ -13,6 +13,20 @@ internal static partial class Renderer
         canvas.DrawRoundRect(v.Bounds, radius, radius, paint);
     }
 
+    /// <summary>Přerušovaný obrys se kreslí jako cesta: SVG plátno Skia ho u hotových tvarů a úseček vynechá.</summary>
+    private static void DrawOutline(SKCanvas canvas, SKPaint paint, Action<SKPath> shape)
+    {
+        using var path = new SKPath();
+        shape(path);
+        canvas.DrawPath(path, paint);
+    }
+
+    // Ostrý obdélník má u AddRoundRect jiný začátek, přerušování by se proti dosavadnímu vzhledu posunulo.
+    private static void AddCard(SKPath path, SKRect bounds, float radius)
+    {
+        if (radius == 0) path.AddRect(bounds); else path.AddRoundRect(bounds, radius, radius);
+    }
+
     private static void DrawGraphicOutline(SKCanvas canvas, GraphicVisual v, SKPaint paint)
     {
         var s = v.Object.Style;
@@ -21,7 +35,8 @@ internal static partial class Renderer
         paint.Color = ColorOf(s.Border);
         paint.StrokeWidth = s.Weight;
         paint.PathEffect = dash;
-        if (s.Weight > 0) canvas.DrawRoundRect(v.Bounds, s.Shape == Shape.Rectangle ? 0 : 12, s.Shape == Shape.Rectangle ? 0 : 12, paint);
+        float radius = s.Shape == Shape.Rectangle ? 0 : 12;
+        if (s.Weight > 0) DrawOutline(canvas, paint, path => AddCard(path, v.Bounds, radius));
         paint.PathEffect = null;
         if (v.Object.Kind == GraphicKind.Boundary && !v.TitleBounds.IsEmpty)
             DrawGraphicText(canvas, v, v.TitleBounds, paint);
@@ -35,15 +50,16 @@ internal static partial class Renderer
         paint.Color = ColorOf(s.Line);
         paint.StrokeWidth = s.Thickness;
         paint.PathEffect = connectorDash;
+        void Line(SKPoint from, SKPoint to) => DrawOutline(canvas, paint, path => { path.MoveTo(from); path.LineTo(to); });
         if (v.Object.Kind == GraphicKind.Callout)
         {
             bool vertical = Math.Abs(v.Bounds.MidY - v.Members.MidY) > Math.Abs(v.Bounds.MidX - v.Members.MidX);
             if (vertical)
-                canvas.DrawLine(v.Members.MidX, v.Bounds.MidY < v.Members.MidY ? v.Members.Top : v.Members.Bottom,
-                    v.Bounds.MidX, v.Bounds.MidY < v.Members.MidY ? v.Bounds.Bottom : v.Bounds.Top, paint);
+                Line(new(v.Members.MidX, v.Bounds.MidY < v.Members.MidY ? v.Members.Top : v.Members.Bottom),
+                    new(v.Bounds.MidX, v.Bounds.MidY < v.Members.MidY ? v.Bounds.Bottom : v.Bounds.Top));
             else
-                canvas.DrawLine(v.Bounds.MidX < v.Members.MidX ? v.Members.Left : v.Members.Right, v.Members.MidY,
-                    v.Bounds.MidX < v.Members.MidX ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
+                Line(new(v.Bounds.MidX < v.Members.MidX ? v.Members.Left : v.Members.Right, v.Members.MidY),
+                    new(v.Bounds.MidX < v.Members.MidX ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY));
         }
         else if (v.Arc is RadialArc arc)
         {
@@ -60,12 +76,12 @@ internal static partial class Renderer
             {
                 var outer = new SKPoint(arc.Center.X + MathF.Cos(ang) * arc.Radius, arc.Center.Y + MathF.Sin(ang) * arc.Radius);
                 var inner = new SKPoint(arc.Center.X + MathF.Cos(ang) * (arc.Radius - 10f), arc.Center.Y + MathF.Sin(ang) * (arc.Radius - 10f));
-                canvas.DrawLine(inner, outer, paint);
+                Line(inner, outer);
             }
             // Radial stem from arc midpoint out to summary box center
             float midAng = (arc.StartAngle + arc.EndAngle) * 0.5f;
             var midPt = new SKPoint(arc.Center.X + MathF.Cos(midAng) * arc.Radius, arc.Center.Y + MathF.Sin(midAng) * arc.Radius);
-            canvas.DrawLine(midPt, new SKPoint(v.Bounds.MidX, v.Bounds.MidY), paint);
+            Line(midPt, new SKPoint(v.Bounds.MidX, v.Bounds.MidY));
         }
         else if (layout is Structure.Organization or Structure.Timeline or Structure.Ishikawa
             || v.Bounds.Top >= v.Members.Bottom || v.Bounds.Bottom <= v.Members.Top)
@@ -73,20 +89,20 @@ internal static partial class Renderer
             bool above = v.Bounds.MidY < v.Members.MidY;
             float y = above ? v.Bounds.Bottom + 18 : v.Bounds.Top - 18;
             float tick = above ? -10f : 10f;
-            canvas.DrawLine(v.Members.Left, y - tick, v.Members.Left, y, paint);
-            canvas.DrawLine(v.Members.Left, y, v.Members.Right, y, paint);
-            canvas.DrawLine(v.Members.Right, y, v.Members.Right, y - tick, paint);
-            canvas.DrawLine(v.Members.MidX, y, v.Bounds.MidX, above ? v.Bounds.Bottom : v.Bounds.Top, paint);
+            Line(new(v.Members.Left, y - tick), new(v.Members.Left, y));
+            Line(new(v.Members.Left, y), new(v.Members.Right, y));
+            Line(new(v.Members.Right, y), new(v.Members.Right, y - tick));
+            Line(new(v.Members.MidX, y), new(v.Bounds.MidX, above ? v.Bounds.Bottom : v.Bounds.Top));
         }
         else
         {
             bool left = v.Bounds.MidX < v.Members.MidX;
             float x = left ? v.Bounds.Right + 18 : v.Bounds.Left - 18;
             float tick = left ? 10f : -10f;
-            canvas.DrawLine(x + tick, v.Members.Top, x, v.Members.Top, paint);
-            canvas.DrawLine(x, v.Members.Top, x, v.Members.Bottom, paint);
-            canvas.DrawLine(x, v.Members.Bottom, x + tick, v.Members.Bottom, paint);
-            canvas.DrawLine(x, v.Members.MidY, left ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY, paint);
+            Line(new(x + tick, v.Members.Top), new(x, v.Members.Top));
+            Line(new(x, v.Members.Top), new(x, v.Members.Bottom));
+            Line(new(x, v.Members.Bottom), new(x + tick, v.Members.Bottom));
+            Line(new(x, v.Members.MidY), new(left ? v.Bounds.Right : v.Bounds.Left, v.Bounds.MidY));
         }
         paint.PathEffect = null;
         DrawGraphicFill(canvas, v, paint);

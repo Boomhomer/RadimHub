@@ -1,12 +1,62 @@
 # Mastermind 0.8.0 — Data Exchange & Print (MM-DX)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav:** detailní implementační plán vycházející ze schválené produktové roadmapy; implementace nezahájena.  
+**Stav 30. 12. 2026:** Radim schválil spojený rozsah 0.8.0 a IK-C včetně testů a akceptace (níže). Kód je hotový na větvi a zkontrolovaný na Windows, viz [Stav předání](#stav-předání). Sloučení a vydání schvaluje Radim zvlášť.  
 **Základ:** vydaný Mastermind 0.7.0; skutečný SHA a verze komponent ověřit při zahájení.  
 **Navržená větev:** `feature/mastermind-data-exchange` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [0.7.0 Document Management](MASTERMIND_0_7_0_PLAN.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
 
-Schváleno je zpracování a uložení plánu; konkrétní technický rozsah, měřitelný testovací rozpočet, volitelné položky a zahájení etapy podléhají souhlasu podle AGENTS.md. Způsoby importu/exportu zakládající změnu bezpečnostních kontraktů potvrdit před implementací. Není schválen vývoj XLSX/CSV či .xmind.
+## Schválený rozsah (30. 12. 2026)
+
+Kde se liší od původního plánu níže, platí tato část.
+
+Vychází z [plánu 0.8.0](MASTERMIND_0_8_0_PLAN.md) a z bloku IK-C v [plánu katalogu ikon](ICON_CATALOG_PLAN.md). Kde plán nechával volbu otevřenou, je tu nejjednodušší užitečná varianta.
+
+### Co přibude
+
+1. **Nové ikony.** Lišta, záložky a panely dostanou novou kresbu z tvého návrhu. 48 ikon galerie se začne kreslit ze společného katalogu. Hotové mapy vypadají stejně a jejich formát se nemění.
+2. **Export do SVG.** Aktivní list jako vektorový obrázek, stejný jako PNG a PDF. Zpět do mapy se nenačítá.
+3. **JSON, export i import.** Celá mapa se všemi listy.
+4. **Markdown a OPML, export i import.** Aktivní list jako osnova.
+5. **Tisk s náhledem.** Papír, orientace, okraje, na jednu stránku nebo v pevném měřítku na více listů, výběr stran.
+
+Import vždy ukáže náhled (počet listů a témat, co se nepřenese) a vytvoří novou mapu. Otevřenou mapu nikdy nezmění.
+
+### Co se přenese
+
+| | JSON | Markdown | OPML |
+|---|---|---|---|
+| Témata, hierarchie, pořadí | ano | ano | ano |
+| Poznámky | ano, jako prostý text | ano | ano |
+| Podtitulek, štítky, stav, průběh, priorita, zaškrtnutí, vlastní pole | ano | ne | ne |
+| Webové odkazy, odkazy uvnitř mapy, vztahy, ikony z galerie, struktura listu | ano | ne | ne |
+| Barvy, písma, ruční rozmístění, ohraničení, souhrny a komentáře | ne | ne | ne |
+| Obrázky, přílohy, vlastní ikony | ne | ne | ne |
+
+Na vynechané věci export upozorní. Úplnou kopií mapy zůstává soubor `.mmind`.
+
+### Co v 0.8.0 nebude
+
+Excel a CSV, `.xmind`, import SVG, hromadný export listů, samostatný vícestránkový PDF z náhledu (na Windows ho nahradí tiskárna Microsoft Print to PDF) a výměna znaků na uzlech za nové značky. Nápady zůstávají v plánech dalších verzí.
+
+### Testy
+
+- Tady: cílené testy ikon, exportu a importu tam i zpět, vadných souborů a rozdělení tisku na strany. Data: 3 mapy po 10 až 30 tématech a jedna s 200 tématy.
+- Na tvém PC: vzhled ve světlém a tmavém motivu při 100 a 150 %, SVG otevřené v prohlížeči, náhled tisku a tisk do PDF, uložení a záloha importované mapy.
+- Plná regresní sada se nespouští, jen testy Mastermindu a zálohy jeho map. Pravidla ji před vydáním jinak vyžadují, schválením rozsahu tedy schvaluješ i tuto výjimku.
+
+### Hotovo, když
+
+- nová lišta je v aplikaci a staré mapy se otevřou a exportují beze změny vzhledu,
+- SVG je opravdu vektorové a ostré při zvětšení,
+- JSON, Markdown a OPML přenesou vše z tabulky a vadný soubor nic nezmění,
+- náhled odpovídá vytištěným stranám.
+
+Programuje se tady na samostatné větvi. Sloučení a vydání schválíš zvlášť.
+
+---
+
+*Původní plán:* Schváleno je zpracování a uložení plánu; konkrétní technický rozsah, měřitelný testovací rozpočet, volitelné položky a zahájení etapy podléhají souhlasu podle AGENTS.md. Způsoby importu/exportu zakládající změnu bezpečnostních kontraktů potvrdit před implementací. Není schválen vývoj XLSX/CSV či .xmind.
 
 ## 1. Záměr, scénář a formáty
 
@@ -158,3 +208,54 @@ Navržená reprezentativní data:
 | Kandidát, nezávislé review, vydání | NOT RUN |
 
 **Další krok:** potvrdit rozsah a časový rozpočet před zahájením etapy. Po dokončení zde průběžně uvádět SHA, testy, výsledky, vady, neověřené oblasti a další krok.
+
+## Stav předání
+
+Větev `claude/project-thread-e2d82e`, kód a testy z 30. 12. 2026. Shell, sdílené projekty, verze ani CHANGELOG se nezměnily.
+
+**Hotovo**
+
+- IK-C: [UiChrome.cs](../src/Modules/Mastermind/UiChrome.cs) a [IconLibrary.cs](../src/Modules/Mastermind/IconLibrary.cs) kreslí z katalogu, pět značek mimo katalog (Téma, Podtéma, Vztah, Struktura, Minimapa) má vlastní data ze schváleného návrhu.
+- SVG: [Export.cs](../src/Modules/Mastermind/Export.cs) přes stávající `Renderer` a SVG plátno Skia. Plátno neumí přerušovaný obrys hotových tvarů a úseček, proto se kreslí jako cesta.
+- JSON ([popis formátu](MASTERMIND_JSON.md)), Markdown a OPML: `Exchange*.cs`. Import s náhledem a tisk: `Workspace.Exchange.cs`, `PrintLayout.cs`, `PrintPanel.cs`.
+- Hlavní tlačítko dialogů Mastermindu má text v barvě čitelné na barvě modulu; dřív měl barvu běžného textu.
+
+**Ověřeno v cloudu (Wine)**
+
+- `--mastermind-dx`: 8 z 8. Dialogy i při měřítku 150 %, světle a tmavě.
+- Starší sady `--mastermind-model`, `-ds`, `-nc`, `-gs`, `-gs-rf`, `-dm` a `--icon-catalog`: selhávají jen testy, které v tomto prostředí selhávají i na `main` (oprávnění soukromých složek, chybějící DLL 0.4.0, GDI+ ve Wine). MM-DM-07 tu nedoběhne ani na `main`.
+- 84 map (sedm struktur, tři druhy čar, čtyři tvary, grafické objekty) má PNG bajt po bajtu stejné jako `main`.
+- SVG otevřené v Chromiu vedle PNG.
+
+**Ověřeno na Windows 11 (30. 12. 2026)**
+
+- Release celého řešení bez varování. Všech deset sad ze zadání prošlo na konečném kódu, dohromady 60 testů. Dva testy (RV-02 v `--mastermind-gs-rf` a `--mastermind-gs-storage`) při tom po jednom běhu selhaly na odepřeném přístupu, po zopakování prošly, viz níže.
+- 22 map otevřených vydanou 0.7.2 a větví: bez ikon z galerie jsou PNG i PDF bajtově shodné, s ikonami se liší jen vyhlazení jejich okrajů.
+- SVG v Edge vedle PNG i při šestinásobném zvětšení: znaky na tématech, obrázek, ohraničení i přerušované čáry souhlasí.
+- Export a import JSON, Markdownu a OPML z nabídky včetně varování. Pět vadných souborů skončilo hlášením a mapu nezměnilo.
+- Importovaná mapa uložená do knihovny, záloha a po přepsání souboru obnova: soubory jsou bajtově shodné.
+- Tisk přes Microsoft Print to PDF: celá mapa na šířku, 100 % na výšku (3 strany) i na šířku (4 strany), jen strana 2, Ctrl + P. Strany i okraje odpovídají náhledu, zrušení okna pro uložení nic nehlásí.
+- Lišta, záložky, panely a galerie ikon světle a tmavě, malé okno. Lupy plus a minus jsou rozlišitelné.
+- Okno, nabídka, galerie ikon a tisk při 150 % (přepnutí za běhu tmavě, čistý start světle, galerie po opravě tmavě) a ve vysokém kontrastu.
+- Skutečnou myší a klávesnicí: otevření mapy, lupy, nové podtéma a zpět, dialog tisku, hledání a výběr ikony. Export, import, záloha a tisk do PDF se ovládaly zprávami oken na oddělené ploše Windows.
+
+**Opraveno při kontrole**
+
+- SVG mělo tučné písmo tenčí než mapa, protože Skia zapisuje váhu 600 místo 700. Kontroluje to `--mastermind-dx`.
+- Zkratky v nabídkách Soubor a zvětšení byly přilepené k textu, teď jsou u pravého okraje (chyba už v 0.7.2).
+- Galerie ikon měla v tmavém motivu světlé hledání, kategorie a posuvník (chyba už v 0.7.2), dialog importu světlý posuvník.
+- Galerie ikon se po startu při 150 % nezvětšila, popisky a výběr kategorie byly oříznuté (chyba už v 0.7.2).
+- Ve vysokém kontrastu byla tlačítka s ikonou bez textu prázdná (chyba už v 0.7.2). Teď se ikona i zapnutý stav kreslí vždy.
+- Test ikon počítal vyhlazené okraje podle Wine a na Windows chybně hlásil malou šipku. Nově počítá všechny body kresby, k tomu vyžaduje dost sytých a žádný mimo plochu.
+
+**Neověřeno**
+
+- Tisk na papír, k počítači není připojená tiskárna.
+
+**Nalezeno mimo změny této větve**
+
+- Po otevření modulu z Domů zůstane fokus na skryté dlaždici, zkratky jako Ctrl + O proto fungují až po kliknutí do modulu (Shell).
+- Rozbalovací pole po výběru klávesnicí ukazuje do dalšího překreslení položku jako v seznamu (sdílený `FluentComboBox`).
+- `ManagedMaps.WriteLibraryPackAtomic` občas skončí `UnauthorizedAccessException` při `File.Move`, nejspíš když soubor krátce drží jiný program. Kód je stejný jako v 0.7.2.
+
+**Další krok:** o sloučení a vydání rozhodne Radim.
