@@ -1,6 +1,6 @@
 # Harvester 0.1.0 – první samostatná verze
 
-**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese. Rozsah, testy a rozvržení okna níže **čekají na schválení**, nic se neprogramuje.
+**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy a rozvržení okna níže **čekají na schválení**, nic se neprogramuje.
 **Nahrazuje** velké etapy HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md) malými použitelnými verzemi. Ostatní dokumenty zůstávají jako podklad.
 
 ## 1. Záměr
@@ -17,9 +17,11 @@ Weby se přenášejí po skupinách. Dokud web v Harvesteru není, produkt se oz
 | --- | --- |
 | **EPREL** | Štítek jako JPG a český infolist v PDF |
 | **Přímé odkazy na obrázky** | Odkaz, který vrátí přímo obrázek |
-| **21 obchodů na Shoptetu** | Celá galerie v plném rozlišení, například Aligator, Armodd, Bissell, Evolveo, Remoska, Salente a Swissten |
+| **16 značek velké bílé** | Celá galerie produktu: Bosch, Siemens, Samsung, LG, Whirlpool, Indesit, Gorenje, Hisense, Haier, Hoover, Liebherr, Amica, Mora, Lord, Teka a ETA |
 
-Shoptet je první, protože má jedno společné pravidlo pro nejvíc obchodů a podle katalogu nepotřebuje prohlížeč ani přihlášení.
+Vybrané jsou značky, které FileDownload v základní cestě načítá obyčejným požadavkem, bez prohlížeče. Platí stejné země jako ve FileDownloadu, u Hisense bez italského webu, který prohlížeč potřebuje.
+
+**Beko** se v bloku 1 vyzkouší také. FileDownload u něj má záložní cestu přes prohlížeč. Když web obyčejný požadavek přijme, bude Beko už v 0.1.0, jinak v 0.2.0.
 
 ### Co umí okno
 
@@ -45,9 +47,12 @@ Shoptet je první, protože má jedno společné pravidlo pro nejvíc obchodů a
 
 | Verze | Obsah |
 | --- | --- |
-| **0.2.0** | Shopify a další běžné platformy, 46 zdrojů. 12 ze 17 adres Shopify dnes FileDownload načítá v režimu Chrome, řešení se nejdřív ověří. Otevření INPUT.xlsx. |
-| **0.3.0 a další** | 165 zdrojů s vlastní galerií značky, po skupinách podle toho, které používáš nejčastěji |
-| **Nakonec** | Cloudová úložiště, zdroje s prohlížečem nebo přihlášením. Chromium se přidá až s verzí, která ho opravdu potřebuje. |
+| **0.2.0** | Zbytek velké bílé: Electrolux a AEG, Miele, Kluge, případně Beko. Electrolux a AEG dnes FileDownload stahuje jen přes Chromium (asi 390 MB), proto se nejdřív ověří, jestli to jde bez něj. Otevření INPUT.xlsx. |
+| **0.3.0** | 21 obchodů na Shoptetu, Shopify a další běžné platformy |
+| **0.4.0 a další** | Ostatní značky a obchody po skupinách podle toho, které používáš nejčastěji |
+| **Nakonec** | Cloudová úložiště, zdroje s prohlížečem nebo přihlášením. Chromium se přidá jen tehdy, když ho některá verze opravdu potřebuje. |
+
+Ve FileDownloadu nejsou weby značek Candy, Philco, Concept, Zanussi, Guzzanti ani Romo. Pokud je potřebuješ, přidají se jako nové.
 
 Až budou přenesené všechny weby, které používáš, FileDownload skončí. Nová doména se do té doby přidává do FileDownloadu. Jakmile je její platforma v Harvesteru, může se přidat rovnou tam.
 
@@ -55,9 +60,9 @@ Odložené nápady: historie běhů, opakování jen štítku nebo infolistu, ru
 
 ## 4. Technické řešení
 
-- Nový projekt `src/Modules/Harvester`, bez nové knihovny a bez SQLite.
+- Nový projekt `src/Modules/Harvester`, bez SQLite. Jedna nová knihovna: AngleSharp 1.11.4 pro čtení webových stránek (licence MIT, bez dalších závislostí).
 - Obrázky stahuje, upravuje a ukládá stávající ImageDownloading a ImageProcessing. Názvy tvoří FileNaming.
-- Pravidla webu jsou oddělená od okna, takže nový obchod na známé platformě znamená záznam v seznamu a test.
+- Pravidla webu jsou oddělená od okna, takže nový web na známé platformě znamená záznam v seznamu a test.
 - Pravidla se přepisují podle chování FileDownloadu. Přihlašovací údaje ani jiný soukromý obsah se do veřejného repozitáře nepřenášejí.
 
 **Změny ve společných částech**, schválením rozsahu se povolují jen tyto:
@@ -71,8 +76,8 @@ FileDownload se nemění.
 
 | Blok | Obsah | Náročnost |
 | --- | --- | --- |
-| 1 | Zkouška EPREL a tří obchodů skutečným připojením z Windows. Když je některý web odmítne, rozsah se upraví, než vznikne zbytek. | 2/10 |
-| 2 | Tabulka, kontrola, EPREL, přímé odkazy, Shoptet, názvy | 5/10 |
+| 1 | Zkouška EPREL, všech 16 značek a Beko skutečným připojením z Windows. Značka, jejíž web připojení odmítne, se přesune do 0.2.0. | 3/10 |
+| 2 | Tabulka, kontrola, EPREL, přímé odkazy, pravidla značek, názvy | 6/10 |
 | 3 | Okno, průběh, výsledky, opakování. Potom posoudíš snímky. | 5/10 |
 | 4 | Záloha, kontrola na Windows, samostatný souhlas se sloučením a vydáním | 3/10 |
 
@@ -80,9 +85,9 @@ FileDownload se nemění.
 
 | Test | Rozsah |
 | --- | --- |
-| Automatické | Asi 25 testů bez internetu: vložení, nuly, skryté odkazy, spojení řádků, konflikt EPREL, pravidla Shoptetu, názvy při různé rychlosti, neúspěšný první odkaz, zrušení, nepodporované weby, záloha a obnova |
+| Automatické | Asi 35 testů bez internetu: vložení, nuly, skryté odkazy, spojení řádků, konflikt EPREL, pravidla každé značky, názvy při různé rychlosti, neúspěšný první odkaz, zrušení, nepodporované weby, záloha a obnova |
 | Společné části | Stávající testy ImageDownloading, asi 4 nové pro stránku a PDF |
-| Praxe na Windows | Jedna běžná tabulka a jeden produkt z každého z 21 obchodů, pokud je web dostupný |
+| Praxe na Windows | Jedna běžná tabulka a dva produkty od každé značky |
 | Vzhled | Světlý a tmavý motiv, 100 a 150 % |
 | Regrese | Jednou před vydáním podle AGENTS.md |
 
