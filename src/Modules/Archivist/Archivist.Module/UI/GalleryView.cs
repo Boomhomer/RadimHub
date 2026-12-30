@@ -260,15 +260,44 @@ internal sealed partial class GalleryView : ScrollableControl
         if (place.Bottom + Px(6) > top + ClientSize.Height) to = place.Bottom + Px(6) - ClientSize.Height;
         int above = _list ? ListHead : Px(4);
         if (place.Top - above < to) to = place.Top - above;
-        if (to != top) { AutoScrollPosition = new(0, Math.Max(0, to)); Invalidate(); }
+        if (to != top) Steady(() => { AutoScrollPosition = new(0, Math.Max(0, to)); Invalidate(); });
     }
 
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); _thumbs?.CancelPending(); Measure(); Reveal(); }
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); DropFonts(); Measure(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); DropFonts(); Measure(); }
-    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); if (_list) Update(); }
-    // The wheel moves the painted pixels with the header of the list, so everything is painted again at once.
-    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); if (_list) Update(); }
+    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e) => Steady(() => { base.OnMouseWheel(e); Invalidate(); });
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg != WmVScroll) { base.WndProc(ref m); return; }
+        var scroll = m;
+        Steady(() => base.WndProc(ref scroll));
+        m = scroll;
+    }
+
+    private const int WmVScroll = 0x0115, WmSetRedraw = 0x000B;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, uint flags);
+
+    /// <summary>
+    /// Windows moves the painted pixels when the position changes, and the header of the list would go with them until the next
+    /// paint. The list therefore holds its picture during the move and then paints everything with the scroll bar at once.
+    /// </summary>
+    private void Steady(Action move)
+    {
+        // Turning the drawing back on would show a hidden window, so only a visible one is held.
+        if (!_list || !IsHandleCreated || !Visible) { move(); return; }
+        SendMessage(Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
+        try { move(); }
+        finally
+        {
+            const uint invalidate = 0x1, now = 0x100, frame = 0x400;
+            SendMessage(Handle, WmSetRedraw, 1, IntPtr.Zero);
+            RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, invalidate | frame | now);
+        }
+    }
+
     private void DropFonts() { _bold?.Dispose(); _small?.Dispose(); _head?.Dispose(); _bold = _small = _head = null; _line = _boldLine = _smallLine = _headLine = 0; }
 
     // ---- Input --------------------------------------------------------------------------------------------------------

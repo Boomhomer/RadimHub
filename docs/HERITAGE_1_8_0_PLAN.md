@@ -66,14 +66,24 @@ Testy v cloudu (Wine 9, pomocná kopie se zástupnými úpravami pro Wine, kter�
 - Selhávají pod Wine stejně i na `main` 6a8c55d: AR-05A-01 klávesnice („Enter goes to the detail“), AR-07A texty nastavení, AR-06A pás obrázků, AR-04B ořez („Typ dokumentu“). AR-06A náhledy v obou verzích nedoběhne. Tyto testy je potřeba pustit na Windows.
 - „Settings: gallery“ projde kontrolou uloženého vzhledu a řazení, pak pod Wine skončí stejně jako na `main` na výpisu souborů katalogu (náhrada přejmenování).
 
-Kontrola na Windows 30. 12. 2026 (100 %, izolovaný profil, vymyšlený katalog s 520 záznamy a obrázky). Kód větve se neměnil.
+Kontrola na Windows 30. 12. 2026 (100 %, izolovaný profil, vymyšlený katalog s 520 záznamy a obrázky). Jedna chyba větve opravena, viz níže.
 
 - Sestavení Release: 0 chyb, 0 varování.
 - Prošly: HER-18-A až D, HER-12-REVIEW-FIX galerie, HER-12-A, HER-12-1, HER-UX-0 (3 testy), AR-05B Hledám, „Search:“ (9 testů) a „Settings: gallery“.
 - Selhávají stejně i na `main` 909f542, větev je nezpůsobila: AR-05A-01 klávesnice („Enter goes to the detail“), AR-07A texty nastavení, AR-04B ořez při 956×721 a 125 %. AR-06A náhledy nedoběhly do 7 minut na větvi ani na `main`.
 - Ručně v pořádku: Karty a Lístky z nastavení hned i po restartu, přepínač dlaždic a seznamu, světlý i tmavý vzhled, řazení čtyř záhlaví tam i zpět, neměnné pořadí v kolekci, velikosti 80, 100 a 140 %, užší okno, kolečko výběru, Rub, klepnutí na obrázek, dvojklik, Hledám se zdrojem, poznámkou a Označit jako získané v obou vzhledech.
-- Aplikace přitom běžela na skryté ploše a ovládala se zprávami oken, ne skutečnou myší.
+- Tato část běžela na skryté ploše a ovládala se zprávami oken. Posun, nápovědy, měřítko a kontrast níže se ověřily na skutečné obrazovce skutečným kurzorem.
 - Nález mimo větev, neopraveno: posuvník velikosti karet se klávesami se šipkami pohne, ale karty ani procenta se nezmění. Myší funguje. Příčina je ve společném `FluentSlider`, který větev nemění; nejspíš jeho překreslení přečte novou hodnotu dřív, než se ohlásí změna.
 - Drobnost k rozhodnutí: když se první štítek do sloupce nebo na kartu nevejde, je vidět jen „+N“ bez názvu.
 
-Zbývá na skutečné obrazovce: záhlaví Seznamu bez blikání při posunu kolečkem i posuvníkem, plynulost posunu Karet a Lístků a nápovědy u ikon. Neověřeno: skutečné měřítko Windows 150 % a vysoký kontrast, protože by bylo potřeba změnit nastavení Windows.
+Na skutečné obrazovce:
+
+- Opraveno v `GalleryView.cs`: při posunu Seznamu záhlaví problikávalo. Windows posunul hotový obraz i se záhlavím a teprve potom se okno překreslilo; záhlaví chybělo ve 22 ze 104 snímků při kolečku a v 61 ze 175 při tažení posuvníku. Seznam teď během posunu drží obraz a překreslí se naráz i s posuvníkem. Po opravě bylo záhlaví beze změny ve všech 375 snímcích (kolečko, posuvník, klávesy). Karty a Lístky se posouvají jako dřív. Automatický test na to není, blikání je vidět jen na skutečné obrazovce.
+- Po opravě sestavení 0 chyb a 0 varování. Dotčené testy znovu se stejným výsledkem, AR-06A se neopakoval.
+- Posun: obsah se měnil skoro v každém snímku. U Karet a Lístků byla nejdelší mezera do 60 ms, u Seznamu po opravě při kolečku a posuvníku do 110 ms. Snímalo se asi po 30 ms, jemnější trhnutí by tedy nebylo vidět.
+- Nápovědy: záhlaví, název, ikona rubu v Seznamu, Rub na kartě i lístku, obálka a kolečko výběru se ukázaly správně. Nápověda špendlíku se v měření nezobrazila, zůstává neověřená.
+- Měřítko Windows 150 %: Karty, Lístky, Seznam, Hledám i nastavení bez ořezu a překryvu. Vyhledávací pole bylo po prvním otevření bez rámečku, po přepnutí stránky se objevil. Neopraveno, na `main` neporovnáno.
+- Vysoký kontrast (černý motiv): Karty, Lístky, Seznam i Hledám jsou čitelné, výběr je zřetelný. Pozadí okna a vyhledávací pole zůstávají světlé a nápověda v poli je slabá; galerie se to netýká, neopraveno.
+- Nastavení Windows je vrácené: 100 %, vysoký kontrast vypnutý, motiv, barvy a tapeta shodné se stavem před kontrolou.
+
+Zbývá: posouzení vzhledu a plynulosti na skutečné sbírce uživatelem a schválení sloučení a vydání.
