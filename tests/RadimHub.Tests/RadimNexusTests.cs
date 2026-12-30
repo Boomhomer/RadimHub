@@ -191,15 +191,15 @@ internal static partial class RadimNexusTests
 
     private static void PlannedCatalog()
     {
-        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["AddressBook"]),
+        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["AddressBook", "Harvester"]),
             "Planned module names");
         Check(PlannedModules.All.All(module => module.Description.Length is > 10 and < 70 && module.Description.EndsWith('.')),
             "Planned descriptions must be short Czech sentences");
         string[] existing = [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, RadimHub.Modules.ArchiveTool.ArchiveToolModule.Id, RadimHub.Modules.PdfConverter.ScribeModule.Id];
         Check(!PlannedModules.All.Any(module => existing.Contains(module.Id, StringComparer.OrdinalIgnoreCase)), "Placeholder collides with a module");
-        Check(PlannedModules.Except([]).Count == 1, "All placeholders shown without real modules");
+        Check(PlannedModules.Except([]).Count == 2, "All placeholders shown without real modules");
         var real = new ModuleInfo("addressbook", "AddressBook", "Skutečný modul.", "", "1.0.0", ModuleApi.Version);
-        Check(PlannedModules.Except([real]).Count == 0, "A registered module did not replace its placeholder");
+        Check(PlannedModules.Except([real]).Select(module => module.Id).SequenceEqual(["Harvester"]), "A registered module did not replace its placeholder");
         // No registry, backup or profile contract knows the planned modules. The exact backed-up set is the claim of SPB-07E.3.
         Check(!PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id, StringComparer.OrdinalIgnoreCase)),
             "Placeholders reached the backup registry");
@@ -334,7 +334,7 @@ internal static partial class RadimNexusTests
     {
         HubHome home = Descendants(form).OfType<HubHome>().Single();
         Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Prism", "Synapse", "Pathfinder", "Calendar"]), "Functional cards");
-        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["AddressBook"]), "Placeholders missing");
+        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["AddressBook", "Harvester"]), "Placeholders missing");
         Check(!home.Controls.ContainsKey("PlannedSection") && home.Controls.ContainsKey("CardShellSettings"),
             "Unexpected planned section or missing Settings shortcut");
         foreach (PlannedModuleCard card in home.PlannedCards)

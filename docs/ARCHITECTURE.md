@@ -19,7 +19,7 @@ Uživatel vidí aplikaci jako **RadimNexus** a jejích **9 vydaných modulů** p
 | **Scribe** | `PdfConverter` | `RadimHub.PdfConverter` | Dávkový převod PDF na obrázky JPEG, profily, záznam dávky |
 | **Cookbook** | `Cookbook` | `RadimHub.Cookbook` | Recepty s fotografiemi, kolekce, databáze surovin, režim vaření |
 
-Budoucí modul `AddressBook` je pouze neaktivní prezentační placeholder `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
+Budoucí moduly `AddressBook` a `Harvester` jsou pouze neaktivní prezentační placeholdery `PlannedModules` v Shellu, mimo `ModuleHost` a registr komponent. Podrobnosti viz [RADIMNEXUS.md](RADIMNEXUS.md).
 
 ## Projektové závislosti (skutečný stav `ProjectReference` v `src/`)
 

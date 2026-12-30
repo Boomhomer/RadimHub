@@ -40,7 +40,8 @@ internal static partial class RadimNexusTests
 
         // R13: one source of the groups; in the dock Mastermind sits with Archivist, a separator before it.
         Check(HubHome.Category("Mastermind") == "Katalogy a sbírky" && HubHome.Category("Archivist") == "Katalogy a sbírky" &&
-            HubHome.Category("AddressBook") == "Organizace a plánování", "R13 category");
+            HubHome.Category("AddressBook") == "Organizace a plánování" &&
+            HubHome.Category("Harvester") == "Pracovní nástroje", "R13 category");
         using (var shell = new HomeShell(new() { Tinted = true }, dark: true, new Size(1280, 860)))
         {
             HubHome home = shell.Home;
