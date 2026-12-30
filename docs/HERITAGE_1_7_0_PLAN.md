@@ -1,6 +1,6 @@
 # Heritage 1.7.0: import a úprava vícestránkových dokumentů
 
-**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, zkontrolováno na Windows 30. 12. 2026 (tři drobné opravy až po kontrole), čeká na Radimovo potvrzení vzhledu.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
+**Stav: sloučeno do `main` 30. 12. 2026 (ede8bfa, PR 14), zatím nevydáno.** Sloučení schválil Radim 30. 12. 2026. Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Vydání zatím schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
 
 ## Záměr
 
@@ -138,4 +138,4 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 
 **Neověřené:** odečítač obrazovky, plynulost s velkými skeny nových dokumentů (zkušební byly malé), světlý vzhled při 150 % DPI a vysoký kontrast se světlým schématem. Řazení „nejdřív líce, pak ruby“, prohlížeč dokumentu a záloha s obnovou jsou ověřené jen testy, ne myší.
 
-**Další krok:** Radim potvrdí vzhled v kandidátovi a rozhodne o sloučení a vydání. Verze, CHANGELOG, INDEX a ROADMAP se zatím nemění. Na jiném počítači je potřeba nové sestavení.
+**Další krok:** vydání 1.7.0 na PC po Radimově souhlasu, včetně krátkého ověření tří dodatečných oprav na Windows. Verze, CHANGELOG, INDEX a ROADMAP se mění až při něm.
