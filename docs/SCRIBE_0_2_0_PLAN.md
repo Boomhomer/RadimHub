@@ -180,6 +180,9 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 
 - Sloučení (PR 16, 10b4398) i vydání schválil Radim 30. 12. 2026. Vydání mění jen verze, changelogy a dokumenty.
 - S verzí 0.2.0 se Release sestavil bez varování a prošly `--scribe` (23 z 23), `verify` knihovny a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9).
+- Do `main` mezitím přibyla neaktivní karta Harvesteru (PR 17). Radim schválil vydání i s ní, plná regrese se neopakovala. Po sloučení znovu prošly `--scribe` 23 z 23, `--settings-modernization` 9 z 9, `--radimnexus` 51 z 51 a výchozí sada 81 z 81.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (9c497ec), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Scribe hlásí verzi 0.2.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- Kandidát v `artifacts/candidates/scribe` je smazaný.
 
 **Plná regrese** proběhla jednou na 10b4398, Windows při 100 %, ve stejném rozsahu jako u [Memoiru 0.3.0](MEMOIR_0_3_0_PLAN.md#blok-d-závěrečný-report) a navíc `--mastermind-dx` a `--archivist-backup`. **Nové selhání se nepotvrdilo.**
 
