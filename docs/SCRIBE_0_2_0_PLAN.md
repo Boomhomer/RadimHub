@@ -1,6 +1,6 @@
 # Scribe 0.2.0 – režimy převodu (a výhled na 0.3.0 a 0.4.0)
 
-**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Kroky 1 a 2 jsou naprogramované na větvi `claude/project-thread-nnv8we`, čeká se na posouzení vzhledu, viz § 9. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
+**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Kroky 1 a 2 jsou naprogramované na větvi `claude/project-thread-nnv8we`, vzhled je schválený a čeká se na kontrolu na Windows, viz § 9. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
 **Zadání (Radim, 30. 12. 2026):** naplánovat rozšíření Scribe o různé režimy konverze, s inspirací v [PDF24 Tools](https://tools.pdf24.org/en/), podle toho, co se bude hodit nejvíce.
 **Navazuje na:** [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md), požadavky RH-035 až RH-038 v [ROADMAP](ROADMAP.md#scribe-pdf-converter).
 
@@ -132,7 +132,7 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 
 **Hotovo na větvi:** knihovna (krok 1) a modul se třemi režimy (krok 2) v rozsahu Nutné podle § 2. Shell, Backup, Restore, ImageProcessing a sdílené Controls se nezměnily, nová knihovna nepřibyla. Verze a changelogy se mění až při vydání.
 
-**Čeká:** posouzení vzhledu ze snímků, potom kontrola na Windows (po kontrole Mastermindu 0.8.0), plná regrese a samostatný souhlas se sloučením a vydáním.
+**Čeká:** kontrola na Windows (větev je srovnaná s `main` po vydání Mastermindu 0.8.0), plná regrese a samostatný souhlas se sloučením a vydáním.
 
 | Ověření (Linux, Wine 9, ne Windows) | Výsledek |
 | --- | --- |
@@ -142,7 +142,7 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 | Zátěž, 100 fotek po 5 MiB | 2,0 s, PDF 496 MiB, nejvyšší paměť 703 MiB |
 | Vzhled | světlý i tmavý, 1280 a 840 px, 100 a 150 %, vysoký kontrast (emulovaný) |
 
-**Rozvržení okna:** první dvě podoby Radim 30. 12. 2026 odmítl jako neuspořádané a na kartě vybral [variantu A](design/scribe-020/okno-varianta-a.png): vlevo režimy, uprostřed soubory s ovládáním v záhlaví seznamu, vpravo nastavení, uložení a hlavní tlačítko. Platí místo makety z § 2. Podoba v aplikaci čeká na posouzení.
+**Rozvržení okna:** první dvě podoby Radim 30. 12. 2026 odmítl jako neuspořádané a na kartě vybral [variantu A](design/scribe-020/okno-varianta-a.png): vlevo režimy, uprostřed soubory s ovládáním v záhlaví seznamu, vpravo nastavení, uložení a hlavní tlačítko. Platí místo makety z § 2. Podobu v aplikaci Radim téhož dne schválil.
 
 **Chování, které plán nepopisoval**
 
