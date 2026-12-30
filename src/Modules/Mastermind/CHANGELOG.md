@@ -1,5 +1,16 @@
 # Mastermind
 
+## 0.8.0 – 2026-12-30
+
+Etapa **Data Exchange & Print (MM-DX)**:
+
+- **Export do SVG:** aktivní list jako vektorový obrázek, který zůstane ostrý i po zvětšení. Vypadá stejně jako PNG a PDF.
+- **JSON, Markdown a OPML:** export i import obsahu. JSON přenese celou mapu se všemi listy, Markdown a OPML aktivní list jako osnovu. Před exportem se ukáže, co formát nepřenese. Import nejdřív ukáže náhled a vždy vytvoří novou mapu, otevřená se nezmění.
+- **Tisk s náhledem (`Ctrl+P`):** výběr tiskárny, papíru, orientace a okrajů, celá mapa na jednu stranu nebo pevné měřítko na více stran a tisk jen vybraných stran.
+- **Nové ikony:** lišta, záložky, panely i 48 ikon galerie se kreslí ze společného katalogu RadimNexusu. V hotových mapách se liší nejvýš vyhlazení okrajů ikon.
+- **Opravy vzhledu:** klávesové zkratky v nabídkách jsou u pravého okraje, galerie ikon odpovídá tmavému motivu a při 150 % se zvětší celá, ve vysokém kontrastu mají tlačítka zase své ikony.
+- Formát map `.mmind` ani záloh se nemění.
+
 ## 0.7.2 – 2026-12-26
 
 - **Rychlejší otevření modulu:** okno se rozmístí až po složení všech prvků, ne po každém z nich. V měření se otevření zkrátilo zhruba z 8 na 3,5 sekundy, vzhled se nemění.

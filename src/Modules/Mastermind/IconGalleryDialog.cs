@@ -17,7 +17,7 @@ internal sealed class IconGalleryDialog : Form
     private readonly FluentTextBox searchBox = new() { Dock = DockStyle.Fill, PlaceholderText = "Hledat ikonu…", Height = 30 };
     private readonly FluentComboBox categoryBox = new() { Dock = DockStyle.Right, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, Height = 30 };
     private readonly FlowLayoutPanel grid = new() { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = true, Padding = new(6) };
-    private readonly Label statusLabel = new() { Dock = DockStyle.Left, AutoSize = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label statusLabel = new() { Dock = DockStyle.Left, AutoSize = true, Padding = new(0, 7, 0, 0) };
 
     public NodeIcon? SelectedIcon { get; private set; }
     public bool RemoveRequested { get; private set; }
@@ -51,6 +51,12 @@ internal sealed class IconGalleryDialog : Form
         var t = ControlTokens.For(dark);
         BackColor = t.Panel;
         ForeColor = t.Text;
+        foreach (Control field in new Control[] { searchBox, categoryBox })
+        {
+            field.BackColor = t.Raised;
+            field.ForeColor = t.Text;
+            ((IAccentControl)field).Accent = accent;
+        }
 
         categoryBox.Items.AddRange([
             "Všechny kategorie",
@@ -65,9 +71,11 @@ internal sealed class IconGalleryDialog : Form
         ]);
         categoryBox.SelectedIndex = 0;
 
-        var topBar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new(10, 8, 10, 6), BackColor = t.Panel };
+        var topBar = new Panel { Dock = DockStyle.Top, Height = 51, Padding = new(10, 8, 10, 8), BackColor = t.Panel };
+        var search = new Panel { Dock = DockStyle.Fill, Padding = new(0, 3, 0, 0), BackColor = t.Panel };
+        search.Controls.Add(searchBox);
         var spacer = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = t.Panel };
-        topBar.Controls.AddRange([searchBox, spacer, categoryBox]);
+        topBar.Controls.AddRange([search, spacer, categoryBox]);
 
         var bottomBar = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new(10, 8, 10, 8), BackColor = t.Panel };
         var importBtn = new FluentButton { Text = "Importovat PNG…", AutoSize = true, Height = 30, Dock = DockStyle.Left };
@@ -83,12 +91,17 @@ internal sealed class IconGalleryDialog : Form
         CancelButton = cancelBtn;
 
         grid.BackColor = t.Canvas;
+        PanelScroll.ApplyTheme(grid, dark);
         Controls.AddRange([grid, topBar, bottomBar]);
 
         searchBox.TextChanged += (_, _) => RebuildGrid();
         categoryBox.SelectedIndexChanged += (_, _) => RebuildGrid();
 
         RebuildGrid();
+
+        // Až tady, protože zvětšit se dá jen obsah, který už v okně je.
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
     }
 
     private void ImportPng()
@@ -147,6 +160,12 @@ internal sealed class IconGalleryDialog : Form
                     onSelect: () => { SelectedIcon = icon; RemoveRequested = false; DialogResult = DialogResult.OK; Close(); },
                     onToggleFav: () => { updateLibrary(l => l.ToggleFavoriteIcon(key)); RebuildGrid(); },
                     onDelete: customEntry != null ? () => DeleteCustomIcon(customEntry) : null);
+                // Dlaždice z konstruktoru zvětší okno při otevření, pozdější už musí mít výslednou velikost.
+                if (IsHandleCreated)
+                {
+                    tile.Size = LogicalToDeviceUnits(tile.Size);
+                    tile.Margin = new(LogicalToDeviceUnits(tile.Margin.Left));
+                }
                 grid.Controls.Add(tile);
                 shown++;
             }
@@ -230,8 +249,9 @@ internal sealed class IconGalleryDialog : Form
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
         }
 
-        private Rectangle FavRect => new(4, 4, 18, 18);
-        private Rectangle DelRect => new(Width - 22, 4, 18, 18);
+        private Rectangle FavRect => new(Px(4), Px(4), Px(18), Px(18));
+        private Rectangle DelRect => new(Width - Px(22), Px(4), Px(18), Px(18));
+        private int Px(int size) => LogicalToDeviceUnits(size);
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hovered = hoverFav = hoverDel = false; Invalidate(); base.OnMouseLeave(e); }
@@ -254,13 +274,15 @@ internal sealed class IconGalleryDialog : Form
 
         private Bitmap RenderPreview()
         {
-            if (cachedPreview != null) return cachedPreview;
-            var info = new SKImageInfo(32, 32, SKColorType.Bgra8888, SKAlphaType.Premul);
+            int size = Px(28);
+            if (cachedPreview?.Width == size) return cachedPreview;
+            cachedPreview?.Dispose();
+            var info = new SKImageInfo(size, size, SKColorType.Bgra8888, SKAlphaType.Premul);
             using var surface = SKSurface.Create(info);
             surface.Canvas.Clear(SKColors.Transparent);
             var t = ControlTokens.For(dark);
             var ink = new SKColor(t.Text.R, t.Text.G, t.Text.B);
-            IconLibrary.DrawNodeIcon(surface.Canvas, icon, SKRect.Create(2, 2, 28, 28), ink);
+            IconLibrary.DrawNodeIcon(surface.Canvas, icon, SKRect.Inflate(SKRect.Create(size, size), -size / 16f, -size / 16f), ink);
             using var img = surface.Snapshot();
             using var data = img.Encode(SKEncodedImageFormat.Png, 100);
             using var ms = new MemoryStream(data.ToArray());
@@ -283,7 +305,7 @@ internal sealed class IconGalleryDialog : Form
             using (var pen = new Pen(border, selected ? 1.8f : 1f)) g.DrawRoundedRectangle(pen, card, new Size(8, 8));
 
             var bmp = RenderPreview();
-            g.DrawImage(bmp, new Rectangle((Width - 28) / 2, 12, 28, 28));
+            g.DrawImage(bmp, new Rectangle((Width - bmp.Width) / 2, Px(12), bmp.Width, bmp.Height));
 
             if (favorite || hovered)
             {
@@ -299,7 +321,7 @@ internal sealed class IconGalleryDialog : Form
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
-            var textRect = new Rectangle(4, Height - 24, Width - 8, 20);
+            var textRect = new Rectangle(Px(4), Height - Px(24), Width - Px(8), Px(20));
             using var font = new Font("Segoe UI", 8f, selected ? FontStyle.Bold : FontStyle.Regular);
             TextRenderer.DrawText(g, label, font, textRect, t.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

@@ -2,6 +2,9 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**30. 12. 2026 · [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.7.2 → **0.8.0** (MINOR: export do SVG, export a import JSON, Markdownu a OPML, tisk s náhledem, ikony ze společného katalogu, opravy vzhledu). Výměnný JSON má vlastní verzi 1. Formát map, Backup V2 ani ostatní komponenty se nemění.
+
 **30. 12. 2026 · [Heritage 1.7.0](HERITAGE_1_7_0_PLAN.md)**
 - **Heritage (`RadimHub.Archivist`)** 1.6.0 → **1.7.0** (MINOR: dotaz po přetažení obrázků, založení vícestránkového dokumentu ze skenů, strany přímo v editoru).
 - **Archivist.Data (`RadimHub.Archivist.Data`)** 1.5.0 → **1.6.0** (MINOR: `PageDraft`, koncept stran vícestránkového dokumentu). Formát katalogu, Backup V2 ani ostatní komponenty se nemění.

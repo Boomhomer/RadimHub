@@ -2,13 +2,13 @@
 
 ## Aktuální stav 30. 12. 2026
 
-**V `main` a vydáno:** RadimNexus – Shell 1.2.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [Mastermind 0.7.2](MASTERMIND_0_7_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.7.0](HERITAGE_1_7_0_PLAN.md), [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md) a [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.2.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.7.0](HERITAGE_1_7_0_PLAN.md), [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md) a [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
-| [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-B sloučen, Controls 0.7.0 | IK-C (Mastermind), s novým souhlasem |
+| [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-A až IK-D hotové, IK-C vydáno v Mastermindu 0.8.0 | Žádný povinný, další moduly převezmou ikony ve svých etapách |
 
-Ostatní etapy (Memoir 0.4.0 a další, Mastermind 0.8.0 a další, Harvester) vyžadují samostatný souhlas.
+Ostatní etapy (Memoir 0.4.0 a další, Mastermind 0.9.0 a další, Harvester) vyžadují samostatný souhlas.
 
 ## Vydané etapy 17. až 19. 12. 2026
 
@@ -113,7 +113,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) a opravy [0.2.1](MEMOIR_0_2_1_PLAN.md) vydány 26. 12. 2026, [0.3.0](MEMOIR_0_3_0_PLAN.md) vydáno 27. 12. 2026, vše sloučeno do `main` | Návrhové etapy 0.4.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
 | Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, sloučeno do `main` | [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), režimy převodu, schváleno 30. 12. 2026, nezahájeno |
-| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno [0.7.0](MASTERMIND_0_7_0_PLAN.md)** (MM-DM) a opravy 0.7.1 a **0.7.2** (vše 26. 12. 2026), sloučeno do `main`; 0.8.0 nezahájeno |
+| Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno [0.7.0](MASTERMIND_0_7_0_PLAN.md)** (MM-DM) a opravy 0.7.1 a **0.7.2** (vše 26. 12. 2026), **vydáno [0.8.0](MASTERMIND_0_8_0_PLAN.md)** (MM-DX a IK-C, 30. 12. 2026), sloučeno do `main`; 0.9.0 nezahájeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 Store & Deflate + `StartTracked` a bezpečný shutdown, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md), [PLAT](PLATFORM_MODERNIZATION.md) | **RELEASED 1.1.0** (27. 12. 2026, [nové rozložení](SINGULARITY_1_1_0_PLAN.md), ArchiveProcessing 1.0.0), sloučeno do `main`; další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
@@ -560,12 +560,18 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | 0.5.0 | Obsah uzlů: podtitulek, štítky, stav, průběh, formátované poznámky, interní odkazy, vložené přílohy, vlastní datová pole a režimy zobrazení — **hotovo, uzavřeno a vydáno 20. 12. 2026 jako Mastermind 0.5.0, sloučeno do `main`** ([report](MASTERMIND_NODE_CONTENT.md)). Nový [artwork modulu](MASTERMIND_ARTWORK.md) realizován 20. 12. 2026. | 6/10 |
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování — **hotovo, uzavřeno a vydáno 25. 12. 2026 jako Mastermind 0.6.0 + review fix 0.6.1, sloučeno do `main`** ([plán](MASTERMIND_0_6_0_PLAN.md), [review fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md)) | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map — **hotovo, uzavřeno a vydáno 26. 12. 2026 jako Mastermind 0.7.0 + opravy 0.7.1 a 0.7.2, sloučeno do `main`** ([plán a report](MASTERMIND_0_7_0_PLAN.md)) | 7/10 |
-| 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, pokročilý tisk; XLSX/CSV pouze Nice to Have | 7/10 |
+| 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, tisk s náhledem — **hotovo, uzavřeno a vydáno 30. 12. 2026 jako Mastermind 0.8.0, sloučeno do `main`** ([plán a report](MASTERMIND_0_8_0_PLAN.md)); XLSX/CSV zůstává Nice to Have | 7/10 |
 | 0.9.0 | Advanced Diagrams & Visual Design (MM-AVD): šest nových diagramových variant, SVG Vector Design Kit jako návrhové podklady, sdílený [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md), bezpečný SVG import, osm motivů a palet, editor motivů, tvary a spojnice, 12 nových šablon; plán připraven, implementace nezahájena ([plán](MASTERMIND_0_9_0_PLAN.md)) | 8/10 |
 
-Etapy 0.3.0 až 0.7.0 jsou vydané, následuje 0.8.0. Kompatibilita .xmind zůstává odložena, není závazkem verze 0.8.0. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru). Soubor workspace.json zůstává lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
+Etapy 0.3.0 až 0.8.0 jsou vydané, následuje 0.9.0. Kompatibilita .xmind zůstává odložena. Doplňková ergonomie z RH-081 je přiřazena k tematicky souvisejícím verzím: obdélníkový výběr v 0.3.0 pro práci se skupinami uzlů (zachovat stávající výběr a zkratky); minimapa v 0.4.0 pro navigaci v rozsáhlých a kombinovaných strukturách (výřez, přesun pohledu, bez zásahu do exportu); plovoucí paleta v 0.6.0 pro rychlé formátování výběru (bez duplikace inspektoru). Soubor workspace.json zůstává lokální preferencí mimo Backup V2. Rozsah těchto doplňků se upřesní před implementací příslušné verze. Zachovat ostatní odložené položky a podmínky [RH-065 § 0.3](MASTERMIND_RH065.md); kompatibilitu .mmind a Backup V2 posoudit při každém rozšíření. Žádné nové implementace ani preventivní frameworky bez samostatného souhlasu.
 
 **Nápad do budoucna, neschváleno (z kontroly 0.7.0, 26. 12. 2026):** zápis zotavovací kopie mimo hlavní vlákno. Dnes může aplikaci na okamžik zdržet, na Windows naměřeno 0,2 až 0,7 s ([posouzení](MASTERMIND_0_7_0_PLAN.md#stav-předání)).
+
+**Nálezy z kontroly 0.8.0 (30. 12. 2026)**, neopravené, bez termínu:
+
+- Zápis knihovny map občas skončí odepřeným přístupem (`ManagedMaps.WriteLibraryPackAtomic`, `File.Move`), nejspíš když soubor krátce drží jiný program. V testech dvakrát, po zopakování prošly. Stejný kód má 0.7.2.
+- Shell: po otevření modulu z Domů zůstane fokus na skryté dlaždici, zkratky modulu (například `Ctrl+O`) fungují až po kliknutí do modulu.
+- Controls: rozbalovací pole (`FluentComboBox`) po výběru klávesnicí ukazuje do dalšího překreslení položku nakreslenou jako v seznamu.
 
 **Nápady do budoucna (mimo 0.7.0, rozhodnutí 25. 12. 2026, bez termínu a priority):**
 

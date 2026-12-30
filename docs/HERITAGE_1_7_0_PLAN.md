@@ -84,11 +84,11 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - [x] Leporelo z 12 skenů vznikne jedním přetažením jako jeden záznam se 6 panely ve správném pořadí.
 - [x] Leporelo jen s líci nemá v pásu, prohlížeči ani počtech žádné prázdné ruby.
 - [x] Deset pohlednic jde založit přetažením a jedním potvrzením.
-- [ ] V nové knize je bez nápovědy jasné, kam strany přetáhnout.
+- [x] V nové knize je bez nápovědy jasné, kam strany přetáhnout.
 - [x] Strany jdou přidat, přesunout, nahradit a odebrat bez dalšího okna, Zrušit vše vrátí.
 - [x] Nikde u vícestránkového dokumentu není „Hlavní dokument: Pohlednice“.
 - [x] Dosavadní záznamy a zálohy zůstaly beze změny.
-- [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
+- [x] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
 
@@ -149,4 +149,4 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (1ac375e), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Heritage hlásí verzi 1.7.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
 - **Úklid:** kandidát i kopie katalogu a médií jsou smazané. Zůstává `artifacts/her160/heritage-1.5.0`, kterou potřebuje HER-160-B. Na jiném počítači je potřeba nové sestavení.
 - **Drobnost do backlogu:** v užším okně (asi 1500 bodů) se u leporela s 12 snímky text za náhledy v detailu zkrátí na „6 pa…“. Zkracování textu je stejné už v 1.6.0.
-- **Nepotvrzené body akceptace:** srozumitelnost nové knihy a vzhled na skutečných snímcích Radim výslovně nepotvrdil, zůstávají proto neodškrtnuté.
+- **Akceptace:** poslední dva body, srozumitelnost nové knihy a vzhled, potvrdil Radim 30. 12. 2026 po vydání. Etapa je uzavřená.
