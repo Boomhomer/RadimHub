@@ -278,6 +278,8 @@ internal sealed class AddImagesDialog : BoardDialog
     private static readonly string[] Types = ["postcard", "correspondenceCard", "photograph", "letter", "invoice"];
     private readonly Func<string, bool, int, CancellationToken, Task<Bitmap?>> _load;
     private readonly List<Entry> _entries;
+    /// <summary>The types of the images before they were joined, for those that come back on their own.</summary>
+    private readonly Dictionary<string, string> _before = new(StringComparer.OrdinalIgnoreCase);
     private readonly ChoiceCard _separate, _one;
     private readonly FluentComboBox _all = new() { Name = "AddImagesAll", AccessibleName = "Všem nastavit druh", DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new(0, 0, 0, 6) };
     private readonly FluentButton _join = new() { Name = "AddImagesJoin", Text = "Spojit do vícestránkového dokumentu…", Size = new(290, 34), Margin = new(8, 0, 0, 0) };
@@ -364,13 +366,16 @@ internal sealed class AddImagesDialog : BoardDialog
         if (ShowPages(dialog) != DialogResult.OK) return;
         var document = dialog.Document;
         var left = _entries.Where((_, i) => ticked.Contains(i)).Select(e => e.Files[0]).Except(document.Files).ToArray();
+        foreach (int i in ticked) _before[_entries[i].Files[0]] = _entries[i].Type;
         foreach (int i in ticked.Reverse()) _entries.RemoveAt(i);
         int at = Math.Min(ticked[0], _entries.Count);
         _entries.Insert(at, new(document.Files, document.Type, document.Plan));
         // An image left out there still belongs to what was dropped.
-        _entries.InsertRange(at + 1, left.Select(f => new Entry([f], "postcard")));
+        _entries.InsertRange(at + 1, left.Select(Alone));
         Fill(at);
     }
+
+    private Entry Alone(string file) => new([file], _before.GetValueOrDefault(file, "postcard"));
 
     private void Choose(int tile, Point at)
     {
@@ -384,7 +389,7 @@ internal sealed class AddImagesDialog : BoardDialog
         var menu = new ModuleMenu(Look);
         var entry = _entries[tile];
         if (entry.Plan != null)
-            menu.Add("AddImagesSplit", "Rozdělit zpět na obrázky", () => { _entries.RemoveAt(tile); _entries.InsertRange(tile, entry.Files.Select(f => new Entry([f], "postcard"))); Fill(tile); });
+            menu.Add("AddImagesSplit", "Rozdělit zpět na obrázky", () => { _entries.RemoveAt(tile); _entries.InsertRange(tile, entry.Files.Select(Alone)); Fill(tile); });
         else foreach (string type in Types) menu.Add("AddImagesType." + type, CatalogText.TypeName(type) + (type == entry.Type ? "  ✓" : ""), () => { _entries[tile] = entry with { Type = type }; Fill(); });
         return menu;
     }

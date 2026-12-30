@@ -222,6 +222,9 @@ internal sealed class RecordStage : Control
         if (front != null || back != null)
             views.Add(new(front != null && back != null ? "Líc a rub" : front != null ? "Líc" : "Rub", "", [.. new[] { front, back }.OfType<RecordImageSlot>()], true, "primary"));
         var parts = item.Raw["components"] as JsonArray;
+        // 1.7.0: a multi-page document is told by its own pages, not by a front and a back.
+        var document = RecordSchema.IsMultiPageType(item.DocumentType) ? DocumentStructure.Read(item) : null;
+        if (views is [{ Slots.Count: 1 }] && document?.CoverPage is { Label.Length: > 0 } cover) views[0] = views[0] with { Caption = CatalogText.OneLine(cover.Label, 40), Chip = CatalogText.OneLine(cover.Label, 40) };
         foreach (var slot in slots.Where(s => s.Role is not ("front" or "back")))
         {
             var role = slot.Role.Split('/');
@@ -229,6 +232,12 @@ internal sealed class RecordStage : Control
             int page = role.Length == 4 && int.TryParse(role[3], out int pi) ? pi + 1 : 1;
             string type = part != null ? CatalogText.Part(part).Type : slot.Label;
             int count = part != null ? CatalogItem.Pages(part).Count() : 1;
+            if (document is { DocumentType: "accordionFold" } && part != null && document.Pages.FirstOrDefault(p => p.Ref.ComponentId == StrictJson.Text(part["id"]) && p.Ref.PageId == StrictJson.Text(CatalogItem.Pages(part).ElementAtOrDefault(page - 1)?["id"])) is { Label.Length: > 0 } shown)
+            {
+                string name = CatalogText.OneLine(shown.IsMainDocument ? shown.Label : $"{shown.ComponentLabel}: {shown.Label}", 60);
+                views.Add(new(name, name, [slot], false, role[1]));
+                continue;
+            }
             string chip = count > 1 ? $"Strana {page} z {count}" : type;
             views.Add(new(count > 1 ? $"{type}, strana {page} z {count}" : type, chip, [slot], false, role.Length == 4 ? role[1] : slot.Role));
         }
@@ -238,6 +247,12 @@ internal sealed class RecordStage : Control
     private string PartsSummary()
     {
         if (_views.Count < 2) return "";
+        if (_item is { } item && RecordSchema.IsMultiPageType(item.DocumentType))
+        {
+            var document = DocumentStructure.Read(item);
+            string pages = item.DocumentType == "accordionFold" ? CatalogText.Count(document.Panels.Count, "panel", "panely", "panelů") : CatalogText.Count(document.MainPages.Count, "strana", "strany", "stran");
+            return string.Join(" · ", document.AttachmentPages.GroupBy(p => p.Ref.ComponentId).Select(g => CatalogText.OneLine(g.First().ComponentLabel, 40)).Prepend(pages)) + " · ←/→ listuje";
+        }
         var groups = _views.GroupBy(v => v.Group).Select(g => g.First().Primary ? g.First().Caption
             : g.Count() > 1 ? CatalogText.Count(g.Count(), "strana", "strany", "stran") : g.First().Chip);
         return string.Join(" · ", groups) + " · ←/→ listuje";
@@ -407,7 +422,7 @@ internal sealed class RecordStage : Control
     {
         var view = _views[_view];
         card.Slot = slot;
-        card.Chip = !view.Primary ? view.Chip : wanted && view.Slots.Count == 1 ? "Ukázka" : slot.Label;
+        card.Chip = !view.Primary ? view.Chip : wanted && view.Slots.Count == 1 ? "Ukázka" : view.Chip.Length > 0 ? view.Chip : slot.Label;
         card.Image = _bitmaps.GetValueOrDefault(slot);
         card.Failed = _failed.ContainsKey(slot);
         card.Status = card.Failed ? RecordImageStrip.StatusText(_failed[slot]) : _service == null ? "Bez obrázku" : "Načítám…";

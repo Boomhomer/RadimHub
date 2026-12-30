@@ -122,9 +122,14 @@ internal static partial class ArchivistTests
             all.SelectedIndex = all.Items.IndexOf("Faktura");
             d.Tiles.Tick(Enumerable.Range(4, 6));
             Press(d, "AddImagesJoin");
+            // Split again, every image has the type it had before.
+            Menu(d.BuildMenu(4), "AddImagesSplit");
+            Check(d.Tiles.Items.Count == 10 && d.Tiles.Items.All(t => t.Choice == "Faktura"), "the types after the split: " + string.Join(", ", d.Tiles.Items.Select(t => t.Choice)));
+            d.Tiles.Tick(Enumerable.Range(4, 6));
+            Press(d, "AddImagesJoin");
             Check(d.Tiles.Items.Count == 5 && d.Tiles.Items[4].Choice == "Leporelo, 6 panelů" && d.OutcomeText.Contains("5 záznamů"), d.OutcomeText + d.Tiles.Items[^1].Choice);
             Press(d, "AddImagesOk");
-        }), On<NewPagesDialog>(d => { Choice170(d, "NewPagesScans.FrontsOnly"); Check(Find<FluentButton>(d, "NewPagesOk").Text == "Spojit do dokumentu", "joining creates nothing yet"); Press(d, "NewPagesOk"); }));
+        }), On<NewPagesDialog>(d => { Choice170(d, "NewPagesScans.FrontsOnly"); Check(Find<FluentButton>(d, "NewPagesOk").Text == "Spojit do dokumentu", "joining creates nothing yet"); Press(d, "NewPagesOk"); }), On<NewPagesDialog>(d => { Choice170(d, "NewPagesScans.FrontsOnly"); Press(d, "NewPagesOk"); }));
         Check(Create(ten) && Items170(view).Length == records + 5, "a mixed import " + view.NoticeText);
         asked();
         made = [.. Items170(view).TakeLast(5)];
@@ -208,6 +213,8 @@ internal static partial class ArchivistTests
         asked();
         OpenDetail(view, id);
         Check(view.Profile.Stage.Cards.Count(c => c.Visible) == 1 && !view.Profile.Stage.Prompt.Visible, "the detail asks for no back of a fold with fronts only");
+        Check(view.Profile.Stage.PartsText.StartsWith("5 panelů · ") && view.Profile.Stage.Cards.First(c => c.Visible).Chip.StartsWith("Panel 1"), "the detail counts panels: " + view.Profile.Stage.PartsText);
+        Check(!CatalogText.Kept(Record(view, id)).Contains("obrázky"), "the pages are in the strip: " + CatalogText.Kept(Record(view, id)));
         using (var viewer = new MultiPageViewerDialog(new DialogTheme(true), fold, "Leporelo", "Sbírka", media, null, null))
         {
             viewer.Show(session.Shell);

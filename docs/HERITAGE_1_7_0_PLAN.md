@@ -1,6 +1,6 @@
 # Heritage 1.7.0: import a úprava vícestránkových dokumentů
 
-**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, zkontrolováno na Windows 30. 12. 2026, čeká na Radimovo potvrzení vzhledu.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
+**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, zkontrolováno na Windows 30. 12. 2026 (tři drobné opravy až po kontrole), čeká na Radimovo potvrzení vzhledu.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
 
 ## Záměr
 
@@ -134,7 +134,7 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - Detail leporela jen s líci vyzýval k doplnění rubu.
 - Text u nového záznamu mluvil o líci a rubu i u vícestránkových dokumentů.
 
-**Drobnosti k rozhodnutí, neopravené:** detail leporela se 6 panely píše „Líc · 5 stran“; patička editoru počítá obrázky mezi údaje, které formulář neukazuje, i když jsou v pruhu; obrázek vynechaný ze spojení nebo z rozděleného dokumentu se vrátí jako Pohlednice, i když měl zvolený jiný druh.
+**Dodatečně opraveno v cloudu, 30. 12. 2026:** detail leporela počítá panely („6 panelů“) a nese jejich názvy místo „Líc · 5 stran“; patička editoru už nepočítá obrázky, které editor ukazuje; obrázek vynechaný ze spojení nebo z rozděleného dokumentu si nechá dřívější druh. Pod Wine prošly HER-170-A, HER-170-B, HER-170 vzhled, HER-14, HER-DETAIL (3) a AR-05A-03 typy. Na Windows se tyto tři opravy neověřovaly a kandidát na PC je ještě neobsahuje.
 
 **Neověřené:** odečítač obrazovky, plynulost s velkými skeny nových dokumentů (zkušební byly malé), světlý vzhled při 150 % DPI a vysoký kontrast se světlým schématem. Řazení „nejdřív líce, pak ruby“, prohlížeč dokumentu a záloha s obnovou jsou ověřené jen testy, ne myší.
 

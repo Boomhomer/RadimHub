@@ -84,7 +84,8 @@ internal static partial class CatalogText
         var parts = new List<string>();
         if (item.Position is { } at) parts.Add(string.Create(CultureInfo.InvariantCulture, $"poloha {at.Latitude}, {at.Longitude}"));
         if (item.ViewHeading is { } heading) parts.Add($"směr pohledu {GalleryView.Wind(heading)}");
-        if (MediaSlot.Declared(item).Count() is > 0 and var images) parts.Add("obrázky: " + images);
+        // The form shows the front and the back, or all pages in the strip.
+        if (!PageDraft.Needed(item.DocumentType, item.Raw) && MediaSlot.Declared(item).Count(s => s.Role is not ("front" or "back")) is > 0 and var images) parts.Add("obrázky: " + images);
         return "Beze změny zůstává i vše, co formulář neukazuje" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : "") + ". Údaje jiných typů dokumentu se při změně typu neztratí.";
     }
 
