@@ -161,5 +161,5 @@ Potom sestav celé řešení, protože Controls používají všechny moduly. Te
 - Oprava dat: první převod 48 ikon zaokrouhloval na setiny, což u kruhů a oblouků posouvalo tvar (nejvíc `idea-target` a `idea-compass`). Data jsou převedená znovu na tisíciny a po jednotlivých tazích původního kódu. Tvar všech 48 ikon teď odpovídá Mastermindu (0,00 % odlišných pixelů).
 - Ve skutečné malé velikosti se liší odstín jednotlivých okrajových pixelů, protože Skia zaokrouhluje vyhlazení na několik stupňů: nejvíc `tech-gear` v 18 px, 1,54 %, tedy 5 pixelů z 324. V 64 px se žádná ikona neliší nad toleranci. Zda to v mapách stačí, rozhodne IK-C.
 - Vzhled na Windows potvrdil Radim 26. 12. 2026 nad přehledem z kontrolního balíčku. Ve skutečném modulu ani na více monitorech ikony ověřené nejsou, protože je zatím žádný modul nekreslí.
-- Nezahájeno: IK-C.
-- Další krok: IK-C (Mastermind převezme katalog) až po sloučení Mastermindu 0.7.0 a s novým souhlasem.
+- IK-C: 30. 12. 2026 schválené spolu s Mastermindem 0.8.0 a naprogramované na větvi, viz [Stav předání 0.8.0](MASTERMIND_0_8_0_PLAN.md#stav-předání).
+- Další krok: kontrola IK-C na Windows spolu s Mastermindem 0.8.0.

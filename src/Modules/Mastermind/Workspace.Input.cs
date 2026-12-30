@@ -673,6 +673,7 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.D when canvas.Focused: DuplicateSelection(); break;
             case Keys.Control | Keys.N: Replace(false); break;
             case Keys.Control | Keys.O: Replace(true); break;
+            case Keys.Control | Keys.P: PrintSheet(); break;
             case Keys.Control | Keys.F: OpenSearch(); break;
             case Keys.Control | Keys.B: ToggleLibraryPanel(); break;
             case Keys.Control | Keys.I: ToggleInspectorPanel(); break;

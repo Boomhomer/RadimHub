@@ -610,6 +610,20 @@ internal static class Program
             Run("Mastermind MM-DM-06 psaní v inspektoru při ukládání kopie", MastermindDocumentTests.TypingDuringDraft);
             Run("Mastermind MM-DM-07 nabídky nástrojové lišty", MastermindDocumentTests.ToolbarMenus);
         }
+        else if (args is ["--mastermind-dx", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            string? shots = args is [_, "--screenshots", var dxFolder] ? Directory.CreateDirectory(dxFolder).FullName : null;
+            Run("Mastermind MM-DX ikony lišty", MastermindExchangeTests.Icons);
+            Run("Mastermind MM-DX výměna tam a zpět", MastermindExchangeTests.RoundTrips);
+            Run("Mastermind MM-DX cizí a vadné soubory", MastermindExchangeTests.ForeignFiles);
+            Run("Mastermind MM-DX zápis a čtení souborů", MastermindExchangeTests.Files);
+            Run("Mastermind MM-DX SVG", () => MastermindExchangeTests.Svg(shots));
+            Run("Mastermind MM-DX rozdělení na strany", MastermindExchangeTests.Pages);
+            Run("Mastermind MM-DX import do nové mapy", MastermindExchangeTests.Import);
+            Run("Mastermind MM-DX dialogy importu a tisku", () => MastermindExchangeTests.Dialogs(shots));
+        }
         else if (args is ["--plat-sb1"])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

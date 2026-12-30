@@ -77,7 +77,7 @@ internal static partial class Renderer
             using var ringDash = SKPathEffect.CreateDash([4, 6], 0);
             paint.PathEffect = ringDash;
             foreach (var ring in scene.Rings)
-                canvas.DrawCircle(ring.Center, ring.Radius, paint);
+                DrawOutline(canvas, paint, path => path.AddCircle(ring.Center.X, ring.Center.Y, ring.Radius));
             paint.PathEffect = null;
         }
 
@@ -324,7 +324,8 @@ internal static partial class Renderer
                 paint.StrokeWidth = s.Weight;
                 paint.Color = ColorOf(s.Border);
                 paint.PathEffect = dash;
-                ShapeAt(r);
+                if (dash == null) ShapeAt(r);
+                else DrawOutline(canvas, paint, path => { if (s.Shape == Shape.Ellipse) path.AddOval(r); else AddCard(path, r, box.Radius); });
                 paint.PathEffect = null;
             }
 

@@ -16,8 +16,13 @@ internal sealed partial class Workspace
             ShowInTaskbar = false, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, Font = Font
         };
         bool dark = BackColor.GetBrightness() < .5f;
-        dialog.Load += (_, _) => ColorControls(dialog, ControlTokens.For(dark),
-            ModuleIdentity.For("Mastermind").AccentFor(dark));
+        dialog.Load += (_, _) =>
+        {
+            var accent = ModuleIdentity.For("Mastermind").AccentFor(dark);
+            ColorControls(dialog, ControlTokens.For(dark), accent);
+            // Text hlavního tlačítka leží na barvě modulu, ne na pozadí dialogu.
+            if (dialog.AcceptButton is FluentButton { Primary: true } main) main.ForeColor = accent.GetBrightness() > .6f ? Color.Black : Color.White;
+        };
         return dialog;
     }
 
@@ -122,12 +127,13 @@ internal sealed partial class Workspace
     private void ExportSheet(bool pdf)
     {
         CommitInspectorContent();
-        var extension = pdf ? "pdf" : "png";
-        using var dialog = new SaveFileDialog { Filter = $"{extension.ToUpperInvariant()} (*.{extension})|*.{extension}",
-            DefaultExt = extension, FileName = Path.GetFileNameWithoutExtension(source?.Path) ?? "Mapa" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        try { Export.Write(Document, dialog.FileName, pdf); }
-        catch (Exception e) when (MapFile.Expected(e)) { Warn(e.Message); }
+        ExportTo(pdf ? "PDF" : "PNG", pdf ? ".pdf" : ".png", path => Export.Write(Document, path, pdf));
+    }
+
+    private void ExportSvg()
+    {
+        CommitInspectorContent();
+        ExportTo("SVG", ".svg", path => Export.WriteSvg(Document, path));
     }
 
     private void EditContent()
