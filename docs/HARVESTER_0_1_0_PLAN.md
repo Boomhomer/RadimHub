@@ -1,74 +1,88 @@
-# Harvester 0.1.0 – okno nad FileDownloadem
+# Harvester 0.1.0 – první samostatná verze
 
-**Stav:** směr schválil Radim 31. 12. 2026 („Souhlasím s tvou verzí“). Rozsah, testy a rozvržení okna v tomto dokumentu **čekají na schválení**, nic se neprogramuje.
-**Nahrazuje** pro první verze postup HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md). Mění rozhodnutí HV-D02 (vše nativně, bez Pythonu) a HV-D09 (povinné Chromium v distribuci). Ostatní dokumenty zůstávají jako podklad.
-
-**Proč:** FileDownload se mění zhruba třikrát týdně a z 232 galerií v katalogu jich jen 67 používá běžné platformy. Úplný přepis by přinesl použitelnou aplikaci až po deseti etapách a každý nový web by se mezitím přidával dvakrát.
+**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese. Rozsah, testy a rozvržení okna níže **čekají na schválení**, nic se neprogramuje.
+**Nahrazuje** velké etapy HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md) malými použitelnými verzemi. Ostatní dokumenty zůstávají jako podklad.
 
 ## 1. Záměr
 
-Vložíš tabulku z Excelu, Harvester ji zkontroluje, stáhne obrázky a dokumenty a u každého produktu ukáže výsledek. Stahuje FileDownload na pozadí, takže fungují všechny weby, které umí dnes. Nový web se dál přidává jen ve FileDownloadu.
+Vložíš tabulku z Excelu, Harvester ji zkontroluje, stáhne, co už umí, a u každého produktu ukáže výsledek. Nepotřebuje Python ani složku FileDownloadu.
 
-Předpoklad: Harvester poběží na počítači, kde už je Python a složka FileDownloadu. Obvyklá velikost dávky není známá, počítá se s desítkami až stovkami řádků.
+Weby se přenášejí po skupinách. Dokud web v Harvesteru není, produkt se označí jako nepodporovaný a stáhneš ho FileDownloadem jako dosud. Oba programy na sobě nezávisí.
 
-## 2. Rozsah
+## 2. Rozsah 0.1.0
 
-### Nutné
+### Co stáhne
 
-| Část | Co umí |
+| Zdroj | Poznámka |
 | --- | --- |
-| **Vložení** | Ctrl+V z Excelu, nebo otevření INPUT.xlsx. Sloupce SORT_KOD, EPREL a libovolný počet URL. Nuly na začátku kódů zůstanou, u odkazu schovaného pod textem se použije skutečná adresa. Další vložení řádky přidá. |
-| **Kontrola** | Neplatný odkaz, neplatné číslo EPREL, řádek bez odkazu i EPREL. Řádky se stejným SORT_KOD se spojí v pořadí tabulky. Dvě různá čísla EPREL u jednoho kódu: vybereš jedno, do té doby se stáhnou jen obrázky. |
+| **EPREL** | Štítek jako JPG a český infolist v PDF |
+| **Přímé odkazy na obrázky** | Odkaz, který vrátí přímo obrázek |
+| **21 obchodů na Shoptetu** | Celá galerie v plném rozlišení, například Aligator, Armodd, Bissell, Evolveo, Remoska, Salente a Swissten |
+
+Shoptet je první, protože má jedno společné pravidlo pro nejvíc obchodů a podle katalogu nepotřebuje prohlížeč ani přihlášení.
+
+### Co umí okno
+
+| Část | Popis |
+| --- | --- |
+| **Vložení** | Ctrl+V z Excelu, sloupce SORT_KOD, EPREL a libovolný počet URL. Nuly na začátku kódů zůstanou, u odkazu schovaného pod textem se použije skutečná adresa. Další vložení řádky přidá. |
+| **Kontrola** | Neplatný odkaz, neplatné číslo EPREL, řádek bez odkazu i EPREL. Řádky se stejným SORT_KOD se spojí v pořadí tabulky. Dvě různá čísla EPREL u jednoho kódu: vybereš jedno. |
+| **Nepodporované weby** | Produkt s nepodporovaným odkazem se celý přeskočí, aby se jeho obrázky nečíslovaly ve dvou programech. Tlačítko zkopíruje tyto řádky jako tabulku, kterou vložíš do INPUT.xlsx. |
 | **Stažení** | Průběh po produktech a tlačítko Zrušit. Co se stáhlo před zrušením, zůstane. |
 | **Výsledky** | Hotovo, Částečně nebo Chyba s důvodem. Chybějící hlavní obrázek je vždy vidět. Otevření složky. |
-| **Opakování** | Tlačítko stáhne znovu všechny odkazy neúspěšných a částečných produktů do nové složky. Celý produkt proto, aby názvy obrázků odpovídaly původnímu pořadí. |
+| **Opakování** | Neúspěšné a částečné produkty se stáhnou znovu celé do nové složky, aby názvy odpovídaly pořadí. |
 | **Uchování** | Seznam a poslední výsledky přežijí zavření. Seznam a nastavení jsou v Backup V2, stažené soubory ne. |
-| **Nastavení** | Složka FileDownloadu, výstupní složka a tlačítko, které ověří, že Python i FileDownload fungují. |
-| **Vzhled** | Schválená [grafika s bednou](HARVESTER_ARTWORK.md), světlý i tmavý motiv. |
+| **Nastavení** | Výstupní složka |
+| **Vzhled** | Schválená [grafika s bednou](HARVESTER_ARTWORK.md), světlý i tmavý motiv |
 
-Struktura složek, úprava obrázků a názvy dokumentů EPREL zůstávají jako ve FileDownloadu.
+### Obrázky a názvy
 
-### Názvy obrázků
+- Fotky jako ve FileDownloadu: JPG, delší strana nejvýš 1000 px, oříznutý bílý okraj.
+- Pořadí určuje tabulka, ne rychlost stahování: `ID.jpg`, `ID_1.jpg`, `ID_2.jpg`. Místo nestaženého hlavního obrázku zůstane volné.
+- Složky `el_stitky` a `infolisty` zůstávají stejné.
 
-Pořadí určuje tabulka, ne rychlost stahování: první odkaz začíná `ID.jpg`, další obrázky pokračují `ID_1.jpg`, `ID_2.jpg`. Když se odkaz nepodaří stáhnout, jeho první místo zůstane volné a jiný obrázek ho nezabere.
+## 3. Další verze
 
-### Odloženo, nápady se uchovávají
+| Verze | Obsah |
+| --- | --- |
+| **0.2.0** | Shopify a další běžné platformy, 46 zdrojů. 12 ze 17 adres Shopify dnes FileDownload načítá v režimu Chrome, řešení se nejdřív ověří. Otevření INPUT.xlsx. |
+| **0.3.0 a další** | 165 zdrojů s vlastní galerií značky, po skupinách podle toho, které používáš nejčastěji |
+| **Nakonec** | Cloudová úložiště, zdroje s prohlížečem nebo přihlášením. Chromium se přidá až s verzí, která ho opravdu potřebuje. |
 
-- **0.2.0:** historie běhů, opakování jen štítku nebo jen infolistu, ruční přiřazení sloupců, přehled podporovaných webů.
-- **Později po částech do C#:** EPREL a přímé odkazy na obrázky, potom Shoptet a Shopify. Každá část samostatně, zbytek dál obslouží FileDownload.
-- Předávání výsledků do Prismu a Synapse, úprava buněk přímo v seznamu.
+Až budou přenesené všechny weby, které používáš, FileDownload skončí. Nová doména se do té doby přidává do FileDownloadu. Jakmile je její platforma v Harvesteru, může se přidat rovnou tam.
 
-## 3. Technické řešení
+Odložené nápady: historie běhů, opakování jen štítku nebo infolistu, ruční přiřazení sloupců, úprava buněk v seznamu, předávání výsledků do Prismu a Synapse.
 
-- Nový projekt `src/Modules/Harvester`. Bez nové knihovny, bez SQLite a bez vlastního stahování.
-- Harvester spustí FileDownload jako skrytý proces, předá mu dávku v JSON a čte z něj průběh po řádcích JSON. INPUT.xlsx přečte také FileDownload, aby pravidla pro odkazy byla jen na jednom místě.
-- **Zrušení:** FileDownload dostane pokyn přestat přijímat další práci. Když do 10 sekund neskončí, Harvester ukončí jeho proces i s prohlížečem, který spustil.
-- **Domluva obou stran:** formát má číslo verze. Když nesouhlasí, Harvester napíše, co aktualizovat, a nic nespustí.
-- Okna, která FileDownload otevírá sám (přihlášení k SharePointu, potvrzení velkého obrázku), zůstanou beze změny.
-- Přihlašovací údaje a cookies zůstávají ve FileDownloadu. Harvester je nečte, nezobrazuje ani nezálohuje. Seznam odkazů je v záloze čitelný, protože zálohy nejsou šifrované.
+## 4. Technické řešení
 
-**Změny ve FileDownloadu** (soukromý repozitář, vlastní větev a pull request):
+- Nový projekt `src/Modules/Harvester`, bez nové knihovny a bez SQLite.
+- Obrázky stahuje, upravuje a ukládá stávající ImageDownloading a ImageProcessing. Názvy tvoří FileNaming.
+- Pravidla webu jsou oddělená od okna, takže nový obchod na známé platformě znamená záznam v seznamu a test.
+- Pravidla se přepisují podle chování FileDownloadu. Přihlašovací údaje ani jiný soukromý obsah se do veřejného repozitáře nepřenášejí.
 
-1. Režim pro Harvester: vstup a průběh v JSON, bez automatického otevírání složky a logu.
-2. Názvy obrázků podle pořadí v tabulce. Změna platí i pro spuštění přes `run_fetcher.bat`. Dnes může při stejném kódu na dvou řádcích rozhodnout rychlost stahování.
+**Změny ve společných částech**, schválením rozsahu se povolují jen tyto:
 
-**Změny ve společných částech RadimHubu:** registrace modulu a jeho zálohy v Shellu, odebrání neaktivní karty. Schválením rozsahu se povolují jen tyto.
+1. ImageDownloading: nová metoda pro stažení stránky a PDF se stejnou ochranou a limity jako u obrázků. Dnes umí jen obrázky. Stávající chování pro Synapse a Prism se nemění.
+2. Shell: registrace modulu a jeho zálohy, odebrání neaktivní karty.
 
-## 4. Postup
+FileDownload se nemění.
+
+## 5. Postup
 
 | Blok | Obsah | Náročnost |
 | --- | --- | --- |
-| 1 | FileDownload: režim pro Harvester a názvy obrázků, s testy | 3/10 |
-| 2 | Modul: vložení, kontrola, stažení, výsledky. Potom posoudíš snímky okna. | 5/10 |
-| 3 | Záloha, nastavení, kontrola na Windows, samostatný souhlas se sloučením a vydáním | 3/10 |
+| 1 | Zkouška EPREL a tří obchodů skutečným připojením z Windows. Když je některý web odmítne, rozsah se upraví, než vznikne zbytek. | 2/10 |
+| 2 | Tabulka, kontrola, EPREL, přímé odkazy, Shoptet, názvy | 5/10 |
+| 3 | Okno, průběh, výsledky, opakování. Potom posoudíš snímky. | 5/10 |
+| 4 | Záloha, kontrola na Windows, samostatný souhlas se sloučením a vydáním | 3/10 |
 
-## 5. Ověření
+## 6. Ověření
 
 | Test | Rozsah |
 | --- | --- |
-| FileDownload | Stávající sada a asi 8 nových testů: pořadí názvů při různé rychlosti, stejný kód na dvou řádcích, neúspěšný první odkaz, zrušení |
-| Modul | Asi 15 testů: vložení z Excelu, nuly, skryté odkazy, spojení řádků, konflikt EPREL, výsledky, zrušení, chybějící Python, záloha a obnova |
-| Praxe | Jedna tvoje běžná tabulka a jedna malá s chybami, na Windows |
+| Automatické | Asi 25 testů bez internetu: vložení, nuly, skryté odkazy, spojení řádků, konflikt EPREL, pravidla Shoptetu, názvy při různé rychlosti, neúspěšný první odkaz, zrušení, nepodporované weby, záloha a obnova |
+| Společné části | Stávající testy ImageDownloading, asi 4 nové pro stránku a PDF |
+| Praxe na Windows | Jedna běžná tabulka a jeden produkt z každého z 21 obchodů, pokud je web dostupný |
 | Vzhled | Světlý a tmavý motiv, 100 a 150 % |
 | Regrese | Jednou před vydáním podle AGENTS.md |
 
@@ -76,15 +90,15 @@ Zátěžové testy a měření výkonu nejsou součástí.
 
 **Hotovo, když**
 
-- stejná tabulka dá v Harvesteru stejné soubory jako `run_fetcher.bat` z téže verze FileDownloadu,
+- u podporovaných zdrojů najde stejné obrázky ve stejném pořadí jako FileDownload,
 - opakované stažení stejné tabulky dá stejné názvy,
-- u každého produktu je vidět výsledek a u chyby důvod,
-- zrušení nenechá běžet žádný proces,
+- u každého produktu je vidět výsledek, a když se nestáhl, důvod,
+- žádný nepodporovaný odkaz se neztratí bez upozornění,
 - seznam se po obnově ze zálohy vrátí celý.
 
-## 6. Rozvržení okna
+## 7. Rozvržení okna
 
 Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 - **A:** seznam uprostřed, souhrn a hlavní tlačítko vpravo, jako ve Scribe.
-- **B (doporučeno):** postup nahoře, seznam přes celou šířku, vlevo filtry s počty. U delší tabulky se tak rychle najde, co opravit.
+- **B (doporučeno):** postup nahoře, seznam přes celou šířku, vlevo filtry s počty. Nepodporované weby tak mají vlastní filtr.

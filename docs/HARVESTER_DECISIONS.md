@@ -1,6 +1,6 @@
 # HV-01K – Architektonická rozhodnutí a předání
 
-> **Změna 31. 12. 2026:** Radim zvolil Harvester jako okno nad FileDownloadem. HV-D02 a HV-D09 tím pro první verze neplatí, ostatní rozhodnutí se použijí jen v rozsahu [plánu 0.1.0](HARVESTER_0_1_0_PLAN.md).
+> **Změna 31. 12. 2026:** Harvester vzniká po malých verzích podle [plánu 0.1.0](HARVESTER_0_1_0_PLAN.md). HV-D02 (vše nativně, bez Pythonu) platí. HV-D09 (Chromium) se použije až ve verzi, která prohlížeč potřebuje. Místo HV-D03 se ImageDownloading jen rozšíří a HV-D08 zatím nepřidává knihovnu. Ostatní rozhodnutí platí v rozsahu dané verze.
 
 HV-01L schvaluje všech 24 rozhodnutí. Požadavky jsou závazné, směry vymezují architekturu a produktové odchylky jsou schválené změny proti FileDownloadu. Návrhové hodnoty čekají na měření a technické předpoklady na kvalifikaci. Podmínky zahájení HV-02 a vydání zůstávají samostatné.
 
