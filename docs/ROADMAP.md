@@ -112,7 +112,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
 | Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) a opravy [0.2.1](MEMOIR_0_2_1_PLAN.md) vydány 26. 12. 2026, [0.3.0](MEMOIR_0_3_0_PLAN.md) vydáno 27. 12. 2026, vše sloučeno do `main` | Návrhové etapy 0.4.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
-| Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, sloučeno do `main` | Další rozšíření (RH-035 až RH-037) dle backlogu, další etapa nezahájena |
+| Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, sloučeno do `main` | [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), režimy převodu, schváleno 30. 12. 2026, nezahájeno |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno [0.7.0](MASTERMIND_0_7_0_PLAN.md)** (MM-DM) a opravy 0.7.1 a **0.7.2** (vše 26. 12. 2026), sloučeno do `main`; 0.8.0 nezahájeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 Store & Deflate + `StartTracked` a bezpečný shutdown, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md), [PLAT](PLATFORM_MODERNIZATION.md) | **RELEASED 1.1.0** (27. 12. 2026, [nové rozložení](SINGULARITY_1_1_0_PLAN.md), ArchiveProcessing 1.0.0), sloučeno do `main`; další formáty odloženy |
@@ -369,12 +369,12 @@ Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti
 | --- | --- | --- |
 | RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Hotovo, vydáno ve Scribe 0.1.0 |
 | RH-008 | Samostatné PDF profily | Hotovo, vydáno ve Scribe 0.1.0 nad společným základem z RH-050 |
-| RH-035 | Extrakce vložených obrázků (odlišit od renderování stránky) | Pozdější rozšíření |
-| RH-036 | Obrázky → PDF | Pozdější rozšíření |
-| RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
-| RH-038 | Extrakce textu a OCR | Odloženo |
+| RH-035 | Extrakce vložených obrázků (odlišit od renderování stránky) | Schváleno pro Scribe 0.2.0, nezahájeno |
+| RH-036 | Obrázky → PDF | Schváleno pro Scribe 0.2.0, nezahájeno |
+| RH-037 | Slučování, rozdělování a organizace stránek | Slučování schváleno pro Scribe 0.2.0, zbytek výhled 0.3.0 |
+| RH-038 | Extrakce textu a OCR | Text výhled Scribe 0.4.0, OCR odloženo |
 
-[Návrh dalších verzí 0.2.0 až 0.4.0](SCRIBE_0_2_0_PLAN.md) z 30. 12. 2026 (režimy převodu, stránky, zmenšení a text) čeká na posouzení. Nápady mimo rozsah jsou v jeho § 8.
+[Plán 0.2.0](SCRIBE_0_2_0_PLAN.md) (režimy převodu) schválil Radim 30. 12. 2026, programování nezačalo. Výhled na 0.3.0 (stránky) a 0.4.0 (zmenšení a text) se schválí samostatně. Nápady mimo rozsah jsou v § 8 plánu.
 
 [První verze 0.1.0](SCRIBE_0_1_0_PLAN.md) je vydaná 26. 12. 2026 a sloučená do `main`: PDF-A (ověření PDFium), PDF-B (knihovna `RadimHub.PdfProcessing`) a PDF-C (modul v aplikaci). Kompletní regrese proběhla jednou před vydáním (R6).
 

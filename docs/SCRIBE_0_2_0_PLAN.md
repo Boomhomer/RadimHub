@@ -1,6 +1,6 @@
 # Scribe 0.2.0 – režimy převodu (a výhled na 0.3.0 a 0.4.0)
 
-**Stav:** návrh k posouzení, 30. 12. 2026. Nic z něj není schválené ani naprogramované.
+**Stav:** rozsah a testy 0.2.0 **schválil Radim 30. 12. 2026**. Programování nezačalo, začne až na jeho pokyn. Verze 0.3.0 a 0.4.0 jsou výhled a schválí se samostatně, stejně jako sloučení a vydání.
 **Zadání (Radim, 30. 12. 2026):** naplánovat rozšíření Scribe o různé režimy konverze, s inspirací v [PDF24 Tools](https://tools.pdf24.org/en/), podle toho, co se bude hodit nejvíce.
 **Navazuje na:** [Scribe 0.1.0](SCRIBE_0_1_0_PLAN.md), požadavky RH-035 až RH-038 v [ROADMAP](ROADMAP.md#scribe-pdf-converter).
 
@@ -16,7 +16,7 @@ Předpokládané použití (odhad, ne tvoje zadání): jednotky až desítky sou
 | **0.3.0 Stránky** | Upravit stránky: náhledy, pořadí, otočení, odebrání, rozdělení | 5/10 |
 | **0.4.0 Zmenšit a číst** | Zmenšit PDF, PDF na text, otevření PDF se známým heslem | 4/10 |
 
-Ke schválení je teď **jen 0.2.0**. Verze 0.3.0 a 0.4.0 jsou směr, každá se schválí zvlášť.
+Schválená je **jen 0.2.0**. Verze 0.3.0 a 0.4.0 jsou směr, každá se schválí zvlášť.
 
 ## 2. Rozsah 0.2.0
 
@@ -34,7 +34,7 @@ Maketa: [Složit do PDF](design/scribe-020/slozit-do-pdf.png). Seznam souborů, 
 
 **Vstupní obrázky:** JPEG, PNG, WebP, AVIF, TIFF, BMP a GIF. JPEG v RGB nebo šedé se vloží beze změny, tedy bez ztráty kvality. Ostatní se převedou, průhlednost dostane bílý podklad. U GIF a TIFF se použije první snímek.
 
-### Užitečné, jen když je budeš chtít
+### Užitečné, nejsou součástí schváleného rozsahu
 
 - Letter, A5 a vlastní velikost stránky.
 - Více obrázků na jednu stránku.
@@ -119,10 +119,10 @@ Zkouška 30. 12. 2026 proběhla na umělých souborech v Linuxu se starším PDF
 
 ## 7. Rozhodnutí
 
-| # | Otázka | Doporučení |
+| # | Otázka | Stav |
 | --- | --- | --- |
-| R1 | Schvaluješ rozsah a testy 0.2.0 podle § 2 a § 6? | Ano |
-| R2 | Kde se bude programovat? | Určí Radim při zahájení |
+| R1 | Schvaluješ rozsah a testy 0.2.0 podle § 2 a § 6? | **ROZHODNUTO 30. 12. 2026:** ano, části Nutné. |
+| R2 | Kde se bude programovat? | Otevřené, určí Radim při zahájení. |
 
 ## 8. Backlog (nic se nezahazuje)
 
