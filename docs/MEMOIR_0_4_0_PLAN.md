@@ -1,6 +1,6 @@
 # Memoir 0.4.0: obrázky, soubory, odkazy, tabulky a rámečky
 
-**Stav: návrh ke schválení, 30. 12. 2026. Nic není naprogramované.** Rozsah, testy, akceptaci a změnu společných částí schvaluje Radim. Dokument nahrazuje hrubý směr MEM-RC z 25. 12. 2026; co se z něj nevešlo, je v části [Co jde jinam](#co-jde-jinam).
+**Stav: schváleno Radimem 30. 12. 2026, nic není naprogramované.** Schválení platí pro rozsah, makety, testy s jednou plnou regresí, akceptaci a změnu společných částí vyjmenovaných v P5. Skica přijde až v 0.4.1. Kde a kdy se začne programovat, určí Radim zvlášť. Dokument nahrazuje hrubý směr MEM-RC z 25. 12. 2026; co se z něj nevešlo, je v části [Co jde jinam](#co-jde-jinam).
 
 **Základ:** vydaný Memoir 0.3.0 ([plán](MEMOIR_0_3_0_PLAN.md)). Návrh vychází ze čtení kódu v `main` 6a8c55d, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření.
 
@@ -121,7 +121,7 @@ Přibude pět druhů poznámek: obrázek, soubor, odkaz, tabulka a rámeček. V�
 
 ### Společné části, které se změní
 
-Podle AGENTS.md k nim potřebuje agent výslovný souhlas. Schválením plánu platí jen pro tento seznam:
+Podle AGENTS.md k nim potřebuje agent výslovný souhlas. Radim ho dal schválením plánu 30. 12. 2026, jen pro tento seznam:
 
 - **Shell:** registrace součásti a názvy (`HubComponents`, `V2Page`), společný výběr, pravidlo Nahradit (`RestorePage`) a příprava složky (`V2Live`).
 - **Backup:** limit payloadu, přístup pro Memoir. **Restore:** jen přístup pro Memoir.
@@ -176,7 +176,7 @@ Blok A začíná zálohou, protože na ní stojí vše ostatní. Kdyby některý
 
 ## P10. Zadání pro agenta
 
-Platí až po schválení. Kde se bude programovat a kdy, určí Radim.
+Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 
 - Přečíst AGENTS.md, tento plán a report v [plánu 0.3.0](MEMOIR_0_3_0_PLAN.md). Ověřit, že jiná práce nemění Shell, Backup ani Memoir.
 - Větev `feature/memoir-0.4.0` z aktuálního `main`, v cloudu větev přidělená vláknu. Průběžný commit a push jen na ni.
@@ -190,5 +190,5 @@ Platí až po schválení. Kde se bude programovat a kdy, určí Radim.
 
 | Oblast | Stav |
 |---|---|
-| Návrh a makety | hotovo 30. 12. 2026, čeká na schválení |
+| Návrh a makety | schváleno 30. 12. 2026 |
 | Programování a testy | nezahájeno |
