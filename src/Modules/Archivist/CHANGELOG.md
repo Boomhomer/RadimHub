@@ -2,6 +2,19 @@
 
 Modul vznikal pod názvem Archivist. Identifikátor modulu, složka dat a formáty souborů ho používají dál, proto zůstávají platné dřívější profily i zálohy.
 
+## 1.8.0 – 2026-12-30
+
+Nový vzhled katalogu. Údaje v záznamech, formát katalogu ani zálohy se nemění.
+
+- **Karty:** velký obrázek celé strany a pod ním název, období, místo, štítky a značky pro rub, odeslání a polohu na mapě.
+- **Lístky:** druhý vzhled dlaždic, obrázek vedle vypsaných údajů. Pomlčka ukáže, co ještě chybí vyplnit. Vzhled se volí v Nastavení, Vzhled katalogu, a platí i pro kolekce a Hledám.
+- **Seznam jako tabulka:** sloupce s pevným záhlavím. Klepnutí na Název, Město, Období nebo Číslo seřadí, druhé klepnutí obrátí pořadí. V kolekci zůstává ruční pořadí.
+- **Přepínač dlaždic a seznamu** je v liště katalogu. Zvolené zobrazení i řazení vydrží po restartu.
+- **Hledám:** zdroj, poznámka a Označit jako získané v Kartách i Lístcích.
+- **Nápovědy** u značek a u zkrácených názvů. Když se první štítek nevejde celý, zobrazí se zkrácený.
+- **Oprava:** velikost karet jde měnit i klávesami.
+- **Datová knihovna (`RadimHub.Archivist.Data` 1.7.0):** řazení podle názvu, města a období oběma směry a uložená volba vzhledu.
+
 ## 1.7.0 – 2026-12-30
 
 Import a úprava vícestránkových dokumentů. Formát katalogu ani záloh se nemění, starší záznamy zůstávají beze změny.

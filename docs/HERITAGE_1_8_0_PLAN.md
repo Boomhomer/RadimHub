@@ -1,6 +1,6 @@
 # Heritage 1.8.0: nové karty katalogu
 
-**Stav: schváleno, probíhá implementace.** Rozsah, testy i volitelné řazení v záhlaví schválil Radim 30. 12. 2026 kartou „Ano, i s řazením v záhlaví“, včetně toho, že Heritage 1.8.0 programuje cloudové vlákno na větvi `claude/project-thread-bdk7zj`. Agent na PC Heritage mezitím nemění. Vychází z `main` 6a8c55d (Heritage 1.7.0). Makety jsou mimo repozitář v souborech projektu, protože obsahují skutečné skeny.
+**Stav: vydáno 30. 12. 2026 jako Heritage 1.8.0**, viz [Vydání 1.8.0](#vydání-180-30-12-2026). Do `main` sloučeno 30. 12. 2026 (8689de4, PR 18). Rozsah, testy i volitelné řazení v záhlaví schválil Radim 30. 12. 2026 kartou „Ano, i s řazením v záhlaví“, včetně toho, že Heritage 1.8.0 programuje cloudové vlákno na větvi `claude/project-thread-bdk7zj`. Agent na PC Heritage mezitím nemění. Vychází z `main` 6a8c55d (Heritage 1.7.0). Makety jsou mimo repozitář v souborech projektu, protože obsahují skutečné skeny.
 
 ## Záměr
 
@@ -53,7 +53,7 @@ Karty, Lístky i Seznam fungují v katalogu, kolekci i Hledám, vybrané zobraze
 
 ## Stav předání
 
-Naprogramováno na větvi `claude/project-thread-bdk7zj`, celý schválený rozsah včetně řazení v záhlaví. Merge ani vydání nejsou schválené. Verze, CHANGELOG a INDEX se na větvi nemění, patří až k vydání.
+Naprogramováno na větvi `claude/project-thread-bdk7zj`, celý schválený rozsah včetně řazení v záhlaví. Sloučení i vydání schválil Radim 30. 12. 2026.
 
 - `Archivist.Data`: `CardLook` a řazení v `CatalogSort`. Nastavení starší verze se načte, chybějící vzhled znamená Karty. Verze 1.7.0 čte neznámé řazení jako „Podle ID“.
 - `GalleryView.Layout.cs` drží rozměry a slova karet, lístků a řádků, `GalleryView.Drawing.cs` kreslení, `GalleryView.cs` chování.
@@ -99,4 +99,11 @@ Ověření po sloučení úprav z cloudu s opravou záhlaví (Windows, 100 %, sk
 - Zkrácený první štítek s „+N“ je vidět v úzkém Seznamu.
 - Špendlík: HER-18-B nově hlídá, že každý zobrazený špendlík má nápovědu „Má polohu na mapě“. Při dřívější kontrole na obrazovce kurzor mířil vedle něj. Samotná bublina nad špendlíkem na obrazovce vidět nebyla, u ostatních ikon se stejnou cestou zobrazila. Na přeplněné kartě se špendlík záměrně vynechá.
 
-Zbývá: osouzení vzhledu a plynulosti na skutečné sbírce uživatelem a schválení sloučení a vydání.
+**Další krok:** žádný povinný, viz Vydání 1.8.0.
+
+## Vydání 1.8.0 (30. 12. 2026)
+
+- Sloučení i vydání schválil Radim 30. 12. 2026. Proti sloučenému kódu mění jen verze, CHANGELOG a dokumenty. Heritage 1.7.0 → 1.8.0, `Archivist.Data` 1.6.0 → 1.7.0.
+- `main` obsahuje i vydaný Scribe 0.2.0. Sestavení Release z 8689de4: 0 chyb, 0 varování, HER-18 prošlo 4 ze 4.
+- S verzí 1.8.0 znovu prošly HER-18 (4 ze 4) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.
+- Čtyři nápady a nálezy jsou zapsané v [ROADMAP](ROADMAP.md), nic z nich se neopravovalo.

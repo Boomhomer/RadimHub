@@ -17,7 +17,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Memoir | `Memoir` | 0.3.0 | Poznámkové bloky, stránky a barevné lístky |
 | Mastermind | `Mastermind` | 0.8.0 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
-| Heritage | `Archivist` | 1.7.0 | Katalog historických pohlednic a dokumentů |
+| Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 

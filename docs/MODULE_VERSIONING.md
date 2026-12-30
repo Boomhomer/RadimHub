@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**30. 12. 2026 · [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md)**
+- **Heritage (`RadimHub.Archivist`)** 1.7.0 → **1.8.0** (MINOR: Karty, Lístky a Seznam jako tabulka s řazením v záhlaví).
+- **Archivist.Data (`RadimHub.Archivist.Data`)** 1.6.0 → **1.7.0** (MINOR: řazení podle názvu, města a období, uložená volba vzhledu). Formát katalogu, Backup V2 ani ostatní komponenty se nemění.
+
 **30. 12. 2026 · [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md)**
 - **Scribe (`RadimHub.PdfConverter`)** 0.1.0 → **0.2.0** (MINOR: tři režimy převodu, PNG a výběr stránek, nové rozložení okna). Schéma nastavení 1 → 2, profilů 1 → 2 a payload zálohy 1 → 2; data a zálohy z 0.1.0 čte dál, verze 0.1.0 novější data nepřečte.
 - **PdfProcessing (`RadimHub.PdfProcessing`)** 0.1.0 → **0.2.0** (MINOR: skládání do PDF, vytažení obrázků, PNG a rozsah stránek). Ostatní komponenty se nemění.
