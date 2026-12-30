@@ -279,6 +279,13 @@ internal static class TagPaint
             // Room for the number of the rest is needed only when the rest does not fit.
             if (!wrap && x + width + (i + 1 < names.Length && x + WidthOf(names[i..], styleOf, font, box.Height) > box.Right ? 2 * box.Height : 0) > box.Right)
             {
+                // Not even the first one fits whole: shortened it still says more than a number alone.
+                int room = box.Right - x - gap - 2 * box.Height;
+                if (i == 0 && room >= 2 * box.Height)
+                {
+                    if (g != null) Draw(g, new(x, y, room, box.Height), caption, style, look, font);
+                    x += room + gap; i++;
+                }
                 caption = "+" + (names.Length - i);
                 if (g != null) Draw(g, new(x, y, Math.Min(box.Right - x, 2 * box.Height), box.Height), caption, TagStyle.None, look, font);
                 break;

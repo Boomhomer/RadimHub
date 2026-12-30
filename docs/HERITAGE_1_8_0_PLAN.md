@@ -86,4 +86,17 @@ Na skutečné obrazovce:
 - Vysoký kontrast (černý motiv): Karty, Lístky, Seznam i Hledám jsou čitelné, výběr je zřetelný. Pozadí okna a vyhledávací pole zůstávají světlé a nápověda v poli je slabá; galerie se to netýká, neopraveno.
 - Nastavení Windows je vrácené: 100 %, vysoký kontrast vypnutý, motiv, barvy a tapeta shodné se stavem před kontrolou.
 
-Zbývá: posouzení vzhledu a plynulosti na skutečné sbírce uživatelem a schválení sloučení a vydání.
+Úpravy po kontrole na Windows (cloud):
+
+- Posuvník velikosti: Heritage po stisku klávesy hodnotu dorovná sám. Společný `FluentSlider` se nemění, stejná příčina se může týkat i dalších modulů a její oprava potřebuje samostatný souhlas. Chyba se pod Wine neprojeví, opravu je proto nutné ověřit na Windows (HER-18-B má nový krok se šipkami).
+- Když se první štítek nevejde, zobrazí se zkrácený a za ním „+N“.
+- V cloudu znovu prošly HER-18-B, HER-18-C, HER-12-REVIEW-FIX galerie při 100 % a HER-UX-04.
+
+Ověření po sloučení úprav z cloudu s opravou záhlaví (Windows, 100 %, skrytá plocha):
+
+- Sestavení 0 chyb a 0 varování. Prošly HER-18-A až D, HER-12-REVIEW-FIX galerie, HER-UX-04 a AR-05B Hledám.
+- Posuvník velikosti: šipky, PgDn, Home a End mění karty i procenta v Kartách i Lístcích, 80 až 140 %.
+- Zkrácený první štítek s „+N“ je vidět v úzkém Seznamu.
+- Špendlík: HER-18-B nově hlídá, že každý zobrazený špendlík má nápovědu „Má polohu na mapě“. Při dřívější kontrole na obrazovce kurzor mířil vedle něj. Samotná bublina nad špendlíkem na obrazovce vidět nebyla, u ostatních ikon se stejnou cestou zobrazila. Na přeplněné kartě se špendlík záměrně vynechá.
+
+Zbývá: osouzení vzhledu a plynulosti na skutečné sbírce uživatelem a schválení sloučení a vydání.
