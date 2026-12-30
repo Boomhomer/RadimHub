@@ -136,9 +136,9 @@ internal sealed partial class ScribeWorkspace : UserControl
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ScribeModule.Id, "Scribe", "Převody PDF"), _stack, _saveAs);
 
         _title.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-        _convert.Font = new Font(Font, FontStyle.Bold);
+        _convert.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
         _main = new MainArea(ArrangeMain) { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        _main.Controls.AddRange([_title, _add, _convert, _cancel, _open, _clear, _up, _down, _outputCaption, _output, _change, _table, _progress, _status]);
+        _main.Controls.AddRange([_title, _cancel, _convert, _add, _clear, _up, _down, _outputCaption, _output, _change, _open, _table, _progress, _status]);
         _backdrop = new WorkspaceBackdrop(_main, ScribeModule.Id);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -238,33 +238,30 @@ internal sealed partial class ScribeWorkspace : UserControl
         int Px(int value) => _main.LogicalToDeviceUnits(value);
         int left = Px(26), width = _main.ClientSize.Width - 2 * left, y = Px(18), row = Px(ControlTokens.Height);
         if (width < Px(100)) return;
-        _title.SetBounds(left - Px(3), y, width, Px(32));
-        y += Px(40);
-        int x = left;
+        int end = left + width;
         int WidthOf(Control button) => TextRenderer.MeasureText(button.Text, button.Font).Width + Px(28);
-        foreach (var button in (FluentButton[])[_add, _convert, _cancel, _open, _clear])
+        // The main action stands alone in the corner. Cancel appears beside it, so a double click cannot hit it.
+        int main = Math.Max(Px(170), WidthOf(_convert) + Px(20)), cancel = WidthOf(_cancel), tall = Px(46);
+        _convert.SetBounds(end - main, y, main, tall);
+        _cancel.SetBounds(_convert.Left - Px(8) - cancel, y, cancel, tall);
+        _title.SetBounds(left - Px(3), y, (_cancel.Visible ? _cancel.Left : _convert.Left) - Px(8) - left, tall);
+        y += tall + Px(16);
+        // What to process: the buttons of the list.
+        int x = left;
+        foreach (var button in (FluentButton[])[_add, _clear, _up, _down])
         {
-            int size = WidthOf(button);
-            button.SetBounds(x, y, size, row);
-            x += size + Px(8);
+            if (button == _up) x += Px(16);
+            button.SetBounds(x, y, WidthOf(button), row);
+            x = button.Right + Px(8);
         }
-        int end = left + width, moves = Ordered ? WidthOf(_up) + WidthOf(_down) + 2 * Px(8) : 0;
-        bool wide = x + moves <= end;
-        void PlaceMoves(int right)
-        {
-            _down.SetBounds(right - WidthOf(_down), y, WidthOf(_down), row);
-            _up.SetBounds(_down.Left - Px(8) - WidthOf(_up), y, WidthOf(_up), row);
-        }
-        if (Ordered && wide) PlaceMoves(end);
-        y += row + Px(14);
-        int change = WidthOf(_change);
-        int caption = TextRenderer.MeasureText(_outputCaption.Text, Font).Width + Px(2);
-        // In a narrow window the buttons for the order share the line of the output.
-        if (Ordered && !wide) PlaceMoves(end - change - Px(8));
+        y += row + Px(10);
+        // Where to: the output with its own buttons.
+        int open = WidthOf(_open), change = WidthOf(_change), caption = TextRenderer.MeasureText(_outputCaption.Text, Font).Width + Px(2);
+        _open.SetBounds(end - open, y, open, row);
+        _change.SetBounds(_open.Left - Px(8) - change, y, change, row);
         _outputCaption.SetBounds(left - Px(3), y, caption, row);
-        _output.SetBounds(left - Px(3) + caption, y, width - caption - change - Px(8) - (wide ? 0 : moves), row);
-        _change.SetBounds(end - change, y, change, row);
-        y += row + Px(14);
+        _output.SetBounds(_outputCaption.Right, y, _change.Left - Px(8) - _outputCaption.Right, row);
+        y += row + Px(12);
         int below = Px(14 + 7 + 8 + 42 + 10);
         int height = _table.FitHeight(Math.Max(Px(110), _main.ClientSize.Height - y - below));
         _table.SetBounds(left, y, width, height);
@@ -754,6 +751,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _convert.Enabled = idle && values is not null && NameIsValid && _items.Count > 0;
         _clear.Enabled = idle && _items.Count > 0;
         _cancel.Enabled = !idle && !_canceling;
+        _cancel.Visible = !idle;
         _open.Enabled = _state.LastFolder is not null;
         if (Ordered) _table.SetCommon(_result.SelectedIndex == 0);
         UpdateMoves();
