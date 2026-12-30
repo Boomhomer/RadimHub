@@ -264,5 +264,7 @@ Větev `claude/project-thread-e2d82e`, kód a testy z 30. 12. 2026. Shell, sdíl
 
 - Sloučení i vydání schválil Radim 30. 12. 2026. `src` a `tests` v `main` jsou shodné s 5dd7dea, který prošel kontrolou na Windows (60 testů). Vydání mění jen verzi, CHANGELOG a dokumenty, sada se proto neopakovala. Plná regrese neběžela, výjimku schválil Radim s rozsahem.
 - S verzí 0.8.0 se Release sestavil bez varování a prošly `--mastermind-dx` (8 z 8), `--mastermind-model` (1 z 1) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9).
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (7b1b552), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty, Mastermind hlásí verzi 0.8.0 a otevřel novou mapu. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- Kandidát v `artifacts/candidates/mastermind` i kopie map jsou smazané.
 - Tři nálezy mimo tuto etapu jsou v [ROADMAP](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026).
 - **Neověřené:** tisk na papír.
