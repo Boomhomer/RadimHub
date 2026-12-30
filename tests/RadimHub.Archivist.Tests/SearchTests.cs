@@ -10,6 +10,7 @@ internal static partial class Program
         ("Search: every filter alone on typical data", SearchFilters),
         ("Search: groups by AND, values by OR; incomplete combines with everything; one condition is removed at a time", SearchCombined),
         ("Search: order by ID as in 1.7.0 and by time, equal and invalid values are stable", SearchOrder),
+        ("Search: order by title, city and period in Czech, both ways, missing values always last", SearchOrderColumns),
         ("Search: an undecided link is no membership, not even when its text equals an ID", SearchMembership),
         ("Search: images are undeclared, missing by a complete examination, or unknown; never guessed", SearchImages),
         ("Search: unusual values: unknown type and period, zero and invalid position, no fields at all", SearchUnusual),
@@ -94,6 +95,20 @@ internal static partial class Program
         Equal("PC-12|P000010|P12|P000003b|bez čísla|P000003|X9-2|P99999999999999999999999", string.Join('|', search.Run(new() { Sort = CatalogSort.NewestFirst }).Select(e => e.Id)), "newest");
         Equal("bez čísla|P000003|X9-2|P99999999999999999999999|P000003b|P000010|P12|PC-12", string.Join('|', search.Run(new() { Sort = CatalogSort.OldestFirst }).Select(e => e.Id)), "oldest");
         Equal("bez čísla|P000003|X9-2|P99999999999999999999999", string.Join('|', search.Run(new() { Sort = CatalogSort.OldestFirst }).Take(4).Select(e => e.Id)), "invalid times count as zero in 1.7.0");
+    }
+
+    private static void SearchOrderColumns()
+    {
+        var search = Of("""
+            {"id":"P000001","title":"Chomutov","city":"Žatec","year":"kolem 1925"},{"id":"P000002","title":"","city":"","year":"","category":"communist"},
+            {"id":"P000003","title":"Cheb","city":"Čáslav","year":"1899"},{"id":"P000004","title":"Hora","city":"cvikov","category":"pre1945"},
+            {"id":"P000005","title":"Čáslav","city":"Žatec","year":"1900–1918"},{"id":"P000006","title":"p000006","city":"  "},{"id":"P000007","title":"Cvikov","city":"Chomutov","year":"5"}
+            """);
+        string By(CatalogSort sort) => Ids(search, new() { Sort = sort });
+        Equal("7 5 4 3 1 2 6", By(CatalogSort.Title), "title: c, č, h, ch; without a title last"); Equal("1 3 4 5 7 2 6", By(CatalogSort.TitleDown), "title down");
+        Equal("4 3 7 1 5 2 6", By(CatalogSort.City), "city, equal ones by ID"); Equal("1 5 7 3 4 2 6", By(CatalogSort.CityDown), "city down");
+        Equal("3 5 1 4 2 6 7", By(CatalogSort.Period), "years, then periods, then nothing"); Equal("1 5 3 2 4 6 7", By(CatalogSort.PeriodDown), "period down");
+        Equal("7 6 5 4 3 2 1", By(CatalogSort.IdDown), "ID down");
     }
 
     private static void SearchMembership()

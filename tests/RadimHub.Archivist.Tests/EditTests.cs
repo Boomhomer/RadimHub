@@ -324,10 +324,10 @@ internal static partial class Program
         Equal(GalleryPreferences.Default, store.Gallery, "defaults"); Equal(null, store.MediaFolder("A"), "no folder"); Check(!Directory.Exists(At("modul")), "reading wrote something");
         string photos = At("foto", "žluťoučký kůň 📷"), others = At("jine"); Directory.CreateDirectory(photos); Directory.CreateDirectory(others);
         store.CreateEmpty("B"); store.CreateEmpty("A");
-        store.Gallery = new(120, CatalogSort.NewestFirst, true);
+        store.Gallery = new(120, CatalogSort.CityDown, true, CardLook.Slips);
         store.SetMediaFolder("A", photos); store.SetMediaFolder("B", others);
         var again = Store();
-        Equal(new GalleryPreferences(120, CatalogSort.NewestFirst, true), again.Gallery, "gallery"); Equal("A", again.Last, "last");
+        Equal(new GalleryPreferences(120, CatalogSort.CityDown, true, CardLook.Slips), again.Gallery, "gallery"); Equal("A", again.Last, "last");
         Equal($"{photos}|{others}|", $"{again.MediaFolder("A")}|{again.MediaFolder("B")}|{again.MediaFolder("C")}", "folders");
         again.SetMediaFolder("B", null); Equal(null, Store().MediaFolder("B"), "forgotten"); Equal(photos, Store().MediaFolder("A"), "the other one");
         Equal("catalog.json", Files("A"), "the catalogue knows nothing about it"); Check(!File.ReadAllText(StorePath("catalog.json", "A")).Contains("foto", StringComparison.Ordinal), "the path is in the catalogue");
@@ -336,7 +336,7 @@ internal static partial class Program
         Check(File.ReadAllText(path).Contains(store.Open("A").Id, StringComparison.Ordinal) && !File.ReadAllText(path).Contains("gallery", StringComparison.Ordinal) && !Directory.GetFiles(Managed("catalogs")).Any(f => File.ReadAllText(f).Contains("foto", StringComparison.Ordinal)), "local and portable settings are apart");
         Refused("settingsFailed", () => store.SetMediaFolder("C", others));
         File.WriteAllText(path, """{"catalog":"A","budoucnost":{"a":1},"mediaFolders":5}""");
-        File.WriteAllText(look, """{"budoucnost":{"a":1},"gallery":{"cardPercent":9999,"sort":"Nesmysl","list":"ano"}}""");
+        File.WriteAllText(look, """{"budoucnost":{"a":1},"gallery":{"cardPercent":9999,"sort":"Nesmysl","list":"ano","look":"7"}}""");
         Equal(new GalleryPreferences(140, CatalogSort.Id, false), Store().Gallery, "values out of range"); Equal(null, Store().MediaFolder("A"), "wrong shape");
         Store().Gallery = GalleryPreferences.Default;
         store.SetMediaFolder("A", photos);

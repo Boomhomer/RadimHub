@@ -43,6 +43,10 @@ internal sealed partial class SettingsView : Panel
         _form.ColumnStyles.Add(new(SizeType.Percent, 100));
         Controls.Add(_form);
 
+        var look = Section("Vzhled katalogu");
+        Row(look, "Dlaždice", Look);
+        Below(look, Line("LookNote", "Karty ukazují hlavně obraz, Lístky vedle něj vypíšou údaje a pomlčkou označí, co chybí. Platí pro katalog, kolekce i Hledám. Mezi dlaždicemi a seznamem se přepíná v liště katalogu."), whole: true);
+
         var catalogues = Section("Katalogy");
         _data = Box("Data", "Složka katalogů");
         _dataState = State("DataState");
@@ -83,6 +87,8 @@ internal sealed partial class SettingsView : Panel
         DpiChangedAfterParent += (_, _) => Fit();
     }
 
+    /// <summary>HER-18: cards or index cards, in the order of <see cref="CardLook"/>.</summary>
+    public SideSwitch Look { get; } = new(["Karty", "Lístky"]) { Name = "ArchivistSettingsLook", AccessibleName = "Vzhled dlaždic v katalogu", Size = new(170, 36), Anchor = AnchorStyles.Left, Margin = new(0, 2, 0, 4) };
     /// <summary>The folder with the originals of the opened catalogue.</summary>
     public FluentButton Choose { get; } = new() { Name = "ArchivistSettingsMedia", Text = "Změnit…", AccessibleName = "Změnit složku médií", Size = new(96, 32), Margin = new(8, 2, 0, 2) };
     /// <summary>Seen only when a rename of images did not finish (AR07A-RV-02).</summary>
@@ -155,6 +161,8 @@ internal sealed partial class SettingsView : Panel
         foreach (var caption in _captions) caption.ForeColor = look.Tokens.Text;
         foreach (var (label, wide) in _texts) label.ForeColor = label.Tag is true ? look.Tokens.Error : wide && !_warnings.Contains(label) ? look.Tokens.Muted : look.Tokens.Text;
         foreach (var box in Boxes) { box.BackColor = look.Tokens.Raised; box.ForeColor = look.Tokens.Text; box.Accent = look.Accent; }
+        Look.Theme = look;
+        Look.Invalidate();
         look.Apply(Choose, look.Tokens.Panel);
         look.Apply(Resolve, look.Tokens.Panel);
         foreach (var button in MediaButtons) look.Apply(button, look.Tokens.Panel);
@@ -212,6 +220,7 @@ internal sealed partial class SettingsView : Panel
 
     private void Fit()
     {
+        Look.Width = Look.PreferredWidth;
         int width = Math.Max(LogicalToDeviceUnits(320), Math.Min(LogicalToDeviceUnits(Widest), Width - SystemInformation.VerticalScrollBarWidth - Padding.Horizontal)); // the same with and without the scroll bar
         _form.MaximumSize = _form.MinimumSize = new(width, 0);
         int inner = width - LogicalToDeviceUnits(28);

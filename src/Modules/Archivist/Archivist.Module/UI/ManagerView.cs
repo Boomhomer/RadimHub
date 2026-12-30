@@ -259,6 +259,13 @@ internal static class TagPaint
         return icon.Length == 0 ? name : icon + "  " + name;
     }
 
+    /// <summary>What <see cref="DrawTags"/> takes when every tag fits on one line.</summary>
+    internal static int WidthOf(string[] names, Func<string, TagStyle> styleOf, Font font, int height)
+    {
+        int gap = Math.Max(3, height / 4);
+        return names.Sum(n => TextRenderer.MeasureText(Caption(n, styleOf(n)), font).Width + 2 * gap) + Math.Max(0, names.Length - 1) * gap;
+    }
+
     internal static int DrawTags(Graphics? g, Rectangle box, string[] names, Func<string, TagStyle> styleOf,
         DialogTheme look, Font font, bool wrap)
     {
@@ -269,7 +276,8 @@ internal static class TagPaint
             string caption = Caption(names[i], style);
             int width = Math.Min(box.Width, TextRenderer.MeasureText(caption, font).Width + 2 * gap);
             if (wrap && x + width > box.Right) { x = box.X; y += box.Height + gap; }
-            if (!wrap && x + width + (i + 1 < names.Length ? 2 * box.Height : 0) > box.Right)
+            // Room for the number of the rest is needed only when the rest does not fit.
+            if (!wrap && x + width + (i + 1 < names.Length && x + WidthOf(names[i..], styleOf, font, box.Height) > box.Right ? 2 * box.Height : 0) > box.Right)
             {
                 caption = "+" + (names.Length - i);
                 if (g != null) Draw(g, new(x, y, Math.Min(box.Right - x, 2 * box.Height), box.Height), caption, TagStyle.None, look, font);

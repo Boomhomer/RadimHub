@@ -37,6 +37,7 @@ internal static partial class ArchivistTests
         if (only == "HER-DETAIL-host-shots") Ui("HER-DETAIL-host-shots", HeritageDetailHostShots);
         Heritage160Register(Ui);
         Heritage170Register(Ui);
+        Heritage180Register(Ui);
         Ui("HER-14: multi-page documents, 4 new types, accordion panels, 120-page virtualized filmstrip, viewers, stats & compat", Heritage14MultiPageDocuments);
         Ui("HER-13-01/01B: WANTED card tinting, editor image removal, diagnostics empty binding cleanup", Heritage13WishlistAndCleanup);
         Ui("HER-13-02: R4 backup revision, Shell Backup V2 bridge, retention pinning, restore & compatibility", Heritage13MediaBackupRevision);
@@ -709,7 +710,7 @@ internal static partial class ArchivistTests
                         Application.DoEvents();
                         string state = $"{size} ×{scale} {theme} {(diagnostics ? "diagnostics" : "catalogue")}";
                         foreach (string name in (string[])["ArchivistMenu", "ArchivistTitle", "ArchivistState", "ArchivistNavCatalog", "ArchivistNavDiagnostics",
-                            .. diagnostics ? Array.Empty<string>() : ["ArchivistSearch", "ArchivistFilterToggle", "ArchivistSort", "ArchivistCardSize", "ArchivistAsList", "ArchivistFound", "ArchivistSelectAll"]])
+                            .. diagnostics ? Array.Empty<string>() : ["ArchivistSearch", "ArchivistFilterToggle", "ArchivistSort", "ArchivistCardSize", "ArchivistViewSwitch", "ArchivistFound", "ArchivistSelectAll"]])
                         {
                             var control = Find<Control>(view, name);
                             // Six items do not fit the smallest window, there the panel scrolls (RH-080); each one has to be reachable.

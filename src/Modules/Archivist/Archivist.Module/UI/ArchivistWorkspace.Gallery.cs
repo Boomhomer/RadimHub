@@ -6,7 +6,9 @@ namespace RadimHub.Modules.Archivist.UI;
 /// <summary>The gallery part: the question, its result, the selection, the detail next to it and the look kept in this computer.</summary>
 internal sealed partial class ArchivistWorkspace
 {
-    private static readonly (string Text, CatalogSort Sort)[] Sorts = [("Podle ID", CatalogSort.Id), ("Nejnovější první", CatalogSort.NewestFirst), ("Nejstarší první", CatalogSort.OldestFirst)];
+    private static readonly (string Text, CatalogSort Sort)[] Sorts = [("Podle ID", CatalogSort.Id), ("Nejnovější první", CatalogSort.NewestFirst), ("Nejstarší první", CatalogSort.OldestFirst),
+        ("ID sestupně", CatalogSort.IdDown), ("Název A–Z", CatalogSort.Title), ("Název Z–A", CatalogSort.TitleDown), ("Město A–Z", CatalogSort.City), ("Město Z–A", CatalogSort.CityDown),
+        ("Období ▲", CatalogSort.Period), ("Období ▼", CatalogSort.PeriodDown)];
 
     private readonly TableLayoutPanel _tools = new() { Name = "ArchivistTools", Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty, Padding = new(16, 0, 16, 4), Visible = false };
     private readonly TableLayoutPanel _searchRow = new() { Name = "ArchivistSearchRow", AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -18,7 +20,7 @@ internal sealed partial class ArchivistWorkspace
     private readonly FluentButton _filterToggle = new() { Name = "ArchivistFilterToggle", Text = "Filtry", Size = new(96, 36), Margin = new(0, 0, 8, 4) };
     private readonly FluentComboBox _sort = new() { Name = "ArchivistSort", AccessibleName = "Řazení", DropDownStyle = ComboBoxStyle.DropDownList, Width = 152, Margin = new(0, 1, 8, 3) };
     private readonly FluentSlider _size = new() { Name = "ArchivistCardSize", AccessibleName = "Velikost karet v procentech", Minimum = GalleryPreferences.SmallestCard, Maximum = GalleryPreferences.LargestCard, SmallChange = 5, LargeChange = 10, TickStyle = TickStyle.None, Size = new(112, 34), Margin = new(0, 1, 8, 4) };
-    private readonly FluentButton _asList = new() { Name = "ArchivistAsList", Text = "Seznam", Size = new(82, 36), Margin = new(0, 0, 0, 4) };
+    private readonly ViewSwitch _view = new() { Name = "ArchivistViewSwitch", AccessibleName = "Zobrazení katalogu", Size = new(80, 36), Margin = new(0, 0, 0, 4) };
     private readonly FilterStrip _filters = new();
     private readonly ChipBar _chips = new();
     private readonly GallerySelection _selection = new();
@@ -80,13 +82,14 @@ internal sealed partial class ArchivistWorkspace
         _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == look.Sort);
         _size.Value = look.CardPercent;
         _settling = false;
+        _gallery.Look = look.Look;
         _gallery.Arrange(look.CardPercent, look.AsList);
 
         _tools.ColumnStyles.Add(new(SizeType.Percent, 100));
         _tools.ColumnStyles.Add(new(SizeType.AutoSize));
         _searchRow.ColumnStyles.Add(new(SizeType.Percent, 100));
         _searchRow.ColumnStyles.Add(new(SizeType.AutoSize));
-        _options.Controls.AddRange([_filterToggle, _sort, _size, _scaleText, _asList, _picked]);
+        _options.Controls.AddRange([_filterToggle, _sort, _size, _scaleText, _view, _picked]);
         _picked.Controls.AddRange([_chosen, _clear]);
         _searchRow.Controls.Add(_search, 0, 0);
         _tools.Controls.Add(_searchRow, 0, 0); _tools.Controls.Add(_options, 1, 0);
@@ -112,6 +115,7 @@ internal sealed partial class ArchivistWorkspace
         _split.Second.Controls.Add(_paneHost);
         _tips.SetToolTip(_search, "Ctrl+F; Esc hledání zruší. Na velikosti písmen a diakritice nezáleží.");
         _tips.SetToolTip(_size, "Velikost karet");
+        _tips.SetToolTip(_view, "Dlaždice nebo seznam. Vzhled dlaždic se volí v Nastavení.");
 
         _search.TextChanged += (_, _) => { if (!_settling) { _typing.Stop(); _typing.Start(); } };
         _search.KeyDown += (_, e) =>
@@ -127,7 +131,8 @@ internal sealed partial class ArchivistWorkspace
         _chips.Emptied += () => _gallery.Focus();
         _sort.SelectedIndexChanged += (_, _) => { if (!_settling) { Remember(); Ask(_query with { Sort = Sorts[_sort.SelectedIndex].Sort }); } };
         _size.ValueChanged += (_, _) => { if (!_settling) { _gallery.Arrange(_size.Value, _gallery.AsList); ShowLook(); Remember(); } };
-        _asList.Click += (_, _) => { _gallery.Arrange(_gallery.Percent, !_gallery.AsList); ShowLook(); Remember(); };
+        _view.Changed += () => { if (_view.Selected == 1 != _gallery.AsList) { _gallery.Arrange(_gallery.Percent, _view.Selected == 1); ShowLook(); Remember(); } };
+        _gallery.OrderAsked += order => { if (Collection == null) _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == order); };
         _remember.Tick += (_, _) => SaveLook();
         _gallery.Picked += (id, toggle, range) => Pick(id, toggle, range);
         _gallery.Opened += OpenPane;
@@ -227,6 +232,7 @@ internal sealed partial class ArchivistWorkspace
             results = collection.Members.Select(_index!.Search.Find).OfType<CatalogEntry>().ToArray();
         }
         _gallery.SetScope(_index!, collection == null && _query.Wanted == true, collection != null);
+        _gallery.Order = collection == null ? _query.Sort : null;
         _selection.Show(results);
         _selection.Go(goTo);
         if (_paneOpen)
@@ -419,8 +425,7 @@ internal sealed partial class ArchivistWorkspace
     private void ShowLook()
     {
         _scaleText.Text = $"{_gallery.Percent} %";
-        _asList.Text = _gallery.AsList ? "Karty" : "Seznam";
-        _asList.AccessibleName = _gallery.AsList ? "Zobrazit jako karty" : "Zobrazit jako seznam";
+        _view.Select(_gallery.AsList ? 1 : 0, false);
         _size.Enabled = !_gallery.AsList;
     }
 
@@ -432,7 +437,7 @@ internal sealed partial class ArchivistWorkspace
     {
         _remember.Stop();
         if (_mediaWork.Busy && !_closingGallery) { Remember(); return; } // a size of the cards must not spoil a running backup of the media
-        if (!_store.RememberGallery(new(_gallery.Percent, _query.Sort, _gallery.AsList)) && !_closingGallery) Remember(); // a backup or a rename has the catalogues now
+        if (!_store.RememberGallery(new(_gallery.Percent, _query.Sort, _gallery.AsList, _gallery.Look)) && !_closingGallery) Remember(); // a backup or a rename has the catalogues now
     }
 
     private void CloseGallery()
@@ -454,7 +459,8 @@ internal sealed partial class ArchivistWorkspace
         _search.Accent = _sort.Accent = _size.Accent = _look.Accent;
         _search.BackColor = _sort.BackColor = tokens.Raised;
         _search.ForeColor = _sort.ForeColor = tokens.Text;
-        foreach (var button in (FluentButton[])[_filterToggle, _asList, _previous, _next, _selectAll, _clear, _back, _earlier, _later, _more, _portfolioBack, _membership]) _look.Apply(button, tokens.Canvas);
+        foreach (var button in (FluentButton[])[_filterToggle, _previous, _next, _selectAll, _clear, _back, _earlier, _later, _more, _portfolioBack, _membership]) _look.Apply(button, tokens.Canvas);
+        _view.Theme = _look; _view.BackColor = tokens.Canvas; _view.Invalidate();
         _filters.ApplyTheme(_look);
         _chips.ApplyTheme(_look);
         _gallery.ApplyTheme(_look);

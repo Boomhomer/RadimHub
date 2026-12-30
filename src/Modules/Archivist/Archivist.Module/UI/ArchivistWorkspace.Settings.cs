@@ -19,6 +19,7 @@ internal sealed partial class ArchivistWorkspace
     private SettingsView MakeSettingsPage()
     {
         var page = Late(new SettingsView());
+        page.Look.Changed += () => { _gallery.Look = (CardLook)page.Look.Selected; Remember(); };
         page.Choose.Click += (_, _) => ChooseMedia();
         page.Resolve.Click += async (_, _) => await ResolveRenamesAsync();
         BuildMediaBackup(page);
@@ -70,6 +71,7 @@ internal sealed partial class ArchivistWorkspace
 
     private void ShowSettings()
     {
+        SettingsPage.Look.Select((int)_gallery.Look, false);
         SettingsPage.Show(_store, _catalog?.Name, CheckMedia);
         SettingsPage.ShowMedia(_store);
     }

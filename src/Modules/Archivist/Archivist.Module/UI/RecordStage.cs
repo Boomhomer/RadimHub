@@ -834,7 +834,7 @@ internal sealed class PartTile : Control
 }
 
 /// <summary>„Líc a rub / Jen líc / Jen rub“: a segmented switch, arrows move the choice.</summary>
-internal sealed class SideSwitch : Control
+internal class SideSwitch : Control
 {
     private readonly string[] _items;
     private int _selected;
@@ -853,8 +853,8 @@ internal sealed class SideSwitch : Control
     internal DialogTheme Theme { get; set; } = new(true);
     internal int Selected => _selected;
     internal IReadOnlyList<string> Items => _items;
-    private int Px(int n) => LogicalToDeviceUnits(n);
-    private int Segment(int i) => TextRenderer.MeasureText(_items[i], Font).Width + Px(28);
+    protected int Px(int n) => LogicalToDeviceUnits(n);
+    protected virtual int Segment(int i) => TextRenderer.MeasureText(_items[i], Font).Width + Px(28);
     internal int PreferredWidth => _items.Select((_, i) => Segment(i)).Sum() + Px(8);
 
     internal void Select(int index, bool notify)
@@ -905,9 +905,7 @@ internal sealed class SideSwitch : Control
             var box = SegmentBox(i);
             bool on = i == _selected;
             if (on) DetailLook.Pill(g, box, contrast ? SystemColors.Highlight : Theme.Dark ? Theme.Tokens.Raised : Color.White, contrast ? null : Theme.Tokens.Border, Px(6));
-            using var font = on ? new Font(Font, FontStyle.Bold) : null;
-            TextRenderer.DrawText(g, _items[i], font ?? Font, box, contrast ? (on ? SystemColors.HighlightText : SystemColors.WindowText) : on ? Theme.Tokens.Text : Theme.Tokens.Muted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            DrawItem(g, i, box, on, contrast ? (on ? SystemColors.HighlightText : SystemColors.WindowText) : on ? Theme.Tokens.Text : Theme.Tokens.Muted);
         }
         if (Focused && ShowFocusCues)
         {
@@ -915,5 +913,11 @@ internal sealed class SideSwitch : Control
             var box = SegmentBox(_selected);
             g.DrawRectangle(pen, box.X, box.Y, box.Width - 1, box.Height - 1);
         }
+    }
+
+    protected virtual void DrawItem(Graphics g, int index, Rectangle box, bool on, Color ink)
+    {
+        using var font = on ? new Font(Font, FontStyle.Bold) : null;
+        TextRenderer.DrawText(g, _items[index], font ?? Font, box, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 }
