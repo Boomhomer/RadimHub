@@ -101,6 +101,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.5f);
         AllowDrop = true;
+        MinimumSize = new(ModuleLayoutTokens.SidebarWidth + NarrowPanel + 340, 470); // the Shell keeps it also at a larger scale
 
         ModuleNavigationItem Mode(ScribeMode mode, string text, string icon)
         {

@@ -372,6 +372,10 @@ internal static partial class ScribeTests
         Add(view, Mixed(temp.Root));
         Convert(view);
         Both("done");
+        // The smallest window of the Shell is not scaled, so the module has to ask for the space it needs.
+        form.Size = new(300, 300); form.PerformLayout(); Application.DoEvents();
+        Check(form.Width >= 1200 && form.Width <= 1260, $"the smallest window at 150 %: {form.Size}");
+        Inside(view, "the smallest window at 150 %");
         Named<FluentTextBox>(view, "ScribeDpi").Text = "20";
         form.Size = new(1920, 1290); Application.DoEvents();
         Shot(form, screenshots, "scribe150-invalid-light");
