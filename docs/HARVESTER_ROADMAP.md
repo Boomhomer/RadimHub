@@ -1,5 +1,7 @@
 # Harvester – RH-078
 
+> **Změna směru 31. 12. 2026:** Radim zvolil postup po malých verzích, Harvester bude nejdřív okno nad FileDownloadem. Platí [plán 0.1.0](HARVESTER_0_1_0_PLAN.md). Etapy HV-02 až HV-11 níže se nezahajují a zůstávají jako podklad pro pozdější přepis po částech.
+
 Schválený plán 10. 12. 2026. Připravovaný modul, implementace nezahájena; priorita neurčena, zahájení HV-02 vyžaduje souhlas. Harvester není správce stahování napojený na prohlížeč, ale specializovaný nástroj pro dávkový sběr, zpracování a pojmenování produktových podkladů.
 
 ## 1. Referenční implementace a rozsah

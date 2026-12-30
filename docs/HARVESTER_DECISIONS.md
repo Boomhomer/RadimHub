@@ -1,5 +1,7 @@
 # HV-01K – Architektonická rozhodnutí a předání
 
+> **Změna 31. 12. 2026:** Radim zvolil Harvester jako okno nad FileDownloadem. HV-D02 a HV-D09 tím pro první verze neplatí, ostatní rozhodnutí se použijí jen v rozsahu [plánu 0.1.0](HARVESTER_0_1_0_PLAN.md).
+
 HV-01L schvaluje všech 24 rozhodnutí. Požadavky jsou závazné, směry vymezují architekturu a produktové odchylky jsou schválené změny proti FileDownloadu. Návrhové hodnoty čekají na měření a technické předpoklady na kvalifikaci. Podmínky zahájení HV-02 a vydání zůstávají samostatné.
 
 | ID, problém a stav | Ověřené skutečnosti a alternativy | Doporučení, omezení, dopad a etapa |
