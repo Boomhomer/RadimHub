@@ -1,6 +1,6 @@
 # Společný katalog ikon – plán
 
-**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).**
+**Stav 26. 12. 2026: Radim schválil plán i všech 151 kreseb. Kód (IK-B) prošel kontrolou na Windows a po Radimově souhlasu je sloučený jako Controls 0.7.0 ([PR 7](https://github.com/Boomhomer/RadimHub/pull/7)); vznikl podle [zadání v § 9](#9-zadání-ik-b).** IK-C vydáno 30. 12. 2026 v Mastermindu 0.8.0.
 **Rozhodl Radim 25. 12. 2026:** katalog je samostatná etapa a využijí ho všechny moduly. Přijde před Memoirem 0.4.0 a Cookbookem. Memoir 0.2.0, Mastermind 0.7.0 ani Scribe na něj nečekají.
 **Zdroje:** [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [Mastermind 0.9.0 § 3](MASTERMIND_0_9_0_PLAN.md), `src/Modules/Mastermind/IconLibrary.cs`, `src/Modules/Mastermind/UiChrome.cs` a Radimův návrh [Mastermind – nové ikony a značky](https://claude.ai/artifact/3Xjg6iTUZRyUXUv4qvdtqt) (soukromý artefakt, 19. 12. 2026, části „Značky uzlů“ a „Ikony nástrojové lišty“).
 
@@ -161,5 +161,5 @@ Potom sestav celé řešení, protože Controls používají všechny moduly. Te
 - Oprava dat: první převod 48 ikon zaokrouhloval na setiny, což u kruhů a oblouků posouvalo tvar (nejvíc `idea-target` a `idea-compass`). Data jsou převedená znovu na tisíciny a po jednotlivých tazích původního kódu. Tvar všech 48 ikon teď odpovídá Mastermindu (0,00 % odlišných pixelů).
 - Ve skutečné malé velikosti se liší odstín jednotlivých okrajových pixelů, protože Skia zaokrouhluje vyhlazení na několik stupňů: nejvíc `tech-gear` v 18 px, 1,54 %, tedy 5 pixelů z 324. V 64 px se žádná ikona neliší nad toleranci. Zda to v mapách stačí, rozhodne IK-C.
 - Vzhled na Windows potvrdil Radim 26. 12. 2026 nad přehledem z kontrolního balíčku. Ve skutečném modulu ani na více monitorech ikony ověřené nejsou, protože je zatím žádný modul nekreslí.
-- IK-C: 30. 12. 2026 schválené spolu s Mastermindem 0.8.0 a naprogramované na větvi, viz [Stav předání 0.8.0](MASTERMIND_0_8_0_PLAN.md#stav-předání).
-- Další krok: kontrola IK-C na Windows spolu s Mastermindem 0.8.0.
+- IK-C: 30. 12. 2026 hotové, zkontrolované na Windows a vydané v Mastermindu 0.8.0, viz [Stav předání 0.8.0](MASTERMIND_0_8_0_PLAN.md#stav-předání).
+- Další krok: žádný povinný, ostatní moduly převezmou ikony ve svých etapách.

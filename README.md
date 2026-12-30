@@ -15,7 +15,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
 | Memoir | `Memoir` | 0.3.0 | Poznámkové bloky, stránky a barevné lístky |
-| Mastermind | `Mastermind` | 0.7.2 | Myšlenkové mapy a diagramy |
+| Mastermind | `Mastermind` | 0.8.0 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.7.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.1.0 | Převod PDF na obrázky JPEG |

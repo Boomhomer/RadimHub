@@ -1,7 +1,7 @@
 # Mastermind 0.8.0 — Data Exchange & Print (MM-DX)
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
-**Stav 30. 12. 2026:** Radim schválil spojený rozsah 0.8.0 a IK-C včetně testů a akceptace (níže). Kód je hotový na větvi a zkontrolovaný na Windows, viz [Stav předání](#stav-předání). Sloučení a vydání schvaluje Radim zvlášť.  
+**Stav: vydáno 30. 12. 2026 jako Mastermind 0.8.0**, viz [Vydání 0.8.0](#vydání-080-30-12-2026). Radim schválil spojený rozsah 0.8.0 a IK-C včetně testů a akceptace (níže), týž den i sloučení a vydání. Do `main` sloučeno 30. 12. 2026 (ad972dd, PR 15). Výsledky jsou ve [Stavu předání](#stav-předání).  
 **Základ:** vydaný Mastermind 0.7.0; skutečný SHA a verze komponent ověřit při zahájení.  
 **Navržená větev:** `feature/mastermind-data-exchange` (po souhlasu; pouze ve stávajícím pracovním kořeni).  
 **Zdroj:** [ROADMAP.md – Mastermind](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026), [RH-065](MASTERMIND_RH065.md), [0.6.0 Graphics & Styles](MASTERMIND_0_6_0_PLAN.md), [0.7.0 Document Management](MASTERMIND_0_7_0_PLAN.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -199,7 +199,7 @@ Navržená reprezentativní data:
 - Autorské ověření nenahrazuje nezávislé review. Praktické vyzkoušení a schválení vydání jsou samostatné brány; kompletní relevantní regrese před vydáním dle AGENTS.md a odsouhlaseného rozpočtu. Verze, CHANGELOG, main a produkční build měnit až při schváleném vydání. Čísla sdílených komponent určit podle skutečného diffu; bez zbytečných změn.
 - Žádné automatické vydání ani rozsah navíc. Nové RH-ID přidělit jen v souladu s roadmapou, nikoliv v tomto plánu.
 
-## Stav předání
+## Původní stav plánu
 
 | Oblast | Stav |
 |---|---|
@@ -258,4 +258,11 @@ Větev `claude/project-thread-e2d82e`, kód a testy z 30. 12. 2026. Shell, sdíl
 - Rozbalovací pole po výběru klávesnicí ukazuje do dalšího překreslení položku jako v seznamu (sdílený `FluentComboBox`).
 - `ManagedMaps.WriteLibraryPackAtomic` občas skončí `UnauthorizedAccessException` při `File.Move`, nejspíš když soubor krátce drží jiný program. Kód je stejný jako v 0.7.2.
 
-**Další krok:** o sloučení a vydání rozhodne Radim.
+**Další krok:** žádný povinný, viz Vydání 0.8.0.
+
+## Vydání 0.8.0 (30. 12. 2026)
+
+- Sloučení i vydání schválil Radim 30. 12. 2026. `src` a `tests` v `main` jsou shodné s 5dd7dea, který prošel kontrolou na Windows (60 testů). Vydání mění jen verzi, CHANGELOG a dokumenty, sada se proto neopakovala. Plná regrese neběžela, výjimku schválil Radim s rozsahem.
+- S verzí 0.8.0 se Release sestavil bez varování a prošly `--mastermind-dx` (8 z 8), `--mastermind-model` (1 z 1) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9).
+- Tři nálezy mimo tuto etapu jsou v [ROADMAP](ROADMAP.md#mastermind--produktový-plán-po-rh-081-schváleno-17-12-2026).
+- **Neověřené:** tisk na papír.
