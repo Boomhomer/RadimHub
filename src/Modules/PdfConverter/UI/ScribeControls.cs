@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using RadimHub.Controls;
+using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.PdfProcessing;
 using RadimHub.VisualIdentity;
 
@@ -91,37 +92,53 @@ internal sealed record ScribeLook(bool Dark)
     }
 }
 
-/// <summary>One PDF of the list. Its state is null until a batch reaches it.</summary>
-internal sealed class PdfItem(string path)
+/// <summary>One file of the list. Its state is null until a batch reaches it.</summary>
+internal sealed class PdfItem(string path, ScribeMode mode)
 {
     public readonly string Path = path;
+    public readonly ScribeMode Mode = mode;
     public bool Inspected;
-    public int Pages, Done;
+    /// <summary>Pages of the file; Total and Done count only those the batch works with.</summary>
+    public int Pages, Total, Done, Images;
     public PdfFileState? State;
-    public string? Error;
+    public string? Error, Note;
+    /// <summary>Found before the batch: the size of an image or what a PDF loses when it is joined.</summary>
+    public string Info = "";
+    /// <summary>The file becomes a part of one common PDF; otherwise a PDF is only copied and loses nothing.</summary>
+    public bool Common = true;
 
     public bool Failed => State == PdfFileState.Failed || State is null && Error is not null;
-    public bool Finished => State is PdfFileState.Completed or PdfFileState.Failed or PdfFileState.Canceled;
+    public bool Finished => State is not (null or PdfFileState.Running);
+    /// <summary>Its pages wait in memory for the common PDF.</summary>
+    public bool Loaded => Mode == ScribeMode.Compose && Common && State == PdfFileState.Running && Total > 0 && Done >= Total;
+    public bool Active => State == PdfFileState.Running && !Loaded;
     public string PagesText => Pages > 0 ? Pages.ToString() : "–";
-    public string StateText => Failed ? "! Chyba" : State switch
+    public string StateText => Failed ? "! Chyba" : Loaded ? "Načteno" : State switch
     {
-        PdfFileState.Running => "Převádí se", PdfFileState.Completed => "✓ Hotovo", PdfFileState.Canceled => "Zrušeno", _ => "Čeká"
+        PdfFileState.Running => Mode switch { ScribeMode.Compose => "Načítá se", ScribeMode.ExtractImages => "Prohledává se", _ => "Převádí se" },
+        PdfFileState.Completed => "✓ Hotovo", PdfFileState.Canceled => "Zrušeno", PdfFileState.Skipped => "Nepoužito", _ => "Čeká"
     };
+
+    private string InfoText => !Common && PdfComposition.IsPdf(Path) ? "" : Info;
+    private string? NoteText => Note is null || InfoText.Contains(Note) ? null : Note;
     public string Details => State switch
     {
-        PdfFileState.Running => Pages > 0 ? $"stránka {Math.Min(Done + 1, Pages)} {Czech.Of(Pages)}" : "",
-        PdfFileState.Completed => Czech.Images(Done),
-        PdfFileState.Canceled => Done > 0 ? "uloženo: " + Czech.Images(Done) : "",
-        _ => Error is null ? "" : Done > 0 ? $"{Error} Uloženo: {Czech.Images(Done)}." : Error
+        null => Error ?? InfoText,
+        _ when Mode == ScribeMode.Compose => Error ?? string.Join(", ", new[] { InfoText, NoteText }.Where(text => !string.IsNullOrEmpty(text))),
+        PdfFileState.Running => Total > 0 ? $"stránka {Math.Min(Done + 1, Total)} {Czech.Of(Total)}" : "",
+        PdfFileState.Completed => (Images > 0 ? Czech.Images(Images) : "žádné obrázky") + (Note is null ? "" : ", " + Note),
+        PdfFileState.Canceled => Images > 0 ? "uloženo: " + Czech.Images(Images) : "",
+        _ => Images > 0 ? $"{Error} Uloženo: {Czech.Images(Images)}." : Error ?? ""
     };
 
     /// <summary>Forgets the last batch. A page count stays; a file without one is inspected again, so its error comes back.</summary>
-    public void Reset() { State = null; Error = null; Done = 0; Inspected = Pages > 0; }
+    public void Reset() { State = null; Error = Note = null; Done = Total = Images = 0; Inspected = Pages > 0; }
 }
 
 internal static class Czech
 {
     public static string Images(int n) => Count(n, "obrázek", "obrázky", "obrázků");
+    public static string Pages(int n) => Count(n, "stránka", "stránky", "stránek");
     public static string Files(int n) => Count(n, "soubor", "soubory", "souborů");
     public static string Errors(int n) => Count(n, "chyba", "chyby", "chyb");
     public static string Of(int n) => (n is 2 or 3 or 4 or 6 or 7 ? "ze " : "z ") + n;
@@ -129,14 +146,16 @@ internal static class Czech
 }
 
 /// <summary>
-/// The table of PDF files: its frame, header and rows in the colours of the module. In high contrast the system draws the rows.
+/// The table of files: its frame, header and rows in the colours of the module. In high contrast the system draws the rows.
 /// </summary>
 internal sealed class PdfTable : Control
 {
     private static readonly string[] Titles = ["Soubor", "Stránky", "Stav", "Podrobnosti"];
     private readonly Rows _rows;
     private readonly Label _hint = new() { Name = "ScribeEmpty", TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false };
+    private readonly Panel _mark = new() { Visible = false }; // where the dragged rows will land
     private ScribeLook _look = new(true);
+    private bool _ordered, _common = true;
 
     public PdfTable()
     {
@@ -145,8 +164,7 @@ internal sealed class PdfTable : Control
         ResizeRedraw = true;
         SetStyle(ControlStyles.Selectable, false);
         _rows = new(this) { Name = "ScribeFiles", AccessibleName = "Soubory PDF k převodu" };
-        Controls.AddRange([_hint, _rows]);
-        _hint.Text = "Přetáhněte sem soubory PDF nebo složku,\nnebo použijte tlačítko Přidat.";
+        Controls.AddRange([_mark, _hint, _rows]);
     }
 
     public ListView List => _rows;
@@ -165,13 +183,57 @@ internal sealed class PdfTable : Control
         return HeaderHeight + Math.Max(1, (available - HeaderHeight - Below) / _rows.RowHeight) * _rows.RowHeight + Below;
     }
 
+    /// <summary>An ordered table numbers its rows; they can be dragged by the owner.</summary>
+    public void SetMode(bool ordered)
+    {
+        _ordered = ordered;
+        _rows.AccessibleName = ordered ? "Soubory ke složení do PDF" : "Soubory PDF k převodu";
+        _hint.Text = (ordered ? "Přetáhněte sem PDF, obrázky nebo složku" : "Přetáhněte sem soubory PDF nebo složku") + ",\nnebo použijte tlačítko Přidat.";
+    }
+
+    /// <summary>Tells the rows whether they become one PDF.</summary>
+    public void SetCommon(bool common)
+    {
+        if (_common == common) return;
+        _common = common;
+        for (int i = 0; i < _rows.Items.Count; i++) Update(i);
+    }
+
+    public void Select(IReadOnlyList<PdfItem> items, PdfItem visible)
+    {
+        foreach (ListViewItem row in _rows.Items)
+        {
+            row.Selected = items.Contains((PdfItem)row.Tag!);
+            if (row.Tag == visible) { row.Focused = true; row.EnsureVisible(); }
+        }
+    }
+
+    /// <summary>The row before which a drop at the screen point belongs; the number of rows means the end.</summary>
+    public int InsertionAt(Point screen, bool scroll = false)
+    {
+        if (_rows.Items.Count == 0) return 0;
+        int y = _rows.PointToClient(screen).Y, height = _rows.RowHeight;
+        int index = Math.Clamp((int)Math.Round((y - _rows.GetItemRect(0).Y) / (double)height), 0, _rows.Items.Count);
+        if (scroll && y < height / 2 && index > 0) _rows.EnsureVisible(index - 1);
+        else if (scroll && y > _rows.Height - height / 2 && index < _rows.Items.Count) _rows.EnsureVisible(index);
+        return index;
+    }
+
+    public void ShowInsertion(int? index)
+    {
+        _mark.Visible = index is not null;
+        if (index is not { } row || _rows.Items.Count == 0) return;
+        int thick = Math.Max(2, Px(3)), y = _rows.Top + _rows.GetItemRect(0).Y + row * _rows.RowHeight - thick / 2;
+        _mark.SetBounds(1, Math.Clamp(y, _rows.Top, _rows.Bottom - thick), Width - 2, thick);
+    }
+
     public void SetItems(IReadOnlyList<PdfItem> items)
     {
         _rows.BeginUpdate();
         _rows.Items.Clear();
         foreach (var item in items)
         {
-            var row = new ListViewItem([Path.GetFileName(item.Path), "", "", ""]) { Tag = item };
+            var row = new ListViewItem([(_ordered ? $"{_rows.Items.Count + 1}. " : "") + Path.GetFileName(item.Path), "", "", ""]) { Tag = item };
             Fill(row, item);
             _rows.Items.Add(row);
         }
@@ -189,8 +251,9 @@ internal sealed class PdfTable : Control
         if (Fill(row, (PdfItem)row.Tag!)) _rows.Invalidate(row.Bounds);
     }
 
-    private static bool Fill(ListViewItem row, PdfItem item)
+    private bool Fill(ListViewItem row, PdfItem item)
     {
+        item.Common = _common;
         bool changed = false;
         string[] texts = [item.PagesText, item.StateText, item.Details];
         for (int i = 0; i < texts.Length; i++)
@@ -209,6 +272,7 @@ internal sealed class PdfTable : Control
         BackColor = _rows.BackColor = _hint.BackColor = look.Tokens.Panel;
         _rows.ForeColor = look.Tokens.Text;
         _hint.ForeColor = look.Tokens.Muted;
+        _mark.BackColor = look.Accent;
         look.ScrollBars(_rows);
         Invalidate(true);
     }
@@ -338,7 +402,7 @@ internal sealed class PdfTable : Control
             var item = (PdfItem)e.Item!.Tag!;
             var bounds = e.Bounds;
             if (e.ColumnIndex == 0) bounds.Width = Columns[0].Width;
-            bool active = item.State == PdfFileState.Running, selected = e.Item.Selected;
+            bool active = item.Active, selected = e.Item.Selected;
             Color fill = active ? look.Tokens.Raised : look.Tokens.Panel;
             if (selected) fill = ScribeLook.Mix(fill, look.Accent, Focused ? 20 : 12);
             using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, bounds);

@@ -48,8 +48,9 @@ internal static partial class ScribeTests
     /// <summary>A real click; the batch runs until the window returns to rest.</summary>
     private static void Convert(ScribeWorkspace view)
     {
-        Named<FluentButton>(view, "ScribeConvert").PerformClick();
-        Check(view.IsRunning, "the batch did not start: " + view.StatusText);
+        var button = Named<FluentButton>(view, "ScribeConvert");
+        Check(button.Enabled, "the batch cannot start: " + view.StatusText);
+        button.PerformClick(); // a small batch can end before the click returns
         Pump(() => !view.IsRunning, "the batch did not end");
     }
 
@@ -76,7 +77,7 @@ internal static partial class ScribeTests
         Check(Array.IndexOf(order, ScribeModule.Id) == Array.IndexOf(order, "XmlFeedExplorer") + 1, "order on Home: " + string.Join(",", order));
         var view = Open(session);
         Check(!Named<FluentButton>(view, "ScribeConvert").Enabled && !Named<FluentButton>(view, "ScribeOpen").Enabled &&
-            Named<Label>(view, "ScribeEmpty").Visible && Named<Label>(view, "ScribeOutput").Text == "vedle prvního PDF", "empty state");
+            Named<Label>(view, "ScribeEmpty").Visible && Named<Label>(view, "ScribeOutput").Text == "vedle prvního souboru", "empty state");
         Check(Directory.Exists(Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices", "PDFium")) &&
             Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "ThirdPartyNotices", "PDFium")).Length == 22 &&
             Directory.EnumerateFiles(AppContext.BaseDirectory, "pdfium.dll", SearchOption.AllDirectories).Any(), "pdfium.dll or its licences are not in the output");
@@ -113,7 +114,7 @@ internal static partial class ScribeTests
         Check(rest.ElapsedMilliseconds < 1000, $"the status bar changed after {rest.ElapsedMilliseconds} ms");
         Check(view.StatusText == "Hotovo: převedeno 3 z 5 souborů, 24 obrázků · 2 chyby", view.StatusText);
         string log = File.ReadAllText(Path.Combine(output, ScribeWorkspace.LogName));
-        Check(log.Contains("Profil: Energetické štítky · 200 DPI · kvalita 90") && log.Contains("chráněné heslem") && log.Contains("d-návod_20.jpg") && log.Contains(view.StatusText), "log: " + log);
+        Check(log.Contains("Profil: Energetické štítky · JPEG · 200 DPI · kvalita 90") && log.Contains("chráněné heslem") && log.Contains("d-návod_20.jpg") && log.Contains(view.StatusText), "log: " + log);
         Check(Hash(input) == before, "a source changed");
         // The window ends a moment before the service writes the final state.
         Pump(() => session.Composition.Tasks.Snapshot.Single(t => t.ModuleId == ScribeModule.Id).State != WorkState.Running, "task still runs");
@@ -399,6 +400,10 @@ internal static partial class ScribeTests
             Inside(view, "a list created again");
             Check(list.BackColor.IsSystemColor && list.ForeColor.IsSystemColor && Named<Label>(view, "ScribeStatus").ForeColor.IsSystemColor &&
                 Named<Label>(view, "ScribeOutput").ForeColor.IsSystemColor, "a fixed colour in high contrast");
+            Switch(view, ScribeMode.Compose);
+            Add(view, Mixed(Path.Combine(temp.Root, "složit")));
+            Inside(view, "contrast of the ordered list");
+            Shot(session.Form, screenshots, "scribe-kontrast-slozit");
         }
         finally { ScribeLook.ContrastForTests = null; }
     }
@@ -408,6 +413,11 @@ internal static partial class ScribeTests
     {
         var area = Named<PdfTable>(view, "ScribeTable").Parent!;
         Control[] controls = [.. area.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 0)];
+        // The fields of the sidebar follow each other as they were added.
+        var side = Named<Label>(view, "ScribeNames").Parent!;
+        Control[] fields = [.. side.Controls.Cast<Control>().Where(c => c.Visible)];
+        Check(fields.Zip(fields.Skip(1)).All(pair => pair.First.Bottom <= pair.Second.Top) && fields.OfType<ModuleNavigationItem>().Count() == 3 &&
+            fields.TakeWhile(c => c.Name != "ScribeProfile").Count() == 5 && fields.Where(c => c is FluentTextBox or FluentComboBox).All(c => fields[Array.IndexOf(fields, c) - 1] is Label || c.Name == "ScribeRange"), "order of the sidebar at " + state);
         var list = Named<ListView>(view, "ScribeFiles");
         int rows = list.Items.Count * (list.Items.Count > 0 ? list.GetItemRect(0).Height : 0);
         Check(list.Columns.Cast<ColumnHeader>().Sum(c => c.Width) <= list.ClientSize.Width && (GetWindowLong(list.Handle, -16) & 0x100000) == 0, "horizontal scroll bar at " + state);

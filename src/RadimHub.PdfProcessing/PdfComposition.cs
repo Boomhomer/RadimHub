@@ -38,6 +38,8 @@ public static class PdfComposition
 {
     private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".avif", ".tif", ".tiff", ".bmp", ".gif"];
 
+    /// <summary>Usable image files as a filter of a file dialog.</summary>
+    public static string ImagePattern { get; } = string.Join(';', ImageExtensions.Select(extension => "*" + extension));
     public static bool IsPdf(string path) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
     public static bool IsImage(string path) => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 

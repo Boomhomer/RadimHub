@@ -13,7 +13,8 @@ public sealed record ScribePortable(int SchemaVersion, ProfileLibraryContent<Scr
 /// <summary>Backup V2 adapter and restore targets of Scribe.</summary>
 public static class ScribeTransfer
 {
-    public const int PayloadVersion = 1, SchemaVersion = 1;
+    /// <summary>Version 2 adds the modes to the profiles; a payload of version 1 is read with their defaults.</summary>
+    public const int PayloadVersion = 2, OldestPayloadVersion = 1, SchemaVersion = 1;
     public const string ProfilesTargetId = "pdfconverter.profiles", SettingsTargetId = "pdfconverter.settings";
 
     private static readonly JsonSerializerOptions Json = new()
@@ -26,7 +27,7 @@ public static class ScribeTransfer
     public static string ProfilesPath(string directory) => ProfileStore<ScribeProfile>.PathOf(directory, ScribeServices.Family);
 
     public static BackupAdapter Backup(string directory) => BackupAdapter.Create<ScribePortable>(ScribeServices.ComponentId, PayloadVersion,
-        _ => ValueTask.FromResult(Capture(directory)), Validate);
+        _ => ValueTask.FromResult(Capture(directory)), Validate, OldestPayloadVersion, (_, payload) => payload);
 
     public static IReadOnlyList<IRestoreTarget> Restore(string directory) => [new ProfilesTarget(directory), new SettingsTarget(directory)];
 
@@ -45,7 +46,7 @@ public static class ScribeTransfer
 
     private static ScribePortable Decode(BackupComponent input)
     {
-        if (input.PayloadVersion != PayloadVersion) throw new InvalidDataException("Nepodporovaná verze zálohy Scribe.");
+        if (input.PayloadVersion is < OldestPayloadVersion or > PayloadVersion) throw new InvalidDataException("Nepodporovaná verze zálohy Scribe.");
         ScribePortable portable;
         try { portable = input.Payload.Deserialize<ScribePortable>(Json) ?? throw new InvalidDataException("Záloha Scribe je prázdná."); }
         catch (JsonException error) { throw new InvalidDataException("Zálohu Scribe nelze přečíst.", error); }
@@ -98,14 +99,15 @@ public static class ScribeTransfer
         public override TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths)
         {
             var (revision, bytes) = ReadCurrent();
-            string? local = DecodeSettings(bytes).OutputDirectory, incoming = UsableHere(Decode(input).OutputDirectory);
+            var settings = DecodeSettings(bytes);
+            string? local = settings.OutputDirectory, incoming = UsableHere(Decode(input).OutputDirectory);
             string? next = mode == RestoreMode.Replace ? incoming : local ?? incoming;
-            return new(revision, new ScribeSettings(ScribeSettings.Version, next).Encode(),
+            return new(revision, (settings with { OutputDirectory = next }).Encode(),
                 [new(Guid.Empty, RestoreChangeKind.Changed, "Výstup: " + Text(local), "Výstup: " + Text(next))], []);
         }
 
         protected override void ValidateCandidate(ReadOnlySpan<byte> candidate) => ScribeSettings.Decode(candidate);
 
-        private static string Text(string? path) => path ?? "vedle prvního PDF";
+        private static string Text(string? path) => path ?? "vedle prvního souboru";
     }
 }

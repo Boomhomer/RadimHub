@@ -4,7 +4,7 @@ using RadimHub.Modules.PdfConverter.UI;
 
 namespace RadimHub.Modules.PdfConverter;
 
-/// <summary>Scribe (technical ID PdfConverter): converts PDF files to JPEG images, one image per page.</summary>
+/// <summary>Scribe (technical ID PdfConverter): converts between PDF files and images.</summary>
 public sealed class ScribeModule(ScribeServices services) : IModule, IModuleWorkspaceClose
 {
     public const string Id = ScribeServices.ComponentId;
@@ -14,7 +14,7 @@ public sealed class ScribeModule(ScribeServices services) : IModule, IModuleWork
     private HubTheme _theme = HubTheme.Dark;
     private bool _disposed, _frozen;
 
-    public ModuleInfo Info { get; } = new(Id, "Scribe", "Převod PDF na obrázky JPEG.", "🖋", ComponentVersion.Of(typeof(ScribeModule)), ModuleApi.Version);
+    public ModuleInfo Info { get; } = new(Id, "Scribe", "PDF na obrázky, obrázky do PDF a vytažení obrázků z PDF.", "🖋", ComponentVersion.Of(typeof(ScribeModule)), ModuleApi.Version);
 
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul Scribe není inicializován.");
 

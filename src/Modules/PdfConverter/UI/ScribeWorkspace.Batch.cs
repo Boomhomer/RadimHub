@@ -1,5 +1,6 @@
 using System.Text;
 using RadimHub.Contracts;
+using RadimHub.Modules.PdfConverter.Data;
 using RadimHub.PdfProcessing;
 
 namespace RadimHub.Modules.PdfConverter.UI;
@@ -11,44 +12,53 @@ internal sealed partial class ScribeWorkspace
 
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 100 };
     private BatchProgress? _batch;
+    private Job? _job; // of the running or the last batch
     private Guid _taskId;
     private Task _work = Task.CompletedTask; // ends with the batch, not with the screen
     private bool _canceling;
+
+    /// <summary>What the batch does, taken from the window at its start.</summary>
+    private sealed record Job(ScribeMode Mode, string Profile, bool OnePdf, Func<string, IProgress<PdfBatchProgress>, CancellationToken, Task<PdfBatchResult>> Work)
+    {
+        public string Name => Mode switch { ScribeMode.Compose => "Složení do PDF", ScribeMode.ExtractImages => "Vytažení obrázků", _ => "Převod PDF" };
+    }
 
     /// <summary>The end of a batch: its result, or the reason why it did not run, and a problem with the log.</summary>
     private sealed record Outcome(PdfBatchResult? Result, string? Error, string? LogError);
 
     internal bool IsRunning => _batch is not null;
     internal string StatusText => _status.Text;
-    internal string? LastFolder => _lastFolder;
+    internal string? LastFolder => _state.LastFolder;
 
-    /// <summary>Converts every file of the list to a new folder.</summary>
+    /// <summary>Processes every file of the list by the shown mode to a new folder.</summary>
     internal async Task ConvertAsync()
     {
-        if (IsRunning || _items.Count == 0 || Values() is not { } values) return;
+        if (IsRunning || _items.Count == 0 || Values() is not { } values || !NameIsValid) return;
         string[] sources = [.. _items.Select(item => item.Path)];
-        string parent = _outputDirectory ?? Path.GetDirectoryName(sources[0])!, profile = ProfileText(values);
+        string parent = _outputDirectory ?? Path.GetDirectoryName(sources[0])!;
+        var job = new Job(_state.Mode, ProfileText(values), Ordered && values.OnePdf, Work(values, sources));
         var finished = new TaskCompletionSource<Outcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var batch = new BatchProgress(sources.Length);
         try
         {
-            _taskId = _tasks.StartTracked(ScribeModule.Id, $"Převod PDF ({Czech.Files(sources.Length)})", async (token, progress) =>
+            _taskId = _tasks.StartTracked(ScribeModule.Id, $"{job.Name} ({Czech.Files(sources.Length)})", async (token, progress) =>
             {
                 batch.Overall = progress;
-                var outcome = await RunAsync(sources, parent, profile, new() { Dpi = values.Dpi, Quality = values.Quality }, batch, token).ConfigureAwait(false);
+                var outcome = await RunAsync(job, parent, batch, token).ConfigureAwait(false);
                 finished.SetResult(outcome);
-                return Classify(outcome);
+                return Classify(job, outcome);
             });
         }
-        catch (InvalidOperationException error) { ShowStatus("Převod nelze spustit. " + error.Message, true); return; }
+        catch (InvalidOperationException error) { ShowStatus($"{job.Name} nelze spustit. " + error.Message, true); return; }
         _batch = batch;
+        _job = job;
         _work = finished.Task;
         _canceling = false;
         foreach (var item in _items) item.Reset();
         for (int i = 0; i < _items.Count; i++) _table.Update(i);
         _progress.Value = 0;
         _progress.Visible = true;
-        ShowStatus("Převod začíná…");
+        ShowStatus($"{job.Name} začíná…");
         UpdateState();
         _timer.Start();
 
@@ -57,56 +67,101 @@ internal sealed partial class ScribeWorkspace
         _timer.Stop();
         ShowProgress();
         _batch = null;
-        Finish(end);
+        Finish(job, end);
         UpdateState();
         _ = InspectAsync();
     }
 
-    private static async Task<Outcome> RunAsync(string[] sources, string parent, string profile, PdfConversionOptions options, BatchProgress batch, CancellationToken token)
+    private Func<string, IProgress<PdfBatchProgress>, CancellationToken, Task<PdfBatchResult>> Work(ScribeProfile values, string[] sources)
+    {
+        switch (values.Mode)
+        {
+            case ScribeMode.Compose:
+                string name = _name.Text.Trim();
+                var compose = new PdfCompositionOptions { OnePdf = values.OnePdf, PageSize = values.PageSize, Margin = values.Margin, Name = values.OnePdf && name.Length > 0 ? name : null };
+                return (folder, progress, token) => PdfComposition.RunAsync(sources, folder, compose, progress, token);
+            case ScribeMode.ExtractImages:
+                return (folder, progress, token) => PdfExtraction.RunAsync(sources, folder, new() { MinSize = values.MinSize }, progress, token);
+            default:
+                PageRange.TryParse(values.Pages, out var pages); // empty: all pages
+                var options = new PdfConversionOptions { Dpi = values.Dpi, Quality = values.Quality, Format = values.Format, Pages = pages };
+                return (folder, progress, token) => PdfBatch.RunAsync(sources, folder, options, progress, token);
+        }
+    }
+
+    private static async Task<Outcome> RunAsync(Job job, string parent, BatchProgress batch, CancellationToken token)
     {
         try
         {
             if (!Directory.Exists(parent)) return new(null, $"Výstupní složka „{parent}“ neexistuje nebo není dostupná. Zvolte jinou.", null);
             var start = DateTime.Now;
-            string folder = batch.Folder = PdfBatch.CreateOutputFolder(parent, start);
-            var result = await PdfBatch.RunAsync(sources, folder, options, batch, token).ConfigureAwait(false);
+            string folder = PdfBatch.CreateOutputFolder(parent, start);
+            if (!job.OnePdf) batch.Folder = folder;
+            var result = await job.Work(folder, batch, token).ConfigureAwait(false);
+            if (job.OnePdf)
+            {
+                // Without the common PDF there is nothing to keep.
+                if (CommonPdf(job, result) is null)
+                {
+                    try { Directory.Delete(folder); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                    return new(result, null, null);
+                }
+                batch.Folder = folder;
+            }
             string? logError = null;
-            try { await File.WriteAllTextAsync(Path.Combine(folder, LogName), Log(result, profile, start), new UTF8Encoding(true), CancellationToken.None).ConfigureAwait(false); }
+            try { await File.WriteAllTextAsync(Path.Combine(folder, LogName), Log(job, result, start), new UTF8Encoding(true), CancellationToken.None).ConfigureAwait(false); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { logError = "Záznam dávky se nepodařilo uložit. " + error.Message; }
             return new(result, null, logError);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new(null, "Výstupní složku nelze vytvořit. " + error.Message, null); }
-        catch (Exception error) { return new(null, "Převod selhal. " + error.Message, null); } // the window must always leave the running state
+        catch (Exception error) { return new(null, $"{job.Name}: neočekávaná chyba. {error.Message}", null); } // the window must always leave the running state
     }
 
-    private static string Log(PdfBatchResult result, string profile, DateTime start)
+    /// <summary>The created common PDF; null when it was not created or each file has its own result.</summary>
+    private static string? CommonPdf(Job job, PdfBatchResult result) => job.OnePdf ? result.Files.SelectMany(file => file.Outputs).FirstOrDefault() : null;
+
+    private static string Log(Job job, PdfBatchResult result, DateTime start)
     {
         var text = new StringBuilder();
         text.AppendLine($"Scribe {ComponentVersion.Of(typeof(ScribeModule))} · záznam dávky");
         text.AppendLine($"Začátek: {start:d. M. yyyy H:mm:ss}");
         text.AppendLine($"Konec: {DateTime.Now:d. M. yyyy H:mm:ss}");
-        text.AppendLine($"Profil: {profile}");
-        text.AppendLine($"Výstup: {result.Folder}");
-        text.AppendLine(Summary(result));
+        text.AppendLine($"Režim: {job.Name}");
+        text.AppendLine($"Profil: {job.Profile}");
+        text.AppendLine($"Výstup: {CommonPdf(job, result) ?? result.Folder}");
+        text.AppendLine(Summary(job, result));
         foreach (var file in result.Files)
         {
             text.AppendLine();
             text.AppendLine($"{file.State switch { PdfFileState.Completed => "Hotovo", PdfFileState.Canceled => "Zrušeno", _ => "Chyba" }}: {file.Source}");
             if (file.Error is not null) text.AppendLine("  " + file.Error);
-            foreach (string output in file.Outputs) text.AppendLine("  " + Path.GetFileName(output));
+            if (file.Note is not null) text.AppendLine("  " + file.Note);
+            if (!job.OnePdf) foreach (string output in file.Outputs) text.AppendLine("  " + Path.GetFileName(output));
         }
         return text.ToString();
     }
 
-    private static string Summary(PdfBatchResult result)
+    private static string Summary(Job job, PdfBatchResult result)
     {
-        int done = result.Files.Count(f => f.State == PdfFileState.Completed), failed = result.Files.Count(f => f.State == PdfFileState.Failed);
-        return $"{(result.Canceled ? "Zrušeno" : "Hotovo")}: převedeno {done} {Czech.Of(result.Files.Count)} {(result.Files.Count == 1 ? "souboru" : "souborů")}, " +
-            Czech.Images(result.Files.Sum(f => f.Outputs.Count)) + (failed > 0 ? " · " + Czech.Errors(failed) : "");
+        int count = result.Files.Count, done = result.Files.Count(f => f.State == PdfFileState.Completed), failed = result.Files.Count(f => f.State == PdfFileState.Failed);
+        string start = result.Canceled ? "Zrušeno" : "Hotovo", from = $"{Czech.Of(count)} {(count == 1 ? "souboru" : "souborů")}", errors = failed > 0 ? " · " + Czech.Errors(failed) : "";
+        if (job.OnePdf)
+            return CommonPdf(job, result) is not null ? $"{start}: PDF {from}, {Czech.Pages(result.Files.Sum(f => f.PageCount))}"
+                : result.Canceled ? "Zrušeno: PDF nevzniklo"
+                : failed == count && result.Files.Select(f => f.Error).Distinct().Count() == 1 ? "PDF nevzniklo. " + result.Files[0].Error
+                : $"PDF nevzniklo: {Czech.Errors(failed)} v souborech. Vadné soubory opravte nebo odeberte ze seznamu.";
+        string images = Czech.Images(result.Files.Sum(f => f.Outputs.Count));
+        return job.Mode switch
+        {
+            ScribeMode.Compose => $"{start}: vytvořeno {done} {Czech.Of(count)} PDF{errors}",
+            ScribeMode.ExtractImages => $"{start}: {images} {from}{errors}",
+            _ => $"{start}: převedeno {done} {from}, {images}{errors}"
+        };
     }
 
-    private static WorkResult Classify(Outcome outcome) => outcome.Result is not { } result ? new(WorkState.Failed, outcome.Error!)
-        : new(result.Canceled ? WorkState.Canceled : result.Files.Any(f => f.State == PdfFileState.Failed) ? WorkState.Failed : WorkState.Completed, Summary(result));
+    private static WorkResult Classify(Job job, Outcome outcome) => outcome.Result is not { } result ? new(WorkState.Failed, outcome.Error!)
+        : new(result.Canceled ? WorkState.Canceled : result.Files.Any(f => f.State == PdfFileState.Failed) ? WorkState.Failed : WorkState.Completed, Summary(job, result));
 
     /// <summary>Shows what the batch reported since the last tick.</summary>
     private void ShowProgress()
@@ -116,21 +171,25 @@ internal sealed partial class ScribeWorkspace
         foreach (var (index, update) in batch.Take())
         {
             var item = _items[index];
-            if (update.PageCount > 0) { item.Pages = update.PageCount; item.Inspected = true; }
-            (item.State, item.Done, item.Error) = (update.State, update.PagesDone, update.Error);
+            if (update.PageCount > 0) item.Total = update.PageCount;
+            // A page range tells nothing about the length of the PDF.
+            if (update.PageCount > 0 && (item.Mode != ScribeMode.PdfToImages || _pages.SelectedIndex == 0)) { item.Pages = update.PageCount; item.Inspected = true; }
+            (item.State, item.Done, item.Error, item.Note) = (update.State, update.PagesDone, update.Error, update.Note);
+            item.Images = item.Mode == ScribeMode.PdfToImages ? update.PagesDone : update.Images;
             _table.Update(index);
-            if (item.State == PdfFileState.Running) active = Math.Max(active, index);
+            if (item.Active) active = Math.Max(active, index);
         }
         if (active >= 0) _table.List.EnsureVisible(active);
         _progress.Value = batch.Value;
-        if (_lastFolder != batch.Folder && batch.Folder is not null) { _lastFolder = batch.Folder; _showLastFolder = true; UpdateState(); }
+        if (_state.LastFolder != batch.Folder && batch.Folder is not null) { _state.LastFolder = _state.LastOutput = batch.Folder; _state.ShowLastOutput = true; UpdateState(); }
         if (_canceling) return;
-        int finished = _items.Count(item => item.Finished), failed = _items.Count(item => item.State == PdfFileState.Failed);
+        int finished = _items.Count(item => item.Finished || item.Loaded), failed = _items.Count(item => item.State == PdfFileState.Failed);
         if (finished < _items.Count)
-            ShowStatus($"Převádí se {finished + 1}. soubor {Czech.Of(_items.Count)}" + (failed > 0 ? $" · {Czech.Errors(failed)}, ostatní pokračují" : ""));
+            ShowStatus($"{_job!.Mode switch { ScribeMode.Compose => "Skládá", ScribeMode.ExtractImages => "Prohledává", _ => "Převádí" }} se {finished + 1}. soubor {Czech.Of(_items.Count)}" + (failed > 0 ? $" · {Czech.Errors(failed)}, ostatní pokračují" : ""));
+        else if (_job!.OnePdf) ShowStatus("Ukládá se PDF…");
     }
 
-    private void Finish(Outcome end)
+    private void Finish(Job job, Outcome end)
     {
         _canceling = false;
         if (end.Result is not { } result)
@@ -141,7 +200,11 @@ internal sealed partial class ScribeWorkspace
             ShowStatus(end.Error!, true);
             return;
         }
-        ShowStatus(Summary(result) + (end.LogError is null ? "" : " · " + end.LogError), end.LogError is not null);
+        string? pdf = CommonPdf(job, result);
+        if (pdf is not null) _state.LastOutput = pdf;
+        bool nothing = job.OnePdf && pdf is null;
+        if (nothing) _progress.Visible = false;
+        ShowStatus(Summary(job, result) + (end.LogError is null ? "" : " · " + end.LogError), end.LogError is not null || nothing && !result.Canceled);
     }
 
     private void CancelBatch()
@@ -150,7 +213,7 @@ internal sealed partial class ScribeWorkspace
         _canceling = true;
         _tasks.Cancel(_taskId);
         if (Disposing) return;
-        ShowStatus("Převod se ruší, dokončují se rozpracované stránky…");
+        ShowStatus($"{_job!.Name}: ruší se, dokončuje se rozpracovaná část…");
         UpdateState();
     }
 
