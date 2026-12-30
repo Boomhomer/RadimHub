@@ -146,5 +146,7 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - Před změnou verzí prošly na Windows HER-170 (7 z 7), HER-14 (1 z 1) a HER-DETAIL (3 ze 3). AR-05A-03 má 4 z 5, neuložené změny selhávají stejně jako v 1.6.0.
 - Tři dodatečné opravy jsou ověřené na kopii katalogu: detail leporela píše „6 panelů“, obrázek vynechaný ze spojení si nechal druh Dopis a patička editoru nepočítá zobrazené obrázky.
 - S verzí 1.7.0 znovu prošly HER-170 (7 z 7) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (1ac375e), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Heritage hlásí verzi 1.7.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- **Úklid:** kandidát i kopie katalogu a médií jsou smazané. Zůstává `artifacts/her160/heritage-1.5.0`, kterou potřebuje HER-160-B. Na jiném počítači je potřeba nové sestavení.
 - **Drobnost do backlogu:** v užším okně (asi 1500 bodů) se u leporela s 12 snímky text za náhledy v detailu zkrátí na „6 pa…“. Zkracování textu je stejné už v 1.6.0.
 - **Nepotvrzené body akceptace:** srozumitelnost nové knihy a vzhled na skutečných snímcích Radim výslovně nepotvrdil, zůstávají proto neodškrtnuté.
