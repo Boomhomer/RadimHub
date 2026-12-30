@@ -109,3 +109,4 @@ Ověření po sloučení úprav z cloudu s opravou záhlaví (Windows, 100 %, sk
 - **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (07ee741), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Heritage hlásí verzi 1.8.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
 - **Úklid:** kandidát a zkušební data kontroly jsou smazané. Na jiném počítači je potřeba nové sestavení.
 - Čtyři nápady a nálezy jsou zapsané v [ROADMAP](ROADMAP.md), nic z nich se neopravovalo.
+- **Akceptace:** vzhled ve své aplikaci potvrdil Radim 31. 12. 2026 po vydání. Etapa je uzavřená.
