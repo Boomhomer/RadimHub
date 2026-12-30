@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook,
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook, Harvester,
     Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity }
 
 internal static class HubDrawing
@@ -202,6 +202,13 @@ internal static class HubDrawing
                 g.DrawLines(pen, [new PointF(8, 8.5f), new PointF(8, 7), new PointF(6.5f, 5.5f), new PointF(6.5f, 3.5f)]);
                 g.DrawLine(pen, 12, 8.5f, 12, 3.5f);
                 g.DrawLines(pen, [new PointF(16, 8.5f), new PointF(16, 7), new PointF(17.5f, 5.5f), new PointF(17.5f, 3.5f)]);
+                break;
+            case HubIcon.Harvester:
+                // An ear of grain that is also a download arrow, falling into a tray: the harvest of product files.
+                g.DrawLine(pen, 12, 3, 12, 16);
+                foreach (float y in new[] { 4.5f, 8.5f, 12.5f })
+                    g.DrawLines(pen, [new PointF(8.5f, y), new PointF(12, y + 3.5f), new PointF(15.5f, y)]);
+                g.DrawLines(pen, [new PointF(3.5f, 14.5f), new PointF(3.5f, 20.5f), new PointF(20.5f, 20.5f), new PointF(20.5f, 14.5f)]);
                 break;
             case HubIcon.Home:
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);

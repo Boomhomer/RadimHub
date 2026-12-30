@@ -93,7 +93,7 @@ Testovací matice: syntetické/offline fixtures, deterministické pořadí a ná
 
 ## 7. Dokumentace a stav předání
 
-Tento dokument je schválený výchozí plán. HV-00 dodal [audit](../migration/harvester/AUDIT.md) a [katalog zdrojů](../migration/harvester/source_catalog.json) v přeneseném Migration Kitu; HV-01 dodala HARVESTER_ARCHITECTURE.md a zpřesnila plán; HARVESTER_PARITY.md vzniká průběžně, HARVESTER.md před vydáním. Ikona a vlastní vizuální identita podle MODULE_DESIGN_GUIDELINES, budoucí neaktivní karta Připravujeme (UI zatím neměnit).
+Tento dokument je schválený výchozí plán. HV-00 dodal [audit](../migration/harvester/AUDIT.md) a [katalog zdrojů](../migration/harvester/source_catalog.json) v přeneseném Migration Kitu; HV-01 dodala HARVESTER_ARCHITECTURE.md a zpřesnila plán; HARVESTER_PARITY.md vzniká průběžně, HARVESTER.md před vydáním. Ikona a vlastní vizuální identita podle MODULE_DESIGN_GUIDELINES, neaktivní karta Připravujeme s dočasnou ikonou je připravena od 30. 12. 2026 (pouze prezentace, HV-02 tím nezačíná).
 
 Dokončeno: plánování, audit HV-00A–J, nezávislé statické review kitu a schválené převzetí HV-00T do pracovní větve feature/harvester. Schválená architektura a její předání jsou v [HV-01](HARVESTER_HV01.md), včetně [architektury](HARVESTER_ARCHITECTURE.md) a [rozhodnutí](HARVESTER_DECISIONS.md). HV-01L uzavřela review a produktové volby. Další krok je samostatné rozhodnutí o zahájení HV-02. Priorita Harvesteru vůči ADX, System Tray, Scribe a dalším modulům zatím neurčena.
 

@@ -17,7 +17,7 @@ public sealed class HubHome : Panel
     internal const int MaxColumns = 8, ClockGap = 32;
     internal static string Category(string id) => id switch
     {
-        "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" => "Pracovní nástroje",
+        "ImageConverter" or "XmlFeedExplorer" or "PdfConverter" or "Harvester" => "Pracovní nástroje",
         "Rozcestnik" or "Kalendar" or "Memoir" or "AddressBook" => "Organizace a plánování",
         // SET-R13: Mastermind belongs with the catalogues; this one source serves all four layouts.
         "Mastermind" or "Archivist" or "Cookbook" => "Katalogy a sbírky",
