@@ -66,4 +66,14 @@ Testy v cloudu (Wine 9, pomocná kopie se zástupnými úpravami pro Wine, kter�
 - Selhávají pod Wine stejně i na `main` 6a8c55d: AR-05A-01 klávesnice („Enter goes to the detail“), AR-07A texty nastavení, AR-06A pás obrázků, AR-04B ořez („Typ dokumentu“). AR-06A náhledy v obou verzích nedoběhne. Tyto testy je potřeba pustit na Windows.
 - „Settings: gallery“ projde kontrolou uloženého vzhledu a řazení, pak pod Wine skončí stejně jako na `main` na výpisu souborů katalogu (náhrada přejmenování).
 
-Zbývá na Windows: výše uvedené testy, skutečné ikony a písmo, plynulost posunu Seznamu a Karet, vysoký kontrast, skutečné měřítko 150 %.
+Kontrola na Windows 30. 12. 2026 (100 %, izolovaný profil, vymyšlený katalog s 520 záznamy a obrázky). Kód větve se neměnil.
+
+- Sestavení Release: 0 chyb, 0 varování.
+- Prošly: HER-18-A až D, HER-12-REVIEW-FIX galerie, HER-12-A, HER-12-1, HER-UX-0 (3 testy), AR-05B Hledám, „Search:“ (9 testů) a „Settings: gallery“.
+- Selhávají stejně i na `main` 909f542, větev je nezpůsobila: AR-05A-01 klávesnice („Enter goes to the detail“), AR-07A texty nastavení, AR-04B ořez při 956×721 a 125 %. AR-06A náhledy nedoběhly do 7 minut na větvi ani na `main`.
+- Ručně v pořádku: Karty a Lístky z nastavení hned i po restartu, přepínač dlaždic a seznamu, světlý i tmavý vzhled, řazení čtyř záhlaví tam i zpět, neměnné pořadí v kolekci, velikosti 80, 100 a 140 %, užší okno, kolečko výběru, Rub, klepnutí na obrázek, dvojklik, Hledám se zdrojem, poznámkou a Označit jako získané v obou vzhledech.
+- Aplikace přitom běžela na skryté ploše a ovládala se zprávami oken, ne skutečnou myší.
+- Nález mimo větev, neopraveno: posuvník velikosti karet se klávesami se šipkami pohne, ale karty ani procenta se nezmění. Myší funguje. Příčina je ve společném `FluentSlider`, který větev nemění; nejspíš jeho překreslení přečte novou hodnotu dřív, než se ohlásí změna.
+- Drobnost k rozhodnutí: když se první štítek do sloupce nebo na kartu nevejde, je vidět jen „+N“ bez názvu.
+
+Zbývá na skutečné obrazovce: záhlaví Seznamu bez blikání při posunu kolečkem i posuvníkem, plynulost posunu Karet a Lístků a nápovědy u ikon. Neověřeno: skutečné měřítko Windows 150 % a vysoký kontrast, protože by bylo potřeba změnit nastavení Windows.
