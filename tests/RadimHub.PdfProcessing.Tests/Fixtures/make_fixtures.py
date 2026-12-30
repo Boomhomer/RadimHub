@@ -131,3 +131,22 @@ b, c = new((14400, 14400)); c.setFont("Sans", 400); c.drawString(400, 7000, "200
 write("poskozeny.pdf", LABEL[: len(LABEL) // 10])
 write("prazdny.pdf", b"")
 write("neni-pdf.pdf", b"\x89PNG\r\n\x1a\n" + bytes(200))
+
+# Stored images on two pages: a photo used twice, the same photo with other pixels in a form object, a picture with
+# transparency, a CMYK photo and an icon below the usual size limit.
+from PIL import Image, ImageDraw
+from reportlab.lib.utils import ImageReader
+def photo(color, mode="RGB", size=(320, 240)):
+    image = Image.new("RGB", size, color); d = ImageDraw.Draw(image); d.rectangle((0, 0, 79, 59), fill="#FF0000")
+    data = io.BytesIO(); image.convert(mode).save(data, "JPEG", quality=92); data.seek(0); return data
+clear = Image.new("RGBA", (200, 150), (0, 0, 255, 255)); ImageDraw.Draw(clear).rectangle((0, 0, 99, 149), fill=(0, 0, 0, 0))
+b, c = new(A4)
+rl = lambda data: ImageReader(data)
+blue = rl(photo("#003399"))
+c.drawImage(blue, 50, 500, 320, 240); c.drawImage(rl(clear), 50, 300, 200, 150, mask="auto")
+c.drawImage(rl(Image.new("RGB", (24, 24), "#00FF00")), 400, 700, 24, 24); c.showPage()
+c.drawImage(blue, 50, 500, 160, 120)
+c.beginForm("vnorena"); c.drawImage(rl(photo("#009933")), 0, 0, 320, 240); c.endForm()
+c.saveState(); c.translate(50, 200); c.doForm("vnorena"); c.restoreState()
+c.drawImage(rl(photo("#993300", "CMYK")), 300, 500, 160, 120); c.showPage()
+write("obrazky.pdf", save(c, b))

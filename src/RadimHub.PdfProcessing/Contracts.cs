@@ -6,6 +6,13 @@ public enum PdfErrorCode { NotPdf, Password, UnsupportedSecurity, TooLarge, Page
 public sealed class PdfException(PdfErrorCode code, string message, Exception? inner = null) : Exception(message, inner)
 {
     public PdfErrorCode Code { get; } = code;
+
+    internal static PdfException From(Exception error) => error switch
+    {
+        PdfException e => e,
+        OutOfMemoryException => new(PdfErrorCode.TooLarge, "Na převod nestačí paměť. Snižte DPI nebo zavřete jiné programy.", error),
+        _ => new(PdfErrorCode.Unexpected, $"Neočekávaná chyba: {error.Message}", error)
+    };
 }
 
 /// <summary>Limits of one source PDF. ImageProcessing also limits the dimensions of a page.</summary>
@@ -18,8 +25,13 @@ public static class PdfLimits
     public const int MinDpi = 36, MaxDpi = 1200;
 }
 
+public enum PdfImageFormat { Jpeg, Png }
+
 public sealed record PdfConversionOptions
 {
+    public PdfImageFormat Format { get; init; }
+    /// <summary>The pages to convert; null converts all.</summary>
+    public PageRange? Pages { get; init; }
     public int Dpi { get; init; } = 200;
     /// <summary>JPEG quality 1 to 100.</summary>
     public int Quality { get; init; } = 90;
@@ -32,13 +44,15 @@ public sealed record PdfConversionOptions
     }
 }
 
-public enum PdfFileState { Running, Completed, Failed, Canceled }
+/// <summary>Skipped: the file itself is usable, but the common PDF was not created because of another file.</summary>
+public enum PdfFileState { Running, Completed, Failed, Canceled, Skipped }
 
-/// <summary>State of the source at <paramref name="Index"/> after a change. <paramref name="PageCount"/> is 0 until the PDF is open.</summary>
-public sealed record PdfBatchProgress(int Index, PdfFileState State, int PagesDone, int PageCount, string? Error = null);
+/// <summary>State of the source at <paramref name="Index"/> after a change. <paramref name="PageCount"/> is 0 until the PDF is open
+/// and then the number of pages to process. <paramref name="Note"/> tells what the result does not keep.</summary>
+public sealed record PdfBatchProgress(int Index, PdfFileState State, int PagesDone, int PageCount, string? Error = null, int Images = 0, string? Note = null);
 
 /// <summary>Outputs are complete images in page order; a failed or canceled file keeps those already written.</summary>
-public sealed record PdfFileResult(string Source, PdfFileState State, int PageCount, IReadOnlyList<string> Outputs, PdfErrorCode? Code = null, string? Error = null);
+public sealed record PdfFileResult(string Source, PdfFileState State, int PageCount, IReadOnlyList<string> Outputs, PdfErrorCode? Code = null, string? Error = null, string? Note = null);
 
 /// <summary>One result per source, in the order of the sources.</summary>
 public sealed record PdfBatchResult(string Folder, bool Canceled, IReadOnlyList<PdfFileResult> Files);

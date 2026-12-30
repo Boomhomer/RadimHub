@@ -6,9 +6,10 @@ using ImageMagick;
 namespace RadimHub.PdfProcessing.Tests;
 
 /// <summary>Checks over the synthetic fixtures. Each one prints PASS or FAIL; the exit code is the number of failures.</summary>
-internal static class Verification
+internal static partial class Verification
 {
     private static int _failed;
+    private static string? _only;
 
     public static async Task<int> RunAsync(string? parent)
     {
@@ -217,6 +218,7 @@ internal static class Verification
             Console.WriteLine("     " + output.Split('\n')[0].Trim());
             Require(child.ExitCode == 1 && output.Contains("CHYBA a-velka.pdf") && output.Contains("nestačí paměť") && output.Contains("OK    b-stitek.pdf"), output);
         });
+        await ModesAsync(root);
         await Check("Zdrojové soubory se nezměnily", () => { Require(before == Hashes(), "SHA-256"); return Task.CompletedTask; });
         Console.WriteLine(_failed == 0 ? "\nVŠE PASS" : $"\nFAIL: {_failed}");
         return _failed;
@@ -226,7 +228,7 @@ internal static class Verification
     public static int Fuzz(string path, int seed, int count)
     {
         byte[] original = File.ReadAllBytes(path);
-        string temp = Path.Combine(Path.GetTempPath(), $"scribe-fuzz-{Environment.ProcessId}.pdf");
+        string temp = Path.Combine(Path.GetTempPath(), $"scribe-fuzz-{Environment.ProcessId}.pdf"), joined = temp + "-slozka";
         int opened = 0, refused = 0;
         try
         {
@@ -240,10 +242,18 @@ internal static class Verification
                 try
                 {
                     using var pdf = new PdfDocument(temp);
-                    for (int page = 0; page < Math.Min(pdf.PageCount, 5); page++) pdf.RenderBmp(page, 72);
+                    for (int page = 0; page < Math.Min(pdf.PageCount, 5); page++)
+                    {
+                        pdf.RenderBmp(page, 72);
+                        using var images = pdf.OpenImages(page);
+                        for (int n = 0; n < Math.Min(images.Count, 20); n++) images.Read(n);
+                    }
                     opened++;
                 }
                 catch (PdfException) { refused++; }
+                Directory.CreateDirectory(joined);
+                PdfComposition.RunAsync([temp], joined, new()).GetAwaiter().GetResult();
+                Directory.Delete(joined, true);
             }
         }
         finally { File.Delete(temp); }
@@ -253,6 +263,7 @@ internal static class Verification
 
     private static async Task Check(string name, Func<Task> body)
     {
+        if (_only is not null && !name.Contains(_only, StringComparison.OrdinalIgnoreCase)) return;
         try { await body(); Console.WriteLine($"PASS {name}"); }
         catch (Exception e) { _failed++; Console.WriteLine($"FAIL {name}: {e.Message}"); }
     }

@@ -11,12 +11,16 @@ internal static class Program
         switch (args.FirstOrDefault())
         {
             case null or "verify": return await Verification.RunAsync(args.ElementAtOrDefault(1));
+            case "modes": return await Verification.RunModesAsync(args.ElementAtOrDefault(1), args.ElementAtOrDefault(2));
+            case "photos": return await Verification.PhotosAsync(args.ElementAtOrDefault(1));
             case "fuzz" when args.Length == 4: return Verification.Fuzz(args[1], int.Parse(args[2]), int.Parse(args[3]));
             case "convert" when args.Length >= 3: return await ConvertAsync(args);
             default:
                 Console.WriteLine("""
                     Testy RadimHub.PdfProcessing
                       verify [složka]                                       kontroly s umělými PDF
+                      modes [složka] [část názvu]                           jen PNG, rozsah stránek, skládání a vytažení obrázků
+                      photos [složka]                                       100 fotek do jednoho PDF, čas a paměť
                       convert <cílová složka> [--dpi N] [--quality N] <PDF nebo složka>...
                       fuzz <PDF> <počáteční číslo> <počet>                  náhodně poškozené kopie
                     """);
