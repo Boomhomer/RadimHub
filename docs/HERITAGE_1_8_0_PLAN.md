@@ -106,4 +106,6 @@ Ověření po sloučení úprav z cloudu s opravou záhlaví (Windows, 100 %, sk
 - Sloučení i vydání schválil Radim 30. 12. 2026. Proti sloučenému kódu mění jen verze, CHANGELOG a dokumenty. Heritage 1.7.0 → 1.8.0, `Archivist.Data` 1.6.0 → 1.7.0.
 - `main` obsahuje i vydaný Scribe 0.2.0. Sestavení Release z 8689de4: 0 chyb, 0 varování, HER-18 prošlo 4 ze 4.
 - S verzí 1.8.0 znovu prošly HER-18 (4 ze 4) a `--settings-modernization` s kontrolou changelogů a stránky O aplikaci (9 z 9). Kompletní regrese neběžela, mění se jen Heritage.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 30. 12. 2026 sestavením z `main` (07ee741), všech 566 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a Heritage hlásí verzi 1.8.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- **Úklid:** kandidát a zkušební data kontroly jsou smazané. Na jiném počítači je potřeba nové sestavení.
 - Čtyři nápady a nálezy jsou zapsané v [ROADMAP](ROADMAP.md), nic z nich se neopravovalo.
