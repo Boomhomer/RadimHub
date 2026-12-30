@@ -1,0 +1,34 @@
+# Veřejné stránky produktů pro zkoušku značek. Číslo na řádku = EPREL.
+1558673
+1858775
+2275202
+https://www.bosch-home.com/cz/cs/mkt-product/trouby/CSG7384B2
+https://www.siemens-home.bsh-group.com/cz/cs/mkt-product/prani-a-suseni/pracky/predem-plnene-pracky/WG44G2Z3CS
+https://www.siemens-home.bsh-group.com/cz/cs/mkt-product/SN87TX02CE
+https://www.samsung.com/cz/refrigerators/bottom-mount-freezer/rb7300t-390l-silver-rb38c676csa-ef/
+https://www.samsung.com/cz/refrigerators/bottom-mount-freezer/rb7300t-wifi-390l-silver-rb38c705csr-ef/
+https://www.lg.com/cz/chladnicky/kombinovane-chladnicky/gbb61mcgcn1/
+https://www.lg.com/cz/tv-a-soundbars/nanocell/65nano81a6a/
+https://www.whirlpool.cz/w/susicka-pradla-whirlpool/859991721780
+https://www.indesit.cz/i/indesit-volne-stojici-vrchem-plnena-pracka-5-0-kg-ti513emtcs/f173842
+https://cz.gorenje.com/spotrebice/prani-a-suseni/pracky/WASHER-WFG17014P-W3NGPI74A3S-GOR/p/000000000020017326
+https://cz.gorenje.com/spotrebice/prani-a-suseni/susicky/DRYER-DG2P7D-GOR/p/000000000020017860
+https://cz.hisense.com/produkty/prani-a-suseni/pracky/WASHER-WFQE7014EVM-HSN/p/000000000020010057
+https://cz.hisense.com/produkty/chlazeni/lednice-hisense/lednice-multidoor/REFRIG-BCD-470W-RQ5P470SMIE-HSN/p/000000000020012846
+https://www.haier-europe.com/cs_CZ/products/34901663-hbw7519c
+https://www.hoover-home.com/cs_CZ/products/31019825-hdp4106ambc7-1-s
+https://www.hoover-home.com/cs_CZ/pracky-se-susickou/31020034/h5dpb-485bc9-1-s/
+https://www.liebherr.com/cs-cz/p/rbsdc-525i-3066483
+https://amica-group.cz/kombinovany-sporak-shm-51071-w
+https://www.mora.cz/kombinovany-sporak-k-7655-cw-740914/
+https://www.mora.cz/vtz-523-mx/
+https://www.lord.eu/cs_CZ/eshop/p/lord-w17/
+https://www.lord.eu/eshop/p/lord-c8/
+https://www.teka.com/cs-cz/produkt/neo-ms-6226-bis-l-ss_112040012/
+https://www.eta.cz/gril-eta-delichef-6156-90000-cerny-eta615690000/p961331/
+https://www.beko.com/cz-cs/produkty/pracky/pracka-7-kg-1400-ot-min-hwue77263csh2a
+https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw
+# Bez vlastního pravidla, zkouší se jen automatická detekce.
+https://www.miele.cz/product/12498260/16-prachovych-sacku-za-specialni-cenu-fjm-xxl-hyclean-pure
+https://www.philco.cz/predem-plnena-pracka/plds-106-dw
+https://www.philco.cz/kombinovana-chladnicka/pcdi-338-cmcw

@@ -1,0 +1,114 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+
+namespace RadimHub.Harvester;
+
+/// <summary>Gallery found without a rule for the web. Method says how, so that the result can be marked for checking.</summary>
+public sealed record DetectedGallery(string Method, IReadOnlyList<string> Images)
+{
+    public static DetectedGallery None { get; } = new("nenalezeno", []);
+}
+
+/// <summary>Finds a product gallery on an unknown web: shop platform, product data for search engines, then a photo gallery with links.</summary>
+public static class GalleryDetection
+{
+    private const string Picture = @"\.(?:jpe?g|png|webp|avif|tiff?|bmp)$";
+
+    /// <summary>Public product data of Shopify, or null when the page is not a Shopify product.</summary>
+    internal static string? DataAddress(Uri page, string html)
+    {
+        if (!html.Contains("cdn.shopify.com", StringComparison.OrdinalIgnoreCase) && !html.Contains("/cdn/shop/", StringComparison.OrdinalIgnoreCase)) return null;
+        var product = Regex.Match(page.AbsolutePath, "^((?:/[a-z]{2}(?:-[a-z]{2})?)?)(?:/collections/[^/]+)?(/products/[^/.]+)/?$", RegexOptions.IgnoreCase);
+        return product.Success ? "https://" + page.Authority + product.Groups[1].Value + product.Groups[2].Value + ".js" : null;
+    }
+
+    internal static DetectedGallery FromData(Uri page, JsonElement data)
+    {
+        var images = new List<string>();
+        foreach (var item in data.Get("images").Items())
+            if (Addresses.Resolve(page, item.Text()) is { } uri) images.AddNew(Addresses.Clean(uri));
+        return images.Count > 0 ? new("Shopify", images) : DetectedGallery.None;
+    }
+
+    public static DetectedGallery FromPage(Uri page, string html)
+    {
+        var document = Html.Parse(html);
+        foreach (var (name, read) in new (string, Func<Uri, IHtmlDocument, List<string>>)[]
+            { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Magento", Magento), ("PrestaShop", PrestaShop) })
+            if (read(page, document) is { Count: > 0 } images) return new(name, images);
+
+        var described = Html.ProductImages(page, html, uri => Addresses.Clean(uri));
+        var linked = Linked(page, document);
+        if (linked.Count > described.Count) return new("galerie na stránce", linked);
+        if (described.Count > 0) return new("údaje o produktu", described);
+        return Addresses.Resolve(page, document.QuerySelector("meta[property='og:type'][content='product' i]") == null ? null :
+            document.QuerySelector("meta[property='og:image']")?.GetAttribute("content")) is { } main
+            ? new("jen hlavní obrázek", [Addresses.Clean(main)]) : DetectedGallery.None;
+    }
+
+    private static List<string> Shoptet(Uri page, IHtmlDocument document)
+    {
+        var gallery = Read("a.cbox-gal");
+        return gallery.Count > 0 ? gallery : Read("a.p-main-image").Take(1).ToList();
+
+        List<string> Read(string selector)
+        {
+            var images = new List<string>();
+            foreach (var node in document.QuerySelectorAll(selector))
+                if (Addresses.Resolve(page, node.GetAttribute("data-href") ?? node.GetAttribute("href")) is { IdnHost: "cdn.myshoptet.com" } uri &&
+                    Regex.IsMatch(uri.AbsolutePath, "/user/shop/(?:big|orig)/", RegexOptions.IgnoreCase))
+                    images.AddNew(Addresses.Clean(uri, uri.AbsolutePath.Replace("/user/shop/big/", "/user/shop/orig/"), query: false));
+            return images;
+        }
+    }
+
+    private static List<string> WooCommerce(Uri page, IHtmlDocument document) => Collect(page,
+        document.QuerySelectorAll(".woocommerce-product-gallery__image").Select(node =>
+            node.QuerySelector("[data-large_image]")?.GetAttribute("data-large_image") ?? node.QuerySelector("a[href]")?.GetAttribute("href")));
+
+    private static List<string> Magento(Uri page, IHtmlDocument document) => Collect(page,
+        Html.Scripts(document, "script[type='text/x-magento-init']").Where(root => root.ValueKind == JsonValueKind.Object)
+            .SelectMany(root => root.EnumerateObject()).Where(part => part.Name.Contains("gallery-placeholder", StringComparison.Ordinal))
+            .SelectMany(part => (part.Value.Get("mage/gallery/gallery")?.Get("data")).Items())
+            .Where(item => item.Get("type")?.Text() is null or "image")
+            .Select(item => item.Get("full")?.Text() is { Length: > 0 } full ? full : item.Get("img")?.Text()));
+
+    private static List<string> PrestaShop(Uri page, IHtmlDocument document) => Collect(page,
+        document.QuerySelectorAll(".product-images [data-image-large-src], .images-container [data-image-large-src]")
+            .Select(node => node.GetAttribute("data-image-large-src")));
+
+    /// <summary>Links to pictures inside one gallery. The gallery with the most pictures wins, the first one on a tie.</summary>
+    private static List<string> Linked(Uri page, IHtmlDocument document)
+    {
+        var groups = new List<(object Key, List<string> Images)>();
+        foreach (var link in document.QuerySelectorAll("a[href]"))
+        {
+            if (Addresses.Resolve(page, link.GetAttribute("href")) is not { } uri || !Regex.IsMatch(uri.AbsolutePath, Picture, RegexOptions.IgnoreCase)) continue;
+            IElement? gallery = null;
+            bool other = false;
+            for (var node = (IElement?)link; node != null && !other; node = node.ParentElement)
+            {
+                string mark = node.ClassName + " " + node.Id;
+                other = node.LocalName is "header" or "footer" or "nav" ||
+                    Regex.IsMatch(mark, "related|recommend|similar|upsell|cross-?sell|review|accessor|podobn|souvisej", RegexOptions.IgnoreCase);
+                if (node != link && Regex.IsMatch(mark, "gallery|galerie|product-?(?:image|photo|media)|carousel|slider|swiper", RegexOptions.IgnoreCase)) gallery = node;
+            }
+            object? key = link.GetAttribute("data-fancybox") ?? link.GetAttribute("data-lightbox") ?? link.GetAttribute("data-gallery") ?? (object?)gallery;
+            if (other || key == null) continue;
+            int at = groups.FindIndex(group => group.Key.Equals(key));
+            if (at < 0) { groups.Add((key, [])); at = groups.Count - 1; }
+            groups[at].Images.AddNew(Addresses.Clean(uri));
+        }
+        return groups.Select(group => group.Images).MaxBy(images => images.Count) ?? [];
+    }
+
+    private static List<string> Collect(Uri page, IEnumerable<string?> values)
+    {
+        var images = new List<string>();
+        foreach (string? value in values)
+            if (Addresses.Resolve(page, value) is { } uri && Regex.IsMatch(uri.AbsolutePath, Picture, RegexOptions.IgnoreCase)) images.AddNew(Addresses.Clean(uri));
+        return images;
+    }
+}

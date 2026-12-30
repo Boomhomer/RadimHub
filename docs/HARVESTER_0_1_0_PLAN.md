@@ -1,6 +1,6 @@
 # Harvester 0.1.0 – první samostatná verze
 
-**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy a rozvržení okna níže **čekají na schválení**, nic se neprogramuje.
+**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy, okno B a programování v cloudovém vlákně **schválil Radim 31. 12. 2026**. Sloučení a vydání mají samostatný souhlas.
 **Nahrazuje** velké etapy HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md) malými použitelnými verzemi. Ostatní dokumenty zůstávají jako podklad.
 
 ## 1. Záměr
@@ -107,3 +107,27 @@ Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 - **A:** seznam uprostřed, souhrn a hlavní tlačítko vpravo, jako ve Scribe.
 - **B (doporučeno):** postup nahoře, seznam přes celou šířku, vlevo filtry s počty. Nepodporované weby tak mají vlastní filtr.
+
+## 8. Stav předání
+
+**Blok 1, 31. 12. 2026, větev `claude/project-thread-v5diqh`:** kód je hotový, čeká na zkoušku se skutečnými weby na Windows.
+
+- `src/Modules/Harvester/Harvester.Core`: pravidla 16 značek a Beko, adresy EPREL, čtení stránek. Jádro je zvlášť od okna, aby šlo testovat samostatně.
+- `DocumentDownloader` v ImageDownloading: stažení stránky, JSON a PDF do paměti se stejnou ochranou adres, opakováním a limity jako u obrázků. Volitelná hlavička prohlížeče; bez jejího nastavení se pro Prism a Synapse nic nemění.
+- **Automatická detekce galerie** na Radimovo přání ze 31. 12. 2026 jen na zkoušku: Shoptet, Shopify, WooCommerce, Magento, PrestaShop, údaje o produktu pro vyhledávače a galerie s odkazy na velké obrázky. O zařazení do 0.1.0 rozhodne Radim podle výsledku.
+- Proti FileDownloadu navíc: novější adresy Mora (`/vtz-523-mx/`) a starší adresy Haier a Hoover.
+
+**Ověřeno:** `RadimHub.Harvester.Tests` 15 z 15 (Linux i Wine). Porovnání s pravidly FileDownloadu na vstupech z jeho testů: 1028 případů stejných, 3 rozdíly. Dva jsou záměrně vynechaný italský web Hisense, jeden nastává jen u adresy, která není stránkou produktu. Mora v tomto porovnání nemá galerii, ověřují ji jen vlastní testy.
+
+**Neověřeno:** skutečné weby a EPREL, ukládání a převod obrázků. Testy ImageDownloading, které ukládají soubory, ve Wine selhávají stejně i na `main`, proto se spustí na Windows.
+
+**Známé omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx, to je dnešní limit ImageDownloading. Při vydání je potřeba přibalit licenci AngleSharp.
+
+**Zkouška na Windows** z kořene repozitáře:
+
+```
+dotnet run --project tests/RadimHub.Harvester.Tests -c Release
+dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska
+```
+
+**Další krok:** podle `zprava.md` opravit nebo přesunout značky a potom blok 2.

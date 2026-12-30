@@ -9,6 +9,10 @@ public sealed record DownloadNetworkOptions(int Workers = 4, int PerHost = 2, in
     int AttemptSeconds = 30, int Retries = 2, int RetryDelayMilliseconds = 250, int Redirects = 5,
     bool AllowPublicHttp = false)
 {
+    /// <summary>Request headers sent instead of the default RadimHub user agent. Null keeps the default.</summary>
+    public string? UserAgent { get; init; }
+    public string? AcceptLanguage { get; init; }
+
     internal void Validate()
     {
         if (Workers is < 1 or > 8 || PerHost is < 1 or > 8 || ConnectSeconds is < 1 or > 30 ||
@@ -45,7 +49,8 @@ internal sealed class DownloadNetwork : IDisposable
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
             ConnectCallback = Connect
         }) { Timeout = Timeout.InfiniteTimeSpan };
-        _client.DefaultRequestHeaders.UserAgent.ParseAdd("RadimHub-ImageDownloading/1.0");
+        _client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent ?? "RadimHub-ImageDownloading/1.0");
+        if (options.AcceptLanguage != null) _client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(options.AcceptLanguage);
     }
 
     internal static Uri Target(string raw, bool http, Uri? previous = null)
@@ -116,7 +121,8 @@ internal sealed class DownloadNetwork : IDisposable
 
     internal async Task<Transfer> FetchAsync(Uri initial, Stream target, long maxBytes,
         Func<string, SemaphoreSlim> hostGate, Action<int> attemptStarted,
-        Action<int, long?> bytesReceived, Action<int> activity, CancellationToken cancellation)
+        Action<int, long?> bytesReceived, Action<int> activity, CancellationToken cancellation,
+        Action<HttpRequestMessage>? prepare = null, Action<Uri, HttpContent>? answered = null)
     {
         for (int attempt = 1; ; attempt++)
         {
@@ -125,7 +131,7 @@ internal sealed class DownloadNetwork : IDisposable
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromSeconds(_options.AttemptSeconds));
             DownloadFailure failure;
-            try { return await OnceAsync(initial, target, maxBytes, hostGate, bytesReceived, activity, timeout.Token).ConfigureAwait(false); }
+            try { return await OnceAsync(initial, target, maxBytes, hostGate, bytesReceived, activity, timeout.Token, prepare, answered).ConfigureAwait(false); }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { failure = new(Failure.Timeout, "AttemptTimeout", true); }
             catch (HttpRequestException error) { failure = HttpFailure(error); }
             catch (DownloadFailure error) { failure = error; }
@@ -140,7 +146,8 @@ internal sealed class DownloadNetwork : IDisposable
     }
 
     private async Task<Transfer> OnceAsync(Uri uri, Stream target, long maxBytes, Func<string, SemaphoreSlim> hostGate,
-        Action<int, long?> bytesReceived, Action<int> activity, CancellationToken token)
+        Action<int, long?> bytesReceived, Action<int> activity, CancellationToken token,
+        Action<HttpRequestMessage>? prepare, Action<Uri, HttpContent>? answered)
     {
         for (int redirect = 0; ; redirect++)
         {
@@ -150,6 +157,7 @@ internal sealed class DownloadNetwork : IDisposable
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                prepare?.Invoke(request);
                 using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                 int status = (int)response.StatusCode;
                 if (status is 301 or 302 or 303 or 307 or 308)
@@ -172,6 +180,7 @@ internal sealed class DownloadNetwork : IDisposable
                     throw new DownloadFailure(Failure.Http, "HTTP " + status, status is 408 or 429 or 500 or 502 or 503 or 504,
                         after?.Delta ?? (after?.Date - DateTimeOffset.UtcNow));
                 }
+                answered?.Invoke(uri, response.Content);
                 return await ReceiveAsync(response.Content, target, maxBytes, bytesReceived, token).ConfigureAwait(false);
             }
             finally { activity(-1); gate.Release(); }
