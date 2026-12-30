@@ -1,6 +1,6 @@
 # Harvester – artwork modulu a grafické podklady
 
-**Motiv E Bedna vybral Radim 30. 12. 2026. Barva 1 Řepka je zatím předběžná.**
+**Motiv E Bedna vybral Radim 30. 12. 2026. Celou sadu s barvou 1 Řepka schválil téhož dne.**
 
 Podklad pro budoucí modul Harvester ([plán](HARVESTER_ROADMAP.md)). Není zadáním etapy, změnou verzí ani souhlasem se zahájením HV-02. Ze sady je v aplikaci jen ikona navigace, jako zástupná kresba neaktivní karty „Připravujeme“.
 
