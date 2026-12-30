@@ -142,6 +142,8 @@ OCR (RH-038), vodoznak, číslování stránek, hlavičkový papír jako podklad
 | Zátěž, 100 fotek po 5 MiB | 2,0 s, PDF 496 MiB, nejvyšší paměť 703 MiB |
 | Vzhled | světlý i tmavý, 1280 a 840 px, 100 a 150 %, vysoký kontrast (emulovaný) |
 
+**Rozvržení okna:** první dvě podoby Radim 30. 12. 2026 odmítl jako neuspořádané a na kartě vybral [variantu A](design/scribe-020/okno-varianta-a.png): vlevo režimy, uprostřed soubory s ovládáním v záhlaví seznamu, vpravo nastavení, uložení a hlavní tlačítko. Platí místo makety z § 2. Podoba v aplikaci čeká na posouzení.
+
 **Chování, které plán nepopisoval**
 
 - Společné PDF se ukládá do složky `Scribe_<datum a čas>` se záznamem dávky jako ostatní výstupy, ne přímo vedle souborů jako v maketě.

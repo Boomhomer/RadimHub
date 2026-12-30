@@ -413,11 +413,11 @@ internal static partial class ScribeTests
     {
         var area = Named<PdfTable>(view, "ScribeTable").Parent!;
         Control[] controls = [.. area.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 0)];
-        // The fields of the sidebar follow each other as they were added.
+        // The settings follow each other as they were added.
         var side = Named<Label>(view, "ScribeNames").Parent!;
         Control[] fields = [.. side.Controls.Cast<Control>().Where(c => c.Visible)];
-        Check(fields.Zip(fields.Skip(1)).All(pair => pair.First.Bottom <= pair.Second.Top) && fields.OfType<ModuleNavigationItem>().Count() == 3 &&
-            fields.TakeWhile(c => c.Name != "ScribeProfile").Count() == 5 && fields.Where(c => c is FluentTextBox or FluentComboBox).All(c => fields[Array.IndexOf(fields, c) - 1] is Label || c.Name == "ScribeRange"), "order of the sidebar at " + state);
+        Check(fields.Zip(fields.Skip(1)).All(pair => pair.First.Bottom <= pair.Second.Top) &&
+            fields.TakeWhile(c => c.Name != "ScribeProfile").Count() == 2 && fields.Where(c => c is FluentTextBox or FluentComboBox).All(c => fields[Array.IndexOf(fields, c) - 1] is Label || c.Name == "ScribeRange"), "order of the settings at " + state);
         var list = Named<ListView>(view, "ScribeFiles");
         int rows = list.Items.Count * (list.Items.Count > 0 ? list.GetItemRect(0).Height : 0);
         Check(list.Columns.Cast<ColumnHeader>().Sum(c => c.Width) <= list.ClientSize.Width && (GetWindowLong(list.Handle, -16) & 0x100000) == 0, "horizontal scroll bar at " + state);
@@ -425,6 +425,19 @@ internal static partial class ScribeTests
         Check(first <= 0 && (first == 0 || rows > list.Height), $"the rows start at {first} at " + state);
         Check(rows <= list.Height || rows > 0 && list.Height % list.GetItemRect(0).Height == 0, "a cut row at " + state);
         Check(rows <= list.Height || view.FindForm()!.Height < 860 * view.DeviceDpi / 96, "a needless scroll bar at " + state);
+        // The buttons of the list and the main action.
+        foreach (var name in new[] { "ScribeHeader", "ScribePanel" })
+        {
+            var holder = All(view).Single(c => c.Name == name);
+            Control[] parts = [.. holder.Controls.Cast<Control>().Where(c => c.Visible)];
+            foreach (var part in parts)
+            {
+                Check(holder.ClientRectangle.Contains(part.Bounds) && parts.All(other => other == part || !other.Bounds.IntersectsWith(part.Bounds)), $"{part.Name} at {state}: {part.Bounds} in {holder.ClientSize}");
+                if (part is FluentButton) Check(TextRenderer.MeasureText(part.Text, part.Font).Width <= part.Width, $"{part.Name} cut at {state}");
+            }
+        }
+        foreach (var name in new[] { "ScribeChange", "ScribeOpen", "ScribeSaveAs" })
+            Check(Named<FluentButton>(view, name) is var button && TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"{name} cut at {state}");
         foreach (var control in controls)
         {
             Check(area.ClientRectangle.Contains(control.Bounds) || control is Label && control.Text.Length == 0, $"{control.Name} outside at {state}: {control.Bounds} in {area.ClientSize}");

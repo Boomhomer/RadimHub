@@ -7,7 +7,7 @@ using RadimHub.Profiles;
 
 namespace RadimHub.Modules.PdfConverter.UI;
 
-/// <summary>The window of Scribe: the mode and its profile in the sidebar, the files, the output and the progress on the main area.</summary>
+/// <summary>The window of Scribe: the modes on the left, the files in the middle, the settings, the output and the main action on the right.</summary>
 internal sealed partial class ScribeWorkspace : UserControl
 {
     private const string NextToFirst = "vedle prvního souboru";
@@ -21,10 +21,13 @@ internal sealed partial class ScribeWorkspace : UserControl
 
     // Sidebar
     private readonly ModuleSidebar _sidebar;
-    private readonly ModuleSidebarStack _stack = new();
+    private readonly ModuleSidebarStack _nav = new();
+    private readonly ModuleSidebarStack _stack = new() { Name = "ScribeSettings" }; // of the right panel
+    private readonly SettingsPanel _settings;
+    private readonly TableLayoutPanel _root;
     private readonly FluentComboBox _profile = new() { Name = "ScribeProfile", AccessibleName = "Profil", DropDownStyle = ComboBoxStyle.DropDownList, Margin = new(0, 0, 0, 8) };
     private readonly ModuleNavigationItem[] _modes;
-    private readonly Label _rule = new() { Height = 1, Margin = new(0, 4, 0, 8) };
+    private readonly Label _rule = new() { Height = 1, Margin = new(0, 4, 0, 14) };
     // Every field belongs to one mode, so its text stays while another mode is shown.
     private readonly FluentComboBox _format = Choice("ScribeFormat", "Formát", "JPEG", "PNG");
     private readonly FluentTextBox _dpi = Field("ScribeDpi", "Rozlišení (DPI)"), _quality = Field("ScribeQuality", "Kvalita JPEG");
@@ -45,22 +48,22 @@ internal sealed partial class ScribeWorkspace : UserControl
     private readonly FieldPair _resolution;
     private readonly List<(Control[] Controls, Func<bool> Visible)> _groups = [];
     private readonly FluentButton _saveChanges = new() { Name = "ScribeSaveChanges", Text = "Uložit změny profilu", Height = 36, Margin = new(0, 0, 0, 8), Visible = false };
-    private readonly FluentButton _saveAs = new() { Name = "ScribeSaveAs", Text = "Uložit jako profil…" };
-    private readonly List<Label> _captions = [];
+    private readonly QuietButton _saveAs = new() { Name = "ScribeSaveAs", Text = "Uložit jako profil…", Height = 32, Margin = new(0, 0, 0, 4), TextAlign = ContentAlignment.MiddleLeft };
+    private readonly List<Label> _captions = [], _headings = [];
     private bool _syncing;
 
     // Main area
     private readonly MainArea _main;
     private readonly WorkspaceBackdrop _backdrop;
     private readonly Label _title = Line("ScribeTitle", "");
-    private readonly FluentButton _add = new() { Name = "ScribeAdd", Text = "Přidat ▾", AccessibleName = "Přidat soubory nebo složku" };
+    private readonly FluentButton _add = new() { Name = "ScribeAdd", Text = "+ Přidat", AccessibleName = "Přidat soubory nebo složku" };
     private readonly FluentButton _convert = new() { Name = "ScribeConvert", Text = "Převést", Primary = true };
     private readonly FluentButton _cancel = new() { Name = "ScribeCancel", Text = "Zrušit" };
-    private readonly FluentButton _open = new() { Name = "ScribeOpen", Text = "Otevřít výstup" };
-    private readonly FluentButton _clear = new() { Name = "ScribeClear", Text = "Vyprázdnit" };
-    private readonly FluentButton _up = new() { Name = "ScribeUp", Text = "↑ Výš", AccessibleName = "Posunout výš" };
-    private readonly FluentButton _down = new() { Name = "ScribeDown", Text = "↓ Níž", AccessibleName = "Posunout níž" };
-    private readonly Label _outputCaption = Line("ScribeOutputCaption", "Výstup:"), _output = Line("ScribeOutput", "");
+    private readonly FluentButton _open = new() { Name = "ScribeOpen", Text = "Otevřít", AccessibleName = "Otevřít výstup" };
+    private readonly QuietButton _clear = new() { Name = "ScribeClear", Text = "Vyprázdnit" };
+    private readonly QuietButton _up = new() { Name = "ScribeUp", Text = "↑", AccessibleName = "Posunout výš" };
+    private readonly QuietButton _down = new() { Name = "ScribeDown", Text = "↓", AccessibleName = "Posunout níž" };
+    private readonly Label _output = new() { Name = "ScribeOutput", Height = 54, Margin = new(0, 0, 0, 6), UseMnemonic = false, AutoEllipsis = true };
     private readonly FluentButton _change = new() { Name = "ScribeChange", Text = "Změnit…", AccessibleName = "Změnit výstupní složku" };
     private readonly PdfTable _table = new();
     private readonly ScribeProgress _progress = new() { Visible = false };
@@ -116,7 +119,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _range.PlaceholderText = "1-3, 7";
         bool In(ScribeMode mode) => _state.Mode == mode;
         void Group(Func<bool> visible, params Control[] controls) { _groups.Add((controls, visible)); _stack.Controls.AddRange(controls); }
-        _stack.Controls.AddRange([.. _modes, _rule, Caption("Profil"), _profile, _saveChanges]);
+        _stack.Controls.AddRange([Heading("Nastavení"), Caption("Profil"), _profile]);
         Group(() => In(ScribeMode.PdfToImages), Caption("Formát"), _format, _resolution);
         _groups.Add(([qualityCaption, _quality], () => _format.SelectedIndex == 0));
         _stack.Controls.AddRange([_dpiError, _qualityError]);
@@ -124,30 +127,38 @@ internal sealed partial class ScribeWorkspace : UserControl
         Group(() => In(ScribeMode.PdfToImages) && _pages.SelectedIndex == 2, _range);
         _stack.Controls.Add(_rangeError);
         Group(() => In(ScribeMode.Compose), Caption("Výsledek"), _result);
-        Group(() => In(ScribeMode.Compose) && _result.SelectedIndex == 0, Caption("Název PDF"), _name);
-        _stack.Controls.Add(_nameError);
         Group(() => In(ScribeMode.Compose), Caption("Velikost stránky obrázku"), _pageSize);
         Group(() => In(ScribeMode.Compose) && _pageSize.SelectedIndex == 0, Caption("Okraj (mm)"), _margin);
         _stack.Controls.Add(_marginError);
         Group(() => In(ScribeMode.ExtractImages), Caption("Nejmenší velikost (px)"), _minSize);
         _stack.Controls.Add(_minSizeError);
+        _stack.Controls.AddRange([_saveChanges, _saveAs, _rule, Heading("Uložení")]);
+        Group(() => In(ScribeMode.Compose) && _result.SelectedIndex == 0, Caption("Název PDF"), _name);
+        _stack.Controls.Add(_nameError);
+        _stack.Controls.AddRange([Caption("Uložit do"), _output, new ButtonPair(_change, _open)]);
         Group(() => !In(ScribeMode.Compose), _names);
         _order = [.. _stack.Controls.Cast<Control>()];
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(ScribeModule.Id, "Scribe", "Převody PDF"), _stack, _saveAs);
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(ScribeModule.Id, "Scribe", "Převody PDF"), _nav);
+        _nav.Controls.AddRange(_modes);
+        _settings = new SettingsPanel(_stack, _cancel, _convert) { Dock = DockStyle.Fill, Margin = Padding.Empty };
 
         _title.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+        _up.Font = _down.Font = new Font("Segoe UI", 12f);
         _convert.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
         _main = new MainArea(ArrangeMain) { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        _main.Controls.AddRange([_title, _cancel, _convert, _add, _clear, _up, _down, _outputCaption, _output, _change, _open, _table, _progress, _status]);
+        _main.Controls.AddRange([_title, _table, _progress, _status]);
+        _table.SetTools(_up, _down, _clear, _add);
         _backdrop = new WorkspaceBackdrop(_main, ScribeModule.Id);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        root.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
-        root.ColumnStyles.Add(new(SizeType.Percent, 100));
-        root.RowStyles.Add(new(SizeType.Percent, 100));
-        root.Controls.Add(_sidebar, 0, 0);
-        root.Controls.Add(_main, 1, 0);
-        Controls.Add(root);
+        _root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        _root.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
+        _root.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _root.ColumnStyles.Add(new(SizeType.Absolute, WidePanel));
+        _root.RowStyles.Add(new(SizeType.Percent, 100));
+        _root.Controls.Add(_sidebar, 0, 0);
+        _root.Controls.Add(_main, 1, 0);
+        _root.Controls.Add(_settings, 2, 0);
+        Controls.Add(_root);
 
         _files = (ToolStripMenuItem)_addMenu.Items.Add("Soubory PDF…", null, (_, _) => PickFiles());
         _addMenu.Items.Add("Složku…", null, (_, _) => PickFolder());
@@ -164,6 +175,8 @@ internal sealed partial class ScribeWorkspace : UserControl
         _table.List.KeyDown += OnListKeyDown;
         _table.List.ItemDrag += (_, _) => DragRows();
         _table.List.SelectedIndexChanged += (_, _) => UpdateMoves();
+        _tips.SetToolTip(_up, "Posunout výš (Alt+šipka nahoru)");
+        _tips.SetToolTip(_down, "Posunout níž (Alt+šipka dolů)");
         foreach (var label in (Label[])[_output, _status]) label.TextChanged += (_, _) => _tips.SetToolTip(label, label.Text);
         _profile.SelectedIndexChanged += (_, _) => { if (!_syncing) SelectProfile(((ProfileChoice)_profile.SelectedItem!).Id); };
         foreach (var box in Boxes) box.TextChanged += (_, _) => FieldsChanged();
@@ -196,6 +209,13 @@ internal sealed partial class ScribeWorkspace : UserControl
     {
         var label = new Label { Text = text, Height = 22, Margin = Padding.Empty, UseMnemonic = false, AutoEllipsis = true };
         _captions.Add(label);
+        return label;
+    }
+
+    private Label Heading(string text)
+    {
+        var label = new Label { Text = text, Height = 28, Margin = Padding.Empty, UseMnemonic = false, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
+        _headings.Add(label);
         return label;
     }
 
@@ -232,36 +252,27 @@ internal sealed partial class ScribeWorkspace : UserControl
         protected override void OnLayout(LayoutEventArgs e) { arrange(); base.OnLayout(e); }
     }
 
+    private const int WidePanel = 296, NarrowPanel = 248;
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        // In a small window the list needs the space more than the settings.
+        if (_root is { ColumnStyles.Count: 3 })
+        {
+            int panel = LogicalToDeviceUnits(Width < LogicalToDeviceUnits(1000) ? NarrowPanel : WidePanel);
+            if (_root.ColumnStyles[2].Width != panel) _root.ColumnStyles[2].Width = panel;
+        }
+        base.OnLayout(e);
+    }
+
     private void ArrangeMain()
     {
         if (_main is null) return; // the base constructor may lay out before the fields are set
         int Px(int value) => _main.LogicalToDeviceUnits(value);
-        int left = Px(26), width = _main.ClientSize.Width - 2 * left, y = Px(18), row = Px(ControlTokens.Height);
+        int left = Px(_main.ClientSize.Width < Px(520) ? 14 : 26), width = _main.ClientSize.Width - 2 * left, y = Px(18);
         if (width < Px(100)) return;
-        int end = left + width;
-        int WidthOf(Control button) => TextRenderer.MeasureText(button.Text, button.Font).Width + Px(28);
-        // The main action stands alone in the corner. Cancel appears beside it, so a double click cannot hit it.
-        int main = Math.Max(Px(170), WidthOf(_convert) + Px(20)), cancel = WidthOf(_cancel), tall = Px(46);
-        _convert.SetBounds(end - main, y, main, tall);
-        _cancel.SetBounds(_convert.Left - Px(8) - cancel, y, cancel, tall);
-        _title.SetBounds(left - Px(3), y, (_cancel.Visible ? _cancel.Left : _convert.Left) - Px(8) - left, tall);
-        y += tall + Px(16);
-        // What to process: the buttons of the list.
-        int x = left;
-        foreach (var button in (FluentButton[])[_add, _clear, _up, _down])
-        {
-            if (button == _up) x += Px(16);
-            button.SetBounds(x, y, WidthOf(button), row);
-            x = button.Right + Px(8);
-        }
-        y += row + Px(10);
-        // Where to: the output with its own buttons.
-        int open = WidthOf(_open), change = WidthOf(_change), caption = TextRenderer.MeasureText(_outputCaption.Text, Font).Width + Px(2);
-        _open.SetBounds(end - open, y, open, row);
-        _change.SetBounds(_open.Left - Px(8) - change, y, change, row);
-        _outputCaption.SetBounds(left - Px(3), y, caption, row);
-        _output.SetBounds(_outputCaption.Right, y, _change.Left - Px(8) - _outputCaption.Right, row);
-        y += row + Px(12);
+        _title.SetBounds(left - Px(3), y, width, Px(32));
+        y += Px(32 + 12);
         int below = Px(14 + 7 + 8 + 42 + 10);
         int height = _table.FitHeight(Math.Max(Px(110), _main.ClientSize.Height - y - below));
         _table.SetBounds(left, y, width, height);
@@ -278,12 +289,15 @@ internal sealed partial class ScribeWorkspace : UserControl
         BackColor = tokens.Canvas;
         ForeColor = tokens.Text;
         _sidebar.ApplyTheme(dark);
-        var side = ControlTokens.For(dark); // the shared sidebar keeps its panel colour in every mode
-        _stack.BackColor = side.Panel;
-        foreach (var label in _captions) label.ForeColor = side.Muted;
-        _rule.BackColor = side.Border;
+        _nav.BackColor = ControlTokens.For(dark).Panel; // the shared sidebar keeps its panel colour in every mode
+        PanelScroll.ApplyTheme(_nav, dark);
+        _settings.ApplyTheme(look);
+        PanelScroll.ApplyTheme(_stack, dark);
+        foreach (var label in _captions) label.ForeColor = tokens.Muted;
+        foreach (var label in _headings) label.ForeColor = tokens.Text;
+        _rule.BackColor = tokens.Border;
         foreach (var item in _modes) item.ApplyTheme(ScribeModule.Id, dark);
-        foreach (var label in (Label[])[_dpiError, _qualityError, _rangeError, _nameError, _marginError, _minSizeError]) label.ForeColor = side.Error;
+        foreach (var label in (Label[])[_dpiError, _qualityError, _rangeError, _nameError, _marginError, _minSizeError]) label.ForeColor = tokens.Error;
         foreach (var box in Boxes) look.Apply(box);
         foreach (var box in (FluentComboBox[])[_profile, .. Choices])
         {
@@ -292,10 +306,10 @@ internal sealed partial class ScribeWorkspace : UserControl
             box.ForeColor = tokens.Text;
         }
         foreach (var button in (FluentButton[])[_add, _convert, _cancel, _open, _clear, _up, _down, _change, _saveAs, _saveChanges]) look.Apply(button);
+        _saveAs.ForeColor = look.Accent;
         foreach (var menu in (ContextMenuStrip[])[_addMenu, _changeMenu]) look.Apply(menu);
         _main.BackColor = tokens.Canvas;
         _title.ForeColor = _output.ForeColor = tokens.Text;
-        _outputCaption.ForeColor = tokens.Muted;
         _status.ForeColor = _state.StatusIsError ? tokens.Error : tokens.Muted;
         _table.ApplyTheme(look);
         _progress.ApplyTheme(look);
@@ -603,7 +617,6 @@ internal sealed partial class ScribeWorkspace : UserControl
                 if (IsDisposed || IsRunning || item.State is not null) continue; // the batch knows better
                 (item.Pages, item.Info, item.Error) = (pages, info, error);
                 if (_items.IndexOf(item) is >= 0 and var index) _table.Update(index);
-                if (Ordered && _status.Text.StartsWith(OrderHintStart, StringComparison.Ordinal)) ShowStatus("");
             }
         }
         finally { _inspecting = false; }
@@ -716,13 +729,10 @@ internal sealed partial class ScribeWorkspace : UserControl
         _main.PerformLayout();
     }
 
-    private const string OrderHintStart = "V seznamu: ";
-
     private void ShowStatus(string text, bool error = false)
     {
         _state.StatusIsError = error;
-        _status.Text = text.Length == 0 && Ordered && !IsRunning && _items.Count > 1
-            ? $"{OrderHintStart}{Czech.Files(_items.Count)}, {Czech.Pages(_items.Sum(item => item.Pages))}. Pořadí změníte přetažením řádku nebo tlačítky Výš a Níž." : text;
+        _status.Text = text;
         _status.ForeColor = error ? _look.Tokens.Error : _look.Tokens.Muted;
         _main?.PerformLayout();
     }
@@ -752,6 +762,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _clear.Enabled = idle && _items.Count > 0;
         _cancel.Enabled = !idle && !_canceling;
         _cancel.Visible = !idle;
+        _table.AcceptsFiles = idle;
         _open.Enabled = _state.LastFolder is not null;
         if (Ordered) _table.SetCommon(_result.SelectedIndex == 0);
         UpdateMoves();

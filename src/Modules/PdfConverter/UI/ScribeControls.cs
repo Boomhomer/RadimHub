@@ -146,16 +146,18 @@ internal static class Czech
 }
 
 /// <summary>
-/// The table of files: its frame, header and rows in the colours of the module. In high contrast the system draws the rows.
+/// The card of files: a header with the count and the buttons of the list, rows of two lines and a place for more files.
 /// </summary>
 internal sealed class PdfTable : Control
 {
+    // The rows show the pages and the details below the name; their columns only carry the texts.
     private static readonly string[] Titles = ["Soubor", "Stránky", "Stav", "Podrobnosti"];
     private readonly Rows _rows;
     private readonly Label _hint = new() { Name = "ScribeEmpty", TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false };
     private readonly Panel _mark = new() { Visible = false }; // where the dragged rows will land
     private ScribeLook _look = new(true);
     private bool _ordered, _common = true;
+    private readonly Header _head;
 
     public PdfTable()
     {
@@ -164,29 +166,40 @@ internal sealed class PdfTable : Control
         ResizeRedraw = true;
         SetStyle(ControlStyles.Selectable, false);
         _rows = new(this) { Name = "ScribeFiles", AccessibleName = "Soubory PDF k převodu" };
-        Controls.AddRange([_mark, _hint, _rows]);
+        _head = new(this);
+        Controls.AddRange([_mark, _hint, _rows, _head]);
     }
+
+    /// <summary>The buttons of the list in the header: the order, clear and add.</summary>
+    public void SetTools(Control up, Control down, Control clear, Control add) => _head.SetTools([up, down], [clear, add]);
+
+    /// <summary>False while a batch runs, when no file can be added.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool AcceptsFiles { get; set { if (field == value) return; field = value; Invalidate(); } } = true;
 
     public ListView List => _rows;
     private int Px(int value) => LogicalToDeviceUnits(value);
-    private int HeaderHeight => Px(32);
+    private int HeaderHeight => Px(50);
+    private int DropHeight => Px(56);
+    /// <summary>The round corners stay free below the last row.</summary>
+    private int Below => Px(8);
+    private int RowsHeight => _rows.Items.Count * _rows.RowHeight;
 
-    /// <summary>The height that shows every row, at least the empty state.</summary>
-    public int ContentHeight => HeaderHeight + (_rows.Items.Count == 0 ? Px(150) : _rows.Items.Count * _rows.RowHeight) + Below;
-    /// <summary>The line under the last row is the bottom of the frame; the rows of the system have no line.</summary>
-    private int Below => _rows.Items.Count == 0 || ScribeLook.Contrast ? 1 : 0;
+    /// <summary>The height that shows every row and the place for more files, or the empty state.</summary>
+    public int ContentHeight => HeaderHeight + (_rows.Items.Count == 0 ? Px(190) : RowsHeight + DropHeight);
 
-    /// <summary>The largest height up to the given one that cuts no row and leaves no strip below the last one.</summary>
+    /// <summary>The largest height up to the given one that cuts no row; the place for more files goes first.</summary>
     public int FitHeight(int available)
     {
         if (_rows.Items.Count == 0 || available >= ContentHeight) return Math.Min(ContentHeight, available);
-        return HeaderHeight + Math.Max(1, (available - HeaderHeight - Below) / _rows.RowHeight) * _rows.RowHeight + Below;
+        return HeaderHeight + Math.Max(1, Math.Min(_rows.Items.Count, (available - HeaderHeight - Below) / _rows.RowHeight)) * _rows.RowHeight + Below;
     }
 
     /// <summary>An ordered table numbers its rows; they can be dragged by the owner.</summary>
     public void SetMode(bool ordered)
     {
         _ordered = ordered;
+        _head.PerformLayout();
         _rows.AccessibleName = ordered ? "Soubory ke složení do PDF" : "Soubory PDF k převodu";
         _hint.Text = (ordered ? "Přetáhněte sem PDF, obrázky nebo složku" : "Přetáhněte sem soubory PDF nebo složku") + ",\nnebo použijte tlačítko Přidat.";
     }
@@ -241,6 +254,7 @@ internal sealed class PdfTable : Control
         _rows.EndUpdate();
         _rows.Visible = items.Count > 0;
         _hint.Visible = items.Count == 0;
+        _head.Invalidate();
         Invalidate();
     }
 
@@ -248,7 +262,9 @@ internal sealed class PdfTable : Control
     public void Update(int index)
     {
         var row = _rows.Items[index];
-        if (Fill(row, (PdfItem)row.Tag!)) _rows.Invalidate(row.Bounds);
+        if (!Fill(row, (PdfItem)row.Tag!)) return;
+        _rows.Invalidate(row.Bounds);
+        _head.Invalidate();
     }
 
     private bool Fill(ListViewItem row, PdfItem item)
@@ -269,7 +285,8 @@ internal sealed class PdfTable : Control
     public void ApplyTheme(ScribeLook look)
     {
         _look = look;
-        BackColor = _rows.BackColor = _hint.BackColor = look.Tokens.Panel;
+        BackColor = look.Tokens.Canvas;
+        _head.BackColor = _rows.BackColor = _hint.BackColor = look.Tokens.Panel;
         _rows.ForeColor = look.Tokens.Text;
         _hint.ForeColor = look.Tokens.Muted;
         _mark.BackColor = look.Accent;
@@ -281,7 +298,9 @@ internal sealed class PdfTable : Control
     {
         base.OnLayout(e);
         // The frame stays free on the sides; the rows start below the header.
-        var area = new Rectangle(1, HeaderHeight, Math.Max(0, Width - 2), Math.Max(0, Height - HeaderHeight - Below));
+        _head.SetBounds(Px(8), Px(2), Math.Max(0, Width - 2 * Px(8)), HeaderHeight - Px(2) - 1);
+        int free = Math.Max(0, Height - HeaderHeight - Below);
+        var area = new Rectangle(1, HeaderHeight, Math.Max(0, Width - 2), _rows.Items.Count == 0 ? free : Math.Min(free, RowsHeight));
         // Narrower columns first, then the list: the native list keeps a horizontal scroll bar that appeared in between.
         if (area.Width < _rows.Width || area.Height < _rows.Height) _rows.Arrange(area.Size);
         // A scrolled native list that grows leaves its rows below or outside the view, so it grows from the top.
@@ -295,16 +314,66 @@ internal sealed class PdfTable : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         using var frame = new Pen(_look.Tokens.Border);
-        e.Graphics.DrawRectangle(frame, 0, 0, Width - 1, Height - 1);
-        e.Graphics.DrawLine(frame, 0, HeaderHeight - 1, Width, HeaderHeight - 1);
-        int x = 1;
-        for (int i = 0; i < Titles.Length; i++)
+        using (var fill = new SolidBrush(_look.Tokens.Panel)) g.FillRoundedRectangle(fill, new Rectangle(0, 0, Width - 1, Height - 1), new Size(Px(10), Px(10)));
+        g.DrawRoundedRectangle(frame, new Rectangle(0, 0, Width - 1, Height - 1), new Size(Px(10), Px(10)));
+        g.SmoothingMode = SmoothingMode.None;
+        g.DrawLine(frame, 0, HeaderHeight - 1, Width, HeaderHeight - 1);
+        if (!AcceptsFiles || _rows.Items.Count == 0 || Height < ContentHeight) return;
+        TextRenderer.DrawText(g, _ordered ? "Přetáhněte sem další PDF, obrázky nebo složku" : "Přetáhněte sem další PDF nebo složku", Font,
+            new Rectangle(Px(8), Height - DropHeight, Width - 2 * Px(8), DropHeight), _look.Tokens.Muted, Rows.Flags | TextFormatFlags.HorizontalCenter);
+    }
+
+    /// <summary>The title with the count on the left, the buttons on the right.</summary>
+    private sealed class Header : Panel
+    {
+        private readonly PdfTable _table;
+        private readonly Font _bold = new("Segoe UI", 10f, FontStyle.Bold);
+        private Control[] _order = [], _list = [];
+        private int _buttons; // where they start
+
+        public Header(PdfTable table) { _table = table; Name = "ScribeHeader"; DoubleBuffered = true; ResizeRedraw = true; }
+
+        public void SetTools(Control[] order, Control[] list)
         {
-            int width = _rows.Columns[i].Width;
-            TextRenderer.DrawText(e.Graphics, Titles[i], Font, Rows.Cell(this, new(x, 1, width, HeaderHeight - 2)), _look.Tokens.Muted, Rows.Flags);
-            x += width;
+            (_order, _list) = (order, list);
+            Controls.AddRange([.. order, .. list]);
         }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (_order is null || _order.Length == 0) return;
+            int x = Width, height = _table.Px(32), y = (Height - height) / 2;
+            foreach (var button in ((Control[])[.. _order, .. _list]).Where(b => _table._ordered || !_order.Contains(b)).Reverse())
+            {
+                int width = _order.Contains(button) ? height : TextRenderer.MeasureText(button.Text, button.Font).Width + _table.Px(20);
+                button.SetBounds(x - width, y, width, height);
+                x -= width + _table.Px(button == _list[0] ? 12 : 4);
+            }
+            _buttons = x;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            const string title = "Soubory";
+            var tokens = _table._look.Tokens;
+            int x = _table.Px(6), width = TextRenderer.MeasureText(title, _bold).Width;
+            var items = _table._rows.Items.Cast<ListViewItem>().Select(row => (PdfItem)row.Tag!).ToArray();
+            if (x + width > _buttons) return;
+            TextRenderer.DrawText(e.Graphics, title, _bold, new Rectangle(x, 0, width, Height), tokens.Text, Rows.Flags);
+            string count = $"{Czech.Files(items.Length)}, {Czech.Pages(items.Sum(item => item.Pages))}";
+            x += width + _table.Px(6);
+            // Half of a count says nothing, so it shows only when it fits.
+            if (items.Length > 0 && x + TextRenderer.MeasureText(count, Font).Width <= _buttons)
+                TextRenderer.DrawText(e.Graphics, count, Font, new Rectangle(x, 0, _buttons - x, Height), tokens.Muted, Rows.Flags);
+        }
+
+        protected override void Dispose(bool disposing) { base.Dispose(disposing); if (disposing) _bold.Dispose(); }
     }
 
     private sealed class Rows : ListView
@@ -366,9 +435,12 @@ internal sealed class PdfTable : Control
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Measure(); }
         protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Arrange(Size); }
 
+        /// <summary>Measured, because the height of the font does not follow the scale of the window.</summary>
+        private int LineHeight => TextRenderer.MeasureText("Áy", Font, Size.Empty, TextFormatFlags.NoPadding).Height;
+
         private void Measure()
         {
-            int height = Math.Min(256, Math.Max(LogicalToDeviceUnits(40), Font.Height + LogicalToDeviceUnits(12)));
+            int height = Math.Min(256, Math.Max(LogicalToDeviceUnits(52), 2 * LineHeight + LogicalToDeviceUnits(14)));
             if (_metrics.ImageSize.Height != height) _metrics.ImageSize = new(1, height);
             _table.Parent?.PerformLayout();
         }
@@ -382,9 +454,8 @@ internal sealed class PdfTable : Control
             {
                 // The scroll bar is counted from the rows: the client width is still the old one while the columns change.
                 int width = size.Width - (Items.Count * RowHeight > size.Height ? SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) : 0);
-                int pages = LogicalToDeviceUnits(84), state = LogicalToDeviceUnits(122);
-                int details = Math.Clamp((width - pages - state) / 2, LogicalToDeviceUnits(140), LogicalToDeviceUnits(560));
-                int[] widths = [Math.Max(LogicalToDeviceUnits(100), width - pages - state - details), pages, state, details];
+                int state = LogicalToDeviceUnits(118);
+                int[] widths = [Math.Max(LogicalToDeviceUnits(100), width - state), 0, state, 0];
                 bool changed = false;
                 for (int i = 0; i < 4; i++) if (Columns[i].Width != widths[i]) { Columns[i].Width = widths[i]; changed = true; }
                 if (changed) _table.Invalidate();
@@ -393,25 +464,51 @@ internal sealed class PdfTable : Control
             finally { _arranging = false; }
         }
 
-        protected override void OnDrawItem(DrawListViewItemEventArgs e) { if (ScribeLook.Contrast) e.DrawDefault = true; }
-
+        /// <summary>A row draws itself whole in its first cell; the system would draw the cells without the second line.</summary>
         protected override void OnDrawSubItem(DrawListViewSubItemEventArgs e)
         {
-            if (ScribeLook.Contrast) { e.DrawDefault = true; return; }
+            if (e.ColumnIndex != 0) return;
             var look = _table._look;
+            var g = e.Graphics;
             var item = (PdfItem)e.Item!.Tag!;
-            var bounds = e.Bounds;
-            if (e.ColumnIndex == 0) bounds.Width = Columns[0].Width;
-            bool active = item.Active, selected = e.Item.Selected;
-            Color fill = active ? look.Tokens.Raised : look.Tokens.Panel;
-            if (selected) fill = ScribeLook.Mix(fill, look.Accent, Focused ? 20 : 12);
-            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, bounds);
-            using (var rule = new Pen(look.Tokens.Border)) e.Graphics.DrawLine(rule, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
-            if (e.ColumnIndex == 0 && (active || Focused && e.Item.Focused))
-                using (var bar = new SolidBrush(look.Accent)) e.Graphics.FillRectangle(bar, bounds.X, bounds.Y, LogicalToDeviceUnits(3), bounds.Height - 1);
-            Color ink = item.Failed && e.ColumnIndex >= 2 ? look.Tokens.Error : active && e.ColumnIndex == 2 ? look.Accent
-                : e.ColumnIndex == 3 ? look.Tokens.Muted : look.Tokens.Text;
-            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text, Font, Cell(this, bounds), ink, Flags);
+            var row = new Rectangle(e.Bounds.X, e.Bounds.Y, Columns[0].Width + Columns[2].Width, e.Bounds.Height);
+            bool active = item.Active, selected = e.Item.Selected, contrast = ScribeLook.Contrast;
+            Color fill = active && !contrast ? look.Tokens.Raised : look.Tokens.Panel;
+            if (selected) fill = contrast ? SystemColors.Highlight : ScribeLook.Mix(fill, look.Accent, Focused ? 20 : 12);
+            Color Ink(Color color) => selected && contrast ? SystemColors.HighlightText : color;
+            using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, row);
+            using (var rule = new Pen(look.Tokens.Border)) g.DrawLine(rule, row.Left, row.Bottom - 1, row.Right, row.Bottom - 1);
+            if (active || Focused && e.Item.Focused)
+                using (var bar = new SolidBrush(Ink(look.Accent))) g.FillRectangle(bar, row.X, row.Y, LogicalToDeviceUnits(3), row.Height - 1);
+
+            int left = row.Left + LogicalToDeviceUnits(14), right = row.Right - LogicalToDeviceUnits(14), state = Columns[2].Width - LogicalToDeviceUnits(14);
+            if (_table._ordered)
+            {
+                TextRenderer.DrawText(g, (e.ItemIndex + 1).ToString(), Font, new Rectangle(left, row.Y, LogicalToDeviceUnits(28), row.Height), Ink(look.Tokens.Muted), Flags);
+                left += LogicalToDeviceUnits(30);
+                Grip(g, right - LogicalToDeviceUnits(8), row.Y + row.Height / 2, Ink(look.Tokens.Muted));
+                right -= LogicalToDeviceUnits(18);
+            }
+            // An untouched file needs no state, its place serves the name.
+            int text = right - left;
+            if (item.State is not null || item.Failed)
+            {
+                TextRenderer.DrawText(g, item.StateText, Font, new Rectangle(right - state, row.Y, state, row.Height),
+                    Ink(item.Failed ? look.Tokens.Error : active ? look.Accent : look.Tokens.Text), Flags | TextFormatFlags.Right);
+                text -= TextRenderer.MeasureText(item.StateText, Font).Width + LogicalToDeviceUnits(10);
+            }
+            int line = LineHeight, top = row.Y + (row.Height - 2 * line - LogicalToDeviceUnits(2)) / 2;
+            string second = string.Join(" · ", new[] { item.Pages > 0 ? Czech.Pages(item.Pages) : "", item.Details }.Where(part => part.Length > 0));
+            TextRenderer.DrawText(g, System.IO.Path.GetFileName(item.Path), Font, new Rectangle(left, top, text, line), Ink(look.Tokens.Text), Flags);
+            TextRenderer.DrawText(g, second, Font, new Rectangle(left, top + line + LogicalToDeviceUnits(2), text, line), Ink(item.Failed ? look.Tokens.Error : look.Tokens.Muted), Flags);
+        }
+
+        /// <summary>The dots say that the row can be dragged.</summary>
+        private void Grip(Graphics g, int x, int y, Color color)
+        {
+            int dot = Math.Max(2, LogicalToDeviceUnits(2)), step = LogicalToDeviceUnits(5);
+            using var brush = new SolidBrush(color);
+            for (int column = 0; column < 2; column++) for (int i = -1; i <= 1; i++) g.FillRectangle(brush, x + column * step, y + i * step - dot / 2, dot, dot);
         }
 
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -422,6 +519,87 @@ internal sealed class PdfTable : Control
             base.Dispose(disposing);
             if (disposing) _metrics.Dispose();
         }
+    }
+}
+
+/// <summary>A button without a frame for a minor action; it gets a surface under the mouse and with the focus.</summary>
+internal sealed class QuietButton : FluentButton
+{
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (SystemInformation.HighContrast) { base.OnPaint(e); return; }
+        Color back = Parent?.BackColor ?? BackColor;
+        e.Graphics.Clear(back);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        int round = LogicalToDeviceUnits(8);
+        var box = new Rectangle(1, 1, Width - 3, Height - 3);
+        if (Enabled && (Hovered || Pressed)) using (var fill = new SolidBrush(ScribeLook.Mix(back, Accent, Pressed ? 28 : 16))) e.Graphics.FillRoundedRectangle(fill, box, new Size(round, round));
+        if (Focused && ShowFocusCues) using (var pen = new Pen(Accent, LogicalToDeviceUnits(2))) e.Graphics.DrawRoundedRectangle(pen, box, new Size(round, round));
+        bool left = TextAlign == ContentAlignment.MiddleLeft;
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Enabled ? ForeColor : ScribeLook.Mix(back, ForeColor, 40),
+            (left ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
+
+/// <summary>Two buttons that share the width.</summary>
+internal sealed class ButtonPair : Panel
+{
+    private readonly Control _first, _second;
+
+    public ButtonPair(Control first, Control second)
+    {
+        (_first, _second) = (first, second);
+        Height = 36;
+        Margin = new(0, 0, 0, 8);
+        TabStop = false;
+        Controls.AddRange([first, second]);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (_first is null) return;
+        int gap = LogicalToDeviceUnits(8), width = (Width - gap) / 2;
+        _first.SetBounds(0, 0, width, Height);
+        _second.SetBounds(width + gap, 0, Width - width - gap, Height);
+    }
+}
+
+/// <summary>The right panel: scrolling settings and, always in view below them, the main action.</summary>
+internal sealed class SettingsPanel : Panel
+{
+    private readonly Control _body, _cancel, _main;
+    private ScribeLook _look = new(true);
+
+    public SettingsPanel(Control body, Control cancel, Control main)
+    {
+        (_body, _cancel, _main) = (body, cancel, main);
+        Name = "ScribePanel";
+        ResizeRedraw = true;
+        body.Dock = DockStyle.None;
+        Controls.AddRange([body, cancel, main]);
+        cancel.VisibleChanged += (_, _) => PerformLayout();
+    }
+
+    public void ApplyTheme(ScribeLook look) { _look = look; BackColor = _body.BackColor = look.Tokens.Panel; Invalidate(); }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (_body is null) return;
+        int Px(int value) => LogicalToDeviceUnits(value);
+        int side = Px(16), width = Width - 2 * side, y = Height - Px(16) - Px(48);
+        _main.SetBounds(side, y, width, Px(48));
+        // Cancel appears above, so a double click on the main action cannot hit it.
+        if (_cancel.Visible) { y -= Px(8 + 36); _cancel.SetBounds(side, y, width, Px(36)); }
+        _body.SetBounds(side, Px(20), width, Math.Max(0, y - Px(12) - Px(20)));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var edge = new Pen(_look.Tokens.Border);
+        e.Graphics.DrawLine(edge, 0, 0, 0, Height);
     }
 }
 
