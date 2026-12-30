@@ -85,6 +85,7 @@ Přibude pět druhů poznámek: obrázek, soubor, odkaz, tabulka a rámeček. V�
 | Položka | Kam | Proč |
 |---|---|---|
 | Skica: pero, zvýrazňovač, guma, čtyři barvy, tři tloušťky ([maketa](design/memoir-040/5-skica-svetlo.png)) | **0.4.1** | Samostatné kreslicí plátno s vlastní historií. Bez ní bude 0.4.0 hotová dřív a menší. |
+| Širší nástroje kreslení a více zvýrazňovačů (nápad Radima z 30. 12. 2026) | **0.4.2**, po skice | Naváže na kreslicí plátno z 0.4.1. Konkrétní nástroje se vyberou, až na to přijde řada. |
 | SVG jako obrázek | **0.4.1**, nejdřív po Mastermindu 0.9.0 | Ten přinese bezpečné čtení SVG. Do té doby jde SVG vložit jako soubor. |
 | Odkaz na jinou stránku Memoiru, pojmenovaný odkaz uvnitř textu | **0.5.0** | Patří k interním a zpětným odkazům. |
 | Pravý inspektor | nápady | Nahradila ho plovoucí lišta. |
