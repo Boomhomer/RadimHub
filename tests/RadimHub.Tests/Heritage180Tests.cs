@@ -126,6 +126,15 @@ internal static partial class ArchivistTests
                         if (_screenshots != null) { Pictures180(session); Capture(session.Shell, $"her18-{(wanted ? "hledam" : "katalog")}-{look}-{size.Width}-{theme}".ToLowerInvariant()); }
                     }
 
+        // The arrows change the size as the mouse does.
+        int before = gallery.Percent;
+        slider.Focus();
+        foreach (var (key, percent) in new[] { (Keys.Right, before + slider.SmallChange), (Keys.Left, before) })
+        {
+            SendMessage(slider.Handle, 0x100, (nint)key, 0); SendMessage(slider.Handle, 0x101, (nint)key, 0); Application.DoEvents();
+            Check(slider.Value == percent && gallery.Percent == percent, $"{key}: the slider {slider.Value}, the cards {gallery.Percent}");
+        }
+
         // Turned to the back: the pill and the label say so.
         session.Shell.Size = new(1480, 940); view.Navigate(false); view.Ask(new()); session.Settle(); gallery.Look = CardLook.Cards;
         gallery.AutoScrollPosition = Point.Empty; Application.DoEvents();

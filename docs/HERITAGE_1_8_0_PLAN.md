@@ -77,3 +77,9 @@ Kontrola na Windows 30. 12. 2026 (100 %, izolovaný profil, vymyšlený katalog 
 - Drobnost k rozhodnutí: když se první štítek do sloupce nebo na kartu nevejde, je vidět jen „+N“ bez názvu.
 
 Zbývá na skutečné obrazovce: záhlaví Seznamu bez blikání při posunu kolečkem i posuvníkem, plynulost posunu Karet a Lístků a nápovědy u ikon. Neověřeno: skutečné měřítko Windows 150 % a vysoký kontrast, protože by bylo potřeba změnit nastavení Windows.
+
+Úpravy po kontrole na Windows (cloud):
+
+- Posuvník velikosti: Heritage po stisku klávesy hodnotu dorovná sám. Společný `FluentSlider` se nemění, stejná příčina se může týkat i dalších modulů a její oprava potřebuje samostatný souhlas. Chyba se pod Wine neprojeví, opravu je proto nutné ověřit na Windows (HER-18-B má nový krok se šipkami).
+- Když se první štítek nevejde, zobrazí se zkrácený a za ním „+N“.
+- V cloudu znovu prošly HER-18-B, HER-18-C, HER-12-REVIEW-FIX galerie při 100 % a HER-UX-04.

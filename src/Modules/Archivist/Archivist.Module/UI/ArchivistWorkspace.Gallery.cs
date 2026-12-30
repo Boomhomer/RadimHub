@@ -130,7 +130,10 @@ internal sealed partial class ArchivistWorkspace
         _filters.Asked += Ask; _chips.Asked += Ask;
         _chips.Emptied += () => _gallery.Focus();
         _sort.SelectedIndexChanged += (_, _) => { if (!_settling) { Remember(); Ask(_query with { Sort = Sorts[_sort.SelectedIndex].Sort }); } };
-        _size.ValueChanged += (_, _) => { if (!_settling) { _gallery.Arrange(_size.Value, _gallery.AsList); ShowLook(); Remember(); } };
+        void Resize() { if (_settling || _closingGallery || _size.Value == _gallery.Percent) return; _gallery.Arrange(_size.Value, _gallery.AsList); ShowLook(); Remember(); }
+        _size.ValueChanged += (_, _) => Resize();
+        // The painted slider reads its value before Windows announces a move by a key, and the change is then never raised.
+        _size.KeyDown += (_, _) => BeginInvoke(Resize);
         _view.Changed += () => { if (_view.Selected == 1 != _gallery.AsList) { _gallery.Arrange(_gallery.Percent, _view.Selected == 1); ShowLook(); Remember(); } };
         _gallery.OrderAsked += order => { if (Collection == null) _sort.SelectedIndex = Array.FindIndex(Sorts, s => s.Sort == order); };
         _remember.Tick += (_, _) => SaveLook();
