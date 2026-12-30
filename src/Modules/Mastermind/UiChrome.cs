@@ -205,31 +205,35 @@ internal sealed class ToolActionButton : FluentButton
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (SystemInformation.HighContrast) { base.OnPaint(e); return; }
+        // Systémové tlačítko ikonu nekreslí, ve vysokém kontrastu by proto zůstalo prázdné.
+        bool contrast = SystemInformation.HighContrast;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Color parentBg = Parent?.BackColor ?? BackColor;
         g.Clear(parentBg);
         var tokens = ControlTokens.For(parentBg.GetBrightness() < .5f);
-        bool showFrame = active || Hovered || Pressed || (Focused && ShowFocusCues);
+        bool showFrame = contrast || active || Hovered || Pressed || (Focused && ShowFocusCues);
         if (showFrame)
         {
-            Color surface = !Enabled ? parentBg :
+            Color surface = contrast ? active && Enabled ? SystemColors.Highlight : parentBg :
+                !Enabled ? parentBg :
                 Pressed ? UiChrome.Blend(tokens.Raised, Accent, 32) :
                 active ? UiChrome.Blend(tokens.Raised, Accent, Hovered ? 28 : 18) :
                 UiChrome.Blend(tokens.Raised, Accent, 12);
-            Color edge = Focused && ShowFocusCues ? Accent :
+            Color edge = contrast ? Enabled ? tokens.Text : tokens.Muted :
+                Focused && ShowFocusCues ? Accent :
                 active ? Accent :
                 Hovered && Enabled ? UiChrome.Blend(tokens.Border, Accent, 60) : tokens.Border;
             var box = Rectangle.Inflate(ClientRectangle, -LogicalToDeviceUnits(1), -LogicalToDeviceUnits(2));
             int curve = Math.Min(LogicalToDeviceUnits(10), Math.Min(box.Width, box.Height));
             using var brush = new SolidBrush(surface);
             g.FillRoundedRectangle(brush, box, new Size(curve, curve));
-            using var pen = new Pen(edge, LogicalToDeviceUnits(Focused && ShowFocusCues ? 2 : 1));
+            using var pen = new Pen(edge, LogicalToDeviceUnits(Focused && ShowFocusCues || contrast && Hovered && Enabled ? 2 : 1));
             g.DrawRoundedRectangle(pen, box, new Size(curve, curve));
         }
 
-        Color ink = !Enabled ? UiChrome.Blend(parentBg, tokens.Muted, 55) :
+        Color ink = contrast ? !Enabled ? tokens.Muted : active ? SystemColors.HighlightText : tokens.Text :
+            !Enabled ? UiChrome.Blend(parentBg, tokens.Muted, 55) :
             active ? (parentBg.GetBrightness() < .5f ? Color.White : tokens.Text) : tokens.Text;
         bool showText = !compact && fullLabel.Length > 0;
         int iconSize = LogicalToDeviceUnits(16);
@@ -243,7 +247,7 @@ internal sealed class ToolActionButton : FluentButton
         if (Icon != UiIcon.None)
         {
             UiChrome.DrawIcon(g, Icon, new RectangleF(x, (Height - iconSize) / 2 + yOff, iconSize, iconSize),
-                active && Enabled ? Accent : ink, LogicalToDeviceUnits(15) / 10f);
+                active && Enabled && !contrast ? Accent : ink, LogicalToDeviceUnits(15) / 10f);
             x += iconSize + gap;
         }
         if (showText)
@@ -257,7 +261,7 @@ internal sealed class ToolActionButton : FluentButton
         {
             int cw = LogicalToDeviceUnits(8);
             UiChrome.DrawIcon(g, UiIcon.ChevronDown, new RectangleF(x + LogicalToDeviceUnits(2), (Height - cw) / 2f + yOff, cw, cw),
-                Enabled ? tokens.Muted : ink, 1.3f);
+                Enabled && !contrast ? tokens.Muted : ink, 1.3f);
         }
     }
 }
