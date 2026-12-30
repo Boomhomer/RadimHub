@@ -71,154 +71,59 @@ internal static class UiChrome
         }
     }
 
+    // Značky, které mají význam jen v Mastermindu. Ostatní kresby drží společný katalog ikon.
+    private const string TopicData = "M2.5 5h6A1.5 1.5 0 0 1 10 6.5v3A1.5 1.5 0 0 1 8.5 11h-6A1.5 1.5 0 0 1 1 9.5v-3A1.5 1.5 0 0 1 2.5 5zM13 6v4M11 8h4";
+    private const string SubtopicData = "M2.5 2.5h5a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1zM4 5.5V11a1 1 0 0 0 1 1h2.5M12 9.5v5M9.5 12h5";
+    private const string RelationData = "M1.5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M4.4 11.4C6 7 8.6 4.8 12 4.3M10 2.6l2.2 1.7-1.6 2.2";
+    private const string StructureData = "M6 6.5h4v3H6zM10 8h2.5M12.5 4v8M12.5 4h2M12.5 12h2M6 8H3.5M3.5 4v8M3.5 4h-2M3.5 12h-2";
+    private const string MinimapData = "M3 2.5h10A1.5 1.5 0 0 1 14.5 4v8a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12V4A1.5 1.5 0 0 1 3 2.5zM7.5 7.5h4.5v4h-4.5z";
+
+    /// <summary>ID kresby ve společném katalogu, nebo null u vlastní značky Mastermindu.</summary>
+    internal static string? CatalogId(UiIcon icon) => icon switch
+    {
+        UiIcon.Sidebar => "ui-sidebar", UiIcon.File => "ui-file", UiIcon.Save => "ui-save",
+        UiIcon.Undo => "ui-undo", UiIcon.Redo => "ui-redo", UiIcon.Theme => "ui-theme",
+        UiIcon.Search => "ui-search", UiIcon.Grid => "ui-grid", UiIcon.Focus => "ui-focus",
+        UiIcon.Inspector => "ui-inspector", UiIcon.Sheet => "ui-sheet",
+        UiIcon.ZoomOut => "ui-zoom-out", UiIcon.ZoomIn => "ui-zoom-in", UiIcon.Fit => "ui-fit",
+        UiIcon.Close => "ui-close", UiIcon.Swap => "ui-swap", UiIcon.Delete => "ui-delete",
+        UiIcon.OpenLink => "ui-open-link", UiIcon.Image => "ui-image", UiIcon.Plus => "ui-add",
+        UiIcon.ChevronUp => "ui-up", UiIcon.ChevronDown => "ui-down",
+        _ => null
+    };
+
+    /// <summary>Kresba značky, kterou společný katalog nemá.</summary>
+    internal static string? OwnData(UiIcon icon) => icon switch
+    {
+        UiIcon.AddTopic => TopicData, UiIcon.AddSubtopic => SubtopicData, UiIcon.Relation => RelationData,
+        UiIcon.Structure => StructureData, UiIcon.Minimap => MinimapData,
+        _ => null
+    };
+
+    /// <summary>Nakreslí ikonu na střed obdélníku. Tloušťka tahu je v bodech zařízení.</summary>
     public static void DrawIcon(Graphics g, UiIcon icon, RectangleF r, Color color, float strokeWidth = 1.5f)
     {
         if (icon == UiIcon.None || r.Width < 4 || r.Height < 4) return;
-        var state = g.Save();
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(color, strokeWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-        using var fill = new SolidBrush(color);
-        float x = r.X, y = r.Y, w = r.Width, h = r.Height, cx = x + w / 2f, cy = y + h / 2f;
-        float u = Math.Min(w, h) / 16f;
-        PointF P(float px, float py) => new(cx + (px - 8) * u, cy + (py - 8) * u);
-        RectangleF R(float px, float py, float pw, float ph) => new(cx + (px - 8) * u, cy + (py - 8) * u, pw * u, ph * u);
-
-        switch (icon)
+        float size = Math.Min(r.Width, r.Height), unit = size / 16f;
+        if (CatalogId(icon) is { } id)
         {
-            case UiIcon.Sidebar:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(1.5f, 2.5f, 13, 11)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
-                g.DrawLine(pen, P(5.8f, 2.5f), P(5.8f, 13.5f));
-                break;
-            case UiIcon.Inspector:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(1.5f, 2.5f, 13, 11)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
-                g.DrawLine(pen, P(10.2f, 2.5f), P(10.2f, 13.5f));
-                break;
-            case UiIcon.File:
-                g.DrawLines(pen, [P(3, 1.8f), P(9.8f, 1.8f), P(13, 5), P(13, 14.2f), P(3, 14.2f), P(3, 1.8f)]);
-                g.DrawLines(pen, [P(9.6f, 2), P(9.6f, 5.2f), P(12.8f, 5.2f)]);
-                break;
-            case UiIcon.Save:
-                g.DrawLines(pen, [P(2.2f, 2.2f), P(11.4f, 2.2f), P(13.8f, 4.6f), P(13.8f, 13.8f), P(2.2f, 13.8f), P(2.2f, 2.2f)]);
-                g.DrawRectangle(pen, R(5, 2.2f, 5.5f, 3.8f));
-                g.DrawRectangle(pen, R(4.5f, 9.2f, 7, 4.6f));
-                break;
-            case UiIcon.Undo:
-                g.DrawArc(pen, R(3, 5.5f, 10, 8), 270, 175);
-                g.DrawLines(pen, [P(5.8f, 3.2f), P(3, 5.6f), P(5.8f, 8.1f)]);
-                g.DrawLine(pen, P(3.4f, 5.6f), P(8.5f, 5.6f));
-                break;
-            case UiIcon.Redo:
-                g.DrawArc(pen, R(3, 5.5f, 10, 8), 95, 175);
-                g.DrawLines(pen, [P(10.2f, 3.2f), P(13, 5.6f), P(10.2f, 8.1f)]);
-                g.DrawLine(pen, P(7.5f, 5.6f), P(12.6f, 5.6f));
-                break;
-            case UiIcon.AddTopic:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(1.8f, 3.8f, 12.4f, 8.4f)), new Size(Math.Max(2, (int)(3 * u)), Math.Max(2, (int)(3 * u))));
-                g.DrawLine(pen, P(8, 5.8f), P(8, 10.2f));
-                g.DrawLine(pen, P(5.8f, 8), P(10.2f, 8));
-                break;
-            case UiIcon.AddSubtopic:
-                g.DrawEllipse(pen, R(1.8f, 6, 4, 4));
-                g.DrawLines(pen, [P(5.8f, 8), P(8.5f, 8), P(8.5f, 4.5f), P(11, 4.5f)]);
-                g.DrawLines(pen, [P(8.5f, 8), P(8.5f, 11.5f), P(11, 11.5f)]);
-                g.DrawEllipse(pen, R(11, 2.8f, 3.2f, 3.2f));
-                g.DrawLine(pen, P(12.6f, 9.8f), P(12.6f, 13.2f));
-                g.DrawLine(pen, P(10.9f, 11.5f), P(14.3f, 11.5f));
-                break;
-            case UiIcon.Relation:
-                g.DrawEllipse(pen, R(1.8f, 9.8f, 3.6f, 3.6f));
-                g.DrawEllipse(pen, R(10.6f, 2.6f, 3.6f, 3.6f));
-                using (var dash = new Pen(color, strokeWidth) { DashStyle = DashStyle.Dash, StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawBezier(dash, P(4.8f, 10.2f), P(5.5f, 4.2f), P(8.5f, 4.2f), P(11, 5.2f));
-                break;
-            case UiIcon.Structure:
-                g.FillEllipse(fill, R(6.4f, 2, 3.2f, 3.2f));
-                g.DrawLines(pen, [P(8, 5.2f), P(8, 8.2f)]);
-                g.DrawLines(pen, [P(3.2f, 11), P(3.2f, 8.2f), P(12.8f, 8.2f), P(12.8f, 11)]);
-                g.FillEllipse(fill, R(1.8f, 11, 2.8f, 2.8f));
-                g.FillEllipse(fill, R(6.6f, 11, 2.8f, 2.8f));
-                g.FillEllipse(fill, R(11.4f, 11, 2.8f, 2.8f));
-                break;
-            case UiIcon.Theme:
-                g.DrawEllipse(pen, R(2, 2, 12, 12));
-                g.FillEllipse(fill, R(5.2f, 5, 2.2f, 2.2f));
-                g.FillEllipse(fill, R(9.2f, 5, 2.2f, 2.2f));
-                g.FillEllipse(fill, R(5.2f, 9.2f, 2.2f, 2.2f));
-                break;
-            case UiIcon.Search:
-                g.DrawEllipse(pen, R(2.2f, 2.2f, 8.6f, 8.6f));
-                g.DrawLine(pen, P(9.8f, 9.8f), P(13.8f, 13.8f));
-                break;
-            case UiIcon.Grid:
-                for (int gx = 0; gx < 3; gx++)
-                    for (int gy = 0; gy < 3; gy++)
-                        g.FillEllipse(fill, R(2.8f + gx * 4.4f, 2.8f + gy * 4.4f, 1.8f, 1.8f));
-                break;
-            case UiIcon.Focus:
-                g.DrawLines(pen, [P(2.2f, 5.8f), P(2.2f, 2.2f), P(5.8f, 2.2f)]);
-                g.DrawLines(pen, [P(10.2f, 2.2f), P(13.8f, 2.2f), P(13.8f, 5.8f)]);
-                g.DrawLines(pen, [P(13.8f, 10.2f), P(13.8f, 13.8f), P(10.2f, 13.8f)]);
-                g.DrawLines(pen, [P(5.8f, 13.8f), P(2.2f, 13.8f), P(2.2f, 10.2f)]);
-                break;
-            case UiIcon.Sheet:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(2, 3, 12, 10)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
-                g.DrawLine(pen, P(2, 10), P(14, 10));
-                g.DrawLine(pen, P(7, 10), P(7, 13));
-                break;
-            case UiIcon.ZoomOut:
-                g.DrawLine(pen, P(3.5f, 8), P(12.5f, 8));
-                break;
-            case UiIcon.ZoomIn:
-            case UiIcon.Plus:
-                g.DrawLine(pen, P(3.5f, 8), P(12.5f, 8));
-                g.DrawLine(pen, P(8, 3.5f), P(8, 12.5f));
-                break;
-            case UiIcon.Fit:
-                g.DrawLines(pen, [P(2.5f, 5.5f), P(2.5f, 2.5f), P(5.5f, 2.5f)]);
-                g.DrawLines(pen, [P(10.5f, 2.5f), P(13.5f, 2.5f), P(13.5f, 5.5f)]);
-                g.DrawLines(pen, [P(13.5f, 10.5f), P(13.5f, 13.5f), P(10.5f, 13.5f)]);
-                g.DrawLines(pen, [P(5.5f, 13.5f), P(2.5f, 13.5f), P(2.5f, 10.5f)]);
-                g.DrawRectangle(pen, R(5.8f, 5.8f, 4.4f, 4.4f));
-                break;
-            case UiIcon.Minimap:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(1.8f, 2.6f, 12.4f, 10.8f)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
-                g.FillRectangle(fill, R(3.6f, 4.8f, 2.6f, 1.8f));
-                g.FillRectangle(fill, R(3.6f, 8.8f, 2.2f, 1.6f));
-                g.DrawRectangle(pen, R(7.4f, 5.6f, 5.2f, 5.8f));
-                break;
-            case UiIcon.Close:
-                g.DrawLine(pen, P(4, 4), P(12, 12));
-                g.DrawLine(pen, P(12, 4), P(4, 12));
-                break;
-            case UiIcon.Swap:
-                g.DrawLine(pen, P(2.5f, 5.5f), P(13, 5.5f));
-                g.DrawLines(pen, [P(10.5f, 3.2f), P(13.2f, 5.5f), P(10.5f, 7.8f)]);
-                g.DrawLine(pen, P(13.5f, 10.5f), P(3, 10.5f));
-                g.DrawLines(pen, [P(5.5f, 8.2f), P(2.8f, 10.5f), P(5.5f, 12.8f)]);
-                break;
-            case UiIcon.Delete:
-                g.DrawLine(pen, P(2.8f, 4.2f), P(13.2f, 4.2f));
-                g.DrawLine(pen, P(6, 2.5f), P(10, 2.5f));
-                g.DrawLines(pen, [P(4.2f, 4.2f), P(5, 13.5f), P(11, 13.5f), P(11.8f, 4.2f)]);
-                break;
-            case UiIcon.OpenLink:
-                g.DrawLines(pen, [P(8.5f, 2.5f), P(13.5f, 2.5f), P(13.5f, 7.5f)]);
-                g.DrawLine(pen, P(7.5f, 8.5f), P(13.2f, 2.8f));
-                g.DrawLines(pen, [P(11.5f, 10), P(11.5f, 13.5f), P(2.5f, 13.5f), P(2.5f, 4.5f), P(6, 4.5f)]);
-                break;
-            case UiIcon.Image:
-                g.DrawRoundedRectangle(pen, Rectangle.Round(R(2, 2.8f, 12, 10.4f)), new Size(Math.Max(2, (int)(2 * u)), Math.Max(2, (int)(2 * u))));
-                g.FillEllipse(fill, R(4.5f, 5, 2, 2));
-                g.DrawLines(pen, [P(2.8f, 12), P(6.5f, 8.2f), P(9, 10.5f), P(11.2f, 8.4f), P(13.5f, 11.8f)]);
-                break;
-            case UiIcon.ChevronUp:
-                g.DrawLines(pen, [P(4, 10), P(8, 6), P(12, 10)]);
-                break;
-            case UiIcon.ChevronDown:
-                g.DrawLines(pen, [P(4, 6), P(8, 10), P(12, 6)]);
-                break;
+            // Ikony ovládání mají jedinou barvu, podklad ani motiv se neuplatní.
+            CatalogIconRenderer.Draw(g, id, r, new(color, Color.Transparent, false) { Stroke = strokeWidth / unit });
+            return;
         }
-        g.Restore(state);
+        if (OwnData(icon) is not { } data) return;
+        var state = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            using var path = CatalogIconRenderer.CreatePath(data);
+            using var place = new Matrix(unit, 0, 0, unit, r.X + (r.Width - size) / 2f, r.Y + (r.Height - size) / 2f);
+            path.Transform(place);
+            using var pen = new Pen(color, strokeWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawPath(pen, path);
+        }
+        finally { g.Restore(state); }
     }
 }
 
@@ -320,7 +225,7 @@ internal sealed class ToolActionButton : FluentButton
         Color ink = !Enabled ? UiChrome.Blend(parentBg, tokens.Muted, 55) :
             active ? (parentBg.GetBrightness() < .5f ? Color.White : tokens.Text) : tokens.Text;
         bool showText = !compact && fullLabel.Length > 0;
-        int iconSize = LogicalToDeviceUnits(15);
+        int iconSize = LogicalToDeviceUnits(16);
         int dropW = DropDown ? LogicalToDeviceUnits(10) : 0;
         int textW = showText ? TextRenderer.MeasureText(fullLabel, Font).Width : 0;
         int gap = showText && Icon != UiIcon.None ? LogicalToDeviceUnits(5) : 0;
@@ -330,7 +235,7 @@ internal sealed class ToolActionButton : FluentButton
 
         if (Icon != UiIcon.None)
         {
-            UiChrome.DrawIcon(g, Icon, new RectangleF(x, (Height - iconSize) / 2f + yOff, iconSize, iconSize),
+            UiChrome.DrawIcon(g, Icon, new RectangleF(x, (Height - iconSize) / 2 + yOff, iconSize, iconSize),
                 active && Enabled ? Accent : ink, LogicalToDeviceUnits(15) / 10f);
             x += iconSize + gap;
         }
