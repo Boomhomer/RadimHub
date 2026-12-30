@@ -214,7 +214,7 @@ internal static partial class ArchivistTests
             // The look survives the restart, also when the window is closed right after the change.
             Find<FluentSlider>(view, "ArchivistCardSize").Value = 125; Check(gallery.Percent == 125, "card size");
             Find<FluentComboBox>(view, "ArchivistSort").SelectedIndex = 2;
-            Find<FluentButton>(view, "ArchivistAsList").PerformClick(); Check(gallery is { AsList: true, Columns: 1 } && !Find<FluentSlider>(view, "ArchivistCardSize").Enabled, "list");
+            Find<SideSwitch>(view, "ArchivistViewSwitch").Select(1, true); Check(gallery is { AsList: true, Columns: 1 } && !Find<FluentSlider>(view, "ArchivistCardSize").Enabled, "list");
             if (_screenshots != null) { Answered(session); Capture(session.Shell, "ar05a-list-dark"); }
         }
         using (var session = new Session(env))

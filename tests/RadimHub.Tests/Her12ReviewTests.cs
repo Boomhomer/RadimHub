@@ -91,6 +91,9 @@ internal static partial class ArchivistTests
                             size.Value = percent;
                             Application.DoEvents();
                             string state = $"{place} {percent} % {window} ×{scale} {theme}";
+                            gallery.Look = CardLook.Slips;
+                            checkedCards += GalleryCards(view, gallery, state + " lístky", scale);
+                            gallery.Look = CardLook.Cards;
                             checkedCards += GalleryCards(view, gallery, state, scale);
                             if (place != "kolekce") SelectionBar(view, state);
                             if (_screenshots != null && percent == 100 && window == "1280" && scale is 1f or 2f) Capture(session.Shell, $"her12-review-{place}-{scale * 100:0}-{theme.ToString().ToLowerInvariant()}");
@@ -119,37 +122,38 @@ internal static partial class ArchivistTests
             bool whole = parts.Card.Bottom <= gallery.ClientSize.Height;
             var item = gallery[i].Item;
             string at = $"{item.Id} at {state}";
-            var named = new (string Name, Rectangle Box)[]
+            // HER-18: the picture with its marks is on the mat, everything written is inside the body.
+            var written = Written(parts);
+            foreach (var (name, box) in written)
             {
-                ("header", parts.WantedHeader), ("band", parts.Band), ("id", parts.Id), ("flip", parts.Flip), ("tick", parts.Tick), ("title", parts.Title),
-                ("info", parts.Info), ("stamp", parts.Stamp), ("tags", parts.Tags), ("source", parts.Source), ("note", parts.Note), ("acquire", parts.Acquire)
-            }.Where(p => !p.Box.IsEmpty).ToArray();
-            foreach (var (name, box) in named)
-            {
-                Check(parts.Inner.Contains(box), $"{name} {box} is outside the padding {parts.Inner} of {at}");
-                foreach (var (other, second) in named) Check(name == other || !box.IntersectsWith(second), $"{name} {box} overlaps {other} {second} of {at}");
+                Check(parts.Body.Contains(box), $"{name} {box} is outside the text {parts.Body} of {at}");
+                foreach (var (other, second) in written) Check(name == other || !box.IntersectsWith(second), $"{name} {box} overlaps {other} {second} of {at}");
             }
-            Check(parts.Inner.Left - parts.Card.Left >= 10 * scale && parts.Card.Bottom - parts.Inner.Bottom >= 10 * scale, $"too little padding of {at}: {parts.Inner} in {parts.Card}");
-            using (var bold = new Font(gallery.Font, FontStyle.Bold)) Check(Fits(CatalogText.OneLine(item.Id, 60), bold, parts.Id, false), $"the ID does not fit {parts.Id} of {at}");
-            Check(GalleryView.OwnTitle(item).Length == 0 == parts.Title.IsEmpty, $"a line for an empty title, or none for a title, of {at}");
-            if (parts.Title.IsEmpty) Check(parts.Info.Top <= parts.Id.Bottom + (int)(10 * scale), $"an empty title keeps its line in {at}");
+            foreach (var box in new[] { parts.Band, parts.Tick, parts.Stamp, parts.Side }.Where(b => !b.IsEmpty)) Check(parts.Mat.Contains(box), $"{box} is outside the mat {parts.Mat} of {at}");
+            Check(!parts.Stamp.IntersectsWith(parts.Tick) && !parts.Stamp.IntersectsWith(parts.Side) && !parts.Mat.IntersectsWith(parts.Body) && parts.Card.Contains(parts.Mat), $"marks over each other in {at}");
+            Check(parts.Card.Right - parts.Body.Right >= 10 * scale && parts.Card.Bottom - parts.Body.Bottom >= 10 * scale && parts.Body.Left - (gallery.Look == CardLook.Slips ? parts.Mat.Right : parts.Card.Left) >= 10 * scale, $"too little padding of {at}: {parts.Body} in {parts.Card}");
+            using (var bold = new Font(gallery.Font.FontFamily, gallery.Font.SizeInPoints * 1.12f, FontStyle.Bold)) Check(Fits(CardText.Title(item), bold, parts.Title, false), $"the name does not fit {parts.Title} of {at}");
             count++;
             if (!whole) continue;
-            // The surface of the card, read in its left padding next to the tags.
-            Color surface = bitmap.GetPixel(parts.Card.Left + (int)(7 * scale), parts.Tags.Top + 1);
-            int last = named.Max(p => p.Box.Bottom);
-            Empty(bitmap, Rectangle.FromLTRB(parts.Inner.Left, last + 1, parts.Inner.Right, parts.Card.Bottom - (int)(8 * scale)), surface, "below the content of " + at);
-            Empty(bitmap, Rectangle.FromLTRB(parts.Inner.Left, parts.Info.Bottom + 1, parts.Inner.Right, parts.Tags.Top - 1), surface, "between the text and the tags of " + at);
-            Check(Inked(bitmap, parts.Id, surface), "the ID is not drawn in " + at);
-            if (GalleryView.Info(item).Length > 0) Check(Inked(bitmap, parts.Info, surface), "the description is not drawn in " + at);
-            if (!parts.Title.IsEmpty) Check(Inked(bitmap, parts.Title, surface), "the title is not drawn in " + at);
-            if (item.Tags.Any()) Check(Inked(bitmap, parts.Tags, surface), "the tags are not drawn in " + at);
+            // The surface of the card, read in the left padding of the text.
+            Color surface = bitmap.GetPixel(parts.Body.Left - (int)(7 * scale), parts.Body.Top + 1);
+            Empty(bitmap, Rectangle.FromLTRB(parts.Body.Left, parts.Body.Bottom + 1, parts.Body.Right, parts.Card.Bottom - (int)(8 * scale)), surface, "below the content of " + at);
+            foreach (var (name, box) in written.Where(w => w.Name != "line" || CardText.Towns(item).Length > 0)) Check(Inked(bitmap, box, surface), $"{name} is not drawn in {at}");
             drawn++;
         }
         Check(count > 0, "no card is seen at " + state);
         _drawnCards += drawn;
         return count;
     }
+
+    private static (string Name, Rectangle Box)[] Written(GalleryView.CardParts parts) =>
+    [
+        .. new (string Name, Rectangle Box)[]
+        {
+            ("title", parts.Title), ("corner", parts.Corner), ("line", parts.Line), ("tags", parts.Tags), ("kind", parts.Kind), ("flip", parts.Flip), ("sent", parts.Sent),
+            ("pin", parts.Pin), ("id", parts.Id), ("source", parts.Source), ("note", parts.Note), ("acquire", parts.Acquire)
+        }.Concat(parts.Rows.Select((r, i) => ($"field {i}", r))).Where(p => !p.Item2.IsEmpty)
+    ];
 
     private static int _drawnCards;
 

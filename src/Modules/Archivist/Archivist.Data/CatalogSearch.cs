@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace RadimHub.Archivist;
 
-public enum CatalogSort { Id, NewestFirst, OldestFirst }
+public enum CatalogSort { Id, NewestFirst, OldestFirst, IdDown, Title, TitleDown, City, CityDown, Period, PeriodDown }
 
 /// <summary>
 /// What the catalogue knows about the images of a record. None of it speaks about the files as they are today: nobody looks
@@ -256,6 +256,22 @@ public sealed class CatalogSearch
         return raw.Length == 4 && raw.All(char.IsAsciiDigit) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int year) ? year : null;
     }
 
+    private static readonly StringComparer CzechOrder = StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), ignoreCase: true);
+
+    /// <summary>The first year written in the text, also in „kolem 1925“ or „1900–1918“.</summary>
+    public static int? FirstYear(string text)
+    {
+        for (int i = 0, run = 0; i <= text.Length; i++)
+        {
+            if (i < text.Length && char.IsAsciiDigit(text[i])) { run++; continue; }
+            if (run == 4 && int.Parse(text.AsSpan(i - 4, 4), NumberStyles.None, CultureInfo.InvariantCulture) is var year and >= 1000) return year;
+            run = 0;
+        }
+        return null;
+    }
+
+    private static int PeriodRank(CatalogItem item) => item.Text("category") switch { "pre1945" => 0, "communist" => 1, "post1989" => 2, _ => int.MaxValue };
+
     /// <summary>Case and diacritics do not matter in a search: lower case without combining marks, as in 1.7.0.</summary>
     public static string Fold(string text)
     {
@@ -291,8 +307,30 @@ public sealed class CatalogSearch
         {
             CatalogSort.NewestFirst => [.. found.OrderByDescending(e => e.Created).ThenBy(e => e.Number).ThenBy(e => e.Order)],
             CatalogSort.OldestFirst => [.. found.OrderBy(e => e.Created).ThenBy(e => e.Number).ThenBy(e => e.Order)],
+            CatalogSort.IdDown => [.. found.OrderByDescending(e => e.Number).ThenBy(e => e.Order)],
+            CatalogSort.Title or CatalogSort.TitleDown => ByText(TitleOf, query.Sort == CatalogSort.TitleDown),
+            CatalogSort.City or CatalogSort.CityDown => ByText(e => e.CityLabel, query.Sort == CatalogSort.CityDown),
+            CatalogSort.Period or CatalogSort.PeriodDown => ByPeriod(query.Sort == CatalogSort.PeriodDown),
             _ => [.. found.OrderBy(e => e.Number).ThenBy(e => e.Order)]
         };
+
+        // A title that only repeats the ID is no title, as on the cards.
+        static string TitleOf(CatalogEntry e) => LegacyContract.Trim(e.Item.Title) is var title && title.Equals(e.Id, StringComparison.OrdinalIgnoreCase) ? "" : title;
+
+        // HER-18: a missing value is last in both directions, so turning the order never starts with empty rows.
+        CatalogEntry[] ByText(Func<CatalogEntry, string> of, bool down)
+        {
+            var filled = found.OrderBy(e => of(e).Length == 0);
+            return [.. (down ? filled.ThenByDescending(of, CzechOrder) : filled.ThenBy(of, CzechOrder)).ThenBy(e => e.Number).ThenBy(e => e.Order)];
+        }
+
+        // Years first; a record with a period only cannot be put between them and follows, in the order of the periods.
+        CatalogEntry[] ByPeriod(bool down)
+        {
+            var known = found.OrderBy(e => FirstYear(e.Item.Text("year")) != null ? 0 : PeriodRank(e.Item) != int.MaxValue ? 1 : 2);
+            Func<CatalogEntry, int> of = e => FirstYear(e.Item.Text("year")) ?? PeriodRank(e.Item);
+            return [.. (down ? known.ThenByDescending(of) : known.ThenBy(of)).ThenBy(e => e.Number).ThenBy(e => e.Order)];
+        }
 
         bool Matches(CatalogEntry e) =>
             (query.Type == null || TypeOf(e.Item) == query.Type)

@@ -6,8 +6,11 @@ using RadimHub.Storage;
 
 namespace RadimHub.Archivist;
 
+/// <summary>HER-18: the look of one record outside the list: the picture with a caption, or an index card with named fields.</summary>
+public enum CardLook { Cards, Slips }
+
 /// <param name="CardPercent">80 to 140.</param>
-public sealed record GalleryPreferences(int CardPercent, CatalogSort Sort, bool AsList)
+public sealed record GalleryPreferences(int CardPercent, CatalogSort Sort, bool AsList, CardLook Look = CardLook.Cards)
 {
     public static readonly GalleryPreferences Default = new(100, CatalogSort.Id, false);
     public const int SmallestCard = 80, LargestCard = 140;
@@ -18,13 +21,14 @@ public sealed record GalleryPreferences(int CardPercent, CatalogSort Sort, bool 
         var sort = StrictJson.Text(gallery?["sort"]) is { } text && Enum.TryParse(text, out CatalogSort known) && Enum.IsDefined(known) ? known : CatalogSort.Id;
         int percent = StrictJson.Kind(gallery?["cardPercent"]) == JsonValueKind.Number && int.TryParse(gallery!["cardPercent"]!.ToJsonString(), NumberStyles.None, CultureInfo.InvariantCulture, out int size)
             ? Math.Clamp(size, SmallestCard, LargestCard) : 100;
-        return new(percent, sort, StrictJson.Kind(gallery?["list"]) == JsonValueKind.True);
+        var look = StrictJson.Text(gallery?["look"]) is { } name && Enum.TryParse(name, out CardLook chosen) && Enum.IsDefined(chosen) ? chosen : CardLook.Cards;
+        return new(percent, sort, StrictJson.Kind(gallery?["list"]) == JsonValueKind.True, look);
     }
 
     internal void Write(JsonObject note)
     {
         if (note["gallery"] is not JsonObject gallery) note["gallery"] = gallery = [];
-        gallery["cardPercent"] = CardPercent; gallery["sort"] = Sort.ToString(); gallery["list"] = AsList;
+        gallery["cardPercent"] = CardPercent; gallery["sort"] = Sort.ToString(); gallery["list"] = AsList; gallery["look"] = Look.ToString();
     }
 }
 
