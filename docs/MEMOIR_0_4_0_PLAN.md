@@ -1,79 +1,194 @@
-# Memoir 0.4.0 — Rich Content & Media (MEM-RC)
+# Memoir 0.4.0: obrázky, soubory, odkazy, tabulky a rámečky
 
-> **Přečíslováno 26. 12. 2026:** původně plán 0.3.0. Verzi 0.3.0 dostal chytřejší checklist, výběr více poznámek a zoom nástěnky ([ROADMAP](ROADMAP.md)). Obsah plánu se nemění.
+**Stav: návrh ke schválení, 30. 12. 2026. Nic není naprogramované.** Rozsah, testy, akceptaci a změnu společných částí schvaluje Radim. Dokument nahrazuje hrubý směr MEM-RC z 25. 12. 2026; co se z něj nevešlo, je v části [Co jde jinam](#co-jde-jinam).
 
-**Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** produktový směr a implementační návrh připraveny 25. 12. 2026; implementace nezahájena.  
-**Základ:** vydaný Memoir 0.3.0 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
-**Navržená větev:** `feature/memoir-rich-content`; pouze existující pracovní kořen.  
-**Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
+**Základ:** vydaný Memoir 0.3.0 ([plán](MEMOIR_0_3_0_PLAN.md)). Návrh vychází ze čtení kódu v `main` 6a8c55d, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření.
 
-Cílový rozsah 0.4.0 (MEM-RC): obrázky, přílohy, tabulky, odkazy, informační bloky a jednoduché skici. Dokumentace není souhlasem se zahájením implementace, změnou obchodních priorit ani vydáním. Technický návrh, rozpočet, funkční akceptaci a případné volitelné položky potvrdit před zahájením.
+## P1. Záměr
 
+- Do poznámky vložím snímek obrazovky, fotku nebo výkres stejně snadno jako text.
+- K tématu si uložím nabídku v PDF nebo návod a najdu je tam i za rok, i když původní soubor smažu.
+- Ceny, míry a porovnání si zapíšu do tabulky, ne do textu s mezerami.
+- Důležitá věta na stránce je vidět na první pohled.
+- O nic z toho nepřijdu při zálohování a obnově.
 
-## 1. Záměr
+Jeden uživatel, Windows 11. Počítá se s desítkami až stovkami obrázků a souborů celkem, ne s tisíci.
 
-Rozšířit textové stránky a nástěnky o skutečně editovatelný multimediální obsah. Náročnost 7/10. Zachovat stabilní ID, jeden MemoirSession, oba režimy, Undo/Redo, Domů, offline provoz a Backup V2. Nezaměnit zobrazení souboru za jeho bezpečné spravované uložení.
+## P2. Makety
 
-## 2. MEM-RC-01 — Obrázky a vektorová grafika
+Určují rozložení a texty, obsah je vymyšlený. HTML se stejným názvem leží vedle a obsahuje přesné rozměry a barvy.
 
-- Drag & drop z Průzkumníku, vložení ze schránky a výběr souboru. Podporované formáty vyjmenovat po auditu dekodérů (min. PNG/JPEG, statické SVG v bezpečné podmnožině). Vždy náhled, potvrzení a možnost zrušit bez změny. Evidovat originální bajty spravované kopie a odvozenou miniaturu odděleně; miniatura není originál.
-- Blok obrázku: popis, změna velikosti s uzamčeným poměrem stran, fit, zvětšený náhled, kopie/přesun; volitelná ruční rotace pouze pokud je ve schváleném rozsahu. Na nástěnce polohovat, na stránce v pořadí. Neplnit RTF surovými megabajty ani nevytvářet druhý renderer pro náhled bez potřeby.
-- [RadimNexus Design Kit](RADIMNEXUS_DESIGN_KIT.md): společné palety; ikony pro informační bloky, nástroje a označení dodá [společný katalog ikon](ICON_CATALOG_PLAN.md), který musí být hotový dřív (bloky IK-A a IK-B). Vlastní SVG je uživatelský zdroj Memoiru; použít ověřenou statickou subset a případnou sdílenou validaci z Mastermind 0.9.0, pokud již existuje a skutečně vyhovuje. Bez skriptů, externích entit/zdrojů, URL načítání, aktivního HTML a neomezeného XML. Pokud vektorový backend není připraven, rozhodnout před implementací o bezpečném omezení, ne prohlásit rastrový převod za vektorový.
-- Limity před alokací/dekódováním: vstupní velikost, rozměry, pixel count, počet prostředků a součet velikostí; konkrétní hranice vycházejí ze stávajících kontraktů a malého prototypu. Zobrazit jasnou chybu, ne tiše zmenšit originál.
-
-## 3. MEM-RC-02 — Přílohy a odkazy
-
-- Vložená spravovaná kopie souboru (název, typ, velikost, SHA-256, popis), samostatná akce Uložit kopii / Otevřít po souhlasu uživatele. U externí reference jasně označit, že původní soubor může zmizet a jeho bajty nejsou v záloze. Externí soubory automaticky nepřesouvat, nemaž, nespouštěj; cesta ani obsah nejsou příkaz.
-- Deduplikace podle plného SHA-256 pouze v úložišti Memoiru. Změna názvu nemění identitu obsahu; mazání bloku nesmí zničit jinou referenci nebo připnutý/obnovený objekt. Správa orphanů nedestruktivně a až po prokázání nepoužívání.
-- Webový odkaz jako bezpečný uživatelský text a explicitní otevření HTTP(S); žádné automatické stahování náhledů, autentizovaných stránek či vzdálených prostředků. Kopírování/duplikace musí zachovat odkazy a spravované přílohy, případně správně přemapovat ID.
-- Domů: kompaktní miniatura nebo reprezentace přílohy a bezpečný přechod na stránku. Nevykreslovat celý dokument v kartě a nezaměňovat sticky note s druhou datovou kopií.
-
-## 4. MEM-RC-03 — Tabulky, callouty a skica
-
-- Jednoduchá editovatelná tabulka: přidat/odebrat řádek/sloupec, měnit text buněk, šířky a zarovnání; výběr, kopírování a vložení prostého tabulkového textu. Bez vzorců, slučování komplexních rozsahů, přepočtů a Excel enginu. Model řádků/buněk s bezpečnými limity, hledání v textu.
-- Barevné informační bloky (informace, tip, pozor, citace, rozhodnutí) jako formátovaný editovatelný blok s volitelnou sdílenou ikonou; rozpoznatelný i bez barvy. Galerie presetů, bez nadbytečných nových typů.
-- Jednoduché skicovací plátno uvnitř bloku: pero, zvýrazňovač, guma, barva, tloušťka, Undo/Redo, uložení v bezpečně validovaném modelu tahů. Přesná reprezentace a minimální nástrojová sada po prototypu; žádné OCR, tlaková kalibrace tabletu, CAD ani kompletní malovací aplikace.
-- Všechny nové bloky podporují běžné přesuny, kopie, pořadí a zachování obsahu v obou režimech. Hledání minimálně v popiscích, textu buněk a calloutů; neprohledávat binární přílohy.
-
-## 5. MEM-RC-04 — Datový kontrakt a Backup V2
-
-- V A ověřit skutečné limity MemoirTransfer, DocumentFile, Backup V2 payloadu a diskové obnovy; nerozšiřovat JSON o neomezený base64 obsah. Zvolit modulové spravované úložiště nebo kompaktní kontejner pouze podle doložené potřeby a limitů. Pokud více souborů, řešit kvóty, úplnost, revizi katalogu a binárních dat a obnovu v jedné transakci; nedopustit opakování problémů Mastermind 0.6.1 (sirotci, konfliktní migrace, kvóty, neúplné zálohy).
-- Stav poznámek a reference musí být atomicky konzistentní i při výpadku. Provenance/SHA a bezpečné importy; původní soubory nesmí být odstraněny při neúspěšné migraci. Limity stanovit s reálným vzorkem, neměnit globální bezpečnostní limity ani sdílené komponenty bez zvláštního souhlasu.
-- Skutečný publish + restore nového formátu, starší záloha 0.1/0.2 dle kontraktu, odmítnutí chybějícího/poškozeného prostředku ještě před obnovou, případný Merge se stabilními ID a bez osiřelých vazeb. Zachovat příslušnou politiku KeepLocal/UseIncoming nebo předem schválit bezpečnou alternativu, pokud ji nový model vyžaduje.
-- Dataset: 3 bloky, 8 stránek, 6 běžných obrázků (včetně bezpečného SVG), 3 malé přílohy, 2 tabulky, callouty/skica, jedna duplicitní příloha, jeden neplatný SVG a jeden vadný chybějící prostředek. Při selhání původní data nedotčená. Ověřit save/load, Undo, schránku, Domů a odezvu s 20 smíšenými bloky.
-
-| Checkpoint | Obsah |
+| Obrazovka | Snímek |
 |---|---|
-| A | audit 0.2, prototyp media storage, SVG/renderer, návrhy bloků |
-| B | MEM-RC-01/02 — obrázky, přílohy, odkazy a spravovaný životní cyklus |
-| C | MEM-RC-03 — tabulka, callout, skica |
-| D | MEM-RC-04 — formát, migrace, Backup V2, UI a kandidát |
+| 1. Stránka: obrázek s lištou, soubor, odkazy, rámeček | [png](design/memoir-040/1-stranka-svetlo.png) |
+| 2. Tabulka a rámečky | [png](design/memoir-040/2-tabulka-tma.png) |
+| 3. Nástěnka a přetažení souborů | [png](design/memoir-040/3-nastenka-tma.png) |
+| 4. Nabídka vkládání | [png](design/memoir-040/4-vkladani-svetlo.png) |
+| 5. Skica, navržená až pro 0.4.1 | [png](design/memoir-040/5-skica-svetlo.png) |
 
-Mimo rozsah: OCR, rozpoznávání rukopisu, přehrávač médií, univerzální SVG editor, Excel/PDF editor, cloud, OCR příloh, znalostní funkce 0.5.0.
+## P3. Rozsah
 
-## Definition of Done
+Přibude pět druhů poznámek: obrázek, soubor, odkaz, tabulka a rámeček. Všechny fungují na Stránce i Nástěnce a platí pro ně to, co pro dnešní poznámky: přesun, výběr, zarovnání, zoom, kopie na jinou stránku, připnutí na Domů, Zpět a Znovu.
 
-- [ ] Bezpečně vložené spravované obrázky/SVG/přílohy, externí odkazy jasně odlišené.
-- [ ] Tabulky, informační bloky a skici reálně použitelné v obou režimech.
-- [ ] Všechny binární reference úplné i po kopírování, restartu a Backup V2; staré zálohy čitelné, poškozené odmítnuty.
-- [ ] Vizuální ověření, cílená regrese a izolovaný kandidát.
+### 1. Obrázky
 
-## Práce, ochrana dat a vydání
+- **Vložení:** Ctrl+V, přetažení z Průzkumníku, nebo nabídka `/` a +. Víc obrázků najednou vytvoří víc poznámek, na nástěnce vedle sebe. Bez potvrzovacího okna, omyl vrátí Zpět.
+- **Ctrl+V při psaní:** je-li ve schránce text, vloží se text jako dnes. Je-li tam jen obrázek, vznikne pod textem poznámka s obrázkem.
+- **Formáty:** PNG, JPEG, WebP, AVIF, TIFF, BMP a GIF, z animace první snímek. Fotky HEIC z telefonu ověřit v bloku A; když to nepůjde, uloží se jako soubor.
+- **Ukládá se kopie, originál se nemění.** PNG a JPEG do 2560 bodů delší strany beze změny, větší a jiné formáty se převedou a zmenší na 2560 bodů. Kdo chce plný originál, vloží ho jako soubor.
+- **Stránka:** velikost Malý, Střední a Celá šířka. **Nástěnka:** volná velikost se stálým poměrem stran.
+- **Popisek** pod obrázkem se hledá. Dvojklik obrázek otevře zvětšený uvnitř aplikace. Lišta nabízí také otevření ve Windows a uložení kopie.
 
-- Před zahájením načíst aktuální AGENTS.md a report předchozí etapy, ověřit vzdálenou větev, Git status a souběžnou práci. Bez souhlasu další klon/worktree ani pull. Po schválení pracovat plynule po blocích, vždy sestavit, cíleně ověřit, dokumentovat a commit/push dle oprávnění.
-- Používat syntetické izolované profily, ne ostré poznámky. Při chybě zápisu zachovat poslední platná data a neuložené změny; nespouštět destruktivní testy nad produkčním profilem. U změny kontraktu zajistit bezpečnou migraci, skutečný round-trip záloh a odmítnutí nebezpečného downgrade zápisu.
-- Cílené ověření do 10 minut na implementační blok (bez buildu), závěrečné relevantní ověření navrženo do 15 minut bez buildu; přesný rozsah před zahájením schválit, případnou nutnou kompletní regresi podle AGENTS.md zahrnout do odsouhlaseného rozpočtu. Neopakovat nedotčené sady. Při změně sdílené komponenty ověřit skutečné konzumenty.
-- Vizuální důkazy skutečného editoru, nikoli pouze mockupy: běžné/minimální okno, světlo/tma, logické 100/150 % DPI; skutečný vyšší DPI monitor jen podle dostupnosti. PASS/FAIL/NOT RUN, identita Release win-x64 a ověřený izolovaný kandidát podle aktuálních pravidel. Autorské ověření nenahrazuje nezávislé review.
-- Po schválení vydání aktualizovat verzi skutečně dotčených komponent, CHANGELOG, MODULE_VERSIONING, ROADMAP a INDEX, merge/push do main a publikovat celé artifacts/current podle pravidel projektu; při běžící aplikaci nepřerušovat ji násilím. Uklidit jen vlastní dočasné artefakty a větve. 
-- Opravit prokázané vady uvnitř rozsahu; nepřidávat nové funkce, složité frameworky nebo další testovací etapy bez souhlasu.
+### 2. Soubory
+
+- Přetažený soubor, který není obrázek, se uloží jako **kopie v Memoiru**. Poznámka ukáže název, typ a velikost.
+- **Otevřít** spustí běžný program nad dočasnou kopií jen pro čtení, změny se do Memoiru nevracejí. Program ani skript (například exe, bat, ps1, lnk) se odsud nespustí, jde jen uložit.
+- **Uložit kopii** se před přepsáním existujícího souboru zeptá.
+- Nejvýš **50 MB na soubor**. U většího se nabídne odkaz. Když uložený obsah přesáhne 1 GB, Memoir jednou upozorní, že každá úplná záloha ponese vše.
+- Stejný obsah vložený dvakrát zabere místo jednou.
+
+### 3. Odkazy
+
+- Poznámka s názvem a cílem: webová adresa, soubor, nebo složka. Kliknutí otevře cíl.
+- U souboru a složky je vždy napsáno **„jen odkaz, není v záloze“**. Chybějící cíl se oznámí, nic se nehledá ani nemaže. Odkaz na program se nespustí, otevře se jeho složka.
+- Z webu se nic nestahuje, ani název nebo náhled. Adresy psané přímo v textu fungují dál jako dnes.
+
+### 4. Tabulky
+
+- Přidat, odebrat a přesunout řádek i sloupec, šířka sloupce tažením, zarovnání sloupce, první řádek jako záhlaví.
+- Tab a Shift+Tab mezi buňkami, Enter o řádek níž, Tab v poslední buňce přidá řádek.
+- Vložení oblasti z Excelu do označené buňky ji vyplní. Mimo text vznikne z oblasti nová tabulka. Kopírování ven funguje stejně.
+- V buňce je prostý text. Nejvýš 200 řádků a 20 sloupců. Bez vzorců, slučování buněk a formátu jednotlivých buněk.
+
+### 5. Rámečky
+
+- Informace, Tip, Pozor, Citace a Rozhodnutí. Liší se barvou, ikonou a nadpisem, takže jsou rozeznatelné i bez barvy. Nadpis jde přepsat.
+- Uvnitř je stejný text se stejným formátováním jako jinde. Druh rámečku se mění v nabídce.
+
+### Společné
+
+- **Domů:** připnutý obrázek se ukáže celý, soubor a odkaz jdou otevřít, v tabulce jdou přepsat buňky. Řádky a sloupce se mění jen v Memoiru.
+- **Hledání** najde popisky, názvy souborů, názvy a cíle odkazů, buňky a rámečky. Obsah souborů neprohledává.
+- **Ikony** jsou ze společného katalogu, nové se nekreslí.
+- **Pravý panel s vlastnostmi se nedělá.** Vše je v plovoucí liště u poznámky, jako dnes u textu, a stránka zůstane široká.
+
+## P4. Co je nutné, užitečné a volitelné
+
+| Zařazení | Položky |
+|---|---|
+| Nutné pro smysl verze | Obrázky, soubory, jejich úložiště, záloha a obnova |
+| Užitečné, v rozsahu | Odkazy, tabulky, rámečky, vložení z Excelu, dvojklik na zvětšení |
+| Mimo rozsah | viz následující část |
+
+### Co jde jinam
+
+| Položka | Kam | Proč |
+|---|---|---|
+| Skica: pero, zvýrazňovač, guma, čtyři barvy, tři tloušťky ([maketa](design/memoir-040/5-skica-svetlo.png)) | **0.4.1** | Samostatné kreslicí plátno s vlastní historií. Bez ní bude 0.4.0 hotová dřív a menší. |
+| SVG jako obrázek | **0.4.1**, nejdřív po Mastermindu 0.9.0 | Ten přinese bezpečné čtení SVG. Do té doby jde SVG vložit jako soubor. |
+| Odkaz na jinou stránku Memoiru, pojmenovaný odkaz uvnitř textu | **0.5.0** | Patří k interním a zpětným odkazům. |
+| Pravý inspektor | nápady | Nahradila ho plovoucí lišta. |
+| Součet sloupce, řazení tabulky, checklist v buňce | nápady | |
+| Otočení a ořez obrázku, kreslení do obrázku | nápady | Upravit jde předem v Prismu. |
+| Převod textu na rámeček a zpět, galerie z více obrázků | nápady | |
+| OCR, přehrávání zvuku a videa, úpravy PDF a Excelu, cloud | nedělá se | Tak už původní plán. |
+
+## P5. Data a zálohy
+
+### Co kód dovoluje
+
+- Zapisovač i čtečka Backup V2 omezují JSON jedné součásti na **1 MiB** **[O]** (`V2/Manifest.cs`, `V2Writer.cs`). Obrázky se do něj nevejdou. Platí to i pro dnešní texty: po překročení by selhala celá záloha s Memoirem.
+- Obnova přijme nejvýš **64 souborů v jedné složce** **[O]** (`CollectionSnapshot.cs`). Jeden obrázek na soubor proto nejde, Cookbook má ze stejného důvodu vše v jedné databázi.
+- Součást, jejíž cíl obnovy čeká soubory, nejde obnovit ze zálohy bez souborů **[O]** (`RestorePlanner.V2.cs`). Kdyby se Memoir celý převedl na soubory, přestaly by jít obnovit dnešní zálohy.
+- Automatický plán **Konfigurační** součásti se soubory nepřijme **[O]** (`AutomaticBackups.Capture.cs`).
+
+### Navržené řešení
+
+- **Poznámky zůstanou v `memoir.json`**, nově schéma 3. Obrázek a soubor v něm mají jen název, typ, velikost, rozměry a SHA-256 obsahu.
+- **Obsah bude v jedné databázi SQLite** `Modules/Memoir/managed/media/media.db`: SHA-256, typ, data a náhled. Vzor i knihovna jsou z Cookbooku.
+- **Záloha má dvě součásti.** „Memoir“ jako dnes, payload 3, čte i payload 1 a 2. K ní „Memoir – obrázky a soubory“ s databází. Díky tomu jdou dál obnovit staré zálohy, sloučit poznámky a mít texty v Konfiguračním plánu.
+- **Pořadí:** nejdřív se zapíše obsah, potom poznámky. Zálohují se v opačném pořadí, poznámky a potom obsah. Výpadek mezi nimi tak zanechá nejvýš nepoužitý obsah, nikdy poznámku bez obsahu.
+- **Mazání:** obsah odstraněné poznámky zůstane ještě 30 dní, aby fungovalo Zpět i obnova starší zálohy. Potom se uvolní při spuštění, ale jen když se poznámky načetly bez chyby.
+- **Chybějící obsah:** poznámka zůstane a ukáže „Obsah tu není, obnovte Memoir – obrázky a soubory“. Uložením se odkaz na obsah neztratí.
+- **Limit 1 MiB:** zvednout ve společném Backupu na 8 MiB, zápis i čtení. Tabulky poznámky zvětší a selhání zálohy je horší než tato malá změna. Zálohu s větším obsahem pak starší verze RadimNexusu nepřečte.
+
+### Co se pro Radima změní
+
+- Po prvním uložení v 0.4.0 už soubor neotevře 0.3.0. **Před aktualizací udělat zálohu.**
+- Automatické zálohy s Memoirem se po aktualizaci zastaví, dokud se v Nastavení, Zálohování, Automatické zálohy nezaškrtne nová součást a nestiskne Uložit nastavení. Stejné to bylo u 0.2.0. Report to musí připomenout.
+- Konfigurační plán ponese jen texty. Obrázky a soubory jsou v plánu Kompletní, ve Vlastním a v ruční záloze.
+- Ruční záloha zaškrtne obě součásti spolu. Obsah lze obnovit jen s Memoirem a v režimu Nahradit. Samotné poznámky jde dál i sloučit.
+
+### Společné části, které se změní
+
+Podle AGENTS.md k nim potřebuje agent výslovný souhlas. Schválením plánu platí jen pro tento seznam:
+
+- **Shell:** registrace součásti a názvy (`HubComponents`, `V2Page`), společný výběr, pravidlo Nahradit (`RestorePage`) a příprava složky (`V2Live`).
+- **Backup:** limit payloadu, přístup pro Memoir. **Restore:** jen přístup pro Memoir.
+- **Memoir** nově používá `RadimHub.ImageProcessing` a `Microsoft.Data.Sqlite`. Obojí už v aplikaci je.
+
+## P6. Technický návrh
+
+- **Model:** `NoteKind` rozšířit o `Image`, `File`, `Link`, `Table`, `Callout`. Údaje druhu jsou v samostatné volitelné vlastnosti poznámky a `Validate` hlídá, že patří ke druhu. `Text` se u nových druhů odvozuje pro hledání jako dnes u checklistu, u rámečku ho píše editor.
+- **Zobrazení:** `NoteBlock` dnes volí mezi `Editor` a `ChecklistView`. Přidat k nim obsah pro obrázek, řádek souboru a odkazu a tabulku. Rámeček je `NoteEditor` s jiným okolím.
+- **Obrázky:** vzorem je `PhotoImport` a `PhotoCache` z Cookbooku. Zpracování mimo vlákno okna, do dokončení je na místě poznámky rámeček s průběhem. V paměti držet jen náhledy, plný obrázek až při zvětšení.
+- **Zavření během vkládání:** nedokončené vložení se zruší beze stopy.
+- **Tabulka:** kreslená plocha s jedním společným textovým polem, jako `ChecklistView`. `DataGridView` nepoužívat kvůli vzhledu, výšce na stránce a zoomu.
+- **Schránka:** `NoteEditor` dnes z každého vložení bere jen text **[O]**, to zůstává. O obrázku, souborech a oblasti z Excelu rozhoduje plocha. Pořadí: soubory, tabulkový text, text, obrázek.
+- **Historie:** změna buňky je krok s obsahem, takže jde vrátit i na Domů. Řádky, sloupce, velikost a popisek jsou kroky jako dnes.
+- **Kopie poznámky** (`SendNote`) dostane nové ID a stejný SHA-256.
+- **Dočasné kopie pro otevření** leží ve vlastní složce Memoiru v `%TEMP%` a uklidí se při dalším spuštění. Název souboru se čistí jako přílohy v Mastermindu.
+- **Obnova a režim jen pro čtení:** prohlížet, otevřít a uložit kopii lze, vkládat ne.
+
+## P7. Bloky
+
+| Blok | Obsah | Náročnost |
+|---|---|---|
+| A | Úložiště, schéma 3, záloha a obnova obou součástí, potom obrázky | 7/10 |
+| B | Soubory, odkazy, rámečky | 4/10 |
+| C | Tabulky | 6/10 |
+| D | Domů, vizuální kontrola, regrese, kandidát, report | 3/10 |
+
+Blok A začíná zálohou, protože na ní stojí vše ostatní. Kdyby některý předpoklad z P5 neplatil, agent se zastaví a zeptá. Kdyby se protáhl blok C, jde se souhlasem Radima vydat A a B bez tabulek.
+
+## P8. Testy
+
+- **Vzorek:** 3 bloky, 8 stránek, 6 obrázků (jeden s průhledností, jeden otočený z telefonu, jeden přes 2560 bodů), 3 soubory (jeden vložený dvakrát), 3 odkazy, 2 tabulky, 5 rámečků. Navíc jedna nástěnka s 20 smíšenými poznámkami.
+- **Vložení:** schránka, přetažení, nabídka, víc souborů najednou, poškozený obrázek, soubor nad 50 MB, plný disk, zrušení během vkládání.
+- **Tabulka:** klávesnice, vložení a kopírování přes Excel, meze 200 × 20, Zpět a Znovu, dlouhý text, zoom 50 až 150 %.
+- **Data:** soubor schématu 1 a 2 se otevře a převede až uložením. Výpadek mezi zápisem obsahu a poznámek. Chybějící a poškozený obsah. Úklid nesmaže nic používaného ani při nečitelných poznámkách.
+- **Zálohy:** úplný round trip do druhého profilu, záloha z 0.1.1, 0.2.1 a 0.3.0, poškozená databáze odmítnutá před obnovou, sloučení samotných poznámek, automatický plán před uložením a po uložení nastavení, poznámky nad 1 MiB.
+- **Po bloku** cílené testy do 10 minut. **Před vydáním jedna plná regrese**, protože se mění Backup a Shell. Známá starší selhání z reportu 0.3.0 se znovu nezkoumají.
+- **Snímky skutečné aplikace** vedle maket: světlo a tma, běžné a minimální okno, 100 a 150 %.
+- **Ručně na Windows:** Ctrl+V po Win+Shift+S, přetažení z Průzkumníku, oblast z Excelu, otevření PDF.
+
+## P9. Akceptace
+
+- [ ] Snímek obrazovky je v poznámce po jednom Ctrl+V a po restartu tam zůstane.
+- [ ] Soubor jde přetáhnout, otevřít a uložit zpět na disk se shodným obsahem, i když původní soubor zmizel.
+- [ ] U každého odkazu na disk je vidět, že není v záloze.
+- [ ] Oblast z Excelu se vloží jako tabulka a jde upravit jen z klávesnice.
+- [ ] Rámečky jsou rozeznatelné i bez barvy.
+- [ ] Nové poznámky fungují na Stránce, Nástěnce i Domů, každá akce je jeden krok Zpět.
+- [ ] Obnova do prázdného profilu vrátí všechny poznámky, obrázky i soubory.
+- [ ] Zálohy z 0.1 až 0.3 jdou dál obnovit.
+- [ ] Vzhled odpovídá schváleným maketám.
+
+## P10. Zadání pro agenta
+
+Platí až po schválení. Kde se bude programovat a kdy, určí Radim.
+
+- Přečíst AGENTS.md, tento plán a report v [plánu 0.3.0](MEMOIR_0_3_0_PLAN.md). Ověřit, že jiná práce nemění Shell, Backup ani Memoir.
+- Větev `feature/memoir-0.4.0` z aktuálního `main`, v cloudu větev přidělená vláknu. Průběžný commit a push jen na ni.
+- Měnit `src/Modules/Memoir`, jeho testy, tento dokument a společné části vyjmenované v P5. Je-li nutné cokoli dalšího, zastavit se a zeptat.
+- Verze, CHANGELOG, INDEX, ROADMAP a MODULE_VERSIONING až při schváleném vydání. Navržené verze: Memoir 0.4.0, u Shellu, Backupu a Restore určit podle skutečné změny.
+- Bloky A až D z P7. Po každém sestavit, cíleně ověřit, doplnit Stav předání a ukázat snímky vedle maket. Po bloku A počkat na Radimovo vyzkoušení.
+- Pracovat jen s oddělenými daty, ostrý profil nespouštět.
+- Konec: akceptace P9, plná regrese, kandidát a report. O sloučení a vydání rozhodne Radim.
 
 ## Stav předání
 
 | Oblast | Stav |
 |---|---|
-| Plán MEM-RC | Připraven 25. 12. 2026 |
-| Implementace, migrace a testy | NOT STARTED |
-| Kandidát, nezávislé review, vydání | NOT RUN |
-
-**Další krok:** potvrdit konkrétní technický rozsah a testovací rozpočet před zahájením. 
+| Návrh a makety | hotovo 30. 12. 2026, čeká na schválení |
+| Programování a testy | nezahájeno |
