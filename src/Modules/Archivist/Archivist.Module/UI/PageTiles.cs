@@ -399,6 +399,7 @@ internal sealed class PageTiles : Control
 
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
     // ---- Files from Explorer --------------------------------------------------------------------------------------------------
 
@@ -423,7 +424,9 @@ internal sealed class PageTiles : Control
         _dropping = false;
         _over = -1;
         Invalidate();
-        if (Enabled && Images(e.Data) is { Length: > 0 } files) FilesOffered?.Invoke(files, files.Length == 1 ? TileAt(PointToClient(new(e.X, e.Y))) : -1);
+        if (!Enabled || Images(e.Data) is not { Length: > 0 } files) return;
+        int tile = files.Length == 1 ? TileAt(PointToClient(new(e.X, e.Y))) : -1;
+        FileDrop.Then(this, () => FilesOffered?.Invoke(files, tile));
     }
 
     /// <summary>The same steps as a drop from Explorer, for a test.</summary>
@@ -432,6 +435,7 @@ internal sealed class PageTiles : Control
         at = PointToScreen(at);
         OnDragEnter(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy, DragDropEffects.None));
         OnDragDrop(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy, DragDropEffects.Copy));
+        Application.DoEvents();
     }
 
     // ---- Look -------------------------------------------------------------------------------------------------------------------
@@ -443,7 +447,7 @@ internal sealed class PageTiles : Control
         var g = e.Graphics;
         var tokens = _look.Tokens;
         bool contrast = SystemInformation.HighContrast;
-        Color text = contrast ? SystemColors.WindowText : tokens.Text, muted = contrast ? text : tokens.Muted, accent = contrast ? SystemColors.Highlight : _look.Accent, edge = contrast ? text : tokens.Border;
+        Color text = contrast ? Enabled ? SystemColors.WindowText : SystemColors.GrayText : tokens.Text, muted = contrast ? text : tokens.Muted, accent = contrast ? SystemColors.Highlight : _look.Accent, edge = contrast ? text : tokens.Border;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         const TextFormatFlags Centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         int line = Line, pad = Px(_strip ? 6 : 10), tile = 0;
@@ -512,6 +516,7 @@ internal sealed class PageTiles : Control
         if (Bar() is { IsEmpty: false } bar)
             using (var fill = new SolidBrush(contrast ? text : GalleryView.Mix(tokens.Border, tokens.Muted, 50)))
             using (var shape = GalleryView.Round(bar, Px(2))) g.FillPath(fill, shape);
+        if (!Enabled && !contrast) using (var veil = new SolidBrush(Color.FromArgb(120, BackColor))) g.FillRectangle(veil, ClientRectangle);
 
         void Draw(int t, Rectangle frame)
         {

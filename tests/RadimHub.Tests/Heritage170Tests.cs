@@ -93,6 +93,13 @@ internal static partial class ArchivistTests
         Check(!Create([.. ten, note]) && MediaTree(media) == files && Items170(view).Length == records, "a cancel copies nothing");
         Check(asked().Contains("nejsou podporované obrázky: 1"), "the skipped file is named");
 
+        // Explorer waits for the end of a drop, so the question comes only after it.
+        bool open = false;
+        asked = Answers(session, On<AddImagesDialog>(d => { open = true; Press(d, "AddImagesCancel"); }));
+        typeof(GalleryView).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Find<GalleryView>(view, "ArchivistGallery"), [new DragEventArgs(Dropped(ten), 1, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy)]);
+        Check(!open, "the question is inside the drop");
+        Pump(() => open); asked();
+
         // Ten postcards with one confirmation.
         asked = Answers(session, On<AddImagesDialog>(d => Press(d, "AddImagesOk")));
         Check(Create(ten) && Items170(view).Length == records + 10, "ten postcards " + view.NoticeText);
@@ -111,12 +118,13 @@ internal static partial class ArchivistTests
         asked = Answers(session, On<AddImagesDialog>(d =>
         {
             var all = Find<FluentComboBox>(d, "AddImagesAll");
+            Check(all.Bottom <= all.Parent!.ClientSize.Height, $"the type for all is cut off: {all.Bottom} > {all.Parent!.ClientSize.Height}");
             all.SelectedIndex = all.Items.IndexOf("Faktura");
             d.Tiles.Tick(Enumerable.Range(4, 6));
             Press(d, "AddImagesJoin");
             Check(d.Tiles.Items.Count == 5 && d.Tiles.Items[4].Choice == "Leporelo, 6 panelů" && d.OutcomeText.Contains("5 záznamů"), d.OutcomeText + d.Tiles.Items[^1].Choice);
             Press(d, "AddImagesOk");
-        }), On<NewPagesDialog>(d => { Choice170(d, "NewPagesScans.FrontsOnly"); Press(d, "NewPagesOk"); }));
+        }), On<NewPagesDialog>(d => { Choice170(d, "NewPagesScans.FrontsOnly"); Check(Find<FluentButton>(d, "NewPagesOk").Text == "Spojit do dokumentu", "joining creates nothing yet"); Press(d, "NewPagesOk"); }));
         Check(Create(ten) && Items170(view).Length == records + 5, "a mixed import " + view.NoticeText);
         asked();
         made = [.. Items170(view).TakeLast(5)];
@@ -198,6 +206,8 @@ internal static partial class ArchivistTests
         asked = Answers(session, On<UnsavedDialog>(d => Press(d, "ArchivistUnsavedDiscard")));
         session.Await(view.LeaveDraft());
         asked();
+        OpenDetail(view, id);
+        Check(view.Profile.Stage.Cards.Count(c => c.Visible) == 1 && !view.Profile.Stage.Prompt.Visible, "the detail asks for no back of a fold with fronts only");
         using (var viewer = new MultiPageViewerDialog(new DialogTheme(true), fold, "Leporelo", "Sbírka", media, null, null))
         {
             viewer.Show(session.Shell);
@@ -247,8 +257,14 @@ internal static partial class ArchivistTests
         Check(!Find<Control>(editor, "ArchivistPageRole").Visible, "a panel needs no kind of page");
         // One more scan onto the large picture replaces with a question; onto an empty page without one.
         asked = Answers(session, No, Yes);
-        void Replace() => typeof(PagePicture).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor.Stage.Picture, [new DragEventArgs(Dropped(scans[5]), 1, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy)]);
         var chosen = editor.Stage.Selected.Ref;
+        void Replace()
+        {
+            string before = editor.Pages!.Files[chosen];
+            typeof(PagePicture).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor.Stage.Picture, [new DragEventArgs(Dropped(scans[5]), 1, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy)]);
+            Check(editor.Pages.Files[chosen] == before, "the drop ends before its question");
+            Application.DoEvents();
+        }
         Replace(); Check(editor.Pages!.Files[chosen] == scans[3 - 0] || editor.Pages.Files[chosen] == scans[2], "refused");
         Replace(); Check(editor.Pages.Files[chosen] == scans[5], "replaced");
         asked();

@@ -415,7 +415,7 @@ internal sealed class RecordEditor : Panel
                 }
             }
             _tags.Begin(draft, known);
-            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Líc a rub připojíte přetažením na náhled nebo výběrem souboru." : CatalogText.Kept(item);
+            _kept.Text = item == null ? "Do kolekce přidáte záznam po uložení v galerii. Obrázky připojíte přetažením na náhled nebo výběrem souboru." : CatalogText.Kept(item);
             _wishOpen = false;
             OpenWish();
             BeginImages(item);

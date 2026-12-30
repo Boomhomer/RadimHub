@@ -358,7 +358,8 @@ internal sealed class RecordStage : Control
                 box = Rectangle.FromLTRB(box.X + arrow + gap, box.Y, box.Right - arrow - gap, box.Bottom);
             }
             // RV-05: a missing back never takes half of the area, only a narrow invitation next to the front.
-            bool invite = view.Primary && view.Slots.Count == 1 && view.Slots[0].Role == "front" && !wanted && _sides == Sides.Both;
+            // 1.7.0: a multi-page document has pages; one with fronts only misses nothing.
+            bool invite = !RecordSchema.IsMultiPageType(_item!.DocumentType) && view.Primary && view.Slots.Count == 1 && view.Slots[0].Role == "front" && !wanted && _sides == Sides.Both;
             int promptWidth = Px(_compact ? 84 : 104);
             if (invite) box = Rectangle.FromLTRB(box.X, box.Y, box.Right - promptWidth - gap, box.Bottom);
             if (!_compact && !pages && !invite) box = Rectangle.Inflate(box, -Math.Max(0, (box.Width - Px(900)) / 2), 0);

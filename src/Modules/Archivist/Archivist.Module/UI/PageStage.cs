@@ -339,7 +339,7 @@ internal sealed class PageStage : Control
         base.OnDragDrop(e);
         _dropping = false;
         Invalidate();
-        if (Enabled && PageTiles.Images(e.Data) is { Length: > 0 } files) FilesAdded?.Invoke(files);
+        if (Enabled && PageTiles.Images(e.Data) is { Length: > 0 } files) FileDrop.Then(this, () => FilesAdded?.Invoke(files));
     }
 
     /// <summary>The same steps as a drop from Explorer, for a test.</summary>
@@ -348,6 +348,7 @@ internal sealed class PageStage : Control
         var at = PointToScreen(new Point(Width / 2, Height / 2));
         OnDragEnter(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy, DragDropEffects.None));
         OnDragDrop(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy, DragDropEffects.Copy));
+        Application.DoEvents();
     }
 
     protected override void Dispose(bool disposing)
@@ -461,7 +462,7 @@ internal sealed class PagePicture : Control
         base.OnDragDrop(e);
         _dropping = false;
         Invalidate();
-        if (Enabled && PageTiles.Images(e.Data) is { Length: > 0 } files) FilesOffered?.Invoke(files);
+        if (Enabled && PageTiles.Images(e.Data) is { Length: > 0 } files) FileDrop.Then(this, () => FilesOffered?.Invoke(files));
     }
 
     protected override void Dispose(bool disposing)

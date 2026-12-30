@@ -1,6 +1,6 @@
 # Heritage 1.7.0: import a úprava vícestránkových dokumentů
 
-**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, čeká na kontrolu na Windows.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
+**Stav: naprogramováno na větvi `claude/project-thread-tvjtkf`, zkontrolováno na Windows 30. 12. 2026, čeká na Radimovo potvrzení vzhledu.** Rozsah, testy a akceptaci schválil Radim 29. 12. 2026. Schválení zahrnuje výjimku, že Heritage 1.7.0 programuje cloudové vlákno na této větvi a agent na PC Heritage mezitím nemění. Sloučení a vydání schváleno není. Původní zadání: Radim, 29. 12. 2026, vychází z `main` 661fbd2 (Heritage 1.6.0). Skutečný stav je v části [Stav předání](#stav-předání).
 
 ## Záměr
 
@@ -81,13 +81,13 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 
 ## Akceptace
 
-- [ ] Leporelo z 12 skenů vznikne jedním přetažením jako jeden záznam se 6 panely ve správném pořadí.
-- [ ] Leporelo jen s líci nemá v pásu, prohlížeči ani počtech žádné prázdné ruby.
-- [ ] Deset pohlednic jde založit přetažením a jedním potvrzením.
+- [x] Leporelo z 12 skenů vznikne jedním přetažením jako jeden záznam se 6 panely ve správném pořadí.
+- [x] Leporelo jen s líci nemá v pásu, prohlížeči ani počtech žádné prázdné ruby.
+- [x] Deset pohlednic jde založit přetažením a jedním potvrzením.
 - [ ] V nové knize je bez nápovědy jasné, kam strany přetáhnout.
-- [ ] Strany jdou přidat, přesunout, nahradit a odebrat bez dalšího okna, Zrušit vše vrátí.
-- [ ] Nikde u vícestránkového dokumentu není „Hlavní dokument: Pohlednice“.
-- [ ] Dosavadní záznamy a zálohy zůstaly beze změny.
+- [x] Strany jdou přidat, přesunout, nahradit a odebrat bez dalšího okna, Zrušit vše vrátí.
+- [x] Nikde u vícestránkového dokumentu není „Hlavní dokument: Pohlednice“.
+- [x] Dosavadní záznamy a zálohy zůstaly beze změny.
 - [ ] Radim potvrdí vzhled na skutečných snímcích nebo v kandidátovi.
 
 ## Pořadí
@@ -117,6 +117,25 @@ Rozřezání jednoho skenu na panely nebo strany, otáčení a ořez, rozpoznán
 - Nelze ověřit zde: HER-160-B se starší verzí 1.5.0 (chybí její knihovna).
 - Převedené testy: HER-14 §7, AR-05B části a strany, HER-160-A okna, AR-06A a počet typů v AR-05A. Kontrolují totéž v novém ovládání. U AR-05B a HER-160-A se u dokumentu s pruhem stran kontroluje pruh místo dvojice líc a rub.
 
-**Neověřené:** skutečné přetažení z Průzkumníka, vysoký kontrast, skutečné ikony, starší testy ve Windows, plynulost s velkými skeny a kopie skutečného katalogu.
+**Kontrola na Windows, 30. 12. 2026.** Windows 11, sestavení Release bez varování. Kandidát v `artifacts/candidates/heritage` běžel nad kopií katalogu a snímků, ostrý profil ani ostré snímky se nezměnily.
 
-**Další krok:** kontrola na Windows, pak Radimův souhlas se sloučením a vydáním. Verze, CHANGELOG, INDEX a ROADMAP se zatím nemění.
+- Datové testy Heritage: 235 prošlo, žádný neselhal. Oprava se pak datové části netýkala.
+- UI testy na konečném kódu: HER-170 (7), HER-14 (1), HER-160 včetně verze 1.5.0 (5), HER-12-REVIEW-FIX editor (1), HER-12-C (3), HER-13-01 (1), HER-DETAIL (3), AR-06B GPS (1) prošly celé. AR-05A-03 má 4 z 5 a AR-05B 8 z 9.
+- Šest případů selhává se stejnou chybou i na `main`, větev je nezpůsobila: AR-04B (oříznutí při 956 × 721), AR-05A-03 neuložené změny (Shell čeká na potvrzení ukončení), AR-05A-06 celá cesta, AR-05B hromadné změny (pořadí po restartu), AR-06A galerie a AR-06A pruh snímků v detailu. AR-04B, AR-05A-06 a AR-06A se po opravách znovu nespouštěly.
+- Skutečnou myší v kandidátovi: přetažení 1, 10 a 12 obrázků z Průzkumníka, různé druhy, zrušení beze stopy, leporelo líc a rub střídavě i jen s líci, spojení části obrázků do brožury s obálkou, kniha bez skenů a pozdější doplnění stran, přesun myší a Ctrl + šipkami, Nahradit, Odpojit, Odebrat, Vrátit strany, Zrušit, Uložit, změna pohlednice na leporelo a zpět. U staršího dopisu a starší (zkušební) knihy se po uložení změnil jen název a čas úpravy.
+- Vzhled: editor a okna při 2322 × 1276 a 1280 × 800, světlý i tmavý; tmavý i při skutečných 150 % DPI a ve vysokém kontrastu.
+
+**Opraveno při kontrole:**
+
+- Okno po přetažení blokovalo Průzkumníka a nedostalo klávesnici. Otevírá se až po dokončení přetažení, stejně i dotazy v editoru.
+- Ve vysokém kontrastu nebylo vidět hlavní tlačítko oken Heritage. Chyba byla i ve verzi 1.6.0.
+- Při spojování obrázků tlačítko slibovalo založení záznamu, teď je na něm „Spojit do dokumentu“.
+- Při volbě jednoho dokumentu byly popisky nečitelné a výběr „Všem nastavit druh“ měl uříznutý okraj.
+- Detail leporela jen s líci vyzýval k doplnění rubu.
+- Text u nového záznamu mluvil o líci a rubu i u vícestránkových dokumentů.
+
+**Drobnosti k rozhodnutí, neopravené:** detail leporela se 6 panely píše „Líc · 5 stran“; patička editoru počítá obrázky mezi údaje, které formulář neukazuje, i když jsou v pruhu; obrázek vynechaný ze spojení nebo z rozděleného dokumentu se vrátí jako Pohlednice, i když měl zvolený jiný druh.
+
+**Neověřené:** odečítač obrazovky, plynulost s velkými skeny nových dokumentů (zkušební byly malé), světlý vzhled při 150 % DPI a vysoký kontrast se světlým schématem. Řazení „nejdřív líce, pak ruby“, prohlížeč dokumentu a záloha s obnovou jsou ověřené jen testy, ne myší.
+
+**Další krok:** Radim potvrdí vzhled v kandidátovi a rozhodne o sloučení a vydání. Verze, CHANGELOG, INDEX a ROADMAP se zatím nemění. Na jiném počítači je potřeba nové sestavení.

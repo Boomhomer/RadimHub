@@ -164,13 +164,13 @@ internal sealed class NewPagesDialog : BoardDialog
     private readonly FluentCheckBox _reverse = new() { Name = "NewPagesReverse", Text = "Ruby jsou od posledního panelu", AutoSize = true, UseMnemonic = false, Margin = new(12, 2, 0, 0) };
     private readonly FluentCheckBox _covers = new() { Name = "NewPagesCovers", AutoSize = true, UseMnemonic = false, Margin = new(0, 2, 0, 0) };
     private readonly Label _follow;
-    private readonly bool _adding;
+    private readonly bool _adding, _joining;
     private int[] _files = [];
 
-    public NewPagesDialog(DialogTheme look, IReadOnlyList<string> files, Func<string, bool, int, CancellationToken, Task<Bitmap?>> load, string? kind = null, bool more = false, bool back = false)
+    public NewPagesDialog(DialogTheme look, IReadOnlyList<string> files, Func<string, bool, int, CancellationToken, Task<Bitmap?>> load, string? kind = null, bool more = false, bool back = false, bool joining = false)
         : base("NewPages", kind == null ? "Nový vícestránkový dokument" : "Přidat strany", look, load, "NewPagesOk")
     {
-        _adding = kind != null;
+        (_adding, _joining) = (kind != null, joining);
         _order = new(files, kind ?? "accordionFold");
         if (more) _order.Covers = false;
         Row(Note($"{CatalogText.Count(files.Count, "obrázek seřazený", "obrázky seřazené", "obrázků seřazených")} podle názvu souboru. Zatím se nic neuložilo."));
@@ -261,7 +261,7 @@ internal sealed class NewPagesDialog : BoardDialog
         int files = _order.Files.Count;
         string pictures = CatalogText.Count(files, "obrázek", "obrázky", "obrázků");
         OutcomeText = _adding ? $"Přidá se: {(_order.IsAccordion ? CatalogText.Count(groups.Length, "panel", "panely", "panelů") : CatalogText.Count(files, "strana", "strany", "stran"))}, {pictures}." : $"Vznikne 1 záznam: {Lower(Describe(_order.Kind, plan))}, {pictures}.";
-        Ok.Text = _adding ? "Přidat strany" : "Založit a doplnit údaje";
+        Ok.Text = _adding ? "Přidat strany" : _joining ? "Spojit do dokumentu" : "Založit a doplnit údaje"; // joined images only go back to the others
 
         static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
     }
@@ -279,10 +279,9 @@ internal sealed class AddImagesDialog : BoardDialog
     private readonly Func<string, bool, int, CancellationToken, Task<Bitmap?>> _load;
     private readonly List<Entry> _entries;
     private readonly ChoiceCard _separate, _one;
-    private readonly FluentComboBox _all = new() { Name = "AddImagesAll", AccessibleName = "Všem nastavit druh", DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new(0, 0, 0, 0) };
+    private readonly FluentComboBox _all = new() { Name = "AddImagesAll", AccessibleName = "Všem nastavit druh", DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new(0, 0, 0, 6) };
     private readonly FluentButton _join = new() { Name = "AddImagesJoin", Text = "Spojit do vícestránkového dokumentu…", Size = new(290, 34), Margin = new(8, 0, 0, 0) };
     private readonly Label _chosen = new() { Name = "AddImagesChosen", AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right, Margin = new(8, 8, 8, 0), UseMnemonic = false };
-    private readonly TableLayoutPanel _tools;
     private ModuleMenu? _menu;
 
     public AddImagesDialog(DialogTheme look, IReadOnlyList<string> files, int skipped, Func<string, bool, int, CancellationToken, Task<Bitmap?>> load) : base("AddImages", "Co přidáváte?", look, load, "AddImagesOk")
@@ -304,8 +303,7 @@ internal sealed class AddImagesDialog : BoardDialog
         _join.Click += (_, _) => Join();
         _chosen.ForeColor = look.Tokens.Muted;
         var label = new Label { Text = "Všem nastavit druh", AutoSize = true, UseMnemonic = false, ForeColor = look.Tokens.Muted, Margin = new(0, 8, 8, 0) };
-        _tools = Line((label, 0), (_all, 0), (_chosen, 100), (_join, 0));
-        Row(_tools);
+        Row(Line((label, 0), (_all, 0), (_chosen, 100), (_join, 0)));
         Board.Ticks = true;
         Board.Movable = false;
         Row(Board, fill: true);
@@ -336,8 +334,9 @@ internal sealed class AddImagesDialog : BoardDialog
     {
         bool one = _one.Checked;
         int ticked = Joinable.Length, several = _entries.Count(e => e.Plan != null);
-        _tools.Enabled = Board.Enabled = !one;
-        _join.Enabled = ticked >= 2;
+        // Not the whole row: a disabled label is drawn almost black, unreadable in the dark look.
+        _all.Enabled = Board.Enabled = !one;
+        _join.Enabled = !one && ticked >= 2;
         _chosen.Text = ticked > 0 ? $"Vybráno {ticked}" : "Patří některé k sobě? Označte je.";
         OutcomeText = one ? "V dalším kroku zvolíte druh a zkontrolujete pořadí stran." : $"{(_entries.Count is >= 2 and <= 4 ? "Vzniknou" : "Vznikne")} {CatalogText.Records(_entries.Count)}{(several > 0 ? $", z toho {CatalogText.Count(several, "vícestránkový dokument", "vícestránkové dokumenty", "vícestránkových dokumentů")}" : "")}.";
         Ok.DialogResult = one ? DialogResult.None : DialogResult.OK;
@@ -361,7 +360,7 @@ internal sealed class AddImagesDialog : BoardDialog
     {
         int[] ticked = Joinable;
         if (ticked.Length < 2) return;
-        using var dialog = new NewPagesDialog(Look, [.. ticked.Select(i => _entries[i].Files[0])], _load, back: true);
+        using var dialog = new NewPagesDialog(Look, [.. ticked.Select(i => _entries[i].Files[0])], _load, back: true, joining: true);
         if (ShowPages(dialog) != DialogResult.OK) return;
         var document = dialog.Document;
         var left = _entries.Where((_, i) => ticked.Contains(i)).Select(e => e.Files[0]).Except(document.Files).ToArray();

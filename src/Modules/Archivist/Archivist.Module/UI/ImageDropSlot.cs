@@ -251,7 +251,7 @@ internal sealed class ImageDropSlot : Control
         base.OnDragDrop(e);
         _hover = false;
         Invalidate();
-        if (Enabled && OneImage(e.Data) is { } file) FileOffered?.Invoke(this, file);
+        if (Enabled && OneImage(e.Data) is { } file) FileDrop.Then(this, () => FileOffered?.Invoke(this, file));
     }
 
     /// <summary>The same steps as a drop from Explorer, for a test.</summary>
@@ -260,6 +260,7 @@ internal sealed class ImageDropSlot : Control
         var at = PointToScreen(new Point(Width / 2, Height / 2));
         OnDragEnter(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy | DragDropEffects.Link, DragDropEffects.None));
         OnDragDrop(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy | DragDropEffects.Link, DragDropEffects.Copy));
+        Application.DoEvents();
     }
 
     protected override void Dispose(bool disposing)
@@ -267,6 +268,20 @@ internal sealed class ImageDropSlot : Control
         if (disposing) { _sharper.Dispose(); _loading?.Cancel(); _fitted.Dispose(); _preview?.Dispose(); _preview = null; }
         base.Dispose(disposing);
     }
+}
+
+/// <summary>
+/// What follows a drop runs only after the drop has ended. Explorer waits for its end, so a question asked inside would freeze it,
+/// and it would keep the keyboard, so Enter would open the file instead of answering.
+/// </summary>
+internal static class FileDrop
+{
+    public static void Then(Control target, Action next) => target.BeginInvoke(() =>
+    {
+        if (target.IsDisposed) return;
+        target.FindForm()?.Activate();
+        next();
+    });
 }
 
 /// <summary>A picture drawn whole into a room. The scaled copy is kept, so that a repaint does not scale a large picture again.</summary>
@@ -406,7 +421,7 @@ internal sealed class ImageSideButton : Control
         base.OnDragDrop(e);
         _hover = false;
         Invalidate();
-        if (Enabled && ImageDropSlot.OneImage(e.Data) is { } file) _slot.Offer(file);
+        if (Enabled && ImageDropSlot.OneImage(e.Data) is { } file) FileDrop.Then(this, () => _slot.Offer(file));
     }
 
     /// <summary>The same steps as a drop from Explorer, for a test.</summary>
@@ -415,6 +430,7 @@ internal sealed class ImageSideButton : Control
         var at = PointToScreen(new Point(Width / 2, Height / 2));
         OnDragEnter(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy | DragDropEffects.Link, DragDropEffects.None));
         OnDragDrop(new DragEventArgs(data, 1, at.X, at.Y, DragDropEffects.Copy | DragDropEffects.Link, DragDropEffects.Copy));
+        Application.DoEvents();
     }
 
     protected override void Dispose(bool disposing)

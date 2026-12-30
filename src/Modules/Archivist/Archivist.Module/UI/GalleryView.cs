@@ -419,7 +419,7 @@ internal sealed class GalleryView : ScrollableControl
         base.OnDragDrop(drgevent);
         if (_dropping) { _dropping = false; Invalidate(); }
         if (drgevent.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            FilesDropped?.Invoke(files);
+            FileDrop.Then(this, () => FilesDropped?.Invoke(files));
     }
 
     private Rectangle BandRect(Rectangle place) => new(place.X + (place.Width - ImageWidth) / 2, place.Y + Pad + (_wanted ? WantedHeader + Px(8) : 0), ImageWidth, Band);
