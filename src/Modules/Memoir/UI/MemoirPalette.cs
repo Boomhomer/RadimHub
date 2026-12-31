@@ -44,6 +44,9 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
         ("orange", false) => 0xE08A3C, ("orange", true) => 0xF5A45C, (_, false) => 0xE0BC1E, _ => 0xF0CF45
     });
 
+    /// <summary>The first row of a table, when it is its header.</summary>
+    public Color TableHead => SystemInformation.HighContrast ? SystemColors.Window : Hex(Dark ? 0x182540 : 0xF4F6FC);
+
     /// <summary>The surface of a callout and its icon (docs/design/memoir-040); in high contrast only the icon and the heading tell the kinds apart.</summary>
     public Color CalloutPaper(CalloutKind kind) => SystemInformation.HighContrast ? SystemColors.Window : Hex((kind, Dark) switch
     {
@@ -62,7 +65,7 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
 internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart,
     EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit,
     // From the shared catalogue.
-    Image, OpenOut, Save, Attachment, Link, Info, Tip, Warning, Quote, Decision }
+    Image, OpenOut, Save, Attachment, Link, Info, Tip, Warning, Quote, Decision, Table }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -72,7 +75,7 @@ internal static class MemoirIcons
         if (icon == MemoirIcon.None) return;
         string? shared = icon switch { MemoirIcon.Image => "ui-image", MemoirIcon.OpenOut => "ui-open-link", MemoirIcon.Save => "ui-save",
             MemoirIcon.Attachment => "mark-attachment", MemoirIcon.Link => "tech-link", MemoirIcon.Info => "status-info", MemoirIcon.Tip => "idea-bulb",
-            MemoirIcon.Warning => "status-warning", MemoirIcon.Quote => "text-quote", MemoirIcon.Decision => "mark-decision", _ => null };
+            MemoirIcon.Warning => "status-warning", MemoirIcon.Quote => "text-quote", MemoirIcon.Decision => "mark-decision", MemoirIcon.Table => "ui-table", _ => null };
         if (shared is not null)
         {
             CatalogIconRenderer.Draw(g, shared, box, new CatalogIconStyle(ink, Color.Transparent, ink.GetBrightness() > .5f) { Mono = true });

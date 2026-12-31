@@ -68,6 +68,21 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
         }
     }
 
+    private sealed class Cells(MemoirNote note, MemoirTable before, (int Row, int Column) typed, Func<bool> present) : Step(note)
+    {
+        private MemoirTable _after = note.Table!;
+        public (int Row, int Column) Typed => typed;
+        public void Update() => _after = Note.Table!;
+        public override Outcome Run(bool undo, NoteBlock? block)
+        {
+            MemoirTable table = undo ? before : _after;
+            if (!present() || table.Same(Note.Table!)) return Outcome.Skip;
+            Note.Table = table;
+            Note.Text = table.ToText();
+            return Outcome.Done;
+        }
+    }
+
     private sealed class Typing(MemoirNote note, Func<bool> present) : Step(note)
     {
         private readonly string _startRtf = note.Rtf, _startText = note.Text;
@@ -162,6 +177,23 @@ internal sealed class MemoirHistory(MemoirPage page, Action commit)
         if (_quiet) return;
         if (typed is not null && Top is Items top && top.Note == note && top.Typed == typed) { Truncate(); top.Update(); }
         else Push(new Items(note, before, typed, Present(note)));
+    }
+
+    /// <summary>
+    /// The table of a note changed. Typing in one cell is one step; a change of its rows, columns or look belongs to the page,
+    /// so it is not undone on Home.
+    /// </summary>
+    public void TableChanged(MemoirNote note, MemoirTable before, (int Row, int Column)? typed, bool shape)
+    {
+        if (_quiet) return;
+        if (shape)
+        {
+            MemoirTable after = note.Table!;
+            bool Put(MemoirTable table) { if (!page.Notes.Contains(note)) return false; (note.Table, note.Text) = (table, table.ToText()); return true; }
+            Push(new Change(note, () => Put(before), () => Put(after)));
+        }
+        else if (typed is not null && Top is Cells top && top.Note == note && top.Typed == typed) { Truncate(); top.Update(); }
+        else Push(new Cells(note, before, typed ?? (-1, -1), Present(note)));
     }
 
     /// <summary>A change of the page itself, already made. The functions return false when it no longer applies.</summary>

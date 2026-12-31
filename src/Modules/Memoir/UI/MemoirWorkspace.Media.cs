@@ -71,7 +71,7 @@ internal sealed partial class MemoirWorkspace
         _addImage.Click += (_, _) => PickPictures(null, null);
         _importFrame.Cancel.Click += (_, _) => CancelImport();
         _viewer.Closed += () => { if (_viewed is { IsDisposed: false } block) block.FocusContent(); else _canvas.Focus(); _viewed = null; };
-        _viewer.VisibleChanged += (_, _) => UpdatePictureBar();
+        _viewer.VisibleChanged += (_, _) => { UpdatePictureBar(); UpdateTableBar(); };
         AcceptDrops(_canvas);
     }
 
@@ -191,11 +191,12 @@ internal sealed partial class MemoirWorkspace
     {
         if (_page is null || ReadOnlyNow || SearchBox.Focused || !_canvas.ContainsFocus) return false;
         NoteBlock? at = _blocks.Find(block => block.ContainsFocus);
-        bool writing = at is not null && (at.Editor.Focused || at.TitleBox.Focused || at.List?.Box.Focused == true);
+        bool writing = at is not null && (at.Editor.Focused || at.TitleBox.Focused || at.List?.Box.Focused == true || at.Table?.Box.Focused == true);
         try
         {
             if (Clipboard.ContainsFileDropList()) { InsertPictures(FromFiles(Clipboard.GetFileDropList().Cast<string>().ToArray()), at, null); return true; }
             if (writing && Clipboard.ContainsText()) return false;
+            if (CopiedTable() is { } cells) { PasteTable(cells, at); return true; }
             string name = "Snímek " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".png";
             // Browsers and the snipping tool offer PNG as well; only that keeps the transparency.
             if (Clipboard.GetDataObject()?.GetData("PNG") is MemoryStream png)

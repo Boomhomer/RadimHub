@@ -194,7 +194,8 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Návrh a makety | schváleno 30. 12. 2026 |
 | Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows; Radim dal 31. 12. 2026 pokyn pokračovat |
 | Blok B: soubory, odkazy, rámečky | naprogramováno v cloudu 31. 12. 2026, na Windows zatím neověřeno |
-| Bloky C, D | nezahájeno |
+| Blok C: tabulky | naprogramováno v cloudu 31. 12. 2026, na Windows zatím neověřeno |
+| Blok D | rozpracováno |
 
 ### Blok A
 
@@ -241,4 +242,18 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 
 **Neověřeno:** Windows, skutečná myš, otevření v PDF a Office, síťové složky, vysoký kontrast, čtečka, měřítko 150 %. Kopie otevřená z Memoiru nenese značku „staženo z internetu“ původního souboru.
 
-**Další krok:** blok C, tabulky.
+### Blok C
+
+- **Ovládání jako v Excelu:** klik buňku vybere, druhý klik nebo F2 píše, písmeno buňku přepíše, Esc ukončí psaní. Shift se šipkami nebo tažení vybere oblast, Delete ji vyprázdní. Tab v poslední buňce přidá řádek, Enter v posledním řádku zůstane.
+- **Řádky a sloupce** přesune lišta nebo Alt a šipka, i víc vybraných najednou. Lišta je pod tabulkou podle makety, na nástěnce i na stránce.
+- **Šířka:** sloupce vyplní poznámku. Tažení hrany bere ze sousedního sloupce. Když se nevejdou ani úzké sloupce, tabulka se posouvá do strany.
+- **Vložení přes okraj** přidá řádky a sloupce v jednom kroku Zpět. Větší oblast než 200 × 20 a text buňky nad 1000 znaků se odmítnou celé, nic se tiše neořízne. Zalomení uvnitř buňky z Excelu se změní na mezeru.
+- **Nová tabulka z Excelu** má první řádek jako záhlaví a sloupce s částkami vpravo.
+- **Domů:** jen psaní do buněk, včetně Zpět. Vložení přes okraj se tam odmítne s vysvětlením.
+- **Data:** stále schéma a payload 3. Tabulka 200 × 20 běžných buněk má pod 0,6 MB.
+
+**Testy (cloud, Wine):** 7 nových testů `MEM-040-C` prošlo. `MEM-040-A`, `-B`, `MEM-030`, `MEM-02`, `MEM-EW`, `MEM-ST` a začátek `MEM-01` selhaly jen na stejných místech jako po bloku B, tedy kvůli mezerám Wine.
+
+**Neověřeno:** skutečný Excel, česká klávesnice s mrtvými klávesami, čtečka, vysoký kontrast, 150 %.
+
+**Další krok:** blok D.

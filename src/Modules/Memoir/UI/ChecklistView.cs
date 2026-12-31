@@ -646,8 +646,11 @@ internal sealed class ChecklistView : Panel
     }
 
     /// <summary>The text box of one item: one paragraph only, and the wheel belongs to the list or the page.</summary>
-    private sealed class ItemBox : TextBox
+    internal sealed class ItemBox : TextBox
     {
+        /// <summary>Takes a paste that is more than one text.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<bool>? Pasting { get; set; }
         [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
         // The text stands exactly where the painted row has it.
@@ -660,6 +663,7 @@ internal sealed class ChecklistView : Panel
             if (m.Msg == 0x20A && Parent is { } list) { m.Result = SendMessage(list.Handle, m.Msg, m.WParam, m.LParam); return; }
             if (m.Msg == 0x302) // WM_PASTE
             {
+                if (Pasting?.Invoke() == true) return;
                 if (!ReadOnly && Clipboard.ContainsText()) Paste(string.Join(' ', Clipboard.GetText().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
                 return;
             }

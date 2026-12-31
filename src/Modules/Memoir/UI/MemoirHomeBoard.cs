@@ -121,7 +121,8 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         block.MenuButton.Click += (_, _) => { _menuNote = block; _menu.Show(block.MenuButton, new Point(0, block.MenuButton.Height)); };
         block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) { _menuNote = block; _menu.Show(block, e.Location); } };
         block.PictureOpened += OpenNote;
-        block.FaceMenu += (_, at) => { _menuNote = block; _menu.Show(block.Face!, at); };
+        block.FaceMenu += (_, at) => { _menuNote = block; _menu.Show((Control?)block.Table ?? block.Face!, at); };
+        if (block.Table is { } table) table.Refused += Tell;
         block.RowOpened += opened => _ = NoteOpener.OpenAsync(_session, opened.Note, Tell);
         block.MouseDoubleClick += (_, e) => { if (e.Y < Px(NoteBlock.Header)) OpenNote(block); };
         _tips.SetToolTip(block.MenuButton, "Otevřít v Memoiru nebo odepnout z Domů");

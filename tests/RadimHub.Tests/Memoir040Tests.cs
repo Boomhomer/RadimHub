@@ -19,6 +19,7 @@ internal static partial class RadimNexusTests
         run("MEM-040-A enlarged view, copies outside, read-only data and an import cancelled by a restore", PictureCommands);
         run("MEM-040-A Home: a pinned image is whole, keeps its size and opens in Memoir", PictureOnHome);
         RegisterMemoir040Files(run, screenshots);
+        RegisterMemoir040Tables(run, screenshots);
         if (screenshots is not null) run("MEM-040-A: capture images", () => PictureShots(screenshots));
     }
 

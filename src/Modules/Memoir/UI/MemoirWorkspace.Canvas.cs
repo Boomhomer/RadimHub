@@ -88,7 +88,7 @@ internal sealed partial class MemoirWorkspace
         block.SlashTyped += SlashMenu;
         block.LinkChosen += OpenLink;
         block.PictureOpened += Enlarge;
-        block.FaceMenu += (_, at) => ShowNoteMenu(block, block.Face!, at);
+        block.FaceMenu += (_, at) => ShowNoteMenu(block, (Control?)block.Table ?? block.Face!, at);
         block.RowOpened += OpenOutside;
         block.CalloutPressed += (_, at) => { _menuNote = block; _calloutMenu.Show(block, at); };
         if (block.Picture is { } picture)
@@ -97,6 +97,12 @@ internal sealed partial class MemoirWorkspace
             picture.LostFocus += (_, _) => UpdatePictureBar();
         }
         else if (block.HasEditor) AcceptDrops(block.Editor);
+        if (block.Table is { } table)
+        {
+            foreach (Control part in new Control[] { table, table.Box }) { part.GotFocus += (_, _) => UpdateTableBar(); part.LostFocus += (_, _) => UpdateTableBar(); }
+            table.CellChanged += UpdateTableBar;
+            table.Refused += Tell;
+        }
         block.CaretShown += (shown, top, bottom) => { if (Flowing && !_placing) ScrollTo(shown.Top + top, shown.Top + bottom); };
         block.Editor.MouseUp += (_, _) => { if (IsHandleCreated) BeginInvoke(UpdateFormatBar); };
         block.Editor.GotFocus += (_, _) => UpdateFormatBar();
@@ -114,7 +120,7 @@ internal sealed partial class MemoirWorkspace
         block.ZoomWheel += WheelZoom;
         block.Grabbed += GrabSelection;
         block.Dragged += DragSelection;
-        block.Released += _ => { _group.Clear(); UpdateSelectionBar(); UpdatePictureBar(); };
+        block.Released += _ => { _group.Clear(); UpdateSelectionBar(); UpdatePictureBar(); UpdateTableBar(); };
         block.HeightChanged += _ =>
         {
             if (_placing || !Flowing && ReadOnlyNow) return;
@@ -144,7 +150,7 @@ internal sealed partial class MemoirWorkspace
         _placing = true;
         try
         {
-            if (Flowing) { FlowBlocks(); _placing = false; UpdatePictureBar(); return; }
+            if (Flowing) { FlowBlocks(); _placing = false; UpdatePictureBar(); UpdateTableBar(); return; }
             Point scroll = _canvas.AutoScrollPosition;
             foreach (NoteBlock block in _blocks)
                 block.SetBounds(At(block.Note.X) + scroll.X, At(block.Note.Y) + scroll.Y, At(block.Note.Width), At(block.Note.Height));
@@ -154,6 +160,7 @@ internal sealed partial class MemoirWorkspace
         finally { _placing = false; }
         UpdateSelectionBar();
         UpdatePictureBar();
+        UpdateTableBar();
     }
 
     private void FlowBlocks()
@@ -300,18 +307,21 @@ internal sealed partial class MemoirWorkspace
     // ---- Notes -----------------------------------------------------------------------------------------------------
 
     /// <summary>Adds a note at the end, or on a page right below <paramref name="after"/>. It gets a free place on the board too.</summary>
-    internal NoteBlock? AddNote(NoteKind kind, NoteBlock? after = null, InsertKind shape = InsertKind.Text, NoteBlock? replace = null)
+    internal NoteBlock? AddNote(NoteKind kind, NoteBlock? after = null, InsertKind shape = InsertKind.Text, NoteBlock? replace = null, MemoirTable? cells = null)
     {
         if (_page is not { } page || ReadOnlyNow) return null;
         Point scroll = _canvas.AutoScrollPosition;
         int step = 28 * (page.Notes.Count % 6);
+        if (kind == NoteKind.Table) cells ??= MemoirTable.Empty();
         var note = new MemoirNote
         {
             Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
             X = Math.Clamp(OnBoard(-scroll.X) + 24 + step, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(OnBoard(-scroll.Y) + 24 + step, 0, MemoirDocument.MaxPosition),
             Items = kind == NoteKind.Checklist ? [] : null,
             Callout = kind == NoteKind.Callout ? CalloutKind.Info : null, Title = kind == NoteKind.Callout ? NoteBlock.CalloutName(CalloutKind.Info) : null,
-            Width = kind switch { NoteKind.Sticky => 240, NoteKind.Callout => 336, _ => 360 }, Height = kind switch { NoteKind.Sticky => 200, NoteKind.Callout => 110, _ => 220 }
+            Table = cells, Text = cells?.ToText() ?? "",
+            Width = kind switch { NoteKind.Sticky => 240, NoteKind.Callout => 336, NoteKind.Table => Math.Clamp(cells!.Columns.Sum(column => column.Width) + 30, 360, 640), _ => 360 },
+            Height = kind switch { NoteKind.Sticky => 200, NoteKind.Callout => 110, NoteKind.Table => Math.Clamp(33 * cells!.Rows.Length + 60, 160, 480), _ => 220 }
         };
         if (Flowing) PlaceBelow(note, page);
         int index = after is null ? _blocks.Count : _blocks.IndexOf(after) + 1;
@@ -327,7 +337,7 @@ internal sealed partial class MemoirWorkspace
         }
         page.Notes.Insert(index, note);
         NoteBlock block = AddBlock(note, index);
-        if (shape is not (InsertKind.Text or InsertKind.Checklist or InsertKind.Sticky or InsertKind.Callout))
+        if (shape is not (InsertKind.Text or InsertKind.Checklist or InsertKind.Sticky or InsertKind.Callout or InsertKind.Table))
             _session.History(page).Quietly(() => { Shape(block, shape); block.Commit(); });
         Record(note, () =>
         {
@@ -515,11 +525,13 @@ internal sealed partial class MemoirWorkspace
                 items.Add(new ToolStripMenuItem(NoteBlock.CalloutName(kind), null, (_, _) => On(block => SetCallout(block, kind))) { Tag = kind });
         _calloutMenu.Opening += (_, e) => { e.Cancel = _menuNote is not { IsDisposed: false } || ReadOnlyNow; MarkCallout(_calloutMenu.Items); };
         void MarkCallout(ToolStripItemCollection items) { foreach (ToolStripMenuItem item in items) item.AccessibleDescription = (item.Checked = Equals(item.Tag, _menuNote?.Note.Callout)) ? "Vybráno" : null; }
-        _noteMenu.Items.AddRange([enlarge, open, save, edit, rename, size, callout, pin, title, colors, doneLast, startOver, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
+        ToolStripMenuItem copyTable = Item("MemoirCopyTable", "Kopírovat tabulku", () => On(block => { block.Table?.SelectArea(0, 0, block.Note.Table!.Rows.Length, block.Note.Table.Columns.Length); block.Table?.Copy(); }));
+        _noteMenu.Items.AddRange([copyTable, enlarge, open, save, edit, rename, size, callout, pin, title, colors, doneLast, startOver, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
             Item("MemoirDeleteNote", "Odstranit poznámku", () => On(DeleteNote))]);
         _noteMenu.Opening += (_, e) =>
         {
-            if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow && block.Face is null) { e.Cancel = true; return; }
+            if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow && block.Face is null && block.Table is null) { e.Cancel = true; return; }
+            copyTable.Visible = block.Table is not null;
             enlarge.Visible = block.Picture is not null;
             open.Visible = block.Face is not null;
             open.Text = block.Note.Kind == NoteKind.Link ? "Otevřít odkaz" : "Otevřít ve Windows";
@@ -531,8 +543,8 @@ internal sealed partial class MemoirWorkspace
             MarkCallout(callout.DropDownItems);
             size.Visible = block.Picture is not null && Flowing;
             foreach (ToolStripMenuItem item in size.DropDownItems) item.Checked = Equals(item.Tag, block.Note.Media?.Size);
-            // Read-only notes still give their images out.
-            foreach (ToolStripItem item in _noteMenu.Items) if (item != enlarge && item != open && item != save) item.Enabled = !ReadOnlyNow;
+            // Read-only notes still give their images and tables out.
+            foreach (ToolStripItem item in _noteMenu.Items) if (item != copyTable && item != enlarge && item != open && item != save) item.Enabled = !ReadOnlyNow;
             title.Text = block.Picture is null ? "Přidat nadpis" : "Přidat popisek";
             int index = _blocks.IndexOf(block);
             title.Visible = block.TitleBox.TextLength == 0 && block.Row is null;

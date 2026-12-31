@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Modules.Memoir.Data;
 
-/// <summary>A note on a page: a plain text block, a coloured sticky note, a checklist (schema 2), or an image, a stored file, a link and a callout (schema 3).</summary>
-public enum NoteKind { Text, Sticky, Checklist, Image, File, Link, Callout }
+/// <summary>A note on a page: a plain text block, a coloured sticky note, a checklist (schema 2), or an image, a stored file, a link, a callout and a table (schema 3).</summary>
+public enum NoteKind { Text, Sticky, Checklist, Image, File, Link, Callout, Table }
 
 /// <summary>What a callout says at first sight: its colour, icon and usual heading (schema 3).</summary>
 public enum CalloutKind { Info, Tip, Warning, Quote, Decision }
@@ -76,11 +76,13 @@ public sealed class MemoirNote
     public string? Target { get; set; }
     /// <summary>The kind of a callout, null for every other note.</summary>
     public CalloutKind? Callout { get; set; }
+    /// <summary>The cells of a table, null for every other kind. <see cref="Text"/> is derived from them for search.</summary>
+    public MemoirTable? Table { get; set; }
 
     /// <summary>The same note with a new ID and without a pin.</summary>
     internal MemoirNote Copy() => new()
     {
-        Kind = Kind, Title = Title, Rtf = Rtf, Text = Text, Color = Color, X = X, Y = Y, Width = Width, Height = Height, Media = Media, Target = Target, Callout = Callout,
+        Kind = Kind, Title = Title, Rtf = Rtf, Text = Text, Color = Color, X = X, Y = Y, Width = Width, Height = Height, Media = Media, Target = Target, Callout = Callout, Table = Table,
         Items = Items is { } items ? [.. items.Select(item => new MemoirItem { Text = item.Text, Done = item.Done })] : null
     };
 
@@ -121,7 +123,7 @@ public sealed class MemoirSchemaException(int schema)
 
 /// <summary>
 /// The whole Memoir data: notebooks with pages with notes. Schema 2 (MEM-EW) adds page modes, subpages and checklists,
-/// schema 3 (MEM-RC) images, files, links and callouts; the older ones are read as well and become schema 3 with the next save, never by opening alone. Reading validates everything
+/// schema 3 (MEM-RC) images, files, links, callouts and tables; the older ones are read as well and become schema 3 with the next save, never by opening alone. Reading validates everything
 /// and refuses an unknown schema; a refused file is never replaced (<see cref="MemoirStore"/>).
 /// </summary>
 public sealed class MemoirDocument
@@ -182,13 +184,14 @@ public sealed class MemoirDocument
     private static bool UsesSchema3(MemoirDocument document) => document.Notebooks.SelectMany(notebook => notebook.Pages)
         .Any(page => page.Notes.Any(note => note.Kind > NoteKind.Checklist));
 
-    /// <summary>The searched text of a checklist follows its items and of an image, file or link its name or target, whatever the source said.</summary>
+    /// <summary>The searched text of a checklist or a table follows its items or cells and of an image, file or link its name or target, whatever the source said.</summary>
     internal static void DeriveTexts(MemoirDocument document)
     {
         foreach (MemoirNote note in document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes))
             if (note.Items is { } items) note.Text = MemoirNote.ItemsText(items);
             else if (note.Media is { } media) note.Text = media.Name;
             else if (note.Target is { } target) note.Text = target;
+            else if (note.Table is { } table) note.Text = table.ToText();
     }
 
     /// <summary>The stored contents the notes refer to.</summary>
@@ -237,6 +240,8 @@ public sealed class MemoirDocument
                         throw new InvalidDataException("Neplatný odkaz.");
                     if (note.Kind == NoteKind.Callout ? note.Callout is not { } callout || !Enum.IsDefined(callout) : note.Callout is not null)
                         throw new InvalidDataException("Neplatný rámeček.");
+                    if (note.Kind == NoteKind.Table ? note.Table is not { IsValid: true } || note.Rtf.Length > 0 : note.Table is not null)
+                        throw new InvalidDataException("Neplatná tabulka.");
                     foreach (MemoirItem item in note.Items ?? [])
                     {
                         if (item?.Text is null || item.Text.Length > MaxItemText) throw new InvalidDataException("Neplatná položka checklistu.");
