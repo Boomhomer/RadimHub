@@ -154,7 +154,7 @@ public static class GalleryDetection
 
     /// <summary>Parts of a page whose pictures do not belong to the product.</summary>
     internal static bool Elsewhere(IElement node, string mark) => node.LocalName is "header" or "footer" or "nav" ||
-        Regex.IsMatch(mark, "related|recommend|similar|upsell|cross-?sell|review|accessor|podobn|souvisej", RegexOptions.IgnoreCase);
+        Regex.IsMatch(mark, "related|recommend|similar|upsell|cross-?sell|review|accessor|product-compare|podobn|souvisej", RegexOptions.IgnoreCase);
 
     private static List<string> Collect(Uri page, IEnumerable<string?> values)
     {

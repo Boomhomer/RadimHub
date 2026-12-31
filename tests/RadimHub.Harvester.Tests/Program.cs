@@ -246,7 +246,7 @@ internal static partial class Program
     {
         const string theme = "<link href='catalog/view/theme/default/style.css'>", root = "https://shop.example.com/image/cache/";
         Detects(theme + "<ul class='thumbnails'><li><a class='thumbnail' href='/image/cache/a-800x800.jpg'><img src='/image/cache/a-228x228.jpg'></a></li><li class='image-additional'><a class='thumbnail' href='/image/cache/b-800x800.jpg'></a></li></ul>" +
-            "<div class='related'><ul class='thumbnails'><li><a href='/image/cache/x-800x800.jpg'></a></li></ul></div>", "OpenCart", root + "a-800x800.jpg", root + "b-800x800.jpg");
+            "<div class='product-compare'><ul class='thumbnails'><li><a href='/image/cache/x-800x800.jpg'></a></li></ul></div>", "OpenCart", root + "a-800x800.jpg", root + "b-800x800.jpg");
         Detects(theme + "<div class='image magnific-popup'><a href='/image/cache/a-800x800.jpg'></a><div><a href='/image/cache/b-800x800.jpg'></a></div></div>", "OpenCart", root + "a-800x800.jpg", root + "b-800x800.jpg");
         Detects("<div id='views_block'><ul id='thumbs_list'><li><a href='/12-thickbox_default/a.jpg'></a></li><li><a href='/13-thickbox_default/a.jpg'></a></li></ul></div>" +
             "<div class='similar'><div class='product-images'><img data-image-large-src='/99.jpg'></div></div>", "PrestaShop", "https://shop.example.com/12-thickbox_default/a.jpg", "https://shop.example.com/13-thickbox_default/a.jpg");
