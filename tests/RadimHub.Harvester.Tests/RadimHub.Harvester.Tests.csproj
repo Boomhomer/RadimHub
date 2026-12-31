@@ -8,5 +8,6 @@
     <ProjectReference Include="../../src/Modules/Harvester/Harvester.Core/RadimHub.Harvester.Core.csproj" />
     <EmbeddedResource Include="zkouska.txt" LogicalName="zkouska.txt" />
     <EmbeddedResource Include="vyrobci.txt" LogicalName="vyrobci.txt" />
+    <EmbeddedResource Include="odmitnute.txt" LogicalName="odmitnute.txt" />
   </ItemGroup>
 </Project>

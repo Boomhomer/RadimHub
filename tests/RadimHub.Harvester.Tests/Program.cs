@@ -10,6 +10,7 @@ internal static partial class Program
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["--zkouska", ..]) return await Trial(args.Length > 1 ? args[1] : Path.Combine("artifacts", "harvester-zkouska"), args.Length > 2 ? args[2] : null);
         if (args is ["--vyrobci", ..]) return await MakerTrial(args.Length > 1 ? args[1] : Path.Combine("artifacts", "harvester-vyrobci"), args.Length > 2 ? args[2] : null);
+        if (args is ["--odmitnute", ..]) return await RefusedTrial(args.Length > 1 ? args[1] : Path.Combine("artifacts", "harvester-odmitnute"), args.Length > 2 ? args[2] : null);
         int failures = 0;
         foreach (var (name, test) in new (string, Func<Task>)[]
         {
