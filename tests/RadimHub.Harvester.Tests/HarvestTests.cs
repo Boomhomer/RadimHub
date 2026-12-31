@@ -192,10 +192,10 @@ internal static partial class Program
         var web = new Web(uri => uri.AbsolutePath == "/obrazek" ? new(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) { Headers = { ContentType = new("image/jpeg") } } }
             : Text("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>"));
         var results = (await Run(saver, web, [Product("A", "", "https://shop.example.com/p"), Product("B", "", "https://shop.example.com/obrazek")])).Products;
-        var shops = (await Run(new Saver(), new Web(uri => Text(uri.Host == "ps.example.com" ? "<div class='product-images'><img data-image-large-src='/l.jpg'></div>" :
+        var shops = (await Run(new Saver(), new Web(uri => Text(uri.Host == "ps.example.com" ? "<script type='text/x-magento-init'>{\"[data-gallery-role=gallery-placeholder]\":{\"mage/gallery/gallery\":{\"data\":[{\"full\":\"/l.jpg\"}]}}}</script>" :
             uri.Host == "www.philco.cz" ? "<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>" : "<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>")),
             [Product("A", "", "https://shop.example.com/p"), Product("B", "", "https://ps.example.com/p"), Product("C", "", "https://www.philco.cz/pracka/pld-1")])).Products;
-        Need(shops[0].Text == "1 obrázek · Shoptet" && shops[1].Text == "1 obrázek · PrestaShop · nalezeno automaticky, zkontroluj" && shops[2].Text == "2 obrázky · Philco", string.Join('\n', shops.Select(shop => shop.Text)));
+        Need(shops[0].Text == "1 obrázek · Shoptet" && shops[1].Text == "1 obrázek · Magento · nalezeno automaticky, zkontroluj" && shops[2].Text == "2 obrázky · Philco", string.Join('\n', shops.Select(shop => shop.Text)));
         Need(results[0] is { State: ProductState.Done, Text: "2 obrázky · nalezeno automaticky, zkontroluj" } && results[1].Text == "1 obrázek" && saver.Names == "A:0=1.jpg A:1=2.jpg B:0=obrazek", results[0].Text + " " + saver.Names);
     }
 
@@ -245,7 +245,7 @@ internal static partial class Program
 
     private static async Task RunSiteCheck()
     {
-        Need(Harvest.Checked.Count == Sites.All.Count + 4 && Harvest.Checked.All(name => Harvest.SamplesOf(name, null).Any()), "Every web has a sample");
+        Need(Harvest.Checked.Count == Sites.All.Count + 5 && Harvest.Checked.All(name => Harvest.SamplesOf(name, null).Any()), "Every web has a sample");
         const string own = "https://www.eta.cz/vlastni/p1/";
         var saver = new Saver(request => request.Url.Contains("bsh-group", StringComparison.Ordinal) ? (DownloadState.NetworkError, "HTTP 403") : (DownloadState.Completed, null));
         var web = new Web(uri => uri.Host switch

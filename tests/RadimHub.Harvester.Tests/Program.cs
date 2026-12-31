@@ -19,6 +19,7 @@ internal static partial class Program
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
             ("Electrolux, AEG: vlastní jméno a galerie", ElectroluxPage), ("Odmítnutý web: druhý pokus vlastním jménem", OwnNameRetry), ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
+            ("Detekce: PrestaShop bez opakování", DetectPrestaShop), ("Detekce: Webnode, nový i starší", DetectWebnode), ("Detekce: Shopify ze stránky", DetectShopifyPage), ("Miele: vlastní jméno", MielePage),
             ("Detekce: ověřené platformy", DetectVerified), ("Detekce: náhledy vedle odkazů na plné obrázky", DetectPreviews), ("Detekce: velikosti ve složkách a dotazu", DetectSizes),
             ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
@@ -278,13 +279,45 @@ internal static partial class Program
         return Task.CompletedTask;
     }
 
+    private static Task DetectPrestaShop()
+    {
+        Detects("<div class='images-container'><img data-image-large-src='/12-large_default/a.jpg'><img data-image-large-src='/13-large_default/a.jpg'></div>" +
+            "<div class='modal product-images'><img data-image-large-src='/12-thickbox_default/a.jpg'><img data-image-large-src='/13-large_default/a.jpg'></div>",
+            "PrestaShop", "https://shop.example.com/12-thickbox_default/a.jpg", "https://shop.example.com/13-large_default/a.jpg");
+        return Task.CompletedTask;
+    }
+
+    private static Task DetectWebnode()
+    {
+        Detects("<div class='prd-gal'><a class='litebox' href='https://x.cbaul-cdnwnd.com/1/a.jpg?ph=x'><img src='https://x.cbaul-cdnwnd.com/1/450/a.webp'></a><a class='litebox' href='https://x.cbaul-cdnwnd.com/1/b.jpg?ph=x'></a></div>",
+            "Webnode", "https://x.cbaul-cdnwnd.com/1/a.jpg?ph=x", "https://x.cbaul-cdnwnd.com/1/b.jpg?ph=x");
+        Detects("<div class='content detail'><div class='photos'><a class='thumbnail' href='/images/2-4/Bílá svíčka.png?s3=1'><img src='https://x.cbaul-cdnwnd.com/1/system_preview_2-4/a.png'></a></div></div><div class='content list'><img src='https://x.cbaul-cdnwnd.com/1/jiny.png'></div>",
+            "Webnode", "https://shop.example.com/images/2-4/B%C3%ADl%C3%A1%20sv%C3%AD%C4%8Dka.png?s3=1");
+        return Task.CompletedTask;
+    }
+
+    private static Task DetectShopifyPage()
+    {
+        Detects("<div class='product-gallery'><img src='/cdn/shop/files/a_1500x1500.png?v=1'><img src='/cdn/shop/files/b_600x.jpg?v=2'><img src='//cdn.shopify.com/s/files/c.jpg?v=3&width=500'></div>", "galerie na stránce",
+            "https://shop.example.com/cdn/shop/files/a.png?v=1", "https://shop.example.com/cdn/shop/files/b.jpg?v=2", "https://cdn.shopify.com/s/files/c.jpg?v=3");
+        return Task.CompletedTask;
+    }
+
+    private static async Task MielePage()
+    {
+        using var web = new Web(_ => Text("<div class='hls-product-gallery'><div aria-label='product image carousel'><img src='https://media.miele.com/dam/1/a.png'><img src='https://media.miele.com/dam/2/b.png'></div></div><div class='related'><div class='slider'><img src='https://media.miele.com/dam/3/c.png'></div></div>"));
+        var result = await Reader(web).ReadAsync(new("https://www.miele.cz/product/12740340/pracka-w1"));
+        Same(result.Images, "https://media.miele.com/dam/1/a.png", "https://media.miele.com/dam/2/b.png");
+        Need(result.Site == "Miele" && web.Headers[0].Contains("RadimHub-Harvester/", StringComparison.Ordinal), web.Headers[0]);
+    }
+
     private static async Task DetectVerified()
     {
         async Task<GalleryResult> Read(string html) { using var web = new Web(_ => Text(html)); return await Reader(web).DetectAsync(Shop); }
         var verified = await Read("<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>");
-        var known = await Read("<div class='product-images'><img data-image-large-src='/l.jpg'></div>");
+        var known = await Read("<!-- webareal --><img src='/fotky5/fotos/_vyr_1a.jpg'>");
         var general = await Read("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>");
-        Need(verified is { Detected: false, Source: "Shoptet" } && known is { Detected: true, Source: "PrestaShop" } && general is { Detected: true, Source: null, Succeeded: true }, $"{verified} {known} {general}");
+        Need(verified is { Detected: false, Source: "Shoptet" } && known is { Detected: true, Source: "Webareal" } && general is { Detected: true, Source: null, Succeeded: true }, $"{verified} {known} {general}");
     }
 
     private static Task DetectPreviews()

@@ -34,6 +34,9 @@ public sealed partial class Harvest
         "https://www.eta.cz/gril-eta-delichef-6156-90000-cerny-eta615690000/p961331/",
         "https://www.beko.com/cz-cs/produkty/pracky/pracka-7-kg-1400-ot-min-hwue77263csh2a",
         "https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw",
+        "https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s", "https://www.candy-home.com/cs_CZ/products/36901641-cpy5mbg",
+        "https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380-wcs-pwashasteama9kg", "https://www.miele.cz/product/12173850/plne-vestavna-mycka-nadobi-g-5150-scvi-active-nerezova-ocel",
+        "https://www.smeg.com/cz/produkt/FAB28RWH6", "https://www.smeg.com/cz/produkt/FAB28LPB6",
         "https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/", "https://www.electrolux.cz/kitchen/cooking/ovens/pyrolytic-oven/eoe7p31x/",
         "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/", "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/",
         "https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html", "https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html",
@@ -47,7 +50,8 @@ public sealed partial class Harvest
     {
         ["Shoptet"] = ["https://www.bissell.cz/spotclean-c9-select-3989n/", "https://shop.remoska.eu/remoska-dua/remoska-d51f-10-2l-dua-glass/", "https://www.swissten.eu/en/wireless-chargers/swissten-bezdratova-nabijecka-3v1/"],
         ["WooCommerce"] = ["https://cleanit.cz/produkt/clean-it-stlaceny-plyn-600ml/", "https://amazfit.cz/produkt/amazfit-t-rex-dual-solar/"],
-        ["Upgates"] = ["https://www.domo-elektro.cz/p/domo-do310kp-dvouplotynkovy-varic-elektricky", "https://www.krbylevne.cz/p/haas-sohn-krbova-kamna-nivala-s-vymenikem-antracit-seda-dlazba"]
+        ["Upgates"] = ["https://www.domo-elektro.cz/p/domo-do310kp-dvouplotynkovy-varic-elektricky", "https://www.krbylevne.cz/p/haas-sohn-krbova-kamna-nivala-s-vymenikem-antracit-seda-dlazba"],
+        ["PrestaShop"] = ["https://www.orava.eu/cz/cs/32-smart-hd-televize-vidaa-lt-851-led-h95b", "https://www.kohersen.pl/blendery/1493-blender-reczny-kohersen-stainless-steel-smart-5901783990111.html"]
     };
 
     /// <summary>Name of the web a sample belongs to: a product page, or an EPREL number.</summary>

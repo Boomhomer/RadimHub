@@ -187,6 +187,7 @@ public sealed partial class Harvest
         foreach (var (mark, text) in new[]
         {
             ("HTTP 404", "stránka nenalezena (HTTP 404)"), ("HTTP 410", "stránka už neexistuje (HTTP 410)"), ("HTTP 403", "web stahování odmítl (HTTP 403)"), ("HTTP 429", "web hlásí příliš mnoho požadavků (HTTP 429)"),
+            ("HTTP 202", "web chce ověřit prohlížeč, stáhni ho přes FileDownload (HTTP 202)"), ("HTTP 406", "web stahování odmítl (HTTP 406)"),
             ("HTTP 5", "web má poruchu (" + (Regex.Match(diagnostic, @"HTTP 5\d\d").Value is { Length: > 0 } code ? code : "HTTP 5xx") + ")"),
             ("Timeout", "web neodpověděl včas"), ("NameResolutionError", "web se nepodařilo najít"), ("ConnectionError", "k webu se nejde připojit"),
             ("ByteBudget", "obrázek je příliš velký"), ("ContentLengthBudget", "obrázek je příliš velký"), ("UnsupportedBitDepth", "obrázek má nepodporovanou barevnou hloubku"),

@@ -40,14 +40,17 @@ internal static partial class Program
                 arrived++;
                 continue;
             }
-            var page = new Uri(sample.Address);
+            // Shops on one platform can share a limit, so one ordinary request follows a long silence.
+            bool quiet = sample.Address.StartsWith("klid ", StringComparison.Ordinal);
+            var page = new Uri(quiet ? sample.Address[5..] : sample.Address);
             var product = Regex.Match(page.AbsolutePath, "^((?:/[a-z]{2}(?:[-_][a-z]{2})?)?)(?:/collections/[^/]+)?(/products/[^/.]+)/?$", RegexOptions.IgnoreCase);
             // Shops on Shopify offer public product data beside the page.
-            string[] addresses = product.Success ? [sample.Address, "https://" + page.Authority + product.Groups[1].Value + product.Groups[2].Value + ".js"] : [sample.Address];
+            string[] addresses = quiet ? [page.AbsoluteUri] : product.Success ? [sample.Address, "https://" + page.Authority + product.Groups[1].Value + product.Groups[2].Value + ".js"] : [sample.Address];
             bool any = false;
             foreach (string address in addresses)
-                foreach (var attempt in attempts)
+                foreach (var attempt in quiet ? attempts[..3] : attempts)
                 {
+                    if (quiet) await Task.Delay(TimeSpan.FromSeconds(90));
                     var (good, text, content) = await Ask(address, attempt);
                     string row = $"| {index} | {sample.Name} | {attempt.Name} | {text.Replace('|', '/')} | {address} |";
                     report.Append(row).Append('\n');

@@ -91,7 +91,7 @@ internal static partial class Program
         {
             if (html != null) await File.WriteAllTextAsync(file, html);
             if (!gallery.Succeeded) return Row(html == null ? "web odmítl" : "nenašlo se", gallery.Error ?? "", []);
-            var picture = await documents.DownloadAsync(new(gallery.Images[0]) { Accept = "image/avif,image/webp,image/*,*/*;q=0.8" });
+            var picture = await documents.DownloadAsync(new(gallery.Images[0]) { Accept = "image/avif,image/webp,image/*,*/*;q=0.8", Headers = Sites.Find(page)?.ImageHeaders ?? gallery.ImageHeaders });
             bool good = picture.Succeeded && picture.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
             return Row(good ? "našlo se" : "obrázek nejde", (gallery.Site == null ? "" : "pravidlo, ") + gallery.Method + (good ? "" : ", " + (picture.Diagnostic ?? picture.MediaType)), gallery.Images);
         }

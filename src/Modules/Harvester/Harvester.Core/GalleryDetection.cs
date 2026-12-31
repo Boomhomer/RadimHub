@@ -19,8 +19,8 @@ public sealed record DetectedGallery(string Method, IReadOnlyList<string> Images
 /// <summary>Finds a product gallery on an unknown web: shop platform, product data for search engines, then a photo gallery with links.</summary>
 public static class GalleryDetection
 {
-    internal static readonly string[] Platforms = ["Shoptet", "WooCommerce", "Upgates", "Eshop-rychle", "Webareal", "Magento", "PrestaShop", "OpenCart", "Shopify"];
-    internal static readonly string[] Verified = ["Shoptet", "WooCommerce", "Upgates"];
+    internal static readonly string[] Platforms = ["Shoptet", "WooCommerce", "Upgates", "Eshop-rychle", "Webareal", "Magento", "PrestaShop", "OpenCart", "Webnode", "Shopify"];
+    internal static readonly string[] Verified = ["Shoptet", "WooCommerce", "Upgates", "PrestaShop"];
 
     private const string Picture = @"\.(?:jpe?g|png|webp|avif|tiff?|bmp)(?:\.aspx)?$";
 
@@ -45,7 +45,7 @@ public static class GalleryDetection
         var document = Html.Parse(html);
         foreach (var (name, read) in new (string, Func<Uri, IHtmlDocument, List<string>>)[]
             { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Upgates", Upgates), (html.Contains("webareal", StringComparison.OrdinalIgnoreCase) ? "Webareal" : "Eshop-rychle", Webareal),
-              ("Magento", Magento), ("PrestaShop", PrestaShop), ("OpenCart", OpenCart) })
+              ("Magento", Magento), ("PrestaShop", PrestaShop), ("OpenCart", OpenCart), ("Webnode", Webnode) })
             if (read(page, document) is { Count: > 0 } images) return new(name, images);
 
         IReadOnlyList<string> described = Html.ProductImages(page, document, uri => Addresses.Clean(uri));
@@ -90,7 +90,23 @@ public static class GalleryDetection
             .Where(item => item.Get("type")?.Text() is null or "image")
             .Select(item => item.Get("full")?.Text() is { Length: > 0 } full ? full : item.Get("img")?.Text()));
 
-    private static List<string> PrestaShop(Uri page, IHtmlDocument document) => Collect(page,
+    private static List<string> PrestaShop(Uri page, IHtmlDocument document)
+    {
+        var pictures = new List<string>();
+        // The window with large pictures repeats the gallery, often in a bigger version. The number says which picture it is.
+        foreach (string address in PrestaShopAll(page, document))
+        {
+            string number = Number(address);
+            int known = number.Length == 0 ? -1 : pictures.FindIndex(other => Number(other) == number);
+            if (known < 0) pictures.AddNew(address);
+            else if (address.Contains("-thickbox_", StringComparison.Ordinal)) pictures[known] = address;
+        }
+        return pictures;
+
+        static string Number(string address) => Regex.Match(address, @"/(\d+)-[a-z0-9_]+/[^/]+$", RegexOptions.IgnoreCase).Groups[1].Value;
+    }
+
+    private static List<string> PrestaShopAll(Uri page, IHtmlDocument document) => Collect(page,
         document.QuerySelectorAll(".product-images [data-image-large-src], .images-container [data-image-large-src]").Where(Own).Select(node => node.GetAttribute("data-image-large-src"))
             // Version 1.6 has the large pictures in links of the previews.
             .Concat(document.QuerySelectorAll("#views_block #thumbs_list a[href]").Select(node => node.GetAttribute("href"))));
@@ -118,6 +134,11 @@ public static class GalleryDetection
         document.QuerySelector("[href*='catalog/view/'], [src*='catalog/view/'], [href*='route=product/']") == null ? [] : Collect(page,
             document.QuerySelectorAll(".thumbnails a[href], .image.magnific-popup a[href], .image-additional a[href]").Where(Own).Select(node => node.GetAttribute("href"))
                 .Where(address => address?.Contains("/image/", StringComparison.OrdinalIgnoreCase) == true));
+
+    /// <summary>The present system has the gallery in prd-gal, the older one in the photos of the product detail.</summary>
+    private static List<string> Webnode(Uri page, IHtmlDocument document) =>
+        document.QuerySelector("[src*='cdnwnd.com/'], [href*='cdnwnd.com/']") == null ? [] : Collect(page,
+            document.QuerySelectorAll(".prd-gal a[href], .detail .photos a.thumbnail[href]").Where(Own).Select(node => node.GetAttribute("href")));
 
     private static string? Meta(IHtmlDocument document) => document.QuerySelector("meta[property='og:image']")?.GetAttribute("content");
 

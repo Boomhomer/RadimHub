@@ -3,16 +3,24 @@
 # Weby, které obyčejný požadavek odmítly, jsou v odmitnute.txt.
 
 ## Velká bílá
+Electrolux | https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/
+Electrolux | https://www.electrolux.cz/kitchen/cooking/ovens/pyrolytic-oven/eoe7p31x/
+AEG | https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/
+AEG | https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/
+Miele | https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380-wcs-pwashasteama9kg
+Miele | https://www.miele.cz/product/12173850/plne-vestavna-mycka-nadobi-g-5150-scvi-active-nerezova-ocel
+Smeg | https://www.smeg.com/cz/produkt/FAB28RWH6
+Smeg | https://www.smeg.com/cz/produkt/FAB28LPB6
 Kluge | https://klugepolska.pl/produkty/kluge-kld9500blg/
 Kluge | https://klugepolska.pl/produkty/kluge-kcw3602b/
 Philco | https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl
-Philco | vypis https://www.philco.cz/predem-plnena-pracka
 Concept | https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html
 Concept | https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html
 Guzzanti | https://www.guzzanti.cz/vinoteky/115-vinoteka-guzzanti-gz-22
 Guzzanti | https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b
 
 ## Malé spotřebiče
+Tefal | https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408
 Philips | https://www.home-appliances.philips/cz/cs/p/HD9285_90
 Philips | https://www.home-appliances.philips/cz/cs/p/NA231_00
 Rowenta | https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-Force-Flex-15-60-Auto-Aqua-4v1-230AW-RH99G1/p/2211401227
@@ -36,6 +44,7 @@ Domo | https://www.domo-elektro.cz/p/domo-do9276c-sendvicovac-gril-vaflovac-3v1-
 SodaStream | vypis https://www.sodastream.cz/
 
 ## Černá technika
+Sony | https://www.sony.cz/electronics/sluchatka-s-paskem/wh-1000xm5
 LG TV | https://www.lg.com/cz/tv-a-soundbars/oled-evo/oled65c64la/
 Hisense TV | https://cz.hisense.com/produkty/tv/uled-miniled-tv/TV-SET-55U7Q-PRO-HSN/p/000000000020016204
 TCL | https://www.tcl.com/cz/cs/tvs/55q7c
@@ -74,8 +83,7 @@ Webareal | vypis https://www.kvalitni-povleceni.cz/
 Magento | https://amica-group.cz/kombinovany-sporak-shm-51071-w
 Webnode | https://candlestore.webnode.cz/products/svickova-zahradka-glolite-vanocni-koreni/
 Webnode | vypis https://mydlarna-v-raji.webnode.cz/e-shop/rucne-vyrabena-mydla/
-Webnode | vypis https://stripkystesti.webnode.cz/magicke-svicky/cakrove-svicky/
-Webnode | vypis https://perlicka-eshop.webnode.cz/
+Webnode | https://stripkystesti.webnode.cz/products/a1-cakra/
 PrestaShop | https://www.kohersen.pl/garnki-i-patelnie/725-rondel-z-powloka-diamond-kohersen-black-cube-16-cm-16-l-5907642750179.html
 PrestaShop | https://www.kohersen.pl/blendery/1493-blender-reczny-kohersen-stainless-steel-smart-5901783990111.html
 PrestaShop | https://www.orava.eu/cz/cs/32-smart-hd-televize-vidaa-lt-851-led-h95b
@@ -86,4 +94,3 @@ OpenCart | https://ager.ua/248rst8080-16-chernyj/
 OpenCart | https://retro-kolo.cz/index.php?product_id=10034&route=product%2Fproduct
 Magento | https://eigre.si/apple-power-adapter-5w-ipod-iphone-1712762462
 Magento | https://eigre.si/fitbit-ura-charge-3-special-edition-z-nfc-rna-1721665834
-Magento | vypis https://www.computermedia.cz/

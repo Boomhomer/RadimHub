@@ -1,27 +1,8 @@
-# Weby, které první zkouška výrobců nenačetla. Spouští se příkazem --odmitnute.
+# Weby, které předchozí zkoušky výrobců nenačetly. Spouští se příkazem --odmitnute.
+# Slovo "klid" znamená před každým dotazem 90 sekund bez jiného dotazu, "presmerovani" ukáže, kam vede první obrázek.
 
-## Odmítnuté
-Electrolux | https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/
-AEG | https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/
-Zanussi | https://www.zanussi.cz/
-Miele | https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380-wcs-pwashasteama9kg
-Candy | https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s
-Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-one
-Tefal | https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408
-Krups | presmerovani https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Essential-EA815070/p/8000035172
-KitchenAid | https://www.kitchenaid.cz/kitchenaid-robot-artisan-5ksm185
-Dyson | https://www.dyson.cz/v15-detect-absolute-2026
-Roborock | https://cz.roborock.com/products/roborock-qrevo-edge-2-flow
-Roborock | https://roborock.cz/collections/tycove-vysavace/products/roborock-h60-hub-ultra-black
-Shark a Ninja | https://www.sharkninja.cz/ninja-crispi-4-v-1-horkovzdusna-friteza-se-sklenenymi-nadobami/FN101EUYL.html
-Shark a Ninja | https://ninjahome.cz/products/ninja-sp101eu-minigrill-airfryer
-Sony | https://www.sony.cz/electronics/sluchatka-s-paskem/wh-1000xm5
-Panasonic | https://www.panasonic.com/cz/consumer/televizory/oled-4k-tv/tx-65mz800e.html
-Hyundai | https://www.hyundai-electronics.cz/products/televize-hyundai-uly-50ts643-smart-hyuuly50ts643smart
-Shopify | https://lamax-electronics.com/en/products/lamax-highcomfort-anc
-Magento | https://www.domo-elektro.be/en/do1013sv-49-charging-station
-Thomson | https://tv.mythomson.com/
-
-## Kam vedou obrázky
-Smeg | presmerovani https://www.smeg.com/cz/produkt/FAB28RWH6
-Smeg | presmerovani https://www.smeg.com/cz/produkt/FAB28LPB6
+## Obchody na Shopify
+Candy | klid https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s
+Roborock | klid https://cz.roborock.com/products/roborock-qrevo-edge-2-flow
+Hyundai | klid https://www.hyundai-electronics.cz/products/radioprijimac-s-dab-hyundai-pr-650-btdab-cerny-hyupr650btdab
+Lamax | klid https://lamax-electronics.com/en/products/lamax-highcomfort-anc

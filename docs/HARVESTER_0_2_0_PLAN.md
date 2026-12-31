@@ -97,19 +97,25 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 
 ## 8. Stav prací (31. 12. 2026)
 
-**První zkouška (blok 2):** z 115 stránek se galerie našla u 58, 37 webů požadavek odmítlo, u 11 se nenašla, 7 ukázek nevedlo na produkt a u 2 nešel stáhnout obrázek.
-
-**Hotovo v kódu a ověřeno na uložených stránkách z té zkoušky, zatím ne znovu na živých webech:**
+**První zkouška:** galerie se našla u 58 ze 115 stránek, 37 webů odmítlo. **Druhá zkouška:** 68 ze 78, k tomu krátká zkouška 19 odmítnutých webů. Pravidla níže jsou ověřená na stránkách uložených při obou zkouškách.
 
 | Část | Stav |
 | --- | --- |
-| Shoptet, WooCommerce, Upgates | celá galerie u tří různých obchodů, výsledek je bez poznámky |
+| Shoptet, WooCommerce, Upgates, PrestaShop | ověřené platformy, výsledek je bez poznámky |
 | Eshop-rychle, Webareal | jeden společný systém, šest obchodů, ale jen dvě ukázky mají víc obrázků, proto poznámka zůstává |
-| Magento, PrestaShop, OpenCart | čtení je napsané, chybí ukázky ze tří obchodů. OpenCart má v druhé zkoušce jen dva |
-| Shopify | obchody odpověděly HTTP 429, rozhodne zkouška odmítnutých webů |
-| Webnode | první ukázky nebyly obchody, čtení se napíše podle druhé zkoušky |
-| Concept, Guzzanti, Kluge, Philco | podporované značky, čte je automatické hledání |
-| Smeg | galerie se najde, obrázky vedou na nepovolené přesměrování, příčinu ukáže zkouška |
-| Electrolux, AEG, Zanussi, Miele, Candy, Elica | web odmítl, rozhodne zkouška odmítnutých webů |
+| Magento | funguje u dvou obchodů, třetí ukázka chybí, poznámka zůstává |
+| OpenCart | čtení základního vzhledu ověřené u jednoho obchodu, další má vlastní vzhled a čte ho obecné hledání |
+| Webnode | nový i starší systém, ukázky mají jen po jednom obrázku, poznámka zůstává |
+| Shopify | obchody odpovídají HTTP 429. Čtení je hotové, zbývá zkusit dotaz po delším klidu |
+| Concept, Guzzanti, Kluge, Philco, Miele, Electrolux, AEG | podporované značky |
+| Candy | pravidlo je stejné jako u Haieru, web ale odpovídá HTTP 429, zatím neověřené |
+| Smeg | galerie se najde, obrázky brzdí přesměrování s mezerou v adrese. Úprava společného stahování čeká na souhlas |
+| Elica | web chce ověřit prohlížeč, zůstává pro FileDownload |
+| Zanussi | český web vede jen na stránku podpory, produkty na něm zkouška nenašla |
+| Romo | nemá vlastní web s produkty |
 
-Zlepšení obecného hledání (náhled vedle odkazu na plný obrázek, velikosti ve složkách a v dotazu) opravila také SodaStream, Teslu, JVC, Yamahu, Rowentu a Krups. Společné části se neměnily.
+**Vlastní jméno programu.** Electrolux, AEG, Miele, Tefal a Sony odmítají dotaz, který se vydává za prohlížeč, ale odpoví programu, který se představí jako `RadimHub-Harvester`. U podporovaných značek se tak Harvester představí rovnou, u ostatních webů to zkusí jednou po odpovědi HTTP 403 nebo 406.
+
+**Zlepšené obecné hledání** (náhled vedle odkazu na plný obrázek, velikosti ve složkách a v dotazu) opravilo také SodaStream, Teslu, JVC, Yamahu, Rowentu, Krups a Marantz.
+
+**Pro 0.3.0 a 0.4.0:** Philips, iRobot, Xiaomi, Kärcher, Russell Hobbs, TCL, JBL a jedna Yamaha potřebují vlastní pravidla. Dyson, Shark a Ninja, KitchenAid a Thomson zatím nejdou načíst vůbec.

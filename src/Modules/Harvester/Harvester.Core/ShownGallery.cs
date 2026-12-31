@@ -77,6 +77,9 @@ internal static class ShownGallery
             if (raw == null || raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || Addresses.Resolve(page, raw) is not { } address) return null;
             // This picture server only makes the file smaller, without the request it returns the original.
             if (Regex.IsMatch(address.Query, "[?&]impolicy=resize&imwid=", Loose)) address = new(Addresses.Clean(address, query: false));
+            // Shopify keeps the original under the name without the size.
+            if (Regex.IsMatch(address.AbsoluteUri, @"cdn\.shopify\.com/|/cdn/shop/", Loose))
+                address = new(Regex.Replace(Regex.Replace(address.AbsoluteUri, @"_\d*x\d*(?:_crop_[a-z]+)?(?:@\dx)?(?=\.[a-z]+(?:\?|$))", "", Loose), @"(?<=[?&])(?:width|height|crop)=[^&]*&?", "", Loose).TrimEnd('?', '&'));
             string path = Regex.Replace(address.AbsolutePath, @"/jcr(?::|%3A)content/.*$|(?<=\.(?:jpe?g|png|webp))\.aspx$", "", Loose);
             if (Regex.IsMatch(path, @"\.(?:svg|gif|js|css|html?|php|pdf|mp4|webm|ico)$", Loose)) return null;
             if (Regex.IsMatch(path, @"/themes?/|/clientlib|(?:^|[/_-])(?:px|pixel|blank|spacer|placeholder|sprite|logo|icon|play|thumb)(?:[_.-]|$)", Loose)) return null;

@@ -31,6 +31,7 @@ public static class Sites
         new("Gorenje", Gorenje.IsProduct, Gorenje.Read) { DataAddress = Gorenje.DataAddress, ReadData = Gorenje.ReadData },
         new("Hisense", Hisense.IsProduct, Hisense.Read) { DataAddress = Hisense.DataAddress, ReadData = Hisense.ReadData, DataFirst = true },
         new("Haier / Hoover", Haier.IsProduct, Haier.Read),
+        new("Candy", page => page.On("candy-home.com") && page.Path(@"/[a-z]{2}_[A-Z]{2}/products/\d+-[^/]+/?"), Haier.Read),
         new("Liebherr", Liebherr.IsProduct, Liebherr.Read) { Smaller = Liebherr.Smaller },
         new("Amica", Amica.IsProduct, Amica.Read),
         new("Mora", Mora.IsProduct, Mora.Read),
@@ -44,7 +45,9 @@ public static class Sites
         Detected("Concept", page => page.On("my-concept.cz") && page.Path(@"/[^/]+_d\d+\.html")),
         Detected("Guzzanti", page => page.On("guzzanti.cz") && page.Path(@"/(?:[^/]+/)+\d+-[^/]+/?")),
         Detected("Kluge", page => page.On("klugepolska.pl") && page.Path("/produkty/[^/]+/?")),
+        Detected("Miele", page => page.On("miele.cz", "miele.sk") && page.Path(@"/product/\d+/[^/]+/?")) with { PageHeaders = GalleryReader.OwnName, ImageHeaders = GalleryReader.OwnName },
         Detected("Philco", page => page.On("philco.cz") && page.Path(@"/[^/]+/(?=[^/]*\d)[^/]+/?")),
+        Detected("Smeg", page => page.On("smeg.com") && page.Path("/(?:cz|sk)/produkt/[^/]+/?")),
     ];
 
     private static SiteRule Detected(string name, Func<Uri, bool> isProduct) => new(name, isProduct, (page, html) => GalleryDetection.FromPage(page, html).Images);

@@ -223,7 +223,7 @@ internal static class Haier
             if (!node.ClassList.Contains("product-media__image") && !(node.GetAttribute("alt")?.StartsWith(code + " - #", StringComparison.Ordinal) == true &&
                 Ancestors(node).Any(parent => parent.ClassList.Any(name => name.StartsWith("rd-pd-gallery", StringComparison.Ordinal))))) continue;
             if (Addresses.Resolve(page, node.GetAttribute("data-src") is { Length: > 0 } lazy ? lazy : node.GetAttribute("src")) is not { } uri ||
-                !uri.On("haier-europe.com", "hoover-home.com") && uri.IdnHost != "cdn.shopify.com" ||
+                !uri.On("haier-europe.com", "hoover-home.com", "candy-home.com") && uri.IdnHost != "cdn.shopify.com" ||
                 !Regex.IsMatch(uri.AbsolutePath, "/cdn/shop/(?:files|products)/|/s/files/") ||
                 !Regex.IsMatch(uri.AbsolutePath, @"\.(?:jpe?g|png|webp)$", RegexOptions.IgnoreCase)) continue;
             // Without the size the media server returns the full picture.
