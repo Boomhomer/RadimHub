@@ -118,7 +118,7 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 | --- | --- | --- |
 | Beko | Galerie nalezena, obrázky odmítnuté (HTTP 403) | Obrázky se žádají s veřejnými hlavičkami prohlížeče. Ověřeno druhou zkouškou, Beko zůstává v 0.1.0. |
 | Liebherr | Dva originály nad 64 MB | Místo příliš velkého originálu se stáhne menší verze. Ověřeno, 12 z 12. |
-| Teka | Jeden obrázek s více než 8 bity | Nepomohlo, menší verze má také 16 bitů. Radim 31. 12. 2026 schválil podporu 16bitových PNG ve společném ImageProcessing, výstup zůstává 8bitový. Se skutečným obrázkem neověřeno. |
+| Teka | Jeden obrázek s více než 8 bity | Nepomohlo, menší verze má také 16 bitů. Radim 31. 12. 2026 schválil podporu 16bitových PNG ve společném ImageProcessing, výstup zůstává 8bitový. Ověřeno na Windows, 13 z 13. |
 | Samsung | Jedna zkušební adresa už vede na seznam | I nová adresa vede na výpis. Harvester teď napíše, že produkt už na webu není. Adresa je ze zkoušky vyřazená. |
 
 **Druhá zkouška na Windows (326f92f):** pravidla 25 z 26, celý postup 29 z 32 produktů, EPREL 3 ze 3. Nestáhl se Samsung (vyřazený produkt), jeden obrázek Teka a Miele (HTTP 403, plánované až na 0.2.0). Testy 28 z 28 a ImageDownloading 8 z 8. Automatická detekce našla u obou produktů Philco správné obrázky, ale skoro každý dvakrát, malý a velký. Proto se u detekce po stažení porovnají samotné obrázky, ze dvou velikostí stejného záběru zůstane větší a čísla souborů navazují. Různé záběry stejné velikosti se nikdy nespojí.
@@ -139,9 +139,33 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 
 **16bitové PNG:** testy ImageProcessing, ImageDownloading a ImageBatch mají pod Wine stejné výsledky jako před změnou, nová kontrola 16bitového PNG prošla. Zápis souborů tam Wine neumí, proto je potřeba ImageDownloading a ImageBatch zopakovat na Windows.
 
-**Neověřeno:** kontrola webů se skutečnými weby, odstranění dvojic na skutečných obrázcích Philco. Záloha Heritage (`--archivist-backup`), kde přibyl Harvester do očekávaného seznamu; pod Wine test nedoběhne. Okno na skutečných Windows: vložení přímo z Excelu, písmo a ikony, 150 %, vysoký kontrast. Celá regrese.
+**Kontrola na Windows (31. 12. 2026):** celé řešení sestavené v Release bez varování. Proběhla v izolovaném kandidátovi skutečnou myší a klávesnicí, ostrý profil zůstal beze změny.
 
-**Známá omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
+| Oblast | Výsledek |
+| --- | --- |
+| Testy po opravách | Harvester.Tests 32 z 32, `--harvester` 10, `--settings-composition` 15, `--radimnexus` 51, vše bez chyby. |
+| Testy před opravami | ImageProcessing 180, ImageDownloading `--checks-only` 8, ImageBatch 42, `--archivist-backup` 2, vše bez chyby. Opravy se jejich kódu netýkají, proto se neopakovaly. |
+| Vložení z Excelu | Nuly na začátku kódu zůstaly, skrytý odkaz se přečetl, řádky se spojily, číslo EPREL šlo vybrat. |
+| Stažení | Beko 5, Teka 13, Liebherr 12, Samsung 13 obrázků, Philco 12 a 11. Třikrát štítek i infolist. |
+| Teka, 16bitový obrázek | Barvy odpovídají originálu z webu, průměrný rozdíl pod 1 z 255. |
+| Philco | Každá fotografie jednou, v největší velikosti, hlavní první, čísla navazují. Proti druhé zkoušce nic nechybí. Dvakrát zůstal jen energetický štítek, viz omezení. |
+| Kontrola webů | 16 z 16 „Funguje“ (EPREL a 15 pravidel značek). Po stažení jiného produktu Beko použila ten stažený. Zavření uprostřed nenechalo nic v dočasné složce. |
+| Průběh | Zkusit znovu, zrušení, zavření aplikace při stahování, restart, Vyprázdnit a Vrátit seznam, filtry, změna výstupní složky v pořádku. |
+| Záloha a obnova | Sloučení zachová místní produkty a doplní chybějící. Nahrazení vrátí seznam ze zálohy. |
+| 16bitové PNG v Prismu | PNG i JPG jsou 8bitové. PNG přesně, JPG s rozdílem nejvýš 3 z 255. |
+| Vzhled | 1280 × 860, nejmenší okno, skutečných 150 %, světlý, tmavý a vysoký kontrast v pořádku. |
+
+**Opravy z této kontroly:**
+
+- Po otevření modulu nefungovalo Ctrl+V, dokud se nekliklo na tlačítko.
+- Když se odrolovaný seznam prodloužil, řádky zmizely. Zmizel i zbytečný vodorovný posuvník a čáry pod posledním řádkem.
+- Řádky zkopírované do Excelu ztrácely nuly na začátku kódu.
+- Po zapnutí vysokého kontrastu za běhu nebyly řádky seznamu vidět.
+- Hlášení „0 z 1 produkt“ má správný tvar.
+
+**Neověřeno:** celá regrese. Přepnutí měřítka mezi více monitory, zkušební počítač má jeden.
+
+**Známá omezení:** u Philca může zůstat energetický štítek dvakrát, malý a velký. Mají trochu jinou sazbu a liší se víc než některé skutečně odlišné fotografie jiných značek, volnější porovnání by proto mohlo smazat správnou fotku. obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
 
 **Zkouška na Windows** z kořene repozitáře, složka zkoušky musí být prázdná:
 
@@ -150,4 +174,4 @@ dotnet run --project tests/RadimHub.Harvester.Tests -c Release
 dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska-2
 ```
 
-**Další krok:** kontrola okna na Windows, potom samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.
+**Další krok:** samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.

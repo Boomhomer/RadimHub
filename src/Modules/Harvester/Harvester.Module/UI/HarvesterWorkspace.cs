@@ -103,6 +103,8 @@ internal sealed class HarvesterWorkspace : UserControl
         _table.List.SelectedIndexChanged += (_, _) => ShowDetail();
         _table.List.VirtualItemsSelectionRangeChanged += (_, _) => ShowDetail();
         _timer.Tick += (_, _) => ShowProgress();
+        foreach (var area in new Control[] { _main, _table, _detail }) area.MouseDown += (_, _) => TakeFocus();
+        _table.EmptyClick += TakeFocus;
 
         ApplyTheme(true);
         LoadList();
@@ -171,6 +173,24 @@ internal sealed class HarvesterWorkspace : UserControl
         _table.ApplyTheme(look);
         _detail.ApplyTheme(look);
         Invalidate(true);
+    }
+
+    /// <summary>High contrast can be switched while the module is open; the Shell announces only its own themes.</summary>
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed) ApplyTheme(_look.Dark); });
+    }
+
+    /// <summary>The shortcuts work only with the focus inside, but opening the module leaves it on the hidden Home.</summary>
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); FocusOpened(); }
+    protected override void OnLoad(EventArgs e) { base.OnLoad(e); FocusOpened(); }
+    private void FocusOpened() { if (Visible && IsHandleCreated) BeginInvoke(() => { if (Visible && !ContainsFocus) TakeFocus(); }); }
+
+    private void TakeFocus()
+    {
+        foreach (var control in new Control[] { _table.List, _primary, _cancel, _steps[0] })
+            if (control is { Visible: true, Enabled: true, CanSelect: true }) { control.Select(); return; }
     }
 
     // ---- Stored list -------------------------------------------------------------------------------------------------
@@ -307,7 +327,11 @@ internal sealed class HarvesterWorkspace : UserControl
         if (rows.Length == 0) return;
         try
         {
-            Clipboard.SetText(ProductList.Copy(rows.Select(row => row.Product)));
+            var products = rows.Select(row => row.Product).ToArray();
+            var data = new DataObject();
+            data.SetData(DataFormats.UnicodeText, ProductList.Copy(products));
+            data.SetData(DataFormats.Html, ProductList.CopyHtml(products));
+            Clipboard.SetDataObject(data, true);
             _detail.Show("", $"Zkopírováno: {Czech.Products(rows.Length)}. Vlož je do INPUT.xlsx.");
         }
         catch (ExternalException) { _detail.Show("", "Schránku teď používá jiný program. Zkus kopírování znovu."); }
@@ -522,7 +546,7 @@ internal sealed class HarvesterWorkspace : UserControl
                 finished.SetResult(problem);
                 if (result == null) return new(WorkState.Failed, problem!);
                 int done = result.Products.Count(product => product.State == ProductState.Done);
-                string text = $"Hotovo {done} z {Czech.Products(products.Length)}";
+                string text = $"Hotovo {done} z {products.Length} {(products.Length == 1 ? "produktu" : "produktů")}";
                 return new(token.IsCancellationRequested ? WorkState.Canceled : done == products.Length ? WorkState.Completed : WorkState.Failed, text);
             });
         }

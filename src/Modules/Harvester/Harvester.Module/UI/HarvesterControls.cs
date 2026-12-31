@@ -284,6 +284,7 @@ internal sealed class ProductTable : Control
     private readonly Label _hint = new() { Name = "HarvesterEmpty", TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false };
     private HarvesterLook _look = new(true);
     private (string Title, int Width)[] _columns = [("", 100)];
+    private int _count;
 
     public ProductTable(Func<int, Cell[]> read)
     {
@@ -293,9 +294,11 @@ internal sealed class ProductTable : Control
         SetStyle(ControlStyles.Selectable, false);
         _rows = new(this) { Name = "HarvesterProducts", AccessibleName = "Produkty" };
         Controls.AddRange([_hint, _rows]);
+        _hint.MouseDown += (_, _) => EmptyClick?.Invoke();
     }
 
     public ListView List => _rows;
+    public event Action? EmptyClick;
     private int Px(int value) => LogicalToDeviceUnits(value);
     private int HeaderHeight => Px(38);
 
@@ -315,6 +318,10 @@ internal sealed class ProductTable : Control
         _hint.Visible = count == 0;
         _rows.Visible = count > 0;
         _rows.SelectedIndices.Clear();
+        // More rows need the higher list first, otherwise Windows adds scroll bars that stay.
+        bool more = count > _count;
+        _count = count;
+        if (more) ArrangeRows();
         _rows.VirtualListSize = count;
         ArrangeRows();
         _rows.Invalidate();
@@ -345,9 +352,9 @@ internal sealed class ProductTable : Control
     {
         int free = Math.Max(1, Height - HeaderHeight - Px(8)), row = _rows.RowHeight, before = _rows.Height;
         _hint.Bounds = new(1, HeaderHeight, Math.Max(1, Width - 2), free);
-        // The last visible row is never cut.
-        _rows.Bounds = _hint.Bounds with { Height = _rows.VirtualListSize * row > free && free > row ? free / row * row : free };
-        _rows.Arrange();
+        // The last visible row is never cut. A list that fits ends with its last row, because Windows draws lines of columns below it.
+        int all = _count * row;
+        _rows.Place(_hint.Bounds with { Height = all > free ? free > row ? free / row * row : free : Math.Max(1, all) });
         // A shorter list keeps the chosen product in view.
         if (_rows.Height < before && _rows.IsHandleCreated && _rows.SelectedIndices.Count == 1) _rows.EnsureVisible(_rows.SelectedIndices[0]);
     }
@@ -414,14 +421,40 @@ internal sealed class ProductTable : Control
             _table?.ArrangeRows();
         }
 
+        /// <summary>Windows stops drawing the rows of a scrolled list that gets higher, so it grows from the top and then scrolls back.</summary>
+        internal void Place(Rectangle bounds)
+        {
+            int top = IsHandleCreated && bounds.Height > Height && VirtualListSize > 0 ? TopItem?.Index ?? 0 : 0;
+            if (top > 0) EnsureVisible(0);
+            Arrange(bounds.Size, true);
+            Bounds = bounds;
+            Arrange();
+            if (top == 0) return;
+            EnsureVisible(VirtualListSize - 1);
+            EnsureVisible(Math.Min(top, VirtualListSize - 1));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetStyle(nint window, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetStyle(nint window, int index, int value);
+
+        protected override void WndProc(ref Message m)
+        {
+            // The columns always fit, but Windows keeps the horizontal scroll bar it adds before they get narrower.
+            const int calculateSize = 0x0083, style = -16, horizontal = 0x00100000;
+            if (m.Msg == calculateSize && GetStyle(m.HWnd, style) is int current && (current & horizontal) != 0) _ = SetStyle(m.HWnd, style, current & ~horizontal);
+            base.WndProc(ref m);
+        }
+
         /// <summary>The columns fill the width exactly, so no horizontal scroll bar appears.</summary>
-        internal void Arrange()
+        private void Arrange() => Arrange(Size, false);
+        private void Arrange(Size size, bool narrower)
         {
             if (_arranging || _table is null || Columns.Count != _table._columns.Length) return;
             _arranging = true;
             try
             {
-                int width = Width - (VirtualListSize * RowHeight > Height ? SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) : 0);
+                int width = size.Width - (_table._count * RowHeight > size.Height ? SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) : 0);
+                if (narrower && width >= Columns.Cast<ColumnHeader>().Sum(column => column.Width)) return;
                 int total = _table._columns.Sum(column => column.Width), left = width;
                 for (int i = 0; i < Columns.Count; i++)
                 {

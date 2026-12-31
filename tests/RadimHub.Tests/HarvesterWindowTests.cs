@@ -57,7 +57,12 @@ internal static class HarvesterWindowTests
     {
         All(session.Form).OfType<ModuleCard>().Single(card => card.Module.Id == HarvesterModule.Id).PerformClick();
         Application.DoEvents();
-        return All(session.Form).OfType<HarvesterWorkspace>().Single();
+        var view = All(session.Form).OfType<HarvesterWorkspace>().Single();
+        // Ctrl+V has to work right after opening.
+        Control? active = session.Form;
+        while (active is ContainerControl { ActiveControl: { } inner }) active = inner;
+        Check(active is { Visible: true } && All(view).Contains(active), "the focus stayed outside the module: " + active?.Name);
+        return view;
     }
 
     private static void Click(HarvesterWorkspace view, string name)
@@ -406,6 +411,8 @@ internal static class HarvesterWindowTests
         }
         var list = table.List;
         if (list.Visible) Check(list.Columns.Cast<ColumnHeader>().Sum(c => c.Width) <= list.ClientSize.Width, "columns wider than the list at " + state);
+        // Windows moves the rows of a scrolled list out of sight when it gets higher, and keeps a needless horizontal scroll bar.
+        if (list.Visible) Check(list.GetItemRect(0).Top <= 0 && list.ClientSize.Height == list.Height, $"rows at {list.GetItemRect(0)}, {list.ClientSize} of {list.Size} at {state}");
     }
 
     private static void Shot(Form form, string? folder, string name)

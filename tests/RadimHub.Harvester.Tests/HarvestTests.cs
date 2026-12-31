@@ -91,7 +91,16 @@ internal static partial class Program
     {
         var products = ProductList.Add([], [new(1, "007", "5", ["https://example.org/a.jpg"]), new(2, "8 \"x\"", "", ["https://example.org/b.jpg", "https://example.org/c.jpg"])]);
         string rows = Rows(PastedTable.Read(null, ProductList.Copy(products)));
-        Need(rows == "1|007|5|https://example.org/a.jpg\n2|8 \"x\"||https://example.org/b.jpg https://example.org/c.jpg", rows);
+        const string expected = "1|007|5|https://example.org/a.jpg\n2|8 \"x\"||https://example.org/b.jpg https://example.org/c.jpg";
+        Need(rows == expected, rows);
+        string html = ProductList.CopyHtml(ProductList.Add(products, [new(3, "Č<1>", "", ["https://example.org/?a=1&b=2"])]));
+        rows = Rows(PastedTable.Read(html, null));
+        Need(rows == expected + "\n3|Č<1>||https://example.org/?a=1&b=2", rows);
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(html);
+        string Part(string from, string to) => System.Text.Encoding.UTF8.GetString(bytes[At(from)..At(to)]);
+        int At(string name) => int.Parse(html[(html.IndexOf(name + ":", StringComparison.Ordinal) + name.Length + 1)..][..10], System.Globalization.CultureInfo.InvariantCulture);
+        Need(Part("StartFragment", "EndFragment") is var table && table.StartsWith("<table>", StringComparison.Ordinal) && table.EndsWith("</table>", StringComparison.Ordinal) &&
+            Part("StartHTML", "EndHTML") is var page && page.StartsWith("<html>", StringComparison.Ordinal) && page.EndsWith("</html>", StringComparison.Ordinal) && At("EndHTML") == bytes.Length, html);
         return Task.CompletedTask;
     }
 

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace RadimHub.Harvester;
@@ -69,4 +71,17 @@ public static class ProductList
     /// <summary>Products as a table for INPUT.xlsx: code, EPREL and links.</summary>
     public static string Copy(IEnumerable<HarvestProduct> products) => string.Concat(products.Select(product =>
         string.Join('\t', new[] { product.Code, product.Eprel ?? "" }.Concat(product.Links).Select(value => value.IndexOfAny(['\t', '\n', '"']) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"")) + "\r\n"));
+
+    /// <summary>The same table in the clipboard format of HTML. Excel would read a code in the plain text as a number and drop its leading zeros.</summary>
+    public static string CopyHtml(IEnumerable<HarvestProduct> products)
+    {
+        const string before = "<html><head><meta charset=\"utf-8\"></head><body>\r\n<!--StartFragment-->", after = "<!--EndFragment-->\r\n</body></html>";
+        string table = "<table>" + string.Concat(products.Select(product => "<tr><td style='mso-number-format:\"\\@\"'>" + WebUtility.HtmlEncode(product.Code) + "</td>" +
+            string.Concat(product.Links.Prepend(product.Eprel ?? "").Select(value => "<td>" + WebUtility.HtmlEncode(value) + "</td>")) + "</tr>")) + "</table>";
+        // The header carries positions in bytes and its own length does not change with them.
+        int start = Header(0, 0, 0, 0).Length, from = start + before.Length, to = from + Encoding.UTF8.GetByteCount(table);
+        return Header(start, to + after.Length, from, to) + before + table + after;
+
+        static string Header(int start, int end, int from, int to) => $"Version:0.9\r\nStartHTML:{start:D10}\r\nEndHTML:{end:D10}\r\nStartFragment:{from:D10}\r\nEndFragment:{to:D10}\r\n";
+    }
 }
