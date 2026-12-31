@@ -321,7 +321,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         Size empty = _empty.Arrange(_stage.Width - 2 * Px(24));
         _empty.SetBounds((_stage.Width - empty.Width) / 2, Math.Max(Px(16), (_stage.Height - Px(70) - empty.Height) / 2), empty.Width, empty.Height);
         _boardBar.Visible = _page is not null && !Flowing && !_focusMode;
-        Size bar = _boardBar.Arrange();
+        Size bar = _boardBar.Arrange(_stage.Width - 2 * Px(8));
         _boardBar.SetBounds((_stage.Width - bar.Width) / 2, _stage.Height - bar.Height - Px(20), bar.Width, bar.Height);
         PlaceZoomBar();
         _header.Invalidate();

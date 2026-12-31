@@ -192,7 +192,7 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Oblast | Stav |
 |---|---|
 | Návrh a makety | schváleno 30. 12. 2026 |
-| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, čeká na Windows a Radimovo vyzkoušení |
+| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows, čeká na Radimovo vyzkoušení |
 | Bloky B, C, D | nezahájeno, pokračují po vyzkoušení bloku A |
 
 ### Blok A
@@ -207,4 +207,24 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 
 **Testy (cloud, Wine):** 13 nových testů `MEM-040-A`, 11 prošlo. Dva Wine neumí: vložení přes `/` (chybí textové rozhraní Windows) a čtení otočení fotky z telefonu. Starší testy Memoiru dávají stejné výsledky jako `main`. Test `MEM-01C: Shell` se ve Wine zasekne i na `main`. Čtyři testy v `RadimHub.Backup.Tests` a `RadimHub.Restore.Tests` ve Wine selhaly, podle hlášení na oprávněních a zamykání souborů; s `main` ale porovnané nebyly a obě sady nedoběhly.
 
-**Neověřeno:** skutečné Windows, výstřižek Win+Shift+S, přetažení z Průzkumníku, měřítko 150 %, vysoký kontrast, čtečka, plná regrese.
+**Windows (31. 12. 2026):** sestavení Release bez varování. Obě věci, které Wine neuměl (vložení přes `/`, otočená fotka z telefonu), prošly.
+
+- `--memoir`: 86 z 86 na konečném kódu. První běh měl 4 selhání, opravy jsou níže.
+- `RadimHub.Restore.Tests`: 51 z 51. Heritage AR-07A a AR-07B prošly. Obě sady běžely před opravami UI Memoiru, které se jich netýkají.
+- `RadimHub.Backup.Tests`: na větvi prošlo 34 z 34 ve třech z pěti běhů. Ve dvou selhal test BFX7-F01 na `ManagedBusyException`, poprvé při souběhu s jinými testy, podruhé i samostatně. Na `main` prošly všechny čtyři běhy. Větev test ani zamykání nemění. Pravděpodobná příčina, neprokázaná: scénář `hardlink` po ukončení pomocného procesu nečeká na uvolnění zámku. Test zůstal beze změny.
+
+**Opraveno po zkoušce na Windows:**
+
+- Dvojklik obrázek zvětšil a puštění tlačítka ho hned zavřelo.
+- Lišta obrázku po změně přiblížení nástěnky zůstala na starém místě.
+- Lišta nástěnky a obrázku se nevešla do úzkého okna. Tlačítka s ikonou v něm teď ztratí text.
+- Text měl po otevření stránky příliš velkou výšku. Chyba byla už v 0.3.0.
+- Test MEM-021-5 čekal, že Memoir žádné přetažení nepřijme. Teď ověřuje, že přijme jen soubory a formátovaný text dál odmítá.
+
+**Vyzkoušeno v kandidátovi skutečnou myší:** výstřižek Win+Shift+S a Ctrl+V na nástěnce a při psaní, přetažení jedné i více fotek z Průzkumníku i přes text, fotka z telefonu, průhledné PNG, zmenšení velké fotky, velikosti, popisek, zvětšení, Otevřít, Uložit kopii, Zpět a Znovu, posun a změna velikosti na nástěnce, přiblížení 50 a 150 %, Domů po restartu. Záloha s obrázky se v režimu Nahradit obnovila shodně a záloha z 0.3.0 šla obnovit také. Prošel tmavý i světlý vzhled a měřítko Windows 150 % (jen světlý).
+
+**Kandidát:** `artifacts/candidates/memoir/app`, data ve vedlejší složce `data`. Na jiném počítači je potřeba nové sestavení. Ostrý profil žádné poznámky Memoiru neměl, proto jsou v něm ukázková data. Verze ukazuje 0.3.0, zvýší se až při vydání.
+
+**Neověřeno:** vysoký kontrast, čtečka, tmavý vzhled při 150 %, výstřižek na stránku bez kurzoru v textu, automatická záloha po aktualizaci, plná regrese.
+
+**Další krok:** Radim vyzkouší blok A, potom blok B.

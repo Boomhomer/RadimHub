@@ -98,7 +98,7 @@ internal sealed partial class MemoirWorkspace
             button.AccessibleDescription = button.Active ? "Vybráno" : null;
         }
         foreach (QuietButton button in _pictureBar.Buttons) button.Enabled = !ReadOnlyNow || button.Name is "MemoirPictureOpen" or "MemoirPictureSave";
-        Size bar = _pictureBar.Arrange();
+        Size bar = _pictureBar.Arrange(_canvas.ClientSize.Width - 2 * Px(4));
         var picture = new Rectangle(block.Left + block.Picture!.Left, block.Top + block.Picture.Top, block.Picture.Width, block.Picture.Height);
         int floor = _stage.Height - Px(8) - (_boardBar.Visible ? _stage.Height - _boardBar.Top : 0), y = block.Bottom + Px(8);
         if (y + bar.Height > floor) y = picture.Top - bar.Height - Px(8);

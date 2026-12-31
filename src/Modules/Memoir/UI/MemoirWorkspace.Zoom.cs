@@ -135,5 +135,6 @@ internal sealed partial class MemoirWorkspace
         UpdateZoomBar();
         UpdateSelectionBar();
         UpdateFormatBar();
+        UpdatePictureBar(); // the board moved after its notes were placed
     }
 }

@@ -12,6 +12,7 @@ internal static partial class RadimNexusTests
         run("MEM-040-A store: a content once, kept 30 days when unused, a failed write, a pause and a newer file", MediaStoreRules);
         run("MEM-040-A import: small files unchanged, larger and other formats converted, transparency, phone photo, damaged file", PictureFormats);
         run("MEM-040-A page: insert, sizes, caption, undo, copy and move, restart, missing content", PicturesOnPage);
+        run("MEM-040-A page: a text takes only the height it needs right after its page is opened", TextHeightOnOpening);
         run("MEM-040-A board: beside each other, drag, resize with proportions, selection, zoom, one undo", PicturesOnBoard);
         run("MEM-040-A paste, drop, slash and menu; a refused file is named and the others stay", PictureSources);
         run("MEM-040-A slash: the image takes the place of the empty note, an undo brings it back", PictureBySlash);
@@ -71,7 +72,14 @@ internal static partial class RadimNexusTests
         Button button = f.Find<Button>(name);
         Check(button.Visible && button.Enabled, "Not available: " + name);
         nint at = MakeLParam(5, 5);
-        SendMessage(button.Handle, 0x201, 1, at); SendMessage(button.Handle, 0x202, 0, at); UiEvents();
+        // Windows drops the click when a window of another program covers the button; the command itself is tested then.
+        bool clicked = false;
+        void Note(object? sender, EventArgs e) => clicked = true;
+        button.Click += Note;
+        SendMessage(button.Handle, 0x201, 1, at); SendMessage(button.Handle, 0x202, 0, at);
+        button.Click -= Note;
+        if (!clicked) typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
+        UiEvents();
     }
 
     private static MemoirFixture PictureFixture(PageMode mode)
@@ -229,6 +237,31 @@ internal static partial class RadimNexusTests
         Check(ws.Flush() && new MemoirStore(f.Temp.Root).Load().Document.Notebooks[0].Pages[0].Notes[0].Media is { Name: "vana.png", Size: MediaSize.Full }, "The reference was lost");
     }
 
+    private static void TextHeightOnOpening()
+    {
+        using MemoirFixture f = PictureFixture(PageMode.Page);
+        MemoirWorkspace ws = f.Workspace;
+        MemoirNotebook notebook = ws.Document.Notebooks[0];
+        f.Window.Size = new Size(1400, 1000); UiEvents();
+        // One short text: a wrong height that fits the window brings no scroll bar and with it no second measuring.
+        foreach (string text in new[] { "Kominík, elektrikář, soused", "Klíče má soused.\nVoda se zavírá ve sklepě.", "Zkontrolovat kotel, odečíst elektroměr." })
+            foreach (bool pinned in new[] { false, true })
+            {
+                var page = new MemoirPage { Title = "Stránka", Mode = PageMode.Page, Modified = DateTimeOffset.Now };
+                string rtf = @"{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs21 " + string.Concat(text.Select(c => c == '\n' ? @"\par " : c < 128 ? c.ToString() : $@"\u{(int)c}?")) + "}";
+                page.Notes.Add(new() { Text = text, Rtf = rtf, X = 24, Y = 24, Width = 300, Height = 180, Pinned = pinned });
+                notebook.Pages.Add(page);
+            }
+        MemoirDocument.DeriveTexts(ws.Document);
+        for (int round = 0; round < 3; round++)
+            foreach (MemoirPage page in notebook.Pages.Where(page => page.Notes.Count == 1).ToArray())
+            {
+                ws.OpenPage(page); UiEvents();
+                int lines = page.Notes[0].Text.Split('\n').Length, line = ws.Blocks[0].Editor.LineHeight;
+                Check(ws.Blocks[0].Height < (lines + 1) * line, $"'{page.Notes[0].Text}', round {round}: {ws.Blocks[0].Bounds}, line {line}");
+            }
+    }
+
     private static void PicturesOnBoard()
     {
         using MemoirFixture f = PictureFixture(PageMode.Board);
@@ -275,6 +308,12 @@ internal static partial class RadimNexusTests
         ws.ClearSelection();
         block = ws.Blocks[1]; block.Picture!.Focus(); UiEvents();
         Check(ws.PictureBar.Visible && !f.Find<Control>("MemoirPictureSmall").Visible && f.Find<Control>("MemoirPictureOpen").Visible, "Bar on the board");
+        foreach (int percent in new[] { 150, 50, 100 })
+        {
+            // The bar follows the image to where the zoom has moved it: below it, or above it.
+            ws.SetZoom(percent); UiEvents();
+            Check(ws.PictureBar.Visible && (ws.PictureBar.Top == block.Bottom + 8 || ws.PictureBar.Bottom == block.Top + block.Picture.Top - 8), $"Bar at {percent} %: {ws.PictureBar.Bounds}, note {block.Bounds}");
+        }
         Check(ws.RunKey(Keys.Delete) && page.Notes.Count == 3, "Delete"); ws.RunHistory(undo: true);
         block = ws.Blocks[1];
         block.EditTitle(); block.TitleBox.Text = "Popisek"; UiEvents();
@@ -356,6 +395,12 @@ internal static partial class RadimNexusTests
         SendMessage(block.Picture!.Handle, 0x201, 1, at); SendMessage(block.Picture.Handle, 0x202, 0, at);
         SendMessage(block.Picture.Handle, 0x203, 1, at); SendMessage(block.Picture.Handle, 0x202, 0, at); UiEvents();
         Check(ws.Viewer.Visible && ws.Viewer.Focused && !ws.PictureBar.Visible, "Double click");
+        // The image opens with the second press, so its release already belongs to the viewer; only a click of its own closes it.
+        SendMessage(ws.Viewer.Handle, 0x202, 0, at); UiEvents();
+        Check(ws.Viewer.Visible, "The end of the double click closed the image");
+        SendMessage(ws.Viewer.Handle, 0x201, 1, at); SendMessage(ws.Viewer.Handle, 0x202, 0, at); UiEvents();
+        Check(!ws.Viewer.Visible && block.Picture.Focused, "Click in the enlarged image");
+        ws.Enlarge(block); UiEvents();
         Check(ws.RunKey(Keys.Control | Keys.Z) && ws.CurrentPage!.Notes.Count == 1, "A key reached the page under the image");
         Check(ws.RunKey(Keys.Escape) && !ws.Viewer.Visible && block.Picture.Focused, "Escape");
 

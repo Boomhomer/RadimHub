@@ -561,8 +561,8 @@ internal sealed class NoteBlock : Control
         _measuring = true;
         try
         {
-            int text = Math.Max(Px(60), width - left - right);
-            if (Editor.Width != text) Editor.Width = text;
+            // The layout of the note gives the editor its width; set on the editor alone, it would be laid out back to the old one.
+            if (Width != width) Width = width;
             Editor.RequestHeight();
         }
         finally { _measuring = false; }

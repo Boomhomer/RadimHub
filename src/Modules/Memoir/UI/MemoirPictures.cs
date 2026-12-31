@@ -444,6 +444,7 @@ internal sealed class PictureViewer : Control
     private MemoirPalette _palette = MemoirPalette.For(true);
     private Bitmap? _image, _scaled;
     private string _caption = "";
+    private bool _pressed;
     public QuietButton CloseButton { get; } = new() { Name = "MemoirViewerClose", Icon = MemoirIcon.Close, AccessibleName = "Zavřít obrázek (Esc)" };
     public event Action? Closed;
 
@@ -464,7 +465,7 @@ internal sealed class PictureViewer : Control
     public void Open(Bitmap? image, string caption)
     {
         Release();
-        (_image, _caption) = (image, caption);
+        (_image, _caption, _pressed) = (image, caption, false);
         AccessibleName = "Obrázek: " + caption;
         Visible = true;
         BringToFront();
@@ -489,7 +490,14 @@ internal sealed class PictureViewer : Control
     }
 
     protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); CloseButton?.SetBounds(Width - Px(44), Px(10), Px(34), Px(34)); }
-    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (e.Button == MouseButtons.Left) Close(); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _pressed = e.Button == MouseButtons.Left; }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (!_pressed) return; // the end of the double click that opened the image
+        _pressed = false;
+        Close();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
