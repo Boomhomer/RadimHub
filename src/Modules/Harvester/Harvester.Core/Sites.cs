@@ -38,7 +38,14 @@ public static class Sites
         new("Teka", Teka.IsProduct, Teka.Read) { Smaller = Teka.Smaller },
         new("ETA", Eta.IsProduct, Eta.Read),
         new("Beko", Beko.IsProduct, Beko.Read) { Address = Beko.Address, PageHeaders = Beko.Headers, ImageHeaders = Beko.ImageHeaders },
+        // The automatic detection reads these galleries whole and in order, so they need no rule of their own.
+        Detected("Concept", page => page.On("my-concept.cz") && page.Path(@"/[^/]+_d\d+\.html")),
+        Detected("Guzzanti", page => page.On("guzzanti.cz") && page.Path(@"/(?:[^/]+/)+\d+-[^/]+/?")),
+        Detected("Kluge", page => page.On("klugepolska.pl") && page.Path("/produkty/[^/]+/?")),
+        Detected("Philco", page => page.On("philco.cz") && page.Path(@"/[^/]+/(?=[^/]*\d)[^/]+/?")),
     ];
+
+    private static SiteRule Detected(string name, Func<Uri, bool> isProduct) => new(name, isProduct, (page, html) => GalleryDetection.FromPage(page, html).Images);
 
     public static SiteRule? Find(Uri page) => page.IsAbsoluteUri && page.Scheme is "http" or "https" ?
         All.FirstOrDefault(rule => rule.IsProduct(page)) : null;

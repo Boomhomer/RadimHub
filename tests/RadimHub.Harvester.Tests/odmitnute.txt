@@ -8,7 +8,7 @@ Miele | https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380
 Candy | https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s
 Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-one
 Tefal | https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408
-Krups | https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Essential-EA815070/p/8000035172
+Krups | presmerovani https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Essential-EA815070/p/8000035172
 KitchenAid | https://www.kitchenaid.cz/kitchenaid-robot-artisan-5ksm185
 Dyson | https://www.dyson.cz/v15-detect-absolute-2026
 Roborock | https://cz.roborock.com/products/roborock-qrevo-edge-2-flow
@@ -21,3 +21,7 @@ Hyundai | https://www.hyundai-electronics.cz/products/televize-hyundai-uly-50ts6
 Shopify | https://lamax-electronics.com/en/products/lamax-highcomfort-anc
 Magento | https://www.domo-elektro.be/en/do1013sv-49-charging-station
 Thomson | https://tv.mythomson.com/
+
+## Kam vedou obrázky
+Smeg | presmerovani https://www.smeg.com/cz/produkt/FAB28RWH6
+Smeg | presmerovani https://www.smeg.com/cz/produkt/FAB28LPB6

@@ -29,6 +29,17 @@ internal static partial class Program
         foreach (var sample in samples)
         {
             index++;
+            if (sample.Address.StartsWith("presmerovani ", StringComparison.Ordinal))
+            {
+                foreach (string step in await Redirects(new(sample.Address["presmerovani ".Length..])))
+                {
+                    string line = $"| {index} | {sample.Name} | přesměrování | {step.Replace('|', '/')} | |";
+                    report.Append(line).Append('\n');
+                    Console.WriteLine(line);
+                }
+                arrived++;
+                continue;
+            }
             var page = new Uri(sample.Address);
             var product = Regex.Match(page.AbsolutePath, "^((?:/[a-z]{2}(?:[-_][a-z]{2})?)?)(?:/collections/[^/]+)?(/products/[^/.]+)/?$", RegexOptions.IgnoreCase);
             // Shops on Shopify offer public product data beside the page.
@@ -55,6 +66,35 @@ internal static partial class Program
         ZipFile.CreateFromDirectory(pack, zip, CompressionLevel.SmallestSize, false);
         Console.WriteLine($"\nOdpovědělo {arrived} z {samples.Count}. Výsledek: {zip} ({new FileInfo(zip).Length / 1048576.0:F1} MB)");
         return 0;
+    }
+
+    /// <summary>Follows the first picture of a page, or the page itself when it does not load, and says where every step leads.</summary>
+    private static async Task<List<string>> Redirects(Uri page)
+    {
+        var steps = new List<string>();
+        using var documents = new RadimHub.ImageDownloading.DocumentDownloader(GalleryReader.Network);
+        var reader = new GalleryReader(documents);
+        var gallery = Sites.Find(page) == null ? await reader.DetectAsync(page) : await reader.ReadAsync(page);
+        steps.Add(gallery.Succeeded ? $"obrázků {gallery.Images.Count}, první {gallery.Images[0]}" : "stránka: " + gallery.Error);
+        var next = gallery.Succeeded ? new Uri(gallery.Images[0]) : page;
+        using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+        try
+        {
+            for (int step = 0; step < 8; step++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, next);
+                request.Headers.TryAddWithoutValidation("User-Agent", GalleryReader.Network.UserAgent);
+                request.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                string? target = response.Headers.TryGetValues("Location", out var values) ? string.Join(' ', values) : null;
+                steps.Add($"HTTP {(int)response.StatusCode}, {response.Content.Headers.ContentType?.MediaType}, {response.Content.Headers.ContentLength} B" + (target == null ? "" : ", vede na [" + target + "]"));
+                if (target == null || !Uri.TryCreate(next, target, out var resolved) || resolved.Scheme is not ("http" or "https")) break;
+                next = resolved;
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException) { steps.Add(error.GetType().Name + ": " + error.Message.ReplaceLineEndings(" ")); }
+        return steps;
     }
 
     private static async Task<(bool Good, string Text, byte[] Content)> Ask(string address, Attempt attempt)

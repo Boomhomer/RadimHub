@@ -10,7 +10,11 @@ namespace RadimHub.Harvester;
 public enum ProductState { Waiting, Downloading, Done, Partial, Failed, Canceled }
 
 /// <summary>What happened to one link: how many pictures were saved and why the rest is missing.</summary>
-public sealed record LinkResult(string Link, int Saved, int Found, bool Detected, string? Error);
+public sealed record LinkResult(string Link, int Saved, int Found, bool Detected, string? Error)
+{
+    /// <summary>Brand or shop platform the pictures come from.</summary>
+    public string? Source { get; init; }
+}
 
 public sealed record ProductResult(string Code, ProductState State, string Text, IReadOnlyList<LinkResult> Links, bool MainMissing)
 {
@@ -103,7 +107,7 @@ public sealed partial class Harvest
                     copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), token);
                     next -= copies;
                 }
-                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null));
+                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source });
                 token.ThrowIfCancellationRequested();
             }
             if (product.Eprel is { } number)
@@ -137,7 +141,8 @@ public sealed partial class Harvest
         if (mainMissing && !canceled) bad.Insert(0, "Chybí hlavní obrázek");
         var state = canceled ? ProductState.Canceled : bad.Count == 0 ? ProductState.Done : good.Count == 0 ? ProductState.Failed : ProductState.Partial;
         if (canceled) bad = ["Zrušeno"];
-        string text = string.Join(", ", good) + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
+        var sources = links.Where(link => link.Saved > 0).Select(link => link.Source).OfType<string>().Distinct().ToArray();
+        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
         return new(product.Code, state, text, links, mainMissing) { Label = label, Sheet = sheet };
     }
 

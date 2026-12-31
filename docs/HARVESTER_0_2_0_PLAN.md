@@ -94,3 +94,22 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 - každá značka velké bílé z § 3 buď funguje, nebo Harvester jasně napíše důvod,
 - značky z 0.1.0 dávají stejné výsledky jako dosud,
 - přehled ze zkoušky určí obsah 0.3.0 a 0.4.0.
+
+## 8. Stav prací (31. 12. 2026)
+
+**První zkouška (blok 2):** z 115 stránek se galerie našla u 58, 37 webů požadavek odmítlo, u 11 se nenašla, 7 ukázek nevedlo na produkt a u 2 nešel stáhnout obrázek.
+
+**Hotovo v kódu a ověřeno na uložených stránkách z té zkoušky, zatím ne znovu na živých webech:**
+
+| Část | Stav |
+| --- | --- |
+| Shoptet, WooCommerce, Upgates | celá galerie u tří různých obchodů, výsledek je bez poznámky |
+| Eshop-rychle, Webareal | jeden společný systém, šest obchodů, ale jen dvě ukázky mají víc obrázků, proto poznámka zůstává |
+| Magento, PrestaShop, OpenCart | čtení je napsané, chybí ukázky ze tří obchodů. OpenCart má v druhé zkoušce jen dva |
+| Shopify | obchody odpověděly HTTP 429, rozhodne zkouška odmítnutých webů |
+| Webnode | první ukázky nebyly obchody, čtení se napíše podle druhé zkoušky |
+| Concept, Guzzanti, Kluge, Philco | podporované značky, čte je automatické hledání |
+| Smeg | galerie se najde, obrázky vedou na nepovolené přesměrování, příčinu ukáže zkouška |
+| Electrolux, AEG, Zanussi, Miele, Candy, Elica | web odmítl, rozhodne zkouška odmítnutých webů |
+
+Zlepšení obecného hledání (náhled vedle odkazu na plný obrázek, velikosti ve složkách a v dotazu) opravila také SodaStream, Teslu, JVC, Yamahu, Rowentu a Krups. Společné části se neměnily.

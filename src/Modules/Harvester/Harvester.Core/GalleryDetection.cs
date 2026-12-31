@@ -9,12 +9,20 @@ namespace RadimHub.Harvester;
 public sealed record DetectedGallery(string Method, IReadOnlyList<string> Images)
 {
     public static DetectedGallery None { get; } = new("nenalezeno", []);
+
+    /// <summary>Shop platform that was recognized, or null when the gallery was found only by the general search.</summary>
+    public string? Platform => GalleryDetection.Platforms.Contains(Method) ? Method : null;
+    /// <summary>The platform gave the whole gallery in the right order in three different shops, so the result needs no check.</summary>
+    public bool Verified => GalleryDetection.Verified.Contains(Method);
 }
 
 /// <summary>Finds a product gallery on an unknown web: shop platform, product data for search engines, then a photo gallery with links.</summary>
 public static class GalleryDetection
 {
-    private const string Picture = @"\.(?:jpe?g|png|webp|avif|tiff?|bmp)$";
+    internal static readonly string[] Platforms = ["Shoptet", "WooCommerce", "Upgates", "Eshop-rychle", "Webareal", "Magento", "PrestaShop", "OpenCart", "Shopify"];
+    internal static readonly string[] Verified = ["Shoptet", "WooCommerce", "Upgates"];
+
+    private const string Picture = @"\.(?:jpe?g|png|webp|avif|tiff?|bmp)(?:\.aspx)?$";
 
     /// <summary>Public product data of Shopify, or null when the page is not a Shopify product.</summary>
     internal static string? DataAddress(Uri page, string html)
@@ -36,15 +44,17 @@ public static class GalleryDetection
     {
         var document = Html.Parse(html);
         foreach (var (name, read) in new (string, Func<Uri, IHtmlDocument, List<string>>)[]
-            { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Magento", Magento), ("PrestaShop", PrestaShop) })
+            { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Upgates", Upgates), (html.Contains("webareal", StringComparison.OrdinalIgnoreCase) ? "Webareal" : "Eshop-rychle", Webareal),
+              ("Magento", Magento), ("PrestaShop", PrestaShop), ("OpenCart", OpenCart) })
             if (read(page, document) is { Count: > 0 } images) return new(name, images);
 
-        IReadOnlyList<string> described = Html.ProductImages(page, html, uri => Addresses.Clean(uri));
+        IReadOnlyList<string> described = Html.ProductImages(page, document, uri => Addresses.Clean(uri));
         described = described.DistinctBy(address => ShownGallery.Identity(new(address))).ToList();
         var linked = Linked(page, document);
         var main = described.Append(document.QuerySelector("meta[property='og:image']")?.GetAttribute("content"));
         var shown = ShownGallery.Read(page, document, main.Select(address => Addresses.Resolve(page, address)).OfType<Uri>().ToArray());
-        var best = shown.Count > linked.Count ? shown : linked;
+        // Previews beside the links to the full pictures are often stored under other names.
+        var best = shown.Count > linked.Count && !(linked.Count > 1 && shown.Count <= 2 * linked.Count + 1 && linked.All(shown.Contains)) ? shown : linked;
         bool reduced = described.Any(address => ShownGallery.Size(new(address)) != null);
         if (best.Count > described.Count || reduced && best.Count > 1 && best.Count == described.Count) return new("galerie na stránce", best);
         if (described.Count > 0) return new("údaje o produktu", described);
@@ -81,8 +91,42 @@ public static class GalleryDetection
             .Select(item => item.Get("full")?.Text() is { Length: > 0 } full ? full : item.Get("img")?.Text()));
 
     private static List<string> PrestaShop(Uri page, IHtmlDocument document) => Collect(page,
-        document.QuerySelectorAll(".product-images [data-image-large-src], .images-container [data-image-large-src]")
-            .Select(node => node.GetAttribute("data-image-large-src")));
+        document.QuerySelectorAll(".product-images [data-image-large-src], .images-container [data-image-large-src]").Where(Own).Select(node => node.GetAttribute("data-image-large-src"))
+            // Version 1.6 has the large pictures in links of the previews.
+            .Concat(document.QuerySelectorAll("#views_block #thumbs_list a[href]").Select(node => node.GetAttribute("href"))));
+
+    private static List<string> Upgates(Uri page, IHtmlDocument document) => Collect(page,
+        document.QuerySelectorAll("[data-lb-url][data-lb-group^='product-']").Where(Own).Select(node => node.GetAttribute("data-lb-url"))
+            .Where(address => address?.Contains("cdn-upgates.com/", StringComparison.OrdinalIgnoreCase) == true));
+
+    /// <summary>Eshop-rychle and Webareal are one system. The file name says the product: _vyr_ID is the main picture, _vyrp11_ID the next ones, _vyrn_ID a preview.</summary>
+    private static List<string> Webareal(Uri page, IHtmlDocument document)
+    {
+        const string file = @"/fotky\d+/fotos/_vyr";
+        string? main = Html.ProductImages(page, document, uri => uri.AbsoluteUri).Append(Meta(document))
+            .Concat(document.QuerySelectorAll("img[src]").Where(Own).Select(node => node.GetAttribute("src")))
+            .FirstOrDefault(address => address != null && Regex.IsMatch(address, file + @"_\d"));
+        if (main == null) return [];
+        string id = Regex.Match(page.AbsolutePath, @"-d(\d+)\.html?$").Groups[1].Value;
+        if (id.Length == 0 || !Regex.IsMatch(main, file + "_" + id)) id = Regex.Match(main, file + @"_(\d+)").Groups[1].Value;
+        return Collect(page, document.QuerySelectorAll("a[href], img[src], [data-image-url]").Where(Own)
+            .Select(node => node.GetAttribute("data-image-url") ?? node.GetAttribute("href") ?? node.GetAttribute("src"))
+            .Where(address => address != null && Regex.IsMatch(address, file + @"p\d+_" + id)).Prepend(main));
+    }
+
+    private static List<string> OpenCart(Uri page, IHtmlDocument document) =>
+        document.QuerySelector("[href*='catalog/view/'], [src*='catalog/view/'], [href*='route=product/']") == null ? [] : Collect(page,
+            document.QuerySelectorAll(".thumbnails a[href], .image.magnific-popup a[href], .image-additional a[href]").Where(Own).Select(node => node.GetAttribute("href"))
+                .Where(address => address?.Contains("/image/", StringComparison.OrdinalIgnoreCase) == true));
+
+    private static string? Meta(IHtmlDocument document) => document.QuerySelector("meta[property='og:image']")?.GetAttribute("content");
+
+    private static bool Own(IElement node)
+    {
+        for (var parent = (IElement?)node; parent != null && parent.LocalName != "body"; parent = parent.ParentElement)
+            if (Elsewhere(parent, parent.ClassName + " " + parent.Id)) return false;
+        return true;
+    }
 
     /// <summary>Links to pictures inside one gallery. The gallery with the most pictures wins, the first one on a tie.</summary>
     private static List<string> Linked(Uri page, IHtmlDocument document)

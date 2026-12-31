@@ -8,6 +8,8 @@ public sealed record GalleryResult(string? Site, string Method, IReadOnlyList<st
     public bool Succeeded => Images.Count > 0;
     /// <summary>Found by the automatic detection, so the pictures should be checked.</summary>
     public bool Detected { get; init; }
+    /// <summary>Brand or shop platform the gallery comes from, shown with the result.</summary>
+    public string? Source { get => field ?? Site; init; }
 }
 
 /// <summary>Loads a product page and returns the addresses of its pictures in gallery order.</summary>
@@ -48,11 +50,11 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         if (GalleryDetection.DataAddress(address, html) is { } data)
             await DataAsync(data, root => (found = GalleryDetection.FromData(address, root)).Images, cancellation).ConfigureAwait(false);
         if (found.Images.Count == 0) found = GalleryDetection.FromPage(address, html);
-        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : "Galerie se na stránce nenašla") { Detected = true };
+        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : NotFoundHere) { Detected = !found.Verified, Source = found.Platform };
     }
 
     private const string Picture = "obrázek";
-    internal const string NotFound = "galerie se nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
+    internal const string NotFound = "galerie se nenašla", NotFoundHere = "Galerie se na stránce nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
     {

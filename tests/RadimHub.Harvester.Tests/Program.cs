@@ -18,6 +18,8 @@ internal static partial class Program
             ("LG: velké obrázky", LgPage), ("Whirlpool a Indesit: originály bez doporučených", ThronPages), ("Gorenje: stránka, potom data", GorenjeBoth),
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
+            ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
+            ("Detekce: ověřené platformy", DetectVerified), ("Detekce: náhledy vedle odkazů na plné obrázky", DetectPreviews), ("Detekce: velikosti ve složkách a dotazu", DetectSizes),
             ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
             ("Vložení: prostý text, uvozovky, bez záhlaví", PasteText), ("Seznam: spojení řádků a různá čísla EPREL", Merge), ("Kontrola: stavy a nepodporované weby", Checks),
@@ -49,6 +51,9 @@ internal static partial class Program
             ("https://www.samsung.com/cz/tvs/oled/model/", "Samsung"), ("https://www.lg.com/cz/chladnicky/gbb61mcgcn1/", "LG"), ("https://cz.gorenje.com/spotrebice/a/b/p/0001", "Gorenje"),
             ("https://cz.hisense.com/produkty/a/b/p/0001", "Hisense"), ("https://www.hoover-home.com/cs_CZ/pracky/31020034/h5/", "Haier / Hoover"), ("https://www.mora.cz/vtz-523-mx/", "Mora"),
             ("https://www.lord.eu/eshop/p/lord-c8/", "Lord"), ("https://www.beko.com/cz-cs/produkty/pracky/model", "Beko"),
+            ("https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl", "Philco"), ("https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html", "Concept"),
+            ("https://klugepolska.pl/produkty/kluge-kcw3602b/", "Kluge"), ("https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b", "Guzzanti"),
+            ("https://www.philco.cz/vrchem-plnena-pracka", null), ("https://klugepolska.pl/produkty/", null), ("https://www.my-concept.cz/vestavne-trouby", null), ("https://www.guzzanti.cz/vinoteky", null),
             ("https://www.bosch-home.com/cz/cs/mkt-category/trouby", null), ("https://www.lg.com/cz/tv-a-soundbars/nanocell/", null), ("https://www.samsung.com/cz/refrigerators/all-refrigerators/", null), ("https://it.hisense.com/prodotti/tv/a/p/1", null),
             ("https://www.mora.cz/vestavne-trouby-samostatne/", null), ("https://lg.com.example.org/cz/chladnicky/gbb61/", null), ("https://example.org/produkt", null), ("ftp://www.lg.com/cz/a/b1", null)
         })
@@ -174,7 +179,7 @@ internal static partial class Program
         var samples = MakerSamples(list.ReadToEnd());
         Need(samples.Select(sample => sample.Group).Distinct().Count() == 4 && samples.All(sample => sample.Name.Length > 0 && new Uri(sample.Address).Scheme == "https"), "The list is not readable.");
         Need(samples.Select(sample => sample.Address).Distinct().Count() == samples.Count, "An address is in the list twice.");
-        Need(samples.Where(sample => sample.Group == "Platformy").GroupBy(sample => sample.Name).All(shops => shops.Count() == 3), "Every platform needs three shops.");
+        Need(samples.Where(sample => sample.Group == "Platformy").GroupBy(sample => sample.Name).All(shops => shops.Count() >= 3), "Every platform needs three samples.");
         var links = ProductLinks(new("https://shop.example.com/vysavace/"), "<nav><a href='/menu'><img></a></nav><a href='/'><img></a><a href='/vysavace/'><img></a><a href='https://jinde.example.org/x'><img></a>" +
             "<a href='/akce'><img></a><a href='/obrazek.jpg'><img></a><a href='/text'>text</a><a href='/produkt/lampa#foto'><img></a><a href='/produkt/lampa'><img></a>").Select(link => link.AbsoluteUri).ToArray();
         Same(links, "https://shop.example.com/produkt/lampa", "https://shop.example.com/akce");
@@ -203,6 +208,77 @@ internal static partial class Program
         var shopify = await Reader(web).DetectAsync(new("https://shop.example.com/collections/vse/products/lampa?variant=1"));
         Same(shopify.Images, "https://cdn.shopify.com/s/files/a.jpg?v=1", "https://cdn.shopify.com/s/files/b.jpg?v=1");
         Need(web.Requests[1] == "https://shop.example.com/products/lampa.js", web.Requests[1]);
+    }
+
+    private static readonly Uri Shop = new("https://shop.example.com/p/pracka");
+
+    private static void Detects(string html, string method, params string[] images)
+    {
+        var found = GalleryDetection.FromPage(Shop, html);
+        Same(found.Images, images);
+        Need(found.Method == method, found.Method);
+    }
+
+    private static Task DetectUpgates()
+    {
+        const string root = "https://x.s1.cdn-upgates.com/_cache/";
+        Detects($"<div class='product-gallery'><a class='Lightbox' data-lb-url='{root}a/1-full.jpg' data-lb-group='product-top-photos-7' href='#'><img src='{root}b/2-small.jpg'></a>" +
+            $"<a data-lb-url='{root}c/3-full.jpg' data-lb-group='product-top-photos-7'></a><a data-lb-url='{root}a/1-full.jpg' data-lb-group='product-photos-7'></a></div>" +
+            $"<a data-lb-url='{root}d/4.jpg' data-lb-group='article-1'></a><div class='related'><a data-lb-url='{root}e/5.jpg' data-lb-group='product-photos-8'></a></div>",
+            "Upgates", root + "a/1-full.jpg", root + "c/3-full.jpg");
+        return Task.CompletedTask;
+    }
+
+    private static Task DetectWebareal()
+    {
+        const string root = "https://shop.example.com/fotky5/fotos/";
+        string gallery = "<a href='/fotky5/fotos/_vyr_412_a.jpg'><img src='/fotky5/fotos/_vyr_412_a.jpg'></a><a href='/fotky5/fotos/_vyrp11_412b.jpg'></a><img src='/fotky5/fotos/_vyrp12_412c.jpg'>" +
+            "<img src='/fotky5/fotos/_vyrn_500d.jpg'><a href='/fotky5/fotos/_vyr_501e.jpg'></a><a href='/fotky5/fotos/_vyrp11_501f.jpg'></a>";
+        Detects("<script type='application/ld+json'>{\"@type\":\"Product\",\"image\":\"/fotky5/fotos/_vyr_412_a.jpg\"}</script>" + gallery, "Eshop-rychle", root + "_vyr_412_a.jpg", root + "_vyrp11_412b.jpg", root + "_vyrp12_412c.jpg");
+        // The product number can run into a name that starts with digits, then the address of the page says where it ends.
+        Same(GalleryDetection.FromPage(new("https://shop.example.com/Kamna-d412.htm"), "<!-- webareal --><img src='/fotky5/fotos/_vyr_41236.jpg'><a href='/fotky5/fotos/_vyrp11_41299.jpg'></a>").Images,
+            root + "_vyr_41236.jpg", root + "_vyrp11_41299.jpg");
+        Need(GalleryDetection.FromPage(Shop, "<!-- webareal --><img src='/fotky5/fotos/_vyr_1a.jpg'>").Method == "Webareal", "Webareal");
+        return Task.CompletedTask;
+    }
+
+    private static Task DetectOpenCart()
+    {
+        const string theme = "<link href='catalog/view/theme/default/style.css'>", root = "https://shop.example.com/image/cache/";
+        Detects(theme + "<ul class='thumbnails'><li><a class='thumbnail' href='/image/cache/a-800x800.jpg'><img src='/image/cache/a-228x228.jpg'></a></li><li class='image-additional'><a class='thumbnail' href='/image/cache/b-800x800.jpg'></a></li></ul>" +
+            "<div class='related'><ul class='thumbnails'><li><a href='/image/cache/x-800x800.jpg'></a></li></ul></div>", "OpenCart", root + "a-800x800.jpg", root + "b-800x800.jpg");
+        Detects(theme + "<div class='image magnific-popup'><a href='/image/cache/a-800x800.jpg'></a><div><a href='/image/cache/b-800x800.jpg'></a></div></div>", "OpenCart", root + "a-800x800.jpg", root + "b-800x800.jpg");
+        Detects("<div id='views_block'><ul id='thumbs_list'><li><a href='/12-thickbox_default/a.jpg'></a></li><li><a href='/13-thickbox_default/a.jpg'></a></li></ul></div>" +
+            "<div class='similar'><div class='product-images'><img data-image-large-src='/99.jpg'></div></div>", "PrestaShop", "https://shop.example.com/12-thickbox_default/a.jpg", "https://shop.example.com/13-thickbox_default/a.jpg");
+        return Task.CompletedTask;
+    }
+
+    private static async Task DetectVerified()
+    {
+        async Task<GalleryResult> Read(string html) { using var web = new Web(_ => Text(html)); return await Reader(web).DetectAsync(Shop); }
+        var verified = await Read("<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>");
+        var known = await Read("<div class='product-images'><img data-image-large-src='/l.jpg'></div>");
+        var general = await Read("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>");
+        Need(verified is { Detected: false, Source: "Shoptet" } && known is { Detected: true, Source: "PrestaShop" } && general is { Detected: true, Source: null, Succeeded: true }, $"{verified} {known} {general}");
+    }
+
+    private static Task DetectPreviews()
+    {
+        Detects("<div class='product-gallery'><a data-fancybox='product' href='/getmedia/1/a.jpg.aspx?width=2100'><img src='/static/1@w600.jpg'></a><a data-fancybox='product' href='/content/a-2.jpg'></a>" +
+            "<div class='side'><img src='/static/1@w600.jpg'><img src='/static/2@w600.jpg'></div></div>", "galerie na stránce", "https://shop.example.com/getmedia/1/a.jpg.aspx?width=2100", "https://shop.example.com/content/a-2.jpg");
+        Detects("<div class='product-gallery'><a href='javascript:void(0)' data-pswp-src='/m/50-a.jpg?sw=3000'><img src='/m/50-a.jpg?sw=800'></a><a href='javascript:void(0)' data-pswp-src='/m/50-b.jpg?sw=3000'></a></div>",
+            "galerie na stránce", "https://shop.example.com/m/50-a.jpg?sw=3000", "https://shop.example.com/m/50-b.jpg?sw=3000");
+        return Task.CompletedTask;
+    }
+
+    private static Task DetectSizes()
+    {
+        Detects("<div class='product-gallery'><img src='/data/480_480/a.webp?ts=1'><img src='/data/120_120/a.webp?ts=1' data-zoom-image='/data/1024_1024/a.webp'><img src='/data/1024_1024/b.webp'></div>",
+            "galerie na stránce", "https://shop.example.com/data/1024_1024/a.webp", "https://shop.example.com/data/1024_1024/b.webp");
+        Detects("<div class='product-gallery'><img src='/files/a.jpg?impolicy=resize&imwid=79&imhei=60'><img src='/files/b.jpg?impolicy=resize&imwid=79&imhei=60'></div>", "galerie na stránce", "https://shop.example.com/files/a.jpg", "https://shop.example.com/files/b.jpg");
+        Detects("<div class='product-gallery'><img src='/medias/?context=aaa'><img src='/medias/?context=bbb'><img src='/ui/video-play.png'></div>", "galerie na stránce", "https://shop.example.com/medias/?context=aaa", "https://shop.example.com/medias/?context=bbb");
+        Detects("<div class='product-gallery'><div data-src='/full/9/1.png'><img src='/thumb/9/1.png'></div><div data-src='/full/8/2.png'><img src='/thumb/8/2.png'></div></div>", "galerie na stránce", "https://shop.example.com/full/9/1.png", "https://shop.example.com/full/8/2.png");
+        return Task.CompletedTask;
     }
 
     private static Task DetectLinked()

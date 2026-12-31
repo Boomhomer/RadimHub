@@ -192,6 +192,10 @@ internal static partial class Program
         var web = new Web(uri => uri.AbsolutePath == "/obrazek" ? new(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) { Headers = { ContentType = new("image/jpeg") } } }
             : Text("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>"));
         var results = (await Run(saver, web, [Product("A", "", "https://shop.example.com/p"), Product("B", "", "https://shop.example.com/obrazek")])).Products;
+        var shops = (await Run(new Saver(), new Web(uri => Text(uri.Host == "ps.example.com" ? "<div class='product-images'><img data-image-large-src='/l.jpg'></div>" :
+            uri.Host == "www.philco.cz" ? "<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>" : "<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>")),
+            [Product("A", "", "https://shop.example.com/p"), Product("B", "", "https://ps.example.com/p"), Product("C", "", "https://www.philco.cz/pracka/pld-1")])).Products;
+        Need(shops[0].Text == "1 obrázek · Shoptet" && shops[1].Text == "1 obrázek · PrestaShop · nalezeno automaticky, zkontroluj" && shops[2].Text == "2 obrázky · Philco", string.Join('\n', shops.Select(shop => shop.Text)));
         Need(results[0] is { State: ProductState.Done, Text: "2 obrázky · nalezeno automaticky, zkontroluj" } && results[1].Text == "1 obrázek" && saver.Names == "A:0=1.jpg A:1=2.jpg B:0=obrazek", results[0].Text + " " + saver.Names);
     }
 
@@ -241,7 +245,7 @@ internal static partial class Program
 
     private static async Task RunSiteCheck()
     {
-        Need(Harvest.Checked.Count == Sites.All.Count + 1 && Harvest.Checked.All(name => Harvest.SamplesOf(name, null).Any()), "Every web has a sample");
+        Need(Harvest.Checked.Count == Sites.All.Count + 4 && Harvest.Checked.All(name => Harvest.SamplesOf(name, null).Any()), "Every web has a sample");
         const string own = "https://www.eta.cz/vlastni/p1/";
         var saver = new Saver(request => request.Url.Contains("bsh-group", StringComparison.Ordinal) ? (DownloadState.NetworkError, "HTTP 403") : (DownloadState.Completed, null));
         var web = new Web(uri => uri.Host switch
@@ -249,6 +253,10 @@ internal static partial class Program
             "www.bosch-home.com" or "www.siemens-home.bsh-group.com" => Text("""<script type="application/ld+json">{"@type":"Product","image":["https://media3.bsh-group.com/a.jpg","https://media3.bsh-group.com/b.jpg"]}</script>"""),
             "www.eta.cz" => uri.AbsolutePath == "/vlastni/p1/" ? new(HttpStatusCode.NotFound) : Text("<dialog id='popup-photo-gallery'><img src='/image/product/800x800/1.jpg'></dialog>"),
             "www.lg.com" => new(HttpStatusCode.Forbidden), "www.teka.com" => Text("<p>nový web</p>"), "eprel.ec.europa.eu" => new(HttpStatusCode.OK) { Content = new ByteArrayContent("%PDF-1.7"u8.ToArray()) },
+            "www.bissell.cz" => Text("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>"),
+            "shop.remoska.eu" => Text("<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>"),
+            "cleanit.cz" or "amazfit.cz" => Text("<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>"),
+            "www.domo-elektro.cz" or "www.krbylevne.cz" => Text("<p>nový vzhled</p>"),
             _ => new(HttpStatusCode.NotFound)
         });
         var harvest = new Harvest(new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web), saver.SaveAsync);
@@ -257,6 +265,8 @@ internal static partial class Program
         Need(results.Count == Harvest.Checked.Count && results["EPREL"].State == SiteState.Works && results["ETA"] is { State: SiteState.Works } eta && eta.Sample != own, all);
         Need(results["Bosch / Siemens"] is { State: SiteState.Unreachable } bosch && bosch.Text.Contains("obrázek nejde stáhnout", StringComparison.Ordinal), all);
         Need(results["LG"] is { State: SiteState.Unreachable } lg && lg.Text.Contains("HTTP 403", StringComparison.Ordinal) && results["Teka"].State == SiteState.Changed && results["Mora"].State == SiteState.NoSample, all);
+        Need(results["Shoptet"] is { State: SiteState.Works } shoptet && shoptet.Sample.Contains("remoska", StringComparison.Ordinal) && results["WooCommerce"] is { State: SiteState.NoSample } moved &&
+            moved.Text.Contains("na platformě Shoptet", StringComparison.Ordinal) && results["Upgates"].State == SiteState.Changed, all);
         Need(saver.Requests.All(item => !Directory.Exists(item.Folder)), "The temporary folder stayed");
         using var stop = new CancellationTokenSource();
         await stop.CancelAsync();
@@ -268,9 +278,9 @@ internal static partial class Program
     {
         const string eta = "https://www.eta.cz/a/p1/", lg = "https://www.lg.com/cz/chladnicky/gbb61/";
         var product = ProductList.Add([], [new(1, "A", "5", [eta, lg, "https://example.org/x"])])[0];
-        var result = new ProductResult("A", ProductState.Partial, "", [new(eta, 3, 3, false, null), new(lg, 1, 2, false, "x"), new("https://example.org/x", 2, 2, true, null)], false) { Label = "", Sheet = "" };
+        var result = new ProductResult("A", ProductState.Partial, "", [new(eta, 3, 3, false, null), new(lg, 1, 2, false, "x"), new("https://example.org/x", 2, 2, true, null), new("https://obchod.example/p", 2, 2, false, null) { Source = "Upgates" }, new("https://jiny.example/p", 2, 2, true, null) { Source = "Magento" }], false) { Label = "", Sheet = "" };
         var samples = Harvest.Learn(new Dictionary<string, string> { ["LG"] = "staré", ["ETA"] = "staré" }, [(product, result), (product, result with { Links = [], Sheet = "chyba" })]);
-        Need(samples.Count == 3 && samples["ETA"] == eta && samples["LG"] == "staré" && samples["EPREL"] == "5", string.Join(' ', samples));
+        Need(samples.Count == 4 && samples["Upgates"] == "https://obchod.example/p" && samples["ETA"] == eta && samples["LG"] == "staré" && samples["EPREL"] == "5", string.Join(' ', samples));
         return Task.CompletedTask;
     }
 

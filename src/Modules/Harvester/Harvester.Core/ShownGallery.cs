@@ -10,7 +10,7 @@ internal static class ShownGallery
 {
     private const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     // Attributes such as data-fullscreen, data-zoom-image or data-large-src hold the full picture.
-    private const string Large = "^(?:href|data-.*(?:full|zoom|large|original|big|hires|image-url).*)$";
+    private const string Large = "^(?:href|data-.*(?:full|zoom|large|original|big|hires|image-url|pswp-src).*)$";
     private static readonly string[] Usual = ["data-pswp-src", "data-desktop-src", "data-src", "data-img", "src"];
 
     private sealed class Group(int marked)
@@ -24,7 +24,7 @@ internal static class ShownGallery
     internal static List<string> Read(Uri page, IHtmlDocument document, IReadOnlyList<Uri> main)
     {
         var groups = new Dictionary<IElement, Group>();
-        foreach (var node in document.QuerySelectorAll("img, picture > source, a[href], [data-image-url]"))
+        foreach (var node in document.QuerySelectorAll("img, picture > source, a[href], [data-image-url], div[data-src]"))
         {
             IElement? gallery = null;
             bool named = false, elsewhere = false;
@@ -38,6 +38,8 @@ internal static class ShownGallery
                 named |= product;
             }
             if (elsewhere || gallery == null) continue;
+            // A preview inside a link to the full picture is the same picture, even when its name differs.
+            if (node.LocalName != "a" && node.Closest("a[href]") is { } link && Offers(page, link).Any()) continue;
             // Every element shows one picture, so only its largest version counts.
             var (address, size) = Offers(page, node).DefaultIfEmpty().MaxBy(offer => offer.Size);
             if (address == null) continue;
@@ -64,7 +66,7 @@ internal static class ShownGallery
         foreach (var attribute in node.Attributes.Where(attribute => Regex.IsMatch(attribute.Name, Large, Loose)))
             if (Picture(attribute.Value, link: true) is { } address) yield return (address, Size(address) ?? 6000);
         if (node.LocalName == "a") yield break;
-        foreach (string name in Usual) if (Picture(node.GetAttribute(name), false) is { } address) yield return (address, Size(address) ?? 3000);
+        foreach (string name in Usual) if (Picture(node.GetAttribute(name), node.LocalName is not ("img" or "source")) is { } address) yield return (address, Size(address) ?? 3000);
         foreach (string name in new[] { "srcset", "data-srcset" })
             foreach (Match part in Regex.Matches(node.GetAttribute(name) ?? "", @"(\S+?)(?:\s+(\d+)w|\s+[\d.]+x)?\s*(?:,\s+|,$|$)"))
                 if (Picture(part.Groups[1].Value, false) is { } address)
@@ -73,9 +75,11 @@ internal static class ShownGallery
         Uri? Picture(string? raw, bool link)
         {
             if (raw == null || raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || Addresses.Resolve(page, raw) is not { } address) return null;
-            string path = Regex.Replace(address.AbsolutePath, "/jcr(?::|%3A)content/.*$", "", Loose);
+            // This picture server only makes the file smaller, without the request it returns the original.
+            if (Regex.IsMatch(address.Query, "[?&]impolicy=resize&imwid=", Loose)) address = new(Addresses.Clean(address, query: false));
+            string path = Regex.Replace(address.AbsolutePath, @"/jcr(?::|%3A)content/.*$|(?<=\.(?:jpe?g|png|webp))\.aspx$", "", Loose);
             if (Regex.IsMatch(path, @"\.(?:svg|gif|js|css|html?|php|pdf|mp4|webm|ico)$", Loose)) return null;
-            if (Regex.IsMatch(path, @"/themes?/|/clientlib|(?:^|[/_-])(?:px|pixel|blank|spacer|placeholder|sprite|logo|icon|thumb)(?:[_.-]|$)", Loose)) return null;
+            if (Regex.IsMatch(path, @"/themes?/|/clientlib|(?:^|[/_-])(?:px|pixel|blank|spacer|placeholder|sprite|logo|icon|play|thumb)(?:[_.-]|$)", Loose)) return null;
             return Regex.IsMatch(path, @"\.(?:jpe?g|png|webp|avif|tiff?|bmp)$", Loose) || !link && path.Length > 1 ? address : null;
         }
     }
@@ -85,7 +89,7 @@ internal static class ShownGallery
     {
         string text = Uri.UnescapeDataString(address.PathAndQuery);
         int? best = null;
-        foreach (Match match in Regex.Matches(text, @"(?<![\w.])(?:thum(?:b)?-)?(\d{2,4})x(\d{2,4})(?!\w)|[-_](\d{2,4})x(\d{0,4})(?=[._@-])|[?&/_](?:w|h|width|height)[=_-](\d{2,4})|\$[^$]*?_?(\d{3,4})_(\d{3,4})[^$]*\$", Loose))
+        foreach (Match match in Regex.Matches(text, @"(?<![\w.])(?:thum(?:b)?-)?(\d{2,4})x(\d{2,4})(?!\w)|[-_](\d{2,4})x(\d{0,4})(?=[._@-])|[?&/_](?:w|h|width|height|sw|sh|wid|hei|imwid|imhei)[=_-](\d{2,4})|/(\d{2,4})_(\d{2,4})(?=/)|\$[^$]*?_?(\d{3,4})_(\d{3,4})[^$]*\$", Loose))
         {
             int longer = match.Groups.Values.Skip(1).Max(part => int.TryParse(part.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int side) ? side : 0);
             // Two sizes in one address mean a version made smaller again.
@@ -99,7 +103,9 @@ internal static class ShownGallery
     {
         string path = Regex.Replace(address.AbsolutePath, "/jcr(?::|%3A)content/.*$", "", Loose);
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries)
-            .Where(part => !Regex.IsMatch(part, @"^(?:\d{2,4}x\d{0,4}|(?:[wh]|f)[-_][\w-]+|cache|original|thumbnail|web|big|small|medium|large)$", Loose)).ToArray();
+            .Where(part => !Regex.IsMatch(part, @"^(?:\d{2,4}[x_]\d{0,4}|(?:[wh]|f)[-_][\w-]+|cache|original|thumbnail|web|full|big|small|medium|large)$", Loose)).ToArray();
+        // Without a file name the query says which picture it is.
+        if (path.EndsWith('/') && address.Query.Length > 1) return (address.AbsolutePath + address.Query).ToLowerInvariant();
         string name = parts.Length == 0 ? "" : Regex.Replace(Regex.Replace(parts[^1], @"\.[a-z]{3,4}$", "", Loose), @"[-_](?:\d{2,4}x\d{0,4}|sz\d)$", "", Loose);
         return ((parts.Length > 1 ? parts[^2] + "/" : "") + name).ToLowerInvariant();
     }
