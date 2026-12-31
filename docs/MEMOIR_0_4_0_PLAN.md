@@ -192,4 +192,19 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Oblast | Stav |
 |---|---|
 | Návrh a makety | schváleno 30. 12. 2026 |
-| Programování a testy | nezahájeno |
+| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, čeká na Windows a Radimovo vyzkoušení |
+| Bloky B, C, D | nezahájeno, pokračují po vyzkoušení bloku A |
+
+### Blok A
+
+- **Úložiště:** `managed/media/media.db` (SQLite), každý obsah jednou podle SHA-256 i s náhledem. Nepoužitý obsah se smaže po 30 dnech. Poškozený nebo novější soubor se nepřepíše.
+- **Zálohy:** součást „Memoir – obrázky a soubory“ se zaškrtává spolu s Memoirem a obnovuje jen s ním v režimu Nahradit. Limit textů jedné součásti je 8 MiB. Pozor: háčky a čárky zabírají v záloze 6 bajtů na znak.
+- **Obrázky:** vložení přes Ctrl+V, přetažení, `/`, + a lištu nástěnky, tři velikosti na stránce, popisek, zvětšení, otevření kopie ve Windows, uložení kopie, Domů.
+- **HEIC:** `RadimHub.ImageProcessing` ho nečte. V bloku B se uloží jako soubor.
+- **Do bloku B:** soubor, který není obrázek, se zatím odmítne se jménem v hlášce.
+- **Karta na nástěnce:** výšku obrázku určuje šířka a popisek, prázdné okraje nevznikají.
+- **Po aktualizaci:** automatické zálohy s Memoirem čekají na jedno Uložit nastavení, stejně jako po verzi 0.2.0.
+
+**Testy (cloud, Wine):** 13 nových testů `MEM-040-A`, 11 prošlo. Dva Wine neumí: vložení přes `/` (chybí textové rozhraní Windows) a čtení otočení fotky z telefonu. Starší testy Memoiru dávají stejné výsledky jako `main`. Test `MEM-01C: Shell` se ve Wine zasekne i na `main`. Čtyři testy v `RadimHub.Backup.Tests` a `RadimHub.Restore.Tests` ve Wine selhaly, podle hlášení na oprávněních a zamykání souborů; s `main` ale porovnané nebyly a obě sady nedoběhly.
+
+**Neověřeno:** skutečné Windows, výstřižek Win+Shift+S, přetažení z Průzkumníku, měřítko 150 %, vysoký kontrast, čtečka, plná regrese.

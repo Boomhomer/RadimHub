@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using RadimHub.ImageProcessing;
 using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Memoir.UI;
 
@@ -154,21 +155,32 @@ internal static partial class RadimNexusTests
         Check(small.Content.Data.SequenceEqual(png) && small.Content.Preview is null && small.Media is { Type: "png", Name: "vana.png", Width: 800, Height: 500, Size: MediaSize.Medium }, "PNG changed: " + small.Media);
         Picture photo = Import(jpeg, "foto.JPEG").Picture!;
         Check(photo.Content.Data.SequenceEqual(jpeg) && photo.Media.Name == "foto.JPEG" && PictureCache.Decode(photo.Content.Preview!) is { Width: 1024, Height: 768 }, "JPEG changed: " + photo.Media);
-        Picture turned = Import(phone, "telefon.jpg").Picture!;
-        using (Bitmap whole = PictureCache.Decode(turned.Content.Data)!, preview = PictureCache.Decode(turned.Content.Preview!)!)
-            Check(turned.Media is { Width: 800, Height: 1200 } && whole.Size == new Size(800, 1200) && preview.Size == new Size(683, 1024) &&
-                whole.GetPixel(800 - 140, 220).R > 150 && whole.GetPixel(800 - 140, 220).G < 100 && preview.GetPixel(683 - 120, 190).G < 100, "Phone photo: " + turned.Media + " " + whole.Size + preview.Size);
         Picture large = Import(TestImage(4000, 1000, ImageFormat.Png), "plakát.png").Picture!;
         Check(large.Media is { Type: "png", Width: 2560, Height: 640, Name: "plakát.png" }, "Large PNG: " + large.Media);
-        foreach (var (format, name, type) in new[] { (ImageFormat.Bmp, "a.bmp", "png"), (ImageFormat.Gif, "b.gif", "png"), (ImageFormat.Tiff, "c.tif", "jpg") })
+        byte[] As(ImageFileFormat format, bool transparent = false)
         {
-            var (picture, error) = Import(TestImage(300, 200, format), name);
+            using var output = new MemoryStream();
+            ImageProcessingError? error = Task.Run(() => new ImageProcessor().ConvertAsync(new MemoryStream(TestImage(300, 200, ImageFormat.Png, transparent)), output, new ImageConversionOptions { Format = format })).GetAwaiter().GetResult().Error;
+            Check(error is null, format + ": " + error?.Message);
+            return output.ToArray();
+        }
+        foreach (var (source, name, type) in new[]
+        {
+            (As(ImageFileFormat.Bmp), "a.bmp", "png"), (As(ImageFileFormat.Gif), "b.gif", "png"), (As(ImageFileFormat.Tiff), "c.tif", "jpg"),
+            (As(ImageFileFormat.WebP), "d.webp", "jpg"), (As(ImageFileFormat.WebP, transparent: true), "e.webp", "png"), (As(ImageFileFormat.Avif), "f.avif", "jpg")
+        })
+        {
+            var (picture, error) = Import(source, name);
             Check(picture is { Media: { Width: 300, Height: 200 } media } && media.Type == type && media.Name == Path.ChangeExtension(name, type), name + ": " + picture?.Media + " " + error);
         }
         Check(Import(png[..(png.Length / 2)], "půl.png") is { Picture: null, Error.Length: > 0 } && Import([1, 2, 3], "text.png") is { Picture: null, Error.Length: > 0 }, "Damaged image accepted");
         var odd = new MemoirMedia(AnySha, "a/b:c*.webp", "jpg", 1, 1, 1);
         Check(MediaCopies.SafeName(odd) == "a_b_c_.jpg" || MediaCopies.SafeName(odd) == "b_c_.jpg", "Name: " + MediaCopies.SafeName(odd));
         Check(MediaCopies.SafeName(odd with { Name = "CON.png" }) == "_CON.jpg" && MediaCopies.SafeName(odd with { Name = " . .png" }) == "Obrázek.jpg", "Reserved names");
+        Picture turned = Import(phone, "telefon.jpg").Picture!;
+        using (Bitmap whole = PictureCache.Decode(turned.Content.Data)!, preview = PictureCache.Decode(turned.Content.Preview!)!)
+            Check(turned.Media is { Width: 800, Height: 1200 } && whole.Size == new Size(800, 1200) && preview.Size == new Size(683, 1024) &&
+                whole.GetPixel(800 - 140, 220).R > 150 && whole.GetPixel(800 - 140, 220).G < 100 && preview.GetPixel(683 - 120, 190).G < 100, "Phone photo: " + turned.Media + " " + whole.Size + preview.Size);
     }
 
     private static void PicturesOnPage()
