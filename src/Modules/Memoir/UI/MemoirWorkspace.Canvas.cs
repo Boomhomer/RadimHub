@@ -62,13 +62,21 @@ internal sealed partial class MemoirWorkspace
         page.Mode = mode;
         _canvas.AutoScrollPosition = Point.Empty;
         foreach (NoteBlock block in _blocks) block.Look = mode == PageMode.Page ? NoteLook.Page : NoteLook.Board;
-        foreach (NoteBlock block in _blocks) block.Zoom = Zoom;
+        foreach (NoteBlock block in _blocks) { block.Zoom = Zoom; if (!Flowing) FitPicture(block); }
         UpdatePageTitle();
         UpdateCommands();
         PlaceBlocks();
         PerformLayout();
         _canvas.Invalidate();
         MarkDirty(null); // the way of showing a page is not a change of its content
+    }
+
+    /// <summary>The height of an image on the board follows its width and caption, so nothing of the card stays empty.</summary>
+    private static void FitPicture(NoteBlock block)
+    {
+        if (block.Picture is null) return;
+        int height = block.PictureHeight(block.Note.Width);
+        if (Math.Abs(height - block.Note.Height) > 1) block.Note.Height = height; // a rounding is no reason to change the note
     }
 
     private NoteBlock AddBlock(MemoirNote note, int index)
@@ -105,7 +113,12 @@ internal sealed partial class MemoirWorkspace
         block.Grabbed += GrabSelection;
         block.Dragged += DragSelection;
         block.Released += _ => { _group.Clear(); UpdateSelectionBar(); UpdatePictureBar(); };
-        block.HeightChanged += _ => { if (!_placing && Flowing) PlaceBlocks(); };
+        block.HeightChanged += _ =>
+        {
+            if (_placing || !Flowing && ReadOnlyNow) return;
+            if (!Flowing) FitPicture(block);
+            PlaceBlocks();
+        };
         block.Reordering += Reorder;
         block.ReorderEnded += EndReorder;
         block.MenuButton.Click += (_, _) => ShowNoteMenu(block, block.MenuButton, new Point(0, block.MenuButton.Height));

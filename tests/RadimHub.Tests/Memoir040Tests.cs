@@ -267,6 +267,9 @@ internal static partial class RadimNexusTests
         block = ws.Blocks[1];
         block.EditTitle(); block.TitleBox.Text = "Popisek"; UiEvents();
         Check(block.TitleBox.Top >= block.Picture!.Bottom && block.TitleBox.Bottom <= block.Height, "Caption in the card");
+        Check(block.Note.Height > 200 && block.Picture.Area() == block.Picture.ClientRectangle, "The caption took the place of the image: " + block.Picture.Area());
+        ws.RunHistory(undo: true); UiEvents();
+        Check(block.TitleBox.TextLength == 0 && block.Picture.Area() == block.Picture.ClientRectangle, "Undo of the caption");
         foreach (float zoom in new[] { .5f, 1.5f })
         {
             foreach (NoteBlock other in ws.Blocks) other.Zoom = zoom;

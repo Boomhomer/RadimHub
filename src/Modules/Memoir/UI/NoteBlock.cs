@@ -284,7 +284,7 @@ internal sealed class NoteBlock : Control
     public event Action<NoteBlock, Point>? PictureMenu;
     /// <summary>A child of the block got the focus.</summary>
     public event Action<NoteBlock>? Activated;
-    /// <summary>On a page the content needs another height.</summary>
+    /// <summary>On a page the content needs another height, on the board an image with or without its caption.</summary>
     public event Action<NoteBlock>? HeightChanged;
     /// <summary>On a page the handle is dragged to a screen point, then released (true) or cancelled (false).</summary>
     public event Action<NoteBlock, Point>? Reordering;
@@ -481,7 +481,7 @@ internal sealed class NoteBlock : Control
         if (_titleVisible == TitleShown) return;
         _titleVisible = _title.Visible = TitleShown;
         PerformLayout();
-        if (Look == NoteLook.Page) HeightChanged?.Invoke(this);
+        if (Look == NoteLook.Page || Picture is not null && Look == NoteLook.Board) HeightChanged?.Invoke(this);
     }
 
     public void ApplyTheme(bool dark)

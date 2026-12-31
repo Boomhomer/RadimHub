@@ -170,7 +170,7 @@ internal static partial class RadimNexusTests
         Bad("too many items", d => d.Notebooks[0].Pages[1].Notes[^1].Items = [.. Enumerable.Range(0, MemoirDocument.MaxItems + 1).Select(_ => new MemoirItem())]);
 
         // Schema 1 never contained the new fields; a file claiming both is not trusted.
-        string mixed = Encoding.UTF8.GetString(json).Replace("\"schema\": 2", "\"schema\": 1", StringComparison.Ordinal);
+        string mixed = Encoding.UTF8.GetString(json).Replace("\"schema\": 3", "\"schema\": 1", StringComparison.Ordinal);
         Check(Fails(() => MemoirDocument.FromJson(Encoding.UTF8.GetBytes(mixed))) is InvalidDataException, "Schema 1 with schema 2 fields accepted");
         Check(Fails(() => MemoirDocument.FromJson("{\"schema\":0,\"notebooks\":[]}"u8)) is InvalidDataException, "Schema 0 accepted");
     }
