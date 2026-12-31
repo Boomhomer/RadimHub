@@ -20,7 +20,7 @@ internal static partial class Program
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
             ("Vložení: prostý text, uvozovky, bez záhlaví", PasteText), ("Seznam: spojení řádků a různá čísla EPREL", Merge), ("Kontrola: stavy a nepodporované weby", Checks),
             ("Seznam: kopie se dá znovu vložit", CopyBack), ("Stažení: názvy podle tabulky při různé rychlosti", RunNames), ("Stažení: neúspěšný první odkaz a důvody", RunFirstFails),
-            ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected), ("Stažení: stejný záběr ve dvou velikostech zůstane jednou", RunCopies), ("Stažení: vyřazený produkt", RunDiscontinued),
+            ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected), ("Stažení: stejný záběr ve dvou velikostech zůstane jednou", RunCopies), ("Stažení: vyřazený produkt", RunDiscontinued), ("Kontrola webů: každý web, náhradní ukázky a příčiny", RunSiteCheck), ("Kontrola webů: ukázky z vlastních stažení", RunLearn),
             ("Stažení: zrušení", RunCanceled)
         })
         {

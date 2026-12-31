@@ -49,13 +49,14 @@ internal sealed class HarvesterWorkspace : UserControl
     private bool _results; // the third step: a download or its results
     private string _filter = "All";
     private bool _unreadable;
+    private IReadOnlyDictionary<string, string> _samples = new Dictionary<string, string>();
 
     private readonly ModuleSidebar _sidebar;
     private readonly ModuleSidebarStack _nav = new();
     private readonly FilterItem[] _filters = [.. Enumerable.Range(0, 6).Select(_ => new FilterItem())];
     private readonly ModuleNavigationItem _settings = new("Nastavení", "\uE713") { Name = "HarvesterSettings" };
     private readonly ContextMenuStrip _menu = new();
-    private readonly ToolStripMenuItem _where = new() { Enabled = false };
+    private readonly ToolStripMenuItem _where = new() { Enabled = false }, _check = new("Zkontrolovat podporované weby…") { Name = "HarvesterCheckSites" };
     private readonly MainArea _main;
     private readonly StepItem[] _steps = [new() { Name = "HarvesterStep1", Text = "1 Vložit" }, new() { Name = "HarvesterStep2", Text = "2 Zkontrolovat" }, new() { Name = "HarvesterStep3", Text = "3 Stáhnout" }];
     private readonly FluentButton _primary = new() { Name = "HarvesterPrimary", Primary = true }, _cancel = new() { Name = "HarvesterCancel", Text = "Zrušit" };
@@ -88,8 +89,9 @@ internal sealed class HarvesterWorkspace : UserControl
         root.Controls.Add(_main, 1, 0);
         Controls.Add(root);
 
-        _menu.Items.AddRange([_where, new ToolStripMenuItem("Změnit výstupní složku…", null, (_, _) => PickOutput()), new ToolStripMenuItem("Použít výchozí složku", null, (_, _) => SetOutput(null))]);
-        _settings.Click += (_, _) => { _where.Text = "Ukládá se do: " + OutputFolder.Replace("&", "&&"); _menu.Show(_settings, new Point(0, 0), ToolStripDropDownDirection.AboveRight); };
+        _menu.Items.AddRange([_where, new ToolStripMenuItem("Změnit výstupní složku…", null, (_, _) => PickOutput()), new ToolStripMenuItem("Použít výchozí složku", null, (_, _) => SetOutput(null)), new ToolStripSeparator(), _check]);
+        _check.Click += (_, _) => { using var dialog = SiteCheck(); dialog.ShowDialog(FindForm()); };
+        _settings.Click += (_, _) => { _where.Text = "Ukládá se do: " + OutputFolder.Replace("&", "&&"); _check.Enabled = !IsRunning; _menu.Show(_settings, new Point(0, 0), ToolStripDropDownDirection.AboveRight); };
         foreach (var item in _filters) item.Click += (_, _) => SetFilter((string)item.Tag!);
         _steps[0].Click += (_, _) => PasteClipboard();
         _steps[1].Click += (_, _) => ShowStep(false);
@@ -182,6 +184,7 @@ internal sealed class HarvesterWorkspace : UserControl
         {
             var document = _services.Read();
             (_output, _lastFolder) = (document.OutputDirectory, document.LastFolder);
+            _samples = document.Samples ?? _samples;
             _list = [.. document.Products.Select(item => new Row(item.Product()) { Result = item.Result, State = item.Result?.State, Text = item.Result?.Text ?? "" })];
             _results = _list.Any(row => row.State != null);
         }
@@ -195,7 +198,7 @@ internal sealed class HarvesterWorkspace : UserControl
         if (_unreadable) return "Změny se neukládají, uložený seznam nelze přečíst.";
         try
         {
-            _services.Save(new HarvesterDocument(HarvesterDocument.Version, _output, [.. _list.Select(row => StoredProduct.From(row.Product, row.Result))]) { LastFolder = _lastFolder });
+            _services.Save(new HarvesterDocument(HarvesterDocument.Version, _output, [.. _list.Select(row => StoredProduct.From(row.Product, row.Result))]) { LastFolder = _lastFolder, Samples = _samples });
             return null;
         }
         catch (Exception error) when (IsDataError(error)) { return "Seznam se nepodařilo uložit. " + error.Message; }
@@ -208,6 +211,8 @@ internal sealed class HarvesterWorkspace : UserControl
         using var dialog = new FolderBrowserDialog { Description = "Kam ukládat stažené soubory", UseDescriptionForTitle = true, SelectedPath = OutputFolder };
         if (dialog.ShowDialog(FindForm()) == DialogResult.OK) SetOutput(dialog.SelectedPath);
     }
+
+    internal SiteCheckDialog SiteCheck() => new(_services.Checker, _samples, _look.Dark);
 
     internal void SetOutput(string? path)
     {
@@ -538,6 +543,7 @@ internal sealed class HarvesterWorkspace : UserControl
         // Without any result the previous ones stay valid.
         bool any = rows.Any(row => row.Result != null);
         if (any) _lastFolder = folder;
+        _samples = Harvest.Learn(_samples, rows.Where(row => row.Result != null).Select(row => (row.Product, row.Result!)));
         if (failure != null)
         {
             if (!any) foreach (var (row, state, result, text) in before) (row.State, row.Result, row.Text) = (state, result, text);

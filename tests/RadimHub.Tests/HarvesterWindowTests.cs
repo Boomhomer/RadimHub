@@ -32,6 +32,7 @@ internal static class HarvesterWindowTests
         Ui("cancel, a refused close and restore, the end of the application", CancelAndClose);
         Ui("a failed start keeps the previous results", FailedStart);
         Ui("backup and restore without results", BackupRoundTrip);
+        Ui("the check of the supported webs", () => SiteCheck(screenshots));
         Ui("layout at common and minimum size", () => Layout(screenshots, 1));
         Ui("layout at 150 % scale", () => Layout(screenshots, 1.5f));
     }
@@ -85,6 +86,30 @@ internal static class HarvesterWindowTests
         public Func<string, ProductResult>? Answer;
         public readonly ManualResetEventSlim Gate = new(true);
         public int Free = int.MaxValue; // products finished before the gate
+
+        public IReadOnlyDictionary<string, string>? Samples;
+        public bool Canceled;
+
+        public async Task<IReadOnlyList<SiteCheckResult>> CheckAsync(IReadOnlyDictionary<string, string> samples, IProgress<SiteCheckResult> progress, CancellationToken token)
+        {
+            Samples = samples;
+            var results = new List<SiteCheckResult>();
+            foreach (string name in Harvest.Checked)
+            {
+                while (results.Count >= Free && !Gate.IsSet && !token.IsCancellationRequested) await Task.Delay(5, CancellationToken.None).ConfigureAwait(false);
+                Canceled = token.IsCancellationRequested;
+                token.ThrowIfCancellationRequested();
+                results.Add(name switch
+                {
+                    "Teka" => new(name, SiteState.Changed, "na stránce produktu se nenašla galerie", "https://www.teka.com/cs-cz/produkt/neo_112040012/"),
+                    "Samsung" => new(name, SiteState.NoSample, "ukázkový produkt už na webu není", "https://www.samsung.com/cz/a/b/c/"),
+                    "Amica" => new(name, SiteState.Unreachable, "web neodpověděl včas", "https://amica-group.cz/a"),
+                    "EPREL" => new(name, SiteState.Works, "štítek i infolist se stáhly", "5"), _ => new(name, SiteState.Works, "obrázků v galerii: 12, první se stáhl", "https://example.org/" + name)
+                });
+                progress.Report(results[^1]);
+            }
+            return results;
+        }
 
         public async Task<HarvestResult> RunAsync(IReadOnlyList<HarvestProduct> products, string folder, IProgress<HarvestProgress> progress, CancellationToken token)
         {
@@ -280,6 +305,55 @@ internal static class HarvesterWindowTests
         Check(restored.Products.Select(item => item.Code).SequenceEqual(["A", "B"]) && restored.Products.All(item => item.Result == null && item.Product().Eprel == "6") && restored.LastFolder == null, "replace");
     }
 
+    private static void SiteCheck(string? screenshots)
+    {
+        using var temp = new TestDirectory();
+        using (var session = new Session(temp.Root))
+        {
+            var view = Open(session);
+            view.SetOutput(temp.Root);
+            view.Paste(null, Table);
+            Click(view, "HarvesterPrimary");
+            Pump(() => !view.IsRunning, "download");
+        }
+        using var next = new Session(temp.Root);
+        foreach (bool dark in new[] { true, false })
+        {
+            next.Form.SetTheme(dark ? HubTheme.Dark : HubTheme.Light);
+            var runner = next.Runner;
+            (runner.Free, runner.Canceled) = (5, false);
+            runner.Gate.Reset();
+            using var dialog = Open(next).SiteCheck();
+            dialog.StartPosition = FormStartPosition.Manual;
+            dialog.Show(next.Form);
+            var list = Named<ListView>(dialog, "HarvesterProducts");
+            string[] Cells(int row) => [.. list.Items[row].SubItems.Cast<ListViewItem.ListViewSubItem>().Select(item => item.Text)];
+            Pump(() => dialog.DetailText.StartsWith("Zkontrolováno 5 z 16."), "running: " + dialog.DetailText);
+            Check(runner.Samples!["LG"] == "https://www.lg.com/cz/chladnicky/gbb61/" && runner.Samples["EPREL"] == "1290377", "remembered samples: " + string.Join(' ', runner.Samples));
+            Check(Cells(5)[1] == "Kontroluje se" && Named<FluentButton>(dialog, "SiteCheckClose").Text == "Zrušit" && !Named<FluentButton>(dialog, "SiteCheckAgain").Visible, "running state");
+            runner.Gate.Set();
+            Pump(() => !dialog.IsRunning, "check");
+            Check(dialog.DetailText.StartsWith("V pořádku 13 z 16.") && Cells(3).SequenceEqual(["EPREL", "Funguje", "štítek i infolist se stáhly"]) && Cells(0)[1] == "Chybí ukázka" && Cells(4)[0] == "Bosch / Siemens", dialog.DetailText);
+            list.SelectedIndices.Add(2);
+            Application.DoEvents();
+            Check(dialog.DetailText.StartsWith("Podpora webu potřebuje upravit."), dialog.DetailText);
+            foreach (var size in new[] { dialog.Size, dialog.MinimumSize })
+            {
+                dialog.Size = size;
+                Application.DoEvents();
+                Control[] parts = [.. dialog.Controls.Cast<Control>().Where(c => c.Visible)];
+                foreach (var part in parts)
+                    Check(dialog.ClientRectangle.Contains(part.Bounds) && parts.All(other => other == part || !other.Bounds.IntersectsWith(part.Bounds)), $"{part.Name} at {size}: {part.Bounds}");
+                Shot(dialog, screenshots, $"harvester-weby-{(dark ? "dark" : "light")}-{size.Width}");
+            }
+            runner.Gate.Reset();
+            Named<FluentButton>(dialog, "SiteCheckAgain").PerformClick();
+            Pump(() => dialog.DetailText.Contains("5 z 16") || Cells(4)[1] == "Funguje", "again");
+            dialog.Close();
+            Pump(() => runner.Canceled, "closing did not cancel the check");
+        }
+    }
+
     private static void Layout(string? screenshots, float scale)
     {
         using var system = scale == 1 ? null : new RadimNexusTests.ScaledSystem(scale);
@@ -361,6 +435,7 @@ internal static class HarvesterWindowTests
             ShellBackupScheduler.FirstCheck = TimeSpan.FromHours(1);
             _composition = ShellComposition.Start(_paths, links);
             _composition.HarvestRunner = Runner.RunAsync;
+            _composition.SiteChecker = Runner.CheckAsync;
             Form = _composition.CreateShell(new RozcestnikModule(_composition.Lifecycle.EnterWriter, links));
             var plan = Form.ShutdownPlan!;
             Form.ShutdownPlan = new ShellShutdownPlan

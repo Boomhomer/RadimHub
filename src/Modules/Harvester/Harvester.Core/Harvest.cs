@@ -23,7 +23,7 @@ public sealed record HarvestProgress(int Index, ProductState State, string Text,
 public sealed record HarvestResult(string Folder, IReadOnlyList<ProductResult> Products);
 
 /// <summary>Downloads products of the list into a new folder. Names follow the order of the table, not the speed of the download.</summary>
-public sealed class Harvest
+public sealed partial class Harvest
 {
     internal delegate Task<IReadOnlyList<ImageDownloadResult>> SavePictures(IReadOnlyList<ImageDownloadRequest> requests, string folder, ImageConversionOptions conversion, CancellationToken token);
 

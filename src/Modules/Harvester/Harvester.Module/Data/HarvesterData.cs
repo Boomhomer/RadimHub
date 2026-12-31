@@ -23,6 +23,8 @@ public sealed record HarvesterDocument(int SchemaVersion, string? OutputDirector
     public const int Version = 1, MaxProducts = 20_000;
     public static HarvesterDocument Empty { get; } = new(Version, null, []);
     public string? LastFolder { get; init; }
+    /// <summary>The last successfully downloaded product of every web, for the check of the supported webs. Local, never in a backup.</summary>
+    public IReadOnlyDictionary<string, string>? Samples { get; init; }
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -34,7 +36,7 @@ public sealed record HarvesterDocument(int SchemaVersion, string? OutputDirector
     };
 
     /// <summary>The part of the document that a backup carries.</summary>
-    public HarvesterDocument Portable() => this with { LastFolder = null, Products = [.. Products.Select(product => product with { Result = null })] };
+    public HarvesterDocument Portable() => this with { LastFolder = null, Samples = null, Products = [.. Products.Select(product => product with { Result = null })] };
 
     public static void Validate(HarvesterDocument document)
     {
@@ -44,6 +46,7 @@ public sealed record HarvesterDocument(int SchemaVersion, string? OutputDirector
         if (document.Products is null || document.Products.Count > MaxProducts || document.Products.Any(product => string.IsNullOrWhiteSpace(product?.Code) || product.Links is null ||
             product.Eprels is null || product.Rows is null || product.Links.Any(link => link is null) || product.Eprels.Any(item => Eprel.Number(item?.Number) is not { Length: > 0 })))
             throw new InvalidDataException("Seznam produktů Harvesteru není platný.");
+        if (document.Samples?.Any(sample => string.IsNullOrWhiteSpace(sample.Value)) == true) throw new InvalidDataException("Ukázkové produkty v datech Harvesteru nejsou platné.");
         if (document.Products.DistinctBy(product => product.Code, StringComparer.OrdinalIgnoreCase).Count() != document.Products.Count)
             throw new InvalidDataException("Seznam produktů Harvesteru obsahuje stejný kód dvakrát.");
     }
@@ -64,14 +67,17 @@ public sealed record HarvesterDocument(int SchemaVersion, string? OutputDirector
 
 public delegate Task<HarvestResult> HarvestRunner(IReadOnlyList<HarvestProduct> products, string folder, IProgress<HarvestProgress> progress, CancellationToken token);
 
-/// <summary>Owns the only document of the module. Files are downloaded by the runner, which tests replace.</summary>
-public sealed class HarvesterServices(string directory, Func<IDisposable>? enterWriter = null, HarvestRunner? runner = null)
+public delegate Task<IReadOnlyList<SiteCheckResult>> SiteChecker(IReadOnlyDictionary<string, string> samples, IProgress<SiteCheckResult> progress, CancellationToken token);
+
+/// <summary>Owns the only document of the module. Files are downloaded by the runner and the webs are read by the checker, which tests replace.</summary>
+public sealed class HarvesterServices(string directory, Func<IDisposable>? enterWriter = null, HarvestRunner? runner = null, SiteChecker? checker = null)
 {
     public const string ComponentId = "Harvester";
     public static string PathOf(string directory) => Path.Combine(directory, "harvester.json");
     public static string DefaultOutput => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Harvester");
 
     public HarvestRunner Runner { get; } = runner ?? RunAsync;
+    public SiteChecker Checker { get; } = checker ?? CheckAsync;
 
     public HarvesterDocument Read()
     {
@@ -95,5 +101,11 @@ public sealed class HarvesterServices(string directory, Func<IDisposable>? enter
     {
         using var documents = new DocumentDownloader(GalleryReader.Network);
         return await new Harvest(documents).RunAsync(products, folder, progress, token).ConfigureAwait(false);
+    }
+
+    private static async Task<IReadOnlyList<SiteCheckResult>> CheckAsync(IReadOnlyDictionary<string, string> samples, IProgress<SiteCheckResult> progress, CancellationToken token)
+    {
+        using var documents = new DocumentDownloader(GalleryReader.Network);
+        return await new Harvest(documents).CheckSitesAsync(samples, progress, token).ConfigureAwait(false);
     }
 }

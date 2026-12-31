@@ -60,6 +60,7 @@ internal sealed class ShellComposition
     public ScribeServices Scribe { get; }
     /// <summary>Tests replace the downloads of Harvester; null uses the network.</summary>
     internal HarvestRunner? HarvestRunner { get; set; }
+    internal SiteChecker? SiteChecker { get; set; }
     public XmlBackupApprovalStore XmlApproval { get; }
     public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
     private BackupScheduleStore? _schedule;
@@ -125,7 +126,7 @@ internal sealed class ShellComposition
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
         var scribe = new ScribeModule(Scribe);
         var cookbook = new CookbookModule(Lifecycle.EnterWriter);
-        var harvester = new HarvesterModule(new HarvesterServices(Paths.ModuleDirectory(HarvesterServices.ComponentId), Lifecycle.EnterWriter, HarvestRunner));
+        var harvester = new HarvesterModule(new HarvesterServices(Paths.ModuleDirectory(HarvesterServices.ComponentId), Lifecycle.EnterWriter, HarvestRunner, SiteChecker));
         var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook, harvester], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;

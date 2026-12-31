@@ -230,6 +230,41 @@ internal static partial class Program
         }
     }
 
+    private static async Task RunSiteCheck()
+    {
+        Need(Harvest.Checked.Count == Sites.All.Count + 1 && Harvest.Checked.All(name => Harvest.SamplesOf(name, null).Any()), "Every web has a sample");
+        const string own = "https://www.eta.cz/vlastni/p1/";
+        var saver = new Saver(request => request.Url.Contains("bsh-group", StringComparison.Ordinal) ? (DownloadState.NetworkError, "HTTP 403") : (DownloadState.Completed, null));
+        var web = new Web(uri => uri.Host switch
+        {
+            "www.bosch-home.com" or "www.siemens-home.bsh-group.com" => Text("""<script type="application/ld+json">{"@type":"Product","image":["https://media3.bsh-group.com/a.jpg","https://media3.bsh-group.com/b.jpg"]}</script>"""),
+            "www.eta.cz" => uri.AbsolutePath == "/vlastni/p1/" ? new(HttpStatusCode.NotFound) : Text("<dialog id='popup-photo-gallery'><img src='/image/product/800x800/1.jpg'></dialog>"),
+            "www.lg.com" => new(HttpStatusCode.Forbidden), "www.teka.com" => Text("<p>nový web</p>"), "eprel.ec.europa.eu" => new(HttpStatusCode.OK) { Content = new ByteArrayContent("%PDF-1.7"u8.ToArray()) },
+            _ => new(HttpStatusCode.NotFound)
+        });
+        var harvest = new Harvest(new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web), saver.SaveAsync);
+        var results = (await harvest.CheckSitesAsync(new Dictionary<string, string> { ["ETA"] = own })).ToDictionary(result => result.Name);
+        string all = string.Join('\n', results.Values);
+        Need(results.Count == Harvest.Checked.Count && results["EPREL"].State == SiteState.Works && results["ETA"] is { State: SiteState.Works } eta && eta.Sample != own, all);
+        Need(results["Bosch / Siemens"] is { State: SiteState.Unreachable } bosch && bosch.Text.Contains("obrázek nejde stáhnout", StringComparison.Ordinal), all);
+        Need(results["LG"] is { State: SiteState.Unreachable } lg && lg.Text.Contains("HTTP 403", StringComparison.Ordinal) && results["Teka"].State == SiteState.Changed && results["Mora"].State == SiteState.NoSample, all);
+        Need(saver.Requests.All(item => !Directory.Exists(item.Folder)), "The temporary folder stayed");
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync();
+        try { await harvest.CheckSitesAsync(new Dictionary<string, string>(), null, stop.Token); Need(false, "Not canceled"); }
+        catch (OperationCanceledException) { }
+    }
+
+    private static Task RunLearn()
+    {
+        const string eta = "https://www.eta.cz/a/p1/", lg = "https://www.lg.com/cz/chladnicky/gbb61/";
+        var product = ProductList.Add([], [new(1, "A", "5", [eta, lg, "https://example.org/x"])])[0];
+        var result = new ProductResult("A", ProductState.Partial, "", [new(eta, 3, 3, false, null), new(lg, 1, 2, false, "x"), new("https://example.org/x", 2, 2, true, null)], false) { Label = "", Sheet = "" };
+        var samples = Harvest.Learn(new Dictionary<string, string> { ["LG"] = "staré", ["ETA"] = "staré" }, [(product, result), (product, result with { Links = [], Sheet = "chyba" })]);
+        Need(samples.Count == 3 && samples["ETA"] == eta && samples["LG"] == "staré" && samples["EPREL"] == "5", string.Join(' ', samples));
+        return Task.CompletedTask;
+    }
+
     private static async Task RunCanceled()
     {
         using var stop = new CancellationTokenSource();

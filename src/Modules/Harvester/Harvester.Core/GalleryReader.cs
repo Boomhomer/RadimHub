@@ -52,6 +52,7 @@ public sealed class GalleryReader(DocumentDownloader downloader)
     }
 
     private const string Picture = "obrázek";
+    internal const string NotFound = "galerie se nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
     {
@@ -62,7 +63,7 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         if (images.Count > 0) return (images, null);
         // Shops lead the address of a discontinued product to a list of others.
         bool list = !site.IsProduct(address) || Canonical(address, html) is { } canonical && canonical.IdnHost == address.IdnHost && !site.IsProduct(canonical);
-        return (images, list ? "produkt už na webu není, adresa vede na jinou stránku" : "galerie se nenašla");
+        return (images, list ? Gone : NotFound);
     }
 
     private static Uri? Canonical(Uri page, string html) => Html.Parse(html).QuerySelector("link[rel=canonical]")?.GetAttribute("href") is { } link ? Addresses.Resolve(page, link) : null;

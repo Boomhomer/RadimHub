@@ -129,13 +129,17 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 
 **Blok 3, okno:** modul `src/Modules/Harvester/Harvester.Module` podle rozvržení B. Kroky Vložit, Zkontrolovat a Stáhnout, seznam přes celou šířku, vlevo filtry s počty, dole vybraný produkt a volba čísla EPREL. Dále zrušení, zopakování nedokončených, otevření složky, kopie řádků pro INPUT.xlsx a vrácení vyprázdněného seznamu. Ovládá se i z klávesnice (Ctrl+V, Ctrl+C, Ctrl+A, Del). Seznam a výsledky přečkají restart, poškozený soubor se nepřepíše. Karta na Domů je aktivní.
 
+**Kontrola podporovaných webů** (přání Radima 31. 12. 2026): v Nastavení, spouští se ručně. Ukázkový produkt každé značky projde stejným pravidlem jako při stahování a první obrázek se stáhne do dočasné složky, u EPREL štítek a infolist. Výsledek je „Funguje“, „Web se změnil“, „Nejde stáhnout“ nebo „Chybí ukázka“, problémy jsou nahoře. Po úspěšném stažení si modul u každé značky zapamatuje poslední produkt a příště začne jím, vestavěné ukázky jsou náhradní. Zapamatované produkty se nezálohují.
+
 **Záloha:** Backup V2 ukládá seznam a nastavení, výsledky a stažené soubory ne. Obnova a zavření aplikace se odmítnou, dokud běží stahování.
 
 **Společné části:** `DocumentDownloader` pro stránky, JSON a PDF a nové volitelné hlavičky obrázku. Přihlašovací hlavičky a cookies se odmítnou. Prism a Synapse hlavičky nepoužívají, jejich chování se nemění.
 
-**Ověřeno:** `RadimHub.Harvester.Tests` 30 z 30 pod Wine. Okno, karta a záloha: `RadimHub.Tests -- --harvester` 9 z 9 pod Wine, i v nejmenším okně a při 150 %. Start aplikace, obnova a zámky (`--settings-composition`): 10 z 12 spuštěných pod Wine; RV-01 (Heritage) a SPB-09 (velikost úložiště) tam skončily na chybě souborového systému Wine. Porovnání pravidel s FileDownloadem: 1028 případů stejných, 3 neškodné rozdíly.
+**Ověřeno:** `RadimHub.Harvester.Tests` 32 z 32, porovnání obrázků pod Wine. Okno, karta a záloha: `RadimHub.Tests -- --harvester` 10 z 10 pod Wine, i v nejmenším okně a při 150 %. Start aplikace, obnova a zámky (`--settings-composition`): 10 z 12 spuštěných pod Wine; RV-01 (Heritage) a SPB-09 (velikost úložiště) tam skončily na chybě souborového systému Wine. Porovnání pravidel s FileDownloadem: 1028 případů stejných, 3 neškodné rozdíly.
 
-**Neověřeno:** odstranění dvojic na skutečných obrázcích Philco. Záloha Heritage (`--archivist-backup`), kde přibyl Harvester do očekávaného seznamu; pod Wine test nedoběhne. Okno na skutečných Windows: vložení přímo z Excelu, písmo a ikony, 150 %, vysoký kontrast. Celá regrese.
+**16bitové PNG:** testy ImageProcessing, ImageDownloading a ImageBatch mají pod Wine stejné výsledky jako před změnou, nová kontrola 16bitového PNG prošla. Zápis souborů tam Wine neumí, proto je potřeba ImageDownloading a ImageBatch zopakovat na Windows.
+
+**Neověřeno:** kontrola webů se skutečnými weby, odstranění dvojic na skutečných obrázcích Philco. Záloha Heritage (`--archivist-backup`), kde přibyl Harvester do očekávaného seznamu; pod Wine test nedoběhne. Okno na skutečných Windows: vložení přímo z Excelu, písmo a ikony, 150 %, vysoký kontrast. Celá regrese.
 
 **Známá omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
 
