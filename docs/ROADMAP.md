@@ -798,6 +798,8 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 
 ## Technický dluh a kvalifikace
 
+**Automatické zálohy – nové moduly v plánu Kompletní (nápad 31. 12. 2026).** Uložený automatický plán má pevný seznam modulů, takže nový modul se nezálohuje, dokud se plán znovu neuloží, a to ani v rozsahu Kompletní. Návrh pro některou z dalších verzí Shellu: plán Kompletní nové moduly přidá sám, případně na chybějící modul upozorní. Neschváleno.
+
 **Heritage – odpojený kód katalogové zálohy (review 26. 12. 2026).** Od 1.5.0 Heritage katalogovou zálohu nevyvolává, zůstala po ní vlastnost `ArchivistModule.ArchiveCatalogs`, její předání do `ArchivistWorkspace` a `ICatalogBackupBridge.CreateCatalogArchiveAsync` s implementací ve `V2Live.Heritage.cs`. Metodu volají jen testy `Heritage13Tests.cs`. Odstranění znamená upravit i tyto testy a `Heritage15Tests.cs`, který odpojení hlídá; `V2Live.ArchiveCatalogsAsync` používá i test `ArchivistMediaRoundTrip.cs`. Bez dopadu na uživatele, provést jen po schválení.
 
 **Textové pole ve vysokém kontrastu (Controls, nález z kontroly Singularity 1.1.0, 26. 12. 2026).** Ve vysokém kontrastu Windows je text ve sdíleném `FluentTextBox` nalepený k hornímu okraji. Jen vzhled, bez termínu; oprava patří do Controls a týká se všech modulů, které pole používají.
