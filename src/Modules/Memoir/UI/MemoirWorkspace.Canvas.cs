@@ -11,7 +11,7 @@ namespace RadimHub.Modules.Memoir.UI;
 internal sealed partial class MemoirWorkspace
 {
     internal const int Column = 660, GridStep = 24;
-    private const int NoteGap = 22;
+    private const int NoteGap = 22, RowGap = 8;
     private bool _placing;
     private int _dropIndex = -1;
     private (bool, bool, bool, bool, bool)? _emptyState;
@@ -88,13 +88,15 @@ internal sealed partial class MemoirWorkspace
         block.SlashTyped += SlashMenu;
         block.LinkChosen += OpenLink;
         block.PictureOpened += Enlarge;
-        block.PictureMenu += (_, at) => ShowNoteMenu(block, block.Picture!, at);
+        block.FaceMenu += (_, at) => ShowNoteMenu(block, block.Face!, at);
+        block.RowOpened += OpenOutside;
+        block.CalloutPressed += (_, at) => { _menuNote = block; _calloutMenu.Show(block, at); };
         if (block.Picture is { } picture)
         {
             picture.GotFocus += (_, _) => UpdatePictureBar();
             picture.LostFocus += (_, _) => UpdatePictureBar();
         }
-        else if (block.List is null) AcceptDrops(block.Editor);
+        else if (block.HasEditor) AcceptDrops(block.Editor);
         block.CaretShown += (shown, top, bottom) => { if (Flowing && !_placing) ScrollTo(shown.Top + top, shown.Top + bottom); };
         block.Editor.MouseUp += (_, _) => { if (IsHandleCreated) BeginInvoke(UpdateFormatBar); };
         block.Editor.GotFocus += (_, _) => UpdateFormatBar();
@@ -106,7 +108,7 @@ internal sealed partial class MemoirWorkspace
             if (Flowing) return;
             activated.BringToFront();
             // Writing ends the selection; the handle of a selected note works with all of them.
-            if (!(activated.Selected && (activated.MenuButton.Focused || activated.Picture?.Focused == true))) ClearSelection();
+            if (!(activated.Selected && (activated.MenuButton.Focused || activated.Face?.Focused == true))) ClearSelection();
         };
         block.Picked += TogglePicked;
         block.ZoomWheel += WheelZoom;
@@ -178,11 +180,13 @@ internal sealed partial class MemoirWorkspace
             }
             bool import = _importFrame.Visible, last = _importAfter is not null && !_blocks.Contains(_importAfter);
             if (import && _importAfter is null) Import();
-            foreach (NoteBlock block in _blocks)
+            for (int i = 0; i < _blocks.Count; i++)
             {
+                NoteBlock block = _blocks[i];
                 int height = block.PageHeight(gutter + column);
                 block.SetBounds(left - gutter, y + scroll.Y, gutter + column, height);
-                y += height + Px(NoteGap);
+                bool list = block.Row is not null && i + 1 < _blocks.Count && _blocks[i + 1].Row is not null && !(import && block == _importAfter);
+                y += height + Px(list ? RowGap : NoteGap); // files and links below each other belong together
                 if (import && block == _importAfter) Import();
             }
             if (import && last) Import();
@@ -218,7 +222,7 @@ internal sealed partial class MemoirWorkspace
             int Length(int device, int from, int current, int least) => device == At(current) ? current : device <= At(least) ? least
                 : Math.Clamp((_grid ? OnGrid(from + device / BoardScale) - from : OnBoard(device)), least, MemoirDocument.MaxSize);
             note.Width = Length(block.Width, note.X, note.Width, MemoirDocument.MinWidth);
-            note.Height = block.Picture is not null ? block.PictureHeight(note.Width) : Length(block.Height, note.Y, note.Height, MemoirDocument.MinHeight);
+            note.Height = block.Picture is not null ? block.PictureHeight(note.Width) : block.Row is not null ? note.Height : Length(block.Height, note.Y, note.Height, MemoirDocument.MinHeight);
         }
         else
         {
@@ -306,7 +310,8 @@ internal sealed partial class MemoirWorkspace
             Kind = kind, Color = kind == NoteKind.Sticky ? MemoirDocument.StickyColors[page.Notes.Count(n => n.Kind == NoteKind.Sticky) % MemoirDocument.StickyColors.Length] : null,
             X = Math.Clamp(OnBoard(-scroll.X) + 24 + step, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(OnBoard(-scroll.Y) + 24 + step, 0, MemoirDocument.MaxPosition),
             Items = kind == NoteKind.Checklist ? [] : null,
-            Width = kind == NoteKind.Sticky ? 240 : 360, Height = kind == NoteKind.Sticky ? 200 : 220
+            Callout = kind == NoteKind.Callout ? CalloutKind.Info : null, Title = kind == NoteKind.Callout ? NoteBlock.CalloutName(CalloutKind.Info) : null,
+            Width = kind switch { NoteKind.Sticky => 240, NoteKind.Callout => 336, _ => 360 }, Height = kind switch { NoteKind.Sticky => 200, NoteKind.Callout => 110, _ => 220 }
         };
         if (Flowing) PlaceBelow(note, page);
         int index = after is null ? _blocks.Count : _blocks.IndexOf(after) + 1;
@@ -322,7 +327,7 @@ internal sealed partial class MemoirWorkspace
         }
         page.Notes.Insert(index, note);
         NoteBlock block = AddBlock(note, index);
-        if (shape is not (InsertKind.Text or InsertKind.Checklist or InsertKind.Sticky))
+        if (shape is not (InsertKind.Text or InsertKind.Checklist or InsertKind.Sticky or InsertKind.Callout))
             _session.History(page).Quietly(() => { Shape(block, shape); block.Commit(); });
         Record(note, () =>
         {
@@ -427,11 +432,7 @@ internal sealed partial class MemoirWorkspace
         block.Commit();
         MemoirNote note = block.Note;
         if (copy)
-            note = new MemoirNote
-            {
-                Kind = note.Kind, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color, X = note.X, Y = note.Y, Width = note.Width, Height = note.Height, Media = note.Media,
-                Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Text = item.Text, Done = item.Done })] : null
-            };
+            note = note.Copy();
         int from = page.Notes.IndexOf(block.Note);
         (int X, int Y) origin = (note.X, note.Y);
         if (!copy) RemoveBlock(block);
@@ -507,19 +508,34 @@ internal sealed partial class MemoirWorkspace
             open = Item("MemoirPictureOpenOut", "Otevřít ve Windows", () => On(OpenOutside)), save = Item("MemoirPictureSaveCopy", "Uložit kopii…", () => On(SaveCopy));
         foreach ((MediaSize value, string name) in PictureSizes)
             size.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => On(block => SetPictureSize(block, value))) { Tag = value });
-        _noteMenu.Items.AddRange([enlarge, open, save, size, pin, title, colors, doneLast, startOver, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
+        ToolStripMenuItem edit = Item("MemoirEditLink", "Upravit odkaz…", () => On(EditLink)), rename = Item("MemoirRenameFile", "Přejmenovat…", () => On(RenameFile)),
+            callout = new("Druh rámečku") { Name = "MemoirCalloutKind" };
+        foreach (CalloutKind kind in Enum.GetValues<CalloutKind>())
+            foreach (ToolStripItemCollection items in new[] { callout.DropDownItems, _calloutMenu.Items })
+                items.Add(new ToolStripMenuItem(NoteBlock.CalloutName(kind), null, (_, _) => On(block => SetCallout(block, kind))) { Tag = kind });
+        _calloutMenu.Opening += (_, e) => { e.Cancel = _menuNote is not { IsDisposed: false } || ReadOnlyNow; MarkCallout(_calloutMenu.Items); };
+        void MarkCallout(ToolStripItemCollection items) { foreach (ToolStripMenuItem item in items) item.AccessibleDescription = (item.Checked = Equals(item.Tag, _menuNote?.Note.Callout)) ? "Vybráno" : null; }
+        _noteMenu.Items.AddRange([enlarge, open, save, edit, rename, size, callout, pin, title, colors, doneLast, startOver, new ToolStripSeparator(), up, down, move, copy, new ToolStripSeparator(),
             Item("MemoirDeleteNote", "Odstranit poznámku", () => On(DeleteNote))]);
         _noteMenu.Opening += (_, e) =>
         {
-            if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow && block.Picture is null) { e.Cancel = true; return; }
-            enlarge.Visible = open.Visible = save.Visible = block.Picture is not null;
+            if (_menuNote is not { IsDisposed: false } block || ReadOnlyNow && block.Face is null) { e.Cancel = true; return; }
+            enlarge.Visible = block.Picture is not null;
+            open.Visible = block.Face is not null;
+            open.Text = block.Note.Kind == NoteKind.Link ? "Otevřít odkaz" : "Otevřít ve Windows";
+            open.ShortcutKeyDisplayString = block.Row is null ? "" : "Enter";
+            save.Visible = block.Note.Media is not null;
+            edit.Visible = block.Note.Kind == NoteKind.Link;
+            rename.Visible = block.Note.Kind == NoteKind.File;
+            callout.Visible = block.Note.Kind == NoteKind.Callout;
+            MarkCallout(callout.DropDownItems);
             size.Visible = block.Picture is not null && Flowing;
             foreach (ToolStripMenuItem item in size.DropDownItems) item.Checked = Equals(item.Tag, block.Note.Media?.Size);
             // Read-only notes still give their images out.
             foreach (ToolStripItem item in _noteMenu.Items) if (item != enlarge && item != open && item != save) item.Enabled = !ReadOnlyNow;
             title.Text = block.Picture is null ? "Přidat nadpis" : "Přidat popisek";
             int index = _blocks.IndexOf(block);
-            title.Visible = block.TitleBox.TextLength == 0;
+            title.Visible = block.TitleBox.TextLength == 0 && block.Row is null;
             colors.Visible = block.Note.Kind == NoteKind.Sticky;
             block.ShowListCommands(doneLast, startOver, _session.DoneLast(block.Note));
             up.Visible = down.Visible = Flowing;
@@ -567,7 +583,7 @@ internal sealed partial class MemoirWorkspace
         _path.Show(_page is null ? [_notebook?.Name ?? "Memoir"] : topic is null ? [_notebook!.Name, _page.Title] : [_notebook!.Name, topic.Title, _page.Title]);
         _heading.Text = _page?.Title ?? "";
         _heading.Visible = _date.Visible = _append.Visible = Flowing;
-        _hint.Text = "Prázdná nástěnka.\nPřidejte text, checklist, lístek nebo obrázek z lišty dole.";
+        _hint.Text = "Prázdná nástěnka.\nPřidejte text, checklist, lístek, obrázek nebo soubor z lišty dole.";
         _hint.Visible = _page is { Notes.Count: 0 } && !Flowing;
         _hint.Location = new(Px(24), Px(24));
         UpdateDate();

@@ -7,7 +7,7 @@ using RadimHub.Modules.Memoir.Data;
 namespace RadimHub.Modules.Memoir.UI;
 
 /// <summary>
-/// Images on a page (MEM-RC): inserting from the clipboard, a drop or a file, the bar of the focused image, the enlarged view
+/// Images, files and links on a page (MEM-RC): inserting from the clipboard, a drop or a file, the bar of the focused image, the enlarged view
 /// and copies for other programs. An import runs outside the window; its result is one step of the history. Leaving Memoir,
 /// a restore or the end of the application cancels it without a trace.
 /// </summary>
@@ -26,7 +26,13 @@ internal sealed partial class MemoirWorkspace
     private NoteBlock? _importAfter;
     private Point? _importAt;
 
-    /// <summary>Something to insert: its name and the reading of its image outside the window.</summary>
+    /// <summary>The stored contents over which every complete backup gets large; the user is told once, when it is crossed.</summary>
+    internal const long MuchContent = 1024L * 1024 * 1024;
+    /// <summary>Test seam: the size of the stored contents.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<long>? TotalOverride { get; set; }
+
+    /// <summary>Something to insert: its name and the reading of its content outside the window.</summary>
     internal sealed record PictureSource(string Name, Func<CancellationToken, Task<(Picture? Picture, string? Error)>> Read);
 
     /// <summary>Test seams: chosen files, the target of a copy and the messages instead of dialogs.</summary>
@@ -131,30 +137,19 @@ internal sealed partial class MemoirWorkspace
         _pictureBar.Visible = false;
     }
 
-    /// <summary>The stored bytes; when they are missing, the user learns where to get them.</summary>
-    private byte[]? Content(MemoirMedia media)
-    {
-        byte[]? data = _session.Media.Read(media.Sha256);
-        if (data is null) Tell(_session.Frozen ? "Probíhá obnova dat, obrázek teď nejde otevřít." : "Obsah obrázku tu není. Obnovte ze zálohy součást „Memoir – obrázky a soubory“.");
-        return data;
-    }
-
-    internal void OpenOutside(NoteBlock block)
-    {
-        if (block.Note.Media is not { } media || Content(media) is not { } data) return;
-        try { MediaCopies.Open(media, data); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception) { Tell("Obrázek se nepodařilo otevřít.\n\n" + error.Message); }
-    }
+    /// <summary>The content or the target of the link in its usual program.</summary>
+    internal void OpenOutside(NoteBlock block) => _ = NoteOpener.OpenAsync(_session, block.Note, Tell);
 
     internal void SaveCopy(NoteBlock block)
     {
-        if (block.Note.Media is not { } media || Content(media) is not { } data) return;
+        if (block.Note.Media is not { } media || NoteOpener.Content(_session, media, Tell) is not { } data) return;
         string name = MediaCopies.SafeName(media);
         string? path;
         if (SaveOverride is { } save) path = save(name);
         else
         {
-            using var dialog = new SaveFileDialog { Title = "Uložit kopii", FileName = name, DefaultExt = media.Type, Filter = media.Type.ToUpperInvariant() + "|*." + media.Type + "|Všechny soubory|*.*", OverwritePrompt = true };
+            using var dialog = new SaveFileDialog { Title = "Uložit kopii", FileName = name, DefaultExt = media.Type, OverwritePrompt = true };
+            dialog.Filter = (media.Type.Length == 0 ? "" : media.Type.ToUpperInvariant() + "|*." + media.Type + "|") + "Všechny soubory|*.*";
             path = dialog.ShowDialog(FindForm()) == DialogResult.OK ? dialog.FileName : null;
         }
         if (path is null) return;
@@ -165,26 +160,28 @@ internal sealed partial class MemoirWorkspace
     private void Tell(string text)
     {
         if (TellOverride is { } tell) tell(text);
-        else MessageBox.Show(FindForm(), text, "Memoir", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        else if (!IsDisposed) MessageBox.Show(FindForm(), text, "Memoir", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     // ---- What can be inserted --------------------------------------------------------------------------------------
 
-    internal void PickPictures(NoteBlock? after, NoteBlock? replace)
+    internal void PickPictures(NoteBlock? after, NoteBlock? replace, bool asFiles = false)
     {
         if (_page is null || ReadOnlyNow) return;
         string[]? files;
         if (PickOverride is { } pick) files = pick();
         else
         {
-            using var dialog = new OpenFileDialog { Title = "Vložit obrázek", Multiselect = true, Filter = ImageFormats.FileFilter };
+            using var dialog = new OpenFileDialog { Title = asFiles ? "Vložit soubor" : "Vložit obrázek", Multiselect = true, Filter = asFiles ? "Všechny soubory|*.*" : ImageFormats.FileFilter };
             files = dialog.ShowDialog(FindForm()) == DialogResult.OK ? dialog.FileNames : null;
         }
-        if (files is { Length: > 0 }) InsertPictures(FromFiles(files), after, null, replace);
+        if (files is { Length: > 0 }) InsertPictures(FromFiles(files, asFiles), after, null, replace);
     }
 
-    private static PictureSource[] FromFiles(IEnumerable<string> paths) => [.. paths.Select(path => new PictureSource(Path.GetFileName(path), Directory.Exists(path)
-        ? _ => Task.FromResult<(Picture?, string?)>((null, "Složku nejde vložit.")) : token => PictureImport.ReadFileAsync(path, token)))];
+    /// <summary>An image is shown as an image, anything else is stored as a file; chosen as a file, an image keeps its original form too.</summary>
+    private static PictureSource[] FromFiles(IEnumerable<string> paths, bool asFiles = false) => [.. paths.Select(path => new PictureSource(
+        Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } name ? name : path,
+        token => Task.Run(() => asFiles || !ImageFormats.IsImagePath(path) || Directory.Exists(path) ? FileImport.ReadAsync(path, token) : PictureImport.ReadFileAsync(path, token), token)))];
 
     /// <summary>
     /// Ctrl+V for the whole page: files come first, then a text, which belongs to the note being written, and an image last.
@@ -282,7 +279,7 @@ internal sealed partial class MemoirWorkspace
     // ---- Import ----------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Reads and stores the images one by one and adds a note for each: on a page below <paramref name="after"/> or at its
+    /// Reads and stores the images and files one by one and adds a note for each: on a page below <paramref name="after"/> or at its
     /// beginning, on the board beside each other from <paramref name="at"/>. What cannot be used is named at the end.
     /// </summary>
     internal void InsertPictures(IReadOnlyList<PictureSource> sources, NoteBlock? after, Point? at, NoteBlock? replace = null, bool first = false)
@@ -297,6 +294,7 @@ internal sealed partial class MemoirWorkspace
             using var cancel = _import = new CancellationTokenSource();
             var pictures = new List<Picture>();
             var refused = new List<string>();
+            long added = 0;
             try
             {
                 _importAfter = after ?? (first ? null : _blocks.LastOrDefault());
@@ -306,13 +304,20 @@ internal sealed partial class MemoirWorkspace
                     if (page == _page) ShowImport(sources[i].Name, i, sources.Count);
                     (Picture? picture, string? error) = await sources[i].Read(cancel.Token);
                     cancel.Token.ThrowIfCancellationRequested();
+                    if (picture is { Content: null }) { pictures.Add(picture); continue; }
                     if (picture is not null)
                     {
                         MemoirMediaStore store = _session.Media;
                         bool stored = false;
-                        await Task.Run(() => stored = store.Put(picture.Content, out error), CancellationToken.None);
+                        await Task.Run(() => stored = store.Put(picture.Content!, out error), CancellationToken.None);
                         cancel.Token.ThrowIfCancellationRequested();
-                        if (stored) { _session.Pictures.Forget(picture.Media.Sha256); pictures.Add(picture); continue; }
+                        if (stored)
+                        {
+                            _session.Pictures.Forget(picture.Media!.Sha256);
+                            pictures.Add(picture with { Content = null }); // many files must not wait in the memory
+                            added += picture.Media.Bytes;
+                            continue;
+                        }
                     }
                     refused.Add(sources[i].Name + ": " + error);
                 }
@@ -324,8 +329,14 @@ internal sealed partial class MemoirWorkspace
                 if (!IsDisposed) HideImport();
             }
             if (IsDisposed || ReadOnlyNow || NotebookOf(page) is null) return;
+            string[] large = [.. pictures.Where(picture => picture.Ask).Select(picture => MemoirTarget.NameOf(picture.Target!))];
+            if (large.Length > 0 && !Confirm((large.Length == 1 ? "Tento soubor má víc než 50 MB, takže se do Memoiru neuloží:" : "Tyto soubory mají víc než 50 MB, takže se do Memoiru neuloží:") +
+                "\n\n" + string.Join("\n", large) + "\n\nVložit místo toho odkaz? Odkaz není v záloze.")) pictures.RemoveAll(picture => picture.Ask);
+            if (IsDisposed || ReadOnlyNow || NotebookOf(page) is null) return; // a dialog was open
             if (pictures.Count > 0) AddPictures(page, pictures, after?.Note, at, replace?.Note, first);
-            if (refused.Count > 0) Tell((refused.Count == 1 ? "Tento soubor se nepodařilo vložit jako obrázek:\n\n" : "Tyto soubory se nepodařilo vložit jako obrázky:\n\n") + string.Join("\n", refused));
+            if (refused.Count > 0) Tell((refused.Count == 1 ? "Tento soubor se nepodařilo vložit:\n\n" : "Tyto soubory se nepodařilo vložit:\n\n") + string.Join("\n", refused));
+            if (added > 0 && (TotalOverride?.Invoke() ?? _session.Media.TotalBytes()) is var total && total > MuchContent && total - added <= MuchContent)
+                Tell("Obrázky a soubory v Memoiru už zabírají víc než 1 GB. Každá úplná záloha je ponese všechny, bude proto větší a potrvá déle.");
         }
     }
 
@@ -346,11 +357,14 @@ internal sealed partial class MemoirWorkspace
         foreach (Picture picture in pictures)
         {
             if (notes.Count > 0 && notes.Count % across == 0) { x = from.X; y += row + gap; row = 0; }
-            double scale = Math.Min(1, Math.Min((double)side / picture.Media.Width, (double)tallest / picture.Media.Height));
+            MemoirMedia? image = picture.Media is { IsFile: false } media ? media : null;
+            double scale = image is null ? 1 : Math.Min(1, Math.Min((double)side / image.Width, (double)tallest / image.Height));
             var note = new MemoirNote
             {
-                Kind = NoteKind.Image, Media = picture.Media, Text = picture.Media.Name, X = Math.Clamp(x, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(y, 0, MemoirDocument.MaxPosition),
-                Width = Math.Max(MemoirDocument.MinWidth, (int)Math.Round(picture.Media.Width * scale)), Height = Math.Max(MemoirDocument.MinHeight, (int)Math.Round(picture.Media.Height * scale))
+                Kind = image is not null ? NoteKind.Image : picture.Media is not null ? NoteKind.File : NoteKind.Link, Media = picture.Media, Target = picture.Target, Title = picture.Title,
+                Text = picture.Media?.Name ?? picture.Target!, X = Math.Clamp(x, 0, MemoirDocument.MaxPosition), Y = Math.Clamp(y, 0, MemoirDocument.MaxPosition),
+                Width = image is null ? 360 : Math.Max(MemoirDocument.MinWidth, (int)Math.Round(image.Width * scale)),
+                Height = image is null ? MemoirDocument.RowHeight : Math.Max(MemoirDocument.MinHeight, (int)Math.Round(image.Height * scale))
             };
             notes.Add(note);
             x += note.Width + gap;
@@ -382,9 +396,68 @@ internal sealed partial class MemoirWorkspace
         MarkDirty(page);
     }
 
+    // ---- Links, names and callouts ---------------------------------------------------------------------------------
+
+    /// <summary>Test seam: answers the dialog of a link (its name and target, null cancels).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<string, string, (string Name, string Target)?>? LinkOverride { get; set; }
+
+    private (string? Name, string Target)? AskLink(string title, string name, string target)
+    {
+        if (LinkOverride is { } answer)
+            return answer(name, target) is { } given && MemoirTarget.From(given.Target) is { } valid ? (given.Name.Trim() is { Length: > 0 } text ? text : null, valid) : null;
+        using var dialog = new LinkDialog(title, name, target, _tokens, RadimHub.VisualIdentity.ModuleIdentity.For(ModuleId).AccentFor(_dark));
+        return dialog.ShowDialog(FindForm()) == DialogResult.OK ? dialog.Result : null;
+    }
+
+    internal void AddLink(NoteBlock? after, NoteBlock? replace)
+    {
+        if (_page is null || ReadOnlyNow || AskLink("Nový odkaz", "", "") is not { } link) return;
+        InsertPictures([new(link.Name ?? link.Target, _ => Task.FromResult<(Picture?, string?)>((new(null, null, link.Target, link.Name), null)))], after, null, replace);
+    }
+
+    internal void EditLink(NoteBlock block)
+    {
+        MemoirNote note = block.Note;
+        if (ReadOnlyNow || note.Target is not { } target || AskLink("Upravit odkaz", note.Title ?? "", target) is not { } link) return;
+        Alter(block, (note.Title, note.Target), (link.Name, link.Target), value => (note.Title, note.Target, note.Text) = (value.Item1, value.Item2, value.Item2));
+    }
+
+    /// <summary>Gives a stored file another name to show; the file itself keeps its own.</summary>
+    internal void RenameFile(NoteBlock block)
+    {
+        MemoirNote note = block.Note;
+        if (ReadOnlyNow || note.Media is not { } media || Ask("Přejmenovat", "Název v poznámce", note.Title ?? media.Name) is not { } name) return;
+        Alter(block, note.Title, name == media.Name ? null : name, value => note.Title = value);
+    }
+
+    /// <summary>Another kind of a callout; its heading follows unless the user has written their own.</summary>
+    internal void SetCallout(NoteBlock block, CalloutKind kind)
+    {
+        if (ReadOnlyNow || block.Note.Callout is not { } before) return;
+        block.Commit();
+        MemoirNote note = block.Note;
+        string? title = note.Title is null || note.Title == NoteBlock.CalloutName(before) ? NoteBlock.CalloutName(kind) : note.Title;
+        Alter(block, (before, note.Title), (kind, title), value => (note.Callout, note.Title) = (value.Item1, value.Item2));
+    }
+
+    /// <summary>One step that changes something of a note besides its text.</summary>
+    private void Alter<T>(NoteBlock block, T before, T after, Action<T> set)
+    {
+        if (_page is not { } page || EqualityComparer<T>.Default.Equals(before, after)) return;
+        MemoirNote note = block.Note;
+        bool Put(T value) { set(value); return page.Notes.Contains(note); }
+        Put(after);
+        Record(note, () => Put(before), () => Put(after));
+        block.Reload();
+        block.ApplyTheme(_dark);
+        PlaceBlocks();
+        MarkDirty(page, others: note.Pinned);
+    }
+
     private void ShowImport(string name, int index, int count)
     {
-        _importFrame.Show(count == 1 ? "Vkládám obrázek" : $"Vkládám obrázek {index + 1} z {count}", name, cancel: true);
+        _importFrame.Show(count == 1 ? "Vkládám" : $"Vkládám {index + 1} z {count}", name, cancel: true);
         if (_importFrame.Visible) return;
         _importFrame.Visible = true;
         PlaceBlocks();

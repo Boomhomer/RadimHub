@@ -6,7 +6,7 @@ using RadimHub.Modules.Memoir.Data;
 namespace RadimHub.Modules.Memoir.UI;
 
 /// <summary>What the insert menu adds: a kind of note, or a form of the text.</summary>
-internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky, Image }
+internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky, Callout, Image, File, Link }
 
 /// <summary>Writing: the format bar at the selected text, inserting with a slash or the plus button, undo and links.</summary>
 internal sealed partial class MemoirWorkspace
@@ -90,7 +90,7 @@ internal sealed partial class MemoirWorkspace
     {
         if (_placingBar || IsDisposed || _formatBar is null) return;
         // While the mouse still selects, the bar waits; it would appear under the pointer.
-        NoteBlock? block = _blocks.FirstOrDefault(candidate => candidate.List is null && candidate.Editor is { Focused: true, SelectionLength: > 0, ReadOnly: false });
+        NoteBlock? block = _blocks.FirstOrDefault(candidate => candidate.HasEditor && candidate.Editor is { Focused: true, SelectionLength: > 0, ReadOnly: false });
         if (block is null || block.Editor.Capture)
         {
             if (!FormatMenus.Any(menu => menu.Visible)) { _formatBar.Visible = false; _formatted = null; }
@@ -144,8 +144,11 @@ internal sealed partial class MemoirWorkspace
         _insertMenu.Items.Add(new ToolStripSeparator());
         Item("MemoirInsertChecklist", "Checklist", "s počítadlem", InsertKind.Checklist);
         Item("MemoirInsertSticky", "Lístek", "barevná poznámka", InsertKind.Sticky);
+        Item("MemoirInsertCallout", "Rámeček", "informace, tip, pozor…", InsertKind.Callout);
         _insertMenu.Items.Add(new ToolStripSeparator());
         Item("MemoirInsertImage", "Obrázek", "nebo Ctrl+V", InsertKind.Image);
+        Item("MemoirInsertFile", "Soubor", "kopie v Memoiru", InsertKind.File);
+        Item("MemoirInsertLink", "Odkaz", "web, soubor, složka", InsertKind.Link);
         _insertMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _page is null;
         _insertMenu.Opened += (_, _) => _insertMenu.Items[0].Select();
     }
@@ -153,19 +156,22 @@ internal sealed partial class MemoirWorkspace
     private static MemoirIcon InsertIcon(InsertKind kind) => kind switch
     {
         InsertKind.Heading or InsertKind.Subheading => MemoirIcon.Heading, InsertKind.Bullets => MemoirIcon.Bullets, InsertKind.Numbers => MemoirIcon.Numbers,
-        InsertKind.Checklist => MemoirIcon.Check, InsertKind.Sticky => MemoirIcon.Sticky, InsertKind.Image => MemoirIcon.Image, _ => MemoirIcon.Text
+        InsertKind.Checklist => MemoirIcon.Check, InsertKind.Sticky => MemoirIcon.Sticky, InsertKind.Image => MemoirIcon.Image,
+        InsertKind.Callout => MemoirIcon.Info, InsertKind.File => MemoirIcon.Attachment, InsertKind.Link => MemoirIcon.Link, _ => MemoirIcon.Text
     };
 
     private void ThemeInsertMenu()
     {
-        foreach (ToolStripMenuItem item in _insertMenu.Items.OfType<ToolStripMenuItem>())
+        void Icon(ToolStripMenuItem item, MemoirIcon icon, Color ink)
         {
             item.Image?.Dispose();
             var bitmap = new Bitmap(Px(16), Px(16));
-            using (Graphics g = Graphics.FromImage(bitmap)) MemoirIcons.Draw(g, InsertIcon((InsertKind)item.Tag!), new RectangleF(0, 0, bitmap.Width, bitmap.Height), _palette.Text);
+            using (Graphics g = Graphics.FromImage(bitmap)) MemoirIcons.Draw(g, icon, new RectangleF(0, 0, bitmap.Width, bitmap.Height), ink);
             item.Image = bitmap;
             item.ImageScaling = ToolStripItemImageScaling.None;
         }
+        foreach (ToolStripMenuItem item in _insertMenu.Items.OfType<ToolStripMenuItem>()) Icon(item, InsertIcon((InsertKind)item.Tag!), _palette.Text);
+        foreach (ToolStripMenuItem item in _calloutMenu.Items) Icon(item, NoteBlock.CalloutIcon((CalloutKind)item.Tag!), _palette.CalloutInk((CalloutKind)item.Tag!));
     }
 
     private void SlashMenu(NoteBlock block)
@@ -192,15 +198,16 @@ internal sealed partial class MemoirWorkspace
             if (caret > 0 && editor.Text[caret - 1] == '/') { editor.Select(caret - 1, 1); editor.SelectedText = ""; }
         }
         bool empty = slash is { Note: { Kind: NoteKind.Text, Pinned: false } } && slash.Editor.TextLength == 0 && slash.TitleBox.TextLength == 0;
-        if (kind == InsertKind.Image) { PickPictures(slash ?? _insertAfter, empty ? slash : null); return; }
-        NoteKind? note = kind switch { InsertKind.Checklist => NoteKind.Checklist, InsertKind.Sticky => NoteKind.Sticky, _ => null };
+        if (kind is InsertKind.Image or InsertKind.File) { PickPictures(slash ?? _insertAfter, empty ? slash : null, asFiles: kind == InsertKind.File); return; }
+        if (kind == InsertKind.Link) { AddLink(slash ?? _insertAfter, empty ? slash : null); return; }
+        NoteKind? note = kind switch { InsertKind.Checklist => NoteKind.Checklist, InsertKind.Sticky => NoteKind.Sticky, InsertKind.Callout => NoteKind.Callout, _ => null };
         if (slash is not null && note is null) { Shape(slash, kind); slash.Editor.Focus(); return; }
         AddNote(note ?? NoteKind.Text, slash ?? _insertAfter, kind, replace: empty ? slash : null);
     }
 
     private static void Shape(NoteBlock block, InsertKind kind)
     {
-        if (kind == InsertKind.Checklist || kind == InsertKind.Sticky) return;
+        if (kind is InsertKind.Checklist or InsertKind.Sticky or InsertKind.Callout) return;
         if (kind is InsertKind.Bullets or InsertKind.Numbers) { block.Format.SetList(kind == InsertKind.Bullets ? RichText.Bullets : RichText.Numbers); return; }
         block.Format.SetLevel(kind switch { InsertKind.Heading => TextLevel.Heading, InsertKind.Subheading => TextLevel.Subheading, _ => TextLevel.Text });
         if (kind == InsertKind.Text) block.Format.SetList(0);

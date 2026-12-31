@@ -137,6 +137,7 @@ internal sealed class MemoirSession : IDisposable
             list.Relayout();
         }
         if (block.Picture is { } picture) picture.Source = Pictures;
+        if (block.Row is { } row) row.Stored = Media.Has;
         block.TextEdited += edited => Of(edited)?.Typed(edited.Note);
         block.TitleEdited += edited => Of(edited)?.Titled(edited.Note);
         block.ItemsEdited += (edited, before, typed) => Of(edited)?.ItemsChanged(edited.Note, before, typed);

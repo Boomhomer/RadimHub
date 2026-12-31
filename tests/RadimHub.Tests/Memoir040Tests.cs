@@ -18,6 +18,7 @@ internal static partial class RadimNexusTests
         run("MEM-040-A slash: the image takes the place of the empty note, an undo brings it back", PictureBySlash);
         run("MEM-040-A enlarged view, copies outside, read-only data and an import cancelled by a restore", PictureCommands);
         run("MEM-040-A Home: a pinned image is whole, keeps its size and opens in Memoir", PictureOnHome);
+        RegisterMemoir040Files(run, screenshots);
         if (screenshots is not null) run("MEM-040-A: capture images", () => PictureShots(screenshots));
     }
 
@@ -160,9 +161,9 @@ internal static partial class RadimNexusTests
     {
         byte[] png = TestImage(800, 500, ImageFormat.Png, transparent: true), jpeg = TestImage(1600, 1200, ImageFormat.Jpeg), phone = TestImage(1200, 800, ImageFormat.Jpeg, orientation: 6);
         Picture small = Import(png, "vana.png").Picture!;
-        Check(small.Content.Data.SequenceEqual(png) && small.Content.Preview is null && small.Media is { Type: "png", Name: "vana.png", Width: 800, Height: 500, Size: MediaSize.Medium }, "PNG changed: " + small.Media);
+        Check(small.Content!.Data.SequenceEqual(png) && small.Content!.Preview is null && small.Media is { Type: "png", Name: "vana.png", Width: 800, Height: 500, Size: MediaSize.Medium }, "PNG changed: " + small.Media);
         Picture photo = Import(jpeg, "foto.JPEG").Picture!;
-        Check(photo.Content.Data.SequenceEqual(jpeg) && photo.Media.Name == "foto.JPEG" && PictureCache.Decode(photo.Content.Preview!) is { Width: 1024, Height: 768 }, "JPEG changed: " + photo.Media);
+        Check(photo.Content!.Data.SequenceEqual(jpeg) && photo.Media!.Name == "foto.JPEG" && PictureCache.Decode(photo.Content!.Preview!) is { Width: 1024, Height: 768 }, "JPEG changed: " + photo.Media);
         Picture large = Import(TestImage(4000, 1000, ImageFormat.Png), "plakát.png").Picture!;
         Check(large.Media is { Type: "png", Width: 2560, Height: 640, Name: "plakát.png" }, "Large PNG: " + large.Media);
         byte[] As(ImageFileFormat format, bool transparent = false)
@@ -186,7 +187,7 @@ internal static partial class RadimNexusTests
         Check(MediaCopies.SafeName(odd) == "a_b_c_.jpg" || MediaCopies.SafeName(odd) == "b_c_.jpg", "Name: " + MediaCopies.SafeName(odd));
         Check(MediaCopies.SafeName(odd with { Name = "CON.png" }) == "_CON.jpg" && MediaCopies.SafeName(odd with { Name = " . .png" }) == "Obrázek.jpg", "Reserved names");
         Picture turned = Import(phone, "telefon.jpg").Picture!;
-        using (Bitmap whole = PictureCache.Decode(turned.Content.Data)!, preview = PictureCache.Decode(turned.Content.Preview!)!)
+        using (Bitmap whole = PictureCache.Decode(turned.Content!.Data)!, preview = PictureCache.Decode(turned.Content!.Preview!)!)
             Check(turned.Media is { Width: 800, Height: 1200 } && whole.Size == new Size(800, 1200) && preview.Size == new Size(683, 1024) &&
                 whole.GetPixel(800 - 140, 220).R > 150 && whole.GetPixel(800 - 140, 220).G < 100 && preview.GetPixel(683 - 120, 190).G < 100, "Phone photo: " + turned.Media + " " + whole.Size + preview.Size);
     }

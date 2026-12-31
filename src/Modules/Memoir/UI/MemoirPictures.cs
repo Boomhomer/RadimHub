@@ -7,8 +7,11 @@ using RadimHub.Modules.Memoir.Data;
 
 namespace RadimHub.Modules.Memoir.UI;
 
-/// <summary>An image ready to be stored and what its note will know about it.</summary>
-internal sealed record Picture(MediaContent Content, MemoirMedia Media);
+/// <summary>
+/// An image or a file ready to be stored and what its note will know about it, or only the target of a link. A link that was
+/// not asked for (<paramref name="Ask"/>, a file too large to be stored) has to be confirmed.
+/// </summary>
+internal sealed record Picture(MediaContent? Content, MemoirMedia? Media, string? Target = null, string? Title = null, bool Ask = false);
 
 /// <summary>
 /// Makes the stored copy of an image. A PNG or JPEG up to <see cref="MemoirMedia.MaxSide"/> stays as it is, anything else is
@@ -175,6 +178,12 @@ internal static class MediaCopies
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(path, data);
         File.SetAttributes(path, FileAttributes.ReadOnly);
+        Start(path);
+    }
+
+    /// <summary>Lets Windows open a file or a folder.</summary>
+    public static void Start(string path)
+    {
         if (OpenOverride is { } open) { open(path); return; }
         using Process? program = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
@@ -197,16 +206,17 @@ internal static class MediaCopies
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The name of the content as a file name of Windows, always with the extension of its real type.</summary>
+    /// <summary>The name of the content as a file name of Windows, always with the extension of its type.</summary>
     public static string SafeName(MemoirMedia media)
     {
         HashSet<char> invalid = [.. Path.GetInvalidFileNameChars(), '<', '>', ':', '"', '/', '\\', '|', '?', '*'];
         string stem = new string([.. Path.GetFileNameWithoutExtension(media.Name).Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c)]).Trim(' ', '.');
+        if (media.Type.Length == 0) stem = new string([.. media.Name.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c)]).Trim(' ', '.');
         if (stem.Length > 120) stem = stem[..120].TrimEnd(' ', '.');
         string device = stem.Split('.')[0].TrimEnd().ToUpperInvariant();
-        if (stem.Length == 0) stem = "Obrázek";
+        if (stem.Length == 0) stem = media.IsFile ? "Soubor" : "Obrázek";
         else if (device is "CON" or "PRN" or "AUX" or "NUL" || device.Length == 4 && device[..3] is "COM" or "LPT") stem = "_" + stem;
-        return stem + "." + media.Type;
+        return media.Type.Length == 0 ? stem : stem + "." + media.Type;
     }
 }
 

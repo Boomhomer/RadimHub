@@ -37,7 +37,7 @@ public sealed record MemoirPortableNotebookV2(Guid Id, string Name, MemoirPortab
 /// <summary>Memoir in the backup, payload 2: payload 1 plus page modes, subpages and checklists.</summary>
 public sealed record MemoirPortableV2(int SchemaVersion, MemoirPortableNotebookV2[] Notebooks);
 
-/// <summary>The content of an image in the backup, payload 3; the bytes are in <see cref="MemoirMediaTransfer"/>.</summary>
+/// <summary>The content of an image or a file in the backup, payload 3; the bytes are in <see cref="MemoirMediaTransfer"/>.</summary>
 public sealed record MemoirPortableMedia(string Sha256, string Name, string Type, long Bytes, int Width, int Height, string Size);
 
 /// <summary>A note in the backup, payload 3: the fields of memoir.json schema 3 (MEM-RC).</summary>
@@ -45,7 +45,9 @@ public sealed record MemoirPortableNoteV3(Guid Id, string Kind, string? Title, s
     int X, int Y, int Width, int Height,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableItem[]? Items = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableMedia? Media = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableMedia? Media = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Target = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Callout = null);
 
 public sealed record MemoirPortablePageV3(Guid Id, string Title, DateTimeOffset Modified, MemoirPortableNoteV3[] Notes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null,
@@ -53,7 +55,7 @@ public sealed record MemoirPortablePageV3(Guid Id, string Title, DateTimeOffset 
 
 public sealed record MemoirPortableNotebookV3(Guid Id, string Name, MemoirPortablePageV3[] Pages);
 
-/// <summary>Memoir in the backup, payload 3: payload 2 plus images.</summary>
+/// <summary>Memoir in the backup, payload 3: payload 2 plus images, files, links and callouts.</summary>
 public sealed record MemoirPortableV3(int SchemaVersion, MemoirPortableNotebookV3[] Notebooks);
 
 /// <summary>
@@ -93,10 +95,16 @@ public static class MemoirTransfer
 
     private static string KindName(NoteKind kind) => kind switch
     {
-        NoteKind.Sticky => "sticky", NoteKind.Checklist => "checklist", NoteKind.Image => "image", _ => "text"
+        NoteKind.Sticky => "sticky", NoteKind.Checklist => "checklist", NoteKind.Image => "image",
+        NoteKind.File => "file", NoteKind.Link => "link", NoteKind.Callout => "callout", _ => "text"
     };
 
     private static string SizeName(MediaSize size) => size switch { MediaSize.Small => "small", MediaSize.Full => "full", _ => "medium" };
+
+    private static string CalloutName(CalloutKind kind) => kind switch
+    {
+        CalloutKind.Tip => "tip", CalloutKind.Warning => "warning", CalloutKind.Quote => "quote", CalloutKind.Decision => "decision", _ => "info"
+    };
 
     public static MemoirPortableV3 ToPortable(MemoirDocument document) => new(MemoirDocument.Schema,
         [.. document.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
@@ -104,7 +112,8 @@ public static class MemoirTransfer
                 [.. page.Notes.Select(note => new MemoirPortableNoteV3(note.Id, KindName(note.Kind),
                     note.Title, note.Rtf, note.Text, note.Color, note.X, note.Y, note.Width, note.Height, note.Pinned,
                     note.Items is { } items ? [.. items.Select(item => new MemoirPortableItem(item.Id, item.Text, item.Done))] : null,
-                    note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, SizeName(media.Size)) : null))],
+                    note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, SizeName(media.Size)) : null,
+                    note.Target, note.Callout is { } callout ? CalloutName(callout) : null))],
                 page.Mode == PageMode.Page ? "page" : null, page.ParentId))]))]);
 
     /// <summary>
@@ -193,9 +202,16 @@ public static class MemoirTransfer
                             "small" => MediaSize.Small, "medium" => MediaSize.Medium, "full" => MediaSize.Full,
                             _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámou velikost obrázku.")
                         }) : null,
+                        Target = note.Target,
+                        Callout = note.Callout switch
+                        {
+                            null => null, "info" => CalloutKind.Info, "tip" => CalloutKind.Tip, "warning" => CalloutKind.Warning, "quote" => CalloutKind.Quote, "decision" => CalloutKind.Decision,
+                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý druh rámečku.")
+                        },
                         Kind = note.Kind switch
                         {
                             "text" => NoteKind.Text, "sticky" => NoteKind.Sticky, "checklist" => NoteKind.Checklist, "image" => NoteKind.Image,
+                            "file" => NoteKind.File, "link" => NoteKind.Link, "callout" => NoteKind.Callout,
                             _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý typ poznámky.")
                         }
                     })]

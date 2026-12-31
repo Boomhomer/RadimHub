@@ -192,8 +192,9 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Oblast | Stav |
 |---|---|
 | Návrh a makety | schváleno 30. 12. 2026 |
-| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows, čeká na Radimovo vyzkoušení |
-| Bloky B, C, D | nezahájeno, pokračují po vyzkoušení bloku A |
+| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows; Radim dal 31. 12. 2026 pokyn pokračovat |
+| Blok B: soubory, odkazy, rámečky | naprogramováno v cloudu 31. 12. 2026, na Windows zatím neověřeno |
+| Bloky C, D | nezahájeno |
 
 ### Blok A
 
@@ -227,4 +228,17 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 
 **Neověřeno:** vysoký kontrast, čtečka, tmavý vzhled při 150 %, výstřižek na stránku bez kurzoru v textu, automatická záloha po aktualizaci, plná regrese.
 
-**Další krok:** Radim vyzkouší blok A, potom blok B.
+### Blok B
+
+- **Soubory:** kopie se shodným obsahem, nejvýš 50 MB. Větší soubor nabídne odkaz, složka se vloží rovnou jako odkaz. Obrázek vložený přes `/` a Soubor zůstane v původní podobě. HEIC a SVG se uloží jako soubor. Prázdný soubor se odmítne.
+- **Otevření:** dvojklik nebo Enter otevře dočasnou kopii jen pro čtení. Programy, skripty, instalátory, zástupci a obrazy disků se nespustí, jdou jen uložit.
+- **Odkazy:** jen http, https a úplná cesta na disku nebo v síti, jiné protokoly se odmítnou. Otevírá jeden klik. Odkaz na program otevře jeho složku. Text „jen odkaz, není v záloze“ se nezkrátí ani u dlouhé cesty.
+- **Rámečky:** pět druhů, druh se mění v nabídce nebo kliknutím na ikonu. Vlastní nadpis změnu druhu přežije.
+- **Příkazy** souboru a odkazu jsou v jeho nabídce „⋯“ podle makety, plovoucí lišta zůstala jen u obrázku. Na nástěnce přibylo „Další“.
+- **Data:** stále schéma a payload 3, v 0.4.0 ještě nevydané. Kandidát bloku A soubor s novými druhy poznámek neotevře.
+
+**Testy (cloud, Wine):** 8 nových testů `MEM-040-B` prošlo. Z ostatních testů Memoiru selhaly jen ty, kterým ve Wine chybí textové rozhraní Windows, posun plochy při přiblížení, přetažení do textu a otočení fotky z telefonu. Úprava textu byla ve Wine nahrazená náhradou jen pro test, proto je potřeba běh na Windows.
+
+**Neověřeno:** Windows, skutečná myš, otevření v PDF a Office, síťové složky, vysoký kontrast, čtečka, měřítko 150 %. Kopie otevřená z Memoiru nenese značku „staženo z internetu“ původního souboru.
+
+**Další krok:** blok C, tabulky.

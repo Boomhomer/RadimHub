@@ -11,7 +11,7 @@ public sealed record MediaContent(string Type, byte[] Data, byte[]? Preview = nu
 }
 
 /// <summary>
-/// The images of the notes in one SQLite file, each content once under its SHA-256 (MEM-RC). It lies in its own folder, so a
+/// The images and files of the notes in one SQLite file, each content once under its SHA-256 (MEM-RC). It lies in its own folder, so a
 /// restore can replace that folder as a whole, below a parent private to the user as Backup V2 requires. The file is created
 /// with the first content. Every operation opens and closes it and the DELETE journal leaves nothing beside it. A damaged,
 /// unknown or newer file is never changed: reads return nothing, writes say why.
@@ -65,6 +65,25 @@ public sealed class MemoirMediaStore
             return command.ExecuteScalar() as byte[];
         }
         catch (Exception exception) when (IsStorageError(exception)) { return null; }
+    }
+
+    /// <summary>False only when the content is surely missing; nothing is known while a restore runs.</summary>
+    public bool Has(string sha256) => Paused || Ask("SELECT count(*) FROM content WHERE sha256 = $1", 0, sha256) > 0;
+
+    /// <summary>The size of all stored contents in bytes.</summary>
+    public long TotalBytes() => Ask("SELECT ifnull(sum(length(data)), 0) FROM content", 0);
+
+    private long Ask(string sql, long otherwise, params object?[] values)
+    {
+        if (Paused || !Exists) return otherwise;
+        try
+        {
+            using SqliteConnection connection = Connect(SqliteOpenMode.ReadOnly);
+            if (Version(connection) != SchemaVersion) return otherwise;
+            using SqliteCommand command = Command(connection, sql, values);
+            return command.ExecuteScalar() is long value ? value : otherwise;
+        }
+        catch (Exception exception) when (IsStorageError(exception)) { return otherwise; }
     }
 
     /// <summary>
@@ -202,7 +221,7 @@ public sealed class MemoirMediaStore
             }
             catch (Exception exception) when (IsStorageError(exception))
             {
-                error = "Obrázek se nepodařilo uložit. " + exception.Message;
+                error = "Obsah se nepodařilo uložit. " + exception.Message;
                 return false;
             }
         }
