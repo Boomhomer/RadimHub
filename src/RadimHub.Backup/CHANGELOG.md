@@ -1,5 +1,9 @@
 # RadimHub.Backup
 
+## 2.3.0 – 2026-12-31
+
+- Zvýšen limit JSON payloadu jedné součásti v Backup V2 z 1 MiB na 8 MiB (zápis i čtení) kvůli tabulkám a většímu obsahu poznámek v Memoiru 0.4.0. Zálohu s payloadem nad 1 MiB starší verze nepřečte.
+
 ## 2.2.0 – 2026-12-25
 
 - Doplněno bezpečné ruční uvolňování starších automatických záloh (`AutomaticBackups.ManualCleanup` – read-only plánování s revizní pečetí `PlanSeal` a transakční provedení pod `automatic.lock` a write-ahead protokolem `Removal` beze změny formátu Backup V2; `PLAT-F08` / `P-06` varianta B). Automatické mazání zůstává vypnuté; připnuté zálohy, Heritage R4 párované archivy a poslední ověřená záloha aktivního plánu zůstávají tvrdě chráněné.

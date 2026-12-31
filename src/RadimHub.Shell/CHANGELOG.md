@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 1.4.0 – 2026-12-31
+
+- Backup V2 a stránky zálohování a obnovy podporují novou součást „Memoir – obrázky a soubory“ pro Memoir 0.4.0 (společný výběr v ruční záloze, příprava úložiště a pravidlo obnovy jen společně s Memoirem v režimu Nahradit).
+
 ## 1.3.0 – 2026-12-31
 
 - Nový modul Harvester 0.1.0 (stahování produktových obrázků, štítků a infolistů) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu.

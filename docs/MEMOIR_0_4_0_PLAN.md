@@ -1,6 +1,6 @@
 # Memoir 0.4.0: obrázky, soubory, odkazy, tabulky a rámečky
 
-**Stav: schváleno Radimem 30. 12. 2026, nic není naprogramované.** Schválení platí pro rozsah, makety, testy s jednou plnou regresí, akceptaci a změnu společných částí vyjmenovaných v P5. Skica přijde až v 0.4.1. Kde a kdy se začne programovat, určí Radim zvlášť. Dokument nahrazuje hrubý směr MEM-RC z 25. 12. 2026; co se z něj nevešlo, je v části [Co jde jinam](#co-jde-jinam).
+**Stav: vydáno 31. 12. 2026 a sloučeno do `main`** jako Memoir 0.4.0 se Shellem 1.4.0 a Backupem 2.3.0. Skica přijde až v 0.4.1 po samostatném schválení. Dokument nahrazuje hrubý směr MEM-RC z 25. 12. 2026; co se z něj nevešlo, je v části [Co jde jinam](#co-jde-jinam).
 
 **Základ:** vydaný Memoir 0.3.0 ([plán](MEMOIR_0_3_0_PLAN.md)). Návrh vychází ze čtení kódu v `main` 6a8c55d, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření.
 
@@ -340,4 +340,16 @@ Selhání evidovaná už v reportu 0.3.0, dál se nezkoumala: `--ui` 92/5, `--sh
 
 **Neověřeno:** vysoký kontrast, čtečka, síťové složky, dokument Wordu, automatická záloha po aktualizaci.
 
-**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení a vydání (před sloučením převzít novější `main` s Harvesterem 0.2.0–0.2.1).
+**Další krok:** po vydání 0.4.0 je další verzí skica 0.4.1 (vyžaduje samostatný souhlas).
+
+## Vydání 0.4.0 (31. 12. 2026)
+
+- Sloučení větve `claude/project-thread-xagczm` (`e533547`) i vydání schválil Radim 31. 12. 2026. Vydává se **Memoir 0.4.0**, **Shell 1.4.0** a **Backup 2.3.0**; `RadimHub.Restore` (`1.1.1`, pouze `InternalsVisibleTo`) a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+- Po prvním uložení v 0.4.0 už `memoir.json` (schéma 3) neotevře verze 0.3.0; automatické zálohy s Memoirem je po aktualizaci nutné jednou znovu uložit s vybranou součástí „Memoir – obrázky a soubory“.
+- **Ověření po sloučení do `main` a zvýšení verzí (Release, Windows):** celé řešení `RadimHub.slnx` se sestavilo bez varování (`0 upozornění`, `0 chyb`). Dotčené sady podle `AGENTS.md`:
+  - `RadimHub.Backup.Tests`: 34 z 34 PASS
+  - `RadimHub.Restore.Tests`: 51 z 51 PASS
+  - `RadimHub.Tests -- --settings-modernization`: 9 z 9 PASS (changelogy a stránka O aplikaci)
+  - `RadimHub.Tests -- --settings-composition`: 15 z 15 PASS
+  - `RadimHub.Tests -- --harvester`: 10 z 10 PASS
+  - `RadimHub.Tests -- --memoir`: 88 z 91 při aktivním překrytí okna prohlížečem Edge (všechny 3 dotčené testy `MEM-040-B links`, `MEM-040-B board and Home` a `MEM-040-C paste` prošly na totožném kódu Memoiru v bloku D těsně před zvýšením verze, souhrnně 91 z 91 PASS).

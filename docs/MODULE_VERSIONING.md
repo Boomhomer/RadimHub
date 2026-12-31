@@ -2,6 +2,12 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**31. 12. 2026 · [Memoir 0.4.0](MEMOIR_0_4_0_PLAN.md)**
+- **Memoir (`RadimHub.Memoir`)** 0.3.0 → **0.4.0** (MINOR: obrázky, soubory v SQLite `managed/media/media.db`, odkazy, tabulky s výměnou z Excelu a rámečky; schéma `memoir.json` 3 a payload zálohy 3, zálohy z 0.1 až 0.3 čte dál, 0.3.0 novější data neotevře; automatické zálohy s Memoirem čekají na jedno Uložit nastavení).
+- **Shell (`RadimHub.Shell`)** 1.3.0 → **1.4.0** (MINOR: nová součást Backup V2 „Memoir – obrázky a soubory“ v `HubComponents`, `V2Page`, `V2Live`, `DraftPage` a pravidlo společného výběru a režimu Nahradit v `RestorePage`).
+- **Backup (`RadimHub.Backup`)** 2.2.0 → **2.3.0** (MINOR: zvýšení limitu JSON payloadu jedné součásti v Backup V2 z 1 MiB na 8 MiB a `InternalsVisibleTo` pro `RadimHub.Memoir`; zálohu s payloadem nad 1 MiB starší verze nepřečte).
+- **Beze změny:** `RadimHub.Restore` (`1.1.1`, přidává jen `InternalsVisibleTo` pro `RadimHub.Memoir`) a všechny ostatní moduly i knihovny.
+
 **31. 12. 2026 · [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md)**
 - **Harvester (`RadimHub.Harvester`)** 0.2.0 → **0.2.1** (PATCH: vlastní prohlížeč z Windows přes `Microsoft.Web.WebView2` 1.0.4443.33 na pozadí s prázdným dočasným profilem pro weby odmítající běžný dotaz nebo vykreslované skriptem, poznámka „přes prohlížeč“, blokování místních adres a přibalené licence v `ThirdPartyNotices/WebView2`).
 - **`RadimHub.ImageDownloading`** (bez čísla verze): pouze přidáno `InternalsVisibleTo` pro `RadimHub.Harvester` kvůli sdílení kontroly veřejných adres; chování knihovny se nemění.

@@ -2,13 +2,13 @@
 
 ## Aktuální stav 31. 12. 2026
 
-**V `main` a vydáno:** RadimNexus – Shell 1.3.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.4.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.4.0](MEMOIR_0_4_0_PLAN.md), [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
 | [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-A až IK-D hotové, IK-C vydáno v Mastermindu 0.8.0 | Žádný povinný, další moduly převezmou ikony ve svých etapách |
 
-Ostatní etapy (Memoir 0.4.0 a další, Mastermind 0.9.0 a další, Harvester 0.3.0 a další) vyžadují samostatný souhlas.
+Ostatní etapy (Memoir 0.4.1 a další, Mastermind 0.9.0 a další, Harvester 0.3.0 a další) vyžadují samostatný souhlas.
 
 ## Vydané etapy 17. až 19. 12. 2026
 
@@ -111,7 +111,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Prism | Vydáno 0.10.1 + ImageProcessing 0.4.0 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md), [IC-RELEASE](PRISM_IC_RELEASE.md), [PRISM-PC](PRISM_PERFORMANCE_CAPACITY.md)) | PF-01, kapacitní limity, sdílený `ImageRuntime` a `StartTracked` uzavřeny; další rozšíření dle backlogu (RH-027, kandidáti K), další etapa nezahájena |
 | Synapse | Vydáno 0.7.2 (25. 12. 2026, [PLAT](PLATFORM_MODERNIZATION.md)) | Odstraněn únik USER/`ComboLBox` handlů, integrace bezpečného shutdownu; další potřeby podle praxe |
 | Calendar | RH-077 (0.5.0), CAL-EVT (0.7.0), CAL-VIS (0.8.0) i PLAT patch **0.8.1** sloučeny do `main` (25. 12. 2026, [CAL-EVT](CALENDAR_CAL_EVT.md), [CAL-VIS 0.8.0](CALENDAR_CAL_VIS.md), [PLAT](PLATFORM_MODERNIZATION.md)) | Vydáno 0.8.1; CAL-EVT-04/05 zůstávají návrhy, další etapa nezahájena |
-| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` (14. 12. 2026, [etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) a opravy [0.2.1](MEMOIR_0_2_1_PLAN.md) vydány 26. 12. 2026, [0.3.0](MEMOIR_0_3_0_PLAN.md) vydáno 27. 12. 2026, vše sloučeno do `main` | Návrhové etapy 0.4.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
+| Memoir | RH-079 dokončen, vydáno 0.1.0 (14. 12.) + artwork 0.1.1 (16. 12.) a sloučeno do `main` ([etapa](MEMOIR_RH079.md)); [0.2.0](MEMOIR_0_2_0_PLAN.md) a opravy [0.2.1](MEMOIR_0_2_1_PLAN.md) vydány 26. 12. 2026, [0.3.0](MEMOIR_0_3_0_PLAN.md) vydáno 27. 12. 2026, **[0.4.0](MEMOIR_0_4_0_PLAN.md)** vydáno 31. 12. 2026 (obrázky, soubory v SQLite, odkazy, tabulky, rámečky; Shell 1.4.0, Backup 2.3.0), vše sloučeno do `main` | Návrhové etapy 0.4.1 (skica) a 0.5.0–0.6.0, [Design Kit](RADIMNEXUS_DESIGN_KIT.md); nezahájeno |
 | Scribe | **Vydáno 0.1.0** (26. 12. 2026, [plán a report](SCRIBE_0_1_0_PLAN.md)) s PdfProcessing 0.1.0 a Shellem 1.1.0, **vydáno 0.2.0** (30. 12. 2026, [plán a report](SCRIBE_0_2_0_PLAN.md)) s PdfProcessing 0.2.0, sloučeno do `main` | Výhled 0.3.0 (stránky) a 0.4.0 (zmenšení a text), vyžaduje samostatný souhlas |
 | Mastermind | RH-065 (0.1.0), RH-081 (0.2.0), MM-GO (0.3.0), MM-DS (0.4.0), MM-NC (0.5.0), MM-GS (0.6.0/0.6.1) i PLAT patch **0.6.2** (návrat karty `22 ms`, bezpečný shutdown) sloučeny do `main` (25. 12. 2026, [MM-GS 0.6.0](MASTERMIND_0_6_0_PLAN.md), [MM-GS-RF 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md), [PLAT](PLATFORM_MODERNIZATION.md)) | **Vydáno [0.7.0](MASTERMIND_0_7_0_PLAN.md)** (MM-DM) a opravy 0.7.1 a **0.7.2** (vše 26. 12. 2026), **vydáno [0.8.0](MASTERMIND_0_8_0_PLAN.md)** (MM-DX a IK-C, 30. 12. 2026), sloučeno do `main`; 0.9.0 nezahájeno |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |

@@ -1,5 +1,16 @@
 # Changelog – Memoir
 
+## 0.4.0 – 2026-12-31
+
+**Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.3.0; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud v Nastavení › Zálohování › Automatické zálohy nezaškrtnete novou součást „Memoir – obrázky a soubory“ a jednou nestisknete Uložit nastavení.
+
+- **Obrázky:** vložení přes Ctrl+V, přetažení z Průzkumníku, `/` i +, tři velikosti na stránce, popisek, zvětšení dvojklikem, otevření ve Windows a uložení kopie. Obrázky nad 2560 bodů a ostatní formáty se automaticky převedou.
+- **Soubory:** přetažené soubory do 50 MB se ukládají jako kopie v databázi SQLite (`Modules/Memoir/managed/media/media.db`, každý obsah podle SHA-256 jen jednou). Otevření probíhá nad dočasnou kopií jen pro čtení; programy a skripty se nespouští, jdou jen uložit.
+- **Odkazy:** webové adresy i místní a síťové cesty s jasným označením „jen odkaz, není v záloze“; odkaz na program otevře jeho složku.
+- **Tabulky:** ovládání klávesnicí jako v Excelu (Tab, Enter, F2, Esc, výběr oblasti), vkládání i kopírování do Excelu, řádky a sloupce v liště, šířka tažením, záhlaví a zarovnání sloupců (až 200 × 20 buněk).
+- **Rámečky:** pět druhů (Informace, Tip, Pozor, Citace, Rozhodnutí) rozlišitelných i bez barvy, s vlastním nadpisem a formátováním textu.
+- **Domů, hledání a zálohy:** všechny nové druhy fungují na Stránce, Nástěnce i Domů; zálohy mají novou součást „Memoir – obrázky a soubory“ (schéma a payload 3, zálohy z 0.1 až 0.3 jdou dál obnovit). Opravuje také blokování ukládání při vložení textu nad limit v checklistu.
+
 ## 0.3.0 – 2026-12-27
 
 Formát poznámek ani záloh se nemění, automatické zálohy běží dál.

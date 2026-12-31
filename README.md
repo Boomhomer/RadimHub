@@ -9,12 +9,12 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.3.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.4.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
-| Memoir | `Memoir` | 0.3.0 | Poznámkové bloky, stránky a barevné lístky |
+| Memoir | `Memoir` | 0.4.0 | Poznámkové bloky, stránky, obrázky, soubory, odkazy, tabulky, rámečky a lístky |
 | Mastermind | `Mastermind` | 0.8.0 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
@@ -57,9 +57,10 @@ událostmi. Zobrazuje týden vedle dne s hodinovou osou nebo celý měsíc, hled
 v názvech i podrobnostech a kopíruje týden. Data ukládá do jediného souboru `calendar.json`.
 [Návod, zadání a stav](docs/KALENDAR.md)
 
-**Memoir** ukládá poznámkové bloky, témata a podstránky s textem, checklisty
-a barevnými lístky, s formátováním, hledáním a automatickým ukládáním. Připnuté
-poznámky lze zobrazit a upravovat přímo na Domů. [Zadání a stav](docs/MEMOIR_0_3_0_PLAN.md)
+**Memoir** ukládá poznámkové bloky, témata a podstránky s textem, checklisty,
+obrázky, soubory, odkazy, tabulkami, rámečky a barevnými lístky, s formátováním,
+hledáním a automatickým ukládáním. Připnuté poznámky lze zobrazit a upravovat
+přímo na Domů. [Plán a vydání 0.4.0](docs/MEMOIR_0_4_0_PLAN.md)
 
 **Mastermind** kreslí myšlenkové mapy a diagramy v sedmi strukturách včetně časové osy,
 Ishikawy a radiálního diagramu. Uzly mohou nést štítky, průběh, poznámky, odkazy a přílohy;
