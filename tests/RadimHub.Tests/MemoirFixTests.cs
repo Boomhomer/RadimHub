@@ -435,8 +435,9 @@ internal static partial class RadimNexusTests
             Check(editor.Text == "a", where + ": pasted into a read-only text");
             editor.ReadOnly = false;
 
-            // Dropping stays off, also for the drop target the rich edit control registers itself.
-            Check(!editor.AllowDrop && !editor.EnableAutoDragDrop, where + ": dropping is on");
+            // Dropping stays off on Home. In Memoir the editor passes files on to the page (0.4.0), but still refuses any text, RTF or picture,
+            // also through the drop target the rich edit control registers itself.
+            Check(editor.AllowDrop == !home && !editor.EnableAutoDragDrop, where + ": dropping");
             nint registered = GetProp(editor.Handle, "OleDropTargetInterface");
             if (registered != 0)
             {
@@ -452,11 +453,16 @@ internal static partial class RadimNexusTests
                 if (offered != 0 || effect != 0) { effect = 1; target.Drop((ComDataObject)data, 1, point, ref effect); } else target.DragLeave();
                 UiEvents();
                 Check(editor.Text == "a", $"{where}: dropped '{editor.Text}'");
+                Check(offered == 0 && effect == 0, $"{where}: a drop of a text was offered: {offered}, {effect}");
+                effect = 1; target.DragEnter((ComDataObject)new DataObject(DataFormats.FileDrop, new[] { Path.Combine(Path.GetTempPath(), "obrázek.png") }), 1, point, ref effect);
+                target.DragLeave(); UiEvents();
+                Check(effect == (home ? 0 : 1) && editor.Text == "a", $"{where}: a dragged file: {effect}, '{editor.Text}'");
             }
+            Check(home || registered != 0, "Memoir: no drop target for files");
             Console.WriteLine($"  {where}, drop target registered: {registered != 0}");
         }
         // The item of a checklist is a plain text box.
-        ChecklistView list = OnHome(f, f.Workspace.CurrentPage.Notes[2]).List!;
+        ChecklistView list = OnHome(f, f.Workspace.CurrentPage.Notes.Single(other => other.Kind == NoteKind.Checklist)).List!; // a pasted picture added notes of its own above it
         list.Edit(0);
         for (int attempt = 0; attempt < 4 && list.Box.Text == "Drevo"; attempt++) { SetClipboard(rich); SendMessage(list.Box.Handle, 0x302, 0, 0); UiEvents(); }
         Check(list.Box.Text == "Drevovloženo", "Checklist: " + list.Box.Text);

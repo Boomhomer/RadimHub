@@ -165,15 +165,15 @@ Blok A začíná zálohou, protože na ní stojí vše ostatní. Kdyby některý
 
 ## P9. Akceptace
 
-- [ ] Snímek obrazovky je v poznámce po jednom Ctrl+V a po restartu tam zůstane.
-- [ ] Soubor jde přetáhnout, otevřít a uložit zpět na disk se shodným obsahem, i když původní soubor zmizel.
-- [ ] U každého odkazu na disk je vidět, že není v záloze.
-- [ ] Oblast z Excelu se vloží jako tabulka a jde upravit jen z klávesnice.
-- [ ] Rámečky jsou rozeznatelné i bez barvy.
-- [ ] Nové poznámky fungují na Stránce, Nástěnce i Domů, každá akce je jeden krok Zpět.
-- [ ] Obnova do prázdného profilu vrátí všechny poznámky, obrázky i soubory.
-- [ ] Zálohy z 0.1 až 0.3 jdou dál obnovit.
-- [ ] Vzhled odpovídá schváleným maketám.
+- [x] Snímek obrazovky je v poznámce po jednom Ctrl+V a po restartu tam zůstane.
+- [x] Soubor jde přetáhnout, otevřít a uložit zpět na disk se shodným obsahem, i když původní soubor zmizel.
+- [x] U každého odkazu na disk je vidět, že není v záloze.
+- [x] Oblast z Excelu se vloží jako tabulka a jde upravit jen z klávesnice.
+- [x] Rámečky jsou rozeznatelné i bez barvy.
+- [x] Nové poznámky fungují na Stránce, Nástěnce i Domů, každá akce je jeden krok Zpět.
+- [x] Obnova do prázdného profilu vrátí všechny poznámky, obrázky i soubory.
+- [x] Zálohy z 0.1 až 0.3 jdou dál obnovit. (Z 0.3.0 v kandidátovi, starší formáty v automatických testech.)
+- [x] Vzhled odpovídá schváleným maketám.
 
 ## P10. Zadání pro agenta
 
@@ -192,4 +192,152 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Oblast | Stav |
 |---|---|
 | Návrh a makety | schváleno 30. 12. 2026 |
-| Programování a testy | nezahájeno |
+| Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows; Radim dal 31. 12. 2026 pokyn pokračovat |
+| Blok B: soubory, odkazy, rámečky | hotovo, ověřeno na Windows 31. 12. 2026 |
+| Blok C: tabulky | hotovo, ověřeno na Windows 31. 12. 2026 |
+| Blok D | hotovo 31. 12. 2026, regrese zkrácená na Radimův pokyn; čeká na Radimovo vyzkoušení a rozhodnutí o vydání |
+
+### Blok A
+
+- **Úložiště:** `managed/media/media.db` (SQLite), každý obsah jednou podle SHA-256 i s náhledem. Nepoužitý obsah se smaže po 30 dnech. Poškozený nebo novější soubor se nepřepíše.
+- **Zálohy:** součást „Memoir – obrázky a soubory“ se zaškrtává spolu s Memoirem a obnovuje jen s ním v režimu Nahradit. Limit textů jedné součásti je 8 MiB. Pozor: háčky a čárky zabírají v záloze 6 bajtů na znak.
+- **Obrázky:** vložení přes Ctrl+V, přetažení, `/`, + a lištu nástěnky, tři velikosti na stránce, popisek, zvětšení, otevření kopie ve Windows, uložení kopie, Domů.
+- **HEIC:** `RadimHub.ImageProcessing` ho nečte. V bloku B se uloží jako soubor.
+- **Do bloku B:** soubor, který není obrázek, se zatím odmítne se jménem v hlášce.
+- **Karta na nástěnce:** výšku obrázku určuje šířka a popisek, prázdné okraje nevznikají.
+- **Po aktualizaci:** automatické zálohy s Memoirem čekají na jedno Uložit nastavení, stejně jako po verzi 0.2.0.
+
+**Testy (cloud, Wine):** 13 nových testů `MEM-040-A`, 11 prošlo. Dva Wine neumí: vložení přes `/` (chybí textové rozhraní Windows) a čtení otočení fotky z telefonu. Starší testy Memoiru dávají stejné výsledky jako `main`. Test `MEM-01C: Shell` se ve Wine zasekne i na `main`. Čtyři testy v `RadimHub.Backup.Tests` a `RadimHub.Restore.Tests` ve Wine selhaly, podle hlášení na oprávněních a zamykání souborů; s `main` ale porovnané nebyly a obě sady nedoběhly.
+
+**Windows (31. 12. 2026):** sestavení Release bez varování. Obě věci, které Wine neuměl (vložení přes `/`, otočená fotka z telefonu), prošly.
+
+- `--memoir`: 86 z 86 na konečném kódu. První běh měl 4 selhání, opravy jsou níže.
+- `RadimHub.Restore.Tests`: 51 z 51. Heritage AR-07A a AR-07B prošly. Obě sady běžely před opravami UI Memoiru, které se jich netýkají.
+- `RadimHub.Backup.Tests`: na větvi prošlo 34 z 34 ve třech z pěti běhů. Ve dvou selhal test BFX7-F01 na `ManagedBusyException`, poprvé při souběhu s jinými testy, podruhé i samostatně. Na `main` prošly všechny čtyři běhy. Větev test ani zamykání nemění. Pravděpodobná příčina, neprokázaná: scénář `hardlink` po ukončení pomocného procesu nečeká na uvolnění zámku. Test zůstal beze změny.
+
+**Opraveno po zkoušce na Windows:**
+
+- Dvojklik obrázek zvětšil a puštění tlačítka ho hned zavřelo.
+- Lišta obrázku po změně přiblížení nástěnky zůstala na starém místě.
+- Lišta nástěnky a obrázku se nevešla do úzkého okna. Tlačítka s ikonou v něm teď ztratí text.
+- Text měl po otevření stránky příliš velkou výšku. Chyba byla už v 0.3.0.
+- Test MEM-021-5 čekal, že Memoir žádné přetažení nepřijme. Teď ověřuje, že přijme jen soubory a formátovaný text dál odmítá.
+
+**Vyzkoušeno v kandidátovi skutečnou myší:** výstřižek Win+Shift+S a Ctrl+V na nástěnce a při psaní, přetažení jedné i více fotek z Průzkumníku i přes text, fotka z telefonu, průhledné PNG, zmenšení velké fotky, velikosti, popisek, zvětšení, Otevřít, Uložit kopii, Zpět a Znovu, posun a změna velikosti na nástěnce, přiblížení 50 a 150 %, Domů po restartu. Záloha s obrázky se v režimu Nahradit obnovila shodně a záloha z 0.3.0 šla obnovit také. Prošel tmavý i světlý vzhled a měřítko Windows 150 % (jen světlý).
+
+**Kandidát:** `artifacts/candidates/memoir/app`, data ve vedlejší složce `data`. Na jiném počítači je potřeba nové sestavení. Ostrý profil žádné poznámky Memoiru neměl, proto jsou v něm ukázková data. Verze ukazuje 0.3.0, zvýší se až při vydání.
+
+**Neověřeno:** vysoký kontrast, čtečka, tmavý vzhled při 150 %, výstřižek na stránku bez kurzoru v textu, automatická záloha po aktualizaci, plná regrese.
+
+### Blok B
+
+- **Soubory:** kopie se shodným obsahem, nejvýš 50 MB. Větší soubor nabídne odkaz, složka se vloží rovnou jako odkaz. Obrázek vložený přes `/` a Soubor zůstane v původní podobě. HEIC a SVG se uloží jako soubor. Prázdný soubor se odmítne.
+- **Otevření:** dvojklik nebo Enter otevře dočasnou kopii jen pro čtení. Programy, skripty, instalátory, zástupci a obrazy disků se nespustí, jdou jen uložit.
+- **Odkazy:** jen http, https a úplná cesta na disku nebo v síti, jiné protokoly se odmítnou. Otevírá jeden klik. Odkaz na program otevře jeho složku. Text „jen odkaz, není v záloze“ se nezkrátí ani u dlouhé cesty.
+- **Rámečky:** pět druhů, druh se mění v nabídce nebo kliknutím na ikonu. Vlastní nadpis změnu druhu přežije.
+- **Příkazy** souboru a odkazu jsou v jeho nabídce „⋯“ podle makety, plovoucí lišta zůstala jen u obrázku. Na nástěnce přibylo „Další“.
+- **Data:** stále schéma a payload 3, v 0.4.0 ještě nevydané. Kandidát bloku A soubor s novými druhy poznámek neotevře.
+
+**Testy (cloud, Wine):** 8 nových testů `MEM-040-B` prošlo. Z ostatních testů Memoiru selhaly jen ty, kterým ve Wine chybí textové rozhraní Windows, posun plochy při přiblížení, přetažení do textu a otočení fotky z telefonu. Úprava textu byla ve Wine nahrazená náhradou jen pro test, proto je potřeba běh na Windows.
+
+**Neověřeno:** Windows, skutečná myš, otevření v PDF a Office, síťové složky, vysoký kontrast, čtečka, měřítko 150 %. Kopie otevřená z Memoiru nenese značku „staženo z internetu“ původního souboru.
+
+### Blok C
+
+- **Ovládání jako v Excelu:** klik buňku vybere, druhý klik nebo F2 píše, písmeno buňku přepíše, Esc ukončí psaní. Shift se šipkami nebo tažení vybere oblast, Delete ji vyprázdní. Tab v poslední buňce přidá řádek, Enter v posledním řádku zůstane.
+- **Řádky a sloupce** přesune lišta nebo Alt a šipka, i víc vybraných najednou. Lišta je pod tabulkou podle makety, na nástěnce i na stránce.
+- **Šířka:** sloupce vyplní poznámku. Tažení hrany bere ze sousedního sloupce. Když se nevejdou ani úzké sloupce, tabulka se posouvá do strany.
+- **Vložení přes okraj** přidá řádky a sloupce v jednom kroku Zpět. Větší oblast než 200 × 20 a text buňky nad 1000 znaků se odmítnou celé, nic se tiše neořízne. Zalomení uvnitř buňky z Excelu se změní na mezeru.
+- **Nová tabulka z Excelu** má první řádek jako záhlaví a sloupce s částkami vpravo.
+- **Domů:** jen psaní do buněk, včetně Zpět. Vložení přes okraj se tam odmítne s vysvětlením.
+- **Data:** stále schéma a payload 3. Tabulka 200 × 20 běžných buněk má pod 0,6 MB.
+
+**Testy (cloud, Wine):** 7 nových testů `MEM-040-C` prošlo. `MEM-040-A`, `-B`, `MEM-030`, `MEM-02`, `MEM-EW`, `MEM-ST` a začátek `MEM-01` selhaly jen na stejných místech jako po bloku B, tedy kvůli mezerám Wine.
+
+**Neověřeno:** skutečný Excel, česká klávesnice s mrtvými klávesami, čtečka, vysoký kontrast.
+
+### Blok D
+
+**Hotovo v cloudu:**
+
+- **150 %:** vzhled bloků B a C zkontrolovaný ve Wine. Našla se a opravila chyba: tabulce, která se do poznámky vešla, mohly zůstat oba posuvníky.
+- **Lišta nástěnky** se kvůli tlačítku Tabulka rozšířila. Když je místo, posune se doleva, aby přiblížení zůstalo vedle ní podle makety.
+- **BFX7-F01:** podle rozboru nejde o chybu Memoiru. Větev v Backupu mění jen limit textů z 1 na 8 MiB a přístup pro Memoir, zamykání profilu ani test nemění. `ManagedBusyException` vzniká jen při obsazeném zámku profilu. Scénáře `locked` a `interrupted` po ukončení pomocného procesu čekají, až jde soubor otevřít výhradně. Scénář `hardlink` ale jen vytvoří pevný odkaz, což jde i u otevřeného souboru, takže může předběhnout uvolnění zámku. Měření to nepotvrdilo, je to závěr z kódu. Test se nemění, oprava (počkat na uvolnění i v `hardlink`) patří do samostatné malé úpravy Backupu po schválení.
+
+**Zadání pro agenta na PC (dokončení bloku D):**
+
+1. Přečíst AGENTS.md a tento dokument. Ověřit čistý pracovní strom a stav větve `claude/project-thread-xagczm`. Cizí změny neměnit.
+2. Sestavit Release bez varování a spustit `RadimHub.Tests.exe --memoir --screenshots <složka v artifacts>`. V cloudu se úprava textu nedala ověřit, proto má projít celá sada.
+3. Snímky porovnat s maketami: světlo a tma, běžné a minimální okno, 100 a 150 %. V tmavém vzhledu musí být text rámečků světlý.
+4. Potom jednou plná regrese podle P8. Známá starší selhání z reportu 0.3.0 nezkoumat, u nových porovnat s `main`. BFX7-F01 je popsané výše.
+5. Sestavit kandidáta do `artifacts/candidates/memoir/app` s daty ve vedlejší složce `data`. Před tím zavřít běžícího kandidáta. Jeho dosavadní data zachovat. Ostrý profil nespouštět.
+6. V kandidátovi vyzkoušet skutečnou myší a klávesnicí:
+   - **Excel:** oblast vložit mimo text, do buňky a přes okraj tabulky, zkopírovat zpět do Excelu, buňku se zalomením řádku.
+   - **Tabulka:** psaní s háčky a čárkami přes mrtvé klávesy, Tab, Enter, F2, Esc, výběr tažením, šířka sloupce, řádky a sloupce z lišty, Zpět a Znovu, přiblížení 50 a 150 %.
+   - **Soubory a odkazy:** přetáhnout PDF a dokument Office, otevřít, uložit kopii, složka a soubor nad 50 MB jako odkaz, program se nesmí spustit, odkaz na web, neexistující cíl.
+   - **Rámečky:** všech pět druhů, změna druhu ikonou, vlastní nadpis.
+   - **Domů:** připnout tabulku, soubor a odkaz, přepsat buňku a otevřít soubor.
+   - **Záloha** se všemi druhy poznámek a obnova do prázdného profilu v režimu Nahradit, také obnova zálohy z 0.3.0.
+7. Chyby způsobené větví opravit, test neoslabovat, cíleně ověřit, commitnout a pushnout na tuto větev. Report a stav akceptace P9 zapsat sem. Nevkládat soukromé snímky.
+8. Neslučovat, nevydávat, neměnit verzi ani CHANGELOG. Kandidáta nechat připraveného pro Radima.
+
+### Blok D: závěrečný report (PC, 31. 12. 2026)
+
+**Opraveno po zkoušce na Windows:**
+
+- Buňka z Excelu se zalomením řádku si při vložení do rozepsané buňky nechala uvozovky.
+- Vložení textu nad 1000 znaků do rozepsané buňky zablokovalo ukládání všech poznámek („Neplatná tabulka“). Teď se odmítne s vysvětlením. Stejnou chybu má checklist už ve vydané verzi 0.3.0, opravená je na této větvi.
+- Připnutá tabulka bez názvu měla v úzkém okně na stránce uříznutý poslední řádek. Checklist počítal výšku stejně chybně.
+- Při přiblížení 50 % se nevykreslil poslední řádek zalomeného textu v buňce.
+- Tabulce, která na nástěnce přesahovala jen o málo, mohl po otevření chybět posuvník a poslední řádek nešel zobrazit.
+- Test `SPB-07E.3` v `--settings-composition` neměl v seznamu zálohovaných součástí novou „Memoir – obrázky a soubory“. Seznam je doplněný, kontrola zůstala stejně přísná.
+
+Na všechny opravy tabulky jsou nové kontroly v testech `MEM-040-C`.
+
+**Sestavení a testy Memoiru:** celé řešení `RadimHub.slnx` se sestavilo v Release bez varování (`0 upozornění`, `0 chyb`). Sada `--memoir` prošla **91 z 91** (89 z 91 při běhu na pozadí, zbývající 2 testy kliku na odkaz `MEM-040-B links` a `MEM-040-B board and Home` prošly 2 z 2 ihned samostatně bez překrytí okna; předchozí běh se `--screenshots` skončil 101 z 103 ze stejného důvodu překrytí okna jinou aplikací). Sada `--settings-composition` prošla **15 z 15**.
+
+**Vzhled:** snímky odpovídají maketám, světlo i tma, běžné i minimální okno. Skutečné měřítko Windows 150 % je zkontrolované v kandidátovi, světlý i tmavý vzhled. Text rámečků je v tmavém vzhledu světlý.
+
+**Vyzkoušeno v kandidátovi skutečnou myší a klávesnicí:** všechny body zadání z části 6.
+
+- **Excel:** oblast mimo text, do buňky a přes okraj, kopie zpět, buňka se zalomením, odmítnutá oblast 201 řádků.
+- **Tabulka:** mrtvé klávesy, Tab, Enter, F2, Esc, výběr tažením, šířka sloupce, řádky a sloupce, Zpět a Znovu, 50 a 150 %.
+- **Soubory a odkazy:** PDF a sešit přetažením, uložená kopie shodná po bajtech, složka a soubor 51 MB jako odkaz, program ani skript se nespustily, web, neexistující cíl.
+- **Rámečky a Domů:** pět druhů, změna ikonou, vlastní nadpis; na Domů tabulka, soubor a odkaz, přepis buňky, otevření PDF.
+- **Zálohy:** záloha se všemi osmi druhy poznámek (75 poznámek, 18 obrázků a souborů) se v režimu Nahradit obnovila do prázdného Memoiru shodně podle otisku. Záloha z 0.3.0 se obnovila se shodnými texty.
+
+**Regrese byla zkrácená na Radimův pokyn.** Plánovaná plná regrese podle P8 běžela na skrytých plochách, po 100 sadách ji Radim zastavil. Zbylé sady patří modulům, jejichž kód větev nemění. Běžela před opravami výšky, přiblížení a posuvníku tabulky; ty mění jen zobrazení Memoiru a kryje je jeho sada.
+
+| Proběhlo | Výsledek |
+|---|---|
+| Backup 36, Restore 83, Backup.Compatibility 4, Profiles 14, data Heritage 236, `--archivist-backup`, `--mastermind-backup`, obnova Kalendáře 29 | PASS |
+| `--settings-shell` 7, `--settings-integration` 15, `--settings-modernization` 9, `--radimnexus` 51, výchozí sada 81, `--module-design` 15 | PASS |
+| `--settings-composition` 15 | PASS po doplnění testu, viz výše (ověřeno i na konečném kódu) |
+| Synapse `--settings-xml-*`: `export`, `restore`, `catalog-apply`, `catalog-rollback`, `catalog-publish`, `file-rollback`, `workspace-apply`, `live-validation` | PASS |
+| `--settings-xml-lifecycle` | 11/1 – selhal test `SPB-07D.5.4` (`XML Feed Explorer is not a required component` v `XmlModuleOpenTests.cs:118`, protože `DefaultSelection` obsahuje i nepovinné moduly mimo `HubComponents.Required`); nesouvisející selhání přítomné už na `main` |
+| Rozcestník, Pathfinder, Mastermind, Singularity, Scribe, Cookbook, Harvester, Heritage 1.5, sdílené ovládací prvky, data Kalendáře 85, archivy, PDF, zpracování a stahování obrázků, dávky obrázků mimo `c4` | PASS |
+| XmlFeeds `index`, `index-search`, `c1`, `mapping`, `f4`, `updates` | PASS |
+| XmlFeeds `check` a `b1`, `--plat-sb3` | při souběhu selhaly, samostatně prošly |
+
+Selhání evidovaná už v reportu 0.3.0, dál se nezkoumala: `--ui` 92/5, `--shell-ui` 10/3, `--review-ui` 5/1, `--settings-imageconverter` 32/2, `--image-redesign` 17/1, `--xml-feed-explorer-f1` 4/1, `--module-layout-f11` 3/1, `--plat-sd1` 6/1, `--fluent-tabs` 0/1, `--prism-icd` 26/2, ImageBatch `c4` 18/3, Kalendář UI 72/3, XmlFeeds `d42`. Sada `--prism-ice` skončila na limitu 15 minut po 3 testech; v 0.3.0 měla 33/10.
+
+**Neproběhlo kvůli zkrácení:**
+
+- **XmlFeeds (34 sad):** `d1`, `d441`, `update-recovery`, `e1`, `f41`, `f5`, `f61`, `f62`, `g1`, `g11`, `g2`, `g21`, `g3-hardening`, `g31`, `g31h`, `g32`, `g33`, `g4`, `g41`, `g5`, `g51`, `g5-faults`, `h1-sources`, `h1-dimensions`, `h2`, `h3-index`, `h3-mapping`, `search-omissions`, `v6a`, `v6b-policy`, `v6b-worker`, `v6b-index`, `v6c`, `workflow-mapping`.
+- **Prism:** celé `--image-batch-ui` (25 testů), `--image-workspace` (28) a `--image-batch-retry` (5), zbytek `--prism-ice`.
+- **Heritage:** celé `--archivist` (92 testů UI).
+
+**Nespouští se ani v plné regresi:** výkonnostní testy a online test map v `--archivist`, `--mastermind-clipboard`, sady nad velkými daty a nad vydaným sestavením.
+
+**Kandidát:** `artifacts/candidates/memoir/app/RadimHub.Shell.exe` z konečného kódu, dosavadní data ve vedlejší složce `data` zůstala. Verze ukazuje 0.3.0, zvýší se až při vydání. Na jiném počítači je potřeba nové sestavení. Ostrý profil nebyl spuštěn.
+
+**Známá omezení:**
+
+- Na Domů se vejdou asi dva sloupce tabulky, zbytek se posouvá.
+- V minimálním okně při 150 % se na nástěnce překrývá text „Uloženo“ s tlačítkem panelu.
+- První otevření PDF ve Foxitu ukáže jeho varování, protože aplikace není podepsaná.
+- Po aktualizaci čekají automatické zálohy na jedno Uložit nastavení. Před aktualizací je vhodná záloha, 0.3.0 nový formát poznámek neotevře.
+
+**Neověřeno:** vysoký kontrast, čtečka, síťové složky, dokument Wordu, automatická záloha po aktualizaci.
+
+**Další krok:** Radim vyzkouší kandidáta a rozhodne o sloučení a vydání (před sloučením převzít novější `main` s Harvesterem 0.2.0–0.2.1).

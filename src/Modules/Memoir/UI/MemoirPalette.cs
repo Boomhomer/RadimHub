@@ -1,4 +1,6 @@
 using System.Drawing.Drawing2D;
+using RadimHub.Controls;
+using RadimHub.Modules.Memoir.Data;
 
 namespace RadimHub.Modules.Memoir.UI;
 
@@ -41,10 +43,29 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
         ("pink", false) => 0xD9659C, ("pink", true) => 0xF08ABB, ("purple", false) => 0x9470D8, ("purple", true) => 0xB396F0,
         ("orange", false) => 0xE08A3C, ("orange", true) => 0xF5A45C, (_, false) => 0xE0BC1E, _ => 0xF0CF45
     });
+
+    /// <summary>The first row of a table, when it is its header.</summary>
+    public Color TableHead => SystemInformation.HighContrast ? SystemColors.Window : Hex(Dark ? 0x182540 : 0xF4F6FC);
+
+    /// <summary>The surface of a callout and its icon (docs/design/memoir-040); in high contrast only the icon and the heading tell the kinds apart.</summary>
+    public Color CalloutPaper(CalloutKind kind) => SystemInformation.HighContrast ? SystemColors.Window : Hex((kind, Dark) switch
+    {
+        (CalloutKind.Tip, false) => 0xEDF6E3, (CalloutKind.Tip, true) => 0x1C2C1B, (CalloutKind.Warning, false) => 0xFFF3E2, (CalloutKind.Warning, true) => 0x33261A,
+        (CalloutKind.Quote, false) => 0xF1F3F8, (CalloutKind.Quote, true) => 0x18233A, (CalloutKind.Decision, false) => 0xF3EDFC, (CalloutKind.Decision, true) => 0x271F40,
+        (_, false) => 0xEAF2FE, _ => 0x15273F
+    });
+    public Color CalloutInk(CalloutKind kind) => SystemInformation.HighContrast ? SystemColors.WindowText : Hex((kind, Dark) switch
+    {
+        (CalloutKind.Tip, false) => 0x4F7A12, (CalloutKind.Tip, true) => 0x9BD94A, (CalloutKind.Warning, false) => 0xB45309, (CalloutKind.Warning, true) => 0xFFB870,
+        (CalloutKind.Quote, false) => 0x52617C, (CalloutKind.Quote, true) => 0xAFBBD3, (CalloutKind.Decision, false) => 0x6B3FB5, (CalloutKind.Decision, true) => 0xC9AEFF,
+        (_, false) => 0x1D56B0, _ => 0x8CC4FF
+    });
 }
 
 internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart,
-    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit }
+    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit,
+    // From the shared catalogue.
+    Image, OpenOut, Save, Attachment, Link, Info, Tip, Warning, Quote, Decision, Table }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -52,6 +73,14 @@ internal static class MemoirIcons
     public static void Draw(Graphics g, MemoirIcon icon, RectangleF box, Color ink)
     {
         if (icon == MemoirIcon.None) return;
+        string? shared = icon switch { MemoirIcon.Image => "ui-image", MemoirIcon.OpenOut => "ui-open-link", MemoirIcon.Save => "ui-save",
+            MemoirIcon.Attachment => "mark-attachment", MemoirIcon.Link => "tech-link", MemoirIcon.Info => "status-info", MemoirIcon.Tip => "idea-bulb",
+            MemoirIcon.Warning => "status-warning", MemoirIcon.Quote => "text-quote", MemoirIcon.Decision => "mark-decision", MemoirIcon.Table => "ui-table", _ => null };
+        if (shared is not null)
+        {
+            CatalogIconRenderer.Draw(g, shared, box, new CatalogIconStyle(ink, Color.Transparent, ink.GetBrightness() > .5f) { Mono = true });
+            return;
+        }
         GraphicsState state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TranslateTransform(box.X, box.Y);

@@ -83,6 +83,7 @@ internal sealed partial class DraftPage : V2Page
         else Note("Příklady stavů  •  probíhá jiná úloha, změnil se čas, výsledek není jistý, čeká se na rozhodnutí. Přenosy probíhají jen v místní simulaci.");
         if (live) { EndDetails(); EndSection(); }
         foreach (var field in new[] { _hours, _count, _budget }) field.TextChanged += (_, _) => ValidateDraft();
+        LinkMemoir(_items);
         foreach (var box in _items.Append(_incomplete)) box.CheckedChanged += (_, _) => ValidateDraft();
         if (live) foreach (var box in _items) box.CheckedChanged += (_, _) => KeepCustom();
         // The presets are fixed plans (Konfigurační 24 h, 10, 1 GiB; Kompletní 336 h, 3, 30 GiB): any edit makes it Vlastní.

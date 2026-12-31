@@ -52,6 +52,13 @@ internal class QuietButton : FluentButton
     /// <summary>The zoom of the note the button belongs to.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public float Zoom { get; set { if (field == value) return; field = value; Invalidate(); } } = 1;
+    /// <summary>The command does not apply now: its bar leaves it out.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool LeftOut { get; set { if (field == value) return; field = value; Visible = !value; } }
+    /// <summary>A narrow bar: only the icon is drawn, the name and the tip stay. A button without an icon keeps its text.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Compact { get; set { if (field == value) return; field = value; Invalidate(); } }
+    private string Shown => Compact && Icon != MemoirIcon.None ? "" : Text;
     /// <summary>The longest text the button shows; its width stays the same for a shorter one.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? Longest { get; init; }
@@ -62,7 +69,7 @@ internal class QuietButton : FluentButton
     public int ContentWidth()
     {
         using var bold = new Font(Font, FontStyle.Bold);
-        int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(Longest ?? Text, Underlined || Primary ? bold : Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        int text = Shown.Length == 0 ? 0 : TextRenderer.MeasureText(Longest ?? Text, Underlined || Primary ? bold : Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         if (Primary) return text + Px(16) + Px(9) + 2 * Px(18);
         return text + (Icon == MemoirIcon.None ? 0 : Px(16) + (text > 0 ? Px(6) : 0)) + (Underlined ? Px(4) : Px(16)) + (Drop ? Px(15) : 0);
     }
@@ -79,8 +86,8 @@ internal class QuietButton : FluentButton
         Color ink = !Enabled ? _palette.Faint : filled ? _palette.SelectedText : Active || Hovered ? _palette.Text : _palette.Muted;
         using var bold = Underlined && Active ? new Font(Font, FontStyle.Bold) : Style != FontStyle.Regular ? new Font(Font, Style) : null;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-        int icon = Icon == MemoirIcon.None ? 0 : Px(16), gap = icon > 0 && Text.Length > 0 ? Px(6) : 0;
-        int text = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, bold ?? Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width; // with an ellipsis it would measure the shortened text
+        int icon = Icon == MemoirIcon.None ? 0 : Px(16), gap = icon > 0 && Shown.Length > 0 ? Px(6) : 0;
+        int text = Shown.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, bold ?? Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width; // with an ellipsis it would measure the shortened text
         int x = LeftAligned ? Px(8) : Math.Max(0, (Width - icon - gap - text - (Drop ? Px(15) : 0)) / 2);
         if (Mark is { } mark)
             using (var fill = new SolidBrush(mark))
@@ -197,7 +204,7 @@ internal sealed class EmptyState : Control
 /// <summary>
 /// The handle of a note: dragging it moves or reorders the note, a plain click or the keyboard opens the note's menu.
 /// </summary>
-internal sealed class NoteHandle : QuietButton
+internal class NoteHandle : QuietButton
 {
     private Point _press;
     private bool _pressed, _moved;
@@ -346,14 +353,26 @@ internal sealed class FloatingBar : Control
         Invalidate();
     }
 
-    public Size Arrange()
+    /// <summary>Lays the commands out; when they do not fit into <paramref name="room"/>, those with an icon lose their text.</summary>
+    public Size Arrange(int room = int.MaxValue)
+    {
+        foreach (QuietButton button in Buttons) button.Compact = false;
+        Size full = Lay();
+        if (full.Width <= room) return full;
+        foreach (QuietButton button in Buttons) button.Compact = true;
+        return Lay();
+    }
+
+    private Size Lay()
     {
         int x = Px(5) + (Caption.Length == 0 ? 0 : CaptionWidth + Px(9)), height = Px(40);
         for (int i = 0; i < _groups.Length; i++)
         {
-            if (i > 0) x += Px(9);
+            if (_groups[i].All(button => button.LeftOut)) continue;
+            if (x > Px(5)) x += Px(9);
             foreach (QuietButton button in _groups[i])
             {
+                if (button.LeftOut) continue;
                 int width = button.ContentWidth();
                 button.SetBounds(x, Px(5), width, height - Px(10));
                 x += width + Px(2);
@@ -374,9 +393,12 @@ internal sealed class FloatingBar : Control
         if (Caption.Length > 0)
             TextRenderer.DrawText(g, Caption, Font, new Rectangle(Px(14), 0, Width, Height), _palette.Muted, _palette.Popup,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        for (int i = Caption.Length > 0 ? 0 : 1; i < _groups.Length; i++)
+        bool line = Caption.Length > 0;
+        foreach (QuietButton[] group in _groups)
         {
-            int x = _groups[i][0].Left - Px(6);
+            if (Array.Find(group, button => !button.LeftOut) is not { } first) continue;
+            if (!line) { line = true; continue; }
+            int x = first.Left - Px(6);
             g.DrawLine(pen, x, Px(11), x, Height - Px(11));
         }
     }

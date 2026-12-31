@@ -40,6 +40,7 @@ internal static class HubComponents
             xmlApproval ?? (() => null)),
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar)),
         new MemoirComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)),
+        new MemoirMediaComponentProvider(paths.ModuleDirectory(BackupComponentIds.Memoir)), // after the notes: a content without a note is harmless
         new MastermindComponentProvider(paths.ModuleDirectory(MastermindModule.Id)),
         new ArchiveToolComponentProvider(paths.ModuleDirectory(ArchiveToolModule.Id)),
         new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id)),
@@ -136,6 +137,18 @@ internal sealed class MemoirComponentProvider(string directory) : IComponentData
     {
         registration.AddBackup(MemoirTransfer.Backup(directory));
         registration.AddRestore(MemoirTransfer.Restore(directory));
+    }
+}
+
+/// <summary>MEM-RC: the images of the Memoir notes. Not required, so older backups stay complete.</summary>
+internal sealed class MemoirMediaComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => MemoirMediaTransfer.ComponentId;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(MemoirMediaTransfer.Backup(directory));
+        registration.AddRestore(MemoirMediaTransfer.Restore(directory));
     }
 }
 

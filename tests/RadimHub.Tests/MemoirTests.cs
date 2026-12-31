@@ -33,6 +33,8 @@ internal static partial class RadimNexusTests
         RegisterMemoirEditor(run, screenshots);
         RegisterMemoirFixes(run, screenshots);
         RegisterMemoir030(run, screenshots);
+        RegisterMemoir040(run, screenshots);
+        BackupLab.RegisterMemoirMedia(run);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------
@@ -81,7 +83,7 @@ internal static partial class RadimNexusTests
         foreach (var (content, expected) in new (string, string)[]
         {
             ("{ broken", "poškozený"),
-            ("{\"schema\":3,\"notebooks\":[]}", "novější formát"),
+            ("{\"schema\":4,\"notebooks\":[]}", "novější formát"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"A\",\"pages\":[]}]}", "poškozený"),
             ("{\"schema\":1,\"notebooks\":[{\"id\":\"" + Guid.NewGuid() + "\",\"name\":\"A\",\"pages\":[{\"id\":\"" + Guid.NewGuid() +
                 "\",\"title\":\"P\",\"modified\":\"2026-12-14T10:00:00+01:00\",\"notes\":[{\"id\":\"" + Guid.NewGuid() +

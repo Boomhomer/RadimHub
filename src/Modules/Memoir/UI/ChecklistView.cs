@@ -50,6 +50,7 @@ internal sealed class ChecklistView : Panel
         _box.TextChanged += (_, _) => Typed();
         _box.KeyDown += BoxKeyDown;
         _box.Leave += (_, _) => EndEdit(refocus: false);
+        _box.TooLong += () => Refused?.Invoke($"Do položky se vejde nejvýš {MemoirDocument.MaxItemText} znaků. Delší text patří do textové poznámky.");
         _settle.Tick += (_, _) => { if (_pressed < 0 || (MouseButtons & MouseButtons.Left) == 0) Settle(); }; // never under a pressed button
         ToolStripMenuItem Item(string name, string text, string keys, Action run) => new(text, null, (_, _) => run()) { Name = name, ShortcutKeyDisplayString = keys };
         _menu.Items.AddRange([Item("ChecklistUp", "Posunout nahoru", "Alt+↑", () => Shift(_row, _row - 1)), Item("ChecklistDown", "Posunout dolů", "Alt+↓", () => Shift(_row, _row + 1)),
@@ -69,6 +70,8 @@ internal sealed class ChecklistView : Panel
     /// left empty was dropped, which is no step of the history.
     /// </summary>
     public event Action<List<MemoirItem>?, Guid?>? Edited;
+    /// <summary>A paste could not be used; the text says why.</summary>
+    public event Action<string>? Refused;
     /// <summary>The rows need another height.</summary>
     public event Action? HeightChanged;
     /// <summary>The keyboard moved to this part of the view.</summary>
@@ -646,8 +649,13 @@ internal sealed class ChecklistView : Panel
     }
 
     /// <summary>The text box of one item: one paragraph only, and the wheel belongs to the list or the page.</summary>
-    private sealed class ItemBox : TextBox
+    internal sealed class ItemBox : TextBox
     {
+        /// <summary>Takes a paste that is more than one text.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<bool>? Pasting { get; set; }
+        /// <summary>A paste would not fit; nothing was inserted.</summary>
+        public event Action? TooLong;
         [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
         // The text stands exactly where the painted row has it.
@@ -655,12 +663,20 @@ internal sealed class ChecklistView : Panel
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Align(); }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Align(); }
 
+        /// <summary>Writes over the selection. MaxLength limits only the keyboard, and a longer text could not be saved.</summary>
+        public void Insert(string text)
+        {
+            if (TextLength - SelectionLength + text.Length > MaxLength) TooLong?.Invoke();
+            else Paste(text);
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == 0x20A && Parent is { } list) { m.Result = SendMessage(list.Handle, m.Msg, m.WParam, m.LParam); return; }
             if (m.Msg == 0x302) // WM_PASTE
             {
-                if (!ReadOnly && Clipboard.ContainsText()) Paste(string.Join(' ', Clipboard.GetText().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
+                if (Pasting?.Invoke() == true) return;
+                if (!ReadOnly && Clipboard.ContainsText()) Insert(string.Join(' ', Clipboard.GetText().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
                 return;
             }
             base.WndProc(ref m);

@@ -120,6 +120,11 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         block.Changed += changed => _session.Changed(_session.Document.Locate(changed.Note)?.Page, this);
         block.MenuButton.Click += (_, _) => { _menuNote = block; _menu.Show(block.MenuButton, new Point(0, block.MenuButton.Height)); };
         block.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) { _menuNote = block; _menu.Show(block, e.Location); } };
+        block.PictureOpened += OpenNote;
+        block.FaceMenu += (_, at) => { _menuNote = block; _menu.Show((Control?)block.Table ?? block.Face!, at); };
+        if (block.Table is { } table) table.Refused += Tell;
+        if (block.List is { } list) list.Refused += Tell;
+        block.RowOpened += opened => _ = NoteOpener.OpenAsync(_session, opened.Note, Tell);
         block.MouseDoubleClick += (_, e) => { if (e.Y < Px(NoteBlock.Header)) OpenNote(block); };
         _tips.SetToolTip(block.MenuButton, "Otevřít v Memoiru nebo odepnout z Domů");
         _blocks.Add(block);
@@ -151,6 +156,16 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
     {
         bool empty = _blocks.Count == 0;
         _empty.Visible = _openMemoir.Visible = empty;
+    }
+
+    /// <summary>Test seam: receives a message instead of a dialog.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<string>? TellOverride { get; set; }
+
+    private void Tell(string text)
+    {
+        if (TellOverride is { } tell) tell(text);
+        else if (!IsDisposed) MessageBox.Show(FindForm(), text, "Memoir", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void OpenNote(NoteBlock block)
@@ -215,6 +230,9 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         Arrange(Width, apply: true);
     }
 
+    /// <summary>A file or a link needs only its row.</summary>
+    private int CardHeight(NoteBlock block) => Px(block.Row is null ? Math.Clamp(block.Note.Height, MinCardHeight, MaxCardHeight) : MemoirDocument.RowHeight);
+
     private int Arrange(int width, bool apply)
     {
         int gap = Px(Gap), y = 0;
@@ -246,9 +264,9 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         int card = Math.Max(1, (width - (columns - 1) * gap) / columns);
         for (int start = 0; start < _blocks.Count; start += columns)
         {
-            int row = _blocks.Skip(start).Take(columns).Max(block => Px(Math.Clamp(block.Note.Height, MinCardHeight, MaxCardHeight)));
+            int row = _blocks.Skip(start).Take(columns).Max(CardHeight);
             for (int column = 0; column < columns && start + column < _blocks.Count; column++)
-                if (apply) _blocks[start + column].SetBounds(column * (card + gap), y, card, row);
+                if (apply) _blocks[start + column].SetBounds(column * (card + gap), y, card, _blocks[start + column].Row is null ? row : CardHeight(_blocks[start + column]));
             y += row + gap;
         }
         return y - gap;
