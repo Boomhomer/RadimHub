@@ -4,7 +4,8 @@ Interní .NET 10 knihovna bez WinForms, Shellu nebo modulových Contracts.
 Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF. Image Converter používá společný
 dávkový engine přes nevizuální adaptér TaskService. D1 připravuje pracovní
 seznam a nastavení; D2 napojuje skutečnou dávku, průběh a reporty.
-API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
+16bitové PNG se při čtení převede na 8 bitů na kanál; s průhlednou barvou (`tRNS`) se odmítne.
+API nezpracovává PDF, animace, HDR ani jinou vyšší bitovou hloubku.
 
 ## Dávky — fáze C
 

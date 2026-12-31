@@ -173,7 +173,7 @@ samostatné statické metody `ImageTransforms`. Rizika a podmínky:
 - HEIC čtení by vyžadovalo HEVC dekodér (libde265) – patentová a licenční otázka; dokument
   [IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md](IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md) řeší LGPL distribuci
   libheif. HEIC je mimo schválenou roadmapu (kandidát K-01).
-- 16bitové a HDR vstupy odmítá engine Q8 záměrně, ne náhodou.
+- 16bitové a HDR vstupy odmítá engine Q8 záměrně, ne náhodou. Výjimka od 31. 12. 2026: 16bitové PNG se převede na 8 bitů.
 - Licence: LGPL nativní knihovny vyžadují doprovod a možnost náhrady knihovny (E1b ověřilo relink libheif);
   podmínky veřejné distribuce zůstávají otevřené (ROADMAP – Technický dluh).
 

@@ -109,7 +109,8 @@ public sealed class ImageAsset
         image.Read(input, settings);
         token.ThrowIfCancellationRequested();
         Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová data podkladu byla načtena s upozorněním na chybu.");
-        Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data podkladu mají vyšší bitovou hloubku.");
+        Validation.Depth(header, image.Depth, "Dekódovaná data podkladu mají vyšší bitovou hloubku.");
+        image.Depth = 8;
         image.AutoOrient(); image.ResetPage(); token.ThrowIfCancellationRequested();
         Size((int)image.Width, (int)image.Height, assetLimits);
         ImageTransforms.NormalizeColors(image, limits); token.ThrowIfCancellationRequested();

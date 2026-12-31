@@ -118,7 +118,7 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 | --- | --- | --- |
 | Beko | Galerie nalezena, obrázky odmítnuté (HTTP 403) | Obrázky se žádají s veřejnými hlavičkami prohlížeče. Ověřeno druhou zkouškou, Beko zůstává v 0.1.0. |
 | Liebherr | Dva originály nad 64 MB | Místo příliš velkého originálu se stáhne menší verze. Ověřeno, 12 z 12. |
-| Teka | Jeden obrázek s více než 8 bity | Nepomohlo, menší verze má také 16 bitů. Vyřešit to může jen podpora 16bitových PNG ve společném ImageProcessing, o té rozhodne Radim. |
+| Teka | Jeden obrázek s více než 8 bity | Nepomohlo, menší verze má také 16 bitů. Radim 31. 12. 2026 schválil podporu 16bitových PNG ve společném ImageProcessing, výstup zůstává 8bitový. Se skutečným obrázkem neověřeno. |
 | Samsung | Jedna zkušební adresa už vede na seznam | I nová adresa vede na výpis. Harvester teď napíše, že produkt už na webu není. Adresa je ze zkoušky vyřazená. |
 
 **Druhá zkouška na Windows (326f92f):** pravidla 25 z 26, celý postup 29 z 32 produktů, EPREL 3 ze 3. Nestáhl se Samsung (vyřazený produkt), jeden obrázek Teka a Miele (HTTP 403, plánované až na 0.2.0). Testy 28 z 28 a ImageDownloading 8 z 8. Automatická detekce našla u obou produktů Philco správné obrázky, ale skoro každý dvakrát, malý a velký. Proto se u detekce po stažení porovnají samotné obrázky, ze dvou velikostí stejného záběru zůstane větší a čísla souborů navazují. Různé záběry stejné velikosti se nikdy nespojí.
