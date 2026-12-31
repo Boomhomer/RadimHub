@@ -183,6 +183,8 @@ dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska arti
 - Sloučení i vydání schválil Radim 31. 12. 2026. Vydává se Harvester 0.1.0, Shell 1.3.0 a `RadimHub.ImageProcessing` 0.5.0. Verze Synapse se opravou z § 8 nemění.
 - Licence AngleSharp 1.11.4 (MIT) je u `Harvester.Core` v `ThirdPartyNotices/AngleSharp` a kopíruje se do sestavení.
 - S novými verzemi se Release sestavil bez varování a prošly `--harvester` 10 z 10, Harvester.Tests 32 z 32, `--settings-modernization` 9 z 9 (changelogy a stránka O aplikaci), `--radimnexus` 51 z 51, ImageProcessing 180 z 180 a `--settings-xml-export` 12 z 12.
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 31. 12. 2026 sestavením z `main` (b0e54f9), všech 573 souborů je podle SHA-256 shodných s publikovaným výstupem a licence AngleSharp je mezi nimi. Izolované sestavení stejného kódu se spustilo nad prázdnými daty, Harvester hlásí 0.1.0 a Shell 1.3.0. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+- Kandidát v `artifacts/candidates/harvester` je smazaný, složky obou zkoušek webů zůstaly.
 
 **Plná regrese** proběhla jednou na afc1b6b, Release, Windows při 100 %, 285 sad, šest najednou na skrytých plochách. Rozsah je stejný jako u [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md#10-vydání-020-30-12-2026), navíc sady Harvesteru. Našla **jedno nové selhání**: `--settings-xml-export` 11/1, neurčená nastavení stahování v záloze Synapse. Po opravě prošlo 12 z 12 i ostatní sady `--settings-xml-*`, kromě známého selhání v `--settings-xml-lifecycle`.
 
