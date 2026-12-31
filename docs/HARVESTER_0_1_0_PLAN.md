@@ -110,7 +110,7 @@ Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 ## 8. Stav předání
 
-Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloha jsou naprogramované. Obě zkoušky webů na Windows proběhly, čeká se na posouzení vzhledu okna.
+Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloha jsou naprogramované. Obě zkoušky webů na Windows proběhly a Radim schválil vzhled okna i kontroly webů. Čeká se na kontrolu na Windows.
 
 **První zkouška na Windows (7e88282):** pravidla našla 25 z 26 galerií, EPREL stáhl 3 ze 3 štítků i infolistů, zkontrolované obrázky patřily ke správným produktům. Testy 15 z 15 a ImageDownloading 8 z 8. Nedostatky a jejich opravy:
 
@@ -150,4 +150,4 @@ dotnet run --project tests/RadimHub.Harvester.Tests -c Release
 dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska-2
 ```
 
-**Další krok:** Radim posoudí vzhled podle snímků. Potom kontrola okna na Windows a samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.
+**Další krok:** kontrola okna na Windows, potom samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.
