@@ -140,4 +140,5 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
   - `RadimHub.Tests -- --settings-modernization`: 9 z 9 PASS (changelogy a stránka O aplikaci, ověřeno i po úpravě dokumentace)
   - `RadimHub.Tests -- --radimnexus`: 51 z 51 PASS
   - `RadimHub.Tests -- --settings-xml-export`: 12 z 12 PASS
+- **Sestavení k vydání:** `artifacts/current` nahrazeno 31. 12. 2026 sestavením z `main` (`64d114c`), všech 573 souborů je podle SHA-256 shodných s publikovaným výstupem (`RadimHub.Harvester` `0.2.0`, `RadimHub.Shell` `1.3.0`) a licence AngleSharp je mezi nimi. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a po otevření modulu hlásí `Aktivní modul Harvester, verze 0.2.0` (ostrý profil zůstal beze změny). Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
 - **Neověřeno / omezení:** plošná regrese nesouvisejících modulů nebyla spuštěna (podle `AGENTS.md` `082bf73` a potvrzení Radima); Shopify a Candy (HTTP 429) ani Elica (vyžaduje skutečný prohlížeč, řeší [plán 0.2.1](HARVESTER_0_2_1_PLAN.md)) nejsou ve 0.2.0 ověřené; přepnutí měřítka mezi více monitory zůstává neověřené jako v 0.1.0.
