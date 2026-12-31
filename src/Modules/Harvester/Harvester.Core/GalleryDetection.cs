@@ -39,13 +39,18 @@ public static class GalleryDetection
             { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Magento", Magento), ("PrestaShop", PrestaShop) })
             if (read(page, document) is { Count: > 0 } images) return new(name, images);
 
-        var described = Html.ProductImages(page, html, uri => Addresses.Clean(uri));
+        IReadOnlyList<string> described = Html.ProductImages(page, html, uri => Addresses.Clean(uri));
+        described = described.DistinctBy(address => ShownGallery.Identity(new(address))).ToList();
         var linked = Linked(page, document);
-        if (linked.Count > described.Count) return new("galerie na stránce", linked);
+        var main = described.Append(document.QuerySelector("meta[property='og:image']")?.GetAttribute("content"));
+        var shown = ShownGallery.Read(page, document, main.Select(address => Addresses.Resolve(page, address)).OfType<Uri>().ToArray());
+        var best = shown.Count > linked.Count ? shown : linked;
+        bool reduced = described.Any(address => ShownGallery.Size(new(address)) != null);
+        if (best.Count > described.Count || reduced && best.Count > 1 && best.Count == described.Count) return new("galerie na stránce", best);
         if (described.Count > 0) return new("údaje o produktu", described);
         return Addresses.Resolve(page, document.QuerySelector("meta[property='og:type'][content='product' i]") == null ? null :
-            document.QuerySelector("meta[property='og:image']")?.GetAttribute("content")) is { } main
-            ? new("jen hlavní obrázek", [Addresses.Clean(main)]) : DetectedGallery.None;
+            document.QuerySelector("meta[property='og:image']")?.GetAttribute("content")) is { } only
+            ? new("jen hlavní obrázek", [Addresses.Clean(only)]) : DetectedGallery.None;
     }
 
     private static List<string> Shoptet(Uri page, IHtmlDocument document)
@@ -91,8 +96,7 @@ public static class GalleryDetection
             for (var node = (IElement?)link; node != null && !other; node = node.ParentElement)
             {
                 string mark = node.ClassName + " " + node.Id;
-                other = node.LocalName is "header" or "footer" or "nav" ||
-                    Regex.IsMatch(mark, "related|recommend|similar|upsell|cross-?sell|review|accessor|podobn|souvisej", RegexOptions.IgnoreCase);
+                other = Elsewhere(node, mark);
                 if (node != link && Regex.IsMatch(mark, "gallery|galerie|product-?(?:image|photo|media)|carousel|slider|swiper", RegexOptions.IgnoreCase)) gallery = node;
             }
             object? key = link.GetAttribute("data-fancybox") ?? link.GetAttribute("data-lightbox") ?? link.GetAttribute("data-gallery") ?? (object?)gallery;
@@ -103,6 +107,10 @@ public static class GalleryDetection
         }
         return groups.Select(group => group.Images).MaxBy(images => images.Count) ?? [];
     }
+
+    /// <summary>Parts of a page whose pictures do not belong to the product.</summary>
+    internal static bool Elsewhere(IElement node, string mark) => node.LocalName is "header" or "footer" or "nav" ||
+        Regex.IsMatch(mark, "related|recommend|similar|upsell|cross-?sell|review|accessor|podobn|souvisej", RegexOptions.IgnoreCase);
 
     private static List<string> Collect(Uri page, IEnumerable<string?> values)
     {

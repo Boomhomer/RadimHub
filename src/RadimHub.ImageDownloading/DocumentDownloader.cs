@@ -6,7 +6,7 @@ namespace RadimHub.ImageDownloading;
 public sealed record DocumentRequest(string Url, long MaxBytes = 16L << 20)
 {
     public string? Accept { get; init; }
-    /// <summary>Extra headers of a public page request. Cookies and authorization are not supported.</summary>
+    /// <summary>Extra headers of a public page request. Cookies and authorization are refused.</summary>
     public IReadOnlyDictionary<string, string>? Headers { get; init; }
 }
 
@@ -78,11 +78,7 @@ public sealed class DocumentDownloader : IDisposable
         void Prepare(HttpRequestMessage message)
         {
             if (request.Accept != null) message.Headers.TryAddWithoutValidation("Accept", request.Accept);
-            foreach (var (name, value) in request.Headers ?? new Dictionary<string, string>())
-            {
-                message.Headers.Remove(name);
-                message.Headers.TryAddWithoutValidation(name, value);
-            }
+            DownloadNetwork.Apply(message, request.Headers);
         }
     }
 

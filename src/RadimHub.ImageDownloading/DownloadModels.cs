@@ -21,6 +21,8 @@ public sealed record ImageDownloadRequest(string Id, string Url, ImageIdentifier
 {
     public string? OutputGroup { get; init; }
     public bool? GroupIncludesMain { get; init; }
+    /// <summary>Extra headers of a public picture request. Cookies and authorization are refused.</summary>
+    public IReadOnlyDictionary<string, string>? Headers { get; init; }
 }
 
 public sealed record DownloadLimits(long MaxImageBytes = 32L << 20, int MaxRequests = 10_000,

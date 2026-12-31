@@ -349,7 +349,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                 {
                     Interlocked.Add(ref _activity, delta);
                     if (delta > 0) Interlocked.Increment(ref _http);
-                }, token).ConfigureAwait(false);
+                }, token, message => DownloadNetwork.Apply(message, job.Items[0].Request.Headers)).ConfigureAwait(false);
             Interlocked.Add(ref _acquisitionTicks, stage.Elapsed.Ticks);
             stage.Restart();
             foreach (var item in job.Items) Report(item, DownloadState.Validating, outcome.Transfer.Value.Bytes);

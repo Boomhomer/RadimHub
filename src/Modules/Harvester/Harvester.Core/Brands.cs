@@ -240,6 +240,8 @@ internal static class Haier
 
 internal static class Liebherr
 {
+    internal static string? Smaller(string address) => address.EndsWith("/original/", StringComparison.Ordinal) ? address[..^"original/".Length] + "web/" : null;
+
     internal static bool IsProduct(Uri page) => page.On("liebherr.com") && page.Path(@"/[a-z]{2}-[a-z]{2}/p/[^/]+-\d+/?");
 
     internal static IReadOnlyList<string> Read(Uri page, string html)
@@ -328,6 +330,8 @@ internal static class Lord
 
 internal static class Teka
 {
+    internal static string? Smaller(string address) => address.Contains("_SZ2.", StringComparison.Ordinal) ? address.Replace("_SZ2.", "_SZ1.", StringComparison.Ordinal) : null;
+
     internal static bool IsProduct(Uri page) => page.On("teka.com") && page.Path(@"/cs-cz/produkt/[^/]+_\d+/?");
 
     internal static IReadOnlyList<string> Read(Uri page, string html)
@@ -362,6 +366,12 @@ internal static class Beko
         ["Accept"] = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         ["Sec-Fetch-Dest"] = "document", ["Sec-Fetch-Mode"] = "navigate", ["Sec-Fetch-Site"] = "none", ["Sec-Fetch-User"] = "?1",
         ["Upgrade-Insecure-Requests"] = "1"
+    };
+    // Without these the picture server answers HTTP 403.
+    internal static readonly IReadOnlyDictionary<string, string> ImageHeaders = new Dictionary<string, string>
+    {
+        ["Accept"] = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8", ["Referer"] = "https://www.beko.com/",
+        ["Sec-Fetch-Dest"] = "image", ["Sec-Fetch-Mode"] = "no-cors", ["Sec-Fetch-Site"] = "same-origin"
     };
 
     internal static bool IsProduct(Uri page) => page.On("beko.com") && page.Parts() is { Length: >= 3 } parts &&

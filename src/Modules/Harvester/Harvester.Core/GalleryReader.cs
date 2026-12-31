@@ -6,6 +6,8 @@ namespace RadimHub.Harvester;
 public sealed record GalleryResult(string? Site, string Method, IReadOnlyList<string> Images, string? Error)
 {
     public bool Succeeded => Images.Count > 0;
+    /// <summary>Found by the automatic detection, so the pictures should be checked.</summary>
+    public bool Detected { get; init; }
 }
 
 /// <summary>Loads a product page and returns the addresses of its pictures in gallery order.</summary>
@@ -40,13 +42,16 @@ public sealed class GalleryReader(DocumentDownloader downloader)
     public async Task<GalleryResult> DetectAsync(Uri page, CancellationToken cancellation = default)
     {
         var (address, html, error) = await LoadAsync(page, null, cancellation).ConfigureAwait(false);
+        if (error == Picture) return new(null, "obrázek", [page.AbsoluteUri.Split('#')[0]], null);
         if (html == null) return new(null, "", [], "Stránka: " + error);
         var found = DetectedGallery.None;
         if (GalleryDetection.DataAddress(address, html) is { } data)
             await DataAsync(data, root => (found = GalleryDetection.FromData(address, root)).Images, cancellation).ConfigureAwait(false);
         if (found.Images.Count == 0) found = GalleryDetection.FromPage(address, html);
-        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : "Galerie se na stránce nenašla");
+        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : "Galerie se na stránce nenašla") { Detected = true };
     }
+
+    private const string Picture = "obrázek";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
     {
@@ -63,6 +68,7 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         string address = new UriBuilder(page) { Fragment = "", Scheme = "https", Port = page.IsDefaultPort ? -1 : page.Port }.Uri.AbsoluteUri;
         var result = await downloader.DownloadAsync(new(address) { Accept = "text/html,application/xhtml+xml,*/*;q=0.8", Headers = headers }, cancellation).ConfigureAwait(false);
         if (!result.Succeeded) return (page, null, result.Diagnostic);
+        if (result.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) return (page, null, Picture);
         string html = result.Text();
         Loaded?.Invoke(result.Address!, html);
         return (result.Address!, html, null);

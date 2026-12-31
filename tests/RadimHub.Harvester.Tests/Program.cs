@@ -16,7 +16,12 @@ internal static partial class Program
             ("LG: velké obrázky", LgPage), ("Whirlpool a Indesit: originály bez doporučených", ThronPages), ("Gorenje: stránka, potom data", GorenjeBoth),
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
-            ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading)
+            ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
+            ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
+            ("Vložení: prostý text, uvozovky, bez záhlaví", PasteText), ("Seznam: spojení řádků a různá čísla EPREL", Merge), ("Kontrola: stavy a nepodporované weby", Checks),
+            ("Seznam: kopie se dá znovu vložit", CopyBack), ("Stažení: názvy podle tabulky při různé rychlosti", RunNames), ("Stažení: neúspěšný první odkaz a důvody", RunFirstFails),
+            ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected),
+            ("Stažení: zrušení", RunCanceled)
         })
         {
             try { await test(); Console.WriteLine("PASS " + name); }

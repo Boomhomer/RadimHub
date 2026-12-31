@@ -13,6 +13,10 @@ public sealed record SiteRule(string Name, Func<Uri, bool> IsProduct, Func<Uri, 
     internal Func<Uri, JsonElement, IReadOnlyList<string>>? ReadData { get; init; }
     internal bool DataFirst { get; init; }
     internal IReadOnlyDictionary<string, string>? PageHeaders { get; init; }
+    /// <summary>Headers the picture server of this web requires.</summary>
+    internal IReadOnlyDictionary<string, string>? ImageHeaders { get; init; }
+    /// <summary>Address of the smaller version, used when the original is over the limit or has more than 8 bits per sample.</summary>
+    internal Func<string, string?>? Smaller { get; init; }
 }
 
 public static class Sites
@@ -27,13 +31,13 @@ public static class Sites
         new("Gorenje", Gorenje.IsProduct, Gorenje.Read) { DataAddress = Gorenje.DataAddress, ReadData = Gorenje.ReadData },
         new("Hisense", Hisense.IsProduct, Hisense.Read) { DataAddress = Hisense.DataAddress, ReadData = Hisense.ReadData, DataFirst = true },
         new("Haier / Hoover", Haier.IsProduct, Haier.Read),
-        new("Liebherr", Liebherr.IsProduct, Liebherr.Read),
+        new("Liebherr", Liebherr.IsProduct, Liebherr.Read) { Smaller = Liebherr.Smaller },
         new("Amica", Amica.IsProduct, Amica.Read),
         new("Mora", Mora.IsProduct, Mora.Read),
         new("Lord", Lord.IsProduct, Lord.Read),
-        new("Teka", Teka.IsProduct, Teka.Read),
+        new("Teka", Teka.IsProduct, Teka.Read) { Smaller = Teka.Smaller },
         new("ETA", Eta.IsProduct, Eta.Read),
-        new("Beko", Beko.IsProduct, Beko.Read) { Address = Beko.Address, PageHeaders = Beko.Headers },
+        new("Beko", Beko.IsProduct, Beko.Read) { Address = Beko.Address, PageHeaders = Beko.Headers, ImageHeaders = Beko.ImageHeaders },
     ];
 
     public static SiteRule? Find(Uri page) => page.IsAbsoluteUri && page.Scheme is "http" or "https" ?

@@ -110,24 +110,34 @@ Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 ## 8. Stav předání
 
-**Blok 1, 31. 12. 2026, větev `claude/project-thread-v5diqh`:** kód je hotový, čeká na zkoušku se skutečnými weby na Windows.
+Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 a 2 jsou naprogramované, čeká se na druhou zkoušku na Windows.
 
-- `src/Modules/Harvester/Harvester.Core`: pravidla 16 značek a Beko, adresy EPREL, čtení stránek. Jádro je zvlášť od okna, aby šlo testovat samostatně.
-- `DocumentDownloader` v ImageDownloading: stažení stránky, JSON a PDF do paměti se stejnou ochranou adres, opakováním a limity jako u obrázků. Volitelná hlavička prohlížeče; bez jejího nastavení se pro Prism a Synapse nic nemění.
-- **Automatická detekce galerie** na Radimovo přání ze 31. 12. 2026 jen na zkoušku: Shoptet, Shopify, WooCommerce, Magento, PrestaShop, údaje o produktu pro vyhledávače a galerie s odkazy na velké obrázky. O zařazení do 0.1.0 rozhodne Radim podle výsledku.
-- Proti FileDownloadu navíc: novější adresy Mora (`/vtz-523-mx/`) a starší adresy Haier a Hoover.
+**První zkouška na Windows (7e88282):** pravidla našla 25 z 26 galerií, EPREL stáhl 3 ze 3 štítků i infolistů, zkontrolované obrázky patřily ke správným produktům. Testy 15 z 15 a ImageDownloading 8 z 8. Nedostatky a jejich opravy:
 
-**Ověřeno:** `RadimHub.Harvester.Tests` 15 z 15 (Linux i Wine). Porovnání s pravidly FileDownloadu na vstupech z jeho testů: 1028 případů stejných, 3 rozdíly. Dva jsou záměrně vynechaný italský web Hisense, jeden nastává jen u adresy, která není stránkou produktu. Mora v tomto porovnání nemá galerii, ověřují ji jen vlastní testy.
+| Web | Co se stalo | Oprava, zatím neověřená skutečným webem |
+| --- | --- | --- |
+| Beko | Galerie nalezena, obrázky odmítnuté (HTTP 403) | Obrázky se žádají s veřejnými hlavičkami prohlížeče. Když to nepomůže, Beko se přesune do 0.2.0. |
+| Liebherr | Dva originály nad 64 MB | Místo příliš velkého originálu se stáhne menší verze |
+| Teka | Jeden obrázek s více než 8 bity | Stáhne se běžná verze téhož obrázku |
+| Samsung | Jedna zkušební adresa už vede na seznam | Vyměněná zkušební adresa, pravidlo se neměnilo |
 
-**Neověřeno:** skutečné weby a EPREL, ukládání a převod obrázků. Testy ImageDownloading, které ukládají soubory, ve Wine selhávají stejně i na `main`, proto se spustí na Windows.
+**Automatická detekce:** nově čte i obrázky zobrazené v galerii, každý jednou a v největší nabízené velikosti, bez souvisejících produktů. Na 10 uložených stránkách, kde předtím selhávala, našla celou galerii u 9; u Liebherru 10 z 12 obrázků. U LG vrátí navíc zmenšené náhledy a u některých webů menší velikost než pravidlo, proto pravidla značek zůstávají. Výsledek je v seznamu označený „nalezeno automaticky, zkontroluj“. O zařazení do 0.1.0 rozhodne Radim.
 
-**Známé omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx, to je dnešní limit ImageDownloading. Při vydání je potřeba přibalit licenci AngleSharp.
+**Blok 2:** vložená tabulka z Excelu včetně skrytých odkazů, spojení řádků, různá čísla EPREL, kontrola, kopie řádků, stažení tří produktů najednou, názvy podle tabulky, důvody chyb, zrušení. Vše je v `src/Modules/Harvester/Harvester.Core`.
 
-**Zkouška na Windows** z kořene repozitáře:
+**Společné části:** `DocumentDownloader` pro stránky, JSON a PDF a nové volitelné hlavičky obrázku. Přihlašovací hlavičky a cookies se odmítnou. Prism a Synapse hlavičky nepoužívají, jejich chování se nemění.
+
+**Ověřeno:** `RadimHub.Harvester.Tests` 28 z 28 na Linuxu. Porovnání pravidel s FileDownloadem: 1028 případů stejných, 3 neškodné rozdíly.
+
+**Neověřeno:** opravy se skutečnými weby, ukládání celého seznamu na Windows, ImageDownloading po přidání hlaviček.
+
+**Známá omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
+
+**Zkouška na Windows** z kořene repozitáře, složka zkoušky musí být prázdná:
 
 ```
 dotnet run --project tests/RadimHub.Harvester.Tests -c Release
-dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska
+dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska-2
 ```
 
-**Další krok:** podle `zprava.md` opravit nebo přesunout značky a potom blok 2.
+**Další krok:** blok 3, okno podle rozvržení B, potom snímky k posouzení.

@@ -67,6 +67,20 @@ internal sealed class DownloadNetwork : IDisposable
         return uri;
     }
 
+    /// <summary>Copies public request headers. Credentials never pass through this library.</summary>
+    internal static void Apply(HttpRequestMessage message, IReadOnlyDictionary<string, string>? headers)
+    {
+        if (headers == null) return;
+        foreach (var (name, value) in headers)
+        {
+            if (Private(name)) throw new DownloadFailure(Failure.Url, "HeaderPolicy");
+            message.Headers.Remove(name);
+            message.Headers.TryAddWithoutValidation(name, value);
+        }
+    }
+
+    private static bool Private(string name) => name.Trim().ToLowerInvariant() is "cookie" or "authorization" or "proxy-authorization" or "host";
+
     internal static string Display(Uri? uri) => uri == null ? "[unavailable]" : uri.GetLeftPart(UriPartial.Authority);
 
     private static readonly IPNetwork[] Restricted = new[]
