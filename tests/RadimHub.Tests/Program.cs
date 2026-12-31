@@ -327,6 +327,7 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             SingularityTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args.Contains("--harvester-browser")) HarvesterBrowserTests.Register(Run);
         else if (args.Contains("--harvester"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

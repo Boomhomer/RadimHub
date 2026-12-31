@@ -14,6 +14,8 @@ public sealed record LinkResult(string Link, int Saved, int Found, bool Detected
 {
     /// <summary>Brand or shop platform the pictures come from.</summary>
     public string? Source { get; init; }
+    /// <summary>The page was opened in the browser.</summary>
+    public bool Browser { get; init; }
 }
 
 public sealed record ProductResult(string Code, ProductState State, string Text, IReadOnlyList<LinkResult> Links, bool MainMissing)
@@ -37,8 +39,9 @@ public sealed partial class Harvest
     private readonly GalleryReader _galleries;
     private readonly SavePictures _save;
 
-    public Harvest(DocumentDownloader documents) : this(documents, SaveAsync) { }
-    internal Harvest(DocumentDownloader documents, SavePictures save) => (_documents, _galleries, _save) = (documents, new(documents), save);
+    /// <summary>The browser is used only for webs that refuse the ordinary request or draw the gallery by a script.</summary>
+    public Harvest(DocumentDownloader documents, IPageBrowser? browser = null) : this(documents, SaveAsync, browser) { }
+    internal Harvest(DocumentDownloader documents, SavePictures save, IPageBrowser? browser = null) => (_documents, _galleries, _save) = (documents, new(documents, browser), save);
 
     /// <summary>The same folders as FileDownload: month, day and time.</summary>
     public static string Folder(string root, DateTime now) => Path.Combine(root, now.ToString("yyyy_MM", CultureInfo.InvariantCulture),
@@ -107,7 +110,7 @@ public sealed partial class Harvest
                     copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), token);
                     next -= copies;
                 }
-                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source });
+                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source, Browser = gallery.Browser });
                 token.ThrowIfCancellationRequested();
             }
             if (product.Eprel is { } number)
@@ -142,7 +145,7 @@ public sealed partial class Harvest
         var state = canceled ? ProductState.Canceled : bad.Count == 0 ? ProductState.Done : good.Count == 0 ? ProductState.Failed : ProductState.Partial;
         if (canceled) bad = ["Zrušeno"];
         var sources = links.Where(link => link.Saved > 0).Select(link => link.Source).OfType<string>().Distinct().ToArray();
-        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
+        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (links.Any(link => link.Browser && link.Saved > 0) ? " · přes prohlížeč" : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
         return new(product.Code, state, text, links, mainMissing) { Label = label, Sheet = sheet };
     }
 
@@ -180,13 +183,17 @@ public sealed partial class Harvest
         return "";
     }
 
+    public const string BrowserMissing = "BrowserUnavailable", BrowserFailed = "BrowserFailed";
+
     /// <summary>Technical reason in words the user understands. The original text stays when there is no better one.</summary>
     internal static string? Reason(string? diagnostic)
     {
         if (diagnostic == null) return null;
         foreach (var (mark, text) in new[]
         {
-            ("HTTP 404", "stránka nenalezena (HTTP 404)"), ("HTTP 410", "stránka už neexistuje (HTTP 410)"), ("HTTP 403", "web stahování odmítl (HTTP 403)"), ("HTTP 429", "web hlásí příliš mnoho požadavků (HTTP 429)"),
+            ("HTTP 404", "stránka nenalezena (HTTP 404)"), ("HTTP 410", "stránka už neexistuje (HTTP 410)"),
+            (BrowserMissing, "web chce prohlížeč, ale ve Windows chybí WebView2"), (BrowserFailed, "web chce prohlížeč a ten se nepodařilo spustit"),
+            ("Prohlížeč: HTTP", "web odmítl i prohlížeč"), ("HTTP 403", "web stahování odmítl (HTTP 403)"), ("HTTP 429", "web hlásí příliš mnoho požadavků (HTTP 429)"),
             ("HTTP 202", "web chce ověřit prohlížeč (HTTP 202)"), ("HTTP 406", "web stahování odmítl (HTTP 406)"),
             ("HTTP 5", "web má poruchu (" + (Regex.Match(diagnostic, @"HTTP 5\d\d").Value is { Length: > 0 } code ? code : "HTTP 5xx") + ")"),
             ("Timeout", "web neodpověděl včas"), ("NameResolutionError", "web se nepodařilo najít"), ("ConnectionError", "k webu se nejde připojit"),

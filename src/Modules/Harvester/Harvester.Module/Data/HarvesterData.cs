@@ -100,12 +100,14 @@ public sealed class HarvesterServices(string directory, Func<IDisposable>? enter
     private static async Task<HarvestResult> RunAsync(IReadOnlyList<HarvestProduct> products, string folder, IProgress<HarvestProgress> progress, CancellationToken token)
     {
         using var documents = new DocumentDownloader(GalleryReader.Network);
-        return await new Harvest(documents).RunAsync(products, folder, progress, token).ConfigureAwait(false);
+        await using var browser = new WindowsBrowser();
+        return await new Harvest(documents, browser).RunAsync(products, folder, progress, token).ConfigureAwait(false);
     }
 
     private static async Task<IReadOnlyList<SiteCheckResult>> CheckAsync(IReadOnlyDictionary<string, string> samples, IProgress<SiteCheckResult> progress, CancellationToken token)
     {
         using var documents = new DocumentDownloader(GalleryReader.Network);
-        return await new Harvest(documents).CheckSitesAsync(samples, progress, token).ConfigureAwait(false);
+        await using var browser = new WindowsBrowser();
+        return await new Harvest(documents, browser).CheckSitesAsync(samples, progress, token).ConfigureAwait(false);
     }
 }

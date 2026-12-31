@@ -1,5 +1,11 @@
 # Harvester
 
+## 0.2.1 – 2026-12-31
+
+- Vlastní prohlížeč na pozadí (WebView2, součást Windows). Spustí se, jen když web odmítne běžný dotaz nebo když galerii na stránce kreslí až skript. Nově se tak stáhnou třeba Elica, Dyson nebo Shark a Ninja.
+- Prohlížeč má prázdný profil, který se po stažení smaže. K datům Edge ani Chromu se nedostane.
+- U výsledku je poznámka „přes prohlížeč“. Když ve Windows prohlížeč chybí, Harvester to napíše a ostatní weby stáhne dál.
+
 ## 0.2.0 – 2026-12-31
 
 - Nové značky: AEG, Concept, Electrolux, Guzzanti, Kluge, Miele, Philco a Smeg.
