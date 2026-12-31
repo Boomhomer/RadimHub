@@ -223,7 +223,7 @@ internal static class Haier
             if (!node.ClassList.Contains("product-media__image") && !(node.GetAttribute("alt")?.StartsWith(code + " - #", StringComparison.Ordinal) == true &&
                 Ancestors(node).Any(parent => parent.ClassList.Any(name => name.StartsWith("rd-pd-gallery", StringComparison.Ordinal))))) continue;
             if (Addresses.Resolve(page, node.GetAttribute("data-src") is { Length: > 0 } lazy ? lazy : node.GetAttribute("src")) is not { } uri ||
-                !uri.On("haier-europe.com", "hoover-home.com") && uri.IdnHost != "cdn.shopify.com" ||
+                !uri.On("haier-europe.com", "hoover-home.com", "candy-home.com") && uri.IdnHost != "cdn.shopify.com" ||
                 !Regex.IsMatch(uri.AbsolutePath, "/cdn/shop/(?:files|products)/|/s/files/") ||
                 !Regex.IsMatch(uri.AbsolutePath, @"\.(?:jpe?g|png|webp)$", RegexOptions.IgnoreCase)) continue;
             // Without the size the media server returns the full picture.
@@ -393,4 +393,16 @@ internal static class Beko
         }
         return images;
     }
+}
+
+/// <summary>Electrolux and AEG have one web system.</summary>
+internal static class Electrolux
+{
+    // Without Accept the picture server never answers.
+    internal static readonly IReadOnlyDictionary<string, string> ImageHeaders = new Dictionary<string, string>(GalleryReader.OwnName) { ["Accept"] = "image/avif,image/webp,image/*,*/*;q=0.8" };
+
+    internal static bool IsProduct(Uri page) => page.Parts() is { Length: >= 4 } parts && Regex.IsMatch(parts[^1], @"^(?=.*[a-z])(?=.*\d)[a-z0-9-]{5,30}$", RegexOptions.IgnoreCase);
+
+    internal static IReadOnlyList<string> Read(Uri page, string html) => Html.ProductImages(page, html, uri =>
+        uri.On("electrolux.cz", "electrolux.sk", "aeg.cz", "aeg.sk") && uri.Path("/services/eml/transform/WS_(?:PN|ZO2000)/[^/]+/[^/]+", RegexOptions.IgnoreCase) ? Addresses.Clean(uri, query: false) : null);
 }

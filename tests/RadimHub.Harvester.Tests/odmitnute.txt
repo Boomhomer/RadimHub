@@ -1,0 +1,8 @@
+# Weby, které předchozí zkoušky výrobců nenačetly. Spouští se příkazem --odmitnute.
+# Slovo "klid" znamená před každým dotazem 90 sekund bez jiného dotazu, "presmerovani" ukáže, kam vede první obrázek.
+
+## Obchody na Shopify
+Candy | klid https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s
+Roborock | klid https://cz.roborock.com/products/roborock-qrevo-edge-2-flow
+Hyundai | klid https://www.hyundai-electronics.cz/products/radioprijimac-s-dab-hyundai-pr-650-btdab-cerny-hyupr650btdab
+Lamax | klid https://lamax-electronics.com/en/products/lamax-highcomfort-anc

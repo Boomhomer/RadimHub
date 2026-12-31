@@ -10,7 +10,11 @@ namespace RadimHub.Harvester;
 public enum ProductState { Waiting, Downloading, Done, Partial, Failed, Canceled }
 
 /// <summary>What happened to one link: how many pictures were saved and why the rest is missing.</summary>
-public sealed record LinkResult(string Link, int Saved, int Found, bool Detected, string? Error);
+public sealed record LinkResult(string Link, int Saved, int Found, bool Detected, string? Error)
+{
+    /// <summary>Brand or shop platform the pictures come from.</summary>
+    public string? Source { get; init; }
+}
 
 public sealed record ProductResult(string Code, ProductState State, string Text, IReadOnlyList<LinkResult> Links, bool MainMissing)
 {
@@ -85,7 +89,7 @@ public sealed partial class Harvest
                 var site = Sites.Find(page);
                 var pictures = gallery.Images.Where(used.Add).Select(address => (Address: address, Number: next++)).ToArray();
                 if (pictures.Length == 0) { links.Add(new(link, 0, 0, gallery.Detected, null)); continue; }
-                var saved = await _save(pictures.Select(picture => Request(product.Code, picture.Address, picture.Number, site)).ToArray(), folder,
+                var saved = await _save(pictures.Select(picture => Request(product.Code, picture.Address, picture.Number, site, gallery.ImageHeaders)).ToArray(), folder,
                     ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false);
                 var smaller = pictures.Zip(saved).Where(pair => TooBig(pair.Second))
                     .Select(pair => (pair.First.Number, Address: site?.Smaller?.Invoke(pair.First.Address))).Where(pair => pair.Address != null).ToArray();
@@ -103,7 +107,7 @@ public sealed partial class Harvest
                     copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), token);
                     next -= copies;
                 }
-                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null));
+                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source });
                 token.ThrowIfCancellationRequested();
             }
             if (product.Eprel is { } number)
@@ -137,13 +141,14 @@ public sealed partial class Harvest
         if (mainMissing && !canceled) bad.Insert(0, "Chybí hlavní obrázek");
         var state = canceled ? ProductState.Canceled : bad.Count == 0 ? ProductState.Done : good.Count == 0 ? ProductState.Failed : ProductState.Partial;
         if (canceled) bad = ["Zrušeno"];
-        string text = string.Join(", ", good) + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
+        var sources = links.Where(link => link.Saved > 0).Select(link => link.Source).OfType<string>().Distinct().ToArray();
+        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
         return new(product.Code, state, text, links, mainMissing) { Label = label, Sheet = sheet };
     }
 
-    private static ImageDownloadRequest Request(string code, string address, int number, SiteRule? site) =>
+    private static ImageDownloadRequest Request(string code, string address, int number, SiteRule? site, IReadOnlyDictionary<string, string>? headers = null) =>
         new(number.ToString(CultureInfo.InvariantCulture), address, new(Sku: Stem(code)), Role: number == 0 ? ImageRole.Main : ImageRole.Gallery, GalleryOrdinal: number == 0 ? null : number)
-        { Headers = site?.ImageHeaders };
+        { Headers = site?.ImageHeaders ?? headers };
 
     /// <summary>Over the size limit, or in a color depth the conversion cannot read.</summary>
     private static bool TooBig(ImageDownloadResult result) => result.State is DownloadState.LimitExceeded or DownloadState.ConversionError ||
@@ -182,6 +187,7 @@ public sealed partial class Harvest
         foreach (var (mark, text) in new[]
         {
             ("HTTP 404", "stránka nenalezena (HTTP 404)"), ("HTTP 410", "stránka už neexistuje (HTTP 410)"), ("HTTP 403", "web stahování odmítl (HTTP 403)"), ("HTTP 429", "web hlásí příliš mnoho požadavků (HTTP 429)"),
+            ("HTTP 202", "web chce ověřit prohlížeč (HTTP 202)"), ("HTTP 406", "web stahování odmítl (HTTP 406)"),
             ("HTTP 5", "web má poruchu (" + (Regex.Match(diagnostic, @"HTTP 5\d\d").Value is { Length: > 0 } code ? code : "HTTP 5xx") + ")"),
             ("Timeout", "web neodpověděl včas"), ("NameResolutionError", "web se nepodařilo najít"), ("ConnectionError", "k webu se nejde připojit"),
             ("ByteBudget", "obrázek je příliš velký"), ("ContentLengthBudget", "obrázek je příliš velký"), ("UnsupportedBitDepth", "obrázek má nepodporovanou barevnou hloubku"),

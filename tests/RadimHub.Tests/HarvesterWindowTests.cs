@@ -143,7 +143,7 @@ internal static class HarvesterWindowTests
         using var session = new Session(temp.Root);
         var home = All(session.Form).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == HarvesterModule.Id);
-        Check(card.Module is { Name: "Harvester", Version: "0.1.0" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
+        Check(card.Module is { Name: "Harvester", Version: "0.2.0" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Crate && card.VisualProfile.Accent == Color.FromArgb(0xE3, 0xCF, 0x1F) && card.VisualProfile.LightAccent == Color.FromArgb(0x75, 0x69, 0x00), "identity");
         var view = Open(session);
         Check(Primary(view) == "Vložit tabulku" && Named<Label>(view, "HarvesterEmpty").Visible && !Named<FluentButton>(view, "HarvesterStep2").Enabled && !Named<FluentButton>(view, "HarvesterClear").Visible, "empty state");
@@ -322,6 +322,7 @@ internal static class HarvesterWindowTests
             Pump(() => !view.IsRunning, "download");
         }
         using var next = new Session(temp.Root);
+        int all = Harvest.Checked.Count; // three of them do not work here
         foreach (bool dark in new[] { true, false })
         {
             next.Form.SetTheme(dark ? HubTheme.Dark : HubTheme.Light);
@@ -333,12 +334,12 @@ internal static class HarvesterWindowTests
             dialog.Show(next.Form);
             var list = Named<ListView>(dialog, "HarvesterProducts");
             string[] Cells(int row) => [.. list.Items[row].SubItems.Cast<ListViewItem.ListViewSubItem>().Select(item => item.Text)];
-            Pump(() => dialog.DetailText.StartsWith("Zkontrolováno 5 z 16."), "running: " + dialog.DetailText);
+            Pump(() => dialog.DetailText.StartsWith($"Zkontrolováno 5 z {all}."), "running: " + dialog.DetailText);
             Check(runner.Samples!["LG"] == "https://www.lg.com/cz/chladnicky/gbb61/" && runner.Samples["EPREL"] == "1290377", "remembered samples: " + string.Join(' ', runner.Samples));
             Check(Cells(5)[1] == "Kontroluje se" && Named<FluentButton>(dialog, "SiteCheckClose").Text == "Zrušit" && !Named<FluentButton>(dialog, "SiteCheckAgain").Visible, "running state");
             runner.Gate.Set();
             Pump(() => !dialog.IsRunning, "check");
-            Check(dialog.DetailText.StartsWith("V pořádku 13 z 16.") && Cells(3).SequenceEqual(["EPREL", "Funguje", "štítek i infolist se stáhly"]) && Cells(0)[1] == "Chybí ukázka" && Cells(4)[0] == "Bosch / Siemens", dialog.DetailText);
+            Check(dialog.DetailText.StartsWith($"V pořádku {all - 3} z {all}.") && Cells(3).SequenceEqual(["EPREL", "Funguje", "štítek i infolist se stáhly"]) && Cells(0)[1] == "Chybí ukázka" && Cells(4)[0] == "Bosch / Siemens", dialog.DetailText);
             list.SelectedIndices.Add(2);
             Application.DoEvents();
             Check(dialog.DetailText.StartsWith("Podpora webu potřebuje upravit."), dialog.DetailText);
@@ -353,7 +354,7 @@ internal static class HarvesterWindowTests
             }
             runner.Gate.Reset();
             Named<FluentButton>(dialog, "SiteCheckAgain").PerformClick();
-            Pump(() => dialog.DetailText.Contains("5 z 16") || Cells(4)[1] == "Funguje", "again");
+            Pump(() => dialog.DetailText.Contains($"5 z {all}") || Cells(4)[1] == "Funguje", "again");
             dialog.Close();
             Pump(() => runner.Canceled, "closing did not cancel the check");
         }

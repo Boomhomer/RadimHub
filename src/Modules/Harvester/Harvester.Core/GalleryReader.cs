@@ -8,6 +8,10 @@ public sealed record GalleryResult(string? Site, string Method, IReadOnlyList<st
     public bool Succeeded => Images.Count > 0;
     /// <summary>Found by the automatic detection, so the pictures should be checked.</summary>
     public bool Detected { get; init; }
+    /// <summary>Brand or shop platform the gallery comes from, shown with the result.</summary>
+    public string? Source { get => field ?? Site; init; }
+    /// <summary>Headers that opened the page, needed for its pictures too.</summary>
+    internal IReadOnlyDictionary<string, string>? ImageHeaders { get; init; }
 }
 
 /// <summary>Loads a product page and returns the addresses of its pictures in gallery order.</summary>
@@ -19,6 +23,9 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
         AcceptLanguage = "cs-CZ,cs;q=0.9,en;q=0.8"
     };
+
+    /// <summary>The program under its own name. Some webs refuse a browser that does not behave like one, but answer an honest program.</summary>
+    public static IReadOnlyDictionary<string, string> OwnName { get; } = new Dictionary<string, string> { ["User-Agent"] = "RadimHub-Harvester/0.2" };
 
     /// <summary>Called with every loaded page, for the trial that keeps the pages it could not read.</summary>
     internal Action<Uri, string>? Loaded { get; init; }
@@ -41,18 +48,24 @@ public sealed class GalleryReader(DocumentDownloader downloader)
     /// <summary>Automatic detection for a web without a rule.</summary>
     public async Task<GalleryResult> DetectAsync(Uri page, CancellationToken cancellation = default)
     {
+        IReadOnlyDictionary<string, string>? headers = null;
         var (address, html, error) = await LoadAsync(page, null, cancellation).ConfigureAwait(false);
-        if (error == Picture) return new(null, "obrázek", [page.AbsoluteUri.Split('#')[0]], null);
+        if (error is "HTTP 403" or "HTTP 406")
+        {
+            var again = await LoadAsync(page, OwnName, cancellation).ConfigureAwait(false);
+            if (again.Html != null || again.Error == Picture) ((address, html, error), headers) = (again, OwnName);
+        }
+        if (error == Picture) return new(null, "obrázek", [page.AbsoluteUri.Split('#')[0]], null) { ImageHeaders = headers };
         if (html == null) return new(null, "", [], "Stránka: " + error);
         var found = DetectedGallery.None;
         if (GalleryDetection.DataAddress(address, html) is { } data)
             await DataAsync(data, root => (found = GalleryDetection.FromData(address, root)).Images, cancellation).ConfigureAwait(false);
         if (found.Images.Count == 0) found = GalleryDetection.FromPage(address, html);
-        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : "Galerie se na stránce nenašla") { Detected = true };
+        return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : NotFoundHere) { Detected = !found.Verified, Source = found.Platform, ImageHeaders = headers };
     }
 
     private const string Picture = "obrázek";
-    internal const string NotFound = "galerie se nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
+    internal const string NotFound = "galerie se nenašla", NotFoundHere = "Galerie se na stránce nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
     {

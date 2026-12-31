@@ -1,6 +1,6 @@
 # Harvester 0.2.0 až 0.4.0 – výrobci a platformy
 
-**Stav:** návrh z 31. 12. 2026, čeká na schválení rozsahu 0.2.0. Nic z něj není naprogramované. Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Stav:** rozsah a testy 0.2.0 schválil Radim 31. 12. 2026. Kód je hotový a zkontrolovaný na Windows, čeká na ověření opravy obrázků Electroluxu a AEG a na samostatný souhlas se sloučením a vydáním. Verze 0.3.0 a 0.4.0 se schválí samostatně.
 **Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
 
 ## 1. Cíl
@@ -94,3 +94,35 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 - každá značka velké bílé z § 3 buď funguje, nebo Harvester jasně napíše důvod,
 - značky z 0.1.0 dávají stejné výsledky jako dosud,
 - přehled ze zkoušky určí obsah 0.3.0 a 0.4.0.
+
+## 8. Stav prací (31. 12. 2026)
+
+**První zkouška:** galerie se našla u 58 ze 115 stránek, 37 webů odmítlo. **Druhá zkouška:** 68 ze 78, k tomu krátká zkouška 19 odmítnutých webů. Pravidla níže jsou ověřená na stránkách uložených při obou zkouškách.
+
+| Část | Stav |
+| --- | --- |
+| Shoptet, WooCommerce, Upgates, PrestaShop | ověřené platformy, výsledek je bez poznámky |
+| Eshop-rychle, Webareal | jeden společný systém, šest obchodů, ale jen dvě ukázky mají víc obrázků, proto poznámka zůstává |
+| Magento | funguje u dvou obchodů, třetí ukázka chybí, poznámka zůstává |
+| OpenCart | čtení základního vzhledu ověřené u jednoho obchodu, další má vlastní vzhled a čte ho obecné hledání |
+| Webnode | nový i starší systém, ukázky mají jen po jednom obrázku, poznámka zůstává |
+| Shopify | obchody odpovídají HTTP 429, i po delším klidu. Čtení je hotové, neověřené |
+| Concept, Guzzanti, Kluge, Philco, Miele, Electrolux, AEG | podporované značky |
+| Candy | pravidlo je stejné jako u Haieru, web ale odpovídá HTTP 429, zatím neověřené |
+| Smeg | galerie se najde, obrázky brzdilo přesměrování s mezerou v adrese. Úpravu společného stahování Radim schválil 31. 12. 2026 a je hotová: obyčejná mezera za názvem serveru se bere jako `%20`, ostatní kontroly zůstaly. Na živém webu ověřeno, u obou ukázek 10 obrázků |
+| Elica | web pouští jen skutečný prohlížeč (spouští v něm kontrolní skript), Harvester ji ve 0.2.0 neumí. Řeší [plán 0.2.1](HARVESTER_0_2_1_PLAN.md) |
+| Zanussi | český web vede jen na stránku podpory, produkty na něm zkouška nenašla |
+| Romo | nemá vlastní web s produkty |
+
+**Kontrola na Windows (47f0658b, 31. 12. 2026):** galerie se našla u 76 z 85 stránek. Opakování `--settings-xml-qualification` prošlo, první selhání nejspíš způsobil vytížený disk. `--settings-xml-lifecycle` má jedno selhání, stejné je i na `main`. Nálezy a opravy:
+
+- **Electrolux a AEG** v okně nestáhly obrázky, server neodpověděl včas. Ve zkoušce webů se první obrázek stáhl hned. Dotazy se lišily jen hlavičkou `Accept`, okno ji neposílalo. Teď ji posílá, na živém webu zbývá ověřit.
+- `--harvester` skončil 9 z 10, protože test měl napevno 16 kontrolovaných webů místo 29. Teď se počet bere z Harvesteru.
+- **Shopify** odpovídá HTTP 429 i po 90 sekundách klidu, u všech čtyř obchodů. Další dotazy nemají smysl, Candy a tyto obchody ve 0.2.0 nejspíš nepůjdou stáhnout.
+- **KitchenAid a Thomson** neodpověděly ani prohlížeči, zkoušené adresy asi nejsou v provozu.
+
+**Vlastní jméno programu.** Electrolux, AEG, Miele, Tefal a Sony odmítají dotaz, který se vydává za prohlížeč, ale odpoví programu, který se představí jako `RadimHub-Harvester`. U podporovaných značek se tak Harvester představí rovnou, u ostatních webů to zkusí jednou po odpovědi HTTP 403 nebo 406.
+
+**Zlepšené obecné hledání** (náhled vedle odkazu na plný obrázek, velikosti ve složkách a v dotazu) opravilo také SodaStream, Teslu, JVC, Yamahu, Rowentu, Krups a Marantz.
+
+**Pro 0.3.0 a 0.4.0:** Philips, iRobot, Xiaomi, Kärcher, Russell Hobbs, TCL, JBL a jedna Yamaha potřebují vlastní pravidla. Dyson, Shark a Ninja, KitchenAid a Thomson zatím nejdou načíst vůbec.

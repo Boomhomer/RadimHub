@@ -11,7 +11,7 @@ public sealed partial class Harvest
 {
     public const string EprelName = "EPREL";
     /// <summary>Everything that is checked, in the order of the results.</summary>
-    public static IReadOnlyList<string> Checked { get; } = [EprelName, .. Sites.All.Select(site => site.Name)];
+    public static IReadOnlyList<string> Checked { get; } = [EprelName, .. Sites.All.Select(site => site.Name), .. GalleryDetection.Verified];
 
     // Public pages of common products. A product downloaded by the user is newer, so it goes first.
     private static readonly string[] Samples =
@@ -33,13 +33,32 @@ public sealed partial class Harvest
         "https://www.teka.com/cs-cz/produkt/neo-ms-6226-bis-l-ss_112040012/",
         "https://www.eta.cz/gril-eta-delichef-6156-90000-cerny-eta615690000/p961331/",
         "https://www.beko.com/cz-cs/produkty/pracky/pracka-7-kg-1400-ot-min-hwue77263csh2a",
-        "https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw"
+        "https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw",
+        "https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s", "https://www.candy-home.com/cs_CZ/products/36901641-cpy5mbg",
+        "https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380-wcs-pwashasteama9kg", "https://www.miele.cz/product/12173850/plne-vestavna-mycka-nadobi-g-5150-scvi-active-nerezova-ocel",
+        "https://www.smeg.com/cz/produkt/FAB28RWH6", "https://www.smeg.com/cz/produkt/FAB28LPB6",
+        "https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/", "https://www.electrolux.cz/kitchen/cooking/ovens/pyrolytic-oven/eoe7p31x/",
+        "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/", "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/",
+        "https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html", "https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html",
+        "https://www.guzzanti.cz/vinoteky/115-vinoteka-guzzanti-gz-22", "https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b",
+        "https://klugepolska.pl/produkty/kluge-kld9500blg/", "https://klugepolska.pl/produkty/kluge-kcw3602b/",
+        "https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl"
     ];
+
+    // A platform is checked on shops that use it.
+    private static readonly Dictionary<string, string[]> Shops = new()
+    {
+        ["Shoptet"] = ["https://www.bissell.cz/spotclean-c9-select-3989n/", "https://shop.remoska.eu/remoska-dua/remoska-d51f-10-2l-dua-glass/", "https://www.swissten.eu/en/wireless-chargers/swissten-bezdratova-nabijecka-3v1/"],
+        ["WooCommerce"] = ["https://cleanit.cz/produkt/clean-it-stlaceny-plyn-600ml/", "https://amazfit.cz/produkt/amazfit-t-rex-dual-solar/"],
+        ["Upgates"] = ["https://www.domo-elektro.cz/p/domo-do310kp-dvouplotynkovy-varic-elektricky", "https://www.krbylevne.cz/p/haas-sohn-krbova-kamna-nivala-s-vymenikem-antracit-seda-dlazba"],
+        ["PrestaShop"] = ["https://www.orava.eu/cz/cs/32-smart-hd-televize-vidaa-lt-851-led-h95b", "https://www.kohersen.pl/blendery/1493-blender-reczny-kohersen-stainless-steel-smart-5901783990111.html"]
+    };
 
     /// <summary>Name of the web a sample belongs to: a product page, or an EPREL number.</summary>
     private static string? NameOf(string sample) => Eprel.Number(sample) is { Length: > 0 } ? EprelName : Uri.TryCreate(sample, UriKind.Absolute, out var page) ? Sites.Find(page)?.Name : null;
 
-    internal static IEnumerable<string> SamplesOf(string name, string? own) => Samples.Prepend(own).OfType<string>().Where(sample => NameOf(sample) == name).Distinct();
+    internal static IEnumerable<string> SamplesOf(string name, string? own) => Shops.TryGetValue(name, out var shops) ?
+        shops.Prepend(own).OfType<string>().Distinct() : Samples.Prepend(own).OfType<string>().Where(sample => NameOf(sample) == name).Distinct();
 
     /// <summary>The samples completed by products whose whole download succeeded.</summary>
     public static IReadOnlyDictionary<string, string> Learn(IReadOnlyDictionary<string, string> samples, IEnumerable<(HarvestProduct Product, ProductResult Result)> results)
@@ -49,7 +68,7 @@ public sealed partial class Harvest
         {
             if (product.Eprel is { } number && result is { Label: "", Sheet: "" }) next[EprelName] = number;
             foreach (var link in result.Links)
-                if (link is { Saved: > 0, Error: null, Detected: false } && NameOf(link.Link) is { } name) next[name] = link.Link;
+                if (link is { Saved: > 0, Error: null, Detected: false } && (NameOf(link.Link) ?? link.Source) is { } name && (Shops.ContainsKey(name) || NameOf(link.Link) != null)) next[name] = link.Link;
         }
         return next;
     }
@@ -69,7 +88,7 @@ public sealed partial class Harvest
                 // A failed sample can be only discontinued, so the web is judged after the other ones.
                 foreach (string sample in SamplesOf(name, samples.GetValueOrDefault(name)))
                 {
-                    var (state, text) = await CheckAsync(sample, Path.Combine(folder, $"{index}-{number++}"), token).ConfigureAwait(false);
+                    var (state, text) = await CheckAsync(name, sample, Path.Combine(folder, $"{index}-{number++}"), token).ConfigureAwait(false);
                     if (worst == null || state < worst.State) worst = new(name, state, text, sample);
                     if (state == SiteState.Works) break;
                 }
@@ -85,7 +104,7 @@ public sealed partial class Harvest
         }
     }
 
-    private async Task<(SiteState, string)> CheckAsync(string sample, string folder, CancellationToken token)
+    private async Task<(SiteState, string)> CheckAsync(string name, string sample, string folder, CancellationToken token)
     {
         Directory.CreateDirectory(folder);
         if (Eprel.Number(sample) is { Length: > 0 } number)
@@ -97,17 +116,19 @@ public sealed partial class Harvest
             return wrong == null ? (SiteState.Works, "štítek i infolist se stáhly") : (Gone(wrong) ? SiteState.NoSample : SiteState.Unreachable, wrong);
         }
         var page = new Uri(sample);
-        var gallery = await _galleries.ReadAsync(page, token).ConfigureAwait(false);
+        var site = Sites.Find(page);
+        var gallery = site != null ? await _galleries.ReadAsync(page, token).ConfigureAwait(false) : await _galleries.DetectAsync(page, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        // A shop that moved to another platform says nothing about this one.
+        if (site == null && gallery.Succeeded && gallery.Source != name) return (gallery.Source == null ? SiteState.Changed : SiteState.NoSample, "ukázkový obchod " + (gallery.Source == null ? "má galerii jinak než dřív" : "je teď na platformě " + gallery.Source));
         if (!gallery.Succeeded)
         {
             string error = Reason(gallery.Error)!;
-            if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal)) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
+            if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal) || gallery.Error == GalleryReader.NotFoundHere) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
             return Gone(gallery.Error) ? (SiteState.NoSample, "ukázkový produkt už na webu není") : (SiteState.Unreachable, error);
         }
-        var site = Sites.Find(page)!;
-        var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
-        if (TooBig(picture) && site.Smaller?.Invoke(gallery.Images[0]) is { } smaller)
+        var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site, gallery.ImageHeaders)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
+        if (TooBig(picture) && site?.Smaller?.Invoke(gallery.Images[0]) is { } smaller)
             picture = (await _save([Request("kontrola", smaller, 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
         token.ThrowIfCancellationRequested();
         return Saved(picture) ? (SiteState.Works, $"obrázků v galerii: {gallery.Images.Count}, první se stáhl") : (SiteState.Unreachable, "galerie se našla, ale obrázek nejde stáhnout: " + Reason(picture.Diagnostic));

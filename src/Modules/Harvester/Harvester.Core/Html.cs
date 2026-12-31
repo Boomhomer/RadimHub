@@ -22,9 +22,11 @@ internal static class Html
     }
 
     /// <summary>Images of the first Product in JSON-LD that has any accepted image.</summary>
-    internal static IReadOnlyList<string> ProductImages(Uri page, string html, Func<Uri, string?> accept)
+    internal static IReadOnlyList<string> ProductImages(Uri page, string html, Func<Uri, string?> accept) => ProductImages(page, Parse(html), accept);
+
+    internal static IReadOnlyList<string> ProductImages(Uri page, IHtmlDocument document, Func<Uri, string?> accept)
     {
-        foreach (var root in Scripts(Parse(html), "script[type='application/ld+json' i]"))
+        foreach (var root in Scripts(document, "script[type='application/ld+json' i]"))
             foreach (var product in Products(root))
             {
                 var images = new List<string>();
