@@ -10,6 +10,8 @@ using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Cookbook;
+using RadimHub.Modules.Harvester;
+using RadimHub.Modules.Harvester.Data;
 using RadimHub.Modules.Memoir;
 using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.PdfConverter.Data;
@@ -56,6 +58,8 @@ internal sealed class ShellComposition
     public ImageConverterServices ImageConverter { get; }
     public ArchiveToolServices ArchiveTool { get; }
     public ScribeServices Scribe { get; }
+    /// <summary>Tests replace the downloads of Harvester; null uses the network.</summary>
+    internal HarvestRunner? HarvestRunner { get; set; }
     public XmlBackupApprovalStore XmlApproval { get; }
     public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
     private BackupScheduleStore? _schedule;
@@ -121,7 +125,8 @@ internal sealed class ShellComposition
         var archivist = new ArchivistModule(Lifecycle.EnterWriter);
         var scribe = new ScribeModule(Scribe);
         var cookbook = new CookbookModule(Lifecycle.EnterWriter);
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook], Paths, Tasks);
+        var harvester = new HarvesterModule(new HarvesterServices(Paths.ModuleDirectory(HarvesterServices.ComponentId), Lifecycle.EnterWriter, HarvestRunner));
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook, harvester], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -159,7 +164,10 @@ internal sealed class ShellComposition
                 () => Hold(scribe.TryFreezeForRestore())),
             new(CookbookModule.Id, true,
                 "Cookbook má rozepsaný recept. Uložte ho nebo zahoďte a obnovu spusťte znovu.",
-                () => Hold(cookbook.TryFreezeForRestore()))
+                () => Hold(cookbook.TryFreezeForRestore())),
+            new(HarvesterModule.Id, true,
+                "Harvester právě stahuje. Nechte stahování dokončit nebo ho zrušte a obnovu spusťte znovu.",
+                () => Hold(harvester.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.

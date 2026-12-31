@@ -135,7 +135,7 @@ public sealed class HubHome : Panel
     internal HubHome(IEnumerable<ModuleInfo> modules, Action<string> open, IEnumerable<PlannedModule> planned, TimeProvider? time = null, Action? showSettings = null)
     {
         _time = time ?? TimeProvider.System;
-        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Rozcestnik", "Kalendar", "Memoir",
+        string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Harvester", "Rozcestnik", "Kalendar", "Memoir",
             "AddressBook", "Mastermind", "Archivist", "Cookbook", "ArchiveTool"];
         int Rank(string id)
         {

@@ -59,8 +59,13 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         if (html == null) return ([], error);
         // A redirect can lead to another address form of the same product, the original one then identifies it.
         var images = site.ReadPage(site.IsProduct(address) ? address : page, html);
-        return (images, images.Count > 0 ? null : "galerie se nenašla");
+        if (images.Count > 0) return (images, null);
+        // Shops lead the address of a discontinued product to a list of others.
+        bool list = !site.IsProduct(address) || Canonical(address, html) is { } canonical && canonical.IdnHost == address.IdnHost && !site.IsProduct(canonical);
+        return (images, list ? "produkt už na webu není, adresa vede na jinou stránku" : "galerie se nenašla");
     }
+
+    private static Uri? Canonical(Uri page, string html) => Html.Parse(html).QuerySelector("link[rel=canonical]")?.GetAttribute("href") is { } link ? Addresses.Resolve(page, link) : null;
 
     private async Task<(Uri Address, string? Html, string? Error)> LoadAsync(Uri page, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellation)
     {

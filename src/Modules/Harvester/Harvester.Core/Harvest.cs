@@ -97,7 +97,13 @@ public sealed class Harvest
                     saved = saved.Select(result => replaced.TryGetValue(result.RequestId, out var better) && Saved(better) ? better : result).ToArray();
                 }
                 main |= saved.Any(result => result.RequestId == "0" && Saved(result));
-                links.Add(new(link, saved.Count(Saved), pictures.Length, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null));
+                int copies = 0;
+                if (gallery.Detected && !token.IsCancellationRequested && saved.All(result => result.State != DownloadState.ExistingIdentical))
+                {
+                    copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), token);
+                    next -= copies;
+                }
+                links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null));
                 token.ThrowIfCancellationRequested();
             }
             if (product.Eprel is { } number)

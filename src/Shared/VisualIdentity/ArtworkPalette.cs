@@ -57,6 +57,9 @@ internal sealed record ArtworkPalette(Color Line, Color Body1, Color Body2, Colo
         (ModuleMotif.CookingPot, true) => Make(true, 0xA8F0BC, 0x2E9A53, 0x195735, 0x82EB9F, 0x46CF74, 0x1E4A3C, 0x528D70, 0x173B34, 0x519A73, 0x10331C)
             with { Glow = Rgb(0x46CF74) },
         (ModuleMotif.CookingPot, false) => Make(false, 0x14602B, 0xD9F6DF, 0x9FE0AE, 0x46CF74, 0x1F8A3B, 0xE2F8E7, 0x8AB996, 0xFFFFFF, 0x70AE80, 0xFFFFFF),
+        (ModuleMotif.Crate, true) => Make(true, 0xFFF3A0, 0xA39217, 0x5A5216, 0xFFF06B, 0xE3CF1F, 0x3F4230, 0x87855A, 0x2C2F2A, 0xA19D5F, 0x302C08)
+            with { Glow = Rgb(0xE3CF1F) },
+        (ModuleMotif.Crate, false) => Make(false, 0x5C5305, 0xFBF6CC, 0xEFE383, 0xF2DF35, 0xC2AE0C, 0xFBF7D6, 0xB3AA6B, 0xFFFFFF, 0xA39A52, 0xFFFFFF),
         _ => throw new ArgumentOutOfRangeException(nameof(motif), motif, "The motif has no SET-R17 palette.")
     };
 

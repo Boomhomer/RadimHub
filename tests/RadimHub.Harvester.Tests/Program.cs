@@ -20,7 +20,7 @@ internal static partial class Program
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
             ("Vložení: prostý text, uvozovky, bez záhlaví", PasteText), ("Seznam: spojení řádků a různá čísla EPREL", Merge), ("Kontrola: stavy a nepodporované weby", Checks),
             ("Seznam: kopie se dá znovu vložit", CopyBack), ("Stažení: názvy podle tabulky při různé rychlosti", RunNames), ("Stažení: neúspěšný první odkaz a důvody", RunFirstFails),
-            ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected),
+            ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected), ("Stažení: stejný záběr ve dvou velikostech zůstane jednou", RunCopies), ("Stažení: vyřazený produkt", RunDiscontinued),
             ("Stažení: zrušení", RunCanceled)
         })
         {
@@ -47,7 +47,7 @@ internal static partial class Program
             ("https://www.samsung.com/cz/tvs/oled/model/", "Samsung"), ("https://www.lg.com/cz/chladnicky/gbb61mcgcn1/", "LG"), ("https://cz.gorenje.com/spotrebice/a/b/p/0001", "Gorenje"),
             ("https://cz.hisense.com/produkty/a/b/p/0001", "Hisense"), ("https://www.hoover-home.com/cs_CZ/pracky/31020034/h5/", "Haier / Hoover"), ("https://www.mora.cz/vtz-523-mx/", "Mora"),
             ("https://www.lord.eu/eshop/p/lord-c8/", "Lord"), ("https://www.beko.com/cz-cs/produkty/pracky/model", "Beko"),
-            ("https://www.bosch-home.com/cz/cs/mkt-category/trouby", null), ("https://www.lg.com/cz/tv-a-soundbars/nanocell/", null), ("https://it.hisense.com/prodotti/tv/a/p/1", null),
+            ("https://www.bosch-home.com/cz/cs/mkt-category/trouby", null), ("https://www.lg.com/cz/tv-a-soundbars/nanocell/", null), ("https://www.samsung.com/cz/refrigerators/all-refrigerators/", null), ("https://it.hisense.com/prodotti/tv/a/p/1", null),
             ("https://www.mora.cz/vestavne-trouby-samostatne/", null), ("https://lg.com.example.org/cz/chladnicky/gbb61/", null), ("https://example.org/produkt", null), ("ftp://www.lg.com/cz/a/b1", null)
         })
             Need(Sites.Find(new(address))?.Name == name, address + " -> " + Sites.Find(new(address))?.Name);

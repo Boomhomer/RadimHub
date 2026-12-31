@@ -19,7 +19,7 @@ internal static class Bsh
 
 internal static class Samsung
 {
-    internal static bool IsProduct(Uri page) => page.On("samsung.com") && page.Parts() is { Length: >= 3 } parts &&
+    internal static bool IsProduct(Uri page) => page.On("samsung.com") && page.Parts() is { Length: >= 3 } parts && !parts[^1].StartsWith("all-", StringComparison.OrdinalIgnoreCase) &&
         parts[0].ToLowerInvariant() is "cz" or "uk" or "it" or "de" or "at" or "sk";
 
     internal static IReadOnlyList<string> Read(Uri page, string html)

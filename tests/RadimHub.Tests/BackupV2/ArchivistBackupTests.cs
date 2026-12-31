@@ -86,8 +86,8 @@ internal static partial class BackupLab
         using (var shell = new LiveShell(source))
         {
             var v2 = shell.V2;
-            Require(v2.Engine.Registry.DefaultSelection.Contains(ArchivistModule.Id) && v2.Engine.Registry.DefaultSelection.Count == 11, "registrace Archivistu");
-            Require(v2.Engine.Registry.DefaultSelection.Select(V2Page.Caption).SequenceEqual(["Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar", "Memoir", "Mastermind", "Singularity", "Heritage", "Scribe", "Cookbook"]) &&
+            Require(v2.Engine.Registry.DefaultSelection.Contains(ArchivistModule.Id) && v2.Engine.Registry.DefaultSelection.Count == 12, "registrace Archivistu");
+            Require(v2.Engine.Registry.DefaultSelection.Select(V2Page.Caption).SequenceEqual(["Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar", "Memoir", "Mastermind", "Singularity", "Heritage", "Scribe", "Cookbook", "Harvester"]) &&
                 v2.Engine.Registry.DefaultSelection.All(i => V2Page.Describe(i) != "rozsah nedoložen"), "názvy komponent: " + string.Join(", ", v2.Engine.Registry.DefaultSelection.Select(V2Page.Caption)));
             Step("prázdný profil");
             Require(Identity(Published(shell, ArchivistModule.Id)) is { Snapshot.CatalogIds.Count: 0 } empty && empty.Snapshot.Files.Single().Id == "index", "prázdný profil");

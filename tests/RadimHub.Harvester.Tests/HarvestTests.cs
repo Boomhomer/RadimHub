@@ -1,4 +1,6 @@
 using System.Net;
+using ImageMagick;
+using ImageMagick.Drawing;
 using RadimHub.Harvester;
 using RadimHub.ImageDownloading;
 using RadimHub.ImageProcessing;
@@ -182,6 +184,50 @@ internal static partial class Program
             : Text("<div class='product-gallery'><a href='/1.jpg'></a><a href='/2.jpg'></a></div>"));
         var results = (await Run(saver, web, [Product("A", "", "https://shop.example.com/p"), Product("B", "", "https://shop.example.com/obrazek")])).Products;
         Need(results[0] is { State: ProductState.Done, Text: "2 obrázky · nalezeno automaticky, zkontroluj" } && results[1].Text == "1 obrázek" && saver.Names == "A:0=1.jpg A:1=2.jpg B:0=obrazek", results[0].Text + " " + saver.Names);
+    }
+
+    private static Task RunCopies()
+    {
+        if (!OperatingSystem.IsWindows()) { Console.WriteLine("  přeskočeno, obrazový engine běží jen na Windows"); return Task.CompletedTask; }
+        RadimHub.ImageProcessing.ImageRuntime.EnsureInitialized();
+        string folder = Directory.CreateTempSubdirectory("harvester-").FullName;
+        try
+        {
+            // Shot B differs from A only by the light in a drawer, C is another product photo.
+            string[] files = [Shot(0, "A", 580), Shot(1, "B", 1000), Shot(2, "A", 1000), Shot(3, "C", 1000), Shot(4, "B", 580), Shot(5, "D", 1000), Shot(6, "D", 1000)];
+            byte[] a = File.ReadAllBytes(files[2]), b = File.ReadAllBytes(files[1]), c = File.ReadAllBytes(files[3]), d = File.ReadAllBytes(files[5]);
+            Need(SamePictures.Remove(files) == 3, "Count " + Directory.GetFiles(folder).Length);
+            Need(Directory.GetFiles(folder).Order().SequenceEqual(files[..4]), "Names");
+            Need(new[] { a, b, c, d }.Zip(files).All(pair => File.ReadAllBytes(pair.Second).SequenceEqual(pair.First)), "Order and the larger versions");
+            Need(SamePictures.Remove(files[..4]) == 0, "Variants of one size stay");
+            File.WriteAllText(files[0], "damaged");
+            Need(SamePictures.Remove(files[..4]) == 0, "Unreadable file stays");
+        }
+        finally { Directory.Delete(folder, true); }
+        return Task.CompletedTask;
+
+        string Shot(int number, string kind, uint side)
+        {
+            using var image = new MagickImage(MagickColors.White, 1000, 1000);
+            var draw = new Drawables().FillColor(kind == "D" ? MagickColors.SteelBlue : MagickColors.DimGray).Rectangle(5, 5, kind == "C" ? 700 : 995, 995)
+                .FillColor(MagickColors.Silver).Rectangle(100, 80, 600, 420).Ellipse(500, 700, 180, 180, 0, 360)
+                .FillColor(kind == "B" ? MagickColors.LightSkyBlue : MagickColors.LightYellow).Rectangle(300, 640, 640, 760);
+            draw.Draw(image);
+            image.Resize(side, side);
+            image.Quality = side == 1000 ? 90u : 75u;
+            string path = Path.Combine(folder, $"P_{number}.jpg");
+            image.Write(path, MagickFormat.Jpeg);
+            return path;
+        }
+    }
+
+    private static async Task RunDiscontinued()
+    {
+        foreach (var (link, text) in new[] { ("https://www.samsung.com/cz/refrigerators/all-refrigerators/", "už na webu není"), ("https://www.samsung.com/cz/a/b/c/", "galerie se nenašla") })
+        {
+            var result = (await Run(new(), new(_ => Text($"<link rel='canonical' href='{link}'>")), [Product("A", "", "https://www.samsung.com/cz/a/b/c/")])).Products[0];
+            Need(result.State == ProductState.Failed && result.Text.Contains(text, StringComparison.Ordinal), result.Text);
+        }
     }
 
     private static async Task RunCanceled()
